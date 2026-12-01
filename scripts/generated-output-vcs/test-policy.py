@@ -19,6 +19,9 @@ from typing import Any, Callable
 
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts/lib"))
+import fixture_git  # noqa: E402
+
 CHECKER = ROOT / "scripts/generated-output-vcs/check-policy.py"
 POLICY_PATH = ROOT / "manifests/generated-output-vcs-policy.json"
 RECEIPT_PATH = ROOT / "manifests/evidence/adr-017-generated-output-vcs-policy.json"
@@ -35,23 +38,6 @@ EXPECTED_GENERATED_PATHS = ["assets/site.js", "plugin/site.php"]
 POLICY_MUTATION_COUNT = 19
 RECEIPT_MUTATION_COUNT = 4
 PORTABLE_SEGMENT = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?")
-GIT_LOCAL_ENVIRONMENT_VARIABLES = (
-    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-    "GIT_CONFIG",
-    "GIT_CONFIG_PARAMETERS",
-    "GIT_CONFIG_COUNT",
-    "GIT_OBJECT_DIRECTORY",
-    "GIT_DIR",
-    "GIT_WORK_TREE",
-    "GIT_IMPLICIT_WORK_TREE",
-    "GIT_GRAFT_FILE",
-    "GIT_INDEX_FILE",
-    "GIT_NO_REPLACE_OBJECTS",
-    "GIT_REPLACE_REF_BASE",
-    "GIT_PREFIX",
-    "GIT_SHALLOW_FILE",
-    "GIT_COMMON_DIR",
-)
 
 
 def expect(condition: bool, message: str) -> None:
@@ -72,16 +58,12 @@ def canonical_json(value: object) -> bytes:
 def run(
     arguments: list[str], cwd: Path, *, check: bool = True
 ) -> subprocess.CompletedProcess[str]:
-    environment = os.environ.copy()
-    for name in GIT_LOCAL_ENVIRONMENT_VARIABLES:
-        environment.pop(name, None)
     result = subprocess.run(
         arguments,
         cwd=cwd,
         text=True,
         capture_output=True,
         check=False,
-        env=environment,
     )
     if check and result.returncode != 0:
         raise AssertionError(
@@ -97,8 +79,6 @@ def git(repository: Path, *arguments: str, check: bool = True) -> str:
 
 def initialize_git(repository: Path, message: str = "fixture baseline") -> None:
     git(repository, "init", "--quiet", "--initial-branch=main")
-    git(repository, "config", "user.name", "ADR-017 Fixture")
-    git(repository, "config", "user.email", "adr-017-fixture@example.invalid")
     git(repository, "add", "--all")
     git(repository, "commit", "--quiet", "--message", message)
 
@@ -1091,6 +1071,7 @@ def run_receipt_mutations(policy: dict[str, Any]) -> None:
 
 
 def main() -> int:
+    fixture_git.isolate("ADR-017 Fixture", "adr-017-fixture@example.invalid")
     policy = json.loads(POLICY_PATH.read_text(encoding="utf-8"))
     checker = load_checker_module()
     expect(checker.validate_policy(policy) == [], "in-process policy validation failed")

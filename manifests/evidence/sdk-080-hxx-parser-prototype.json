@@ -158,7 +158,7 @@
     },
     "dependencyVerifier": {
       "path": "packages/hxx/scripts/verify-dependency-lock.py",
-      "sha256": "6cf7f1386e15bae056dbdc60c05fad12bd90fb7ff7a5c7556b5b7037545c48f3",
+      "sha256": "06795280e07e38f4e9850eaee7cf7f9df7f596c37c5b2071673f3bc45476a7f0",
       "networkMaterialization": "passed"
     },
     "snapshotVerifier": {

@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import subprocess
+import sys
 import tempfile
 import urllib.request
 import zipfile
@@ -15,6 +16,8 @@ from pathlib import Path
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY_ROOT = PACKAGE_ROOT.parents[1]
+sys.path.insert(0, str(REPOSITORY_ROOT / "scripts/lib"))
+import fixture_git  # noqa: E402
 LOCK_PATH = PACKAGE_ROOT / "dependency-lock.json"
 
 
@@ -133,6 +136,8 @@ def verify_haxelib(entry: dict) -> None:
 
 
 def verify_git(entry: dict, selected_dependencies: list[dict] | None = None) -> None:
+    # The temporary repository below must never resolve to this checkout.
+    fixture_git.drop_local_variables()
     with tempfile.TemporaryDirectory(prefix="wordpresshx-sdk080-git-") as root:
         subprocess.run(["git", "init", "--quiet", root], check=True)
         fetch_command = [

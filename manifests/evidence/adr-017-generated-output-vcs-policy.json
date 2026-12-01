@@ -18,7 +18,7 @@
     },
     "validator": {
       "path": "scripts/generated-output-vcs/test-policy.py",
-      "sha256": "8d8e8fbf0f71bcfa856a6335b0e17b7599b0aa38fcf079868cf6bb7f87c2c0a8"
+      "sha256": "6cc57a0517ddaf8b50b73cc7b1c246338b39991bc5a6b73f7126551b21909dd6"
     },
     "fixtureReadme": {
       "path": "fixtures/generated-output-vcs/README.md",

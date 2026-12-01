@@ -9,6 +9,7 @@ import io
 import json
 import re
 import subprocess
+import sys
 import tarfile
 import tempfile
 import urllib.request
@@ -18,6 +19,8 @@ from pathlib import Path
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY_ROOT = PACKAGE_ROOT.parents[1]
+sys.path.insert(0, str(REPOSITORY_ROOT / "scripts/lib"))
+import fixture_git  # noqa: E402
 LOCK_PATH = PACKAGE_ROOT / "dependency-lock.json"
 ARCHITECTURE_PATH = REPOSITORY_ROOT / "manifests/browser-build-architecture.json"
 UPSTREAM_LOCK_PATH = REPOSITORY_ROOT / "manifests/upstream.lock.json"
@@ -362,6 +365,8 @@ def resolve_tag(repository: str, tag: str) -> set[str]:
 
 
 def verify_genes_git(compiler: dict) -> None:
+    # The temporary repository below must never resolve to this checkout.
+    fixture_git.drop_local_variables()
     admission = compiler["admission"]
     baseline = admission["baseline"]
     change = admission["change"]

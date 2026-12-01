@@ -16,6 +16,9 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts/lib"))
+import fixture_git  # noqa: E402
+
 POLICY_PATH = Path(".wphx/generated-output-vcs.json")
 MANIFEST_PATH = Path("build/wordpress/_GeneratedFiles.json")
 EVIDENCE_RECEIPT = ROOT / "manifests/evidence/sdk-045-generated-output-vcs.json"
@@ -112,8 +115,6 @@ def git_bytes(repository: Path, *arguments: str) -> bytes:
 
 def initialize(repository: Path) -> None:
     git(repository, "init", "--quiet", "--initial-branch=main")
-    git(repository, "config", "user.name", "SDK-045.3 Fixture")
-    git(repository, "config", "user.email", "sdk-045-3@example.invalid")
     git(repository, "add", "--all")
     git(repository, "commit", "--quiet", "--message", "Haxe authority")
 
@@ -520,8 +521,6 @@ def clone(source: Path, destination: Path) -> Path:
         capture_output=True,
         check=True,
     )
-    git(destination, "config", "user.name", "SDK-045.3 Mutation")
-    git(destination, "config", "user.email", "sdk-045-3-mutation@example.invalid")
     return destination
 
 
@@ -1011,6 +1010,7 @@ def main() -> None:
             "usage: test-production-integration.py <compiled-runtime-root> "
             "| --verify-receipt-provenance | --verify-receipt-current"
         )
+    fixture_git.isolate("SDK-045.3 Fixture", "sdk-045-3@example.invalid")
     print(json.dumps(run_gate(Path(sys.argv[1])), sort_keys=True, separators=(",", ":")))
 
 

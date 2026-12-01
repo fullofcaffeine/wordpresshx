@@ -47,6 +47,9 @@ cleanup() {
 trap cleanup EXIT
 source_root="${temporary_root}/beads"
 
+# Everything below works in a temporary clone. Drop the repository-local variables
+# Git exports to hooks so `git init` can never re-initialise this repository.
+unset $(git rev-parse --local-env-vars)
 git init -q "${source_root}"
 git -C "${source_root}" remote add origin "${upstream_repository}"
 git -C "${source_root}" fetch -q --depth="$((ancestor_distance + 1))" origin "${base_commit}"
