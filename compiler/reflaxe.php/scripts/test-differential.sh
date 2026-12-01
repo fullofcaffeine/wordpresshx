@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Run every program in test/differential/<name>/src (main class differential.Main)
+# twice: on the Haxe interpreter, and as the PHP that reflaxe.php generates.
+# Both runs must print the same output and agree on success or failure.
+#
+# The Haxe interpreter is the oracle. It is an independent implementation of
+# Haxe semantics, so a difference is a reflaxe.php bug. To add a case, add a
+# folder; keep each program inside the subset reflaxe.php admits today.
+set -euo pipefail
+
+package_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "${package_root}"
+temporary_root="$(mktemp -d "${TMPDIR:-/tmp}/reflaxe-php-differential.XXXXXX")"
+trap 'rm -rf "${temporary_root}"' EXIT
+
+fixture_count=0
+failure_count=0
+for fixture in test/differential/*/; do
+  name="$(basename "${fixture}")"
+  source_root="${fixture}src"
+  output="${temporary_root}/${name}"
+  fixture_count=$((fixture_count + 1))
+
+  haxe -cp src -cp "${source_root}" -lib reflaxe:4.0.0-beta -main differential.Main \
+    -D "reflaxe_php_output=${output}" \
+    -D reflaxe_php_profile=php74-modern-v1 \
+    -D "reflaxe_php_source_root=${source_root}" \
+    --macro 'reflaxe.php.compiler.CompilerInit.Start()'
+
+  set +e
+  haxe -cp "${source_root}" --run differential.Main \
+    >"${output}.haxe.out" 2>"${output}.haxe.err"
+  haxe_status=$?
+  php -d error_reporting=-1 -d display_errors=stderr "${output}/bootstrap.php" \
+    >"${output}.php.out" 2>"${output}.php.err"
+  php_status=$?
+  set -e
+
+  problem=""
+  if ! cmp -s "${output}.haxe.out" "${output}.php.out"; then
+    problem="output differs (left: Haxe interpreter, right: PHP)"
+  elif (( (haxe_status == 0) != (php_status == 0) )); then
+    problem="exit status differs: Haxe ${haxe_status}, PHP ${php_status}"
+  elif (( php_status == 0 )) && [[ -s "${output}.php.err" ]]; then
+    problem="PHP wrote warnings or notices"
+  fi
+
+  if [[ -n "${problem}" ]]; then
+    failure_count=$((failure_count + 1))
+    echo "[differential] FAIL ${name}: ${problem}" >&2
+    /usr/bin/diff "${output}.haxe.out" "${output}.php.out" >&2 || true
+    cat "${output}.php.err" >&2
+  else
+    echo "[differential] ok   ${name}"
+  fi
+done
+
+if (( fixture_count == 0 )); then
+  echo "[differential] ERROR: no fixtures found under test/differential" >&2
+  exit 1
+fi
+if (( failure_count > 0 )); then
+  echo "[differential] ${failure_count} of ${fixture_count} programs differ between Haxe and PHP" >&2
+  exit 1
+fi
+echo "[differential] ${fixture_count} programs print the same on Haxe and PHP"
