@@ -1,8 +1,10 @@
 name: Adoption-contract architecture
 
+# ADR-015 adoption contracts are frozen until the first real vertical (M1)
+# ships (owner decision 2026-12-01, wordpresshx-g6 deferred). Its evidence
+# hashes compiler sources, so it fails on unrelated compiler changes; run it
+# by hand when adoption work resumes.
 on:
-  push:
-  pull_request:
   workflow_dispatch:
 
 permissions:
