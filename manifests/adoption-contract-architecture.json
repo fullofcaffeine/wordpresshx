@@ -145,8 +145,7 @@
     "ownershipManifestSha256": "0979bf150e76fe1d823179749c0871dd27fb78d4ecd3157868759bd28cf66dd9",
     "bundleSchemaSha256": "7f32dca7b0dba5b748cdcd59fc85c42fc01057bf24f96a3dd4294bf5b2b6ac84",
     "syntheticProviderRuntimeUsed": true,
-    "productionOwnershipTransactionUsed": true,
-    "evidenceSubjectSha256": "0192d382517e33c0a3410fbf9e7141fe59e45bf6d78a24ada8312b3b29561f87"
+    "productionOwnershipTransactionUsed": true
   },
   "referenceReview": [
     {
@@ -177,32 +176,6 @@
       "copiedBytes": false
     }
   ],
-  "hostedGate": {
-    "workflow": ".github/workflows/adoption-contract.yml",
-    "job": "adoption-contract",
-    "command": "bash scripts/adoption/test.sh",
-    "runId": 33477105093,
-    "jobId": 99758557956,
-    "commit": "db66ad2bc9f1151408bb92c28f63c51b4f77249b",
-    "status": "passed-current-main",
-    "contentRoot": "e79ec1f96203cb17d3ee5bac16117ec1edc44c7563b0a394b075e0868970a66c",
-    "evidenceSubjectSha256": "0192d382517e33c0a3410fbf9e7141fe59e45bf6d78a24ada8312b3b29561f87",
-    "pythonRuntime": {
-      "implementation": "CPython",
-      "version": "3.14.5"
-    },
-    "gateIdentitySha256": "c6f669a0761e93cf7efd65a3cacdf70554a113dd8f1288aa5018147db669493c",
-    "historicalRunId": 33466281972,
-    "historicalJobId": 99726703031,
-    "historicalCommit": "35c138a0d0c89cc7c9512a1c74a3299bbb84d914",
-    "historicalContentRoot": "67c2214877c2f0d693287a2c2758160c824ade6674c47b30deacc9c6f11b8d11",
-    "historicalGateIdentitySha256": "b8fa2369434c40761e80819634568a78e94ddc746465a6aef29968838b5aab4b",
-    "historicalEvidenceSubjectSha256": "12416a5147c01203023ea93222ece17d5d1730e03eae1a43df450a227ff7c60b",
-    "historicalPythonRuntime": {
-      "implementation": "CPython",
-      "version": "3.14.5"
-    }
-  },
   "claims": {
     "architectureDecision": "proposed-pending-fresh-review",
     "closedSchemas": "validated",

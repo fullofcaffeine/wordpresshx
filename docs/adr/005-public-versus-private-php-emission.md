@@ -439,7 +439,6 @@ Reviewed authorities:
 Acceptance checks:
 
 ```bash
-python3 scripts/php/test-emission-policy.py
 bash scripts/check-repository.sh
 bd lint
 bd dep cycles

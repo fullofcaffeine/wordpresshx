@@ -15,3 +15,8 @@ compiler/wordpress/build/
 # Exact PHP quality tool installation (composer.lock remains tracked)
 tooling/php-quality/vendor/
 tooling/php-quality/.cache/
+
+# Local artifacts that do not belong in the repository
+.DS_Store
+.beads.gate.lock
+repomix-output*

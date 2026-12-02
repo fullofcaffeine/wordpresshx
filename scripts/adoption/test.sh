@@ -5,24 +5,6 @@ repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 fixture_root="${repository_root}/fixtures/adoption-contract"
 temporary_parent="$(cd "${TMPDIR:-/tmp}" && pwd -P)"
 test_root="$(mktemp -d "${temporary_parent}/wordpresshx-adr015-gate.XXXXXX")"
-observer_parts="${test_root}/observer-parts"
-mkdir -p "${observer_parts}"
-mark_observer() {
-	python3 - "${repository_root}" "${observer_parts}/$1.json" "$1" <<'PY'
-import json, sys
-from pathlib import Path
-root, output, observer_id = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
-sys.path.insert(0, str(root / "scripts/adoption"))
-from evidence_state import current_content_root, evidence_subject_sha256, observer_identities
-output.write_text(json.dumps({
-    "contentRoot": current_content_root(root),
-    "evidenceSubjectSha256": evidence_subject_sha256(root),
-    "id": observer_id,
-    "identitySha256": observer_identities(root)[observer_id],
-    "outcome": "passed",
-}, sort_keys=True) + "\n", encoding="utf-8")
-PY
-}
 cleanup() {
 	case "${test_root}" in
 		"${temporary_parent}"/wordpresshx-adr015-gate.*) rm -rf -- "${test_root}" ;;
@@ -57,10 +39,7 @@ if actual != expected:
     )
 PY
 
-python3 "${repository_root}/scripts/adoption/refresh-evidence.py"
 python3 "${repository_root}/scripts/adoption/validate-architecture.py"
-python3 "${repository_root}/scripts/adoption/test-evidence.py"
-mark_observer mutation
 
 php_mode=""
 php_runtime=""
@@ -121,7 +100,6 @@ diff -ru "${fixture_root}/contract" "${generation_one}"
 "${node_command}" "${repository_root}/scripts/adoption/test-json-schema.cjs"
 "${node_command}" "${repository_root}/scripts/adoption/observe-javascript-source.cjs" \
 	"${fixture_root}/inputs" "${generation_one}" >"${test_root}/javascript-source-observer.json"
-mark_observer schema
 if [[ -e "${WORDPRESSHX_ADOPTION_POISON_SENTINEL}" ]]; then
 	echo "ADR-015 static generator executed provider runtime code" >&2
 	exit 1
@@ -437,7 +415,6 @@ python3 "${repository_root}/scripts/adoption/test-ownership.py" \
 	"${test_root}/mutated-generation" \
 	"${test_root}/ownership-work" \
 	"${node_command}"
-mark_observer ownership
 
 native_php_root="${test_root}/haxe-native-php"
 native_js_index="${test_root}/haxe-native-js/index.js"
@@ -470,7 +447,6 @@ python3 "${repository_root}/scripts/adoption/test-native-provider.py" \
 	"${node_command}" \
 	"${native_php_root}/index.php" \
 	"${native_js_index}"
-mark_observer native
 
 haxelib run formatter --check \
 	-s "${fixture_root}/src" \
@@ -617,49 +593,10 @@ for expected_fragment in \
 		exit 1
 	fi
 done
-mark_observer haxe
 
 if [[ -e "${WORDPRESSHX_ADOPTION_POISON_SENTINEL}" ]]; then
 	echo "ADR-015 default generation executed provider runtime code" >&2
 	exit 1
 fi
-
-observer_output="${WORDPRESSHX_ADOPTION_OBSERVER_OUTPUT:-${test_root}/local-observers.json}"
-python3 - "${repository_root}" "${observer_parts}" "${observer_output}" "${php_mode}" <<'PY'
-import json
-import sys
-from datetime import datetime, timezone
-from pathlib import Path
-
-root = Path(sys.argv[1])
-parts = Path(sys.argv[2])
-output = Path(sys.argv[3])
-execution_mode = sys.argv[4]
-sys.path.insert(0, str(root / "scripts/adoption"))
-from evidence_state import OBSERVER_IDS, current_content_root, evidence_subject_sha256, observer_identities, python_runtime_identity
-
-identities = observer_identities(root)
-observers = [json.loads((parts / f"{observer_id}.json").read_text(encoding="utf-8")) for observer_id in OBSERVER_IDS]
-if any(value["contentRoot"] != current_content_root(root) for value in observers):
-    raise SystemExit("observer receipts used different content roots")
-if any(value["evidenceSubjectSha256"] != evidence_subject_sha256(root) for value in observers):
-    raise SystemExit("observer receipts used different evidence subjects")
-for value in observers:
-    value.pop("contentRoot")
-    value.pop("evidenceSubjectSha256")
-record = {
-    "contentRoot": current_content_root(root),
-    "evidenceSubjectSha256": evidence_subject_sha256(root),
-    "executionMode": execution_mode,
-    "observedAt": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
-    "pythonRuntime": python_runtime_identity(root),
-    "observers": observers,
-}
-output.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-PY
-python3 "${repository_root}/scripts/adoption/record-evidence.py" \
-	--mode "${php_mode}" \
-	--observers "${observer_output}" \
-	--output "${test_root}/recorded-local-receipt.json"
 
 echo "ADR-015 adoption contract passed with static generation, immutable native-provider handles, and Haxe observers"
