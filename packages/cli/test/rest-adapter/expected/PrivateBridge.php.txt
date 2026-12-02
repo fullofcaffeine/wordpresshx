@@ -1,0 +1,89 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Acme\Probe;
+
+class PrivateBridge {
+	/**
+	 * Serves REST requests with probe.Notes.show.
+	 *
+	 * @param \WP_REST_Request $request The matched REST request; WordPress has validated its route arguments.
+	 * @return \WP_Error|\WP_REST_Response The typed record, or an error when a value does not match its declared type.
+	 */
+	public static function show(\WP_REST_Request $request) {
+		$id = $request->get_url_params()['id'] ?? null;
+		if ( \is_int( $id ) ) {
+			$record = (array) \Private\Probe\Notes::show( $id );
+			$record = array(
+				'id'    => $record['id'] ?? null,
+				'title' => $record['title'] ?? null,
+				'done'  => $record['done'] ?? null,
+			);
+			if ( \is_int( $record['id'] ) && \is_string( $record['title'] ) && \is_bool( $record['done'] ) ) {
+				return new \WP_REST_Response( $record, 200 );
+			}
+			return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared record.', array(
+				'status' => 500,
+			) );
+		}
+		return new \WP_Error( 'rest_invalid_param', 'Invalid parameter(s): id', array(
+			'status' => 400,
+		) );
+	}
+
+	/**
+	 * Serves REST requests with probe.Notes.status.
+	 *
+	 * @param \WP_REST_Request $request The matched REST request; WordPress has validated its route arguments.
+	 * @return \WP_Error|\WP_REST_Response The typed record, or an error when a value does not match its declared type.
+	 */
+	public static function status(\WP_REST_Request $request) {
+		unset( $request );
+		$record = (array) \Private\Probe\Notes::status();
+		$record = array(
+			'ok' => $record['ok'] ?? null,
+		);
+		if ( \is_bool( $record['ok'] ) ) {
+			return new \WP_REST_Response( $record, 200 );
+		}
+		return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared record.', array(
+			'status' => 500,
+		) );
+	}
+
+	/**
+	 * Serves REST requests with probe.Notes.greet.
+	 *
+	 * @param \WP_REST_Request $request The matched REST request; WordPress has validated its route arguments.
+	 * @return \WP_Error|\WP_REST_Response The typed record, or an error when a value does not match its declared type.
+	 */
+	public static function greet(\WP_REST_Request $request) {
+		$name = $request->get_url_params()['name'] ?? null;
+		if ( \is_string( $name ) && \wp_is_valid_utf8( $name ) ) {
+			$record = (array) \Private\Probe\Notes::greet( $name );
+			$record = array(
+				'message' => $record['message'] ?? null,
+			);
+			if ( \is_string( $record['message'] ) ) {
+				return new \WP_REST_Response( $record, 200 );
+			}
+			return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared record.', array(
+				'status' => 500,
+			) );
+		}
+		return new \WP_Error( 'rest_invalid_param', 'Invalid parameter(s): name', array(
+			'status' => 400,
+		) );
+	}
+
+	/**
+	 * Allows the request when the current user has the edit_posts capability.
+	 *
+	 * @param \WP_REST_Request $request The matched REST request; this check does not read it.
+	 */
+	public static function can_edit_posts(\WP_REST_Request $request): bool {
+		unset( $request );
+		return \current_user_can( 'edit_posts' );
+	}
+}

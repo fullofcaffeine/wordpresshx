@@ -117,9 +117,13 @@ class WordPressPublicAdapterPlan {
 			unique(identities, "rest:" + route.stableIdentity(), "REST route");
 			final callback = publicStatic(route.callback, "REST callback");
 			requireParameters(callback, ["\\WP_REST_Request"], "REST callback");
-			final permission = publicStatic(route.permissionCallback, "REST permission callback");
-			requireParameters(permission, ["\\WP_REST_Request"], "REST permission callback");
-			requireReturn(permission, "bool", "REST permission callback");
+			switch route.permission {
+				case PublicRoute:
+				case PermissionMethod(name):
+					final permission = publicStatic(name, "REST permission callback");
+					requireParameters(permission, ["\\WP_REST_Request"], "REST permission callback");
+					requireReturn(permission, "bool", "REST permission callback");
+			}
 		}
 		for (block in blockValues) {
 			unique(identities, "block:" + block.blockName, "block registration");

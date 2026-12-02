@@ -210,7 +210,10 @@ class WordPressPublicAdapterArtifact {
 				route: route.route,
 				method: WordPressRestMethodTools.constantName(route.method),
 				callback: plan.absoluteAdapterClass + "::" + route.callback.value,
-				permissionCallback: plan.absoluteAdapterClass + "::" + route.permissionCallback.value
+				permissionCallback: switch route.permission {
+					case PublicRoute: "__return_true";
+					case PermissionMethod(method): plan.absoluteAdapterClass + "::" + method.value;
+				}
 			});
 		}
 		final blockRecords:Array<WordPressPublicAdapterManifestBlock> = [];
