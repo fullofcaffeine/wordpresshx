@@ -137,6 +137,8 @@ jobs:
         run: haxelib install formatter 1.18.0 --quiet
       - name: Validate immutable container inputs
         run: python3 scripts/docker/check-image-lock.py
+      - name: Test the shared wait for a ready WordPress container
+        run: bash scripts/wordpress/test-wait-for-wordpress.sh
       - name: Generate the native public PHP plugin fixture
         run: bash compiler/wordpress/scripts/test.sh
       - name: Prove standard-plugin and mu-plugin lifecycle on WordPress 7.0
