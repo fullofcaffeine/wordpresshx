@@ -7,6 +7,7 @@
 - Profiles/layers: SDK/CLI release train, exact profiles, compiler/toolchain pins, generated artifacts, security response, compatibility claims, and rollback
 - Supersedes: the provisional no-release wording in the bootstrap governance files
 - Superseded by: none
+- Amended by: owner decision 2026-12-01; the routine maintainer flow is one pull request per change, merged after CI passes, instead of direct pushes to `main` (AGENTS.md, "Pull-Request Delivery")
 
 ## Context
 

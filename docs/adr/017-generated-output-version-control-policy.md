@@ -7,6 +7,7 @@
 - Profiles/layers: SDK repository; generated consumer projects; exact-profile build, package, and release lanes
 - Supersedes: none; resolves the generated-output VCS question deferred by ADR-016
 - Superseded by: none
+- Amended by: owner decision 2026-12-01; every WordPressHx change now lands through its own pull request (AGENTS.md, "Pull-Request Delivery")
 
 ## Context
 
@@ -159,9 +160,10 @@ committed generated file in place. The remediation is to change Haxe or the
 responsible generator and regenerate.
 
 “Reviewed together” means the accountable maintainer examines the complete
-change and regeneration evidence. It does not require a pull request in this
-repository; routine WordPressHx work continues to follow the direct-to-main
-policy after gates pass.
+change and its regeneration in the same pull request. (Amended 2026-12-01:
+this text first said no pull request was required, because routine work
+landed directly on `main`. Every change now lands through its own pull
+request.)
 
 ### Release always regenerates, independent of branch policy
 
