@@ -234,6 +234,33 @@ assert_compile_negative "runtime-divisor-int-division" "reflaxe.php Std.int divi
 assert_compile_negative "zero-int-division" "reflaxe.php Std.int division requires exact Int operands and a compiler-proven nonzero divisor"
 assert_compile_negative "overflow-int-division" "reflaxe.php constant Int division must produce a signed 32-bit result"
 assert_compile_negative "float-int-division" "reflaxe.php Std.int division requires exact Int operands and a compiler-proven nonzero divisor"
+# Shapes next to the text-building slice (test/differential/string-building)
+# that stay rejected. An Array<String> is never a local, never changed, never
+# indexed, and never returned, so PHP copying it is unobservable.
+assert_compile_negative "string-array-local" "Main.hx:5: characters 3-29 : reflaxe.php does not yet admit Array<String> locals"
+assert_compile_negative "string-array-push" "Main.hx:11: characters 3-21 : reflaxe.php Array<Int>.push requires a compiler-owned non-null Array<Int> local"
+assert_compile_negative "string-array-index" "Main.hx:11: characters 10-19 : reflaxe.php supports only String literals, String locals"
+assert_compile_negative "string-array-return" "Main.hx:14: lines 14-16 : reflaxe.php supports only Void, Int, Bool, String, and Null<String> method returns"
+# Only the exact comprehension Haxe types as one loop is admitted: not a
+# guarded one, not one Haxe unrolled over a literal, and not one whose text
+# reads a local the closure could not copy.
+assert_compile_negative "comprehension-guard" "Main.hx:11: characters 10-56 : reflaxe.php supports only an array comprehension"
+assert_compile_negative "comprehension-over-literal" "Main.hx:11: characters 10-52 : reflaxe.php supports only an array comprehension"
+assert_compile_negative "comprehension-nullable-capture" "Main.hx:12: characters 10-64 : reflaxe.php supports only an array comprehension"
+# The closure copies what the text reads, so it may read only values that
+# cannot change: not this (the build keeps Haxe from unrolling the loop over
+# a literal, so the comprehension reaches the check), an object, or a closure.
+assert_compile_negative "comprehension-this-capture" "Main.hx:18: characters 10-55 : reflaxe.php supports only an array comprehension"
+assert_compile_negative "comprehension-object-capture" "Main.hx:12: characters 10-54 : reflaxe.php supports only an array comprehension"
+assert_compile_negative "comprehension-closure-capture" "Main.hx:14: characters 10-45 : reflaxe.php supports only an array comprehension"
+# Haxe and PHP write Bool (and Float and null) as different text.
+assert_compile_negative "std-string-bool" "Main.hx:11: characters 20-37 : reflaxe.php converts only an exact Int value to String with Std.string"
+# PHP evaluates implode's separator before the array; a call could reorder output.
+assert_compile_negative "join-call-separator" "Main.hx:11: characters 10-37 : reflaxe.php Array<String>.join requires a String literal or String local separator"
+assert_compile_negative "int-array-join" "Main.hx:6: characters 15-31 : reflaxe.php joins only Array<String> values"
+# A conditional's branches are checked like any String position.
+assert_compile_negative "nullable-conditional-branch" "Main.hx:7: characters 37-44 : reflaxe.php supports only String literals, String locals"
+assert_compile_negative "float-string-parameter" "reflaxe.php supports only String, Int, Bool, and Array<String> parameters for static String-returning methods"
 python3 "${repository_root}/scripts/lint/haxe-weak-type-guard.py" "${fixture_root}"
 
 echo "reflaxe.php numeric/local/control-flow/function-call/while/array/string/bool/instance-layout/closure/exception/null/runtime semantic slices passed"

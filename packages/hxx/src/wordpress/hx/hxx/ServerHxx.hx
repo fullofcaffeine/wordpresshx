@@ -31,6 +31,15 @@ class ServerHxx {
 		return ServerHxxLowerer.lower(markup);
 	}
 
+	/**
+		The body of the `<for>` block numbered `id`, lowered where Haxe types
+		the comprehension that `lower` wrote for it. Private for the same
+		reason as `lower`.
+	**/
+	static macro function lowerLoopBody(id:Int):Expr {
+		return ServerHxxLowerer.lowerLoopBody(id);
+	}
+
 	#if macro
 	public static function enable():Void {
 		Compiler.addGlobalMetadata("", "@:build(wordpress.hx.hxx.ServerHxx.build())", true, true, false);

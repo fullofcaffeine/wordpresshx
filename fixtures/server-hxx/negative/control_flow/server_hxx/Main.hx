@@ -6,6 +6,6 @@ class Main {
 	public static function main():Void {}
 
 	public static function render(title:String):ServerMarkup {
-		return <div><if {title == ""}><p>Untitled</p></if></div>;
+		return <div><switch {title}><case {""}><p>Untitled</p><case {_}><p>{title}</p></switch></div>;
 	}
 }

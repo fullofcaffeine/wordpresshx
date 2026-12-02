@@ -76,5 +76,5 @@ server_hxx_compile() {
 server_hxx_compile_fixture() {
 	local output_root="$1"
 	server_hxx_compile "$(git -C "${server_hxx_package_root}" rev-parse --show-toplevel)/fixtures/server-hxx/src" "${output_root}" \
-		"${server_hxx_enable[@]}" server_hxx.TodoCard
+		"${server_hxx_enable[@]}" server_hxx.TodoCard server_hxx.TodoList
 }

@@ -60,6 +60,28 @@ The current admitted surface is deliberately bounded:
   then create that abstract's values without the abstract's own code. The
   annotation is accepted only on methods. The function name cannot contain
   PHP syntax;
+- a text-building slice for static methods that return String: their
+  required parameters may mix `String`, `Int`, `Bool`, and `Array<String>`
+  (native `string`, `int`, `bool`, and `array`); `condition ? a : b` (or
+  `if`/`else` used as a value) between two Strings lowers to a parenthesized
+  PHP conditional that evaluates only the chosen branch; `Std.string` of an
+  exact `Int` lowers to `(string)`, which writes the same decimal text; and
+  an `Array<String>` parameter, literal, or array comprehension
+  `[for (name in values) text]` over another such value can be joined with
+  a String literal or local separator. The comprehension lowers to
+  `implode(separator, array_map(static function (string $name) use (...):
+  string { return text; }, values))`. Only the exact loop the Haxe 4.3
+  typer makes of a comprehension is accepted (not a guarded one, and not
+  one Haxe unrolled over an array literal), and its text may read only
+  String, Bool, Int, and Array<String> locals, which the closure copies.
+  No admitted code assigns a local inside an expression or changes an
+  `Array<String>` (no locals, push, pop, index read or write, or return of
+  one), so the copies and PHP's by-value arrays behave like Haxe's shared
+  values. The differential fixture `test/differential/string-building`
+  runs the slice on the Haxe interpreter and on PHP; the semantic-matrix
+  negatives `string-array-*`, `comprehension-*`, `std-string-bool`,
+  `join-call-separator`, `int-array-join`, `nullable-conditional-branch`,
+  and `float-string-parameter` keep the nearby shapes rejected;
 - every admitted type also when it is reached through a typedef
   (`typedef Count = Int`, including typedefs of typedefs) or a plain abstract.
   A plain abstract is one that is not a core type and declares nothing that
