@@ -8,18 +8,24 @@ mac_temp="/var/fol""ders/"
 mac_private_temp="/private/var/fol""ders/"
 windows_users='[A-Za-z]:\\Us''ers\\'
 absolute_local_pattern="(${mac_users}[^[:space:]\"'<>]+|${linux_home}[^[:space:]\"'<>]+|${mac_temp}[^[:space:]\"'<>]+|${mac_private_temp}[^[:space:]\"'<>]+|${windows_users}[^[:space:]\"'<>]+)"
-findings_file="$(mktemp "${TMPDIR:-/tmp}/wordpresshx-local-paths.XXXXXX")"
-trap 'rm -f "${findings_file}"' EXIT
 
+# Every line that ever existed in reachable history was added by some commit,
+# so reading each commit's diff once covers the same content as checking out
+# every revision, without rescanning the whole tree for each commit. -m also
+# diffs merge commits against each parent, so a line introduced while
+# resolving a merge is not skipped. Binary files are ignored, as with git grep -I.
 echo "[local-path-audit] Scanning every reachable Git revision"
-while IFS= read -r revision; do
-  git -C "${repository_root}" grep -I -n -E "${absolute_local_pattern}" "${revision}" -- . \
-    >> "${findings_file}" 2>/dev/null || true
-done < <(git -C "${repository_root}" rev-list --all)
+findings="$(git -C "${repository_root}" log --all -m --extended-regexp \
+  -G "${absolute_local_pattern}" --format='%h %s')"
 
-if [[ -s "${findings_file}" ]]; then
+if [[ -n "${findings}" ]]; then
   echo "[local-path-audit] ERROR: machine-local paths exist in reachable history." >&2
-  sed -n '1,80p' "${findings_file}" >&2
+  echo "[local-path-audit] Commits whose changes add or remove such a path:" >&2
+  printf '%s\n' "${findings}" | sed -n '1,40p' >&2
+  echo "[local-path-audit] Added lines:" >&2
+  git -C "${repository_root}" log --all -m --extended-regexp -G "${absolute_local_pattern}" \
+    -p --format='commit %h' \
+    | grep -E "^commit |^\+.*${absolute_local_pattern}" | sed -n '1,80p' >&2 || true
   exit 1
 fi
 
