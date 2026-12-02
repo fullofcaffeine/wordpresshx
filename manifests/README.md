@@ -1,19 +1,11 @@
 # Locks and evidence manifests
 
-This directory contains immutable toolchain/upstream locks, architecture locks, evidence receipts, and future release manifests. No placeholder hash may be interpreted as a pin; exact identities are added by the corresponding gate bead.
+This directory contains immutable toolchain/upstream locks, architecture locks, and future release manifests. No placeholder hash may be interpreted as a pin; exact identities are added by the corresponding gate bead.
 
-- `testing-strategy.json` is the checked behavior-first test authority. It
-  keeps compiler/adapter, WordPress runtime/ABI, package/install,
-  Gutenberg/browser, and migration/downstream scorecards independent; maps
-  R0-R5 feedback rings and example tiers; records the representative
-  ADR-009/ADR-012 red/oracle/tracer workflow; and defines a conservative,
-  observation-only semantic selector. Its timing and hosted-run observations
-  are recorded separately in `evidence/testing-strategy-baseline.json` and do
-  not broaden any product or publication claim. The controlled historical
-  `JsonPlan.success` sensitivity replay is byte-bound separately in
-  `evidence/testing-strategy-json-red-proof.json`; the older Oracle report is
-  retained as independent finding authority, not misreported as having run the
-  later overlay.
+The `evidence/` receipts that used to live here, and the testing-strategy
+manifest that read them, were retired on 2026-12-01 (`wordpresshx-4uh.4`): a
+pull request's CI run is the evidence for a change. Receipt names below are
+historical labels; the receipts themselves remain in Git history.
 
 - `package-topology.json` is the accepted ADR-003 public-artifact, source-module, dependency-direction, and independent-versioning map. Its `not-published` claim and `publicationAuthorized: false` are deliberate; topology acceptance is not a registry release.
 - `php-emission-policy.json` is the accepted ADR-005 semantic file/symbol/edge
@@ -179,7 +171,6 @@ This directory contains immutable toolchain/upstream locks, architecture locks, 
   root npm graph explicitly. The
   aggregate does not make a package publishable and later gates must add or
   supersede an entry before admitting a new input.
-- `evidence/` contains the command, environment, hosted-CI, limitation, and artifact evidence behind a lock entry.
 
 The first resolved external input is genes-ts `v1.33.0`, recorded by
 `wordpresshx-sdk-030`. SDK-031 preserves the historical `v1.36.3` strict
@@ -188,10 +179,10 @@ the active `v1.41.4` Gutenberg compiler through
 `packages/gutenberg/dependency-lock.json`, preserving both older lineages and
 adding the generalized React/hook foundation from upstream PR #74. The
 canonical public Git and Beads
-transport is recorded by `evidence/sdk-004-canonical-repository.json`. The
-first co-located PHP compiler import is recorded by
-`evidence/sdk-020-reflaxe-php-bootstrap.json`; it is an internal source receipt,
-not an external release pin.
+transport was recorded by receipt `SDK-004-CANONICAL-REPOSITORY`. The
+first co-located PHP compiler import was recorded by receipt
+`SDK-020-REFLAXE-PHP-BOOTSTRAP`; it was an internal source receipt, not an
+external release pin.
 
 Receipt `SDK-031-STRICT-BROWSER-PROFILE` records the generalized upstream
 Array-index fix, immutable Genes v1.36.3 admission, strict/classic compiler

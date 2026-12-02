@@ -152,7 +152,7 @@
   ],
   "evidence": {
     "architectureAccepted": true,
-    "executablePrototype": "manifests/evidence/adr-018-runtime-support-packaging.json",
+    "executablePrototype": "bash scripts/runtime-support/test.sh",
     "sdk024ProductionIntegration": "not-tested",
     "runtimeComposerDependencies": "unsupported",
     "sharedRuntime": "forbidden",

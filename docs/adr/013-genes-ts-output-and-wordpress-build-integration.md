@@ -459,7 +459,6 @@ Machine-readable authority:
 - manifests/browser-build-architecture.json;
 - manifests/upstream.lock.json;
 - manifests/toolchain.lock.json;
-- manifests/evidence/sdk-030-genes-ts-v1.33.0.json;
 - profiles/wp70-release/source.lock.json; and
 - generated/wp70-release/catalog-v1/catalog.json.
 

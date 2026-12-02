@@ -1,6 +1,6 @@
 # ADR-015: Interop and adoption contract format
 
-- Status: proposed
+- Status: proposed, frozen until M1
 - Date: 2026-07-19
 - Owners/reviewers: repository owner (product direction), Codex (architecture and executable-fixture implementation), separate Oracle interop review pending
 - Bead: `wordpresshx-adr-015`

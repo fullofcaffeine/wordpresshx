@@ -120,7 +120,7 @@
         },
         {
           "kind": "artifact-inspection",
-          "locator": "manifests/evidence/sdk-030-genes-ts-v1.33.0.json",
+          "locator": "manifests/upstream.lock.json",
           "blob": null,
           "sha256": null,
           "observation": "The inspected Haxelib release archive declares MIT metadata but omits a LICENSE file."
@@ -339,7 +339,7 @@
       "licenseEvidence": [
         {
           "kind": "artifact-metadata-and-inspection",
-          "locator": "manifests/evidence/sdk-030-genes-ts-v1.33.0.json",
+          "locator": "packages/gutenberg/dependency-lock.json",
           "blob": null,
           "sha256": null,
           "observation": "Haxelib metadata declares MIT; the inspected archive omits a license text."
