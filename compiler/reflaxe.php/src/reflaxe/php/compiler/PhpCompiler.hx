@@ -29,6 +29,7 @@ import reflaxe.php.print.PhpPrinter;
 import reflaxe.php.print.PhpRenderedFile;
 import sys.FileSystem;
 import sys.io.File;
+import reflaxe.php.ir.PhpSha256;
 #end
 
 #if macro
@@ -275,7 +276,7 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 	}
 
 	static function digest(content:String):String {
-		return Sha256.make(haxe.io.Bytes.ofString(content)).toHex().toLowerCase();
+		return PhpSha256.ofString(content);
 	}
 
 	function generatorSourceSha256():String {
@@ -285,7 +286,7 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 		collectGeneratorSources(sourceRoot, "", files);
 		files.sort((left, right) -> compareText(left.logical, right.logical));
 		final transcript = files.map(file -> "reflaxe/php/" + file.logical + "\n" + File.getContent(file.full) + "\n").join("");
-		return Sha256.make(haxe.io.Bytes.ofString(transcript)).toHex().toLowerCase();
+		return PhpSha256.ofString(transcript);
 	}
 
 	function collectGeneratorSources(root:String, relative:String, files:Array<{logical:String, full:String}>):Void {

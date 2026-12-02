@@ -70,4 +70,36 @@ if (( malformed_exit == 0 )) || [[ "${malformed_diagnostic}" != *"reflaxe.php ow
 	exit 1
 fi
 
+# Rebuilding unchanged source must not rewrite any file: same bytes and same
+# modification times, so file watchers and PHP opcode caches see no change.
+unchanged_root="${temporary_root}/unchanged"
+compile_semantic "${unchanged_root}"
+python3 - "${unchanged_root}" "${temporary_root}/unchanged-before.txt" <<'PY'
+import os, sys
+root, target = sys.argv[1], sys.argv[2]
+rows = []
+for directory, _, names in os.walk(root):
+    for name in names:
+        path = os.path.join(directory, name)
+        rows.append(f"{os.path.relpath(path, root)} {os.stat(path).st_mtime_ns}")
+open(target, "w").write("\n".join(sorted(rows)))
+PY
+sleep 1
+compile_semantic "${unchanged_root}"
+python3 - "${unchanged_root}" "${temporary_root}/unchanged-after.txt" <<'PY'
+import os, sys
+root, target = sys.argv[1], sys.argv[2]
+rows = []
+for directory, _, names in os.walk(root):
+    for name in names:
+        path = os.path.join(directory, name)
+        rows.append(f"{os.path.relpath(path, root)} {os.stat(path).st_mtime_ns}")
+open(target, "w").write("\n".join(sorted(rows)))
+PY
+if ! cmp -s "${temporary_root}/unchanged-before.txt" "${temporary_root}/unchanged-after.txt"; then
+	diff "${temporary_root}/unchanged-before.txt" "${temporary_root}/unchanged-after.txt" >&2 || true
+	echo "reflaxe.php rewrote files on an unchanged rebuild" >&2
+	exit 1
+fi
+
 echo "reflaxe.php generated-output ownership transitions passed"

@@ -1,6 +1,5 @@
 package reflaxe.php.ir;
 
-import haxe.crypto.Sha256;
 import haxe.io.Bytes;
 
 /** Authenticated UTF-8 source bytes under a logical, reproducible path. **/
@@ -15,6 +14,7 @@ class PhpSourceFile {
 	public final lineCount:Int;
 
 	final contentBytes:Bytes;
+	var contentLines:Null<PhpLineIndex> = null;
 
 	public function new(id:String, rootId:String, path:String, kind:PhpSourceKind, content:String) {
 		this.id = PhpStableId.validate(id, "source ID");
@@ -30,12 +30,20 @@ class PhpSourceFile {
 		this.content = content;
 		this.contentBytes = Bytes.ofString(content);
 		this.byteLength = contentBytes.length;
-		this.sha256 = Sha256.make(contentBytes).toHex().toLowerCase();
+		this.sha256 = PhpSha256.ofString(content);
 		this.lineCount = countLines(contentBytes);
 	}
 
 	public function positionAt(byteOffset:Int):PhpSourcePosition {
-		return positionIn(contentBytes, byteOffset);
+		return lines().position(byteOffset);
+	}
+
+	/** The line index of this file's content, built on first use. **/
+	public function lines():PhpLineIndex {
+		if (contentLines == null) {
+			contentLines = new PhpLineIndex(contentBytes);
+		}
+		return contentLines;
 	}
 
 	public function exactRange(startByte:Int, endByte:Int):PhpSourceRange {
@@ -51,21 +59,10 @@ class PhpSourceFile {
 	}
 
 	public static function positionIn(bytes:Bytes, byteOffset:Int):PhpSourcePosition {
-		if (bytes == null || byteOffset < 0 || byteOffset > bytes.length) {
+		if (bytes == null) {
 			throw "PHP source byte offset is out of bounds: " + byteOffset;
 		}
-		if (byteOffset < bytes.length && (bytes.get(byteOffset) & 0xc0) == 0x80) {
-			throw "PHP source byte offset splits a UTF-8 sequence: " + byteOffset;
-		}
-		var line = 1;
-		var lastNewline = -1;
-		for (index in 0...byteOffset) {
-			if (bytes.get(index) == 0x0a) {
-				line++;
-				lastNewline = index;
-			}
-		}
-		return new PhpSourcePosition(line, byteOffset - lastNewline - 1);
+		return new PhpLineIndex(bytes).position(byteOffset);
 	}
 
 	public static function countLines(bytes:Bytes):Int {
