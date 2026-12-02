@@ -12,22 +12,14 @@
     "manifest": {
       "identity": "wordpress-hx.generated-files.v1",
       "schemaPath": "schemas/generated-files.schema.json",
-      "schemaSha256": "84797a5b01061bb7f5cf48271488864ce12de1330723717a7e7336bab0c7b485",
       "currentFixturePath": "fixtures/ownership/valid/current.generated-files.json",
-      "currentFixtureSha256": "bbbfd94edbe635fd11ec74ba8c91cda2e8af9f20066e9114277fc3dd50fa26aa",
-      "currentManifestDigest": "8eb3aacde39cb47a06e1746baaa4930c01bb8c4a2d9e134739accf964606df20",
-      "nextFixturePath": "fixtures/ownership/valid/next.generated-files.json",
-      "nextFixtureSha256": "b00d0264c9a77dcd192544ed2e2449fb86c3534a02e53eeed8b57287bbea8ade",
-      "nextManifestDigest": "75b3f3074d03e5d6d17e5f6c31c08f7d64a85bccaa98029a65f243752f86166b"
+      "nextFixturePath": "fixtures/ownership/valid/next.generated-files.json"
     },
     "journal": {
       "identity": "wordpress-hx.ownership-journal.v1",
       "protocol": "wordpress-hx.ownership-transaction.v1",
       "schemaPath": "schemas/ownership-transaction-journal.schema.json",
-      "schemaSha256": "94ac4fe3665342c4fff8cef5d91c3d1496ddf2d25465bae2b13c4ffc608aa5af",
-      "fixturePath": "fixtures/ownership/valid/prepared.journal.json",
-      "fixtureSha256": "0f33f1f93a9e1026a28c15ecaaab2e1099c63ffeca72e3123afb1222b9e3966e",
-      "journalDigest": "82df11146fdefeaa493afd5df6cdb59f7202722ee3d6a26d8ea0f4575a6710b1"
+      "fixturePath": "fixtures/ownership/valid/prepared.journal.json"
     }
   },
   "authority": {
@@ -149,7 +141,6 @@
   "verification": {
     "command": "bash scripts/ownership/test-adr-contract.sh",
     "validatorPath": "scripts/ownership/test-contract.py",
-    "validatorSha256": "33cdac8c091a1b1659c3818a0a66a092b23002f3caab72f91955777db4d58e00",
     "positiveFilesystemCount": 11,
     "negativeFilesystemCount": 17,
     "negativeMutationCount": 25,

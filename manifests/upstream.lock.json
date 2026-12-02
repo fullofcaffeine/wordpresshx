@@ -8,8 +8,7 @@
       "profileId": "wp70-release",
       "catalogRevision": "wp70-release/catalog-v1",
       "sourceLock": {
-        "path": "profiles/wp70-release/source.lock.json",
-        "sha256": "002699113d01c0e19f0153ac8461c26f1d39394e56849b18baa1f632c1b3aa64"
+        "path": "profiles/wp70-release/source.lock.json"
       },
       "wordpressSource": {
         "repository": "https://github.com/WordPress/wordpress-develop.git",
@@ -48,8 +47,7 @@
       "generatedNamespace": "wordpress.profiles.gutenberg_forward_23_4",
       "generatedArtifactRoot": "generated/gutenberg-forward-23.4/catalog-v1",
       "sourceLock": {
-        "path": "profiles/gutenberg-forward-23.4/source.lock.json",
-        "sha256": "6253e48823534c5bad64a6876e78c605b3b7180fc41fe5ce83e829532356b109"
+        "path": "profiles/gutenberg-forward-23.4/source.lock.json"
       },
       "gutenbergSource": {
         "repository": "https://github.com/WordPress/gutenberg.git",
@@ -158,7 +156,6 @@
       },
       "dependencyLock": {
         "path": "packages/hxx/dependency-lock.json",
-        "sha256": "a26d44e9296a4bd0ac8373e9b0456d10dc1f32d2c187728ee3ac9a3690d378b7",
         "resolvedTransitiveCount": 5
       },
       "usage": "internal-parser-and-positioned-syntax-types-only",

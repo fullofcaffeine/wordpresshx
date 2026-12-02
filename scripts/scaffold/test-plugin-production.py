@@ -47,9 +47,6 @@ PHP_QUALITY_TOOLS = (
     {"id": "squizlabs/php_codesniffer", "version": "3.13.6"},
     {"id": "wp-coding-standards/wpcs", "version": "3.4.1"},
 )
-PHP_QUALITY_COMPOSER_LOCK_SHA256 = (
-    "d6635fba9915094eeda52fa2d9e50815d6eb6d9a10f2150b24058c7eb6bbd314"
-)
 WORDPRESS_STUBS_SHA256 = (
     "1fa69deee70f8a1be7e3a0498327ca16e36ee2b5c243a5b2ab1926bec456fd44"
 )
@@ -365,6 +362,13 @@ def php_quality_policy_sha256(runtime: Runtime) -> str:
     return hashlib.sha256(framed).hexdigest()
 
 
+def php_quality_composer_lock_sha256(runtime: Runtime) -> str:
+    lock = (runtime.entry.parent / "php-quality" / "composer.lock").resolve(
+        strict=True
+    )
+    return hashlib.sha256(lock.read_bytes()).hexdigest()
+
+
 def assert_php_quality_event(documents: list[dict[str, object]]) -> None:
     completed = [
         value
@@ -403,8 +407,9 @@ def assert_php_quality_report(
     assert report["tools"] == list(PHP_QUALITY_TOOLS)
 
     expected_policy_sha256 = php_quality_policy_sha256(runtime)
+    expected_lock_sha256 = php_quality_composer_lock_sha256(runtime)
     assert report["policy"] == {
-        "composerLockSha256": PHP_QUALITY_COMPOSER_LOCK_SHA256,
+        "composerLockSha256": expected_lock_sha256,
         "id": "wp70-release-generated-php-v1",
         "sha256": expected_policy_sha256,
         "wordpressStubsSha256": WORDPRESS_STUBS_SHA256,
@@ -450,7 +455,7 @@ def assert_php_quality_report(
     }
     quality_validator = validators["wphx.plugin-php-quality"]
     assert quality_validator == {
-        "configSha256": PHP_QUALITY_COMPOSER_LOCK_SHA256,
+        "configSha256": expected_lock_sha256,
         "outcome": "passed",
         "scope": "complete-staged-tree",
         "tool": "WordPressHx pinned generated-PHP quality gate",

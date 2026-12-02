@@ -336,8 +336,6 @@
     "eventHandlers": "typed-callbacks-in-browser-HXX-only"
   },
   "prototypeEvidence": {
-    "sourceTreeSha256": "fd2f830962943c2ea55d0fd6af45f29f15d9f7703c91725d44f271b23729c85e",
-    "transcriptSha256": "1d6a709730ce4e31e0c54633715e142ac1d00ae4289659a7ad1c6fe3a83b3b4c",
     "contextCount": 11,
     "allowedEdgeCount": 12,
     "forbiddenEdgeCount": 15,

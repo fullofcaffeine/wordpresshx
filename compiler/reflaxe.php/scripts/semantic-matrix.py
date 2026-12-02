@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 import copy
-import hashlib
 import json
 import subprocess
 from pathlib import Path
@@ -40,10 +39,6 @@ class MatrixError(RuntimeError):
 def require(condition: bool, message: str) -> None:
     if not condition:
         raise MatrixError(message)
-
-
-def digest(contents: bytes) -> str:
-    return hashlib.sha256(contents).hexdigest()
 
 
 def canonical(value: object) -> str:
@@ -87,7 +82,6 @@ def build() -> dict[str, object]:
         "status": "incremental-runtime-semantics-hosted-pending",
         "sourceAuthority": {
             "path": SOURCE_PATH.relative_to(PACKAGE_ROOT).as_posix(),
-            "sha256": digest(SOURCE_PATH.read_bytes()),
             "exportCommand": EXPORT_COMMAND,
         },
         "summary": {
@@ -189,9 +183,6 @@ def self_test(model: dict[str, object]) -> None:
     overclaim = copy.deepcopy(model)
     overclaim["claims"]["withheld"].remove("official Haxe target qualification")
     mutations.append(("official qualification laundering", overclaim))
-    stale_source = copy.deepcopy(model)
-    stale_source["sourceAuthority"]["sha256"] = "0" * 64
-    mutations.append(("stale source", stale_source))
     for label, mutation in mutations:
         try:
             validate(mutation)

@@ -40,15 +40,12 @@
       "rawDocCommentInput": false,
       "commentInjectionRejected": true
     },
-    "packageFileCount": 40,
-    "packageContentSha256": "6dd9674acefeab7ed0aa345dcd8d540f0c3abcdc9f230b0af9064e8b703d693b"
+    "packageFileCount": 40
   },
   "toolchain": {
     "policyId": "wp70-release-generated-php-v1",
-    "policySha256": "81721f1b8518b05e15f10175c4002c31fb3a8e1b3c1591a2335d213704656141",
     "manifest": "tooling/php-quality/composer.json",
     "lock": "tooling/php-quality/composer.lock",
-    "lockSha256": "d6635fba9915094eeda52fa2d9e50815d6eb6d9a10f2150b24058c7eb6bbd314",
     "composer": {
       "version": "2.10.2",
       "artifactSha256": "5ee7125f8a30a34d246cefdc0bc85b8a783b28f2aec968994118512350d28027"

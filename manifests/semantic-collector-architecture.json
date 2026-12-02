@@ -6,8 +6,7 @@
   "contracts": {
     "config": {
       "identity": "wordpress-hx.semantic-collector-config.v1",
-      "path": "schemas/semantic-collector-config.schema.json",
-      "sha256": "67504beb95ac413ee9751b8daad6806c3ad1a6d440dc88c7042b86575e6b7799"
+      "path": "schemas/semantic-collector-config.schema.json"
     },
     "plan": {
       "identity": "wordpress-hx.semantic-plan.v1",
@@ -17,7 +16,6 @@
     "inputs": {
       "identity": "wordpress-hx.semantic-collector-inputs.v1",
       "path": "schemas/semantic-collector-inputs.schema.json",
-      "sha256": "a6c569405fce7b6953f6ef0a615696c893190dae1ad4235c7ea3c235aa01d25b",
       "fingerprintAlgorithm": "sha256-canonical-json-without-fingerprint-and-planDigest-v1"
     },
     "nodeSchemas": [
@@ -188,9 +186,6 @@
     "nodeCount": 3,
     "resourceCount": 1,
     "environmentCount": 1,
-    "collectorSourceSha256": "813266ac5d53c43f3e0968d427a5395957644bbd2624f26fa9f6237a1e53ae19",
-    "effectiveInputsFingerprint": "d5dce8b9d64bbc67ac7a0f564cb00fd596c4bdccc0d363ba6559ad793ac780eb",
-    "planDigest": "65682cd91adc1bfe9e60e2c1072b9b4ea60505489847212b277bcd088dbd25c5",
     "jsonBoundaryVectorCount": 8,
     "directVsServerByteEquality": "passed",
     "sourceLocatedDiagnostics": "passed",

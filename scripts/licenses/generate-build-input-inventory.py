@@ -904,14 +904,15 @@ class InventoryBuilder:
                 component.exact_evidence_ids.add(evidence_id)
 
     def build(self) -> tuple[dict[str, object], dict[str, object]]:
+        # Each source records which lock was parsed and how, not a digest of
+        # the lock file: the components below carry the third-party identities,
+        # and a file digest made the inventory stale on every unrelated edit.
         for relative in inventory_sources(self.root):
-            path = self.root / relative
-            value = read_object(path)
+            value = read_object(self.root / relative)
             parser, component_count = self.parse(relative, value)
             self.source_records.append(
                 {
                     "path": relative,
-                    "sha256": sha256_bytes(path.read_bytes()),
                     "parser": parser,
                     "componentObservationCount": component_count,
                 }

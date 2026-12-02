@@ -711,8 +711,7 @@
   "schemaVersion": 1,
   "sourceAuthority": {
     "exportCommand": "haxe -cp src -cp test/semantic-matrix/tool --run MatrixExport",
-    "path": "src/reflaxe/php/compiler/PhpSemanticCapabilities.hx",
-    "sha256": "cfbdf98917fe2ab61d1b01b1da2b7c4a4239eafa8d53ea2a1b4e0d29f8bff9a3"
+    "path": "src/reflaxe/php/compiler/PhpSemanticCapabilities.hx"
   },
   "status": "incremental-runtime-semantics-hosted-pending",
   "summary": {
