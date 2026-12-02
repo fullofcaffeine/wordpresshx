@@ -7,6 +7,12 @@ with one positioned Haxe error: the expected line, the exact source text the
 error range covers (or the line range of a multi-line entry), and the
 expected message are written by hand below. The contract table that the wphx
 plan reader uses must expand to the hand-written rows in CONTRACT_ROWS.
+
+The generated adapter methods are checked at their own level: the CLI's
+adapter generator, run on the Haxe interpreter, must print the hand-written
+test/hook-adapter/expected/PrivateBridge.php.txt for a test-only action with
+parameters and a filter, and that PHP must call the typed method on matching
+arguments and report _doing_it_wrong only on mismatched ones.
 """
 
 from __future__ import annotations
@@ -19,6 +25,7 @@ import tempfile
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parents[1]
+REPOSITORY = PACKAGE.parents[1]
 API = PACKAGE / "project-api"
 FIXTURES = PACKAGE / "test/project-api"
 ERROR = re.compile(
@@ -194,6 +201,89 @@ def check_contract_table() -> None:
         raise SystemExit(f"reviewed hook contract table differs:\n{result.stdout}{result.stderr}")
 
 
+ADAPTER_RUNNER = r"""<?php
+declare(strict_types=1);
+
+namespace Private\Probe {
+    final class Site
+    {
+        /** @var list<string> */
+        public static $calls = array();
+
+        public static function onSave(int $postId, bool $update): void
+        {
+            self::$calls[] = 'onSave(' . $postId . ',' . ($update ? 'true' : 'false') . ')';
+        }
+
+        public static function shout(string $title): string
+        {
+            self::$calls[] = 'shout(' . $title . ')';
+            return strtoupper($title);
+        }
+    }
+}
+
+namespace {
+    $wrong = array();
+
+    function _doing_it_wrong(string $function, string $message, string $version): void
+    {
+        global $wrong;
+        $wrong[] = $function;
+    }
+
+    require $argv[1];
+    $results = array(
+        'actionMatch' => \Acme\Probe\PrivateBridge::onSave(7, true),
+        'actionMismatch' => \Acme\Probe\PrivateBridge::onSave('7'),
+        'filterMatch' => \Acme\Probe\PrivateBridge::shout('seed'),
+        'filterMismatch' => \Acme\Probe\PrivateBridge::shout(null),
+    );
+    echo json_encode(array('calls' => \Private\Probe\Site::$calls, 'results' => $results, 'wrong' => $wrong)), "\n";
+}
+"""
+
+# Hand-written: matching calls reach the typed methods and report nothing; each
+# mismatched call reports once and never reaches its typed method.
+ADAPTER_BEHAVIOR = {
+    "calls": ["onSave(7,true)", "shout(seed)"],
+    "results": {"actionMatch": None, "actionMismatch": None, "filterMatch": "SEED", "filterMismatch": None},
+    "wrong": ["Acme\\Probe\\PrivateBridge::onSave", "Acme\\Probe\\PrivateBridge::shout"],
+}
+
+
+def check_adapter_shapes(scratch: Path) -> None:
+    printed = subprocess.run(
+        [
+            "haxe",
+            "-cp",
+            str(PACKAGE / "src"),
+            "-cp",
+            str(REPOSITORY / "compiler/reflaxe.php/src"),
+            "-cp",
+            str(REPOSITORY / "compiler/wordpress/src"),
+            "-cp",
+            str(PACKAGE / "test/hook-adapter/src"),
+            "-main",
+            "hookadapter.PrintAdapters",
+            "--interp",
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    expected = (PACKAGE / "test/hook-adapter/expected/PrivateBridge.php.txt").read_text(encoding="utf-8")
+    if printed.returncode != 0 or printed.stdout != expected:
+        raise SystemExit(f"generated hook adapters differ from the hand-written PHP:\n{printed.stdout}{printed.stderr}")
+    bridge = scratch / "PrivateBridge.php"
+    bridge.write_text(printed.stdout, encoding="utf-8")
+    runner = scratch / "run-adapters.php"
+    runner.write_text(ADAPTER_RUNNER, encoding="utf-8")
+    executed = subprocess.run(["php", str(runner), str(bridge)], text=True, capture_output=True, check=False)
+    if executed.returncode != 0 or executed.stderr or json.loads(executed.stdout) != ADAPTER_BEHAVIOR:
+        raise SystemExit(f"generated hook adapters behaved unexpectedly:\n{executed.stdout}{executed.stderr}")
+
+
 def check_negative(scratch: Path, case: str, line: int, token: str, message: str) -> None:
     plan = scratch / f"{case}.json"
     result = compile_fixture(f"negative.{case}", plan)
@@ -226,11 +316,12 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="wordpresshx-project-api-") as raw:
         scratch = Path(raw)
         check_contract_table()
+        check_adapter_shapes(scratch)
         check_positive(scratch)
         for case, (line, token, message) in NEGATIVE_CASES.items():
             check_negative(scratch, case, line, token, message)
     print(
-        "WordPressHx project API hooks passed: contract table, 1 positive plan, "
+        "WordPressHx project API hooks passed: contract table, adapter shapes, 1 positive plan, "
         f"{len(NEGATIVE_CASES)} positioned compile errors"
     )
 
