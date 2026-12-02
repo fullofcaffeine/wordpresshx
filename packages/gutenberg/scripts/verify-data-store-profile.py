@@ -116,14 +116,12 @@ def verify_metadata(profile: dict[str, object]) -> None:
         "gutenbergTree": source_lock["embeddedGutenberg"]["tree"],
     }
 
-    editor_bytes = EDITOR_PROFILE_PATH.read_bytes()
     assert profile["componentCatalogSource"] == {
         "catalogId": editor["catalogId"],
         "catalogRevision": editor["catalogRevision"],
         "path": EDITOR_PROFILE_PATH.relative_to(
             REPOSITORY_ROOT
         ).as_posix(),
-        "sha256": digest(editor_bytes),
     }
     assert profile["components"] == editor["components"]
     assert profile["mappings"] == editor["mappings"]

@@ -28,44 +28,31 @@ packet includes:
 Read [`packet/README.md`](packet/README.md) first. It maps each required review
 category to the smallest useful set of files.
 
-## Record the review
+## Review record
 
-1. Copy `reviewer-receipt.template.json` to `reviewer-receipt.json`.
-2. Replace every placeholder and review all six categories.
-3. Add every finding to `findings`, including non-blocking observations.
-4. Resolve every blocking finding and review the replacement packet before
-   selecting `accepted`.
-5. Compute `receiptDigest` as SHA-256 over canonical JSON with
-   `receiptDigest` omitted.
-6. Run:
+The review is complete. [`reviewer-receipt.json`](reviewer-receipt.json)
+records the accepted 2026-07-26 review. It is review history, not a gate: the
+script that re-checked the receipt's digests against this packet was removed
+on 2026-12-02 (wordpresshx-4uh.7), because a completed receipt cannot catch a
+defect in current code.
 
-   ```bash
-   python3 scripts/php-review/validate-g1-review.py \
-     review/g1-php-readability/reviewer-receipt.json
-   ```
+## The packet is a fixed record
 
-The validator rejects placeholders, self-review, incomplete category coverage,
-open blocking findings, a stale packet identity, and publication or production
-support claims. Automated validation proves receipt consistency; the separate
-review context remains responsible for the technical judgment.
+The packet records what the reviewer saw at implementation commit
+`d6f74f9ac009862f0f65b2a46c67b69999b7fea9`, so a reader can inspect it without
+installing Haxe, PHP, Node, or Docker. It is not rebuilt. The script that built
+it, `scripts/php-review/build-g1-packet.py`, was removed on 2026-12-01 together
+with the evidence receipts (pull request #21); it remains in Git history.
 
-## Rebuild the packet
-
-The packet is generated, but tracked so a reviewer can inspect it without
-installing Haxe, PHP, Node, or Docker. A maintainer can reproduce it with:
+CI tests the current generated PHP and trace CLI with:
 
 ```bash
 bash packages/cli/scripts/test.sh
-python3 scripts/php-review/build-g1-packet.py \
-  --implementation-commit d6f74f9ac009862f0f65b2a46c67b69999b7fea9
 ```
 
-The first command regenerates and tests the PHP artifacts and trace CLI. The
-second command runs fresh PHP exceptions in the exact locked containers,
-correlates their native frames, replaces only this packet directory, and
-recomputes its manifest.
+## Review outcome
 
-The 2026-07-26 GPT-5.6 Oracle receipt is accepted and machine-validated. It
+The 2026-07-26 GPT-5.6 Oracle receipt is accepted. It
 records three non-blocking observations: a stale supplemental SDK-025 digest,
 eager include/registration behavior in `autoload.php`, and the bounded manually
 planned PHP-IR scope of the adapter proof. These remain follow-up work under

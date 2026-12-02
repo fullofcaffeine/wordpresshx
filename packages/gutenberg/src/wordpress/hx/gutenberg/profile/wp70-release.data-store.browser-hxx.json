@@ -7,8 +7,7 @@
   "componentCatalogSource": {
     "catalogId": "editor-plugin",
     "catalogRevision": "wp70-release/editor-plugin-v1",
-    "path": "packages/gutenberg/src/wordpress/hx/gutenberg/profile/wp70-release.editor-plugin.browser-hxx.json",
-    "sha256": "c319f40b7bdad1b4d28d1d8ecb84f8bf695a575f53a97b439a3986e779fcf9ab"
+    "path": "packages/gutenberg/src/wordpress/hx/gutenberg/profile/wp70-release.editor-plugin.browser-hxx.json"
   },
   "provider": {
     "wordpressVersion": "7.0.0",

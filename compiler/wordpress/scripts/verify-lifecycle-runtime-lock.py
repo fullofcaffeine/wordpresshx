@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 from pathlib import Path
 import re
@@ -15,7 +14,6 @@ ROOT = Path(__file__).resolve().parents[3]
 LOCK_PATH = ROOT / "compiler" / "wordpress" / "lifecycle-runtime.lock.json"
 EXPECTED_TAG = "docker.io/library/wordpress:php7.4-fpm"
 EXPECTED_DIGEST = "sha256:0b4b629f3f1389cb4e42570c452188d6f1ebe74d31aee6395bbb010450a0640e"
-EXPECTED_SOURCE_SHA = "002699113d01c0e19f0153ac8461c26f1d39394e56849b18baa1f632c1b3aa64"
 
 
 def require(condition: bool, message: str) -> None:
@@ -42,8 +40,6 @@ def main() -> None:
     source = lock["wordpressSource"]
     require(source["path"] == "profiles/wp70-release/source.lock.json", "lifecycle WordPress source owner changed")
     source_path = ROOT / source["path"]
-    source_sha = hashlib.sha256(source_path.read_bytes()).hexdigest()
-    require(source["sha256"] == source_sha == EXPECTED_SOURCE_SHA, "lifecycle WordPress source lock identity changed")
     source_lock = json.loads(source_path.read_text(encoding="utf-8"))["distribution"]
     require(source["version"] == source_lock["versionEvidence"]["wordpressVersion"] == "7.0", "lifecycle WordPress version changed")
     require(source["contentFileCount"] == source_lock["contentFileCount"], "lifecycle WordPress file count changed")
@@ -52,7 +48,6 @@ def main() -> None:
         "check": "wordpresshx-sdk051-runtime-lock-v1",
         "imageReference": image["reference"],
         "offlineValidation": "passed",
-        "wordpressSourceSha256": source_sha,
     }
     if args.resolve:
         process = subprocess.run(

@@ -46,7 +46,6 @@
     "genericPhpIr": "compiler/reflaxe.php",
     "genericIrAddition": "PhpRequire(path, once)",
     "currentGenericPackageFileCount": 40,
-    "currentGenericPackageContentSha256": "6dd9674acefeab7ed0aa345dcd8d540f0c3abcdc9f230b0af9064e8b703d693b",
     "wordpressKnowledgeAddedToGenericCompiler": false,
     "stockCompiler": "Haxe 4.3.7 PHP target",
     "dce": "full-derived-single-callback-entry",

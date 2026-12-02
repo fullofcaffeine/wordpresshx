@@ -145,12 +145,13 @@
     }
   ],
   "contributionPolicy": {
-    "routineMaintainerFlow": "direct-main-after-bead-scope-hooks-and-proportionate-gates",
-    "pullRequestRole": "coordination-for-external-or-hard-cross-repository-work-not-routine-local-gate",
+    "routineMaintainerFlow": "one-pull-request-per-change-merged-after-ci",
+    "pullRequestRole": "required-for-every-change",
     "genesCompilerChange": "isolated-upstream-worktree-full-regression-then-pr",
     "beadsRequired": true,
     "hookBypassAllowed": false,
-    "automatedAgentIsAccountableOwner": false
+    "automatedAgentIsAccountableOwner": false,
+    "amendedBy": "owner-decision-2026-12-01-pull-request-delivery"
   },
   "releasePolicy": {
     "cleanCanonicalWorkflowOnly": true,

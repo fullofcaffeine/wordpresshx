@@ -14,7 +14,6 @@
   },
   "wordpressSource": {
     "path": "profiles/wp70-release/source.lock.json",
-    "sha256": "002699113d01c0e19f0153ac8461c26f1d39394e56849b18baa1f632c1b3aa64",
     "version": "7.0",
     "contentFileCount": 3951,
     "contentTreeSha256": "fc90e36ee34bb3bb50147222c3b281d4fcc06a3837b3aaca5516a13e3b1ec857"

@@ -41,7 +41,6 @@ def tracked_sources() -> list[str]:
     )
     fixed = {
         "docker/images.lock.json",
-        "fixtures/generated-output-vcs/project/wordpress-hx.fixture-lock.json",
         "manifests/toolchain.lock.json",
         "manifests/upstream.lock.json",
         "profiles/classification-decision-lock.json",

@@ -43,11 +43,20 @@ Automated agents can execute approved checks and workflows but are not accountab
 
 The unassigned backup role is an explicit stable-release blocker, not implicit coverage by the primary owner or an automated agent.
 
-## Direct-to-main and review
+## Pull requests and review
 
-Direct-to-main is the normal flow for authorized maintainers doing routine work in this repository. The maintainer must first claim a Bead, keep the change within its authority, run the tracked hooks and proportionate layer gates, commit intentionally, and push only a green commit. A pull request is a coordination tool for external contributions, difficult cross-repository work, or review that materially benefits from a branch; it is not mandatory ceremony for routine local changes.
+Every change lands on `main` through its own pull request, including routine maintainer work. This rule replaced direct pushes to `main` on 2026-12-01 (owner decision; see [AGENTS.md](AGENTS.md), "Pull-Request Delivery").
 
-Changes to Genes follow the stricter upstream policy: use an isolated Genes worktree, reduce the issue to a generalized non-WordPress fixture, run the full relevant upstream regression suite, and only then open a PR. Licensing, security disclosure, and release publication still require their named qualified review or workflow even when the code change lands directly.
+- Claim a Bead first and keep the change within its scope.
+- Use one branch for one focused change.
+- Write the description for a reader without project history: what went wrong or what is missing, why, what the change does, how it was tested, and what is not covered.
+- Merge after CI passes. Squash-merge a single pull request.
+- In a stack of pull requests, each one is based on the previous branch. Merge each with a merge commit, so the branches above it stay valid without rebasing or force-pushing. Before you delete a merged branch, retarget the next pull request to `main`: deleting a pull request's base branch closes that pull request.
+- The pull request's CI run is the evidence. Do not commit CI run IDs, job IDs or proof receipts back into the repository.
+- Do not leave a pull request closed without merging. Make its checks pass and merge it, unless the owner decides otherwise.
+- The tracked hooks run on every commit. Do not bypass them.
+
+Changes to Genes follow the stricter upstream policy: use an isolated Genes worktree, reduce the issue to a generalized non-WordPress fixture, run the full relevant upstream regression suite, and only then open a PR. Licensing, security disclosure, and release publication still require their named qualified review or workflow in addition to the pull request.
 
 ## Change review
 

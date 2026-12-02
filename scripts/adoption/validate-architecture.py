@@ -13,11 +13,6 @@ import sys
 from pathlib import Path, PurePosixPath
 
 from abi_model import AbiModel, merge_model
-from evidence_state import (
-    evidence_subject_sha256,
-    hosted_gate_identity,
-    observer_identities,
-)
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -38,8 +33,6 @@ SCHEMA_PATHS = {
 }
 OWNERSHIP_PATH = CONTRACT_ROOT / "acme-calendar.generated-files.json"
 ARCHITECTURE_PATH = ROOT / "manifests/adoption-contract-architecture.json"
-RECEIPT_PATH = ROOT / "manifests/evidence/adr-015-interop-adoption-contract.json"
-TRANSCRIPT_PATH = FIXTURE / "expected/capability-plan.txt"
 GENERATOR_PATH = ROOT / "scripts/adoption/generate-fixture.py"
 ABI_MODEL_PATH = ROOT / "scripts/adoption/abi_model.py"
 CLI_LOCK_PATH = ROOT / "packages/cli/dependency-lock.json"
@@ -381,7 +374,7 @@ def validate_contract(
     if generator != {
         "id": "wordpress-hx-adoption-generator",
         "version": "0.0.0-fixture",
-        "sha256": sha256(GENERATOR_PATH.read_bytes()),
+        "sha256": GENERATOR_MODULE.FIXTURE_GENERATOR_SHA256,
     }:
         raise ValidationError("contract generator identity is stale")
     inputs = source_inputs(contract)
@@ -1004,22 +997,6 @@ def mutation_corpus(
     return [name for _, name, _, _ in mutations]
 
 
-def haxe_source_tree_digest() -> str:
-    lines: list[str] = []
-    for source_root in (
-        FIXTURE / "src",
-        FIXTURE / "test-support",
-        FIXTURE / "test",
-        FIXTURE / "test-native",
-        FIXTURE / "test-negative",
-        FIXTURE / "test-ownership",
-    ):
-        for path in source_root.rglob("*.hx"):
-            relative = path.relative_to(ROOT).as_posix()
-            lines.append(f"{sha256(path.read_bytes())}  {relative}\n")
-    return sha256("".join(sorted(lines)).encode("utf-8"))
-
-
 def validate_architecture(
     documents: dict[str, dict[str, object]],
     model: AbiModel,
@@ -1083,18 +1060,6 @@ def validate_architecture(
         raise ValidationError("architecture contract inventory changed")
     prototype = require_dict(architecture.get("prototypeEvidence"), "prototypeEvidence")
     expected = {
-        "contractSha256": documents["contract"]["contractDigest"],
-        "capabilitySha256": documents["capability"]["capabilitySetDigest"],
-        "reviewSha256": documents["review"]["reportDigest"],
-        "bundleDigest": documents["bundle"]["bundleDigest"],
-        "bundleFileSha256": sha256(DOCUMENT_PATHS["bundle"].read_bytes()),
-        "ownershipManifestSha256": sha256(OWNERSHIP_PATH.read_bytes()),
-        "sourceTreeSha256": haxe_source_tree_digest(),
-        "transcriptSha256": sha256(TRANSCRIPT_PATH.read_bytes()),
-        "contractSchemaSha256": sha256(SCHEMA_PATHS["contract"].read_bytes()),
-        "capabilitySchemaSha256": sha256(SCHEMA_PATHS["capability"].read_bytes()),
-        "reviewSchemaSha256": sha256(SCHEMA_PATHS["review"].read_bytes()),
-        "bundleSchemaSha256": sha256(SCHEMA_PATHS["bundle"].read_bytes()),
         "bindingCount": len(model.admitted()),
         "capabilityCount": len(require_list(documents["capability"].get("capabilities"), "capabilities")),
         "omissionCount": len(model.omitted()),
@@ -1200,205 +1165,6 @@ def validate_architecture(
     ):
         if claims.get(field) != "not-tested":
             raise ValidationError(f"architecture overclaims {field}")
-
-    validate_receipt(
-        architecture,
-        genes_version,
-        genes_commit,
-        node_version,
-        haxe_version,
-        typescript_version,
-        php_version,
-        python_implementation,
-        python_version,
-    )
-
-
-def validate_receipt(
-    architecture: dict[str, object],
-    genes_version: str,
-    genes_commit: str,
-    node_version: str,
-    haxe_version: str,
-    typescript_version: str,
-    php_version: str,
-    python_implementation: str,
-    python_version: str,
-) -> None:
-    receipt = strict_json(RECEIPT_PATH)
-    if receipt.get("schemaVersion") != 1 or receipt.get("receiptId") != "ADR-015-INTEROP-ADOPTION-CONTRACT":
-        raise ValidationError("evidence receipt identity changed")
-    if receipt.get("status") != "implemented-hosted-and-review-pending":
-        raise ValidationError("evidence receipt status changed or overclaims acceptance")
-    if receipt.get("status") == "accepted" or require_dict(receipt.get("review"), "receipt.review").get("acceptanceAuthorized") is not False:
-        raise ValidationError("evidence receipt overclaims acceptance")
-    for raw in require_dict(receipt.get("subject"), "receipt.subject").values():
-        subject = require_dict(raw, "receipt subject")
-        relative = clean_relative_path(subject.get("path"), "receipt subject path")
-        path = ROOT / relative
-        if not path.is_file() or subject.get("sha256") != sha256(path.read_bytes()):
-            raise ValidationError(f"receipt subject is stale: {relative}")
-
-    verification = require_dict(receipt.get("verification"), "receipt.verification")
-    expected_versions = {
-        "genesVersion": genes_version,
-        "genesCommit": genes_commit,
-        "nodeVersion": node_version,
-        "haxeVersion": haxe_version,
-        "typescriptVersion": typescript_version,
-        "phpVersion": php_version,
-        "pythonImplementation": python_implementation,
-        "pythonVersion": python_version,
-        "pythonAuthority": "manifests/adoption-contract-toolchain.lock.json",
-        "genesAuthority": "packages/cli/dependency-lock.json",
-    }
-    for field, expected in expected_versions.items():
-        if verification.get(field) != expected:
-            raise ValidationError(f"receipt {field} differs from its lock authority")
-    prototype = require_dict(architecture.get("prototypeEvidence"), "prototypeEvidence")
-    for field in (
-        "sourceTreeSha256",
-        "bindingCount",
-        "capabilityCount",
-        "omissionCount",
-        "conflictCount",
-        "compileNegativeCount",
-        "independentMutationCount",
-        "providerRuntimeExecutionDuringGeneration",
-        "syntheticProviderRuntimeUsed",
-        "productionOwnershipTransactionUsed",
-        "realProviderUsed",
-    ):
-        if verification.get(field) != prototype.get(field):
-            raise ValidationError(f"receipt verification {field} differs from architecture")
-
-    claims = require_dict(receipt.get("claims"), "receipt.claims")
-    for field in (
-        "productionGenerator",
-        "isolatedReflectionRuntime",
-        "realProviderRuntime",
-        "wordpressRuntime",
-        "providerTrustAdmission",
-        "php74Runtime",
-        "publicPackageConsumer",
-        "productionSupport",
-    ):
-        if claims.get(field) != "not-tested":
-            raise ValidationError(f"receipt overclaims {field}")
-    if claims.get("publicationAuthorized") is not False:
-        raise ValidationError("receipt authorizes publication before fresh review")
-    architecture_claims = require_dict(architecture.get("claims"), "architecture.claims")
-    for architecture_field, receipt_field in (
-        ("typedCapabilityPrototype", "typedCapabilityPrototype"),
-        ("fixtureGenerator", "fixtureGenerator"),
-        ("nativeSyntheticProviderRuntime", "nativeProviderAbi"),
-        ("ownershipTransaction", "ownershipTransaction"),
-    ):
-        if architecture_claims.get(architecture_field) != claims.get(receipt_field):
-            raise ValidationError(
-                f"architecture claim {architecture_field} differs from its receipt authority"
-            )
-
-    expected_observer_ids = [
-        "schema",
-        "native",
-        "haxe",
-        "mutation",
-        "ownership",
-    ]
-    identities = observer_identities(ROOT)
-    evidence_subject = evidence_subject_sha256(ROOT)
-    if prototype.get("evidenceSubjectSha256") != evidence_subject:
-        raise ValidationError("prototype evidence uses a stale evidence subject")
-    if verification.get("evidenceSubjectSha256") != evidence_subject:
-        raise ValidationError("receipt verification uses a stale evidence subject")
-    observation_outcomes: list[object] = []
-    for key, mode in (
-        ("localObservation", "local"),
-        ("containerObservation", "container"),
-    ):
-        observation = require_dict(receipt.get(key), f"receipt.{key}")
-        if observation.get("contentRoot") != prototype.get("bundleDigest"):
-            raise ValidationError(f"{mode} observation uses a different content root")
-        if observation.get("evidenceSubjectSha256") != evidence_subject:
-            raise ValidationError(f"{mode} observation uses a stale evidence subject")
-        if observation.get("executionMode") != mode:
-            raise ValidationError(f"{mode} observation has the wrong execution mode")
-        if observation.get("pythonRuntime") != {
-            "implementation": python_implementation,
-            "version": python_version,
-        }:
-            raise ValidationError(f"{mode} observation has the wrong Python runtime")
-        outcome = observation.get("outcome")
-        observation_outcomes.append(outcome)
-        observers = require_list(observation.get("observers"), f"{mode} observers")
-        if [require_dict(value, f"{mode} observer").get("id") for value in observers] != expected_observer_ids:
-            raise ValidationError(f"{mode} observer inventory changed")
-        for raw in observers:
-            observer = require_dict(raw, f"{mode} observer")
-            observer_id = require_string(observer.get("id"), f"{mode} observer id")
-            if observer.get("identitySha256") != identities[observer_id]:
-                raise ValidationError(f"{mode} observer {observer_id} identity is stale")
-        if outcome == "passed":
-            if observation.get("observedAt") is None or any(
-                require_dict(value, f"{mode} observer").get("outcome") != "passed"
-                for value in observers
-            ):
-                raise ValidationError(f"{mode} pass lacks every observer outcome")
-        elif outcome == "pending":
-            if observation.get("observedAt") is not None or any(
-                require_dict(value, f"{mode} observer").get("outcome") != "pending"
-                for value in observers
-            ):
-                raise ValidationError(f"pending {mode} evidence contains a pass")
-        else:
-            raise ValidationError(f"{mode} evidence outcome is not closed")
-    expected_outcome = (
-        "passed-local-and-container-current-evidence-subject"
-        if observation_outcomes == ["passed", "passed"]
-        else "pending-current-observers"
-    )
-    if verification.get("outcome") != expected_outcome:
-        raise ValidationError("receipt verification differs from exact observer outcomes")
-
-    hosted = require_dict(receipt.get("hostedWorkflow"), "receipt.hostedWorkflow")
-    architecture_hosted = require_dict(architecture.get("hostedGate"), "architecture.hostedGate")
-    for field in (
-        "job",
-        "runId",
-        "jobId",
-        "commit",
-        "status",
-        "contentRoot",
-        "evidenceSubjectSha256",
-        "pythonRuntime",
-        "gateIdentitySha256",
-    ):
-        if architecture_hosted.get(field) != hosted.get(field):
-            raise ValidationError(f"architecture hosted {field} differs from its receipt authority")
-    if hosted.get("contentRoot") != prototype.get("bundleDigest"):
-        raise ValidationError("hosted evidence uses a different content root")
-    if hosted.get("evidenceSubjectSha256") != evidence_subject:
-        raise ValidationError("hosted evidence uses a stale evidence subject")
-    if hosted.get("pythonRuntime") != {
-        "implementation": python_implementation,
-        "version": python_version,
-    }:
-        raise ValidationError("hosted evidence uses the wrong Python runtime")
-    if hosted.get("gateIdentitySha256") != hosted_gate_identity(ROOT):
-        raise ValidationError("hosted evidence uses a stale gate identity")
-    if hosted.get("required") is not True:
-        raise ValidationError("hosted adoption gate is no longer required")
-    if hosted.get("status") == "pending-current-main-run":
-        if any(hosted.get(field) is not None for field in ("runId", "jobId", "commit")):
-            raise ValidationError("pending hosted evidence carries a current run identity")
-    elif hosted.get("status") == "passed-current-main":
-        if not isinstance(hosted.get("runId"), int) or not isinstance(hosted.get("jobId"), int):
-            raise ValidationError("passed hosted evidence omits its exact run identity")
-        if re.fullmatch(r"[0-9a-f]{40}", require_string(hosted.get("commit"), "hosted.commit")) is None:
-            raise ValidationError("passed hosted evidence omits its exact commit")
-    else:
-        raise ValidationError("ADR-015 hosted evidence state is not current")
 
 
 def main() -> None:

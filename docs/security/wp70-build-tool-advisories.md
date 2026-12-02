@@ -44,24 +44,19 @@ secure in every use:
 - `node_modules` is never copied into the produced WordPress plugin or theme.
 - Publication remains blocked by the ordinary release gates.
 
-The detailed per-advisory classification and exact lock hashes live in
-`manifests/evidence/g2.3-wp70-build-tool-advisories.json`.
-
 ## Checking it
 
-The offline check is deterministic and runs as part of the repository gate:
+Ask npm for today’s advisory graph of the exact lock:
 
 ```bash
-python3 scripts/gates/check-g2-build-advisories.py
+npm --prefix packages/gutenberg/build-tooling audit --json
 ```
 
-The live check asks npm for today’s advisory graph. It allows an advisory to
-disappear, but rejects a new advisory, a severity increase, a new directly
-vulnerable package, or any critical finding until the receipt is reviewed:
-
-```bash
-python3 scripts/gates/check-g2-build-advisories.py --live
-```
+An advisory that disappears needs no action. A new advisory, a severity
+increase, a new directly vulnerable package, or any critical finding needs a
+fresh review of this decision. (The per-advisory receipt and its checker were
+retired on 2026-12-01 under `wordpresshx-4uh.4`; the classification is in this
+repository's history.)
 
 Do not run `npm audit fix` on this graph. That command currently proposes
 major provider versions which no longer represent the exact WordPress 7.0

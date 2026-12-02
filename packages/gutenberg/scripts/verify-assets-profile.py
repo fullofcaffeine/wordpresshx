@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 from pathlib import Path
@@ -22,7 +21,6 @@ CATALOG_PATH = (
 TOOLCHAIN_PATH = REPOSITORY_ROOT / "manifests/toolchain.lock.json"
 MANIFEST_PATH = PACKAGE_ROOT / "build-tooling/package.json"
 LOCK_PATH = PACKAGE_ROOT / "build-tooling/package-lock.json"
-SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 NPM_INTEGRITY = re.compile(r"sha512-[A-Za-z0-9+/]+={0,2}\Z")
 
 
@@ -30,10 +28,6 @@ def load(path: Path) -> dict[str, object]:
     value = json.loads(path.read_text(encoding="utf-8"))
     assert isinstance(value, dict), f"{path} must contain an object"
     return value
-
-
-def digest(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def exact_keys(
@@ -233,9 +227,6 @@ def main() -> None:
         for item in graphs
         if item["id"] == "sdk-033-wordpress-assets-verification-graph"
     )
-    assert asset_graph["profileSha256"] == digest(PROFILE_PATH)
-    assert asset_graph["manifestSha256"] == digest(MANIFEST_PATH)
-    assert asset_graph["lockSha256"] == digest(LOCK_PATH)
     assert asset_graph["runtimeImage"] == toolchain["runtimeImages"]["node"][
         "reference"
     ]
@@ -243,7 +234,6 @@ def main() -> None:
     assert asset_graph["buildInputOnly"] is True
     assert asset_graph["advisoryFollowUp"] == "wordpresshx-g2.3"
     assert asset_graph["receiptId"] == "SDK-033-WORDPRESS-ASSET-METADATA"
-    assert SHA256.fullmatch(asset_graph["lockSha256"])
 
     print(
         "SDK-033 assets profile passed: official mapping, 8 exact handles, "

@@ -7,6 +7,7 @@
 - Profiles/layers: SDK repository; generated consumer projects; exact-profile build, package, and release lanes
 - Supersedes: none; resolves the generated-output VCS question deferred by ADR-016
 - Superseded by: none
+- Amended by: owner decision 2026-12-01; every WordPressHx change now lands through its own pull request (AGENTS.md, "Pull-Request Delivery")
 
 ## Context
 
@@ -159,9 +160,10 @@ committed generated file in place. The remediation is to change Haxe or the
 responsible generator and regenerate.
 
 “Reviewed together” means the accountable maintainer examines the complete
-change and regeneration evidence. It does not require a pull request in this
-repository; routine WordPressHx work continues to follow the direct-to-main
-policy after gates pass.
+change and its regeneration in the same pull request. (Amended 2026-12-01:
+this text first said no pull request was required, because routine work
+landed directly on `main`. Every change now lands through its own pull
+request.)
 
 ### Release always regenerates, independent of branch policy
 
@@ -290,21 +292,18 @@ Costs and limits:
 
 ## Evidence and commands
 
-The executable contract is:
+The policy record is
+[`manifests/generated-output-vcs-policy.json`](../../manifests/generated-output-vcs-policy.json).
+The behavior of the real `wphx` CLI against this policy is tested by
+[`scripts/generated-output-vcs/test-production-integration.py`](../../scripts/generated-output-vcs/test-production-integration.py),
+which `bash scripts/scaffold/test-production.sh` runs.
 
-- [`manifests/generated-output-vcs-policy.json`](../../manifests/generated-output-vcs-policy.json);
-- [`scripts/generated-output-vcs/check-policy.py`](../../scripts/generated-output-vcs/check-policy.py);
-- [`scripts/generated-output-vcs/test-policy.py`](../../scripts/generated-output-vcs/test-policy.py); and
-- [`fixtures/generated-output-vcs/`](../../fixtures/generated-output-vcs/README.md).
+The synthetic policy harness described below was removed on 2026-12-02
+(wordpresshx-4uh.7). It checked the policy file against hand-typed copies of
+itself and exercised a stand-in generator written inside the test, not the
+product. The history below describes it.
 
-Run:
-
-```bash
-python3 scripts/generated-output-vcs/test-policy.py
-bash scripts/check-repository.sh
-```
-
-The test rejects 19 unsafe policy mutations and four security-sensitive receipt
+The removed test rejected 19 unsafe policy mutations and four security-sensitive receipt
 mutations. It uses 13 temporary Git repositories and seven release clones to
 exercise default ignored output, reviewed SDK golden drift, a closed explicit
 per-root consumer policy, absent/extra/nested/inferred-root rejection, consumer
@@ -314,9 +313,7 @@ input, stale build-input rejection, different ignored cache contents,
 byte-identical double generation and deterministic ZIP assembly, complete
 release provenance binding, and checkout non-mutation.
 
-The receipt is
-[`ADR-017-GENERATED-OUTPUT-VCS-POLICY`](../../manifests/evidence/adr-017-generated-output-vcs-policy.json).
-It preserves the synthetic boundary: production `wphx` integration,
+That harness preserved the synthetic boundary: production `wphx` integration,
 deterministic WordPress ZIPs, actual registry publication, and production
 support remain untested.
 

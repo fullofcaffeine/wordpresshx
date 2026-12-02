@@ -379,15 +379,13 @@ reflection-clean public signatures, size/cold-boot measurement, and clean
 WordPress 7.0 installation/activation.
 
 ```bash
-python3 scripts/runtime-support/test-policy.py
 bash scripts/runtime-support/test.sh
 bash scripts/runtime-support/test-production.sh
 ```
 
 The machine-readable contract is
-`manifests/runtime-support-packaging.json`; the exact commands, subject hashes,
-measurements, image identities, and claim boundaries are recorded in
-`manifests/evidence/adr-018-runtime-support-packaging.json`.
+`manifests/runtime-support-packaging.json`; the commands above are the
+executable evidence.
 
 Reference patterns were reviewed read-only; no source or fixture bytes were
 copied and no sibling dependency was created:
