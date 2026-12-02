@@ -241,10 +241,24 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 	function orderLoweredTypes():Array<PhpLoweredTypeArtifact> {
 		final byIdentity = new Map<String, PhpLoweredTypeArtifact>();
 		final nodes:Array<PhpModuleNode> = [];
+		// PHP class names ignore letter case, and so do the default macOS and
+		// Windows file systems that hold the generated files.
+		final identityByPhpClassName = new Map<String, String>();
 		for (artifact in loweredTypes) {
 			if (byIdentity.exists(artifact.identity)) {
 				Context.fatalError("reflaxe.php received a duplicate module/type identity", artifact.position);
 			}
+			final phpClassName = artifact.declaration.name.value.toLowerCase();
+			final previousIdentity = identityByPhpClassName.get(phpClassName);
+			if (previousIdentity != null) {
+				Context.fatalError("reflaxe.php cannot emit "
+					+ previousIdentity
+					+ " and "
+					+ artifact.identity
+					+ " because PHP class names ignore letter case",
+					artifact.position);
+			}
+			identityByPhpClassName.set(phpClassName, artifact.identity);
 			byIdentity.set(artifact.identity, artifact);
 			nodes.push(new PhpModuleNode(artifact.identity, artifact.path, artifact.dependencies));
 		}
