@@ -275,6 +275,19 @@ expected = {
         f"<span>{HOSTILE_ATTRIBUTE}</span><small>0</small>" + card(HOSTILE_ATTRIBUTE, HOSTILE_ATTRIBUTE)
         + "</div>"
     ),
+    # {if (remaining > 0) remaining else label}: the count in decimal, or
+    # the label through esc_html; {for (tag in tags) tag} joins the tags,
+    # each through esc_html.
+    "summaryCount": '<p class="summary">2: a&lt;b&gt;</p>',
+    "summaryLabel": f'<p class="summary">{HOSTILE_TEXT}: </p>',
+    # Nested loops: each row through esc_attr (data-row) and esc_html, each
+    # column through esc_html, for every pair.
+    "gridHostile": (
+        '<div class="grid">'
+        f'<ul data-row="{HOSTILE_ATTRIBUTE}"><li>{HOSTILE_ATTRIBUTE}-1</li><li>{HOSTILE_ATTRIBUTE}-{HOSTILE_NESTED}</li></ul>'
+        f'<ul data-row="r"><li>r-1</li><li>r-{HOSTILE_NESTED}</li></ul>'
+        "</div>"
+    ),
 }
 
 if set(render) != set(expected):

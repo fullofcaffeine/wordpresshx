@@ -89,6 +89,14 @@ class ServerHxxLowerer {
 
 	static var nextLoopBody = 0;
 
+	/**
+		The lowered code refers to the SDK by its package (`wordpress.hx...`)
+		and to Haxe's `Std`. A local with either name would hide it, so markup
+		is rejected where one is in scope, and neither may name a loop
+		variable.
+	**/
+	static final HIDDEN_NAMES = ["wordpress", "Std"];
+
 	final segments:Array<MarkupSegment> = [];
 
 	/** The file that contains the markup expression. **/
@@ -102,6 +110,12 @@ class ServerHxxLowerer {
 		final markupType = Context.getType("wordpress.hx.hxx.ServerMarkup");
 		final lowerer = new ServerHxxLowerer(Context.getPosInfos(markup.pos).file);
 		try {
+			for (name in HIDDEN_NAMES) {
+				if (Context.getLocalTVars().exists(name)) {
+					fail('WPXHXX2046 server HXX cannot be used where a local named $name is in scope, because it hides a name the generated code uses; rename the local',
+						markup.pos);
+				}
+			}
 			lowerer.children(HxxParserAdapter.parseSyntax(markup));
 		} catch (failure:ServerHxxFailure) {
 			// Only the first problem in one markup expression is reported.
@@ -204,7 +218,8 @@ class ServerHxxLowerer {
 		`<for {name in list}>` with its body:
 		`[for (name in list) body].join("")`. The list is typed here and must
 		be an `Array<String>` value other than an array literal, which Haxe
-		unrolls instead of looping. The comprehension is typed here too; its
+		unrolls instead of looping (so in practice a parameter: reflaxe.php
+		admits no Array<String> local). The comprehension is typed here too; its
 		body is a call to `lowerLoopBody`, which lowers the stored body where
 		`name` is declared.
 	**/
@@ -215,13 +230,17 @@ class ServerHxxLowerer {
 				fail("WPXHXX2044 <for> needs {name in list}, for example <for {item in items}>", head.pos);
 				null;
 		}
+		if (HIDDEN_NAMES.contains(iteration.name)) {
+			fail('WPXHXX2046 a <for> variable cannot be named ${iteration.name}, because it hides a name the generated code uses; rename it',
+				iteration.namePosition);
+		}
 		final typed = Context.typeExpr(iteration.list);
 		final parameters = OutputBrand.parameters(typed.t);
 		if (OutputBrand.identity(typed.t) != "Array" || parameters.length != 1 || OutputBrand.identity(parameters[0]) != "String") {
 			fail('WPXHXX2045 server HXX <for> iterates an Array<String>, found ${OutputBrand.describe(typed.t)}', iteration.list.pos);
 		}
 		if (isArrayLiteral(typed)) {
-			fail("WPXHXX2045 server HXX <for> does not iterate an array literal; write the markup for each item, or pass the list in a variable",
+			fail("WPXHXX2045 server HXX <for> does not iterate an array literal, which Haxe unrolls; write the markup for each item, or take the list as a parameter",
 				iteration.list.pos);
 		}
 		final id = nextLoopBody++;

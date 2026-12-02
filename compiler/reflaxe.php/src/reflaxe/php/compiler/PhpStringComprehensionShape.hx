@@ -111,12 +111,17 @@ class PhpStringComprehensionShape {
 			case _: return null;
 		}
 		final generatedIds = [result.id, index.id].concat(copy == null ? [] : [copy.id]);
-		return switch (step.expr) {
-			case TBlock([
-				{expr: TVar(variable, {expr: TArray({expr: TLocal(read)}, {expr: TLocal(readIndex)})})},
-				{expr: TUnop(OpIncrement, false, {expr: TLocal(incremented)})},
-				{expr: TCall({expr: TField({expr: TLocal(target)}, FInstance(_.get() => arrayClass, _, _.get() => push))}, [text])}
-			])
+		final statements = switch (step.expr) {
+			case TBlock(statements) if (statements.length == 3): statements;
+			case _: return null;
+		}
+		// Haxe keeps the parentheses of `[for (x in xs) (text)]` around the push.
+		return switch [statements[0].expr, statements[1].expr, unwrap(statements[2]).expr] {
+			case [
+				TVar(variable, {expr: TArray({expr: TLocal(read)}, {expr: TLocal(readIndex)})}),
+				TUnop(OpIncrement, false, {expr: TLocal(incremented)}),
+				TCall({expr: TField({expr: TLocal(target)}, FInstance(_.get() => arrayClass, _, _.get() => push))}, [text])
+			]
 				if (read.id == array.variable.id
 					&& readIndex.id == index.id
 					&& incremented.id == index.id

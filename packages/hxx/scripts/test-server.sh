@@ -152,6 +152,10 @@ expect_compile_failure for_head_shape "WPXHXX2044 <for> needs {name in list}" "$
 expect_compile_failure for_int_array "WPXHXX2045 server HXX <for> iterates an Array<String>, found Array<Int>" "${server_hxx_enable[@]}"
 # Haxe unrolls a loop over an array literal instead of looping.
 expect_compile_failure for_array_literal "WPXHXX2045 server HXX <for> does not iterate an array literal" "${server_hxx_enable[@]}"
+# The lowered code names the SDK package and Haxe's Std; a local with either
+# name would hide it, so that is a clear error instead of a confusing one.
+expect_compile_failure for_variable_hides_sdk "WPXHXX2046 a <for> variable cannot be named wordpress" "${server_hxx_enable[@]}"
+expect_compile_failure local_hides_std "WPXHXX2046 server HXX cannot be used where a local named Std is in scope" "${server_hxx_enable[@]}"
 # A conditional cannot make a String into markup: each branch must be ServerMarkup.
 expect_compile_failure conditional_string_branch "String should be wordpress.hx.hxx.ServerMarkup" "${server_hxx_enable[@]}"
 expect_compile_failure namespaced_attribute "WPXHXX2011 attribute xlink:href on <a> is not admitted: namespaced attributes" "${server_hxx_enable[@]}"

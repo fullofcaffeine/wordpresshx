@@ -101,6 +101,9 @@ echo wp_json_encode(
         'badgeOther' => $list::badge($hostile_caption, 'Plain'),
         'tagsHighlighted' => $list::tags(array($hostile_caption, 'ok'), true, -5),
         'tagsPlain' => $list::tags(array($hostile_attribute), false, 0),
+        'summaryCount' => $list::summary(2, 'unused', array('a', '<b>')),
+        'summaryLabel' => $list::summary(0, $hostile_text, array()),
+        'gridHostile' => $list::grid(array($hostile_attribute, 'r'), array('1', $hostile_nested)),
     ),
     JSON_UNESCAPED_SLASHES
 ), "\n";

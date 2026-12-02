@@ -72,9 +72,9 @@ class Render {
 		return "<ul>" + [for (value in values) "<li>" + value + "</li>"].join("") + "</ul>";
 	}
 
-	/** The text reads two String parameters of the enclosing function. **/
+	/** The text reads two String parameters of the enclosing function; Haxe keeps its parentheses. **/
 	public static function wrapped(values:Array<String>, open:String, close:String):String {
-		return [for (value in values) open + value + close].join(" ");
+		return [for (value in values) (open + value + close)].join(" ");
 	}
 
 	/** The text reads a Bool parameter in a conditional. **/

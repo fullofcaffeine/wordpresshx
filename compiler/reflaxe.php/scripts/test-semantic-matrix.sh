@@ -247,6 +247,12 @@ assert_compile_negative "string-array-return" "Main.hx:14: lines 14-16 : reflaxe
 assert_compile_negative "comprehension-guard" "Main.hx:11: characters 10-56 : reflaxe.php supports only an array comprehension"
 assert_compile_negative "comprehension-over-literal" "Main.hx:11: characters 10-52 : reflaxe.php supports only an array comprehension"
 assert_compile_negative "comprehension-nullable-capture" "Main.hx:12: characters 10-64 : reflaxe.php supports only an array comprehension"
+# The closure copies what the text reads, so it may read only values that
+# cannot change: not this (the build keeps Haxe from unrolling the loop over
+# a literal, so the comprehension reaches the check), an object, or a closure.
+assert_compile_negative "comprehension-this-capture" "Main.hx:18: characters 10-55 : reflaxe.php supports only an array comprehension"
+assert_compile_negative "comprehension-object-capture" "Main.hx:12: characters 10-54 : reflaxe.php supports only an array comprehension"
+assert_compile_negative "comprehension-closure-capture" "Main.hx:14: characters 10-45 : reflaxe.php supports only an array comprehension"
 # Haxe and PHP write Bool (and Float and null) as different text.
 assert_compile_negative "std-string-bool" "Main.hx:11: characters 20-37 : reflaxe.php converts only an exact Int value to String with Std.string"
 # PHP evaluates implode's separator before the array; a call could reorder output.

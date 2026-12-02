@@ -28,6 +28,20 @@ class TodoList {
 		</span>;
 	}
 
+	/** The expression forms `{if (c) a else b}` and `{for (x in xs) x}`; each value is escaped by its own type. */
+	public static function summary(remaining:Int, label:String, tags:Array<String>):ServerMarkup {
+		return <p class="summary">{if (remaining > 0) remaining else label}: {for (tag in tags) tag}</p>;
+	}
+
+	/** A <for> inside another <for>, whose body reads both variables. */
+	public static function grid(rows:Array<String>, columns:Array<String>):ServerMarkup {
+		return <div class="grid">
+			<for {row in rows}>
+				<ul data-row={row}><for {column in columns}><li>{row}-{column}</li></for></ul>
+			</for>
+		</div>;
+	}
+
 	/** A loop body that reads a Bool and an Int parameter, contains a conditional, and calls another markup function. */
 	public static function tags(tags:Array<String>, highlight:Bool, limit:Int):ServerMarkup {
 		return <div class="tags" data-limit="fixed">

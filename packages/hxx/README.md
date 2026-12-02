@@ -87,11 +87,15 @@ public static function list(heading:String, titles:Array<String>, remaining:Int,
 
 `<if {condition}>` takes a `Bool` and may have `<elseif {...}>` and
 `<else>` branches; without `<else>` it writes nothing when the condition is
-false. `<for {name in list}>` takes an `Array<String>` variable or
-parameter (not an array literal, which Haxe unrolls) and binds `name` as a
-`String` in its body. Both are checked like any other markup, so a list item
-in an attribute still goes through `esc_attr` and cannot reach a URL
-position. The PHP is still one expression, with a PHP conditional for each
+false. `<for {name in list}>` takes an `Array<String>` parameter (not an
+array literal, which Haxe unrolls, and reflaxe.php admits no `Array<String>`
+local) and binds `name` as a `String` in its body; loops may nest. The
+expression forms `{if (c) a else b}` and `{for (x in list) x}` are the same
+blocks, with each branch or body value escaped by its own type. Both are
+checked like any other markup, so a list item in an attribute still goes
+through `esc_attr` and cannot reach a URL position. A local or loop
+variable named `wordpress` or `Std` is rejected, because it would hide a
+name the generated code uses. The PHP is still one expression, with a PHP conditional for each
 `<if>` and `implode` over `array_map` for each `<for>`:
 
 ```php
@@ -113,10 +117,11 @@ over anything but an `Array<String>` (such as a list of records), spreads,
 components, `{import "file"}`, `$` in a quoted attribute value (HXX does
 not interpolate it; use `{...}`), dynamic boolean attributes, and values
 other than those in the table, such as `Int` in an attribute or `Float`
-text. reflaxe.php also requires every parameter of a `ServerMarkup`
+text. reflaxe.php also requires every parameter of a static `ServerMarkup`
 function to be a `String`-represented type, `Int`, `Bool`, or
-`Array<String>`; a loop body may read only `String`, `Bool`, `Int`, and
-`Array<String>` values from outside it. It rejects an extern declared to
+`Array<String>` (and of an instance method, a `String`); a loop body may
+read only `String`, `Bool`, `Int`, and `Array<String>` values from outside
+it. It rejects an extern declared to
 return `ServerMarkup` (or any abstract) when its call is used as a value.
 
 Known gaps: tink_hxx 0.25.1 decodes only named character references in

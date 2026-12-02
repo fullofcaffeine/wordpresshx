@@ -476,7 +476,7 @@ class PhpTypedAstLowerer {
 	**/
 	function lowerStaticStringMethodParameters(functionData:ClassFuncData):Array<PhpParameter> {
 		if (functionData.args.length == 0) {
-			Context.error("reflaxe.php String-returning methods currently require at least one String parameter", functionData.field.pos);
+			Context.error("reflaxe.php static String-returning methods currently require at least one parameter", functionData.field.pos);
 		}
 		return functionData.args.map(argument -> {
 			if (argument.opt || argument.expr != null) {
@@ -666,7 +666,8 @@ class PhpTypedAstLowerer {
 			case HaxeIntArray:
 				lowerIntArrayLocal(expression, variable, initialValue, intArrayLengths);
 			case HaxeStringArray:
-				Context.error("reflaxe.php does not yet admit Array<String> locals; pass the array to its use directly", expression.pos);
+				Context.error("reflaxe.php does not yet admit Array<String> locals; take the array as a parameter, or write the literal where it is used",
+					expression.pos);
 				[];
 			case HaxeVoid | HaxeOtherType:
 				if (isIntArrayPopCall(initialValue)) {
