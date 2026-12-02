@@ -36,21 +36,21 @@ script that re-checked the receipt's digests against this packet was removed
 on 2026-12-02 (wordpresshx-4uh.7), because a completed receipt cannot catch a
 defect in current code.
 
-## Rebuild the packet
+## The packet is a fixed record
 
-The packet is generated, but tracked so a reviewer can inspect it without
-installing Haxe, PHP, Node, or Docker. A maintainer can reproduce it with:
+The packet records what the reviewer saw at implementation commit
+`d6f74f9ac009862f0f65b2a46c67b69999b7fea9`, so a reader can inspect it without
+installing Haxe, PHP, Node, or Docker. It is not rebuilt. The script that built
+it, `scripts/php-review/build-g1-packet.py`, was removed on 2026-12-01 together
+with the evidence receipts (pull request #21); it remains in Git history.
+
+CI tests the current generated PHP and trace CLI with:
 
 ```bash
 bash packages/cli/scripts/test.sh
-python3 scripts/php-review/build-g1-packet.py \
-  --implementation-commit d6f74f9ac009862f0f65b2a46c67b69999b7fea9
 ```
 
-The first command regenerates and tests the PHP artifacts and trace CLI. The
-second command runs fresh PHP exceptions in the exact locked containers,
-correlates their native frames, replaces only this packet directory, and
-recomputes its manifest.
+## Review outcome
 
 The 2026-07-26 GPT-5.6 Oracle receipt is accepted. It
 records three non-blocking observations: a stale supplemental SDK-025 digest,

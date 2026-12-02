@@ -17,9 +17,14 @@ Use beads for all task tracking. Do not create parallel Markdown task lists. New
 
 ## Landing changes
 
-Routine maintainer changes may land directly on `main` after the Bead is claimed, scope is reviewable, tracked hooks pass, and proportionate layer gates are green. Pull requests are a coordination tool for external contributions, hard cross-repository changes, or cases where branch review materially reduces risk; they are not required for routine repository work.
+Every change lands on `main` through its own pull request, merged after CI passes. This applies to maintainers and external contributors alike. Routine work has no direct-to-`main` path: that rule was replaced on 2026-12-01 (see [AGENTS.md](AGENTS.md), "Pull-Request Delivery").
 
-External contributors should open a pull request linked to a Bead unless a maintainer has arranged another reviewed workflow. Do not bypass hooks, force-push over published evidence, or combine unrelated issue scopes. Release publication is performed only by the canonical protected workflow even if the source commit reached `main` directly.
+- Use one branch for one focused change, and link the Bead it delivers.
+- Write the description for a reader without project history: what went wrong or what is missing, why, what the change does, how it was tested, and what is not covered.
+- Squash-merge a single pull request. In a stack of pull requests, merge each one with a merge commit, and retarget the next one to `main` before you delete the merged branch.
+- The pull request's CI run is the evidence. Do not commit CI run IDs or proof receipts back into the repository.
+
+Do not bypass hooks or combine unrelated issue scopes. Release publication is performed only by the canonical protected workflow.
 
 ## Severity and triage
 
@@ -45,7 +50,7 @@ Severity is not a response-time SLA. Reports must still name exact scope and evi
 
 Continue from the custom Reflaxe PHP compiler developed in the full-port project, but extract and consume a versioned generic compiler boundary. Do not copy in or import port-only Core linking, original-path replacement, adapter registry, or distribution assembly code.
 
-A compiler change needs a minimized fixture that can be described without WordPress semantics, the relevant upstream regression suite, an immutable commit/release, and a downstream pin receipt.
+A compiler change needs a minimized fixture that can be described without WordPress semantics, the relevant upstream regression suite, and an immutable commit/release. Every `reflaxe.php` fix also lands with a differential fixture that runs the same Haxe program on the Haxe interpreter and on PHP and compares the output.
 
 ### genes-ts
 
@@ -85,4 +90,4 @@ bd dep cycles
 
 Later beads add strict Haxe, PHP floor/runtime/static analysis, strict TypeScript, real WordPress, editor/browser, security, accessibility, determinism, and packaging gates. A snapshot or mock is not a substitute for a required native-runtime check.
 
-Before ending a work session, follow the repository's `bd prime` close protocol: create follow-up beads, run quality gates, update/close issues, commit intentionally, pull/rebase and push, run the safe Beads push, verify status, and provide a handoff.
+Before ending a work session, follow the session-completion steps in [AGENTS.md](AGENTS.md): file Beads for remaining work, run the quality gates, update issue status, push the branch and open its pull request, merge it once CI passes, publish Beads state with `bash scripts/beads/push-safe.sh`, clean up, check that `main` contains the merged work, and hand off.
