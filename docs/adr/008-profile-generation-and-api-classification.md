@@ -168,11 +168,11 @@ Acceptance of this ADR changes no capability status. Existing SDK-010/011 profil
 
 Reviewed sources:
 
-- [PRD §9 profile architecture and enforcement](../../wordpress-hx-sdk-product-requirements.md#9-compatibility-baselines-and-version-profiles);
-- [PRD §17 precise-or-omitted interop](../../wordpress-hx-sdk-product-requirements.md#17-interop-and-adoption-contracts);
-- [PRD §22.22 evidence ledger](../../wordpress-hx-sdk-product-requirements.md#2222-evidence-ledger);
-- [PRD §22.23 production-readiness evidence contract](../../wordpress-hx-sdk-product-requirements.md#2223-exact-production-readiness-evidence-contract);
-- [PRD §24.2 profile/version correction policy](../../wordpress-hx-sdk-product-requirements.md#242-version-policy);
+- [PRD §9 profile architecture and enforcement](../product/wordpress-hx-sdk-product-requirements.md#9-compatibility-baselines-and-version-profiles);
+- [PRD §17 precise-or-omitted interop](../product/wordpress-hx-sdk-product-requirements.md#17-interop-and-adoption-contracts);
+- [PRD §22.22 evidence ledger](../product/wordpress-hx-sdk-product-requirements.md#2222-evidence-ledger);
+- [PRD §22.23 production-readiness evidence contract](../product/wordpress-hx-sdk-product-requirements.md#2223-exact-production-readiness-evidence-contract);
+- [PRD §24.2 profile/version correction policy](../product/wordpress-hx-sdk-product-requirements.md#242-version-policy);
 - [ADR-001 claim vocabulary/correction policy](001-product-and-repository-boundary.md);
 - [ADR-002 exact profile isolation](002-exact-compatibility-profiles.md);
 - SDK-010 and SDK-011 immutable source/release locks and receipts.

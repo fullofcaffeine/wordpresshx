@@ -3,7 +3,7 @@
 Tests are layered so each compatibility claim names its actual boundary. Mocks and compiler fixtures may make development faster, but they cannot replace installed WordPress, PHP-floor, browser, or final-package evidence.
 
 The product-surface scorecards, R0-R5 feedback rings, and example tiers are
-documented in [`docs/testing-strategy.md`](../docs/testing-strategy.md). The
+documented in [`docs/testing-strategy.md`](testing-strategy.md). The
 CI workflow files under `.github/workflows/` decide what runs. A green compiler
 test does not advance WordPress runtime, package/install, Gutenberg/browser, or
 migration/downstream claims.

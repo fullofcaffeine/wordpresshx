@@ -50,7 +50,7 @@ scan_output="$(mktemp)"
 trap 'rm -f "${scan_output}"' EXIT
 if git grep -nE "${forbidden_dependency_pattern}" -- \
   '*.hx' '*.hxml' '*.json' '*.yaml' '*.yml' '*.xml' \
-  ':!.beads/**' ':!docs/**' ':!wordpress-hx-sdk-product-requirements.md' \
+  ':!.beads/**' ':!docs/**' \
   > "${scan_output}" 2>/dev/null; then
   echo "direct dependency on wordpresshx-port internals detected:" >&2
   sed -n '1,80p' "${scan_output}" >&2
