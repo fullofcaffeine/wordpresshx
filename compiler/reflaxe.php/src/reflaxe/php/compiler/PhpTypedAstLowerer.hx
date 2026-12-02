@@ -17,6 +17,7 @@ import reflaxe.php.ir.PhpIdentifier;
 import reflaxe.php.ir.PhpMethod;
 import reflaxe.php.ir.PhpParameter;
 import reflaxe.php.ir.PhpProperty;
+import reflaxe.php.ir.PhpSourceRange;
 import reflaxe.php.ir.PhpStmt;
 import reflaxe.php.ir.PhpType;
 import reflaxe.php.ir.PhpVisibility;
@@ -70,6 +71,10 @@ class PhpTypedAstLowerer {
 	var stringRuntimeTrigger:Null<Position>;
 	var int32RuntimeTrigger:Null<Position>;
 
+	// False while lowering a class Reflaxe will not emit (an extern class):
+	// it is checked like any class, but its source file is not read.
+	var mapSources:Bool;
+
 	// The first use of each runtime helper inside the member being lowered.
 	// lowerClass credits these in emission order (see there).
 	var memberStringRuntimeUse:Null<Position>;
@@ -85,6 +90,7 @@ class PhpTypedAstLowerer {
 		this.sources = sources;
 		this.stringRuntimeTrigger = null;
 		this.int32RuntimeTrigger = null;
+		this.mapSources = true;
 		this.memberStringRuntimeUse = null;
 		this.memberInt32RuntimeUse = null;
 		this.methodLocalNames = [];
@@ -103,8 +109,13 @@ class PhpTypedAstLowerer {
 		Checks and lowers every member of one source-owned class, in declaration
 		order, so the first diagnostic is the first problem in the source.
 		emitClass later builds the PHP class from the members Reflaxe emits.
+
+		When Reflaxe will not emit the class (`emitted` is false), its members
+		are still checked, but no source range is measured, so its file is not
+		read or counted as a build input, as before lowering moved here.
 	**/
-	public function lowerClass(classType:ClassType):Void {
+	public function lowerClass(classType:ClassType, emitted:Bool):Void {
+		mapSources = emitted;
 		PhpSemanticCapabilities.requireAdmitted(StaticClass);
 		if (classType.superClass != null || classType.interfaces.length != 0) {
 			Context.error("reflaxe.php instance layout does not yet support inheritance or interfaces", classType.pos);
@@ -279,7 +290,7 @@ class PhpTypedAstLowerer {
 		}
 		final body = lowerStatementList(functionData.expr, new Map<Int, Int>(), true);
 		return new PhpMethod(memberVisibility, functionData.isStatic, false, PhpIdentifier.named(isConstructor ? "__construct" : functionData.field.name),
-			signature.parameters, sources.range(functionData.field.pos), signature.returnType, body,
+			signature.parameters, range(functionData.field.pos), signature.returnType, body,
 			"method:"
 			+ functionData.classType.module
 			+ ":"
@@ -1368,7 +1379,7 @@ class PhpTypedAstLowerer {
 
 	function mapped(statement:PhpStmt, expression:TypedExpr, kind:String):PhpStmt {
 		final info = Context.getPosInfos(expression.pos);
-		return PhpMapped(statement, sources.range(expression.pos), "stmt:" + kind + ":" + info.min + ":" + info.max, true);
+		return PhpMapped(statement, range(expression.pos), "stmt:" + kind + ":" + info.min + ":" + info.max, true);
 	}
 
 	function mappedSpan(statement:PhpStmt, startExpression:TypedExpr, endExpression:TypedExpr, kind:String):PhpStmt {
@@ -1378,7 +1389,7 @@ class PhpTypedAstLowerer {
 			Context.error("reflaxe.php cannot combine unrelated Haxe source positions", startExpression.pos);
 		}
 		final position = Context.makePosition({file: start.file, min: start.min, max: end.max});
-		return PhpMapped(statement, sources.range(position), "stmt:" + kind + ":" + start.min + ":" + end.max, true);
+		return PhpMapped(statement, range(position), "stmt:" + kind + ":" + start.min + ":" + end.max, true);
 	}
 
 	function unsupportedCall(expression:TypedExpr):PhpStmt {
@@ -1387,8 +1398,12 @@ class PhpTypedAstLowerer {
 	}
 
 	function unreachableMethod(functionData:ClassFuncData):PhpMethod {
-		return new PhpMethod(memberVisibility, functionData.isStatic, false, PhpIdentifier.named(functionData.field.name), [],
-			sources.range(functionData.field.pos), PhpVoidType, [], "method:unreachable:" + functionData.field.name);
+		return new PhpMethod(memberVisibility, functionData.isStatic, false, PhpIdentifier.named(functionData.field.name), [], range(functionData.field.pos),
+			PhpVoidType, [], "method:unreachable:" + functionData.field.name);
+	}
+
+	function range(position:Position):PhpSourceRange {
+		return mapSources ? sources.range(position) : sources.unmappedRange(position);
 	}
 
 	static function compareText(left:String, right:String):Int {

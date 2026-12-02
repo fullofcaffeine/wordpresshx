@@ -6,6 +6,10 @@
 # The Haxe interpreter is the oracle. It is an independent implementation of
 # Haxe semantics, so a difference is a reflaxe.php bug. To add a case, add a
 # folder; keep each program inside the subset reflaxe.php admits today.
+#
+# A fixture may list source files (paths relative to src, one per line) in a
+# crlf-sources file. The runner compiles a copy with those files rewritten to
+# CRLF line endings, for files Haxe reads but reflaxe.php must not.
 set -euo pipefail
 
 package_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -18,6 +22,14 @@ failure_count=0
 for fixture in test/differential/*/; do
   name="$(basename "${fixture}")"
   source_root="${fixture}src"
+  if [[ -f "${fixture}crlf-sources" ]]; then
+    crlf_root="${temporary_root}/${name}-src"
+    cp -R "${source_root}" "${crlf_root}"
+    while IFS= read -r relative; do
+      perl -pi -e 's/\n/\r\n/' "${crlf_root}/${relative}"
+    done <"${fixture}crlf-sources"
+    source_root="${crlf_root}"
+  fi
   output="${temporary_root}/${name}"
   fixture_count=$((fixture_count + 1))
 

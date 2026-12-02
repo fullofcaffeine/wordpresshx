@@ -83,7 +83,10 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 				case TClassDecl(classRef):
 					final classType = classRef.get();
 					if (sources.owns(classType.pos)) {
-						lowerer.lowerClass(classType);
+						// Reflaxe later compiles exactly the classes for which
+						// shouldGenerateClass is true; extern classes are checked
+						// but never emitted.
+						lowerer.lowerClass(classType, shouldGenerateClass(classType));
 					}
 				case TEnumDecl(enumRef):
 					final enumType = enumRef.get();

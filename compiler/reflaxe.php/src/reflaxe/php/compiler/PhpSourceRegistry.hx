@@ -26,6 +26,15 @@ class PhpSourceRegistry {
 		return config.owns(position);
 	}
 
+	/**
+		A placeholder range for code that is checked but never emitted. It reads
+		no file and records nothing, so the file is neither checked for line
+		endings nor counted in buildInputsSha256.
+	**/
+	public function unmappedRange(position:Position):PhpSourceRange {
+		return PhpSourceRange.at(config.logicalPath(position), 1, 1, 1, 1);
+	}
+
 	public function range(position:Position):PhpSourceRange {
 		if (haxe.macro.Compiler.getDisplayPos() != null) {
 			// An editor request (diagnostics, completion) types the unsaved
@@ -34,7 +43,7 @@ class PhpSourceRegistry {
 			// it must not measure positions against the bytes on disk. (A
 			// diagnostics request does not define `display`; it does have a
 			// display position.)
-			return PhpSourceRange.at(config.logicalPath(position), 1, 1, 1, 1);
+			return unmappedRange(position);
 		}
 		final info = Context.getPosInfos(position);
 		final source = source(position);
