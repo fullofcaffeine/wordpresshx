@@ -26,12 +26,6 @@
       "componentObservationCount": 7
     },
     {
-      "path": "fixtures/generated-output-vcs/project/wordpress-hx.fixture-lock.json",
-      "sha256": "527d8949d43da6b59b0dbac69d47a78e8f3191af0f561bb082993e26e82466ef",
-      "parser": "policy-or-fixture-identity-lock",
-      "componentObservationCount": 0
-    },
-    {
       "path": "fixtures/project-cli/project/.wphx/project.lock.json",
       "sha256": "b71260d6cee03dff576bc6d240410c16f372ff21eb4b3b01b6c84784ec400de1",
       "parser": "wordpresshx-project-lock",
@@ -132,12 +126,6 @@
       "sha256": "002699113d01c0e19f0153ac8461c26f1d39394e56849b18baa1f632c1b3aa64",
       "parser": "profile-source-lock",
       "componentObservationCount": 2
-    },
-    {
-      "path": "scripts/security/unsafe-boundary-schema/package-lock.json",
-      "sha256": "8674393422769ae18afbd6812082b904e535c7858e5d8711c4de3d4845cd1a70",
-      "parser": "npm-package-lock",
-      "componentObservationCount": 5
     },
     {
       "path": "tooling/beads/history-reader.lock.json",
@@ -20556,31 +20544,6 @@
       ]
     },
     {
-      "id": "npm:ajv@8.17.1#322a12cc9782a7d9",
-      "ecosystem": "npm",
-      "name": "ajv",
-      "version": "8.17.1",
-      "resolution": "integrity:sha512-B/gBuNg5SiMTrPkC+A2+cW0RszwxYmn6VYxB/inlBStS5nx6xHIt/ehKRhIMhqusl7a8LjQoZnjCs5vhwxOQ1g==",
-      "declaredLicenses": [
-        "MIT"
-      ],
-      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
-      "distributionClass": "repository-build-input",
-      "publicationDecision": "not-a-final-artifact-conclusion",
-      "reviewBindings": [],
-      "exactLicenseEvidenceIds": [],
-      "observedIn": [
-        {
-          "source": "scripts/security/unsafe-boundary-schema/package-lock.json",
-          "locator": "/packages/node_modules/ajv",
-          "scope": "runtime",
-          "declaredLicenses": [
-            "MIT"
-          ]
-        }
-      ]
-    },
-    {
       "id": "npm:ajv@8.20.0#b7e43f293d582366",
       "ecosystem": "npm",
       "name": "ajv",
@@ -31458,14 +31421,6 @@
           "declaredLicenses": [
             "MIT"
           ]
-        },
-        {
-          "source": "scripts/security/unsafe-boundary-schema/package-lock.json",
-          "locator": "/packages/node_modules/fast-deep-equal",
-          "scope": "runtime",
-          "declaredLicenses": [
-            "MIT"
-          ]
         }
       ]
     },
@@ -31678,14 +31633,6 @@
           "source": "packages/gutenberg/editor-tooling/package-lock.json",
           "locator": "/packages/node_modules/fast-uri",
           "scope": "development",
-          "declaredLicenses": [
-            "BSD-3-Clause"
-          ]
-        },
-        {
-          "source": "scripts/security/unsafe-boundary-schema/package-lock.json",
-          "locator": "/packages/node_modules/fast-uri",
-          "scope": "runtime",
           "declaredLicenses": [
             "BSD-3-Clause"
           ]
@@ -40144,14 +40091,6 @@
           "source": "packages/gutenberg/editor-tooling/package-lock.json",
           "locator": "/packages/node_modules/table/node_modules/json-schema-traverse",
           "scope": "development",
-          "declaredLicenses": [
-            "MIT"
-          ]
-        },
-        {
-          "source": "scripts/security/unsafe-boundary-schema/package-lock.json",
-          "locator": "/packages/node_modules/json-schema-traverse",
-          "scope": "runtime",
           "declaredLicenses": [
             "MIT"
           ]
@@ -50932,14 +50871,6 @@
           "declaredLicenses": [
             "MIT"
           ]
-        },
-        {
-          "source": "scripts/security/unsafe-boundary-schema/package-lock.json",
-          "locator": "/packages/node_modules/require-from-string",
-          "scope": "runtime",
-          "declaredLicenses": [
-            "MIT"
-          ]
         }
       ]
     },
@@ -61072,9 +61003,9 @@
   ],
   "unresolvedLicenseEvidence": [],
   "summary": {
-    "sourceCount": 23,
-    "componentObservationCount": 3825,
-    "uniqueComponentCount": 1782,
+    "sourceCount": 21,
+    "componentObservationCount": 3820,
+    "uniqueComponentCount": 1781,
     "unresolvedLicenseEvidenceCount": 0
   }
 }

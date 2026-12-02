@@ -177,12 +177,11 @@ Validation commands:
 
 ```bash
 python3 scripts/licenses/test-license-policy.py
-python3 scripts/licenses/check-license-policy.py --publication-gate
 ```
 
-The first command must pass while proving the second exits 3 with the committed
-blocked-publication message. A green audit means the block is truthful; it is not
-ADR acceptance.
+The command checks that the lock-derived inventory is current and that
+`components.json` names the versions, commits, and digests in the lock files. A
+green audit is not ADR acceptance and does not authorize publication.
 
 ## Migration, rollback, and supersession
 

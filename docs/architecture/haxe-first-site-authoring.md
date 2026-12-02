@@ -360,7 +360,7 @@ future control-plane tooling may compose versioned manifests and evidence
 
 Candidate family contracts include portable result/schema types, compiler metadata, semantic-plan fragments, generated-artifact manifests, source correlation, deterministic packaging vocabulary, and evidence states. A contract becomes shared only after at least two real consumers demonstrate compatible semantics. Until then, the WordPress SDK owns its WordPress-shaped contract.
 
-Cross-project integration requires a public versioned package, schema, or CLI contract; an immutable version/commit and content hash; independent consumer evidence; and a rollback identity. Floating sibling worktrees and private implementation imports are forbidden release dependencies. Cafetera or other future composition tooling may consume published manifests/evidence as a control plane, but it does not become a WordPress runtime dependency.
+Cross-project integration requires a public versioned package, schema, or CLI contract; an immutable version/commit and content hash; independent consumer evidence; and a rollback identity. Floating sibling worktrees and private implementation imports are forbidden release dependencies. Cafetera or other future composition tooling may consume published manifests and evidence as a control plane, but it does not become a WordPress runtime dependency.
 
 ## Reference application portfolio
 

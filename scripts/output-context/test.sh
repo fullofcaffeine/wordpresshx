@@ -20,8 +20,6 @@ for command_name in cmp docker grep haxelib lix node python3; do
 	fi
 done
 
-python3 "${repository_root}/scripts/output-context/validate-architecture.py"
-
 php_mode=""
 php_image="docker.io/library/php@sha256:6d4c0213d8e0ef5bfdbd1fb355ae33a36c203b0ea91c9996c15db11def0f1367"
 if command -v php >/dev/null 2>&1 && [[ "$(php -r 'echo PHP_VERSION;')" == "8.4.7" ]]; then

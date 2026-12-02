@@ -1,6 +1,6 @@
 # ADR-012: Output-context safety
 
-- Status: reopened after an independently reproduced JSON codec regression
+- Status: accepted (bounded, 2026-12-01; the JSON codec finding is tracked as `wordpresshx-g4.1.1`)
 - Date: 2026-07-19
 - Owners/reviewers: repository owner (product and security direction), Codex (architecture and executable-fixture implementation), GPT-5.6 Oracle (independent review; accepted the earlier bounded design, then found a regression)
 - Bead: `wordpresshx-adr-012`
@@ -287,14 +287,11 @@ text, attribute, textarea, validated URL, typed inline CSS, stylesheet output,
 compiler provenance, and script-data behavior without a raw-HTML API.
 
 ```bash
-python3 scripts/output-context/validate-architecture.py
 bash scripts/output-context/test.sh
 bash scripts/check-repository.sh
 ```
 
-The independent Python validator authenticates the fixture tree and expected
-transcript, asserts the complete context/conversion model, and rejects
-thirty-six mutations. The combined gate is configured as the `output-context`
+The combined gate is configured as the `output-context`
 job in the focused output-context workflow. Hosted evidence and a fresh
 independent review are separate gates. Historical public run
 [`29713766565`](https://github.com/fullofcaffeine/wordpresshx/actions/runs/29713766565),

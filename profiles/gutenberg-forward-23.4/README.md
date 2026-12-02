@@ -13,12 +13,6 @@ Run the source and release verification with:
 python3 scripts/profiles/verify-gutenberg-forward-23-4.py
 ```
 
-Run the offline selection and final-artifact leak fixtures with:
-
-```bash
-python3 scripts/profiles/check-profile-isolation.py
-```
-
 An explicit `--artifact-dir` may cache the checksum-locked ZIP between network
 runs. Git source is always fetched directly into a fresh temporary repository;
 sibling checkouts are never evidence inputs.

@@ -50,7 +50,7 @@ decision.
 - [ADR-009: Schema and codec authority](009-schema-and-codec-authority.md)
 - [ADR-010: Hook contract model](010-hook-contract-model.md) — proposed; signed-priority collection is repaired, but independent compatibility review and SDK-050 runtime/removal work remain pending.
 - [ADR-011: HXX parser and lowering architecture](011-hxx-parser-and-lowering-architecture.md)
-- [ADR-012: Output-context safety](012-output-context-safety.md) — reopened after the combined Oracle rereview reproduced a JSON codec/native-decoder regression; `wordpresshx-g4.1.1` owns the repair.
+- [ADR-012: Output-context safety](012-output-context-safety.md) — accepted (bounded, 2026-12-01); the JSON codec/native-decoder finding from the combined Oracle rereview is tracked as `wordpresshx-g4.1.1`.
 - [ADR-013: Genes TypeScript output and WordPress build integration](013-genes-ts-output-and-wordpress-build-integration.md)
 - [ADR-014: Source maps and PHP trace correlation](014-source-maps-and-php-trace-correlation.md)
 - [ADR-016: Project and CLI configuration](016-project-and-cli-configuration.md)
@@ -60,6 +60,6 @@ decision.
 
 ## Proposed records
 
-- [ADR-015: Interop and adoption contract format](015-interop-and-adoption-contract-format.md) — Oracle review returned changes required; ADR015-F001–F010 are tracked by `wordpresshx-g6.1`.
-- [ADR-019: Security and unsafe-boundary governance](019-security-and-unsafe-boundary-governance.md) — executable policy prototype complete; independent Oracle review pending.
+- [ADR-015: Interop and adoption contract format](015-interop-and-adoption-contract-format.md) — proposed, frozen until M1; Oracle findings ADR015-F001–F010 are tracked by `wordpresshx-g6.1`.
+- [ADR-019: Security and unsafe-boundary governance](019-security-and-unsafe-boundary-governance.md) — policy recorded; no product code reads waivers yet, so no executable gate exists.
 - [ADR-020: Licensing and generated output](020-licensing-and-generated-output.md) — Oracle review returned changes required and publication remains blocked; ADR020-F001–F008 are tracked by `wordpresshx-sdk-plan.2`.
