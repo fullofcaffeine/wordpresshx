@@ -70,10 +70,22 @@ expect_compile_failure() {
 	if [[ -d "${fixture_root}/negative-support/${fixture}" ]]; then
 		support=(-cp "${fixture_root}/negative-support/${fixture}")
 	fi
+	# A source that needs a keyword the repository's weak-type guard rejects in
+	# tracked .hx files is stored as *.hx.in and staged here as *.hx.
+	local source_root="${fixture_root}/negative/${fixture}"
+	if find "${source_root}" -type f -name '*.hx.in' -print -quit | grep -q .; then
+		local staged_root="${temporary_root}/negative/${fixture}"
+		mkdir -p "${staged_root}"
+		cp -R "${source_root}/." "${staged_root}/"
+		while IFS= read -r staged_file; do
+			mv -f "${staged_file}" "${staged_file%.in}"
+		done < <(find "${staged_root}" -type f -name '*.hx.in')
+		source_root="${staged_root}"
+	fi
 	local diagnostic
 	local exit_code
 	set +e
-	diagnostic="$(server_hxx_compile "${fixture_root}/negative/${fixture}" "${output_root}" "${support[@]+"${support[@]}"}" "$@" 2>&1)"
+	diagnostic="$(server_hxx_compile "${source_root}" "${output_root}" "${support[@]+"${support[@]}"}" "$@" 2>&1)"
 	exit_code=$?
 	set -e
 	if ((exit_code == 0)); then
@@ -128,6 +140,14 @@ expect_compile_failure namespaced_attribute "WPXHXX2011 attribute xlink:href on 
 expect_compile_failure uppercase_event "WPXHXX2011 attribute onClick on <button> is not admitted: attribute names must be written in lower case" "${server_hxx_enable[@]}"
 expect_compile_failure imported_markup "WPXHXX2042 server HXX does not admit imported markup" "${server_hxx_enable[@]}"
 expect_compile_failure kses_other_policy "WPXHXX2050 server HXX writes only KsesHtml<PostContentPolicy>, found wordpress.hx.output.KsesHtml<String>" "${server_hxx_enable[@]}"
+expect_compile_failure interactivity_directive "WPXHXX2011 attribute data-wp-interactive on <div> is not admitted: WordPress Interactivity API directives" "${server_hxx_enable[@]}"
+expect_compile_failure attribute_literal_dollar "WPXHXX2023 attribute href has a quoted value with \$, which HXX does not interpolate" "${server_hxx_enable[@]}"
+# Code that skips type checking could make ServerMarkup from any string;
+# reflaxe.php rejects every member Haxe marks :has_untyped.
+expect_compile_failure untyped_trust "reflaxe.php cannot lower trust: Haxe marked it :has_untyped" "${server_hxx_enable[@]}"
+# The lowering macro is private, so markup is lowered only where the
+# declared return type is ServerMarkup.
+expect_compile_failure lower_called_directly "Cannot access private field lower" "${server_hxx_enable[@]}"
 # An extern declared to return ServerMarkup would turn any string into
 # markup; reflaxe.php admits a native value call only when it returns String.
 expect_compile_failure extern_markup_forge "reflaxe.php native global calls used as a value must be declared to return String or a typedef of String, not wordpress.hx.hxx.ServerMarkup" "${server_hxx_enable[@]}"

@@ -105,6 +105,10 @@ class HtmlGrammar {
 				return RejectedAttribute("srcset is a URL-list grammar and is not admitted");
 			default:
 		}
+		if (name.startsWith("data-wp-")) {
+			return RejectedAttribute("WordPress Interactivity API directives (data-wp-*) name store callbacks the runtime runs, "
+				+ "or carry JSON state, and need a typed contract that server HXX does not admit yet");
+		}
 		if (isFamilyAttribute(name, "aria-") || isFamilyAttribute(name, "data-")) {
 			return AdmittedAttribute(TextValue);
 		}

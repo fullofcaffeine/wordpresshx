@@ -23,6 +23,14 @@ class TodoCard {
 		</article>;
 	}
 
+	/** The other URL positions (`action`, `src`) and the aria-* and data-* attribute families. */
+	public static function photoForm(formUrl:ValidatedUrl, photoUrl:ValidatedUrl, caption:String, state:String):ServerMarkup {
+		return <form class="photo" action={formUrl} method="post" data-state={state}>
+			<img src={photoUrl} alt={caption} />
+			<button type="submit" aria-label={caption}>Save</button>
+		</form>;
+	}
+
 	/** Markup from another server HXX function, and rich HTML filtered by the post-content KSES policy. */
 	public static function withNote(title:String, note:String):ServerMarkup {
 		return <section class="todo-note">

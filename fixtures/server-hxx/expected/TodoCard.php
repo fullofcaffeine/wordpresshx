@@ -11,6 +11,10 @@ class Hx_10_server_hxx_8_TodoCard {
 		return '<main class="' . \esc_attr( $pageClass ) . '"><h1>' . \esc_html( $title ) . '</h1><a href="' . \esc_url( $detailsUrl ) . '">Open task</a></main>';
 	}
 
+	public static function photoForm(string $formUrl, string $photoUrl, string $caption, string $state): string {
+		return '<form class="photo" action="' . \esc_url( $formUrl ) . '" method="post" data-state="' . \esc_attr( $state ) . '"><img src="' . \esc_url( $photoUrl ) . '" alt="' . \esc_attr( $caption ) . '"><button type="submit" aria-label="' . \esc_attr( $caption ) . '">Save</button></form>';
+	}
+
 	public static function withNote(string $title, string $note): string {
 		return '<section class="todo-note">' . Hx_10_server_hxx_8_TodoCard::card( $title, $title ) . '<div class="note">' . \wp_kses_post( $note ) . '</div><a href="' . \esc_url( 'https://example.test/help' ) . '">Help</a></section>';
 	}

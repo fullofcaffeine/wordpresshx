@@ -208,7 +208,7 @@ class ServerHxxLowerer {
 	}
 
 	function textAttribute(name:HxxSyntaxName, value:Expr):Void {
-		final literal = literalString(value);
+		final literal = literalString(name, value);
 		if (literal != null) {
 			emit(StaticMarkup(' ${name.value}="${escapeAttribute(literal)}"'));
 			return;
@@ -223,7 +223,7 @@ class ServerHxxLowerer {
 	}
 
 	function urlAttribute(element:String, name:HxxSyntaxName, value:Expr):Void {
-		final literal = literalString(value);
+		final literal = literalString(name, value);
 		if (literal != null) {
 			final rejection = Url.literalRejection(literal);
 			if (rejection != null) {
@@ -282,13 +282,19 @@ class ServerHxxLowerer {
 	}
 
 	/**
-		The text of a quoted attribute value. A single-quoted Haxe string that
-		contains `$` interpolates, so it is an expression, not a literal.
+		The text of a quoted attribute value, or null for a `{...}` value.
+
+		HXX does not interpolate `$name` in a quoted attribute value, so
+		`href='/todos/$id'` would be written with a literal `$id`. That is
+		rejected, and the author writes `{...}` instead.
 	**/
-	static function literalString(value:Expr):Null<String> {
+	static function literalString(name:HxxSyntaxName, value:Expr):Null<String> {
 		return switch value.expr {
-			case EConst(CString(text, SingleQuotes)) if (text.indexOf("$") >= 0): null;
-			case EConst(CString(text, _)): text;
+			case EConst(CString(text, _)):
+				if (text.indexOf("$") >= 0) {
+					fail('WPXHXX2023 attribute ${name.value} has a quoted value with $$, which HXX does not interpolate; write the value in {...}', value.pos);
+				}
+				text;
 			default: null;
 		}
 	}

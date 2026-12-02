@@ -53,19 +53,25 @@ even a constant, so `{"Fish &amp; Chips"}` renders like the same string in a
 variable (`esc_html` does not encode an existing reference twice).
 
 `ServerMarkup`, `ValidatedUrl`, and `KsesHtml` have no constructor and no
-conversion from `String`; only the compile-time macros create them. A URL
+conversion from `String`; only the compile-time macros create them. That
+holds for programs reflaxe.php compiles, because reflaxe.php rejects every
+member Haxe marks `:has_untyped`, does not lower unchecked conversions, and
+rejects native extern calls used as values unless they are declared to
+return `String`. Untrusted macros and libraries that replace SDK modules
+are outside the claim (ADR-012). A URL
 literal in a URL attribute or in `Url.literal` must start with `https://`,
 `http://`, a single `/`, or `#`, and must not contain whitespace, control
 characters, or a backslash.
 
 `HtmlGrammar` is the one element and attribute table. It rejects unknown
-elements and attributes, event handler attributes, `style`, `srcdoc`,
-`srcset`, raw HTML attributes, `script`, `style`, `textarea`, embedded
+elements and attributes, event handler attributes, WordPress Interactivity
+directives (`data-wp-*`), `style`, `srcdoc`, `srcset`, raw HTML attributes, `script`, `style`, `textarea`, embedded
 documents, and other namespaces, each with a positioned compile error. The
 SDK-080 parser adapter reads its element and void-element lists too.
 
 Not lowered yet, each a compile error: `if`/`for`/`switch`/`let` blocks,
-spreads, components, `{import "file"}`, dynamic boolean attributes, and
+spreads, components, `{import "file"}`, `$` in a quoted attribute value
+(HXX does not interpolate it; use `{...}`), dynamic boolean attributes, and
 values other than those in the table, such as `Int` text. reflaxe.php also
 requires every parameter of a `ServerMarkup` function to be
 `String`-represented, and rejects an extern declared to return

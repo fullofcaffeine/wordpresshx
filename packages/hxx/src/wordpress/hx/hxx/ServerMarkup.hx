@@ -19,5 +19,14 @@ package wordpress.hx.hxx;
 	markup cannot be passed where a `String` is required. (Haxe's `+` still
 	accepts it next to a string; server HXX then escapes the result as text.)
 	At run time it is the PHP string the lowerer built.
+
+	In a program reflaxe.php compiles, application code has no other way to
+	make one: reflaxe.php rejects every member Haxe marks `:has_untyped`,
+	does not lower unchecked type conversions, and rejects a native extern
+	call used as a value unless the extern is declared to return `String`.
+	Untrusted compiler macros, and libraries that replace SDK modules on the
+	class path, are outside this guarantee (ADR-012). A PHP caller is not
+	bound by Haxe types, so a `ServerMarkup` parameter called from foreign
+	PHP is trusted input.
 **/
 abstract ServerMarkup(String) {}

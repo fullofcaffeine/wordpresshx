@@ -75,17 +75,20 @@ python3 "${repository_root}/scripts/docker/check-image-lock.py" >&2
 python3 "${repository_root}/scripts/wordpress/verify-distribution.py" >&2
 "${compose[@]}" up --detach --wait --wait-timeout 180 mysql wordpress-mysql >&2
 
-distribution_ready=false
-for ((attempt = 1; attempt <= 90; attempt++)); do
-	if "${compose[@]}" exec --no-TTY wordpress-mysql \
-		test -f /var/www/html/wp-includes/version.php; then
-		distribution_ready=true
+# The image copies the WordPress files and then writes wp-config.php, so a
+# request can start before either is complete. wp-config.php is complete
+# when it reaches its last statement, which loads wp-settings.php.
+wordpress_ready=false
+for ((attempt = 1; attempt <= 120; attempt++)); do
+	if "${compose[@]}" exec --no-TTY wordpress-mysql sh -c \
+		'test -f /var/www/html/wp-includes/version.php && grep -q "wp-settings.php" /var/www/html/wp-config.php 2>/dev/null'; then
+		wordpress_ready=true
 		break
 	fi
 	sleep 1
 done
-if [[ "${distribution_ready}" != "true" ]]; then
-	echo "WordPress distribution did not finish materializing" >&2
+if [[ "${wordpress_ready}" != "true" ]]; then
+	echo "WordPress did not finish materializing within 120 seconds: wp-includes/version.php or a complete wp-config.php is missing" >&2
 	exit 1
 fi
 
@@ -106,6 +109,7 @@ render_json="$("${compose[@]}" exec --no-TTY wordpress-mysql \
 
 python3 - "${repository_root}/docker/images.lock.json" "${install_json}" "${activation_json}" "${render_json}" <<'PY'
 import json
+import re
 import sys
 
 lock_path, install_raw, activation_raw, render_raw = sys.argv[1:]
@@ -166,6 +170,31 @@ expected = {
         '<article class="todo-card" aria-label="Groceries" data-state="open">'
         "<h2>Buy milk</h2>" + CARD_BODY + "</article>"
     ),
+    # Nested markup: the hostile title reaches card's aria-label (esc_attr)
+    # and its <h2> (esc_html) through another ServerMarkup function.
+    "withNoteHostile": (
+        '<section class="todo-note">'
+        '<article class="todo-card" aria-label="&lt;img src=x onerror=alert(1)&gt;" data-state="open">'
+        "<h2>&lt;img src=x onerror=alert(1)&gt;</h2>" + CARD_BODY + "</article>"
+        '<div class="note"><em>ok</em></div>'
+        '<a href="https://example.test/help">Help</a>'
+        "</section>"
+    ),
+    # action and src are URL positions (esc_url: a javascript: URL becomes
+    # empty); alt, aria-label, and data-state are ordinary attributes
+    # (esc_attr: the quote that would end the attribute becomes &quot;).
+    "photoFormHostile": (
+        '<form class="photo" action="" method="post" data-state="x&quot; onmouseover=&quot;alert(1)">'
+        '<img src="" alt="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;">'
+        '<button type="submit" aria-label="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;">Save</button>'
+        "</form>"
+    ),
+    "photoFormSafe": (
+        '<form class="photo" action="https://example.test/photos?save=1&#038;next=2" method="post" data-state="ready">'
+        '<img src="/uploads/milk.png" alt="Photo of milk">'
+        '<button type="submit" aria-label="Photo of milk">Save</button>'
+        "</form>"
+    ),
     # wp_kses_post keeps <strong>, removes the <script> tags but not their
     # text, removes the onclick attribute, and strips the javascript: scheme
     # from href. The card is ServerMarkup and is written unchanged. esc_url
@@ -189,11 +218,13 @@ failures = [
 ]
 if failures:
     raise SystemExit("WordPress rendered different HTML:\n" + "\n".join(failures))
+# Whatever the input, no case may contain a script element, a javascript:
+# URL, or a real event-handler attribute (a quote-delimited on...= value).
+executable = re.compile(r"<script|javascript:|\son[a-z]+\s*=\s*[\"']", re.IGNORECASE)
 for name, html in render.items():
-    lowered = html.lower()
-    for marker in ("<script", "javascript:", "onmouseover=\"", "onclick="):
-        if marker in lowered:
-            raise SystemExit(f"{name} kept executable markup {marker!r}: {html!r}")
+    match = executable.search(html)
+    if match:
+        raise SystemExit(f"{name} kept executable markup {match.group(0)!r}: {html!r}")
 
 print(json.dumps({
     "check": "wordpresshx-server-hxx-wordpress-v1",

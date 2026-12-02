@@ -22,7 +22,12 @@ import wordpress.hx.hxx._internal.ServerHxxLowerer;
 	must be processed by a macro"), so it is never emitted raw.
 **/
 class ServerHxx {
-	public static macro function lower(markup:Expr):Expr {
+	/**
+		Private so that the declared return type stays the only HXX context:
+		the build macro inserts the call, with `@:privateAccess`, only inside
+		functions declared to return ServerMarkup.
+	**/
+	static macro function lower(markup:Expr):Expr {
 		return ServerHxxLowerer.lower(markup);
 	}
 
@@ -64,7 +69,7 @@ class ServerHxx {
 	static function lowerMarkup(expression:Expr):Expr {
 		return switch expression.expr {
 			case EMeta(metadata, _) if (metadata.name == ":markup"):
-				final call = macro wordpress.hx.hxx.ServerHxx.lower($expression);
+				final call = macro @:privateAccess wordpress.hx.hxx.ServerHxx.lower($expression);
 				call.pos = expression.pos;
 				call;
 			case EFunction(kind, fn) if (!returnsServerMarkup(fn)):

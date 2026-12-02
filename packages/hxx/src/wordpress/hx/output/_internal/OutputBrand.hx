@@ -14,9 +14,18 @@ import haxe.macro.TypeTools;
 	are compile-time macros: the server HXX lowerer after it escaped every
 	value, `Url.literal` after it checked the literal, and `Kses` after it
 	branded the policy. Each one types its expression as a `String` and then
-	gives that same typed expression the contract type. This is the narrow
-	boundary ADR-012 calls a compiler-owned constructor; it adds no code at
-	run time, where every contract value is the PHP string itself.
+	wraps that typed expression in parentheses that carry the contract type.
+	This is the narrow boundary ADR-012 calls a compiler-owned constructor; it
+	adds no code at run time, where every contract value is the PHP string
+	itself.
+
+	The guarantee holds for programs reflaxe.php compiles: it rejects every
+	member Haxe marks `:has_untyped`, does not lower unchecked type
+	conversions, and rejects a native extern call used as a value unless the
+	extern is declared to return `String`. This class is public so the SDK's
+	macros can share it; an application macro could call it too, and is,
+	like a library that replaces an SDK module on the class path, outside
+	the guarantee (ADR-012).
 **/
 class OutputBrand {
 	public static function relabel(typed:TypedExpr, contract:Type, position:Position):Expr {

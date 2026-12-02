@@ -50,6 +50,8 @@ global $wp_version;
 $card = 'Hx_10_server_hxx_8_TodoCard';
 $hostile_text = '<script>alert("x")</script> & \'q\'';
 $hostile_attribute = 'x" onmouseover="alert(1)';
+$hostile_caption = '"><script>alert(1)</script>';
+$hostile_nested = '<img src=x onerror=alert(1)>';
 $rich_note = '<strong>kept</strong><script>alert(1)</script>'
     . '<a href="javascript:alert(2)" onclick="steal()">link</a>';
 
@@ -69,6 +71,19 @@ echo wp_json_encode(
         'safeEncodedText' => $card::page('todo-page', 'Fish &amp; Chips', '/todos/7'),
         'safeCard' => $card::card('Buy milk', 'Groceries'),
         'withNote' => $card::withNote('Buy milk', $rich_note),
+        'withNoteHostile' => $card::withNote($hostile_nested, '<em>ok</em>'),
+        'photoFormHostile' => $card::photoForm(
+            'javascript:alert(2)',
+            'javascript:alert(3)',
+            $hostile_caption,
+            $hostile_attribute
+        ),
+        'photoFormSafe' => $card::photoForm(
+            'https://example.test/photos?save=1&next=2',
+            '/uploads/milk.png',
+            'Photo of milk',
+            'ready'
+        ),
     ),
     JSON_UNESCAPED_SLASHES
 ), "\n";
