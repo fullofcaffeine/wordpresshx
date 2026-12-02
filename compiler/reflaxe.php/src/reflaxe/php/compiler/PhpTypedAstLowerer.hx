@@ -69,6 +69,18 @@ class PhpTypedAstLowerer {
 			+ classType.name);
 	}
 
+	/**
+		Every Haxe member becomes a PHP public member.
+
+		Haxe checks access when it compiles. A Haxe private member may still be
+		called by the bootstrap (a private static main), by subclasses, and by
+		classes named in @:allow or @:access. PHP checks visibility again when the
+		code runs, and no PHP visibility other than public allows all of those
+		callers, so emitting PHP private or protected turns valid Haxe into a
+		runtime "Call to private method" error.
+	**/
+	static final memberVisibility:PhpVisibility = PhpPublic;
+
 	function lowerProperty(variableData:ClassVarData):PhpProperty {
 		if (variableData.isStatic || variableData.field.isPublic || TypeTools.toString(variableData.field.type) != "String") {
 			Context.fatalError("reflaxe.php supports only private instance String fields in the admitted instance-layout slice", variableData.field.pos);
@@ -82,7 +94,7 @@ class PhpTypedAstLowerer {
 			Context.fatalError("reflaxe.php instance fields do not yet support declaration initializers", variableData.field.pos);
 		}
 		PhpSemanticCapabilities.requireAdmitted(PrivateInstanceStringField);
-		return new PhpProperty(PhpPrivate, false, PhpIdentifier.named(variableData.field.name), null, PhpStringType);
+		return new PhpProperty(memberVisibility, false, PhpIdentifier.named(variableData.field.name), null, PhpStringType);
 	}
 
 	public function className(classType:ClassType):String {
@@ -104,9 +116,9 @@ class PhpTypedAstLowerer {
 			return unreachableMethod(functionData);
 		}
 		final body = lowerStatementList(functionData.expr, new Map<Int, Int>(), true);
-		return new PhpMethod(functionData.field.isPublic ? PhpPublic : PhpPrivate, functionData.isStatic, false,
-			PhpIdentifier.named(isConstructor ? "__construct" : functionData.field.name), signature.parameters, sources.range(functionData.field.pos),
-			signature.returnType, body, "method:"
+		return new PhpMethod(memberVisibility, functionData.isStatic, false, PhpIdentifier.named(isConstructor ? "__construct" : functionData.field.name),
+			signature.parameters, sources.range(functionData.field.pos), signature.returnType, body,
+			"method:"
 			+ functionData.classType.module
 			+ ":"
 			+ functionData.field.name);
@@ -1076,7 +1088,7 @@ class PhpTypedAstLowerer {
 	}
 
 	function unreachableMethod(functionData:ClassFuncData):PhpMethod {
-		return new PhpMethod(PhpPrivate, functionData.isStatic, false, PhpIdentifier.named(functionData.field.name), [],
+		return new PhpMethod(memberVisibility, functionData.isStatic, false, PhpIdentifier.named(functionData.field.name), [],
 			sources.range(functionData.field.pos), PhpVoidType, [], "method:unreachable:" + functionData.field.name);
 	}
 
