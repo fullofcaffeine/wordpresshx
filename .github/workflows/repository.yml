@@ -187,16 +187,17 @@ jobs:
         run: bash scripts/security/run-local-path-audit.sh
 
   haxe:
-    # Four lanes run in parallel. Each lane keeps its steps in their original
-    # order; the scripts build their own inputs, so no lane needs another
-    # lane's output.
+    # Three lanes run in parallel. Each lane keeps its steps in their original
+    # order. The CLI steps stay after the compiler steps in one lane: the PHP
+    # trace test gives different coverage counts without the earlier compiler
+    # steps (wordpresshx-4uh.13), so it is not yet independent.
     name: haxe (${{ matrix.lane }})
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        lane: [compiler, cli, scaffold, gutenberg]
+        lane: [compiler, scaffold, gutenberg]
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -255,29 +256,29 @@ jobs:
           bash scripts/runtime-support/test.sh
           bash scripts/runtime-support/test-php-matrix.sh
 
-      # cli, scaffold and gutenberg lanes share the scoped HXX toolchain
+      # Every lane needs the scoped HXX toolchain; the compiler lane installs it
+      # after its compiler steps, as before.
       - name: Install exact scoped HXX toolchain
-        if: matrix.lane != 'compiler'
         run: |
           npm install --global lix@15.12.4
           lix install haxe 4.3.7 --global
           haxelib install formatter 1.18.0 --quiet
 
-      # cli lane
+      # compiler lane, continued: CLI steps
       - name: Test Haxe and Genes PHP trace CLI
-        if: matrix.lane == 'cli'
+        if: matrix.lane == 'compiler'
         run: bash packages/cli/scripts/test.sh
       - name: Test fail-closed generated-file ownership transaction
-        if: matrix.lane == 'cli'
+        if: matrix.lane == 'compiler'
         run: bash scripts/ownership/test.sh
       - name: Test production project CLI foundation
-        if: matrix.lane == 'cli'
+        if: matrix.lane == 'compiler'
         run: bash scripts/project-cli/test-production.sh
       - name: Test production compile and watch development loop
-        if: matrix.lane == 'cli'
+        if: matrix.lane == 'compiler'
         run: bash scripts/dev-loop/test-production.sh
       - name: Test real browser source-map composition and trace CLI
-        if: matrix.lane == 'cli'
+        if: matrix.lane == 'compiler'
         run: bash packages/cli/scripts/test-browser-source-correlation.sh
 
       # scaffold lane
