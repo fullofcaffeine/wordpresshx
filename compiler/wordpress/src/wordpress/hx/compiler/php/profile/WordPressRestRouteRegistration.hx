@@ -11,27 +11,54 @@ class WordPressRestRouteRegistration {
 	public final route:String;
 	public final method:WordPressRestMethod;
 	public final callback:PhpIdentifier;
-	public final permissionCallback:PhpIdentifier;
+	public final permission:WordPressRestPermission;
 
-	public function new(namespace:String, route:String, method:WordPressRestMethod, callback:PhpIdentifier, permissionCallback:PhpIdentifier) {
+	final argumentValues:Array<WordPressRestArgument>;
+
+	/** Arguments WordPress validates and converts before the permission and route callbacks run. **/
+	public var args(get, never):Array<WordPressRestArgument>;
+
+	public function new(namespace:String, route:String, method:WordPressRestMethod, callback:PhpIdentifier, permission:WordPressRestPermission,
+			?args:Array<WordPressRestArgument>) {
 		if (namespace == null || !NAMESPACE.match(namespace)) {
 			throw "REST namespace must be a lowercase plugin/version path without edge slashes";
 		}
 		if (!safeRoute(route)) {
 			throw "REST route must be a bounded slash-prefixed pattern without whitespace or controls";
 		}
-		if (method == null || callback == null || permissionCallback == null) {
-			throw "REST route requires method, callback, and permission callback";
+		if (method == null || callback == null || permission == null) {
+			throw "REST route requires method, callback, and permission";
+		}
+		switch permission {
+			case PermissionMethod(null):
+				throw "REST permission method requires an adapter method name";
+			case PublicRoute | PermissionMethod(_):
+		}
+		final names:Map<String, Bool> = [];
+		final checked = args == null ? [] : args.copy();
+		for (argument in checked) {
+			if (argument == null) {
+				throw "REST route arguments cannot contain null";
+			}
+			if (names.exists(argument.name)) {
+				throw "Duplicate REST route argument: " + argument.name;
+			}
+			names.set(argument.name, true);
 		}
 		this.namespace = namespace;
 		this.route = route;
 		this.method = method;
 		this.callback = callback;
-		this.permissionCallback = permissionCallback;
+		this.permission = permission;
+		this.argumentValues = checked;
 	}
 
 	public function stableIdentity():String {
 		return namespace + ":" + route + ":" + WordPressRestMethodTools.id(method);
+	}
+
+	function get_args():Array<WordPressRestArgument> {
+		return argumentValues.copy();
 	}
 
 	static function safeRoute(value:String):Bool {

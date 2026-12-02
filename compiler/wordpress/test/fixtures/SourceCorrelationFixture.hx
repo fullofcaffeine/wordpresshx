@@ -21,6 +21,7 @@ import wordpress.hx.compiler.php.profile.WordPressBlockRegistration;
 import wordpress.hx.compiler.php.profile.WordPressHookRegistration;
 import wordpress.hx.compiler.php.profile.WordPressPublicAdapterPlan;
 import wordpress.hx.compiler.php.profile.WordPressPublicExport;
+import wordpress.hx.compiler.php.profile.WordPressRestPermission;
 import wordpress.hx.compiler.php.profile.WordPressRestRouteRegistration;
 
 /** Exact-source SDK-025 fixture plan covering public, private, REST, and render failures. **/
@@ -32,7 +33,7 @@ class SourceCorrelationFixture {
 		return new WordPressPublicAdapterPlan(plugin(), id("FailureCallbacks"), classRange(source), [], methods(source), [
 			new WordPressHookRegistration(Action, "wordpresshx_fixture_fail", id("failHook"), 10, 0)
 		], [
-			new WordPressRestRouteRegistration("wordpresshx-fixture/v1", "/fail", Readable, id("failRest"), id("allowRest"))
+			new WordPressRestRouteRegistration("wordpresshx-fixture/v1", "/fail", Readable, id("failRest"), PermissionMethod(id("allowRest")))
 		],
 			[new WordPressBlockRegistration("wordpresshx-fixture/failure", id("failRender"))], [new WordPressPublicExport(id("failPrivate"))], null,
 			"fixture:source-correlation:class");

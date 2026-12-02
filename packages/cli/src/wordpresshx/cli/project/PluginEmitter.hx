@@ -13,7 +13,7 @@ import wordpresshx.cli.closedjson.JsonValue;
 import wordpresshx.cli.project.PluginEditorBuild.PluginEditorBlock;
 import wordpresshx.cli.scaffold.ScaffoldJson;
 
-/** The plugin's PHP files and, when it has hook callbacks, their private runtime. */
+/** The plugin's PHP files and, when it has hook callbacks or route handlers, their private runtime. */
 typedef PluginPhpEmission = {
 	final files:Array<PluginEmittedFile>;
 	final privateRuntime:Null<PluginPrivateRuntime>;
@@ -57,7 +57,7 @@ class PluginEmitter {
 		final privateRuntime = php.privateRuntime;
 		validate(files, plan, privateRuntime, php.blocks, blockFiles.length > 0);
 		final planBytes = Buffer.from(ScaffoldJson.document(ScaffoldJson.object([
-			ScaffoldJson.field("schema", ScaffoldJson.text("wordpress-hx.plugin-plan.v3")),
+			ScaffoldJson.field("schema", ScaffoldJson.text("wordpress-hx.plugin-plan.v4")),
 			ScaffoldJson.field("kind", ScaffoldJson.text("plugin")),
 			ScaffoldJson.field("slug", ScaffoldJson.text(plan.slug)),
 			ScaffoldJson.field("profile", ScaffoldJson.text(plan.profile)),
@@ -68,6 +68,7 @@ class PluginEmitter {
 			ScaffoldJson.field("license", ScaffoldJson.text(plan.license)),
 			ScaffoldJson.field("namespace", ScaffoldJson.text(plan.namespace)),
 			ScaffoldJson.field("hooks", ScaffoldJson.array([for (hook in plan.hooks) hookValue(hook)])),
+			ScaffoldJson.field("routes", ScaffoldJson.array([for (route in plan.routes) routeValue(route)])),
 			ScaffoldJson.field("source", ScaffoldJson.object([
 				ScaffoldJson.field("path", ScaffoldJson.text(plan.sourcePath)),
 				ScaffoldJson.field("startLine", ScaffoldJson.number(plan.startLine)),
@@ -123,6 +124,33 @@ class PluginEmitter {
 					ScaffoldJson.field("startColumn", ScaffoldJson.number(callback.startColumn)),
 					ScaffoldJson.field("endLine", ScaffoldJson.number(callback.endLine)),
 					ScaffoldJson.field("endColumn", ScaffoldJson.number(callback.endColumn))
+				]))
+			]))
+		]);
+	}
+
+	static function routeValue(route:PluginRoute):JsonValue {
+		final handler = route.handler;
+		return ScaffoldJson.object([
+			ScaffoldJson.field("method", ScaffoldJson.text("GET")),
+			ScaffoldJson.field("namespace", ScaffoldJson.text(route.namespace)),
+			ScaffoldJson.field("path", ScaffoldJson.text(route.path)),
+			ScaffoldJson.field("permission", switch route.permission {
+				case RoutePublic: ScaffoldJson.object([ScaffoldJson.field("kind", ScaffoldJson.text("public"))]);
+				case RouteCapability(name): ScaffoldJson.object([
+						ScaffoldJson.field("kind", ScaffoldJson.text("capability")),
+						ScaffoldJson.field("capability", ScaffoldJson.text(name))
+					]);
+			}),
+			ScaffoldJson.field("handler", ScaffoldJson.object([
+				ScaffoldJson.field("className", ScaffoldJson.text(handler.className)),
+				ScaffoldJson.field("methodName", ScaffoldJson.text(handler.methodName)),
+				ScaffoldJson.field("source", ScaffoldJson.object([
+					ScaffoldJson.field("path", ScaffoldJson.text(handler.sourcePath)),
+					ScaffoldJson.field("startLine", ScaffoldJson.number(handler.startLine)),
+					ScaffoldJson.field("startColumn", ScaffoldJson.number(handler.startColumn)),
+					ScaffoldJson.field("endLine", ScaffoldJson.number(handler.endLine)),
+					ScaffoldJson.field("endColumn", ScaffoldJson.number(handler.endColumn))
 				]))
 			]))
 		]);

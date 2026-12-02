@@ -269,6 +269,70 @@ reviewed list, custom and dynamic hooks, typed removal, and lifecycle APIs
 remain separate typed surfaces to add only as their runtime boundaries pass
 evidence.
 
+The second private behavior surface is typed REST routes. A route is one
+`GET` endpoint with a WordPress route pattern, an explicit permission, and a
+named public static handler:
+
+```haxe
+final class Site {
+    public static final definition = WordPress.plugin({
+        routes: [
+            Rest.get({
+                namespace: "todo/v1",
+                path: "/todos/(?P<id>\\d+)",
+                permission: Permission.Capability("edit_posts"),
+                handler: Todos.show
+            })
+        ]
+    });
+}
+
+typedef Todo = {
+    final id:Int;
+    final title:String;
+    final done:Bool;
+}
+
+final class Todos {
+    public static function show(id:Int):Todo {
+        return {id: id, title: "Todo " + id, done: false};
+    }
+}
+```
+
+`permission` is required, because WordPress 5.5 and later report a route
+without a `permission_callback`. `Permission.Public` generates WordPress's
+documented `__return_true`; `Permission.Capability(name)` generates one adapter
+method that calls `current_user_can()`. When that check fails, WordPress
+answers 401 to visitors and 403 to logged-in users. Each named group of the
+path reaches the handler parameter of the same name, typed `Int` or `String`,
+and becomes a native `args` schema entry (`integer` bounded to the Haxe `Int`
+range, or `string`). WordPress validates and converts these arguments before
+the permission and the handler run, and answers 400 `rest_invalid_param` for a
+value outside the schema. The adapter reads each parameter from the matched
+path only (`get_url_params()`), because `get_param()` would prefer a
+query-string value with the same name; it also rejects a string that is not
+valid UTF-8. The path admits a subset of PCRE in which every named group
+captures whenever the route matches: plain, `(?:...)`, and lookaround groups,
+with no optional or alternated named group and no `\Q...\E`, comments, inline
+flags, or POSIX classes. The handler returns a record of `String`, `Int`, and
+`Bool` fields, which the adapter checks and returns as a `WP_REST_Response`;
+WordPress sends it as a JSON object. Haxe reports a positioned error for a
+missing permission, a parameter without a matching named group or a group
+without a parameter, another parameter type, a return type with no JSON
+encoding, a path outside the subset, or a duplicate route (compared the way
+WordPress stores and matches routes). The routes are registered with
+`register_rest_route()` from one removable
+`array( PrivateBridge::class, 'registerRestRoutes' )` callback on the reviewed
+`rest_api_init` action contract. The wphx plan reader checks every route again
+with the same rules (`RestRules`) and the same contract table, so a plan that
+a project macro damaged cannot produce malformed PHP. The reader cannot see the
+source, so it does not stop a macro that deliberately swaps a permission or
+two parameters of the same type; project macros already run with full compiler
+authority. Other HTTP methods, query and body parameters, typed error
+responses, arrays and nested records, and a generated browser client remain
+separate surfaces.
+
 ## Native artifact mapping
 
 | Haxe authority | Native generated artifacts | Runtime authority |
