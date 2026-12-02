@@ -309,7 +309,37 @@ class PhpTypedAstLowerer {
 		return classType.module + ":" + nativeClassPath(classType).join(".");
 	}
 
+	/**
+		True for a member method of an abstract, including `@:to`, `@:op`, and
+		`@:arrayAccess` functions with a body. Haxe compiles each one to a static
+		method of the abstract's implementation class whose first parameter is
+		the abstract's value, named `this`. Haxe forbids `this` as any other
+		parameter name, so the name identifies these methods.
+
+		PHP refuses `$this` as a parameter name, so emitting such a method stops
+		the whole file from loading. Renaming the parameter would let the file
+		load, but the method still could not run: a value of an abstract that
+		is not plain (see PhpHaxeTypes) cannot be a local, a parameter, or a
+		return value, and converting a value to the abstract is typed as a
+		TCast node, which no lowering admits. Only another member method of
+		the same abstract could call it. So these methods are rejected where
+		they are declared. A static method of an abstract has no `this` and
+		lowers like any other static method. An abstract's constructor (`_new`)
+		has no `this` parameter either; it returns the abstract, which the
+		signature check rejects.
+	**/
+	static function isAbstractMemberMethod(functionData:ClassFuncData):Bool {
+		return switch (functionData.classType.kind) {
+			case KAbstractImpl(_): functionData.args.length > 0 && functionData.args[0].getName() == "this";
+			case _: false;
+		}
+	}
+
 	function lowerMethod(functionData:ClassFuncData):PhpMethod {
+		if (isAbstractMemberMethod(functionData)) {
+			Context.error("reflaxe.php does not support member methods on abstracts, because no admitted code can hold a value of the abstract to call them on; declare the method static or move it to a class",
+				functionData.field.pos);
+		}
 		final isConstructor = functionData.field.name == "new";
 		if (!functionData.isStatic && !isConstructor && PhpHaxeTypes.classify(functionData.ret) != HaxeString) {
 			Context.error("reflaxe.php supports only String-returning instance methods in the admitted instance-layout slice", functionData.field.pos);

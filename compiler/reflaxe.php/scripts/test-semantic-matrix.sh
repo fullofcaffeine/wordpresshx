@@ -160,6 +160,7 @@ assert_compile_negative "operator-abstract-over-int" "reflaxe.php supports only 
 assert_compile_negative "int32-abstract-over-int" "reflaxe.php supports only Void, Int, Bool, String, and Null<String> method returns in the admitted semantic slice"
 assert_compile_negative "enum-abstract-over-int" "reflaxe.php supports only Void, Int, Bool, String, and Null<String> method returns in the admitted semantic slice"
 assert_compile_negative "conversion-abstract-over-int" "reflaxe.php supports only Void, Int, Bool, String, and Null<String> method returns in the admitted semantic slice"
+assert_compile_negative "abstract-member-method" "Main.hx:15: lines 15-17 : reflaxe.php does not support member methods on abstracts"
 assert_compile_negative "uint-signature" "reflaxe.php supports only Void, Int, Bool, String, and Null<String> method returns in the admitted semantic slice"
 assert_compile_negative "nullable-typedef-int-local" "reflaxe.php supports only admitted scalar, Array<Int>, and source-owned object local bindings"
 assert_compile_negative "recursive-typedef-local" "Main.hx:8: characters 3-25 : reflaxe.php supports only admitted scalar, Array<Int>, and source-owned object local bindings"
