@@ -269,6 +269,70 @@ reviewed list, custom and dynamic hooks, typed removal, and lifecycle APIs
 remain separate typed surfaces to add only as their runtime boundaries pass
 evidence.
 
+The second private behavior surface is an admin settings page. The author
+declares the page and its settings; the sanitize methods are the only code:
+
+```haxe
+final class Site {
+    public static final definition = WordPress.plugin({
+        settingsPages: [
+            SettingsPage.options({
+                slug: "greeting-settings",
+                title: "Greeting settings",
+                menuTitle: "Greeting",
+                capability: Capability.ManageOptions,
+                settings: [
+                    Setting.field("greeting_settings_text", "Greeting text", Greeting.cleanText),
+                    Setting.field("greeting_settings_shout", "Shout the greeting", Greeting.keepShout)
+                ]
+            })
+        ]
+    });
+}
+
+final class Greeting {
+    public static function cleanText(value:String):String {
+        return value.length > 40 ? value.substr(0, 40) : value;
+    }
+
+    public static function keepShout(value:Bool):Bool {
+        return value;
+    }
+}
+```
+
+The generated plugin uses the WordPress Settings API exactly as the Plugin
+Handbook describes it: `add_options_page` on `admin_menu`, and
+`register_setting` (with the sanitize callback and a typed default),
+`add_settings_section`, and `add_settings_field` on `admin_init`. The page
+prints the standard form, so `settings_fields` writes the settings group and
+its nonce and WordPress `options.php` checks the capability and the nonce
+before it stores anything. A setting's type is the sanitize method's type:
+`(String) -> String` is a text field and `(Bool) -> Bool` is a checkbox. The
+text field's stored value goes through `esc_attr`; the checkbox prints only a
+fixed `checked` attribute. A sanitize adapter passes a value to the typed
+method only when it has the setting's type; for anything else, such as an
+array submitted for a text field, it keeps the stored value and reports a
+settings error, as core's own `sanitize_option` does.
+
+The compiler reports a positioned error for a missing capability, a
+capability given as a string instead of a reviewed `Capability`, a setting
+type other than `String` or `Bool`, a sanitize method that returns a
+different type than it accepts, a duplicate page slug or option name, a page
+slug or option name that does not start with the plugin slug (so it cannot
+take over a core option such as `blogname`), a title or label with
+characters WordPress would print as markup, an empty page, and a hook
+callback whose name collides with a generated adapter method. The wphx plan
+reader checks the same rules again.
+
+This slice does not render author markup: the page body is the Settings API
+form generated from the declarations. Server HXX cannot run in a wphx build
+yet, because server HXX lowers through reflaxe.php while a wphx plugin's
+private Haxe code compiles with stock Haxe, and the wphx toolchain does not
+carry the HXX parser. Top-level menus, capabilities other than
+`manage_options`, settings exposed over REST, and other field kinds are later
+work.
+
 ## Native artifact mapping
 
 | Haxe authority | Native generated artifacts | Runtime authority |

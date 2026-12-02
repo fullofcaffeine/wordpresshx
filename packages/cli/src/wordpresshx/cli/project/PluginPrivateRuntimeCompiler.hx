@@ -37,9 +37,9 @@ class PluginPrivateRuntimeCompiler {
 	static final EXPECTED_POLYFILLS = ["mb_chr", "mb_ord", "mb_scrub", "str_starts_with"];
 
 	public static function compile(context:ProjectContext, plan:PluginPlan):PluginPrivateRuntime {
-		final callbacks = plan.callbacks();
+		final callbacks = plan.runtimeCallbacks();
 		if (callbacks.length == 0) {
-			invalid("private PHP compilation requires at least one compiler-resolved hook callback");
+			invalid("private PHP compilation requires at least one compiler-resolved hook or sanitize callback");
 		}
 		assertNoEntryShadow(context);
 		final identity = PluginPrivateRuntimeIdentity.derive(plan);
@@ -323,7 +323,10 @@ class PluginPrivateRuntimeCompiler {
 			ScaffoldJson.field("projectId", ScaffoldJson.text(identity.projectId)),
 			ScaffoldJson.field("publicBoundary", ScaffoldJson.object([
 				ScaffoldJson.field("adapterClass", ScaffoldJson.text(plan.namespace + "\\PrivateBridge")),
-				ScaffoldJson.field("adapterMethods", ScaffoldJson.array([for (callback in callbacks) ScaffoldJson.text(adapterSignature(callback))])),
+				ScaffoldJson.field("adapterMethods", ScaffoldJson.array([
+					for (signature in [for (callback in plan.callbacks()) adapterSignature(callback)].concat(PluginSettingsAdapter.signatures(plan)))
+						ScaffoldJson.text(signature)
+				])),
 				ScaffoldJson.field("privateNamesAllowedInPublicAbi", ScaffoldJson.boolean(false))
 			])),
 			ScaffoldJson.field("sbom",

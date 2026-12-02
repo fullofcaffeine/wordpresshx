@@ -13,6 +13,14 @@ adapter generator, run on the Haxe interpreter, must print the hand-written
 test/hook-adapter/expected/PrivateBridge.php.txt for a test-only action with
 parameters and a filter, and that PHP must call the typed method on matching
 arguments and report _doing_it_wrong only on mismatched ones.
+
+Settings pages are checked the same way: the positive fixture must produce
+test/project-api/expected/settings-plan.json, and the Settings API generator
+must print test/settings-adapter/expected/SettingsAdapter.php.txt. That PHP,
+run against recording stand-ins for the WordPress functions, must pass only
+values of the setting's type to the typed sanitize method, keep the stored
+value otherwise, route a stored text value through esc_attr, and print the
+form only for a user with the capability.
 """
 
 from __future__ import annotations
@@ -33,8 +41,14 @@ ERROR = re.compile(
     r"(?:characters (?P<start>\d+)-(?P<end>\d+)|lines (?P<first>\d+)-(?P<last>\d+)) : (?P<message>.*)$"
 )
 
-# WordPress 7.0: do_action('init') passes nothing; apply_filters('the_title', $post_title, $post_id).
-CONTRACT_ROWS = "init action () Void\nthe_title filter (String,Int) String\n"
+# WordPress 7.0: do_action('init') passes nothing; apply_filters('the_title', $post_title, $post_id);
+# do_action('admin_menu', '') in wp-admin/includes/menu.php; do_action('admin_init') in wp-admin/admin.php.
+CONTRACT_ROWS = (
+    "init action () Void\n"
+    "the_title filter (String,Int) String\n"
+    "admin_menu action (String) Void\n"
+    "admin_init action () Void\n"
+)
 
 TITLE_CONTRACT = "`the_title` (title:String, postId:Int)"
 ONE_CALL = "Each WordPress.plugin hooks entry must be exactly one Hook.action or Hook.filter call"
@@ -146,7 +160,80 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "StringTools.trim",
         "Hook.filter callback StringTools.trim must be declared in a project source root (src)",
     ),
+    "SettingsMissingCapability": (
+        8,
+        "lines 8-13",
+        "SettingsPage.options requires capability: the WordPress capability a user needs to open the page "
+        "and save it, such as Capability.ManageOptions",
+    ),
+    "SettingsUnknownType": (
+        13,
+        "NegativeSettings.cleanCount",
+        "Setting `hook_tracer_count` (from negative.NegativeSettings.cleanCount) has type Int, which is not a "
+        "setting type in this profile; use String for a text field or Bool for a checkbox",
+    ),
+    "SettingsReturnType": (
+        13,
+        "NegativeSettings.isLong",
+        "Setting.field sanitize callback negative.NegativeSettings.isLong accepts String but returns Bool; "
+        "it must return the String value to store",
+    ),
+    "SettingsDuplicateSlug": (
+        16,
+        '"hook-tracer"',
+        "Duplicate settings page slug `hook-tracer`: WordPress keeps one admin page and one settings group per slug",
+    ),
+    "SettingsDuplicateName": (
+        21,
+        '"hook_tracer_greeting"',
+        "Duplicate setting `hook_tracer_greeting`: WordPress stores one option per name",
+    ),
+    "SettingsSlugPrefix": (
+        9,
+        '"general"',
+        "SettingsPage.options slug `general` must be the plugin slug `hook-tracer` or start with `hook-tracer-`, "
+        "in lowercase words joined by hyphens, so it cannot collide with another plugin's page or settings group",
+    ),
+    "SettingsNamePrefix": (
+        13,
+        '"blogname"',
+        "Setting.field name `blogname` must start with `hook_tracer_` (the plugin slug), use lowercase letters, "
+        "digits, and underscores, and have at most 191 characters, so it cannot replace another plugin's or "
+        "WordPress's option",
+    ),
+    "SettingsCapabilityString": (
+        12,
+        '"read"',
+        "SettingsPage.options capability must be a Capability constant, such as Capability.ManageOptions, "
+        "not a string: only reviewed capabilities are admitted",
+    ),
+    "SettingsMarkupLabel": (
+        14,
+        '"<b>Greeting</b>"',
+        "Setting.field label is printed by WordPress as HTML; use 1 to 100 letters, digits, spaces, or "
+        ". , : ; ! ? ( ) ' _ / -, with no leading or trailing space",
+    ),
+    "SettingsFieldOutsidePage": (
+        7,
+        'Setting.field("hook_tracer_greeting", "Greeting", NegativeSettings.cleanText)',
+        "Setting.field must be listed in SettingsPage.options({settings: [...]})",
+    ),
+    "SettingsAdapterCollision": (
+        7,
+        "Register_Settings",
+        "Hook callback negative.SettingsAdapterCollision.Register_Settings has the name of the PHP adapter "
+        "method register_settings that WordPressHx generates for a settings page; PHP method names are "
+        "case-insensitive, so rename the callback",
+    ),
+    "SettingsEmpty": (13, "[]", "SettingsPage.options settings must list at least one Setting.field"),
+    "SettingsNullable": (
+        13,
+        "NegativeSettings.maybeText",
+        "Setting `hook_tracer_greeting` (from negative.NegativeSettings.maybeText) must not be nullable",
+    ),
 }
+
+SUPPORT_CLASSES = {"NegativeTitles", "NegativeSettings"}
 
 
 def compile_fixture(module: str, plan: Path) -> subprocess.CompletedProcess[str]:
@@ -175,16 +262,16 @@ def compile_fixture(module: str, plan: Path) -> subprocess.CompletedProcess[str]
     )
 
 
-def check_positive(scratch: Path) -> None:
-    plan = scratch / "hooks-plan.json"
-    result = compile_fixture("fixture.hooks.Site", plan)
+def check_positive(scratch: Path, module: str, expected_name: str) -> None:
+    plan = scratch / expected_name
+    result = compile_fixture(module, plan)
     if result.returncode != 0:
-        raise SystemExit(f"positive hook fixture failed to compile:\n{result.stderr}")
-    expected = json.loads((FIXTURES / "expected/hooks-plan.json").read_text(encoding="utf-8"))
+        raise SystemExit(f"positive fixture {module} failed to compile:\n{result.stderr}")
+    expected = json.loads((FIXTURES / "expected" / expected_name).read_text(encoding="utf-8"))
     actual = json.loads(plan.read_text(encoding="utf-8"))
     if actual != expected:
         raise SystemExit(
-            "positive hook plan differs from the hand-written expectation:\n"
+            f"positive plan of {module} differs from the hand-written expectation:\n"
             + json.dumps(actual, indent=2, sort_keys=True)
         )
 
@@ -284,6 +371,192 @@ def check_adapter_shapes(scratch: Path) -> None:
         raise SystemExit(f"generated hook adapters behaved unexpectedly:\n{executed.stdout}{executed.stderr}")
 
 
+SETTINGS_RUNNER = r"""<?php
+declare(strict_types=1);
+
+namespace Private\probe {
+    final class Greeting
+    {
+        /** @var list<string> */
+        public static $calls = array();
+
+        public static function cleanText(string $value): string
+        {
+            self::$calls[] = 'cleanText(' . $value . ')';
+            return trim($value);
+        }
+
+        public static function keepShout(bool $value): bool
+        {
+            self::$calls[] = 'keepShout(' . ($value ? 'true' : 'false') . ')';
+            return $value;
+        }
+    }
+}
+
+namespace {
+    $options = array();
+    $errors = array();
+    $can = false;
+
+    function get_option(string $name, $default = false)
+    {
+        global $options;
+        return array_key_exists($name, $options) ? $options[$name] : $default;
+    }
+
+    function add_settings_error(string $setting, string $code, string $message): void
+    {
+        global $errors;
+        $errors[] = $setting;
+    }
+
+    function current_user_can(string $capability): bool
+    {
+        global $can;
+        return $can && 'manage_options' === $capability;
+    }
+
+    function esc_attr(string $value): string
+    {
+        return '[esc_attr:' . $value . ']';
+    }
+
+    function esc_html(string $value): string
+    {
+        return '[esc_html:' . $value . ']';
+    }
+
+    function get_admin_page_title(): string
+    {
+        return 'Greeting settings';
+    }
+
+    function settings_fields(string $group): void
+    {
+        echo '[settings_fields:' . $group . ']';
+    }
+
+    function do_settings_sections(string $page): void
+    {
+        echo '[do_settings_sections:' . $page . ']';
+    }
+
+    function submit_button(): void
+    {
+        echo '[submit_button]';
+    }
+
+    function capture(callable $callback): string
+    {
+        ob_start();
+        $callback();
+        return (string) ob_get_clean();
+    }
+
+    require $argv[1];
+    $bridge = '\\Acme\\Probe\\PrivateBridge';
+    $results = array();
+    $results['textValid'] = $bridge::sanitize_probe_plugin_greeting('  hello  ');
+    $options['probe_plugin_greeting'] = 'kept';
+    $results['textArray'] = $bridge::sanitize_probe_plugin_greeting(array('x'));
+    $results['textNull'] = $bridge::sanitize_probe_plugin_greeting(null);
+    $options['probe_plugin_greeting'] = 7;
+    $results['textArrayOverInvalidStored'] = $bridge::sanitize_probe_plugin_greeting(array('x'));
+    $results['boxUnchecked'] = $bridge::sanitize_probe_plugin_shout(null);
+    $results['boxChecked'] = $bridge::sanitize_probe_plugin_shout('1');
+    $results['boxEmpty'] = $bridge::sanitize_probe_plugin_shout('');
+    $results['boxTrue'] = $bridge::sanitize_probe_plugin_shout(true);
+    $options['probe_plugin_shout'] = '1';
+    $results['boxOther'] = $bridge::sanitize_probe_plugin_shout('yes');
+    $options['probe_plugin_greeting'] = '"><script>alert(1)</script>';
+    $results['textField'] = capture(array($bridge, 'field_probe_plugin_greeting'));
+    $options['probe_plugin_greeting'] = false;
+    $results['textFieldNotString'] = capture(array($bridge, 'field_probe_plugin_greeting'));
+    $results['boxFieldStored'] = capture(array($bridge, 'field_probe_plugin_shout'));
+    $options['probe_plugin_shout'] = '';
+    $results['boxFieldEmpty'] = capture(array($bridge, 'field_probe_plugin_shout'));
+    $results['pageWithoutCapability'] = capture(array($bridge, 'render_probe_plugin'));
+    $can = true;
+    $results['pageWithCapability'] = capture(array($bridge, 'render_probe_plugin'));
+    echo json_encode(array('calls' => \Private\probe\Greeting::$calls, 'errors' => $errors, 'results' => $results)), "\n";
+}
+"""
+
+# Hand-written: only values of the setting's type reach the typed methods; any
+# other value keeps the stored value (or the type's empty value when the stored
+# value has another type) and reports one settings error. A checkbox reads null,
+# false, "" and "0" as unchecked and true and "1" as checked.
+SETTINGS_BEHAVIOR = {
+    "calls": [
+        "cleanText(  hello  )",
+        "keepShout(false)",
+        "keepShout(true)",
+        "keepShout(false)",
+        "keepShout(true)",
+    ],
+    "errors": ["probe_plugin_greeting", "probe_plugin_greeting", "probe_plugin_greeting", "probe_plugin_shout"],
+    "results": {
+        "textValid": "hello",
+        "textArray": "kept",
+        "textNull": "kept",
+        "textArrayOverInvalidStored": "",
+        "boxUnchecked": False,
+        "boxChecked": True,
+        "boxEmpty": False,
+        "boxTrue": True,
+        "boxOther": True,
+        "textField": '<input type="text" id="probe_plugin_greeting" name="probe_plugin_greeting" '
+        'value="[esc_attr:"><script>alert(1)</script>]" class="regular-text">',
+        "textFieldNotString": '<input type="text" id="probe_plugin_greeting" name="probe_plugin_greeting" '
+        'value="[esc_attr:]" class="regular-text">',
+        "boxFieldStored": '<input type="checkbox" id="probe_plugin_shout" name="probe_plugin_shout" value="1" checked>',
+        "boxFieldEmpty": '<input type="checkbox" id="probe_plugin_shout" name="probe_plugin_shout" value="1">',
+        "pageWithoutCapability": "",
+        "pageWithCapability": '<div class="wrap"><h1>[esc_html:Greeting settings]</h1>'
+        '<form action="options.php" method="post">[settings_fields:probe-plugin]'
+        "[do_settings_sections:probe-plugin][submit_button]</form></div>",
+    },
+}
+
+
+def check_settings_adapter(scratch: Path) -> None:
+    printed = subprocess.run(
+        [
+            "haxe",
+            "-cp",
+            str(PACKAGE / "src"),
+            "-cp",
+            str(API),
+            "-cp",
+            str(REPOSITORY / "compiler/reflaxe.php/src"),
+            "-cp",
+            str(REPOSITORY / "compiler/wordpress/src"),
+            "-cp",
+            str(PACKAGE / "test/settings-adapter/src"),
+            "-main",
+            "settingsadapter.PrintSettings",
+            "--interp",
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    expected = (PACKAGE / "test/settings-adapter/expected/SettingsAdapter.php.txt").read_text(encoding="utf-8")
+    if printed.returncode != 0 or printed.stdout != expected:
+        raise SystemExit(f"generated settings adapters differ from the hand-written PHP:\n{printed.stdout}{printed.stderr}")
+    bridge_source, separator, _registrations = printed.stdout.partition("}\n<?php")
+    if not separator:
+        raise SystemExit("settings adapter output has no registration file")
+    bridge = scratch / "SettingsBridge.php"
+    bridge.write_text(bridge_source + "}\n", encoding="utf-8")
+    runner = scratch / "run-settings.php"
+    runner.write_text(SETTINGS_RUNNER, encoding="utf-8")
+    executed = subprocess.run(["php", str(runner), str(bridge)], text=True, capture_output=True, check=False)
+    if executed.returncode != 0 or executed.stderr or json.loads(executed.stdout) != SETTINGS_BEHAVIOR:
+        raise SystemExit(f"generated settings adapters behaved unexpectedly:\n{executed.stdout}{executed.stderr}")
+
+
 def check_negative(scratch: Path, case: str, line: int, token: str, message: str) -> None:
     plan = scratch / f"{case}.json"
     result = compile_fixture(f"negative.{case}", plan)
@@ -310,18 +583,20 @@ def main() -> None:
     version = subprocess.run(["haxe", "--version"], text=True, capture_output=True, check=True).stdout.strip()
     if version != "4.3.7":
         raise SystemExit(f"project API hook test requires Haxe 4.3.7, found {version}")
-    fixtures = sorted(path.stem for path in (FIXTURES / "src/negative").glob("*.hx") if path.stem != "NegativeTitles")
+    fixtures = sorted(path.stem for path in (FIXTURES / "src/negative").glob("*.hx") if path.stem not in SUPPORT_CLASSES)
     if fixtures != sorted(NEGATIVE_CASES):
         raise SystemExit(f"negative fixture files and expectations differ: {fixtures} vs {sorted(NEGATIVE_CASES)}")
     with tempfile.TemporaryDirectory(prefix="wordpresshx-project-api-") as raw:
         scratch = Path(raw)
         check_contract_table()
         check_adapter_shapes(scratch)
-        check_positive(scratch)
+        check_settings_adapter(scratch)
+        check_positive(scratch, "fixture.hooks.Site", "hooks-plan.json")
+        check_positive(scratch, "fixture.settings.Site", "settings-plan.json")
         for case, (line, token, message) in NEGATIVE_CASES.items():
             check_negative(scratch, case, line, token, message)
     print(
-        "WordPressHx project API hooks passed: contract table, adapter shapes, 1 positive plan, "
+        "WordPressHx project API hooks and settings passed: contract table, adapter shapes, 2 positive plans, "
         f"{len(NEGATIVE_CASES)} positioned compile errors"
     )
 

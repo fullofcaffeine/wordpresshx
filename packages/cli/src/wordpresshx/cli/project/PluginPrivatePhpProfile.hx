@@ -29,7 +29,7 @@ class PluginPrivatePhpProfile {
 
 	public static function emit(plan:PluginPlan, runtime:PluginPrivateRuntime):Array<PluginEmittedFile> {
 		if (!plan.hasPrivateRuntime()) {
-			throw new wordpresshx.cli.CliFailure("WPHX5200", "private PHP profile requires at least one compiler-resolved hook callback", 6,
+			throw new wordpresshx.cli.CliFailure("WPHX5200", "private PHP profile requires at least one compiler-resolved hook or sanitize callback", 6,
 				"private-php-emission");
 		}
 		final header = new PluginHeader(plan.name, plan.description, plan.version, "7.0", "7.4", plan.author, plan.license, plan.slug);
@@ -37,12 +37,12 @@ class PluginPrivatePhpProfile {
 		final methods:Array<PhpMethod> = [
 			for (callback in plan.callbacks())
 				PluginHookAdapter.method(plan, callback, runtime.identity.phpClass(callback.className))
-		];
+		].concat(PluginSettingsAdapter.methods(plan, runtime.identity.phpClass));
 		final properties:Array<PhpProperty> = [];
 		final hooks:Array<WordPressHookRegistration> = [
 			for (hook in plan.hooks)
 				new WordPressHookRegistration(hook.kind, hook.hookName, id(hook.callback.methodName), hook.priority, hook.acceptedArgs())
-		];
+		].concat(PluginSettingsAdapter.registrations(plan));
 		final restRoutes:Array<WordPressRestRouteRegistration> = [];
 		final blocks:Array<WordPressBlockRegistration> = [];
 		final exports:Array<WordPressPublicExport> = [];

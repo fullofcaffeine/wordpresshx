@@ -31,7 +31,7 @@ class PluginEmitter {
 		};
 		validate(files, plan, privateRuntime);
 		final planBytes = Buffer.from(ScaffoldJson.document(ScaffoldJson.object([
-			ScaffoldJson.field("schema", ScaffoldJson.text("wordpress-hx.plugin-plan.v3")),
+			ScaffoldJson.field("schema", ScaffoldJson.text("wordpress-hx.plugin-plan.v4")),
 			ScaffoldJson.field("kind", ScaffoldJson.text("plugin")),
 			ScaffoldJson.field("slug", ScaffoldJson.text(plan.slug)),
 			ScaffoldJson.field("profile", ScaffoldJson.text(plan.profile)),
@@ -42,6 +42,7 @@ class PluginEmitter {
 			ScaffoldJson.field("license", ScaffoldJson.text(plan.license)),
 			ScaffoldJson.field("namespace", ScaffoldJson.text(plan.namespace)),
 			ScaffoldJson.field("hooks", ScaffoldJson.array([for (hook in plan.hooks) hookValue(hook)])),
+			ScaffoldJson.field("settingsPages", ScaffoldJson.array([for (page in plan.settingsPages) settingsPageValue(page)])),
 			ScaffoldJson.field("source", ScaffoldJson.object([
 				ScaffoldJson.field("path", ScaffoldJson.text(plan.sourcePath)),
 				ScaffoldJson.field("startLine", ScaffoldJson.number(plan.startLine)),
@@ -90,6 +91,34 @@ class PluginEmitter {
 					ScaffoldJson.field("endLine", ScaffoldJson.number(callback.endLine)),
 					ScaffoldJson.field("endColumn", ScaffoldJson.number(callback.endColumn))
 				]))
+			]))
+		]);
+	}
+
+	static function settingsPageValue(page:PluginSettingsPage):JsonValue {
+		return ScaffoldJson.object([
+			ScaffoldJson.field("slug", ScaffoldJson.text(page.slug)),
+			ScaffoldJson.field("title", ScaffoldJson.text(page.title)),
+			ScaffoldJson.field("menuTitle", ScaffoldJson.text(page.menuTitle)),
+			ScaffoldJson.field("capability", ScaffoldJson.text(page.capability)),
+			ScaffoldJson.field("settings", ScaffoldJson.array([
+				for (setting in page.settings)
+					ScaffoldJson.object([
+						ScaffoldJson.field("name", ScaffoldJson.text(setting.name)),
+						ScaffoldJson.field("label", ScaffoldJson.text(setting.label)),
+						ScaffoldJson.field("type", ScaffoldJson.text(setting.valueType() == HookBool ? "Bool" : "String")),
+						ScaffoldJson.field("sanitize", ScaffoldJson.object([
+							ScaffoldJson.field("className", ScaffoldJson.text(setting.sanitize.className)),
+							ScaffoldJson.field("methodName", ScaffoldJson.text(setting.sanitize.methodName))
+						]))
+					])
+			])),
+			ScaffoldJson.field("source", ScaffoldJson.object([
+				ScaffoldJson.field("path", ScaffoldJson.text(page.sourcePath)),
+				ScaffoldJson.field("startLine", ScaffoldJson.number(page.startLine)),
+				ScaffoldJson.field("startColumn", ScaffoldJson.number(page.startColumn)),
+				ScaffoldJson.field("endLine", ScaffoldJson.number(page.endLine)),
+				ScaffoldJson.field("endColumn", ScaffoldJson.number(page.endColumn))
 			]))
 		]);
 	}

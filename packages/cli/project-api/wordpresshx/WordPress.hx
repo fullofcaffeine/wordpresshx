@@ -23,6 +23,13 @@ typedef PluginOptions = {
 		entry is one `Hook.action` or `Hook.filter` call.
 	**/
 	@:optional final hooks:Array<HookRegistration>;
+
+	/**
+		Admin settings pages under the WordPress Settings menu. Each entry is one
+		`SettingsPage.options` call. WordPress registers, renders, and saves
+		them through its Settings API.
+	**/
+	@:optional final settingsPages:Array<SettingsPageRegistration>;
 }
 
 enum abstract WordPressTarget(String) {
@@ -89,6 +96,21 @@ final class Hooks {
 	public static final theTitle:FilterHook<(title:String, postId:Int) -> String> = new FilterHook("the_title");
 
 	/**
+		`do_action( 'admin_menu', '' )` in `wp-admin/includes/menu.php`. Fires
+		in admin requests before WordPress builds the admin menu. Passes an
+		empty context string.
+	**/
+	public static final adminMenu:ActionHook<(context:String) -> Void> = new ActionHook("admin_menu");
+
+	/**
+		`do_action( 'admin_init' )` in `wp-admin/admin.php`,
+		`wp-admin/admin-ajax.php`, and `wp-admin/admin-post.php`. Fires at the
+		start of those admin requests, after the user is authenticated. Passes
+		no arguments.
+	**/
+	public static final adminInit:ActionHook<() -> Void> = new ActionHook("admin_init");
+
+	/**
 		The contracts above as data. The wphx plan reader expands this at its
 		own compile time, so the macro and the reader share one table.
 	**/
@@ -129,6 +151,110 @@ final class Hook {
 	}
 }
 
+/**
+	A WordPress capability that a settings page requires. WordPress checks it
+	before it shows the page, and `options.php` checks it again before it
+	saves the page's settings.
+**/
+enum abstract Capability(String) to String {
+	/**
+		`manage_options`: administrators have it on a single site. It is the
+		capability `options.php` requires for every settings group by default.
+	**/
+	final ManageOptions = "manage_options";
+}
+
+/** The fields of one `SettingsPage.options` call. All are required. */
+typedef SettingsPageOptions = {
+	/**
+		The page slug in `options-general.php?page=<slug>`, which is also the
+		settings group: the plugin slug, or the plugin slug followed by
+		`-` and more lowercase words joined by hyphens.
+	**/
+	final slug:String;
+
+	/** The page heading and the browser title. */
+	final title:String;
+
+	/** The entry under the Settings menu. */
+	final menuTitle:String;
+
+	/** The capability a user needs to open the page and to save it. */
+	final capability:Capability;
+
+	/** The settings on the page, each one `Setting.field` call, in display order. */
+	final settings:Array<SettingRegistration>;
+}
+
+/** Compile-time marker for one collected settings page. */
+final class SettingsPageRegistration {
+	/** The value every `SettingsPage.options` call expands to; never emitted. */
+	@:noCompletion public static final collected:SettingsPageRegistration = null;
+
+	function new() {}
+}
+
+/** Compile-time marker for one collected setting. */
+final class SettingRegistration {
+	/** The value every `Setting.field` call expands to; never emitted. */
+	@:noCompletion public static final collected:SettingRegistration = null;
+
+	function new() {}
+}
+
+/**
+	An admin page under the WordPress Settings menu. List it in
+	`WordPress.plugin({settingsPages: [...]})`.
+
+	The generated plugin registers the page with `add_options_page` on
+	`admin_menu`, and its settings with `register_setting`,
+	`add_settings_section`, and `add_settings_field` on `admin_init`. The
+	page is the standard Settings API form: `settings_fields` writes the
+	settings group and its nonce, and WordPress `options.php` checks the
+	capability and the nonce before it saves.
+**/
+final class SettingsPage {
+	public static macro function options(page:ExprOf<SettingsPageOptions>):ExprOf<SettingsPageRegistration> {
+		return WordPress.collectSettingsPage(page);
+	}
+
+	/**
+		The public PHP adapter methods generated for one page, which no hook
+		callback may share. The macro and the wphx plan reader both use it.
+	**/
+	@:noCompletion public static function adapterMethods(slug:String, optionNames:Array<String>):Array<String> {
+		final names = ["render_" + slug.split("-").join("_")];
+		for (option in optionNames) {
+			names.push("field_" + option);
+			names.push("sanitize_" + option);
+		}
+		return names;
+	}
+
+	/** The adapter methods that register every page and setting; present once a plugin has a settings page. */
+	@:noCompletion public static function registrationMethods():Array<String> {
+		return ["register_settings_pages", "register_settings"];
+	}
+}
+
+/**
+	One WordPress option stored through the Settings API and shown as a field
+	on its settings page.
+
+	`name` is the option name for `get_option`; it starts with the plugin slug
+	written with underscores, followed by `_`. `label` is the field label.
+	`sanitize` is a named public static method that receives the submitted
+	value and returns the value to store. Its type is the setting's type:
+
+	- `(value:String) -> String`: a text field;
+	- `(value:Bool) -> Bool`: a checkbox.
+**/
+final class Setting {
+	public static macro function field(name:ExprOf<String>, label:ExprOf<String>, sanitize:Expr):ExprOf<SettingRegistration> {
+		return WordPress.collectSetting(name, label, sanitize);
+	}
+}
+
 #if macro
 private typedef SourceLocation = {
 	final path:String;
@@ -148,6 +274,27 @@ private typedef CollectedCallback = {
 	final methodName:String;
 	final parameters:Array<CollectedParameter>;
 	final returnType:String;
+	final location:SourceLocation;
+
+	/** Where the callback is referenced, for diagnostics; not part of the plan. */
+	final reference:Position;
+}
+
+private typedef CollectedSetting = {
+	final name:String;
+	final label:String;
+	final type:String;
+	final sanitize:CollectedCallback;
+	final location:SourceLocation;
+	final position:Position;
+}
+
+private typedef CollectedSettingsPage = {
+	final slug:String;
+	final title:String;
+	final menuTitle:String;
+	final capability:String;
+	final settings:Array<CollectedSetting>;
 	final location:SourceLocation;
 }
 
@@ -176,6 +323,7 @@ private typedef CollectedPlugin = {
 	final namespace:String;
 	final location:SourceLocation;
 	final hooks:Array<CollectedHook>;
+	final settingsPages:Array<CollectedSettingsPage>;
 }
 #end
 
@@ -199,6 +347,15 @@ final class WordPress {
 
 	/** Non-null only while `WordPress.plugin` types its `hooks` entries. */
 	static var hookCollection:Null<Array<CollectedHook>>;
+
+	/** Non-null only while `WordPress.plugin` types its `settingsPages` entries. */
+	static var settingsPageCollection:Null<Array<CollectedSettingsPage>>;
+
+	/** Non-null only while `SettingsPage.options` types its `settings` entries. */
+	static var settingCollection:Null<Array<CollectedSetting>>;
+
+	/** Text WordPress prints as HTML (menu titles, field labels) is limited to this alphabet. */
+	static final DISPLAY_TEXT = ~/^[A-Za-z0-9 .,:;!?()'_\/-]+$/;
 	#end
 
 	/**
@@ -228,8 +385,9 @@ final class WordPress {
 			"license" => "GPL-2.0-or-later",
 			"namespace" => phpNamespace(slug)
 		];
-		final hooks = options == null ? [] : readOptions(options, values);
+		final behavior = options == null ? {hooks: [], settingsPages: []} : readOptions(options, values);
 		validate(values, position);
+		checkAdapterNames(behavior.hooks, behavior.settingsPages);
 		collected = {
 			slug: slug,
 			profile: profile,
@@ -240,23 +398,33 @@ final class WordPress {
 			license: required(values, "license", position),
 			namespace: required(values, "namespace", position),
 			location: sourceLocation(position),
-			hooks: hooks
+			hooks: behavior.hooks,
+			settingsPages: behavior.settingsPages
 		};
 		registerWriter(position);
 		return macro({target: wordpresshx.WordPress.WordPressTarget.Plugin} : wordpresshx.WordPress.PluginDefinition);
 	}
 
 	#if macro
-	static function readOptions(options:ExprOf<PluginOptions>, values:Map<String, String>):Array<CollectedHook> {
+	static function readOptions(options:ExprOf<PluginOptions>,
+			values:Map<String, String>):{hooks:Array<CollectedHook>, settingsPages:Array<CollectedSettingsPage>} {
 		return switch options.expr {
 			case EObjectDecl(fields):
 				var hooks:Null<Array<CollectedHook>> = null;
+				var settingsPages:Null<Array<CollectedSettingsPage>> = null;
 				for (field in fields) {
 					if (field.field == "hooks") {
 						if (hooks != null) {
 							Context.error("WordPress.plugin hooks may be declared once", field.expr.pos);
 						}
 						hooks = collectHooks(field.expr);
+						continue;
+					}
+					if (field.field == "settingsPages") {
+						if (settingsPages != null) {
+							Context.error("WordPress.plugin settingsPages may be declared once", field.expr.pos);
+						}
+						settingsPages = collectSettingsPages(field.expr);
 						continue;
 					}
 					if (!values.exists(field.field)) {
@@ -268,11 +436,339 @@ final class WordPress {
 					};
 					values.set(field.field, value);
 				}
-				hooks == null ? [] : hooks;
+				{hooks: hooks == null ? [] : hooks, settingsPages: settingsPages == null ? [] : settingsPages};
 			case EConst(CIdent("null")):
-				[];
+				{hooks: [], settingsPages: []};
 			case _:
 				Context.error("WordPress.plugin options must be an inline typed object", options.pos);
+		};
+	}
+
+	/** Type each listed settings page in source order; that order is the Settings menu order. */
+	static function collectSettingsPages(expression:Expr):Array<CollectedSettingsPage> {
+		final entries = switch expression.expr {
+			case EArrayDecl(values): values;
+			case _: Context.error("WordPress.plugin settingsPages must be an inline array of SettingsPage.options calls", expression.pos);
+		};
+		final pages:Array<CollectedSettingsPage> = [];
+		final message = "Each WordPress.plugin settingsPages entry must be exactly one SettingsPage.options call";
+		for (entry in entries) {
+			if (!isCall(entry, "options")) {
+				Context.error(message, entry.pos);
+			}
+			final before = pages.length;
+			settingsPageCollection = pages;
+			final typed = Context.typeExpr(entry);
+			settingsPageCollection = null;
+			if (pages.length != before + 1 || !isMarker(typed, "SettingsPageRegistration")) {
+				Context.error(message, entry.pos);
+			}
+		}
+		return pages;
+	}
+
+	public static function collectSettingsPage(page:Expr):Expr {
+		final position = Context.currentPos();
+		final pages = settingsPageCollection;
+		if (pages == null) {
+			Context.error("SettingsPage.options must be listed in WordPress.plugin({settingsPages: [...]})", position);
+		}
+		final fields = switch page.expr {
+			case EObjectDecl(values): values;
+			case _: Context.error("SettingsPage.options takes an inline object with slug, title, menuTitle, capability, and settings", page.pos);
+		};
+		final known = ["slug", "title", "menuTitle", "capability", "settings"];
+		final seen = new Map<String, Expr>();
+		for (field in fields) {
+			if (known.indexOf(field.field) < 0) {
+				Context.error("Unknown SettingsPage.options field " + field.field, field.expr.pos);
+			}
+			if (seen.exists(field.field)) {
+				Context.error("SettingsPage.options field " + field.field + " may be declared once", field.expr.pos);
+			}
+			seen.set(field.field, field.expr);
+		}
+		final capabilityExpr = seen.get("capability");
+		if (capabilityExpr == null) {
+			Context.error("SettingsPage.options requires capability: the WordPress capability a user needs to open the page and save it, such as Capability.ManageOptions",
+				page.pos);
+		}
+		for (name in known) {
+			if (!seen.exists(name)) {
+				Context.error("SettingsPage.options requires " + name, page.pos);
+			}
+		}
+		final slug = literalText(requiredField(seen, "slug"), "SettingsPage.options slug");
+		final pluginSlug = requiredDefine("wordpress-hx-project-id", position);
+		if (!~/^[a-z0-9]+(?:-[a-z0-9]+)*$/.match(slug) || (slug != pluginSlug && !StringTools.startsWith(slug, pluginSlug + "-"))) {
+			Context.error("SettingsPage.options slug `"
+				+ slug
+				+ "` must be the plugin slug `"
+				+ pluginSlug
+				+ "` or start with `"
+				+ pluginSlug
+				+ "-`, in lowercase words joined by hyphens, so it cannot collide with another plugin's page or settings group",
+				requiredField(seen, "slug").pos);
+		}
+		final title = displayText(requiredField(seen, "title"), "SettingsPage.options title");
+		final menuTitle = displayText(requiredField(seen, "menuTitle"), "SettingsPage.options menuTitle");
+		final capability = capabilityConstant(capabilityExpr);
+		final settings = collectSettings(requiredField(seen, "settings"));
+		for (existing in pages) {
+			if (existing.slug == slug) {
+				Context.error("Duplicate settings page slug `" + slug + "`: WordPress keeps one admin page and one settings group per slug",
+					requiredField(seen, "slug").pos);
+			}
+			for (setting in settings) {
+				for (other in existing.settings) {
+					if (other.name == setting.name) {
+						Context.error("Duplicate setting `" + setting.name + "`: WordPress stores one option per name", setting.position);
+					}
+				}
+			}
+		}
+		pages.push({
+			slug: slug,
+			title: title,
+			menuTitle: menuTitle,
+			capability: capability,
+			settings: settings,
+			location: sourceLocation(position)
+		});
+		return macro wordpresshx.WordPress.SettingsPageRegistration.collected;
+	}
+
+	static function collectSettings(expression:Expr):Array<CollectedSetting> {
+		final entries = switch expression.expr {
+			case EArrayDecl(values): values;
+			case _: Context.error("SettingsPage.options settings must be an inline array of Setting.field calls", expression.pos);
+		};
+		if (entries.length == 0) {
+			Context.error("SettingsPage.options settings must list at least one Setting.field", expression.pos);
+		}
+		final settings:Array<CollectedSetting> = [];
+		final message = "Each SettingsPage.options settings entry must be exactly one Setting.field call";
+		for (entry in entries) {
+			if (!isCall(entry, "field")) {
+				Context.error(message, entry.pos);
+			}
+			final before = settings.length;
+			settingCollection = settings;
+			final typed = Context.typeExpr(entry);
+			settingCollection = null;
+			if (settings.length != before + 1 || !isMarker(typed, "SettingRegistration")) {
+				Context.error(message, entry.pos);
+			}
+		}
+		return settings;
+	}
+
+	public static function collectSetting(name:Expr, label:Expr, sanitize:Expr):Expr {
+		final position = Context.currentPos();
+		final settings = settingCollection;
+		if (settings == null) {
+			Context.error("Setting.field must be listed in SettingsPage.options({settings: [...]})", position);
+		}
+		final optionName = literalText(name, "Setting.field name");
+		final prefix = requiredDefine("wordpress-hx-project-id", position).split("-").join("_") + "_";
+		if (!~/^[a-z][a-z0-9_]*$/.match(optionName)
+			|| !StringTools.startsWith(optionName, prefix)
+			|| optionName.length == prefix.length
+			|| optionName.length > 191) {
+			Context.error("Setting.field name `"
+				+ optionName
+				+ "` must start with `"
+				+ prefix
+				+
+				"` (the plugin slug), use lowercase letters, digits, and underscores, and have at most 191 characters, so it cannot replace another plugin's or WordPress's option",
+				name.pos);
+		}
+		final fieldLabel = displayText(label, "Setting.field label");
+		final callback = settingCallback(sanitize, optionName);
+		for (existing in settings) {
+			if (existing.name == optionName) {
+				Context.error("Duplicate setting `" + optionName + "`: WordPress stores one option per name", name.pos);
+			}
+		}
+		settings.push({
+			name: optionName,
+			label: fieldLabel,
+			type: callback.returnType,
+			sanitize: callback,
+			location: sourceLocation(position),
+			position: name.pos
+		});
+		return macro wordpresshx.WordPress.SettingRegistration.collected;
+	}
+
+	/** A sanitize callback has the shape `(value:T) -> T`; T is the setting's type. */
+	static function settingCallback(expression:Expr, optionName:String):CollectedCallback {
+		final label = "Setting.field sanitize";
+		final reference = staticMethod(expression, label);
+		final display = reference.className + "." + reference.field.name;
+		final signature = switch Context.follow(reference.field.type) {
+			case TFun(arguments, result): {arguments: arguments, result: result};
+			case _: Context.error(label + " callback must be a statically typed function", expression.pos);
+		};
+		if (signature.arguments.length != 1) {
+			Context.error(label
+				+ " callback "
+				+ display
+				+ " must accept exactly one parameter, the submitted value, and return the value to store",
+				expression.pos);
+		}
+		final argument = signature.arguments[0];
+		if (argument.opt) {
+			Context.error(label + " callback " + display + " parameter " + argument.name + " must be required", expression.pos);
+		}
+		if (PHP_SUPERGLOBALS.indexOf(argument.name) >= 0) {
+			Context.error(label
+				+ " callback "
+				+ display
+				+ " parameter "
+				+ argument.name
+				+ " has the name of a PHP superglobal, which PHP does not allow as a parameter; rename it",
+				expression.pos);
+		}
+		final type = settingType(argument.t, "Setting `" + optionName + "` (from " + display + ")", expression.pos);
+		final result = settingType(signature.result, "Setting `" + optionName + "` (from the return of " + display + ")", expression.pos);
+		if (type != result) {
+			Context.error(label
+				+ " callback "
+				+ display
+				+ " accepts "
+				+ type
+				+ " but returns "
+				+ result
+				+ "; it must return the "
+				+ type
+				+ " value to store",
+				expression.pos);
+		}
+		return {
+			className: reference.className,
+			methodName: reference.field.name,
+			parameters: [{name: argument.name, type: type}],
+			returnType: result,
+			location: reference.location,
+			reference: expression.pos
+		};
+	}
+
+	/** The setting types this profile stores and renders. Typedefs are followed one level at a time, so `Null` is seen before it is unwrapped. */
+	static function settingType(type:Type, role:String, position:Position):String {
+		return switch type {
+			case TAbstract(reference, _) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
+				Context.error(role + " must not be nullable", position);
+			case TMono(reference):
+				final bound = reference.get();
+				bound == null ? Context.error(role + " type is not known yet; annotate it", position) : settingType(bound, role, position);
+			case TLazy(resolve):
+				settingType(resolve(), role, position);
+			case TType(_, _):
+				settingType(Context.follow(type, true), role, position);
+			case TInst(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "String"):
+				"String";
+			case TAbstract(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "Bool"):
+				"Bool";
+			case other:
+				Context.error(role
+					+ " has type "
+					+ TypeTools.toString(other)
+					+ ", which is not a setting type in this profile; use String for a text field or Bool for a checkbox",
+					position);
+		};
+	}
+
+	static function capabilityConstant(expression:Expr):String {
+		switch expression.expr {
+			case EConst(CString(_, _)):
+				Context.error("SettingsPage.options capability must be a Capability constant, such as Capability.ManageOptions, not a string: only reviewed capabilities are admitted",
+					expression.pos);
+			case _:
+		}
+		final typed = Context.typeExpr({expr: ECheckType(expression, macro :wordpresshx.WordPress.Capability), pos: expression.pos});
+		final value = constantString(typed);
+		if (value == null) {
+			Context.error("SettingsPage.options capability must be a Capability constant, such as Capability.ManageOptions", expression.pos);
+		}
+		return value;
+	}
+
+	static function constantString(expression:TypedExpr):Null<String> {
+		return switch expression.expr {
+			case TConst(TString(value)): value;
+			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, null) | TBlock([inner]): constantString(inner);
+			case _: null;
+		};
+	}
+
+	static function requiredField(fields:Map<String, Expr>, name:String):Expr {
+		final value = fields.get(name);
+		if (value == null) {
+			Context.error("SettingsPage.options requires " + name, Context.currentPos());
+		}
+		return value;
+	}
+
+	static function literalText(expression:Expr, label:String):String {
+		return switch expression.expr {
+			case EConst(CString(value, _)): value;
+			case _: Context.error(label + " must be a literal string", expression.pos);
+		};
+	}
+
+	/** WordPress prints menu titles and field labels as HTML, so they are plain text in a closed alphabet. */
+	static function displayText(expression:Expr, label:String):String {
+		final value = literalText(expression, label);
+		if (StringTools.trim(value) != value || value.length == 0 || value.length > 100 || !DISPLAY_TEXT.match(value)) {
+			Context.error(label
+				+ " is printed by WordPress as HTML; use 1 to 100 letters, digits, spaces, or . , : ; ! ? ( ) ' _ / -, with no leading or trailing space",
+				expression.pos);
+		}
+		return value;
+	}
+
+	/**
+		A hook callback's adapter method has the callback's name; it must not
+		share a name with an adapter method generated for a settings page.
+	**/
+	static function checkAdapterNames(hooks:Array<CollectedHook>, pages:Array<CollectedSettingsPage>):Void {
+		if (pages.length == 0) {
+			return;
+		}
+		var generated = SettingsPage.registrationMethods();
+		for (page in pages) {
+			generated = generated.concat(SettingsPage.adapterMethods(page.slug, [for (setting in page.settings) setting.name]));
+		}
+		for (hook in hooks) {
+			final name = hook.callback.methodName.toLowerCase();
+			for (method in generated) {
+				if (method == name) {
+					Context.error("Hook callback "
+						+ qualified(hook.callback)
+						+ " has the name of the PHP adapter method "
+						+ method
+						+ " that WordPressHx generates for a settings page; PHP method names are case-insensitive, so rename the callback",
+						hook.callback.reference);
+				}
+			}
+		}
+	}
+
+	static function isCall(expression:Expr, method:String):Bool {
+		return switch expression.expr {
+			case EParenthesis(inner): isCall(inner, method);
+			case ECall({expr: EField(_, name)}, _): name == method;
+			case _: false;
+		};
+	}
+
+	static function isMarker(expression:TypedExpr, owner:String):Bool {
+		return switch expression.expr {
+			case TParenthesis(inner): isMarker(inner, owner);
+			case TField(_, FStatic(reference, field)): isApiType(reference.get().module, reference.get().name, owner) && field.get().name == "collected";
+			case _: false;
 		};
 	}
 
@@ -431,6 +927,35 @@ final class WordPress {
 	}
 
 	static function staticCallback(expression:Expr, contract:HookContract, label:String):CollectedCallback {
+		final reference = staticMethod(expression, label);
+		final methodName = reference.field.name;
+		final lowered = methodName.toLowerCase();
+		if (lowered == "registerrestroutes" || lowered == "registerblocks" || StringTools.startsWith(methodName, "__")) {
+			Context.error(label + " callback name " + methodName + " is reserved in the generated PHP adapter; rename the method", expression.pos);
+		}
+		final signature = switch Context.follow(reference.field.type) {
+			case TFun(arguments, result): {arguments: arguments, result: result};
+			case _: Context.error(label + " callback must be a statically typed function", expression.pos);
+		};
+		final display = reference.className + "." + methodName;
+		final parameters = checkParameters(signature.arguments, contract, label, display, expression.pos);
+		final returnType = checkResult(signature.result, contract, label, display, expression.pos);
+		return {
+			className: reference.className,
+			methodName: methodName,
+			parameters: parameters,
+			returnType: returnType,
+			location: reference.location,
+			reference: expression.pos
+		};
+	}
+
+	/**
+		A reference to a named public static method of a primary project class
+		in a project source root: the only Haxe code a generated PHP adapter
+		calls.
+	**/
+	static function staticMethod(expression:Expr, label:String):{className:String, field:ClassField, location:SourceLocation} {
 		final typed = Context.typeExpr(expression);
 		return switch unwrap(typed).expr {
 			case TField(_, FStatic(ownerReference, fieldReference)):
@@ -448,25 +973,7 @@ final class WordPress {
 				}
 				final location = sourceLocation(field.pos);
 				requireProjectSource(location.path, label + " callback " + className + "." + field.name, expression.pos);
-				final methodName = field.name;
-				final lowered = methodName.toLowerCase();
-				if (lowered == "registerrestroutes" || lowered == "registerblocks" || StringTools.startsWith(methodName, "__")) {
-					Context.error(label + " callback name " + methodName + " is reserved in the generated PHP adapter; rename the method", expression.pos);
-				}
-				final signature = switch Context.follow(field.type) {
-					case TFun(arguments, result): {arguments: arguments, result: result};
-					case _: Context.error(label + " callback must be a statically typed function", expression.pos);
-				};
-				final display = className + "." + methodName;
-				final parameters = checkParameters(signature.arguments, contract, label, display, expression.pos);
-				final returnType = checkResult(signature.result, contract, label, display, expression.pos);
-				{
-					className: className,
-					methodName: methodName,
-					parameters: parameters,
-					returnType: returnType,
-					location: location
-				};
+				{className: className, field: field, location: location};
 			case TFunction(_):
 				Context.error(label
 					+
@@ -703,22 +1210,28 @@ final class WordPress {
 				+ Json.stringify(plugin.namespace)
 				+ ',"profile":'
 				+ Json.stringify(plugin.profile)
-				+ ',"schema":"wordpress-hx.plugin-plan.v3"'
-				+ ',"slug":'
-				+ Json.stringify(plugin.slug)
-				+ ',"sourcePath":'
-				+ Json.stringify(portablePath(plugin.location.path))
-				+ ',"startColumn":'
-				+ plugin.location.startColumn
-				+ ',"startLine":'
-				+ plugin.location.startLine
-				+ ',"version":'
-				+ Json.stringify(plugin.version)
-				+ "}";
+				+ ',"schema":"wordpress-hx.plugin-plan.v4"'
+				+ ',"settingsPages":['
+				+ [for (page in plugin.settingsPages) encodeSettingsPage(page)].join(",")
+					+ '],"slug":'
+					+ Json.stringify(plugin.slug)
+					+ ',"sourcePath":'
+					+ Json.stringify(portablePath(plugin.location.path))
+					+ ',"startColumn":'
+					+ plugin.location.startColumn
+					+ ',"startLine":'
+					+ plugin.location.startLine
+					+ ',"version":'
+					+ Json.stringify(plugin.version)
+					+ "}";
 	}
 
 	static function encodeHook(hook:CollectedHook):String {
-		final callback = hook.callback;
+		return '{"callback":' + encodeCallback(hook.callback) + ',"hook":' + Json.stringify(hook.hook) + ',"kind":'
+			+ Json.stringify(hook.isFilter ? "filter" : "action") + ',"priority":' + hook.priority + "}";
+	}
+
+	static function encodeCallback(callback:CollectedCallback):String {
 		final parameters = [
 			for (parameter in callback.parameters)
 				'{"name":'
@@ -726,11 +1239,36 @@ final class WordPress {
 				+ ',"type":'
 				+ Json.stringify(parameter.type)
 				+ "}"];
-		return '{"callback":{"className":' + Json.stringify(callback.className) + ',"endColumn":' + callback.location.endColumn + ',"endLine":'
+		return '{"className":' + Json.stringify(callback.className) + ',"endColumn":' + callback.location.endColumn + ',"endLine":'
 			+ callback.location.endLine + ',"methodName":' + Json.stringify(callback.methodName) + ',"parameters":[' + parameters.join(",")
 			+ '],"returnType":' + Json.stringify(callback.returnType) + ',"sourcePath":' + Json.stringify(portablePath(callback.location.path))
-			+ ',"startColumn":' + callback.location.startColumn + ',"startLine":' + callback.location.startLine + '},"hook":' + Json.stringify(hook.hook)
-			+ ',"kind":' + Json.stringify(hook.isFilter ? "filter" : "action") + ',"priority":' + hook.priority + "}";
+			+ ',"startColumn":' + callback.location.startColumn + ',"startLine":' + callback.location.startLine + "}";
+	}
+
+	static function encodeSettingsPage(page:CollectedSettingsPage):String {
+		return '{"capability":'
+			+ Json.stringify(page.capability)
+			+ encodeLocation(page.location)
+			+ ',"menuTitle":'
+			+ Json.stringify(page.menuTitle)
+			+ ',"settings":['
+			+ [for (setting in page.settings) encodeSetting(setting)].join(",")
+				+ '],"slug":'
+				+ Json.stringify(page.slug)
+				+ ',"title":'
+				+ Json.stringify(page.title)
+				+ "}";
+	}
+
+	static function encodeSetting(setting:CollectedSetting):String {
+		return '{"label":' + Json.stringify(setting.label) + encodeLocation(setting.location) + ',"name":' + Json.stringify(setting.name) + ',"sanitize":'
+			+ encodeCallback(setting.sanitize) + ',"type":' + Json.stringify(setting.type) + "}";
+	}
+
+	/** The five source location fields, each preceded by a comma. */
+	static function encodeLocation(location:SourceLocation):String {
+		return ',"endColumn":' + location.endColumn + ',"endLine":' + location.endLine + ',"sourcePath":' + Json.stringify(portablePath(location.path))
+			+ ',"startColumn":' + location.startColumn + ',"startLine":' + location.startLine;
 	}
 
 	static function portablePath(path:String):String {
