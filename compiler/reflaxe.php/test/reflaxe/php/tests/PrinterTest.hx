@@ -348,38 +348,71 @@ class PrinterTest {
 		// A publish that stops (killed build or failure) must never leave a tree
 		// that blocks the next build. A thrown checkpoint stops publish() where it
 		// is without any cleanup, as a killed process would.
-		final version1 = [
-			new PhpOwnedGeneratedFile("modules/keep.php", "keep-v1\n"),
-			new PhpOwnedGeneratedFile("modules/remove.php", "remove-v1\n")
-		];
 		final version2 = [
 			new PhpOwnedGeneratedFile("modules/keep.php", "keep-v2\n"),
 			new PhpOwnedGeneratedFile("modules/add.php", "add-v1\n")
 		];
-		new PhpGeneratedOutputOwner(interruptedRoot).publish(version1);
-		final version1Manifest = File.getContent(interruptedRoot + "/" + PhpGeneratedOutputOwner.MANIFEST_PATH);
+		final journal = interruptedRoot + "/" + PhpGeneratedOutputOwner.NEXT_MANIFEST_PATH;
+		final staging = interruptedRoot + "/" + PhpGeneratedOutputOwner.STAGE_DIRECTORY;
 
-		// Stopped before the commit point: the previous tree is untouched.
+		// Stopped before the commit point: the previous output is untouched.
+		final version1Manifest = publishVersion1Fresh(interruptedRoot);
 		assertThrows(() -> new PhpGeneratedOutputOwner(interruptedRoot, stopAt("after-staging")).publish(version2), "publish stopped after staging");
 		assertEquals("keep-v1\n", File.getContent(interruptedRoot + "/modules/keep.php"), "stopped before commit keeps the old file");
 		assertEquals("remove-v1\n", File.getContent(interruptedRoot + "/modules/remove.php"), "stopped before commit keeps the old stale file");
 		assertMissing(interruptedRoot + "/modules/add.php", "stopped before commit adds nothing");
 		assertEquals(version1Manifest, File.getContent(interruptedRoot + "/" + PhpGeneratedOutputOwner.MANIFEST_PATH),
 			"stopped before commit keeps the manifest");
+		new PhpGeneratedOutputOwner(interruptedRoot).publish(version2);
+		assertEquals("keep-v2\n", File.getContent(interruptedRoot + "/modules/keep.php"), "publish after a stop before commit");
+		assertMissing(staging, "staging removed after a stop before commit");
 
-		// Stopped after the commit point, between two renames: the next publish
-		// finishes the interrupted one first, then publishes its own files.
-		assertThrows(() -> new PhpGeneratedOutputOwner(interruptedRoot, stopAt("after-switch:modules/add.php")).publish(version2),
-			"publish stopped between renames");
-		assertEquals("add-v1\n", File.getContent(interruptedRoot + "/modules/add.php"), "first rename happened");
-		assertEquals("keep-v1\n", File.getContent(interruptedRoot + "/modules/keep.php"), "second rename did not happen");
+		// Stopped between two renames, then a publish with different files.
+		publishVersion1Fresh(interruptedRoot);
+		stopBetweenRenames(interruptedRoot, version2);
 		new PhpGeneratedOutputOwner(interruptedRoot).publish([new PhpOwnedGeneratedFile("modules/keep.php", "keep-v3\n")]);
 		assertEquals("keep-v3\n", File.getContent(interruptedRoot + "/modules/keep.php"), "next publish after interruption");
-		assertMissing(interruptedRoot + "/modules/add.php", "file of the finished interrupted publish is stale afterwards");
-		assertMissing(interruptedRoot + "/modules/remove.php", "stale file of the interrupted publish removed");
-		assertMissing(interruptedRoot + "/" + PhpGeneratedOutputOwner.NEXT_MANIFEST_PATH, "journal removed");
-		assertMissing(interruptedRoot + "/" + PhpGeneratedOutputOwner.STAGE_DIRECTORY, "staging removed");
-		assertEquals("unowned\n", File.getContent(root + "/user.txt"), "unowned file still preserved");
+		assertMissing(interruptedRoot + "/modules/add.php", "file published only by the stopped build is stale");
+		assertMissing(interruptedRoot + "/modules/remove.php", "stale file of the previous output removed");
+		assertMissing(journal, "journal removed");
+		assertMissing(staging, "staging removed");
+		assertEquals("unowned\n", File.getContent(interruptedRoot + "/user.txt"), "unowned file preserved through an interrupted publish");
+
+		// Stopped between two renames, then the user deletes a generated file:
+		// the next publish regenerates it.
+		publishVersion1Fresh(interruptedRoot);
+		stopBetweenRenames(interruptedRoot, version2);
+		FileSystem.deleteFile(interruptedRoot + "/modules/add.php");
+		new PhpGeneratedOutputOwner(interruptedRoot).publish(version2);
+		assertEquals("add-v1\n", File.getContent(interruptedRoot + "/modules/add.php"), "deleted file regenerated after interruption");
+		assertEquals("keep-v2\n", File.getContent(interruptedRoot + "/modules/keep.php"), "remaining rename completed after interruption");
+		assertMissing(journal, "journal removed after regeneration");
+
+		// Stopped between two renames, then the user edits a generated file or a
+		// stale one: the next publish refuses instead of overwriting the edit.
+		publishVersion1Fresh(interruptedRoot);
+		stopBetweenRenames(interruptedRoot, version2);
+		File.saveContent(interruptedRoot + "/modules/keep.php", "edited\n");
+		assertThrows(() -> new PhpGeneratedOutputOwner(interruptedRoot).publish(version2), "edited owned file after interruption");
+		assertEquals("edited\n", File.getContent(interruptedRoot + "/modules/keep.php"), "edit kept after interruption");
+		publishVersion1Fresh(interruptedRoot);
+		stopBetweenRenames(interruptedRoot, version2);
+		File.saveContent(interruptedRoot + "/modules/remove.php", "edited\n");
+		assertThrows(() -> new PhpGeneratedOutputOwner(interruptedRoot).publish(version2), "edited stale file after interruption");
+		assertEquals("edited\n", File.getContent(interruptedRoot + "/modules/remove.php"), "stale edit kept after interruption");
+
+		// Problems that would only show up while renaming are refused before
+		// the commit point, so they cannot leave a journal behind.
+		publishVersion1Fresh(interruptedRoot);
+		File.saveContent(interruptedRoot + "/lib", "unowned\n");
+		assertThrows(() -> new PhpGeneratedOutputOwner(interruptedRoot).publish([new PhpOwnedGeneratedFile("lib/a.php", "a\n")]),
+			"generated folder blocked by an unowned file");
+		assertMissing(journal, "no journal after a refused folder");
+		assertThrows(() -> new PhpGeneratedOutputOwner(interruptedRoot).publish([
+			new PhpOwnedGeneratedFile("modules/Foo.php", "upper\n"),
+			new PhpOwnedGeneratedFile("modules/foo.php", "lower\n")
+		]), "paths that differ only by letter case");
+		assertMissing(journal, "no journal after refused letter-case paths");
 
 		FileSystem.createDirectory(collisionRoot + "/modules");
 		File.saveContent(collisionRoot + "/modules/collision.php", "user-owned\n");
@@ -387,6 +420,30 @@ class PrinterTest {
 			"unowned output collision");
 		for (testRoot in [root, interruptedRoot, collisionRoot]) {
 			deleteTree(testRoot);
+		}
+	}
+
+	static function publishVersion1(root:String):String {
+		new PhpGeneratedOutputOwner(root).publish([
+			new PhpOwnedGeneratedFile("modules/keep.php", "keep-v1\n"),
+			new PhpOwnedGeneratedFile("modules/remove.php", "remove-v1\n")
+		]);
+		File.saveContent(root + "/user.txt", "unowned\n");
+		return File.getContent(root + "/" + PhpGeneratedOutputOwner.MANIFEST_PATH);
+	}
+
+	static function publishVersion1Fresh(root:String):String {
+		deleteTree(root);
+		return publishVersion1(root);
+	}
+
+	/** Leave the state of a build killed after its first rename: add.php is new, keep.php is still old. **/
+	static function stopBetweenRenames(root:String, files:Array<PhpOwnedGeneratedFile>):Void {
+		assertThrows(() -> new PhpGeneratedOutputOwner(root, stopAt("after-switch:modules/add.php")).publish(files), "publish stopped between renames");
+		assertEquals("add-v1\n", File.getContent(root + "/modules/add.php"), "first rename happened");
+		assertEquals("keep-v1\n", File.getContent(root + "/modules/keep.php"), "second rename did not happen");
+		if (!FileSystem.exists(root + "/" + PhpGeneratedOutputOwner.NEXT_MANIFEST_PATH)) {
+			throw "a publish stopped after its commit point left no journal";
 		}
 	}
 
