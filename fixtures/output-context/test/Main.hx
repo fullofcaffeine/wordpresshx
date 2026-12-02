@@ -190,6 +190,7 @@ final class Main {
 			urlCase("javascript", "javascript:alert(1)"),
 			urlCase("schemeWhitespace", "java\tscript:alert(1)"),
 			urlCase("protocolRelative", "//evil.example/path"),
+			urlCase("backslashRelative", "/\\evil.example/path"),
 			urlCase("data", "data:text/html,<script>alert(1)</script>")
 		]);
 	}

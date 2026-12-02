@@ -37,18 +37,9 @@ cleanup
 python3 scripts/wordpress/verify-distribution.py >/dev/null
 "${compose[@]}" up --detach --wait --wait-timeout 180 mariadb wordpress-mariadb >&2
 
-distribution_ready=false
-for ((attempt = 1; attempt <= 90; attempt++)); do
-	if "${compose[@]}" exec --no-TTY wordpress-mariadb test -f /var/www/html/wp-includes/version.php; then
-		distribution_ready=true
-		break
-	fi
-	sleep 1
-done
-if [[ "${distribution_ready}" != true ]]; then
-	echo "WordPress distribution did not finish materializing" >&2
-	exit 1
-fi
+# shellcheck source=scripts/wordpress/wait-for-wordpress.sh
+source "${repository_root}/scripts/wordpress/wait-for-wordpress.sh"
+wait_for_wordpress 120 "${compose[@]}" exec --no-TTY wordpress-mariadb
 
 install_json="$("${compose[@]}" exec --no-TTY wordpress-mariadb php /opt/wordpresshx/install.php)"
 "${compose[@]}" cp "${repository_root}/fixtures/output-context/runtime/wordpress-probe.php" \
@@ -101,7 +92,7 @@ if not isinstance(urls, dict):
     raise SystemExit(f"ADR-012 URL result missing: {probe!r}")
 if urls.get("javascript") != "":
     raise SystemExit(f"ADR-012 unsafe URL survived: {urls!r}")
-if urls.get("protocolRelative") != "" or urls.get("data") != "":
+if urls.get("protocolRelative") != "" or urls.get("backslashRelative") != "" or urls.get("data") != "":
     raise SystemExit(f"ADR-012 rejected URL shape survived: {urls!r}")
 if urls.get("https") != "https://example.test/path":
     raise SystemExit(f"ADR-012 HTTPS URL escaping differed: {urls!r}")

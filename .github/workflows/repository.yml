@@ -137,6 +137,8 @@ jobs:
         run: haxelib install formatter 1.18.0 --quiet
       - name: Validate immutable container inputs
         run: python3 scripts/docker/check-image-lock.py
+      - name: Test the shared wait for a ready WordPress container
+        run: bash scripts/wordpress/test-wait-for-wordpress.sh
       - name: Generate the native public PHP plugin fixture
         run: bash compiler/wordpress/scripts/test.sh
       - name: Prove standard-plugin and mu-plugin lifecycle on WordPress 7.0
@@ -150,6 +152,10 @@ jobs:
           npm install --global lix@15.12.4
           lix install haxe 4.3.7 --global
           haxelib install formatter 1.18.0 --quiet
+      - name: Render server HXX through reflaxe.php in WordPress 7.0
+        run: |
+          haxelib install reflaxe 4.0.0-beta --quiet
+          bash packages/hxx/scripts/test-server-wordpress.sh
       - name: Prove official assets, handles, enqueue order, and translations
         run: bash packages/gutenberg/scripts/test-assets.sh
       - name: Prove typed server, frontend, and editor internationalization
@@ -293,6 +299,11 @@ jobs:
       - name: Test typed compile-time HXX parser prototype
         if: matrix.lane == 'gutenberg'
         run: bash packages/hxx/scripts/test.sh
+      - name: Test server HXX lowering through reflaxe.php
+        if: matrix.lane == 'gutenberg'
+        run: |
+          haxelib install reflaxe 4.0.0-beta --quiet
+          bash packages/hxx/scripts/test-server.sh
       - name: Test strict Gutenberg browser compiler profile
         if: matrix.lane == 'gutenberg'
         run: bash packages/gutenberg/scripts/test.sh

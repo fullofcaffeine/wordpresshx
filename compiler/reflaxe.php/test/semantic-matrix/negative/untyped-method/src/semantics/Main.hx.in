@@ -1,0 +1,21 @@
+// Stored as .hx.in because the repository's weak-type guard rejects this
+// keyword in every tracked .hx file. The test copies it to Main.hx in a
+// temporary source root.
+package semantics;
+
+/**
+	`untyped` turns off type checking for its expression, so its value can
+	have any type. Here it gives a String the type Label, which only Label's
+	own code should create. Haxe accepts it; reflaxe.php must not.
+**/
+abstract Label(String) {}
+
+class Main {
+	public static function main():Void {
+		Sys.println("untyped-method:stock-pass");
+	}
+
+	static function label(value:String):Label {
+		return untyped value;
+	}
+}

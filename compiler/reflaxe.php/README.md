@@ -51,8 +51,15 @@ The current admitted surface is deliberately bounded:
 - a neutral generated-PHP lint/runtime fixture that runs on exact PHP 7.4.33 and 8.4.7 containers; and
 - one narrow typed native-function boundary: a public static method on an
   `extern` class may use `@:phpGlobalFunction("name")`, and an ordinary Haxe
-  statement call with admitted `String` arguments lowers to a validated,
-  root-qualified PHP global call. The function name cannot contain PHP syntax;
+  call with admitted `String` arguments lowers to a validated, root-qualified
+  PHP global call. The call may be a statement, or a value when the method
+  is declared (before any type parameter is bound) to return `String` or a
+  typedef of it, for example
+  `"<" + Native.upper(name) + ">"`. An abstract return, even a plain one
+  over `String`, is rejected for a value call, because the extern would
+  then create that abstract's values without the abstract's own code. The
+  annotation is accepted only on methods. The function name cannot contain
+  PHP syntax;
 - every admitted type also when it is reached through a typedef
   (`typedef Count = Int`, including typedefs of typedefs) or a plain abstract.
   A plain abstract is one that is not a core type and declares nothing that
@@ -64,7 +71,11 @@ The current admitted surface is deliberately bounded:
   `UInt`, and enum abstracts, keep their own identity and stay rejected.
 
 One pass decides admission and produces the PHP IR: `PhpTypedAstLowerer`
-reports a positioned compile error at the first shape it cannot translate. It
+reports a positioned compile error at the first shape it cannot translate.
+It also rejects any member that uses `untyped`, which Haxe records only as
+`:has_untyped` metadata on the field: an untyped expression takes whatever
+type its context expects without a check, so it could give a plain String
+the type of an abstract whose values only its own code may create. It
 runs on the trees Haxe hands to after-typing callbacks, before Haxe's own
 filters rewrite function bodies, so the PHP follows the program as written.
 
@@ -112,7 +123,11 @@ internals or backend IR. A manually authored PHP golden and stdout expectation
 are checked with the native PHP parser/runtime. Missing annotations and invalid
 function names fail at the Haxe source boundary without partial output. This is
 not arbitrary PHP injection or broad native interop: only static extern calls
-with admitted String arguments are currently accepted.
+with admitted String arguments are currently accepted. The differential
+fixture `test/differential/native-string-call` uses a `String`-returning
+native function as a value; its `php-support` extern names PHP `strtoupper`
+and its `interp-support` model gives the interpreter the same ASCII
+behavior.
 
 The next incremental behavior owner is:
 
@@ -261,6 +276,19 @@ rejection, same-process rollback, and preservation of unrelated files:
 ```bash
 bash compiler/reflaxe.php/scripts/test-generated-output-owner.sh
 ```
+
+Only one build at a time publishes into an output folder. A build that has
+changes to publish first creates `.reflaxe.php-lock` in the folder, with an
+operation that fails if the file already exists, and deletes it when it
+finishes or fails. A second build waits for up
+to 30 seconds and then fails before it writes anything, naming the other
+build's process and the lock file. A lock left by a killed build on the same
+host is deleted automatically when its process no longer exists. A lock from
+another host (for example a container that shares the folder), or one that
+cannot be read, is never deleted automatically: the build fails after the wait
+and says which file to delete. Machines that share an output folder therefore
+need distinct host names. A rebuild with nothing to change only reads the
+folder and does not take the lock.
 
 The downstream WordPress compiler independently packages the authenticated
 module graph into a deterministic plugin-shaped artifact. That one-way proof

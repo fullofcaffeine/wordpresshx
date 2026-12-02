@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+# Server HXX through reflaxe.php, without WordPress.
+#
+# Compiles fixtures/server-hxx twice and requires identical output, compares
+# the generated PHP with a golden reviewed by hand, lints it, checks that no
+# parser or UI runtime reaches the output, and requires each compile-negative
+# fixture to fail with exactly one diagnostic, in its own source file, and
+# without writing output. test-server-wordpress.sh renders the same PHP in WordPress.
+set -euo pipefail
+
+package_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+repository_root="$(git -C "${package_root}" rev-parse --show-toplevel)"
+fixture_root="${repository_root}/fixtures/server-hxx"
+temporary_parent="$(cd "${TMPDIR:-/tmp}" && pwd -P)"
+temporary_root="$(mktemp -d "${temporary_parent}/wordpresshx-server-hxx.XXXXXX")"
+trap 'rm -rf -- "${temporary_root}"' EXIT
+
+for command_name in php python3; do
+	if ! command -v "${command_name}" >/dev/null 2>&1; then
+		echo "server HXX gate requires ${command_name}" >&2
+		exit 1
+	fi
+done
+# shellcheck source=packages/hxx/scripts/server-hxx-build.sh
+source "${package_root}/scripts/server-hxx-build.sh"
+
+first_graph="${temporary_root}/graph-a"
+second_graph="${temporary_root}/graph-b"
+server_hxx_compile_fixture "${first_graph}"
+server_hxx_compile_fixture "${second_graph}"
+diff -ru "${first_graph}" "${second_graph}"
+
+generated="${first_graph}/modules/10_server_hxx/8_TodoCard/8_TodoCard.php"
+if ! cmp "${fixture_root}/expected/TodoCard.php" "${generated}"; then
+	/usr/bin/diff -u "${fixture_root}/expected/TodoCard.php" "${generated}" >&2 || true
+	echo "generated server HXX PHP differs from the reviewed golden" >&2
+	exit 1
+fi
+while IFS= read -r generated_php; do
+	php -l "${generated_php}" >/dev/null
+done < <(find "${first_graph}" -type f -name '*.php' | sort)
+
+if leak_scan_output="$(
+	grep -R -n -i -E \
+		'tink[._/]hxx|hxx[._/]_internal|coconut|virtual.?dom|component.?registry|template.?resolver' \
+		"${first_graph}" 2>&1
+)"; then
+	printf '%s\n' "${leak_scan_output}" >&2
+	echo "compile-time HXX parser or a UI runtime leaked into server output" >&2
+	exit 1
+else
+	leak_scan_status=$?
+	if ((leak_scan_status != 1)); then
+		printf '%s\n' "${leak_scan_output}" >&2
+		echo "server HXX runtime-leak scan failed" >&2
+		exit 1
+	fi
+fi
+
+# expect_compile_failure <fixture> <expected diagnostic text> [extra Haxe arguments...]
+#
+# A fixture that needs a declaration outside its source root (an extern, as a
+# library would provide) keeps it in negative-support/<fixture>.
+expect_compile_failure() {
+	local fixture="$1"
+	local expected="$2"
+	shift 2
+	local output_root="${temporary_root}/negative-${fixture}"
+	local support=()
+	if [[ -d "${fixture_root}/negative-support/${fixture}" ]]; then
+		support=(-cp "${fixture_root}/negative-support/${fixture}")
+	fi
+	# A source that needs a keyword the repository's weak-type guard rejects in
+	# tracked .hx files is stored as *.hx.in and staged here as *.hx.
+	local source_root="${fixture_root}/negative/${fixture}"
+	if find "${source_root}" -type f -name '*.hx.in' -print -quit | grep -q .; then
+		local staged_root="${temporary_root}/negative/${fixture}"
+		mkdir -p "${staged_root}"
+		cp -R "${source_root}/." "${staged_root}/"
+		while IFS= read -r staged_file; do
+			mv -f "${staged_file}" "${staged_file%.in}"
+		done < <(find "${staged_root}" -type f -name '*.hx.in')
+		source_root="${staged_root}"
+	fi
+	local diagnostic
+	local exit_code
+	set +e
+	diagnostic="$(server_hxx_compile "${source_root}" "${output_root}" "${support[@]+"${support[@]}"}" "$@" 2>&1)"
+	exit_code=$?
+	set -e
+	if ((exit_code == 0)); then
+		echo "server HXX negative fixture unexpectedly compiled: ${fixture}" >&2
+		exit 1
+	fi
+	if [[ "${diagnostic}" != *"${expected}"* ]]; then
+		printf '%s\n' "${diagnostic}" >&2
+		echo "server HXX negative fixture failed for the wrong reason: ${fixture}" >&2
+		exit 1
+	fi
+	if [[ "${diagnostic}" != *"negative/${fixture}/server_hxx/Main.hx:"* ]]; then
+		printf '%s\n' "${diagnostic}" >&2
+		echo "server HXX diagnostic did not point at the fixture source: ${fixture}" >&2
+		exit 1
+	fi
+	# One problem, one error: no follow-on errors from later passes.
+	if [[ "${fixture}" != "not_enabled" && "${fixture}" != "markup_outside_context" ]] \
+		&& (($(grep -c -F -- "negative/${fixture}/server_hxx/Main.hx:" <<<"${diagnostic}") != 1)); then
+		printf '%s\n' "${diagnostic}" >&2
+		echo "server HXX negative fixture reported more than one error: ${fixture}" >&2
+		exit 1
+	fi
+	if [[ -d "${output_root}" ]] && find "${output_root}" -type f -print -quit | grep -q .; then
+		echo "server HXX negative fixture wrote partial output: ${fixture}" >&2
+		exit 1
+	fi
+}
+
+expect_compile_failure unknown_element "WPXHXX2000 unknown element <blink>" "${server_hxx_enable[@]}"
+expect_compile_failure unknown_attribute "WPXHXX2010 unknown attribute colour on <div>" "${server_hxx_enable[@]}"
+expect_compile_failure event_attribute "WPXHXX2011 attribute onclick on <button> is not admitted: event handler" "${server_hxx_enable[@]}"
+expect_compile_failure style_attribute "WPXHXX2011 attribute style on <p> is not admitted: style requires the typed InlineStyle" "${server_hxx_enable[@]}"
+expect_compile_failure raw_html_attribute "WPXHXX2011 attribute dangerouslySetInnerHTML on <div> is not admitted: raw HTML" "${server_hxx_enable[@]}"
+expect_compile_failure raw_html_string_return "String should be wordpress.hx.hxx.ServerMarkup" "${server_hxx_enable[@]}"
+expect_compile_failure script_element "WPXHXX2001 <script> is not admitted" "${server_hxx_enable[@]}"
+expect_compile_failure url_from_string "WPXHXX2020 href on <a> is a URL position and accepts ValidatedUrl, found String" "${server_hxx_enable[@]}"
+expect_compile_failure url_literal_scheme 'WPXHXX2021 URL literal "javascript:alert(1)"' "${server_hxx_enable[@]}"
+expect_compile_failure url_literal_backslash "contains whitespace, a control character, or a backslash" "${server_hxx_enable[@]}"
+expect_compile_failure text_child_type "WPXHXX2040 element text accepts String, ServerMarkup, or KsesHtml<PostContentPolicy>, found wordpress.hx.output.ValidatedUrl" "${server_hxx_enable[@]}"
+expect_compile_failure markup_in_attribute "WPXHXX2030 attribute title accepts String, found wordpress.hx.hxx.ServerMarkup" "${server_hxx_enable[@]}"
+expect_compile_failure dynamic_boolean_attribute "WPXHXX2031 boolean attribute disabled on <button> accepts only true or false literals" "${server_hxx_enable[@]}"
+expect_compile_failure url_protocol_relative 'WPXHXX2021 URL literal "//evil.test/" for href on <a> must start with' "${server_hxx_enable[@]}"
+expect_compile_failure url_attribute_whitespace 'WPXHXX2021 URL literal " /todos" for href on <a> contains whitespace' "${server_hxx_enable[@]}"
+expect_compile_failure url_attribute_backslash 'for href on <a> contains whitespace, a control character, or a backslash' "${server_hxx_enable[@]}"
+expect_compile_failure url_literal_not_literal "WPXHXX2022 Url.literal requires a string literal" "${server_hxx_enable[@]}"
+expect_compile_failure url_literal_interpolated "WPXHXX2022 Url.literal requires a string literal without interpolation" "${server_hxx_enable[@]}"
+expect_compile_failure duplicate_attribute "WPXHXX2012 duplicate attribute class on <div>" "${server_hxx_enable[@]}"
+expect_compile_failure control_flow "WPXHXX2041 server HXX does not lower if, for, switch, or let blocks yet" "${server_hxx_enable[@]}"
+expect_compile_failure int_text "WPXHXX2040 element text accepts String, ServerMarkup, or KsesHtml<PostContentPolicy>, found Int" "${server_hxx_enable[@]}"
+expect_compile_failure namespaced_attribute "WPXHXX2011 attribute xlink:href on <a> is not admitted: namespaced attributes" "${server_hxx_enable[@]}"
+expect_compile_failure uppercase_event "WPXHXX2011 attribute onClick on <button> is not admitted: attribute names must be written in lower case" "${server_hxx_enable[@]}"
+expect_compile_failure imported_markup "WPXHXX2042 server HXX does not admit imported markup" "${server_hxx_enable[@]}"
+expect_compile_failure kses_other_policy "WPXHXX2050 server HXX writes only KsesHtml<PostContentPolicy>, found wordpress.hx.output.KsesHtml<String>" "${server_hxx_enable[@]}"
+expect_compile_failure interactivity_directive "WPXHXX2011 attribute data-wp-interactive on <div> is not admitted: WordPress Interactivity API directives" "${server_hxx_enable[@]}"
+expect_compile_failure attribute_literal_dollar "WPXHXX2023 attribute href has a quoted value with \$, which HXX does not interpolate" "${server_hxx_enable[@]}"
+# Code that skips type checking could make ServerMarkup from any string;
+# reflaxe.php rejects every member Haxe marks :has_untyped.
+expect_compile_failure untyped_trust "reflaxe.php cannot lower trust: Haxe marked it :has_untyped" "${server_hxx_enable[@]}"
+# The lowering macro is private, so markup is lowered only where the
+# declared return type is ServerMarkup.
+expect_compile_failure lower_called_directly "Cannot access private field lower" "${server_hxx_enable[@]}"
+# An extern declared to return ServerMarkup would turn any string into
+# markup; reflaxe.php admits a native value call only when it returns String.
+expect_compile_failure extern_markup_forge "reflaxe.php native global calls used as a value must be declared to return String or a typedef of String, not wordpress.hx.hxx.ServerMarkup" "${server_hxx_enable[@]}"
+# Without ServerHxx.enable(), or outside a function declared to return
+# ServerMarkup, no macro processes the markup and Haxe itself rejects it.
+expect_compile_failure not_enabled "Markup literals must be processed by a macro"
+expect_compile_failure markup_outside_context "Markup literals must be processed by a macro" "${server_hxx_enable[@]}"
+
+python3 "${repository_root}/scripts/lint/haxe-weak-type-guard.py" \
+	"${package_root}/src" \
+	"${fixture_root}"
+(
+	cd "${repository_root}"
+	haxelib run formatter --check -s "${fixture_root}"
+)
+
+echo "server HXX lowering through reflaxe.php passed"

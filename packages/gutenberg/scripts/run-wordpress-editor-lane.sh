@@ -72,18 +72,9 @@ cleanup
 python3 "${repository_root}/scripts/wordpress/verify-distribution.py" >&2
 "${compose[@]}" up --detach --wait --wait-timeout 180 mysql "${wordpress_service}" >&2
 
-distribution_ready=false
-for ((attempt = 1; attempt <= 90; attempt++)); do
-  if "${compose[@]}" exec --no-TTY "${wordpress_service}" test -f /var/www/html/wp-includes/version.php; then
-    distribution_ready=true
-    break
-  fi
-  sleep 1
-done
-if [[ "${distribution_ready}" != "true" ]]; then
-  echo "WordPress distribution did not finish materializing" >&2
-  exit 1
-fi
+# shellcheck source=scripts/wordpress/wait-for-wordpress.sh
+source "${repository_root}/scripts/wordpress/wait-for-wordpress.sh"
+wait_for_wordpress 120 "${compose[@]}" exec --no-TTY "${wordpress_service}"
 
 install_json="$("${compose[@]}" exec --no-TTY "${wordpress_service}" php /opt/wordpresshx/install.php)"
 python3 -c '

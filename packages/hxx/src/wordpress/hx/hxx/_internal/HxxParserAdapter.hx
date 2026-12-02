@@ -13,6 +13,7 @@ import tink.hxx.Node.Child;
 import tink.hxx.Node.Children;
 import tink.hxx.Node.Node;
 import tink.hxx.Parser;
+import wordpress.hx.hxx._internal.HtmlGrammar;
 import wordpress.hx.hxx._internal.HxxSyntax.HxxSyntaxAttribute;
 import wordpress.hx.hxx._internal.HxxSyntax.HxxSyntaxChild;
 import wordpress.hx.hxx._internal.HxxSyntax.HxxSyntaxChildKind;
@@ -103,21 +104,12 @@ class HxxParserAdapter {
 			fragment: "__fragment__",
 			noControlStructures: false,
 			defaultSwitchTarget: macro __data__,
-			isVoid: name -> isVoidElement(name.value),
+			isVoid: name -> HtmlGrammar.isVoid(name.value),
 			treatNested: nested -> {
 				Context.error("WPXHXX1015 nested inline markup inside an expression is outside the admitted parser subset", nested.pos);
 				macro null;
 			}
 		});
-	}
-
-	private static function isVoidElement(name:String):Bool {
-		return switch name {
-			case "area" | "base" | "br" | "col" | "embed" | "hr" | "img" | "input" | "link" | "meta" | "param" | "source" | "track" | "wbr":
-				true;
-			default:
-				false;
-		}
 	}
 }
 
@@ -550,12 +542,9 @@ private class SnapshotBuilder {
 	}
 
 	private static function isKnownElement(name:String):Bool {
-		return switch name {
-			case "a" | "article" | "aside" | "body" | "br" | "button" | "div" | "footer" | "h1" | "h2" | "h3" | "header" | "img" | "li" | "main" | "nav" |
-				"p" | "section" | "span" | "ul":
-				true;
-			default:
-				false;
+		return switch HtmlGrammar.element(name) {
+			case ContainerElement | VoidElement: true;
+			case RejectedElement(_) | UnknownElement: false;
 		}
 	}
 

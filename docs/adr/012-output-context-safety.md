@@ -261,7 +261,11 @@ Costs and constraints:
 - terminal values cannot be cached or serialized as a convenience;
 - typed CSS initially supports a deliberately closed property/value subset;
 - each new output grammar requires a new terminal contract, native mapping,
-  negative fixtures, and runtime evidence rather than another string alias.
+  negative fixtures, and runtime evidence rather than another string alias;
+- a library placed later on the class path that replaces an SDK module (for
+  example its own `wordpress.hx.hxx._internal.ServerSinks` declaring
+  `@:phpGlobalFunction("strval")`) has the same trust level as an untrusted
+  compiler macro and is outside this claim.
 
 ## Evidence and commands
 

@@ -1,0 +1,12 @@
+// Stored as .hx.in because the repository's weak-type guard rejects this
+// keyword in every tracked .hx file. The test copies it to Main.hx in a
+// temporary source root.
+package semantics;
+
+/** An `untyped` local initializer is untyped code too, wherever it appears. **/
+class Main {
+	public static function main():Void {
+		final copy:String = untyped "untyped-local:stock-pass";
+		Sys.println(copy);
+	}
+}

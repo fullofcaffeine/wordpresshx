@@ -8,6 +8,10 @@ has been authorized.
 
 ## Unreleased
 
+- Added an output-folder lock (`.reflaxe.php-lock`) so two builds can no
+  longer publish into one folder at the same time. The second build waits up
+  to 30 seconds, then fails before it writes anything. A lock left by a killed
+  build on the same host is recovered automatically.
 - Added signed 32-bit wrap behavior for runtime `Int` addition and
   subtraction. The exact PHP profile now requires 64-bit PHP integers.
 - Added signed 32-bit wrap behavior for runtime `Int` multiplication. Safe

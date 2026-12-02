@@ -74,6 +74,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# shellcheck source=scripts/wordpress/wait-for-wordpress.sh
+source "${repository_root}/scripts/wordpress/wait-for-wordpress.sh"
+
 runtime_exec() {
   if [[ "${floor_lane}" == "true" ]]; then
     docker exec "${floor_container}" "$@"
@@ -113,18 +116,8 @@ if [[ "${floor_lane}" == "true" ]]; then
     --mount "type=volume,src=${floor_volume},dst=/var/www/html" \
     --mount "type=bind,src=${repository_root}/docker/wordpress/install.php,dst=/opt/wordpresshx/install.php,readonly" \
     "${floor_image}" >/dev/null
-  config_ready=false
-  for ((attempt = 1; attempt <= 90; attempt++)); do
-    if runtime_exec test -f /var/www/html/wp-config.php; then
-      config_ready=true
-      break
-    fi
-    sleep 1
-  done
-  if [[ "${config_ready}" != "true" ]]; then
-    echo "PHP-floor WordPress container did not create wp-config.php" >&2
-    exit 1
-  fi
+  # The floor WordPress is replaced below; only its complete wp-config.php is kept.
+  wait_for_wordpress 120 runtime_exec
   floor_source_json="$(python3 "${package_root}/scripts/prepare-wordpress-floor.py")"
   floor_source="$(jq -er '.path' <<<"${floor_source_json}")"
   runtime_exec cp -f -- /var/www/html/wp-config.php /tmp/wordpresshx-wp-config.php
@@ -141,18 +134,7 @@ else
   python3 "${repository_root}/scripts/wordpress/verify-distribution.py" >&2
   "${compose[@]}" up --detach --wait --wait-timeout 180 \
     "${database_service}" "${wordpress_service}" >&2
-  distribution_ready=false
-  for ((attempt = 1; attempt <= 90; attempt++)); do
-    if runtime_exec test -f /var/www/html/wp-includes/version.php; then
-      distribution_ready=true
-      break
-    fi
-    sleep 1
-  done
-  if [[ "${distribution_ready}" != "true" ]]; then
-    echo "WordPress distribution did not finish materializing" >&2
-    exit 1
-  fi
+  wait_for_wordpress 120 runtime_exec
   wordpress_image="$(jq -er '.images.wordpress70Php84.reference' "${repository_root}/docker/images.lock.json")"
   php_version="$(runtime_exec php -r 'echo PHP_VERSION;')"
 fi
