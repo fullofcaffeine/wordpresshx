@@ -1,3 +1,4 @@
+import wordpress.hx.gutenberg.block.BlockCategory;
 import wordpress.hx.gutenberg.block.StaticBlock;
 
 class MissingDefaultAttributes {
@@ -12,6 +13,8 @@ class Main {
 	static function main():Void {
 		StaticBlock.register(MissingDefaultAttributes, {
 			name: "wordpresshx/missing-default",
+			title: "Negative fixture",
+			category: BlockCategory.Text,
 			edit: sdk061.fixture.CalloutBlock.edit,
 			save: sdk061.fixture.CalloutBlock.save,
 			deprecations: []

@@ -123,9 +123,12 @@ class WordPressPublicAdapterPlan {
 		}
 		for (block in blockValues) {
 			unique(identities, "block:" + block.blockName, "block registration");
-			final callback = publicStatic(block.renderCallback, "block render callback");
-			requireParameters(callback, ["array", "string", "\\WP_Block"], "block render callback");
-			requireReturn(callback, "string", "block render callback");
+			final renderCallback = block.renderCallback;
+			if (renderCallback != null) {
+				final callback = publicStatic(renderCallback, "block render callback");
+				requireParameters(callback, ["array", "string", "\\WP_Block"], "block render callback");
+				requireReturn(callback, "string", "block render callback");
+			}
 		}
 		for (export in exportValues) {
 			unique(identities, "export:" + export.method.value.toLowerCase(), "public export");

@@ -19,7 +19,8 @@ class ScaffoldProjection {
 		final packageName = parts.join(".");
 		final roots = sourceRoots.concat(testRoots);
 		final lines = [for (root in roots) "-cp " + root];
-		lines.push("--macro include('" + packageName + "')");
+		// <package>.editor holds browser Haxe that Genes compiles separately; server typing skips it.
+		lines.push("--macro include('" + packageName + "', true, ['" + packageName + ".editor'])");
 		lines.push("-D wordpress-hx");
 		lines.push("--no-output");
 		return lines.join("\n") + "\n";

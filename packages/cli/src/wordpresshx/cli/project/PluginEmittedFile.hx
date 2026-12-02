@@ -2,7 +2,7 @@ package wordpresshx.cli.project;
 
 import js.node.Buffer;
 
-/** One ordinary PHP file produced from the typed plugin declaration. */
+/** One file of the generated plugin: native PHP, private runtime, or block asset. */
 class PluginEmittedFile {
 	public final lane:PluginArtifactLane;
 	public final role:String;
@@ -24,6 +24,7 @@ class PluginEmittedFile {
 			case PrivateRuntime: "wordpress.plugin.private-stock-haxe.php";
 			case PrivateClassmap: "wordpress.plugin.private-classmap.php";
 			case PrivateManifest: "wordpress.plugin.private-runtime-manifest.json";
+			case BlockAsset: "wordpress.plugin.block-asset." + role;
 		};
 	}
 }

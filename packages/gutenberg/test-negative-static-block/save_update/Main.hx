@@ -3,6 +3,7 @@ import sdk061.fixture.CalloutBlock;
 import sdk061.fixture.LegacyCalloutAttributes;
 import wordpress.hx.gutenberg.block.EditAttributes;
 import wordpress.hx.gutenberg.block.SaveProps;
+import wordpress.hx.gutenberg.block.BlockCategory;
 import wordpress.hx.gutenberg.block.StaticBlock;
 import wordpress.hx.gutenberg.browser.BrowserNode;
 
@@ -15,6 +16,8 @@ class Main {
 	static function main():Void {
 		StaticBlock.register(CalloutAttributes, {
 			name: "wordpresshx/save-update",
+			title: "Negative fixture",
+			category: BlockCategory.Text,
 			edit: CalloutBlock.edit,
 			save: save,
 			deprecations: [

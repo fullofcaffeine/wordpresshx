@@ -23,18 +23,22 @@ import wordpress.hx.compiler.php.profile.WordPressPublicExport;
 import wordpress.hx.compiler.php.profile.WordPressRestRouteRegistration;
 import wordpress.hx.compiler.php.profile.Wp70PublicAdapterProfile;
 
-/** Native public adapter and fail-closed loader for the plugin's typed hook callbacks. */
+/**
+	Native public adapter for the plugin's typed hook callbacks and blocks. With
+	hook callbacks it also emits the fail-closed loader of the private runtime;
+	a plugin with blocks only needs no private runtime.
+**/
 class PluginPrivatePhpProfile {
 	static inline final POLYFILL_CONSTANT = "WORDPRESSHX_PRIVATE_POLYFILLS_V1_SHA256";
 
-	public static function emit(plan:PluginPlan, runtime:PluginPrivateRuntime):Array<PluginEmittedFile> {
-		if (!plan.hasPrivateRuntime()) {
-			throw new wordpresshx.cli.CliFailure("WPHX5200", "private PHP profile requires at least one compiler-resolved hook callback", 6,
-				"private-php-emission");
+	public static function emit(plan:PluginPlan, runtime:Null<PluginPrivateRuntime>, blocks:Array<WordPressBlockRegistration>):Array<PluginEmittedFile> {
+		if (plan.hasPrivateRuntime() != (runtime != null) || (runtime == null && blocks.length == 0)) {
+			throw new wordpresshx.cli.CliFailure("WPHX5200", "public adapter requires compiler-resolved hook callbacks with their private runtime, or blocks",
+				6, "private-php-emission");
 		}
 		final header = new PluginHeader(plan.name, plan.description, plan.version, "7.0", "7.4", plan.author, plan.license, plan.slug);
 		final bootstrap = new PluginBootstrapPlan(plan.slug, header, PhpQualifiedName.relative(plan.namespace), pluginSource(plan));
-		final methods:Array<PhpMethod> = [
+		final methods:Array<PhpMethod> = runtime == null ? [] : [
 			for (callback in plan.callbacks())
 				PluginHookAdapter.method(plan, callback, runtime.identity.phpClass(callback.className))
 		];
@@ -44,11 +48,16 @@ class PluginPrivatePhpProfile {
 				new WordPressHookRegistration(hook.kind, hook.hookName, id(hook.callback.methodName), hook.priority, hook.acceptedArgs())
 		];
 		final restRoutes:Array<WordPressRestRouteRegistration> = [];
-		final blocks:Array<WordPressBlockRegistration> = [];
 		final exports:Array<WordPressPublicExport> = [];
 		final adapter = new WordPressPublicAdapterPlan(bootstrap, id("PrivateBridge"), pluginSource(plan), properties, methods, hooks, restRoutes, blocks,
 			exports);
 		final artifact = new Wp70PublicAdapterProfile().emitPlugin(adapter);
+		if (runtime == null) {
+			return [
+				for (file in artifact.files)
+					new PluginEmittedFile(PublicNative, file.role, file.path, file.source)
+			];
+		}
 		final loader = loaderSource(plan, runtime);
 		final root = rootSource(bootstrap);
 		return [

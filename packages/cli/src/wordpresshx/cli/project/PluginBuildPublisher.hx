@@ -278,7 +278,11 @@ class PluginBuildPublisher {
 	}
 
 	static function projectionId(file:PluginEmittedFile):String {
-		return file.lane == PublicNative ? "php/plugin/" + file.role : "php/plugin/private/" + wordpresshx.cli.Content.digest(file.relativePath).substr(0, 24);
+		return switch file.lane {
+			case PublicNative: "php/plugin/" + file.role;
+			case BlockAsset: "block/plugin/" + wordpresshx.cli.Content.digest(file.relativePath).substr(0, 24);
+			case _: "php/plugin/private/" + wordpresshx.cli.Content.digest(file.relativePath).substr(0, 24);
+		};
 	}
 
 	static function requiredRoot(context:ProjectContext, id:String):ProjectOutputRoot {

@@ -1,7 +1,9 @@
 package wordpresshx.cli.project.development;
 
+import js.node.Buffer;
 import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.project.ProjectJson as OwnershipJson;
+import wordpresshx.cli.project.PluginCompilationRegistry;
 import wordpresshx.cli.project.PluginEmitter;
 import wordpresshx.cli.project.PluginPlan;
 import wordpresshx.cli.project.ProjectContext;
@@ -26,15 +28,31 @@ class DevelopmentPlugin {
 		}
 		final relativeDirectory = wordpressRoot + "/" + plan.slug;
 		ProjectFiles.requireDirectory(context.bootstrap.root, relativeDirectory, "generated development plugin", "service-start");
-		final emission = PluginEmitter.emit(context, plan);
-		final expectedFiles = [for (file in emission.files) relativeDirectory + "/" + file.relativePath];
+		// PHP and block.json are re-derived and compared byte for byte; the bundle files were validated when they were built.
+		final blocks = PluginCompilationRegistry.blocks(context.bootstrap.root);
+		final expected = new Map<String, Null<Buffer>>();
+		for (file in PluginEmitter.emitPhp(context, plan, blocks).files) {
+			expected.set(relativeDirectory + "/" + file.relativePath, file.bytes);
+		}
+		for (block in blocks) {
+			final directory = relativeDirectory + "/blocks/" + block.slug + "/";
+			expected.set(directory + "block.json", Buffer.from(block.metadata, "utf8"));
+			expected.set(directory + "editor.js", null);
+			expected.set(directory + "editor.asset.php", null);
+		}
+		final expectedFiles = [for (path in expected.keys()) path];
+		expectedFiles.sort((left, right) -> left < right ? -1 : left > right ? 1 : 0);
 		final actualFiles = ProjectFiles.discover(context.bootstrap.root, relativeDirectory, null, "generated development plugin");
 		if (actualFiles.join("\n") != expectedFiles.join("\n")) {
 			return invalid("the published plugin tree differs from the current typed emission");
 		}
-		for (index in 0...emission.files.length) {
-			final actual = ProjectFiles.read(context.bootstrap.root, actualFiles[index], "generated development plugin file", "service-start");
-			if (OwnershipJson.digest(actual) != OwnershipJson.digest(emission.files[index].bytes)) {
+		for (path in expectedFiles) {
+			final bytes = expected.get(path);
+			if (bytes == null) {
+				continue;
+			}
+			final actual = ProjectFiles.read(context.bootstrap.root, path, "generated development plugin file", "service-start");
+			if (OwnershipJson.digest(actual) != OwnershipJson.digest(bytes)) {
 				return invalid("the published plugin bytes differ from the current typed emission");
 			}
 		}

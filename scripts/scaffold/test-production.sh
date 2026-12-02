@@ -36,7 +36,16 @@ fi
   cd "${package_root}"
   lix --silent download
 )
-haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter"
+# The editor build compiles a plugin's browser Haxe with the Gutenberg Genes
+# profile and bundles it with the pinned @wordpress/scripts closure.
+(
+  cd "${repository_root}/packages/gutenberg"
+  lix --silent download
+)
+if [[ ! -f "${repository_root}/packages/gutenberg/build-tooling/node_modules/@wordpress/scripts/bin/wp-scripts.js" ]]; then
+  npm --prefix "${repository_root}/packages/gutenberg/build-tooling" ci --ignore-scripts --no-audit --no-fund
+fi
+haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter" -s "${package_root}/test/plugin-blocks"
 python3 "${package_root}/scripts/test-project-api.py"
 
 if ! python3 - \
@@ -81,8 +90,10 @@ if ! python3 - \
 	"${package_root}/src/wordpresshx/cli/project/development/WordPressBootstrapAdapter.hx" \
 	"${package_root}/src/wordpresshx/cli/project/development/WordPressProvider.hx" \
 	"${package_root}/src/wordpresshx/cli/project/development/WordPressReloadAdapter.hx" \
+	"${package_root}/src/wordpresshx/cli/project/PluginEditorBuild.hx" \
 	"${package_root}/test/project-api" \
-	"${package_root}/test/hook-adapter" <<'PY'
+	"${package_root}/test/hook-adapter" \
+	"${package_root}/test/plugin-blocks" <<'PY'
 import re
 import sys
 from pathlib import Path
@@ -115,6 +126,7 @@ python3 "${package_root}/scripts/add-node-shebang.py" "${test_root}/runtime-a/in
 python3 "${package_root}/scripts/add-node-shebang.py" "${test_root}/runtime-b/index.js"
 diff -ru "${test_root}/runtime-a" "${test_root}/runtime-b"
 bash "${repository_root}/scripts/php-quality/expose-runtime.sh" "${test_root}/runtime-a"
+bash "${repository_root}/scripts/scaffold/expose-browser-sdk.sh" "${test_root}/runtime-a"
 
 node "${test_root}/runtime-a/index.js" new site actual-site \
   --project "${test_root}/actual-parent" --json >/dev/null
@@ -129,5 +141,6 @@ docker run --rm --network none \
 
 python3 "${repository_root}/scripts/scaffold/test-production.py" "${test_root}/runtime-a"
 python3 "${repository_root}/scripts/scaffold/test-plugin-production.py" "${test_root}/runtime-a"
+python3 "${repository_root}/scripts/scaffold/test-plugin-blocks.py" "${test_root}/runtime-a"
 python3 "${repository_root}/scripts/generated-output-vcs/test-production-integration.py" "${test_root}/runtime-a"
 echo "SDK-045 Haxe-first scaffold gate passed"

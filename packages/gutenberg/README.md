@@ -371,10 +371,28 @@ migration, and optional typed eligibility predicate. The generated browser
 registration and generated `block.json` must agree on the block name and full
 attribute schema before publication.
 
+`StaticBlock.register` is the block's one declaration. Besides `name`, `edit`,
+`save`, and the optional ordered `deprecations`, it takes the same `block.json`
+metadata as `Block.define` (`title` and `category` are required), except
+`assets`: the block's editor script is the adjacent `editor.js` bundle. With
+`-D wordpress_hx_static_block_output=<directory>` the same compilation writes
+`blocks/<slug>/block.json`. `wphx build` uses this form for plugin projects; see
+the CLI README.
+
+```haxe
+StaticBlock.register(NoteAttributes, {
+  name: "typed-news/note",
+  title: "Typed note",
+  category: BlockCategory.Text,
+  edit: Note.edit,
+  save: Note.save
+});
+```
+
 Follow the beginner walkthrough in
 [`test/static-block-fixture`](test/static-block-fixture/README.md). Its gate
 proves deterministic Genes TSX, strict TypeScript, official WordPress bundles,
-native Gutenberg parse/serialize/replay bytes, six compile failures, real
+native Gutenberg parse/serialize/replay bytes, eight compile failures, real
 insert/edit/undo/redo/save/reload, public frontend markup, and an old-content
 migration with no recovery prompt:
 

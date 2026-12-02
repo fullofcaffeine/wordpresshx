@@ -42,7 +42,7 @@ type or silently changing the current save function.
 ## Run it
 
 From the repository root, run the compiler, deterministic replay, strict
-TypeScript, six compile-negative cases, native Gutenberg parser/serializer,
+TypeScript, eight compile-negative cases, native Gutenberg parser/serializer,
 and real WordPress 7.0 editor/frontend proof:
 
 ```sh
@@ -84,4 +84,6 @@ authoring slice; SDK-061 does not claim it yet.
 The negative fixtures show the guardrails directly. Compilation fails when an
 edit callback accepts save props, a field update has the wrong Haxe type, save
 code tries to call the editor setter, a migration returns the wrong attribute
-model, a default is omitted, or a lookalike deprecation marker is used.
+model, a default is omitted, a lookalike deprecation marker is used, the block
+title is missing, or the category is a plain string instead of a
+`BlockCategory`.

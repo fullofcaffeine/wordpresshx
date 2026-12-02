@@ -197,6 +197,55 @@ errors include a stable `WPHXnnnn` code, failing stage, safe project-relative
 path when one is available, and an actionable remediation. Runtime secrets are
 neither read into the effective graph nor serialized into diagnostics.
 
+## Blocks and editor assets
+
+A plugin project declares its block once, in the browser module
+`<entry package>.editor.Editor`. `StaticBlock.register` names the attribute
+class, the `block.json` metadata, and the typed `edit` and `save` views:
+
+```haxe
+package typed.news.editor;
+
+final class Editor {
+    public static function main():Void {
+        StaticBlock.register(NoteAttributes, {
+            name: "typed-news/note",
+            title: "Typed note",
+            category: BlockCategory.Text,
+            edit: Note.edit,
+            save: Note.save
+        });
+    }
+}
+```
+
+Plain `wphx build` (and `check`, `build --dry-run`, and `dev`) then:
+
+1. types the editor entry with the Gutenberg Genes profile during
+   `haxe-typing-and-plan`; Haxe errors in the declaration fail as `WPHX2002`
+   at the authored position, and the server typing skips the `editor`
+   package;
+2. emits `blocks/<slug>/block.json` from the same declaration;
+3. bundles the strict TSX with the pinned `@wordpress/scripts` 31.5.0 build in
+   `asset-build`, and copies the official `editor.js` and unchanged
+   `editor.asset.php` into the block directory after checking that every
+   dependency handle is admitted by the `wp70-release` browser catalogs; and
+4. registers the block from the plugin's generated PHP:
+   `register_block_type( __DIR__ . '/../blocks/<slug>' )` on `init`.
+
+WordPress reads `block.json`, registers `editor.js` as
+`<namespace>-<slug>-editor-script` with the dependencies and version from
+`editor.asset.php`, and stores the `save` view's markup in posts. No
+hand-written JavaScript, `block.json`, asset manifest, or second compile is
+involved. Two builds of the same project are byte-identical.
+
+This first slice bundles exactly one static block per plugin (`WPHX3502`
+otherwise); stylesheets, view scripts, dynamic blocks, and other editor
+surfaces are not wired into `wphx build` yet. The editor build runs the
+browser SDK exposed next to the CLI as `browser-sdk`
+(`scripts/scaffold/expose-browser-sdk.sh`), with the Lix Haxe shim on `PATH`,
+`lix download` run in `packages/gutenberg`, and its `build-tooling` installed.
+
 ## PHP trace command
 
 Capture the native PHP exception as normal, then correlate it against the exact
