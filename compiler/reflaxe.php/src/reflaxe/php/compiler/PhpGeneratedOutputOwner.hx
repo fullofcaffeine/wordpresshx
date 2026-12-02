@@ -5,6 +5,7 @@ import haxe.io.Bytes;
 import haxe.io.Path;
 import sys.FileSystem;
 import sys.io.File;
+import reflaxe.php.ir.PhpSha256;
 
 private typedef PhpOwnedFileRecord = {
 	final path:String;
@@ -26,7 +27,7 @@ class PhpOwnedGeneratedFile {
 		}
 		this.content = content;
 		final bytes = Bytes.ofString(content);
-		this.sha256 = Sha256.make(bytes).toHex().toLowerCase();
+		this.sha256 = PhpSha256.ofString(content);
 		this.byteLength = bytes.length;
 	}
 }
@@ -52,6 +53,16 @@ class PhpGeneratedOutputOwner {
 		final planned = indexPlanned(files);
 		final previousManifest = readPreviousManifest();
 		preflight(planned, previousManifest);
+		if (matchesPublishedOutput(planned, previousManifest)) {
+			// preflight proved every existing file still has the bytes the
+			// previous manifest records, and those equal the planned files: the
+			// output is already published. Leave it (and its timestamps) alone.
+			return;
+		}
+		final previousDigests = new Map<String, String>();
+		for (record in previousManifest) {
+			previousDigests.set(record.path, record.sha256);
+		}
 		final manifestPath = absolutePath(MANIFEST_PATH);
 		final previousManifestContent = FileSystem.exists(manifestPath)
 			&& !FileSystem.isDirectory(manifestPath) ? File.getContent(manifestPath) : null;
@@ -78,7 +89,9 @@ class PhpGeneratedOutputOwner {
 				final target = absolutePath(file.path);
 				final stage = stageAbsolutePath(file);
 				ensureParent(target);
-				if (!FileSystem.exists(target) || digestFile(target) != file.sha256) {
+				// An existing target was verified against its previous digest in
+				// preflight, so comparing digests avoids hashing it again.
+				if (!FileSystem.exists(target) || previousDigests.get(file.path) != file.sha256) {
 					File.saveContent(target, File.getContent(stage));
 				}
 			}
@@ -204,7 +217,7 @@ class PhpGeneratedOutputOwner {
 			if (previousRecord == null) {
 				throw "reflaxe.php refuses to overwrite an unowned file: " + file.path;
 			}
-			if (digestFile(target) != previousRecord.sha256 || File.getBytes(target).length != previousRecord.byteLength) {
+			if (!hasRecordedBytes(target, previousRecord)) {
 				throw "reflaxe.php owned file was modified: " + file.path;
 			}
 		}
@@ -213,13 +226,37 @@ class PhpGeneratedOutputOwner {
 				continue;
 			}
 			final stale = absolutePath(record.path);
-			if (FileSystem.exists(stale)
-				&& (FileSystem.isDirectory(stale)
-					|| digestFile(stale) != record.sha256
-					|| File.getBytes(stale).length != record.byteLength)) {
+			if (FileSystem.exists(stale) && (FileSystem.isDirectory(stale) || !hasRecordedBytes(stale, record))) {
 				throw "reflaxe.php stale owned file was modified: " + record.path;
 			}
 		}
+	}
+
+	static function hasRecordedBytes(path:String, record:PhpOwnedFileRecord):Bool {
+		final bytes = File.getBytes(path);
+		return bytes.length == record.byteLength && Sha256.make(bytes).toHex().toLowerCase() == record.sha256;
+	}
+
+	/** True when the planned files are exactly the files the previous manifest records, and all of them exist. **/
+	function matchesPublishedOutput(planned:Map<String, PhpOwnedGeneratedFile>, previous:Array<PhpOwnedFileRecord>):Bool {
+		var plannedCount = 0;
+		for (_ in planned) {
+			plannedCount++;
+		}
+		if (previous.length == 0 || previous.length != plannedCount) {
+			return false;
+		}
+		for (record in previous) {
+			final file = planned.get(record.path);
+			if (file == null || file.sha256 != record.sha256 || file.byteLength != record.byteLength) {
+				return false;
+			}
+			final target = absolutePath(record.path);
+			if (!FileSystem.exists(target) || FileSystem.isDirectory(target)) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	function snapshotPrevious(previous:Array<PhpOwnedFileRecord>):Map<String, String> {

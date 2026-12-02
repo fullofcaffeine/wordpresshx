@@ -9,6 +9,7 @@ import reflaxe.php.ir.PhpSourceFile;
 import reflaxe.php.ir.PhpSourceKind;
 import reflaxe.php.ir.PhpSourceRange;
 import sys.io.File;
+import reflaxe.php.ir.PhpSha256;
 #end
 
 /** Authenticates application source bytes and converts Haxe positions to exact ranges. **/
@@ -39,7 +40,7 @@ class PhpSourceRegistry {
 		final sources = [for (source in sourcesByPath) source];
 		sources.sort((left, right) -> compareText(left.id, right.id));
 		final transcript = sources.map(source -> source.id + "\t" + source.sha256 + "\n").join("");
-		return Sha256.make(Bytes.ofString(transcript)).toHex().toLowerCase();
+		return PhpSha256.ofString(transcript);
 	}
 
 	function source(position:Position):PhpSourceFile {
