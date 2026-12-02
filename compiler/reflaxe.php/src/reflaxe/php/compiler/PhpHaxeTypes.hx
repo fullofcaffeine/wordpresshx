@@ -32,18 +32,49 @@ enum PhpHaxeType {
 **/
 class PhpHaxeTypes {
 	#if macro
+	/**
+		Classifies a type without recursing into itself: the element of an
+		`Array` and the inner type of `Null` are followed once and compared with
+		`Int` and `String` directly. A recursive type such as
+		`typedef Rec = Array<Rec>` therefore classifies as unsupported instead of
+		looping. (`underlying` always ends: Haxe rejects typedef cycles and
+		recursive abstract underlying types.)
+	**/
 	public static function classify(type:Type):PhpHaxeType {
-		return switch (underlying(type)) {
-			case TAbstract(_.get() => abstractType, []) if (isTopLevel(abstractType, "StdTypes", "Void")): HaxeVoid;
-			case TAbstract(_.get() => abstractType, []) if (isTopLevel(abstractType, "StdTypes", "Int")): HaxeInt;
-			case TAbstract(_.get() => abstractType, []) if (isTopLevel(abstractType, "StdTypes", "Bool")): HaxeBool;
-			case TAbstract(_.get() => abstractType, [inner]) if (isTopLevel(abstractType, "StdTypes", "Null")
-				&& classify(inner) == HaxeString):
-				HaxeNullableString;
-			case TInst(_.get() => classType, []) if (isTopLevel(classType, "String", "String")): HaxeString;
-			case TInst(_.get() => classType, [element]) if (isTopLevel(classType, "Array", "Array")
-				&& classify(element) == HaxeInt): HaxeIntArray;
-			case _: HaxeOtherType;
+		final followed = underlying(type);
+		return if (isStdType(followed, "Void")) {
+			HaxeVoid;
+		} else if (isStdType(followed, "Int")) {
+			HaxeInt;
+		} else if (isStdType(followed, "Bool")) {
+			HaxeBool;
+		} else if (isString(followed)) {
+			HaxeString;
+		} else {
+			switch (followed) {
+				case TAbstract(_.get() => abstractType, [inner]) if (isTopLevel(abstractType, "StdTypes", "Null")
+					&& isString(underlying(inner))):
+					HaxeNullableString;
+				case TInst(_.get() => classType, [element]) if (isTopLevel(classType, "Array", "Array")
+					&& isStdType(underlying(element), "Int")):
+					HaxeIntArray;
+				case _: HaxeOtherType;
+			}
+		}
+	}
+
+	/** True for the parameterless core type `name` from StdTypes (Void, Int, Bool). **/
+	static function isStdType(type:Type, name:String):Bool {
+		return switch (type) {
+			case TAbstract(_.get() => abstractType, []): isTopLevel(abstractType, "StdTypes", name);
+			case _: false;
+		}
+	}
+
+	static function isString(type:Type):Bool {
+		return switch (type) {
+			case TInst(_.get() => classType, []): isTopLevel(classType, "String", "String");
+			case _: false;
 		}
 	}
 
@@ -78,19 +109,16 @@ class PhpHaxeTypes {
 	}
 
 	/**
-		An abstract that adds no code of its own. Operators are checked apart from
-		the implementation class: an `@:op` declared without a body forwards to
-		the underlying operator and does not appear among its fields.
+		An abstract that adds no code of its own. Operators and array access are
+		checked apart from the implementation class: an `@:op` declared without a
+		body forwards to the underlying operator and does not appear among its
+		fields. `@:from` and `@:to` functions always have a body, so they are
+		statics of the implementation class and need no separate check.
 	**/
 	static function isPlainAbstract(abstractType:AbstractType):Bool {
 		if (abstractType.meta.has(":coreType") || abstractType.binops.length != 0 || abstractType.unops.length != 0 || abstractType.array.length != 0
 			|| abstractType.resolve != null || abstractType.resolveWrite != null) {
 			return false;
-		}
-		for (conversion in abstractType.from.concat(abstractType.to)) {
-			if (conversion.field != null) {
-				return false;
-			}
 		}
 		if (abstractType.impl == null) {
 			return true;

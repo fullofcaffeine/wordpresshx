@@ -1,9 +1,10 @@
 package semantics;
 
 /**
-	A `@:from` function runs code on conversion, so this abstract is not plain
-	and is not treated as Int. Its implementation class is application-owned,
-	and its first member already falls outside the admitted subset.
+	An application abstract with a `@:from` function stays rejected. The
+	function (like the constructor) is a static of the implementation class, so
+	the abstract is not plain; that class is application-owned, and its first
+	member already falls outside the admitted subset.
 **/
 abstract Percent(Int) {
 	inline function new(value:Int) {
