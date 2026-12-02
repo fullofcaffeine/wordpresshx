@@ -12,14 +12,12 @@ ADR-003 accepts this monorepo layout. Directory and namespace boundaries are rea
 | `profiles/` | Exact WordPress/Gutenberg catalogs and manifests | ADR-002/008; G0 |
 | `generated/` | Committed, content-addressed exact-profile inventory outputs | SDK-013; regenerated only from pinned inputs |
 | `schemas/` | Versioned project/profile/plan/ownership/evidence schemas | ADR-006/007/009/016 |
-| `tools/` | Profile/adoption/package/source-map tooling | Corresponding implementation beads |
 | `examples/` | Consumer-facing, package-tested examples | G4–G8 |
 | `fixtures/` | Compile, emitter, interop, ownership, and negative evidence | G1–G7 |
-| `test/` | Unit, compiler, PHP, WordPress, browser, package suites | SDK-090–095 |
 | `docker/` | Pinned test environments only | SDK-090 |
 | `manifests/` | Toolchain/upstream/evidence/release locks and receipts | G0/G8 |
 
-Top-level directory names are organizational boundaries, not published-package commitments. Through `1.x`, the public release unit is one `wordpress-hx` Haxelib plus the exactly matching `@wordpress-hx/cli` npm artifact. `manifests/package-topology.json` is the machine-checked classification and dependency map. Component publication or independent versioning requires the evidence and superseding ADR defined by ADR-003.
+A directory is created when its first real content lands; test suites live beside the package or compiler they test (see [the test suites overview](../test-suites.md)). Top-level directory names are organizational boundaries, not published-package commitments. Through `1.x`, the public release unit is one `wordpress-hx` Haxelib plus the exactly matching `@wordpress-hx/cli` npm artifact. `manifests/package-topology.json` is the machine-checked classification and dependency map. Component publication or independent versioning requires the evidence and superseding ADR defined by ADR-003.
 
 Dependency direction must remain:
 
