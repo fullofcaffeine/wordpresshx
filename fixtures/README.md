@@ -6,8 +6,6 @@ Reserved for minimal compiler/emitter, ownership, interop, schema, negative-diag
 
 `profile-diffs/` contains SDK-014 deterministic JSON and human-output goldens for an exact upstream-profile transition and a breaking same-upstream catalog correction. The synthetic target profile is test data, not compatibility evidence.
 
-`release-governance/` contains SDK-003 deterministic issue, disabled-private-security, blocked-release, and immutable-rollback policy rehearsals. Every package identity is synthetic, and the passing golden does not authorize a release or satisfy the production rehearsal blocker.
-
 `source-correlation/` contains the ADR-014 schema-only PHP range-map and browser
 Source Map v3 chain fixtures. Its validator authenticates exact bytes, hashes,
 UTF-8 coordinates, source roots, map-layer continuity, retention, and
@@ -45,14 +43,6 @@ owned shutdown. SDK-043 additionally runs the production Haxe/Genes one-shot
 CLI against isolated copies of the same consumer while preserving the original
 contract vectors. It is not the SDK-044 watcher/process supervisor or
 WordPress/Next.js runtime evidence.
-
-`generated-output-vcs/` contains ADR-017's source-only Haxe consumer and exact
-synthetic tool identities. Its harness creates temporary Git repositories to
-prove default ignored output, reviewed SDK goldens, explicit committed-output
-drift/provenance, clean immutable release inputs, cache isolation, deterministic
-double generation and archive assembly, and checkout non-mutation. Its PHP,
-JavaScript, manifest, and ZIP bytes are policy carriers, not production compiler,
-Genes, WordPress, browser, package, or release evidence.
 
 `runtime-support-packaging/` contains ADR-018's strict Haxe private-logic
 fixture. The evidence harness compiles it under two automatically derived PHP

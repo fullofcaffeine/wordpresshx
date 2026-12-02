@@ -306,18 +306,15 @@ Machine authority:
 - [`unsafe-boundary-review.schema.json`](../../schemas/unsafe-boundary-review.schema.json)
 - [`unsafe-boundary-lifecycle.schema.json`](../../schemas/unsafe-boundary-lifecycle.schema.json)
 - [`unsafe-boundary-bead-status.schema.json`](../../schemas/unsafe-boundary-bead-status.schema.json)
-- [`scenarios.json`](../../fixtures/unsafe-boundary/scenarios.json)
-- [`WPHX-UNSAFE-9999.json`](../../fixtures/unsafe-boundary/waivers/WPHX-UNSAFE-9999.json)
-- [`WPHX-UNSAFE-9998.json`](../../fixtures/unsafe-boundary/waivers/WPHX-UNSAFE-9998.json)
-- [`WPHX-UNSAFE-REVIEW-9999-01.json`](../../fixtures/unsafe-boundary/reviews/WPHX-UNSAFE-REVIEW-9999-01.json)
-- [`WPHX-UNSAFE-REVIEW-9998-01.json`](../../fixtures/unsafe-boundary/reviews/WPHX-UNSAFE-REVIEW-9998-01.json)
-- [`WPHX-UNSAFE-LIFECYCLE-9999.json`](../../fixtures/unsafe-boundary/lifecycle/WPHX-UNSAFE-LIFECYCLE-9999.json)
-- [`WPHX-UNSAFE-LIFECYCLE-9998.json`](../../fixtures/unsafe-boundary/lifecycle/WPHX-UNSAFE-LIFECYCLE-9998.json)
-- [`wordpresshx-sdk-052.json`](../../fixtures/unsafe-boundary/beads/wordpresshx-sdk-052.json)
-- [`wordpresshx-sdk-052-2026-07-20.json`](../../fixtures/unsafe-boundary/beads/wordpresshx-sdk-052-2026-07-20.json)
-- [`test-unsafe-boundary-policy.py`](../../scripts/security/test-unsafe-boundary-policy.py)
 
-The canonical waiver is explicitly synthetic and authorizes no repository or
+No product code produces or reads a waiver yet, so there is no executable gate
+for this policy today. The synthetic waiver fixtures and the Python and Ajv
+validators that checked the policy file against hand-typed copies of itself
+were removed on 2026-12-02 (wordpresshx-4uh.7). The first real detector or
+waiver must arrive with its own behavior tests. The history below describes
+the removed validator.
+
+The canonical waiver was explicitly synthetic and authorizes no repository or
 release boundary. It nevertheless exercises the closed record against real
 repository-relative source/evidence files and exact hashes. The simulation
 covers a current narrow waiver, missing/stale inventory, expiry, source and
@@ -383,10 +380,6 @@ inventory are retained under
 Acceptance commands:
 
 ```bash
-python3 scripts/security/test-unsafe-boundary-policy.py
-npm --prefix scripts/security/unsafe-boundary-schema test
-WORDPRESSHX_BD_BIN="$(command -v bd)" \
-  python3 scripts/security/test-unsafe-boundary-policy.py --verify-beads
 bash scripts/check-repository.sh
 bd lint
 bd dep cycles

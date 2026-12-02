@@ -61,5 +61,5 @@ decision.
 ## Proposed records
 
 - [ADR-015: Interop and adoption contract format](015-interop-and-adoption-contract-format.md) — proposed, frozen until M1; Oracle findings ADR015-F001–F010 are tracked by `wordpresshx-g6.1`.
-- [ADR-019: Security and unsafe-boundary governance](019-security-and-unsafe-boundary-governance.md) — executable policy prototype complete; independent Oracle review pending.
+- [ADR-019: Security and unsafe-boundary governance](019-security-and-unsafe-boundary-governance.md) — policy recorded; no product code reads waivers yet, so no executable gate exists.
 - [ADR-020: Licensing and generated output](020-licensing-and-generated-output.md) — Oracle review returned changes required and publication remains blocked; ADR020-F001–F008 are tracked by `wordpresshx-sdk-plan.2`.

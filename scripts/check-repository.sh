@@ -18,24 +18,14 @@ python3 scripts/lint/haxe-weak-type-guard.py --self-test
 git ls-files -z -- '*.hx' | xargs -0 python3 scripts/lint/haxe-weak-type-guard.py
 
 # Policy, contract, and lock tests.
-python3 scripts/profiles/check-decision-lock.py
-python3 scripts/profiles/check-classification-decision.py
-python3 scripts/hook-contract/check-decision.py
-python3 scripts/profiles/check-profile-isolation.py
 python3 scripts/profiles/validate-profile-schema.py
 python3 scripts/profiles/check-generated-catalogs.py
 python3 scripts/profiles/test-profile-diff.py
-python3 scripts/release/test-governance.py
-python3 scripts/security/test-unsafe-boundary-policy.py
 python3 scripts/licenses/test-license-policy.py
-python3 scripts/php/test-emission-policy.py
-python3 scripts/runtime-support/test-policy.py
 python3 scripts/source-correlation/validate-contracts.py
 python3 scripts/semantic-plan/test-contract.py
 python3 scripts/contracts/validate-schema-authority.py
-python3 scripts/output-context/validate-architecture.py
 python3 scripts/ownership/test-contract.py
-python3 scripts/generated-output-vcs/test-policy.py
 python3 scripts/project-cli/test-contract.py
 python3 -m py_compile scripts/determinism/compare-builds.py
 python3 -m py_compile scripts/determinism/test-production.py

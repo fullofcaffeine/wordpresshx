@@ -82,9 +82,8 @@ historical labels; the receipts themselves remain in Git history.
   reconciliation, expiry, artifact-propagation, and release-stop authority. A
   waiver is temporary visibility, never a safe type or support claim; public
   APIs, recommended examples, routine HXX, and critical/high risk remain
-  unwaivable. Its bounded validator and canonical synthetic waiver pass locally
-  and in the focused hosted workflow; independent Oracle review remains
-  pending.
+  unwaivable. No product code reads a waiver yet; the synthetic-waiver
+  validator was removed in wordpresshx-4uh.7.
 - `adoption-contract-architecture.json` is ADR-015's proposed no-execution,
   complete-binding source precedence, precise-or-omitted contract, scoped
   capability, native-provider ownership, and app-local/companion-layer lock.

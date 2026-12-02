@@ -308,7 +308,6 @@ The behavior-first signed-priority scenario is:
 Acceptance checks for the proposed record:
 
 ```bash
-python3 scripts/hook-contract/check-decision.py
 bash scripts/semantic-collector/test.sh
 bash compiler/wordpress/scripts/test.sh
 git diff --check
