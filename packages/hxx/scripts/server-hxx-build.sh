@@ -8,17 +8,25 @@
 
 server_hxx_package_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-for command_name in haxe haxelib lix; do
+for command_name in haxelib lix node npm; do
 	if ! command -v "${command_name}" >/dev/null 2>&1; then
 		echo "server HXX build requires ${command_name}" >&2
 		exit 1
 	fi
 done
-if [[ "$(lix --version)" != "15.12.2" ]]; then
-	echo "server HXX build requires npm package Lix 15.12.4 (CLI reports 15.12.2) first on PATH" >&2
+# Call the npm Lix shim directly, as the SDK-080 gate does: a plain `haxe`
+# on PATH may be a Haxe install that ignores the scoped Lix files (CI puts
+# setup-haxe's binary first).
+server_hxx_lix_package="$(npm root --global)/lix/package.json"
+server_hxx_haxe="$(npm prefix --global)/bin/haxe"
+if [[ ! -f "${server_hxx_lix_package}" ]] \
+	|| [[ ! -x "${server_hxx_haxe}" ]] \
+	|| [[ "$(node -p 'require(process.argv[1]).version' "${server_hxx_lix_package}")" != "15.12.4" ]] \
+	|| [[ "$(lix --version)" != "15.12.2" ]]; then
+	echo "server HXX build requires npm package Lix 15.12.4 (CLI reports 15.12.2)" >&2
 	exit 1
 fi
-if [[ "$(cd "${server_hxx_package_root}" && haxe --version)" != "4.3.7" ]]; then
+if [[ "$(cd "${server_hxx_package_root}" && "${server_hxx_haxe}" --version)" != "4.3.7" ]]; then
 	echo "server HXX build requires Lix-scoped Haxe 4.3.7" >&2
 	exit 1
 fi
@@ -45,7 +53,7 @@ server_hxx_compile() {
 	shift 2
 	(
 		cd "${server_hxx_package_root}"
-		haxe \
+		"${server_hxx_haxe}" \
 			-lib tink_hxx \
 			-cp src \
 			-cp ../../compiler/reflaxe.php/src \
