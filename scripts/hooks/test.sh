@@ -26,6 +26,32 @@ if gitleaks dir "${temporary_directory}" --redact --no-banner --config "${reposi
   exit 1
 fi
 
+# The pre-push hook scans every reachable commit. Gitleaks 8.30 prints
+# "0 commits scanned" for that mode even though it reads the history, so prove
+# the wrapper catches a credential that exists only in a removed commit.
+history="${temporary_directory}/history"
+bash "${repository_root}/scripts/hooks/run-without-git-env.sh" sh -c '
+  set -eu
+  history="$1"; config="$2"; canary="$3"
+  git init -q "${history}"
+  cp -f "${config}" "${history}/.gitleaks.toml"
+  printf "api_key = \"%s\"\n" "${canary}" > "${history}/settings.txt"
+  git -C "${history}" add .gitleaks.toml settings.txt
+  git -C "${history}" -c user.name=Fixture -c user.email=fixture@example.invalid commit -q -m "add settings"
+  git -C "${history}" rm -q settings.txt
+  git -C "${history}" -c user.name=Fixture -c user.email=fixture@example.invalid commit -q -m "remove settings"
+' sh "${history}" "${repository_root}/.gitleaks.toml" "${canary_value}"
+set +e
+history_scan="$(cd "${history}" && bash "${repository_root}/scripts/hooks/run-without-git-env.sh" \
+  bash "${repository_root}/scripts/security/run-gitleaks.sh" 2>&1)"
+history_status=$?
+set -e
+if (( history_status == 0 )) || [[ "${history_scan}" != *"leaks found: 1"* ]]; then
+  printf '%s\n' "${history_scan}" >&2
+  echo "[hooks-test] ERROR: the full-history scan missed a credential in a removed commit." >&2
+  exit 1
+fi
+
 # From a linked worktree Git exports an absolute GIT_DIR to hooks. Checks that make
 # their own repositories must not touch the repository that variable points at.
 victim="${temporary_directory}/victim"
