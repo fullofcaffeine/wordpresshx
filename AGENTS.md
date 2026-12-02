@@ -23,41 +23,121 @@ bd close <id>         # Complete work
 bash scripts/beads/push-safe.sh  # Scan decoded records/history, then push Beads data
 ```
 
-## Direct-to-Main Delivery
+Durable project knowledge belongs in `bd remember`, not in local agent memory
+files. `bd memories` lists the owner's product directives and decisions.
 
-- Commit and push ordinary WordPressHx repository work directly to `main` after all relevant quality gates pass.
-- Do not create pull requests for routine SDK, documentation, test, compiler, or Beads changes in this repository.
-- Use a pull request only when the user explicitly requests one or for unusually hard, isolated upstream work in another project (for example, a generalized change to `../genes`). Follow that project's contribution workflow.
-- If a pull request is created, do not leave it closed without merging: make its gates pass and merge it unless the user explicitly directs otherwise.
+## Ownership
+
+- Claude has owned this repository since 2026-12-01; Codex agents built it
+  from July to September 2026. `CLAUDE.md` is a symlink to this file, so every
+  agent reads the same rules. Edit `AGENTS.md` only.
+- The current plan lives in Beads. Start from `bd ready`. The priority order
+  is set by the epics `wordpresshx-4uh` (process), `wordpresshx-e3c`
+  (reflaxe.php correctness and speed), `wordpresshx-sdk-plan.5` (M1: the first
+  real Haxe-only plugin in WordPress), `wordpresshx-sdk-plan.6` (dev loop) and
+  `wordpresshx-sdk-plan.7` (browser half and Genes upgrade).
+
+## Goal
+
+- The project goal is the Beads epic `wordpresshx-khj` (owner request
+  2026-12-02): finish WordPressHx so that a developer or an AI agent builds,
+  checks and ships ordinary WordPress plugins, blocks, themes and complete
+  sites using only typed Haxe/HXX, verified in real WordPress. `bd show
+  wordpresshx-khj` lists its six stages and what is out of scope; `bd memories`
+  carries the same objective as `project-goal`.
+- When the owner asks you to set up a goal, or to keep working, without naming
+  another scope, use this goal. Pick the highest-priority ready task that
+  advances the earliest unfinished stage, confirm it is still needed, deliver
+  it through its own pull request, and close it only with native evidence.
+  An explicit narrower request from the owner takes precedence.
+- The goal is reached only when every stage's work is closed with evidence and
+  the owner records the release decision. An empty `bd ready` queue, a passing
+  projection, or a closed fragment is not completion. Record external blockers
+  in Beads and continue with other available work.
+- If your client has a native goal control, set it from the epic's objective;
+  otherwise say so and rely on Beads. Never claim a native goal exists without
+  seeing it.
+
+## Pull-Request Delivery
+
+- Land every change through its own pull request: one branch, one focused
+  change, a plain-language description, merged after CI passes. Use squash
+  merges for a single PR. This replaces the earlier direct-to-main rule
+  (owner decision 2026-12-01), and matches `../genes` and `../haxe.elixir.codex`.
+- For a stack of PRs (each based on the previous branch), merge each with a
+  merge commit so the branches above stay valid without rebasing or
+  force-pushing. Retarget the next PR to `main` before deleting the merged
+  branch: deleting a PR's base branch closes that PR.
+- Write the PR description for a reader without project history: what went
+  wrong or what is missing, why, what the change does, how it was tested, and
+  what is not covered. Lead with observable behavior, not internal jargon.
+- The PR's CI run is the evidence. Do not commit CI run IDs, job IDs, hosted
+  "proof" receipts, or digests of files back into the repository, and do not
+  add a follow-up "seal proof" commit.
+- Do not leave a pull request closed without merging: make its checks pass and
+  merge it unless the user explicitly directs otherwise.
+- Every commit runs the pre-commit hook, which exports Beads to
+  `.beads/issues.jsonl`. When branches conflict only in that file, resolve it
+  by re-exporting (`bd export > .beads/issues.jsonl`) after rebasing.
+
+## Prefer Executable Contracts Over Architecture Ceremony
+
+Adopted 2026-12-01 from `../haxe.elixir.codex/AGENTS.md`.
+
+- Drive changes with behavior tests at the layer that owns the invariant:
+  Haxe regression fixtures, compile-negative tests, differential runs (Haxe
+  interpreter versus generated PHP), generated-output goldens with reviewed
+  provenance, and real WordPress or browser checks. Add the smallest missing
+  test beside the code that owns the behavior.
+- Do not create committed receipts, source-scan anchors, digest pins of our own
+  files, string-literal copies of other files, or parallel audit databases to
+  freeze the current state. They duplicate tests, couple CI to incidental
+  text, and give false confidence without proving behavior. Assertions that
+  compare a file with a hand-typed copy of itself are not tests.
+- Temporary discovery scripts and one-off reports are welcome during
+  investigation, but keep them out of the repository unless a concrete
+  recurring failure shows they catch something a normal test cannot.
+- Architecture documents record decisions, observed evidence, risks, and
+  unknowns. Executable tests enforce behavior.
+
+## Smallest Effective Design
+
+Adopted 2026-12-01 from `../haxe.elixir.codex/AGENTS.md`.
+
+- Use the simplest existing mechanism that truthfully solves the demonstrated
+  problem. Prefer a direct typed function, ordinary data, a template, or a
+  focused test over a new service, registry, manifest, generator, policy
+  object, schema, or parallel source of truth.
+- A new abstraction must solve a concrete recurring problem that the simpler
+  baseline cannot. Name the baseline, the observed failure, the consumers that
+  need it, and the invariant its tests enforce. Possible future reuse is not
+  enough.
+- Ship user-visible capability before building control planes around it. A
+  safeguard for a feature that does not exist yet is premature.
+- Simplicity never permits unsafe output, wrong code, weaker type guarantees,
+  or skipped tests. Keep the checks the real risk needs, then stop.
+- If a simpler sound design appears before the task closes, remove the extra
+  layer instead of keeping it because work went into it.
 
 ## Independent Review
 
-- Never make progress depend on a manual human review merely because the
-  reviewer is human. When independent judgment is required, prepare a
-  content-addressed evidence bundle and ask a separate Oracle/review agent to
-  adopt the relevant expert perspective.
-- The review agent must not share the implementation turn, author the reviewed
-  change, prepare its own evidence, or receive hidden conclusions. Record its
-  model identity, review prompt, immutable input hashes, findings, and decision.
-- Treat an Oracle review as technical evidence, not as a legal opinion or an
-  automatic publication decision. The product owner retains decisions that
-  require owner authority. A human specialist may be consulted voluntarily or
-  when the user explicitly requests one, but human participation is not a
-  default blocking gate.
-- Use Oracle only for genuinely critical work when the problem or safe plan is
-  unusually hard or materially undefined, competing paths are consequential
-  and difficult to reverse, work no longer converges, or a critical plan/result
-  needs a higher-quality independent challenge. Oracle may clarify and plan
-  before implementation or review afterward; size, unfamiliarity, and generic
-  extra confidence alone are insufficient.
-- Invoke the globally installed `$oracle-review` skill and let its caf-oracle
-  facade own the ledger, agent provenance, checked evidence, dedicated browser
-  dispatch, recovery, response capture, disposition, and archive. Do not
-  maintain a parallel `/tmp/oracle` queue or manually upload and paste when the
-  tool is available. If `$show-me-your-work` is active, keep only the escalation
-  decision, request identity/status, and reconciled outcome in its trail; do not
-  duplicate Oracle artifacts. The independence and authority rules above still
-  apply.
+- Oracle and other independent reviews are advisory (owner decision
+  2026-12-01). Their findings become ordinary prioritized Beads issues. The
+  owner accepts ADRs as bounded; an open finding does not block
+  implementation.
+- Oracle acceptance gates only public capability claims and releases, and is
+  capped at two rounds per question. If a second round still returns new
+  findings, file them as issues and let the owner decide.
+- Use Oracle only when a problem is genuinely hard or undefined, competing
+  paths are consequential and hard to reverse, or work no longer converges.
+  Size, unfamiliarity, and generic extra confidence are not reasons.
+- A reviewer must not author the change it reviews or receive hidden
+  conclusions. For high-risk compiler, runtime, package, or security changes,
+  run a review pass separate from the implementation (another agent or the
+  `oracle-review` skill); give it the code and the tests, not your conclusion.
+- Treat a review as technical evidence, not a legal opinion or a publication
+  decision. Never block progress on a human review merely because the
+  reviewer is human.
 
 ## Strictly Typed Haxe
 
@@ -81,9 +161,27 @@ bash scripts/beads/push-safe.sh  # Scan decoded records/history, then push Beads
 - Establish one tracer bullet through authored Haxe, generation/compilation, native target checks, the relevant WordPress or browser boundary, and a real observer before multiplying fixtures.
 - Keep independent scorecards for compiler/adapter, WordPress runtime and public ABI, package/install, Gutenberg/browser, and migration/downstream behavior. A green result for one surface must not advance another surface's claim.
 - Treat maintained examples as executable ecosystem QA and label each as a flagship application, capability showcase, or compile-only snippet. It may support only the level it actually builds, installs, boots, or exercises.
-- Preserve the R0-R5 feedback rings, always-run sentinels, conservative selector fallback, cold release proof, cache/artifact separation, and explicit no-retry/quarantine policy. Affected-test selection remains observation-only until its false-negative evidence justifies promotion.
-- For compiler representation, runtime, ABI, package, security, migration, or claim changes, perform a review pass distinct from implementation that challenges oracle independence, negative cases, mocked boundaries, selector omissions, and scorecard laundering.
-- The checked authority, commands, current timings, and bounded claims live in `manifests/testing-strategy.json` and `docs/testing-strategy.md`.
+- Every reflaxe.php fix lands with a differential fixture that runs the same Haxe program on the Haxe interpreter and on PHP and compares the output. Every performance change shows the generated output is byte-identical before and after (`diff -r`) and states the measured time.
+- Keep tests deterministic: no retries to hide flakiness. Quarantine a flaky test with an issue instead.
+- For compiler representation, runtime, ABI, package, security, migration, or claim changes, perform a review pass distinct from implementation that challenges oracle independence, negative cases, and mocked boundaries.
+- `docs/testing-strategy.md` describes the test layers. Its ring, selector, and evidence-manifest machinery is being reduced under `wordpresshx-4uh`; the CI workflow files are the authority for what runs.
+
+## Build and Test
+
+Toolchain: Haxe 4.3.7 (`.haxerc`, lix), PHP 8.x on the host, Node and npm for
+browser tooling, Docker for WordPress lanes. Useful focused commands:
+
+```bash
+bash compiler/reflaxe.php/scripts/test-semantic-matrix.sh   # Haxe -> PHP semantics, interp vs PHP (~45 s)
+bash compiler/reflaxe.php/scripts/test.sh                   # generic PHP compiler package
+bash compiler/wordpress/scripts/test.sh                     # WordPress public PHP profile
+bash packages/cli/scripts/test.sh                           # wphx CLI
+bash scripts/hooks/test.sh                                  # hooks, secret scan, fixture-git isolation
+bash scripts/check-repository.sh                            # repository checks run by the pre-commit hook
+```
+
+The full set runs in `.github/workflows/repository.yml`. Run the focused
+command for the code you touched before pushing; CI runs the rest.
 
 ## Product Documentation and Positioning
 
@@ -201,27 +299,28 @@ bd close <id>         # Complete work
 
 ## Session Completion
 
-**When ending a work session**, you MUST complete ALL steps below. Work is NOT complete until `git push` succeeds.
+**When ending a work session**, you MUST complete ALL steps below. Work is NOT complete until its pull request is pushed, and merged once CI passes.
 
 **MANDATORY WORKFLOW:**
 
 1. **File issues for remaining work** - Create issues for anything that needs follow-up
 2. **Run quality gates** (if code changed) - Tests, linters, builds
 3. **Update issue status** - Close finished work, update in-progress items
-4. **PUSH TO REMOTE** - This is MANDATORY:
+4. **PUSH AND MERGE** - This is MANDATORY:
    ```bash
-   git pull --rebase
-   git push
-   git status  # MUST show "up to date with origin"
+   git push -u origin <branch>
+   gh pr create ...            # plain-language description
+   gh pr checks <pr> --watch   # wait for CI
+   gh pr merge <pr> --squash --delete-branch
    ```
    Publish Beads state with `bash scripts/beads/push-safe.sh`; do not invoke the underlying Dolt push directly.
-5. **Clean up** - Clear stashes, prune remote branches
-6. **Verify** - All changes committed AND pushed
+5. **Clean up** - Clear stashes, prune merged branches
+6. **Verify** - `main` is up to date with origin and contains the merged work
 7. **Hand off** - Provide context for next session
 
 **CRITICAL RULES:**
-- Work is NOT complete until `git push` succeeds
-- NEVER stop before pushing - that leaves work stranded locally
+- Work is NOT complete until the branch is pushed and the PR is open; merge it once CI passes
+- NEVER stop with work only on a local branch
 - NEVER say "ready to push when you are" - YOU must push
-- If push fails, resolve and retry until it succeeds
+- If push or CI fails, resolve and retry until it succeeds
 <!-- END BEADS INTEGRATION -->
