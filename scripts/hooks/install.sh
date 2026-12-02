@@ -15,6 +15,7 @@ chmod +x \
   "${repository_root}/scripts/hooks/install.sh" \
   "${repository_root}/scripts/hooks/pre-commit" \
   "${repository_root}/scripts/hooks/pre-push" \
+  "${repository_root}/scripts/hooks/run-without-git-env.sh" \
   "${repository_root}/scripts/hooks/test.sh" \
   "${repository_root}/scripts/lint/hx-format-guard.sh" \
   "${repository_root}/scripts/lint/local-path-guard-staged.sh" \

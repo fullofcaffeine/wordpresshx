@@ -24,7 +24,7 @@
     },
     "dependencyVerifier": {
       "path": "packages/gutenberg/scripts/verify-dependency-lock.py",
-      "sha256": "09c7818988d86f1cc4b55a3f3ef48053cad97f18c45bcc5dad082ebf8acf1c8a"
+      "sha256": "96d6b28f875bd73a6b246978003ca23f4bd3baf270eafec333237b11ed0a440d"
     },
     "sourceCorrelationPackager": {
       "path": "packages/gutenberg/scripts/package-source-correlation.py",

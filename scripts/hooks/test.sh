@@ -26,4 +26,30 @@ if gitleaks dir "${temporary_directory}" --redact --no-banner --config "${reposi
   exit 1
 fi
 
+# From a linked worktree Git exports an absolute GIT_DIR to hooks. Checks that make
+# their own repositories must not touch the repository that variable points at.
+victim="${temporary_directory}/victim"
+git init -q "${victim}"
+git -C "${victim}" -c user.name=Victim -c user.email=victim@example.invalid \
+  commit -q --allow-empty -m baseline
+victim_config="$(cat "${victim}/.git/config")"
+victim_head="$(git -C "${victim}" rev-parse HEAD)"
+mkdir "${temporary_directory}/work"
+(
+  cd "${temporary_directory}/work"
+  GIT_DIR="${victim}/.git" GIT_INDEX_FILE="${victim}/.git/index" \
+    bash "${repository_root}/scripts/hooks/run-without-git-env.sh" \
+    sh -c 'git init -q fixture && git -C fixture config user.name Leak'
+)
+(
+  cd "${repository_root}"
+  GIT_DIR="${victim}/.git" GIT_INDEX_FILE="${victim}/.git/index" \
+    python3 scripts/generated-output-vcs/test-policy.py >/dev/null
+)
+if [[ "$(cat "${victim}/.git/config")" != "${victim_config}" ]] \
+  || [[ "$(git -C "${victim}" rev-parse HEAD)" != "${victim_head}" ]]; then
+  echo "[hooks-test] ERROR: a fixture Git command changed the repository named by GIT_DIR." >&2
+  exit 1
+fi
+
 echo "[hooks-test] Positive and negative hook tests passed."

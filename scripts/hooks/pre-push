@@ -14,9 +14,9 @@ echo "[pre-push] Rejecting machine-local paths in reachable history..."
 bash "${repository_root}/scripts/security/run-local-path-audit.sh"
 
 echo "[pre-push] Validating pinned security tooling..."
-bash "${repository_root}/scripts/ci/check-security-tooling.sh"
+bash "${repository_root}/scripts/hooks/run-without-git-env.sh" bash "${repository_root}/scripts/ci/check-security-tooling.sh"
 
 echo "[pre-push] Validating repository invariants..."
-bash "${repository_root}/scripts/check-repository.sh"
+bash "${repository_root}/scripts/hooks/run-without-git-env.sh" bash "${repository_root}/scripts/check-repository.sh"
 
 echo "[pre-push] OK"

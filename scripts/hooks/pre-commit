@@ -53,9 +53,9 @@ echo "[pre-commit] Scanning staged content for secrets..."
 bash "${repository_root}/scripts/security/run-gitleaks.sh" --staged
 
 echo "[pre-commit] Validating pinned security tooling..."
-bash "${repository_root}/scripts/ci/check-security-tooling.sh"
+bash "${repository_root}/scripts/hooks/run-without-git-env.sh" bash "${repository_root}/scripts/ci/check-security-tooling.sh"
 
 echo "[pre-commit] Validating repository invariants..."
-bash "${repository_root}/scripts/check-repository.sh"
+bash "${repository_root}/scripts/hooks/run-without-git-env.sh" bash "${repository_root}/scripts/check-repository.sh"
 
 echo "[pre-commit] OK"
