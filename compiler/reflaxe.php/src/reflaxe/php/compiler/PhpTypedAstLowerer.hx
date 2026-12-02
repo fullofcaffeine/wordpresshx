@@ -133,7 +133,7 @@ class PhpTypedAstLowerer {
 		lowerFields(classType, classType.fields.get(), false, members);
 		lowerFields(classType, classType.statics.get(), true, members);
 		requireCaseDistinctMethodNames(classType.fields.get().concat(classType.statics.get()));
-		loweredMembers.set(PhpArtifactLayout.typeIdentity(classType.module, classType.name), members);
+		loweredMembers.set(classKey(classType), members);
 	}
 
 	/**
@@ -146,7 +146,7 @@ class PhpTypedAstLowerer {
 		maps to its first use in emission order.
 	**/
 	public function emitClass(classType:ClassType, emittedFieldNames:Array<String>):PhpClass {
-		final members = loweredMembers.get(PhpArtifactLayout.typeIdentity(classType.module, classType.name));
+		final members = loweredMembers.get(classKey(classType));
 		if (members == null) {
 			Context.error("reflaxe.php internal error: Reflaxe passed a class that was not lowered after typing", classType.pos);
 			return new PhpClass(PhpClassKindClass, PhpIdentifier.named(className(classType)), sources.range(classType.pos), null, [], [], [],
@@ -173,11 +173,12 @@ class PhpTypedAstLowerer {
 				int32RuntimeTrigger = member.int32RuntimeUse;
 			}
 		}
+		final path = nativeClassPath(classType);
 		return new PhpClass(PhpClassKindClass, PhpIdentifier.named(className(classType)), sources.range(classType.pos), null, [], properties, methods,
 			"class:"
 			+ classType.module
 			+ ":"
-			+ classType.name);
+			+ path[path.length - 1]);
 	}
 
 	function lowerFields(classType:ClassType, fields:Array<ClassField>, isStatic:Bool, members:Array<PhpLoweredMember>):Void {
@@ -185,7 +186,7 @@ class PhpTypedAstLowerer {
 			switch (field.kind) {
 				case FVar(_, write):
 					members.push({
-						name: field.name,
+						name: memberName(field),
 						declaration: LoweredProperty(lowerProperty(field, isStatic, write)),
 						stringRuntimeUse: null,
 						int32RuntimeUse: null
@@ -206,7 +207,7 @@ class PhpTypedAstLowerer {
 		memberInt32RuntimeUse = null;
 		final method = lowerMethod(functionData);
 		return {
-			name: field.name,
+			name: memberName(field),
 			declaration: LoweredMethod(method),
 			stringRuntimeUse: memberStringRuntimeUse,
 			int32RuntimeUse: memberInt32RuntimeUse
@@ -223,14 +224,14 @@ class PhpTypedAstLowerer {
 		for (field in fields) {
 			switch (field.kind) {
 				case FMethod(_):
-					final phpName = field.name.toLowerCase();
-					final previous = methodNames.get(phpName);
+					final name = memberName(field);
+					final previous = methodNames.get(name.toLowerCase());
 					if (previous != null) {
-						Context.error("reflaxe.php cannot emit methods " + previous + " and " + field.name
+						Context.error("reflaxe.php cannot emit methods " + previous + " and " + name
 							+ " in one class because PHP method names ignore letter case",
 							field.pos);
 					}
-					methodNames.set(phpName, field.name);
+					methodNames.set(name.toLowerCase(), name);
 				case FVar(_, _):
 			}
 		}
@@ -261,12 +262,51 @@ class PhpTypedAstLowerer {
 				Context.error("reflaxe.php instance fields must be constructor-initialized and immutable after construction", field.pos);
 		}
 		PhpSemanticCapabilities.requireAdmitted(PrivateInstanceStringField);
-		return new PhpProperty(memberVisibility, false, PhpIdentifier.named(field.name), null, PhpStringType);
+		return new PhpProperty(memberVisibility, false, PhpIdentifier.named(memberName(field)), null, PhpStringType);
 	}
 
+	/**
+		The PHP class name: `Hx_` and the length-prefixed parts of the class path.
+
+		Every PHP class, method, and property name comes from className and
+		memberName. Both read `@:native` themselves: Haxe applies `@:native`
+		renames in its filters, after lowering has run but before Reflaxe
+		compiles, so a class or field shows its Haxe name during lowering and its
+		native name afterwards. Reading the metadata gives the same answer at
+		both times.
+	**/
 	public function className(classType:ClassType):String {
-		final parts = classType.pack.concat([classType.name]);
-		return "Hx_" + parts.map(part -> part.length + "_" + part).join("_");
+		return "Hx_" + nativeClassPath(classType).map(part -> part.length + "_" + part).join("_");
+	}
+
+	/** The class path after `@:native`, split at dots as Haxe does. **/
+	static function nativeClassPath(classType:ClassType):Array<String> {
+		final native = nativeName(classType.meta);
+		return native == null ? classType.pack.concat([classType.name]) : native.split(".");
+	}
+
+	/** The PHP name of a method or property: its `@:native` name if it has one (see className). **/
+	static function memberName(field:ClassField):String {
+		final native = nativeName(field.meta);
+		return native == null ? field.name : native;
+	}
+
+	/** The name in the first `@:native("...")` entry, which is the one Haxe applies. **/
+	static function nativeName(meta:MetaAccess):Null<String> {
+		for (entry in meta.get()) {
+			if (entry.name == ":native") {
+				return entry.params.length == 1 ? switch (entry.params[0].expr) {
+					case EConst(CString(value, _)): value;
+					case _: null;
+				} : null;
+			}
+		}
+		return null;
+	}
+
+	/** Lowered members are keyed by module and native path, which do not change when Haxe applies `@:native`. **/
+	static function classKey(classType:ClassType):String {
+		return classType.module + ":" + nativeClassPath(classType).join(".");
 	}
 
 	function lowerMethod(functionData:ClassFuncData):PhpMethod {
@@ -289,12 +329,12 @@ class PhpTypedAstLowerer {
 			methodLocalNames.set(argument.getName(), true);
 		}
 		final body = lowerStatementList(functionData.expr, new Map<Int, Int>(), true);
-		return new PhpMethod(memberVisibility, functionData.isStatic, false, PhpIdentifier.named(isConstructor ? "__construct" : functionData.field.name),
-			signature.parameters, range(functionData.field.pos), signature.returnType, body,
-			"method:"
+		return new PhpMethod(memberVisibility, functionData.isStatic, false,
+			PhpIdentifier.named(isConstructor ? "__construct" : memberName(functionData.field)), signature.parameters, range(functionData.field.pos),
+			signature.returnType, body, "method:"
 			+ functionData.classType.module
 			+ ":"
-			+ functionData.field.name);
+			+ memberName(functionData.field));
 	}
 
 	function lowerConstructorSignature(functionData:ClassFuncData):{parameters:Array<PhpParameter>, returnType:Null<PhpType>} {
@@ -430,7 +470,7 @@ class PhpTypedAstLowerer {
 						if (sources.owns(classRef.get().pos) && PhpHaxeTypes.classify(fieldRef.get().type) == HaxeString):
 						PhpSemanticCapabilities.requireAdmitted(InstanceStringFieldConstructorAssignment);
 						[
-							mapped(PhpAssign(PhpObjectProperty(lowerObjectValue(receiver), fieldRef.get().name), lowerStringValue(value)), expression,
+							mapped(PhpAssign(PhpObjectProperty(lowerObjectValue(receiver), memberName(fieldRef.get())), lowerStringValue(value)), expression,
 								"assign-instance-string")
 						];
 					case _: [
@@ -771,7 +811,7 @@ class PhpTypedAstLowerer {
 			case TField(receiver, FInstance(classRef, _, fieldRef))
 				if (sources.owns(classRef.get().pos) && PhpHaxeTypes.classify(fieldRef.get().type) == HaxeString):
 				PhpSemanticCapabilities.requireAdmitted(InstanceStringFieldRead);
-				PhpObjectProperty(lowerObjectValue(receiver), fieldRef.get().name);
+				PhpObjectProperty(lowerObjectValue(receiver), memberName(fieldRef.get()));
 			case TMeta(_, inner) | TParenthesis(inner): lowerStringValue(inner);
 			case _:
 				Context.error("reflaxe.php supports only String literals, String locals, exact String concatenation, and source-owned static String calls without coercion",
@@ -896,7 +936,7 @@ class PhpTypedAstLowerer {
 					Context.error("reflaxe.php nullable String return calls require exactly one argument", call.pos);
 				}
 				PhpSemanticCapabilities.requireAdmitted(StaticApplicationNullableStringReturnCall);
-				PhpStaticCall(className(classRef.get()), fieldRef.get().name, arguments.map(lowerNullableStringValue));
+				PhpStaticCall(className(classRef.get()), memberName(fieldRef.get()), arguments.map(lowerNullableStringValue));
 			case _:
 				Context.error("reflaxe.php supports only source-owned nullable String return calls in the admitted semantic slice", call.pos);
 				PhpNull;
@@ -1048,7 +1088,7 @@ class PhpTypedAstLowerer {
 		return switch (target.expr) {
 			case TField(_, FStatic(classRef, fieldRef)) if (sources.owns(classRef.get().pos) && isIntType(call.t)):
 				PhpSemanticCapabilities.requireAdmitted(StaticApplicationCall);
-				PhpStaticCall(className(classRef.get()), fieldRef.get().name, arguments.map(argument -> lowerIntValue(argument, intArrayLengths)));
+				PhpStaticCall(className(classRef.get()), memberName(fieldRef.get()), arguments.map(argument -> lowerIntValue(argument, intArrayLengths)));
 			case _:
 				Context.error("reflaxe.php supports only source-owned static Int calls in the admitted semantic slice", call.pos);
 				PhpInt(0);
@@ -1171,11 +1211,11 @@ class PhpTypedAstLowerer {
 			case TField(_, FStatic(classRef, fieldRef)) if (sources.owns(classRef.get().pos)
 				&& PhpHaxeTypes.classify(call.t) == HaxeString):
 				PhpSemanticCapabilities.requireAdmitted(StaticApplicationStringCall);
-				PhpStaticCall(className(classRef.get()), fieldRef.get().name, arguments.map(lowerStringValue));
+				PhpStaticCall(className(classRef.get()), memberName(fieldRef.get()), arguments.map(lowerStringValue));
 			case TField(receiver, FInstance(classRef, _, fieldRef)) if (sources.owns(classRef.get().pos)
 				&& PhpHaxeTypes.classify(call.t) == HaxeString):
 				PhpSemanticCapabilities.requireAdmitted(SourceOwnedStringInstanceCall);
-				PhpMethodCall(lowerObjectValue(receiver), fieldRef.get().name, arguments.map(lowerStringValue));
+				PhpMethodCall(lowerObjectValue(receiver), memberName(fieldRef.get()), arguments.map(lowerStringValue));
 			case _:
 				Context.error("reflaxe.php supports only source-owned static String calls in the admitted semantic slice", call.pos);
 				PhpString("");
@@ -1224,16 +1264,17 @@ class PhpTypedAstLowerer {
 						Context.error("reflaxe.php nullable String Bool calls require exactly one argument", call.pos);
 					}
 					PhpSemanticCapabilities.requireAdmitted(StaticApplicationNullableStringCall);
-					PhpStaticCall(className(classRef.get()), fieldRef.get().name, arguments.map(lowerNullableStringValue));
+					PhpStaticCall(className(classRef.get()), memberName(fieldRef.get()), arguments.map(lowerNullableStringValue));
 				} else if (isRequiredBoolField(classRef.get(), fieldRef.get(), HaxeInt)) {
 					PhpSemanticCapabilities.requireAdmitted(StaticApplicationIntPredicateCall);
-					PhpStaticCall(className(classRef.get()), fieldRef.get().name, arguments.map(argument -> lowerIntValue(argument, new Map<Int, Int>())));
+					PhpStaticCall(className(classRef.get()), memberName(fieldRef.get()),
+						arguments.map(argument -> lowerIntValue(argument, new Map<Int, Int>())));
 				} else if (isRequiredBoolField(classRef.get(), fieldRef.get(), HaxeString)) {
 					PhpSemanticCapabilities.requireAdmitted(StaticApplicationStringPredicateCall);
-					PhpStaticCall(className(classRef.get()), fieldRef.get().name, arguments.map(lowerStringValue));
+					PhpStaticCall(className(classRef.get()), memberName(fieldRef.get()), arguments.map(lowerStringValue));
 				} else {
 					PhpSemanticCapabilities.requireAdmitted(StaticApplicationBoolCall);
-					PhpStaticCall(className(classRef.get()), fieldRef.get().name, arguments.map(lowerBoolValue));
+					PhpStaticCall(className(classRef.get()), memberName(fieldRef.get()), arguments.map(lowerBoolValue));
 				}
 			case _:
 				Context.error("reflaxe.php supports only source-owned static Bool calls in the admitted semantic slice", call.pos);
@@ -1398,8 +1439,8 @@ class PhpTypedAstLowerer {
 	}
 
 	function unreachableMethod(functionData:ClassFuncData):PhpMethod {
-		return new PhpMethod(memberVisibility, functionData.isStatic, false, PhpIdentifier.named(functionData.field.name), [], range(functionData.field.pos),
-			PhpVoidType, [], "method:unreachable:" + functionData.field.name);
+		return new PhpMethod(memberVisibility, functionData.isStatic, false, PhpIdentifier.named(memberName(functionData.field)), [],
+			range(functionData.field.pos), PhpVoidType, [], "method:unreachable:" + memberName(functionData.field));
 	}
 
 	function range(position:Position):PhpSourceRange {
