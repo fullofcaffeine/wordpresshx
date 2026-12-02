@@ -29,10 +29,12 @@ class PhpSourceRegistry {
 	/**
 		A placeholder range for code that is checked but never emitted. It reads
 		no file and records nothing, so the file is neither checked for line
-		endings nor counted in buildInputsSha256.
+		endings nor counted in buildInputsSha256. It does not even resolve the
+		path: with `-D keep-inline-positions`, inlined code can point outside the
+		source root, which is fine for code that is never emitted.
 	**/
 	public function unmappedRange(position:Position):PhpSourceRange {
-		return PhpSourceRange.at(config.logicalPath(position), 1, 1, 1, 1);
+		return PhpSourceRange.at("unmapped.hx", 1, 1, 1, 1);
 	}
 
 	public function range(position:Position):PhpSourceRange {
