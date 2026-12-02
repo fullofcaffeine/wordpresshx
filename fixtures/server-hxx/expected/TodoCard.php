@@ -1,0 +1,21 @@
+<?php
+
+declare(strict_types=1);
+
+class Hx_10_server_hxx_8_TodoCard {
+	public static function card(string $title, string $label): string {
+		return '<article class="todo-card" aria-label="' . \esc_attr( $label ) . '" data-state="open"><h2>' . \esc_html( $title ) . '</h2><p>Tom &amp; Jerry\'s "list" &lt;draft&gt;</p><hr><a href="/todos?view=all&amp;sort=new">All tasks</a><button type="button" disabled>Done</button></article>';
+	}
+
+	public static function page(string $pageClass, string $title, string $detailsUrl): string {
+		return '<main class="' . \esc_attr( $pageClass ) . '"><h1>' . \esc_html( $title ) . '</h1><a href="' . \esc_url( $detailsUrl ) . '">Open task</a></main>';
+	}
+
+	public static function photoForm(string $formUrl, string $photoUrl, string $caption, string $state): string {
+		return '<form class="photo" action="' . \esc_url( $formUrl ) . '" method="post" data-state="' . \esc_attr( $state ) . '"><img src="' . \esc_url( $photoUrl ) . '" alt="' . \esc_attr( $caption ) . '"><button type="submit" aria-label="' . \esc_attr( $caption ) . '">Save</button></form>';
+	}
+
+	public static function withNote(string $title, string $note): string {
+		return '<section class="todo-note">' . Hx_10_server_hxx_8_TodoCard::card( $title, $title ) . '<div class="note">' . \wp_kses_post( $note ) . '</div><a href="' . \esc_url( 'https://example.test/help' ) . '">Help</a></section>';
+	}
+}
