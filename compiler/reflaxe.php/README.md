@@ -52,7 +52,21 @@ The current admitted surface is deliberately bounded:
 - one narrow typed native-function boundary: a public static method on an
   `extern` class may use `@:phpGlobalFunction("name")`, and an ordinary Haxe
   statement call with admitted `String` arguments lowers to a validated,
-  root-qualified PHP global call. The function name cannot contain PHP syntax.
+  root-qualified PHP global call. The function name cannot contain PHP syntax;
+- every admitted type also when it is reached through a typedef
+  (`typedef Count = Int`, including typedefs of typedefs) or a plain abstract.
+  A plain abstract is one that is not a core type and declares nothing that
+  runs code: no methods, enum values, operator overloads (with or without a
+  body), `@:from`/`@:to` functions, array access, or field resolution. Its
+  values are its underlying values at run time, so `abstract Score(Int) from
+  Int to Int {}` lowers exactly like `Int`. Types are matched by module and
+  type path. Abstracts that do declare such members, including `haxe.Int32`,
+  `UInt`, and enum abstracts, keep their own identity and stay rejected.
+
+One pass decides admission and produces the PHP IR: `PhpTypedAstLowerer`
+reports a positioned compile error at the first shape it cannot translate. It
+runs on the trees Haxe hands to after-typing callbacks, before Haxe's own
+filters rewrite function bodies, so the PHP follows the program as written.
 
 This is not yet a complete arbitrary-Haxe PHP backend. The first driver path is
 an architecture tracer, not a compatibility claim: typed-AST lowering breadth,
