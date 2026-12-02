@@ -34,8 +34,11 @@ import reflaxe.php.ir.PhpVisibility;
 import reflaxe.php.map.PhpRangeMapConfig;
 import reflaxe.php.map.PhpRangeMapWriter;
 import reflaxe.php.print.PhpPrinter;
+import eval.luv.File.FileSync;
+import eval.luv.Pid;
 import sys.FileSystem;
 import sys.io.File;
+import sys.io.Process;
 
 /** Neutral regression fixture for the extracted PHP IR and printer. **/
 class PrinterTest {
@@ -51,6 +54,8 @@ class PrinterTest {
 		testFailClosedNamesAndOperators();
 		testCompilerArtifactPlanning();
 		testGeneratedOutputOwnership();
+		testOverlappingPublishes();
+		testOutputLock();
 		writeExecutableFixture();
 		Sys.println("reflaxe.php printer tests passed");
 	}
@@ -423,6 +428,185 @@ class PrinterTest {
 		}
 	}
 
+	/**
+		Two builds that publish into one folder at the same time, as a watch loop
+		next to a manual build can. The second build starts while the first one
+		is at each step of its publication. The second must be refused before it
+		writes anything, the first must finish, and the folder must hold exactly
+		the files its manifest records.
+	**/
+	static function testOverlappingPublishes():Void {
+		final root = "build/generated-output-owner-overlap-test";
+		final first = [new PhpOwnedGeneratedFile("modules/keep.php", "keep-first\n")];
+		final second = [
+			new PhpOwnedGeneratedFile("modules/keep.php", "keep-second\n"),
+			new PhpOwnedGeneratedFile("modules/remove.php", "remove-v1\n")
+		];
+		for (step in ["after-staging", "after-journal", "after-switch:modules/keep.php"]) {
+			final label = "second build started " + step;
+			publishVersion1Fresh(root);
+			var firstError = "";
+			var secondError = "";
+			try {
+				new PhpGeneratedOutputOwner(root, checkpoint -> {
+					if (checkpoint == step) {
+						try {
+							new PhpGeneratedOutputOwner(root).publish(second);
+						} catch (error:haxe.Exception) {
+							secondError = error.message;
+						}
+					}
+				}).publish(first);
+			} catch (error:haxe.Exception) {
+				firstError = error.message;
+			}
+			assertFolderMatchesManifest(root, label);
+			assertEquals("", firstError, label + ": first build error");
+			assertContains(secondError, "another build is publishing to", label + ": second build refusal");
+			assertEquals("keep-first\n", File.getContent(root + "/modules/keep.php"), label + ": first build's file");
+			assertMissing(root + "/modules/remove.php", label + ": file the first build removes");
+			assertEquals("unowned\n", File.getContent(root + "/user.txt"), label + ": unowned file");
+		}
+		deleteTree(root);
+	}
+
+	/**
+		The lock file of another build: one killed while it held the lock, one
+		still running, one on another host, and one that cannot be read.
+	**/
+	static function testOutputLock():Void {
+		final root = "build/generated-output-owner-lock-test";
+		final lock = root + "/" + PhpGeneratedOutputOwner.LOCK_PATH;
+		final version2 = [
+			new PhpOwnedGeneratedFile("modules/keep.php", "keep-v2\n"),
+			new PhpOwnedGeneratedFile("modules/remove.php", "remove-v1\n")
+		];
+		final host = lockHostOfThisProcess(root);
+
+		// Killed while it held the lock: its process on this host is gone, so the
+		// next build deletes the lock and publishes.
+		final killed = new Process("php", ["-r", "exit(0);"]);
+		final killedPid = killed.getPid();
+		killed.exitCode();
+		killed.close();
+		publishVersion1Fresh(root);
+		File.saveContent(lock, lockContent(killedPid, host));
+		new PhpGeneratedOutputOwner(root, null, 5).publish(version2);
+		assertEquals("keep-v2\n", File.getContent(root + "/modules/keep.php"), "publish after a killed build's lock");
+		assertFolderMatchesManifest(root, "publish after a killed build's lock");
+		final entries = FileSystem.readDirectory(root);
+		entries.sort((left, right) -> left < right ? -1 : left > right ? 1 : 0);
+		assertEquals(".reflaxe.php-owned-files.v1,modules,user.txt", entries.join(","), "nothing left of a killed build's lock");
+
+		// Still running (the process that started this test): the build waits,
+		// then fails without writing anything and names the other build.
+		final running = Pid.getPPid();
+		publishVersion1Fresh(root);
+		File.saveContent(lock, lockContent(running, host));
+		assertRefused(root, version2, "process " + running + " on " + host, "a running build's lock");
+		assertEquals(lockContent(running, host), File.getContent(lock), "a running build's lock is kept");
+
+		// An unchanged rebuild only reads, so it does not wait for the lock.
+		new PhpGeneratedOutputOwner(root, null, 0).publish([
+			new PhpOwnedGeneratedFile("modules/keep.php", "keep-v1\n"),
+			new PhpOwnedGeneratedFile("modules/remove.php", "remove-v1\n")
+		]);
+		assertEquals(lockContent(running, host), File.getContent(lock), "an unchanged rebuild leaves the lock alone");
+
+		// The running build finishes while this one waits: this one publishes.
+		var waits = 0;
+		new PhpGeneratedOutputOwner(root, checkpoint -> {
+			if (checkpoint == "lock-busy") {
+				waits++;
+				if (waits == 2) {
+					FileSystem.deleteFile(lock);
+				}
+			}
+		}, 5).publish(version2);
+		assertEquals("2", Std.string(waits), "waits for a running build");
+		assertEquals("keep-v2\n", File.getContent(root + "/modules/keep.php"), "publish after waiting");
+		assertFolderMatchesManifest(root, "publish after waiting");
+
+		// Whether a build on another host still runs cannot be checked, and an
+		// unreadable lock names no build: neither is deleted automatically.
+		for (unchecked in [
+			{label: "lock from another host", content: lockContent(killedPid, "another-host.invalid")},
+			{label: "unreadable lock", content: ""}
+		]) {
+			publishVersion1Fresh(root);
+			File.saveContent(lock, unchecked.content);
+			assertRefused(root, version2, "", unchecked.label);
+			assertEquals(unchecked.content, File.getContent(lock), unchecked.label + " is kept");
+		}
+
+		// A dangling link where the lock file belongs cannot be created or read:
+		// the build still stops at the end of its wait.
+		publishVersion1Fresh(root);
+		if (!FileSync.symlink("missing-target", lock).isOk()) {
+			throw "cannot create the dangling lock link";
+		}
+		assertRefused(root, version2, "", "dangling lock link");
+		FileSync.unlink(lock);
+		deleteTree(root);
+	}
+
+	/** The host this process records in its lock file, read from a real publication. **/
+	static function lockHostOfThisProcess(root:String):String {
+		var host = "";
+		deleteTree(root);
+		new PhpGeneratedOutputOwner(root, checkpoint -> {
+			if (checkpoint == "after-staging") {
+				final lines = File.getContent(root + "/" + PhpGeneratedOutputOwner.LOCK_PATH).split("\n");
+				assertEquals("reflaxe.php-lock.v1", lines[0], "lock file header");
+				final fields = lines[1].split("\t");
+				assertEquals(Std.string(Pid.getPid()), fields[0], "lock file names this process");
+				host = fields[1];
+			}
+		}).publish([new PhpOwnedGeneratedFile("probe.php", "probe\n")]);
+		if (host.length == 0) {
+			throw "lock file names no host";
+		}
+		return host;
+	}
+
+	static function lockContent(pid:Int, host:String):String {
+		return "reflaxe.php-lock.v1\n" + pid + "\t" + host + "\t0123456789abcdef0123456789abcdef\n";
+	}
+
+	/** A publish into a locked root fails after a short wait, names the lock file, and changes nothing. **/
+	static function assertRefused(root:String, files:Array<PhpOwnedGeneratedFile>, holder:String, label:String):Void {
+		final manifest = File.getContent(root + "/" + PhpGeneratedOutputOwner.MANIFEST_PATH);
+		var message = "";
+		try {
+			new PhpGeneratedOutputOwner(root, null, 0.2).publish(files);
+		} catch (error:haxe.Exception) {
+			message = error.message;
+		}
+		assertContains(message, "another build is publishing to", label);
+		assertContains(message, holder, label);
+		assertContains(message, "delete " + FileSystem.absolutePath(root + "/" + PhpGeneratedOutputOwner.LOCK_PATH), label);
+		assertEquals("keep-v1\n", File.getContent(root + "/modules/keep.php"), label + ": refused build changed a file");
+		assertEquals(manifest, File.getContent(root + "/" + PhpGeneratedOutputOwner.MANIFEST_PATH), label + ": refused build changed the manifest");
+		assertMissing(root + "/" + PhpGeneratedOutputOwner.STAGE_DIRECTORY, label + ": refused build staged files");
+	}
+
+	/** Every file the ownership manifest records exists with the recorded bytes, and no unfinished publication is left. **/
+	static function assertFolderMatchesManifest(root:String, label:String):Void {
+		final lines = File.getContent(root + "/" + PhpGeneratedOutputOwner.MANIFEST_PATH).split("\n");
+		assertEquals("reflaxe.php-owned-files.v1", lines[0], label + ": manifest header");
+		for (index in 1...lines.length - 1) {
+			final fields = lines[index].split("\t");
+			final path = root + "/" + fields[2];
+			if (!FileSystem.exists(path)) {
+				throw label + ": the manifest records " + fields[2] + " but the file is missing";
+			}
+			assertEquals(fields[0], Sha256.make(File.getBytes(path)).toHex().toLowerCase(), label + ": bytes of " + fields[2]);
+		}
+		assertMissing(root + "/" + PhpGeneratedOutputOwner.NEXT_MANIFEST_PATH, label + ": journal of an unfinished publication");
+		assertMissing(root + "/" + PhpGeneratedOutputOwner.STAGE_DIRECTORY, label + ": staging folder");
+		assertMissing(root + "/" + PhpGeneratedOutputOwner.LOCK_PATH, label + ": lock");
+	}
+
 	static function publishVersion1(root:String):String {
 		new PhpGeneratedOutputOwner(root).publish([
 			new PhpOwnedGeneratedFile("modules/keep.php", "keep-v1\n"),
@@ -445,6 +629,7 @@ class PrinterTest {
 		if (!FileSystem.exists(root + "/" + PhpGeneratedOutputOwner.NEXT_MANIFEST_PATH)) {
 			throw "a publish stopped after its commit point left no journal";
 		}
+		assertMissing(root + "/" + PhpGeneratedOutputOwner.LOCK_PATH, "a publish that fails releases its lock");
 	}
 
 	static function stopAt(name:String):(checkpoint:String) -> Void {

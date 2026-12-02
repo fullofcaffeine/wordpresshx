@@ -262,6 +262,18 @@ rejection, same-process rollback, and preservation of unrelated files:
 bash compiler/reflaxe.php/scripts/test-generated-output-owner.sh
 ```
 
+Only one build at a time publishes into an output folder. A build that has
+changes to publish first creates `.reflaxe.php-lock` in the folder, with an
+operation that fails if the file already exists, and deletes it when it
+finishes or fails. A second build waits for up
+to 30 seconds and then fails before it writes anything, naming the other
+build's process and the lock file. A lock left by a killed build on the same
+host is deleted automatically when its process no longer exists. A lock from
+another host (for example a container that shares the folder), or one that
+cannot be read, is never deleted automatically: the build fails after the wait
+and says which file to delete. A rebuild with nothing to change only reads the
+folder and does not take the lock.
+
 The downstream WordPress compiler independently packages the authenticated
 module graph into a deterministic plugin-shaped artifact. That one-way proof
 does not add WordPress concepts to this package or broaden the compiler's Haxe

@@ -70,8 +70,9 @@ if (( malformed_exit == 0 )) || [[ "${malformed_diagnostic}" != *"reflaxe.php ow
 	exit 1
 fi
 
-# Rebuilding unchanged source must not rewrite any file: same bytes and same
-# modification times, so file watchers and PHP opcode caches see no change.
+# Rebuilding unchanged source must not rewrite any file or touch any folder
+# (not even to take the output lock): same bytes and same modification times,
+# so file watchers and PHP opcode caches see no change.
 unchanged_root="${temporary_root}/unchanged"
 compile_semantic "${unchanged_root}"
 python3 - "${unchanged_root}" "${temporary_root}/unchanged-before.txt" <<'PY'
@@ -79,6 +80,7 @@ import os, sys
 root, target = sys.argv[1], sys.argv[2]
 rows = []
 for directory, _, names in os.walk(root):
+    rows.append(f"{os.path.relpath(directory, root)}/ {os.stat(directory).st_mtime_ns}")
     for name in names:
         path = os.path.join(directory, name)
         rows.append(f"{os.path.relpath(path, root)} {os.stat(path).st_mtime_ns}")
@@ -91,6 +93,7 @@ import os, sys
 root, target = sys.argv[1], sys.argv[2]
 rows = []
 for directory, _, names in os.walk(root):
+    rows.append(f"{os.path.relpath(directory, root)}/ {os.stat(directory).st_mtime_ns}")
     for name in names:
         path = os.path.join(directory, name)
         rows.append(f"{os.path.relpath(path, root)} {os.stat(path).st_mtime_ns}")
