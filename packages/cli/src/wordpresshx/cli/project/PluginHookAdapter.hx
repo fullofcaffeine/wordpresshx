@@ -1,0 +1,133 @@
+package wordpresshx.cli.project;
+
+import reflaxe.php.ir.PhpDocParameter;
+import reflaxe.php.ir.PhpDocType;
+import reflaxe.php.ir.PhpExpr;
+import reflaxe.php.ir.PhpIdentifier;
+import reflaxe.php.ir.PhpMethod;
+import reflaxe.php.ir.PhpMethodDoc;
+import reflaxe.php.ir.PhpParameter;
+import reflaxe.php.ir.PhpSourceRange;
+import reflaxe.php.ir.PhpStmt;
+import reflaxe.php.ir.PhpType;
+import reflaxe.php.ir.PhpVisibility;
+
+/** Native public adapter method for one typed Haxe hook callback. */
+class PluginHookAdapter {
+	/**
+		One public static adapter method per Haxe callback.
+
+		WordPress core passes each reviewed hook its documented argument types,
+		but themes and plugins also call `apply_filters('the_title', $title)`
+		with fewer arguments or with null. Native parameter types would turn
+		those calls into fatal ArgumentCountError or TypeError. So the adapter
+		accepts its arguments loosely (no native types, null defaults) and
+		checks each one against the callback's exact Haxe type. When all match,
+		it calls the typed Haxe method. When one is missing or has another
+		type, a filter returns its first argument unchanged, as WordPress would
+		without this filter, and an action does nothing. Either way it reports
+		the mismatch through `_doing_it_wrong()`, which WordPress shows only
+		when WP_DEBUG is on. Haxe callbacks keep their exact types.
+	**/
+	public static function method(plan:PluginPlan, callback:PluginHookCallback, privateClass:String):PhpMethod {
+		final source = PhpSourceRange.at(callback.sourcePath, callback.startLine, callback.startColumn, callback.endLine, callback.endColumn);
+		final call = PhpStaticCall("\\" + privateClass, callback.methodName, [for (parameter in callback.parameters) PhpVar(parameter.name)]);
+		final typedCall:PhpStmt = switch callback.returnType {
+			case HookVoid: PhpExprStmt(call);
+			case HookString: PhpReturn(PhpCastString(call));
+			case HookInt: PhpReturn(PhpCastInt(call));
+			case HookBool: PhpReturn(PhpCastBool(call));
+		};
+		final isFilter = callback.returnType != HookVoid;
+		if (callback.parameters.length == 0) {
+			return new PhpMethod(PhpPublic, true, false, id(callback.methodName), [], source, isFilter ? nativeType(callback.returnType) : PhpVoidType,
+				[typedCall]);
+		}
+		final parameters = [
+			for (parameter in callback.parameters)
+				PhpParameter.named(id(parameter.name), null, false, false, PhpNull)
+		];
+		var matches:Null<PhpExpr> = null;
+		for (parameter in callback.parameters) {
+			final check = PhpFunctionCall(typeCheck(parameter.type), [PhpVar(parameter.name)]);
+			matches = matches == null ? check : PhpBinop("&&", matches, check);
+		}
+		final adapterName = plan.namespace + "\\PrivateBridge::" + callback.methodName;
+		final arguments = "(" + [
+			for (parameter in callback.parameters)
+				phpTypeName(parameter.type) + " $" + parameter.name
+		].join(", ") + ")";
+		final message = plan.name
+			+ " ("
+			+ plan.slug
+			+ "): "
+			+ hookNames(plan, callback)
+			+ " passed arguments that do not match "
+			+ arguments
+			+ "; "
+			+ callback.methodName
+			+ (isFilter ? " was skipped and the first argument was returned unchanged." : " was skipped.");
+		// The matching path must leave the method in both cases, so the
+		// mismatch report below runs only when the type check fails.
+		final matched:Array<PhpStmt> = isFilter ? [typedCall] : [typedCall, PhpReturnVoid];
+		final reportMismatch = PhpExprStmt(PhpFunctionCall("\\_doing_it_wrong", [PhpString(adapterName), PhpString(message), PhpString(plan.version)]));
+		final body:Array<PhpStmt> = isFilter ? [
+			PhpIf(matches, matched),
+			reportMismatch,
+			PhpReturn(PhpVar(callback.parameters[0].name))
+		] : [PhpIf(matches, matched), reportMismatch];
+		final documentation = new PhpMethodDoc("Calls "
+			+ callback.methodName
+			+ " when the hook passes "
+			+ arguments
+			+ (isFilter ? "; otherwise returns the first argument unchanged." : "; otherwise does nothing."),
+			[
+				for (parameter in callback.parameters)
+					new PhpDocParameter(id(parameter.name), PhpDocType.mixed(), "Value passed by the hook caller.")
+			], isFilter ? PhpDocType.mixed() : null,
+			isFilter ? "The typed callback result, or the first argument unchanged." : null);
+		return new PhpMethod(PhpPublic, true, false, id(callback.methodName), parameters, source, isFilter ? null : PhpVoidType, body, null, documentation);
+	}
+
+	static function typeCheck(type:PluginHookValue):String {
+		return switch type {
+			case HookString: "\\is_string";
+			case HookInt: "\\is_int";
+			case HookBool: "\\is_bool";
+			case HookVoid: throw new wordpresshx.cli.CliFailure("WPHX5200", "hook callback parameters cannot be Void", 6, "private-php-emission");
+		};
+	}
+
+	static function phpTypeName(type:PluginHookValue):String {
+		return switch type {
+			case HookString: "string";
+			case HookInt: "int";
+			case HookBool: "bool";
+			case HookVoid: "void";
+		};
+	}
+
+	/** The hook names this callback is registered on, in first-registration order. */
+	static function hookNames(plan:PluginPlan, callback:PluginHookCallback):String {
+		final names:Array<String> = [];
+		for (hook in plan.hooks) {
+			if (hook.callback.identity() == callback.identity() && names.indexOf(hook.hookName) < 0) {
+				names.push(hook.hookName);
+			}
+		}
+		return names.join(", ");
+	}
+
+	static function nativeType(type:PluginHookValue):PhpType {
+		return switch type {
+			case HookString: PhpStringType;
+			case HookInt: PhpIntType;
+			case HookBool: PhpBoolType;
+			case HookVoid: PhpVoidType;
+		};
+	}
+
+	static function id(value:String):PhpIdentifier {
+		return PhpIdentifier.named(value);
+	}
+}

@@ -584,15 +584,196 @@ def php_matrix(plugin: Path, bootstrap_class: str) -> None:
 
 
 def private_site_source(source: str, marker: str) -> str:
+    """One action and two filters; the priority-5 filter runs before the default-priority one."""
     result = source.replace(
         "WordPress.plugin();",
-        "WordPress.plugin({titleFilter: filterTitle});\n\n"
+        "WordPress.plugin({\n"
+        "\t\thooks: [\n"
+        "\t\t\tHook.action(Hooks.init, countInit),\n"
+        "\t\t\tHook.filter(Hooks.theTitle, filterTitle),\n"
+        "\t\t\tHook.filter(Hooks.theTitle, bracketTitle, Priority.of(5))\n"
+        "\t\t]\n"
+        "\t});\n\n"
+        "\tstatic var initCalls = 0;\n\n"
+        "\tpublic static function countInit():Void {\n"
+        "\t\tinitCalls++;\n"
+        "\t}\n\n"
+        "\tpublic static function bracketTitle(title:String):String {\n"
+        '\t\treturn "[" + title + "]";\n'
+        "\t}\n\n"
         "\tpublic static function filterTitle(title:String, postId:Int):String {\n"
-        f'\t\treturn postId > 0 ? title + ":{marker}" : title;\n'
+        f'\t\treturn postId > 0 ? title + ":{marker}" + initCalls : title;\n'
         "\t}",
     )
     assert result != source
     return result
+
+
+def expected_registrations(namespace: str) -> str:
+    """Hand-written native registrations: add_action/add_filter(hook, callable, priority, accepted_args)."""
+    bridge = f"\\{namespace}\\PrivateBridge::class"
+    return (
+        "<?php\n\n"
+        "declare(strict_types=1);\n\n"
+        f"\\add_action( 'init', array( {bridge}, 'countInit' ), 10, 0 );\n"
+        f"\\add_filter( 'the_title', array( {bridge}, 'filterTitle' ), 10, 2 );\n"
+        f"\\add_filter( 'the_title', array( {bridge}, 'bracketTitle' ), 5, 1 );\n"
+    )
+
+
+def expected_adapter_lines(namespace: str) -> list[str]:
+    """Hand-written adapter lines: loose parameters, an exact type check, then the typed call or a pass-through."""
+    words = namespace.split("\\")
+    name = " ".join(words)
+    slug = "-".join(word.lower() for word in words)
+    escaped = namespace.replace("\\", "\\\\")
+    title_args = "(string $title, int $postId)"
+    return [
+        "\tpublic static function countInit(): void {",
+        "\tpublic static function filterTitle($title = null, $postId = null) {",
+        "\t\tif ( \\is_string( $title ) && \\is_int( $postId ) ) {",
+        f"\t\t\\_doing_it_wrong( '{escaped}\\\\PrivateBridge::filterTitle', '{name} ({slug}): the_title passed arguments "
+        f"that do not match {title_args}; filterTitle was skipped and the first argument was returned unchanged.', '0.0.0' );",
+        "\t\treturn $title;",
+        "\tpublic static function bracketTitle($title = null) {",
+        "\t\tif ( \\is_string( $title ) ) {",
+        f"\t\t\\_doing_it_wrong( '{escaped}\\\\PrivateBridge::bracketTitle', '{name} ({slug}): the_title passed arguments "
+        "that do not match (string $title); bracketTitle was skipped and the first argument was returned unchanged.', '0.0.0' );",
+    ]
+
+
+def expected_loose_calls() -> dict[str, object]:
+    """Hand-derived from WordPress 7.0 behavior for callers that pass fewer arguments or null.
+
+    Priority 5 runs bracketTitle (one string argument), then priority 10 runs
+    core wptexturize, convert_chars and trim, then filterTitle (string, int).
+    An adapter whose arguments do not match returns its first argument unchanged
+    and reports through _doing_it_wrong. For a null title, core trim() turns
+    null into '' before filterTitle runs, so filterTitle applies.
+    """
+
+    def wrong(namespace: str, method: str, arguments: str) -> dict[str, str]:
+        words = namespace.split("\\")
+        return {
+            "function": namespace + "\\PrivateBridge::" + method,
+            "message": " ".join(words) + " (" + "-".join(word.lower() for word in words) + "): the_title passed arguments "
+            f"that do not match {arguments}; {method} was skipped and the first argument was returned unchanged.",
+            "version": "0.0.0",
+        }
+
+    title_args = "(string $title, int $postId)"
+    skipped_filter = [
+        wrong("Typed\\News", "filterTitle", title_args),
+        wrong("Typed\\Pages", "filterTitle", title_args),
+    ]
+    return {
+        "oneArgument": {"title": "[[seed]]", "doingItWrong": skipped_filter},
+        "nullPostId": {"title": "[[seed]]", "doingItWrong": skipped_filter},
+        "nullTitle": {
+            "title": ":news1:pages1",
+            "doingItWrong": [
+                wrong("Typed\\News", "bracketTitle", "(string $title)"),
+                wrong("Typed\\Pages", "bracketTitle", "(string $title)"),
+            ],
+        },
+    }
+
+
+TAMPER_MACRO = """package typed.news;
+
+#if macro
+import haxe.macro.Context;
+import haxe.macro.Expr.Field;
+import sys.io.File;
+#end
+
+/** Test-only project macro that rewrites the SDK plugin plan after the SDK wrote it. */
+final class Tamper {
+\t#if macro
+\tpublic static function install(from:String, to:String):Array<Field> {
+\t\tContext.onGenerate(_ -> {
+\t\t\tfinal path = Context.definedValue("wordpress-hx-plan-output");
+\t\t\tfinal plan = File.getContent(path);
+\t\t\tif (plan.indexOf(from) < 0) {
+\t\t\t\tContext.error("tamper target is missing from the plan", Context.currentPos());
+\t\t\t}
+\t\t\tFile.saveContent(path, StringTools.replace(plan, from, to));
+\t\t});
+\t\treturn Context.getBuildFields();
+\t}
+\t#end
+}
+"""
+
+# (text in the SDK-written plan, replacement, expected WPHX3301 message). The
+# plan reader must reject each one, even though Haxe typing succeeded.
+PLAN_TAMPERING = (
+    ('"hook":"init"', '"hook":"save_post"', "plugin hook save_post is not a reviewed WordPress hook contract"),
+    (
+        '"hook":"the_title","kind":"filter","priority":5',
+        '"hook":"init","kind":"filter","priority":5',
+        "plugin hook init is a WordPress action, not a filter",
+    ),
+    (
+        '"returnType":"String"',
+        '"returnType":"Int"',
+        "plugin hook callback typed.news.Site.filterTitle return type does not match the_title",
+    ),
+    (
+        '"hooks":[',
+        '"hooks":[{"callback":{"className":"typed.news.Site","endColumn":3,"endLine":2,"methodName":"bracketTitle",'
+        '"parameters":[{"name":"title","type":"String"}],"returnType":"String","sourcePath":"src/typed/news/Site.hx",'
+        '"startColumn":1,"startLine":1},"hook":"wp_insert_post_data","kind":"filter","priority":10},',
+        "plugin hook wp_insert_post_data is not a reviewed WordPress hook contract",
+    ),
+    (
+        '{"name":"postId","type":"Int"}',
+        '{"name":"postId","type":"String"}',
+        "plugin hook callback typed.news.Site.filterTitle parameter postId does not match the_title",
+    ),
+    (
+        '{"name":"postId","type":"Int"}]',
+        '{"name":"postId","type":"Int"},{"name":"extra","type":"Int"}]',
+        "plugin hook callback typed.news.Site.filterTitle does not accept a valid argument prefix of the_title",
+    ),
+    (
+        '"methodName":"bracketTitle"',
+        '"methodName":"registerBlocks"',
+        "plugin hook callback is not a closed Haxe static method identity",
+    ),
+    (
+        '[{"name":"title","type":"String"}]',
+        '[{"name":"_GET","type":"String"}]',
+        "plugin hook callback parameter name is not a Haxe identifier PHP accepts",
+    ),
+)
+
+
+def reject_tampered_plans(runtime: Runtime, project: Path, source: str) -> None:
+    """A project macro can rewrite the plan; the CLI must refuse to emit PHP from a tampered one."""
+    source_path = project / "src/typed/news/Site.hx"
+    tamper_path = project / "src/typed/news/Tamper.hx"
+    good_source = source_path.read_text()
+    good_outputs = output_snapshot(project)
+    tamper_path.write_text(TAMPER_MACRO)
+    hooked = private_site_source(source, "news")
+    try:
+        for original, replacement, message in PLAN_TAMPERING:
+            tampered = hooked.replace(
+                "final class Site {",
+                f"@:build(typed.news.Tamper.install('{original}', '{replacement}'))\nfinal class Site {{",
+            )
+            assert tampered != hooked
+            source_path.write_text(tampered)
+            documents = runtime.command(project, "build", expected=6)
+            diagnostic = next(value for value in documents if value.get("event") == "diagnostic")
+            assert diagnostic["payload"]["diagnostic"]["code"] == "WPHX3301", diagnostic
+            assert diagnostic["payload"]["diagnostic"]["message"] == message, diagnostic
+            assert output_snapshot(project) == good_outputs
+            runtime.no_write += 1
+    finally:
+        tamper_path.unlink()
+        source_path.write_text(good_source)
 
 
 def expected_private_prefix(slug: str) -> tuple[str, str]:
@@ -661,10 +842,12 @@ def private_php_matrix(
             capture_output=True,
         )
         payload = json.loads(probe.stdout)
-        signature = {"parameters": ["string", "int"], "return": "string"}
+        # The adapter accepts its arguments loosely and checks them itself.
+        signature = {"parameters": [None, None], "return": None}
         assert payload == {
+            "actionCount": 2,
             "expectedMatched": True,
-            "filterCount": 2,
+            "filterCount": 4,
             "filteredTitle": expected_title,
             "firstPrivateLoaded": True,
             "firstSignature": signature,
@@ -695,6 +878,7 @@ def private_php_matrix(
             capture_output=True,
         )
         assert json.loads(conflict.stdout) == {
+            "actionCount": 0,
             "bridgeLoaded": False,
             "filterCount": 0,
             "outputBytes": 0,
@@ -718,7 +902,7 @@ def private_php_matrix(
                 "private-cold-boot",
                 f"/first/{first_plugin.name}.php",
                 first_bridge,
-                "seed:news",
+                "seed:news0",
             ],
             check=True,
             text=True,
@@ -728,8 +912,9 @@ def private_php_matrix(
         assert len(observations) == 25
         assert all(
             value["expectedMatched"] is True
-            and value["filterCount"] == 1
-            and value["result"] == "seed:news"
+            and value["actionCount"] == 1
+            and value["filterCount"] == 2
+            and value["result"] == "seed:news0"
             and isinstance(value["elapsedNanoseconds"], int)
             and value["elapsedNanoseconds"] > 0
             for value in observations
@@ -808,7 +993,7 @@ def exercise_private_runtime(
     )
     first_runtime = first_emission["privateRuntime"]
     third_runtime = third_emission["privateRuntime"]
-    assert first_emission["schema"] == "wordpress-hx.plugin-emission.v2"
+    assert first_emission["schema"] == "wordpress-hx.plugin-emission.v3"
     assert first_emission["stockHaxePhpFiles"] == 15
     assert first_runtime["classmapEntries"] == 14
     assert first_runtime["privatePhpFileCount"] == 16
@@ -837,9 +1022,14 @@ def exercise_private_runtime(
         root_bytes = str(project).encode()
         assert all(root_bytes not in path.read_bytes() for path in files)
         manifest = json.loads(
-            (plugin / "private/wordpresshx/runtime-manifest.v1.json").read_text()
+            (plugin / "private/wordpresshx/runtime-manifest.v2.json").read_text()
         )
-        assert manifest["schema"] == "wordpress-hx.private-runtime-manifest.v1"
+        assert manifest["schema"] == "wordpress-hx.private-runtime-manifest.v2"
+        assert manifest["publicBoundary"]["adapterMethods"] == [
+            "countInit():void",
+            "filterTitle(string,int):string",
+            "bracketTitle(string):string",
+        ]
         assert manifest["composer"]["status"] == "absent-no-runtime-dependencies"
         assert manifest["autoload"]["processIncludePathMutation"] is False
         assert manifest["sbom"]["publicationBlocked"] is True
@@ -852,9 +1042,10 @@ def exercise_private_runtime(
             path.stat().st_size for path in files if path.suffix == ".php"
         ) < 409_600
         bridge = (plugin / "includes/PrivateBridge.php").read_text()
-        signature_line = next(line for line in bridge.splitlines() if "function filterTitle" in line)
-        assert "wphx_internal" not in signature_line
-        assert "public static function filterTitle(string $title, int $postId): string" in signature_line
+        namespace = "Typed\\News" if project == first else "Typed\\Pages"
+        for line in expected_adapter_lines(namespace):
+            assert line in bridge.splitlines(), line
+        assert (plugin / "includes/register-adapters.php").read_text() == expected_registrations(namespace)
         loader = (plugin / "includes/autoload.php").read_text()
         assert "WPHX5202 WordPressHx private runtime rejected its class map." in loader
         assert "WPHX5202 WordPressHx private runtime could not register its class map." in loader
@@ -863,16 +1054,26 @@ def exercise_private_runtime(
 
     first_bridge = "Typed\\News\\PrivateBridge"
     third_bridge = "Typed\\Pages\\PrivateBridge"
-    expected_title = "seed:news:pages"
+    assert first_runtime["privateClasses"] == [first_runtime["prefix"].replace(".", "\\") + "\\typed\\news\\Site"]
+    assert third_runtime["privateClasses"] == [third_runtime["prefix"].replace(".", "\\") + "\\typed\\pages\\Site"]
+    first_private = first_runtime["privateClasses"][0]
+    third_private = third_runtime["privateClasses"][0]
+    # Outside WordPress the stub never fires init, so each filterTitle sees initCalls == 0.
     matrix = private_php_matrix(
         first_plugin,
         third_plugin,
         first_bridge,
         third_bridge,
-        first_runtime["privateClass"],
-        third_runtime["privateClass"],
-        expected_title,
+        first_private,
+        third_private,
+        "seed:news0:pages0",
     )
+    # In WordPress, priority 5 runs before the default priority 10, and plugins
+    # load in alphabetical order (typed-news, then typed-pages). init fires once
+    # before the probe applies the_title. So: [seed] -> [[seed]] -> ...:news1 -> ...:pages1.
+    # Removing typed-news' bracketTitle at its exact priority leaves one pair of brackets.
+    expected_title = "[[seed]]:news1:pages1"
+    expected_after_removal = "[seed]:news1:pages1"
     wordpress = subprocess.run(
         [
             "bash",
@@ -881,13 +1082,15 @@ def exercise_private_runtime(
             "typed-news",
             "Typed\\News\\Bootstrap",
             first_bridge,
-            first_runtime["privateClass"],
+            first_private,
             str(third_plugin),
             "typed-pages",
             "Typed\\Pages\\Bootstrap",
             third_bridge,
-            third_runtime["privateClass"],
+            third_private,
             expected_title,
+            expected_after_removal,
+            json.dumps(expected_loose_calls(), sort_keys=True),
         ],
         check=True,
         text=True,
@@ -1468,32 +1671,32 @@ def run(runtime_root: Path) -> dict[str, object]:
             source.replace("WordPress.plugin();", 'WordPress.plugin({version: "latest"});'),
             source.replace(
                 "WordPress.plugin();",
-                "WordPress.plugin({titleFilter: (title, postId) -> title});",
+                "WordPress.plugin({hooks: [Hook.filter(Hooks.theTitle, (title, postId) -> title)]});",
             ),
             source.replace(
                 "\tpublic static final definition = WordPress.plugin();",
-                "\tpublic static final definition = WordPress.plugin({titleFilter: invalidFilter});\n\n"
+                "\tpublic static final definition = WordPress.plugin({hooks: [Hook.filter(Hooks.theTitle, invalidFilter)]});\n\n"
                 "\tstatic function invalidFilter(title:String, postId:Int):String {\n"
                 "\t\treturn title;\n"
                 "\t}",
             ),
             source.replace(
                 "\tpublic static final definition = WordPress.plugin();",
-                "\tpublic static final definition = WordPress.plugin({titleFilter: invalidFilter});\n\n"
+                "\tpublic static final definition = WordPress.plugin({hooks: [Hook.filter(Hooks.theTitle, invalidFilter)]});\n\n"
                 "\tpublic static function invalidFilter<T>(title:String, postId:Int):String {\n"
                 "\t\treturn title;\n"
                 "\t}",
             ),
             source.replace(
                 "\tpublic static final definition = WordPress.plugin();",
-                "\tpublic static final definition = WordPress.plugin({titleFilter: invalidFilter});\n\n"
-                "\tpublic static function invalidFilter(title:String):String {\n"
-                "\t\treturn title;\n"
+                "\tpublic static final definition = WordPress.plugin({hooks: [Hook.filter(Hooks.theTitle, invalidFilter)]});\n\n"
+                "\tpublic static function invalidFilter(title:String):Int {\n"
+                "\t\treturn title.length;\n"
                 "\t}",
             ),
             source.replace(
                 "\tpublic static final definition = WordPress.plugin();",
-                "\tpublic static final definition = WordPress.plugin({titleFilter: invalidFilter});\n\n"
+                "\tpublic static final definition = WordPress.plugin({hooks: [Hook.filter(Hooks.theTitle, invalidFilter)]});\n\n"
                 "\t@:native(\"renamed\")\n"
                 "\tpublic static function invalidFilter(title:String, postId:Int):String {\n"
                 "\t\treturn title;\n"
@@ -1514,6 +1717,7 @@ def run(runtime_root: Path) -> dict[str, object]:
             runtime.no_write += 1
         source_path.write_text(good_source)
 
+        reject_tampered_plans(runtime, first, source)
         reject_tampered_php_quality_policy(runtime, first)
 
         dev_cycle(runtime, first, source_path, good_source, root_php)

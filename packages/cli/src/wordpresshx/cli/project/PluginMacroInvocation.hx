@@ -6,4 +6,5 @@ typedef PluginMacroInvocation = {
 	final planPath:String;
 	final projectId:String;
 	final profileId:String;
+	final sourceRoots:Array<String>;
 }

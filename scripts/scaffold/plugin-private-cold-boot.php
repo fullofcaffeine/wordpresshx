@@ -16,11 +16,19 @@ if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*(?:\\\\[A-Za-z_][A-Za-z0-9_]*)+$/', $br
 
 define('ABSPATH', __DIR__ . '/fixture-wordpress/');
 $registeredFilters = array();
+$registeredActions = array();
 
 function add_filter(string $hookName, array $callback, int $priority = 10, int $acceptedArgs = 1): bool
 {
     global $registeredFilters;
     $registeredFilters[] = array($hookName, $callback, $priority, $acceptedArgs);
+    return true;
+}
+
+function add_action(string $hookName, array $callback, int $priority = 10, int $acceptedArgs = 1): bool
+{
+    global $registeredActions;
+    $registeredActions[] = array($hookName, $callback, $priority, $acceptedArgs);
     return true;
 }
 
@@ -30,6 +38,7 @@ $result = (string) call_user_func(array($bridgeClass, 'filterTitle'), 'seed', 7)
 $elapsed = hrtime(true) - $start;
 
 echo json_encode(array(
+    'actionCount' => count($registeredActions),
     'elapsedNanoseconds' => $elapsed,
     'expectedMatched' => $result === $expected,
     'filterCount' => count($registeredFilters),
