@@ -342,7 +342,7 @@ The first independent ADR-019 Oracle review of commit `9b855b9` returned
 `changes-required`: lifecycle/removal state was asserted rather than
 authoritative, approval provenance was forgeable, nested schema constraints
 were under-validated, and repository-relative paths could follow symlinks out
-of tree. Its exact report, decision, and input inventory are retained under
+of tree. Its exact report and decision are retained under
 `review/oracle/results/adr019-review-9b855b9/`. The content-addressed receipts,
 live Beads verification, exhaustive schema lock plus independent validator,
 and symlink rejection above are the correction subject awaiting rereview.
@@ -373,8 +373,7 @@ The independent second rereview accepted evidence commit
 `2ca5fca6a227f853d5ecf3953e06377b62d10677`. It verified the packet and
 all 38 declared paths in both representations, reproduced clean Ajv and Python
 gates, ran live Beads verification, resolved F001-F004 and RF001-RF002, and
-reported no new findings. The exact report, decision, and reviewed-input
-inventory are retained under
+reported no new findings. The exact report and decision are retained under
 `review/oracle/results/adr019-rereview-2-2ca5fca/`.
 
 Acceptance commands:
