@@ -52,43 +52,72 @@ class PhpOwnedGeneratedFile {
 	publish accepts a file that matches either the manifest or the journal and
 	then publishes its own files in the ordinary way. Generated files the user
 	edited are refused, and files the user deleted are regenerated.
+
+	One build at a time publishes into a root: steps 1 to 3 and the checks
+	before them run while the build holds LOCK_PATH (see PhpOutputLock). A
+	second build waits for it, for at most `lockWaitSeconds`, and then fails
+	before it writes anything. A rebuild whose files are already published only
+	reads the root, so it does not take the lock.
 **/
 class PhpGeneratedOutputOwner {
 	public static final MANIFEST_PATH = ".reflaxe.php-owned-files.v1";
 	public static final NEXT_MANIFEST_PATH = ".reflaxe.php-owned-files.v1.next";
 	public static final STAGE_DIRECTORY = ".reflaxe.php-stage";
+	public static final LOCK_PATH = ".reflaxe.php-lock";
 	static final RESERVED_PREFIX = ".reflaxe.php-";
 	static final HEADER = "reflaxe.php-owned-files.v1";
 	static final SHA256 = ~/^[0-9a-f]{64}$/;
 
 	final outputRoot:String;
 	final fault:Null<(checkpoint:String) -> Void>;
+	final lockWaitSeconds:Float;
 
-	public function new(outputRoot:String, ?fault:(checkpoint:String) -> Void) {
+	public function new(outputRoot:String, ?fault:(checkpoint:String) -> Void, lockWaitSeconds:Float = 30.0) {
 		if (outputRoot == null || StringTools.trim(outputRoot).length == 0) {
 			throw "reflaxe.php output root cannot be empty";
 		}
 		this.outputRoot = Path.normalize(FileSystem.absolutePath(outputRoot));
 		this.fault = fault;
+		this.lockWaitSeconds = lockWaitSeconds;
 	}
 
 	public function publish(files:Array<PhpOwnedGeneratedFile>):Void {
 		final planned = indexPlanned(files);
+		if (isPublished(planned)) {
+			return;
+		}
+		if (!FileSystem.exists(outputRoot)) {
+			FileSystem.createDirectory(outputRoot);
+		}
+		final lock = PhpOutputLock.acquire(absolutePath(LOCK_PATH), lockWaitSeconds, checkpoint);
+		try {
+			publishLocked(files, planned);
+		} catch (error:haxe.Exception) {
+			try {
+				lock.release();
+			} catch (_:haxe.Exception) {
+				// Report why the publication failed, not the cleanup. A lock left
+				// here names a process that ends with this build or, in a compile
+				// server, a token this process no longer holds: the next build
+				// deletes it.
+			}
+			throw error;
+		}
+		lock.release();
+	}
+
+	function publishLocked(files:Array<PhpOwnedGeneratedFile>, planned:Map<String, PhpOwnedGeneratedFile>):Void {
 		final manifest = readManifest(MANIFEST_PATH);
 		final journal = readManifest(NEXT_MANIFEST_PATH);
 		final claims = ownershipClaims(manifest, journal);
 		final currentDigests = preflight(planned, claims);
 		if (journal.length == 0 && matchesPublishedOutput(planned, manifest)) {
-			// preflight proved every existing file still has the bytes the
-			// manifest records, and those equal the planned files: the output is
-			// already published. Leave it (and its timestamps) alone.
+			// Another build published these files while this one waited for the
+			// lock: preflight proved every existing file has the planned bytes.
 			return;
 		}
 		deleteFileIfPresent(absolutePath(NEXT_MANIFEST_PATH) + ".tmp");
 		deleteTree(absolutePath(STAGE_DIRECTORY));
-		if (!FileSystem.exists(outputRoot)) {
-			FileSystem.createDirectory(outputRoot);
-		}
 
 		final ordered = files.copy();
 		ordered.sort((left, right) -> compareText(left.path, right.path));
@@ -298,6 +327,35 @@ class PhpGeneratedOutputOwner {
 					+ " needs a folder where a file exists: "
 					+ segments.slice(0, index + 1).join("/");
 			}
+		}
+	}
+
+	/**
+		True when the root already holds exactly the planned files, each with the
+		bytes the manifest records, and no publication is unfinished. It only
+		reads, so an unchanged rebuild leaves the root and its timestamps alone
+		and does not take the lock. Another build may change the root while this
+		reads it, so a failed read only means "not known to be published": the
+		locked publication reads everything again and reports real problems.
+	**/
+	function isPublished(planned:Map<String, PhpOwnedGeneratedFile>):Bool {
+		try {
+			if (FileSystem.exists(absolutePath(NEXT_MANIFEST_PATH))) {
+				return false;
+			}
+			final manifest = readManifest(MANIFEST_PATH);
+			if (!matchesPublishedOutput(planned, manifest)) {
+				return false;
+			}
+			for (record in manifest) {
+				final target = absolutePath(record.path);
+				if (FileSystem.isDirectory(target) || digestFile(target) != record.sha256) {
+					return false;
+				}
+			}
+			return true;
+		} catch (_:haxe.Exception) {
+			return false;
 		}
 	}
 
