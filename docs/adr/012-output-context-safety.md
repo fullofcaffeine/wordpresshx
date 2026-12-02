@@ -1,6 +1,6 @@
 # ADR-012: Output-context safety
 
-- Status: reopened after an independently reproduced JSON codec regression
+- Status: accepted (bounded, 2026-12-01; the JSON codec finding is tracked as `wordpresshx-g4.1.1`)
 - Date: 2026-07-19
 - Owners/reviewers: repository owner (product and security direction), Codex (architecture and executable-fixture implementation), GPT-5.6 Oracle (independent review; accepted the earlier bounded design, then found a regression)
 - Bead: `wordpresshx-adr-012`

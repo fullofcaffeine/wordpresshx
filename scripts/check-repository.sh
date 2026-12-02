@@ -60,7 +60,7 @@ fi
 floating_genes_dependency_pattern='(file:|link:)[^[:cntrl:]]*\.\./genes|haxelib[[:space:]]+dev[[:space:]]+genes([^[:alnum:]_.-]|$)|(^|[[:space:]])-cp[[:space:]]+\.\./genes([^[:alnum:]_.-]|$)'
 if git grep -nE "${floating_genes_dependency_pattern}" -- \
   '*.hx' '*.hxml' '*.json' '*.yaml' '*.yml' '*.xml' \
-  ':!.beads/**' ':!manifests/evidence/**' \
+  ':!.beads/**' \
   > "${scan_output}" 2>/dev/null; then
   echo "floating dependency on the sibling genes checkout detected:" >&2
   sed -n '1,80p' "${scan_output}" >&2
@@ -70,7 +70,7 @@ fi
 floating_reflaxe_dependency_pattern='haxelib[[:space:]]+dev[[:space:]]+reflaxe([^[:alnum:]_.-]|$)|(^|[[:space:]])-cp[[:space:]]+\.\./haxe\.compilerdev\.reference/reflaxe([^[:alnum:]_.-]|$)'
 if git grep -nE "${floating_reflaxe_dependency_pattern}" -- \
   '*.hx' '*.hxml' '*.json' '*.yaml' '*.yml' '*.xml' \
-  ':!.beads/**' ':!manifests/evidence/**' ':!compiler/reflaxe.php/provenance.json' \
+  ':!.beads/**' ':!compiler/reflaxe.php/provenance.json' \
   > "${scan_output}" 2>/dev/null; then
   echo "floating dependency on a sibling Reflaxe checkout detected:" >&2
   sed -n '1,80p' "${scan_output}" >&2

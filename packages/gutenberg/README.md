@@ -24,8 +24,7 @@ baseline. This package's dependency lock records the later baseline -> fix ->
 merge -> release chain; it does not rewrite that earlier receipt or read from a
 mutable sibling checkout.
 
-The exact upstream and package proof is recorded in
-[`SDK-031-STRICT-BROWSER-PROFILE`](../../manifests/evidence/sdk-031-strict-browser-profile.json).
+The upstream and package checks run as `bash packages/gutenberg/scripts/test.sh`.
 
 G2.5 preserves the exact Genes v1.38.0 adoption that removed the legacy JSX
 carriers. The active package pin is now Genes v1.41.4 at release commit
@@ -454,9 +453,8 @@ post-only visibility, public unregister behavior, and zero console/page errors.
 The editor overlay is selected explicitly with
 `-D wordpress_hx_browser_hxx_catalog=editor-plugin`. It composes with the
 unchanged SDK-032 base catalog, so adding this vertical does not rewrite or
-invalidate the earlier browser-HXX receipt. Its exact source and package proof
-is recorded in
-[`SDK-063-EDITOR-PLUGIN-SLOTFILL`](../../manifests/evidence/sdk-063-editor-plugin-slotfill.json).
+invalidate the earlier browser-HXX receipt. Its source and package checks run
+as `bash packages/gutenberg/scripts/test-editor-plugin.sh`.
 
 ## Compile-time-validated WordPress data stores
 

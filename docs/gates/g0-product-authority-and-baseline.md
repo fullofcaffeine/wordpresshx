@@ -43,12 +43,8 @@ or allowing public packages, release archives, or production claims.
 ## Verification
 
 ```bash
-python3 scripts/gates/test-g0-baseline.py
 bash scripts/check-repository.sh
 ```
 
-The validator checks the closed receipt schema, accepted decisions, cross-file
-toolchain identities, exact source/profile/artifact hashes, generic compiler
-boundary, generated catalog digests, hosted status, and publication block. Its
-negative tests mutate compiler versions, image identities, dependency state,
-decision coverage, port coupling, hosted evidence, and publication authority.
+The G0 receipt and its validator were retired on 2026-12-01
+(`wordpresshx-4uh.4`); the CI workflows are the evidence for what runs.
