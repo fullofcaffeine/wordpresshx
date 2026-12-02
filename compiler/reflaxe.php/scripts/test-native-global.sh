@@ -69,6 +69,10 @@ assert_negative "value-returns-abstract" \
 	"reflaxe.php native global calls used as a value must be declared to return String or a typedef of String, not native_global.Branded"
 assert_negative "value-returns-nullable" \
 	"reflaxe.php native global calls used as a value must be declared to return String or a typedef of String, not Null<String>"
+# The rule applies to the declared return type, so a type parameter that a
+# call happens to bind to String is still rejected.
+assert_negative "value-returns-type-parameter" \
+	"reflaxe.php native global calls used as a value must be declared to return String or a typedef of String, not make.T"
 assert_negative "annotation-on-var" \
 	"reflaxe.php @:phpGlobalFunction is allowed only on public static extern methods"
 

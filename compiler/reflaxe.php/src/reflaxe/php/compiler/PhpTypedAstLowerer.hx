@@ -128,6 +128,7 @@ class PhpTypedAstLowerer {
 		final members:Array<PhpLoweredMember> = [];
 		if (classType.constructor != null) {
 			final constructor = classType.constructor.get();
+			rejectUntypedCode(constructor);
 			final constructorData = constructor.findFuncData(classType, false);
 			if (constructorData == null) {
 				Context.error("reflaxe.php application constructor has no typed function data", constructor.pos);
@@ -188,6 +189,7 @@ class PhpTypedAstLowerer {
 
 	function lowerFields(classType:ClassType, fields:Array<ClassField>, isStatic:Bool, members:Array<PhpLoweredMember>):Void {
 		for (field in fields) {
+			rejectUntypedCode(field);
 			switch (field.kind) {
 				case FVar(_, write):
 					members.push({
@@ -204,6 +206,25 @@ class PhpTypedAstLowerer {
 						members.push(lowerMethodMember(field, functionData));
 					}
 			}
+		}
+	}
+
+	/**
+		Rejects a member that Haxe marked `:has_untyped`.
+
+		Haxe gives a field that metadata when its body or initializer turns off
+		type checking for an expression. Such an expression takes whatever type
+		its context expects, and the typed tree records no conversion, so
+		`return <unchecked> input;` in a function declared to return an
+		abstract over String would give a String that abstract's type without
+		its own code. The metadata is the only trace, so it is checked here.
+	**/
+	static function rejectUntypedCode(field:ClassField):Void {
+		if (field.meta.has(":has_untyped")) {
+			Context.error("reflaxe.php cannot lower "
+				+ field.name
+				+ ": Haxe marked it :has_untyped, so part of it skips type checking and its values can take any type",
+				field.pos);
 		}
 	}
 
@@ -827,6 +848,18 @@ class PhpTypedAstLowerer {
 		}
 	}
 
+	/**
+		The return type an extern method declares, before any type parameter
+		is bound at a call: `function make<T>(value:String):T` declares `T`,
+		even when a call binds `T` to String.
+	**/
+	static function declaredReturnType(field:ClassField):Null<Type> {
+		return switch (TypeTools.follow(field.type)) {
+			case TFun(_, result): result;
+			case _: null;
+		}
+	}
+
 	static function hasNativeGlobalAnnotation(field:ClassField):Bool {
 		return field.meta.has(":phpGlobalFunction");
 	}
@@ -1301,9 +1334,10 @@ class PhpTypedAstLowerer {
 			// type whose values only its own code may create.
 			case TField(_, FStatic(classRef, fieldRef)) if (hasNativeGlobalAnnotation(fieldRef.get())):
 				final nativeName = nativeGlobalName(classRef.get(), fieldRef.get());
-				if (nativeName == null || !PhpHaxeTypes.isStringOrTypedefOfString(call.t)) {
+				final declaredReturn = declaredReturnType(fieldRef.get());
+				if (nativeName == null || declaredReturn == null || !PhpHaxeTypes.isStringOrTypedefOfString(declaredReturn)) {
 					Context.error("reflaxe.php native global calls used as a value must be declared to return String or a typedef of String, not "
-						+ TypeTools.toString(call.t),
+						+ (declaredReturn == null ? "a non-function type" : TypeTools.toString(declaredReturn)),
 						call.pos);
 					PhpString("");
 				} else {

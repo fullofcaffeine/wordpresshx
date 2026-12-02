@@ -111,6 +111,55 @@ assert_compile_negative() {
 	fi
 }
 
+# A fixture that needs a keyword the repository's weak-type guard rejects in
+# tracked .hx files keeps its source as *.hx.in. This copies it into a
+# temporary source root as *.hx, then applies the same checks as
+# assert_compile_negative: valid under stock Haxe, rejected by reflaxe.php
+# with its source diagnostic, and no partial output.
+assert_staged_compile_negative() {
+	local fixture="$1"
+	local expected_diagnostic="$2"
+	local staged_root="${temporary_root}/staged-${fixture}/src"
+	local negative_output="${temporary_root}/negative-${fixture}"
+	local negative_diagnostic
+	local negative_status
+	mkdir -p "${staged_root}"
+	cp -R "${package_root}/test/semantic-matrix/negative/${fixture}/src/." "${staged_root}/"
+	while IFS= read -r staged_file; do
+		mv -f "${staged_file}" "${staged_file%.in}"
+	done < <(find "${staged_root}" -type f -name '*.hx.in')
+	if ! (cd "${package_root}" && haxe -cp "${staged_root}" --run semantics.Main) >/dev/null 2>"${temporary_root}/stock-${fixture}.stderr" \
+		|| [[ -s "${temporary_root}/stock-${fixture}.stderr" ]]; then
+		cat "${temporary_root}/stock-${fixture}.stderr" >&2
+		echo "staged semantic negative fixture is not valid under stock Haxe: ${fixture}" >&2
+		exit 1
+	fi
+	set +e
+	negative_diagnostic="$(
+		cd "${package_root}"
+		haxe -cp src -cp "${staged_root}" -lib reflaxe:4.0.0-beta -main semantics.Main \
+			-D "reflaxe_php_output=${negative_output}" \
+			-D reflaxe_php_profile=php74-modern-v1 \
+			-D "reflaxe_php_source_root=${staged_root}" \
+			--macro 'reflaxe.php.compiler.CompilerInit.Start()' 2>&1
+	)"
+	negative_status=$?
+	set -e
+	if (( negative_status == 0 )); then
+		echo "staged semantic negative fixture unexpectedly compiled: ${fixture}" >&2
+		exit 1
+	fi
+	if [[ "${negative_diagnostic}" != *"${expected_diagnostic}"* ]]; then
+		printf '%s\n' "${negative_diagnostic}" >&2
+		echo "staged semantic negative fixture lost its source diagnostic: ${fixture}" >&2
+		exit 1
+	fi
+	if [[ -d "${negative_output}" ]] && find "${negative_output}" -type f -print -quit | grep -q .; then
+		echo "staged semantic negative fixture emitted partial output: ${fixture}" >&2
+		exit 1
+	fi
+}
+
 assert_compile_negative "optional-parameter" "reflaxe.php supports only required parameters without defaults"
 assert_compile_negative "non-int-signature" "reflaxe.php supports only Void, Int, Bool, String, and Null<String> method returns"
 assert_compile_negative "foreign-static-call" "reflaxe.php supports only source-owned static Int calls"
@@ -164,6 +213,8 @@ assert_compile_negative "int32-abstract-over-int" "reflaxe.php supports only Voi
 assert_compile_negative "enum-abstract-over-int" "reflaxe.php supports only Void, Int, Bool, String, and Null<String> method returns in the admitted semantic slice"
 assert_compile_negative "conversion-abstract-over-int" "reflaxe.php supports only Void, Int, Bool, String, and Null<String> method returns in the admitted semantic slice"
 assert_compile_negative "abstract-member-method" "Main.hx:15: lines 15-17 : reflaxe.php does not support member methods on abstracts"
+assert_staged_compile_negative "untyped-method" "Main.hx:18: lines 18-20 : reflaxe.php cannot lower label: Haxe marked it :has_untyped"
+assert_staged_compile_negative "untyped-local" "Main.hx:8: lines 8-11 : reflaxe.php cannot lower main: Haxe marked it :has_untyped"
 assert_compile_negative "uint-signature" "reflaxe.php supports only Void, Int, Bool, String, and Null<String> method returns in the admitted semantic slice"
 assert_compile_negative "nullable-typedef-int-local" "reflaxe.php supports only admitted scalar, Array<Int>, and source-owned object local bindings"
 assert_compile_negative "recursive-typedef-local" "Main.hx:8: characters 3-25 : reflaxe.php supports only admitted scalar, Array<Int>, and source-owned object local bindings"

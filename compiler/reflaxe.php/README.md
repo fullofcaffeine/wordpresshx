@@ -53,7 +53,8 @@ The current admitted surface is deliberately bounded:
   `extern` class may use `@:phpGlobalFunction("name")`, and an ordinary Haxe
   call with admitted `String` arguments lowers to a validated, root-qualified
   PHP global call. The call may be a statement, or a value when the method
-  is declared to return `String` or a typedef of it, for example
+  is declared (before any type parameter is bound) to return `String` or a
+  typedef of it, for example
   `"<" + Native.upper(name) + ">"`. An abstract return, even a plain one
   over `String`, is rejected for a value call, because the extern would
   then create that abstract's values without the abstract's own code. The
@@ -70,7 +71,11 @@ The current admitted surface is deliberately bounded:
   `UInt`, and enum abstracts, keep their own identity and stay rejected.
 
 One pass decides admission and produces the PHP IR: `PhpTypedAstLowerer`
-reports a positioned compile error at the first shape it cannot translate. It
+reports a positioned compile error at the first shape it cannot translate.
+It also rejects any member that uses `untyped`, which Haxe records only as
+`:has_untyped` metadata on the field: an untyped expression takes whatever
+type its context expects without a check, so it could give a plain String
+the type of an abstract whose values only its own code may create. It
 runs on the trees Haxe hands to after-typing callbacks, before Haxe's own
 filters rewrite function bodies, so the PHP follows the program as written.
 
