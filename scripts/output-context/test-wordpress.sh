@@ -101,7 +101,7 @@ if not isinstance(urls, dict):
     raise SystemExit(f"ADR-012 URL result missing: {probe!r}")
 if urls.get("javascript") != "":
     raise SystemExit(f"ADR-012 unsafe URL survived: {urls!r}")
-if urls.get("protocolRelative") != "" or urls.get("data") != "":
+if urls.get("protocolRelative") != "" or urls.get("backslashRelative") != "" or urls.get("data") != "":
     raise SystemExit(f"ADR-012 rejected URL shape survived: {urls!r}")
 if urls.get("https") != "https://example.test/path":
     raise SystemExit(f"ADR-012 HTTPS URL escaping differed: {urls!r}")

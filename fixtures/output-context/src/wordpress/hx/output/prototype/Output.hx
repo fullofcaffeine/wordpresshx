@@ -28,6 +28,11 @@ final class Output {
 		if (value != value.trim() || containsWhitespaceOrControl(value)) {
 			return RejectedUrl("whitespace-or-control");
 		}
+		// Browsers read a backslash as a slash in http(s) URLs, so "/\host" is
+		// the protocol-relative "//host". No admitted URL needs one.
+		if (value.indexOf("\\") >= 0) {
+			return RejectedUrl("backslash");
+		}
 		final normalized = value.toLowerCase();
 		if (normalized.startsWith("https://")
 			|| normalized.startsWith("http://")

@@ -73,6 +73,7 @@ for (const rejected of [
   "javascript",
   "schemeWhitespace",
   "protocolRelative",
+  "backslashRelative",
   "data"
 ]) {
   assert.equal(plan.urlMatrix[rejected].accepted, false);

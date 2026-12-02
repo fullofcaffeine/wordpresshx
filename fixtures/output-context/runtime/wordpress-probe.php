@@ -233,6 +233,9 @@ $result = array(
         'protocolRelative' => $plan['urlMatrix']['protocolRelative']['accepted']
             ? esc_url((string) $plan['urlMatrix']['protocolRelative']['input'])
             : '',
+        'backslashRelative' => $plan['urlMatrix']['backslashRelative']['accepted']
+            ? esc_url((string) $plan['urlMatrix']['backslashRelative']['input'])
+            : '',
         'data' => $plan['urlMatrix']['data']['accepted']
             ? esc_url((string) $plan['urlMatrix']['data']['input'])
             : '',
