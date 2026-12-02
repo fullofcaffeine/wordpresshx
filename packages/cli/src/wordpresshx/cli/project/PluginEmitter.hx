@@ -51,7 +51,7 @@ class PluginEmitter {
 			]))
 		]), false), "utf8");
 		final resultBytes = Buffer.from(ScaffoldJson.document(ScaffoldJson.object([
-			ScaffoldJson.field("schema", ScaffoldJson.text("wordpress-hx.plugin-emission.v2")),
+			ScaffoldJson.field("schema", ScaffoldJson.text("wordpress-hx.plugin-emission.v3")),
 			ScaffoldJson.field("emitter", ScaffoldJson.text("wordpress-hx.wp70-public-php")),
 			ScaffoldJson.field("profile", ScaffoldJson.text(plan.profile)),
 			ScaffoldJson.field("plugin", ScaffoldJson.text(plan.slug)),

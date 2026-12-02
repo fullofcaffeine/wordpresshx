@@ -53,6 +53,38 @@ $hooks = array(
     'bracketTitleAcceptedArgs' => $acceptedArgs('the_title', 5, $firstBridge, 'bracketTitle'),
     'initFired' => did_action('init'),
 );
+// Loose callers: themes and plugins may pass fewer arguments or null. None of
+// these calls may be fatal; core deprecations are swallowed so the JSON stays
+// clean, while any error raised from plugin code is recorded.
+$wrongCalls = array();
+add_action('doing_it_wrong_run', static function ($function, $message, $version) use (&$wrongCalls): void {
+    $wrongCalls[] = array('function' => $function, 'message' => $message, 'version' => $version);
+}, 10, 3);
+add_filter('doing_it_wrong_trigger_error', '__return_false');
+$pluginErrors = array();
+set_error_handler(static function (int $level, string $message, string $file) use (&$pluginErrors): bool {
+    if (strpos($file, '/wp-content/plugins/') !== false) {
+        $pluginErrors[] = $level . ' ' . basename($file) . ': ' . $message;
+    }
+    return true;
+});
+$loose = array();
+$looseCalls = array(
+    'oneArgument' => array('seed'),
+    'nullPostId' => array('seed', null),
+    'nullTitle' => array(null, 7),
+);
+foreach ($looseCalls as $case => $arguments) {
+    $wrongCalls = array();
+    try {
+        $title = apply_filters('the_title', ...$arguments);
+        $loose[$case] = array('title' => $title, 'doingItWrong' => $wrongCalls);
+    } catch (\Throwable $error) {
+        $loose[$case] = array('error' => get_class($error) . ': ' . $error->getMessage());
+    }
+}
+restore_error_handler();
+
 $removal = array(
     'wrongPriority' => remove_filter('the_title', array($firstBridge, 'bracketTitle'), 10),
     'exactPriority' => remove_filter('the_title', array($firstBridge, 'bracketTitle'), 5),
@@ -67,6 +99,8 @@ echo wp_json_encode(array(
     ),
     'filteredTitle' => $filteredTitle,
     'hooks' => $hooks,
+    'loose' => $loose,
+    'pluginErrors' => $pluginErrors,
     'removal' => $removal,
     'firstBooted' => $firstBootstrap::isBooted(),
     'firstPrivateLoaded' => class_exists($firstPrivate, false),

@@ -1,6 +1,7 @@
 -lib genes-ts
 -lib hxnodejs
 -cp src
+-cp project-api
 -main wordpresshx.cli.WphxMain
 -resource assets/development-reload-client.js@wordpresshx-development-reload-client
 -resource project-api/wordpresshx/WordPress.hx@wordpresshx-project-api

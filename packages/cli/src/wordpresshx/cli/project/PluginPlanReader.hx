@@ -17,6 +17,21 @@ class PluginPlanReader {
 	static final HAXE_FIELD = ~/^[A-Za-z_][A-Za-z0-9_]*$/;
 	static final HOOK_NAME = ~/^[a-z0-9_]+$/;
 	static final SIGNED_INTEGER = ~/^-?(?:0|[1-9][0-9]*)$/;
+	static final PHP_SUPERGLOBALS = [
+		"GLOBALS",
+		"_SERVER",
+		"_GET",
+		"_POST",
+		"_FILES",
+		"_COOKIE",
+		"_SESSION",
+		"_REQUEST",
+		"_ENV"
+	];
+	static final RESERVED_ADAPTER_METHODS = ["registerrestroutes", "registerblocks"];
+
+	/** The reviewed contracts, expanded at compile time from the same `Hooks` declarations the macro uses. */
+	static final CONTRACTS:Array<wordpresshx.WordPress.HookContractRow> = wordpresshx.WordPress.Hooks.contracts();
 
 	public static function decode(source:String, context:ProjectContext):PluginPlan {
 		try {
@@ -84,7 +99,11 @@ class PluginPlanReader {
 		}
 	}
 
-	/** Decode the ordered hook list and recheck every rule the macro enforced, since this JSON is a trust boundary. */
+	/**
+		Decode the ordered hook list. A project macro can rewrite this JSON, so it
+		is a trust boundary: recheck each registration against the reviewed
+		contract table and the adapter naming rules before emitting PHP.
+	**/
 	static function decodeHooks(fields:Array<JsonField>, context:ProjectContext):Array<PluginHook> {
 		final values = switch field(fields, "hooks") {
 			case ArrayValue(items): items;
@@ -122,16 +141,7 @@ class PluginPlanReader {
 				}
 				callback = previous;
 			}
-			switch kind {
-				case Action:
-					if (callback.returnType != HookVoid) {
-						return invalid("plugin action callbacks must return Void");
-					}
-				case Filter:
-					if (callback.parameters.length == 0 || callback.returnType == HookVoid) {
-						return invalid("plugin filter callbacks must accept and return the filtered value");
-					}
-			}
+			checkContract(kind, hookName, callback);
 			final registration = hookName + "\x00" + priority + "\x00" + callback.identity();
 			if (registrations.exists(registration)) {
 				return invalid("plugin hook registration is duplicated");
@@ -140,6 +150,40 @@ class PluginPlanReader {
 			hooks.push(new PluginHook(kind, hookName, priority, callback));
 		}
 		return hooks;
+	}
+
+	static function checkContract(kind:WordPressHookKind, hookName:String, callback:PluginHookCallback):Void {
+		var contract:Null<wordpresshx.WordPress.HookContractRow> = null;
+		for (row in CONTRACTS) {
+			if (row.name == hookName) {
+				contract = row;
+			}
+		}
+		if (contract == null) {
+			invalid("plugin hook " + hookName + " is not a reviewed WordPress hook contract");
+			return;
+		}
+		final expectedKind = switch kind {
+			case Action: "action";
+			case Filter: "filter";
+		};
+		if (contract.kind != expectedKind) {
+			invalid("plugin hook " + hookName + " is a WordPress " + contract.kind + ", not a " + expectedKind);
+		}
+		if (callback.parameters.length > contract.parameters.length || (kind == Filter && callback.parameters.length == 0)) {
+			invalid("plugin hook callback " + callback.identity() + " does not accept a valid argument prefix of " + hookName);
+		}
+		for (index in 0...callback.parameters.length) {
+			if (callback.parameters[index].type != valueType(contract.parameters[index])) {
+				invalid("plugin hook callback "
+					+ callback.identity()
+					+ " parameter "
+					+ callback.parameters[index].name + " does not match " + hookName);
+			}
+		}
+		if (callback.returnType != valueType(contract.result)) {
+			invalid("plugin hook callback " + callback.identity() + " return type does not match " + hookName);
+		}
 	}
 
 	static function decodeCallback(value:JsonValue, context:ProjectContext):PluginHookCallback {
@@ -157,7 +201,10 @@ class PluginPlanReader {
 		]);
 		final className = text(values, "className");
 		final methodName = text(values, "methodName");
-		if (!HAXE_TYPE.match(className) || !HAXE_FIELD.match(methodName) || StringTools.startsWith(methodName, "__")) {
+		if (!HAXE_TYPE.match(className)
+			|| !HAXE_FIELD.match(methodName)
+			|| StringTools.startsWith(methodName, "__")
+			|| RESERVED_ADAPTER_METHODS.indexOf(methodName.toLowerCase()) >= 0) {
 			return invalid("plugin hook callback is not a closed Haxe static method identity");
 		}
 		final parameters = switch field(values, "parameters") {
@@ -167,8 +214,8 @@ class PluginPlanReader {
 						final parameterFields = objectFields(item, "plugin hook callback parameter");
 						exact(parameterFields, ["name", "type"]);
 						final name = text(parameterFields, "name");
-						if (!HAXE_FIELD.match(name)) {
-							invalid("plugin hook callback parameter name is not a Haxe identifier");
+						if (!HAXE_FIELD.match(name) || PHP_SUPERGLOBALS.indexOf(name) >= 0) {
+							invalid("plugin hook callback parameter name is not a Haxe identifier PHP accepts");
 						}
 						final type = valueType(text(parameterFields, "type"));
 						if (type == HookVoid) {

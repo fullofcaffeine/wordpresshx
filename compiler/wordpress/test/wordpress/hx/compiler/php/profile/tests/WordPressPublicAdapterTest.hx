@@ -163,6 +163,11 @@ class WordPressPublicAdapterTest {
 			AcmeBooksAdapters.parameter("postId", PhpIntType)
 		], PhpVoidType));
 		assertThrows(() -> rebuild(valid, null, badFilterMethods), "void filter callback");
+		final looseFilterMethods = replaceMethod(valid.methods, "filterTitle", method("filterTitle", PhpPublic, true, [
+			reflaxe.php.ir.PhpParameter.named(AcmeBooksAdapters.id("title")),
+			reflaxe.php.ir.PhpParameter.named(AcmeBooksAdapters.id("postId"))
+		], null));
+		rebuild(valid, null, looseFilterMethods);
 		final badRestMethods = replaceMethod(valid.methods, "restBook",
 			method("restBook", PhpPublic, true, [AcmeBooksAdapters.parameter("request", PhpStringType)], PhpStringType));
 		assertThrows(() -> rebuild(valid, null, badRestMethods), "wrong REST callback request type");
@@ -232,7 +237,8 @@ class WordPressPublicAdapterTest {
 		return methods.map(method -> method.name.value == name ? replacement : method);
 	}
 
-	static function method(name:String, visibility:PhpVisibility, isStatic:Bool, parameters:Array<reflaxe.php.ir.PhpParameter>, returnType:PhpType):PhpMethod {
+	static function method(name:String, visibility:PhpVisibility, isStatic:Bool, parameters:Array<reflaxe.php.ir.PhpParameter>,
+			returnType:Null<PhpType>):PhpMethod {
 		return new PhpMethod(visibility, isStatic, false, AcmeBooksAdapters.id(name), parameters, AcmeBooksAdapters.source(), returnType, []);
 	}
 

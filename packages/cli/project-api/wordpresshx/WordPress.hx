@@ -87,10 +87,29 @@ final class Hooks {
 		caller passes the title string and an integer post ID.
 	**/
 	public static final theTitle:FilterHook<(title:String, postId:Int) -> String> = new FilterHook("the_title");
+
+	/**
+		The contracts above as data. The wphx plan reader expands this at its
+		own compile time, so the macro and the reader share one table.
+	**/
+	public static macro function contracts():ExprOf<Array<HookContractRow>> {
+		return WordPress.contractRows();
+	}
+}
+
+/** One reviewed hook contract with native type names (`String`, `Int`, `Bool`, `Void`). */
+typedef HookContractRow = {
+	final name:String;
+	final kind:String;
+	final parameters:Array<String>;
+	final result:String;
 }
 
 /** Compile-time marker for one collected hook registration. */
 final class HookRegistration {
+	/** The value every `Hook.action` and `Hook.filter` call expands to; never emitted. */
+	@:noCompletion public static final collected:HookRegistration = null;
+
 	function new() {}
 }
 
@@ -165,6 +184,18 @@ final class WordPress {
 	#if macro
 	static var collected:Null<CollectedPlugin>;
 	static var writerRegistered = false;
+
+	static final PHP_SUPERGLOBALS = [
+		"GLOBALS",
+		"_SERVER",
+		"_GET",
+		"_POST",
+		"_FILES",
+		"_COOKIE",
+		"_SESSION",
+		"_REQUEST",
+		"_ENV"
+	];
 
 	/** Non-null only while `WordPress.plugin` types its `hooks` entries. */
 	static var hookCollection:Null<Array<CollectedHook>>;
@@ -253,15 +284,34 @@ final class WordPress {
 		};
 		final hooks:Array<CollectedHook> = [];
 		for (entry in entries) {
+			if (!isRegistrationCall(entry)) {
+				Context.error("Each WordPress.plugin hooks entry must be exactly one Hook.action or Hook.filter call", entry.pos);
+			}
 			final before = hooks.length;
 			hookCollection = hooks;
-			Context.typeExpr(entry);
+			final typed = Context.typeExpr(entry);
 			hookCollection = null;
-			if (hooks.length != before + 1) {
+			if (hooks.length != before + 1 || !isRegistrationMarker(typed)) {
 				Context.error("Each WordPress.plugin hooks entry must be exactly one Hook.action or Hook.filter call", entry.pos);
 			}
 		}
 		return hooks;
+	}
+
+	static function isRegistrationCall(expression:Expr):Bool {
+		return switch expression.expr {
+			case EParenthesis(inner): isRegistrationCall(inner);
+			case ECall({expr: EField(_, "action" | "filter")}, _): true;
+			case _: false;
+		};
+	}
+
+	static function isRegistrationMarker(expression:TypedExpr):Bool {
+		return switch expression.expr {
+			case TParenthesis(inner): isRegistrationMarker(inner);
+			case TField(_, FStatic(owner, field)): isApiType(owner.get().module, owner.get().name, "HookRegistration") && field.get().name == "collected";
+			case _: false;
+		};
 	}
 
 	public static function collectHook(isFilter:Bool, hook:Expr, callback:Expr, priority:Null<Expr>):Expr {
@@ -304,7 +354,7 @@ final class WordPress {
 			}
 		}
 		hooks.push(registration);
-		return macro(null : wordpresshx.WordPress.HookRegistration);
+		return macro wordpresshx.WordPress.HookRegistration.collected;
 	}
 
 	static function hookContract(expression:Expr, label:String):HookContract {
@@ -315,20 +365,31 @@ final class WordPress {
 			case _:
 				Context.error(label + " requires a reviewed hook reference from wordpresshx.WordPress.Hooks, such as Hooks.theTitle", expression.pos);
 		};
-		final name = switch field.expr() {
-			case {expr: TCall(_, [{expr: TConst(TString(value))}])}: value;
-			case _: Context.error("Hook reference " + field.name + " has no literal WordPress hook name", expression.pos);
-		};
-		final reference = switch field.type {
+		final contract = fieldContract(field);
+		if (contract == null) {
+			Context.error("Hook reference " + field.name + " is not an ActionHook or FilterHook", expression.pos);
+		}
+		return contract;
+	}
+
+	/** The contract one `Hooks` field declares, or null for a field that is not a hook reference. */
+	static function fieldContract(field:ClassField):Null<HookContract> {
+		final reference = switch Context.follow(field.type) {
 			case TAbstract(abstractType, [callbackType]): {abstractType: abstractType.get(), callbackType: callbackType};
-			case _: Context.error("Hook reference " + field.name + " is not an ActionHook or FilterHook", expression.pos);
+			case _: return null;
 		};
 		final isFilter = if (isApiType(reference.abstractType.module, reference.abstractType.name, "FilterHook")) {
 			true;
 		} else if (isApiType(reference.abstractType.module, reference.abstractType.name, "ActionHook")) {
 			false;
 		} else {
-			Context.error("Hook reference " + field.name + " is not an ActionHook or FilterHook", expression.pos);
+			return null;
+		};
+		final initializer = field.expr();
+		final name = switch initializer {
+			case null: Context.error("Hook reference " + field.name + " is not typed yet", field.pos);
+			case {expr: TCall(_, [{expr: TConst(TString(value))}])}: value;
+			case _: Context.error("Hook reference " + field.name + " has no literal WordPress hook name", field.pos);
 		};
 		return switch Context.follow(reference.callbackType) {
 			case TFun(arguments, result): {
@@ -337,8 +398,36 @@ final class WordPress {
 					arguments: [for (argument in arguments) {name: argument.name, t: argument.t}],
 					result: result
 				};
-			case _: Context.error("Hook reference " + field.name + " has no function contract", expression.pos);
+			case _: Context.error("Hook reference " + field.name + " has no function contract", field.pos);
 		};
+	}
+
+	/** Expand every `Hooks` contract into a data row with native type names. */
+	public static function contractRows():Expr {
+		final hooks = switch Context.getType("wordpresshx.WordPress.Hooks") {
+			case TInst(reference, _): reference.get();
+			case _: Context.error("wordpresshx.WordPress.Hooks is not a class", Context.currentPos());
+		};
+		final rows:Array<Expr> = [];
+		for (field in hooks.statics.get()) {
+			final contract = fieldContract(field);
+			if (contract == null) {
+				continue;
+			}
+			final role = "Hook contract " + contract.name;
+			final parameters = [
+				for (argument in contract.arguments)
+					macro $v{nativeType(argument.t, role + " argument " + argument.name, field.pos)}
+			];
+			final result = contract.isFilter ? nativeType(contract.result, role + " result", field.pos) : "Void";
+			rows.push(macro {
+				name: $v{contract.name},
+				kind: $v{contract.isFilter ? "filter" : "action"},
+				parameters: $a{parameters},
+				result: $v{result}
+			});
+		}
+		return macro($a{rows} : Array<wordpresshx.WordPress.HookContractRow>);
 	}
 
 	static function staticCallback(expression:Expr, contract:HookContract, label:String):CollectedCallback {
@@ -357,6 +446,8 @@ final class WordPress {
 					case _:
 						Context.error(label + " callback must be a normal static method, not inline, dynamic, or macro", expression.pos);
 				}
+				final location = sourceLocation(field.pos);
+				requireProjectSource(location.path, label + " callback " + className + "." + field.name, expression.pos);
 				final methodName = field.name;
 				final lowered = methodName.toLowerCase();
 				if (lowered == "registerrestroutes" || lowered == "registerblocks" || StringTools.startsWith(methodName, "__")) {
@@ -374,7 +465,7 @@ final class WordPress {
 					methodName: methodName,
 					parameters: parameters,
 					returnType: returnType,
-					location: sourceLocation(field.pos)
+					location: location
 				};
 			case TFunction(_):
 				Context.error(label
@@ -384,6 +475,18 @@ final class WordPress {
 			case _:
 				Context.error(label + " callback must be a public static method reference", expression.pos);
 		};
+	}
+
+	/** Callbacks must live in a project source root, where the wphx build compiles and packages them. */
+	static function requireProjectSource(path:String, subject:String, position:Position):Void {
+		final roots = requiredDefine("wordpress-hx-source-roots", position).split(",");
+		final portable = portablePath(path);
+		for (root in roots) {
+			if (root.length > 0 && StringTools.startsWith(portable, root + "/")) {
+				return;
+			}
+		}
+		Context.error(subject + " must be declared in a project source root (" + roots.join(", ") + ")", position);
 	}
 
 	static function checkParameters(arguments:Array<{name:String, opt:Bool, t:Type}>, contract:HookContract, label:String, display:String,
@@ -415,6 +518,15 @@ final class WordPress {
 					+ " parameter "
 					+ argument.name
 					+ " must be required; WordPress passes an exact prefix of the hook arguments",
+					position);
+			}
+			if (PHP_SUPERGLOBALS.indexOf(argument.name) >= 0) {
+				Context.error(label
+					+ " callback "
+					+ display
+					+ " parameter "
+					+ argument.name
+					+ " has the name of a PHP superglobal, which PHP does not allow as a parameter; rename it",
 					position);
 			}
 			final type = nativeType(argument.t, label + " callback " + display + " parameter " + argument.name, position);

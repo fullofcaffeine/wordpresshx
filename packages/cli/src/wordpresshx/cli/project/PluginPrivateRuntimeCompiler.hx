@@ -80,6 +80,7 @@ class PluginPrivateRuntimeCompiler {
 		for (define in [
 			"wordpress-hx-project-id=" + plan.slug,
 			"wordpress-hx-profile=" + plan.profile,
+			"wordpress-hx-source-roots=" + context.bootstrap.sourceRoots.join(","),
 			"wordpress-hx-plan-output=" + Path.join(temporaryRoot, "private-plugin-plan.json"),
 			"php-prefix=" + identity.prefix,
 			"php-front=stock-front.php",

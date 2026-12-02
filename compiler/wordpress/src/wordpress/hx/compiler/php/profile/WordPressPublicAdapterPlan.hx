@@ -106,10 +106,10 @@ class WordPressPublicAdapterPlan {
 				case Action:
 					requireReturn(callback, "void", "action callback");
 				case Filter:
-					if (callback.parameters.length == 0
-						|| typeLabel(callback.returnType) == null
-						|| typeLabel(callback.returnType) == "void") {
-						throw "Filter callback must accept and return a native value: " + hook.callback.value;
+					// An undeclared return type is allowed: a loose-boundary adapter returns
+					// either its typed result or its first argument unchanged.
+					if (callback.parameters.length == 0 || typeLabel(callback.returnType) == "void") {
+						throw "Filter callback must accept a value and must not return void: " + hook.callback.value;
 					}
 			}
 		}

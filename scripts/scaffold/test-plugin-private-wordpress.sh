@@ -15,6 +15,7 @@ second_bridge="${9:-}"
 second_private="${10:-}"
 expected_title="${11:-}"
 expected_after_removal="${12:-}"
+expected_loose="${13:-}"
 project_name="wordpresshx-sdk024-plugin-$$"
 
 for plugin_dir in "${first_dir}" "${second_dir}"; do
@@ -111,11 +112,12 @@ probe_json="$("${compose[@]}" exec --no-TTY wordpress-mariadb php \
   "${first_private}" "${second_private}")"
 health_json="$("${compose[@]}" exec --no-TTY wordpress-mariadb php /opt/wordpresshx/health.php)"
 
-result="$(python3 - "${expected_title}" "${expected_after_removal}" "${install_json}" "${first_activation}" "${second_activation}" "${probe_json}" "${health_json}" <<'PY'
+result="$(python3 - "${expected_title}" "${expected_after_removal}" "${expected_loose}" "${install_json}" "${first_activation}" "${second_activation}" "${probe_json}" "${health_json}" <<'PY'
 import json
 import sys
 
-expected, expected_after_removal, install_source, first_source, second_source, probe_source, health_source = sys.argv[1:]
+expected, expected_after_removal, expected_loose_source, install_source, first_source, second_source, probe_source, health_source = sys.argv[1:]
+expected_loose = json.loads(expected_loose_source)
 install = json.loads(install_source)
 first = json.loads(first_source)
 second = json.loads(second_source)
@@ -130,7 +132,8 @@ for activation in (first, second):
         raise SystemExit(f"private plugin did not remain active and booted: {activation!r}")
 if not all(probe.get(key) is True for key in ("firstBooted", "secondBooted", "firstPrivateLoaded", "secondPrivateLoaded")):
     raise SystemExit(f"private plugin coexistence failed: {probe!r}")
-signature = {"parameters": ["string", "int"], "return": "string"}
+# The adapter accepts its arguments loosely and checks them itself.
+signature = {"parameters": [None, None], "return": None}
 if probe.get("firstSignature") != signature or probe.get("secondSignature") != signature:
     raise SystemExit(f"private plugin public ABI differed: {probe!r}")
 if probe.get("filteredTitle") != expected:
@@ -159,6 +162,11 @@ expected_removal = {
 }
 if probe.get("removal") != expected_removal:
     raise SystemExit(f"generated hook callback was not removable by native identity: {probe!r}")
+# Callers that pass fewer arguments or null must not cause a fatal error.
+if probe.get("loose") != expected_loose:
+    raise SystemExit(f"loose hook callers were not handled as expected: {probe.get('loose')!r}")
+if probe.get("pluginErrors") != []:
+    raise SystemExit(f"plugin code raised PHP errors for loose callers: {probe.get('pluginErrors')!r}")
 if probe.get("wordpressVersion") != "7.0" or health.get("wordpressVersion") != "7.0":
     raise SystemExit(f"unexpected WordPress runtime: {probe!r} {health!r}")
 if set(probe.get("active", {}).values()) != {True}:
@@ -168,6 +176,7 @@ print(json.dumps({
     "filteredTitle": probe["filteredTitle"],
     "filteredTitleAfterRemoval": probe["removal"]["filteredTitle"],
     "hooks": probe["hooks"],
+    "looseCallers": {case: value["title"] for case, value in probe["loose"].items()},
     "outcome": "passed",
     "wordpress": "7.0",
 }, sort_keys=True, separators=(",", ":")))

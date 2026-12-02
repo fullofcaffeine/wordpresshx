@@ -245,7 +245,10 @@ ordered arguments WordPress passes, and, for a filter, the filtered value
 type. Haxe checks each callback against that contract at compile time and
 reports a positioned error for a filter that returns the wrong type or
 `Void`, an action that returns a value, too many or mistyped parameters, an
-anonymous function, a non-constant priority, or a duplicate registration.
+anonymous function, a callback outside the project source roots, a
+non-constant priority, or a duplicate registration. The wphx plan reader
+checks every registration again against the same contract table, because a
+project macro can rewrite the plan file.
 `accepted_args` is the callback's parameter count, so a callback may take a
 prefix of the hook arguments. Priorities are signed integers; registrations
 with equal priority keep their listed order.
@@ -255,7 +258,12 @@ closure, discards the stock front controller, generates an exact package-local
 class map, one native static adapter method per callback, and ordinary
 `add_action`/`add_filter` calls with `array( PrivateBridge::class, 'method' )`
 callables that other plugins can find with `has_filter` and remove with
-`remove_filter`. Everything is published through the existing ownership
+`remove_filter`. An adapter accepts its arguments loosely and checks them
+against the callback's Haxe types, because themes and plugins sometimes call a
+hook with fewer arguments or with null. When the arguments do not match, a
+filter returns its first argument unchanged and an action does nothing, and
+the adapter reports the call through `_doing_it_wrong()` (shown only with
+`WP_DEBUG`). Everything is published through the existing ownership
 transaction. Omitting `hooks` omits the entire private lane. Hooks outside the
 reviewed list, custom and dynamic hooks, typed removal, and lifecycle APIs
 remain separate typed surfaces to add only as their runtime boundaries pass

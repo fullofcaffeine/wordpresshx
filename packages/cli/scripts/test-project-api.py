@@ -4,7 +4,9 @@
 The positive fixture must produce the hand-written plan in
 test/project-api/expected/hooks-plan.json. Each negative fixture must fail
 with one positioned Haxe error: the expected line, the exact source text the
-error range covers, and the expected message are written by hand below.
+error range covers (or the line range of a multi-line entry), and the
+expected message are written by hand below. The contract table that the wphx
+plan reader uses must expand to the hand-written rows in CONTRACT_ROWS.
 """
 
 from __future__ import annotations
@@ -19,15 +21,22 @@ from pathlib import Path
 PACKAGE = Path(__file__).resolve().parents[1]
 API = PACKAGE / "project-api"
 FIXTURES = PACKAGE / "test/project-api"
-ERROR = re.compile(r"^(?P<path>[^:]+\.hx):(?P<line>\d+): characters (?P<start>\d+)-(?P<end>\d+) : (?P<message>.*)$")
+ERROR = re.compile(
+    r"^(?P<path>[^:]+\.hx):(?P<line>\d+): "
+    r"(?:characters (?P<start>\d+)-(?P<end>\d+)|lines (?P<first>\d+)-(?P<last>\d+)) : (?P<message>.*)$"
+)
+
+# WordPress 7.0: do_action('init') passes nothing; apply_filters('the_title', $post_title, $post_id).
+CONTRACT_ROWS = "init action () Void\nthe_title filter (String,Int) String\n"
 
 TITLE_CONTRACT = "`the_title` (title:String, postId:Int)"
+ONE_CALL = "Each WordPress.plugin hooks entry must be exactly one Hook.action or Hook.filter call"
 CONSTANT_PRIORITY = (
     "Hook priority must be a compile-time constant: an Int literal, Priority.Earliest, "
     "Priority.Default, Priority.Late, or Priority.of(<Int literal>)"
 )
 
-# case: (line, source text under the error range, message)
+# case: (line, source text under the error range or "lines A-B", message)
 NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
     "FilterWrongReturn": (
         6,
@@ -114,10 +123,21 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "Hook.action(Hooks.init, boot)",
         "Hook.action must be listed in WordPress.plugin({hooks: [...]})",
     ),
-    "EntryNotRegistration": (
-        8,
-        "registrations",
-        "Each WordPress.plugin hooks entry must be exactly one Hook.action or Hook.filter call",
+    "EntryNotRegistration": (8, "registrations", ONE_CALL),
+    "LambdaEntry": (6, "() -> Hook.filter(Hooks.theTitle, decorate)", ONE_CALL),
+    "TernaryEntry": (6, "false ? Hook.filter(Hooks.theTitle, decorate) : null", ONE_CALL),
+    "BlockEntry": (8, "lines 8-11", ONE_CALL),
+    "WrappedEntry": (6, "NegativeTitles.action(Hook.filter(Hooks.theTitle, decorate))", ONE_CALL),
+    "SuperglobalParameter": (
+        6,
+        "decorate",
+        "Hook.filter callback negative.SuperglobalParameter.decorate parameter _GET has the name of a PHP "
+        "superglobal, which PHP does not allow as a parameter; rename it",
+    ),
+    "OutsideSourceRoot": (
+        6,
+        "StringTools.trim",
+        "Hook.filter callback StringTools.trim must be declared in a project source root (src)",
     ),
 }
 
@@ -135,6 +155,8 @@ def compile_fixture(module: str, plan: Path) -> subprocess.CompletedProcess[str]
             "wordpress-hx-project-id=hook-tracer",
             "-D",
             "wordpress-hx-profile=wp70-release",
+            "-D",
+            "wordpress-hx-source-roots=src",
             "-D",
             f"wordpress-hx-plan-output={plan}",
             "--no-output",
@@ -160,6 +182,18 @@ def check_positive(scratch: Path) -> None:
         )
 
 
+def check_contract_table() -> None:
+    result = subprocess.run(
+        ["haxe", "-cp", str(API), "-cp", "src", "-main", "contracts.PrintContracts", "--interp"],
+        cwd=FIXTURES,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if result.returncode != 0 or result.stdout != CONTRACT_ROWS:
+        raise SystemExit(f"reviewed hook contract table differs:\n{result.stdout}{result.stderr}")
+
+
 def check_negative(scratch: Path, case: str, line: int, token: str, message: str) -> None:
     plan = scratch / f"{case}.json"
     result = compile_fixture(f"negative.{case}", plan)
@@ -171,8 +205,11 @@ def check_negative(scratch: Path, case: str, line: int, token: str, message: str
         raise SystemExit(f"{case}: error has no Haxe source position:\n{result.stderr}")
     if match["path"] != f"src/negative/{case}.hx" or int(match["line"]) != line:
         raise SystemExit(f"{case}: error points at {match['path']}:{match['line']}, expected line {line}:\n{first}")
-    source_line = (FIXTURES / match["path"]).read_text(encoding="utf-8").splitlines()[line - 1]
-    covered = source_line[int(match["start"]) - 1 : int(match["end"]) - 1]
+    if match["first"] is not None:
+        covered = f"lines {match['first']}-{match['last']}"
+    else:
+        source_line = (FIXTURES / match["path"]).read_text(encoding="utf-8").splitlines()[line - 1]
+        covered = source_line[int(match["start"]) - 1 : int(match["end"]) - 1]
     if covered != token:
         raise SystemExit(f"{case}: error range covers {covered!r}, expected {token!r}:\n{first}")
     if match["message"] != message:
@@ -188,10 +225,14 @@ def main() -> None:
         raise SystemExit(f"negative fixture files and expectations differ: {fixtures} vs {sorted(NEGATIVE_CASES)}")
     with tempfile.TemporaryDirectory(prefix="wordpresshx-project-api-") as raw:
         scratch = Path(raw)
+        check_contract_table()
         check_positive(scratch)
         for case, (line, token, message) in NEGATIVE_CASES.items():
             check_negative(scratch, case, line, token, message)
-    print(f"WordPressHx project API hooks passed: 1 positive plan, {len(NEGATIVE_CASES)} positioned compile errors")
+    print(
+        "WordPressHx project API hooks passed: contract table, 1 positive plan, "
+        f"{len(NEGATIVE_CASES)} positioned compile errors"
+    )
 
 
 if __name__ == "__main__":
