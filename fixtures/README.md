@@ -8,11 +8,6 @@ Reserved for minimal compiler/emitter, ownership, interop, schema, negative-diag
 
 `release-governance/` contains SDK-003 deterministic issue, disabled-private-security, blocked-release, and immutable-rollback policy rehearsals. Every package identity is synthetic, and the passing golden does not authorize a release or satisfy the production rehearsal blocker.
 
-`licenses/` contains the exact ADR-020 blocked-publication diagnostic. Its test
-also mutates review, publication, inventory, conflict, ordering, and output-origin
-state to prove the provisional gate fails closed. Passing means the repository
-truthfully records no license grant; it does not authorize publication.
-
 `source-correlation/` contains the ADR-014 schema-only PHP range-map and browser
 Source Map v3 chain fixtures. Its validator authenticates exact bytes, hashes,
 UTF-8 coordinates, source roots, map-layer continuity, retention, and

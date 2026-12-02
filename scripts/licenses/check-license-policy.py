@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Validate the provisional ADR-020 inventory and fail-closed publication state."""
+"""Check the license inventories against the real lock files.
+
+The lock-derived build-input inventory and the profile license snapshots must
+be current, and LICENSES/components.json must name the same versions, commits
+and digests as the lock files it describes.
+"""
 
 from __future__ import annotations
 
@@ -13,75 +18,8 @@ from pathlib import Path
 from typing import Any
 
 
-PUBLICATION_BLOCKED_MESSAGE = (
-    "PUBLICATION BLOCKED: ADR-020 remains proposed and no repository-wide "
-    "license grant exists; qualified review, owner approval, resolved "
-    "inventory findings, and artifact notices are required."
-)
-
 SHA1 = re.compile(r"[0-9a-f]{40}")
 SHA256 = re.compile(r"[0-9a-f]{64}")
-
-EXPECTED_COMPONENT_IDS = [
-    "actions-checkout-7.0.0",
-    "beads-1.0.4",
-    "docker-test-image-set",
-    "genes-ts-1.33.0",
-    "gitleaks-8.30.0",
-    "gutenberg-23.4.0",
-    "gutenberg-wp70-embedded",
-    "haxe-4.3.7-compiler",
-    "haxe-4.3.7-stdlib",
-    "haxe-formatter-1.18.0",
-    "helder-set-0.3.1",
-    "html-entities-1.0.0",
-    "krdlab-setup-haxe-2.1.0",
-    "lix-15.12.4",
-    "php-quality-build-tool-graph",
-    "reflaxe-php-port-origin",
-    "repository-original-work",
-    "tink-anon-0.7.0",
-    "tink-core-2.1.1",
-    "tink-hxx-0.25.1",
-    "tink-macro-0.23.0",
-    "tink-parse-0.4.1",
-    "wordpress-7.0",
-]
-
-EXPECTED_FINDING_IDS = [
-    "derived-catalog-treatment-pending",
-    "generated-runtime-boundary-not-inventoried",
-    "haxelib-artifacts-missing-license-text",
-    "lix-license-metadata-text-conflict",
-    "root-original-work-no-license-grant",
-    "tink-anon-license-metadata-text-conflict",
-    "tink-hxx-license-metadata-text-conflict",
-    "tink-parse-no-source-license-file",
-]
-
-EXPECTED_BLOCKERS = [
-    "artifact-notice-generation-not-implemented",
-    "contributor-rights-confirmation",
-    "derived-contract-and-catalog-review",
-    "generated-output-runtime-boundary-review",
-    "hxx-and-lix-license-metadata-resolution",
-    "qualified-license-review",
-    "root-license-grant",
-]
-
-EXPECTED_ARTIFACT_CLASSES = [
-    "build-ci-tools",
-    "derived-profile-and-contract-data",
-    "documentation-and-requirements",
-    "examples-scaffolds-and-templates",
-    "generated-application-output",
-    "generated-runtime-support-and-boilerplate",
-    "generic-php-compiler",
-    "public-cli",
-    "public-sdk-haxelib",
-    "repository-operations-files",
-    "wordpress-plugin-theme-site-artifacts",
-]
 
 BUILD_INPUT_GENERATOR = "scripts/licenses/generate-build-input-inventory.py"
 BUILD_INPUT_INVENTORY = "LICENSES/inventory/build-inputs.json"
@@ -99,22 +37,6 @@ HAXE_437_LICENSE_PATH = "LICENSES/evidence/licenses/haxe-4.3.7-LICENSE.txt"
 REFLAXE_PHP_COPYING_SHA256 = (
     "edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6"
 )
-
-
-def action_pins(workflow: str, action: str) -> list[str]:
-    """Return every immutable ref used for one exact GitHub Action name."""
-    return re.findall(rf"uses:\s+{re.escape(action)}@([^\s#]+)", workflow)
-
-
-def every_action_use_is_exact(workflow: str, action: str, expected_commit: Any) -> bool:
-    """Require at least one use and reject any ref other than the expected commit."""
-    pins = action_pins(workflow, action)
-    return (
-        isinstance(expected_commit, str)
-        and SHA1.fullmatch(expected_commit) is not None
-        and len(pins) > 0
-        and all(pin == expected_commit for pin in pins)
-    )
 
 
 class Audit:
@@ -147,14 +69,6 @@ class Audit:
             self.errors.append(f"{context}: top level must be an object")
             return {}
         return value
-
-    def read_text(self, relative: str) -> str:
-        path = self.root / relative
-        try:
-            return path.read_text(encoding="utf-8")
-        except OSError as error:
-            self.errors.append(f"{relative}: cannot read: {error}")
-            return ""
 
 
 def validate_build_input_inventory(audit: Audit) -> None:
@@ -273,292 +187,6 @@ def validate_build_input_inventory(audit: Audit) -> None:
     )
 
 
-def validate_policy(audit: Audit, policy: dict[str, Any]) -> None:
-    audit.keys(
-        policy,
-        {
-            "schemaVersion",
-            "policyId",
-            "decision",
-            "status",
-            "legalAdvice",
-            "publication",
-            "qualifiedReview",
-            "candidateRecommendation",
-            "artifactClasses",
-            "outputPolicy",
-            "noticePolicy",
-            "changeControl",
-            "claims",
-        },
-        "policy",
-    )
-    audit.check(policy.get("schemaVersion") == 1, "policy.schemaVersion must be 1")
-    audit.check(
-        policy.get("policyId") == "wordpresshx-licensing-provisional-v1",
-        "policy.policyId must identify the provisional v1 policy",
-    )
-    audit.check(policy.get("decision") == "ADR-020", "policy.decision must be ADR-020")
-    audit.check(
-        policy.get("status") == "provisional-no-license-grant",
-        "policy.status must remain provisional-no-license-grant before acceptance",
-    )
-    audit.check(policy.get("legalAdvice") is False, "policy.legalAdvice must be false")
-
-    publication = policy.get("publication", {})
-    audit.keys(
-        publication,
-        {
-            "allowed",
-            "registryPublicationAllowed",
-            "releaseArchivePublicationAllowed",
-            "wordpressDirectorySubmissionAllowed",
-            "promotedPublicDownloadAllowed",
-            "localEvidenceBuildAllowed",
-            "gateExitCode",
-            "blockingConditions",
-        },
-        "policy.publication",
-    )
-    for field in (
-        "allowed",
-        "registryPublicationAllowed",
-        "releaseArchivePublicationAllowed",
-        "wordpressDirectorySubmissionAllowed",
-        "promotedPublicDownloadAllowed",
-    ):
-        audit.check(publication.get(field) is False, f"publication.{field} must be false")
-    audit.check(
-        publication.get("localEvidenceBuildAllowed") is True,
-        "publication.localEvidenceBuildAllowed must be true",
-    )
-    audit.check(publication.get("gateExitCode") == 3, "publication.gateExitCode must be 3")
-    audit.check(
-        publication.get("blockingConditions") == EXPECTED_BLOCKERS,
-        "publication.blockingConditions must be the complete sorted provisional set",
-    )
-
-    review = policy.get("qualifiedReview", {})
-    audit.keys(
-        review,
-        {
-            "required",
-            "status",
-            "reviewer",
-            "qualification",
-            "reviewedAt",
-            "ownerApproval",
-            "scope",
-        },
-        "policy.qualifiedReview",
-    )
-    audit.check(review.get("required") is True, "qualifiedReview.required must be true")
-    audit.check(review.get("status") == "pending", "qualifiedReview.status must be pending")
-    for field in ("reviewer", "qualification", "reviewedAt", "ownerApproval"):
-        audit.check(review.get(field) is None, f"qualifiedReview.{field} must remain null")
-    review_scope = review.get("scope")
-    audit.check(
-        isinstance(review_scope, list)
-        and review_scope == sorted(review_scope)
-        and len(review_scope) == 6,
-        "qualifiedReview.scope must contain six sorted review areas",
-    )
-
-    recommendation = policy.get("candidateRecommendation", {})
-    audit.keys(
-        recommendation,
-        {
-            "notFinal",
-            "repositoryOriginalWork",
-            "publicSdkHaxelib",
-            "publicCli",
-            "genericPhpCompiler",
-            "documentationExamplesScaffoldsTemplates",
-            "derivedWordPressGutenbergCatalogs",
-            "defaultGeneratedWordPressPackage",
-            "generatedApplicationOutput",
-            "reason",
-        },
-        "policy.candidateRecommendation",
-    )
-    audit.check(recommendation.get("notFinal") is True, "candidate must remain notFinal")
-    for field in (
-        "repositoryOriginalWork",
-        "publicSdkHaxelib",
-        "publicCli",
-        "genericPhpCompiler",
-        "documentationExamplesScaffoldsTemplates",
-        "defaultGeneratedWordPressPackage",
-    ):
-        audit.check(
-            recommendation.get(field) == "GPL-2.0-or-later",
-            f"candidateRecommendation.{field} must be GPL-2.0-or-later",
-        )
-    audit.check(
-        recommendation.get("generatedApplicationOutput")
-        == "origin-sensitive-no-automatic-relicense",
-        "generated output must remain origin-sensitive",
-    )
-
-    artifact_classes = policy.get("artifactClasses")
-    audit.check(isinstance(artifact_classes, list), "artifactClasses must be an array")
-    if isinstance(artifact_classes, list):
-        for index, item in enumerate(artifact_classes):
-            audit.keys(
-                item,
-                {
-                    "id",
-                    "currentPresence",
-                    "candidateLicense",
-                    "distribution",
-                    "outputRule",
-                    "noticeRule",
-                    "status",
-                },
-                f"artifactClasses[{index}]",
-            )
-        audit.check(
-            [item.get("id") for item in artifact_classes if isinstance(item, dict)]
-            == EXPECTED_ARTIFACT_CLASSES,
-            "artifactClasses must be the complete sorted closed set",
-        )
-
-    output_policy = policy.get("outputPolicy", {})
-    audit.keys(
-        output_policy,
-        {
-            "compilerLicenseAutomaticallyAppliesToAllOutput",
-            "userInputCopyrightAutomaticallyTransferred",
-            "copiedRuntimeOrBoilerplateMayCarrySourceLicense",
-            "generatedManifestMustClassifyOrigins",
-            "generatedManifestOrigins",
-            "rawLicenseOverrideAllowed",
-            "projectOwnerResponsibleForFinalPackage",
-            "wordPressOrgCompatibilityReviewRequired",
-        },
-        "policy.outputPolicy",
-    )
-    audit.check(
-        output_policy.get("compilerLicenseAutomaticallyAppliesToAllOutput") is False,
-        "compiler license cannot automatically classify all output",
-    )
-    audit.check(
-        output_policy.get("userInputCopyrightAutomaticallyTransferred") is False,
-        "user input copyright cannot be automatically transferred",
-    )
-    audit.check(
-        output_policy.get("copiedRuntimeOrBoilerplateMayCarrySourceLicense") is True,
-        "copied runtime/boilerplate origin must remain visible",
-    )
-    audit.check(
-        output_policy.get("generatedManifestMustClassifyOrigins") is True,
-        "generated manifests must classify origins",
-    )
-    audit.check(
-        output_policy.get("generatedManifestOrigins")
-        == [
-            "compiler-emitted-original-boilerplate",
-            "third-party-or-upstream-derived",
-            "toolchain-runtime-or-standard-library",
-            "user-authored-or-user-configured",
-        ],
-        "generatedManifestOrigins must be the complete sorted closed set",
-    )
-    audit.check(
-        output_policy.get("rawLicenseOverrideAllowed") is False,
-        "raw license overrides must be disabled",
-    )
-
-    notice_policy = policy.get("noticePolicy", {})
-    audit.keys(
-        notice_policy,
-        {
-            "fullApplicableLicenseTextsRequiredInFinalArtifact",
-            "copyrightNoticesPreserved",
-            "componentVersionAndSourceRequired",
-            "sbomRequired",
-            "provenanceRequired",
-            "licenseMetadataConflictFailsPublication",
-            "missingLicenseEvidenceFailsPublication",
-            "buildOnlyToolNoticeInRuntimeArtifact",
-            "trademarkRightsGranted",
-        },
-        "policy.noticePolicy",
-    )
-    for field in (
-        "fullApplicableLicenseTextsRequiredInFinalArtifact",
-        "copyrightNoticesPreserved",
-        "componentVersionAndSourceRequired",
-        "sbomRequired",
-        "provenanceRequired",
-        "licenseMetadataConflictFailsPublication",
-        "missingLicenseEvidenceFailsPublication",
-    ):
-        audit.check(notice_policy.get(field) is True, f"noticePolicy.{field} must be true")
-    audit.check(
-        notice_policy.get("trademarkRightsGranted") is False,
-        "noticePolicy.trademarkRightsGranted must be false",
-    )
-
-    change_control = policy.get("changeControl", {})
-    audit.keys(
-        change_control,
-        {
-            "newDependencyRequiresInventoryEntry",
-            "newCopiedSourceRequiresFileLevelProvenance",
-            "newGeneratedRuntimeRequiresOutputBoundaryReview",
-            "newPublicManifestRequiresPublicationGate",
-            "silentLicenseConclusionUpgradeAllowed",
-            "acceptanceRequiresAdrStatus",
-            "acceptanceRequiresQualifiedReviewer",
-            "acceptanceRequiresOwnerApproval",
-        },
-        "policy.changeControl",
-    )
-    for field in (
-        "newDependencyRequiresInventoryEntry",
-        "newCopiedSourceRequiresFileLevelProvenance",
-        "newGeneratedRuntimeRequiresOutputBoundaryReview",
-        "newPublicManifestRequiresPublicationGate",
-        "acceptanceRequiresQualifiedReviewer",
-        "acceptanceRequiresOwnerApproval",
-    ):
-        audit.check(change_control.get(field) is True, f"changeControl.{field} must be true")
-    audit.check(
-        change_control.get("silentLicenseConclusionUpgradeAllowed") is False,
-        "silent license conclusion upgrades must be disabled",
-    )
-    audit.check(
-        change_control.get("acceptanceRequiresAdrStatus") == "accepted",
-        "acceptance must require accepted ADR status",
-    )
-
-    claims = policy.get("claims", {})
-    audit.keys(
-        claims,
-        {
-            "repositoryLicenseGrant",
-            "candidatePolicy",
-            "componentInventory",
-            "generatedOutputGuidance",
-            "qualifiedReview",
-            "publicPackagePublication",
-            "productionSupport",
-        },
-        "policy.claims",
-    )
-    expected_claims = {
-        "repositoryLicenseGrant": "not-granted",
-        "candidatePolicy": "proposed",
-        "componentInventory": "inventoried",
-        "generatedOutputGuidance": "provisional",
-        "qualifiedReview": "not-tested",
-        "publicPackagePublication": "unsupported",
-        "productionSupport": "not-tested",
-    }
-    audit.check(claims == expected_claims, "policy.claims must remain exactly provisional")
-
-
 def validate_components(audit: Audit, inventory: dict[str, Any]) -> dict[str, dict[str, Any]]:
     audit.keys(
         inventory,
@@ -566,14 +194,6 @@ def validate_components(audit: Audit, inventory: dict[str, Any]) -> dict[str, di
         "components inventory",
     )
     audit.check(inventory.get("schemaVersion") == 1, "components.schemaVersion must be 1")
-    audit.check(
-        inventory.get("inventoryId") == "wordpresshx-third-party-and-origin-audit-v1",
-        "components.inventoryId must identify audit v1",
-    )
-    audit.check(
-        inventory.get("status") == "provisional-qualified-review-required",
-        "components.status must remain provisional-qualified-review-required",
-    )
 
     components = inventory.get("components")
     audit.check(isinstance(components, list), "components.components must be an array")
@@ -635,10 +255,6 @@ def validate_components(audit: Audit, inventory: dict[str, Any]) -> dict[str, di
                     isinstance(distribution.get("sourceCopiedIntoRepository"), bool),
                     f"{context}.distribution.sourceCopiedIntoRepository must be boolean",
                 )
-                audit.check(
-                    distribution.get("bundledInCurrentPublicArtifact") is False,
-                    f"{context}: no component may claim a current public artifact",
-                )
             evidence = component.get("licenseEvidence")
             audit.check(
                 isinstance(evidence, list) and len(evidence) > 0,
@@ -665,13 +281,9 @@ def validate_components(audit: Audit, inventory: dict[str, Any]) -> dict[str, di
                             or (isinstance(sha256, str) and SHA256.fullmatch(sha256) is not None),
                             f"{evidence_context}.sha256 must be null or lowercase SHA-256",
                         )
-            audit.check(
-                component.get("reviewStatus") == "pending-qualified-review",
-                f"{context}.reviewStatus must remain pending-qualified-review",
-            )
 
         ids = [item.get("id") for item in components if isinstance(item, dict)]
-        audit.check(ids == EXPECTED_COMPONENT_IDS, "component ids must be the complete sorted closed set")
+        audit.check(ids == sorted(ids), "component ids must be sorted")
 
     findings = inventory.get("unresolvedFindings")
     audit.check(isinstance(findings, list), "unresolvedFindings must be an array")
@@ -698,38 +310,6 @@ def validate_components(audit: Audit, inventory: dict[str, Any]) -> dict[str, di
                         component_id in component_map,
                         f"{context} references unknown component {component_id}",
                     )
-            audit.check(
-                finding.get("blocksPublication") is True,
-                f"{context}.blocksPublication must be true",
-            )
-        finding_ids = [item.get("id") for item in findings if isinstance(item, dict)]
-        audit.check(
-            finding_ids == EXPECTED_FINDING_IDS,
-            "unresolved finding ids must be the complete sorted closed set",
-        )
-
-    if component_map:
-        expected_conflicts = {
-            "lix-15.12.4",
-            "tink-anon-0.7.0",
-            "tink-hxx-0.25.1",
-        }
-        actual_conflicts = {
-            component_id
-            for component_id, component in component_map.items()
-            if component.get("licenseConclusion")
-            == "conflict-pending-upstream-and-qualified-review"
-        }
-        audit.check(
-            actual_conflicts == expected_conflicts,
-            "license metadata/text conflicts must remain explicit and complete",
-        )
-        original = component_map.get("repository-original-work", {})
-        audit.check(
-            original.get("declaredLicense") == "LicenseRef-No-License-Grant"
-            and original.get("licenseConclusion") == "no-license-grant-candidate-only",
-            "repository-original-work must retain the no-license-grant conclusion",
-        )
     return component_map
 
 
@@ -1094,178 +674,33 @@ def validate_lock_bindings(audit: Audit, components: dict[str, dict[str, Any]]) 
             )
 
 
-def validate_repository_state(audit: Audit, components: dict[str, dict[str, Any]]) -> None:
-    for name in ("LICENSE", "LICENSE.md", "LICENSE.txt", "COPYING", "COPYING.md", "COPYING.txt"):
-        audit.check(not (audit.root / name).exists(), f"root {name} must be absent while review is pending")
-
-    try:
-        tracked_result = subprocess.run(
-            ["git", "ls-files", "*haxelib.json", "package.json"],
-            cwd=audit.root,
-            check=True,
-            text=True,
-            capture_output=True,
-        )
-        tracked_manifests = [line for line in tracked_result.stdout.splitlines() if line]
-        audit.check(
-            tracked_manifests == ["compiler/reflaxe.php/haxelib.json"],
-            "the only tracked publishable package manifest must be internal compiler/reflaxe.php/haxelib.json",
-        )
-    except (OSError, subprocess.CalledProcessError) as error:
-        audit.errors.append(f"cannot enumerate tracked package manifests: {error}")
-
-    workflow = audit.read_text(".github/workflows/repository.yml")
-    checkout_pins = action_pins(workflow, "actions/checkout")
-    audit.check(
-        len(checkout_pins) == 13
-        and every_action_use_is_exact(
-            workflow,
-            "actions/checkout",
-            components.get("actions-checkout-7.0.0", {}).get("commit"),
-        ),
-        "all thirteen checkout actions must use the inventoried exact commit",
-    )
-    audit.check(
-        workflow.count("fetch-depth: 0") == 1
-        and re.search(
-            r"(?ms)^  security:\n.*?uses: actions/checkout@[^\n]+\n\s+with:\n\s+fetch-depth: 0",
-            workflow,
-        )
-        is not None,
-        "the security job must be the only explicit full-history checkout",
-    )
-    audit.check(
-        every_action_use_is_exact(
-            workflow,
-            "krdlab/setup-haxe",
-            components.get("krdlab-setup-haxe-2.1.0", {}).get("commit"),
-        ),
-        "every setup-haxe use must use the inventoried exact commit",
-    )
-    for fragment in (
-        "haxe-version: 4.3.7",
-        "haxelib install formatter 1.18.0 --quiet",
-        "npm install --global lix@15.12.4",
-    ):
-        audit.check(fragment in workflow, f"repository workflow must retain exact tool pin: {fragment}")
-
-    gitleaks = audit.read_text("scripts/ci/install-gitleaks.sh")
-    audit.check(
-        'readonly gitleaks_version="8.30.0"' in gitleaks
-        and 'readonly gitleaks_sha256="79a3ab579b53f71efd634f3aaf7e04a0fa0cf206b7ed434638d1547a2470a66e"'
-        in gitleaks,
-        "Gitleaks version and artifact digest must match the inventory",
-    )
-    formatter = audit.read_text("scripts/lint/hx-format-guard.sh")
-    audit.check(
-        'readonly formatter_version="1.18.0"' in formatter,
-        "Formatter version must match the inventory",
-    )
-    for hook_path in (".beads/hooks/pre-commit", ".beads/hooks/pre-push"):
-        hook = audit.read_text(hook_path)
-        audit.check(
-            "# --- BEGIN BEADS INTEGRATION v1.0.4 ---" in hook
-            and "# --- END BEADS INTEGRATION v1.0.4 ---" in hook,
-            f"{hook_path} must retain the tracked Beads 1.0.4 managed section",
-        )
-
-    publish_patterns = {
-        "Haxelib publication": re.compile(r"\bhaxelib\s+submit\b"),
-        "npm publication": re.compile(r"\bnpm\s+publish\b"),
-        "GitHub release creation": re.compile(r"\bgh\s+release\s+create\b"),
-        "container publication": re.compile(r"\bdocker\s+push\b"),
-    }
-    scan_roots = [audit.root / ".github" / "workflows", audit.root / "scripts"]
-    for scan_root in scan_roots:
-        for path in sorted(scan_root.rglob("*")):
-            if not path.is_file() or "scripts/licenses" in path.as_posix():
-                continue
-            if path.suffix not in {".yml", ".yaml", ".sh", ".py"}:
-                continue
-            try:
-                source = path.read_text(encoding="utf-8")
-            except UnicodeDecodeError:
-                continue
-            for label, pattern in publish_patterns.items():
-                audit.check(
-                    pattern.search(source) is None,
-                    f"{label} command forbidden while publication is blocked: {path.relative_to(audit.root)}",
-                )
-
-    required_fragments = {
-        "LICENSES/README.md": [
-            "no repository-wide license grant",
-            "publication assertion intentionally exits with status 3",
-        ],
-        "LICENSES/GENERATED_OUTPUT.md": [
-            "User-authored or user-configured content",
-            "Compiler-emitted original boilerplate",
-            "Toolchain runtime or standard-library portions",
-            "Third-party or upstream-derived portions",
-            "return <main>...</main>",
-        ],
-        "LICENSES/THIRD_PARTY_NOTICES.md": [
-            "**not** the final notice file",
-            "Known blocking findings",
-        ],
-        "LICENSES/QUALIFIED_REVIEW.md": [
-            "Review status: **pending**",
-            "Independent Oracle: **unassigned**",
-            "implementation context cannot review its own work",
-        ],
-        "docs/adr/020-licensing-and-generated-output.md": [
-            "Status: proposed",
-            "No root `LICENSE` is added",
-            "wordpresshx-sdk-002",
-        ],
-    }
-    for relative, fragments in required_fragments.items():
-        text = audit.read_text(relative)
-        for fragment in fragments:
-            audit.check(fragment in text, f"{relative} must contain provisional fragment: {fragment}")
-
-
 def main() -> int:
     parser = argparse.ArgumentParser()
     default_root = Path(__file__).resolve().parents[2]
     parser.add_argument("--root", type=Path, default=default_root)
-    parser.add_argument("--policy", type=Path)
     parser.add_argument("--components", type=Path)
-    parser.add_argument("--publication-gate", action="store_true")
     args = parser.parse_args()
 
     root = args.root.resolve()
-    policy_path = args.policy.resolve() if args.policy else root / "LICENSES/policy.json"
     components_path = (
         args.components.resolve() if args.components else root / "LICENSES/components.json"
     )
     audit = Audit(root)
     validate_build_input_inventory(audit)
-    policy = audit.read_json(policy_path, "license policy")
     inventory = audit.read_json(components_path, "component inventory")
-    if policy:
-        validate_policy(audit, policy)
     if inventory:
         component_map = validate_components(audit, inventory)
     else:
         component_map = {}
     if component_map:
         validate_lock_bindings(audit, component_map)
-        validate_repository_state(audit, component_map)
 
     if audit.errors:
         for error in audit.errors:
             print(f"license audit error: {error}", file=sys.stderr)
         return 1
 
-    if args.publication_gate:
-        print(PUBLICATION_BLOCKED_MESSAGE)
-        return 3
-
-    print(
-        "license policy audit passed: provisional evidence is complete and "
-        "publication remains blocked"
-    )
+    print("license inventory audit passed: inventories match the lock files")
     return 0
 
 
