@@ -4,6 +4,7 @@ package reflaxe.php.compiler;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
 import haxe.macro.TypedExprTools;
+import reflaxe.php.compiler.PhpHaxeTypes.PhpHaxeType;
 #end
 
 #if macro
@@ -21,8 +22,8 @@ class PhpStringClosureShape {
 			case TFun(arguments, result):
 				arguments.length == 1
 				&& !arguments[0].opt
-				&& TypeTools.toString(arguments[0].t) == "String"
-				&& TypeTools.toString(result) == "String";
+				&& PhpHaxeTypes.classify(arguments[0].t) == HaxeString
+				&& PhpHaxeTypes.classify(result) == HaxeString;
 			case _: false;
 		}
 	}
@@ -39,8 +40,8 @@ class PhpStringClosureShape {
 			case TFunction(functionData)
 				if (functionData.args.length == 1
 					&& functionData.args[0].value == null
-					&& TypeTools.toString(functionData.args[0].v.t) == "String"
-					&& TypeTools.toString(functionData.t) == "String"):
+					&& PhpHaxeTypes.classify(functionData.args[0].v.t) == HaxeString
+					&& PhpHaxeTypes.classify(functionData.t) == HaxeString):
 				analyzeFunction(functionData);
 			case TMeta(_, inner) | TParenthesis(inner): analyze(inner);
 			case _: null;
@@ -69,7 +70,7 @@ class PhpStringClosureShape {
 			case TLocal(variable):
 				if (localIds.exists(variable.id)) {
 					true;
-				} else if (TypeTools.toString(variable.t) == "String") {
+				} else if (PhpHaxeTypes.classify(variable.t) == HaxeString) {
 					captures.set(variable.id, variable);
 					true;
 				} else {

@@ -23,8 +23,9 @@ class CompilerInit {
 		MacroCompiler.define("reflaxe_php");
 		final config = new PhpCompilerConfig();
 		retypeApplicationSources(Context.definedValue("reflaxe_php_source_root"));
-		Context.onAfterTyping(PhpTypedAstValidator.validateModules);
-		ReflectCompiler.AddCompiler(new PhpCompiler(config), {
+		final compiler = new PhpCompiler(config);
+		Context.onAfterTyping(compiler.lowerApplication);
+		ReflectCompiler.AddCompiler(compiler, {
 			outputDirDefineName: "reflaxe_php_output",
 			fileOutputType: Manual,
 			fileOutputExtension: ".php",

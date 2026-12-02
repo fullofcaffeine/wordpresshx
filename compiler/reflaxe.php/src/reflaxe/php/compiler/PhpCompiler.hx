@@ -6,7 +6,6 @@ import haxe.io.Path;
 import haxe.macro.Context;
 import haxe.macro.Expr.Position;
 import haxe.macro.Type;
-import haxe.macro.TypeTools;
 import haxe.macro.TypedExprTools;
 import reflaxe.GenericCompiler;
 import reflaxe.data.ClassFuncData;
@@ -17,6 +16,7 @@ import reflaxe.output.StringOrBytes;
 import reflaxe.php.compiler.PhpArtifactManifestWriter.PhpCompilationArtifactKind;
 import reflaxe.php.compiler.PhpArtifactManifestWriter.PhpCompilationArtifactRecord;
 import reflaxe.php.compiler.PhpGeneratedOutputOwner.PhpOwnedGeneratedFile;
+import reflaxe.php.compiler.PhpHaxeTypes.PhpHaxeType;
 import reflaxe.php.compiler.PhpModulePlan.PhpModuleNode;
 import reflaxe.php.ir.PhpClass;
 import reflaxe.php.ir.PhpDeclaration;
@@ -52,6 +52,7 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 	var config:PhpCompilerConfig;
 	var sources:PhpSourceRegistry;
 	var lowerer:PhpTypedAstLowerer;
+	var loweredClasses:Map<String, PhpClass> = [];
 	var loweredTypes:Array<PhpLoweredTypeArtifact> = [];
 	var generatedFiles:Array<PhpOwnedGeneratedFile> = [];
 
@@ -60,9 +61,43 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 		this.config = config;
 	}
 
-	override public function onCompileStart():Void {
+	/**
+		Lowers every source-owned class as soon as Haxe has typed the program.
+
+		Lowering is the one pass that decides what reflaxe.php admits (see
+		PhpTypedAstLowerer), so an unsupported shape stops the build here, before
+		Reflaxe runs and before any PHP is written.
+
+		It must run now, not when Reflaxe calls compileClassImpl. Haxe's own
+		filters run in between and rewrite function bodies (`false && f()`
+		becomes `false`, `if` conditions gain parentheses), and reflaxe.php
+		translates the program as written. Reflaxe's findFuncData caches the
+		function data read here, so the data Reflaxe later passes to
+		compileClassImpl carries these same bodies.
+	**/
+	public function lowerApplication(moduleTypes:Array<ModuleType>):Void {
+		PhpSemanticCapabilities.requireAdmitted(UnsupportedAstDiagnostic);
 		sources = new PhpSourceRegistry(config);
 		lowerer = new PhpTypedAstLowerer(sources);
+		loweredClasses = [];
+		for (moduleType in moduleTypes) {
+			switch (moduleType) {
+				case TClassDecl(classRef):
+					final classType = classRef.get();
+					if (sources.owns(classType.pos)) {
+						loweredClasses.set(PhpArtifactLayout.typeIdentity(classType.module, classType.name), lowerer.lowerClass(classType));
+					}
+				case TEnumDecl(enumRef):
+					final enumType = enumRef.get();
+					if (sources.owns(enumType.pos)) {
+						Context.fatalError("reflaxe.php tracer does not yet support application enums", enumType.pos);
+					}
+				case _:
+			}
+		}
+	}
+
+	override public function onCompileStart():Void {
 		loweredTypes = [];
 		generatedFiles = [];
 	}
@@ -72,17 +107,21 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 	}
 
 	override public function shouldGenerateEnum(enumType:EnumType):Bool {
-		if (sources.owns(enumType.pos)) {
-			Context.fatalError("reflaxe.php tracer does not yet support application enums", enumType.pos);
-		}
+		// lowerApplication has already rejected every source-owned enum.
 		return false;
 	}
 
 	public function compileClassImpl(classType:ClassType, varFields:Array<ClassVarData>, funcFields:Array<ClassFuncData>):Null<PhpStagedOutput> {
+		final identity = PhpArtifactLayout.typeIdentity(classType.module, classType.name);
+		final declaration = loweredClasses.get(identity);
+		if (declaration == null) {
+			Context.fatalError("reflaxe.php internal error: Reflaxe passed a class that was not lowered after typing", classType.pos);
+			return null;
+		}
 		loweredTypes.push({
-			identity: PhpArtifactLayout.typeIdentity(classType.module, classType.name),
+			identity: identity,
 			path: PhpArtifactLayout.typePath(classType.module, classType.name),
-			declaration: lowerer.lowerClass(classType, varFields, funcFields),
+			declaration: declaration,
 			dependencies: collectDependencies(classType, funcFields),
 			position: classType.pos
 		});
@@ -213,8 +252,8 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 				case TField(_, FInstance(classRef, _, fieldRef))
 					if (classRef.get().pack.length == 0 && classRef.get().name == "String" && fieldRef.get().name == "length"):
 					dependencies.set(PhpRuntimeLibrary.STRING_IDENTITY, true);
-				case TBinop(OpAdd | OpSub, _, _) if (TypeTools.toString(expression.t) == "Int"
-					&& !PhpTypedAstValidator.isCompilerProvenInt32(expression)):
+				case TBinop(OpAdd | OpSub, _, _) if (PhpHaxeTypes.classify(expression.t) == HaxeInt
+					&& !PhpTypedAstLowerer.isCompilerProvenInt32(expression)):
 					dependencies.set(PhpRuntimeLibrary.INT32_IDENTITY, true);
 				case TField(_, FInstance(classRef, _, _)) | TNew(classRef, _, _):
 					final dependencyClass = classRef.get();
