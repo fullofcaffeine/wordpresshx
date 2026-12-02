@@ -42,6 +42,7 @@ public static function page(string $pageClass, string $title, string $detailsUrl
 | Position | Accepted value | Written as |
 |---|---|---|
 | element text | `String` | `esc_html` |
+| element text | `Int` | its decimal text through `esc_html` |
 | element text | `ServerMarkup` from another server HXX function | as is |
 | element text | `KsesHtml<PostContentPolicy>` from `Kses.postContent` | `wp_kses_post` |
 | ordinary attribute | `String` | `esc_attr` |
@@ -63,19 +64,68 @@ literal in a URL attribute or in `Url.literal` must start with `https://`,
 `http://`, a single `/`, or `#`, and must not contain whitespace, control
 characters, or a backslash.
 
+Markup can choose between branches and repeat a body for each item of a
+list:
+
+```haxe
+public static function list(heading:String, titles:Array<String>, remaining:Int, showDone:Bool):ServerMarkup {
+	return <section class="todo-list">
+		<h2>{heading} ({remaining} left)</h2>
+		<if {remaining == 0}>
+			<p class="empty">All done</p>
+		<else>
+			<ul>
+				<for {title in titles}>
+					<li class="todo" data-title={title}>{title}</li>
+				</for>
+			</ul>
+		</if>
+		<if {showDone}><a href="/todos?view=done">Show done</a></if>
+	</section>;
+}
+```
+
+`<if {condition}>` takes a `Bool` and may have `<elseif {...}>` and
+`<else>` branches; without `<else>` it writes nothing when the condition is
+false. `<for {name in list}>` takes an `Array<String>` parameter (not an
+array literal, which Haxe unrolls, and reflaxe.php admits no `Array<String>`
+local) and binds `name` as a `String` in its body; loops may nest. The
+expression forms `{if (c) a else b}` and `{for (x in list) x}` cover the
+simple cases, with each branch or body value escaped by its own type; they are
+not full equivalents of the tags (an `else if` chain is typed as one Haxe
+value, and an `if` without `else` inside `{for}` is rejected), so use
+`<if>`/`<elseif>` and `<for>` for anything more. Both are
+checked like any other markup, so a list item in an attribute still goes
+through `esc_attr` and cannot reach a URL position. A local or loop
+variable named `wordpress` or `std` is rejected, because it would hide a
+name the generated code uses. The PHP is still one expression, with a PHP conditional for each
+`<if>` and `implode` over `array_map` for each `<for>`:
+
+```php
+public static function list(string $heading, array $titles, int $remaining, bool $showDone): string {
+	return '<section class="todo-list"><h2>' . \esc_html( $heading ) . ' (' . \esc_html( (string) $remaining ) . ' left)</h2>' . ( $remaining === 0 ? '<p class="empty">All done</p>' : '<ul>' . \implode( '', \array_map( static function (string $title): string {
+		return '<li class="todo" data-title="' . \esc_attr( $title ) . '">' . \esc_html( $title ) . '</li>';
+	}, $titles ) ) . '</ul>' ) . ( $showDone ? '<a href="/todos?view=done">Show done</a>' : '' ) . '</section>';
+}
+```
+
 `HtmlGrammar` is the one element and attribute table. It rejects unknown
 elements and attributes, event handler attributes, WordPress Interactivity
 directives (`data-wp-*`), `style`, `srcdoc`, `srcset`, raw HTML attributes, `script`, `style`, `textarea`, embedded
 documents, and other namespaces, each with a positioned compile error. The
 SDK-080 parser adapter reads its element and void-element lists too.
 
-Not lowered yet, each a compile error: `if`/`for`/`switch`/`let` blocks,
-spreads, components, `{import "file"}`, `$` in a quoted attribute value
-(HXX does not interpolate it; use `{...}`), dynamic boolean attributes, and
-values other than those in the table, such as `Int` text. reflaxe.php also
-requires every parameter of a `ServerMarkup` function to be
-`String`-represented, and rejects an extern declared to return
-`ServerMarkup` (or any abstract) when its call is used as a value.
+Not lowered yet, each a compile error: `switch` and `let` blocks, `<for>`
+over anything but an `Array<String>` (such as a list of records), spreads,
+components, `{import "file"}`, `$` in a quoted attribute value (HXX does
+not interpolate it; use `{...}`), dynamic boolean attributes, and values
+other than those in the table, such as `Int` in an attribute or `Float`
+text. reflaxe.php also requires every parameter of a static `ServerMarkup`
+function to be a `String`-represented type, `Int`, `Bool`, or
+`Array<String>` (and of an instance method, a `String`); a loop body may
+read only `String`, `Bool`, `Int`, and `Array<String>` values from outside
+it. It rejects an extern declared to
+return `ServerMarkup` (or any abstract) when its call is used as a value.
 
 Known gaps: tink_hxx 0.25.1 decodes only named character references in
 markup text, so `&#60;` is shown literally as `&#60;` rather than as `<`.
