@@ -314,7 +314,46 @@ class PhpTypedAstLowerer {
 		return classType.module + ":" + nativeClassPath(classType).join(".");
 	}
 
+	/**
+		True for a member method of an abstract, including `@:to`, `@:op`, and
+		`@:arrayAccess` functions with a body. Haxe compiles each one to a static
+		method of the abstract's implementation class whose first parameter is
+		the abstract's value, named `this`. Parsed Haxe source cannot name a
+		parameter `this`, so in an implementation class the name identifies
+		these methods. (A macro can build a parameter named `this` in any
+		class; requirePhpVariableName rejects that.)
+
+		PHP refuses `$this` as a parameter name, so when Reflaxe emits such a
+		method, PHP refuses to load the file. Renaming the parameter would let
+		the file load, but the method still could not run: a value of an
+		abstract that is not plain (see PhpHaxeTypes) cannot be a local, a
+		parameter, or a return value, and converting a value to the abstract
+		is typed as a TCast node, which no lowering admits. Only another
+		member method of the same abstract could call it.
+
+		So these methods are rejected where they are declared. That includes
+		methods Reflaxe would not emit (`-dce full` removes an unused one, and
+		an `extern inline` one is never emitted), because the lowerer checks
+		every member, emitted or not (see lowerClass), and these methods can
+		never be called in the subset.
+
+		A static method of an abstract has no `this` and lowers like any other
+		static method. An abstract's constructor (`_new`) has no `this`
+		parameter either; it returns the abstract, which the signature check
+		rejects.
+	**/
+	static function isAbstractMemberMethod(functionData:ClassFuncData):Bool {
+		return switch (functionData.classType.kind) {
+			case KAbstractImpl(_): functionData.args.length > 0 && functionData.args[0].getName() == "this";
+			case _: false;
+		}
+	}
+
 	function lowerMethod(functionData:ClassFuncData):PhpMethod {
+		if (isAbstractMemberMethod(functionData)) {
+			Context.error("reflaxe.php does not support member methods on abstracts, because no admitted code can hold a value of the abstract to call them on; declare the method static or move it to a class",
+				functionData.field.pos);
+		}
 		final isConstructor = functionData.field.name == "new";
 		if (!functionData.isStatic && !isConstructor && PhpHaxeTypes.classify(functionData.ret) != HaxeString) {
 			Context.error("reflaxe.php supports only String-returning instance methods in the admitted instance-layout slice", functionData.field.pos);
@@ -331,7 +370,7 @@ class PhpTypedAstLowerer {
 		methodTryCount = 0;
 		functionReturnType = PhpHaxeTypes.classify(functionData.ret);
 		for (argument in functionData.args) {
-			requireNonSuperglobalName(argument.getName(), functionData.field.pos);
+			requirePhpVariableName(argument.getName(), functionData.field.pos);
 			methodLocalNames.set(argument.getName(), true);
 		}
 		final body = lowerStatementList(functionData.expr, new Map<Int, Int>(), true);
@@ -604,14 +643,24 @@ class PhpTypedAstLowerer {
 		"_SESSION"
 	];
 
-	static function requireNonSuperglobalName(name:String, position:Position):Void {
+	/**
+		Checks that a Haxe local or parameter name can be the PHP variable of
+		the same name. Besides the superglobals, PHP reserves `$this`: it
+		refuses it as a parameter or closure parameter and refuses to assign
+		it. Parsed Haxe source cannot use `this` as a name, but a macro can
+		build a parameter or local named `this`, and Haxe accepts it.
+	**/
+	static function requirePhpVariableName(name:String, position:Position):Void {
 		if (phpSuperglobalNames.contains(name)) {
 			Context.error("reflaxe.php cannot use " + name + " as a local or parameter name because PHP reserves $" + name + " as a superglobal", position);
+		}
+		if (name == "this") {
+			Context.error("reflaxe.php cannot use this as a local or parameter name because PHP reserves $this for the current object", position);
 		}
 	}
 
 	function reserveMethodLocalName(name:String, expression:TypedExpr):Void {
-		requireNonSuperglobalName(name, expression.pos);
+		requirePhpVariableName(name, expression.pos);
 		if (methodLocalNames.exists(name)) {
 			Context.error("reflaxe.php requires unique method-local PHP names across Haxe lexical scopes", expression.pos);
 		}
@@ -870,7 +919,7 @@ class PhpTypedAstLowerer {
 			return PhpString("");
 		}
 		for (argument in plan.functionData.args) {
-			requireNonSuperglobalName(argument.v.name, expression.pos);
+			requirePhpVariableName(argument.v.name, expression.pos);
 		}
 		PhpSemanticCapabilities.requireAdmitted(RequiredStringClosureParameter);
 		PhpSemanticCapabilities.requireAdmitted(StringClosureReturn);
