@@ -21,9 +21,11 @@ import wordpresshx.WordPress.SettingsPage;
 
 	The generated PHP follows the WordPress Plugin Handbook's Settings API
 	pattern. `admin_menu` adds each page with `add_options_page`, so WordPress
-	refuses the page to a user without its capability. `admin_init` registers
-	each setting with `register_setting` and a sanitize callback, and adds one
-	section and one field per setting. The page prints the standard form:
+	refuses the page to a user without its capability. `init` registers each
+	setting with `register_setting`, its sanitize callback, and its default,
+	as core registers its own settings, so they apply in every request and
+	not only in the admin. `admin_init` adds one section per page and one
+	field per setting. The page prints the standard form:
 	`settings_fields` writes the settings group, the `update` action, and the
 	`<group>-options` nonce; `do_settings_sections` prints the fields;
 	`options.php` checks the capability and the nonce, passes each submitted
@@ -37,8 +39,8 @@ import wordpresshx.WordPress.SettingsPage;
 	can submit an array, and other code can call `update_option` with any
 	value. When the value has the setting's type, the typed Haxe method
 	decides what to store. Otherwise the adapter keeps the stored value and,
-	in admin requests, reports a settings error, as WordPress core's own
-	`sanitize_option` does for invalid values.
+	where `add_settings_error` is loaded (admin requests), reports a settings
+	error, as WordPress core's own `sanitize_option` does for invalid values.
 **/
 class PluginSettingsAdapter {
 	/** The native registrations for the generated methods; empty when the plugin has no settings page. */
@@ -49,7 +51,8 @@ class PluginSettingsAdapter {
 		final names = SettingsPage.registrationMethods();
 		return [
 			new WordPressHookRegistration(Action, "admin_menu", id(names[0]), 10, 0),
-			new WordPressHookRegistration(Action, "admin_init", id(names[1]), 10, 0)
+			new WordPressHookRegistration(Action, "init", id(names[1]), 10, 0),
+			new WordPressHookRegistration(Action, "admin_init", id(names[2]), 10, 0)
 		];
 	}
 
@@ -80,6 +83,7 @@ class PluginSettingsAdapter {
 		final names = SettingsPage.registrationMethods();
 		final pages:Array<PhpStmt> = [];
 		final settings:Array<PhpStmt> = [];
+		final fields:Array<PhpStmt> = [];
 		final methods:Array<PhpMethod> = [];
 		for (page in plan.settingsPages) {
 			final generated = SettingsPage.adapterMethods(page.slug, [for (setting in page.settings) setting.name]);
@@ -91,7 +95,7 @@ class PluginSettingsAdapter {
 				PhpString(page.slug),
 				selfCallable(renderMethod)
 			])));
-			settings.push(PhpExprStmt(PhpFunctionCall("\\add_settings_section", [
+			fields.push(PhpExprStmt(PhpFunctionCall("\\add_settings_section", [
 				PhpString(page.slug),
 				PhpString(""),
 				PhpString("__return_false"),
@@ -110,7 +114,7 @@ class PluginSettingsAdapter {
 						entry("default", defaultValue(setting))
 					])
 				])));
-				settings.push(PhpExprStmt(PhpFunctionCall("\\add_settings_field", [
+				fields.push(PhpExprStmt(PhpFunctionCall("\\add_settings_field", [
 					PhpString(setting.name),
 					PhpString(setting.label),
 					selfCallable(fieldMethod),
@@ -124,7 +128,8 @@ class PluginSettingsAdapter {
 		}
 		return [
 			new PhpMethod(PhpPublic, true, false, id(names[0]), [], pluginSource, PhpVoidType, pages),
-			new PhpMethod(PhpPublic, true, false, id(names[1]), [], pluginSource, PhpVoidType, settings)
+			new PhpMethod(PhpPublic, true, false, id(names[1]), [], pluginSource, PhpVoidType, settings),
+			new PhpMethod(PhpPublic, true, false, id(names[2]), [], pluginSource, PhpVoidType, fields)
 		].concat(methods);
 	}
 

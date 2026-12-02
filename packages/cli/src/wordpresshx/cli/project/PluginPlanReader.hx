@@ -199,6 +199,9 @@ class PluginPlanReader {
 			if (!SLUG.match(slug) || (slug != pluginSlug && !StringTools.startsWith(slug, pluginSlug + "-"))) {
 				return invalid("plugin settings page slug must be the plugin slug or start with it");
 			}
+			if (wordpresshx.WordPress.SettingsPage.coreGroups().indexOf(slug) >= 0) {
+				return invalid("plugin settings page slug is a WordPress settings group");
+			}
 			if (slugs.exists(slug)) {
 				return invalid("plugin settings page slug is duplicated");
 			}

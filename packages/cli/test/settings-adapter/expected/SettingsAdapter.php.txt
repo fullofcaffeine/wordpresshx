@@ -10,19 +10,22 @@ class PrivateBridge {
 	}
 
 	public static function register_settings(): void {
-		\add_settings_section( 'probe-plugin', '', '__return_false', 'probe-plugin' );
 		\register_setting( 'probe-plugin', 'probe_plugin_greeting', array(
 			'type'              => 'string',
 			'sanitize_callback' => array( self::class, 'sanitize_probe_plugin_greeting' ),
 			'default'           => '',
 		) );
-		\add_settings_field( 'probe_plugin_greeting', 'Greeting text', array( self::class, 'field_probe_plugin_greeting' ), 'probe-plugin', 'probe-plugin', array(
-			'label_for' => 'probe_plugin_greeting',
-		) );
 		\register_setting( 'probe-plugin', 'probe_plugin_shout', array(
 			'type'              => 'boolean',
 			'sanitize_callback' => array( self::class, 'sanitize_probe_plugin_shout' ),
 			'default'           => false,
+		) );
+	}
+
+	public static function register_settings_fields(): void {
+		\add_settings_section( 'probe-plugin', '', '__return_false', 'probe-plugin' );
+		\add_settings_field( 'probe_plugin_greeting', 'Greeting text', array( self::class, 'field_probe_plugin_greeting' ), 'probe-plugin', 'probe-plugin', array(
+			'label_for' => 'probe_plugin_greeting',
 		) );
 		\add_settings_field( 'probe_plugin_shout', 'Shout it', array( self::class, 'field_probe_plugin_shout' ), 'probe-plugin', 'probe-plugin', array(
 			'label_for' => 'probe_plugin_shout',
@@ -90,4 +93,5 @@ class PrivateBridge {
 declare(strict_types=1);
 
 \add_action( 'admin_menu', array( \Acme\Probe\PrivateBridge::class, 'register_settings_pages' ), 10, 0 );
-\add_action( 'admin_init', array( \Acme\Probe\PrivateBridge::class, 'register_settings' ), 10, 0 );
+\add_action( 'init', array( \Acme\Probe\PrivateBridge::class, 'register_settings' ), 10, 0 );
+\add_action( 'admin_init', array( \Acme\Probe\PrivateBridge::class, 'register_settings_fields' ), 10, 0 );

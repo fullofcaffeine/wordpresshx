@@ -153,14 +153,15 @@ final class Hook {
 
 /**
 	A WordPress capability that a settings page requires. WordPress checks it
-	before it shows the page, and `options.php` checks it again before it
-	saves the page's settings.
+	before it shows the page.
+
+	`options.php`, which saves every settings page, checks `manage_options`
+	unless the `option_page_capability_<group>` filter changes it. Only
+	`ManageOptions` is admitted, so the two checks agree; a further constant
+	needs that filter, generated beside its page.
 **/
 enum abstract Capability(String) to String {
-	/**
-		`manage_options`: administrators have it on a single site. It is the
-		capability `options.php` requires for every settings group by default.
-	**/
+	/** `manage_options`: administrators have it on a single site. */
 	final ManageOptions = "manage_options";
 }
 
@@ -169,7 +170,8 @@ typedef SettingsPageOptions = {
 	/**
 		The page slug in `options-general.php?page=<slug>`, which is also the
 		settings group: the plugin slug, or the plugin slug followed by
-		`-` and more lowercase words joined by hyphens.
+		`-` and more lowercase words joined by hyphens. It may not be one of
+		WordPress's own settings groups, such as `general` or `media`.
 	**/
 	final slug:String;
 
@@ -207,11 +209,13 @@ final class SettingRegistration {
 	`WordPress.plugin({settingsPages: [...]})`.
 
 	The generated plugin registers the page with `add_options_page` on
-	`admin_menu`, and its settings with `register_setting`,
-	`add_settings_section`, and `add_settings_field` on `admin_init`. The
-	page is the standard Settings API form: `settings_fields` writes the
-	settings group and its nonce, and WordPress `options.php` checks the
-	capability and the nonce before it saves.
+	`admin_menu`, its settings with `register_setting` on `init` (so the
+	sanitize method and the default apply in every request, as for core's
+	own settings), and its section and fields with `add_settings_section` and
+	`add_settings_field` on `admin_init`. The page is the standard Settings
+	API form: `settings_fields` writes the settings group and its nonce, and
+	WordPress `options.php` checks the capability and the nonce before it
+	saves.
 **/
 final class SettingsPage {
 	public static macro function options(page:ExprOf<SettingsPageOptions>):ExprOf<SettingsPageRegistration> {
@@ -231,9 +235,32 @@ final class SettingsPage {
 		return names;
 	}
 
-	/** The adapter methods that register every page and setting; present once a plugin has a settings page. */
+	/**
+		The adapter methods that register every page (on `admin_menu`), every
+		setting (on `init`), and every section and field (on `admin_init`);
+		present once a plugin has a settings page.
+	**/
 	@:noCompletion public static function registrationMethods():Array<String> {
-		return ["register_settings_pages", "register_settings"];
+		return ["register_settings_pages", "register_settings", "register_settings_fields"];
+	}
+
+	/**
+		WordPress's own settings groups (`wp-admin/options.php` in WordPress
+		7.0). `register_setting` adds an option to an existing group, and
+		saving a page saves every option in its group, so a plugin page may
+		not use one of these as its slug.
+	**/
+	@:noCompletion public static function coreGroups():Array<String> {
+		return [
+			"general",
+			"discussion",
+			"media",
+			"reading",
+			"writing",
+			"misc",
+			"options",
+			"privacy"
+		];
 	}
 }
 
@@ -248,6 +275,11 @@ final class SettingsPage {
 
 	- `(value:String) -> String`: a text field;
 	- `(value:Bool) -> Bool`: a checkbox.
+
+	WordPress can call the sanitize method more than once for one save: the
+	first save of an option goes through `update_option` and then
+	`add_option`, which both sanitize. Applying it to its own result must
+	give the same value.
 **/
 final class Setting {
 	public static macro function field(name:ExprOf<String>, label:ExprOf<String>, sanitize:Expr):ExprOf<SettingRegistration> {
@@ -500,14 +532,22 @@ final class WordPress {
 		}
 		final slug = literalText(requiredField(seen, "slug"), "SettingsPage.options slug");
 		final pluginSlug = requiredDefine("wordpress-hx-project-id", position);
-		if (!~/^[a-z0-9]+(?:-[a-z0-9]+)*$/.match(slug) || (slug != pluginSlug && !StringTools.startsWith(slug, pluginSlug + "-"))) {
+		if (!whole(~/^[a-z0-9]+(?:-[a-z0-9]+)*$/, slug) || (slug != pluginSlug && !StringTools.startsWith(slug, pluginSlug + "-"))) {
 			Context.error("SettingsPage.options slug `"
-				+ slug
+				+ shown(slug)
 				+ "` must be the plugin slug `"
 				+ pluginSlug
 				+ "` or start with `"
 				+ pluginSlug
-				+ "-`, in lowercase words joined by hyphens, so it cannot collide with another plugin's page or settings group",
+				+ "-`, in lowercase words joined by hyphens: WordPress asks plugins to prefix the names they own",
+				requiredField(seen, "slug").pos);
+		}
+		if (SettingsPage.coreGroups().indexOf(slug) >= 0) {
+			Context.error("SettingsPage.options slug `"
+				+ slug
+				+ "` is a WordPress settings group; saving this page would also save every core option in that group, so use a longer slug such as `"
+				+ slug
+				+ "-settings`",
 				requiredField(seen, "slug").pos);
 		}
 		final title = displayText(requiredField(seen, "title"), "SettingsPage.options title");
@@ -571,16 +611,16 @@ final class WordPress {
 		}
 		final optionName = literalText(name, "Setting.field name");
 		final prefix = requiredDefine("wordpress-hx-project-id", position).split("-").join("_") + "_";
-		if (!~/^[a-z][a-z0-9_]*$/.match(optionName)
+		if (!whole(~/^[a-z][a-z0-9_]*$/, optionName)
 			|| !StringTools.startsWith(optionName, prefix)
 			|| optionName.length == prefix.length
 			|| optionName.length > 191) {
 			Context.error("Setting.field name `"
-				+ optionName
+				+ shown(optionName)
 				+ "` must start with `"
 				+ prefix
 				+
-				"` (the plugin slug), use lowercase letters, digits, and underscores, and have at most 191 characters, so it cannot replace another plugin's or WordPress's option",
+				"` (the plugin slug), use lowercase letters, digits, and underscores, and have at most 191 characters: WordPress asks plugins to prefix the options they own",
 				name.pos);
 		}
 		final fieldLabel = displayText(label, "Setting.field label");
@@ -721,7 +761,7 @@ final class WordPress {
 	/** WordPress prints menu titles and field labels as HTML, so they are plain text in a closed alphabet. */
 	static function displayText(expression:Expr, label:String):String {
 		final value = literalText(expression, label);
-		if (StringTools.trim(value) != value || value.length == 0 || value.length > 100 || !DISPLAY_TEXT.match(value)) {
+		if (StringTools.trim(value) != value || value.length == 0 || value.length > 100 || !whole(DISPLAY_TEXT, value)) {
 			Context.error(label
 				+ " is printed by WordPress as HTML; use 1 to 100 letters, digits, spaces, or . , : ; ! ? ( ) ' _ / -, with no leading or trailing space",
 				expression.pos);
@@ -754,6 +794,27 @@ final class WordPress {
 				}
 			}
 		}
+	}
+
+	/**
+		True when the pattern matches all of `value`. In the macro interpreter
+		`$` also matches before a final newline, so the match must also end
+		at the end of the value.
+	**/
+	/** A rejected value as it appears in a one-line diagnostic: backslashes and line breaks written as escapes. */
+	static function shown(value:String):String {
+		return value.split("\\")
+			.join("\\\\")
+			.split("\n")
+			.join("\\n")
+			.split("\r")
+			.join("\\r")
+			.split("\t")
+			.join("\\t");
+	}
+
+	static function whole(pattern:EReg, value:String):Bool {
+		return pattern.match(value) && pattern.matchedPos().pos == 0 && pattern.matchedPos().len == value.length;
 	}
 
 	static function isCall(expression:Expr, method:String):Bool {
@@ -929,10 +990,6 @@ final class WordPress {
 	static function staticCallback(expression:Expr, contract:HookContract, label:String):CollectedCallback {
 		final reference = staticMethod(expression, label);
 		final methodName = reference.field.name;
-		final lowered = methodName.toLowerCase();
-		if (lowered == "registerrestroutes" || lowered == "registerblocks" || StringTools.startsWith(methodName, "__")) {
-			Context.error(label + " callback name " + methodName + " is reserved in the generated PHP adapter; rename the method", expression.pos);
-		}
 		final signature = switch Context.follow(reference.field.type) {
 			case TFun(arguments, result): {arguments: arguments, result: result};
 			case _: Context.error(label + " callback must be a statically typed function", expression.pos);
@@ -973,6 +1030,10 @@ final class WordPress {
 				}
 				final location = sourceLocation(field.pos);
 				requireProjectSource(location.path, label + " callback " + className + "." + field.name, expression.pos);
+				final lowered = field.name.toLowerCase();
+				if (lowered == "registerrestroutes" || lowered == "registerblocks" || StringTools.startsWith(field.name, "__")) {
+					Context.error(label + " callback name " + field.name + " is reserved in the generated PHP adapter; rename the method", expression.pos);
+				}
 				{className: className, field: field, location: location};
 			case TFunction(_):
 				Context.error(label

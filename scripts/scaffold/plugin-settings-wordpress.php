@@ -7,6 +7,7 @@ declare(strict_types=1);
 //
 //   subscriber <login> <password>   create a subscriber account
 //   options <name>...               print each option's raw database value, or null without a row
+//   update <name> <json>            call update_option outside the admin, as cron or REST code would
 //
 // Raw rows avoid get_option defaults and caches, so the lane sees exactly
 // what options.php stored.
@@ -61,6 +62,24 @@ if ('options' === $command && $argc > 2) {
         $rows[$name] = null === $row ? null : $row['option_value'];
     }
     echo wp_json_encode($rows, JSON_UNESCAPED_SLASHES), "\n";
+    exit(0);
+}
+
+if ('update' === $command && 4 === $argc) {
+    global $wpdb;
+    $updated = update_option($argv[2], json_decode($argv[3], true));
+    $row = $wpdb->get_row(
+        $wpdb->prepare("SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $argv[2]),
+        ARRAY_A
+    );
+    echo wp_json_encode(
+        array(
+            'updated' => $updated,
+            'stored' => null === $row ? null : $row['option_value'],
+            'settingsErrorsLoaded' => function_exists('add_settings_error'),
+        ),
+        JSON_UNESCAPED_SLASHES
+    ), "\n";
     exit(0);
 }
 

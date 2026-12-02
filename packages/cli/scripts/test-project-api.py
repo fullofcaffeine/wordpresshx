@@ -192,14 +192,14 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         9,
         '"general"',
         "SettingsPage.options slug `general` must be the plugin slug `hook-tracer` or start with `hook-tracer-`, "
-        "in lowercase words joined by hyphens, so it cannot collide with another plugin's page or settings group",
+        "in lowercase words joined by hyphens: WordPress asks plugins to prefix the names they own",
     ),
     "SettingsNamePrefix": (
         13,
         '"blogname"',
         "Setting.field name `blogname` must start with `hook_tracer_` (the plugin slug), use lowercase letters, "
-        "digits, and underscores, and have at most 191 characters, so it cannot replace another plugin's or "
-        "WordPress's option",
+        "digits, and underscores, and have at most 191 characters: WordPress asks plugins to prefix the options "
+        "they own",
     ),
     "SettingsCapabilityString": (
         12,
@@ -226,6 +226,37 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "case-insensitive, so rename the callback",
     ),
     "SettingsEmpty": (13, "[]", "SettingsPage.options settings must list at least one Setting.field"),
+    "SettingsCoreGroup": (
+        9,
+        '"media"',
+        "SettingsPage.options slug `media` is a WordPress settings group; saving this page would also save every "
+        "core option in that group, so use a longer slug such as `media-settings`",
+    ),
+    "SettingsMarkupMenuTitle": (
+        11,
+        '"Greeting & more"',
+        "SettingsPage.options menuTitle is printed by WordPress as HTML; use 1 to 100 letters, digits, spaces, or "
+        ". , : ; ! ? ( ) ' _ / -, with no leading or trailing space",
+    ),
+    "SettingsLongName": (
+        14,
+        '"hook_tracer_' + "x" * 180 + '"',
+        "Setting.field name `hook_tracer_" + "x" * 180 + "` must start with `hook_tracer_` (the plugin slug), use "
+        "lowercase letters, digits, and underscores, and have at most 191 characters: WordPress asks plugins to "
+        "prefix the options they own",
+    ),
+    "SettingsNewlineName": (
+        13,
+        '"hook_tracer_greeting\\n"',
+        "Setting.field name `hook_tracer_greeting\\n` must start with `hook_tracer_` (the plugin slug), use lowercase "
+        "letters, digits, and underscores, and have at most 191 characters: WordPress asks plugins to prefix the "
+        "options they own",
+    ),
+    "SettingsReservedSanitize": (
+        13,
+        "NegativeSettings.__trim",
+        "Setting.field sanitize callback name __trim is reserved in the generated PHP adapter; rename the method",
+    ),
     "SettingsNullable": (
         13,
         "NegativeSettings.maybeText",
@@ -235,8 +266,11 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
 
 SUPPORT_CLASSES = {"NegativeTitles", "NegativeSettings"}
 
+# Negative fixtures compiled under another project identity (the default is hook-tracer).
+PROJECT_IDS = {"SettingsCoreGroup": "media"}
 
-def compile_fixture(module: str, plan: Path) -> subprocess.CompletedProcess[str]:
+
+def compile_fixture(module: str, plan: Path, project_id: str = "hook-tracer") -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [
             "haxe",
@@ -246,7 +280,7 @@ def compile_fixture(module: str, plan: Path) -> subprocess.CompletedProcess[str]
             "src",
             module,
             "-D",
-            "wordpress-hx-project-id=hook-tracer",
+            f"wordpress-hx-project-id={project_id}",
             "-D",
             "wordpress-hx-profile=wp70-release",
             "-D",
@@ -405,10 +439,13 @@ namespace {
         return array_key_exists($name, $options) ? $options[$name] : $default;
     }
 
-    function add_settings_error(string $setting, string $code, string $message): void
-    {
-        global $errors;
-        $errors[] = $setting;
+    // Outside wp-admin, WordPress has not loaded add_settings_error.
+    if ('with-errors' === $argv[2]) {
+        function add_settings_error(string $setting, string $code, string $message): void
+        {
+            global $errors;
+            $errors[] = $setting;
+        }
     }
 
     function current_user_can(string $capability): bool
@@ -461,14 +498,21 @@ namespace {
     $options['probe_plugin_greeting'] = 'kept';
     $results['textArray'] = $bridge::sanitize_probe_plugin_greeting(array('x'));
     $results['textNull'] = $bridge::sanitize_probe_plugin_greeting(null);
+    $results['textInt'] = $bridge::sanitize_probe_plugin_greeting(7);
+    $results['textBool'] = $bridge::sanitize_probe_plugin_greeting(true);
+    $results['textObject'] = $bridge::sanitize_probe_plugin_greeting(new \stdClass());
     $options['probe_plugin_greeting'] = 7;
     $results['textArrayOverInvalidStored'] = $bridge::sanitize_probe_plugin_greeting(array('x'));
     $results['boxUnchecked'] = $bridge::sanitize_probe_plugin_shout(null);
     $results['boxChecked'] = $bridge::sanitize_probe_plugin_shout('1');
     $results['boxEmpty'] = $bridge::sanitize_probe_plugin_shout('');
+    $results['boxZero'] = $bridge::sanitize_probe_plugin_shout('0');
+    $results['boxFalse'] = $bridge::sanitize_probe_plugin_shout(false);
     $results['boxTrue'] = $bridge::sanitize_probe_plugin_shout(true);
     $options['probe_plugin_shout'] = '1';
     $results['boxOther'] = $bridge::sanitize_probe_plugin_shout('yes');
+    $results['boxInt'] = $bridge::sanitize_probe_plugin_shout(1);
+    $results['boxObject'] = $bridge::sanitize_probe_plugin_shout(new \stdClass());
     $options['probe_plugin_greeting'] = '"><script>alert(1)</script>';
     $results['textField'] = capture(array($bridge, 'field_probe_plugin_greeting'));
     $options['probe_plugin_greeting'] = false;
@@ -485,27 +529,37 @@ namespace {
 
 # Hand-written: only values of the setting's type reach the typed methods; any
 # other value keeps the stored value (or the type's empty value when the stored
-# value has another type) and reports one settings error. A checkbox reads null,
-# false, "" and "0" as unchecked and true and "1" as checked.
+# value has another type) and reports one settings error where WordPress has
+# loaded add_settings_error. A checkbox reads null, false, "" and "0" as
+# unchecked and true and "1" as checked.
+SETTINGS_ERRORS = ["probe_plugin_greeting"] * 6 + ["probe_plugin_shout"] * 3
 SETTINGS_BEHAVIOR = {
     "calls": [
         "cleanText(  hello  )",
         "keepShout(false)",
         "keepShout(true)",
         "keepShout(false)",
+        "keepShout(false)",
+        "keepShout(false)",
         "keepShout(true)",
     ],
-    "errors": ["probe_plugin_greeting", "probe_plugin_greeting", "probe_plugin_greeting", "probe_plugin_shout"],
     "results": {
         "textValid": "hello",
         "textArray": "kept",
         "textNull": "kept",
+        "textInt": "kept",
+        "textBool": "kept",
+        "textObject": "kept",
         "textArrayOverInvalidStored": "",
         "boxUnchecked": False,
         "boxChecked": True,
         "boxEmpty": False,
+        "boxZero": False,
+        "boxFalse": False,
         "boxTrue": True,
         "boxOther": True,
+        "boxInt": True,
+        "boxObject": True,
         "textField": '<input type="text" id="probe_plugin_greeting" name="probe_plugin_greeting" '
         'value="[esc_attr:"><script>alert(1)</script>]" class="regular-text">',
         "textFieldNotString": '<input type="text" id="probe_plugin_greeting" name="probe_plugin_greeting" '
@@ -552,14 +606,16 @@ def check_settings_adapter(scratch: Path) -> None:
     bridge.write_text(bridge_source + "}\n", encoding="utf-8")
     runner = scratch / "run-settings.php"
     runner.write_text(SETTINGS_RUNNER, encoding="utf-8")
-    executed = subprocess.run(["php", str(runner), str(bridge)], text=True, capture_output=True, check=False)
-    if executed.returncode != 0 or executed.stderr or json.loads(executed.stdout) != SETTINGS_BEHAVIOR:
-        raise SystemExit(f"generated settings adapters behaved unexpectedly:\n{executed.stdout}{executed.stderr}")
+    for mode, errors in (("with-errors", SETTINGS_ERRORS), ("without-errors", [])):
+        executed = subprocess.run(["php", str(runner), str(bridge), mode], text=True, capture_output=True, check=False)
+        expected = {"calls": SETTINGS_BEHAVIOR["calls"], "errors": errors, "results": SETTINGS_BEHAVIOR["results"]}
+        if executed.returncode != 0 or executed.stderr or json.loads(executed.stdout) != expected:
+            raise SystemExit(f"generated settings adapters behaved unexpectedly ({mode}):\n{executed.stdout}{executed.stderr}")
 
 
 def check_negative(scratch: Path, case: str, line: int, token: str, message: str) -> None:
     plan = scratch / f"{case}.json"
-    result = compile_fixture(f"negative.{case}", plan)
+    result = compile_fixture(f"negative.{case}", plan, PROJECT_IDS.get(case, "hook-tracer"))
     if result.returncode == 0:
         raise SystemExit(f"{case}: compiled, but a positioned error was expected")
     first = result.stderr.strip().splitlines()[0] if result.stderr.strip() else ""

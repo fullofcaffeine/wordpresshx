@@ -77,17 +77,21 @@ final class Greeting {
 }
 """
 
-# Hand-written native registrations: both run with no arguments.
+# Hand-written native registrations, each with no arguments: the page on
+# admin_menu, the settings on init (as core registers its own), and the
+# section and fields on admin_init.
 EXPECTED_REGISTRATIONS = (
     "<?php\n\n"
     "declare(strict_types=1);\n\n"
     "\\add_action( 'admin_menu', array( \\Greeting\\Settings\\PrivateBridge::class, 'register_settings_pages' ), 10, 0 );\n"
-    "\\add_action( 'admin_init', array( \\Greeting\\Settings\\PrivateBridge::class, 'register_settings' ), 10, 0 );\n"
+    "\\add_action( 'init', array( \\Greeting\\Settings\\PrivateBridge::class, 'register_settings' ), 10, 0 );\n"
+    "\\add_action( 'admin_init', array( \\Greeting\\Settings\\PrivateBridge::class, 'register_settings_fields' ), 10, 0 );\n"
 )
 
 EXPECTED_ADAPTER_METHODS = [
     "register_settings_pages():void",
     "register_settings():void",
+    "register_settings_fields():void",
     "render_greeting_settings():void",
     "field_greeting_settings_text():void",
     "sanitize_greeting_settings_text(string):string",
@@ -134,6 +138,17 @@ PLAN_TAMPERING = (
     (
         '"name":"greeting_settings_text"',
         '"name":"blogname"',
+        "plugin setting name must be a lowercase option name that starts with the plugin slug",
+    ),
+    (
+        '"menuTitle":"Greeting"',
+        '"menuTitle":"Greeting & more"',
+        "plugin settings menu title is outside the plain-text alphabet WordPress prints as HTML",
+    ),
+    ('"name":"greeting_settings_shout"', '"name":"greeting_settings_text"', "plugin setting name is duplicated"),
+    (
+        '"name":"greeting_settings_text"',
+        '"name":"greeting_settings_' + "x" * 175 + '"',
         "plugin setting name must be a lowercase option name that starts with the plugin slug",
     ),
     (
@@ -436,6 +451,23 @@ def exercise(site: WordPressSite, plugin: Path) -> dict[str, object]:
     require(status == 403 and "You need a higher level of permission." in content, f"subscriber got {status} from options.php")
     require(stored()["greeting_settings_text"] == HOSTILE, "subscriber changed the option")
 
+    # Outside the admin (here WP-CLI-style PHP, as for cron or REST code), the
+    # setting is registered on init, so update_option still runs the typed
+    # sanitizer. A non-text value keeps the stored value without calling
+    # add_settings_error, which WordPress loads only in the admin.
+    outside = site.php("/opt/wordpresshx/plugin-settings-wordpress.php", "update", "greeting_settings_text", '["array"]')
+    require(outside == {"updated": False, "stored": HOSTILE, "settingsErrorsLoaded": False}, f"non-text update outside the admin: {outside!r}")
+    outside = site.php(
+        "/opt/wordpresshx/plugin-settings-wordpress.php",
+        "update",
+        "greeting_settings_text",
+        json.dumps("Saved outside the admin by a scheduled task"),
+    )
+    require(
+        outside == {"updated": True, "stored": "Saved outside the admin by a scheduled t", "settingsErrorsLoaded": False},
+        f"text update outside the admin: {outside!r}",
+    )
+
     return {
         "check": "wordpresshx-settings-page-wordpress-v1",
         "cases": [
@@ -446,6 +478,7 @@ def exercise(site: WordPressSite, plugin: Path) -> dict[str, object]:
             "hostile-value-escaped",
             "subscriber-refused-page",
             "subscriber-refused-options-php",
+            "sanitizer-runs-outside-admin",
         ],
         "outcome": "passed",
         "tamperedPlansRefused": len(PLAN_TAMPERING),

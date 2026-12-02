@@ -14,6 +14,10 @@ final class NegativeSettings {
 		return value == null ? "" : value;
 	}
 
+	public static function __trim(value:String):String {
+		return StringTools.trim(value);
+	}
+
 	public static function isLong(value:String):Bool {
 		return value.length > 10;
 	}
