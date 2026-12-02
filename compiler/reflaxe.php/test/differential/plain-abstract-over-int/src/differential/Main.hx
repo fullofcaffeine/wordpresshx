@@ -13,6 +13,12 @@ package differential;
 **/
 abstract Score(Int) from Int to Int {}
 
+/** The same rule applies to a plain abstract over another admitted type. **/
+abstract Name(String) from String to String {}
+
+/** A generic plain abstract is followed with its type argument applied. **/
+abstract Boxed<T>(T) from T to T {}
+
 class Main {
 	static function raise(score:Score):Score {
 		final raised:Score = score + 10;
@@ -27,6 +33,15 @@ class Main {
 
 	static function differs(first:Score, second:Score):Bool {
 		return first != second;
+	}
+
+	static function greet(name:Name):Name {
+		return "hello " + name;
+	}
+
+	static function unboxNext(value:Boxed<Int>):Int {
+		final plainValue:Int = value;
+		return plainValue + 1;
 	}
 
 	public static function main():Void {
@@ -61,6 +76,14 @@ class Main {
 			Sys.println("climbed to 3");
 		} else {
 			Sys.println("did not climb to 3");
+		}
+
+		Sys.println(greet("abstract"));
+
+		if (unboxNext(2147483647) == -2147483647 - 1) {
+			Sys.println("unboxNext(2147483647) wraps to -2147483648");
+		} else {
+			Sys.println("unboxNext(2147483647) does not wrap");
 		}
 	}
 }

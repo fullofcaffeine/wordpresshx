@@ -27,6 +27,15 @@ class PhpSourceRegistry {
 	}
 
 	public function range(position:Position):PhpSourceRange {
+		if (haxe.macro.Compiler.getDisplayPos() != null) {
+			// An editor request (diagnostics, completion) types the unsaved
+			// buffer, which can differ from the file on disk, and emits nothing.
+			// Lowering still runs so the editor shows reflaxe.php's errors, but
+			// it must not measure positions against the bytes on disk. (A
+			// diagnostics request does not define `display`; it does have a
+			// display position.)
+			return PhpSourceRange.at(config.logicalPath(position), 1, 1, 1, 1);
+		}
 		final info = Context.getPosInfos(position);
 		final source = source(position);
 		if (info.min < 0 || info.max <= info.min || info.max > source.content.length) {

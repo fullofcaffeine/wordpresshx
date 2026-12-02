@@ -52,7 +52,6 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 	var config:PhpCompilerConfig;
 	var sources:PhpSourceRegistry;
 	var lowerer:PhpTypedAstLowerer;
-	var loweredClasses:Map<String, PhpClass> = [];
 	var loweredTypes:Array<PhpLoweredTypeArtifact> = [];
 	var generatedFiles:Array<PhpOwnedGeneratedFile> = [];
 
@@ -79,18 +78,17 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 		PhpSemanticCapabilities.requireAdmitted(UnsupportedAstDiagnostic);
 		sources = new PhpSourceRegistry(config);
 		lowerer = new PhpTypedAstLowerer(sources);
-		loweredClasses = [];
 		for (moduleType in moduleTypes) {
 			switch (moduleType) {
 				case TClassDecl(classRef):
 					final classType = classRef.get();
 					if (sources.owns(classType.pos)) {
-						loweredClasses.set(PhpArtifactLayout.typeIdentity(classType.module, classType.name), lowerer.lowerClass(classType));
+						lowerer.lowerClass(classType);
 					}
 				case TEnumDecl(enumRef):
 					final enumType = enumRef.get();
 					if (sources.owns(enumType.pos)) {
-						Context.fatalError("reflaxe.php tracer does not yet support application enums", enumType.pos);
+						Context.error("reflaxe.php tracer does not yet support application enums", enumType.pos);
 					}
 				case _:
 			}
@@ -112,16 +110,11 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 	}
 
 	public function compileClassImpl(classType:ClassType, varFields:Array<ClassVarData>, funcFields:Array<ClassFuncData>):Null<PhpStagedOutput> {
-		final identity = PhpArtifactLayout.typeIdentity(classType.module, classType.name);
-		final declaration = loweredClasses.get(identity);
-		if (declaration == null) {
-			Context.fatalError("reflaxe.php internal error: Reflaxe passed a class that was not lowered after typing", classType.pos);
-			return null;
-		}
+		final emittedFieldNames = varFields.map(field -> field.field.name).concat(funcFields.map(field -> field.field.name));
 		loweredTypes.push({
-			identity: identity,
+			identity: PhpArtifactLayout.typeIdentity(classType.module, classType.name),
 			path: PhpArtifactLayout.typePath(classType.module, classType.name),
-			declaration: declaration,
+			declaration: lowerer.emitClass(classType, emittedFieldNames),
 			dependencies: collectDependencies(classType, funcFields),
 			position: classType.pos
 		});

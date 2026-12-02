@@ -43,7 +43,6 @@ private enum PhpLoweredDeclaration {
 private typedef PhpLoweredMember = {
 	final name:String;
 	final declaration:PhpLoweredDeclaration;
-	final emitted:Bool;
 	final stringRuntimeUse:Null<Position>;
 	final int32RuntimeUse:Null<Position>;
 }
@@ -57,10 +56,17 @@ private typedef PhpLoweredMember = {
 	translate, so a program either lowers completely or stops at the offending
 	expression before any PHP is written. Types are recognized by path through
 	`PhpHaxeTypes`, which follows typedefs and plain abstracts.
+
+	Errors use `Context.error`, not `Context.fatalError`. Both stop a build at
+	the first error, but only `Context.error` reaches an editor's diagnostics
+	request as a diagnostic at the offending expression.
 **/
 class PhpTypedAstLowerer {
 	#if macro
 	final sources:PhpSourceRegistry;
+	// Every member of every source-owned class, by class identity, as lowered
+	// after typing. emitClass picks the members Reflaxe emits.
+	final loweredMembers:Map<String, Array<PhpLoweredMember>> = [];
 	var stringRuntimeTrigger:Null<Position>;
 	var int32RuntimeTrigger:Null<Position>;
 
@@ -94,24 +100,21 @@ class PhpTypedAstLowerer {
 	}
 
 	/**
-		Lowers one source-owned class.
-
-		Members are checked in declaration order, so the first diagnostic is the
-		first problem in the source, and emitted in name order. A runtime helper
-		maps to its first use in emission order, which is the order the generated
-		classes list their members.
+		Checks and lowers every member of one source-owned class, in declaration
+		order, so the first diagnostic is the first problem in the source.
+		emitClass later builds the PHP class from the members Reflaxe emits.
 	**/
-	public function lowerClass(classType:ClassType):PhpClass {
+	public function lowerClass(classType:ClassType):Void {
 		PhpSemanticCapabilities.requireAdmitted(StaticClass);
 		if (classType.superClass != null || classType.interfaces.length != 0) {
-			Context.fatalError("reflaxe.php instance layout does not yet support inheritance or interfaces", classType.pos);
+			Context.error("reflaxe.php instance layout does not yet support inheritance or interfaces", classType.pos);
 		}
 		final members:Array<PhpLoweredMember> = [];
 		if (classType.constructor != null) {
 			final constructor = classType.constructor.get();
 			final constructorData = constructor.findFuncData(classType, false);
 			if (constructorData == null) {
-				Context.fatalError("reflaxe.php application constructor has no typed function data", constructor.pos);
+				Context.error("reflaxe.php application constructor has no typed function data", constructor.pos);
 			} else {
 				members.push(lowerMethodMember(constructor, constructorData));
 			}
@@ -119,13 +122,33 @@ class PhpTypedAstLowerer {
 		lowerFields(classType, classType.fields.get(), false, members);
 		lowerFields(classType, classType.statics.get(), true, members);
 		requireCaseDistinctMethodNames(classType.fields.get().concat(classType.statics.get()));
-		members.sort((left, right) -> compareText(left.name, right.name));
+		loweredMembers.set(PhpArtifactLayout.typeIdentity(classType.module, classType.name), members);
+	}
+
+	/**
+		Builds the PHP class for a class Reflaxe compiles, from the members it
+		names, in name order.
+
+		Reflaxe leaves out members that are never emitted: extern members
+		(CompilerInit sets ignoreExterns) and, with `-dce full`, members Haxe
+		removed as unused. They were still checked by lowerClass. A runtime helper
+		maps to its first use in emission order.
+	**/
+	public function emitClass(classType:ClassType, emittedFieldNames:Array<String>):PhpClass {
+		final members = loweredMembers.get(PhpArtifactLayout.typeIdentity(classType.module, classType.name));
+		if (members == null) {
+			Context.error("reflaxe.php internal error: Reflaxe passed a class that was not lowered after typing", classType.pos);
+			return new PhpClass(PhpClassKindClass, PhpIdentifier.named(className(classType)), sources.range(classType.pos), null, [], [], [],
+				"class:unreachable");
+		}
+		final emitted = members.filter(member -> emittedFieldNames.contains(member.name));
+		if (emitted.length != emittedFieldNames.length) {
+			Context.error("reflaxe.php internal error: Reflaxe passed a member that was not lowered after typing", classType.pos);
+		}
+		emitted.sort((left, right) -> compareText(left.name, right.name));
 		final properties:Array<PhpProperty> = [];
 		final methods:Array<PhpMethod> = [];
-		for (member in members) {
-			if (!member.emitted) {
-				continue;
-			}
+		for (member in emitted) {
 			switch (member.declaration) {
 				case LoweredProperty(property):
 					properties.push(property);
@@ -153,14 +176,13 @@ class PhpTypedAstLowerer {
 					members.push({
 						name: field.name,
 						declaration: LoweredProperty(lowerProperty(field, isStatic, write)),
-						emitted: true,
 						stringRuntimeUse: null,
 						int32RuntimeUse: null
 					});
 				case FMethod(_):
 					final functionData = field.findFuncData(classType, isStatic);
 					if (functionData == null) {
-						Context.fatalError("reflaxe.php application method has no typed function data", field.pos);
+						Context.error("reflaxe.php application method has no typed function data", field.pos);
 					} else {
 						members.push(lowerMethodMember(field, functionData));
 					}
@@ -175,10 +197,6 @@ class PhpTypedAstLowerer {
 		return {
 			name: field.name,
 			declaration: LoweredMethod(method),
-			// Reflaxe hands the compiler no extern members (CompilerInit sets
-			// ignoreExterns): Haxe inlines them or another runtime provides
-			// them. They are checked like any member but not emitted.
-			emitted: !field.isExtern,
 			stringRuntimeUse: memberStringRuntimeUse,
 			int32RuntimeUse: memberInt32RuntimeUse
 		};
@@ -197,7 +215,7 @@ class PhpTypedAstLowerer {
 					final phpName = field.name.toLowerCase();
 					final previous = methodNames.get(phpName);
 					if (previous != null) {
-						Context.fatalError("reflaxe.php cannot emit methods " + previous + " and " + field.name
+						Context.error("reflaxe.php cannot emit methods " + previous + " and " + field.name
 							+ " in one class because PHP method names ignore letter case",
 							field.pos);
 					}
@@ -221,15 +239,15 @@ class PhpTypedAstLowerer {
 
 	function lowerProperty(field:ClassField, isStatic:Bool, write:VarAccess):PhpProperty {
 		if (isStatic || field.isPublic || PhpHaxeTypes.classify(field.type) != HaxeString) {
-			Context.fatalError("reflaxe.php supports only private instance String fields in the admitted instance-layout slice", field.pos);
+			Context.error("reflaxe.php supports only private instance String fields in the admitted instance-layout slice", field.pos);
 		}
 		if (field.hasDefaultValue()) {
-			Context.fatalError("reflaxe.php instance fields do not yet support declaration initializers", field.pos);
+			Context.error("reflaxe.php instance fields do not yet support declaration initializers", field.pos);
 		}
 		switch (write) {
 			case AccCtor:
 			case _:
-				Context.fatalError("reflaxe.php instance fields must be constructor-initialized and immutable after construction", field.pos);
+				Context.error("reflaxe.php instance fields must be constructor-initialized and immutable after construction", field.pos);
 		}
 		PhpSemanticCapabilities.requireAdmitted(PrivateInstanceStringField);
 		return new PhpProperty(memberVisibility, false, PhpIdentifier.named(field.name), null, PhpStringType);
@@ -243,14 +261,14 @@ class PhpTypedAstLowerer {
 	function lowerMethod(functionData:ClassFuncData):PhpMethod {
 		final isConstructor = functionData.field.name == "new";
 		if (!functionData.isStatic && !isConstructor && PhpHaxeTypes.classify(functionData.ret) != HaxeString) {
-			Context.fatalError("reflaxe.php supports only String-returning instance methods in the admitted instance-layout slice", functionData.field.pos);
+			Context.error("reflaxe.php supports only String-returning instance methods in the admitted instance-layout slice", functionData.field.pos);
 		}
 		if (!functionData.isStatic) {
 			PhpSemanticCapabilities.requireAdmitted(isConstructor ? RequiredStringConstructor : RequiredStringInstanceMethod);
 		}
 		final signature = isConstructor ? lowerConstructorSignature(functionData) : lowerMethodSignature(functionData);
 		if (functionData.expr == null) {
-			Context.fatalError("reflaxe.php application methods require a typed body", functionData.field.pos);
+			Context.error("reflaxe.php application methods require a typed body", functionData.field.pos);
 			return unreachableMethod(functionData);
 		}
 		methodLocalNames = [];
@@ -270,7 +288,7 @@ class PhpTypedAstLowerer {
 
 	function lowerConstructorSignature(functionData:ClassFuncData):{parameters:Array<PhpParameter>, returnType:Null<PhpType>} {
 		if (functionData.isStatic || PhpHaxeTypes.classify(functionData.ret) != HaxeVoid || functionData.args.length == 0) {
-			Context.fatalError("reflaxe.php constructors require at least one required String parameter", functionData.field.pos);
+			Context.error("reflaxe.php constructors require at least one required String parameter", functionData.field.pos);
 		}
 		PhpSemanticCapabilities.requireAdmitted(RequiredStringConstructor);
 		return {parameters: lowerRequiredParameters(functionData, HaxeString, PhpStringType), returnType: null};
@@ -281,7 +299,7 @@ class PhpTypedAstLowerer {
 			case HaxeVoid:
 				PhpSemanticCapabilities.requireAdmitted(StaticVoidNoArgMethod);
 				if (functionData.args.length != 0) {
-					Context.fatalError("reflaxe.php Void methods do not yet support parameters", functionData.field.pos);
+					Context.error("reflaxe.php Void methods do not yet support parameters", functionData.field.pos);
 				}
 				{parameters: [], returnType: PhpVoidType};
 			case HaxeInt:
@@ -310,14 +328,14 @@ class PhpTypedAstLowerer {
 				{parameters: lowerRequiredParameters(functionData, HaxeString, PhpStringType), returnType: PhpStringType};
 			case HaxeNullableString:
 				if (!hasRequiredNullableStringParameter(functionData)) {
-					Context.fatalError("reflaxe.php nullable String returns require exactly one required Null<String> parameter", functionData.field.pos);
+					Context.error("reflaxe.php nullable String returns require exactly one required Null<String> parameter", functionData.field.pos);
 				}
 				PhpSemanticCapabilities.requireAdmitted(RequiredNullableStringParameter);
 				PhpSemanticCapabilities.requireAdmitted(NullableStringReturn);
 				final parameters = lowerRequiredParameters(functionData, HaxeNullableString, PhpNullableType(PhpStringType));
 				{parameters: parameters, returnType: PhpNullableType(PhpStringType)};
 			case HaxeIntArray | HaxeOtherType:
-				Context.fatalError("reflaxe.php supports only Void, Int, Bool, String, and Null<String> method returns in the admitted semantic slice",
+				Context.error("reflaxe.php supports only Void, Int, Bool, String, and Null<String> method returns in the admitted semantic slice",
 					functionData.field.pos);
 				{parameters: [], returnType: PhpVoidType};
 		}
@@ -326,15 +344,17 @@ class PhpTypedAstLowerer {
 	function lowerRequiredParameters(functionData:ClassFuncData, haxeType:PhpHaxeType, phpType:PhpType):Array<PhpParameter> {
 		final typeName = PhpHaxeTypes.describe(haxeType);
 		if (functionData.args.length == 0) {
-			Context.fatalError("reflaxe.php " + typeName + "-returning methods currently require at least one " + typeName + " parameter",
-				functionData.field.pos);
+			Context.error("reflaxe.php " + typeName + "-returning methods currently require at least one " + typeName + " parameter", functionData.field.pos);
 		}
 		return functionData.args.map(argument -> {
 			if (argument.opt || argument.expr != null) {
-				Context.fatalError("reflaxe.php supports only required parameters without defaults", functionData.field.pos);
+				Context.error("reflaxe.php supports only required parameters without defaults", functionData.field.pos);
 			}
 			if (PhpHaxeTypes.classify(argument.type) != haxeType) {
-				Context.fatalError("reflaxe.php supports only " + typeName + " parameters for " + typeName
+				Context.error("reflaxe.php supports only "
+					+ typeName
+					+ " parameters for "
+					+ typeName
 					+ "-returning methods in the admitted semantic slice",
 					functionData.field.pos);
 			}
@@ -367,7 +387,7 @@ class PhpTypedAstLowerer {
 			case TVar(variable, initialValue):
 				reserveMethodLocalName(variable.name, expression);
 				if (initialValue == null) {
-					Context.fatalError("reflaxe.php local bindings require an initial value", expression.pos);
+					Context.error("reflaxe.php local bindings require an initial value", expression.pos);
 					[];
 				} else {
 					lowerLocal(expression, variable, initialValue, intArrayLengths);
@@ -377,7 +397,7 @@ class PhpTypedAstLowerer {
 				final loweredCondition = lowerCondition(condition, intArrayLengths);
 				final thenStatements = lowerStatementList(thenBranch, intArrayLengths, false);
 				if (elseBranch == null) {
-					Context.fatalError("reflaxe.php requires an else branch in the admitted semantic slice", expression.pos);
+					Context.error("reflaxe.php requires an else branch in the admitted semantic slice", expression.pos);
 					[];
 				} else {
 					[
@@ -391,7 +411,7 @@ class PhpTypedAstLowerer {
 					mapped(PhpWhile(lowerIntCondition(condition, intArrayLengths), lowerStatementList(body, intArrayLengths, false)), expression, "while-int")
 				];
 			case TWhile(_, _, false):
-				Context.fatalError("reflaxe.php does not yet support do-while loops", expression.pos);
+				Context.error("reflaxe.php does not yet support do-while loops", expression.pos);
 				[];
 			case TBinop(OpAssign, target, value):
 				switch (target.expr) {
@@ -407,7 +427,7 @@ class PhpTypedAstLowerer {
 						];
 				}
 			case TBinop(OpAssignOp(_), _, _):
-				Context.fatalError("reflaxe.php does not yet support compound assignment", expression.pos);
+				Context.error("reflaxe.php does not yet support compound assignment", expression.pos);
 				[];
 			case TReturn(null): [mapped(PhpReturnVoid, expression, "return")];
 			case TReturn(value):
@@ -429,14 +449,14 @@ class PhpTypedAstLowerer {
 							mapped(PhpReturn(lowerNullableStringValue(value)), expression, "return-nullable-string")
 						];
 					case HaxeVoid | HaxeIntArray | HaxeOtherType:
-						Context.fatalError("reflaxe.php supports only Int, Bool, String, and Null<String> return expressions in the admitted semantic slice",
+						Context.error("reflaxe.php supports only Int, Bool, String, and Null<String> return expressions in the admitted semantic slice",
 							value.pos);
 						[];
 				}
 			case TTry(tryExpression, catches): lowerHaxeExceptionTry(expression, tryExpression, catches, intArrayLengths);
 			case TMeta(_, inner) | TParenthesis(inner): lowerStatementList(inner, intArrayLengths, allowDirectArrayMutation);
 			case _:
-				Context.fatalError("reflaxe.php tracer does not support statement " + expression.expr.getName(), expression.pos);
+				Context.error("reflaxe.php tracer does not support statement " + expression.expr.getName(), expression.pos);
 				[];
 		}
 	}
@@ -467,7 +487,7 @@ class PhpTypedAstLowerer {
 				lowerIntArrayLocal(expression, variable, initialValue, intArrayLengths);
 			case HaxeVoid | HaxeOtherType:
 				if (isIntArrayPopCall(initialValue)) {
-					Context.fatalError("reflaxe.php Array<Int>.pop return values are not yet admitted", initialValue.pos);
+					Context.error("reflaxe.php Array<Int>.pop return values are not yet admitted", initialValue.pos);
 					[];
 				} else if (PhpStringClosureShape.isType(variable.t)) {
 					PhpSemanticCapabilities.requireAdmitted(InitializedStringClosureLocal);
@@ -475,10 +495,10 @@ class PhpTypedAstLowerer {
 						mapped(PhpLocal(variable.name, lowerStringClosure(initialValue)), expression, "local-string-closure")
 					];
 				} else if (PhpStringClosureShape.isFunctionType(variable.t)) {
-					Context.fatalError("reflaxe.php supports only required unary String closures with read-only String captures", expression.pos);
+					Context.error("reflaxe.php supports only required unary String closures with read-only String captures", expression.pos);
 					[];
 				} else if (ownedClass(variable.t) == null) {
-					Context.fatalError("reflaxe.php supports only admitted scalar, Array<Int>, and source-owned object local bindings", expression.pos);
+					Context.error("reflaxe.php supports only admitted scalar, Array<Int>, and source-owned object local bindings", expression.pos);
 					[];
 				} else {
 					PhpSemanticCapabilities.requireAdmitted(InitializedObjectLocal);
@@ -510,15 +530,14 @@ class PhpTypedAstLowerer {
 
 	static function requireNonSuperglobalName(name:String, position:Position):Void {
 		if (phpSuperglobalNames.contains(name)) {
-			Context.fatalError("reflaxe.php cannot use " + name + " as a local or parameter name because PHP reserves $" + name + " as a superglobal",
-				position);
+			Context.error("reflaxe.php cannot use " + name + " as a local or parameter name because PHP reserves $" + name + " as a superglobal", position);
 		}
 	}
 
 	function reserveMethodLocalName(name:String, expression:TypedExpr):Void {
 		requireNonSuperglobalName(name, expression.pos);
 		if (methodLocalNames.exists(name)) {
-			Context.fatalError("reflaxe.php requires unique method-local PHP names across Haxe lexical scopes", expression.pos);
+			Context.error("reflaxe.php requires unique method-local PHP names across Haxe lexical scopes", expression.pos);
 		}
 		methodLocalNames.set(name, true);
 	}
@@ -527,28 +546,28 @@ class PhpTypedAstLowerer {
 	function lowerIntArrayPop(call:TypedExpr, target:TypedExpr, arguments:Array<TypedExpr>, intArrayLengths:Map<Int, Int>,
 			allowDirectArrayMutation:Bool):PhpStmt {
 		if (!allowDirectArrayMutation) {
-			Context.fatalError("reflaxe.php Array<Int>.pop is admitted only as a direct straight-line statement", call.pos);
+			Context.error("reflaxe.php Array<Int>.pop is admitted only as a direct straight-line statement", call.pos);
 		}
 		if (arguments.length != 0) {
-			Context.fatalError("reflaxe.php Array<Int>.pop does not accept arguments", call.pos);
+			Context.error("reflaxe.php Array<Int>.pop does not accept arguments", call.pos);
 		}
 		final receiver = switch (target.expr) {
 			case TField(value, _): value;
 			case _:
-				Context.fatalError("reflaxe.php Array<Int>.pop requires a compiler-owned non-null Array<Int> local", call.pos);
+				Context.error("reflaxe.php Array<Int>.pop requires a compiler-owned non-null Array<Int> local", call.pos);
 				return PhpReturnVoid;
 		}
 		return switch (receiver.expr) {
 			case TLocal(variable) if (intArrayLengths.exists(variable.id)):
 				final length = intArrayLengths.get(variable.id);
 				if (length == null || length <= 0) {
-					Context.fatalError("reflaxe.php Array<Int>.pop requires a compiler-proven non-empty Array<Int> local", call.pos);
+					Context.error("reflaxe.php Array<Int>.pop requires a compiler-proven non-empty Array<Int> local", call.pos);
 				}
 				intArrayLengths.set(variable.id, length == null ? 0 : length - 1);
 				PhpSemanticCapabilities.requireAdmitted(IntArrayPopDiscarded);
 				mapped(PhpExprStmt(PhpFunctionCall("\\array_pop", [PhpVar(variable.name)])), call, "int-array-pop");
 			case _:
-				Context.fatalError("reflaxe.php Array<Int>.pop requires a compiler-owned non-null Array<Int> local", call.pos);
+				Context.error("reflaxe.php Array<Int>.pop requires a compiler-owned non-null Array<Int> local", call.pos);
 				PhpReturnVoid;
 		}
 	}
@@ -557,15 +576,15 @@ class PhpTypedAstLowerer {
 	function lowerIntArrayPush(call:TypedExpr, target:TypedExpr, arguments:Array<TypedExpr>, intArrayLengths:Map<Int, Int>,
 			allowDirectArrayMutation:Bool):PhpStmt {
 		if (!allowDirectArrayMutation) {
-			Context.fatalError("reflaxe.php Array<Int>.push is admitted only as a direct straight-line statement", call.pos);
+			Context.error("reflaxe.php Array<Int>.push is admitted only as a direct straight-line statement", call.pos);
 		}
 		if (arguments.length != 1) {
-			Context.fatalError("reflaxe.php Array<Int>.push requires exactly one Int value", call.pos);
+			Context.error("reflaxe.php Array<Int>.push requires exactly one Int value", call.pos);
 		}
 		final receiver = switch (target.expr) {
 			case TField(value, _): value;
 			case _:
-				Context.fatalError("reflaxe.php Array<Int>.push requires a compiler-owned non-null Array<Int> local", call.pos);
+				Context.error("reflaxe.php Array<Int>.push requires a compiler-owned non-null Array<Int> local", call.pos);
 				return PhpReturnVoid;
 		}
 		return switch (receiver.expr) {
@@ -573,13 +592,13 @@ class PhpTypedAstLowerer {
 				final value = lowerIntValue(arguments[0], intArrayLengths);
 				final length = intArrayLengths.get(variable.id);
 				if (length == null) {
-					Context.fatalError("reflaxe.php Array<Int>.push requires a compiler-owned non-null Array<Int> local", call.pos);
+					Context.error("reflaxe.php Array<Int>.push requires a compiler-owned non-null Array<Int> local", call.pos);
 				}
 				intArrayLengths.set(variable.id, length == null ? 0 : length + 1);
 				PhpSemanticCapabilities.requireAdmitted(IntArrayPushDiscarded);
 				mapped(PhpAssign(PhpArrayAppend(PhpVar(variable.name)), value), call, "int-array-push");
 			case _:
-				Context.fatalError("reflaxe.php Array<Int>.push requires a compiler-owned non-null Array<Int> local", call.pos);
+				Context.error("reflaxe.php Array<Int>.push requires a compiler-owned non-null Array<Int> local", call.pos);
 				PhpReturnVoid;
 		}
 	}
@@ -587,10 +606,10 @@ class PhpTypedAstLowerer {
 	function lowerHaxeExceptionTry(expression:TypedExpr, tryExpression:TypedExpr, catches:Array<{v:TVar, expr:TypedExpr}>,
 			intArrayLengths:Map<Int, Int>):Array<PhpStmt> {
 		if (methodTryCount != 0) {
-			Context.fatalError("reflaxe.php supports only one non-nested haxe.Exception try/catch per method", expression.pos);
+			Context.error("reflaxe.php supports only one non-nested haxe.Exception try/catch per method", expression.pos);
 		}
 		if (catches.length != 1 || !isHaxeExceptionType(catches[0].v.t)) {
-			Context.fatalError("reflaxe.php supports exactly one haxe.Exception catch", expression.pos);
+			Context.error("reflaxe.php supports exactly one haxe.Exception catch", expression.pos);
 			return [];
 		}
 		methodTryCount++;
@@ -600,11 +619,11 @@ class PhpTypedAstLowerer {
 				switch (throwExpression.expr) {
 					case TThrow(value): lowerHaxeExceptionThrow(throwExpression, value);
 					case _:
-						Context.fatalError("reflaxe.php exception try blocks require one immediate haxe.Exception throw", tryExpression.pos);
+						Context.error("reflaxe.php exception try blocks require one immediate haxe.Exception throw", tryExpression.pos);
 						PhpReturnVoid;
 				}
 			case _:
-				Context.fatalError("reflaxe.php exception try blocks require one immediate haxe.Exception throw", tryExpression.pos);
+				Context.error("reflaxe.php exception try blocks require one immediate haxe.Exception throw", tryExpression.pos);
 				PhpReturnVoid;
 		}
 		PhpSemanticCapabilities.requireAdmitted(CatchHaxeException);
@@ -620,7 +639,7 @@ class PhpTypedAstLowerer {
 				PhpSemanticCapabilities.requireAdmitted(ThrowHaxeException);
 				mappedSpan(PhpThrow(PhpNew("\\RuntimeException", [lowerStringValue(arguments[0])])), expression, value, "throw-haxe-exception");
 			case _:
-				Context.fatalError("reflaxe.php supports throwing only a new haxe.Exception with one admitted String message", value.pos);
+				Context.error("reflaxe.php supports throwing only a new haxe.Exception with one admitted String message", value.pos);
 				PhpReturnVoid;
 		}
 	}
@@ -638,7 +657,7 @@ class PhpTypedAstLowerer {
 					mapped(PhpLocal(variable.name, PhpLongArray(entries)), expression, "local-int-array")
 				];
 			case _:
-				Context.fatalError("reflaxe.php supports only direct Array<Int> literals in the admitted semantic slice", initialValue.pos);
+				Context.error("reflaxe.php supports only direct Array<Int> literals in the admitted semantic slice", initialValue.pos);
 				[];
 		}
 	}
@@ -651,13 +670,13 @@ class PhpTypedAstLowerer {
 				mapped(PhpAssign(PhpVar(variable.name), lowerIntValue(value, intArrayLengths)), assignment, "assign-int");
 			case TArray(base, index):
 				if (!allowDirectArrayMutation) {
-					Context.fatalError("reflaxe.php Array<Int> indexed assignment is admitted only as a direct straight-line statement", assignment.pos);
+					Context.error("reflaxe.php Array<Int> indexed assignment is admitted only as a direct straight-line statement", assignment.pos);
 				}
 				mapped(PhpAssign(lowerProvenIntArrayIndex(assignment, base, index, intArrayLengths, ProvenIntArrayWrite),
 					lowerIntValue(value, intArrayLengths)),
 					assignment, "assign-int-array-index");
 			case _:
-				Context.fatalError("reflaxe.php supports assignment only to Int variables or proven Array<Int> indices in the admitted semantic slice",
+				Context.error("reflaxe.php supports assignment only to Int variables or proven Array<Int> indices in the admitted semantic slice",
 					assignment.pos);
 				PhpReturnVoid;
 		}
@@ -690,25 +709,25 @@ class PhpTypedAstLowerer {
 			return null;
 		}
 		if (matches.length != 1) {
-			Context.fatalError("reflaxe.php native global functions require exactly one @:phpGlobalFunction annotation", field.pos);
+			Context.error("reflaxe.php native global functions require exactly one @:phpGlobalFunction annotation", field.pos);
 		}
 		if (!classType.isExtern || !field.isPublic) {
-			Context.fatalError("reflaxe.php @:phpGlobalFunction is allowed only on public static extern methods", field.pos);
+			Context.error("reflaxe.php @:phpGlobalFunction is allowed only on public static extern methods", field.pos);
 		}
 		final entry = matches[0];
 		if (entry.params.length != 1) {
-			Context.fatalError("reflaxe.php @:phpGlobalFunction requires one literal PHP function name", entry.pos);
+			Context.error("reflaxe.php @:phpGlobalFunction requires one literal PHP function name", entry.pos);
 		}
 		final name = switch (entry.params[0].expr) {
 			case EConst(CString(value, _)): value;
 			case _:
-				Context.fatalError("reflaxe.php @:phpGlobalFunction requires one literal PHP function name", entry.params[0].pos);
+				Context.error("reflaxe.php @:phpGlobalFunction requires one literal PHP function name", entry.params[0].pos);
 				"";
 		}
 		try {
 			PhpIdentifier.named(name);
 		} catch (_:String) {
-			Context.fatalError("reflaxe.php @:phpGlobalFunction contains an invalid PHP function name", entry.params[0].pos);
+			Context.error("reflaxe.php @:phpGlobalFunction contains an invalid PHP function name", entry.params[0].pos);
 		}
 		return "\\" + name;
 	}
@@ -724,7 +743,7 @@ class PhpTypedAstLowerer {
 				PhpVar(variable.name);
 			case TBinop(OpAdd, left, right):
 				if (PhpHaxeTypes.classify(left.t) != HaxeString || PhpHaxeTypes.classify(right.t) != HaxeString) {
-					Context.fatalError("reflaxe.php String concatenation accepts only String operands; implicit coercion is not admitted", expression.pos);
+					Context.error("reflaxe.php String concatenation accepts only String operands; implicit coercion is not admitted", expression.pos);
 				}
 				PhpSemanticCapabilities.requireAdmitted(StringConcatenation);
 				PhpBinop(".", lowerStringValue(left), lowerStringValue(right));
@@ -744,7 +763,7 @@ class PhpTypedAstLowerer {
 				PhpObjectProperty(lowerObjectValue(receiver), fieldRef.get().name);
 			case TMeta(_, inner) | TParenthesis(inner): lowerStringValue(inner);
 			case _:
-				Context.fatalError("reflaxe.php supports only String literals, String locals, exact String concatenation, and source-owned static String calls without coercion",
+				Context.error("reflaxe.php supports only String literals, String locals, exact String concatenation, and source-owned static String calls without coercion",
 					expression.pos);
 				PhpString("");
 		}
@@ -755,7 +774,7 @@ class PhpTypedAstLowerer {
 		return switch (receiver.expr) {
 			case TLocal(variable) if (isHaxeExceptionType(variable.t)): PhpMethodCall(PhpVar(variable.name), "getMessage", []);
 			case _:
-				Context.fatalError("reflaxe.php reads exception messages only from the exact caught haxe.Exception local", receiver.pos);
+				Context.error("reflaxe.php reads exception messages only from the exact caught haxe.Exception local", receiver.pos);
 				PhpString("");
 		}
 	}
@@ -763,7 +782,7 @@ class PhpTypedAstLowerer {
 	function lowerStringClosure(expression:TypedExpr):PhpExpr {
 		final plan = PhpStringClosureShape.analyze(expression);
 		if (plan == null) {
-			Context.fatalError("reflaxe.php supports only required unary String closures with read-only String captures", expression.pos);
+			Context.error("reflaxe.php supports only required unary String closures with read-only String captures", expression.pos);
 			return PhpString("");
 		}
 		for (argument in plan.functionData.args) {
@@ -819,7 +838,7 @@ class PhpTypedAstLowerer {
 			case TCall(target, arguments): lowerStaticApplicationBoolCall(expression, target, arguments);
 			case TMeta(_, inner) | TParenthesis(inner): lowerBoolValue(inner);
 			case _:
-				Context.fatalError("reflaxe.php supports only Bool literals, Bool locals, logical negation, lazy Bool conjunction/disjunction, and source-owned static Bool calls",
+				Context.error("reflaxe.php supports only Bool literals, Bool locals, logical negation, lazy Bool conjunction/disjunction, and source-owned static Bool calls",
 					expression.pos);
 				PhpBool(false);
 		}
@@ -834,7 +853,7 @@ class PhpTypedAstLowerer {
 			PhpSemanticCapabilities.requireAdmitted(equality ? NullableStringNullEquality : NullableStringNullInequality);
 			return PhpBinop(equality ? "===" : "!==", lowerNullableStringValue(left), PhpNull);
 		}
-		Context.fatalError("reflaxe.php equality requires exact Bool operands, exact Int operands for !=, or an exact Null<String> local compared with null",
+		Context.error("reflaxe.php equality requires exact Bool operands, exact Int operands for !=, or an exact Null<String> local compared with null",
 			expression.pos);
 		return PhpBool(false);
 	}
@@ -853,7 +872,7 @@ class PhpTypedAstLowerer {
 			case TCall(target, arguments): lowerStaticApplicationNullableStringReturnCall(expression, target, arguments);
 			case TMeta(_, inner) | TParenthesis(inner): lowerNullableStringValue(inner);
 			case _:
-				Context.fatalError("reflaxe.php nullable String values support only null, String literals, and exact Null<String> locals", expression.pos);
+				Context.error("reflaxe.php nullable String values support only null, String literals, and exact Null<String> locals", expression.pos);
 				PhpNull;
 		}
 	}
@@ -863,12 +882,12 @@ class PhpTypedAstLowerer {
 			case TField(_, FStatic(classRef, fieldRef))
 				if (sources.owns(classRef.get().pos) && isRequiredNullableStringReturnField(classRef.get(), fieldRef.get())):
 				if (arguments.length != 1) {
-					Context.fatalError("reflaxe.php nullable String return calls require exactly one argument", call.pos);
+					Context.error("reflaxe.php nullable String return calls require exactly one argument", call.pos);
 				}
 				PhpSemanticCapabilities.requireAdmitted(StaticApplicationNullableStringReturnCall);
 				PhpStaticCall(className(classRef.get()), fieldRef.get().name, arguments.map(lowerNullableStringValue));
 			case _:
-				Context.fatalError("reflaxe.php supports only source-owned nullable String return calls in the admitted semantic slice", call.pos);
+				Context.error("reflaxe.php supports only source-owned nullable String return calls in the admitted semantic slice", call.pos);
 				PhpNull;
 		}
 	}
@@ -893,13 +912,13 @@ class PhpTypedAstLowerer {
 			case TBinop(OpMod, left, right):
 				final divisor = constantIntValue(right);
 				if (!isIntType(expression.t) || !isIntType(left.t) || !isIntType(right.t) || divisor == null || divisor == 0) {
-					Context.fatalError("reflaxe.php Int remainder requires exact Int operands and a compiler-proven nonzero divisor", expression.pos);
+					Context.error("reflaxe.php Int remainder requires exact Int operands and a compiler-proven nonzero divisor", expression.pos);
 				}
 				PhpSemanticCapabilities.requireAdmitted(IntModulo);
 				PhpBinop("%", lowerIntValue(left, intArrayLengths), lowerIntValue(right, intArrayLengths));
 			case TUnop(OpNeg, false, inner):
 				if (!isIntType(expression.t) || !isIntType(inner.t)) {
-					Context.fatalError("reflaxe.php Int negation requires an exact Int operand and result", expression.pos);
+					Context.error("reflaxe.php Int negation requires an exact Int operand and result", expression.pos);
 				}
 				PhpSemanticCapabilities.requireAdmitted(IntUnaryNegation);
 				final loweredInner = lowerIntValue(inner, intArrayLengths);
@@ -922,7 +941,7 @@ class PhpTypedAstLowerer {
 				lowerProvenIntArrayLength(expression, receiver, intArrayLengths);
 			case TCall(target, arguments):
 				if (isIntArrayPushTarget(target)) {
-					Context.fatalError("reflaxe.php Array<Int>.push return values are not yet admitted", expression.pos);
+					Context.error("reflaxe.php Array<Int>.push return values are not yet admitted", expression.pos);
 					PhpInt(0);
 				} else if (isStdIntDivisionCall(target, arguments)) {
 					lowerTruncatedIntDivision(expression, arguments, intArrayLengths);
@@ -934,7 +953,7 @@ class PhpTypedAstLowerer {
 				PhpSemanticCapabilities.requireAdmitted(IntParenthesizedGrouping);
 				PhpParenthesized(lowerIntValue(inner, intArrayLengths));
 			case _:
-				Context.fatalError("reflaxe.php supports only admitted Int literals, locals, addition, subtraction, multiplication, division, remainder, negation, grouping, proven array reads, and source-owned calls",
+				Context.error("reflaxe.php supports only admitted Int literals, locals, addition, subtraction, multiplication, division, remainder, negation, grouping, proven array reads, and source-owned calls",
 					expression.pos);
 				PhpInt(0);
 		}
@@ -993,7 +1012,7 @@ class PhpTypedAstLowerer {
 				PhpSemanticCapabilities.requireAdmitted(IntArrayLength);
 				PhpFunctionCall("\\count", [PhpVar(variable.name)]);
 			case _:
-				Context.fatalError("reflaxe.php Array<Int> length requires a compiler-owned non-null Array<Int> local", read.pos);
+				Context.error("reflaxe.php Array<Int> length requires a compiler-owned non-null Array<Int> local", read.pos);
 				PhpInt(0);
 		}
 	}
@@ -1004,12 +1023,12 @@ class PhpTypedAstLowerer {
 			case [TLocal(variable), TConst(TInt(value))] if (intArrayLengths.exists(variable.id)):
 				final length = intArrayLengths.get(variable.id);
 				if (length == null || value < 0 || value >= length) {
-					Context.fatalError("reflaxe.php Array<Int> index must be a compiler-proven in-bounds constant", access.pos);
+					Context.error("reflaxe.php Array<Int> index must be a compiler-proven in-bounds constant", access.pos);
 				}
 				PhpSemanticCapabilities.requireAdmitted(capability);
 				PhpArrayRead(PhpVar(variable.name), PhpInt(value));
 			case _:
-				Context.fatalError("reflaxe.php Array<Int> index must be a compiler-proven in-bounds constant", access.pos);
+				Context.error("reflaxe.php Array<Int> index must be a compiler-proven in-bounds constant", access.pos);
 				PhpInt(0);
 		}
 	}
@@ -1020,7 +1039,7 @@ class PhpTypedAstLowerer {
 				PhpSemanticCapabilities.requireAdmitted(StaticApplicationCall);
 				PhpStaticCall(className(classRef.get()), fieldRef.get().name, arguments.map(argument -> lowerIntValue(argument, intArrayLengths)));
 			case _:
-				Context.fatalError("reflaxe.php supports only source-owned static Int calls in the admitted semantic slice", call.pos);
+				Context.error("reflaxe.php supports only source-owned static Int calls in the admitted semantic slice", call.pos);
 				PhpInt(0);
 		}
 	}
@@ -1033,12 +1052,12 @@ class PhpTypedAstLowerer {
 		final operands = arguments.length == 1 ? intDivisionOperands(arguments[0]) : null;
 		final divisor = operands == null ? null : constantIntValue(operands.right);
 		if (operands == null || !isIntType(operands.left.t) || !isIntType(operands.right.t) || divisor == null || divisor == 0) {
-			Context.fatalError("reflaxe.php Std.int division requires exact Int operands and a compiler-proven nonzero divisor", call.pos);
+			Context.error("reflaxe.php Std.int division requires exact Int operands and a compiler-proven nonzero divisor", call.pos);
 			return PhpInt(0);
 		}
 		final proven = isCompilerProvenTruncatedIntDivision(arguments[0]);
 		if (!proven && constantIntValue(operands.left) != null) {
-			Context.fatalError("reflaxe.php constant Int division must produce a signed 32-bit result", call.pos);
+			Context.error("reflaxe.php constant Int division must produce a signed 32-bit result", call.pos);
 		}
 		PhpSemanticCapabilities.requireAdmitted(IntTruncatingDivision);
 		final loweredLeft = lowerIntValue(operands.left, intArrayLengths);
@@ -1134,7 +1153,7 @@ class PhpTypedAstLowerer {
 		return switch (target.expr) {
 			case TLocal(variable) if (PhpStringClosureShape.isType(target.t) && PhpHaxeTypes.classify(call.t) == HaxeString):
 				if (arguments.length != 1) {
-					Context.fatalError("reflaxe.php String closures require exactly one String argument", call.pos);
+					Context.error("reflaxe.php String closures require exactly one String argument", call.pos);
 				}
 				PhpSemanticCapabilities.requireAdmitted(StringClosureInvoke);
 				PhpInvoke(PhpVar(variable.name), arguments.map(lowerStringValue));
@@ -1147,7 +1166,7 @@ class PhpTypedAstLowerer {
 				PhpSemanticCapabilities.requireAdmitted(SourceOwnedStringInstanceCall);
 				PhpMethodCall(lowerObjectValue(receiver), fieldRef.get().name, arguments.map(lowerStringValue));
 			case _:
-				Context.fatalError("reflaxe.php supports only source-owned static String calls in the admitted semantic slice", call.pos);
+				Context.error("reflaxe.php supports only source-owned static String calls in the admitted semantic slice", call.pos);
 				PhpString("");
 		}
 	}
@@ -1161,7 +1180,7 @@ class PhpTypedAstLowerer {
 				PhpNew(className(classRef.get()), arguments.map(lowerStringValue));
 			case TMeta(_, inner) | TParenthesis(inner): lowerObjectValue(inner);
 			case _:
-				Context.fatalError("reflaxe.php supports only this, source-owned object locals, and source-owned construction", expression.pos);
+				Context.error("reflaxe.php supports only this, source-owned object locals, and source-owned construction", expression.pos);
 				PhpNull;
 		}
 	}
@@ -1191,7 +1210,7 @@ class PhpTypedAstLowerer {
 			case TField(_, FStatic(classRef, fieldRef)) if (sources.owns(classRef.get().pos) && PhpHaxeTypes.classify(call.t) == HaxeBool):
 				if (isRequiredNullableStringBoolField(classRef.get(), fieldRef.get())) {
 					if (arguments.length != 1) {
-						Context.fatalError("reflaxe.php nullable String Bool calls require exactly one argument", call.pos);
+						Context.error("reflaxe.php nullable String Bool calls require exactly one argument", call.pos);
 					}
 					PhpSemanticCapabilities.requireAdmitted(StaticApplicationNullableStringCall);
 					PhpStaticCall(className(classRef.get()), fieldRef.get().name, arguments.map(lowerNullableStringValue));
@@ -1206,7 +1225,7 @@ class PhpTypedAstLowerer {
 					PhpStaticCall(className(classRef.get()), fieldRef.get().name, arguments.map(lowerBoolValue));
 				}
 			case _:
-				Context.fatalError("reflaxe.php supports only source-owned static Bool calls in the admitted semantic slice", call.pos);
+				Context.error("reflaxe.php supports only source-owned static Bool calls in the admitted semantic slice", call.pos);
 				PhpBool(false);
 		}
 	}
@@ -1303,7 +1322,7 @@ class PhpTypedAstLowerer {
 				PhpBinop(">=", lowerIntValue(left, intArrayLengths), lowerIntValue(right, intArrayLengths));
 			case TMeta(_, inner) | TParenthesis(inner): lowerIntCondition(inner, intArrayLengths);
 			case _:
-				Context.fatalError("reflaxe.php supports only exact Int equality, inequality, and ordering conditions in the admitted semantic slice",
+				Context.error("reflaxe.php supports only exact Int equality, inequality, and ordering conditions in the admitted semantic slice",
 					expression.pos);
 				PhpBool(false);
 		}
@@ -1342,7 +1361,7 @@ class PhpTypedAstLowerer {
 					mappingKind: "if-bool"
 				};
 			case _:
-				Context.fatalError("reflaxe.php supports only admitted Int, String, and Bool conditions", expression.pos);
+				Context.error("reflaxe.php supports only admitted Int, String, and Bool conditions", expression.pos);
 				{expression: PhpBool(false), mappingKind: "if-unsupported"};
 		}
 	}
@@ -1356,15 +1375,14 @@ class PhpTypedAstLowerer {
 		final start = Context.getPosInfos(startExpression.pos);
 		final end = Context.getPosInfos(endExpression.pos);
 		if (start.file != end.file || end.max < start.min) {
-			Context.fatalError("reflaxe.php cannot combine unrelated Haxe source positions", startExpression.pos);
+			Context.error("reflaxe.php cannot combine unrelated Haxe source positions", startExpression.pos);
 		}
 		final position = Context.makePosition({file: start.file, min: start.min, max: end.max});
 		return PhpMapped(statement, sources.range(position), "stmt:" + kind + ":" + start.min + ":" + end.max, true);
 	}
 
 	function unsupportedCall(expression:TypedExpr):PhpStmt {
-		Context.fatalError("reflaxe.php tracer supports only Sys.println or a typed @:phpGlobalFunction extern call with admitted String arguments",
-			expression.pos);
+		Context.error("reflaxe.php tracer supports only Sys.println or a typed @:phpGlobalFunction extern call with admitted String arguments", expression.pos);
 		return PhpReturnVoid;
 	}
 
