@@ -210,15 +210,29 @@ kinds and advanced overrides.
 `dev` retains the last complete ownership generation on failure and introduces
 no production application kernel or proprietary PHP hot-reload protocol.
 
-The first private behavior surface keeps the callback beside the plugin
-definition and asks for no PHP, namespace, adapter, autoloader, or package
-configuration:
+The first private behavior surface is typed WordPress hooks. Callbacks stay
+beside the plugin definition, and the author writes no PHP, namespace,
+adapter, autoloader, or package configuration:
 
 ```haxe
 final class Site {
     public static final definition = WordPress.plugin({
-        titleFilter: filterTitle
+        hooks: [
+            Hook.action(Hooks.init, countInit),
+            Hook.filter(Hooks.theTitle, filterTitle),
+            Hook.filter(Hooks.theTitle, bracketTitle, Priority.of(5))
+        ]
     });
+
+    static var initCalls = 0;
+
+    public static function countInit():Void {
+        initCalls++;
+    }
+
+    public static function bracketTitle(title:String):String {
+        return "[" + title + "]";
+    }
 
     public static function filterTitle(title:String, postId:Int):String {
         return postId > 0 ? title + " · Typed" : title;
@@ -226,13 +240,34 @@ final class Site {
 }
 ```
 
-Haxe checks the callback signature and static method identity at compile time.
+`Hooks` lists reviewed WordPress 7.0 hook contracts: the hook kind, the
+ordered arguments WordPress passes, and, for a filter, the filtered value
+type. Haxe checks each callback against that contract at compile time and
+reports a positioned error for a filter that returns the wrong type or
+`Void`, an action that returns a value, too many or mistyped parameters, an
+anonymous function, a callback outside the project source roots, a
+non-constant priority, or a duplicate registration. The wphx plan reader
+checks every registration again against the same contract table, because a
+project macro can rewrite the plan file.
+`accepted_args` is the callback's parameter count, so a callback may take a
+prefix of the hook arguments. Priorities are signed integers; registrations
+with equal priority keep their listed order.
+
 The build derives a stable private prefix, compiles only the reachable PHP
 closure, discards the stock front controller, generates an exact package-local
-class map and native `string, int -> string` WordPress adapter, and publishes
-everything through the existing ownership transaction. Omitting `titleFilter`
-omits the entire private lane. General hooks and lifecycle APIs remain separate
-typed surfaces to add only as their runtime boundaries pass evidence.
+class map, one native static adapter method per callback, and ordinary
+`add_action`/`add_filter` calls with `array( PrivateBridge::class, 'method' )`
+callables that other plugins can find with `has_filter` and remove with
+`remove_filter`. An adapter accepts its arguments loosely and checks them
+against the callback's Haxe types, because themes and plugins sometimes call a
+hook with fewer arguments or with null. When the arguments do not match, a
+filter returns its first argument unchanged and an action does nothing, and
+the adapter reports the call through `_doing_it_wrong()` (shown only with
+`WP_DEBUG`). Everything is published through the existing ownership
+transaction. Omitting `hooks` omits the entire private lane. Hooks outside the
+reviewed list, custom and dynamic hooks, typed removal, and lifecycle APIs
+remain separate typed surfaces to add only as their runtime boundaries pass
+evidence.
 
 ## Native artifact mapping
 

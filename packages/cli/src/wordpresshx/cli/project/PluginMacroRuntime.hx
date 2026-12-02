@@ -25,7 +25,8 @@ class PluginMacroRuntime {
 			sourceRoot: sourceRoot,
 			planPath: Path.join(temporaryRoot, "plugin-plan.json"),
 			projectId: PluginPlanReader.configuredProjectId(context),
-			profileId: context.profileId()
+			profileId: context.profileId(),
+			sourceRoots: context.bootstrap.sourceRoots.copy()
 		};
 	}
 
@@ -45,6 +46,8 @@ class PluginMacroRuntime {
 			"wordpress-hx-project-id=" + invocation.projectId,
 			"-D",
 			"wordpress-hx-profile=" + invocation.profileId,
+			"-D",
+			"wordpress-hx-source-roots=" + invocation.sourceRoots.join(","),
 			"-D",
 			"wordpress-hx-plan-output=" + invocation.planPath
 		];

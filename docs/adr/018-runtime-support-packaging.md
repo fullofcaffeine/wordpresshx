@@ -80,7 +80,7 @@ The package layout is:
   private/wordpresshx/
     classmap.php                       generated authoritative private map
     runtime/<prefixed namespace>/...   dependency-closed stock-Haxe PHP
-    runtime-manifest.v1.json           non-executing exact inventory
+    runtime-manifest.v2.json           non-executing exact inventory
 ```
 
 The exact owner may omit `private/wordpresshx/` when the private closure is

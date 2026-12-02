@@ -28,6 +28,7 @@ foreach (array($firstBridge, $secondBridge, $firstPrivate, $secondPrivate) as $c
 
 define('ABSPATH', __DIR__ . '/fixture-wordpress/');
 $registeredFilters = array();
+$registeredActions = array();
 
 function add_filter(string $hookName, array $callback, int $priority = 10, int $acceptedArgs = 1): bool
 {
@@ -41,11 +42,20 @@ function add_filter(string $hookName, array $callback, int $priority = 10, int $
     return true;
 }
 
+function add_action(string $hookName, array $callback, int $priority = 10, int $acceptedArgs = 1): bool
+{
+    global $registeredActions;
+    $registeredActions[] = array($hookName, $callback, $priority, $acceptedArgs);
+    return true;
+}
+
+// This stub is not WordPress: it ignores priorities and never fires init, so it
+// only calls the registered filterTitle adapters, in registration order.
 function apply_private_title_filters(string $title, int $postId): string
 {
     global $registeredFilters;
     foreach ($registeredFilters as $registration) {
-        if ($registration['hook'] === 'the_title') {
+        if ($registration['hook'] === 'the_title' && $registration['callback'][1] === 'filterTitle') {
             $title = (string) call_user_func($registration['callback'], $title, $postId);
         }
     }
@@ -74,6 +84,7 @@ $unexpectedOutput = (string) ob_get_clean();
 $filteredTitle = apply_private_title_filters('seed', 7);
 
 echo json_encode(array(
+    'actionCount' => count($registeredActions),
     'expectedMatched' => $filteredTitle === $expected,
     'filterCount' => count($registeredFilters),
     'filteredTitle' => $filteredTitle,

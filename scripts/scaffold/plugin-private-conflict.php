@@ -16,6 +16,7 @@ if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*(?:\\\\[A-Za-z_][A-Za-z0-9_]*)+$/', $br
 define('ABSPATH', __DIR__ . '/fixture-wordpress/');
 define('WORDPRESSHX_PRIVATE_POLYFILLS_V1_SHA256', str_repeat('0', 64));
 $registeredFilters = array();
+$registeredActions = array();
 
 function add_filter(string $hookName, array $callback, int $priority = 10, int $acceptedArgs = 1): bool
 {
@@ -24,11 +25,19 @@ function add_filter(string $hookName, array $callback, int $priority = 10, int $
     return true;
 }
 
+function add_action(string $hookName, array $callback, int $priority = 10, int $acceptedArgs = 1): bool
+{
+    global $registeredActions;
+    $registeredActions[] = array($hookName, $callback, $priority, $acceptedArgs);
+    return true;
+}
+
 ob_start();
 require $argv[1];
 $unexpectedOutput = (string) ob_get_clean();
 
 echo json_encode(array(
+    'actionCount' => count($registeredActions),
     'bridgeLoaded' => class_exists($bridgeClass, false),
     'filterCount' => count($registeredFilters),
     'outputBytes' => strlen($unexpectedOutput),
