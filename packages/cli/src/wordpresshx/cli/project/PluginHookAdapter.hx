@@ -89,7 +89,8 @@ class PluginHookAdapter {
 		return new PhpMethod(PhpPublic, true, false, id(callback.methodName), parameters, source, isFilter ? null : PhpVoidType, body, null, documentation);
 	}
 
-	static function typeCheck(type:PluginHookValue):String {
+	/** The PHP function that checks a value has exactly this native type. */
+	public static function typeCheck(type:PluginHookValue):String {
 		return switch type {
 			case HookString: "\\is_string";
 			case HookInt: "\\is_int";

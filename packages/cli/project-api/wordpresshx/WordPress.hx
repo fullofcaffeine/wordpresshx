@@ -23,6 +23,13 @@ typedef PluginOptions = {
 		entry is one `Hook.action` or `Hook.filter` call.
 	**/
 	@:optional final hooks:Array<HookRegistration>;
+
+	/**
+		Native WordPress REST routes. They are registered with
+		`register_rest_route()` on the `rest_api_init` action, in this order.
+		Each entry is one `Rest.get` call.
+	**/
+	@:optional final routes:Array<RestRoute>;
 }
 
 enum abstract WordPressTarget(String) {
@@ -89,6 +96,14 @@ final class Hooks {
 	public static final theTitle:FilterHook<(title:String, postId:Int) -> String> = new FilterHook("the_title");
 
 	/**
+		`do_action( 'rest_api_init', $wp_rest_server )` in
+		`wp-includes/rest-api.php` (`rest_get_server`). Fires once per request,
+		when WordPress first creates its REST server, and passes that
+		`WP_REST_Server`. `Rest.get` routes are registered on this action.
+	**/
+	public static final restApiInit:ActionHook<(server:RestServer) -> Void> = new ActionHook("rest_api_init");
+
+	/**
 		The contracts above as data. The wphx plan reader expands this at its
 		own compile time, so the macro and the reader share one table.
 	**/
@@ -97,7 +112,10 @@ final class Hooks {
 	}
 }
 
-/** One reviewed hook contract with native type names (`String`, `Int`, `Bool`, `Void`). */
+/**
+	One reviewed hook contract with native type names: `String`, `Int`, `Bool`,
+	`Void`, or a WordPress class such as `WP_REST_Server`.
+**/
 typedef HookContractRow = {
 	final name:String;
 	final kind:String;
@@ -126,6 +144,276 @@ final class Hook {
 
 	public static macro function filter(hook:Expr, callback:Expr, ?priority:Expr):ExprOf<HookRegistration> {
 		return WordPress.collectHook(true, hook, callback, priority);
+	}
+}
+
+/**
+	WordPress's `WP_REST_Server`. It types the `rest_api_init` contract; a Haxe
+	callback cannot receive one in this profile.
+**/
+@:native("WP_REST_Server") extern final class RestServer {}
+
+/**
+	Who may call a REST route. WordPress requires every route to decide, so a
+	route without a permission does not compile.
+**/
+enum Permission {
+	/**
+		Anyone, including visitors who are not logged in. This generates
+		`'permission_callback' => '__return_true'`, which WordPress documents for
+		routes that are intended to be public.
+	**/
+	Public;
+
+	/**
+		Only users who have this WordPress capability, checked with
+		`current_user_can()`. When the check fails, WordPress answers 401 to
+		visitors who are not logged in and 403 to logged-in users. Use a
+		capability that needs no object ID, such as `"read"`, `"edit_posts"`, or
+		`"manage_options"`; a capability that every user holds, such as
+		`"exist"`, makes the route public.
+	**/
+	Capability(name:String);
+}
+
+/** Compile-time marker for one collected REST route. */
+final class RestRoute {
+	/** The value every `Rest.get` call expands to; never emitted. */
+	@:noCompletion public static final collected:RestRoute = null;
+
+	function new() {}
+}
+
+/**
+	Register a WordPress REST route served by a named public static Haxe
+	method. List the routes in `WordPress.plugin({routes: [...]})`.
+**/
+final class Rest {
+	/**
+		A `GET` route (`WP_REST_Server::READABLE`), written as one inline object:
+
+		```haxe
+		Rest.get({
+			namespace: "todo/v1",
+			path: "/todos/(?P<id>\\d+)",
+			permission: Permission.Capability("edit_posts"),
+			handler: Todos.show
+		})
+		```
+
+		Each named group of `path` reaches the handler parameter of the same
+		name. A parameter is `Int` or `String`; WordPress checks the value
+		against that type before the permission and the handler run, and answers
+		400 when it does not fit. The handler returns a record of `String`,
+		`Int`, and `Bool` fields, which WordPress sends as a JSON object.
+	**/
+	public static macro function get(route:Expr):ExprOf<RestRoute> {
+		return WordPress.collectRoute("GET", route);
+	}
+}
+
+/** The result of checking one route path against the rules of this profile. */
+@:noCompletion enum RestPathCheck {
+	/** The named groups, in pattern order. */
+	ValidPath(groups:Array<String>);
+
+	/** Why the path is outside this profile, written to follow the word "path". */
+	InvalidPath(reason:String);
+}
+
+/**
+	REST route rules shared by the compile-time macro and the wphx plan reader,
+	so a plan that a project macro rewrote is checked by the same rules.
+**/
+@:noCompletion final class RestRules {
+	static final NAMESPACE = ~/^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z][a-z0-9.-]*)+$/;
+	static final IDENTIFIER = ~/^[A-Za-z_][A-Za-z0-9_]*$/;
+	static final CAPABILITY = ~/^[a-z][a-z0-9_]*$/;
+	static final OPTIONAL_GROUP = "makes a named group optional; every named group must capture whenever the route matches, so do not put it after |, under ?, * or {0, or inside (?!...) or (?<!...)";
+
+	/** Route parameter names that the generated PHP adapter uses for its own variables, or that PHP reserves. */
+	public static final RESERVED_PARAMETERS = ["request", "record", "this"];
+
+	/** A lowercase plugin/version prefix without edge slashes, such as `todo/v1`. */
+	public static function validNamespace(namespace:String):Bool {
+		// The macro's PCRE `$` also matches before a final newline, so reject one explicitly.
+		return namespace.indexOf("\n") < 0 && NAMESPACE.match(namespace);
+	}
+
+	/** A capability name of lowercase letters, digits, and underscores, such as `edit_posts`. */
+	public static function validCapability(name:String):Bool {
+		return name.indexOf("\n") < 0 && CAPABILITY.match(name);
+	}
+
+	/** The adapter method that checks one capability; capabilities are lowercase, so distinct ones never collide. */
+	public static function permissionMethod(capability:String):String {
+		return "can_" + capability;
+	}
+
+	/**
+		The key under which WordPress stores and matches a checked route:
+		`'/' . $namespace . '/' . trim( $path, '/' )`, matched with the `i` flag.
+		Letters outside escapes are lowercased, so two routes that WordPress
+		cannot tell apart get the same key.
+	**/
+	public static function routeKey(namespace:String, path:String):String {
+		final full = "/" + namespace + path;
+		final key = new StringBuf();
+		var escaped = false;
+		for (index in 0...full.length) {
+			final character = full.charAt(index);
+			key.add(escaped ? character : character.toLowerCase());
+			escaped = !escaped && character == "\\";
+		}
+		return key.toString();
+	}
+
+	/**
+		Check a route pattern and return its named groups. WordPress matches the
+		pattern with `preg_match( '@^' . $route . '$@i', ... )` and passes each
+		named group to the route as the parameter of the same name. This admits
+		a subset of PCRE in which the groups found here are exactly the groups
+		PCRE captures on every match: plain, `(?:...)`, and lookaround groups,
+		character classes without POSIX names, and no `\Q...\E`, comments, inline
+		flags, or verbs.
+	**/
+	public static function check(path:String):RestPathCheck {
+		if (path.length < 2 || path.length > 240 || !StringTools.startsWith(path, "/")) {
+			return InvalidPath("must start with / and hold 2 to 240 characters");
+		}
+		if (StringTools.startsWith(path, "//") || StringTools.endsWith(path, "/")) {
+			return InvalidPath("must not start with // or end with /; WordPress removes those slashes when it registers the route");
+		}
+		for (index in 0...path.length) {
+			final code = path.charCodeAt(index);
+			if (code <= 32 || code >= 127) {
+				return InvalidPath("must use printable ASCII without spaces");
+			}
+			if (code == "@".code) {
+				return InvalidPath("must not contain @: WordPress uses @ to delimit the route pattern");
+			}
+		}
+		final groups:Array<String> = [];
+		// One frame per open group. The first frame is the whole pattern.
+		final frames:Array<RestPathFrame> = [new RestPathFrame(false, false)];
+		var index = 0;
+		var inClass = false;
+		while (index < path.length) {
+			final character = path.charAt(index);
+			final rest = path.substr(index);
+			if (character == "\\") {
+				if (index + 1 >= path.length) {
+					return InvalidPath("must not end with a lone backslash");
+				}
+				if (rest.charAt(1) == "Q" || rest.charAt(1) == "E") {
+					return InvalidPath("must not quote text with \\Q...\\E; escape each character instead");
+				}
+				index += 2;
+				continue;
+			}
+			if (inClass) {
+				if (character == "[" && rest.length > 1 && ":.=".indexOf(rest.charAt(1)) >= 0) {
+					return InvalidPath("must not use POSIX classes such as [:alpha:]; list the characters instead");
+				}
+				if (character == "]") {
+					inClass = false;
+				}
+				index++;
+				continue;
+			}
+			switch character {
+				case "[":
+					inClass = true;
+					index++;
+					// A ] right after [ or [^ is a literal member of the class.
+					if (path.charAt(index) == "^") {
+						index++;
+					}
+					if (path.charAt(index) == "]") {
+						index++;
+					}
+				case "(":
+					if (StringTools.startsWith(rest, "(?P<")) {
+						final end = path.indexOf(">", index + 4);
+						final name = end < 0 ? "" : path.substring(index + 4, end);
+						if (!IDENTIFIER.match(name)) {
+							return InvalidPath("group names must be identifiers, as in (?P<id>\\d+)");
+						}
+						if (groups.indexOf(name) >= 0) {
+							return InvalidPath("names the group " + name + " twice");
+						}
+						groups.push(name);
+						frames.push(new RestPathFrame(true, false));
+						index = end + 1;
+					} else if (StringTools.startsWith(rest, "(?:") || StringTools.startsWith(rest, "(?=")) {
+						frames.push(new RestPathFrame(false, false));
+						index += 3;
+					} else if (StringTools.startsWith(rest, "(?<=")) {
+						frames.push(new RestPathFrame(false, false));
+						index += 4;
+					} else if (StringTools.startsWith(rest, "(?!")) {
+						frames.push(new RestPathFrame(false, true));
+						index += 3;
+					} else if (StringTools.startsWith(rest, "(?<!")) {
+						frames.push(new RestPathFrame(false, true));
+						index += 4;
+					} else if (StringTools.startsWith(rest, "(?") || StringTools.startsWith(rest, "(*")) {
+						return InvalidPath("may use only (?P<name>...), (...), (?:...), and lookaround groups");
+					} else {
+						frames.push(new RestPathFrame(false, false));
+						index++;
+					}
+				case ")":
+					final frame = frames.pop();
+					if (frame == null || frames.length == 0) {
+						return InvalidPath("closes a group that it never opened");
+					}
+					index++;
+					final quantifier = path.substr(index);
+					final optional = StringTools.startsWith(quantifier, "?")
+						|| StringTools.startsWith(quantifier, "*")
+						|| StringTools.startsWith(quantifier, "{0")
+						|| StringTools.startsWith(quantifier, "{,");
+					final holdsNamed = frame.named || frame.containsNamed;
+					if (holdsNamed && (optional || frame.negative)) {
+						return InvalidPath(OPTIONAL_GROUP);
+					}
+					if (frame.alternation && frame.containsNamed) {
+						return InvalidPath(OPTIONAL_GROUP);
+					}
+					if (holdsNamed) {
+						frames[frames.length - 1].containsNamed = true;
+					}
+				case "|":
+					frames[frames.length - 1].alternation = true;
+					index++;
+				case _:
+					index++;
+			}
+		}
+		if (inClass) {
+			return InvalidPath("leaves a character class open");
+		}
+		if (frames.length != 1) {
+			return InvalidPath("leaves a group open");
+		}
+		if (frames[0].alternation && frames[0].containsNamed) {
+			return InvalidPath(OPTIONAL_GROUP);
+		}
+		return ValidPath(groups);
+	}
+}
+
+/** One open group while `RestRules.check` scans a route pattern. */
+@:noCompletion private final class RestPathFrame {
+	public final named:Bool;
+	public final negative:Bool;
+	public var containsNamed = false;
+	public var alternation = false;
+
+	public function new(named:Bool, negative:Bool) {
+		this.named = named;
+		this.negative = negative;
 	}
 }
 
@@ -165,6 +453,43 @@ private typedef HookContract = {
 	final result:Type;
 }
 
+/** A resolved public static project method, before hook- or route-specific checks. */
+private typedef StaticMethod = {
+	final className:String;
+	final methodName:String;
+	final display:String;
+	final arguments:Array<{name:String, opt:Bool, t:Type}>;
+	final result:Type;
+	final location:SourceLocation;
+}
+
+private enum CollectedPermission {
+	PublicPermission;
+	CapabilityPermission(name:String);
+}
+
+private typedef CollectedHandler = {
+	final className:String;
+	final methodName:String;
+	final parameters:Array<CollectedParameter>;
+	final response:Array<CollectedParameter>;
+	final location:SourceLocation;
+}
+
+private typedef CollectedRoute = {
+	final method:String;
+	final namespace:String;
+	final path:String;
+	final permission:CollectedPermission;
+	final handler:CollectedHandler;
+	final handlerPosition:Position;
+}
+
+private typedef CollectedOptions = {
+	final hooks:Array<CollectedHook>;
+	final routes:Array<CollectedRoute>;
+}
+
 private typedef CollectedPlugin = {
 	final slug:String;
 	final profile:String;
@@ -176,6 +501,7 @@ private typedef CollectedPlugin = {
 	final namespace:String;
 	final location:SourceLocation;
 	final hooks:Array<CollectedHook>;
+	final routes:Array<CollectedRoute>;
 }
 #end
 
@@ -199,6 +525,9 @@ final class WordPress {
 
 	/** Non-null only while `WordPress.plugin` types its `hooks` entries. */
 	static var hookCollection:Null<Array<CollectedHook>>;
+
+	/** Non-null only while `WordPress.plugin` types its `routes` entries. */
+	static var routeCollection:Null<Array<CollectedRoute>>;
 	#end
 
 	/**
@@ -228,8 +557,9 @@ final class WordPress {
 			"license" => "GPL-2.0-or-later",
 			"namespace" => phpNamespace(slug)
 		];
-		final hooks = options == null ? [] : readOptions(options, values);
+		final declared:CollectedOptions = options == null ? {hooks: [], routes: []} : readOptions(options, values);
 		validate(values, position);
+		checkAdapterNames(declared);
 		collected = {
 			slug: slug,
 			profile: profile,
@@ -240,23 +570,32 @@ final class WordPress {
 			license: required(values, "license", position),
 			namespace: required(values, "namespace", position),
 			location: sourceLocation(position),
-			hooks: hooks
+			hooks: declared.hooks,
+			routes: declared.routes
 		};
 		registerWriter(position);
 		return macro({target: wordpresshx.WordPress.WordPressTarget.Plugin} : wordpresshx.WordPress.PluginDefinition);
 	}
 
 	#if macro
-	static function readOptions(options:ExprOf<PluginOptions>, values:Map<String, String>):Array<CollectedHook> {
+	static function readOptions(options:ExprOf<PluginOptions>, values:Map<String, String>):CollectedOptions {
 		return switch options.expr {
 			case EObjectDecl(fields):
 				var hooks:Null<Array<CollectedHook>> = null;
+				var routes:Null<Array<CollectedRoute>> = null;
 				for (field in fields) {
 					if (field.field == "hooks") {
 						if (hooks != null) {
 							Context.error("WordPress.plugin hooks may be declared once", field.expr.pos);
 						}
 						hooks = collectHooks(field.expr);
+						continue;
+					}
+					if (field.field == "routes") {
+						if (routes != null) {
+							Context.error("WordPress.plugin routes may be declared once", field.expr.pos);
+						}
+						routes = collectRoutes(field.expr);
 						continue;
 					}
 					if (!values.exists(field.field)) {
@@ -268,12 +607,73 @@ final class WordPress {
 					};
 					values.set(field.field, value);
 				}
-				hooks == null ? [] : hooks;
+				{hooks: hooks == null ? [] : hooks, routes: routes == null ? [] : routes};
 			case EConst(CIdent("null")):
-				[];
+				{hooks: [], routes: []};
 			case _:
 				Context.error("WordPress.plugin options must be an inline typed object", options.pos);
 		};
+	}
+
+	/**
+		Hook callbacks, route handlers, and permission checks become methods of
+		one PHP adapter class, and PHP method names are case-insensitive. Hook
+		callbacks are checked against each other when collected; this checks
+		routes against hooks and each other, whichever option comes first.
+	**/
+	static function checkAdapterNames(options:CollectedOptions):Void {
+		final owners = new Map<String, String>();
+		for (hook in options.hooks) {
+			owners.set(hook.callback.methodName.toLowerCase(), qualified(hook.callback));
+		}
+		for (route in options.routes) {
+			final handler = route.handler.className + "." + route.handler.methodName;
+			final handlerName = route.handler.methodName.toLowerCase();
+			final handlerOwner = owners.get(handlerName);
+			if (handlerOwner != null && handlerOwner != handler) {
+				Context.error(handlerOwner
+					+ " and REST handler "
+					+ handler
+					+ " would share one PHP adapter method name; PHP method names are case-insensitive, so rename one of them",
+					route.handlerPosition);
+			}
+			owners.set(handlerName, handler);
+		}
+		for (route in options.routes) {
+			switch route.permission {
+				case PublicPermission:
+				case CapabilityPermission(capability):
+					final method = RestRules.permissionMethod(capability);
+					final owner = owners.get(method);
+					if (owner != null && owner != method) {
+						Context.error(owner + " would share the PHP adapter method name " + method
+							+ " with the generated check for Permission.Capability(\"" + capability + "\"); rename " + owner,
+							route.handlerPosition);
+					}
+					owners.set(method, method);
+			}
+		}
+		if (options.routes.length > 0) {
+			final contract = restApiInitContract();
+			if (contract == null || contract.isFilter || contract.name != "rest_api_init") {
+				Context.error("WordPress REST routes need the reviewed rest_api_init action contract in wordpresshx.WordPress.Hooks",
+					options.routes[0].handlerPosition);
+			}
+		}
+	}
+
+	/** The reviewed `Hooks.restApiInit` contract that route registration relies on. */
+	static function restApiInitContract():Null<HookContract> {
+		final hooks = switch Context.getType("wordpresshx.WordPress.Hooks") {
+			case TInst(reference, _): reference.get();
+			case _: return null;
+		};
+		for (field in hooks.statics.get()) {
+			if (field.name == "restApiInit") {
+				return fieldContract(field);
+			}
+		}
+		return null;
 	}
 
 	/** Type each listed registration in source order; that order is the native registration order. */
@@ -357,6 +757,308 @@ final class WordPress {
 		return macro wordpresshx.WordPress.HookRegistration.collected;
 	}
 
+	/** Type each listed route in source order; that order is the native registration order. */
+	static function collectRoutes(expression:Expr):Array<CollectedRoute> {
+		final message = "Each WordPress.plugin routes entry must be exactly one Rest.get call";
+		final entries = switch expression.expr {
+			case EArrayDecl(values): values;
+			case _: Context.error("WordPress.plugin routes must be an inline array of Rest.get calls", expression.pos);
+		};
+		final routes:Array<CollectedRoute> = [];
+		for (entry in entries) {
+			if (!isRouteCall(entry)) {
+				Context.error(message, entry.pos);
+			}
+			final before = routes.length;
+			routeCollection = routes;
+			final typed = Context.typeExpr(entry);
+			routeCollection = null;
+			if (routes.length != before + 1 || !isRouteMarker(typed)) {
+				Context.error(message, entry.pos);
+			}
+		}
+		return routes;
+	}
+
+	static function isRouteCall(expression:Expr):Bool {
+		return switch expression.expr {
+			case EParenthesis(inner): isRouteCall(inner);
+			case ECall({expr: EField(_, "get")}, _): true;
+			case _: false;
+		};
+	}
+
+	static function isRouteMarker(expression:TypedExpr):Bool {
+		return switch expression.expr {
+			case TParenthesis(inner): isRouteMarker(inner);
+			case TField(_, FStatic(owner, field)): isApiType(owner.get().module, owner.get().name, "RestRoute") && field.get().name == "collected";
+			case _: false;
+		};
+	}
+
+	public static function collectRoute(method:String, route:Expr):Expr {
+		final label = "Rest." + method.toLowerCase();
+		final position = Context.currentPos();
+		final routes = routeCollection;
+		if (routes == null) {
+			Context.error(label + " must be listed in WordPress.plugin({routes: [...]})", position);
+		}
+		final fields = switch route.expr {
+			case EObjectDecl(fields): fields;
+			case _: Context.error(label + " takes one inline object: {namespace, path, permission, handler}", route.pos);
+		};
+		final values = new Map<String, Expr>();
+		for (field in fields) {
+			if (["namespace", "path", "permission", "handler"].indexOf(field.field) < 0) {
+				Context.error("Unknown " + label + " field " + field.field + "; a route has namespace, path, permission, and handler", field.expr.pos);
+			}
+			if (values.exists(field.field)) {
+				Context.error(label + " field " + field.field + " is declared twice", field.expr.pos);
+			}
+			values.set(field.field, field.expr);
+		}
+		final namespaceExpr = values.get("namespace");
+		if (namespaceExpr == null) {
+			Context.error(label + " needs `namespace`, a plugin/version prefix such as \"todo/v1\"", route.pos);
+		}
+		final namespace = literalString(namespaceExpr, label + " namespace");
+		if (!RestRules.validNamespace(namespace)) {
+			Context.error(label
+				+ " namespace must be a lowercase plugin/version prefix without edge slashes, such as \"todo/v1\"; WordPress prefixes every route with it",
+				namespaceExpr.pos);
+		}
+		final pathExpr = values.get("path");
+		if (pathExpr == null) {
+			Context.error(label + " needs `path`, a route pattern such as \"/todos/(?P<id>\\\\d+)\"", route.pos);
+		}
+		final path = literalString(pathExpr, label + " path");
+		final groups = routeGroups(path, label, pathExpr.pos);
+		final display = method + " " + namespace + path;
+		final permissionExpr = values.get("permission");
+		if (permissionExpr == null) {
+			Context.error(label
+				+ " route "
+				+ display
+				+
+				" must declare `permission`: WordPress requires a permission_callback for every route. Use Permission.Public for a route anyone may call, or Permission.Capability(\"edit_posts\") for users with that capability",
+				route.pos);
+		}
+		final permission = routePermission(permissionExpr, label);
+		final handlerExpr = values.get("handler");
+		if (handlerExpr == null) {
+			Context.error(label + " route " + display + " needs `handler`, a public static method that serves it", route.pos);
+		}
+		final handler = routeHandler(handlerExpr, label, path, groups);
+		final key = RestRules.routeKey(namespace, path);
+		for (existing in routes) {
+			if (existing.method == method && RestRules.routeKey(existing.namespace, existing.path) == key) {
+				Context.error("Duplicate REST route " + display + ": WordPress would call only the handler registered first", position);
+			}
+		}
+		routes.push({
+			method: method,
+			namespace: namespace,
+			path: path,
+			permission: permission,
+			handler: handler,
+			handlerPosition: handlerExpr.pos
+		});
+		return macro wordpresshx.WordPress.RestRoute.collected;
+	}
+
+	static function literalString(expression:Expr, role:String):String {
+		return switch expression.expr {
+			case EConst(CString(value, _)): value;
+			case _: Context.error(role + " must be a literal string", expression.pos);
+		};
+	}
+
+	static function routeGroups(path:String, label:String, position:Position):Array<String> {
+		return switch RestRules.check(path) {
+			case ValidPath(groups): groups;
+			case InvalidPath(reason): Context.error(label + " path " + reason, position);
+		};
+	}
+
+	static function routePermission(expression:Expr, label:String):CollectedPermission {
+		final message = label + " permission must be written in place as Permission.Public or Permission.Capability(\"<capability>\")";
+		final typed = Context.typeExpr({expr: ECheckType(expression, macro :wordpresshx.WordPress.Permission), pos: expression.pos});
+		return switch unwrap(typed).expr {
+			case TField(_, FEnum(owner, field)) if (isApiType(owner.get().module, owner.get().name, "Permission")
+				&& field.name == "Public"):
+				PublicPermission;
+			case TCall({expr: TField(_, FEnum(owner, field))}, [argument])
+				if (isApiType(owner.get().module, owner.get().name, "Permission") && field.name == "Capability"):
+				switch unwrap(argument).expr {
+					case TConst(TString(name)):
+						if (!RestRules.validCapability(name)) {
+							Context.error("Permission.Capability needs a WordPress capability name of lowercase letters, digits, and underscores, such as \"edit_posts\"",
+								argument.pos);
+						}
+						CapabilityPermission(name);
+					case _:
+						Context.error("Permission.Capability needs a literal capability name, such as \"edit_posts\"", argument.pos);
+				}
+			case _:
+				Context.error(message, expression.pos);
+		};
+	}
+
+	static function routeHandler(expression:Expr, label:String, path:String, groups:Array<String>):CollectedHandler {
+		final method = staticMethod(expression, label + " handler");
+		final role = label + " handler " + method.display;
+		final parameters:Array<CollectedParameter> = [];
+		for (argument in method.arguments) {
+			if (argument.opt) {
+				Context.error(role
+					+ " parameter "
+					+ argument.name
+					+ " must be required; WordPress passes every named group of the route path", expression.pos);
+			}
+			if (PHP_SUPERGLOBALS.indexOf(argument.name) >= 0) {
+				Context.error(role + " parameter " + argument.name + " has the name of a PHP superglobal; rename it and its route group", expression.pos);
+			}
+			if (RestRules.RESERVED_PARAMETERS.indexOf(argument.name) >= 0) {
+				Context.error(role + " parameter " + argument.name + " is a variable of the generated PHP adapter; rename it and its route group",
+					expression.pos);
+			}
+			final type = pathParameterType(argument.t, role + " parameter " + argument.name, expression.pos);
+			if (groups.indexOf(argument.name) < 0) {
+				Context.error(role + " parameter " + argument.name + " has no named group (?P<" + argument.name + ">...) in the route path " + path,
+					expression.pos);
+			}
+			parameters.push({name: argument.name, type: type});
+		}
+		for (group in groups) {
+			if (!Lambda.exists(parameters, parameter -> parameter.name == group)) {
+				Context.error("Route path " + path + " captures " + group + ", but " + role + " has no parameter named " + group, expression.pos);
+			}
+		}
+		return {
+			className: method.className,
+			methodName: method.methodName,
+			parameters: parameters,
+			response: responseFields(method.result, role, expression.pos),
+			location: method.location
+		};
+	}
+
+	/** A route path carries text, so a handler parameter is a non-null `Int` or `String`. */
+	static function pathParameterType(type:Type, role:String, position:Position):String {
+		return switch type {
+			case TAbstract(reference, _) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
+				Context.error(role + " must not be nullable in this profile", position);
+			case TMono(reference):
+				final bound = reference.get();
+				bound == null ? Context.error(role + " type is not known yet; annotate it", position) : pathParameterType(bound, role, position);
+			case TLazy(resolve):
+				pathParameterType(resolve(), role, position);
+			case TType(_, _):
+				pathParameterType(Context.follow(type, true), role, position);
+			case TInst(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "String"):
+				"String";
+			case TAbstract(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "Int"):
+				"Int";
+			case _:
+				Context.error(role + " has type " + TypeTools.toString(type) + ", which a route path cannot carry in this profile; use Int or String",
+					position);
+		};
+	}
+
+	/**
+		The fields of the record a route handler returns, in declaration order.
+		WordPress encodes the generated PHP array as a JSON object.
+	**/
+	static function responseFields(result:Type, role:String, position:Position):Array<CollectedParameter> {
+		final unencodable = role
+			+ " returns "
+			+ TypeTools.toString(result)
+			+ ", which has no JSON encoding in this profile; return a record (an anonymous structure, usually a typedef) whose fields are String, Int, or Bool";
+		final fields = switch result {
+			case TAbstract(reference, _) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
+				Context.error(role + " return must not be nullable in this profile", position);
+			case TMono(reference) if (reference.get() == null):
+				Context.error(role + " return type is not known yet; annotate it", position);
+			case TMono(reference):
+				return responseFields(reference.get(), role, position);
+			case TLazy(resolve):
+				return responseFields(resolve(), role, position);
+			case TType(_, _):
+				return responseFields(Context.follow(result, true), role, position);
+			case TAnonymous(anonymous):
+				anonymous.get().fields.copy();
+			case _:
+				Context.error(unencodable, position);
+		};
+		if (fields.length == 0) {
+			Context.error(role + " returns a record without fields; WordPress would send an empty PHP array as [] instead of an object", position);
+		}
+		fields.sort((left, right) -> {
+			final leftInfo = Context.getPosInfos(left.pos);
+			final rightInfo = Context.getPosInfos(right.pos);
+			return leftInfo.file != rightInfo.file ? (leftInfo.file < rightInfo.file ? -1 : 1) : leftInfo.min - rightInfo.min;
+		});
+		final response:Array<CollectedParameter> = [];
+		for (field in fields) {
+			final fieldRole = role + " response field " + field.name;
+			if (field.meta.has(":optional")) {
+				Context.error(fieldRole + " must not be optional", position);
+			}
+			switch field.kind {
+				case FVar(AccNormal, _):
+				case _:
+					Context.error(fieldRole + " must be a plain field, not a property or method", position);
+			}
+			response.push({name: field.name, type: nativeType(field.type, fieldRole, position)});
+		}
+		return response;
+	}
+
+	/** Resolve a named public static method on a primary class in a project source root. */
+	static function staticMethod(expression:Expr, label:String):StaticMethod {
+		final typed = Context.typeExpr(expression);
+		return switch unwrap(typed).expr {
+			case TField(_, FStatic(ownerReference, fieldReference)):
+				final owner = ownerReference.get();
+				final field = fieldReference.get();
+				final className = owner.pack.concat([owner.name]).join(".");
+				if (owner.module != className || owner.isPrivate || owner.isExtern || owner.params.length != 0 || !field.isPublic
+					|| field.params.length != 0 || owner.meta.has(":native") || field.meta.has(":native")) {
+					Context.error(label + " must be a public static method on a primary project class", expression.pos);
+				}
+				switch field.kind {
+					case FMethod(MethNormal):
+					case _:
+						Context.error(label + " must be a normal static method, not inline, dynamic, or macro", expression.pos);
+				}
+				final location = sourceLocation(field.pos);
+				requireProjectSource(location.path, label + " " + className + "." + field.name, expression.pos);
+				final methodName = field.name;
+				final lowered = methodName.toLowerCase();
+				if (lowered == "registerrestroutes" || lowered == "registerblocks" || StringTools.startsWith(methodName, "__")) {
+					Context.error(label + " name " + methodName + " is reserved in the generated PHP adapter; rename the method", expression.pos);
+				}
+				final signature = switch Context.follow(field.type) {
+					case TFun(arguments, result): {arguments: arguments, result: result};
+					case _: Context.error(label + " must be a statically typed function", expression.pos);
+				};
+				{
+					className: className,
+					methodName: methodName,
+					display: className + "." + methodName,
+					arguments: signature.arguments,
+					result: signature.result,
+					location: location
+				};
+			case TFunction(_):
+				Context.error(label
+					+ " must be a named public static method: WordPress removes a callback by its exact identity, which an anonymous function does not have",
+					expression.pos);
+			case _:
+				Context.error(label + " must be a public static method reference", expression.pos);
+		};
+	}
+
 	static function hookContract(expression:Expr, label:String):HookContract {
 		final typed = Context.typeExpr(expression);
 		final field = switch unwrap(typed).expr {
@@ -417,7 +1119,7 @@ final class WordPress {
 			final role = "Hook contract " + contract.name;
 			final parameters = [
 				for (argument in contract.arguments)
-					macro $v{nativeType(argument.t, role + " argument " + argument.name, field.pos)}
+					macro $v{contractType(argument.t, role + " argument " + argument.name, field.pos)}
 			];
 			final result = contract.isFilter ? nativeType(contract.result, role + " result", field.pos) : "Void";
 			rows.push(macro {
@@ -430,50 +1132,33 @@ final class WordPress {
 		return macro($a{rows} : Array<wordpresshx.WordPress.HookContractRow>);
 	}
 
-	static function staticCallback(expression:Expr, contract:HookContract, label:String):CollectedCallback {
-		final typed = Context.typeExpr(expression);
-		return switch unwrap(typed).expr {
-			case TField(_, FStatic(ownerReference, fieldReference)):
-				final owner = ownerReference.get();
-				final field = fieldReference.get();
-				final className = owner.pack.concat([owner.name]).join(".");
-				if (owner.module != className || owner.isPrivate || owner.isExtern || owner.params.length != 0 || !field.isPublic
-					|| field.params.length != 0 || owner.meta.has(":native") || field.meta.has(":native")) {
-					Context.error(label + " callback must be a public static method on a primary project class", expression.pos);
+	/**
+		A contract argument's native type name. Besides the adapter value types,
+		a contract may pass an opaque WordPress object declared in this module,
+		named by its `@:native` PHP class; callbacks cannot accept those yet.
+	**/
+	static function contractType(type:Type, role:String, position:Position):String {
+		return switch Context.follow(type, true) {
+			case TInst(reference, []) if (reference.get().module == "wordpresshx.WordPress"
+				&& reference.get().isExtern
+				&& reference.get().meta.has(":native")):
+				switch reference.get().meta.extract(":native")[0].params {
+					case [{expr: EConst(CString(name, _))}]: name;
+					case _: Context.error(role + " has no literal native class name", position);
 				}
-				switch field.kind {
-					case FMethod(MethNormal):
-					case _:
-						Context.error(label + " callback must be a normal static method, not inline, dynamic, or macro", expression.pos);
-				}
-				final location = sourceLocation(field.pos);
-				requireProjectSource(location.path, label + " callback " + className + "." + field.name, expression.pos);
-				final methodName = field.name;
-				final lowered = methodName.toLowerCase();
-				if (lowered == "registerrestroutes" || lowered == "registerblocks" || StringTools.startsWith(methodName, "__")) {
-					Context.error(label + " callback name " + methodName + " is reserved in the generated PHP adapter; rename the method", expression.pos);
-				}
-				final signature = switch Context.follow(field.type) {
-					case TFun(arguments, result): {arguments: arguments, result: result};
-					case _: Context.error(label + " callback must be a statically typed function", expression.pos);
-				};
-				final display = className + "." + methodName;
-				final parameters = checkParameters(signature.arguments, contract, label, display, expression.pos);
-				final returnType = checkResult(signature.result, contract, label, display, expression.pos);
-				{
-					className: className,
-					methodName: methodName,
-					parameters: parameters,
-					returnType: returnType,
-					location: location
-				};
-			case TFunction(_):
-				Context.error(label
-					+
-					" callback must be a named public static method: WordPress removes a callback by its exact identity, which an anonymous function does not have",
-					expression.pos);
 			case _:
-				Context.error(label + " callback must be a public static method reference", expression.pos);
+				nativeType(type, role, position);
+		};
+	}
+
+	static function staticCallback(expression:Expr, contract:HookContract, label:String):CollectedCallback {
+		final method = staticMethod(expression, label + " callback");
+		return {
+			className: method.className,
+			methodName: method.methodName,
+			parameters: checkParameters(method.arguments, contract, label, method.display, expression.pos),
+			returnType: checkResult(method.result, contract, label, method.display, expression.pos),
+			location: method.location
 		};
 	}
 
@@ -703,18 +1388,20 @@ final class WordPress {
 				+ Json.stringify(plugin.namespace)
 				+ ',"profile":'
 				+ Json.stringify(plugin.profile)
-				+ ',"schema":"wordpress-hx.plugin-plan.v3"'
-				+ ',"slug":'
-				+ Json.stringify(plugin.slug)
-				+ ',"sourcePath":'
-				+ Json.stringify(portablePath(plugin.location.path))
-				+ ',"startColumn":'
-				+ plugin.location.startColumn
-				+ ',"startLine":'
-				+ plugin.location.startLine
-				+ ',"version":'
-				+ Json.stringify(plugin.version)
-				+ "}";
+				+ ',"routes":['
+				+ [for (route in plugin.routes) encodeRoute(route)].join(",")
+					+ '],"schema":"wordpress-hx.plugin-plan.v4"'
+					+ ',"slug":'
+					+ Json.stringify(plugin.slug)
+					+ ',"sourcePath":'
+					+ Json.stringify(portablePath(plugin.location.path))
+					+ ',"startColumn":'
+					+ plugin.location.startColumn
+					+ ',"startLine":'
+					+ plugin.location.startLine
+					+ ',"version":'
+					+ Json.stringify(plugin.version)
+					+ "}";
 	}
 
 	static function encodeHook(hook:CollectedHook):String {
@@ -731,6 +1418,26 @@ final class WordPress {
 			+ '],"returnType":' + Json.stringify(callback.returnType) + ',"sourcePath":' + Json.stringify(portablePath(callback.location.path))
 			+ ',"startColumn":' + callback.location.startColumn + ',"startLine":' + callback.location.startLine + '},"hook":' + Json.stringify(hook.hook)
 			+ ',"kind":' + Json.stringify(hook.isFilter ? "filter" : "action") + ',"priority":' + hook.priority + "}";
+	}
+
+	static function encodeRoute(route:CollectedRoute):String {
+		final handler = route.handler;
+		final permission = switch route.permission {
+			case PublicPermission: '{"kind":"public"}';
+			case CapabilityPermission(name): '{"capability":' + Json.stringify(name) + ',"kind":"capability"}';
+		};
+		return '{"handler":{"className":' + Json.stringify(handler.className) + ',"endColumn":' + handler.location.endColumn + ',"endLine":'
+			+ handler.location.endLine + ',"methodName":' + Json.stringify(handler.methodName) + ',"parameters":' + encodeParameters(handler.parameters)
+			+ ',"response":' + encodeParameters(handler.response) + ',"sourcePath":' + Json.stringify(portablePath(handler.location.path))
+			+ ',"startColumn":' + handler.location.startColumn + ',"startLine":' + handler.location.startLine + '},"method":' + Json.stringify(route.method)
+			+ ',"namespace":' + Json.stringify(route.namespace) + ',"path":' + Json.stringify(route.path) + ',"permission":' + permission + "}";
+	}
+
+	static function encodeParameters(parameters:Array<CollectedParameter>):String {
+		return "[" + [
+			for (parameter in parameters)
+				'{"name":' + Json.stringify(parameter.name) + ',"type":' + Json.stringify(parameter.type) + "}"
+		].join(",") + "]";
 	}
 
 	static function portablePath(path:String):String {

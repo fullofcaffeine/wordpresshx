@@ -36,7 +36,7 @@ fi
   cd "${package_root}"
   lix --silent download
 )
-haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter"
+haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter" -s "${package_root}/test/rest-adapter"
 python3 "${package_root}/scripts/test-project-api.py"
 
 if ! python3 - \
@@ -72,6 +72,10 @@ if ! python3 - \
 	"${package_root}/src/wordpresshx/cli/project/PluginPrivateRuntime.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginPrivateRuntimeCompiler.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginPrivateRuntimeIdentity.hx" \
+	"${package_root}/src/wordpresshx/cli/project/PluginRestAdapter.hx" \
+	"${package_root}/src/wordpresshx/cli/project/PluginRoute.hx" \
+	"${package_root}/src/wordpresshx/cli/project/PluginRouteHandler.hx" \
+	"${package_root}/src/wordpresshx/cli/project/PluginRoutePermission.hx" \
 	"${package_root}/src/wordpresshx/cli/project/development/DevelopmentPlan.hx" \
 	"${package_root}/src/wordpresshx/cli/project/development/DevelopmentPlanReader.hx" \
 	"${package_root}/src/wordpresshx/cli/project/development/DevelopmentPlugin.hx" \
@@ -82,7 +86,8 @@ if ! python3 - \
 	"${package_root}/src/wordpresshx/cli/project/development/WordPressProvider.hx" \
 	"${package_root}/src/wordpresshx/cli/project/development/WordPressReloadAdapter.hx" \
 	"${package_root}/test/project-api" \
-	"${package_root}/test/hook-adapter" <<'PY'
+	"${package_root}/test/hook-adapter" \
+	"${package_root}/test/rest-adapter" <<'PY'
 import re
 import sys
 from pathlib import Path
@@ -129,5 +134,6 @@ docker run --rm --network none \
 
 python3 "${repository_root}/scripts/scaffold/test-production.py" "${test_root}/runtime-a"
 python3 "${repository_root}/scripts/scaffold/test-plugin-production.py" "${test_root}/runtime-a"
+python3 "${repository_root}/scripts/scaffold/test-plugin-rest.py" "${test_root}/runtime-a"
 python3 "${repository_root}/scripts/generated-output-vcs/test-production-integration.py" "${test_root}/runtime-a"
 echo "SDK-045 Haxe-first scaffold gate passed"
