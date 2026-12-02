@@ -4,8 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
-import json
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -316,24 +314,6 @@ def check_out_of_root_dependency(
         ],
         package_root,
     )
-    relative_main = main_path.relative_to(probe_root).as_posix()
-    receipt = probe_root / "receipt.json"
-    receipt.write_text(
-        json.dumps(
-            {
-                "productionClosureSubjects": ["main"],
-                "subject": {
-                    "main": {
-                        "path": relative_main,
-                        "sha256": hashlib.sha256(main_path.read_bytes()).hexdigest(),
-                    }
-                },
-            },
-            sort_keys=True,
-        )
-        + "\n",
-        encoding="utf-8",
-    )
     completed = subprocess.run(
         [
             sys.executable,
@@ -349,8 +329,6 @@ def check_out_of_root_dependency(
             str(dump_root / "js" / "dependencies.dump"),
             "--javascript-root",
             str(javascript_root),
-            "--receipt",
-            str(receipt),
             "--repository-root",
             str(probe_root),
         ],

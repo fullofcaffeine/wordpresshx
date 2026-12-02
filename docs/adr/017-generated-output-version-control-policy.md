@@ -314,8 +314,7 @@ input, stale build-input rejection, different ignored cache contents,
 byte-identical double generation and deterministic ZIP assembly, complete
 release provenance binding, and checkout non-mutation.
 
-The receipt is
-[`ADR-017-GENERATED-OUTPUT-VCS-POLICY`](../../manifests/evidence/adr-017-generated-output-vcs-policy.json).
+The executable check is `python3 scripts/generated-output-vcs/test-policy.py`.
 It preserves the synthetic boundary: production `wphx` integration,
 deterministic WordPress ZIPs, actual registry publication, and production
 support remain untested.

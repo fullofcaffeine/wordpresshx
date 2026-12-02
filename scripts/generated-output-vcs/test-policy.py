@@ -24,7 +24,6 @@ import fixture_git  # noqa: E402
 
 CHECKER = ROOT / "scripts/generated-output-vcs/check-policy.py"
 POLICY_PATH = ROOT / "manifests/generated-output-vcs-policy.json"
-RECEIPT_PATH = ROOT / "manifests/evidence/adr-017-generated-output-vcs-policy.json"
 FIXTURE = ROOT / "fixtures/generated-output-vcs/project"
 COMMITTED_OUTPUT_POLICY_FIXTURE = (
     ROOT / "fixtures/generated-output-vcs/committed-output-policy.json"
@@ -36,7 +35,6 @@ MANIFEST_NAME = "generated-files.fixture.json"
 PROJECT_OUTPUT_POLICY_PATH = Path("wordpress-hx.generated-output-vcs.json")
 EXPECTED_GENERATED_PATHS = ["assets/site.js", "plugin/site.php"]
 POLICY_MUTATION_COUNT = 19
-RECEIPT_MUTATION_COUNT = 4
 PORTABLE_SEGMENT = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?")
 
 
@@ -865,211 +863,6 @@ def exercise_release(workspace: Path) -> dict[str, object]:
     return report
 
 
-def validate_receipt(
-    policy: dict[str, Any], receipt_path: Path = RECEIPT_PATH
-) -> None:
-    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
-    expect(
-        set(receipt)
-        == {
-            "schemaVersion",
-            "receiptId",
-            "bead",
-            "observedAt",
-            "subject",
-            "contract",
-            "verification",
-            "referenceReview",
-            "freshEyesReview",
-            "hostedWorkflow",
-            "limitations",
-            "claims",
-        },
-        "ADR-017 receipt fields drifted",
-    )
-    expect(receipt["schemaVersion"] == 1, "ADR-017 receipt schema drifted")
-    expect(
-        receipt["receiptId"] == "ADR-017-GENERATED-OUTPUT-VCS-POLICY",
-        "ADR-017 receipt identity drifted",
-    )
-    expect(receipt["bead"] == "wordpresshx-adr-017", "ADR-017 receipt bead drifted")
-    for subject in receipt["subject"].values():
-        subject_path = ROOT / subject["path"]
-        expect(subject_path.is_file(), f"receipt subject is missing: {subject_path}")
-        expect(
-            sha256_bytes(subject_path.read_bytes()) == subject["sha256"],
-            f"receipt subject digest differs: {subject['path']}",
-        )
-    contract = receipt["contract"]
-    expected_contract = {
-        "policyId": policy["policyId"],
-        "ownershipContract": policy["authority"]["ownershipContract"],
-        "consumerDefault": "ignore-and-regenerate",
-        "consumerCommittedOutput": "explicit-per-root-opt-in",
-        "sdkCommittedOutput": "review-contract-or-required-build-input-only",
-        "handEditGeneratedOutputAllowed": False,
-        "releaseTrustsCommittedOrWorkingOutput": False,
-        "releaseRegenerationRuns": 2,
-        "releaseArchiveBuilds": 2,
-        "publicationAuthorized": False,
-    }
-    expect(contract == expected_contract, "ADR-017 receipt contract is not exact")
-
-    verification = receipt["verification"]
-    expect(
-        verification["command"]
-        == "python3 scripts/generated-output-vcs/test-policy.py",
-        "receipt command drifted",
-    )
-    expect(
-        verification["policyMutationCount"] == POLICY_MUTATION_COUNT,
-        "receipt mutation count drifted",
-    )
-    expect(
-        verification["receiptMutationCount"] == RECEIPT_MUTATION_COUNT,
-        "receipt security mutation count drifted",
-    )
-    expect(verification["repositoryModeCount"] == 3, "receipt mode count drifted")
-    expect(verification["generatedArtifactCount"] == 2, "receipt artifact count drifted")
-    expect(verification["gitRepositoryCount"] == 13, "receipt Git repository count drifted")
-    expect(verification["releaseCloneCount"] == 7, "receipt release clone count drifted")
-    expect(verification["releaseScenarioCount"] == 5, "receipt release scenario count drifted")
-    expect(
-        verification["explicitRootPolicyNegativeCount"] == 4,
-        "receipt explicit-root negative count drifted",
-    )
-    for result in (
-        "defaultConsumerIgnoreAndRegenerate",
-        "sdkGoldenDrift",
-        "consumerOptInDriftAndProvenance",
-        "cleanReleaseDoubleReplay",
-        "dirtyReleaseRejection",
-        "ambientCacheIsolation",
-        "checkoutNonMutation",
-        "committedDeploymentOutputIgnored",
-        "committedBuildInputFreshComparison",
-        "staleCommittedBuildInputRejection",
-        "releaseProvenanceBinding",
-        "outcome",
-    ):
-        expect(verification[result] == "passed", f"receipt {result} did not pass")
-    references = receipt["referenceReview"]
-    expect(references["repositoryCount"] == 3, "receipt reference count drifted")
-    expect(references["exactCommitPathBlobAndSha256Recorded"] is True, "reference identities not exact")
-    expect(references["codeOrFixtureBytesCopied"] is False, "receipt claims copied bytes")
-    expect(references["runtimeOrBuildDependencyCreated"] is False, "receipt claims a sibling dependency")
-    expect(
-        receipt["freshEyesReview"]
-        == {
-            "reviewer": "Codex fresh-eyes subagent",
-            "modelFamilyIndependenceClaimed": False,
-            "initialBlockingFindingCount": 5,
-            "initialLowerRiskFindingCount": 3,
-            "blockingFindingsResolvedBeforeCommit": True,
-            "scope": [
-                "acceptance-and-stop-condition",
-                "evidence-and-overclaim-boundaries",
-                "policy-and-test-consistency",
-                "release-and-version-control-security",
-            ],
-        },
-        "fresh-eyes review record differs",
-    )
-
-    hosted = receipt["hostedWorkflow"]
-    expect(hosted["workflow"] == "Repository bootstrap", "hosted workflow drifted")
-    expect(hosted["job"] == "generated-output-vcs", "hosted job drifted")
-    expect(hosted["required"] is True, "hosted proof must be required")
-    if hosted["status"] == "pending-first-hosted-main-run":
-        expect(hosted["runId"] is None, "pending hosted run has an ID")
-        expect(hosted["jobId"] is None, "pending hosted job has an ID")
-        expect(hosted["commit"] is None, "pending hosted run has a commit")
-        expect(
-            policy["status"] == "proposed-hosted-evidence-pending",
-            "pending hosted evidence cannot accompany an accepted policy",
-        )
-        expect(
-            policy["claims"]["architectureDecision"]
-            == "proposed-hosted-evidence-pending",
-            "pending hosted evidence cannot claim an accepted decision",
-        )
-        expect(
-            "- Status: proposed" in (
-                ROOT / "docs/adr/017-generated-output-version-control-policy.md"
-            ).read_text(encoding="utf-8"),
-            "pending hosted evidence requires a proposed ADR",
-        )
-    elif hosted["status"] == "passed":
-        expect(isinstance(hosted["runId"], int), "passed hosted run lacks an ID")
-        expect(isinstance(hosted["jobId"], int), "passed hosted job lacks an ID")
-        expect(
-            isinstance(hosted["commit"], str) and len(hosted["commit"]) == 40,
-            "passed hosted run lacks a commit",
-        )
-        expect(policy["status"] == "accepted", "passed hosted evidence requires acceptance")
-        expect(
-            policy["claims"]["architectureDecision"] == "accepted",
-            "passed hosted evidence requires an accepted decision claim",
-        )
-        expect(
-            "- Status: accepted" in (
-                ROOT / "docs/adr/017-generated-output-version-control-policy.md"
-            ).read_text(encoding="utf-8"),
-            "passed hosted evidence requires an accepted ADR",
-        )
-    else:
-        raise AssertionError("hosted ADR-017 status is invalid")
-    expect(
-        receipt["claims"] == policy["claims"],
-        "receipt claims exceed or differ from the policy",
-    )
-
-
-def run_receipt_mutations(policy: dict[str, Any]) -> None:
-    receipt = json.loads(RECEIPT_PATH.read_text(encoding="utf-8"))
-    mutations: list[tuple[str, Callable[[dict[str, Any]], None]]] = [
-        (
-            "allow-generated-hand-edits",
-            lambda value: value["contract"].__setitem__(
-                "handEditGeneratedOutputAllowed", True
-            ),
-        ),
-        (
-            "trust-committed-release-output",
-            lambda value: value["contract"].__setitem__(
-                "releaseTrustsCommittedOrWorkingOutput", True
-            ),
-        ),
-        (
-            "authorize-publication",
-            lambda value: value["contract"].__setitem__(
-                "publicationAuthorized", True
-            ),
-        ),
-        (
-            "widen-sdk-generated-output",
-            lambda value: value["contract"].__setitem__(
-                "sdkCommittedOutput", "all-generated-output"
-            ),
-        ),
-    ]
-    expect(len(mutations) == RECEIPT_MUTATION_COUNT, "receipt mutation count drifted")
-    with tempfile.TemporaryDirectory(prefix="wordpresshx-adr017-receipt-") as temporary:
-        mutation_root = Path(temporary)
-        for name, mutate in mutations:
-            candidate = copy.deepcopy(receipt)
-            mutate(candidate)
-            candidate_path = mutation_root / f"{name}.json"
-            candidate_path.write_text(
-                json.dumps(candidate, indent=2) + "\n", encoding="utf-8"
-            )
-            try:
-                validate_receipt(policy, candidate_path)
-            except AssertionError:
-                continue
-            raise AssertionError(f"receipt mutation {name} unexpectedly passed")
-
-
 def main() -> int:
     fixture_git.isolate("ADR-017 Fixture", "adr-017-fixture@example.invalid")
     policy = json.loads(POLICY_PATH.read_text(encoding="utf-8"))
@@ -1116,12 +909,10 @@ def main() -> int:
             "release provenance was not self-bound",
         )
 
-    validate_receipt(policy)
-    run_receipt_mutations(policy)
     print(
         "ADR-017 generated-output VCS tests passed: "
         f"3 repository modes, {POLICY_MUTATION_COUNT} policy mutations, "
-        f"{RECEIPT_MUTATION_COUNT} receipt mutations, 13 Git repositories, "
+        "13 Git repositories, "
         "2 generated artifacts, 7 clean release clones"
     )
     return 0

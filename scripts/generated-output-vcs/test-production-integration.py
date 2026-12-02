@@ -6,7 +6,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import re
 import shutil
 import stat
 import subprocess
@@ -21,7 +20,6 @@ import fixture_git  # noqa: E402
 
 POLICY_PATH = Path(".wphx/generated-output-vcs.json")
 MANIFEST_PATH = Path("build/wordpress/_GeneratedFiles.json")
-EVIDENCE_RECEIPT = ROOT / "manifests/evidence/sdk-045-generated-output-vcs.json"
 BEGIN = "# BEGIN wordpress-hx committed generated output"
 END = "# END wordpress-hx committed generated output"
 
@@ -102,15 +100,6 @@ def git(repository: Path, *arguments: str) -> str:
         capture_output=True,
         check=True,
     ).stdout.strip()
-
-
-def git_bytes(repository: Path, *arguments: str) -> bytes:
-    return subprocess.run(
-        ["git", *arguments],
-        cwd=repository,
-        capture_output=True,
-        check=True,
-    ).stdout
 
 
 def initialize(repository: Path) -> None:
@@ -388,130 +377,6 @@ def validate_manifest_bound_tree(project: Path) -> None:
     }
     assert actual == expected
     assert not (project / "build/wordpress/.wphx-transactions").exists()
-
-
-def validate_receipt_provenance(
-    receipt: dict[str, object], *, require_history: bool
-) -> list[dict[str, str]]:
-    assert receipt["schemaVersion"] == 1
-    assert receipt["receiptId"] == "SDK-045-3-GENERATED-OUTPUT-VCS"
-    assert receipt["bead"] == "wordpresshx-sdk-045.3"
-    assert receipt["status"] in {
-        "verified-local-pending-hosted",
-        "verified-hosted",
-    }
-    assert receipt["subject"]["digestAlgorithm"] == "sha256-file-bytes-v1"
-    records: list[dict[str, str]] = []
-    for name, section in receipt["subject"].items():
-        if name == "digestAlgorithm":
-            continue
-        if isinstance(section, list):
-            records.extend(section)
-        else:
-            records.append(section)
-    assert len(records) == 32
-    assert len({record["path"] for record in records}) == len(records)
-    historical_verification = receipt["historicalVerification"]
-    assert historical_verification["algorithm"] == (
-        "sha256-lines-of-sha256-two-spaces-path-lf-v1"
-    )
-    material = "".join(
-        f"{record['sha256']}  {record['path']}\n"
-        for record in sorted(records, key=lambda record: record["path"])
-    ).encode()
-    assert sha256(material) == historical_verification["subjectContentSha256"]
-    assert historical_verification["depthOneFallback"] == (
-        "self-contained-subject-inventory-plus-full-history-security-job"
-    )
-    hosted = receipt["hostedWorkflow"]
-    hosted_claims = (
-        "productionWphxIntegration",
-        "realGitCleanHeadRegeneration",
-        "generatedPhpGitOnlyConsumer",
-        "defaultIgnoreAndRegenerate",
-        "generatedConsumerCi",
-        "cleanLocalTarballInstallation",
-    )
-    if receipt["status"] == "verified-local-pending-hosted":
-        for record in records:
-            subject = ROOT / record["path"]
-            assert subject.is_file(), record["path"]
-            assert sha256(subject.read_bytes()) == record["sha256"], record[
-                "path"
-            ]
-        assert receipt["implementationCommit"] is None
-        assert historical_verification["subjectCommit"] is None
-        assert hosted == {
-            "workflow": "Repository bootstrap",
-            "runId": None,
-            "job": "haxe",
-            "jobId": None,
-            "step": "Test Haxe-first site scaffolding",
-            "commit": None,
-            "status": "pending-current-subject-run",
-            "required": True,
-        }
-        for claim in hosted_claims:
-            assert receipt["claims"][claim] == "runtime-tested-local"
-        assert receipt["claims"]["hostedVerification"] == (
-            "pending-current-subject-run"
-        )
-    else:
-        implementation_commit = receipt["implementationCommit"]
-        assert re.fullmatch(r"[0-9a-f]{40}", implementation_commit)
-        assert historical_verification["subjectCommit"] == implementation_commit
-        assert hosted["status"] == "passed"
-        assert hosted["commit"] == implementation_commit
-        assert isinstance(hosted["runId"], int)
-        assert isinstance(hosted["jobId"], int)
-        history_available = (
-            subprocess.run(
-                ["git", "cat-file", "-e", f"{implementation_commit}^{{commit}}"],
-                cwd=ROOT,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                check=False,
-            ).returncode
-            == 0
-        )
-        if require_history:
-            assert history_available
-        if history_available:
-            for record in records:
-                historical = git_bytes(
-                    ROOT,
-                    "show",
-                    f"{implementation_commit}:{record['path']}",
-                )
-                assert sha256(historical) == record["sha256"], record["path"]
-        for claim in hosted_claims:
-            assert receipt["claims"][claim] == "runtime-tested-hosted"
-        assert receipt["claims"]["hostedVerification"] == (
-            "runtime-tested-hosted"
-        )
-    return records
-
-
-def validate_evidence_receipt(
-    runtime: Runtime, negative_corpus_cases: int
-) -> None:
-    receipt = json.loads(EVIDENCE_RECEIPT.read_text())
-    validate_receipt_provenance(receipt, require_history=False)
-    verification = receipt["verification"]
-    assert verification["positiveCases"] == runtime.positive
-    assert verification["negativeCases"] == runtime.negative
-    assert verification["negativeCorpusCases"] == negative_corpus_cases
-    assert verification["noWriteAssertions"] == runtime.no_write
-    assert verification["freshRegeneration"] == "exact-path-size-sha256-and-bytes"
-    assert verification["releaseDistributionTracked"] is False
-    assert receipt["review"]["initialBlockingFindingCount"] == 2
-    assert receipt["review"]["remainingBlockingFindings"] == 0
-    assert receipt["review"]["modelFamilyIndependenceClaimed"] is False
-    assert receipt["review"]["freshReview"]["blockingFindingCount"] == 2
-    assert receipt["review"]["freshReview"]["modelFamily"] == "GPT-5"
-    assert receipt["claims"]["releaseIntegration"] == "not-implemented-sdk-101"
-    assert receipt["claims"]["publicPackagePublication"] == "blocked"
-    assert receipt["claims"]["productionSupport"] == "not-claimed"
 
 
 def clone(source: Path, destination: Path) -> Path:
@@ -969,7 +834,6 @@ def run_gate(runtime_root: Path) -> dict[str, object]:
         assert implementation["verification"]["negativeCases"] == 16
         assert implementation["verification"]["negativeCorpusCases"] == 13
         assert implementation["versionControl"]["releaseArchivesTracked"] is False
-        validate_evidence_receipt(runtime, negative_count)
 
         return {
             "schema": "wordpress-hx.sdk0453-generated-output-summary.v1",
@@ -989,27 +853,8 @@ def run_gate(runtime_root: Path) -> dict[str, object]:
 
 
 def main() -> None:
-    if sys.argv[1:] == ["--verify-receipt-provenance"]:
-        receipt = json.loads(EVIDENCE_RECEIPT.read_text())
-        records = validate_receipt_provenance(receipt, require_history=True)
-        print(
-            "SDK-045.3 exact-commit receipt provenance passed: "
-            f"{len(records)} subjects"
-        )
-        return
-    if sys.argv[1:] == ["--verify-receipt-current"]:
-        receipt = json.loads(EVIDENCE_RECEIPT.read_text())
-        records = validate_receipt_provenance(receipt, require_history=False)
-        print(
-            "SDK-045.3 current-subject receipt validation passed: "
-            f"{len(records)} subjects"
-        )
-        return
     if len(sys.argv) != 2:
-        raise SystemExit(
-            "usage: test-production-integration.py <compiled-runtime-root> "
-            "| --verify-receipt-provenance | --verify-receipt-current"
-        )
+        raise SystemExit("usage: test-production-integration.py <compiled-runtime-root>")
     fixture_git.isolate("SDK-045.3 Fixture", "sdk-045-3@example.invalid")
     print(json.dumps(run_gate(Path(sys.argv[1])), sort_keys=True, separators=(",", ":")))
 

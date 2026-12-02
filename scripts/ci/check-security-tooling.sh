@@ -13,7 +13,6 @@ required_files=(
   scripts/beads/test-history-reader.sh
   scripts/beads/verify-history-reader-lock.py
   scripts/ci/install-gitleaks.sh
-  scripts/generated-output-vcs/test-production-integration.py
   scripts/hooks/install.sh
   scripts/hooks/pre-commit
   scripts/hooks/pre-push
@@ -21,7 +20,6 @@ required_files=(
   scripts/lint/hx-format-guard.sh
   scripts/lint/local-path-guard-staged.sh
   scripts/lint/whitespace-guard.sh
-  scripts/profiles/verify-sdk013-history.py
   scripts/security/run-beads-gitleaks.sh
   scripts/security/scan-beads-decoded-state.sh
   scripts/security/test-beads-decoded-state.sh
@@ -82,16 +80,7 @@ if [[ -n "${unlocked_actions}" ]]; then
   exit 1
 fi
 
-python3 scripts/ci/check-checkout-action.py
-receipt_provenance_mode="--verify-receipt-current"
 if [[ "${CI:-}" == "true" && "${GITHUB_JOB:-}" == "security" ]]; then
-  receipt_provenance_mode="--verify-receipt-provenance"
-fi
-python3 scripts/generated-output-vcs/test-production-integration.py \
-  "${receipt_provenance_mode}"
-
-if [[ "${CI:-}" == "true" && "${GITHUB_JOB:-}" == "security" ]]; then
-  python3 scripts/profiles/verify-sdk013-history.py --require-history
   bash scripts/beads/test-history-reader.sh --build-only
 fi
 

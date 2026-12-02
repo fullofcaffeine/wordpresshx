@@ -6,7 +6,7 @@ The SDK's browser compiler authority is the separate, generic [genes-ts reposito
 - Git tree `5ec14a28160ae676d24e6092ace8f1d2a4ad6dc5`;
 - released `submit.zip` SHA-256 `4bf2d2d1046ee5a99830ef31158a90033bfa521da12eb1d5ecd136b35b4fd145`.
 
-The machine-readable lock is [`manifests/upstream.lock.json`](../../manifests/upstream.lock.json). The complete SDK-030 verification, including the clean-worktree replay, hosted jobs, package hashes, discarded harness attempt, and the experimental Haxe 5 limitation, is [`manifests/evidence/sdk-030-genes-ts-v1.33.0.json`](../../manifests/evidence/sdk-030-genes-ts-v1.33.0.json).
+The machine-readable lock is [`manifests/upstream.lock.json`](../../manifests/upstream.lock.json).
 
 SDK-031's active Gutenberg/browser package uses the later immutable
 `genes-ts` `v1.36.3` release. Its package-local
@@ -15,9 +15,8 @@ the complete SDK-030 baseline -> generalized fix -> reviewed merge -> release
 lineage. Keeping both records is intentional: SDK-030 explains the compiler
 selection, while SDK-031 proves the exact compiler version used by the strict
 WordPress browser fixture.
-The complete admission, strict-output, DCE, runtime, and reproducibility proof
-is recorded by
-[`SDK-031-STRICT-BROWSER-PROFILE`](../../manifests/evidence/sdk-031-strict-browser-profile.json).
+The admission, strict-output, DCE, runtime, and reproducibility checks run as
+`bash packages/gutenberg/scripts/test.sh`.
 
 G2.5 supersedes that package-local compiler input with immutable Genes
 `v1.38.0` without rewriting SDK-031's historical evidence. Its adoption receipt binds that immutable release,
@@ -34,8 +33,8 @@ It contains the generalized React/hook foundation merged in upstream PR #74.
 WordPressHx consumes the shared context, dependency-list, and state-tuple
 contracts while retaining React 18 or WordPress-specific adapters whose
 semantics are not identical. `@wordpress/element` remains the runtime provider.
-The current pin and exact scope are recorded by
-[`GXR-01-SHARED-REACT-FOUNDATION-ADOPTION`](../../manifests/evidence/gxr-01-shared-react-foundation-adoption.json).
+The current pin is recorded in
+[`packages/gutenberg/dependency-lock.json`](../../packages/gutenberg/dependency-lock.json).
 
 SDK-035 originally closed the representative React differential with immutable
 Genes 1.36.3; G2.5 replayed and extended it under Genes 1.38.0, and GXR-01
@@ -44,8 +43,8 @@ classic JavaScript plus declarations, consumed under strict TypeScript 5.9.3,
 and executed through pure functions, React SSR, a mounted hook, and a real
 click. The clean replay and all four isolated runtime transcripts match. The
 comparison is intentionally corpus-scoped; classic output is neither the
-default production lane nor a universal fallback. The complete proof is
-[`SDK-035-CLASSIC-GENES-DIFFERENTIAL`](../../manifests/evidence/sdk-035-classic-genes-differential.json).
+default production lane nor a universal fallback. The check runs as
+`bash packages/gutenberg/scripts/test-differential.sh`.
 
 ADR-013 selects how that compiler enters WordPress projects. Its
 machine-readable contract is
@@ -124,8 +123,8 @@ component contracts without changing the SDK-032 base catalog or Genes. Haxe
 owns branded editor identities, direct-return HXX, and the thin typed facades;
 Genes owns TSX emission; the official WordPress build owns externalization and
 asset metadata; WordPress owns registration, SlotFill, the editor store, and
-runtime focus behavior. The real WordPress 7.0/Chromium proof is recorded in
-[`SDK-063-EDITOR-PLUGIN-SLOTFILL`](../../manifests/evidence/sdk-063-editor-plugin-slotfill.json).
+runtime focus behavior. The real WordPress 7.0/Chromium check runs as
+`bash packages/gutenberg/scripts/test-editor-plugin.sh`.
 
 ## Upgrade and rollback
 

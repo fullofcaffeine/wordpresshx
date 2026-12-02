@@ -590,8 +590,6 @@ last-good retention, post-commit reload, and complete owned-resource cleanup.
 The generic site lane still has no deployable native site producer. Optional
 Next.js support remains outside core. The
 exact SDK-043 implementation is in
-[`project-cli-implementation.json`](../../manifests/project-cli-implementation.json)
-and [`SDK-043-PROJECT-CLI`](../../manifests/evidence/sdk-043-project-cli.json);
+[`project-cli-implementation.json`](../../manifests/project-cli-implementation.json);
 the SDK-044 implementation and its bounded claims are in
-[`dev-loop-implementation.json`](../../manifests/dev-loop-implementation.json)
-and [`SDK-044-DEV-LOOP`](../../manifests/evidence/sdk-044-dev-loop.json).
+[`dev-loop-implementation.json`](../../manifests/dev-loop-implementation.json).
