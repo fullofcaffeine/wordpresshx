@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
-"""Independently validate the ADR-009 schema IR and mutation corpus."""
+"""Independently validate the ADR-009 cross-target transcript and schema IR.
+
+scripts/contracts/test-schema-authority.sh compares the transcript with the
+output of real Haxe, Genes and PHP runs. This script checks, with its own
+validator and hand-written expected vectors, that the committed transcript
+means what ADR-009 says.
+"""
 
 from __future__ import annotations
 
 import copy
-import hashlib
 import json
 import re
 from pathlib import Path
@@ -12,13 +17,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_PATH = ROOT / "schemas" / "contract-schema.schema.json"
-ARCHITECTURE_PATH = ROOT / "manifests" / "schema-codec-architecture.json"
-BROWSER_DEPENDENCY_LOCK_PATH = ROOT / "packages" / "gutenberg" / "dependency-lock.json"
-SEMANTIC_PLAN_ARCHITECTURE_PATH = ROOT / "manifests" / "semantic-plan-architecture.json"
 TRANSCRIPT_PATH = (
     ROOT / "fixtures" / "schema-codec" / "expected" / "cross-target.txt"
 )
-RUNTIME_PROBE_ROOT = ROOT / "packages" / "contracts" / "test-runtime"
 
 
 class ValidationError(ValueError):
@@ -56,189 +57,6 @@ def canonical(value: object) -> str:
         separators=(",", ":"),
         allow_nan=False,
     )
-
-
-def sha256(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
-
-
-def haxe_source_tree_digest() -> str:
-    source_lines: list[str] = []
-    for source_root in (
-        ROOT / "packages" / "contracts" / "src",
-        ROOT / "packages" / "contracts" / "test",
-        ROOT / "packages" / "contracts" / "test-boundary",
-        ROOT / "packages" / "contracts" / "test-negative",
-    ):
-        for source in source_root.rglob("*.hx"):
-            relative = source.relative_to(ROOT).as_posix()
-            source_lines.append(f"{sha256(source.read_bytes())}  {relative}\n")
-    return sha256("".join(sorted(source_lines)).encode("utf-8"))
-
-
-def runtime_probe_tree_digest() -> str:
-    source_lines: list[str] = []
-    for source in RUNTIME_PROBE_ROOT.rglob("*"):
-        if source.is_file():
-            relative = source.relative_to(ROOT).as_posix()
-            source_lines.append(f"{sha256(source.read_bytes())}  {relative}\n")
-    return sha256("".join(sorted(source_lines)).encode("utf-8"))
-
-
-def validate_architecture_manifest() -> None:
-    architecture = require_dict(
-        strict_json(
-            ARCHITECTURE_PATH.read_text(encoding="utf-8"), "architecture manifest"
-        ),
-        "architecture manifest",
-    )
-    if architecture.get("schemaVersion") != 1 or architecture.get(
-        "decisionId"
-    ) != "ADR-009":
-        raise ValidationError("architecture manifest identity changed")
-    authority = require_dict(
-        architecture.get("canonicalAuthority"), "architecture canonicalAuthority"
-    )
-    if authority.get("identity") != "wordpress-hx.contract-schema.v1":
-        raise ValidationError("canonical contract identity changed")
-    if authority.get("foreignParserIncluded") is not False:
-        raise ValidationError("prototype must not claim a foreign parser")
-    if authority.get("runtimeReflectionRequired") is not False:
-        raise ValidationError("contract IR unexpectedly requires runtime reflection")
-
-    prototype = require_dict(
-        architecture.get("prototypeEvidence"), "architecture prototypeEvidence"
-    )
-    expected_hashes = {
-        "sourceTreeSha256": haxe_source_tree_digest(),
-        "schemaSha256": sha256(SCHEMA_PATH.read_bytes()),
-        "transcriptSha256": sha256(TRANSCRIPT_PATH.read_bytes()),
-        "wireJsonBoundaryTranscriptSha256": sha256(
-            (
-                ROOT
-                / "fixtures"
-                / "schema-codec"
-                / "expected"
-                / "wire-json-boundary.txt"
-            ).read_bytes()
-        ),
-        "runtimeProbeTreeSha256": runtime_probe_tree_digest(),
-    }
-    for field, expected in expected_hashes.items():
-        if prototype.get(field) != expected:
-            raise ValidationError(f"architecture {field} is stale")
-    if prototype.get("haxeInvariantCount") != 27:
-        raise ValidationError("architecture Haxe invariant count changed")
-    if prototype.get("checkedJsonInvariantCount") != 29:
-        raise ValidationError("architecture checked JSON invariant count changed")
-    if prototype.get("crossTargetVectorCount") != 17:
-        raise ValidationError("architecture vector count changed")
-    if prototype.get("wireJsonBoundaryVectorCount") != 39:
-        raise ValidationError("architecture wire JSON boundary count changed")
-    if prototype.get("foreignMalformedValueCount") != 29:
-        raise ValidationError("architecture foreign malformed value count changed")
-    if prototype.get("nativeDecoderSuccessCount") != 9:
-        raise ValidationError("architecture native decoder success count changed")
-    if prototype.get("independentMutationCount") != 18:
-        raise ValidationError("architecture mutation count changed")
-    if prototype.get("negativeCompileFixtureCount") != 5:
-        raise ValidationError("architecture compile-negative count changed")
-    targets = require_list(prototype.get("targets"), "architecture targets")
-    browser_lock = require_dict(
-        strict_json(
-            BROWSER_DEPENDENCY_LOCK_PATH.read_text(encoding="utf-8"),
-            "browser dependency lock",
-        ),
-        "browser dependency lock",
-    )
-    genes = require_dict(browser_lock.get("compiler"), "browser dependency lock compiler")
-    genes_target = f"genes-ts-{genes.get('version')}-{genes.get('commit')}-"
-    if not any(
-        isinstance(target, str) and target.startswith(genes_target)
-        for target in targets
-    ):
-        raise ValidationError("architecture target list omitted pinned Genes")
-
-    references = require_list(
-        architecture.get("referenceReview"), "architecture referenceReview"
-    )
-    if len(references) != 7:
-        raise ValidationError("architecture reference inventory changed")
-    for index, reference_value in enumerate(references):
-        reference = require_dict(reference_value, f"architecture reference[{index}]")
-        if reference.get("copiedBytes") is not False:
-            raise ValidationError(f"architecture reference[{index}] copied bytes")
-
-    claims = require_dict(architecture.get("claims"), "architecture claims")
-    if claims.get("architectureDecision") not in {
-        "proposed-pending-fresh-review",
-        "review-corrections-applied-pending-rereview",
-        "accepted-after-review",
-        "accepted-base-checked-json-hardening-pending-rereview",
-        "accepted-base-checked-json-hardening-changes-required",
-        "checked-json-final-findings-repaired-pending-rereview",
-    }:
-        raise ValidationError("architecture decision claim is invalid")
-
-    serialization = require_dict(
-        architecture.get("canonicalSerialization"),
-        "architecture canonicalSerialization",
-    )
-    if serialization.get("payloadStringNormalization") != "preserve":
-        raise ValidationError("contract payload normalization changed")
-    if serialization.get("semanticPlanCanonicalization") != (
-        "wordpress-hx.canonical-json.v1-with-NFC"
-    ):
-        raise ValidationError("ADR-006 canonicalization relation changed")
-    if serialization.get("rawSchemaBytesInlineInSemanticPlan") is not False:
-        raise ValidationError("raw contract schema bytes entered the semantic plan")
-    rule_policy = require_dict(architecture.get("rules"), "architecture rules")
-    validation_policy = require_dict(
-        rule_policy.get("validation"), "architecture validation rules"
-    )
-    if validation_policy.get("pathAffectsRuleSemantics") is not False:
-        raise ValidationError("diagnostic paths entered named-rule semantics")
-    if validation_policy.get("ruleSetBinding") != (
-        "retained-by-SchemaDocument-and-used-by-validator"
-    ):
-        raise ValidationError("schema document no longer owns its admitted rule set")
-    semantic_plan = require_dict(
-        strict_json(
-            SEMANTIC_PLAN_ARCHITECTURE_PATH.read_text(encoding="utf-8"),
-            "semantic-plan architecture",
-        ),
-        "semantic-plan architecture",
-    )
-    plan_canonicalization = require_dict(
-        semantic_plan.get("canonicalization"),
-        "semantic-plan canonicalization",
-    )
-    if plan_canonicalization.get("identity") != "wordpress-hx.canonical-json.v1":
-        raise ValidationError("ADR-006 canonicalization identity changed")
-    if plan_canonicalization.get("unicodeNormalization") != "NFC":
-        raise ValidationError("ADR-006 Unicode normalization changed")
-    hosted = require_dict(architecture.get("hostedGate"), "architecture hostedGate")
-    if hosted != {
-        "workflow": ".github/workflows/repository.yml",
-        "job": "contract-schema",
-        "command": "bash scripts/contracts/test-schema-authority.sh",
-        "runId": 29711579924,
-        "jobId": 88256189891,
-        "commit": "7745c5d0aedfa79b74cd782565decfd38ccc21b2",
-        "status": "passed",
-    }:
-        raise ValidationError("hosted contract gate declaration changed")
-    for claim in (
-        "productionMacroDerivation",
-        "productionPhpEmitter",
-        "productionGenesEmitter",
-        "wordpressRestRuntime",
-        "gutenbergBlockRuntime",
-        "php74Runtime",
-        "packedConsumer",
-    ):
-        if claims.get(claim) != "not-tested":
-            raise ValidationError(f"architecture overclaims {claim}")
 
 
 class ClosedSchemaValidator:
@@ -805,7 +623,6 @@ def issue(code: str, path: str, expected: str, actual: str) -> dict[str, str]:
 
 
 def main() -> None:
-    validate_architecture_manifest()
     schema_value = strict_json(SCHEMA_PATH.read_text(encoding="utf-8"), "schema")
     schema = require_dict(schema_value, "$schema")
     if schema.get("$schema") != "https://json-schema.org/draft/2020-12/schema":

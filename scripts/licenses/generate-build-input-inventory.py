@@ -28,7 +28,6 @@ COMPONENT_EVIDENCE = "LICENSES/evidence/component-license-evidence.json"
 
 FIXED_LOCK_PATHS = {
     "docker/images.lock.json",
-    "fixtures/generated-output-vcs/project/wordpress-hx.fixture-lock.json",
     "manifests/toolchain.lock.json",
     "manifests/upstream.lock.json",
     "profiles/classification-decision-lock.json",
