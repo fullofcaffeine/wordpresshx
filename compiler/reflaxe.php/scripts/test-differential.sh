@@ -25,8 +25,17 @@ for fixture in test/differential/*/; do
   if [[ -f "${fixture}crlf-sources" ]]; then
     crlf_root="${temporary_root}/${name}-src"
     cp -R "${source_root}" "${crlf_root}"
-    while IFS= read -r relative; do
-      perl -pi -e 's/\n/\r\n/' "${crlf_root}/${relative}"
+    while IFS= read -r relative || [[ -n "${relative}" ]]; do
+      target="${crlf_root}/${relative}"
+      if [[ ! -f "${target}" ]]; then
+        echo "[differential] ERROR: ${name}/crlf-sources lists a missing file: ${relative}" >&2
+        exit 1
+      fi
+      perl -pi -e 's/\n/\r\n/' "${target}"
+      if ! grep -q $'\r' "${target}"; then
+        echo "[differential] ERROR: ${name}/crlf-sources: ${relative} has no CRLF line endings after the rewrite" >&2
+        exit 1
+      fi
     done <"${fixture}crlf-sources"
     source_root="${crlf_root}"
   fi
