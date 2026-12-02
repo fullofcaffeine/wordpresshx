@@ -155,7 +155,16 @@ expect_compile_failure for_array_literal "WPXHXX2045 server HXX <for> does not i
 # The lowered code names the SDK package and Haxe's Std; a local with either
 # name would hide it, so that is a clear error instead of a confusing one.
 expect_compile_failure for_variable_hides_sdk "WPXHXX2046 a <for> variable cannot be named wordpress" "${server_hxx_enable[@]}"
-expect_compile_failure local_hides_std "WPXHXX2046 server HXX cannot be used where a local named Std is in scope" "${server_hxx_enable[@]}"
+expect_compile_failure local_hides_std "WPXHXX2046 server HXX cannot be used where a local named std is in scope" "${server_hxx_enable[@]}"
+
+# A project class named Std must not take over Int text: the generated code
+# calls Haxe's own std.Std.string, which reflaxe.php writes as a (string) cast.
+std_shadow_output="${temporary_root}/positive-std_shadow"
+server_hxx_compile "${fixture_root}/positive/std_shadow" "${std_shadow_output}" "${server_hxx_enable[@]}"
+if grep -rq "Std::string" "${std_shadow_output}" --include='*.php' || ! grep -rq "(string)" "${std_shadow_output}" --include='*.php'; then
+	echo "server HXX Int text used a project class named Std instead of Haxe's Std" >&2
+	exit 1
+fi
 # A conditional cannot make a String into markup: each branch must be ServerMarkup.
 expect_compile_failure conditional_string_branch "String should be wordpress.hx.hxx.ServerMarkup" "${server_hxx_enable[@]}"
 expect_compile_failure namespaced_attribute "WPXHXX2011 attribute xlink:href on <a> is not admitted: namespaced attributes" "${server_hxx_enable[@]}"

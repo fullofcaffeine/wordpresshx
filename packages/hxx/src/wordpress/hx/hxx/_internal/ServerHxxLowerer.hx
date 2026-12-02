@@ -91,11 +91,11 @@ class ServerHxxLowerer {
 
 	/**
 		The lowered code refers to the SDK by its package (`wordpress.hx...`)
-		and to Haxe's `Std`. A local with either name would hide it, so markup
+		and to Haxe's Std as `std.Std`. A local named `wordpress` or `std` would hide it, so markup
 		is rejected where one is in scope, and neither may name a loop
 		variable.
 	**/
-	static final HIDDEN_NAMES = ["wordpress", "Std"];
+	static final HIDDEN_NAMES = ["wordpress", "std"];
 
 	final segments:Array<MarkupSegment> = [];
 
@@ -283,9 +283,10 @@ class ServerHxxLowerer {
 			case "String":
 				emit(EscapedValue(macro @:pos(value.pos) wordpress.hx.hxx._internal.ServerSinks.text($e{Context.storeTypedExpr(typed)})));
 			case "Int":
-				// Std.string writes the decimal text of an Int; esc_html then
-				// escapes it like any other text.
-				emit(EscapedValue(macro @:pos(value.pos) wordpress.hx.hxx._internal.ServerSinks.text(Std.string($e{Context.storeTypedExpr(typed)}))));
+				// std.Std.string writes the decimal text of an Int; esc_html then
+				// escapes it like any other text. The full path keeps a project
+				// class named Std from taking over.
+				emit(EscapedValue(macro @:pos(value.pos) wordpress.hx.hxx._internal.ServerSinks.text(std.Std.string($e{Context.storeTypedExpr(typed)}))));
 			case "wordpress.hx.hxx.ServerMarkup":
 				emit(EscapedValue(OutputBrand.asString(typed, value.pos)));
 			case "wordpress.hx.output.KsesHtml":

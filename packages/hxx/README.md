@@ -90,11 +90,14 @@ public static function list(heading:String, titles:Array<String>, remaining:Int,
 false. `<for {name in list}>` takes an `Array<String>` parameter (not an
 array literal, which Haxe unrolls, and reflaxe.php admits no `Array<String>`
 local) and binds `name` as a `String` in its body; loops may nest. The
-expression forms `{if (c) a else b}` and `{for (x in list) x}` are the same
-blocks, with each branch or body value escaped by its own type. Both are
+expression forms `{if (c) a else b}` and `{for (x in list) x}` cover the
+simple cases, with each branch or body value escaped by its own type; they are
+not full equivalents of the tags (an `else if` chain is typed as one Haxe
+value, and an `if` without `else` inside `{for}` is rejected), so use
+`<if>`/`<elseif>` and `<for>` for anything more. Both are
 checked like any other markup, so a list item in an attribute still goes
 through `esc_attr` and cannot reach a URL position. A local or loop
-variable named `wordpress` or `Std` is rejected, because it would hide a
+variable named `wordpress` or `std` is rejected, because it would hide a
 name the generated code uses. The PHP is still one expression, with a PHP conditional for each
 `<if>` and `implode` over `array_map` for each `<for>`:
 
