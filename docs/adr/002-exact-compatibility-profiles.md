@@ -150,14 +150,13 @@ Reviewed sources:
 Acceptance checks:
 
 ```bash
-python3 scripts/profiles/check-decision-lock.py
 bash scripts/check-repository.sh
 bd lint
 bd dep cycles
 git diff --check
 ```
 
-The decision-lock test validates the exact frozen identities and proves negative fixtures for implicit CI selection, mixed targets, a forward-only capability in a vanilla artifact, vanilla availability inferred for the forward profile, and an unknown/floating profile. Direct upstream commit/tree/tag and distribution verification remains SDK-010/011 work and must not be inferred from this prototype.
+Direct upstream commit/tree/tag and distribution verification is SDK-010/011 work (`scripts/profiles/verify-wp70-release.py` and `scripts/profiles/verify-gutenberg-forward-23-4.py`).
 
 ## Migration, rollback, and supersession
 

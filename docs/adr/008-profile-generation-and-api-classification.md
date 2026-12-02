@@ -180,14 +180,13 @@ Reviewed sources:
 Acceptance checks:
 
 ```bash
-python3 scripts/profiles/check-classification-decision.py
 bash scripts/check-repository.sh
 bd lint
 bd dep cycles
 git diff --check
 ```
 
-The decision-lock test exercises contiguous promotion, exact receipt keys, surface publication floors, deprecated/unsafe requirements, administrative withdrawal, non-serializable runtime evidence, and additive correction. These are architecture fixtures, not generated catalog or real WordPress runtime results.
+The profile schema validator (`scripts/profiles/validate-profile-schema.py`) enforces the classification and evidence vocabulary on catalog fixtures and on the generated catalogs.
 
 ## Migration, rollback, and supersession
 

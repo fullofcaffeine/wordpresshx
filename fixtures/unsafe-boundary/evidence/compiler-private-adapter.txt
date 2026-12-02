@@ -1,3 +1,0 @@
-Synthetic ADR-019 fixture boundary.
-The production compiler does not consume this file.
-It exists only to prove exact path, digest, line-range, scope, expiry, evidence, and removal bindings.

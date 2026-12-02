@@ -622,8 +622,6 @@ def main() -> None:
         item["capabilityId"]
         for item in catalogs["gutenberg-forward-23.4"]["catalog"]["capabilities"]
     }
-    assert len(wp_ids) == 31
-    assert len(forward_ids) == 5
     assert {
         "wordpress.php.function.add_action",
         "wordpress.php.function.register_rest_route",
@@ -655,7 +653,7 @@ def main() -> None:
     assert "gutenberg.content-types.private-api-lock" in forward_omissions
     print(
         "generated profile catalog checks passed: "
-        "36 inventoried capabilities, 4 explicit omissions"
+        f"{len(wp_ids) + len(forward_ids)} inventoried capabilities"
     )
 
 

@@ -82,9 +82,8 @@ historical labels; the receipts themselves remain in Git history.
   reconciliation, expiry, artifact-propagation, and release-stop authority. A
   waiver is temporary visibility, never a safe type or support claim; public
   APIs, recommended examples, routine HXX, and critical/high risk remain
-  unwaivable. Its bounded validator and canonical synthetic waiver pass locally
-  and in the focused hosted workflow; independent Oracle review remains
-  pending.
+  unwaivable. No product code reads a waiver yet; the synthetic-waiver
+  validator was removed in wordpresshx-4uh.7.
 - `adoption-contract-architecture.json` is ADR-015's proposed no-execution,
   complete-binding source precedence, precise-or-omitted contract, scoped
   capability, native-provider ownership, and app-local/companion-layer lock.
@@ -458,10 +457,8 @@ and production support remain unclaimed.
 The G1.2 review materials live under `review/g1-php-readability/`. The tracked
 packet binds ordinary generated PHP, non-Haxe callers, native exception stacks,
 exact Haxe correlations, authoring sources, and evidence receipts to
-implementation commit `d6f74f9ac009862f0f65b2a46c67b69999b7fea9`. Its
-machine-checked template cannot approve the emitter: a completed receipt must
-name an experienced WordPress/PHP reviewer who neither implemented the emitter,
-contributed to that commit, nor prepared the packet. G1 remains open until such
-a reviewer accepts all six categories and every blocking finding is resolved.
+implementation commit `d6f74f9ac009862f0f65b2a46c67b69999b7fea9`. The
+independent review accepted it on 2026-07-26; `reviewer-receipt.json` records
+the result.
 
 Receipt `SDK-080-HXX-PARSER-PROTOTYPE` records the exact `tink_hxx` 0.25.1 artifact and five-transitive closure, parser-only adapter, normal Haxe expression and closed-spread typing, named slots, relative source spans, server/browser semantic parity, target-leakage negatives, density snapshots, and final-artifact no-runtime scans. Its stock PHP/JavaScript carriers are evidence-only; it does not advance native `reflaxe.php`, Genes, WordPress runtime, or production claims.

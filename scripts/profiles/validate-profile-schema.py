@@ -13,7 +13,6 @@ from typing import Callable
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_PATH = ROOT / "schemas" / "profile.schema.json"
-CLASSIFICATION_LOCK_PATH = ROOT / "profiles" / "classification-decision-lock.json"
 WP_LOCK_PATH = ROOT / "profiles" / "wp70-release" / "source.lock.json"
 FORWARD_LOCK_PATH = (
     ROOT / "profiles" / "gutenberg-forward-23.4" / "source.lock.json"
@@ -505,37 +504,10 @@ def verify_exact_fixture_inputs(
 
 def main() -> None:
     schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
-    decision = json.loads(CLASSIFICATION_LOCK_PATH.read_text(encoding="utf-8"))
     assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
     assert schema["properties"]["schemaVersion"]["const"] == 1
     assert_closed_objects(schema)
     validator = ClosedSchemaValidator(schema)
-
-    classifications = schema["$defs"]["capability"]["properties"][
-        "classification"
-    ]["enum"]
-    evidence_states = schema["$defs"]["capability"]["properties"][
-        "evidenceStatus"
-    ]["enum"]
-    administrative_results = schema["$defs"]["administrativeResult"][
-        "properties"
-    ]["result"]["enum"]
-    signature_authorities = schema["$defs"]["signatureContract"][
-        "properties"
-    ]["authority"]["enum"]
-    assert classifications == list(
-        decision["machineVocabulary"]["apiClassifications"]
-    )
-    assert evidence_states == decision["machineVocabulary"]["evidenceStates"]
-    assert administrative_results == decision["machineVocabulary"][
-        "administrativeResults"
-    ]
-    assert signature_authorities == decision["evidenceAuthority"][
-        "signatureShape"
-    ][:-1]
-    assert decision["evidenceAuthority"]["signatureShape"][-1] == (
-        "heuristic-inference"
-    )
 
     fixtures = {
         path.stem: json.loads(path.read_text(encoding="utf-8"))

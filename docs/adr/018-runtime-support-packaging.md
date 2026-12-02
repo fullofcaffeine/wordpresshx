@@ -379,7 +379,6 @@ reflection-clean public signatures, size/cold-boot measurement, and clean
 WordPress 7.0 installation/activation.
 
 ```bash
-python3 scripts/runtime-support/test-policy.py
 bash scripts/runtime-support/test.sh
 bash scripts/runtime-support/test-production.sh
 ```
