@@ -170,6 +170,8 @@ assert_compile_negative "recursive-typedef-local" "Main.hx:8: characters 3-25 : 
 assert_compile_negative "recursive-typedef-parameter" "Main.hx:7: lines 7-9 : reflaxe.php supports only Int parameters for Int-returning methods in the admitted semantic slice"
 assert_compile_negative "recursive-abstract-local" "Main.hx:8: characters 3-26 : reflaxe.php supports only admitted scalar, Array<Int>, and source-owned object local bindings"
 assert_compile_negative "multiple-nullable-string-return-parameters" "reflaxe.php nullable String returns require exactly one required Null<String> parameter"
+assert_compile_negative "nullable-string-return-from-string-method" "Main.hx:11: characters 10-17 : reflaxe.php cannot return a Null<String> value from a function declared String"
+assert_compile_negative "nullable-string-return-from-string-closure" "Main.hx:13: characters 12-19 : reflaxe.php cannot return a Null<String> value from a function declared String"
 assert_compile_negative "float-subtraction" "reflaxe.php supports only admitted scalar, Array<Int>, and source-owned object local bindings"
 assert_compile_negative "float-multiplication" "reflaxe.php supports only admitted scalar, Array<Int>, and source-owned object local bindings"
 assert_compile_negative "float-ordering" "reflaxe.php supports only Bool literals, Bool locals, logical negation, lazy Bool conjunction/disjunction, and source-owned static Bool calls"

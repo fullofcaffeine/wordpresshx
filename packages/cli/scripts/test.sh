@@ -82,6 +82,14 @@ python3 "${repository_root}/compiler/wordpress/scripts/package-source-correlatio
   --output-root "${evidence_root}/packages-replay"
 diff -ru "${evidence_root}/packages" "${evidence_root}/packages-replay"
 docker run --rm --network none "${node_image}" node --version | grep -Fx 'v22.17.0' >/dev/null
+# The stack capture below records the Docker client's stderr together with the
+# PHP output. When the PHP image is not cached yet, `docker run` writes its pull
+# progress to that stream, and the trace sees those lines as extra stack lines.
+# Pull the pinned image here, then refuse to pull during capture, so a fresh
+# machine and a warm image cache capture the same stacks.
+if ! docker image inspect "${php_image}" >/dev/null 2>&1; then
+  docker pull --quiet "${php_image}" >/dev/null
+fi
 for profile in development packaged-evidence; do
   if [[ "${profile}" == "development" ]]; then
     fixture="/repo/compiler/wordpress/build/source-correlation/development/includes/FailureCallbacks.php"
@@ -93,7 +101,7 @@ for profile in development packaged-evidence; do
   for mode in hook rest render private; do
     stack="${evidence_root}/stacks/${profile}-${mode}.stack"
     set +e
-    docker run --rm --network none \
+    docker run --rm --network none --pull never \
       --mount "type=bind,src=${repository_root},dst=/repo,readonly" \
       --mount "type=bind,src=${evidence_root},dst=/evidence" \
       -w /repo "${php_image}" php \

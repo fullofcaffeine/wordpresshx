@@ -86,6 +86,10 @@ class PhpTypedAstLowerer {
 	var methodLocalNames:Map<String, Bool>;
 	var methodTryCount:Int;
 
+	// The declared return type of the method or closure whose body is being
+	// lowered. A return statement checks its value against it (see TReturn).
+	var functionReturnType:PhpHaxeType;
+
 	public function new(sources:PhpSourceRegistry) {
 		this.sources = sources;
 		this.stringRuntimeTrigger = null;
@@ -95,6 +99,7 @@ class PhpTypedAstLowerer {
 		this.memberInt32RuntimeUse = null;
 		this.methodLocalNames = [];
 		this.methodTryCount = 0;
+		this.functionReturnType = HaxeVoid;
 	}
 
 	public function requiredStringRuntimeTrigger():Null<Position> {
@@ -363,6 +368,7 @@ class PhpTypedAstLowerer {
 		}
 		methodLocalNames = [];
 		methodTryCount = 0;
+		functionReturnType = PhpHaxeTypes.classify(functionData.ret);
 		for (argument in functionData.args) {
 			requirePhpVariableName(argument.getName(), functionData.field.pos);
 			methodLocalNames.set(argument.getName(), true);
@@ -520,6 +526,21 @@ class PhpTypedAstLowerer {
 				Context.error("reflaxe.php does not yet support compound assignment", expression.pos);
 				[];
 			case TReturn(null): [mapped(PhpReturnVoid, expression, "return")];
+			// Null<String> is the only admitted type whose values can be null.
+			// A Haxe String is declared `string` in PHP, which rejects null, so
+			// no Null<String> value may reach a String position. Haxe's typer
+			// lets Null<String> unify with String, so lowering checks each
+			// position: lowerStringValue (arguments, locals, fields, operands)
+			// rejects the null literal and every Null<String> value.
+			//
+			// A return is lowered by the type of its value, so a return checks
+			// the function's declared type itself: a Null<String> value may be
+			// returned only from a function declared Null<String>. Haxe does
+			// not narrow a local after `if (s != null)`, so a checked local is
+			// still Null<String> and is rejected as well. Emitting `?string`
+			// for every String instead would match Haxe, where any String may
+			// be null, but would drop the PHP check that keeps String values
+			// non-null throughout the generated code.
 			case TReturn(value):
 				switch (PhpHaxeTypes.classify(value.t)) {
 					case HaxeInt:
@@ -534,6 +555,10 @@ class PhpTypedAstLowerer {
 						PhpSemanticCapabilities.requireAdmitted(StringReturn);
 						[mapped(PhpReturn(lowerStringValue(value)), expression, "return-string")];
 					case HaxeNullableString:
+						if (functionReturnType != HaxeNullableString) {
+							Context.error("reflaxe.php cannot return a Null<String> value from a function declared String, because PHP rejects null there; a null check does not change the value's type, so declare the function Null<String> or return a String value",
+								value.pos);
+						}
 						PhpSemanticCapabilities.requireAdmitted(NullableStringReturn);
 						[
 							mapped(PhpReturn(lowerNullableStringValue(value)), expression, "return-nullable-string")
@@ -893,7 +918,13 @@ class PhpTypedAstLowerer {
 		PhpSemanticCapabilities.requireAdmitted(ReadOnlyStringClosureCapture);
 		final parameters = plan.functionData.args.map(argument -> PhpParameter.named(PhpIdentifier.named(argument.v.name), PhpStringType));
 		final captures = plan.captures.map(variable -> new PhpClosureCapture(PhpIdentifier.named(variable.name)));
-		return PhpClosure(parameters, captures, lowerStatementList(plan.functionData.expr, new Map<Int, Int>(), false), true, PhpStringType);
+		// Returns inside the closure check against the closure's own type
+		// (String, as the plan requires); the enclosing method's resume after.
+		final enclosingReturnType = functionReturnType;
+		functionReturnType = PhpHaxeTypes.classify(plan.functionData.t);
+		final body = lowerStatementList(plan.functionData.expr, new Map<Int, Int>(), false);
+		functionReturnType = enclosingReturnType;
+		return PhpClosure(parameters, captures, body, true, PhpStringType);
 	}
 
 	function lowerBoolValue(expression:TypedExpr):PhpExpr {
