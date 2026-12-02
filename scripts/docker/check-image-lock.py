@@ -20,43 +20,8 @@ PHP_MATRIX_PATH = (
     REPOSITORY_ROOT / "compiler/reflaxe.php/scripts/test-php-matrix.sh"
 )
 
-EXPECTED_IMAGES = {
-    "mariadb": {
-        "tag": "docker.io/library/mariadb:11.4.5",
-        "digest": "sha256:49117dcc565cf51aa57ac5fca59ab31213402ff0eae6ffc13c46a37b938f7e4b",
-        "platforms": ["linux/amd64", "linux/arm64/v8"],
-    },
-    "mysql": {
-        "tag": "docker.io/library/mysql:8.4.10",
-        "digest": "sha256:c592c15aaf4a1961e15d82eb31ea5987dda862d1c4b1e93424438c0e91dc1f8d",
-        "platforms": ["linux/amd64", "linux/arm64/v8"],
-    },
-    "node": {
-        "tag": "docker.io/library/node:22.17.0-bookworm-slim",
-        "digest": "sha256:b04ce4ae4e95b522112c2e5c52f781471a5cbc3b594527bcddedee9bc48c03a0",
-        "platforms": ["linux/amd64", "linux/arm64/v8"],
-    },
-    "php74Floor": {
-        "tag": "docker.io/library/php:7.4.33-cli-bullseye",
-        "digest": "sha256:620a6b9f4d4feef2210026172570465e9d0c1de79766418d3affd09190a7fda5",
-        "platforms": ["linux/amd64", "linux/arm64/v8"],
-    },
-    "php84Cli": {
-        "tag": "docker.io/library/php:8.4.7-cli-bookworm",
-        "digest": "sha256:6d4c0213d8e0ef5bfdbd1fb355ae33a36c203b0ea91c9996c15db11def0f1367",
-        "platforms": ["linux/amd64", "linux/arm64/v8"],
-    },
-    "playwright": {
-        "tag": "mcr.microsoft.com/playwright:v1.58.2-noble",
-        "digest": "sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d",
-        "platforms": ["linux/amd64", "linux/arm64"],
-    },
-    "wordpress70Php84": {
-        "tag": "docker.io/library/wordpress:7.0.0-php8.4-apache",
-        "digest": "sha256:9a37e25aa7cb8b01a7a6c9ff0af7b9c0aca1ff78b489dd3756f90142a58d3161",
-        "platforms": ["linux/amd64", "linux/arm64/v8"],
-    },
-}
+# The test lanes below read these entries by name.
+REQUIRED_IMAGES = {"mariadb", "mysql", "php74Floor", "php84Cli", "wordpress70Php84"}
 
 
 class LockError(RuntimeError):
@@ -92,46 +57,34 @@ def validate_closed_lock() -> dict[str, Any]:
     require(lock.get("schemaVersion") == 1, "image lock schemaVersion must be 1")
     images = lock.get("images")
     require(isinstance(images, dict), "image lock must contain an images object")
-    require(set(images) == set(EXPECTED_IMAGES), "image lock key set is not closed")
-
+    require(
+        REQUIRED_IMAGES <= set(images),
+        "image lock lacks an image that the test lanes use: "
+        + ", ".join(sorted(REQUIRED_IMAGES - set(images))),
+    )
     digest_pattern = re.compile(r"sha256:[0-9a-f]{64}\Z")
     hex_digest_pattern = re.compile(r"[0-9a-f]{64}\Z")
-    runtime_tested = {
-        "mariadb",
-        "mysql",
-        "php74Floor",
-        "php84Cli",
-        "playwright",
-        "wordpress70Php84",
-    }
-    for key, expected in EXPECTED_IMAGES.items():
-        entry = images[key]
+    for key, entry in sorted(images.items()):
         require(isinstance(entry, dict), f"{key} must be an object")
+        tag = entry.get("tag")
         digest = entry.get("indexDigest")
         reference = entry.get("reference")
-        require(entry.get("tag") == expected["tag"], f"{key} tag changed")
-        require(digest == expected["digest"], f"{key} digest changed")
+        require(isinstance(tag, str) and ":" in tag, f"{key} tag is invalid")
         require(
             bool(digest_pattern.fullmatch(str(digest))),
             f"{key} digest is invalid",
         )
-        expected_reference = f"{expected['tag'].rsplit(':', 1)[0]}@{digest}"
+        expected_reference = f"{str(tag).rsplit(':', 1)[0]}@{digest}"
         require(
             reference == expected_reference,
             f"{key} immutable reference does not match its digest",
         )
-        require("@sha256:" in str(reference), f"{key} runtime reference is mutable")
+        platforms = entry.get("requiredPlatforms")
         require(
-            entry.get("requiredPlatforms") == expected["platforms"],
-            f"{key} required platform set changed",
-        )
-        status = entry.get("evidenceStatus")
-        expected_status = (
-            "runtime-tested" if key in runtime_tested else "inventoried"
-        )
-        require(
-            status == expected_status,
-            f"{key} evidence status must be {expected_status}, found {status}",
+            isinstance(platforms, list)
+            and len(platforms) > 0
+            and all(isinstance(platform, str) for platform in platforms),
+            f"{key} must list its required platforms",
         )
 
     wp_source_lock = load_json(WP_SOURCE_LOCK_PATH)

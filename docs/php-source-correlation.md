@@ -91,6 +91,4 @@ bash packages/cli/scripts/test.sh
 ```
 
 See [ADR-014](adr/014-source-maps-and-php-trace-correlation.md) for the public
-lookup contract and the
-[SDK-025 receipt](../manifests/evidence/sdk-025-php-source-correlation.json) for
-exact pins, hashes, outcomes, and remaining non-claims.
+lookup contract and remaining non-claims.

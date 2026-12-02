@@ -82,7 +82,6 @@ python3 scripts/ownership/check-isolation.py \
   --entry-root packages/cli/src/wordpresshx/cli/ownership \
   --dependencies "${evidence_root}/compiler-dump/js/dependencies.dump" \
   --javascript-root "${evidence_root}/runtime" \
-  --receipt manifests/evidence/sdk-041-ownership-transaction.json \
   --repository-root "${repository_root}"
 python3 scripts/ownership/test-emitted-isolation.py \
   --haxe "${lix_haxe}" \

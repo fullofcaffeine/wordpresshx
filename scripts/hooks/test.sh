@@ -26,6 +26,32 @@ if gitleaks dir "${temporary_directory}" --redact --no-banner --config "${reposi
   exit 1
 fi
 
+# The pre-push hook scans every reachable commit. Gitleaks 8.30 prints
+# "0 commits scanned" for that mode even though it reads the history, so prove
+# the wrapper catches a credential that exists only in a removed commit.
+history="${temporary_directory}/history"
+bash "${repository_root}/scripts/hooks/run-without-git-env.sh" sh -c '
+  set -eu
+  history="$1"; config="$2"; canary="$3"
+  git init -q "${history}"
+  cp -f "${config}" "${history}/.gitleaks.toml"
+  printf "api_key = \"%s\"\n" "${canary}" > "${history}/settings.txt"
+  git -C "${history}" add .gitleaks.toml settings.txt
+  git -C "${history}" -c user.name=Fixture -c user.email=fixture@example.invalid commit -q -m "add settings"
+  git -C "${history}" rm -q settings.txt
+  git -C "${history}" -c user.name=Fixture -c user.email=fixture@example.invalid commit -q -m "remove settings"
+' sh "${history}" "${repository_root}/.gitleaks.toml" "${canary_value}"
+set +e
+history_scan="$(cd "${history}" && bash "${repository_root}/scripts/hooks/run-without-git-env.sh" \
+  bash "${repository_root}/scripts/security/run-gitleaks.sh" 2>&1)"
+history_status=$?
+set -e
+if (( history_status == 0 )) || [[ "${history_scan}" != *"leaks found: 1"* ]]; then
+  printf '%s\n' "${history_scan}" >&2
+  echo "[hooks-test] ERROR: the full-history scan missed a credential in a removed commit." >&2
+  exit 1
+fi
+
 # From a linked worktree Git exports an absolute GIT_DIR to hooks. Checks that make
 # their own repositories must not touch the repository that variable points at.
 victim="${temporary_directory}/victim"
@@ -41,10 +67,24 @@ mkdir "${temporary_directory}/work"
     bash "${repository_root}/scripts/hooks/run-without-git-env.sh" \
     sh -c 'git init -q fixture && git -C fixture config user.name Leak'
 )
+# Python tests that make fixture repositories call fixture_git.isolate() first.
+# Without it, the init, config, and commit below land in the victim repository.
 (
   cd "${repository_root}"
   GIT_DIR="${victim}/.git" GIT_INDEX_FILE="${victim}/.git/index" \
-    python3 scripts/generated-output-vcs/test-policy.py >/dev/null
+    python3 - "${temporary_directory}/isolated-fixture" <<'PY'
+import subprocess
+import sys
+
+sys.path.insert(0, "scripts/lib")
+import fixture_git
+
+fixture_git.isolate("Fixture", "fixture@example.invalid")
+fixture = sys.argv[1]
+subprocess.run(["git", "init", "-q", fixture], check=True)
+subprocess.run(["git", "-C", fixture, "config", "core.fixture", "true"], check=True)
+subprocess.run(["git", "-C", fixture, "commit", "-q", "--allow-empty", "-m", "fixture"], check=True)
+PY
 )
 if [[ "$(cat "${victim}/.git/config")" != "${victim_config}" ]] \
   || [[ "$(git -C "${victim}" rev-parse HEAD)" != "${victim_head}" ]]; then

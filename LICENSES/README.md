@@ -62,14 +62,9 @@ lock without regenerating the inventory fails. In a portable source snapshot it
 replays the committed source list and exact source hashes; the review packet
 must separately prove that the snapshot contains the complete Git tree.
 
-The publication assertion intentionally exits with status 3:
-
-```bash
-python3 scripts/licenses/check-license-policy.py --publication-gate
-```
-
-A zero exit from the ordinary audit means the repository accurately records a
-blocked provisional state. It does **not** mean publication is allowed.
+The audit checks that the inventories match the lock files. A zero exit does
+**not** mean publication is allowed; `policy.json` and ADR-020 record that
+publication stays blocked until the qualified review is complete.
 
 ## Scope distinctions
 

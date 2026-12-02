@@ -74,7 +74,7 @@ The longer-term architecture should compose with the maintainer's broader Haxe c
 
 ## Product authority
 
-The canonical planning source is [wordpress-hx-sdk-product-requirements.md](wordpress-hx-sdk-product-requirements.md). It defines the exact-profile MVP, architecture, feasibility gates, risk register, evidence contract, and bounded 90-day sequence.
+The canonical planning source is [docs/product/wordpress-hx-sdk-product-requirements.md](docs/product/wordpress-hx-sdk-product-requirements.md). It defines the exact-profile MVP, architecture, feasibility gates, risk register, evidence contract, and bounded 90-day sequence.
 
 Work is tracked in the repository's beads database:
 
@@ -153,7 +153,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the working agreement and [docs/](doc
 
 No repository-wide license or public distribution grant exists. ADR-020 now has
 a provenance-bound provisional GPL-2.0-or-later recommendation, generated-output
-origin model, component inventory, and machine-checked publication blocker; it
+origin model, component inventory, and recorded publication blocker; it
 remains proposed pending a named qualified reviewer, product-owner approval, and
 SDK-002 artifact/notice proof. Run `python3 scripts/licenses/test-license-policy.py`
-to verify that the inventory is complete and publication still exits closed.
+to verify that the license inventory matches the lock files.
