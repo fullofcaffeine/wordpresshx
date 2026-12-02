@@ -37,22 +37,9 @@ cleanup
 python3 scripts/wordpress/verify-distribution.py >/dev/null
 "${compose[@]}" up --detach --wait --wait-timeout 180 mariadb wordpress-mariadb >&2
 
-# The image copies the WordPress files and then writes wp-config.php, so a
-# request can start before either is complete. wp-config.php is complete
-# when it reaches its last statement, which loads wp-settings.php.
-wordpress_ready=false
-for ((attempt = 1; attempt <= 120; attempt++)); do
-	if "${compose[@]}" exec --no-TTY wordpress-mariadb sh -c \
-		'test -f /var/www/html/wp-includes/version.php && grep -q "wp-settings.php" /var/www/html/wp-config.php 2>/dev/null'; then
-		wordpress_ready=true
-		break
-	fi
-	sleep 1
-done
-if [[ "${wordpress_ready}" != "true" ]]; then
-	echo "WordPress did not finish materializing within 120 seconds: wp-includes/version.php or a complete wp-config.php is missing" >&2
-	exit 1
-fi
+# shellcheck source=scripts/wordpress/wait-for-wordpress.sh
+source "${repository_root}/scripts/wordpress/wait-for-wordpress.sh"
+wait_for_wordpress 120 "${compose[@]}" exec --no-TTY wordpress-mariadb
 
 install_json="$("${compose[@]}" exec --no-TTY wordpress-mariadb php /opt/wordpresshx/install.php)"
 "${compose[@]}" cp "${repository_root}/fixtures/output-context/runtime/wordpress-probe.php" \
