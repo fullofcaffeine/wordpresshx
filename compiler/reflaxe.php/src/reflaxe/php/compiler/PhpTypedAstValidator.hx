@@ -924,6 +924,12 @@ class PhpTypedAstValidator {
 
 	static function validateCondition(expression:TypedExpr, intArrayLengths:Map<Int, Int>):Void {
 		switch (expression.expr) {
+			// Unwrap first. On a warm `haxe --wait` server, Haxe hands this
+			// after-typing pass the cached tree of an unchanged module, which has
+			// already been through its filters and gains TParenthesis around `if`
+			// conditions. The Bool catch-all below must not see the wrapper.
+			case TMeta(_, inner) | TParenthesis(inner):
+				validateCondition(inner, intArrayLengths);
 			case TBinop(OpEq | OpNotEq, left, right) if (isExactStringValue(left) && isExactStringValue(right)):
 				validateStringValue(left);
 				validateStringValue(right);
@@ -932,8 +938,6 @@ class PhpTypedAstValidator {
 				validateIntCondition(expression, intArrayLengths);
 			case _ if (TypeTools.toString(expression.t) == "Bool"):
 				validateBoolValue(expression);
-			case TMeta(_, inner) | TParenthesis(inner):
-				validateCondition(inner, intArrayLengths);
 			case _:
 				Context.error("reflaxe.php supports only admitted Int, String, and Bool conditions", expression.pos);
 		}

@@ -131,7 +131,11 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 		final orderedTypes = orderLoweredTypes();
 		final mainIdentity = PhpArtifactLayout.typeIdentity(mainClass.module, mainClass.name);
 		if (!hasLoweredIdentity(mainIdentity)) {
-			Context.fatalError("reflaxe.php selected main class did not produce an owned module artifact", mainClass.pos);
+			// On a warm compile server this would mean Reflaxe skipped cached
+			// application classes; CompilerInit.retypeApplicationSources prevents it.
+			Context.fatalError("reflaxe.php selected main class did not produce an owned module artifact "
+				+ "(if this happens only on a warm `haxe --wait` server, application modules stayed cached; restart the server and report it)",
+				mainClass.pos);
 		}
 		final generatorSha256 = generatorSourceSha256();
 		final buildInputsSha256 = sources.buildInputsSha256();
