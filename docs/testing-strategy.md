@@ -6,14 +6,10 @@ can all be green while proving different things. This strategy makes those
 differences explicit so a failure is easier to diagnose and a narrow success
 cannot be reported as broader compatibility.
 
-The checked authority is
-[`manifests/testing-strategy.json`](../manifests/testing-strategy.json). Validate
-it with:
-
-```bash
-python3 scripts/testing/strategy.py validate
-python3 scripts/testing/strategy.py self-test
-```
+The CI workflow files under [`.github/workflows/`](../.github/workflows/) are
+the authority for what runs. The earlier JSON strategy manifest, its validator
+and path selector, and the evidence receipts it read were retired on 2026-12-01
+(`wordpresshx-4uh.4`); this document keeps the layer descriptions.
 
 The design is an incremental adoption of the verified
 `consolidated-testing` `2026-07-31-v3` reference. The reference informs this
@@ -265,18 +261,10 @@ same classpath. That subject exits zero; the current tree exits one with
 bash scripts/testing/reproduce-json-plan-red.sh
 ```
 
-The imported-fixture, historical source, current source, script, command,
-outputs, and independent-review hashes are retained in
-[`testing-strategy-json-red-proof.json`](../manifests/evidence/testing-strategy-json-red-proof.json).
 The earlier
 [`ORACLE-REREVIEW.md`](../review/oracle/results/adr012-f004-rereview-0e01ab5/ORACLE-REREVIEW.md)
 is the independent finding and negative-test design; it is not represented as
 if it had executed the later overlay.
-
-A full checkout validates that historical source and tree before accepting the
-receipt. A deliberately shallow CI checkout retains the exact receipt identity
-without claiming it replayed unavailable history; a complete checkout missing
-the subject fails closed.
 
 ### Oracle and tracer bullet
 
@@ -335,32 +323,6 @@ changed while that evidence is absent.
 
 The current R2/R4 topology is evidence-heavy but safe: no affected selector can
 skip a job. Optimization begins with attribution and observation, not removal.
-
-## Affected-test selection
-
-The selector maps paths to semantic owners and product surfaces, then expands
-declared reverse dependencies. It always selects the strategy contract and
-repository sentinel. Unknown, unsafe, selector, workflow, release, or
-cross-cutting changes select the entire mapped portfolio.
-
-Explain a known change:
-
-```bash
-python3 scripts/testing/strategy.py select \
-  --changed compiler/reflaxe.php/src/reflaxe/php/Printer.hx
-```
-
-Explain a real branch diff:
-
-```bash
-python3 scripts/testing/strategy.py select --base origin/main --json
-```
-
-Selection is observation-only. It cannot authorize skipping any current pull
-request or main job. Promotion requires recorded selected/omitted decisions,
-full-backstop comparisons, zero unresolved selector misses for an accepted
-observation window, a required aggregator, and owner review. Until then, all
-current workflows remain the backstop.
 
 ## Executable examples
 
@@ -426,8 +388,8 @@ and comparable cold/warm p50/p95 samples remain follow-up telemetry.
 
 ## Claims and remaining work
 
-This strategy justifies evidence attribution, Tier B example classification,
-and fail-safe advisory selection. It does not broaden any compiler, WordPress,
+This strategy justifies evidence attribution and Tier B example
+classification. It does not broaden any compiler, WordPress,
 package, browser, migration, release, or production-support claim.
 
 Deferred work remains in the owning Beads:

@@ -4,8 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
-import json
 import re
 import sys
 import tempfile
@@ -673,88 +671,6 @@ def scan_sources(sources: list[Path], source_root: Path) -> list[str]:
     return violations
 
 
-def validate_receipt_closure(
-    sources: list[Path], receipt_path: Path, repository_root: Path
-) -> None:
-    if not receipt_path.is_file():
-        raise IsolationConfigurationError(
-            f"missing ownership evidence receipt: {receipt_path}"
-        )
-    if not repository_root.is_dir():
-        raise IsolationConfigurationError(
-            f"missing repository root: {repository_root}"
-        )
-    try:
-        receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
-        closure_names = receipt["productionClosureSubjects"]
-        subjects = receipt["subject"]
-    except (json.JSONDecodeError, KeyError, TypeError) as error:
-        raise IsolationConfigurationError(
-            f"invalid ownership closure receipt: {error}"
-        ) from error
-    if (
-        not isinstance(closure_names, list)
-        or not closure_names
-        or any(not isinstance(name, str) or not name for name in closure_names)
-        or len(set(closure_names)) != len(closure_names)
-        or not isinstance(subjects, dict)
-    ):
-        raise IsolationConfigurationError(
-            "ownership closure receipt must name unique subject records"
-        )
-
-    repository_root = repository_root.resolve()
-    recorded: set[Path] = set()
-    for name in closure_names:
-        subject = subjects.get(name)
-        if not isinstance(subject, dict):
-            raise IsolationConfigurationError(
-                f"ownership closure subject is missing: {name}"
-            )
-        relative = subject.get("path")
-        digest = subject.get("sha256")
-        if (
-            not isinstance(relative, str)
-            or not relative
-            or not isinstance(digest, str)
-            or not re.fullmatch(r"[0-9a-f]{64}", digest)
-        ):
-            raise IsolationConfigurationError(
-                f"ownership closure subject is malformed: {name}"
-            )
-        candidate = (repository_root / relative).resolve()
-        try:
-            candidate.relative_to(repository_root)
-        except ValueError as error:
-            raise IsolationConfigurationError(
-                f"ownership closure subject escapes the repository: {relative}"
-            ) from error
-        if not candidate.is_file():
-            raise IsolationConfigurationError(
-                f"ownership closure subject is missing: {relative}"
-            )
-        actual_digest = hashlib.sha256(candidate.read_bytes()).hexdigest()
-        if actual_digest != digest:
-            raise IsolationConfigurationError(
-                f"ownership closure subject digest changed: {relative}"
-            )
-        recorded.add(candidate)
-
-    if len(recorded) != len(closure_names):
-        raise IsolationConfigurationError(
-            "ownership closure receipt contains duplicate source paths"
-        )
-
-    discovered = {source.resolve() for source in sources}
-    if recorded != discovered:
-        omitted = sorted(map(str, discovered - recorded))
-        stale = sorted(map(str, recorded - discovered))
-        raise IsolationConfigurationError(
-            "ownership receipt and compiler closure differ; "
-            f"unrecorded={omitted}, stale={stale}"
-        )
-
-
 def generated_module_path(
     source: Path, source_root: Path, javascript_root: Path
 ) -> Path:
@@ -1118,7 +1034,6 @@ def parse_arguments(arguments: list[str]) -> argparse.Namespace:
     parser.add_argument("--entry-root", type=Path)
     parser.add_argument("--dependencies", type=Path)
     parser.add_argument("--javascript-root", type=Path)
-    parser.add_argument("--receipt", type=Path)
     parser.add_argument("--repository-root", type=Path)
     parser.add_argument("--emitted-only", action="store_true")
     parsed = parser.parse_args(arguments)
@@ -1130,7 +1045,6 @@ def parse_arguments(arguments: list[str]) -> argparse.Namespace:
                 parsed.entry_root,
                 parsed.dependencies,
                 parsed.javascript_root,
-                parsed.receipt,
                 parsed.repository_root,
             )
         ) or parsed.emitted_only:
@@ -1149,12 +1063,8 @@ def parse_arguments(arguments: list[str]) -> argparse.Namespace:
             "--source-root, --entry-root, --dependencies, and --javascript-root "
             "are all required"
         )
-    if not parsed.emitted_only and (
-        parsed.receipt is None or parsed.repository_root is None
-    ):
-        parser.error(
-            "--receipt and --repository-root are required for the production gate"
-        )
+    if not parsed.emitted_only and parsed.repository_root is None:
+        parser.error("--repository-root is required for the production gate")
     return parsed
 
 
@@ -1182,16 +1092,6 @@ def main(arguments: list[str]) -> int:
     except IsolationConfigurationError as error:
         print(f"[ownership-isolation] ERROR: {error}", file=sys.stderr)
         return 3
-    if not parsed.emitted_only:
-        try:
-            validate_receipt_closure(
-                sources,
-                parsed.receipt.resolve(),
-                parsed.repository_root.resolve(),
-            )
-        except IsolationConfigurationError as error:
-            print(f"[ownership-isolation] ERROR: {error}", file=sys.stderr)
-            return 3
     violations = [] if parsed.emitted_only else scan_sources(
         sources, parsed.source_root.resolve()
     )
