@@ -1,0 +1,22 @@
+package wordpress.hx.hxx;
+
+/**
+	HTML produced by server HXX: static markup plus contextually escaped values.
+
+	A function declared to return `ServerMarkup` may return inline markup
+	directly when the build enables `wordpress.hx.hxx.ServerHxx`:
+
+	```haxe
+	public static function card(title:String, url:ValidatedUrl):ServerMarkup {
+		return <article><h2>{title}</h2><a href={url}>Open</a></article>;
+	}
+	```
+
+	Only the server HXX lowerer creates values of this type, after it has
+	escaped every interpolated value for its position (ADR-012 compiler
+	markup). It has no constructor and no conversion from or to `String`, so
+	a string that happens to contain markup cannot become `ServerMarkup`, and
+	markup cannot be used where text is expected. At run time it is the PHP
+	string the lowerer built.
+**/
+abstract ServerMarkup(String) {}

@@ -10,6 +10,13 @@
 # A fixture may list source files (paths relative to src, one per line) in a
 # crlf-sources file. The runner compiles a copy with those files rewritten to
 # CRLF line endings, for files Haxe reads but reflaxe.php must not.
+#
+# A fixture that calls a typed native PHP function declares it twice, outside
+# the source root: php-support/ holds the `@:phpGlobalFunction` extern the PHP
+# build uses, and interp-support/ holds a Haxe model of the same function's
+# documented behavior for the inputs the program uses, which the interpreter
+# runs. The PHP build never sees the model and the interpreter never sees the
+# extern.
 set -euo pipefail
 
 package_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -41,15 +48,25 @@ for fixture in test/differential/*/; do
   fi
   output="${temporary_root}/${name}"
   fixture_count=$((fixture_count + 1))
+  php_support=()
+  interp_support=()
+  if [[ -d "${fixture}php-support" || -d "${fixture}interp-support" ]]; then
+    if [[ ! -d "${fixture}php-support" || ! -d "${fixture}interp-support" ]]; then
+      echo "[differential] ERROR: ${name} needs both php-support and interp-support" >&2
+      exit 1
+    fi
+    php_support=(-cp "${fixture}php-support")
+    interp_support=(-cp "${fixture}interp-support")
+  fi
 
-  haxe -cp src -cp "${source_root}" -lib reflaxe:4.0.0-beta -main differential.Main \
+  haxe -cp src "${php_support[@]+"${php_support[@]}"}" -cp "${source_root}" -lib reflaxe:4.0.0-beta -main differential.Main \
     -D "reflaxe_php_output=${output}" \
     -D reflaxe_php_profile=php74-modern-v1 \
     -D "reflaxe_php_source_root=${source_root}" \
     --macro 'reflaxe.php.compiler.CompilerInit.Start()'
 
   set +e
-  haxe -cp "${source_root}" --run differential.Main \
+  haxe "${interp_support[@]+"${interp_support[@]}"}" -cp "${source_root}" --run differential.Main \
     >"${output}.haxe.out" 2>"${output}.haxe.err"
   haxe_status=$?
   php -d error_reporting=-1 -d display_errors=stderr "${output}/bootstrap.php" \

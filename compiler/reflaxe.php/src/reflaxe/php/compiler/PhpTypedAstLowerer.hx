@@ -778,6 +778,10 @@ class PhpTypedAstLowerer {
 		}
 	}
 
+	static function hasNativeGlobalAnnotation(field:ClassField):Bool {
+		return field.meta.has(":phpGlobalFunction");
+	}
+
 	/** The PHP function a public static extern method names with `@:phpGlobalFunction`, or null when it has no such annotation. **/
 	static function nativeGlobalName(classType:ClassType, field:ClassField):Null<String> {
 		final matches = field.meta.get().filter(entry -> entry.name == ":phpGlobalFunction");
@@ -1233,6 +1237,18 @@ class PhpTypedAstLowerer {
 
 	function lowerStaticApplicationStringCall(call:TypedExpr, target:TypedExpr, arguments:Array<TypedExpr>):PhpExpr {
 		return switch (target.expr) {
+			// A typed native function that returns String, used as a value:
+			// `"<" + Native.upper(name) + ">"`. The same annotation rules as a
+			// native statement call apply (see nativeGlobalName), and every
+			// argument must be an admitted String expression.
+			case TField(_, FStatic(classRef, fieldRef)) if (hasNativeGlobalAnnotation(fieldRef.get())):
+				final nativeName = nativeGlobalName(classRef.get(), fieldRef.get());
+				if (nativeName == null || PhpHaxeTypes.classify(call.t) != HaxeString) {
+					Context.error("reflaxe.php native global calls used as a value must return String", call.pos);
+					PhpString("");
+				} else {
+					PhpFunctionCall(nativeName, arguments.map(lowerStringValue));
+				}
 			case TLocal(variable) if (PhpStringClosureShape.isType(target.t) && PhpHaxeTypes.classify(call.t) == HaxeString):
 				if (arguments.length != 1) {
 					Context.error("reflaxe.php String closures require exactly one String argument", call.pos);

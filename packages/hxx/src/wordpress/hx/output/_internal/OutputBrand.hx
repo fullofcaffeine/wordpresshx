@@ -1,0 +1,83 @@
+package wordpress.hx.output._internal;
+
+#if macro
+import haxe.macro.Context;
+import haxe.macro.Expr;
+import haxe.macro.Type;
+import haxe.macro.TypeTools;
+
+/**
+	Compiler-owned construction of output-contract values.
+
+	`ServerMarkup`, `ValidatedUrl`, and `KsesHtml` have no constructor, so
+	application code cannot create them from a `String`. Their only producers
+	are compile-time macros: the server HXX lowerer after it escaped every
+	value, `Url.literal` after it checked the literal, and `Kses` after it
+	branded the policy. Each one types its expression as a `String` and then
+	gives that same typed expression the contract type. This is the narrow
+	boundary ADR-012 calls a compiler-owned constructor; it adds no code at
+	run time, where every contract value is the PHP string itself.
+**/
+class OutputBrand {
+	public static function relabel(typed:TypedExpr, contract:Type, position:Position):Expr {
+		if (identity(typed.t) != "String") {
+			Context.error('internal error: only a String expression can become ${describe(contract)}', position);
+		}
+		return Context.storeTypedExpr({expr: typed.expr, pos: position, t: contract});
+	}
+
+	/**
+		Reports `message` at `position` and stands in an empty value of the
+		contract type, so later passes such as reflaxe.php's lowering add no
+		errors about the same code. The build still fails, so the stand-in is
+		never emitted.
+	**/
+	public static function reject(message:String, position:Position, contract:Type):Expr {
+		Context.reportError(message, position);
+		return Context.storeTypedExpr({expr: TConst(TString("")), pos: position, t: contract});
+	}
+
+	/** The same typed expression, typed as `String`: a contract value written into markup that the lowerer already escaped. **/
+	public static function asString(typed:TypedExpr, position:Position):Expr {
+		return Context.storeTypedExpr({expr: typed.expr, pos: position, t: Context.getType("String")});
+	}
+
+	/**
+		The dotted path of the nominal type a value has, after bound monomorphs
+		and typedefs. Abstracts keep their own path, so `ValidatedUrl` and
+		`Null<String>` are not `String`.
+	**/
+	public static function identity(type:Type):String {
+		return switch type {
+			case TMono(_.get() => bound) if (bound != null): identity(bound);
+			case TLazy(resolve): identity(resolve());
+			case TType(_.get() => definition, parameters):
+				identity(TypeTools.applyTypeParameters(definition.type, definition.params, parameters));
+			case TInst(_.get() => classType, _): path(classType.pack, classType.name);
+			case TAbstract(_.get() => abstractType, _): path(abstractType.pack, abstractType.name);
+			case TEnum(_.get() => enumType, _): path(enumType.pack, enumType.name);
+			default: TypeTools.toString(type);
+		}
+	}
+
+	/** The type parameters of a nominal type, after typedefs. **/
+	public static function parameters(type:Type):Array<Type> {
+		return switch type {
+			case TMono(_.get() => bound) if (bound != null): parameters(bound);
+			case TLazy(resolve): parameters(resolve());
+			case TType(_.get() => definition, typeParameters):
+				parameters(TypeTools.applyTypeParameters(definition.type, definition.params, typeParameters));
+			case TInst(_, typeParameters) | TAbstract(_, typeParameters) | TEnum(_, typeParameters): typeParameters;
+			default: [];
+		}
+	}
+
+	public static function describe(type:Type):String {
+		return TypeTools.toString(type);
+	}
+
+	static function path(pack:Array<String>, name:String):String {
+		return pack.concat([name]).join(".");
+	}
+}
+#end

@@ -1,0 +1,17 @@
+<?php
+
+declare(strict_types=1);
+
+class Hx_10_server_hxx_8_TodoCard {
+	public static function card(string $title, string $label): string {
+		return '<article class="todo-card" aria-label="' . \esc_attr( $label ) . '" data-state="open"><h2>' . \esc_html( $title ) . '</h2><p>Tom &amp; Jerry\'s "list" &lt;draft&gt;</p><hr><a href="/todos?view=all&amp;sort=new">All tasks</a></article>';
+	}
+
+	public static function page(string $pageClass, string $title, string $detailsUrl): string {
+		return '<main class="' . \esc_attr( $pageClass ) . '"><h1>' . \esc_html( $title ) . '</h1><a href="' . \esc_url( $detailsUrl ) . '">Open task</a></main>';
+	}
+
+	public static function withNote(string $title, string $note): string {
+		return '<section class="todo-note">' . Hx_10_server_hxx_8_TodoCard::card( $title, $title ) . '<div class="note">' . \wp_kses_post( $note ) . '</div><a href="https://example.test/help">Help</a></section>';
+	}
+}

@@ -51,8 +51,11 @@ The current admitted surface is deliberately bounded:
 - a neutral generated-PHP lint/runtime fixture that runs on exact PHP 7.4.33 and 8.4.7 containers; and
 - one narrow typed native-function boundary: a public static method on an
   `extern` class may use `@:phpGlobalFunction("name")`, and an ordinary Haxe
-  statement call with admitted `String` arguments lowers to a validated,
-  root-qualified PHP global call. The function name cannot contain PHP syntax;
+  call with admitted `String` arguments lowers to a validated, root-qualified
+  PHP global call. The call may be a statement, or a value when the method
+  returns `String` (or a typedef or plain abstract of it), for example
+  `"<" + Native.upper(name) + ">"`. The function name cannot contain PHP
+  syntax;
 - every admitted type also when it is reached through a typedef
   (`typedef Count = Int`, including typedefs of typedefs) or a plain abstract.
   A plain abstract is one that is not a core type and declares nothing that
@@ -112,7 +115,11 @@ internals or backend IR. A manually authored PHP golden and stdout expectation
 are checked with the native PHP parser/runtime. Missing annotations and invalid
 function names fail at the Haxe source boundary without partial output. This is
 not arbitrary PHP injection or broad native interop: only static extern calls
-with admitted String arguments are currently accepted.
+with admitted String arguments are currently accepted. The differential
+fixture `test/differential/native-string-call` uses a `String`-returning
+native function as a value; its `php-support` extern names PHP `strtoupper`
+and its `interp-support` model gives the interpreter the same ASCII
+behavior.
 
 The next incremental behavior owner is:
 
