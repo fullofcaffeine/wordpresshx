@@ -52,6 +52,77 @@ if (( history_status == 0 )) || [[ "${history_scan}" != *"leaks found: 1"* ]]; t
   exit 1
 fi
 
+# The pre-push hook also rejects machine-local paths anywhere in reachable
+# history. Prove the audit passes a clean history, catches a path that exists
+# only in a removed commit, and catches one introduced only by a merge commit.
+local_path_value="/Us""ers/fixture-person/private/project"
+run_local_path_audit() {
+  (cd "$1" && bash "${repository_root}/scripts/hooks/run-without-git-env.sh" \
+    bash "${repository_root}/scripts/security/run-local-path-audit.sh" 2>&1)
+}
+local_history="${temporary_directory}/local-path-history"
+bash "${repository_root}/scripts/hooks/run-without-git-env.sh" sh -c '
+  set -eu
+  history="$1"
+  git init -q -b main "${history}"
+  commit() { git -C "${history}" -c rerere.enabled=false -c user.name=Fixture -c user.email=fixture@example.invalid commit -q "$@"; }
+  printf "clean\n" > "${history}/notes.txt"
+  git -C "${history}" add notes.txt
+  commit -m "clean baseline"
+' sh "${local_history}"
+if ! clean_audit="$(run_local_path_audit "${local_history}")"; then
+  printf '%s\n' "${clean_audit}" >&2
+  echo "[hooks-test] ERROR: the local-path audit rejected a clean history." >&2
+  exit 1
+fi
+bash "${repository_root}/scripts/hooks/run-without-git-env.sh" sh -c '
+  set -eu
+  history="$1"; local_path="$2"
+  commit() { git -C "${history}" -c rerere.enabled=false -c user.name=Fixture -c user.email=fixture@example.invalid commit -q "$@"; }
+  printf "build at %s\n" "${local_path}" > "${history}/notes.txt"
+  commit -am "record a local path"
+  printf "clean\n" > "${history}/notes.txt"
+  commit -am "remove the local path"
+' sh "${local_history}" "${local_path_value}"
+set +e
+removed_audit="$(run_local_path_audit "${local_history}")"
+removed_status=$?
+set -e
+if (( removed_status == 0 )) || [[ "${removed_audit}" != *"record a local path"* ]]; then
+  printf '%s\n' "${removed_audit}" >&2
+  echo "[hooks-test] ERROR: the local-path audit missed a path in a removed commit." >&2
+  exit 1
+fi
+merge_history="${temporary_directory}/local-path-merge"
+bash "${repository_root}/scripts/hooks/run-without-git-env.sh" sh -c '
+  set -eu
+  history="$1"; local_path="$2"
+  git init -q -b main "${history}"
+  commit() { git -C "${history}" -c rerere.enabled=false -c user.name=Fixture -c user.email=fixture@example.invalid commit -q "$@"; }
+  printf "base\n" > "${history}/notes.txt"
+  git -C "${history}" add notes.txt
+  commit -m "base"
+  git -C "${history}" checkout -q -b side
+  printf "side\n" > "${history}/notes.txt"
+  commit -am "side change"
+  git -C "${history}" checkout -q main
+  printf "main\n" > "${history}/notes.txt"
+  commit -am "main change"
+  git -C "${history}" -c rerere.enabled=false merge -q side >/dev/null 2>&1 || true
+  printf "resolved at %s\n" "${local_path}" > "${history}/notes.txt"
+  git -C "${history}" add notes.txt
+  commit --no-edit -m "merge side with a local path in the resolution"
+' sh "${merge_history}" "${local_path_value}"
+set +e
+merge_audit="$(run_local_path_audit "${merge_history}")"
+merge_status=$?
+set -e
+if (( merge_status == 0 )) || [[ "${merge_audit}" != *"merge side with a local path"* ]]; then
+  printf '%s\n' "${merge_audit}" >&2
+  echo "[hooks-test] ERROR: the local-path audit missed a path introduced by a merge resolution." >&2
+  exit 1
+fi
+
 # From a linked worktree Git exports an absolute GIT_DIR to hooks. Checks that make
 # their own repositories must not touch the repository that variable points at.
 victim="${temporary_directory}/victim"
