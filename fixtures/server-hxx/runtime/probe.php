@@ -7,8 +7,9 @@
  * inputs below, so WordPress' own esc_html, esc_attr, esc_url, and
  * wp_kses_post do the escaping. A PHP caller is not bound by the Haxe types,
  * so the URL cases pass strings that Url.literal would reject: the URL sink
- * must still neutralize them. Expected HTML is written by hand in
- * packages/hxx/scripts/test-server-wordpress.sh.
+ * must still neutralize them. The TodoList cases put hostile strings inside
+ * list items, conditional branches, and loop bodies. Expected HTML is
+ * written by hand in packages/hxx/scripts/test-server-wordpress.sh.
  */
 
 declare(strict_types=1);
@@ -48,6 +49,7 @@ if ($mode === 'activate') {
 
 global $wp_version;
 $card = 'Hx_10_server_hxx_8_TodoCard';
+$list = 'Hx_10_server_hxx_8_TodoList';
 $hostile_text = '<script>alert("x")</script> & \'q\'';
 $hostile_attribute = 'x" onmouseover="alert(1)';
 $hostile_caption = '"><script>alert(1)</script>';
@@ -58,7 +60,7 @@ $rich_note = '<strong>kept</strong><script>alert(1)</script>'
 echo wp_json_encode(
     array(
         'active' => is_plugin_active($plugin),
-        'classLoaded' => class_exists($card, false),
+        'classLoaded' => class_exists($card, false) && class_exists($list, false),
         'wordpressVersion' => $wp_version,
         'hostileText' => $card::page('plain', $hostile_text, '/todos/7'),
         'hostileAttribute' => $card::page($hostile_attribute, 'Title', '/todos/7'),
@@ -84,6 +86,21 @@ echo wp_json_encode(
             'Photo of milk',
             'ready'
         ),
+        'listHostile' => $list::list(
+            $hostile_text,
+            array($hostile_text, $hostile_attribute, $hostile_nested),
+            3,
+            true
+        ),
+        'listSafe' => $list::list('Today', array('Buy milk', 'Fish &amp; Chips'), 2, true),
+        'listAllDone' => $list::list('Today', array('Buy milk'), 0, false),
+        'listNoItems' => $list::list('Today', array(), 2, false),
+        'listNegativeCount' => $list::list('Today', array('x'), -1, false),
+        'badgeDone' => $list::badge('done', $hostile_text),
+        'badgeLate' => $list::badge('late', $hostile_nested),
+        'badgeOther' => $list::badge($hostile_caption, 'Plain'),
+        'tagsHighlighted' => $list::tags(array($hostile_caption, 'ok'), true, -5),
+        'tagsPlain' => $list::tags(array($hostile_attribute), false, 0),
     ),
     JSON_UNESCAPED_SLASHES
 ), "\n";

@@ -439,6 +439,9 @@ class PhpTypedAstLowerer {
 					lowerRequiredParameters(functionData, HaxeBool, PhpBoolType);
 				};
 				{parameters: parameters, returnType: PhpBoolType};
+			case HaxeString if (functionData.isStatic):
+				PhpSemanticCapabilities.requireAdmitted(StringReturn);
+				{parameters: lowerStaticStringMethodParameters(functionData), returnType: PhpStringType};
 			case HaxeString:
 				PhpSemanticCapabilities.requireAdmitted(RequiredStringParameters);
 				PhpSemanticCapabilities.requireAdmitted(StringReturn);
@@ -451,11 +454,52 @@ class PhpTypedAstLowerer {
 				PhpSemanticCapabilities.requireAdmitted(NullableStringReturn);
 				final parameters = lowerRequiredParameters(functionData, HaxeNullableString, PhpNullableType(PhpStringType));
 				{parameters: parameters, returnType: PhpNullableType(PhpStringType)};
-			case HaxeIntArray | HaxeOtherType:
+			case HaxeIntArray | HaxeStringArray | HaxeOtherType:
 				Context.error("reflaxe.php supports only Void, Int, Bool, String, and Null<String> method returns in the admitted semantic slice",
 					functionData.field.pos);
 				{parameters: [], returnType: PhpVoidType};
 		}
+	}
+
+	static inline final STATIC_STRING_PARAMETERS = "reflaxe.php supports only String, Int, Bool, and Array<String> parameters for static String-returning methods in the admitted semantic slice";
+
+	/**
+		The parameters of a static method that returns String. Each one is a
+		required String, Int, Bool, or Array<String>, declared with the
+		matching native PHP type, so a function that builds text can take the
+		values, flags, counts, and lists it writes. A call lowers each
+		argument by its parameter's type (see lowerStaticStringCallArguments).
+
+		Admitted code never changes an Array<String>: no push, pop, index
+		write, or other mutation of one is lowered. PHP passing the array by
+		value therefore behaves like Haxe sharing it.
+	**/
+	function lowerStaticStringMethodParameters(functionData:ClassFuncData):Array<PhpParameter> {
+		if (functionData.args.length == 0) {
+			Context.error("reflaxe.php String-returning methods currently require at least one String parameter", functionData.field.pos);
+		}
+		return functionData.args.map(argument -> {
+			if (argument.opt || argument.expr != null) {
+				Context.error("reflaxe.php supports only required parameters without defaults", functionData.field.pos);
+			}
+			final phpType = switch (PhpHaxeTypes.classify(argument.type)) {
+				case HaxeString:
+					PhpSemanticCapabilities.requireAdmitted(RequiredStringParameters);
+					PhpStringType;
+				case HaxeInt:
+					PhpSemanticCapabilities.requireAdmitted(RequiredIntParameters);
+					PhpIntType;
+				case HaxeBool:
+					PhpSemanticCapabilities.requireAdmitted(RequiredBoolParameters);
+					PhpBoolType;
+				case HaxeStringArray:
+					PhpArrayType;
+				case HaxeVoid | HaxeNullableString | HaxeIntArray | HaxeOtherType:
+					Context.error(STATIC_STRING_PARAMETERS, functionData.field.pos);
+					PhpStringType;
+			};
+			return PhpParameter.named(PhpIdentifier.named(argument.getName()), phpType);
+		});
 	}
 
 	function lowerRequiredParameters(functionData:ClassFuncData, haxeType:PhpHaxeType, phpType:PhpType):Array<PhpParameter> {
@@ -584,7 +628,7 @@ class PhpTypedAstLowerer {
 						[
 							mapped(PhpReturn(lowerNullableStringValue(value)), expression, "return-nullable-string")
 						];
-					case HaxeVoid | HaxeIntArray | HaxeOtherType:
+					case HaxeVoid | HaxeIntArray | HaxeStringArray | HaxeOtherType:
 						Context.error("reflaxe.php supports only Int, Bool, String, and Null<String> return expressions in the admitted semantic slice",
 							value.pos);
 						[];
@@ -621,6 +665,9 @@ class PhpTypedAstLowerer {
 				];
 			case HaxeIntArray:
 				lowerIntArrayLocal(expression, variable, initialValue, intArrayLengths);
+			case HaxeStringArray:
+				Context.error("reflaxe.php does not yet admit Array<String> locals; pass the array to its use directly", expression.pos);
+				[];
 			case HaxeVoid | HaxeOtherType:
 				if (isIntArrayPopCall(initialValue)) {
 					Context.error("reflaxe.php Array<Int>.pop return values are not yet admitted", initialValue.pos);
@@ -918,8 +965,23 @@ class PhpTypedAstLowerer {
 					case TField(receiver, FInstance(classRef, _, fieldRef))
 						if (isHaxeExceptionClass(classRef.get()) && fieldRef.get().name == "get_message" && arguments.length == 0):
 						lowerCaughtExceptionMessage(receiver);
+					case TField(_, FStatic(classRef, fieldRef)) if (classRef.get().module == "Std" && fieldRef.get().name == "string"):
+						lowerIntText(expression, arguments);
+					case TField(receiver, FInstance(classRef, _, fieldRef)) if (isArrayClass(classRef.get()) && fieldRef.get().name == "join"):
+						lowerStringArrayJoin(expression, receiver, arguments);
 					case _: lowerStaticApplicationStringCall(expression, target, arguments);
 				}
+			// `condition ? text : other`, or `if ... else ...` used as a value:
+			// a PHP conditional expression, which like Haxe evaluates the
+			// condition and then only the branch it selects. The printer
+			// parenthesizes it inside a concatenation or another conditional,
+			// so PHP 8, which rejects unparenthesized nested conditionals,
+			// reads it the same way as PHP 7.4. Haxe types each branch as a
+			// block; a block of one expression is that expression's value.
+			case TIf(condition, thenBranch, elseBranch) if (elseBranch != null):
+				PhpSemanticCapabilities.requireAdmitted(IfElse);
+				final loweredCondition = lowerCondition(condition, new Map<Int, Int>()).expression;
+				PhpTernary(loweredCondition, lowerStringValue(singleExpression(thenBranch)), lowerStringValue(singleExpression(elseBranch)));
 			case TField(receiver, FInstance(classRef, _, fieldRef)) if (isHaxeExceptionClass(classRef.get())
 				&& fieldRef.get().name == "message"):
 				lowerCaughtExceptionMessage(receiver);
@@ -933,6 +995,113 @@ class PhpTypedAstLowerer {
 					expression.pos);
 				PhpString("");
 		}
+	}
+
+	/**
+		`Std.string(value)` for an exact Int: the decimal text of the value,
+		as PHP's `(string)` conversion of an int writes it. Every admitted Int
+		holds a signed 32-bit value (arithmetic wraps through the Int32
+		helper), and both write such a value the same way, with a leading `-`
+		for a negative one. Other types are rejected: Haxe and PHP write
+		Float, Bool, and null differently.
+	**/
+	function lowerIntText(call:TypedExpr, arguments:Array<TypedExpr>):PhpExpr {
+		if (arguments.length != 1 || !isExactIntValue(arguments[0])) {
+			Context.error("reflaxe.php converts only an exact Int value to String with Std.string", call.pos);
+			return PhpString("");
+		}
+		return PhpCastString(lowerIntValue(arguments[0], new Map<Int, Int>()));
+	}
+
+	/**
+		`values.join(separator)` for an Array<String> value: PHP `implode`,
+		which like Haxe joins the strings in order and returns "" for an
+		empty array. PHP evaluates the separator before the array, the
+		reverse of Haxe, so the separator must be a String literal or local,
+		which has no effects to reorder.
+	**/
+	function lowerStringArrayJoin(call:TypedExpr, receiver:TypedExpr, arguments:Array<TypedExpr>):PhpExpr {
+		if (PhpHaxeTypes.classify(receiver.t) != HaxeStringArray) {
+			Context.error("reflaxe.php joins only Array<String> values", call.pos);
+			return PhpString("");
+		}
+		if (arguments.length != 1 || !isStringLiteralOrLocal(arguments[0])) {
+			Context.error("reflaxe.php Array<String>.join requires a String literal or String local separator", call.pos);
+			return PhpString("");
+		}
+		final values = lowerStringArrayValue(receiver);
+		return PhpFunctionCall("\\implode", [lowerStringValue(arguments[0]), values]);
+	}
+
+	/** The one expression of a block that holds only it, or the expression itself. **/
+	static function singleExpression(expression:TypedExpr):TypedExpr {
+		return switch (expression.expr) {
+			case TBlock([inner]): singleExpression(inner);
+			case _: expression;
+		}
+	}
+
+	static function isStringLiteralOrLocal(expression:TypedExpr):Bool {
+		return switch (expression.expr) {
+			case TConst(TString(_)): true;
+			case TLocal(variable): PhpHaxeTypes.classify(variable.t) == HaxeString;
+			case TMeta(_, inner) | TParenthesis(inner): isStringLiteralOrLocal(inner);
+			case _: false;
+		}
+	}
+
+	/**
+		An Array<String> value: a required parameter, an array literal of
+		String values, or an array comprehension over another such value (see
+		PhpStringComprehensionShape). No admitted code changes an
+		Array<String>, so each one may be a PHP array passed by value.
+	**/
+	function lowerStringArrayValue(expression:TypedExpr):PhpExpr {
+		return switch (expression.expr) {
+			case TLocal(variable) if (PhpHaxeTypes.classify(variable.t) == HaxeStringArray):
+				PhpVar(variable.name);
+			case TArrayDecl(values):
+				final entries:Array<PhpArrayEntry> = values.map(value -> {
+					key: null,
+					value: lowerStringValue(value)
+				});
+				PhpLongArray(entries);
+			case TBlock(_):
+				lowerStringComprehension(expression);
+			case TMeta(_, inner) | TParenthesis(inner): lowerStringArrayValue(inner);
+			case _:
+				Context.error("reflaxe.php supports only Array<String> parameters, Array<String> literals, and array comprehensions as Array<String> values",
+					expression.pos);
+				PhpLongArray([]);
+		}
+	}
+
+	/**
+		`[for (name in values) text]` as PHP `array_map` with a static closure
+		that takes `name` and returns `text`. Like the Haxe loop, array_map
+		visits the elements in order and keeps the result in that order. The
+		closure copies the locals `text` reads (`use (...)`); they cannot
+		change during the loop (see PhpStringComprehensionShape).
+	**/
+	function lowerStringComprehension(expression:TypedExpr):PhpExpr {
+		final plan = PhpStringComprehensionShape.analyze(expression);
+		if (plan == null) {
+			Context.error("reflaxe.php supports only an array comprehension [for (name in values) text] over an Array<String> value, whose String text reads only String, Bool, Int, and Array<String> locals",
+				expression.pos);
+			return PhpLongArray([]);
+		}
+		requirePhpVariableName(plan.variable.name, expression.pos);
+		for (capture in plan.captures) {
+			if (capture.name == plan.variable.name) {
+				Context.error("reflaxe.php cannot name a comprehension variable like a local its text reads, because both would be one PHP variable",
+					expression.pos);
+			}
+		}
+		final values = lowerStringArrayValue(plan.source);
+		final parameter = PhpParameter.named(PhpIdentifier.named(plan.variable.name), PhpStringType);
+		final captures = plan.captures.map(variable -> new PhpClosureCapture(PhpIdentifier.named(variable.name)));
+		final body = [PhpReturn(lowerStringValue(plan.body))];
+		return PhpFunctionCall("\\array_map", [PhpClosure([parameter], captures, body, true, PhpStringType), values]);
 	}
 
 	function lowerCaughtExceptionMessage(receiver:TypedExpr):PhpExpr {
@@ -1352,7 +1521,7 @@ class PhpTypedAstLowerer {
 			case TField(_, FStatic(classRef, fieldRef)) if (sources.owns(classRef.get().pos)
 				&& PhpHaxeTypes.classify(call.t) == HaxeString):
 				PhpSemanticCapabilities.requireAdmitted(StaticApplicationStringCall);
-				PhpStaticCall(className(classRef.get()), memberName(fieldRef.get()), arguments.map(lowerStringValue));
+				PhpStaticCall(className(classRef.get()), memberName(fieldRef.get()), lowerStaticStringCallArguments(call, fieldRef.get(), arguments));
 			case TField(receiver, FInstance(classRef, _, fieldRef)) if (sources.owns(classRef.get().pos)
 				&& PhpHaxeTypes.classify(call.t) == HaxeString):
 				PhpSemanticCapabilities.requireAdmitted(SourceOwnedStringInstanceCall);
@@ -1361,6 +1530,39 @@ class PhpTypedAstLowerer {
 				Context.error("reflaxe.php supports only source-owned static String calls in the admitted semantic slice", call.pos);
 				PhpString("");
 		}
+	}
+
+	/**
+		The arguments of a call to a source-owned static String method, each
+		lowered by the type its parameter declares (see
+		lowerStaticStringMethodParameters), so a null or coerced value is
+		rejected as in any other position of that type.
+	**/
+	function lowerStaticStringCallArguments(call:TypedExpr, field:ClassField, arguments:Array<TypedExpr>):Array<PhpExpr> {
+		final parameters = switch (TypeTools.follow(field.type)) {
+			case TFun(declared, _): declared;
+			case _: [];
+		};
+		if (parameters.length != arguments.length) {
+			Context.error("reflaxe.php static String calls require one argument for each declared parameter", call.pos);
+			return [];
+		}
+		return [
+			for (index in 0...arguments.length)
+				switch (PhpHaxeTypes.classify(parameters[index].t)) {
+					case HaxeString:
+						lowerStringValue(arguments[index]);
+					case HaxeInt:
+						lowerIntValue(arguments[index], new Map<Int, Int>());
+					case HaxeBool:
+						lowerBoolValue(arguments[index]);
+					case HaxeStringArray:
+						lowerStringArrayValue(arguments[index]);
+					case HaxeVoid | HaxeNullableString | HaxeIntArray | HaxeOtherType:
+						Context.error(STATIC_STRING_PARAMETERS, arguments[index].pos);
+						PhpNull;
+				}
+		];
 	}
 
 	function lowerObjectValue(expression:TypedExpr):PhpExpr {

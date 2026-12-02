@@ -4,8 +4,9 @@
 # Compiles the Haxe-only fixture plugin in fixtures/server-hxx through
 # reflaxe.php, packages it with the WordPress profile's module-graph packager,
 # installs and activates it on a fresh checksum-pinned WordPress 7.0/MySQL
-# site, and calls its markup functions in a fresh request. WordPress' own
-# escaping functions run. The expected HTML below is written by hand from
+# site, and calls its markup functions in a fresh request, including
+# conditional markup and lists with hostile items. WordPress' own escaping
+# functions run. The expected HTML below is written by hand from
 # the documented behavior of esc_html, esc_attr, esc_url, and wp_kses_post,
 # never copied from this implementation's output.
 set -euo pipefail
@@ -142,6 +143,33 @@ CARD_BODY = (
     '<button type="button" disabled>Done</button>'
 )
 
+# The probe's hostile inputs after esc_html or esc_attr, which write
+# & < > " ' as &amp; &lt; &gt; &quot; &#039; and leave other characters.
+HOSTILE_TEXT = "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &#039;q&#039;"
+HOSTILE_ATTRIBUTE = "x&quot; onmouseover=&quot;alert(1)"
+HOSTILE_NESTED = "&lt;img src=x onerror=alert(1)&gt;"
+HOSTILE_CAPTION = "&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"
+
+
+def card(title: str, label: str) -> str:
+    """TodoCard.card with already-escaped parts."""
+    return (
+        f'<article class="todo-card" aria-label="{label}" data-state="open">'
+        f"<h2>{title}</h2>" + CARD_BODY + "</article>"
+    )
+
+
+def todo_list(heading: str, remaining: str, body: str, show_done: bool) -> str:
+    """TodoList.list with already-escaped parts; body is the <ul> or the empty state."""
+    done_link = '<a href="/todos?view=done">Show done</a>' if show_done else ""
+    return f'<section class="todo-list"><h2>{heading} ({remaining} left)</h2>{body}{done_link}</section>'
+
+
+def item(attribute: str, text: str) -> str:
+    """One <li> of TodoList.list: the title through esc_attr, then esc_html."""
+    return f'<li class="todo" data-title="{attribute}">{text}</li>'
+
+
 expected = {
     # esc_html: & < > " ' become &amp; &lt; &gt; &quot; &#039;.
     "hostileText": page(
@@ -206,6 +234,46 @@ expected = {
         '<div class="note"><strong>kept</strong>alert(1)<a href="alert(2)">link</a></div>'
         '<a href="https://example.test/help">Help</a>'
         "</section>"
+    ),
+    # Every list item goes through esc_attr (data-title) and esc_html (text);
+    # the heading through esc_html; the Int count is written in decimal.
+    "listHostile": todo_list(
+        HOSTILE_TEXT,
+        "3",
+        "<ul>"
+        + item(HOSTILE_TEXT, HOSTILE_TEXT)
+        + item(HOSTILE_ATTRIBUTE, HOSTILE_ATTRIBUTE)
+        + item(HOSTILE_NESTED, HOSTILE_NESTED)
+        + "</ul>",
+        True,
+    ),
+    # Neither esc_html nor esc_attr encodes an existing reference twice.
+    "listSafe": todo_list(
+        "Today",
+        "2",
+        "<ul>" + item("Buy milk", "Buy milk") + item("Fish &amp; Chips", "Fish &amp; Chips") + "</ul>",
+        True,
+    ),
+    # remaining == 0 selects the empty state; the titles are not written.
+    "listAllDone": todo_list("Today", "0", '<p class="empty">All done</p>', False),
+    "listNoItems": todo_list("Today", "2", "<ul></ul>", False),
+    "listNegativeCount": todo_list("Today", "-1", "<ul>" + item("x", "x") + "</ul>", False),
+    "badgeDone": f'<span class="badge">Done: {HOSTILE_TEXT}</span>',
+    "badgeLate": f'<span class="badge"><strong>Late:</strong> {HOSTILE_NESTED}</span>',
+    # The state is only compared, never written.
+    "badgeOther": '<span class="badge">Plain</span>',
+    # The loop body reads the Bool and the Int parameter, and each tag also
+    # reaches TodoCard.card's aria-label (esc_attr) and <h2> (esc_html).
+    "tagsHighlighted": (
+        '<div class="tags" data-limit="fixed">'
+        f"<strong>{HOSTILE_CAPTION}</strong><small>-5</small>" + card(HOSTILE_CAPTION, HOSTILE_CAPTION)
+        + "<strong>ok</strong><small>-5</small>" + card("ok", "ok")
+        + "</div>"
+    ),
+    "tagsPlain": (
+        '<div class="tags" data-limit="fixed">'
+        f"<span>{HOSTILE_ATTRIBUTE}</span><small>0</small>" + card(HOSTILE_ATTRIBUTE, HOSTILE_ATTRIBUTE)
+        + "</div>"
     ),
 }
 

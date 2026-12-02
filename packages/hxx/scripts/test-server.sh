@@ -30,12 +30,14 @@ server_hxx_compile_fixture "${first_graph}"
 server_hxx_compile_fixture "${second_graph}"
 diff -ru "${first_graph}" "${second_graph}"
 
-generated="${first_graph}/modules/10_server_hxx/8_TodoCard/8_TodoCard.php"
-if ! cmp "${fixture_root}/expected/TodoCard.php" "${generated}"; then
-	/usr/bin/diff -u "${fixture_root}/expected/TodoCard.php" "${generated}" >&2 || true
-	echo "generated server HXX PHP differs from the reviewed golden" >&2
-	exit 1
-fi
+for module in TodoCard TodoList; do
+	generated="${first_graph}/modules/10_server_hxx/8_${module}/8_${module}.php"
+	if ! cmp "${fixture_root}/expected/${module}.php" "${generated}"; then
+		/usr/bin/diff -u "${fixture_root}/expected/${module}.php" "${generated}" >&2 || true
+		echo "generated server HXX PHP differs from the reviewed golden: ${module}" >&2
+		exit 1
+	fi
+done
 while IFS= read -r generated_php; do
 	php -l "${generated_php}" >/dev/null
 done < <(find "${first_graph}" -type f -name '*.php' | sort)
@@ -125,7 +127,7 @@ expect_compile_failure script_element "WPXHXX2001 <script> is not admitted" "${s
 expect_compile_failure url_from_string "WPXHXX2020 href on <a> is a URL position and accepts ValidatedUrl, found String" "${server_hxx_enable[@]}"
 expect_compile_failure url_literal_scheme 'WPXHXX2021 URL literal "javascript:alert(1)"' "${server_hxx_enable[@]}"
 expect_compile_failure url_literal_backslash "contains whitespace, a control character, or a backslash" "${server_hxx_enable[@]}"
-expect_compile_failure text_child_type "WPXHXX2040 element text accepts String, ServerMarkup, or KsesHtml<PostContentPolicy>, found wordpress.hx.output.ValidatedUrl" "${server_hxx_enable[@]}"
+expect_compile_failure text_child_type "WPXHXX2040 element text accepts String, Int, ServerMarkup, or KsesHtml<PostContentPolicy>, found wordpress.hx.output.ValidatedUrl" "${server_hxx_enable[@]}"
 expect_compile_failure markup_in_attribute "WPXHXX2030 attribute title accepts String, found wordpress.hx.hxx.ServerMarkup" "${server_hxx_enable[@]}"
 expect_compile_failure dynamic_boolean_attribute "WPXHXX2031 boolean attribute disabled on <button> accepts only true or false literals" "${server_hxx_enable[@]}"
 expect_compile_failure url_protocol_relative 'WPXHXX2021 URL literal "//evil.test/" for href on <a> must start with' "${server_hxx_enable[@]}"
@@ -134,8 +136,24 @@ expect_compile_failure url_attribute_backslash 'for href on <a> contains whitesp
 expect_compile_failure url_literal_not_literal "WPXHXX2022 Url.literal requires a string literal" "${server_hxx_enable[@]}"
 expect_compile_failure url_literal_interpolated "WPXHXX2022 Url.literal requires a string literal without interpolation" "${server_hxx_enable[@]}"
 expect_compile_failure duplicate_attribute "WPXHXX2012 duplicate attribute class on <div>" "${server_hxx_enable[@]}"
-expect_compile_failure control_flow "WPXHXX2041 server HXX does not lower if, for, switch, or let blocks yet" "${server_hxx_enable[@]}"
-expect_compile_failure int_text "WPXHXX2040 element text accepts String, ServerMarkup, or KsesHtml<PostContentPolicy>, found Int" "${server_hxx_enable[@]}"
+expect_compile_failure control_flow "WPXHXX2041 server HXX does not lower switch or let blocks yet" "${server_hxx_enable[@]}"
+expect_compile_failure float_text "WPXHXX2040 element text accepts String, Int, ServerMarkup, or KsesHtml<PostContentPolicy>, found Float" "${server_hxx_enable[@]}"
+# Int text is converted for element text only; an attribute still needs a String.
+expect_compile_failure int_attribute "WPXHXX2030 attribute data-count accepts String, found Int" "${server_hxx_enable[@]}"
+expect_compile_failure if_condition_not_bool "WPXHXX2043 <if> condition must be Bool, found String" "${server_hxx_enable[@]}"
+# Markup inside a branch or a loop body is checked like any other markup: a
+# String still cannot reach a URL position, and a loop body's own errors are
+# reported once, at their source.
+expect_compile_failure if_branch_url_from_string "WPXHXX2020 href on <a> is a URL position and accepts ValidatedUrl, found String" "${server_hxx_enable[@]}"
+expect_compile_failure for_body_url_from_string "WPXHXX2020 href on <a> is a URL position and accepts ValidatedUrl, found String" "${server_hxx_enable[@]}"
+expect_compile_failure for_body_unknown_element "WPXHXX2000 unknown element <blink>" "${server_hxx_enable[@]}"
+expect_compile_failure for_body_type_error "String has no field missing" "${server_hxx_enable[@]}"
+expect_compile_failure for_head_shape "WPXHXX2044 <for> needs {name in list}" "${server_hxx_enable[@]}"
+expect_compile_failure for_int_array "WPXHXX2045 server HXX <for> iterates an Array<String>, found Array<Int>" "${server_hxx_enable[@]}"
+# Haxe unrolls a loop over an array literal instead of looping.
+expect_compile_failure for_array_literal "WPXHXX2045 server HXX <for> does not iterate an array literal" "${server_hxx_enable[@]}"
+# A conditional cannot make a String into markup: each branch must be ServerMarkup.
+expect_compile_failure conditional_string_branch "String should be wordpress.hx.hxx.ServerMarkup" "${server_hxx_enable[@]}"
 expect_compile_failure namespaced_attribute "WPXHXX2011 attribute xlink:href on <a> is not admitted: namespaced attributes" "${server_hxx_enable[@]}"
 expect_compile_failure uppercase_event "WPXHXX2011 attribute onClick on <button> is not admitted: attribute names must be written in lower case" "${server_hxx_enable[@]}"
 expect_compile_failure imported_markup "WPXHXX2042 server HXX does not admit imported markup" "${server_hxx_enable[@]}"

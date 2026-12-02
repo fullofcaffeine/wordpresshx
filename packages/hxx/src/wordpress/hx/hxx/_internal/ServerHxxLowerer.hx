@@ -22,6 +22,18 @@ private enum MarkupSegment {
 	EscapedValue(value:Expr);
 }
 
+/** The body of a `<for>` block that `loop` is typing, and the first problem lowering it found. **/
+private class PendingLoopBody {
+	public final children:HxxSyntaxChildren;
+	public final sourceFile:String;
+	public var failure:Null<ServerHxxFailure> = null;
+
+	public function new(children:HxxSyntaxChildren, sourceFile:String) {
+		this.children = children;
+		this.sourceFile = sourceFile;
+	}
+}
+
 private class ServerHxxFailure extends haxe.Exception {
 	public final position:Position;
 
@@ -38,7 +50,8 @@ private class ServerHxxFailure extends haxe.Exception {
 	WordPress escaping call for each interpolated value, chosen by the value's
 	position (ADR-012):
 
-	- element text: `String` through `esc_html`, `ServerMarkup` as is, and
+	- element text: `String` through `esc_html`, `Int` as its decimal text
+	  through `esc_html`, `ServerMarkup` as is, and
 	  `KsesHtml<PostContentPolicy>` through `wp_kses_post`;
 	- an ordinary attribute: `String` through `esc_attr`;
 	- a URL attribute: `ValidatedUrl` through `esc_url`, or a literal checked
@@ -51,9 +64,30 @@ private class ServerHxxFailure extends haxe.Exception {
 	a variable. Anything the table
 	rejects or this slice does not lower yet is a compile error at its source
 	position, so no markup is emitted for it.
+
+	Two control blocks become Haxe expressions inside the concatenation:
+
+	- `<if {condition}>...<else>...</if>` (and `<elseif {...}>`): a
+	  conditional expression `(condition ? then : else)` whose branches are
+	  lowered like any other markup; a missing else writes nothing.
+	- `<for {name in list}>...</for>` over an `Array<String>`: the array
+	  comprehension `[for (name in list) body].join("")`. The body's values
+	  are typed where `name` is declared, so the body is lowered there, by
+	  `lowerLoopBody`, while `loop` types the comprehension.
+
+	Neither adds a way to write unescaped text: every branch and loop body
+	is built from the same segments as the rest of the markup.
 **/
 class ServerHxxLowerer {
 	static inline final FRAGMENT = "__fragment__";
+
+	/**
+		The body of each `<for>` block that `loop` is typing, by the number
+		its `lowerLoopBody` call carries. `loop` removes it when typing ends.
+	**/
+	static final pendingLoopBodies:Map<Int, PendingLoopBody> = [];
+
+	static var nextLoopBody = 0;
 
 	final segments:Array<MarkupSegment> = [];
 
@@ -81,6 +115,32 @@ class ServerHxxLowerer {
 		return OutputBrand.relabel(typed, markupType, markup.pos);
 	}
 
+	/**
+		Lowers the body of one `<for>` block to a `String` expression. Haxe
+		calls this while `loop` types the comprehension, inside its body, so
+		the loop variable is in scope for the body's values.
+
+		A problem is not reported here: Haxe would add a note about the
+		comprehension's internal call to it. It is kept for `loop`, which
+		throws it once typing ends, and an empty `String` stands in for the
+		body until then.
+	**/
+	public static function lowerLoopBody(id:Int):Expr {
+		final pending = pendingLoopBodies.get(id);
+		if (pending == null) {
+			return Context.error("internal error: server HXX has no <for> body numbered " + id, Context.currentPos());
+		}
+		final lowerer = new ServerHxxLowerer(pending.sourceFile);
+		try {
+			lowerer.children(pending.children);
+		} catch (failure:ServerHxxFailure) {
+			pending.failure = failure;
+		} catch (failure:haxe.macro.Expr.Error) {
+			pending.failure = new ServerHxxFailure(failure.message, failure.pos);
+		}
+		return pending.failure == null ? lowerer.concatenation(pending.children.pos) : macro @:pos(pending.children.pos) "";
+	}
+
 	static function fail(message:String, position:Position):Void {
 		throw new ServerHxxFailure(message, position);
 	}
@@ -105,13 +165,96 @@ class ServerHxxLowerer {
 					childExpression(value);
 				case Node(node):
 					this.node(node);
-				case If(_, _, _) | For(_, _) | Switch(_, _) | Let(_, _):
-					fail("WPXHXX2041 server HXX does not lower if, for, switch, or let blocks yet; "
-						+ "compute the value in Haxe and interpolate it, or call a function that returns ServerMarkup",
+				case If(condition, consequent, alternative):
+					conditional(condition, consequent, alternative, child.pos);
+				case For(head, body):
+					loop(head, body, child.pos);
+				case Switch(_, _) | Let(_, _):
+					fail("WPXHXX2041 server HXX does not lower switch or let blocks yet; "
+						+ "use <if>, compute the value in Haxe and interpolate it, or call a function that returns ServerMarkup",
 						child.pos);
 				case ChildSpread(value):
 					fail("WPXHXX2041 server HXX does not lower child spreads yet", value.pos);
 			}
+		}
+	}
+
+	/**
+		`<if {condition}>` with its branches: `(condition ? then : else)`.
+		The condition is typed here and must be `Bool`; each branch is lowered
+		by its own lowerer into one concatenation.
+	**/
+	function conditional(condition:Expr, consequent:HxxSyntaxChildren, alternative:Null<HxxSyntaxChildren>, position:Position):Void {
+		final typed = Context.typeExpr(condition);
+		if (OutputBrand.identity(typed.t) != "Bool") {
+			fail('WPXHXX2043 <if> condition must be Bool, found ${OutputBrand.describe(typed.t)}', condition.pos);
+		}
+		final whenTrue = branch(consequent);
+		final whenFalse = alternative == null ? macro @:pos(position) "" : branch(alternative);
+		emit(EscapedValue(macro @:pos(position) ($e{Context.storeTypedExpr(typed)} ?$whenTrue:$whenFalse)));
+	}
+
+	function branch(source:HxxSyntaxChildren):Expr {
+		final lowerer = new ServerHxxLowerer(sourceFile);
+		lowerer.children(source);
+		return lowerer.concatenation(source.pos);
+	}
+
+	/**
+		`<for {name in list}>` with its body:
+		`[for (name in list) body].join("")`. The list is typed here and must
+		be an `Array<String>` value other than an array literal, which Haxe
+		unrolls instead of looping. The comprehension is typed here too; its
+		body is a call to `lowerLoopBody`, which lowers the stored body where
+		`name` is declared.
+	**/
+	function loop(head:Expr, body:HxxSyntaxChildren, position:Position):Void {
+		final iteration = switch unparenthesized(head).expr {
+			case EBinop(OpIn, {expr: EConst(CIdent(name)), pos: namePosition}, list): {name: name, namePosition: namePosition, list: list};
+			default:
+				fail("WPXHXX2044 <for> needs {name in list}, for example <for {item in items}>", head.pos);
+				null;
+		}
+		final typed = Context.typeExpr(iteration.list);
+		final parameters = OutputBrand.parameters(typed.t);
+		if (OutputBrand.identity(typed.t) != "Array" || parameters.length != 1 || OutputBrand.identity(parameters[0]) != "String") {
+			fail('WPXHXX2045 server HXX <for> iterates an Array<String>, found ${OutputBrand.describe(typed.t)}', iteration.list.pos);
+		}
+		if (isArrayLiteral(typed)) {
+			fail("WPXHXX2045 server HXX <for> does not iterate an array literal; write the markup for each item, or pass the list in a variable",
+				iteration.list.pos);
+		}
+		final id = nextLoopBody++;
+		final bodyCall = macro @:pos(body.pos) @:privateAccess wordpress.hx.hxx.ServerHxx.lowerLoopBody($v{id});
+		final variable:Expr = {expr: EConst(CIdent(iteration.name)), pos: iteration.namePosition};
+		final list = Context.storeTypedExpr(typed);
+		final comprehension:Expr = {
+			expr: EArrayDecl([
+				{expr: EFor({expr: EBinop(OpIn, variable, list), pos: head.pos}, bodyCall), pos: position}
+			]),
+			pos: position
+		};
+		final pending = new PendingLoopBody(body, sourceFile);
+		pendingLoopBodies.set(id, pending);
+		final joined = try {
+			Context.typeExpr(macro @:pos(position) $comprehension.join(""));
+		} catch (failure:haxe.macro.Expr.Error) {
+			pendingLoopBodies.remove(id);
+			throw failure;
+		}
+		pendingLoopBodies.remove(id);
+		final failure = pending.failure;
+		if (failure != null) {
+			throw failure;
+		}
+		emit(EscapedValue(Context.storeTypedExpr(joined)));
+	}
+
+	static function isArrayLiteral(typed:TypedExpr):Bool {
+		return switch typed.expr {
+			case TArrayDecl(_): true;
+			case TParenthesis(inner) | TMeta(_, inner): isArrayLiteral(inner);
+			default: false;
 		}
 	}
 
@@ -120,13 +263,18 @@ class ServerHxxLowerer {
 		switch OutputBrand.identity(typed.t) {
 			case "String":
 				emit(EscapedValue(macro @:pos(value.pos) wordpress.hx.hxx._internal.ServerSinks.text($e{Context.storeTypedExpr(typed)})));
+			case "Int":
+				// Std.string writes the decimal text of an Int; esc_html then
+				// escapes it like any other text.
+				emit(EscapedValue(macro @:pos(value.pos) wordpress.hx.hxx._internal.ServerSinks.text(Std.string($e{Context.storeTypedExpr(typed)}))));
 			case "wordpress.hx.hxx.ServerMarkup":
 				emit(EscapedValue(OutputBrand.asString(typed, value.pos)));
 			case "wordpress.hx.output.KsesHtml":
 				requirePostContentPolicy(typed.t, value.pos);
 				emit(EscapedValue(macro @:pos(value.pos) wordpress.hx.hxx._internal.ServerSinks.postContent($e{Context.storeTypedExpr(typed)})));
 			default:
-				fail('WPXHXX2040 element text accepts String, ServerMarkup, or KsesHtml<PostContentPolicy>, found ${OutputBrand.describe(typed.t)}', value.pos);
+				fail('WPXHXX2040 element text accepts String, Int, ServerMarkup, or KsesHtml<PostContentPolicy>, found ${OutputBrand.describe(typed.t)}',
+					value.pos);
 		}
 	}
 

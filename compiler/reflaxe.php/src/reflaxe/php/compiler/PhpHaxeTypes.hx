@@ -12,6 +12,7 @@ enum PhpHaxeType {
 	HaxeString;
 	HaxeNullableString;
 	HaxeIntArray;
+	HaxeStringArray;
 	HaxeOtherType;
 }
 #end
@@ -58,6 +59,8 @@ class PhpHaxeTypes {
 				case TInst(_.get() => classType, [element]) if (isTopLevel(classType, "Array", "Array")
 					&& isStdType(underlying(element), "Int")):
 					HaxeIntArray;
+				case TInst(_.get() => classType, [element]) if (isTopLevel(classType, "Array", "Array") && isString(underlying(element))):
+					HaxeStringArray;
 				case _: HaxeOtherType;
 			}
 		}
@@ -102,6 +105,7 @@ class PhpHaxeTypes {
 			case HaxeString: "String";
 			case HaxeNullableString: "Null<String>";
 			case HaxeIntArray: "Array<Int>";
+			case HaxeStringArray: "Array<String>";
 			case HaxeOtherType: "unsupported type";
 		}
 	}
