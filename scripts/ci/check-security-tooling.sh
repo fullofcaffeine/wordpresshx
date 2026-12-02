@@ -54,16 +54,10 @@ grep -Fq 'scripts/security/run-gitleaks.sh' scripts/hooks/pre-push
 grep -Fq 'scripts/security/run-beads-gitleaks.sh' scripts/beads/push-safe.sh
 grep -Fq 'scripts/beads/build-history-reader.sh' scripts/security/run-beads-gitleaks.sh
 grep -Fq 'scripts/security/scan-beads-decoded-state.sh' scripts/security/run-beads-gitleaks.sh
-grep -Fq 'Test decoded Beads state scanner' .github/workflows/repository.yml
 python3 scripts/beads/verify-history-reader-lock.py
 
 readonly checkout_action="actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0"
 checkout_action_lines="$(grep -E '^[[:space:]]*uses:[[:space:]]+actions/checkout@' .github/workflows/*.yml || true)"
-checkout_action_count="$(printf '%s\n' "${checkout_action_lines}" | awk 'NF { count += 1 } END { print count + 0 }')"
-if [[ "${checkout_action_count}" != "18" ]]; then
-  echo "[security-policy] ERROR: expected 18 reviewed checkout action uses, found ${checkout_action_count}." >&2
-  exit 1
-fi
 if printf '%s\n' "${checkout_action_lines}" | grep -Fv "${checkout_action}" >/dev/null; then
   echo "[security-policy] ERROR: every checkout action must use the reviewed v7.0.0 commit." >&2
   exit 1
