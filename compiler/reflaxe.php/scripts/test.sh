@@ -19,6 +19,7 @@ haxe test.hxml
 bash scripts/test-compiler-tracer.sh
 bash scripts/test-semantic-matrix.sh
 bash scripts/test-differential.sh
+bash scripts/test-warm-server.sh
 bash scripts/test-generated-output-owner.sh
 php -l build/generic-printer-fixture.php
 php -l build/source-correlation-fixture.php
