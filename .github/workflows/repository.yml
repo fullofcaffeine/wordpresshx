@@ -1,9 +1,26 @@
 name: Repository bootstrap
 
+# One run per change: pull requests run on every push to their branch, and
+# main runs again after a merge. A newer push cancels the older run of the
+# same pull request or branch. Changes that touch only docs or Beads data
+# start no run.
 on:
   push:
+    branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - ".beads/**"
   pull_request:
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - ".beads/**"
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
