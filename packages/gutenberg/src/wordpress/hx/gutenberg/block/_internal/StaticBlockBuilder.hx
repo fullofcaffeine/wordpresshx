@@ -34,7 +34,6 @@ private typedef StaticPlan = {
 
 /** Compile-time checker and deterministic plan emitter for static blocks. */
 class StaticBlockBuilder {
-	static final BLOCK_NAME = ~/^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/;
 	static final SEMVER = ~/^[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[0-9A-Za-z.-]+)?$/;
 	static final REGISTER_REQUIRED = ["name", "title", "category", "edit", "save"];
 	static final REGISTER_FIELDS = BlockOptions.METADATA_FIELDS.concat(["edit", "save", "deprecations"]);
@@ -42,6 +41,7 @@ class StaticBlockBuilder {
 	static final PROFILE_DEFINE = "wordpress_hx_block_profile";
 	static final PROFILE_RESOURCE = "wordpress/hx/gutenberg/profile/wp70-release.block-metadata.json";
 	static final OUTPUT_DEFINE = "wordpress_hx_static_block_output";
+	static final LIMIT_DEFINE = "wordpress_hx_static_block_limit";
 	static var callbackInstalled = false;
 	static var plans:Array<StaticPlan> = [];
 	static var profile:Null<BlockProfile>;
@@ -53,7 +53,7 @@ class StaticBlockBuilder {
 		final fields = objectFields(options, "WPX6110", "StaticBlock.register options");
 		requireAllowedAndRequired(fields, REGISTER_FIELDS, REGISTER_REQUIRED, "WPX6110", options.pos);
 		final name = literalString(fields.get("name"), "WPX6111", "static block name");
-		if (!BLOCK_NAME.match(name)) {
+		if (!BlockInputs.isBlockName(name)) {
 			Context.error("WPX6111: static block name must use namespace/slug lowercase syntax.", fields.get("name").pos);
 		}
 		final metadataFields:Map<String, Expr> = [
@@ -72,6 +72,10 @@ class StaticBlockBuilder {
 			if (plan.name == name) {
 				Context.error('WPX6111: duplicate static block registration ${name}.', options.pos);
 			}
+		}
+		final limit = Context.definedValue(LIMIT_DEFINE);
+		if (limit != null && Std.parseInt(limit) != null && plans.length >= Std.parseInt(limit)) {
+			Context.error('WPX6119: this build bundles at most ${limit} static block(s) per editor entry; ${name} is one too many.', options.pos);
 		}
 		plans.push({
 			name: name,

@@ -62,6 +62,10 @@ class PluginProjectBuild {
 			PluginEmitter.assemble(plan, php, blockFiles);
 		};
 		events.stageStarted(ProjectBuild.STAGES[6], payload());
+		if (editor != null) {
+			// metadata-emission planned the PHP files; plan the complete generation with the block files too.
+			PluginBuildPublisher.plan(context, emission, ProjectBuild.STAGES[6]);
+		}
 		assertInputsStable(context);
 		events.stageCompleted(ProjectBuild.STAGES[6], payload());
 		if (dryRun) {

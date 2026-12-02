@@ -8,6 +8,7 @@ import js.node.ChildProcess.ChildProcessSpawnSyncResult;
 import js.node.Fs;
 import js.node.Os;
 import js.node.Path;
+import wordpress.hx.compiler.php.profile.WordPressBlockRegistration;
 import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.NodeGlobals;
 import wordpresshx.cli.closedjson.JsonParser;
@@ -41,7 +42,14 @@ class PluginEditorBuild {
 	static inline final SDK_DIRECTORY = "browser-sdk";
 	static inline final CATALOG = "static-block";
 	static final ASSET = ~/^<\?php return array\('dependencies' => array\(((?:'[a-z0-9-]+'(?:, '[a-z0-9-]+')*)?)\), 'version' => '([0-9a-f]{20})'\);\n$/;
-	static final BLOCK_NAME = ~/^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/;
+
+	/** Files `@wordpress/scripts` writes for one entry; only `editor.js` and `editor.asset.php` are published. */
+	static final BUNDLE_FILES = [
+		"editor.asset.php",
+		"editor.js",
+		"editor.js.map",
+		"externalized-dependencies.json"
+	];
 
 	/** The editor entry class, or null when no source root contains `<entry package>/editor/Editor.hx`. */
 	public static function entryClass(context:ProjectContext):Null<String> {
@@ -85,6 +93,9 @@ class PluginEditorBuild {
 				"wordpress_hx_static_block_plan=" + planPath,
 				"-D",
 				"wordpress_hx_static_block_output=" + metadataRoot,
+				// One bundle in one block directory: a second StaticBlock.register fails at its own call.
+				"-D",
+				"wordpress_hx_static_block_limit=1",
 				"-js",
 				Path.join(tsxRoot, "editor.tsx")
 			]) {
@@ -142,16 +153,7 @@ class PluginEditorBuild {
 		final bundleRoot = Path.join(compilation.temporaryRoot, "bundle");
 		Fs.writeFileSync(Path.join(tsxRoot, "package.json"), Fs.readFileSync(Path.join(tooling, "package.json")));
 		Fs.symlinkSync(Path.join(tooling, "node_modules"), Path.join(tsxRoot, "node_modules"), "dir");
-		final environment = new DynamicAccess<String>();
-		final inherited = NodeGlobals.process().env;
-		for (name in inherited.keys()) {
-			final value = inherited.get(name);
-			if (value != null) {
-				environment.set(name, value);
-			}
-		}
-		// The bundle must not depend on the caller's NODE_ENV.
-		environment.set("NODE_ENV", "production");
+		final environment = bundlerEnvironment(compilation.temporaryRoot, tsxRoot);
 		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(NodeGlobals.process().execPath, [
 			wpScripts,
 			"build",
@@ -172,8 +174,9 @@ class PluginEditorBuild {
 			throw new CliFailure("WPHX3503", "the official WordPress editor bundle failed: " + transcript, 6, "asset-build", compilation.entryPath,
 				["Rerun wphx build; report the transcript if the generated TSX does not bundle."]);
 		}
-		final script = readText(Path.join(bundleRoot, "editor.js"), "editor bundle");
-		final asset = readText(Path.join(bundleRoot, "editor.asset.php"), "editor asset file");
+		validateBundleInventory(bundleRoot, compilation.entryPath);
+		final script = readText(Path.join(bundleRoot, "editor.js"), "editor bundle", "asset-build");
+		final asset = readText(Path.join(bundleRoot, "editor.asset.php"), "editor asset file", "asset-build");
 		validateAsset(asset, admittedHandles(sdk));
 		final block = compilation.blocks[0];
 		final directory = "blocks/" + block.slug + "/";
@@ -182,6 +185,51 @@ class PluginEditorBuild {
 			new PluginEmittedFile(BlockAsset, "block-editor-script", directory + "editor.js", script),
 			new PluginEmittedFile(BlockAsset, "block-editor-asset", directory + "editor.asset.php", asset)
 		];
+	}
+
+	/**
+		The bundler's whole environment. ADR-016 forbids undeclared environment
+		from changing emitted bytes, and browserslist, Babel, and
+		@wordpress/scripts all read variables (BROWSERSLIST, BABEL_ENV,
+		NODE_ENV, WP_*). Only PATH (to find the Node that runs webpack) and
+		TMPDIR pass through. browserslist stops its upward config search at the
+		TSX root, and Babel caches inside the private build directory.
+	**/
+	static function bundlerEnvironment(temporaryRoot:String, tsxRoot:String):DynamicAccess<String> {
+		final inherited = NodeGlobals.process().env;
+		final environment = new DynamicAccess<String>();
+		final nodeDirectory = Path.dirname(NodeGlobals.process().execPath);
+		final path = inherited.get("PATH");
+		environment.set("PATH", path == null || path.length == 0 ? nodeDirectory : nodeDirectory + Path.delimiter + path);
+		final temporary = inherited.get("TMPDIR");
+		if (temporary != null && temporary.length > 0) {
+			environment.set("TMPDIR", temporary);
+		}
+		environment.set("NODE_ENV", "production");
+		environment.set("BROWSERSLIST_ROOT_PATH", tsxRoot);
+		environment.set("BABEL_CACHE_DIRECTORY", Path.join(temporaryRoot, "babel-cache"));
+		return environment;
+	}
+
+	/** A file the build would not publish, such as a split chunk or editor CSS, must not be dropped silently. */
+	static function validateBundleInventory(bundleRoot:String, entry:String):Void {
+		final names = Fs.existsSync(bundleRoot) ? Fs.readdirSync(bundleRoot) : [];
+		names.sort((left, right) -> left < right ? -1 : left > right ? 1 : 0);
+		final unexpected = [for (name in names) if (BUNDLE_FILES.indexOf(name) < 0) name];
+		final missing = [
+			for (name in ["editor.asset.php", "editor.js"])
+				if (names.indexOf(name) < 0) name
+		];
+		if (unexpected.length > 0 || missing.length > 0) {
+			throw new CliFailure("WPHX3505",
+				"the editor bundle must be exactly editor.js, editor.asset.php, and their source map and dependency report; " +
+				(unexpected.length > 0 ? "it also produced "
+					+ unexpected.join(", ") : "it is missing "
+					+ missing.join(", ")),
+				6, "asset-build", entry, [
+					"Remove the dynamic import or stylesheet import from the editor entry; split chunks and editor CSS are not published yet."
+				]);
+		}
 	}
 
 	public static function discard(compilation:PluginEditorCompilation):Void {
@@ -206,7 +254,7 @@ class PluginEditorBuild {
 		}
 		final names:Array<String> = [];
 		try {
-			final plan = JsonReader.from(JsonParser.parse(readText(planPath, "static block plan")), "static block plan", "WPHX3501");
+			final plan = JsonReader.from(JsonParser.parse(readText(planPath, "static block plan", "haxe-typing-and-plan")), "static block plan", "WPHX3501");
 			for (value in plan.array("blocks", "WPHX3501")) {
 				names.push(JsonReader.from(value, "static block", "WPHX3501").string("name", "WPHX3501"));
 			}
@@ -218,11 +266,11 @@ class PluginEditorBuild {
 		}
 		final blocks:Array<PluginEditorBlock> = [];
 		for (name in names) {
-			if (!BLOCK_NAME.match(name)) {
+			if (!WordPressBlockRegistration.isBlockName(name)) {
 				throw new CliFailure("WPHX3501", "the static block plan names an invalid block " + name, 6, "haxe-typing-and-plan", entry);
 			}
 			final slug = name.substr(name.indexOf("/") + 1);
-			final metadata = readText(Path.join(metadataRoot, "blocks", slug, "block.json"), "block.json for " + name);
+			final metadata = readText(Path.join(metadataRoot, "blocks", slug, "block.json"), "block.json for " + name, "haxe-typing-and-plan");
 			validateMetadata(metadata, name, entry);
 			blocks.push({name: name, slug: slug, metadata: metadata});
 		}
@@ -265,7 +313,7 @@ class PluginEditorBuild {
 		for (catalog in ["wp70-release.browser-hxx.json", "wp70-release.static-block.browser-hxx.json"]) {
 			final path = Path.join(sdk, "packages/gutenberg/src/wordpress/hx/gutenberg/profile", catalog);
 			try {
-				final document = JsonReader.from(JsonParser.parse(readText(path, "browser catalog")), catalog, "WPHX3500");
+				final document = JsonReader.from(JsonParser.parse(readText(path, "browser catalog", "asset-build")), catalog, "WPHX3500");
 				for (entry in document.array("packages", "WPHX3500")) {
 					handles.push(JsonReader.from(entry, catalog + " package", "WPHX3500").string("wordpressHandle", "WPHX3500"));
 				}
@@ -335,9 +383,9 @@ class PluginEditorBuild {
 		return result;
 	}
 
-	static function readText(path:String, label:String):String {
+	static function readText(path:String, label:String, stage:String):String {
 		if (!Fs.existsSync(path) || !Fs.lstatSync(path).isFile()) {
-			throw new CliFailure("WPHX3501", label + " was not produced", 6, "browser-emission");
+			throw new CliFailure("WPHX3501", label + " was not produced", 6, stage);
 		}
 		return Fs.readFileSync(path).toString("utf8");
 	}

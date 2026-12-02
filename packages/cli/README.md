@@ -219,7 +219,7 @@ final class Editor {
 }
 ```
 
-Plain `wphx build` (and `check`, `build --dry-run`, and `dev`) then:
+Plain `wphx build` (and `check` and `build --dry-run`) then:
 
 1. types the editor entry with the Gutenberg Genes profile during
    `haxe-typing-and-plan`; Haxe errors in the declaration fail as `WPHX2002`
@@ -239,9 +239,20 @@ WordPress reads `block.json`, registers `editor.js` as
 hand-written JavaScript, `block.json`, asset manifest, or second compile is
 involved. Two builds of the same project are byte-identical.
 
-This first slice bundles exactly one static block per plugin (`WPHX3502`
-otherwise); stylesheets, view scripts, dynamic blocks, and other editor
-surfaces are not wired into `wphx build` yet. The editor build runs the
+The bundler gets only `PATH`, `TMPDIR`, `NODE_ENV=production`, and private
+browserslist and Babel cache settings, so variables such as `BROWSERSLIST` or
+`BABEL_ENV`, or a `.browserslistrc` above the temporary directory, cannot change
+`editor.js`. A bundle with any other output file, such as a split chunk from a
+dynamic import or editor CSS, fails as `WPHX3505` instead of shipping without
+it. Block names follow Gutenberg's rule, `^[a-z][a-z0-9-]*/[a-z][a-z0-9-]*$`,
+at every layer.
+
+This first slice bundles exactly one static block per plugin; a second
+`StaticBlock.register` fails at its own line (`WPX6119`). Stylesheets, view
+scripts, dynamic blocks, and other editor surfaces are not wired into
+`wphx build` yet. `wphx dev` runs the same editor build in each generation, and
+its published-tree check knows the block files, but no test covers `dev` with an
+editor entry yet. The editor build runs the
 browser SDK exposed next to the CLI as `browser-sdk`
 (`scripts/scaffold/expose-browser-sdk.sh`), with the Lix Haxe shim on `PATH`,
 `lix download` run in `packages/gutenberg`, and its `build-tooling` installed.

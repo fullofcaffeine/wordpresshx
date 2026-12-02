@@ -21,7 +21,20 @@ import wordpress.hx.gutenberg.block._internal.BlockModel.OwnedAsset;
 /** Closed exact-profile and owned-asset inputs for the block compiler. */
 class BlockInputs {
 	static final SHA256 = ~/^[0-9a-f]{64}$/;
+
+	/**
+		The one block-name rule of the SDK, from Gutenberg's `registerBlockType`
+		and the block.json schema: a namespace and a name, each a lowercase
+		letter followed by lowercase letters, digits, or hyphens, joined by one
+		slash. WordPress's PHP registry accepts a superset. The PHP profile's
+		`WordPressBlockRegistration` uses the same pattern.
+	**/
 	static final BLOCK_NAME = ~/^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/;
+
+	public static function isBlockName(name:String):Bool {
+		return BLOCK_NAME.match(name);
+	}
+
 	static final STABLE_ID = ~/^[a-z][a-z0-9]*(?:[._:\/-][a-z0-9]+)*$/;
 	static final HANDLE = ~/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -166,7 +179,7 @@ class BlockInputs {
 				final owner = entry.string("owner", "WPX6005");
 				final capabilityId = entry.string("capabilityId", "WPX6005");
 				final expectedSha256 = entry.string("sha256", "WPX6005");
-				if (!STABLE_ID.match(id) || result.exists(id) || !BLOCK_NAME.match(blockName)) {
+				if (!STABLE_ID.match(id) || result.exists(id) || !isBlockName(blockName)) {
 					fail("WPX6006", "block asset identity is invalid or duplicated: " + id, position);
 				}
 				if (!profile.allowedAssetKeys.exists(metadataKey) || profile.allowedAssetKeys.get(metadataKey) != kind) {

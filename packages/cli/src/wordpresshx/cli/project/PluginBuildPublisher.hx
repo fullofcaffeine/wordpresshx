@@ -22,11 +22,11 @@ import wordpresshx.cli.ownership.StageValidator;
 class PluginBuildPublisher {
 	static inline final TEMPORARY_PREFIX = "wordpresshx-plugin-build-";
 
-	public static function plan(context:ProjectContext, emission:PluginEmission):Void {
+	public static function plan(context:ProjectContext, emission:PluginEmission, stage:String = "metadata-emission"):Void {
 		try {
 			prepare(context, emission, null);
 		} catch (failure:OwnershipFailure) {
-			throw new CliFailure("WPHX3306", failure.message, 5, "metadata-emission", failure.relativePath,
+			throw new CliFailure("WPHX3306", failure.message, 5, stage, failure.relativePath,
 				["The typed plugin generation was rejected before staging or publication."], failure);
 		}
 	}

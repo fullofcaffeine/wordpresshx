@@ -16,7 +16,6 @@ import wordpress.hx.gutenberg.block._internal.BlockModel.OwnedAsset;
 
 /** Parses the closed ergonomic Haxe authoring object into a typed block draft. */
 class BlockOptions {
-	static final BLOCK_NAME = ~/^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/;
 	static final SLUG = ~/^[a-z][a-z0-9-]*$/;
 	static final SEMVER = ~/^[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[0-9A-Za-z.-]+)?$/;
 	static final ATTRIBUTE_NAME = ~/^[A-Za-z][A-Za-z0-9]*$/;
@@ -143,7 +142,7 @@ class BlockOptions {
 	static function draft(profile:BlockProfile, attributes:Array<BlockAttribute>, fields:Map<String, Expr>, position:Position,
 			resolveAssets:String->Array<OwnedAsset>):BlockDraft {
 		final name = literalString(fields.get("name"), "WPX6023", "block name");
-		if (!BLOCK_NAME.match(name)) {
+		if (!BlockInputs.isBlockName(name)) {
 			fail("WPX6023", "block name must use namespace/slug lowercase syntax", fields.get("name").pos);
 		}
 		final title = printableText(fields.get("title"), "WPX6024", "block title");
@@ -232,7 +231,7 @@ class BlockOptions {
 		}
 		final values = stringArray(fields.get(name), "WPX6028", name);
 		for (value in values) {
-			if (!BLOCK_NAME.match(value)) {
+			if (!BlockInputs.isBlockName(value)) {
 				fail("WPX6028", name + " contains an invalid block name " + value, fields.get(name).pos);
 			}
 		}
@@ -242,7 +241,7 @@ class BlockOptions {
 	static function contextNames(expression:Expr, label:String):Array<String> {
 		final values = stringArray(expression, "WPX6028", label);
 		for (value in values) {
-			if (!BLOCK_NAME.match(value)) {
+			if (!BlockInputs.isBlockName(value)) {
 				fail("WPX6028", label + " contains an invalid namespaced context " + value, expression.pos);
 			}
 		}
@@ -266,7 +265,7 @@ class BlockOptions {
 					}
 					final name = literalString(fields.get("name"), "WPX6028", "context name");
 					final attribute = literalString(fields.get("attribute"), "WPX6028", "context attribute");
-					if (!BLOCK_NAME.match(name) || !ATTRIBUTE_NAME.match(attribute) || !attributeNames.contains(attribute)) {
+					if (!BlockInputs.isBlockName(name) || !ATTRIBUTE_NAME.match(attribute) || !attributeNames.contains(attribute)) {
 						fail("WPX6028", "provided context must reference a declared attribute by a namespaced name", value.pos);
 					}
 					if ([for (entry in result) entry.name].contains(name)) {

@@ -191,6 +191,7 @@ expect_compile_failure missing_default WPX6105
 expect_compile_failure spoof_deprecation WPX6114
 expect_compile_failure missing_title WPX6110
 expect_compile_failure string_category WPX6027
+expect_compile_failure leading_digit_name WPX6111
 
 cp -f "${package_root}/editor-tooling/package.json" "${tooling_root}/package.json"
 cp -f "${package_root}/editor-tooling/package-lock.json" "${tooling_root}/package-lock.json"

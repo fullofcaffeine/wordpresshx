@@ -57,6 +57,14 @@ class WordPressPublicAdapterTest {
 		assertThrows(() -> new WordPressBlockRegistration("acme-books/note", null, "../blocks/note"), "block directory outside the plugin");
 		assertThrows(() -> new WordPressBlockRegistration("acme-books/note", null, "/blocks/note"), "absolute block directory");
 		assertThrows(() -> new WordPressBlockRegistration("acme-books/note", null, "blocks/Note"), "uppercase block directory");
+		// A double hyphen and a trailing hyphen are valid WordPress and Gutenberg block names.
+		final edge = rebuild(valid, null, null, null, null, [new WordPressBlockRegistration("acme-books/my--note-", null, "blocks/my--note-")]);
+		if (profile.emitPlugin(edge).file(edge.adapterPath).source.indexOf("\\register_block_type( __DIR__ . '/../blocks/my--note-' );") == -1) {
+			throw "adapter class is missing the edge-case block.json registration";
+		}
+		assertThrows(() -> new WordPressBlockRegistration("acme-books/2note", null, "blocks/2note"), "block name with a leading digit");
+		assertThrows(() -> new WordPressBlockRegistration("2acme/note", null, "blocks/note"), "block namespace with a leading digit");
+		assertThrows(() -> new WordPressBlockRegistration("acme-books/note", null, "blocks/-note"), "block directory segment with a leading hyphen");
 	}
 
 	static function assertArtifactsEqual(first:WordPressPublicAdapterArtifact, second:WordPressPublicAdapterArtifact):Void {
