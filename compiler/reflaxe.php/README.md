@@ -271,7 +271,8 @@ build's process and the lock file. A lock left by a killed build on the same
 host is deleted automatically when its process no longer exists. A lock from
 another host (for example a container that shares the folder), or one that
 cannot be read, is never deleted automatically: the build fails after the wait
-and says which file to delete. A rebuild with nothing to change only reads the
+and says which file to delete. Machines that share an output folder therefore
+need distinct host names. A rebuild with nothing to change only reads the
 folder and does not take the lock.
 
 The downstream WordPress compiler independently packages the authenticated

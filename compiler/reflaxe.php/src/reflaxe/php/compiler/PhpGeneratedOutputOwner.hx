@@ -89,11 +89,18 @@ class PhpGeneratedOutputOwner {
 		if (!FileSystem.exists(outputRoot)) {
 			FileSystem.createDirectory(outputRoot);
 		}
-		final lock = PhpOutputLock.acquire(absolutePath(LOCK_PATH), lockWaitSeconds, () -> checkpoint("lock-busy"));
+		final lock = PhpOutputLock.acquire(absolutePath(LOCK_PATH), lockWaitSeconds, checkpoint);
 		try {
 			publishLocked(files, planned);
 		} catch (error:haxe.Exception) {
-			lock.release();
+			try {
+				lock.release();
+			} catch (_:haxe.Exception) {
+				// Report why the publication failed, not the cleanup. A lock left
+				// here names a process that ends with this build or, in a compile
+				// server, a token this process no longer holds: the next build
+				// deletes it.
+			}
 			throw error;
 		}
 		lock.release();

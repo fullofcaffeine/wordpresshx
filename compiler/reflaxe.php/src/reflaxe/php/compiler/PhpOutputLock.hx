@@ -44,14 +44,20 @@ private enum PhpOutputLockFile {
 	abandoned lock's token (again create-new-or-fail) and reads the lock file
 	again. Only one build can create that marker, and only the dead build could
 	otherwise delete its own lock file, so a lock that a live build has just
-	created is never deleted. A lock file from another host, or one that cannot
-	be read, is never deleted automatically: the build fails after the wait and
-	names the file to delete.
+	created is never deleted. A lock with this process's id that this process
+	does not hold now is abandoned too: an earlier publication in a long-lived
+	compile server left it, or an earlier process had the same id. A lock file
+	from another host, or one that cannot be read, is never deleted
+	automatically: the build fails after the wait and names the file to delete.
+	Machines that share an output folder therefore need distinct host names.
 **/
 class PhpOutputLock {
 	static final HEADER = "reflaxe.php-lock.v1";
 	static final TOKEN = ~/^[0-9a-f]{32}$/;
 	static final POLL_SECONDS = 0.05;
+
+	/** The token of each lock this process holds now, by lock path. **/
+	static final held = new Map<String, String>();
 
 	final path:String;
 	final token:String;
@@ -61,21 +67,25 @@ class PhpOutputLock {
 		this.token = token;
 	}
 
-	/** Create the lock file at `path`. `waiting` runs before each pause while another build holds it. **/
-	public static function acquire(path:String, waitSeconds:Float, waiting:() -> Void):PhpOutputLock {
+	/**
+		Create the lock file at `path`. `checkpoint` runs with "lock-busy" before
+		each pause while another build holds it, and with "lock-abandoned" just
+		before an abandoned lock is read the second time.
+	**/
+	public static function acquire(path:String, waitSeconds:Float, checkpoint:(name:String) -> Void):PhpOutputLock {
 		final self = currentHolder();
 		final deadline = Sys.time() + waitSeconds;
 		while (true) {
 			if (createExclusive(path, holderContent(self))) {
-				return new PhpOutputLock(path, self.token);
+				return claimed(path, self);
 			}
 			final state = readLockFile(path);
 			final deleted = switch state {
-				case Held(holder) if (holder.host == self.host && holder.pid == self.pid):
+				case Held(holder) if (holder.host == self.host && holder.pid == self.pid && held.get(path) == holder.token):
 					// This process cannot finish its other publication while it waits here.
 					throw refusal(path, "in this process (pid " + holder.pid + ")");
-				case Held(holder) if (holder.host == self.host && !isRunning(holder.pid)):
-					deleteAbandoned(path, holder, self);
+				case Held(holder) if (holder.host == self.host && (holder.pid == self.pid || !isRunning(holder.pid))):
+					deleteAbandoned(path, holder, self, checkpoint);
 				case _:
 					// Held by a running build, unreadable, or released since the
 					// create call.
@@ -86,18 +96,28 @@ class PhpOutputLock {
 			}
 			// Every other retry passes this check, so the loop always ends.
 			if (Sys.time() >= deadline) {
+				// A last try: the other build may have finished since the first.
+				if (createExclusive(path, holderContent(self))) {
+					return claimed(path, self);
+				}
 				throw refusal(path, switch state {
 					case Held(holder): "(process " + holder.pid + " on " + holder.host + ") and did not finish within " + waitSeconds + " s";
 					case _: "and its lock file does not name the build (it may have stopped while creating it)";
 				});
 			}
-			waiting();
+			checkpoint("lock-busy");
 			Sys.sleep(POLL_SECONDS);
 		}
 	}
 
+	static function claimed(path:String, self:PhpOutputLockHolder):PhpOutputLock {
+		held.set(path, self.token);
+		return new PhpOutputLock(path, self.token);
+	}
+
 	/** Delete the lock file if it is still this lock's. **/
 	public function release():Void {
+		held.remove(path);
 		switch readLockFile(path) {
 			case Held(holder) if (holder.token == token):
 				FileSystem.deleteFile(path);
@@ -183,11 +203,12 @@ class PhpOutputLock {
 	}
 
 	/** Delete the lock file of a build whose process is gone. False when another build is deleting it. **/
-	static function deleteAbandoned(path:String, abandoned:PhpOutputLockHolder, self:PhpOutputLockHolder):Bool {
+	static function deleteAbandoned(path:String, abandoned:PhpOutputLockHolder, self:PhpOutputLockHolder, checkpoint:(name:String) -> Void):Bool {
 		final marker = path + ".abandoned-" + abandoned.token;
 		if (!createExclusive(marker, holderContent(self))) {
 			return false;
 		}
+		checkpoint("lock-abandoned");
 		switch readLockFile(path) {
 			case Held(holder) if (holder.token == abandoned.token):
 				FileSystem.deleteFile(path);
