@@ -163,7 +163,7 @@
     },
     {
       "category": "values-collections",
-      "evidence": "general Array runtime behavior beyond fixed Int literals, exact length, proven reads/writes, and direct result-discarded push/pop is rejected",
+      "evidence": "general Array runtime behavior beyond fixed Int literals, exact length, proven reads/writes, direct result-discarded push/pop, and unchanged Array<String> parameters, literals, comprehensions, and join is rejected",
       "id": "collection.array",
       "owner": "reflaxe.php-runtime-semantics",
       "state": "unsupported-owned"
@@ -569,7 +569,7 @@
     },
     {
       "category": "runtime-stdlib",
-      "evidence": "only exact Int-array length/read/write, direct result-discarded Int-array push/pop, and the compiler-owned Unicode-scalar String length helper exist",
+      "evidence": "only exact Int-array length/read/write, direct result-discarded Int-array push/pop, Std.string of an Int, Array<String> join, and the compiler-owned Unicode-scalar String length helper exist",
       "id": "runtime.haxe-stdlib",
       "owner": "reflaxe.php-runtime-semantics",
       "state": "unsupported-owned"
