@@ -94,6 +94,30 @@ class PhpTypedAstValidator {
 		}
 		validateFields(classType, classType.fields.get(), false);
 		validateFields(classType, classType.statics.get(), true);
+		requireCaseDistinctMethodNames(classType.fields.get().concat(classType.statics.get()));
+	}
+
+	/**
+		PHP method names ignore letter case, so `label` and `Label` would be one
+		method in PHP. Report the clash at the Haxe field instead of emitting a
+		class that PHP refuses to load.
+	**/
+	static function requireCaseDistinctMethodNames(fields:Array<ClassField>):Void {
+		final methodNames:Map<String, String> = [];
+		for (field in fields) {
+			switch (field.kind) {
+				case FMethod(_):
+					final phpName = field.name.toLowerCase();
+					final previous = methodNames.get(phpName);
+					if (previous != null) {
+						Context.fatalError("reflaxe.php cannot emit methods " + previous + " and " + field.name
+							+ " in one class because PHP method names ignore letter case",
+							field.pos);
+					}
+					methodNames.set(phpName, field.name);
+				case FVar(_, _):
+			}
+		}
 	}
 
 	static function validateFields(classType:ClassType, fields:Array<ClassField>, isStatic:Bool):Void {
@@ -168,6 +192,7 @@ class PhpTypedAstValidator {
 		}
 		final methodLocalNames:Map<String, Bool> = [];
 		for (argument in functionData.args) {
+			requireNonSuperglobalName(argument.getName(), functionData.field.pos);
 			methodLocalNames.set(argument.getName(), true);
 		}
 		validateStatement(functionData.expr, new Map<Int, Int>(), {tryCount: 0, methodLocalNames: methodLocalNames}, true);
@@ -421,6 +446,9 @@ class PhpTypedAstValidator {
 			Context.error("reflaxe.php supports only required unary String closures with read-only String captures", expression.pos);
 			return;
 		}
+		for (argument in plan.functionData.args) {
+			requireNonSuperglobalName(argument.v.name, expression.pos);
+		}
 		validateStatement(plan.functionData.expr, new Map<Int, Int>(), exceptionState, false);
 	}
 
@@ -464,7 +492,33 @@ class PhpTypedAstValidator {
 		}
 	}
 
+	/**
+		PHP variable names that always refer to request-wide state.
+
+		Assigning to `$_SERVER` inside a function replaces the superglobal for the
+		whole request, and a parameter with one of these names is a PHP compile
+		error, so a Haxe local or parameter must not take one of these names.
+	**/
+	static final phpSuperglobalNames = [
+		"GLOBALS",
+		"_COOKIE",
+		"_ENV",
+		"_FILES",
+		"_GET",
+		"_POST",
+		"_REQUEST",
+		"_SERVER",
+		"_SESSION"
+	];
+
+	static function requireNonSuperglobalName(name:String, position:Position):Void {
+		if (phpSuperglobalNames.contains(name)) {
+			Context.error("reflaxe.php cannot use " + name + " as a local or parameter name because PHP reserves $" + name + " as a superglobal", position);
+		}
+	}
+
 	static function reserveMethodLocalName(name:String, expression:TypedExpr, exceptionState:PhpExceptionValidationState):Void {
+		requireNonSuperglobalName(name, expression.pos);
 		if (exceptionState.methodLocalNames.exists(name)) {
 			Context.error("reflaxe.php requires unique method-local PHP names across Haxe lexical scopes", expression.pos);
 		}
