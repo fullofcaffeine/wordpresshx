@@ -68,7 +68,7 @@ class Hx_9_semantics_10_Calculator {
 	}
 
 	public static function probe(bool $value): bool {
-		echo 'bool-probe' . PHP_EOL;
+		echo 'bool-probe' . "\n";
 		return $value;
 	}
 

@@ -486,7 +486,9 @@ class PhpTypedAstLowerer {
 			case TField(_, FStatic(classRef, fieldRef)) if (classRef.get().module == "Sys" && fieldRef.get().name == "println" && arguments.length == 1):
 				PhpSemanticCapabilities.requireAdmitted(SysPrintlnString);
 				final value = lowerStringValue(arguments[0]);
-				mapped(PhpEcho(PhpBinop(".", value, PhpConst("PHP_EOL"))), call, "sys-println");
+				// Haxe's Sys.println ends every line with "\n" on every target. PHP_EOL is
+				// "\r\n" on Windows, so it would change the program's output there.
+				mapped(PhpEcho(PhpBinop(".", value, PhpString("\n"))), call, "sys-println");
 			case TField(_, FStatic(classRef, fieldRef)):
 				final nativeName = PhpTypedAstValidator.nativeGlobalName(classRef.get(), fieldRef.get());
 				if (nativeName == null) {
