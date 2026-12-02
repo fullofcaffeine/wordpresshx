@@ -67,10 +67,24 @@ mkdir "${temporary_directory}/work"
     bash "${repository_root}/scripts/hooks/run-without-git-env.sh" \
     sh -c 'git init -q fixture && git -C fixture config user.name Leak'
 )
+# Python tests that make fixture repositories call fixture_git.isolate() first.
+# Without it, the init, config, and commit below land in the victim repository.
 (
   cd "${repository_root}"
   GIT_DIR="${victim}/.git" GIT_INDEX_FILE="${victim}/.git/index" \
-    python3 scripts/generated-output-vcs/test-policy.py >/dev/null
+    python3 - "${temporary_directory}/isolated-fixture" <<'PY'
+import subprocess
+import sys
+
+sys.path.insert(0, "scripts/lib")
+import fixture_git
+
+fixture_git.isolate("Fixture", "fixture@example.invalid")
+fixture = sys.argv[1]
+subprocess.run(["git", "init", "-q", fixture], check=True)
+subprocess.run(["git", "-C", fixture, "config", "core.fixture", "true"], check=True)
+subprocess.run(["git", "-C", fixture, "commit", "-q", "--allow-empty", "-m", "fixture"], check=True)
+PY
 )
 if [[ "$(cat "${victim}/.git/config")" != "${victim_config}" ]] \
   || [[ "$(git -C "${victim}" rev-parse HEAD)" != "${victim_head}" ]]; then
