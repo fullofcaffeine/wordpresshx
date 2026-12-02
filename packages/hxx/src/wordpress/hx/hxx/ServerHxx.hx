@@ -12,12 +12,14 @@ import wordpress.hx.hxx._internal.ServerHxxLowerer;
 	Server HXX: inline markup returned directly from typed Haxe functions.
 
 	Add `--macro wordpress.hx.hxx.ServerHxx.enable()` to a server (PHP) build.
-	Every inline markup expression then becomes `ServerMarkup`: static HTML
-	concatenated with WordPress escaping calls for each interpolated value,
-	checked against the HXX element and attribute table at compile time.
+	Inside a function declared to return `ServerMarkup`, inline markup then
+	becomes `ServerMarkup`: static HTML concatenated with WordPress escaping
+	calls for each interpolated value, checked against the HXX element and
+	attribute table at compile time. The declared return type is the HXX
+	context (ADR-011); markup anywhere else is left alone.
 
-	Without `enable()`, Haxe rejects inline markup at compile time ("Markup
-	literals must be processed by a macro"), so it is never emitted raw.
+	Markup that no macro processes is a Haxe compile error ("Markup literals
+	must be processed by a macro"), so it is never emitted raw.
 **/
 class ServerHxx {
 	public static macro function lower(markup:Expr):Expr {
@@ -32,31 +34,71 @@ class ServerHxx {
 	public static function build():Array<Field> {
 		final fields = Context.getBuildFields();
 		for (field in fields) {
-			rewriteField(field);
+			switch field.kind {
+				case FFun(fn):
+					rewriteFunction(fn);
+				default:
+			}
 		}
 		return fields;
 	}
 
-	static function rewriteField(field:Field):Void {
-		switch field.kind {
-			case FFun(fn) if (fn.expr != null):
-				fn.expr = rewriteExpression(fn.expr);
-			case FVar(type, value) if (value != null):
-				field.kind = FVar(type, rewriteExpression(value));
-			case FProp(getter, setter, type, value) if (value != null):
-				field.kind = FProp(getter, setter, type, rewriteExpression(value));
-			default:
+	/** Lowers the markup in a function declared to return ServerMarkup, and looks for such functions nested in others. **/
+	static function rewriteFunction(fn:Function):Void {
+		if (fn.expr == null) {
+			return;
 		}
+		fn.expr = returnsServerMarkup(fn) ? lowerMarkup(fn.expr) : findMarkupFunctions(fn.expr);
 	}
 
-	static function rewriteExpression(expression:Expr):Expr {
+	static function findMarkupFunctions(expression:Expr):Expr {
+		return switch expression.expr {
+			case EFunction(kind, fn):
+				rewriteFunction(fn);
+				{expr: EFunction(kind, fn), pos: expression.pos};
+			default:
+				ExprTools.map(expression, findMarkupFunctions);
+		};
+	}
+
+	static function lowerMarkup(expression:Expr):Expr {
 		return switch expression.expr {
 			case EMeta(metadata, _) if (metadata.name == ":markup"):
 				final call = macro wordpress.hx.hxx.ServerHxx.lower($expression);
 				call.pos = expression.pos;
 				call;
+			case EFunction(kind, fn) if (!returnsServerMarkup(fn)):
+				// A nested function with another declared type is not an HXX context.
+				if (fn.expr != null) {
+					fn.expr = findMarkupFunctions(fn.expr);
+				}
+				{expr: EFunction(kind, fn), pos: expression.pos};
 			default:
-				ExprTools.map(expression, rewriteExpression);
+				ExprTools.map(expression, lowerMarkup);
+		};
+	}
+
+	/**
+		True when the function's declared return type names ServerMarkup, as
+		`ServerMarkup` (imported) or `wordpress.hx.hxx.ServerMarkup`. A
+		different type with the same name fails at the return, because the
+		lowered markup has type wordpress.hx.hxx.ServerMarkup.
+	**/
+	static function returnsServerMarkup(fn:Function):Bool {
+		return switch fn.ret {
+			case TPath({
+				name: "ServerMarkup",
+				pack: [],
+				sub: null,
+				params: null | []
+			}): true;
+			case TPath({
+				name: "ServerMarkup",
+				pack: ["wordpress", "hx", "hxx"],
+				sub: null,
+				params: null | []
+			}): true;
+			default: false;
 		};
 	}
 	#end

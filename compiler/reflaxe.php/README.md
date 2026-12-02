@@ -53,9 +53,12 @@ The current admitted surface is deliberately bounded:
   `extern` class may use `@:phpGlobalFunction("name")`, and an ordinary Haxe
   call with admitted `String` arguments lowers to a validated, root-qualified
   PHP global call. The call may be a statement, or a value when the method
-  returns `String` (or a typedef or plain abstract of it), for example
-  `"<" + Native.upper(name) + ">"`. The function name cannot contain PHP
-  syntax;
+  is declared to return `String` or a typedef of it, for example
+  `"<" + Native.upper(name) + ">"`. An abstract return, even a plain one
+  over `String`, is rejected for a value call, because the extern would
+  then create that abstract's values without the abstract's own code. The
+  annotation is accepted only on methods. The function name cannot contain
+  PHP syntax;
 - every admitted type also when it is reached through a typedef
   (`typedef Count = Int`, including typedefs of typedefs) or a plain abstract.
   A plain abstract is one that is not a core type and declares nothing that

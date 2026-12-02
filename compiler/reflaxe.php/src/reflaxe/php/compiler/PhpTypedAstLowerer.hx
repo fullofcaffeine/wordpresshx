@@ -791,7 +791,11 @@ class PhpTypedAstLowerer {
 		if (matches.length != 1) {
 			Context.error("reflaxe.php native global functions require exactly one @:phpGlobalFunction annotation", field.pos);
 		}
-		if (!classType.isExtern || !field.isPublic) {
+		final isMethod = switch (field.kind) {
+			case FMethod(_): true;
+			case FVar(_, _): false;
+		};
+		if (!classType.isExtern || !field.isPublic || !isMethod) {
 			Context.error("reflaxe.php @:phpGlobalFunction is allowed only on public static extern methods", field.pos);
 		}
 		final entry = matches[0];
@@ -1241,10 +1245,17 @@ class PhpTypedAstLowerer {
 			// `"<" + Native.upper(name) + ">"`. The same annotation rules as a
 			// native statement call apply (see nativeGlobalName), and every
 			// argument must be an admitted String expression.
+			//
+			// The declared return must be String itself or a typedef of it. A
+			// plain abstract over String is the same PHP string, but returning
+			// one would let an ordinary extern declaration create values of a
+			// type whose values only its own code may create.
 			case TField(_, FStatic(classRef, fieldRef)) if (hasNativeGlobalAnnotation(fieldRef.get())):
 				final nativeName = nativeGlobalName(classRef.get(), fieldRef.get());
-				if (nativeName == null || PhpHaxeTypes.classify(call.t) != HaxeString) {
-					Context.error("reflaxe.php native global calls used as a value must return String", call.pos);
+				if (nativeName == null || !PhpHaxeTypes.isStringOrTypedefOfString(call.t)) {
+					Context.error("reflaxe.php native global calls used as a value must be declared to return String or a typedef of String, not "
+						+ TypeTools.toString(call.t),
+						call.pos);
 					PhpString("");
 				} else {
 					PhpFunctionCall(nativeName, arguments.map(lowerStringValue));

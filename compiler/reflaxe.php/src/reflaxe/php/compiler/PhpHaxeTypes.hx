@@ -63,6 +63,21 @@ class PhpHaxeTypes {
 		}
 	}
 
+	/**
+		True for `String` itself or a typedef of it. Unlike `classify`, this
+		does not follow abstracts, even plain ones: an abstract over String is a
+		distinct type whose values only its own code (or a macro) may create.
+	**/
+	public static function isStringOrTypedefOfString(type:Type):Bool {
+		return switch (type) {
+			case TMono(_.get() => bound) if (bound != null): isStringOrTypedefOfString(bound);
+			case TLazy(resolve): isStringOrTypedefOfString(resolve());
+			case TType(_.get() => definition, parameters):
+				isStringOrTypedefOfString(TypeTools.applyTypeParameters(definition.type, definition.params, parameters));
+			case _: isString(type);
+		}
+	}
+
 	/** True for the parameterless core type `name` from StdTypes (Void, Int, Bool). **/
 	static function isStdType(type:Type, name:String):Bool {
 		return switch (type) {

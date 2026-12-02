@@ -130,10 +130,12 @@ def page(page_class: str, title: str, href: str) -> str:
 
 
 # The fixed part of TodoCard.card, escaped by the compiler from the source text
-# `Tom &amp; Jerry's "list" &lt;draft&gt;` and the literal href.
+# `Tom &amp; Jerry's "list" &lt;draft&gt;` and the literal href, with
+# disabled={true} written as a bare attribute and hidden={false} left out.
 CARD_BODY = (
     "<p>Tom &amp; Jerry's \"list\" &lt;draft&gt;</p><hr>"
     '<a href="/todos?view=all&amp;sort=new">All tasks</a>'
+    '<button type="button" disabled>Done</button>'
 )
 
 expected = {
@@ -166,7 +168,8 @@ expected = {
     ),
     # wp_kses_post keeps <strong>, removes the <script> tags but not their
     # text, removes the onclick attribute, and strips the javascript: scheme
-    # from href. The card is ServerMarkup and is written unchanged.
+    # from href. The card is ServerMarkup and is written unchanged. esc_url
+    # keeps the Url.literal help link unchanged.
     "withNote": (
         '<section class="todo-note">'
         '<article class="todo-card" aria-label="Buy milk" data-state="open">'

@@ -20,6 +20,9 @@ class Url {
 	public static macro function literal(value:ExprOf<String>):ExprOf<ValidatedUrl> {
 		final validatedUrl = Context.getType("wordpress.hx.output.ValidatedUrl");
 		final text = switch value.expr {
+			// A single-quoted string with `$` interpolates: it is not a literal.
+			case EConst(CString(text, SingleQuotes)) if (text.indexOf("$") >= 0):
+				return OutputBrand.reject("WPXHXX2022 Url.literal requires a string literal without interpolation", value.pos, validatedUrl);
 			case EConst(CString(text, _)): text;
 			default:
 				return OutputBrand.reject("WPXHXX2022 Url.literal requires a string literal; a run-time URL needs a run-time validator", value.pos,

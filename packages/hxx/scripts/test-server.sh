@@ -4,8 +4,8 @@
 # Compiles fixtures/server-hxx twice and requires identical output, compares
 # the generated PHP with a golden reviewed by hand, lints it, checks that no
 # parser or UI runtime reaches the output, and requires each compile-negative
-# fixture to fail with its diagnostic at its own source line and without
-# writing output. test-server-wordpress.sh renders the same PHP in WordPress.
+# fixture to fail with exactly one diagnostic, in its own source file, and
+# without writing output. test-server-wordpress.sh renders the same PHP in WordPress.
 set -euo pipefail
 
 package_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -58,15 +58,22 @@ else
 fi
 
 # expect_compile_failure <fixture> <expected diagnostic text> [extra Haxe arguments...]
+#
+# A fixture that needs a declaration outside its source root (an extern, as a
+# library would provide) keeps it in negative-support/<fixture>.
 expect_compile_failure() {
 	local fixture="$1"
 	local expected="$2"
 	shift 2
 	local output_root="${temporary_root}/negative-${fixture}"
+	local support=()
+	if [[ -d "${fixture_root}/negative-support/${fixture}" ]]; then
+		support=(-cp "${fixture_root}/negative-support/${fixture}")
+	fi
 	local diagnostic
 	local exit_code
 	set +e
-	diagnostic="$(server_hxx_compile "${fixture_root}/negative/${fixture}" "${output_root}" "$@" 2>&1)"
+	diagnostic="$(server_hxx_compile "${fixture_root}/negative/${fixture}" "${output_root}" "${support[@]+"${support[@]}"}" "$@" 2>&1)"
 	exit_code=$?
 	set -e
 	if ((exit_code == 0)); then
@@ -84,7 +91,7 @@ expect_compile_failure() {
 		exit 1
 	fi
 	# One problem, one error: no follow-on errors from later passes.
-	if [[ "${fixture}" != "not_enabled" ]] \
+	if [[ "${fixture}" != "not_enabled" && "${fixture}" != "markup_outside_context" ]] \
 		&& (($(grep -c -F -- "negative/${fixture}/server_hxx/Main.hx:" <<<"${diagnostic}") != 1)); then
 		printf '%s\n' "${diagnostic}" >&2
 		echo "server HXX negative fixture reported more than one error: ${fixture}" >&2
@@ -108,8 +115,26 @@ expect_compile_failure url_literal_scheme 'WPXHXX2021 URL literal "javascript:al
 expect_compile_failure url_literal_backslash "contains whitespace, a control character, or a backslash" "${server_hxx_enable[@]}"
 expect_compile_failure text_child_type "WPXHXX2040 element text accepts String, ServerMarkup, or KsesHtml<PostContentPolicy>, found wordpress.hx.output.ValidatedUrl" "${server_hxx_enable[@]}"
 expect_compile_failure markup_in_attribute "WPXHXX2030 attribute title accepts String, found wordpress.hx.hxx.ServerMarkup" "${server_hxx_enable[@]}"
-# Without ServerHxx.enable(), Haxe itself rejects the unprocessed markup.
+expect_compile_failure dynamic_boolean_attribute "WPXHXX2031 boolean attribute disabled on <button> accepts only true or false literals" "${server_hxx_enable[@]}"
+expect_compile_failure url_protocol_relative 'WPXHXX2021 URL literal "//evil.test/" for href on <a> must start with' "${server_hxx_enable[@]}"
+expect_compile_failure url_attribute_whitespace 'WPXHXX2021 URL literal " /todos" for href on <a> contains whitespace' "${server_hxx_enable[@]}"
+expect_compile_failure url_attribute_backslash 'for href on <a> contains whitespace, a control character, or a backslash' "${server_hxx_enable[@]}"
+expect_compile_failure url_literal_not_literal "WPXHXX2022 Url.literal requires a string literal" "${server_hxx_enable[@]}"
+expect_compile_failure url_literal_interpolated "WPXHXX2022 Url.literal requires a string literal without interpolation" "${server_hxx_enable[@]}"
+expect_compile_failure duplicate_attribute "WPXHXX2012 duplicate attribute class on <div>" "${server_hxx_enable[@]}"
+expect_compile_failure control_flow "WPXHXX2041 server HXX does not lower if, for, switch, or let blocks yet" "${server_hxx_enable[@]}"
+expect_compile_failure int_text "WPXHXX2040 element text accepts String, ServerMarkup, or KsesHtml<PostContentPolicy>, found Int" "${server_hxx_enable[@]}"
+expect_compile_failure namespaced_attribute "WPXHXX2011 attribute xlink:href on <a> is not admitted: namespaced attributes" "${server_hxx_enable[@]}"
+expect_compile_failure uppercase_event "WPXHXX2011 attribute onClick on <button> is not admitted: attribute names must be written in lower case" "${server_hxx_enable[@]}"
+expect_compile_failure imported_markup "WPXHXX2042 server HXX does not admit imported markup" "${server_hxx_enable[@]}"
+expect_compile_failure kses_other_policy "WPXHXX2050 server HXX writes only KsesHtml<PostContentPolicy>, found wordpress.hx.output.KsesHtml<String>" "${server_hxx_enable[@]}"
+# An extern declared to return ServerMarkup would turn any string into
+# markup; reflaxe.php admits a native value call only when it returns String.
+expect_compile_failure extern_markup_forge "reflaxe.php native global calls used as a value must be declared to return String or a typedef of String, not wordpress.hx.hxx.ServerMarkup" "${server_hxx_enable[@]}"
+# Without ServerHxx.enable(), or outside a function declared to return
+# ServerMarkup, no macro processes the markup and Haxe itself rejects it.
 expect_compile_failure not_enabled "Markup literals must be processed by a macro"
+expect_compile_failure markup_outside_context "Markup literals must be processed by a macro" "${server_hxx_enable[@]}"
 
 python3 "${repository_root}/scripts/lint/haxe-weak-type-guard.py" \
 	"${package_root}/src" \

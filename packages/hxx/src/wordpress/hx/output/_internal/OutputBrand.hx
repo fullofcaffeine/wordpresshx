@@ -23,7 +23,7 @@ class OutputBrand {
 		if (identity(typed.t) != "String") {
 			Context.error('internal error: only a String expression can become ${describe(contract)}', position);
 		}
-		return Context.storeTypedExpr({expr: typed.expr, pos: position, t: contract});
+		return wrap(typed, contract, position);
 	}
 
 	/**
@@ -39,7 +39,17 @@ class OutputBrand {
 
 	/** The same typed expression, typed as `String`: a contract value written into markup that the lowerer already escaped. **/
 	public static function asString(typed:TypedExpr, position:Position):Expr {
-		return Context.storeTypedExpr({expr: typed.expr, pos: position, t: Context.getType("String")});
+		return wrap(typed, Context.getType("String"), position);
+	}
+
+	/**
+		The typed expression inside parentheses that carry the new type. The
+		expression itself keeps its own type, so a later pass still sees what
+		it really is: reflaxe.php must still see that an extern call was
+		declared to return ServerMarkup, and reject it.
+	**/
+	static function wrap(typed:TypedExpr, type:Type, position:Position):Expr {
+		return Context.storeTypedExpr({expr: TParenthesis(typed), pos: position, t: type});
 	}
 
 	/**

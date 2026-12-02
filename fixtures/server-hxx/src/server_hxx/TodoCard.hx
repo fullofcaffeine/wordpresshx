@@ -12,13 +12,14 @@ class TodoCard {
 		return <main class={pageClass}><h1>{title}</h1><a href={detailsUrl}>Open task</a></main>;
 	}
 
-	/** Literal text and attributes, indentation, a void element, and a literal URL checked at compile time. */
+	/** Literal text and attributes, indentation, a void element, boolean attributes, and a literal URL checked at compile time. */
 	public static function card(title:String, label:String):ServerMarkup {
 		return <article class="todo-card" aria-label={label} data-state="open">
 			<h2>{title}</h2>
 			<p>Tom &amp; Jerry's "list" &lt;draft&gt;</p>
 			<hr />
 			<a href="/todos?view=all&amp;sort=new">All tasks</a>
+			<button type="button" disabled={true} hidden={false}>Done</button>
 		</article>;
 	}
 

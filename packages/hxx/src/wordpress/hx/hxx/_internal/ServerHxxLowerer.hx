@@ -44,8 +44,11 @@ private class ServerHxxFailure extends haxe.Exception {
 	- a URL attribute: `ValidatedUrl` through `esc_url`, or a literal checked
 	  at compile time.
 
-	Elements and attributes come from `HtmlGrammar`. Literal text and literal
-	attribute values are escaped here at compile time. Anything the table
+	Elements and attributes come from `HtmlGrammar`. Text and quoted attribute
+	values written in the markup are escaped here at compile time. A value in
+	`{...}` always goes through its WordPress function at run time, even when
+	Haxe knows it is a constant, so it renders the same as the same value in
+	a variable. Anything the table
 	rejects or this slice does not lower yet is a compile error at its source
 	position, so no markup is emitted for it.
 **/
@@ -54,11 +57,16 @@ class ServerHxxLowerer {
 
 	final segments:Array<MarkupSegment> = [];
 
-	function new() {}
+	/** The file that contains the markup expression. **/
+	final sourceFile:String;
+
+	function new(sourceFile:String) {
+		this.sourceFile = sourceFile;
+	}
 
 	public static function lower(markup:Expr):Expr {
 		final markupType = Context.getType("wordpress.hx.hxx.ServerMarkup");
-		final lowerer = new ServerHxxLowerer();
+		final lowerer = new ServerHxxLowerer(Context.getPosInfos(markup.pos).file);
 		try {
 			lowerer.children(HxxParserAdapter.parseSyntax(markup));
 		} catch (failure:ServerHxxFailure) {
@@ -82,6 +90,11 @@ class ServerHxxLowerer {
 			return;
 		}
 		for (child in source.items) {
+			// tink_hxx's `{import "file"}` splices markup read from another file,
+			// from any path. Server HXX admits only markup written in place.
+			if (Context.getPosInfos(child.pos).file != sourceFile) {
+				fail("WPXHXX2042 server HXX does not admit imported markup; call a function that returns ServerMarkup instead", source.pos);
+			}
 			switch child.kind {
 				case Text(value):
 					final text = collapseWhitespace(value.value);
@@ -104,11 +117,6 @@ class ServerHxxLowerer {
 
 	function childExpression(value:Expr):Void {
 		final typed = Context.typeExpr(value);
-		final constant = constantString(typed);
-		if (constant != null && OutputBrand.identity(typed.t) == "String") {
-			emit(StaticMarkup(escapeText(constant)));
-			return;
-		}
 		switch OutputBrand.identity(typed.t) {
 			case "String":
 				emit(EscapedValue(macro @:pos(value.pos) wordpress.hx.hxx._internal.ServerSinks.text($e{Context.storeTypedExpr(typed)})));
@@ -206,11 +214,6 @@ class ServerHxxLowerer {
 			return;
 		}
 		final typed = Context.typeExpr(value);
-		final constant = constantString(typed);
-		if (constant != null && OutputBrand.identity(typed.t) == "String") {
-			emit(StaticMarkup(' ${name.value}="${escapeAttribute(constant)}"'));
-			return;
-		}
 		if (OutputBrand.identity(typed.t) != "String") {
 			fail('WPXHXX2030 attribute ${name.value} accepts String, found ${OutputBrand.describe(typed.t)}', value.pos);
 		}
@@ -235,19 +238,13 @@ class ServerHxxLowerer {
 				+ "use Url.literal for a fixed URL",
 				value.pos);
 		}
-		// `Url.literal("...")` was checked when it was created, so it is written as static markup.
-		final constant = constantString(typed);
-		if (constant != null && Url.literalRejection(constant) == null) {
-			emit(StaticMarkup(' ${name.value}="${escapeAttribute(constant)}"'));
-			return;
-		}
 		emit(StaticMarkup(' ${name.value}="'));
 		emit(EscapedValue(macro @:pos(value.pos) wordpress.hx.hxx._internal.ServerSinks.url($e{Context.storeTypedExpr(typed)})));
 		emit(StaticMarkup('"'));
 	}
 
 	function booleanAttribute(element:String, name:HxxSyntaxName, value:Expr):Void {
-		switch value.expr {
+		switch unparenthesized(value).expr {
 			case EConst(CIdent("true")):
 				emit(StaticMarkup(" " + name.value));
 			case EConst(CIdent("false")):
@@ -284,19 +281,23 @@ class ServerHxxLowerer {
 		return result == null ? macro @:pos(position) "" : result;
 	}
 
-	/** The value of a typed string constant, through the parentheses HXX puts around `{...}`. **/
-	static function constantString(typed:TypedExpr):Null<String> {
-		return switch typed.expr {
-			case TConst(TString(text)): text;
-			case TParenthesis(inner) | TMeta(_, inner): constantString(inner);
+	/**
+		The text of a quoted attribute value. A single-quoted Haxe string that
+		contains `$` interpolates, so it is an expression, not a literal.
+	**/
+	static function literalString(value:Expr):Null<String> {
+		return switch value.expr {
+			case EConst(CString(text, SingleQuotes)) if (text.indexOf("$") >= 0): null;
+			case EConst(CString(text, _)): text;
 			default: null;
 		}
 	}
 
-	static function literalString(value:Expr):Null<String> {
+	/** The expression inside the parentheses tink_hxx puts around an attribute's `{...}` value. **/
+	static function unparenthesized(value:Expr):Expr {
 		return switch value.expr {
-			case EConst(CString(text, _)): text;
-			default: null;
+			case EParenthesis(inner): unparenthesized(inner);
+			default: value;
 		}
 	}
 

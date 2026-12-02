@@ -19,7 +19,9 @@ The gate requires Haxe 4.3.7, npm package Lix 15.12.4 (whose CLI reports 15.12.2
 ## Server HXX
 
 A server (PHP) build that adds `--macro wordpress.hx.hxx.ServerHxx.enable()`
-lets a typed function return markup directly:
+lets a function declared to return `ServerMarkup` return markup directly.
+The declared return type is the HXX context; markup elsewhere is a compile
+error:
 
 ```haxe
 public static function page(pageClass:String, title:String, detailsUrl:ValidatedUrl):ServerMarkup {
@@ -44,7 +46,11 @@ public static function page(string $pageClass, string $title, string $detailsUrl
 | element text | `KsesHtml<PostContentPolicy>` from `Kses.postContent` | `wp_kses_post` |
 | ordinary attribute | `String` | `esc_attr` |
 | `href`, `src`, `action`, `formaction` | `ValidatedUrl` | `esc_url` |
-| any attribute or text | a literal | escaped at compile time |
+| text or a quoted attribute value written in the markup | literal | escaped at compile time |
+
+A value in `{...}` always goes through its WordPress function at run time,
+even a constant, so `{"Fish &amp; Chips"}` renders like the same string in a
+variable (`esc_html` does not encode an existing reference twice).
 
 `ServerMarkup`, `ValidatedUrl`, and `KsesHtml` have no constructor and no
 conversion from `String`; only the compile-time macros create them. A URL
@@ -59,9 +65,15 @@ documents, and other namespaces, each with a positioned compile error. The
 SDK-080 parser adapter reads its element and void-element lists too.
 
 Not lowered yet, each a compile error: `if`/`for`/`switch`/`let` blocks,
-spreads, components, dynamic boolean attributes, and values other than
-those in the table, such as `Int` text. reflaxe.php also requires every
-parameter of a `ServerMarkup` function to be `String`-represented.
+spreads, components, `{import "file"}`, dynamic boolean attributes, and
+values other than those in the table, such as `Int` text. reflaxe.php also
+requires every parameter of a `ServerMarkup` function to be
+`String`-represented, and rejects an extern declared to return
+`ServerMarkup` (or any abstract) when its call is used as a value.
+
+Known gaps: tink_hxx 0.25.1 decodes only named character references in
+markup text, so `&#60;` is shown literally as `&#60;` rather than as `<`.
+Text inside `<pre>` follows the same whitespace rule as other text.
 
 Run the compile, golden, and compile-negative gate, then the WordPress 7.0
 rendering gate (Docker):

@@ -16,7 +16,8 @@ package wordpress.hx.hxx;
 	escaped every interpolated value for its position (ADR-012 compiler
 	markup). It has no constructor and no conversion from or to `String`, so
 	a string that happens to contain markup cannot become `ServerMarkup`, and
-	markup cannot be used where text is expected. At run time it is the PHP
-	string the lowerer built.
+	markup cannot be passed where a `String` is required. (Haxe's `+` still
+	accepts it next to a string; server HXX then escapes the result as text.)
+	At run time it is the PHP string the lowerer built.
 **/
 abstract ServerMarkup(String) {}
