@@ -37,6 +37,27 @@ files. `bd memories` lists the owner's product directives and decisions.
   real Haxe-only plugin in WordPress), `wordpresshx-sdk-plan.6` (dev loop) and
   `wordpresshx-sdk-plan.7` (browser half and Genes upgrade).
 
+## Goal
+
+- The project goal is the Beads epic `wordpresshx-khj` (owner request
+  2026-12-02): finish WordPressHx so that a developer or an AI agent builds,
+  checks and ships ordinary WordPress plugins, blocks, themes and complete
+  sites using only typed Haxe/HXX, verified in real WordPress. `bd show
+  wordpresshx-khj` lists its six stages and what is out of scope; `bd memories`
+  carries the same objective as `project-goal`.
+- When the owner asks you to set up a goal, or to keep working, without naming
+  another scope, use this goal. Pick the highest-priority ready task that
+  advances the earliest unfinished stage, confirm it is still needed, deliver
+  it through its own pull request, and close it only with native evidence.
+  An explicit narrower request from the owner takes precedence.
+- The goal is reached only when every stage's work is closed with evidence and
+  the owner records the release decision. An empty `bd ready` queue, a passing
+  projection, or a closed fragment is not completion. Record external blockers
+  in Beads and continue with other available work.
+- If your client has a native goal control, set it from the epic's objective;
+  otherwise say so and rely on Beads. Never claim a native goal exists without
+  seeing it.
+
 ## Pull-Request Delivery
 
 - Land every change through its own pull request: one branch, one focused
