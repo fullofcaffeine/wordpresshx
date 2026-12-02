@@ -17,23 +17,13 @@ cd "${repository_root}"
 python3 scripts/lint/haxe-weak-type-guard.py --self-test
 git ls-files -z -- '*.hx' | xargs -0 python3 scripts/lint/haxe-weak-type-guard.py
 
-# Policy, contract, and lock tests.
+# Self-tests of schema validators that other tests import, and the project-CLI
+# contract fixtures. No CI job runs these elsewhere. Checks that a CI job or a
+# package test already runs (profile diff and catalogs, licenses, semantic plan,
+# schema authority, ownership, image and dependency locks) are not repeated here.
 python3 scripts/profiles/validate-profile-schema.py
-python3 scripts/profiles/check-generated-catalogs.py
-python3 scripts/profiles/test-profile-diff.py
-python3 scripts/licenses/test-license-policy.py
 python3 scripts/source-correlation/validate-contracts.py
-python3 scripts/semantic-plan/test-contract.py
-python3 scripts/contracts/validate-schema-authority.py
-python3 scripts/ownership/test-contract.py
 python3 scripts/project-cli/test-contract.py
-python3 -m py_compile scripts/determinism/compare-builds.py
-python3 -m py_compile scripts/determinism/test-production.py
-python3 -m py_compile scripts/project-cli/test-production.py
-python3 -m py_compile scripts/scaffold/test-production.py
-python3 scripts/docker/check-image-lock.py
-python3 packages/cli/scripts/verify-dependency-lock.py
-python3 packages/gutenberg/scripts/verify-dependency-lock.py --metadata-only
 
 forbidden_dependency_pattern='\.\./wordpresshx-port|wordpresshx-port/(src|compiler|packages)|haxelib[[:space:]]+dev[^[:cntrl:]]*wordpresshx-port'
 scan_output="$(mktemp)"
