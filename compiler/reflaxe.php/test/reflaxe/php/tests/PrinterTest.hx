@@ -311,9 +311,9 @@ class PrinterTest {
 
 	static function testGeneratedOutputOwnership():Void {
 		final root = "build/generated-output-owner-test";
-		final rollbackRoot = "build/generated-output-owner-rollback-test";
+		final interruptedRoot = "build/generated-output-owner-interrupted-test";
 		final collisionRoot = "build/generated-output-owner-collision-test";
-		for (testRoot in [root, rollbackRoot, collisionRoot]) {
+		for (testRoot in [root, interruptedRoot, collisionRoot]) {
 			deleteTree(testRoot);
 		}
 
@@ -345,34 +345,62 @@ class PrinterTest {
 			new PhpOwnedGeneratedFile("modules/next.php", "next-v1\n")
 		]), "modified owned output");
 
-		final rollbackOwner = new PhpGeneratedOutputOwner(rollbackRoot);
-		rollbackOwner.publish([
+		// A publish that stops (killed build or failure) must never leave a tree
+		// that blocks the next build. A thrown checkpoint stops publish() where it
+		// is without any cleanup, as a killed process would.
+		final version1 = [
 			new PhpOwnedGeneratedFile("modules/keep.php", "keep-v1\n"),
 			new PhpOwnedGeneratedFile("modules/remove.php", "remove-v1\n")
-		]);
-		final previousManifest = File.getContent(rollbackRoot + "/" + PhpGeneratedOutputOwner.MANIFEST_PATH);
-		final failingOwner = new PhpGeneratedOutputOwner(rollbackRoot, checkpoint -> {
-			if (checkpoint == "after-artifacts") {
-				throw "injected publication failure";
-			}
-		});
-		assertThrows(() -> failingOwner.publish([
+		];
+		final version2 = [
 			new PhpOwnedGeneratedFile("modules/keep.php", "keep-v2\n"),
 			new PhpOwnedGeneratedFile("modules/add.php", "add-v1\n")
-		]), "owned publication rollback");
-		assertEquals("keep-v1\n", File.getContent(rollbackRoot + "/modules/keep.php"), "rollback restored update");
-		assertEquals("remove-v1\n", File.getContent(rollbackRoot + "/modules/remove.php"), "rollback restored stale file");
-		if (FileSystem.exists(rollbackRoot + "/modules/add.php")) {
-			throw "rollback retained a new output";
-		}
-		assertEquals(previousManifest, File.getContent(rollbackRoot + "/" + PhpGeneratedOutputOwner.MANIFEST_PATH), "rollback restored manifest");
+		];
+		new PhpGeneratedOutputOwner(interruptedRoot).publish(version1);
+		final version1Manifest = File.getContent(interruptedRoot + "/" + PhpGeneratedOutputOwner.MANIFEST_PATH);
+
+		// Stopped before the commit point: the previous tree is untouched.
+		assertThrows(() -> new PhpGeneratedOutputOwner(interruptedRoot, stopAt("after-staging")).publish(version2), "publish stopped after staging");
+		assertEquals("keep-v1\n", File.getContent(interruptedRoot + "/modules/keep.php"), "stopped before commit keeps the old file");
+		assertEquals("remove-v1\n", File.getContent(interruptedRoot + "/modules/remove.php"), "stopped before commit keeps the old stale file");
+		assertMissing(interruptedRoot + "/modules/add.php", "stopped before commit adds nothing");
+		assertEquals(version1Manifest, File.getContent(interruptedRoot + "/" + PhpGeneratedOutputOwner.MANIFEST_PATH),
+			"stopped before commit keeps the manifest");
+
+		// Stopped after the commit point, between two renames: the next publish
+		// finishes the interrupted one first, then publishes its own files.
+		assertThrows(() -> new PhpGeneratedOutputOwner(interruptedRoot, stopAt("after-switch:modules/add.php")).publish(version2),
+			"publish stopped between renames");
+		assertEquals("add-v1\n", File.getContent(interruptedRoot + "/modules/add.php"), "first rename happened");
+		assertEquals("keep-v1\n", File.getContent(interruptedRoot + "/modules/keep.php"), "second rename did not happen");
+		new PhpGeneratedOutputOwner(interruptedRoot).publish([new PhpOwnedGeneratedFile("modules/keep.php", "keep-v3\n")]);
+		assertEquals("keep-v3\n", File.getContent(interruptedRoot + "/modules/keep.php"), "next publish after interruption");
+		assertMissing(interruptedRoot + "/modules/add.php", "file of the finished interrupted publish is stale afterwards");
+		assertMissing(interruptedRoot + "/modules/remove.php", "stale file of the interrupted publish removed");
+		assertMissing(interruptedRoot + "/" + PhpGeneratedOutputOwner.NEXT_MANIFEST_PATH, "journal removed");
+		assertMissing(interruptedRoot + "/" + PhpGeneratedOutputOwner.STAGE_DIRECTORY, "staging removed");
+		assertEquals("unowned\n", File.getContent(root + "/user.txt"), "unowned file still preserved");
 
 		FileSystem.createDirectory(collisionRoot + "/modules");
 		File.saveContent(collisionRoot + "/modules/collision.php", "user-owned\n");
 		assertThrows(() -> new PhpGeneratedOutputOwner(collisionRoot).publish([new PhpOwnedGeneratedFile("modules/collision.php", "generated\n")]),
 			"unowned output collision");
-		for (testRoot in [root, rollbackRoot, collisionRoot]) {
+		for (testRoot in [root, interruptedRoot, collisionRoot]) {
 			deleteTree(testRoot);
+		}
+	}
+
+	static function stopAt(name:String):(checkpoint:String) -> Void {
+		return checkpoint -> {
+			if (checkpoint == name) {
+				throw "publish stopped at " + name;
+			}
+		};
+	}
+
+	static function assertMissing(path:String, label:String):Void {
+		if (FileSystem.exists(path)) {
+			throw label + ": " + path + " still exists";
 		}
 	}
 
