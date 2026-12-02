@@ -41,8 +41,12 @@ files. `bd memories` lists the owner's product directives and decisions.
 
 - Land every change through its own pull request: one branch, one focused
   change, a plain-language description, merged after CI passes. Use squash
-  merges. This replaces the earlier direct-to-main rule (owner decision
-  2026-12-01), and matches `../genes` and `../haxe.elixir.codex`.
+  merges for a single PR. This replaces the earlier direct-to-main rule
+  (owner decision 2026-12-01), and matches `../genes` and `../haxe.elixir.codex`.
+- For a stack of PRs (each based on the previous branch), merge each with a
+  merge commit so the branches above stay valid without rebasing or
+  force-pushing. Retarget the next PR to `main` before deleting the merged
+  branch: deleting a PR's base branch closes that PR.
 - Write the PR description for a reader without project history: what went
   wrong or what is missing, why, what the change does, how it was tested, and
   what is not covered. Lead with observable behavior, not internal jargon.
