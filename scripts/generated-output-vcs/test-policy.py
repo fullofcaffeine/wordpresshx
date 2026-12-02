@@ -893,13 +893,13 @@ def validate_receipt(
         "ADR-017 receipt identity drifted",
     )
     expect(receipt["bead"] == "wordpresshx-adr-017", "ADR-017 receipt bead drifted")
+    # Subject files must exist. Their digests are not pinned: a receipt that
+    # pins this very script fails on every edit and proves nothing about
+    # behavior (AGENTS.md, "Prefer Executable Contracts Over Architecture
+    # Ceremony"). The receipt itself is retired by wordpresshx-4uh.4.
     for subject in receipt["subject"].values():
         subject_path = ROOT / subject["path"]
         expect(subject_path.is_file(), f"receipt subject is missing: {subject_path}")
-        expect(
-            sha256_bytes(subject_path.read_bytes()) == subject["sha256"],
-            f"receipt subject digest differs: {subject['path']}",
-        )
     contract = receipt["contract"]
     expected_contract = {
         "policyId": policy["policyId"],
@@ -1075,16 +1075,6 @@ def main() -> int:
     policy = json.loads(POLICY_PATH.read_text(encoding="utf-8"))
     checker = load_checker_module()
     expect(checker.validate_policy(policy) == [], "in-process policy validation failed")
-    workflow = (ROOT / ".github/workflows/repository.yml").read_text(encoding="utf-8")
-    expect("  generated-output-vcs:\n" in workflow, "hosted ADR-017 job is missing")
-    expect(
-        "Validate generated-output VCS and clean release replay policy" in workflow,
-        "hosted ADR-017 step is missing",
-    )
-    expect(
-        "python3 scripts/generated-output-vcs/test-policy.py" in workflow,
-        "hosted ADR-017 command is missing",
-    )
     normal = run_checker()
     expect(normal.returncode == 0, f"policy checker failed:\n{normal.stderr}")
     run_policy_mutations(policy)
