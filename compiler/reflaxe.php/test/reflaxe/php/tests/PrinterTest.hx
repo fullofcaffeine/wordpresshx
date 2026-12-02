@@ -43,6 +43,7 @@ class PrinterTest {
 
 	static function main():Void {
 		testExpressions();
+		testOperatorPrecedence();
 		testStatements();
 		testClassShapes();
 		testFileDeclarationsAndSourceRanges();
@@ -75,6 +76,38 @@ class PrinterTest {
 			printer.printExpr(PhpRequire(PhpBinop(".", PhpMagicConst("__DIR__"), PhpString("/classmap.php")), false)), "required data projection");
 		assertEquals("require_once __DIR__ . '/autoload.php'",
 			printer.printExpr(PhpRequire(PhpBinop(".", PhpMagicConst("__DIR__"), PhpString("/autoload.php")), true)), "required-once projection");
+	}
+
+	/**
+		Expected text is written from the PHP manual's precedence table, not
+		taken from printer output. Each tree must read back unchanged in PHP.
+	**/
+	static function testOperatorPrecedence():Void {
+		final a = PhpVar("a");
+		final b = PhpVar("b");
+		final c = PhpVar("c");
+		assertEquals("! ( $a !== $b )", printer.printExpr(PhpNot(PhpBinop("!==", a, b))), "negated inequality");
+		assertEquals("! ( \\strcmp( $a, $b ) < 0 )", printer.printExpr(PhpNot(PhpBinop("<", PhpFunctionCall("\\strcmp", [a, b]), PhpInt(0)))),
+			"negated comparison");
+		assertEquals("! $a && $b", printer.printExpr(PhpBinop("&&", PhpNot(a), b)), "negation binds tighter than &&");
+		assertEquals("! $a instanceof Foo", printer.printExpr(PhpNot(PhpInstanceOf(a, "Foo"))), "instanceof binds tighter than negation");
+		assertEquals("4 * ( 5 % 3 )", printer.printExpr(PhpBinop("*", PhpInt(4), PhpBinop("%", PhpInt(5), PhpInt(3)))), "remainder grouped right of product");
+		assertEquals("4 * 5 % 3", printer.printExpr(PhpBinop("%", PhpBinop("*", PhpInt(4), PhpInt(5)), PhpInt(3))), "left-associative product");
+		assertEquals("$a - ( $b - $c )", printer.printExpr(PhpBinop("-", a, PhpBinop("-", b, c))), "grouped right difference");
+		assertEquals("$a - $b - $c", printer.printExpr(PhpBinop("-", PhpBinop("-", a, b), c)), "left-associative difference");
+		assertEquals("$a + $b * $c", printer.printExpr(PhpBinop("+", a, PhpBinop("*", b, c))), "tighter right operand");
+		assertEquals("( $a + $b ) * $c", printer.printExpr(PhpBinop("*", PhpBinop("+", a, b), c)), "looser left operand");
+		assertEquals("'n=' . ( $a + $b )", printer.printExpr(PhpBinop(".", PhpString("n="), PhpBinop("+", a, b))), "concatenation mixed with sum");
+		assertEquals("( $a << $b ) . $c", printer.printExpr(PhpBinop(".", PhpBinop("<<", a, b), c)), "concatenation mixed with shift");
+		assertEquals("'a' . $b . $c", printer.printExpr(PhpBinop(".", PhpBinop(".", PhpString("a"), b), c)), "chained concatenation");
+		assertEquals("( $a == $b ) == $c", printer.printExpr(PhpBinop("==", PhpBinop("==", a, b), c)), "equality does not associate");
+		assertEquals("(int) ( $a / $b )", printer.printExpr(PhpCastInt(PhpBinop("/", a, b))), "integer conversion of a quotient");
+		assertEquals("- ( $a + $b )", printer.printExpr(PhpNegate(PhpBinop("+", a, b))), "negated sum");
+		assertEquals("( $a ? $b : $c ) ? $a : $b", printer.printExpr(PhpTernary(PhpTernary(a, b, c), a, b)), "nested ternary condition");
+		assertEquals("$a ?? $b ?? $c", printer.printExpr(PhpNullCoalesce(a, PhpNullCoalesce(b, c))), "right-associative null coalescing");
+		assertEquals("( $a ?? $b ) ?? $c", printer.printExpr(PhpNullCoalesce(PhpNullCoalesce(a, b), c)), "grouped left null coalescing");
+		assertEquals("( new Foo() )->run()", printer.printExpr(PhpMethodCall(PhpNew("Foo", []), "run", [])), "method call on a new object");
+		assertEquals("( $a ?? $b )->run()", printer.printExpr(PhpMethodCall(PhpNullCoalesce(a, b), "run", [])), "method call on an expression");
 	}
 
 	static function testStatements():Void {

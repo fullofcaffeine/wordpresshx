@@ -403,8 +403,8 @@ class PhpPrinter {
 			case PhpString(value): quote(value);
 			case PhpConst(name): qualifiedName(name, "constant");
 			case PhpMagicConst(name): magicConstant(name);
-			case PhpArrayRead(base, key): printExpr(base, depth) + "[" + printArrayKey(key, depth) + "]";
-			case PhpArrayAppend(base): printExpr(base, depth) + "[]";
+			case PhpArrayRead(base, key): printDereferenced(base, depth) + "[" + printArrayKey(key, depth) + "]";
+			case PhpArrayAppend(base): printDereferenced(base, depth) + "[]";
 			case PhpLongArray(entries): printLongArray(entries, depth, false);
 			case PhpNew(className, args): printNew(className, args, depth);
 			case PhpNewDynamic(classExpr, args): printDynamicNew(classExpr, args, depth);
@@ -418,31 +418,38 @@ class PhpPrinter {
 			case PhpStaticProperty(className, property):
 				qualifiedName(className, "class") + "::$" + identifier(property);
 			case PhpMethodCall(target, method, args):
-				printExpr(target, depth) + "->" + identifier(method) + printCallArgs(args, depth);
+				printDereferenced(target, depth)
+				+ "->"
+				+ identifier(method)
+				+ printCallArgs(args, depth);
 			case PhpObjectProperty(target, property):
-				printExpr(target, depth) + "->" + identifier(property);
+				printDereferenced(target, depth) + "->" + identifier(property);
 			case PhpDynamicObjectProperty(target, property):
 				printDynamicObjectProperty(target, property, depth);
 			case PhpFunctionCall(name, args):
 				qualifiedName(name, "function") + printCallArgs(args, depth);
 			case PhpRequire(path, once): (once ? "require_once " : "require ") + printExpr(path, depth);
 			case PhpInvoke(callable, args):
-				printExpr(callable, depth) + printCallArgs(args, depth);
+				printDereferenced(callable, depth) + printCallArgs(args, depth);
 			case PhpCallableArray(target, method):
 				"array( " + printExpr(target, depth) + ", " + quote(method.value) + " )";
 			case PhpParenthesized(inner): "( " + printExpr(inner, depth) + " )";
 			case PhpBinop(op, left, right):
-				printExpr(left, depth) + " " + binaryOperator(op) + " " + printExpr(right, depth);
+				printBinaryOperand(op, left, false, depth)
+				+ " "
+				+ binaryOperator(op)
+				+ " "
+				+ printBinaryOperand(op, right, true, depth);
 			case PhpInstanceOf(value, className):
-				printExpr(value, depth) + " instanceof " + qualifiedName(className, "class");
+				printOperand(value, bindingPower(expr), depth) + " instanceof " + qualifiedName(className, "class");
 			case PhpNullCoalesce(left, right):
-				printExpr(left, depth) + " ?? " + printExpr(right, depth);
+				printOperand(left, NULL_COALESCE_POWER + 1, depth) + " ?? " + printOperand(right, NULL_COALESCE_POWER, depth);
 			case PhpTernary(condition, ifTrue, ifFalse):
-				printExpr(condition, depth)
+				printOperand(condition, TERNARY_POWER + 1, depth)
 				+ " ? "
-				+ printExpr(ifTrue, depth)
+				+ printOperand(ifTrue, TERNARY_POWER + 1, depth)
 				+ " : "
-				+ printExpr(ifFalse, depth);
+				+ printOperand(ifFalse, TERNARY_POWER + 1, depth);
 			case PhpAssignExpr(target, value):
 				printExpr(target, depth) + " = " + printExpr(value, depth);
 			case PhpPostDecrement(target): printExpr(target, depth) + "--";
@@ -450,12 +457,124 @@ class PhpPrinter {
 			case PhpClosure(parameters, captures, body, isStatic, returnType):
 				printClosure(parameters, captures, body, isStatic, returnType, depth);
 			case PhpReference(inner): "&" + printExpr(inner, depth);
-			case PhpNot(inner): "! " + printExpr(inner, depth);
-			case PhpNegate(inner): "- " + printExpr(inner, depth);
-			case PhpCastArray(inner): "(array) " + printExpr(inner, depth);
-			case PhpCastBool(inner): "(bool) " + printExpr(inner, depth);
-			case PhpCastInt(inner): "(int) " + printExpr(inner, depth);
-			case PhpCastString(inner): "(string) " + printExpr(inner, depth);
+			case PhpNot(inner): "! " + printOperand(inner, NOT_POWER, depth);
+			case PhpNegate(inner): "- " + printOperand(inner, PREFIX_POWER, depth);
+			case PhpCastArray(inner): "(array) " + printOperand(inner, PREFIX_POWER, depth);
+			case PhpCastBool(inner): "(bool) " + printOperand(inner, PREFIX_POWER, depth);
+			case PhpCastInt(inner): "(int) " + printOperand(inner, PREFIX_POWER, depth);
+			case PhpCastString(inner): "(string) " + printOperand(inner, PREFIX_POWER, depth);
+		}
+	}
+
+	/*
+		Operator precedence.
+
+		The IR is a tree, so the source language's precedence is already
+		resolved into its shape. The printer's job is to write that tree so PHP
+		reads it back unchanged. PHP precedence differs from Haxe: `!` binds
+		tighter than comparisons, and `%` shares a level with `*` and `/`. A
+		child is parenthesized when PHP would otherwise bind it differently.
+		Numbers follow the PHP manual's precedence table; higher binds tighter.
+	 */
+	static inline final ATOM_POWER = 100;
+	static inline final PREFIX_POWER = 85; // (int)-style conversions, unary minus, ++ and --
+	static inline final INSTANCEOF_POWER = 80;
+	static inline final NOT_POWER = 75;
+	static inline final NULL_COALESCE_POWER = 15;
+	static inline final TERNARY_POWER = 10;
+	static inline final ASSIGNMENT_POWER = 5;
+	static inline final REQUIRE_POWER = 3;
+
+	static function binaryPower(op:String):Int {
+		return switch (op) {
+			case "*", "/", "%": 70;
+			case "+", "-": 65;
+			case "<<", ">>": 60;
+			case ".": 55;
+			case "<", "<=", ">", ">=": 50;
+			case "==", "!=", "===", "!==": 45;
+			case "&": 40;
+			case "^": 35;
+			case "|": 30;
+			case "&&": 25;
+			case "||": 20;
+			case _: throw "Unsupported PHP binary operator: " + op;
+		}
+	}
+
+	static function bindingPower(expr:PhpExpr):Int {
+		return switch (expr) {
+			case PhpBinop(op, _, _): binaryPower(op);
+			case PhpNegate(_), PhpCastArray(_), PhpCastBool(_), PhpCastInt(_), PhpCastString(_), PhpPostDecrement(_): PREFIX_POWER;
+			case PhpInstanceOf(_, _): INSTANCEOF_POWER;
+			case PhpNot(_): NOT_POWER;
+			case PhpNullCoalesce(_, _): NULL_COALESCE_POWER;
+			case PhpTernary(_, _, _): TERNARY_POWER;
+			case PhpAssignExpr(_, _): ASSIGNMENT_POWER;
+			case PhpRequire(_, _): REQUIRE_POWER;
+			case _: ATOM_POWER;
+		}
+	}
+
+	/** Print `operand`, parenthesized when it binds more loosely than `minimumPower`. **/
+	function printOperand(operand:PhpExpr, minimumPower:Int, depth:Int):String {
+		final text = printExpr(operand, depth);
+		return bindingPower(operand) < minimumPower ? "( " + text + " )" : text;
+	}
+
+	function printBinaryOperand(op:String, operand:PhpExpr, isRight:Bool, depth:Int):String {
+		final text = printExpr(operand, depth);
+		return binaryOperandNeedsParentheses(op, operand, isRight) ? "( " + text + " )" : text;
+	}
+
+	static function binaryOperandNeedsParentheses(op:String, operand:PhpExpr, isRight:Bool):Bool {
+		final parentPower = binaryPower(op);
+		final operandPower = bindingPower(operand);
+		if (operandPower < parentPower) {
+			return true;
+		}
+		final operandOp = switch (operand) {
+			case PhpBinop(childOp, _, _): childOp;
+			case _: return false;
+		}
+		// PHP 7.4 reads `.` at the level of `+` and `-` and above `<<` and `>>`;
+		// PHP 8 reads it below all four. Parenthesize every mix so both agree.
+		if (mixesConcatenationWithArithmetic(op, operandOp)) {
+			return true;
+		}
+		if (operandPower > parentPower) {
+			return false;
+		}
+		// Same level: binary operators are left-associative, so a right operand
+		// keeps its grouping only with parentheses. Comparisons and equality do
+		// not associate at all in PHP.
+		return isRight || isNonAssociative(op);
+	}
+
+	static function mixesConcatenationWithArithmetic(parentOp:String, operandOp:String):Bool {
+		final concatenationIsInvolved = parentOp == "." || operandOp == ".";
+		final otherOp = parentOp == "." ? operandOp : parentOp;
+		return concatenationIsInvolved
+			&& parentOp != operandOp
+			&& (otherOp == "+" || otherOp == "-" || otherOp == "<<" || otherOp == ">>");
+	}
+
+	static function isNonAssociative(op:String):Bool {
+		return switch (op) {
+			case "<", "<=", ">", ">=", "==", "!=", "===", "!==": true;
+			case _: false;
+		}
+	}
+
+	/** Print the base of `->`, `[...]`, or a call, parenthesized unless PHP can dereference it directly. **/
+	function printDereferenced(base:PhpExpr, depth:Int):String {
+		final text = printExpr(base, depth);
+		return switch (base) {
+			case PhpVar(_), PhpArrayRead(_, _), PhpMethodCall(_, _, _), PhpObjectProperty(_, _), PhpDynamicObjectProperty(_, _), PhpStaticCall(_, _, _),
+				PhpStaticProperty(_, _), PhpFunctionCall(_, _), PhpInvoke(_, _), PhpParenthesized(_), PhpClassConst(_, _), PhpConst(_), PhpString(_),
+				PhpLongArray(_), PhpCallableArray(_, _):
+				text;
+			case _: "( " + text + " )";
 		}
 	}
 
@@ -679,7 +798,7 @@ class PhpPrinter {
 	}
 
 	function printDynamicObjectProperty(target:PhpExpr, property:PhpExpr, depth:Int):String {
-		final renderedTarget = printExpr(target, depth);
+		final renderedTarget = printDereferenced(target, depth);
 		return switch (property) {
 			case PhpVar(name): renderedTarget + "->$" + identifier(name);
 			case _: renderedTarget + "->{" + printExpr(property, depth) + "}";

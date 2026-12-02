@@ -74,7 +74,7 @@ The longer-term architecture should compose with the maintainer's broader Haxe c
 
 ## Product authority
 
-The canonical planning source is [wordpress-hx-sdk-product-requirements.md](wordpress-hx-sdk-product-requirements.md). It defines the exact-profile MVP, architecture, feasibility gates, risk register, evidence contract, and bounded 90-day sequence.
+The canonical planning source is [docs/product/wordpress-hx-sdk-product-requirements.md](docs/product/wordpress-hx-sdk-product-requirements.md). It defines the exact-profile MVP, architecture, feasibility gates, risk register, evidence contract, and bounded 90-day sequence.
 
 Work is tracked in the repository's beads database:
 

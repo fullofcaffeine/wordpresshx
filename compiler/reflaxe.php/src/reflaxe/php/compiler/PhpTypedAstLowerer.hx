@@ -992,6 +992,9 @@ class PhpTypedAstLowerer {
 
 	function lowerCondition(expression:TypedExpr, intArrayLengths:Map<Int, Int>):{expression:PhpExpr, mappingKind:String} {
 		return switch (expression.expr) {
+			// Unwrap first: a warm `haxe --wait` server hands back cached trees
+			// with TParenthesis around `if` conditions (see validateCondition).
+			case TMeta(_, inner) | TParenthesis(inner): lowerCondition(inner, intArrayLengths);
 			case TBinop(OpEq | OpNotEq, left, right) if (isExactStringValue(left) && isExactStringValue(right)):
 				final equality = switch (expression.expr) {
 					case TBinop(OpEq, _, _): true;
@@ -1018,7 +1021,6 @@ class PhpTypedAstLowerer {
 					expression: lowerBoolValue(expression),
 					mappingKind: "if-bool"
 				};
-			case TMeta(_, inner) | TParenthesis(inner): lowerCondition(inner, intArrayLengths);
 			case _:
 				Context.fatalError("reflaxe.php supports only admitted Int, String, and Bool conditions", expression.pos);
 				{expression: PhpBool(false), mappingKind: "if-unsupported"};

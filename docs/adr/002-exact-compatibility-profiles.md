@@ -141,9 +141,9 @@ No WordPress profile is supported merely because this ADR is accepted. The decis
 
 Reviewed sources:
 
-- [PRD §9 compatibility baselines and version profiles](../../wordpress-hx-sdk-product-requirements.md#9-compatibility-baselines-and-version-profiles);
-- [PRD exact-profile acceptance contract](../../wordpress-hx-sdk-product-requirements.md#5-acceptance-contract-for-a-production-candidate);
-- [PRD release/profile identity](../../wordpress-hx-sdk-product-requirements.md#24-packaging-versioning-release-engineering-and-update-policy);
+- [PRD §9 compatibility baselines and version profiles](../product/wordpress-hx-sdk-product-requirements.md#9-compatibility-baselines-and-version-profiles);
+- [PRD exact-profile acceptance contract](../product/wordpress-hx-sdk-product-requirements.md#5-acceptance-contract-for-a-production-candidate);
+- [PRD release/profile identity](../product/wordpress-hx-sdk-product-requirements.md#24-packaging-versioning-release-engineering-and-update-policy);
 - [ADR-001 claim vocabulary and provider separation](001-product-and-repository-boundary.md);
 - [`profiles/decision-lock.json`](../../profiles/decision-lock.json).
 
