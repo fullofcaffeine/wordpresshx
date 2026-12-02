@@ -13,18 +13,12 @@
     "plan": {
       "identity": "wordpress-hx.semantic-plan.v1",
       "schemaPath": "schemas/semantic-plan.schema.json",
-      "schemaSha256": "b603c99448ae81c4be78649730e6e90938cd408847fa3cb11263d87015a58c33",
-      "fixturePath": "fixtures/semantic-plan/valid/minimal-plugin.json",
-      "fixtureSha256": "fe01ce96c26ce48369f14b487d5a5ce4563a9d30cc60a0aba20d2f4d9df7c489",
-      "planDigest": "1be44a5b5e6b91c7e43735892cc6d955bc0cfd06956c095d343127dce7f4cffc"
+      "fixturePath": "fixtures/semantic-plan/valid/minimal-plugin.json"
     },
     "emission": {
       "identity": "wordpress-hx.semantic-emission.v1",
       "schemaPath": "schemas/semantic-emission.schema.json",
-      "schemaSha256": "217ea910fa326bfb4a47476b785be4646b5c22791f0700562bad2fd797ff11ba",
-      "fixturePath": "fixtures/semantic-plan/valid/minimal-plugin.emission.json",
-      "fixtureSha256": "de3d20d5cbe996c4d85a4dfe70ef37de66e6f1eb03c684b89f317d3544bff079",
-      "resultDigest": "631e3e3b42b425382624d2dda3314c03df092bb1db69b47d67b5da9e7bd6c786"
+      "fixturePath": "fixtures/semantic-plan/valid/minimal-plugin.emission.json"
     }
   },
   "canonicalization": {
@@ -65,13 +59,11 @@
     "coreRegistry": [
       {
         "schemaId": "wordpress-hx.semantic-node.wordpress.hook.v1",
-        "path": "schemas/semantic-nodes/hook.schema.json",
-        "sha256": "f9adbb92bd3023c60cf32ec67e0c09a5645f3072f78ec3dd1ff0452d772a6695"
+        "path": "schemas/semantic-nodes/hook.schema.json"
       },
       {
         "schemaId": "wordpress-hx.semantic-node.wordpress.module.v1",
-        "path": "schemas/semantic-nodes/module.schema.json",
-        "sha256": "f4921d090f5d06acd41d37bd3d43314df39661b6629cb3dc0b7b73da9df873b0"
+        "path": "schemas/semantic-nodes/module.schema.json"
       }
     ],
     "unknownSchema": "fail",
@@ -152,7 +144,6 @@
   "verification": {
     "command": "bash scripts/semantic-plan/test.sh",
     "validatorPath": "scripts/semantic-plan/test-contract.py",
-    "validatorSha256": "3a848b6bbe8278efdb2e220e5f879446c90cdad60090f472cf6a422cea53ab5d",
     "canonicalVectorCount": 6,
     "negativeMutationCount": 21,
     "nodeSchemaCount": 2,

@@ -16,12 +16,31 @@ from abi_model import AbiModel, AbiType, Candidate, merge_model
 
 
 ROOT = Path(__file__).resolve().parents[2]
-GENERATOR_PATH = Path(__file__).resolve()
 FIXTURE = ROOT / "fixtures" / "adoption-contract"
 INPUT_ROOT = Path(
     os.environ.get("WORDPRESSHX_ADOPTION_INPUT_ROOT", str(FIXTURE / "inputs"))
 ).resolve()
 CONTENT_ROOT = "generated/adoption/acme-calendar"
+
+# The contract and ownership formats require identity digests for the
+# generator, its source span, the toolchain lock and the bundle validator. The
+# fixture uses fixed values. They used to be live digests of this script and of
+# other repository files, which made the committed fixture stale on every
+# unrelated edit without testing anything. Production code checks only that
+# these fields are well-formed SHA-256 digests.
+FIXTURE_GENERATOR_SHA256 = (
+    "67f752e52bb0faafc1cf1064befdecb2ecd2a06d449cc8c7de4d4ea3c31f1be0"
+)
+FIXTURE_GENERATOR_SPAN_END = {"line": 1312, "column": 1, "offset": 48337}
+FIXTURE_TOOLCHAIN_SHA256 = (
+    "8281edf5ded2d106bd43d1adbaf8c45c2e25ec788cbb1802a4d24c05ff014576"
+)
+FIXTURE_VALIDATOR_CONFIG_SHA256 = (
+    "7f32dca7b0dba5b748cdcd59fc85c42fc01057bf24f96a3dd4294bf5b2b6ac84"
+)
+FIXTURE_VALIDATOR_TOOL_SHA256 = (
+    "10e678c17c687c95a5c9518109341cd6f099975eaa90ff0e654cf257544185de"
+)
 
 
 BINDING_POLICY: dict[str, tuple[str, str, str]] = {
@@ -275,7 +294,7 @@ def generate_documents(model: AbiModel) -> dict[str, dict[str, object]]:
     generator = {
         "id": "wordpress-hx-adoption-generator",
         "version": "0.0.0-fixture",
-        "sha256": file_sha256(GENERATOR_PATH),
+        "sha256": FIXTURE_GENERATOR_SHA256,
     }
     admitted = sorted(
         (binding(candidate) for candidate in model.admitted()),
@@ -1101,17 +1120,12 @@ def ownership_manifest(
     owned_files: dict[str, bytes],
     contract: dict[str, object],
 ) -> dict[str, object]:
-    source_bytes = GENERATOR_PATH.read_bytes()
     source_span = {
         "path": "scripts/adoption/generate-fixture.py",
-        "sourceSha256": sha256(source_bytes),
+        "sourceSha256": FIXTURE_GENERATOR_SHA256,
         "symbol": "write_documents",
         "start": {"line": 1, "column": 1, "offset": 0},
-        "end": {
-            "line": len(source_bytes.splitlines()),
-            "column": 1,
-            "offset": len(source_bytes),
-        },
+        "end": dict(FIXTURE_GENERATOR_SPAN_END),
     }
     file_records = [
         {
@@ -1152,9 +1166,9 @@ def ownership_manifest(
         "generator": {
             "cliVersion": "0.0.0-fixture",
             "generatorId": "wordpress-hx.adoption.generator",
-            "generatorSourceSha256": file_sha256(GENERATOR_PATH),
+            "generatorSourceSha256": FIXTURE_GENERATOR_SHA256,
             "sdkVersion": "0.0.0-fixture",
-            "toolchainSha256": file_sha256(ROOT / "manifests/toolchain.lock.json"),
+            "toolchainSha256": FIXTURE_TOOLCHAIN_SHA256,
         },
         "inputs": {
             "emissionResultSha256s": [
@@ -1178,16 +1192,11 @@ def ownership_manifest(
         ],
         "validators": [
             {
-                "configSha256": file_sha256(
-                    ROOT / "schemas/adoption-bundle.schema.json"
-                ),
+                "configSha256": FIXTURE_VALIDATOR_CONFIG_SHA256,
                 "outcome": "passed",
                 "scope": "complete-staged-tree",
                 "tool": "ADR-015 adoption bundle validator",
-                "toolSha256": file_sha256(
-                    ROOT
-                    / "fixtures/adoption-contract/test-ownership/adoption/ownership/AdoptionBundleValidator.hx"
-                ),
+                "toolSha256": FIXTURE_VALIDATOR_TOOL_SHA256,
                 "validatorId": "adoption.bundle",
                 "version": "v1",
             }

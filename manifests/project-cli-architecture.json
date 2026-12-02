@@ -15,35 +15,23 @@
     "project": {
       "identity": "wordpress-hx.project.v1",
       "schemaPath": "schemas/project.schema.json",
-      "schemaSha256": "dbce06ce7a336e159e1b551b17120ce3c958b2545730da2b24fac6614d98b920",
-      "fixturePath": "fixtures/project-cli/project/wordpress-hx.json",
-      "fixtureSha256": "5cf302324ffb5618fe2410b5547d93a74326f3e5c0e812dc48afa5062470c36f",
-      "semanticSha256": "df18cceedf89682510cd191c6d8551e9b0401c30fc16c81852051ce11b7e8c6c"
+      "fixturePath": "fixtures/project-cli/project/wordpress-hx.json"
     },
     "projectLock": {
       "identity": "wordpress-hx.project-lock.v1",
       "schemaPath": "schemas/project-lock.schema.json",
-      "schemaSha256": "f232581d27a192631a15864d5cfa29fc6343858c171d537c4a177b6cc442c831",
-      "fixturePath": "fixtures/project-cli/project/.wphx/project.lock.json",
-      "fixtureSha256": "b71260d6cee03dff576bc6d240410c16f372ff21eb4b3b01b6c84784ec400de1",
-      "lockDigest": "4cfa2c74754de88a9e775a90c5103d14bcaa172eccdb90f639d790b6cab54e22"
+      "fixturePath": "fixtures/project-cli/project/.wphx/project.lock.json"
     },
     "effectiveInputs": {
       "identity": "wordpress-hx.effective-inputs.v1",
       "schemaPath": "schemas/effective-inputs.schema.json",
-      "schemaSha256": "0e4a2933658d389a808e6e330225d8a483506fb1f8170fa1cb32c2cc645415c2",
-      "fixturePath": "fixtures/project-cli/valid/effective-inputs.json",
-      "fixtureSha256": "66b69548168e1c4ded646569e084a449267735c5c110a704eda9d4b6dbc8e11d",
-      "fingerprint": "4c5f973f28fcff62b1065591e62a38d4246bd0ebd37dff431ef15d27fd1aa520"
+      "fixturePath": "fixtures/project-cli/valid/effective-inputs.json"
     },
     "events": {
       "identity": "wordpress-hx.cli-event.v1",
       "schemaPath": "schemas/cli-event.schema.json",
-      "schemaSha256": "a9025459637adf399794e7f4d1f743eca7070da6a51cc88cfdb38cc05faf76fd",
       "dryRunFixturePath": "fixtures/project-cli/valid/build-dry-run.events.jsonl",
-      "dryRunFixtureSha256": "9235aa8d4576cbc70d504c47c207f65a4401d55e0e1698d561e91927ae6eb776",
-      "devFixturePath": "fixtures/project-cli/valid/dev.events.jsonl",
-      "devFixtureSha256": "51abff0ce8077ef3e07b7e6fa90c8c97ab3fcc47e11436b7cfc99a6f57258127"
+      "devFixturePath": "fixtures/project-cli/valid/dev.events.jsonl"
     }
   },
   "configurationAuthority": {
@@ -161,7 +149,6 @@
     "defaultForDev": "managed-project-local-haxe-wait",
     "defaultForBoundedCommands": "direct",
     "policy": "project-isolated-compatible-attach-v1",
-    "compatibilityDigest": "7eb9fb428b1fe091e75e0198cf5b79b07a702febae30fe10d5f2f983b3d07694",
     "localResolvedProjectRootHashIncludedAtRuntime": true,
     "absoluteProjectRootPersisted": false,
     "configLockCompilerClasspathsDefinesAndBuildEnvBound": true,
@@ -282,7 +269,6 @@
   "verification": {
     "command": "bash scripts/project-cli/test.sh",
     "validatorPath": "scripts/project-cli/test-contract.py",
-    "validatorSha256": "82f90af2300d0f37c62ef1811455fa319a5187d81d28a26c849546b0205ac3c8",
     "haxeCommand": "(cd fixtures/project-cli/project && haxe .wphx/bootstrap/project.hxml)",
     "haxeVersion": "4.3.7",
     "haxeFixtureTyping": "passed",

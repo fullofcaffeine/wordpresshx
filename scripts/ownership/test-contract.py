@@ -32,17 +32,26 @@ JOURNAL_FIXTURE_PATH = (
     ROOT / "fixtures" / "ownership" / "valid" / "prepared.journal.json"
 )
 ARTIFACT_ROOT = ROOT / "fixtures" / "ownership" / "artifacts"
-SCRIPT_PATH = Path(__file__).resolve()
-TOOLCHAIN_LOCK_PATH = ROOT / "manifests" / "toolchain.lock.json"
-SEMANTIC_PLAN_FIXTURE_PATH = (
-    ROOT / "fixtures" / "semantic-plan" / "valid" / "minimal-plugin.json"
+
+# The manifest format requires identity digests for the generator, toolchain,
+# semantic plan, emission result and validator config. This contract test only
+# needs well-formed values, so the fixtures use fixed ones. They used to be live
+# digests of this script and of other repository files, which made the
+# fixtures stale on every unrelated edit without testing anything.
+FIXTURE_GENERATOR_SOURCE_SHA256 = (
+    "33cdac8c091a1b1659c3818a0a66a092b23002f3caab72f91955777db4d58e00"
 )
-SEMANTIC_EMISSION_FIXTURE_PATH = (
-    ROOT
-    / "fixtures"
-    / "semantic-plan"
-    / "valid"
-    / "minimal-plugin.emission.json"
+FIXTURE_TOOLCHAIN_SHA256 = (
+    "8281edf5ded2d106bd43d1adbaf8c45c2e25ec788cbb1802a4d24c05ff014576"
+)
+FIXTURE_SEMANTIC_PLAN_SHA256 = (
+    "fe01ce96c26ce48369f14b487d5a5ce4563a9d30cc60a0aba20d2f4d9df7c489"
+)
+FIXTURE_EMISSION_RESULT_SHA256 = (
+    "de3d20d5cbe996c4d85a4dfe70ef37de66e6f1eb03c684b89f317d3544bff079"
+)
+FIXTURE_VALIDATOR_CONFIG_SHA256 = (
+    "84797a5b01061bb7f5cf48271488864ce12de1330723717a7e7336bab0c7b485"
 )
 
 MANIFEST_RELATIVE = "build/_GeneratedFiles.json"
@@ -86,10 +95,6 @@ class SimulatedCrash(RuntimeError):
 
 def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
-
-
-def file_sha256(path: Path) -> str:
-    return sha256(path.read_bytes())
 
 
 def normalize_value(value: object, location: str = "$") -> object:
@@ -377,13 +382,8 @@ def file_entry(
     }
 
 
-def make_manifest(
-    entries: list[dict[str, object]],
-    *,
-    source_sha256: str | None = None,
-) -> dict[str, object]:
+def make_manifest(entries: list[dict[str, object]]) -> dict[str, object]:
     files = sorted(copy.deepcopy(entries), key=lambda item: str(item["path"]))
-    script_digest = source_sha256 or file_sha256(SCRIPT_PATH)
     value: dict[str, object] = {
         "schema": "wordpress-hx.generated-files.v1",
         "canonicalization": "wordpress-hx.canonical-json.v1",
@@ -401,17 +401,15 @@ def make_manifest(
             "sdkVersion": "0.0.0-dev",
             "cliVersion": "0.0.0-dev",
             "generatorId": "wordpress-hx.ownership.contract-fixture",
-            "generatorSourceSha256": script_digest,
-            "toolchainSha256": file_sha256(TOOLCHAIN_LOCK_PATH),
+            "generatorSourceSha256": FIXTURE_GENERATOR_SOURCE_SHA256,
+            "toolchainSha256": FIXTURE_TOOLCHAIN_SHA256,
         },
         "inputs": {
             "sourceTreeSha256": (
                 "f4eb38f34bc4aa1e048dd382379b86cb6d209a3e31d482c55d31a14e59722f2c"
             ),
-            "semanticPlanSha256": file_sha256(SEMANTIC_PLAN_FIXTURE_PATH),
-            "emissionResultSha256s": [
-                file_sha256(SEMANTIC_EMISSION_FIXTURE_PATH)
-            ],
+            "semanticPlanSha256": FIXTURE_SEMANTIC_PLAN_SHA256,
+            "emissionResultSha256s": [FIXTURE_EMISSION_RESULT_SHA256],
             "generationSha256": generation_digest(files),
             "profile": {
                 "profileId": "wp70-release",
@@ -433,8 +431,8 @@ def make_manifest(
                 "validatorId": "fixture.bytes",
                 "tool": "ADR-007 contract fixture",
                 "version": "v1",
-                "toolSha256": script_digest,
-                "configSha256": file_sha256(MANIFEST_SCHEMA_PATH),
+                "toolSha256": FIXTURE_GENERATOR_SOURCE_SHA256,
+                "configSha256": FIXTURE_VALIDATOR_CONFIG_SHA256,
                 "scope": "complete-staged-tree",
                 "outcome": "passed",
             }

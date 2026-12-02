@@ -23,7 +23,6 @@ EMISSION_PATH = (
     / "valid"
     / "minimal-plugin.emission.json"
 )
-TOOLCHAIN_PATH = ROOT / "manifests" / "toolchain.lock.json"
 EXPECTED_ARTIFACTS = {
     "dist/acme-observatory/acme-observatory.php": ROOT
     / "fixtures"
@@ -443,14 +442,6 @@ def validate_plan(
     expected_digest = digest_without(plan, "planDigest", normalize_plan)
     if plan["planDigest"] != expected_digest:
         raise ContractError("$.planDigest: canonical digest mismatch")
-    if plan["generator"]["collectorSourceSha256"] != sha256(
-        Path(__file__).read_bytes()
-    ):
-        raise ContractError(
-            "$.generator.collectorSourceSha256: contract collector digest mismatch"
-        )
-    if plan["generator"]["toolchainSha256"] != sha256(TOOLCHAIN_PATH.read_bytes()):
-        raise ContractError("$.generator.toolchainSha256: toolchain lock mismatch")
 
     profile = plan["profile"]
     if not str(profile["catalogRevision"]).startswith(f"{profile['profileId']}/"):

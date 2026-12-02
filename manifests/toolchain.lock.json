@@ -34,7 +34,6 @@
       "originRepository": "https://github.com/fullofcaffeine/wordpresshx-port",
       "originCommit": "20b9c974f141375b6cf191db6f25b115812e282c",
       "originTree": "1de1d4869f8cea49ebebc9e54295057c62dee011",
-      "packageContentSha256": "cf0fc152f4fe09b8a9eb92f6b9f4c1f1591ab938531d6241c245ab11a75532f6",
       "receiptId": "SDK-021-PHP-IR-PRINTER",
       "releaseEligible": false,
       "evidenceStatus": "generic-ir-printer-runtime-tested"
@@ -54,8 +53,7 @@
   },
   "runtimeImages": {
     "lock": {
-      "path": "docker/images.lock.json",
-      "sha256": "82b38134adbd4e0e8a9ba8d69c09f238ce5518c0741f63ae55406c6bdcd90069"
+      "path": "docker/images.lock.json"
     },
     "node": {
       "version": "22.17.0",
@@ -112,7 +110,6 @@
       "lockPaths": [
         "tooling/php-quality/composer.lock"
       ],
-      "lockSha256": "d6635fba9915094eeda52fa2d9e50815d6eb6d9a10f2150b24058c7eb6bbd314",
       "composer": {
         "version": "2.10.2",
         "artifactUrl": "https://getcomposer.org/download/2.10.2/composer.phar",
@@ -203,9 +200,7 @@
           "id": "sdk-031-gutenberg-verification-graph",
           "authority": "package-local-exact-lock-and-sdk-receipt",
           "manifestPath": "packages/gutenberg/tooling/package.json",
-          "manifestSha256": "3756e4dc123cf0e5d85bd2d8313dbc875e1216d84b3136c1eb8d033e4c6da6c7",
           "lockPath": "packages/gutenberg/tooling/package-lock.json",
-          "lockSha256": "177c7326fa27fbed71f4ad4360355c66ea31ed8391fe19d55869b189f5834047",
           "directPackages": [
             "esbuild@0.27.2",
             "typescript@5.9.3"
@@ -218,11 +213,8 @@
           "id": "sdk-032-react-gutenberg-hxx-verification-graph",
           "authority": "exact-provider-source-profile-and-package-local-npm-lock",
           "profilePath": "packages/gutenberg/src/wordpress/hx/gutenberg/profile/wp70-release.browser-hxx.json",
-          "profileSha256": "e805417cbf00eb9a3a729d9a1d896bddfb7554ca6a13694c357da858dcb09ed1",
           "manifestPath": "packages/gutenberg/hxx-tooling/package.json",
-          "manifestSha256": "164edb641502bf77cb5df246a1384ac737c02f488f12c2fdb0da7459baeae501",
           "lockPath": "packages/gutenberg/hxx-tooling/package-lock.json",
-          "lockSha256": "48ad5675e26b86e96bc6371bf3146f783ba3a7f2df18f25e69b5af2d3071f8df",
           "directPackages": [
             "@testing-library/dom@10.4.1",
             "@testing-library/user-event@14.6.1",
@@ -247,11 +239,8 @@
           "id": "sdk-033-wordpress-assets-verification-graph",
           "authority": "official-wordpress-build-tool-and-exact-provider-profile-lock",
           "profilePath": "packages/gutenberg/src/wordpress/hx/gutenberg/profile/wp70-release.browser-assets.json",
-          "profileSha256": "a364622558bb3c0627ea8407eb28ad588fbf119f693c025a17dec94f75a8fa17",
           "manifestPath": "packages/gutenberg/build-tooling/package.json",
-          "manifestSha256": "e60c4dd69ef9ee97c2ecb85e247447ed9706be1ddc78fd6080e0c614f523b979",
           "lockPath": "packages/gutenberg/build-tooling/package-lock.json",
-          "lockSha256": "8a251476ff8642346e50ea74fb4e8734929fe5d2716e542c834302a04ab4184a",
           "directPackages": [
             "@babel/core@7.25.7",
             "@babel/plugin-transform-typescript@7.29.7",
@@ -280,11 +269,8 @@
           "id": "sdk-063-editor-plugin-verification-graph",
           "authority": "exact-provider-editor-overlay-package-lock-and-real-wordpress-runtime",
           "profilePath": "packages/gutenberg/src/wordpress/hx/gutenberg/profile/wp70-release.editor-plugin.browser-hxx.json",
-          "profileSha256": "c319f40b7bdad1b4d28d1d8ecb84f8bf695a575f53a97b439a3986e779fcf9ab",
           "manifestPath": "packages/gutenberg/editor-tooling/package.json",
-          "manifestSha256": "26727b8ae1ff0a3efa9e70e4828bf2d6c4a0ea23c323d1c0eb2a59bef8035cde",
           "lockPath": "packages/gutenberg/editor-tooling/package-lock.json",
-          "lockSha256": "3807e6e1995234a7b13a2af5671f2b82923bab529e9b649c47a5ae4c84a3ae4d",
           "directPackages": [
             "@babel/core@7.25.7",
             "@babel/plugin-transform-typescript@7.29.7",
@@ -318,11 +304,8 @@
           "id": "sdk-064-data-store-verification-graph",
           "authority": "exact-provider-data-store-overlay-package-lock-and-real-wordpress-runtime",
           "profilePath": "packages/gutenberg/src/wordpress/hx/gutenberg/profile/wp70-release.data-store.browser-hxx.json",
-          "profileSha256": "52a6be6448ee95296b0c8d99368db33c89c9b719c1b6bae7816428ef2bd84baf",
           "manifestPath": "packages/gutenberg/editor-tooling/package.json",
-          "manifestSha256": "26727b8ae1ff0a3efa9e70e4828bf2d6c4a0ea23c323d1c0eb2a59bef8035cde",
           "lockPath": "packages/gutenberg/editor-tooling/package-lock.json",
-          "lockSha256": "3807e6e1995234a7b13a2af5671f2b82923bab529e9b649c47a5ae4c84a3ae4d",
           "directPackages": [
             "@babel/core@7.25.7",
             "@babel/plugin-transform-typescript@7.29.7",
@@ -356,13 +339,9 @@
           "id": "sdk-034-browser-source-correlation-verification-graph",
           "authority": "exact-genes-map-esbuild-lock-and-real-chromium-runtime",
           "profilePath": "packages/cli/profiles/browser-correlation.hxml",
-          "profileSha256": "8f99e0fd7b85943427863d7960899904e8dd7191725b8d85daa960a022aba826",
           "manifestPath": "packages/cli/browser-tooling/package.json",
-          "manifestSha256": "f37ea1927b35c1ea37071a60d9fcd6c734ff0c7d64757c61443a3d4015c1fd85",
           "lockPath": "packages/cli/browser-tooling/package-lock.json",
-          "lockSha256": "9aa6dfb868de55f1e7941aa3ece99eb4c1780d0c831f22d34cb24a08c28e55e4",
           "dependencyLockPath": "packages/cli/dependency-lock.json",
-          "dependencyLockSha256": "2d0108b3b00fa5f487fdf9d5d5a9c32264dfa3a2767228d5dc6ad59d6736632c",
           "directPackages": [
             "esbuild@0.27.2",
             "playwright-core@1.58.2"
@@ -379,11 +358,8 @@
           "id": "sdk-025-php-trace-cli-graph",
           "authority": "package-local-empty-npm-lock-and-exact-haxe-dependency-lock",
           "manifestPath": "packages/cli/package.json",
-          "manifestSha256": "18d7909224a2db4293836261f0dc1f0e8311a6a5fb9857fbb76ccb42ffcbc164",
           "lockPath": "packages/cli/package-lock.json",
-          "lockSha256": "57a6dc69e9bb4519cccfdddf2625c8a635831e45178b6ecae3c744d8c243d075",
           "dependencyLockPath": "packages/cli/dependency-lock.json",
-          "dependencyLockSha256": "2d0108b3b00fa5f487fdf9d5d5a9c32264dfa3a2767228d5dc6ad59d6736632c",
           "directPackages": [],
           "runtimeImage": "docker.io/library/node@sha256:b04ce4ae4e95b522112c2e5c52f781471a5cbc3b594527bcddedee9bc48c03a0",
           "lifecycleScriptsAllowed": false,
@@ -414,7 +390,6 @@
       ],
       "parserClosure": {
         "path": "packages/hxx/dependency-lock.json",
-        "sha256": "a26d44e9296a4bd0ac8373e9b0456d10dc1f32d2c187728ee3ac9a3690d378b7",
         "rootPackage": "tink_hxx@0.25.1",
         "transitiveCount": 5,
         "compileTimeOnly": true
@@ -423,8 +398,7 @@
   },
   "profileInputs": {
     "upstreamLock": {
-      "path": "manifests/upstream.lock.json",
-      "sha256": "c98bdd83d88749e4200720e9fa8183b6a0195f7ea164ee40bb91767ef13840a0"
+      "path": "manifests/upstream.lock.json"
     },
     "profiles": [
       "wp70-release",

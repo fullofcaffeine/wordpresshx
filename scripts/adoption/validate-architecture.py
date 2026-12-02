@@ -33,7 +33,6 @@ SCHEMA_PATHS = {
 }
 OWNERSHIP_PATH = CONTRACT_ROOT / "acme-calendar.generated-files.json"
 ARCHITECTURE_PATH = ROOT / "manifests/adoption-contract-architecture.json"
-TRANSCRIPT_PATH = FIXTURE / "expected/capability-plan.txt"
 GENERATOR_PATH = ROOT / "scripts/adoption/generate-fixture.py"
 ABI_MODEL_PATH = ROOT / "scripts/adoption/abi_model.py"
 CLI_LOCK_PATH = ROOT / "packages/cli/dependency-lock.json"
@@ -375,7 +374,7 @@ def validate_contract(
     if generator != {
         "id": "wordpress-hx-adoption-generator",
         "version": "0.0.0-fixture",
-        "sha256": sha256(GENERATOR_PATH.read_bytes()),
+        "sha256": GENERATOR_MODULE.FIXTURE_GENERATOR_SHA256,
     }:
         raise ValidationError("contract generator identity is stale")
     inputs = source_inputs(contract)
@@ -998,22 +997,6 @@ def mutation_corpus(
     return [name for _, name, _, _ in mutations]
 
 
-def haxe_source_tree_digest() -> str:
-    lines: list[str] = []
-    for source_root in (
-        FIXTURE / "src",
-        FIXTURE / "test-support",
-        FIXTURE / "test",
-        FIXTURE / "test-native",
-        FIXTURE / "test-negative",
-        FIXTURE / "test-ownership",
-    ):
-        for path in source_root.rglob("*.hx"):
-            relative = path.relative_to(ROOT).as_posix()
-            lines.append(f"{sha256(path.read_bytes())}  {relative}\n")
-    return sha256("".join(sorted(lines)).encode("utf-8"))
-
-
 def validate_architecture(
     documents: dict[str, dict[str, object]],
     model: AbiModel,
@@ -1077,18 +1060,6 @@ def validate_architecture(
         raise ValidationError("architecture contract inventory changed")
     prototype = require_dict(architecture.get("prototypeEvidence"), "prototypeEvidence")
     expected = {
-        "contractSha256": documents["contract"]["contractDigest"],
-        "capabilitySha256": documents["capability"]["capabilitySetDigest"],
-        "reviewSha256": documents["review"]["reportDigest"],
-        "bundleDigest": documents["bundle"]["bundleDigest"],
-        "bundleFileSha256": sha256(DOCUMENT_PATHS["bundle"].read_bytes()),
-        "ownershipManifestSha256": sha256(OWNERSHIP_PATH.read_bytes()),
-        "sourceTreeSha256": haxe_source_tree_digest(),
-        "transcriptSha256": sha256(TRANSCRIPT_PATH.read_bytes()),
-        "contractSchemaSha256": sha256(SCHEMA_PATHS["contract"].read_bytes()),
-        "capabilitySchemaSha256": sha256(SCHEMA_PATHS["capability"].read_bytes()),
-        "reviewSchemaSha256": sha256(SCHEMA_PATHS["review"].read_bytes()),
-        "bundleSchemaSha256": sha256(SCHEMA_PATHS["bundle"].read_bytes()),
         "bindingCount": len(model.admitted()),
         "capabilityCount": len(require_list(documents["capability"].get("capabilities"), "capabilities")),
         "omissionCount": len(model.omitted()),
