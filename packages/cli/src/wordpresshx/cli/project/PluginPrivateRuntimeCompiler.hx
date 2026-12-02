@@ -24,7 +24,7 @@ private typedef PluginStockPhpFile = {
 	final sizeBytes:Int;
 }
 
-/** Compile and audit one stock-Haxe closure behind its native adapter edge. */
+/** Compile and audit one stock-Haxe closure behind the plugin's native hook adapter edge. */
 class PluginPrivateRuntimeCompiler {
 	static inline final TEMPORARY_PREFIX = "wordpresshx-private-php-";
 	static inline final ENTRY_CLASS = "wordpresshx.privateentry.Entry";
@@ -36,17 +36,21 @@ class PluginPrivateRuntimeCompiler {
 	static final PHP_CLASS = ~/^[A-Za-z_][A-Za-z0-9_]*(?:\\[A-Za-z_][A-Za-z0-9_]*)*$/;
 	static final EXPECTED_POLYFILLS = ["mb_chr", "mb_ord", "mb_scrub", "str_starts_with"];
 
-	public static function compile(context:ProjectContext, plan:PluginPlan, callback:PluginPrivateTitleFilter):PluginPrivateRuntime {
+	public static function compile(context:ProjectContext, plan:PluginPlan):PluginPrivateRuntime {
+		final callbacks = plan.callbacks();
+		if (callbacks.length == 0) {
+			invalid("private PHP compilation requires at least one compiler-resolved hook callback");
+		}
 		assertNoEntryShadow(context);
 		final identity = PluginPrivateRuntimeIdentity.derive(plan);
 		final temporaryRoot = Fs.mkdtempSync(Path.join(Os.tmpdir(), TEMPORARY_PREFIX));
 		try {
 			final sourceRoot = Path.join(temporaryRoot, "source");
 			writeNew(sourceRoot, API_PATH, PluginMacroRuntime.projectApiSource());
-			writeNew(sourceRoot, ENTRY_PATH, entrySource(callback));
+			writeNew(sourceRoot, ENTRY_PATH, entrySource(callbacks));
 			final outputRoot = Path.join(temporaryRoot, "output");
 			compileStock(context, plan, identity, sourceRoot, outputRoot, temporaryRoot);
-			final runtime = packageOutput(context, plan, callback, identity, outputRoot);
+			final runtime = packageOutput(context, plan, callbacks, identity, outputRoot);
 			removeTemporary(temporaryRoot);
 			return runtime;
 		} catch (failure:haxe.Exception) {
@@ -103,7 +107,7 @@ class PluginPrivateRuntimeCompiler {
 		}
 	}
 
-	static function packageOutput(context:ProjectContext, plan:PluginPlan, callback:PluginPrivateTitleFilter, identity:PluginPrivateRuntimeIdentity,
+	static function packageOutput(context:ProjectContext, plan:PluginPlan, callbacks:Array<PluginHookCallback>, identity:PluginPrivateRuntimeIdentity,
 			outputRoot:String):PluginPrivateRuntime {
 		requireDirectory(outputRoot, "stock Haxe output");
 		final topLevel = Fs.readdirSync(outputRoot);
@@ -122,9 +126,9 @@ class PluginPrivateRuntimeCompiler {
 		requireDirectory(runtimeRoot, "stock Haxe runtime");
 		final stockFiles = readTree(runtimeRoot);
 		final entryRelative = identity.prefixPath + "/" + ENTRY_CLASS.split(".").join("/") + ".php";
-		final callbackRelative = identity.prefixPath + "/" + callback.className.split(".").join("/") + ".php";
+		final callbackFiles = callbackFileMethods(identity, callbacks);
+		final observedCallbackFiles = new Map<String, Bool>();
 		var entryObserved = false;
-		var callbackObserved = false;
 		var polyfillRelative:Null<String> = null;
 		var polyfillSha256:Null<String> = null;
 		final packaged:Array<PluginStockPhpFile> = [];
@@ -135,10 +139,13 @@ class PluginPrivateRuntimeCompiler {
 				entryObserved = true;
 				continue;
 			}
-			if (file.relativePath == callbackRelative) {
-				callbackObserved = true;
-				if (file.source.indexOf("function " + callback.methodName + " (") < 0) {
-					invalid("stock Haxe omitted the compiler-resolved private callback method");
+			final methods = callbackFiles.get(file.relativePath);
+			if (methods != null) {
+				observedCallbackFiles.set(file.relativePath, true);
+				for (method in methods) {
+					if (file.source.indexOf("function " + method + " (") < 0) {
+						invalid("stock Haxe omitted the compiler-resolved private callback method " + method);
+					}
 				}
 			}
 			if (StringTools.endsWith(file.relativePath, "/_polyfills.php")) {
@@ -161,15 +168,21 @@ class PluginPrivateRuntimeCompiler {
 			classmap.set(className, file.relativePath);
 			packaged.push(file);
 		}
-		if (!entryObserved || !callbackObserved || polyfillRelative == null || polyfillSha256 == null || classmap.keys().hasNext() == false) {
-			invalid("private PHP closure omitted its derived entry, callback, class map, or admitted polyfill");
+		var callbacksObserved = true;
+		for (relative in callbackFiles.keys()) {
+			callbacksObserved = callbacksObserved && observedCallbackFiles.exists(relative);
+		}
+		if (!entryObserved || !callbacksObserved || polyfillRelative == null || polyfillSha256 == null || classmap.keys().hasNext() == false) {
+			invalid("private PHP closure omitted its derived entry, a callback, class map, or admitted polyfill");
 		}
 		for (file in packaged) {
 			validateReferences(file, identity, classmap);
 		}
-		final privateClass = identity.phpClass(callback.className);
-		if (!classmap.exists(privateClass)) {
-			invalid("compiler-resolved private callback is absent from the authoritative class map");
+		final privateClasses = privateCallbackClasses(identity, callbacks);
+		for (privateClass in privateClasses) {
+			if (!classmap.exists(privateClass)) {
+				invalid("compiler-resolved private callback class is absent from the authoritative class map: " + privateClass);
+			}
 		}
 		final classmapSource = classmapSource(classmap);
 		final runtimeFiles = [
@@ -185,13 +198,41 @@ class PluginPrivateRuntimeCompiler {
 		if (privatePhpBytes > PRIVATE_REVIEW_MAX_BYTES) {
 			invalid("private PHP closure exceeds the ADR-018 160 KiB review threshold: " + privatePhpBytes + " bytes");
 		}
-		final manifestSource = manifest(plan, callback, identity, privateClass, front.sha256, polyfillRelative, polyfillSha256, packaged, classmapFile,
-			classmap, privatePhpFileCount, privatePhpBytes);
+		final manifestSource = manifest(plan, callbacks, callbackFiles, identity, privateClasses, front.sha256, polyfillRelative, polyfillSha256, packaged,
+			classmapFile, classmap, privatePhpFileCount, privatePhpBytes);
 		final files = runtimeFiles.concat([
 			classmapFile,
-			new PluginEmittedFile(PrivateManifest, "private-runtime-manifest", "private/wordpresshx/runtime-manifest.v1.json", manifestSource)
+			new PluginEmittedFile(PrivateManifest, "private-runtime-manifest", "private/wordpresshx/runtime-manifest.v2.json", manifestSource)
 		]);
-		return new PluginPrivateRuntime(identity, privateClass, polyfillSha256, front.sha256, countKeys(classmap), privatePhpFileCount, privatePhpBytes, files);
+		return new PluginPrivateRuntime(identity, privateClasses, polyfillSha256, front.sha256, countKeys(classmap), privatePhpFileCount, privatePhpBytes,
+			files);
+	}
+
+	/** Private runtime file of each callback class, with the callback methods it must declare. */
+	static function callbackFileMethods(identity:PluginPrivateRuntimeIdentity, callbacks:Array<PluginHookCallback>):Map<String, Array<String>> {
+		final files = new Map<String, Array<String>>();
+		for (callback in callbacks) {
+			final relative = identity.prefixPath + "/" + callback.className.split(".").join("/") + ".php";
+			final methods = files.get(relative);
+			if (methods == null) {
+				files.set(relative, [callback.methodName]);
+			} else {
+				methods.push(callback.methodName);
+			}
+		}
+		return files;
+	}
+
+	static function privateCallbackClasses(identity:PluginPrivateRuntimeIdentity, callbacks:Array<PluginHookCallback>):Array<String> {
+		final classes:Array<String> = [];
+		for (callback in callbacks) {
+			final privateClass = identity.phpClass(callback.className);
+			if (classes.indexOf(privateClass) < 0) {
+				classes.push(privateClass);
+			}
+		}
+		classes.sort(compareText);
+		return classes;
 	}
 
 	static function classmapSource(classmap:Map<String, String>):String {
@@ -207,12 +248,13 @@ class PluginPrivateRuntimeCompiler {
 		return new PhpPrinter().printFile(new PhpFile("private/wordpresshx/classmap.php", null, true, [], [PhpReturn(PhpLongArray(entries))])).source;
 	}
 
-	static function manifest(plan:PluginPlan, callback:PluginPrivateTitleFilter, identity:PluginPrivateRuntimeIdentity, privateClass:String,
-			frontSha256:String, polyfillRelative:String, polyfillSha256:String, runtimeFiles:Array<PluginStockPhpFile>, classmapFile:PluginEmittedFile,
-			classmap:Map<String, String>, privatePhpFileCount:Int, privatePhpBytes:Int):String {
+	static function manifest(plan:PluginPlan, callbacks:Array<PluginHookCallback>, callbackFiles:Map<String, Array<String>>,
+			identity:PluginPrivateRuntimeIdentity, privateClasses:Array<String>, frontSha256:String, polyfillRelative:String, polyfillSha256:String,
+			runtimeFiles:Array<PluginStockPhpFile>, classmapFile:PluginEmittedFile, classmap:Map<String, String>, privatePhpFileCount:Int,
+			privatePhpBytes:Int):String {
 		final inventory:Array<JsonValue> = [];
 		for (file in runtimeFiles) {
-			final isCallback = file.relativePath == identity.prefixPath + "/" + callback.className.split(".").join("/") + ".php";
+			final isCallback = callbackFiles.exists(file.relativePath);
 			final isPolyfill = file.relativePath == polyfillRelative;
 			inventory.push(ScaffoldJson.object([
 				ScaffoldJson.field("bytes", ScaffoldJson.number(file.sizeBytes)),
@@ -238,7 +280,7 @@ class PluginPrivateRuntimeCompiler {
 				ScaffoldJson.field("rootPath", ScaffoldJson.text("includes/autoload.php"))
 			])),
 			ScaffoldJson.field("compiler", ScaffoldJson.object([
-				ScaffoldJson.field("dce", ScaffoldJson.text("full-derived-single-callback-entry")),
+				ScaffoldJson.field("dce", ScaffoldJson.text("full-derived-hook-callback-entry")),
 				ScaffoldJson.field("haxeVersion", ScaffoldJson.text("4.3.7")),
 				ScaffoldJson.field("positionMode", ScaffoldJson.text("real-position-no-local-paths")),
 				ScaffoldJson.field("target", ScaffoldJson.text("php"))
@@ -265,7 +307,7 @@ class PluginPrivateRuntimeCompiler {
 			ScaffoldJson.field("moduleId", ScaffoldJson.text(identity.moduleId)),
 			ScaffoldJson.field("packageVersion", ScaffoldJson.text(plan.version)),
 			ScaffoldJson.field("privateClosure", ScaffoldJson.object([
-				ScaffoldJson.field("entryClass", ScaffoldJson.text(privateClass)),
+				ScaffoldJson.field("callbackClasses", ScaffoldJson.array([for (privateClass in privateClasses) ScaffoldJson.text(privateClass)])),
 				ScaffoldJson.field("files", ScaffoldJson.array(inventory)),
 				ScaffoldJson.field("privatePhpBytes", ScaffoldJson.number(privatePhpBytes)),
 				ScaffoldJson.field("privatePhpFileCount", ScaffoldJson.number(privatePhpFileCount))
@@ -280,9 +322,8 @@ class PluginPrivateRuntimeCompiler {
 			ScaffoldJson.field("projectId", ScaffoldJson.text(identity.projectId)),
 			ScaffoldJson.field("publicBoundary", ScaffoldJson.object([
 				ScaffoldJson.field("adapterClass", ScaffoldJson.text(plan.namespace + "\\PrivateBridge")),
-				ScaffoldJson.field("adapterMethod", ScaffoldJson.text("filterTitle(string,int):string")),
-				ScaffoldJson.field("privateNamesAllowedInPublicAbi", ScaffoldJson.boolean(false)),
-				ScaffoldJson.field("wordPressCallback", ScaffoldJson.text(plan.namespace + "\\PrivateBridge::filterTitle"))
+				ScaffoldJson.field("adapterMethods", ScaffoldJson.array([for (callback in callbacks) ScaffoldJson.text(adapterSignature(callback))])),
+				ScaffoldJson.field("privateNamesAllowedInPublicAbi", ScaffoldJson.boolean(false))
 			])),
 			ScaffoldJson.field("sbom",
 				ScaffoldJson.object([
@@ -295,13 +336,28 @@ class PluginPrivateRuntimeCompiler {
 					ScaffoldJson.field("publicationBlocked", ScaffoldJson.boolean(true)),
 					ScaffoldJson.field("status", ScaffoldJson.text("artifact-inventoried-qualified-review-required"))
 				])),
-			ScaffoldJson.field("schema", ScaffoldJson.text("wordpress-hx.private-runtime-manifest.v1")),
+			ScaffoldJson.field("schema", ScaffoldJson.text("wordpress-hx.private-runtime-manifest.v2")),
 			ScaffoldJson.field("stockFrontController", ScaffoldJson.object([
 				ScaffoldJson.field("packaged", ScaffoldJson.boolean(false)),
 				ScaffoldJson.field("reason", ScaffoldJson.text("process-global-include-path-and-unbounded-resolver")),
 				ScaffoldJson.field("sha256", ScaffoldJson.text(frontSha256))
 			]))
 		]), true);
+	}
+
+	static function adapterSignature(callback:PluginHookCallback):String {
+		return callback.methodName
+			+ "("
+			+ [for (parameter in callback.parameters) phpTypeName(parameter.type)].join(",") + "):" + phpTypeName(callback.returnType);
+	}
+
+	static function phpTypeName(type:PluginHookValue):String {
+		return switch type {
+			case HookString: "string";
+			case HookInt: "int";
+			case HookBool: "bool";
+			case HookVoid: "void";
+		};
 	}
 
 	static function component(id:String, licenseExpression:String, review:String):JsonValue {
@@ -430,18 +486,32 @@ class PluginPrivateRuntimeCompiler {
 		return {source: source, sha256: wordpresshx.cli.ownership.OwnershipJson.digest(bytes), sizeBytes: bytes.length};
 	}
 
-	static function entrySource(callback:PluginPrivateTitleFilter):String {
+	static function entrySource(callbacks:Array<PluginHookCallback>):String {
+		final calls = [
+			for (callback in callbacks)
+				"\t\t"
+				+ callback.className
+				+ "."
+				+ callback.methodName
+				+ "("
+				+ [for (parameter in callback.parameters) placeholder(parameter.type)].join(", ") + ");\n"];
 		return "package wordpresshx.privateentry;\n\n"
 			+ "/** Compiler-owned reachability root; the generated PHP file is discarded. */\n"
 			+ "final class Entry {\n"
 			+ "\tpublic static function main():Void {\n"
-			+ "\t\t"
-			+ callback.className
-			+ "."
-			+ callback.methodName
-			+ "(\"\", 0);\n"
+			+ calls.join("")
 			+ "\t}\n"
 			+ "}\n";
+	}
+
+	/** A typed argument that keeps the callback reachable; Entry is never executed. */
+	static function placeholder(type:PluginHookValue):String {
+		return switch type {
+			case HookString: '""';
+			case HookInt: "0";
+			case HookBool: "false";
+			case HookVoid: invalid("hook callback parameters cannot be Void");
+		};
 	}
 
 	static function assertNoEntryShadow(context:ProjectContext):Void {
@@ -527,7 +597,7 @@ class PluginPrivateRuntimeCompiler {
 
 	static function invalid<T>(message:String):T {
 		throw new CliFailure("WPHX5200", message, 6, "private-php-emission", null, [
-			"Keep the callback as a public static Haxe method with native String/Int inputs and String output, then rebuild.",
+			"Keep each hook callback a public static Haxe method with native String, Int, or Bool types, then rebuild.",
 			"If the bounded stock closure changed, migrate the behavior to the native compiler instead of weakening isolation."
 		]);
 	}

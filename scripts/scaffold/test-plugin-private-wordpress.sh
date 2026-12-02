@@ -14,6 +14,7 @@ second_bootstrap="${8:-}"
 second_bridge="${9:-}"
 second_private="${10:-}"
 expected_title="${11:-}"
+expected_after_removal="${12:-}"
 project_name="wordpresshx-sdk024-plugin-$$"
 
 for plugin_dir in "${first_dir}" "${second_dir}"; do
@@ -27,14 +28,14 @@ second_dir="$(cd "${second_dir}" && pwd -P)"
 python3 - \
   "${first_slug}" "${first_bootstrap}" "${first_bridge}" "${first_private}" \
   "${second_slug}" "${second_bootstrap}" "${second_bridge}" "${second_private}" \
-  "${expected_title}" <<'PY'
+  "${expected_title}" "${expected_after_removal}" <<'PY'
 import re
 import sys
 
 values = sys.argv[1:]
 first_slug, first_bootstrap, first_bridge, first_private = values[:4]
 second_slug, second_bootstrap, second_bridge, second_private = values[4:8]
-expected = values[8]
+expected, expected_after_removal = values[8:10]
 slug_pattern = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 class_pattern = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\\[A-Za-z_][A-Za-z0-9_]*)+")
 for slug in (first_slug, second_slug):
@@ -43,8 +44,9 @@ for slug in (first_slug, second_slug):
 for class_name in (first_bootstrap, first_bridge, first_private, second_bootstrap, second_bridge, second_private):
     if class_pattern.fullmatch(class_name) is None:
         raise SystemExit("invalid private plugin class")
-if not expected or any(character in expected for character in "\r\n\x00"):
-    raise SystemExit("invalid expected private title")
+for title in (expected, expected_after_removal):
+    if not title or any(character in title for character in "\r\n\x00"):
+        raise SystemExit("invalid expected private title")
 PY
 if [[ ! -f "${first_dir}/${first_slug}.php" ]] || [[ ! -f "${second_dir}/${second_slug}.php" ]]; then
   echo "generated private plugin root is missing" >&2
@@ -109,11 +111,11 @@ probe_json="$("${compose[@]}" exec --no-TTY wordpress-mariadb php \
   "${first_private}" "${second_private}")"
 health_json="$("${compose[@]}" exec --no-TTY wordpress-mariadb php /opt/wordpresshx/health.php)"
 
-result="$(python3 - "${expected_title}" "${install_json}" "${first_activation}" "${second_activation}" "${probe_json}" "${health_json}" <<'PY'
+result="$(python3 - "${expected_title}" "${expected_after_removal}" "${install_json}" "${first_activation}" "${second_activation}" "${probe_json}" "${health_json}" <<'PY'
 import json
 import sys
 
-expected, install_source, first_source, second_source, probe_source, health_source = sys.argv[1:]
+expected, expected_after_removal, install_source, first_source, second_source, probe_source, health_source = sys.argv[1:]
 install = json.loads(install_source)
 first = json.loads(first_source)
 second = json.loads(second_source)
@@ -133,6 +135,30 @@ if probe.get("firstSignature") != signature or probe.get("secondSignature") != s
     raise SystemExit(f"private plugin public ABI differed: {probe!r}")
 if probe.get("filteredTitle") != expected:
     raise SystemExit(f"private plugin behavior differed: {probe!r}")
+# WordPress documents has_action/has_filter as returning the registered
+# priority, accepted_args as the count passed to add_action/add_filter, and
+# did_action as the number of times the action fired in this request.
+expected_hooks = {
+    "countInitAction": 10,
+    "countInitAcceptedArgs": 0,
+    "filterTitleFilter": 10,
+    "filterTitleAcceptedArgs": 2,
+    "bracketTitleFilter": 5,
+    "bracketTitleAcceptedArgs": 1,
+    "initFired": 1,
+}
+if probe.get("hooks") != expected_hooks:
+    raise SystemExit(f"generated hook registrations differ from the native WordPress view: {probe!r}")
+# remove_filter matches the callback and the exact priority, and reports
+# whether it removed anything.
+expected_removal = {
+    "wrongPriority": False,
+    "exactPriority": True,
+    "remainingFilter": False,
+    "filteredTitle": expected_after_removal,
+}
+if probe.get("removal") != expected_removal:
+    raise SystemExit(f"generated hook callback was not removable by native identity: {probe!r}")
 if probe.get("wordpressVersion") != "7.0" or health.get("wordpressVersion") != "7.0":
     raise SystemExit(f"unexpected WordPress runtime: {probe!r} {health!r}")
 if set(probe.get("active", {}).values()) != {True}:
@@ -140,6 +166,8 @@ if set(probe.get("active", {}).values()) != {True}:
 print(json.dumps({
     "check": "wordpresshx-sdk024-private-wordpress-v1",
     "filteredTitle": probe["filteredTitle"],
+    "filteredTitleAfterRemoval": probe["removal"]["filteredTitle"],
+    "hooks": probe["hooks"],
     "outcome": "passed",
     "wordpress": "7.0",
 }, sort_keys=True, separators=(",", ":")))

@@ -5,6 +5,7 @@ import reflaxe.php.ir.PhpQualifiedName;
 import reflaxe.php.ir.PhpSourceRange;
 import wordpress.hx.compiler.php.profile.PluginBootstrapPlan;
 import wordpress.hx.compiler.php.profile.PluginHeader;
+import wordpress.hx.compiler.php.profile.WordPressHookKind;
 import wordpress.hx.compiler.php.profile.Wp70PhpProfile;
 import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.closedjson.JsonValue;
@@ -18,7 +19,7 @@ class PluginEmitter {
 		final header = new PluginHeader(plan.name, plan.description, plan.version, "7.0", "7.4", plan.author, plan.license, plan.slug);
 		final bootstrap = new PluginBootstrapPlan(plan.slug, header, PhpQualifiedName.relative(plan.namespace),
 			PhpSourceRange.at(plan.sourcePath, plan.startLine, plan.startColumn, plan.endLine, plan.endColumn));
-		final privateRuntime = plan.privateTitleFilter == null ? null : PluginPrivateRuntimeCompiler.compile(context, plan, plan.privateTitleFilter);
+		final privateRuntime = plan.hasPrivateRuntime() ? PluginPrivateRuntimeCompiler.compile(context, plan) : null;
 		final files = if (privateRuntime == null) {
 			final artifact = new Wp70PhpProfile().emitPlugin(bootstrap);
 				[
@@ -30,7 +31,7 @@ class PluginEmitter {
 		};
 		validate(files, plan, privateRuntime);
 		final planBytes = Buffer.from(ScaffoldJson.document(ScaffoldJson.object([
-			ScaffoldJson.field("schema", ScaffoldJson.text("wordpress-hx.plugin-plan.v2")),
+			ScaffoldJson.field("schema", ScaffoldJson.text("wordpress-hx.plugin-plan.v3")),
 			ScaffoldJson.field("kind", ScaffoldJson.text("plugin")),
 			ScaffoldJson.field("slug", ScaffoldJson.text(plan.slug)),
 			ScaffoldJson.field("profile", ScaffoldJson.text(plan.profile)),
@@ -40,7 +41,7 @@ class PluginEmitter {
 			ScaffoldJson.field("author", ScaffoldJson.text(plan.author)),
 			ScaffoldJson.field("license", ScaffoldJson.text(plan.license)),
 			ScaffoldJson.field("namespace", ScaffoldJson.text(plan.namespace)),
-			ScaffoldJson.field("privateTitleFilter", titleFilterValue(plan.privateTitleFilter)),
+			ScaffoldJson.field("hooks", ScaffoldJson.array([for (hook in plan.hooks) hookValue(hook)])),
 			ScaffoldJson.field("source", ScaffoldJson.object([
 				ScaffoldJson.field("path", ScaffoldJson.text(plan.sourcePath)),
 				ScaffoldJson.field("startLine", ScaffoldJson.number(plan.startLine)),
@@ -72,19 +73,23 @@ class PluginEmitter {
 		return new PluginEmission(plan, files, planBytes, resultBytes);
 	}
 
-	static function titleFilterValue(callback:Null<PluginPrivateTitleFilter>):JsonValue {
-		if (callback == null) {
-			return NullValue;
-		}
+	static function hookValue(hook:PluginHook):JsonValue {
+		final callback = hook.callback;
 		return ScaffoldJson.object([
-			ScaffoldJson.field("className", ScaffoldJson.text(callback.className)),
-			ScaffoldJson.field("methodName", ScaffoldJson.text(callback.methodName)),
-			ScaffoldJson.field("source", ScaffoldJson.object([
-				ScaffoldJson.field("path", ScaffoldJson.text(callback.sourcePath)),
-				ScaffoldJson.field("startLine", ScaffoldJson.number(callback.startLine)),
-				ScaffoldJson.field("startColumn", ScaffoldJson.number(callback.startColumn)),
-				ScaffoldJson.field("endLine", ScaffoldJson.number(callback.endLine)),
-				ScaffoldJson.field("endColumn", ScaffoldJson.number(callback.endColumn))
+			ScaffoldJson.field("kind", ScaffoldJson.text(hook.kind == Action ? "action" : "filter")),
+			ScaffoldJson.field("hook", ScaffoldJson.text(hook.hookName)),
+			ScaffoldJson.field("priority", ScaffoldJson.number(hook.priority)),
+			ScaffoldJson.field("acceptedArgs", ScaffoldJson.number(hook.acceptedArgs())),
+			ScaffoldJson.field("callback", ScaffoldJson.object([
+				ScaffoldJson.field("className", ScaffoldJson.text(callback.className)),
+				ScaffoldJson.field("methodName", ScaffoldJson.text(callback.methodName)),
+				ScaffoldJson.field("source", ScaffoldJson.object([
+					ScaffoldJson.field("path", ScaffoldJson.text(callback.sourcePath)),
+					ScaffoldJson.field("startLine", ScaffoldJson.number(callback.startLine)),
+					ScaffoldJson.field("startColumn", ScaffoldJson.number(callback.startColumn)),
+					ScaffoldJson.field("endLine", ScaffoldJson.number(callback.endLine)),
+					ScaffoldJson.field("endColumn", ScaffoldJson.number(callback.endColumn))
+				]))
 			]))
 		]);
 	}
@@ -98,7 +103,7 @@ class PluginEmitter {
 			ScaffoldJson.field("derivationSha256", ScaffoldJson.text(runtime.identity.derivationSha256)),
 			ScaffoldJson.field("polyfillSha256", ScaffoldJson.text(runtime.polyfillSha256)),
 			ScaffoldJson.field("prefix", ScaffoldJson.text(runtime.identity.prefix)),
-			ScaffoldJson.field("privateClass", ScaffoldJson.text(runtime.privateClass)),
+			ScaffoldJson.field("privateClasses", ScaffoldJson.array([for (privateClass in runtime.privateClasses) ScaffoldJson.text(privateClass)])),
 			ScaffoldJson.field("privatePhpBytes", ScaffoldJson.number(runtime.privatePhpBytes)),
 			ScaffoldJson.field("privatePhpFileCount", ScaffoldJson.number(runtime.privatePhpFileCount)),
 			ScaffoldJson.field("stockFrontPackaged", ScaffoldJson.boolean(false)),

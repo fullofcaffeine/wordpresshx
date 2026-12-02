@@ -36,7 +36,8 @@ fi
   cd "${package_root}"
   lix --silent download
 )
-haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api"
+haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api"
+python3 "${package_root}/scripts/test-project-api.py"
 
 if ! python3 - \
 	"${package_root}/project-api" \
@@ -53,6 +54,10 @@ if ! python3 - \
 	"${package_root}/src/wordpresshx/cli/project/PluginEmission.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginEmittedFile.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginEmitter.hx" \
+	"${package_root}/src/wordpresshx/cli/project/PluginHook.hx" \
+	"${package_root}/src/wordpresshx/cli/project/PluginHookCallback.hx" \
+	"${package_root}/src/wordpresshx/cli/project/PluginHookParameter.hx" \
+	"${package_root}/src/wordpresshx/cli/project/PluginHookValue.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginLockIdentity.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginLockReader.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginMacroInvocation.hx" \
@@ -66,7 +71,6 @@ if ! python3 - \
 	"${package_root}/src/wordpresshx/cli/project/PluginPrivateRuntime.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginPrivateRuntimeCompiler.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginPrivateRuntimeIdentity.hx" \
-	"${package_root}/src/wordpresshx/cli/project/PluginPrivateTitleFilter.hx" \
 	"${package_root}/src/wordpresshx/cli/project/development/DevelopmentPlan.hx" \
 	"${package_root}/src/wordpresshx/cli/project/development/DevelopmentPlanReader.hx" \
 	"${package_root}/src/wordpresshx/cli/project/development/DevelopmentPlugin.hx" \
@@ -75,7 +79,8 @@ if ! python3 - \
 	"${package_root}/src/wordpresshx/cli/project/development/RunningService.hx" \
 	"${package_root}/src/wordpresshx/cli/project/development/WordPressBootstrapAdapter.hx" \
 	"${package_root}/src/wordpresshx/cli/project/development/WordPressProvider.hx" \
-	"${package_root}/src/wordpresshx/cli/project/development/WordPressReloadAdapter.hx" <<'PY'
+	"${package_root}/src/wordpresshx/cli/project/development/WordPressReloadAdapter.hx" \
+	"${package_root}/test/project-api" <<'PY'
 import re
 import sys
 from pathlib import Path

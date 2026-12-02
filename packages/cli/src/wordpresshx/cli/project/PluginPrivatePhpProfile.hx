@@ -24,32 +24,28 @@ import wordpress.hx.compiler.php.profile.WordPressPublicExport;
 import wordpress.hx.compiler.php.profile.WordPressRestRouteRegistration;
 import wordpress.hx.compiler.php.profile.Wp70PublicAdapterProfile;
 
-/** Native public adapter and fail-closed loader for one private title filter. */
+/** Native public adapter and fail-closed loader for the plugin's typed hook callbacks. */
 class PluginPrivatePhpProfile {
 	static inline final POLYFILL_CONSTANT = "WORDPRESSHX_PRIVATE_POLYFILLS_V1_SHA256";
 
 	public static function emit(plan:PluginPlan, runtime:PluginPrivateRuntime):Array<PluginEmittedFile> {
-		final callback = plan.privateTitleFilter;
-		if (callback == null) {
-			throw new wordpresshx.cli.CliFailure("WPHX5200", "private PHP profile requires one compiler-resolved callback", 6, "private-php-emission");
+		if (!plan.hasPrivateRuntime()) {
+			throw new wordpresshx.cli.CliFailure("WPHX5200", "private PHP profile requires at least one compiler-resolved hook callback", 6,
+				"private-php-emission");
 		}
 		final header = new PluginHeader(plan.name, plan.description, plan.version, "7.0", "7.4", plan.author, plan.license, plan.slug);
 		final bootstrap = new PluginBootstrapPlan(plan.slug, header, PhpQualifiedName.relative(plan.namespace), pluginSource(plan));
-		final callbackSource = PhpSourceRange.at(callback.sourcePath, callback.startLine, callback.startColumn, callback.endLine, callback.endColumn);
-		final methods:Array<PhpMethod> = [
-			new PhpMethod(PhpPublic, true, false, id("filterTitle"), [
-				PhpParameter.named(id("title"), PhpStringType),
-				PhpParameter.named(id("postId"), PhpIntType)
-			], callbackSource, PhpStringType, [
-				PhpReturn(PhpCastString(PhpStaticCall("\\" + runtime.privateClass, callback.methodName, [PhpVar("title"), PhpVar("postId")])))
-			])
-		];
+		final methods:Array<PhpMethod> = [for (callback in plan.callbacks()) adapterMethod(callback, runtime)];
 		final properties:Array<PhpProperty> = [];
-		final hooks:Array<WordPressHookRegistration> = [new WordPressHookRegistration(Filter, "the_title", id("filterTitle"), 10, 2)];
+		final hooks:Array<WordPressHookRegistration> = [
+			for (hook in plan.hooks)
+				new WordPressHookRegistration(hook.kind, hook.hookName, id(hook.callback.methodName), hook.priority, hook.acceptedArgs())
+		];
 		final restRoutes:Array<WordPressRestRouteRegistration> = [];
 		final blocks:Array<WordPressBlockRegistration> = [];
 		final exports:Array<WordPressPublicExport> = [];
-		final adapter = new WordPressPublicAdapterPlan(bootstrap, id("PrivateBridge"), callbackSource, properties, methods, hooks, restRoutes, blocks, exports);
+		final adapter = new WordPressPublicAdapterPlan(bootstrap, id("PrivateBridge"), pluginSource(plan), properties, methods, hooks, restRoutes, blocks,
+			exports);
 		final artifact = new Wp70PublicAdapterProfile().emitPlugin(adapter);
 		final loader = loaderSource(plan, runtime);
 		final root = rootSource(bootstrap);
@@ -58,6 +54,33 @@ class PluginPrivatePhpProfile {
 				new PluginEmittedFile(PublicNative, file.role, file.path,
 					file.path == bootstrap.rootPath ? root : file.path == bootstrap.autoloadPath ? loader : file.source)
 		];
+	}
+
+	/** One public static method with native PHP types that delegates to the private Haxe method. */
+	static function adapterMethod(callback:PluginHookCallback, runtime:PluginPrivateRuntime):PhpMethod {
+		final source = PhpSourceRange.at(callback.sourcePath, callback.startLine, callback.startColumn, callback.endLine, callback.endColumn);
+		final parameters = [
+			for (parameter in callback.parameters)
+				PhpParameter.named(id(parameter.name), nativeType(parameter.type))
+		];
+		final call = PhpStaticCall("\\" + runtime.identity.phpClass(callback.className), callback.methodName,
+			[for (parameter in callback.parameters) PhpVar(parameter.name)]);
+		final body:Array<PhpStmt> = switch callback.returnType {
+			case HookVoid: [PhpExprStmt(call)];
+			case HookString: [PhpReturn(PhpCastString(call))];
+			case HookInt: [PhpReturn(PhpCastInt(call))];
+			case HookBool: [PhpReturn(PhpCastBool(call))];
+		};
+		return new PhpMethod(PhpPublic, true, false, id(callback.methodName), parameters, source, nativeType(callback.returnType), body);
+	}
+
+	static function nativeType(type:PluginHookValue):PhpType {
+		return switch type {
+			case HookString: PhpStringType;
+			case HookInt: PhpIntType;
+			case HookBool: PhpBoolType;
+			case HookVoid: PhpVoidType;
+		};
 	}
 
 	static function rootSource(plan:PluginBootstrapPlan):String {

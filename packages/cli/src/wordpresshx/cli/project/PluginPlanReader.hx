@@ -5,6 +5,7 @@ import wordpresshx.cli.closedjson.JsonParser;
 import wordpresshx.cli.closedjson.JsonParser.JsonParseError;
 import wordpresshx.cli.closedjson.JsonValue;
 import wordpresshx.cli.closedjson.JsonValue.JsonField;
+import wordpress.hx.compiler.php.profile.WordPressHookKind;
 
 /** Decode the macro handoff into a concrete validated project type. */
 class PluginPlanReader {
@@ -14,6 +15,8 @@ class PluginPlanReader {
 	static final SOURCE_PATH = ~/^[A-Za-z0-9._@+\/-]+$/;
 	static final HAXE_TYPE = ~/^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/;
 	static final HAXE_FIELD = ~/^[A-Za-z_][A-Za-z0-9_]*$/;
+	static final HOOK_NAME = ~/^[a-z0-9_]+$/;
+	static final SIGNED_INTEGER = ~/^-?(?:0|[1-9][0-9]*)$/;
 
 	public static function decode(source:String, context:ProjectContext):PluginPlan {
 		try {
@@ -26,11 +29,11 @@ class PluginPlanReader {
 				"description",
 				"endColumn",
 				"endLine",
+				"hooks",
 				"kind",
 				"license",
 				"name",
 				"namespace",
-				"privateTitleFilter",
 				"profile",
 				"schema",
 				"slug",
@@ -39,7 +42,7 @@ class PluginPlanReader {
 				"startLine",
 				"version"
 			]);
-			expect(text(fields, "schema"), "wordpress-hx.plugin-plan.v2", "plugin plan schema");
+			expect(text(fields, "schema"), "wordpress-hx.plugin-plan.v3", "plugin plan schema");
 			expect(text(fields, "kind"), "plugin", "plugin plan kind");
 			final slug = text(fields, "slug");
 			final projectId = configuredProjectId(context);
@@ -73,46 +76,167 @@ class PluginPlanReader {
 			if (endLine < startLine || (endLine == startLine && endColumn < startColumn)) {
 				return invalid("plugin source range is reversed");
 			}
-			final privateTitleFilter = titleFilter(fields, context);
+			final hooks = decodeHooks(fields, context);
 			return new PluginPlan(slug, profile, name, description, version, author, license, namespace, sourcePath, startLine, startColumn, endLine,
-				endColumn, privateTitleFilter);
+				endColumn, hooks);
 		} catch (error:JsonParseError) {
 			return invalid("plugin compiler plan is malformed: " + error.message);
 		}
 	}
 
-	static function titleFilter(fields:Array<JsonField>, context:ProjectContext):Null<PluginPrivateTitleFilter> {
-		return switch field(fields, "privateTitleFilter") {
-			case NullValue: null;
-			case ObjectValue(values):
-				exact(values, [
-					"className",
-					"endColumn",
-					"endLine",
-					"methodName",
-					"sourcePath",
-					"startColumn",
-					"startLine"
-				]);
-				final className = text(values, "className");
-				final methodName = text(values, "methodName");
-				if (!HAXE_TYPE.match(className) || !HAXE_FIELD.match(methodName)) {
-					return invalid("private title filter symbol is not a closed Haxe static method identity");
+	/** Decode the ordered hook list and recheck every rule the macro enforced, since this JSON is a trust boundary. */
+	static function decodeHooks(fields:Array<JsonField>, context:ProjectContext):Array<PluginHook> {
+		final values = switch field(fields, "hooks") {
+			case ArrayValue(items): items;
+			case _: return invalid("plugin compiler plan hooks must be an array");
+		};
+		final callbacks = new Map<String, PluginHookCallback>();
+		final adapterMethods = new Map<String, String>();
+		final registrations = new Map<String, Bool>();
+		final hooks:Array<PluginHook> = [];
+		for (value in values) {
+			final hookFields = objectFields(value, "plugin compiler plan hook");
+			exact(hookFields, ["callback", "hook", "kind", "priority"]);
+			final kind = switch text(hookFields, "kind") {
+				case "action": Action;
+				case "filter": Filter;
+				case _: return invalid("plugin hook kind must be action or filter");
+			};
+			final hookName = text(hookFields, "hook");
+			if (!HOOK_NAME.match(hookName)) {
+				return invalid("plugin hook name is outside the reviewed hook contract alphabet");
+			}
+			final priority = signedInteger(hookFields, "priority");
+			var callback = decodeCallback(field(hookFields, "callback"), context);
+			final previous = callbacks.get(callback.identity());
+			if (previous == null) {
+				final adapterMethod = callback.methodName.toLowerCase();
+				if (adapterMethods.exists(adapterMethod)) {
+					return invalid("two plugin hook callbacks share one PHP adapter method name");
 				}
-				final sourcePath = text(values, "sourcePath");
-				if (!validSourcePath(sourcePath) || !belongsToSourceRoot(sourcePath, context.bootstrap.sourceRoots)) {
-					return invalid("private title filter must belong to a project source root");
+				adapterMethods.set(adapterMethod, callback.identity());
+				callbacks.set(callback.identity(), callback);
+			} else {
+				if (!sameSignature(previous, callback)) {
+					return invalid("one plugin hook callback has two different signatures");
 				}
-				final startLine = positive(values, "startLine");
-				final startColumn = positive(values, "startColumn");
-				final endLine = positive(values, "endLine");
-				final endColumn = positive(values, "endColumn");
-				if (endLine < startLine || (endLine == startLine && endColumn < startColumn)) {
-					return invalid("private title filter source range is reversed");
+				callback = previous;
+			}
+			switch kind {
+				case Action:
+					if (callback.returnType != HookVoid) {
+						return invalid("plugin action callbacks must return Void");
+					}
+				case Filter:
+					if (callback.parameters.length == 0 || callback.returnType == HookVoid) {
+						return invalid("plugin filter callbacks must accept and return the filtered value");
+					}
+			}
+			final registration = hookName + "\x00" + priority + "\x00" + callback.identity();
+			if (registrations.exists(registration)) {
+				return invalid("plugin hook registration is duplicated");
+			}
+			registrations.set(registration, true);
+			hooks.push(new PluginHook(kind, hookName, priority, callback));
+		}
+		return hooks;
+	}
+
+	static function decodeCallback(value:JsonValue, context:ProjectContext):PluginHookCallback {
+		final values = objectFields(value, "plugin hook callback");
+		exact(values, [
+			"className",
+			"endColumn",
+			"endLine",
+			"methodName",
+			"parameters",
+			"returnType",
+			"sourcePath",
+			"startColumn",
+			"startLine"
+		]);
+		final className = text(values, "className");
+		final methodName = text(values, "methodName");
+		if (!HAXE_TYPE.match(className) || !HAXE_FIELD.match(methodName) || StringTools.startsWith(methodName, "__")) {
+			return invalid("plugin hook callback is not a closed Haxe static method identity");
+		}
+		final parameters = switch field(values, "parameters") {
+			case ArrayValue(items):
+				[
+					for (item in items) {
+						final parameterFields = objectFields(item, "plugin hook callback parameter");
+						exact(parameterFields, ["name", "type"]);
+						final name = text(parameterFields, "name");
+						if (!HAXE_FIELD.match(name)) {
+							invalid("plugin hook callback parameter name is not a Haxe identifier");
+						}
+						final type = valueType(text(parameterFields, "type"));
+						if (type == HookVoid) {
+							invalid("plugin hook callback parameter cannot be Void");
+						}
+						new PluginHookParameter(name, type);
+					}
+				];
+			case _: return invalid("plugin hook callback parameters must be an array");
+		};
+		final returnType = valueType(text(values, "returnType"));
+		final sourcePath = text(values, "sourcePath");
+		if (!validSourcePath(sourcePath) || !belongsToSourceRoot(sourcePath, context.bootstrap.sourceRoots)) {
+			return invalid("plugin hook callback must belong to a project source root");
+		}
+		final startLine = positive(values, "startLine");
+		final startColumn = positive(values, "startColumn");
+		final endLine = positive(values, "endLine");
+		final endColumn = positive(values, "endColumn");
+		if (endLine < startLine || (endLine == startLine && endColumn < startColumn)) {
+			return invalid("plugin hook callback source range is reversed");
+		}
+		return new PluginHookCallback(className, methodName, parameters, returnType, sourcePath, startLine, startColumn, endLine, endColumn);
+	}
+
+	static function valueType(name:String):PluginHookValue {
+		return switch name {
+			case "String": HookString;
+			case "Int": HookInt;
+			case "Bool": HookBool;
+			case "Void": HookVoid;
+			case _: invalid("plugin hook callback type is outside the native adapter types");
+		};
+	}
+
+	static function sameSignature(left:PluginHookCallback, right:PluginHookCallback):Bool {
+		if (left.returnType != right.returnType || left.parameters.length != right.parameters.length) {
+			return false;
+		}
+		for (index in 0...left.parameters.length) {
+			if (left.parameters[index].name != right.parameters[index].name
+				|| left.parameters[index].type != right.parameters[index].type) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	static function objectFields(value:JsonValue, label:String):Array<JsonField> {
+		return switch value {
+			case ObjectValue(values): values;
+			case _: invalid(label + " must be an object");
+		};
+	}
+
+	static function signedInteger(fields:Array<JsonField>, name:String):Int {
+		return switch field(fields, name) {
+			case NumberValue(source):
+				if (!SIGNED_INTEGER.match(source) || source.length > 11) {
+					invalid("plugin compiler plan " + name + " must be a signed integer");
 				}
-				new PluginPrivateTitleFilter(className, methodName, sourcePath, startLine, startColumn, endLine, endColumn);
-			case _:
-				invalid("plugin compiler plan privateTitleFilter must be an object or null");
+				final magnitude = Std.parseFloat(source);
+				final value = Std.parseInt(source);
+				if (value == null || magnitude > 2147483647.0 || magnitude < -2147483648.0) {
+					invalid("plugin compiler plan " + name + " is outside the Haxe Int range");
+				}
+				value;
+			case _: invalid("plugin compiler plan " + name + " must be an integer");
 		};
 	}
 

@@ -33,12 +33,41 @@ $signature = static function (string $className): array {
     );
 };
 
+$acceptedArgs = static function (string $hookName, int $priority, string $className, string $method): ?int {
+    global $wp_filter;
+    $key = $className . '::' . $method;
+    if (!isset($wp_filter[$hookName]->callbacks[$priority][$key])) {
+        return null;
+    }
+    return $wp_filter[$hookName]->callbacks[$priority][$key]['accepted_args'];
+};
+
+// Observe the registrations through the same public APIs another plugin would use.
+$filteredTitle = apply_filters('the_title', 'seed', 7);
+$hooks = array(
+    'countInitAction' => has_action('init', array($firstBridge, 'countInit')),
+    'countInitAcceptedArgs' => $acceptedArgs('init', 10, $firstBridge, 'countInit'),
+    'filterTitleFilter' => has_filter('the_title', array($firstBridge, 'filterTitle')),
+    'filterTitleAcceptedArgs' => $acceptedArgs('the_title', 10, $firstBridge, 'filterTitle'),
+    'bracketTitleFilter' => has_filter('the_title', array($firstBridge, 'bracketTitle')),
+    'bracketTitleAcceptedArgs' => $acceptedArgs('the_title', 5, $firstBridge, 'bracketTitle'),
+    'initFired' => did_action('init'),
+);
+$removal = array(
+    'wrongPriority' => remove_filter('the_title', array($firstBridge, 'bracketTitle'), 10),
+    'exactPriority' => remove_filter('the_title', array($firstBridge, 'bracketTitle'), 5),
+);
+$removal['remainingFilter'] = has_filter('the_title', array($firstBridge, 'bracketTitle'));
+$removal['filteredTitle'] = apply_filters('the_title', 'seed', 7);
+
 echo wp_json_encode(array(
     'active' => array(
         $firstPlugin => in_array($firstPlugin, $activePlugins, true),
         $secondPlugin => in_array($secondPlugin, $activePlugins, true),
     ),
-    'filteredTitle' => apply_filters('the_title', 'seed', 7),
+    'filteredTitle' => $filteredTitle,
+    'hooks' => $hooks,
+    'removal' => $removal,
     'firstBooted' => $firstBootstrap::isBooted(),
     'firstPrivateLoaded' => class_exists($firstPrivate, false),
     'firstSignature' => $signature($firstBridge),

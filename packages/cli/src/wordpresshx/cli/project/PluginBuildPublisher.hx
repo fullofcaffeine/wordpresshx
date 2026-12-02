@@ -59,7 +59,7 @@ class PluginBuildPublisher {
 					run: root -> validateQualityStage(root, generation.pluginBase, generation.qualityPath, emission, quality)
 				}
 			];
-			if (emission.plan.privateTitleFilter != null) {
+			if (emission.plan.hasPrivateRuntime()) {
 				validators.push({
 					validatorId: "wphx.plugin-private-php",
 					run: root -> validatePluginStage(root, generation.pluginBase, emission)
@@ -101,7 +101,7 @@ class PluginBuildPublisher {
 		if (quality != null) {
 			commonValidators.push("wphx.plugin-php-quality");
 		}
-		if (emission.plan.privateTitleFilter != null) {
+		if (emission.plan.hasPrivateRuntime()) {
 			commonValidators.push("wphx.plugin-private-php");
 		}
 		commonValidators.sort(compareText);
@@ -221,7 +221,7 @@ class PluginBuildPublisher {
 				"outcome" => "passed"
 			]));
 		}
-		if (emission.plan.privateTitleFilter != null) {
+		if (emission.plan.hasPrivateRuntime()) {
 			validators.push(validator("wphx.plugin-private-php", "WordPressHx dependency-closed private PHP packager", "sdk-024-v1", lock, context,
 				"complete-staged-tree"));
 		}
