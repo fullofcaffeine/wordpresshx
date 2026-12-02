@@ -56,6 +56,9 @@ else
   echo "[gitleaks] No origin remote is configured; scanning local refs only"
 fi
 
+# Gitleaks 8.30 reports "0 commits scanned" for this mode even though it reads
+# every revision; scripts/hooks/test.sh proves a credential that exists only in
+# a removed commit is caught. The count below is the history actually scanned.
 echo "[gitleaks] Scanning every reachable Git revision"
 echo "[gitleaks] Reachable commits: $(git -C "${repository_root}" rev-list --all --count)"
 (cd "${repository_root}" && gitleaks git . --redact --no-banner --log-opts='--all' "${config_args[@]}")

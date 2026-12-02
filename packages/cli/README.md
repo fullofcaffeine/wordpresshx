@@ -296,12 +296,8 @@ ZIP policy and proves actionable failures for corrupted bytes, mode drift, and
 missing artifacts before exercising the safe additive output-root migration
 from the SDK-043 generation.
 
-The bounded implementation and non-claims are recorded by
-[`SDK-043-PROJECT-CLI`](../../manifests/evidence/sdk-043-project-cli.json),
-[`SDK-042-DETERMINISTIC-BUILD`](../../manifests/evidence/sdk-042-deterministic-build.json),
-[`SDK-025-PHP-SOURCE-CORRELATION`](../../manifests/evidence/sdk-025-php-source-correlation.json),
-[`SDK-026-GENERATED-PHP-QUALITY`](../../manifests/evidence/sdk-026-generated-php-quality.json)
-and
-[`SDK-034-BROWSER-SOURCE-CORRELATION`](../../manifests/evidence/sdk-034-browser-source-correlation.json).
-The official WordPress adapter proof is recorded by
-[`G2.4-WORDPRESS-SCRIPTS-SOURCE-CORRELATION`](../../manifests/evidence/g2.4-wordpress-scripts-source-correlation.json).
+The `haxe` job in
+[`.github/workflows/repository.yml`](../../.github/workflows/repository.yml)
+runs these checks. The SDK-043, SDK-042, SDK-025, SDK-026, SDK-034, and G2.4
+receipts that used to record them were retired on 2026-12-01
+(`wordpresshx-4uh.4`).

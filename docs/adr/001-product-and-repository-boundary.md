@@ -174,9 +174,9 @@ This ADR does not accept a license, package topology, exact compatibility profil
 
 Reviewed evidence:
 
-- [PRD product/full-port boundary and alternatives](../../wordpress-hx-sdk-product-requirements.md#6-relationship-to-the-full-wordpress-hx-port);
-- [PRD dependency-direction rules](../../wordpress-hx-sdk-product-requirements.md#12-dependency-direction-rules);
-- [PRD required ADRs](../../wordpress-hx-sdk-product-requirements.md#291-required-adrs-before-implementation-breadth);
+- [PRD product/full-port boundary and alternatives](../product/wordpress-hx-sdk-product-requirements.md#6-relationship-to-the-full-wordpress-hx-port);
+- [PRD dependency-direction rules](../product/wordpress-hx-sdk-product-requirements.md#12-dependency-direction-rules);
+- [PRD required ADRs](../product/wordpress-hx-sdk-product-requirements.md#291-required-adrs-before-implementation-breadth);
 - [repository governance](../../GOVERNANCE.md);
 - [compiler contribution boundary](../../CONTRIBUTING.md);
 - [genes-ts immutable pin and receipt](../architecture/browser-compiler.md).

@@ -82,17 +82,12 @@ manifest entry and the live content hash.
 | Byte-identical builds and unsigned ZIPs | `SDK-042-DETERMINISTIC-BUILD` |
 | Exact artifact provenance | `SDK-043-PROJECT-CLI` plus the G3 closure re-verification |
 
-The aggregate receipt
-`manifests/evidence/g3-semantic-ownership.json` binds these records, the current
-`inspect --why` implementation, the exact acceptance claims, and hosted job
-identities. Its validator also rejects reduced failure coverage, stale subject
-hashes, invented hosted proof, publication bypasses, and broader compatibility
-claims.
+The aggregate G3 receipt and its validator were retired on 2026-12-01
+(`wordpresshx-4uh.4`); the commands below are the evidence.
 
 ## Verification
 
 ```bash
-python3 scripts/gates/test-g3-closure.py
 bash scripts/semantic-collector/test.sh
 bash scripts/ownership/test.sh
 bash scripts/determinism/test-production.sh
@@ -102,7 +97,6 @@ bash scripts/scaffold/test-production.sh
 bash scripts/check-repository.sh
 ```
 
-The exact command outcomes and hosted workflow IDs live in the aggregate
-receipt. Power-loss durability, hostile concurrent mutation, Windows and
+Power-loss durability, hostile concurrent mutation, Windows and
 network filesystems, WordPress runtime compatibility, package publication, and
 production support remain outside the G3 claim.

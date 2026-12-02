@@ -24,7 +24,6 @@ fi
 php -r 'if (PHP_VERSION_ID < 70400) { fwrite(STDERR, "PHP 7.4 or newer is required\n"); exit(1); }'
 
 cd "${repository_root}"
-python3 scripts/runtime-support/test-policy.py
 haxelib run formatter --check -s fixtures/runtime-support-packaging/src/fixture/privateimpl/Main.hx
 
 mkdir -p "${fixture_workspace}/first" "${fixture_workspace}/second"

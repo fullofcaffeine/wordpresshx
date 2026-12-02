@@ -159,13 +159,6 @@
       "releaseIdentity": "bundled-implementation"
     },
     {
-      "id": "tools",
-      "path": "tools",
-      "classification": "internal-build-tools",
-      "sdkVersioned": true,
-      "releaseIdentity": "bundled-implementation"
-    },
-    {
       "id": "schemas",
       "path": "schemas",
       "classification": "versioned-contracts-bundled-with-public-artifacts",
