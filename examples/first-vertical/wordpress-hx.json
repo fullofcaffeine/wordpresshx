@@ -1,0 +1,39 @@
+{
+  "schema": "wordpress-hx.project.v1",
+  "projectId": "recipe-cards",
+  "entryPoint": "recipe.cards.Site",
+  "profile": {
+    "id": "wp70-release"
+  },
+  "paths": {
+    "sourceRoots": [
+      "src"
+    ],
+    "testRoots": [
+      "test"
+    ],
+    "assetRoots": [
+      "assets"
+    ],
+    "outputRoots": [
+      {
+        "id": "wordpress",
+        "path": "build/wordpress"
+      }
+    ],
+    "distributionRoot": "dist",
+    "stateRoot": ".wphx"
+  },
+  "toolchain": {
+    "lock": ".wphx/project.lock.json",
+    "packageManager": {
+      "kind": "npm",
+      "manifest": "package.json",
+      "lockfile": "package-lock.json"
+    }
+  },
+  "environment": {
+    "build": [],
+    "runtime": []
+  }
+}

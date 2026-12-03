@@ -1,0 +1,5 @@
+-cp src
+-cp test
+--macro include('recipe.cards', true, ['recipe.cards.editor'])
+-D wordpress-hx
+--no-output

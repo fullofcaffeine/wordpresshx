@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Build the committed examples/first-vertical plugin with `wphx build`.
+
+The example is a complete wphx plugin project: Recipe Cards, slug
+recipe-cards. This test copies its committed source (the files Git tracks or
+would track, so local build output and ignored files stay out) to a
+temporary directory and runs the documented command there, `wphx build`,
+with the compiled CLI given as the first argument. It checks:
+
+- the build publishes, and its browser and asset stages run, because the
+  example declares a block;
+- dist/recipe-cards.zip holds one recipe-cards/ folder with exactly the files
+  listed below by hand, plus the compiled private runtime classes, which
+  include the example's Kitchen class, and every file has the bytes of the
+  published plugin folder;
+- block.json and the editor script's dependencies match what the example's
+  Editor.hx, RecipeAttributes.hx and RecipeEditor.hx declare, written here
+  by hand.
+
+The real-WordPress behavior of the same ZIP is checked elsewhere; see
+examples/first-vertical/README.md.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+from importlib import import_module
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts/scaffold"))
+
+plugin_production = import_module("test-plugin-production")
+plugin_blocks = import_module("test-plugin-blocks")
+
+EXAMPLE = Path("examples/first-vertical")
+SLUG = "recipe-cards"
+
+# Hand-written: the plugin files besides the private runtime classes. The main
+# file carries the plugin header; includes/ holds the generated adapters and
+# the markup class that reflaxe.php compiles from markup/RecipeCard.hx (its
+# path spells each package segment and the class name with its length);
+# blocks/recipe/ holds the block files; private/wordpresshx/ holds the private
+# runtime's class map and inventory.
+EXPECTED_FILES = (
+    f"{SLUG}.php",
+    "includes/Bootstrap.php",
+    "includes/PrivateBridge.php",
+    "includes/autoload.php",
+    "includes/register-adapters.php",
+    "includes/markup/modules/6_recipe/5_cards/6_markup/10_RecipeCard/10_RecipeCard.php",
+    "blocks/recipe/block.json",
+    "blocks/recipe/editor.asset.php",
+    "blocks/recipe/editor.js",
+    "private/wordpresshx/classmap.php",
+    "private/wordpresshx/runtime-manifest.v2.json",
+)
+
+# Hand-written from Editor.hx and RecipeAttributes.hx.
+EXPECTED_BLOCK = {
+    "$schema": "https://schemas.wp.org/trunk/block.json",
+    "apiVersion": 3,
+    "name": "recipe-cards/recipe",
+    "title": "Recipe card",
+    "category": "widgets",
+    "description": "A recipe card that the server renders from the dish, the cooking time and the vegetarian flag.",
+    "icon": "carrot",
+    "textdomain": SLUG,
+    "attributes": {
+        "dish": {"type": "string", "default": "Untitled dish"},
+        "minutes": {"type": "integer", "default": 30},
+        "vegetarian": {"type": "boolean", "default": False},
+    },
+    "supports": {"html": False},
+    "editorScript": "file:./editor.js",
+}
+
+# Hand-written: DynamicBlock.register calls registerBlockType (wp-blocks);
+# RecipeEditor uses BlockProps and PlainText (wp-block-editor) and Button
+# (wp-components); @wordpress/scripts compiles the TSX with the automatic
+# React JSX runtime (react-jsx-runtime).
+EXPECTED_DEPENDENCIES = ["react-jsx-runtime", "wp-block-editor", "wp-blocks", "wp-components"]
+
+
+def copy_source(destination: Path) -> Path:
+    """Copy the example's tracked and untracked-but-not-ignored files, as a fresh clone would have them."""
+    listed = subprocess.run(
+        ["git", "-C", str(ROOT), "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", EXAMPLE.as_posix()],
+        check=True,
+        capture_output=True,
+    ).stdout.decode()
+    files = [Path(name) for name in listed.split("\0") if name]
+    assert EXAMPLE / "wordpress-hx.json" in files, files
+    project = destination / EXAMPLE.name
+    for name in files:
+        target = project / name.relative_to(EXAMPLE)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / name, target)
+    return project
+
+
+def build(shared_runtime: Path, scratch: Path) -> dict[str, object]:
+    """Build the example in `scratch` with `wphx build` and check its ZIP; return what a WordPress check needs."""
+    runtime_root = plugin_blocks.private_runtime(shared_runtime, scratch)
+    runtime = plugin_production.Runtime(runtime_root, plugin_production.exact_environment())
+    project = copy_source(scratch)
+
+    documents = runtime.command(project, "build")
+    assert any(value.get("event") == "build-published" for value in documents), documents
+    stages = {
+        value["stage"]: value["status"] for value in documents if value.get("event") in ("stage-completed", "stage-skipped")
+    }
+    assert stages["browser-emission"] == "passed" and stages["asset-build"] == "passed", stages
+
+    plugin = project / "build/wordpress" / SLUG
+    published = sorted(path.relative_to(plugin).as_posix() for path in plugin.rglob("*") if path.is_file())
+    runtime_directory = "private/wordpresshx/runtime/" + plugin_production.expected_private_prefix(SLUG)[0].replace(".", "/") + "/"
+    runtime_classes = [path for path in published if path.startswith(runtime_directory)]
+    assert runtime_directory + "recipe/cards/Kitchen.php" in runtime_classes, published
+    assert sorted(set(published) - set(runtime_classes)) == sorted(EXPECTED_FILES), published
+    plugin_production.assert_public_plugin_permissions(plugin)
+    # The ZIP holds exactly the published folder, byte for byte, below one recipe-cards/ folder.
+    entries = plugin_blocks.assert_package_holds(project, SLUG, published)
+
+    metadata = json.loads((plugin / "blocks/recipe/block.json").read_text())
+    assert metadata == EXPECTED_BLOCK, metadata
+    dependencies, version = plugin_blocks.parse_asset(plugin / "blocks/recipe/editor.asset.php")
+    assert dependencies == EXPECTED_DEPENDENCIES, dependencies
+    return {
+        "project": project,
+        "plugin": plugin,
+        "package": project / "dist" / f"{SLUG}.zip",
+        "version": version,
+        "summary": {"zipEntries": entries, "privateRuntimeClasses": len(runtime_classes)},
+    }
+
+
+def main() -> None:
+    if len(sys.argv) != 2:
+        raise SystemExit("usage: test-first-vertical-build.py <compiled-wphx-runtime>")
+    with tempfile.TemporaryDirectory(prefix="wordpresshx-first-vertical-") as raw:
+        result = build(Path(sys.argv[1]), Path(raw))
+    print(json.dumps({"check": "wordpresshx-first-vertical-build-v1", **result["summary"], "outcome": "passed"}, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()
