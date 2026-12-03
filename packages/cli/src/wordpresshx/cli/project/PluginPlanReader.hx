@@ -29,6 +29,11 @@ class PluginPlanReader {
 		"_ENV"
 	];
 	static final RESERVED_ADAPTER_METHODS = ["registerrestroutes", "registerblocks"];
+	static final OPTION_NAME = ~/^[a-z][a-z0-9_]*$/;
+	static final DISPLAY_TEXT = ~/^[A-Za-z0-9 .,:;!?()'_\/-]+$/;
+
+	/** The reviewed capabilities a settings page can require; the same closed set as `wordpresshx.WordPress.Capability`. */
+	static final CAPABILITIES:Array<String> = [wordpresshx.WordPress.SettingsCapability.ManageOptions];
 
 	/** The reviewed contracts, expanded at compile time from the same `Hooks` declarations the macro uses. */
 	static final CONTRACTS:Array<wordpresshx.WordPress.HookContractRow> = wordpresshx.WordPress.Hooks.contracts();
@@ -52,13 +57,14 @@ class PluginPlanReader {
 				"profile",
 				"routes",
 				"schema",
+				"settingsPages",
 				"slug",
 				"sourcePath",
 				"startColumn",
 				"startLine",
 				"version"
 			]);
-			expect(text(fields, "schema"), "wordpress-hx.plugin-plan.v4", "plugin plan schema");
+			expect(text(fields, "schema"), "wordpress-hx.plugin-plan.v5", "plugin plan schema");
 			expect(text(fields, "kind"), "plugin", "plugin plan kind");
 			final slug = text(fields, "slug");
 			final projectId = configuredProjectId(context);
@@ -92,10 +98,13 @@ class PluginPlanReader {
 			if (endLine < startLine || (endLine == startLine && endColumn < startColumn)) {
 				return invalid("plugin source range is reversed");
 			}
-			final hooks = decodeHooks(fields, context);
+			final callbacks = new Map<String, PluginHookCallback>();
+			final hooks = decodeHooks(fields, context, callbacks);
 			final routes = decodeRoutes(fields, context, hooks);
+			final settingsPages = decodeSettingsPages(fields, context, slug, callbacks);
+			checkAdapterNames(hooks, routes, settingsPages);
 			return new PluginPlan(slug, profile, name, description, version, author, license, namespace, sourcePath, startLine, startColumn, endLine,
-				endColumn, hooks, routes);
+				endColumn, hooks, routes, settingsPages);
 		} catch (error:JsonParseError) {
 			return invalid("plugin compiler plan is malformed: " + error.message);
 		}
@@ -106,12 +115,11 @@ class PluginPlanReader {
 		is a trust boundary: recheck each registration against the reviewed
 		contract table and the adapter naming rules before emitting PHP.
 	**/
-	static function decodeHooks(fields:Array<JsonField>, context:ProjectContext):Array<PluginHook> {
+	static function decodeHooks(fields:Array<JsonField>, context:ProjectContext, callbacks:Map<String, PluginHookCallback>):Array<PluginHook> {
 		final values = switch field(fields, "hooks") {
 			case ArrayValue(items): items;
 			case _: return invalid("plugin compiler plan hooks must be an array");
 		};
-		final callbacks = new Map<String, PluginHookCallback>();
 		final adapterMethods = new Map<String, String>();
 		final registrations = new Map<String, Bool>();
 		final hooks:Array<PluginHook> = [];
@@ -128,21 +136,13 @@ class PluginPlanReader {
 				return invalid("plugin hook name is outside the reviewed hook contract alphabet");
 			}
 			final priority = signedInteger(hookFields, "priority");
-			var callback = decodeCallback(field(hookFields, "callback"), context);
-			final previous = callbacks.get(callback.identity());
-			if (previous == null) {
-				final adapterMethod = callback.methodName.toLowerCase();
-				if (adapterMethods.exists(adapterMethod)) {
-					return invalid("two plugin hook callbacks share one PHP adapter method name");
-				}
-				adapterMethods.set(adapterMethod, callback.identity());
-				callbacks.set(callback.identity(), callback);
-			} else {
-				if (!sameSignature(previous, callback)) {
-					return invalid("one plugin hook callback has two different signatures");
-				}
-				callback = previous;
+			final callback = sharedCallback(decodeCallback(field(hookFields, "callback"), context), callbacks);
+			final adapterMethod = callback.methodName.toLowerCase();
+			final adapterOwner = adapterMethods.get(adapterMethod);
+			if (adapterOwner != null && adapterOwner != callback.identity()) {
+				return invalid("two plugin hook callbacks share one PHP adapter method name");
 			}
+			adapterMethods.set(adapterMethod, callback.identity());
 			checkContract(kind, hookName, callback);
 			final registration = hookName + "\x00" + priority + "\x00" + callback.identity();
 			if (registrations.exists(registration)) {
@@ -152,6 +152,185 @@ class PluginPlanReader {
 			hooks.push(new PluginHook(kind, hookName, priority, callback));
 		}
 		return hooks;
+	}
+
+	/** One Haxe method has one signature wherever the plan references it; later references share the first. */
+	static function sharedCallback(callback:PluginHookCallback, callbacks:Map<String, PluginHookCallback>):PluginHookCallback {
+		final previous = callbacks.get(callback.identity());
+		if (previous == null) {
+			callbacks.set(callback.identity(), callback);
+			return callback;
+		}
+		if (!sameSignature(previous, callback)) {
+			return invalid("one plugin callback has two different signatures");
+		}
+		return previous;
+	}
+
+	/**
+		Decode the settings pages and recheck what the macro checked: closed
+		capabilities, prefixed slugs and option names, display text WordPress
+		prints as HTML, and `(value:T) -> T` sanitize callbacks with T a
+		String or a Bool.
+	**/
+	static function decodeSettingsPages(fields:Array<JsonField>, context:ProjectContext, pluginSlug:String,
+			callbacks:Map<String, PluginHookCallback>):Array<PluginSettingsPage> {
+		final values = switch field(fields, "settingsPages") {
+			case ArrayValue(items): items;
+			case _: return invalid("plugin compiler plan settingsPages must be an array");
+		};
+		final optionPrefix = pluginSlug.split("-").join("_") + "_";
+		final slugs = new Map<String, Bool>();
+		final options = new Map<String, Bool>();
+		final pages:Array<PluginSettingsPage> = [];
+		for (value in values) {
+			final pageFields = objectFields(value, "plugin settings page");
+			exact(pageFields, [
+				"capability",
+				"endColumn",
+				"endLine",
+				"menuTitle",
+				"settings",
+				"slug",
+				"sourcePath",
+				"startColumn",
+				"startLine",
+				"title"
+			]);
+			final slug = text(pageFields, "slug");
+			if (!SLUG.match(slug) || (slug != pluginSlug && !StringTools.startsWith(slug, pluginSlug + "-"))) {
+				return invalid("plugin settings page slug must be the plugin slug or start with it");
+			}
+			if (wordpresshx.WordPress.SettingsPage.coreGroups().indexOf(slug) >= 0) {
+				return invalid("plugin settings page slug is a WordPress settings group");
+			}
+			if (slugs.exists(slug)) {
+				return invalid("plugin settings page slug is duplicated");
+			}
+			slugs.set(slug, true);
+			final capability = text(pageFields, "capability");
+			if (CAPABILITIES.indexOf(capability) < 0) {
+				return invalid("plugin settings page capability is not a reviewed WordPress capability");
+			}
+			final title = displayText(text(pageFields, "title"), "title");
+			final menuTitle = displayText(text(pageFields, "menuTitle"), "menu title");
+			final location = sourceRange(pageFields, context, "plugin settings page");
+			final settingValues = switch field(pageFields, "settings") {
+				case ArrayValue(items) if (items.length > 0): items;
+				case _: return invalid("plugin settings page settings must be a non-empty array");
+			};
+			final settings:Array<PluginSetting> = [];
+			for (settingValue in settingValues) {
+				final settingFields = objectFields(settingValue, "plugin setting");
+				exact(settingFields, [
+					"endColumn",
+					"endLine",
+					"label",
+					"name",
+					"sanitize",
+					"sourcePath",
+					"startColumn",
+					"startLine",
+					"type"
+				]);
+				final name = text(settingFields, "name");
+				if (!OPTION_NAME.match(name)
+					|| !StringTools.startsWith(name, optionPrefix)
+					|| name.length == optionPrefix.length
+					|| name.length > 191) {
+					return invalid("plugin setting name must be a lowercase option name that starts with the plugin slug");
+				}
+				if (options.exists(name)) {
+					return invalid("plugin setting name is duplicated");
+				}
+				options.set(name, true);
+				final label = displayText(text(settingFields, "label"), "setting label");
+				final type = valueType(text(settingFields, "type"));
+				if (type != HookString && type != HookBool) {
+					return invalid("plugin setting type must be String or Bool");
+				}
+				final sanitize = sharedCallback(decodeCallback(field(settingFields, "sanitize"), context), callbacks);
+				if (sanitize.parameters.length != 1 || sanitize.parameters[0].type != type || sanitize.returnType != type) {
+					return invalid("plugin setting sanitize callback " + sanitize.identity() + " must accept and return the setting type");
+				}
+				final settingLocation = sourceRange(settingFields, context, "plugin setting");
+				settings.push(new PluginSetting(name, label, sanitize, settingLocation.path, settingLocation.startLine, settingLocation.startColumn,
+					settingLocation.endLine, settingLocation.endColumn));
+			}
+			pages.push(new PluginSettingsPage(slug, title, menuTitle, capability, settings, location.path, location.startLine, location.startColumn,
+				location.endLine, location.endColumn));
+		}
+		return pages;
+	}
+
+	/**
+		No hook callback, route handler, or generated permission check may take
+		the name of a method generated for a settings page: they all become
+		methods of one PHP adapter class, whose method names are
+		case-insensitive.
+	**/
+	static function checkAdapterNames(hooks:Array<PluginHook>, routes:Array<PluginRoute>, pages:Array<PluginSettingsPage>):Void {
+		if (pages.length == 0) {
+			return;
+		}
+		var generated = wordpresshx.WordPress.SettingsPage.registrationMethods();
+		for (page in pages) {
+			generated = generated.concat(wordpresshx.WordPress.SettingsPage.adapterMethods(page.slug, [for (setting in page.settings) setting.name]));
+		}
+		final taken = new Map<String, String>();
+		for (hook in hooks) {
+			taken.set(hook.callback.methodName.toLowerCase(), "plugin hook callback " + hook.callback.identity());
+		}
+		for (route in routes) {
+			taken.set(route.handler.methodName.toLowerCase(), "plugin route handler " + route.handler.identity());
+			switch route.permission {
+				case RouteCapability(capability):
+					final method = wordpresshx.WordPress.RestRules.permissionMethod(capability);
+					taken.set(method, "the generated permission check " + method);
+				case RoutePublic:
+			}
+		}
+		for (method in generated) {
+			final owner = taken.get(method);
+			if (owner != null) {
+				invalid(owner + " has the name of a generated settings page adapter method");
+			}
+		}
+	}
+
+	static function sourceRange(fields:Array<JsonField>, context:ProjectContext, label:String):{
+		path:String,
+		startLine:Int,
+		startColumn:Int,
+		endLine:Int,
+		endColumn:Int
+	} {
+		final path = text(fields, "sourcePath");
+		if (!validSourcePath(path) || !belongsToSourceRoot(path, context.bootstrap.sourceRoots)) {
+			return invalid(label + " must belong to a project source root");
+		}
+		final startLine = positive(fields, "startLine");
+		final startColumn = positive(fields, "startColumn");
+		final endLine = positive(fields, "endLine");
+		final endColumn = positive(fields, "endColumn");
+		if (endLine < startLine || (endLine == startLine && endColumn < startColumn)) {
+			return invalid(label + " source range is reversed");
+		}
+		return {
+			path: path,
+			startLine: startLine,
+			startColumn: startColumn,
+			endLine: endLine,
+			endColumn: endColumn
+		};
+	}
+
+	/** WordPress prints menu titles and field labels as HTML; the macro admits only this plain-text alphabet. */
+	static function displayText(value:String, label:String):String {
+		if (StringTools.trim(value) != value || value.length == 0 || value.length > 100 || !DISPLAY_TEXT.match(value)) {
+			return invalid("plugin settings " + label + " is outside the plain-text alphabet WordPress prints as HTML");
+		}
+		return value;
 	}
 
 	/**

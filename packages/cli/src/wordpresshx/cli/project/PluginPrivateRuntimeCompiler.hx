@@ -44,12 +44,12 @@ class PluginPrivateRuntimeCompiler {
 	static final EXPECTED_POLYFILLS = ["mb_chr", "mb_ord", "mb_scrub", "str_starts_with"];
 
 	public static function compile(context:ProjectContext, plan:PluginPlan):PluginPrivateRuntime {
-		final callbacks:Array<PrivateEntryMethod> = [for (callback in plan.callbacks()) callback];
+		final callbacks:Array<PrivateEntryMethod> = [for (callback in plan.runtimeCallbacks()) callback];
 		for (handler in plan.routeHandlers()) {
 			callbacks.push(handler);
 		}
 		if (callbacks.length == 0) {
-			invalid("private PHP compilation requires at least one compiler-resolved hook callback or route handler");
+			invalid("private PHP compilation requires at least one compiler-resolved hook callback, route handler, or sanitize callback");
 		}
 		assertNoEntryShadow(context);
 		final identity = PluginPrivateRuntimeIdentity.derive(plan);
@@ -364,7 +364,7 @@ class PluginPrivateRuntimeCompiler {
 		for (capability in plan.capabilities()) {
 			signatures.push(PluginRestAdapter.permissionSignature(capability));
 		}
-		return signatures;
+		return signatures.concat(PluginSettingsAdapter.signatures(plan));
 	}
 
 	static function adapterSignature(callback:PluginHookCallback):String {

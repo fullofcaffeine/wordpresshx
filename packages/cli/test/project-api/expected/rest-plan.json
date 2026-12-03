@@ -74,7 +74,8 @@
       "permission": {"kind": "public"}
     }
   ],
-  "schema": "wordpress-hx.plugin-plan.v4",
+  "schema": "wordpress-hx.plugin-plan.v5",
+  "settingsPages": [],
   "slug": "hook-tracer",
   "sourcePath": "src/fixture/rest/Site.hx",
   "startColumn": 35,

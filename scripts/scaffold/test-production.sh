@@ -45,7 +45,7 @@ fi
 if [[ ! -f "${repository_root}/packages/gutenberg/build-tooling/node_modules/@wordpress/scripts/bin/wp-scripts.js" ]]; then
   npm --prefix "${repository_root}/packages/gutenberg/build-tooling" ci --ignore-scripts --no-audit --no-fund
 fi
-haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter" -s "${package_root}/test/rest-adapter" -s "${package_root}/test/plugin-blocks"
+haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter" -s "${package_root}/test/rest-adapter" -s "${package_root}/test/plugin-blocks" -s "${package_root}/test/settings-adapter"
 python3 "${package_root}/scripts/test-project-api.py"
 
 if ! python3 - \
@@ -85,6 +85,9 @@ if ! python3 - \
 	"${package_root}/src/wordpresshx/cli/project/PluginRoute.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginRouteHandler.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginRoutePermission.hx" \
+	"${package_root}/src/wordpresshx/cli/project/PluginSetting.hx" \
+	"${package_root}/src/wordpresshx/cli/project/PluginSettingsAdapter.hx" \
+	"${package_root}/src/wordpresshx/cli/project/PluginSettingsPage.hx" \
 	"${package_root}/src/wordpresshx/cli/project/development/DevelopmentPlan.hx" \
 	"${package_root}/src/wordpresshx/cli/project/development/DevelopmentPlanReader.hx" \
 	"${package_root}/src/wordpresshx/cli/project/development/DevelopmentPlugin.hx" \
@@ -98,7 +101,8 @@ if ! python3 - \
 	"${package_root}/test/project-api" \
 	"${package_root}/test/hook-adapter" \
 	"${package_root}/test/rest-adapter" \
-	"${package_root}/test/plugin-blocks" <<'PY'
+	"${package_root}/test/plugin-blocks" \
+	"${package_root}/test/settings-adapter" <<'PY'
 import re
 import sys
 from pathlib import Path
@@ -147,5 +151,6 @@ python3 "${repository_root}/scripts/scaffold/test-production.py" "${test_root}/r
 python3 "${repository_root}/scripts/scaffold/test-plugin-production.py" "${test_root}/runtime-a"
 python3 "${repository_root}/scripts/scaffold/test-plugin-rest.py" "${test_root}/runtime-a"
 python3 "${repository_root}/scripts/scaffold/test-plugin-blocks.py" "${test_root}/runtime-a"
+python3 "${repository_root}/scripts/scaffold/test-plugin-settings.py" "${test_root}/runtime-a"
 python3 "${repository_root}/scripts/generated-output-vcs/test-production-integration.py" "${test_root}/runtime-a"
 echo "SDK-045 Haxe-first scaffold gate passed"
