@@ -419,11 +419,17 @@ It then installs the ZIP in WordPress 7.0 with `Plugin_Upgrader`, as the upload
 screen does, once with PclZip and once with ZipArchive. It activates the
 plugin, calls its REST routes over HTTP, and deactivates and deletes it as the
 Plugins screen does; after that the plugin's files and routes are gone.
+`scripts/scaffold/test-plugin-blocks.py` and `test-plugin-markup.py` check that
+the ZIP holds exactly the published plugin folder for a plugin with a block
+(`block.json`, `editor.js`, `editor.asset.php`), for one with hooks, REST
+routes, a block, and a settings page, and for one with a markup package. CI
+installs only the REST plugin's ZIP in WordPress; the block and markup lanes
+install the plugin folder, whose files the ZIP matches byte for byte.
 
-Limits: there is no SBOM, license notice, checksum file, or signed provenance
-yet (`wordpresshx-sdk-101`); there is no `readme.txt`, so the ZIP suits upload
-but not the WordPress.org plugin directory; and installing a new version over
-an installed one is not tested.
+Limits: there is no SBOM, license text or third-party notice, checksum file,
+or signed provenance yet (`wordpresshx-sdk-101`); there is no `readme.txt`, so
+the ZIP suits upload but not the WordPress.org plugin directory; and installing
+a new version over an installed one is not tested.
 
 ## PHP trace command
 

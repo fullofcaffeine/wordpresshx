@@ -167,9 +167,12 @@ locale, timezone, mtime, or permission input.
 The plugin lane uses the same writer for an installable plugin ZIP. It writes
 `dist/<slug>.zip` instead of `dist/wordpress-hx.zip`, and the ZIP holds only
 the emitted plugin files below one top-level `<slug>/` folder. The report stays
-outside it as `dist/wordpress-hx-build.json`, because WordPress's plugin
-installer accepts a ZIP only when the plugin folder is its single top-level
-entry. [`packages/cli/README.md`](../../packages/cli/README.md#installable-plugin-zip)
+outside it as `dist/wordpress-hx-build.json`. WordPress's plugin installer
+(`WP_Upgrader::install_package`) uses a ZIP's only top-level folder as the
+plugin; with more than one top-level entry it looks for the plugin file at the
+ZIP root instead. When the report was a second top-level folder, `_wphx/`, the
+root had no plugin file, so WordPress refused the ZIP.
+[`packages/cli/README.md`](../../packages/cli/README.md#installable-plugin-zip)
 describes its contents and the WordPress install check.
 
 The SDK-042 gate compiles the Genes CLI twice, then builds the same fixture in

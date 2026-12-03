@@ -75,10 +75,13 @@ contents or licensing of a future public generated artifact. In particular:
   runtime output by ADR-011;
 - Haxe standard-library/runtime copying has not yet been inventoried per target;
 - `wphx build` now writes an installable plugin ZIP (`dist/<slug>.zip`). Its
-  bytes, including the Haxe runtime classes copied into
-  `private/wordpresshx/runtime/`, have not been audited, and it carries no
-  license notices yet (`wordpresshx-sdk-101`); no theme or site ZIP or public
-  package exists.
+  bytes have not been audited. They include the PHP that stock Haxe generates
+  into `private/wordpresshx/runtime/` from the project and the Haxe standard
+  library, including Haxe's `_polyfills.php`. The ZIP has no license texts,
+  copyright notices, or third-party notices (`wordpresshx-sdk-101`); its only
+  license statement is the plugin header's `License` field, which is
+  `GPL-2.0-or-later` unless the plugin declaration sets another value. No theme
+  or site ZIP or public package exists.
 
 The official Haxe Foundation statement distinguishes its compiler and standard
 library licenses, and the GNU GPL FAQ explains why compiler output generally

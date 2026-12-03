@@ -15,9 +15,10 @@ class ReproducibleBuild {
 		Build the report and the archive of `payloads`.
 
 		With `reportInArchive`, the archive also carries the report at
-		`REPORT_ARCHIVE_PATH`. The plugin lane passes false: WordPress installs a
-		plugin ZIP only when the plugin folder is its single top-level entry, so
-		the plugin report stays beside the ZIP as its sidecar.
+		`REPORT_ARCHIVE_PATH`. The plugin lane passes false and keeps the report
+		beside the ZIP. WordPress uses a ZIP's only top-level folder as the plugin;
+		with the report as a second top-level folder, it looked for the plugin
+		file at the ZIP root, found none, and refused the ZIP.
 	**/
 	public static function create(context:ProjectContext, payloads:Array<ReproduciblePayload>, reportInArchive:Bool = true):ReproducibleProducts {
 		if (payloads.length == 0) {

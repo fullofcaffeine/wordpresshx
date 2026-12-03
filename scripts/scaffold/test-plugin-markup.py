@@ -8,6 +8,8 @@ generated adapter returns to WordPress. The test checks:
 
 - two fresh projects build byte-identical plugin trees and ZIPs, and a replay
   is an ownership no-op;
+- dist/typed-news.zip holds exactly the published plugin folder, markup
+  classes included, below one typed-news/ folder;
 - the markup classes, the loader, and the adapter equal the goldens reviewed
   by hand in packages/cli/test/plugin-markup/expected;
 - markup code that reflaxe.php does not compile, stock code that calls the
@@ -332,19 +334,20 @@ def run(shared_runtime: Path) -> dict[str, object]:
         assert output_snapshot(first) == output_snapshot(second), "two fresh builds differ"
 
         plugin = first / "build/wordpress/typed-news"
-        assert sorted(path.relative_to(plugin).as_posix() for path in plugin.rglob("*") if path.is_file()) == sorted(
-            [
-                "typed-news.php",
-                "includes/Bootstrap.php",
-                "includes/PrivateBridge.php",
-                "includes/autoload.php",
-                "includes/register-adapters.php",
-                BADGE_PATH,
-                HTML_PATH,
-                RUNTIME_PATH,
-            ]
-        )
+        plugin_files = [
+            "typed-news.php",
+            "includes/Bootstrap.php",
+            "includes/PrivateBridge.php",
+            "includes/autoload.php",
+            "includes/register-adapters.php",
+            BADGE_PATH,
+            HTML_PATH,
+            RUNTIME_PATH,
+        ]
+        assert sorted(path.relative_to(plugin).as_posix() for path in plugin.rglob("*") if path.is_file()) == sorted(plugin_files)
         assert_public_plugin_permissions(plugin)
+        # The plugin ZIP holds the markup classes with the rest of the plugin.
+        plugin_blocks.assert_package_holds(first, "typed-news", plugin_files)
         check_goldens(plugin)
         emission = json.loads((first / "build/wordpress/.wphx/plugin-emission.json").read_text())
         assert emission["schema"] == "wordpress-hx.plugin-emission.v4", emission["schema"]
