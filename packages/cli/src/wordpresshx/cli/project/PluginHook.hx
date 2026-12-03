@@ -16,8 +16,8 @@ class PluginHook {
 		this.callback = callback;
 	}
 
-	/** WordPress accepted_args: the callback's own parameter count (prefix-safe). */
+	/** WordPress accepted_args: how many of the hook's arguments the callback takes; its setting parameters come from the options. */
 	public function acceptedArgs():Int {
-		return callback.parameters.length;
+		return [for (parameter in callback.parameters) if (!parameter.setting) parameter].length;
 	}
 }

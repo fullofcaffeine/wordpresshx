@@ -62,8 +62,7 @@ class PrivateBridge {
 	}
 
 	public static function field_probe_plugin_greeting(): void {
-		$value = \get_option( 'probe_plugin_greeting', '' );
-		echo '<input type="text" id="probe_plugin_greeting" name="probe_plugin_greeting" value="' . \esc_attr( \is_string( $value ) ? $value : '' ) . '" class="regular-text">';
+		echo '<input type="text" id="probe_plugin_greeting" name="probe_plugin_greeting" value="' . \esc_attr( self::setting_probe_plugin_greeting() ) . '" class="regular-text">';
 	}
 
 	/**
@@ -78,13 +77,19 @@ class PrivateBridge {
 		if ( \function_exists( 'add_settings_error' ) ) {
 			\add_settings_error( 'probe_plugin_greeting', 'probe_plugin_greeting', 'Greeting text: the submitted value is not text; the saved value was kept.' );
 		}
-		$previous = \get_option( 'probe_plugin_greeting', '' );
-		return \is_string( $previous ) ? $previous : '';
+		return self::setting_probe_plugin_greeting();
+	}
+
+	/**
+	 * The stored value of probe_plugin_greeting as its field shows it: the stored string, or '' when the stored value is not a string.
+	 */
+	public static function setting_probe_plugin_greeting(): string {
+		$value = \get_option( 'probe_plugin_greeting', '' );
+		return \is_string( $value ) ? $value : '';
 	}
 
 	public static function field_probe_plugin_shout(): void {
-		$value = \get_option( 'probe_plugin_shout', false );
-		echo '<input type="checkbox" id="probe_plugin_shout" name="probe_plugin_shout" value="1"' . ( true === $value || '1' === $value ? ' checked' : '' ) . '>';
+		echo '<input type="checkbox" id="probe_plugin_shout" name="probe_plugin_shout" value="1"' . ( self::setting_probe_plugin_shout() ? ' checked' : '' ) . '>';
 	}
 
 	/**
@@ -102,19 +107,24 @@ class PrivateBridge {
 		if ( \function_exists( 'add_settings_error' ) ) {
 			\add_settings_error( 'probe_plugin_shout', 'probe_plugin_shout', 'Shout it: the submitted value is not a checkbox value; the saved value was kept.' );
 		}
-		$previous = \get_option( 'probe_plugin_shout', false );
-		return true === $previous || '1' === $previous;
+		return self::setting_probe_plugin_shout();
+	}
+
+	/**
+	 * The stored value of probe_plugin_shout as its field shows it: true only when WordPress stored true or '1'.
+	 */
+	public static function setting_probe_plugin_shout(): bool {
+		$value = \get_option( 'probe_plugin_shout', false );
+		return true === $value || '1' === $value;
 	}
 
 	public static function render_probe_plugin_welcome(): void {
 		if ( ! \current_user_can( 'manage_options' ) ) {
 			return;
 		}
-		$probe_plugin_welcome = \get_option( 'probe_plugin_welcome', '' );
-		$probe_plugin_loud = \get_option( 'probe_plugin_loud', false );
 		echo '<div class="wrap"><h1>' . \esc_html( \get_admin_page_title() ) . '</h1>';
 		/* phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- server HXX escaped every value in this markup */
-		echo \Acme\Probe\Markup\WelcomeIntro::render( \is_string( $probe_plugin_welcome ) ? $probe_plugin_welcome : '', true === $probe_plugin_loud || '1' === $probe_plugin_loud );
+		echo \Acme\Probe\Markup\WelcomeIntro::render( self::setting_probe_plugin_welcome(), self::setting_probe_plugin_loud() );
 		echo '<form action="options.php" method="post">';
 		\settings_fields( 'probe-plugin-welcome' );
 		\do_settings_sections( 'probe-plugin-welcome' );
@@ -123,8 +133,7 @@ class PrivateBridge {
 	}
 
 	public static function field_probe_plugin_welcome(): void {
-		$value = \get_option( 'probe_plugin_welcome', '' );
-		echo '<input type="text" id="probe_plugin_welcome" name="probe_plugin_welcome" value="' . \esc_attr( \is_string( $value ) ? $value : '' ) . '" class="regular-text">';
+		echo '<input type="text" id="probe_plugin_welcome" name="probe_plugin_welcome" value="' . \esc_attr( self::setting_probe_plugin_welcome() ) . '" class="regular-text">';
 	}
 
 	/**
@@ -139,13 +148,19 @@ class PrivateBridge {
 		if ( \function_exists( 'add_settings_error' ) ) {
 			\add_settings_error( 'probe_plugin_welcome', 'probe_plugin_welcome', 'Welcome text: the submitted value is not text; the saved value was kept.' );
 		}
-		$previous = \get_option( 'probe_plugin_welcome', '' );
-		return \is_string( $previous ) ? $previous : '';
+		return self::setting_probe_plugin_welcome();
+	}
+
+	/**
+	 * The stored value of probe_plugin_welcome as its field shows it: the stored string, or '' when the stored value is not a string.
+	 */
+	public static function setting_probe_plugin_welcome(): string {
+		$value = \get_option( 'probe_plugin_welcome', '' );
+		return \is_string( $value ) ? $value : '';
 	}
 
 	public static function field_probe_plugin_loud(): void {
-		$value = \get_option( 'probe_plugin_loud', false );
-		echo '<input type="checkbox" id="probe_plugin_loud" name="probe_plugin_loud" value="1"' . ( true === $value || '1' === $value ? ' checked' : '' ) . '>';
+		echo '<input type="checkbox" id="probe_plugin_loud" name="probe_plugin_loud" value="1"' . ( self::setting_probe_plugin_loud() ? ' checked' : '' ) . '>';
 	}
 
 	/**
@@ -163,8 +178,76 @@ class PrivateBridge {
 		if ( \function_exists( 'add_settings_error' ) ) {
 			\add_settings_error( 'probe_plugin_loud', 'probe_plugin_loud', 'Loud: the submitted value is not a checkbox value; the saved value was kept.' );
 		}
-		$previous = \get_option( 'probe_plugin_loud', false );
-		return true === $previous || '1' === $previous;
+		return self::setting_probe_plugin_loud();
+	}
+
+	/**
+	 * The stored value of probe_plugin_loud as its field shows it: true only when WordPress stored true or '1'.
+	 */
+	public static function setting_probe_plugin_loud(): bool {
+		$value = \get_option( 'probe_plugin_loud', false );
+		return true === $value || '1' === $value;
+	}
+
+	/**
+	 * Calls sign when the hook passes (string $title); otherwise returns the first argument unchanged.
+	 *
+	 * @param mixed $title Value passed by the hook caller.
+	 * @return mixed The typed callback result, or the first argument unchanged.
+	 */
+	public static function sign($title = null) {
+		if ( \is_string( $title ) ) {
+			return (string) \Private\probe\Site::sign( $title, self::setting_probe_plugin_greeting(), self::setting_probe_plugin_shout() );
+		}
+		\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::sign', 'Probe Plugin (probe-plugin): the_title passed arguments that do not match (string $title); sign was skipped and the first argument was returned unchanged.', '1.0.0' );
+		return $title;
+	}
+
+	/**
+	 * Serves REST requests with probe.Site.greet.
+	 *
+	 * @param \WP_REST_Request $request The matched REST request; WordPress has validated its route arguments.
+	 * @return \WP_Error|\WP_REST_Response The typed record, or an error when a value does not match its declared type.
+	 */
+	public static function greet(\WP_REST_Request $request) {
+		$name = $request->get_url_params()['name'] ?? null;
+		if ( \is_string( $name ) && \wp_is_valid_utf8( $name ) ) {
+			$record = (array) \Private\probe\Site::greet( $name, self::setting_probe_plugin_welcome() );
+			$record = array(
+				'text' => $record['text'] ?? null,
+				'loud' => $record['loud'] ?? null,
+			);
+			if ( \is_string( $record['text'] ) && \is_bool( $record['loud'] ) ) {
+				return new \WP_REST_Response( $record, 200 );
+			}
+			return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared record.', array(
+				'status' => 500,
+			) );
+		}
+		return new \WP_Error( 'rest_invalid_param', 'Invalid parameter(s): name', array(
+			'status' => 400,
+		) );
+	}
+
+	/**
+	 * Serves REST requests with probe.Site.current.
+	 *
+	 * @param \WP_REST_Request $request The matched REST request; WordPress has validated its route arguments.
+	 * @return \WP_Error|\WP_REST_Response The typed record, or an error when a value does not match its declared type.
+	 */
+	public static function current(\WP_REST_Request $request) {
+		unset( $request );
+		$record = (array) \Private\probe\Site::current( self::setting_probe_plugin_welcome(), self::setting_probe_plugin_loud() );
+		$record = array(
+			'text' => $record['text'] ?? null,
+			'loud' => $record['loud'] ?? null,
+		);
+		if ( \is_string( $record['text'] ) && \is_bool( $record['loud'] ) ) {
+			return new \WP_REST_Response( $record, 200 );
+		}
+		return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared record.', array(
+			'status' => 500,
+		) );
 	}
 }
 <?php
@@ -174,3 +257,4 @@ declare(strict_types=1);
 \add_action( 'admin_menu', array( \Acme\Probe\PrivateBridge::class, 'register_settings_pages' ), 10, 0 );
 \add_action( 'init', array( \Acme\Probe\PrivateBridge::class, 'register_settings' ), 10, 0 );
 \add_action( 'admin_init', array( \Acme\Probe\PrivateBridge::class, 'register_settings_fields' ), 10, 0 );
+\add_filter( 'the_title', array( \Acme\Probe\PrivateBridge::class, 'sign' ), 10, 1 );

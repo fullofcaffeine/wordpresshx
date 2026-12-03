@@ -22,7 +22,17 @@ values of the setting's type to the typed sanitize method, keep the stored
 value otherwise, route a stored text value through esc_attr, print the form
 only for a user with the capability, and print a page's server HXX intro
 between its heading and its form with each setting's value as its field shows
-it.
+it. A filter whose callback takes settings after the title must get each one
+from the setting's generated method, by the same rule, and only the title from
+WordPress.
+
+A hook callback, route handler, or render function parameter whose name starts
+with the option prefix receives that setting: the positive settings fixture
+must record such parameters in its plan, and the negative fixtures must fail
+for an unknown setting, a setting of the other type, a setting before a
+WordPress argument, a filter whose first parameter is named like a setting, a
+route path group with the prefix, and a sanitize callback that asks for a
+setting.
 """
 
 from __future__ import annotations
@@ -515,12 +525,84 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "the settings are listed: fixture.markup.GreetingIntro.reversed(hook_tracer_greeting:String, "
         "hook_tracer_shout:Bool):ServerMarkup",
     ),
+    # A hook callback, route handler, or render function parameter whose name
+    # starts with the option prefix (hook_tracer_) receives that setting's
+    # stored value; it must name a declared setting and have its type.
+    "SettingsParameterUnknown": (
+        8,
+        "decorate",
+        "Hook.filter callback negative.SettingsParameterUnknown.decorate parameter hook_tracer_greting starts with "
+        "hook_tracer_, so it receives a setting, but the plugin has no setting hook_tracer_greting; its settings are "
+        "hook_tracer_greeting:String, hook_tracer_shout:Bool",
+    ),
+    "SettingsParameterTextAsBool": (
+        8,
+        "decorate",
+        "Hook.filter callback negative.SettingsParameterTextAsBool.decorate parameter hook_tracer_greeting receives the "
+        "setting hook_tracer_greeting, which is a text field (String), but it is declared Bool",
+    ),
+    "SettingsParameterBoolAsText": (
+        13,
+        "show",
+        "Rest.get handler negative.SettingsParameterBoolAsText.show parameter hook_tracer_shout receives the setting "
+        "hook_tracer_shout, which is a checkbox (Bool), but it is declared String",
+    ),
+    # The split by name is never ambiguous: settings come after every WordPress value.
+    "SettingsParameterBeforeArgument": (
+        8,
+        "decorate",
+        "Hook.filter callback negative.SettingsParameterBeforeArgument.decorate parameter title follows the setting "
+        "parameter hook_tracer_greeting; the hook's own arguments come first and the settings after them, because a "
+        "parameter whose name starts with hook_tracer_ receives a setting",
+    ),
+    # A filter's first parameter named like a declared setting of the same type
+    # fails; it is never silently filled with the setting instead of the title.
+    "SettingsParameterFiltered": (
+        14,
+        "decorate",
+        "Hook.filter callback negative.SettingsParameterFiltered.decorate parameter hook_tracer_greeting starts with "
+        "hook_tracer_, so it receives a setting, but `the_title` passes the filtered value `title:String` first; name "
+        "the first parameter without that prefix",
+    ),
+    "SettingsRouteGroup": (
+        11,
+        '"/todos/(?P<hook_tracer_id>\\\\d+)"',
+        "Rest.get path /todos/(?P<hook_tracer_id>\\d+) captures hook_tracer_id, but a handler parameter whose name "
+        "starts with hook_tracer_ receives a setting, not a path value; rename the group",
+    ),
+    # A sanitize callback is not a place that reads settings.
+    "SettingsSanitizeParameter": (
+        15,
+        "cleanWith",
+        "Setting.field sanitize callback negative.SettingsSanitizeParameter.cleanWith parameter hook_tracer_shout asks "
+        "for a setting, but WordPress passes a sanitize callback only the submitted value; read settings in a hook "
+        "callback, a route handler, or a dynamic block's render function",
+    ),
+    # Compiled with wordpress-hx-block-renders naming render (see NEGATIVE_DEFINES).
+    "SettingsRenderUnknown": (
+        25,
+        "lines 25-27",
+        "Render function negative.SettingsRenderUnknown.render (dynamic block hook-tracer/card) parameter "
+        "hook_tracer_footer starts with hook_tracer_, so it receives a setting, but the plugin has no setting "
+        "hook_tracer_footer; its settings are hook_tracer_greeting:String",
+    ),
 }
 
 NEGATIVE_HELPERS = {"NegativeTitles", "NegativeTodo", "NegativeTodos", "NegativeSettings"}
 
 # Negative fixtures compiled under another project identity (the default is hook-tracer).
 PROJECT_IDS = {"SettingsCoreGroup": "media"}
+
+# Render functions the editor entry would name: wphx passes them to the stock
+# compile as <block>=<class>.<method>(<attributes>), and the macro records the
+# settings each one takes after the attributes.
+FIXTURE_DEFINES = {
+    "fixture.settings.Site": ["-D", "wordpress-hx-block-renders=hook-tracer/card=fixture.markup.Card.render(title:String,count:Int)"],
+    "negative.SettingsRenderUnknown": [
+        "-D",
+        "wordpress-hx-block-renders=hook-tracer/card=negative.SettingsRenderUnknown.render(title:String)",
+    ],
+}
 
 
 def compile_fixture(module: str, plan: Path, project_id: str = "hook-tracer") -> subprocess.CompletedProcess[str]:
@@ -549,6 +631,7 @@ def compile_fixture(module: str, plan: Path, project_id: str = "hook-tracer") ->
             "--macro",
             "wordpresshx.WordPress.markupLane()",
             "--no-output",
+            *FIXTURE_DEFINES.get(module, []),
         ],
         cwd=FIXTURES,
         text=True,
@@ -643,6 +726,8 @@ def check_adapter_shapes(scratch: Path) -> None:
             "haxe",
             "-cp",
             str(PACKAGE / "src"),
+            "-cp",
+            str(API),
             "-cp",
             str(REPOSITORY / "compiler/reflaxe.php/src"),
             "-cp",
@@ -893,6 +978,18 @@ namespace Private\probe {
             return $value;
         }
     }
+
+    final class Site
+    {
+        /** @var list<string> */
+        public static $calls = array();
+
+        public static function sign(string $title, string $probe_plugin_greeting, bool $probe_plugin_shout): string
+        {
+            self::$calls[] = 'sign(' . $title . ',' . $probe_plugin_greeting . ',' . ($probe_plugin_shout ? 'true' : 'false') . ')';
+            return $title . ' - ' . $probe_plugin_greeting . ($probe_plugin_shout ? '!' : '');
+        }
+    }
 }
 
 // Stands in for the reflaxe.php class of the markup-package intro. The bridge
@@ -910,7 +1007,14 @@ namespace Acme\Probe\Markup {
 namespace {
     $options = array();
     $errors = array();
+    $wrong = array();
     $can = false;
+
+    function _doing_it_wrong(string $function, string $message, string $version): void
+    {
+        global $wrong;
+        $wrong[] = $function;
+    }
 
     function get_option(string $name, $default = false)
     {
@@ -1012,7 +1116,32 @@ namespace {
     $results['introPageOtherTypes'] = capture(array($bridge, 'render_probe_plugin_welcome'));
     $options['probe_plugin_loud'] = true;
     $results['introPageCheckedInRequest'] = capture(array($bridge, 'render_probe_plugin_welcome'));
-    echo json_encode(array('calls' => \Private\probe\Greeting::$calls, 'errors' => $errors, 'results' => $results)), "\n";
+    // A filter callback with setting parameters: WordPress passes the title only,
+    // and the adapter passes each setting as its field shows it.
+    $options['probe_plugin_greeting'] = 'Hello';
+    $options['probe_plugin_shout'] = '1';
+    $results['signStored'] = $bridge::sign('Title');
+    $options['probe_plugin_greeting'] = array('x');
+    $options['probe_plugin_shout'] = 'yes';
+    $results['signOtherTypes'] = $bridge::sign('Title');
+    $results['signMismatch'] = $bridge::sign(null);
+    $options['probe_plugin_greeting'] = 42;
+    $results['settingTextInt'] = $bridge::setting_probe_plugin_greeting();
+    unset($options['probe_plugin_greeting']);
+    $results['settingTextMissing'] = $bridge::setting_probe_plugin_greeting();
+    $options['probe_plugin_shout'] = 1;
+    $results['settingBoxInt'] = $bridge::setting_probe_plugin_shout();
+    $options['probe_plugin_shout'] = true;
+    $results['settingBoxTrue'] = $bridge::setting_probe_plugin_shout();
+    unset($options['probe_plugin_shout']);
+    $results['settingBoxMissing'] = $bridge::setting_probe_plugin_shout();
+    echo json_encode(array(
+        'calls' => \Private\probe\Greeting::$calls,
+        'errors' => $errors,
+        'results' => $results,
+        'siteCalls' => \Private\probe\Site::$calls,
+        'wrong' => $wrong,
+    )), "\n";
 }
 """
 
@@ -1075,7 +1204,20 @@ SETTINGS_BEHAVIOR = {
         "introPageCheckedInRequest": '<div class="wrap"><h1>[esc_html:Greeting settings]</h1>[intro::loud]'
         '<form action="options.php" method="post">[settings_fields:probe-plugin-welcome]'
         "[do_settings_sections:probe-plugin-welcome][submit_button]</form></div>",
+        # The filter gets the setting values by the same rule: a stored array is
+        # empty text and "yes" is an unchecked box, never a TypeError in the
+        # strictly typed callback. A null title skips it and returns null.
+        "signStored": "Title - Hello!",
+        "signOtherTypes": "Title - ",
+        "signMismatch": None,
+        "settingTextInt": "",
+        "settingTextMissing": "",
+        "settingBoxInt": False,
+        "settingBoxTrue": True,
+        "settingBoxMissing": False,
     },
+    "siteCalls": ["sign(Title,Hello,true)", "sign(Title,,false)"],
+    "wrong": ["Acme\\Probe\\PrivateBridge::sign"],
 }
 
 
@@ -1113,7 +1255,7 @@ def check_settings_adapter(scratch: Path) -> None:
     runner.write_text(SETTINGS_RUNNER, encoding="utf-8")
     for mode, errors in (("with-errors", SETTINGS_ERRORS), ("without-errors", [])):
         executed = subprocess.run(["php", str(runner), str(bridge), mode], text=True, capture_output=True, check=False)
-        expected = {"calls": SETTINGS_BEHAVIOR["calls"], "errors": errors, "results": SETTINGS_BEHAVIOR["results"]}
+        expected = {**SETTINGS_BEHAVIOR, "errors": errors}
         if executed.returncode != 0 or executed.stderr or json.loads(executed.stdout) != expected:
             raise SystemExit(f"generated settings adapters behaved unexpectedly ({mode}):\n{executed.stdout}{executed.stderr}")
 

@@ -380,10 +380,12 @@ class PluginPrivateRuntimeCompiler {
 		return signatures.concat(PluginSettingsAdapter.signatures(plan));
 	}
 
+	/** The adapter method takes only the hook's arguments; setting parameters come from the options. */
 	static function adapterSignature(callback:PluginHookCallback):String {
-		return callback.methodName
-			+ "("
-			+ [for (parameter in callback.parameters) phpTypeName(parameter.type)].join(",") + "):" + phpTypeName(callback.returnType);
+		return callback.methodName + "(" + [
+			for (parameter in callback.parameters)
+				if (!parameter.setting) phpTypeName(parameter.type)
+		].join(",") + "):" + phpTypeName(callback.returnType);
 	}
 
 	static function phpTypeName(type:PluginHookValue):String {
