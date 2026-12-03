@@ -246,11 +246,26 @@ def expect_typing_failure(runtime: Runtime, project: Path, entry: Path, good: st
     runtime.no_write += 1
 
 
-def run(runtime_root: Path) -> dict[str, object]:
+def private_runtime(shared_runtime: Path, evidence: Path) -> Path:
+    """A copy of the compiled CLI with the browser SDK exposed next to it.
+
+    The SDK link points at this checkout, including .git and node_modules, so
+    it must never sit in the shared runtime that other gates pack as the CLI
+    package. Symbolic links such as php-quality stay links in the copy.
+    """
+    assert not (shared_runtime / "browser-sdk").exists(), "the shared CLI runtime must not expose the browser SDK"
+    runtime_root = evidence / "runtime"
+    shutil.copytree(shared_runtime, runtime_root, symlinks=True)
+    subprocess.run(["bash", str(ROOT / "scripts/scaffold/expose-browser-sdk.sh"), str(runtime_root)], check=True)
+    return runtime_root
+
+
+def run(shared_runtime: Path) -> dict[str, object]:
     expected_metadata = json.loads((FIXTURE / "expected/block.json").read_text())
     expected_asset = json.loads((FIXTURE / "expected/editor-asset.json").read_text())
     with tempfile.TemporaryDirectory(prefix="wordpresshx-plugin-blocks-") as raw:
         evidence = Path(raw)
+        runtime_root = private_runtime(shared_runtime, evidence)
         runtime = Runtime(runtime_root, exact_environment())
         projects = []
         for name in ("first", "second"):

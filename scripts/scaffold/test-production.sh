@@ -131,7 +131,6 @@ python3 "${package_root}/scripts/add-node-shebang.py" "${test_root}/runtime-a/in
 python3 "${package_root}/scripts/add-node-shebang.py" "${test_root}/runtime-b/index.js"
 diff -ru "${test_root}/runtime-a" "${test_root}/runtime-b"
 bash "${repository_root}/scripts/php-quality/expose-runtime.sh" "${test_root}/runtime-a"
-bash "${repository_root}/scripts/scaffold/expose-browser-sdk.sh" "${test_root}/runtime-a"
 
 node "${test_root}/runtime-a/index.js" new site actual-site \
   --project "${test_root}/actual-parent" --json >/dev/null

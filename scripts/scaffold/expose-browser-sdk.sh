@@ -4,6 +4,10 @@ set -euo pipefail
 # Make this checkout the browser SDK of compiled wphx runtimes. `wphx build`
 # compiles a plugin's editor entry with the Genes profile, Haxe libraries, and
 # @wordpress/scripts build tooling under <runtime>/browser-sdk.
+#
+# The link points at the whole checkout, including .git and node_modules. Use
+# it only on a private runtime copy, never on a runtime that is packed as the
+# CLI package (the CLI's .npmignore also excludes build/browser-sdk).
 
 if (( $# == 0 )); then
   echo "usage: expose-browser-sdk.sh <compiled-wphx-directory> [...]" >&2
