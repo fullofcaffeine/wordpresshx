@@ -1,5 +1,8 @@
 package wordpresshx.cli.project;
 
+import wordpress.hx.compiler.php.profile.PluginHeader;
+import wordpresshx.WordPress.UpdateUriRules;
+
 /** Closed compiler-collected definition for one native plugin artifact. */
 class PluginPlan {
 	public final slug:String;
@@ -19,9 +22,12 @@ class PluginPlan {
 	public final routes:Array<PluginRoute>;
 	public final settingsPages:Array<PluginSettingsPage>;
 
+	/** `false` unless the declaration names the plugin's own update server. */
+	public final updateUri:String;
+
 	public function new(slug:String, profile:String, name:String, description:String, version:String, author:String, license:String, namespace:String,
 			sourcePath:String, startLine:Int, startColumn:Int, endLine:Int, endColumn:Int, hooks:Array<PluginHook>, ?routes:Array<PluginRoute>,
-			?settingsPages:Array<PluginSettingsPage>) {
+			?settingsPages:Array<PluginSettingsPage>, ?updateUri:String) {
 		this.slug = slug;
 		this.profile = profile;
 		this.name = name;
@@ -38,6 +44,12 @@ class PluginPlan {
 		this.hooks = hooks.copy();
 		this.routes = routes == null ? [] : routes.copy();
 		this.settingsPages = settingsPages == null ? [] : settingsPages.copy();
+		this.updateUri = updateUri == null ? UpdateUriRules.NONE : updateUri;
+	}
+
+	/** The main plugin file's header, at the WordPress 7.0 and PHP 7.4 floor of the wp70-release profile. */
+	public function header():PluginHeader {
+		return new PluginHeader(name, description, version, "7.0", "7.4", author, license, slug, "/languages", false, null, null, null, updateUri);
 	}
 
 	/**

@@ -21,6 +21,21 @@ typedef PluginOptions = {
 	@:optional final namespace:String;
 
 	/**
+		The `Update URI` plugin header: the https address of the server that
+		updates this plugin, such as `"https://updates.example.com/my-plugin/"`.
+		Leave it out to emit `Update URI: false`.
+
+		WordPress sends every installed plugin to the WordPress.org update check.
+		WordPress.org offers no update for a plugin whose `Update URI` is set to
+		anything other than its own page, `https://wordpress.org/plugins/<slug>/`.
+		Without the header, a directory plugin with the same slug would be
+		offered as an update and installing it would replace this plugin. For
+		any other host, WordPress asks the `update_plugins_<host>` filter for
+		updates, so a self-hosted plugin must answer that filter.
+	**/
+	@:optional final updateUri:String;
+
+	/**
 		Native WordPress actions and filters, registered in this order. Each
 		entry is one `Hook.action` or `Hook.filter` call.
 	**/
@@ -243,6 +258,27 @@ final class Rest {
 
 	/** Why the path is outside this profile, written to follow the word "path". */
 	InvalidPath(reason:String);
+}
+
+/**
+	The `Update URI` rule shared by the compile-time macro and the wphx plan
+	reader, so a plan that a project macro rewrote is checked by the same rule.
+**/
+@:noCompletion final class UpdateUriRules {
+	/** The default: WordPress 5.8+ documents `Update URI: false` for a plugin that no update server may update. */
+	public static inline final NONE = "false";
+
+	static final URI = ~/^https:\/\/[A-Za-z0-9.-]+(?::[0-9]+)?(?:[\/?#][!-~]*)?$/;
+
+	/**
+		An https URI with a host, in printable ASCII without spaces. WordPress
+		names the `update_plugins_<host>` filter after the host, and a star
+		followed by a slash would end the PHP comment that holds the header.
+	**/
+	public static function validUri(value:String):Bool {
+		// The macro's PCRE `$` also matches before a final newline, so reject one explicitly.
+		return value.indexOf("\n") < 0 && value.indexOf("*/") < 0 && URI.match(value);
+	}
 }
 
 /**
@@ -688,6 +724,7 @@ private typedef CollectedPlugin = {
 	final version:String;
 	final author:String;
 	final license:String;
+	final updateUri:String;
 	final namespace:String;
 	final location:SourceLocation;
 	final hooks:Array<CollectedHook>;
@@ -755,6 +792,7 @@ final class WordPress {
 			"version" => "0.0.0",
 			"author" => "WordPressHx project",
 			"license" => "GPL-2.0-or-later",
+			"updateUri" => UpdateUriRules.NONE,
 			"namespace" => phpNamespace(slug)
 		];
 		final declared:CollectedOptions = options == null ? {hooks: [], routes: [], settingsPages: []} : readOptions(options, values);
@@ -768,6 +806,7 @@ final class WordPress {
 			version: required(values, "version", position),
 			author: required(values, "author", position),
 			license: required(values, "license", position),
+			updateUri: required(values, "updateUri", position),
 			namespace: required(values, "namespace", position),
 			location: sourceLocation(position),
 			hooks: declared.hooks,
@@ -814,6 +853,11 @@ final class WordPress {
 						case EConst(CString(source, _)): source;
 						case _: Context.error("WordPress.plugin options must be literal strings", field.expr.pos);
 					};
+					if (field.field == "updateUri" && !UpdateUriRules.validUri(value)) {
+						Context.error("WordPress.plugin updateUri must be an https URI with a host, such as https://updates.example.com/my-plugin/. "
+							+ "Leave it out to emit `Update URI: false`, which stops WordPress.org from offering a plugin with the same slug as an update",
+							field.expr.pos);
+					}
 					values.set(field.field, value);
 				}
 				{
@@ -2348,7 +2392,7 @@ final class WordPress {
 				+ Json.stringify(plugin.profile)
 				+ ',"routes":['
 				+ [for (route in plugin.routes) encodeRoute(route)].join(",")
-					+ '],"schema":"wordpress-hx.plugin-plan.v5"'
+					+ '],"schema":"wordpress-hx.plugin-plan.v6"'
 					+ ',"settingsPages":['
 					+ [for (page in plugin.settingsPages) encodeSettingsPage(page)].join(",")
 						+ '],"slug":'
@@ -2359,6 +2403,8 @@ final class WordPress {
 						+ plugin.location.startColumn
 						+ ',"startLine":'
 						+ plugin.location.startLine
+						+ ',"updateUri":'
+						+ Json.stringify(plugin.updateUri)
 						+ ',"version":'
 						+ Json.stringify(plugin.version)
 						+ "}";

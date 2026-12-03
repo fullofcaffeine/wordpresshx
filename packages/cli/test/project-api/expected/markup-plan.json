@@ -48,11 +48,12 @@
   "namespace": "Hook\\Tracer",
   "profile": "wp70-release",
   "routes": [],
-  "schema": "wordpress-hx.plugin-plan.v5",
+  "schema": "wordpress-hx.plugin-plan.v6",
   "settingsPages": [],
   "slug": "hook-tracer",
   "sourcePath": "src/fixture/lanes/Site.hx",
   "startColumn": 35,
   "startLine": 8,
+  "updateUri": "false",
   "version": "0.0.0"
 }

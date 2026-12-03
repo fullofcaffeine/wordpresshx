@@ -6,7 +6,6 @@ import reflaxe.php.ir.PhpMethod;
 import reflaxe.php.ir.PhpQualifiedName;
 import reflaxe.php.ir.PhpSourceRange;
 import wordpress.hx.compiler.php.profile.PluginBootstrapPlan;
-import wordpress.hx.compiler.php.profile.PluginHeader;
 import wordpress.hx.compiler.php.profile.WordPressBlockRegistration;
 import wordpress.hx.compiler.php.profile.WordPressHookKind;
 import wordpress.hx.compiler.php.profile.Wp70PhpProfile;
@@ -40,7 +39,7 @@ class PluginEmitter {
 	**/
 	public static function emitPhp(context:ProjectContext, plan:PluginPlan, blocks:Array<PluginEditorBlock>):PluginPhpEmission {
 		final markup = PluginCompilationRegistry.markup(context.bootstrap.root);
-		final header = new PluginHeader(plan.name, plan.description, plan.version, "7.0", "7.4", plan.author, plan.license, plan.slug);
+		final header = plan.header();
 		final bootstrap = new PluginBootstrapPlan(plan.slug, header, PhpQualifiedName.relative(plan.namespace),
 			PhpSourceRange.at(plan.sourcePath, plan.startLine, plan.startColumn, plan.endLine, plan.endColumn));
 		final privateRuntime = plan.hasPrivateRuntime() ? PluginPrivateRuntimeCompiler.compile(context, plan) : null;
@@ -89,7 +88,7 @@ class PluginEmitter {
 		final privateRuntime = php.privateRuntime;
 		validate(files, plan, privateRuntime, php.markup, php.blocks, blockFiles.length > 0);
 		final planBytes = Buffer.from(ScaffoldJson.document(ScaffoldJson.object([
-			ScaffoldJson.field("schema", ScaffoldJson.text("wordpress-hx.plugin-plan.v5")),
+			ScaffoldJson.field("schema", ScaffoldJson.text("wordpress-hx.plugin-plan.v6")),
 			ScaffoldJson.field("kind", ScaffoldJson.text("plugin")),
 			ScaffoldJson.field("slug", ScaffoldJson.text(plan.slug)),
 			ScaffoldJson.field("profile", ScaffoldJson.text(plan.profile)),
@@ -98,6 +97,7 @@ class PluginEmitter {
 			ScaffoldJson.field("version", ScaffoldJson.text(plan.version)),
 			ScaffoldJson.field("author", ScaffoldJson.text(plan.author)),
 			ScaffoldJson.field("license", ScaffoldJson.text(plan.license)),
+			ScaffoldJson.field("updateUri", ScaffoldJson.text(plan.updateUri)),
 			ScaffoldJson.field("namespace", ScaffoldJson.text(plan.namespace)),
 			ScaffoldJson.field("hooks", ScaffoldJson.array([for (hook in plan.hooks) hookValue(hook)])),
 			ScaffoldJson.field("routes", ScaffoldJson.array([for (route in plan.routes) routeValue(route)])),
