@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-There are no published or supported versions of `wordpress-hx-sdk` yet. The repository is in bootstrap/pre-feasibility state. No generated authentication, authorization, HTML, SQL, install/update, or package path is approved for production use.
+There are no published or supported versions of `wordpress-hx-sdk` yet. The repository is pre-release (milestone M1): the README's status note says what is runtime-tested, and nothing is released. No generated authentication, authorization, HTML, SQL, install/update, or package path is approved for production use.
 
 ADR-021 now defines the future finite window, but no release has earned it. A supported-version table, exact manifest, tested private intake, primary and backup access, final-artifact patch/rollback rehearsal, and active maintainer capacity must all exist before stable.
 
