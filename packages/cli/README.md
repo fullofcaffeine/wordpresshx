@@ -307,9 +307,10 @@ the function itself.
 Plain `wphx build` then:
 
 1. types the editor entry (after the stock typing, before the markup package)
-   and writes `block.json` and `editor.js` as for a static block. Gutenberg's
-   default `save` returns null, so the editor stores only the block comment
-   with the attributes that differ from their defaults;
+   and writes `block.json` as for a static block; `asset-build` later bundles
+   `editor.js` the same way. The entry registers only the `edit` view, and
+   Gutenberg's default `save` returns null, so the editor stores only the
+   block comment with the attributes that differ from their defaults;
 2. compiles the markup package through reflaxe.php and checks that the render
    function is a public static method that returns exactly `ServerMarkup`
    and takes exactly the attribute parameters. Otherwise the build fails as
