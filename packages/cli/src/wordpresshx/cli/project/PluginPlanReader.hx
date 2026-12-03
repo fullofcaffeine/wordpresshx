@@ -7,6 +7,7 @@ import wordpresshx.cli.closedjson.JsonValue;
 import wordpresshx.cli.closedjson.JsonValue.JsonField;
 import wordpress.hx.compiler.php.profile.WordPressHookKind;
 import wordpresshx.WordPress.UpdateUriRules;
+import wordpresshx.cli.project.PluginBlockRender.PluginRenderSettings;
 
 /** Decode the macro handoff into a concrete validated project type. */
 class PluginPlanReader {
@@ -32,6 +33,7 @@ class PluginPlanReader {
 	static final RESERVED_ADAPTER_METHODS = ["registerrestroutes", "registerblocks"];
 	static final OPTION_NAME = ~/^[a-z][a-z0-9_]*$/;
 	static final DISPLAY_TEXT = ~/^[A-Za-z0-9 .,:;!?()'_\/-]+$/;
+	static final BLOCK_NAME = ~/^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/;
 
 	/** The reviewed capabilities a settings page can require; the same closed set as `wordpresshx.WordPress.Capability`. */
 	static final CAPABILITIES:Array<String> = [wordpresshx.WordPress.SettingsCapability.ManageOptions];
@@ -47,6 +49,7 @@ class PluginPlanReader {
 			};
 			exact(fields, [
 				"author",
+				"blockRenders",
 				"description",
 				"endColumn",
 				"endLine",
@@ -66,7 +69,7 @@ class PluginPlanReader {
 				"updateUri",
 				"version"
 			]);
-			expect(text(fields, "schema"), "wordpress-hx.plugin-plan.v6", "plugin plan schema");
+			expect(text(fields, "schema"), "wordpress-hx.plugin-plan.v7", "plugin plan schema");
 			expect(text(fields, "kind"), "plugin", "plugin plan kind");
 			final slug = text(fields, "slug");
 			final projectId = configuredProjectId(context);
@@ -104,13 +107,22 @@ class PluginPlanReader {
 			if (endLine < startLine || (endLine == startLine && endColumn < startColumn)) {
 				return invalid("plugin source range is reversed");
 			}
+			// Settings first: hook callbacks, route handlers, and render functions may take them as parameters.
+			final prefix = wordpresshx.WordPress.Setting.optionPrefix(slug);
 			final callbacks = new Map<String, PluginHookCallback>();
-			final hooks = decodeHooks(fields, context, callbacks);
-			final routes = decodeRoutes(fields, context, hooks);
-			final settingsPages = decodeSettingsPages(fields, context, slug, callbacks);
+			final settingsPages = decodeSettingsPages(fields, context, slug, callbacks, prefix);
+			final settings = new Map<String, PluginSetting>();
+			for (page in settingsPages) {
+				for (setting in page.settings) {
+					settings.set(setting.name, setting);
+				}
+			}
+			final hooks = decodeHooks(fields, context, callbacks, prefix, settings);
+			final routes = decodeRoutes(fields, context, hooks, prefix, settings);
 			checkAdapterNames(hooks, routes, settingsPages);
+			final blockRenders = decodeBlockRenders(fields, context, settings);
 			return new PluginPlan(slug, profile, name, description, version, author, license, namespace, sourcePath, startLine, startColumn, endLine,
-				endColumn, hooks, routes, settingsPages, updateUri);
+				endColumn, hooks, routes, settingsPages, updateUri, blockRenders);
 		} catch (error:JsonParseError) {
 			return invalid("plugin compiler plan is malformed: " + error.message);
 		}
@@ -121,7 +133,8 @@ class PluginPlanReader {
 		is a trust boundary: recheck each registration against the reviewed
 		contract table and the adapter naming rules before emitting PHP.
 	**/
-	static function decodeHooks(fields:Array<JsonField>, context:ProjectContext, callbacks:Map<String, PluginHookCallback>):Array<PluginHook> {
+	static function decodeHooks(fields:Array<JsonField>, context:ProjectContext, callbacks:Map<String, PluginHookCallback>, prefix:String,
+			settings:Map<String, PluginSetting>):Array<PluginHook> {
 		final values = switch field(fields, "hooks") {
 			case ArrayValue(items): items;
 			case _: return invalid("plugin compiler plan hooks must be an array");
@@ -142,7 +155,8 @@ class PluginPlanReader {
 				return invalid("plugin hook name is outside the reviewed hook contract alphabet");
 			}
 			final priority = signedInteger(hookFields, "priority");
-			final callback = sharedCallback(decodeCallback(field(hookFields, "callback"), context), callbacks);
+			final callback = sharedCallback(decodeCallback(field(hookFields, "callback"), context, prefix), callbacks);
+			checkSettingParameters(callback.parameters, settings, "plugin hook callback " + callback.identity());
 			final adapterMethod = callback.methodName.toLowerCase();
 			final adapterOwner = adapterMethods.get(adapterMethod);
 			if (adapterOwner != null && adapterOwner != callback.identity()) {
@@ -179,13 +193,13 @@ class PluginPlanReader {
 		prints as HTML, and `(value:T) -> T` sanitize callbacks with T a
 		String or a Bool.
 	**/
-	static function decodeSettingsPages(fields:Array<JsonField>, context:ProjectContext, pluginSlug:String,
-			callbacks:Map<String, PluginHookCallback>):Array<PluginSettingsPage> {
+	static function decodeSettingsPages(fields:Array<JsonField>, context:ProjectContext, pluginSlug:String, callbacks:Map<String, PluginHookCallback>,
+			prefix:String):Array<PluginSettingsPage> {
 		final values = switch field(fields, "settingsPages") {
 			case ArrayValue(items): items;
 			case _: return invalid("plugin compiler plan settingsPages must be an array");
 		};
-		final optionPrefix = pluginSlug.split("-").join("_") + "_";
+		final optionPrefix = prefix;
 		final slugs = new Map<String, Bool>();
 		final options = new Map<String, Bool>();
 		final pages:Array<PluginSettingsPage> = [];
@@ -256,7 +270,7 @@ class PluginPlanReader {
 				if (type != HookString && type != HookBool) {
 					return invalid("plugin setting type must be String or Bool");
 				}
-				final sanitize = sharedCallback(decodeCallback(field(settingFields, "sanitize"), context), callbacks);
+				final sanitize = sharedCallback(decodeCallback(field(settingFields, "sanitize"), context, prefix), callbacks);
 				if (sanitize.parameters.length != 1 || sanitize.parameters[0].type != type || sanitize.returnType != type) {
 					return invalid("plugin setting sanitize callback " + sanitize.identity() + " must accept and return the setting type");
 				}
@@ -266,7 +280,7 @@ class PluginPlanReader {
 			}
 			final intro = switch field(pageFields, "intro") {
 				case NullValue: null;
-				case introValue: sharedCallback(decodeCallback(introValue, context), callbacks);
+				case introValue: sharedCallback(decodeCallback(introValue, context, prefix), callbacks);
 			};
 			if (intro != null && !takesSettings(intro, settings)) {
 				return invalid("plugin settings page intro "
@@ -294,6 +308,83 @@ class PluginPlanReader {
 			}
 		}
 		return true;
+	}
+
+	/**
+		Recheck what the macro checked for the setting parameters of a hook
+		callback or route handler: they come after every other parameter, and
+		each names a declared setting and has its type, so the adapter's
+		setting method returns exactly the parameter's type.
+	**/
+	static function checkSettingParameters(parameters:Array<PluginHookParameter>, settings:Map<String, PluginSetting>, label:String):Void {
+		final names = new Map<String, Bool>();
+		var afterSetting = false;
+		for (parameter in parameters) {
+			if (names.exists(parameter.name)) {
+				invalid(label + " has two parameters named " + parameter.name);
+			}
+			names.set(parameter.name, true);
+			if (!parameter.setting) {
+				if (afterSetting) {
+					invalid(label + " parameter " + parameter.name + " follows a setting parameter");
+				}
+				continue;
+			}
+			afterSetting = true;
+			final setting = settings.get(parameter.name);
+			if (setting == null) {
+				invalid(label + " parameter " + parameter.name + " is not a setting of the plugin");
+			} else if (setting.valueType() != parameter.type) {
+				invalid(label + " parameter " + parameter.name + " does not have the type of the setting " + parameter.name);
+			}
+		}
+	}
+
+	/**
+		The settings each dynamic block's render function takes after its
+		attributes. The editor entry names the render function and the stock
+		compile records its settings; the reflaxe.php compile later checks the
+		whole signature against the attributes and these settings, so a
+		rewritten entry that still names declared settings fails there.
+	**/
+	static function decodeBlockRenders(fields:Array<JsonField>, context:ProjectContext, settings:Map<String, PluginSetting>):Array<PluginRenderSettings> {
+		final values = switch field(fields, "blockRenders") {
+			case ArrayValue(items): items;
+			case _: return invalid("plugin compiler plan blockRenders must be an array");
+		};
+		final blocks = new Map<String, Bool>();
+		final renders:Array<PluginRenderSettings> = [];
+		for (value in values) {
+			final renderFields = objectFields(value, "plugin block render");
+			exact(renderFields, ["block", "className", "methodName", "settings"]);
+			final block = text(renderFields, "block");
+			if (!BLOCK_NAME.match(block) || blocks.exists(block)) {
+				return invalid("plugin block render names an invalid or duplicated block");
+			}
+			blocks.set(block, true);
+			final className = text(renderFields, "className");
+			final methodName = text(renderFields, "methodName");
+			if (!HAXE_TYPE.match(className)
+				|| !HAXE_FIELD.match(methodName)
+				|| !StringTools.startsWith(className, PluginMarkupCompiler.packageName(context) + ".")) {
+				return invalid("plugin block render of " + block + " is not a static method of the markup package");
+			}
+			final taken:Array<PluginSetting> = [];
+			for (parameter in typedList(field(renderFields, "settings"), "plugin block render setting")) {
+				final setting = settings.get(parameter.name);
+				if (setting == null || setting.valueType() != parameter.type) {
+					return invalid("plugin block render of " + block + " takes " + parameter.name + ", which is not a setting of the plugin with that type");
+				}
+				taken.push(setting);
+			}
+			renders.push({
+				block: block,
+				className: className,
+				methodName: methodName,
+				settings: taken
+			});
+		}
+		return renders;
 	}
 
 	/**
@@ -371,7 +462,8 @@ class PluginPlanReader {
 		each route against the shared REST rules, the handler naming rules, and
 		the reviewed `rest_api_init` contract that registers it.
 	**/
-	static function decodeRoutes(fields:Array<JsonField>, context:ProjectContext, hooks:Array<PluginHook>):Array<PluginRoute> {
+	static function decodeRoutes(fields:Array<JsonField>, context:ProjectContext, hooks:Array<PluginHook>, prefix:String,
+			settings:Map<String, PluginSetting>):Array<PluginRoute> {
 		final values = switch field(fields, "routes") {
 			case ArrayValue(items): items;
 			case _: return invalid("plugin compiler plan routes must be an array");
@@ -404,13 +496,20 @@ class PluginPlanReader {
 				case InvalidPath(reason): return invalid("plugin route path " + reason);
 			};
 			final permission = decodePermission(field(routeFields, "permission"));
-			var handler = decodeHandler(field(routeFields, "handler"), context);
-			for (parameter in handler.parameters) {
+			for (group in groups) {
+				if (StringTools.startsWith(group, prefix)) {
+					return invalid("plugin route path " + path + " has a named group that starts with the option prefix " + prefix);
+				}
+			}
+			var handler = decodeHandler(field(routeFields, "handler"), context, prefix);
+			checkSettingParameters(handler.parameters, settings, "plugin route handler " + handler.identity());
+			final pathParameters = [for (parameter in handler.parameters) if (!parameter.setting) parameter];
+			for (parameter in pathParameters) {
 				if (groups.indexOf(parameter.name) < 0) {
 					return invalid("plugin route handler " + handler.identity() + " parameter " + parameter.name + " has no named group in " + path);
 				}
 			}
-			if (handler.parameters.length != groups.length) {
+			if (pathParameters.length != groups.length) {
 				return invalid("plugin route path " + path + " has a named group that handler " + handler.identity() + " does not accept");
 			}
 			final previous = handlers.get(handler.identity());
@@ -465,7 +564,7 @@ class PluginPlanReader {
 		};
 	}
 
-	static function decodeHandler(value:JsonValue, context:ProjectContext):PluginRouteHandler {
+	static function decodeHandler(value:JsonValue, context:ProjectContext, prefix:String):PluginRouteHandler {
 		final values = objectFields(value, "plugin route handler");
 		exact(values, [
 			"className",
@@ -486,13 +585,13 @@ class PluginPlanReader {
 			|| RESERVED_ADAPTER_METHODS.indexOf(methodName.toLowerCase()) >= 0) {
 			return invalid("plugin route handler is not a closed Haxe static method identity");
 		}
-		final parameters = typedList(field(values, "parameters"), "plugin route handler parameter");
+		final parameters = typedList(field(values, "parameters"), "plugin route handler parameter", prefix);
 		for (parameter in parameters) {
 			if (PHP_SUPERGLOBALS.indexOf(parameter.name) >= 0
 				|| wordpresshx.WordPress.RestRules.RESERVED_PARAMETERS.indexOf(parameter.name) >= 0) {
 				invalid("plugin route handler parameter name is reserved in the generated PHP adapter");
 			}
-			if (parameter.type != HookInt && parameter.type != HookString) {
+			if (!parameter.setting && parameter.type != HookInt && parameter.type != HookString) {
 				invalid("plugin route handler parameter must be Int or String");
 			}
 		}
@@ -522,8 +621,11 @@ class PluginPlanReader {
 		return new PluginRouteHandler(className, methodName, parameters, response, sourcePath, startLine, startColumn, endLine, endColumn);
 	}
 
-	/** A list of uniquely named Haxe identifiers with native value types. */
-	static function typedList(value:JsonValue, label:String):Array<PluginHookParameter> {
+	/**
+		A list of uniquely named Haxe identifiers with native value types; with
+		an option prefix, a name that starts with it marks a setting parameter.
+	**/
+	static function typedList(value:JsonValue, label:String, ?prefix:String):Array<PluginHookParameter> {
 		final items = switch value {
 			case ArrayValue(items): items;
 			case _: return invalid(label + "s must be an array");
@@ -538,7 +640,7 @@ class PluginPlanReader {
 					invalid(label + " name is not a unique Haxe identifier");
 				}
 				names.set(name, true);
-				new PluginHookParameter(name, valueType(text(itemFields, "type")));
+				new PluginHookParameter(name, valueType(text(itemFields, "type")), prefix != null && StringTools.startsWith(name, prefix));
 			}
 		];
 	}
@@ -577,15 +679,14 @@ class PluginPlanReader {
 		if (contract.kind != expectedKind) {
 			invalid("plugin hook " + hookName + " is a WordPress " + contract.kind + ", not a " + expectedKind);
 		}
-		if (callback.parameters.length > contract.parameters.length || (kind == Filter && callback.parameters.length == 0)) {
+		// Setting parameters, after the hook's arguments, come from the options.
+		final arguments = [for (parameter in callback.parameters) if (!parameter.setting) parameter];
+		if (arguments.length > contract.parameters.length || (kind == Filter && arguments.length == 0)) {
 			invalid("plugin hook callback " + callback.identity() + " does not accept a valid argument prefix of " + hookName);
 		}
-		for (index in 0...callback.parameters.length) {
-			if (callback.parameters[index].type != valueType(contract.parameters[index])) {
-				invalid("plugin hook callback "
-					+ callback.identity()
-					+ " parameter "
-					+ callback.parameters[index].name + " does not match " + hookName);
+		for (index in 0...arguments.length) {
+			if (arguments[index].type != valueType(contract.parameters[index])) {
+				invalid("plugin hook callback " + callback.identity() + " parameter " + arguments[index].name + " does not match " + hookName);
 			}
 		}
 		// A markup-package filter returns ServerMarkup where WordPress filters a String.
@@ -595,7 +696,7 @@ class PluginPlanReader {
 		}
 	}
 
-	static function decodeCallback(value:JsonValue, context:ProjectContext):PluginHookCallback {
+	static function decodeCallback(value:JsonValue, context:ProjectContext, prefix:String):PluginHookCallback {
 		final values = objectFields(value, "plugin hook callback");
 		exact(values, [
 			"className",
@@ -631,7 +732,7 @@ class PluginPlanReader {
 						if (type == HookVoid || type == HookMarkup) {
 							invalid("plugin hook callback parameter cannot be Void or ServerMarkup");
 						}
-						new PluginHookParameter(name, type);
+						new PluginHookParameter(name, type, StringTools.startsWith(name, prefix));
 					}
 				];
 			case _: return invalid("plugin hook callback parameters must be an array");

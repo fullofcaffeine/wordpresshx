@@ -16,7 +16,11 @@ import wordpresshx.cli.project.PluginEditorBuild.PluginEditorBlock;
 
 /** Native `render_callback` adapter for one dynamic block. */
 class PluginBlockRenderAdapter {
-	/** The adapter's own parameter. Attribute names have no underscore, so no attribute local can take this name. */
+	/**
+		The adapter's own parameter. Attribute names have no underscore, so no
+		attribute local can take this name; settings are passed as calls, not
+		locals.
+	**/
 	static inline final ATTRIBUTES = "block_attributes";
 
 	/** `render` and the block's slug in PascalCase: `typed-cards/card` gets `renderCard`. */
@@ -42,8 +46,13 @@ class PluginBlockRenderAdapter {
 		markup. When one does not, it renders nothing, never a raw attribute
 		value, and reports the call through `_doing_it_wrong()` (shown when
 		WP_DEBUG is on).
+
+		After the attributes, the render function takes the settings the plan
+		records for it; the adapter passes each setting's stored value through
+		its generated setting method (PluginSettingsAdapter.read).
 	**/
-	public static function method(plan:PluginPlan, block:PluginEditorBlock, render:PluginBlockRender, markupClass:String):PhpMethod {
+	public static function method(plan:PluginPlan, block:PluginEditorBlock, render:PluginBlockRender, markupClass:String,
+			settings:Array<PluginSetting>):PhpMethod {
 		final source = PhpSourceRange.at(plan.sourcePath, plan.startLine, plan.startColumn, plan.endLine, plan.endColumn);
 		final name = methodName(block);
 		final locals:Array<PhpStmt> = [
@@ -54,7 +63,8 @@ class PluginBlockRenderAdapter {
 		for (parameter in render.parameters) {
 			matches = PluginHookAdapter.typeCheck(matches, hookValue(parameter), PhpVar(parameter.name));
 		}
-		final call = PhpReturn(PhpStaticCall("\\" + markupClass, render.methodName, [for (parameter in render.parameters) PhpVar(parameter.name)]));
+		final call = PhpReturn(PhpStaticCall("\\" + markupClass, render.methodName,
+			[for (parameter in render.parameters) PhpVar(parameter.name)].concat([for (setting in settings) PluginSettingsAdapter.read(setting.name)])));
 		final typed:Array<PhpStmt> = matches == null ? [call] : [PhpIf(matches, [call])];
 		final signature = "(" + [
 			for (parameter in render.parameters)

@@ -1,6 +1,7 @@
 package wordpresshx.cli.project;
 
 import wordpress.hx.compiler.php.profile.PluginHeader;
+import wordpresshx.cli.project.PluginBlockRender.PluginRenderSettings;
 
 /** Closed compiler-collected definition for one native plugin artifact. */
 class PluginPlan {
@@ -24,9 +25,12 @@ class PluginPlan {
 	/** `false` unless the declaration names the plugin's own update server. */
 	public final updateUri:String;
 
+	/** The settings each dynamic block's render function takes after its attributes, one entry per dynamic block of the editor entry. */
+	public final blockRenders:Array<PluginRenderSettings>;
+
 	public function new(slug:String, profile:String, name:String, description:String, version:String, author:String, license:String, namespace:String,
 			sourcePath:String, startLine:Int, startColumn:Int, endLine:Int, endColumn:Int, hooks:Array<PluginHook>, ?routes:Array<PluginRoute>,
-			?settingsPages:Array<PluginSettingsPage>, ?updateUri:String) {
+			?settingsPages:Array<PluginSettingsPage>, ?updateUri:String, ?blockRenders:Array<PluginRenderSettings>) {
 		this.slug = slug;
 		this.profile = profile;
 		this.name = name;
@@ -44,6 +48,27 @@ class PluginPlan {
 		this.routes = routes == null ? [] : routes.copy();
 		this.settingsPages = settingsPages == null ? [] : settingsPages.copy();
 		this.updateUri = updateUri == null ? PluginHeader.NO_UPDATE_URI : updateUri;
+		this.blockRenders = blockRenders == null ? [] : blockRenders.copy();
+	}
+
+	/** Every setting of every settings page, in declaration order. */
+	public function settings():Array<PluginSetting> {
+		return [for (page in settingsPages) for (setting in page.settings) setting];
+	}
+
+	/** The settings the render function of this dynamic block takes after its attributes, as the plan records them. */
+	public function renderSettings(block:String, className:String, methodName:String):Array<PluginSetting> {
+		for (render in blockRenders) {
+			if (render.block == block) {
+				if (render.className != className || render.methodName != methodName) {
+					throw new wordpresshx.cli.CliFailure("WPHX3301", "the plugin plan records another render function for block " + block, 6,
+						"haxe-typing-and-plan", null, ["Rebuild; the plugin plan and the editor entry must come from the same build."]);
+				}
+				return render.settings.copy();
+			}
+		}
+		throw new wordpresshx.cli.CliFailure("WPHX3301", "the plugin plan does not record the render function of block " + block, 6, "haxe-typing-and-plan",
+			null, ["Rebuild; the plugin plan and the editor entry must come from the same build."]);
 	}
 
 	/** The main plugin file's header, at the WordPress 7.0 and PHP 7.4 floor of the wp70-release profile. */

@@ -59,7 +59,7 @@ class PluginPrivateRuntimeCompiler {
 			writeNew(sourceRoot, API_PATH, PluginMacroRuntime.projectApiSource());
 			writeNew(sourceRoot, ENTRY_PATH, entrySource(callbacks));
 			final outputRoot = Path.join(temporaryRoot, "output");
-			compileStock(context, plan, identity, sourceRoot, outputRoot, temporaryRoot);
+			compileStock(context, plan, identity, sourceRoot, outputRoot, temporaryRoot, callbacks);
 			final runtime = packageOutput(context, plan, callbacks, identity, outputRoot);
 			removeTemporary(temporaryRoot);
 			return runtime;
@@ -73,7 +73,7 @@ class PluginPrivateRuntimeCompiler {
 	}
 
 	static function compileStock(context:ProjectContext, plan:PluginPlan, identity:PluginPrivateRuntimeIdentity, sourceRoot:String, outputRoot:String,
-			temporaryRoot:String):Void {
+			temporaryRoot:String, callbacks:Array<PrivateEntryMethod>):Void {
 		final version = CompilerRunner.version("haxe");
 		if (version != "4.3.7") {
 			invalid("private PHP compilation requires the authenticated Haxe 4.3.7 compiler");
@@ -105,6 +105,12 @@ class PluginPrivateRuntimeCompiler {
 		for (argument in PluginMarkupCompiler.stockArguments(context)) {
 			arguments.push(argument);
 		}
+		// The adapters pass values by the planned parameter names, a setting for a name
+		// with the option prefix, so the real methods must take exactly those names.
+		arguments.push("-D");
+		arguments.push("wordpress-hx-private-callbacks=" + [for (callback in callbacks) plannedEntry(callback)].join(";"));
+		arguments.push("--macro");
+		arguments.push("wordpresshx.WordPress.checkPrivateCallbacks()");
 		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("haxe", arguments, {
 			cwd: context.bootstrap.root,
 			encoding: "utf8",
@@ -380,10 +386,12 @@ class PluginPrivateRuntimeCompiler {
 		return signatures.concat(PluginSettingsAdapter.signatures(plan));
 	}
 
+	/** The adapter method takes only the hook's arguments; setting parameters come from the options. */
 	static function adapterSignature(callback:PluginHookCallback):String {
-		return callback.methodName
-			+ "("
-			+ [for (parameter in callback.parameters) phpTypeName(parameter.type)].join(",") + "):" + phpTypeName(callback.returnType);
+		return callback.methodName + "(" + [
+			for (parameter in callback.parameters)
+				if (!parameter.setting) phpTypeName(parameter.type)
+		].join(",") + "):" + phpTypeName(callback.returnType);
 	}
 
 	static function phpTypeName(type:PluginHookValue):String {
@@ -538,6 +546,19 @@ class PluginPrivateRuntimeCompiler {
 			+ calls.join("")
 			+ "\t}\n"
 			+ "}\n";
+	}
+
+	/** `<class>.<method>(<name>:<type>,...)`, the plan's view of one method that WordPress.checkPrivateCallbacks verifies. */
+	static function plannedEntry(callback:PrivateEntryMethod):String {
+		return callback.className + "." + callback.methodName + "(" + [
+			for (parameter in callback.parameters)
+				parameter.name + ":" + switch parameter.type {
+					case HookString: "String";
+					case HookInt: "Int";
+					case HookBool: "Bool";
+					case HookVoid | HookMarkup: invalid("a private callback parameter cannot be Void or ServerMarkup");
+				}
+		].join(",") + ")";
 	}
 
 	/** A typed argument that keeps the callback reachable; Entry is never executed. */
