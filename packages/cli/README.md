@@ -56,9 +56,9 @@ Python 3 and curl, and it does three things:
    builds run. `.npmignore` keeps `build/browser-sdk` out of any package.
 
 The result runs only from this checkout; it is not a package to publish. Each
-run replaces `build/` completely. `scripts/test.sh` also writes `build/` (the
-trace-only `wphx-sdk` entry, `build/index.js`), so run the build again after
-it.
+run replaces `build/` completely. `scripts/test.sh` deletes `build/` and writes
+the trace-only `wphx-sdk` entry (`build/index.js`) there, so run the build
+again after it.
 
 `npm link` links the package into npm's global directory, so `wphx` is on
 `PATH` wherever npm's global `bin` directory is. The link points at the
@@ -69,10 +69,10 @@ run `node <checkout>/packages/cli/build/wphx.js` in place of `wphx`.
 How a project finds the CLI: `wphx new plugin <name>` writes a `package.json`
 that names `@wordpress-hx/cli` `0.0.0` as a dev dependency, and the project
 lock pins that file and `package-lock.json` by SHA-256. That version is not on
-any registry, so do not run `npm install` in a project yet; it fails. The
-linked `wphx` takes its place, also for the project's `npm run build`, because
-npm keeps the global `bin` directory on `PATH`. A `file:` dependency is not an
-option: the project contract requires an exact version (`WPHX1013`), and
+any registry, so do not run `npm install` in a project yet; it fails, and it
+could fetch someone else's package if the name were ever registered by
+another owner. Run the linked `wphx` directly instead. A `file:` dependency is
+not an option: the project contract requires an exact version (`WPHX1013`), and
 editing `package.json` would break the project lock.
 
 `scripts/examples/test-first-vertical.sh` builds the CLI with this command
