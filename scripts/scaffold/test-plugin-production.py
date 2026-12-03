@@ -123,8 +123,8 @@ def exact_environment() -> dict[str, str]:
 
 
 class Runtime:
-    def __init__(self, runtime_root: Path, environment: dict[str, str]) -> None:
-        self.entry = runtime_root.resolve() / "index.js"
+    def __init__(self, runtime_root: Path, environment: dict[str, str], entry: str = "index.js") -> None:
+        self.entry = runtime_root.resolve() / entry
         self.environment = environment
         self.positive = 0
         self.negative = 0

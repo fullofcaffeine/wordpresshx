@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Install the examples/first-vertical plugin in WordPress 7.0 and use it.
 
-The compiled wphx CLI given as the first argument builds the committed example
+The wphx entry given as the first argument (packages/cli/build/wphx.js, which
+`npm --prefix packages/cli run build` writes) builds the committed example
 with `wphx build` (test-first-vertical-build.py, which also checks the ZIP).
 This script then starts a fresh WordPress 7.0/MariaDB site from the
 repository's pinned images and, in order:
@@ -425,7 +426,7 @@ def remove_and_check(site: Site, visitor: Session, recipe_post: int, editor_link
     return "deactivated-deleted-route-filter-block-gone"
 
 
-def run(runtime_root: Path) -> dict[str, object]:
+def run(cli: Path) -> dict[str, object]:
     started = time.monotonic()
     seconds: dict[str, int] = {}
 
@@ -434,7 +435,7 @@ def run(runtime_root: Path) -> dict[str, object]:
 
     with tempfile.TemporaryDirectory(prefix="wordpresshx-first-vertical-wp-") as raw:
         scratch = Path(raw)
-        built = first_vertical_build.build(runtime_root, scratch / "build")
+        built = first_vertical_build.build(cli, scratch / "build")
         lap("build")
         site = Site()
         try:
@@ -480,7 +481,7 @@ def run(runtime_root: Path) -> dict[str, object]:
 
 def main() -> None:
     if len(sys.argv) != 2:
-        raise SystemExit("usage: test-first-vertical.py <compiled-wphx-runtime>")
+        raise SystemExit("usage: test-first-vertical.py <packages/cli/build/wphx.js>")
     print(json.dumps(run(Path(sys.argv[1])), sort_keys=True, separators=(",", ":")))
 
 

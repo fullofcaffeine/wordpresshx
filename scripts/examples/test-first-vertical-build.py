@@ -5,7 +5,8 @@ The example is a complete wphx plugin project: Recipe Cards, slug
 recipe-cards. This test copies its committed source (the files Git tracks or
 would track, so local build output and ignored files stay out) to a
 temporary directory and runs the documented command there, `wphx build`,
-with the compiled CLI given as the first argument. It checks:
+with the wphx entry given as the first argument (packages/cli/build/wphx.js,
+which `npm --prefix packages/cli run build` writes). It checks:
 
 - the build publishes, and its browser and asset stages run, because the
   example declares a block;
@@ -105,10 +106,12 @@ def copy_source(destination: Path) -> Path:
     return project
 
 
-def build(shared_runtime: Path, scratch: Path) -> dict[str, object]:
-    """Build the example in `scratch` with `wphx build` and check its ZIP; return what a WordPress check needs."""
-    runtime_root = plugin_blocks.private_runtime(shared_runtime, scratch)
-    runtime = plugin_production.Runtime(runtime_root, plugin_production.exact_environment())
+def build(cli: Path, scratch: Path) -> dict[str, object]:
+    """Build the example in `scratch` with `wphx build` and check its ZIP; return what a WordPress check needs.
+
+    `cli` is the built wphx entry, with php-quality and browser-sdk beside it.
+    """
+    runtime = plugin_production.Runtime(cli.parent, plugin_production.exact_environment(), cli.name)
     project = copy_source(scratch)
 
     documents = runtime.command(project, "build")
@@ -143,7 +146,7 @@ def build(shared_runtime: Path, scratch: Path) -> dict[str, object]:
 
 def main() -> None:
     if len(sys.argv) != 2:
-        raise SystemExit("usage: test-first-vertical-build.py <compiled-wphx-runtime>")
+        raise SystemExit("usage: test-first-vertical-build.py <packages/cli/build/wphx.js>")
     with tempfile.TemporaryDirectory(prefix="wordpresshx-first-vertical-") as raw:
         result = build(Path(sys.argv[1]), Path(raw))
     print(json.dumps({"check": "wordpresshx-first-vertical-build-v1", **result["summary"], "outcome": "passed"}, sort_keys=True))
