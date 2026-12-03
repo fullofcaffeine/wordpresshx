@@ -2,7 +2,7 @@
 
 Each example is an ordinary WordPress plugin written in typed Haxe and HXX and
 installed from the native files its build generates. Start with Recipe Cards:
-it is the plugin the [README](../README.md) and
+it is the only one built with `wphx build`, and the plugin the [README](../README.md) and
 [Why WordPressHx](../docs/why-wordpresshx.md) take their code from.
 
 Consumer-facing examples use public SDK paths and are installed and tested from

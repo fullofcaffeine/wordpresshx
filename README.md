@@ -4,21 +4,23 @@
 
 The language is [Haxe](https://haxe.org), with HXX, its inline HTML-like markup. The `wphx` command compiles a plugin written in them into the files WordPress runs like any other plugin, and the generated PHP writes the HTML. WordPressHx does not replace, fork or patch WordPress.
 
-> **Status: pre-release, milestone M1.** One plugin written only in Haxe and HXX, [Recipe Cards](examples/first-vertical/README.md), is runtime-tested. `bash scripts/examples/test-first-vertical.sh` builds it with `wphx build`, installs its ZIP in WordPress 7.0 with `Plugin_Upgrader` (the installer behind Plugins > Add New Plugin > Upload Plugin), and checks its action, filter, two REST routes, server-rendered block and settings page over HTTP and in the block editor. CI runs this check on every pull request that changes code. Recipe Cards is checked on WordPress 7.0 with PHP 8.4 and MariaDB 11.4 (the official `wordpress:7.0.0-php8.4-apache` image); narrower checks also use MySQL 8.4 and PHP 7.4. WordPress 7.0 is the only WordPress version tested. Nothing is released: no package is published, and nothing is production-supported.
+> **Status: pre-release, milestone M1.** One plugin written only in Haxe and HXX, [Recipe Cards](examples/first-vertical/README.md), is runtime-tested in WordPress 7.0, the only WordPress version tested. Nothing is released: no package is published, and nothing is production-supported.
 
 **Who it is for.** WordPress developers who maintain PHP together with JavaScript or TypeScript and want mistakes in the wiring between them (hook names, callback arguments, REST permissions, escaping, block attributes) found by a compiler, not by a visitor. You do not need to know Haxe to read the examples. Today it is for trying out, not for a site that must ship.
 
 **Why choose it:**
 
-- **Wiring mistakes are compile errors.** A hook is a typed reference, so its name cannot be misspelt. A callback that does not take what WordPress passes and a route handler that reads a parameter the path does not have both fail at the line that causes them, before WordPress runs.
+- **Wiring mistakes are compile errors.** A hook is a typed reference, so its name cannot be misspelt (for the five reviewed hooks). A callback that does not take what WordPress passes and a route handler that reads a parameter the path does not have both fail at the line that causes them, before WordPress runs.
 - **A REST route cannot ship without a permission decision.** WordPress only warns about a missing `permission_callback`; here the route does not compile until it says `Permission.Public` or names a capability.
-- **Output is escaped by where a value appears.** In server HXX the compiler picks `esc_html`, `esc_attr` or `esc_url` from the value's position, and a plain string in a URL attribute does not compile.
+- **Output is escaped by where a value appears.** In server HXX the compiler picks `esc_html`, `esc_attr` or `esc_url` from the value's position. A plain string in a URL attribute does not compile; URLs are literals for now.
 - **A block is declared once.** One Haxe class gives the block's attributes to `block.json`, to the editor script and to the PHP render function, and a render function that disagrees with it does not compile.
-- **The result is a normal plugin.** `wphx build` writes a ZIP that installs through the WordPress upload screen. The server needs no Haxe or Node, and other plugins can inspect and unhook the generated callbacks.
+- **The result is a normal plugin.** `wphx build` writes a ZIP that installs with WordPress's plugin upload installer. The server needs no Haxe or Node, and other plugins can inspect and unhook the generated callbacks.
 
 The checks behind these five: `packages/cli/scripts/test-project-api.py` (hook and route compile errors), `packages/hxx/scripts/test-server.sh` (escaping), `scripts/scaffold/test-plugin-dynamic-block.py` (the block), `scripts/scaffold/test-plugin-private-wordpress.sh` (inspecting and unhooking), and `scripts/examples/test-first-vertical.sh` (the ZIP installed and used in WordPress 7.0). The capabilities are few so far; see [Not yet](#not-yet).
 
 **[Why WordPressHx](docs/why-wordpresshx.md)** makes the full case: the problems of WordPress development in PHP plus JavaScript, a before and after for each, why Haxe, how it compares with PHPStan and TypeScript, what it costs today, and where it is going.
+
+**What the status rests on.** `bash scripts/examples/test-first-vertical.sh` builds Recipe Cards with `wphx build`, installs its ZIP in WordPress 7.0 with `Plugin_Upgrader` (the installer behind Plugins > Add New Plugin > Upload Plugin), and checks its action, filter, two REST routes, server-rendered block and settings page over HTTP and in the block editor. CI runs this check on every pull request that changes code. Recipe Cards is checked on WordPress 7.0 with PHP 8.4 and MariaDB 11.4 (the official `wordpress:7.0.0-php8.4-apache` image); narrower checks also use MySQL 8.4 and PHP 7.4.
 
 Canonical source: [github.com/fullofcaffeine/wordpresshx](https://github.com/fullofcaffeine/wordpresshx).
 
@@ -84,7 +86,7 @@ From the one declaration, `wphx build` writes the rest:
 - the block's `block.json`, editor script and render callback;
 - adapters that check each argument's PHP type before they call your Haxe code. For example, a `grams` value above Haxe's 32-bit `Int` range gets a 400 from WordPress and never reaches `convert`.
 
-The output is readable PHP that uses ordinary WordPress APIs, so other plugins can inspect and remove its callbacks. `scripts/examples/test-first-vertical.sh` checks three things: that the Recipe Cards ZIP holds exactly the files its build test lists by hand, that `block.json` matches the Haxe declaration, and that WordPress 7.0 runs the plugin as declared.
+The generated adapters and markup classes are readable PHP that uses ordinary WordPress APIs, so other plugins can inspect and remove their callbacks. (The bodies of your own callbacks are compiled by Haxe's PHP target into `private/wordpresshx/`; no readability claim is made for that output.) `scripts/examples/test-first-vertical.sh` checks three things: that the Recipe Cards ZIP holds exactly the files its build test lists by hand, that `block.json` matches the Haxe declaration, and that WordPress 7.0 runs the plugin as declared.
 
 ## Quick start
 

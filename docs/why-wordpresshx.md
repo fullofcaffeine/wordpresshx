@@ -4,24 +4,26 @@ WordPressHx lets you write an ordinary WordPress plugin in one typed language, [
 
 This page is for a WordPress developer who has not used Haxe. It shows the mistakes that PHP plus JavaScript lets through, what the same code looks like in Haxe, why Haxe was chosen, and what it costs today.
 
-**How to read the claims.** WordPressHx is pre-release. Every statement about current behavior names the test script that proves it; run the script from the repository root to check it yourself. Planned work says "planned" or "direction" and names its task in the project's Beads tracker (`bd show <id>`). The README lists [what works today](../README.md#what-works-today) and [what does not yet](../README.md#not-yet).
+**How to read the claims.** WordPressHx is pre-release. Each statement about current behavior names the test or source file that shows it; run a named script from the repository root to check it yourself. Planned work says "planned" or "direction" and names its task in the project's Beads tracker (`bd show <id>`). The README lists [what works today](../README.md#what-works-today) and [what does not yet](../README.md#not-yet).
 
 The examples come from [Recipe Cards](../examples/first-vertical/README.md), the one plugin that is checked end to end. `bash scripts/examples/test-first-vertical.sh` builds it, installs its ZIP in a fresh WordPress 7.0 site, and uses every part of it over HTTP and in the block editor.
 
 ## 1. What goes wrong in PHP plus JavaScript
 
-WordPress connects a plugin to itself with strings and arrays. That keeps WordPress flexible, and it means WordPress cannot tell a mistake from an intention. Each case below is accepted by PHP and by WordPress without an error.
+WordPress connects a plugin to itself with strings and arrays. That keeps WordPress flexible, and it means WordPress cannot tell a mistake from an intention. Each case below loads without an error; the mistake shows only when the code runs, or never.
 
 ### Hooks are named by strings
 
 ```php
 add_filter( 'the_tilte', 'recipe_cards_label' );            // misspelt hook: never runs, no error
 
-add_filter( 'the_title', 'recipe_cards_badge' );            // accepted_args defaults to 1
-function recipe_cards_badge( $title, $post_id ) { /* ... */ }  // PHP throws "Too few arguments" when a title is shown
+add_filter( 'the_title', 'recipe_cards_badge', 10, 2 );
+function recipe_cards_badge( string $title, string $post_id ) { /* ... */ }
+// WordPress passes the post ID as an integer; PHP converts it to a string
+// without a notice, so the wrong type goes unseen
 ```
 
-The hook name, the number of arguments and their types are a convention between your code and WordPress Core. Nothing checks it until the hook fires.
+The hook name, the number of arguments and their types are a convention between your code and WordPress Core. PHP does not check it until the hook fires. PHPStan's WordPress extension catches a wrong argument count, but not the hook name or the types WordPress passes.
 
 ### Errors show at run time, or never
 
@@ -32,7 +34,7 @@ function recipe_cards_convert( WP_REST_Request $request ) {
 }
 ```
 
-The route answers 200 with a wrong number. Many WordPress mistakes report themselves through `_doing_it_wrong()` or a PHP warning, and a site shows those only when `WP_DEBUG` is on.
+The route answers 200 with a wrong number. Many WordPress mistakes report themselves through `_doing_it_wrong()` or a PHP warning. `_doing_it_wrong()` notices appear only with `WP_DEBUG` on, and PHP warnings usually go to a server log.
 
 ### A REST route can ship without a permission check
 
@@ -78,7 +80,7 @@ Three files in three languages share those names and types. Rename `minutes` in 
 
 ### The Settings API repeats each name
 
-A settings page needs `add_options_page`, `register_setting`, a section, `add_settings_field`, a field callback that prints the input, and a form with `settings_fields` and `submit_button`. The option name is written in the registration, in the field, in the input's `name` and in each `get_option`. The settings group is written in `register_setting` and in `settings_fields`. If two of those differ, the page still loads, and the field does not save.
+A settings page needs `add_options_page`, `register_setting`, a section, `add_settings_field`, a field callback that prints the input, and a form with `settings_fields` and `submit_button`. The option name is written in the registration, in the field, in the input's `name` and in each `get_option`. The settings group is written in `register_setting` and in `settings_fields`. If two of those differ, the page still loads; on save, a wrong input name overwrites the option with an empty value, and a wrong group skips the field or stops with an error.
 
 ### Two languages share no types
 
@@ -86,7 +88,7 @@ PHP builds a REST answer as an array. The JavaScript that reads it has its own i
 
 ### PHPStan and TypeScript each cover half
 
-PHPStan or Psalm check the PHP. TypeScript checks the browser code. Each stops at its own language, and neither reads `block.json`, so no tool checks the places where the three meet. Those places are where the mistakes above live.
+PHPStan or Psalm check the PHP. TypeScript checks the browser code. Each stops at its own language, and no common tool checks that `block.json`, the editor script and the PHP render callback agree. Most of the mistakes above live in places like that, where two languages or a language and a WordPress convention meet.
 
 ## 2. What the same code looks like in WordPressHx
 
@@ -118,7 +120,7 @@ WordPress.plugin({
 
 `WordPress.plugin` runs while the compiler runs. It reads this declaration and the methods it names, reports mistakes at the line that causes them, and hands `wphx build` what it needs to write the plugin's PHP.
 
-The compile errors quoted below are the exact text the tests expect. `packages/cli/scripts/test-project-api.py` compiles one small wrong program for each and checks the message, the file, the line and the marked source text. CI runs it through `scripts/scaffold/test-production.sh`.
+The hook, route and settings errors quoted below are the exact text `packages/cli/scripts/test-project-api.py` expects. It compiles one small wrong program for each and checks the message, the file, the line and the marked source text. CI runs it through `scripts/scaffold/test-production.sh`.
 
 ### Hooks are typed references
 
@@ -136,7 +138,7 @@ Hook.filter callback negative.WrongArgumentType.decorate parameter postId has ty
 
 A filter that returns the wrong type, an action that returns a value, a callback with too many parameters and a duplicate registration are compile errors in the same way.
 
-WordPress Core is checked at compile time, but other plugins and themes are not, so the generated callback also checks at run time. If another plugin calls `apply_filters( 'the_title', null )`, the generated adapter returns the value unchanged and reports through `_doing_it_wrong()`; your Haxe method never sees a value of the wrong type. `packages/cli/scripts/test-project-api.py` compares that adapter with PHP reviewed by hand, and `scripts/scaffold/test-plugin-private-wordpress.sh` checks in WordPress 7.0 that a caller that passes null or too few arguments gets its value back and causes no fatal error.
+The five hook contracts were reviewed against WordPress 7.0's calls. Themes and other plugins can call the same hooks differently, so the generated callback also checks at run time. If a theme calls `apply_filters( 'the_title', $title )` without the post ID, a callback that takes `(title, postId)` is skipped: the adapter returns the title unchanged and reports through `_doing_it_wrong()`. `scripts/scaffold/test-plugin-private-wordpress.sh` checks this, and the report, in WordPress 7.0. Your Haxe method never receives a value of the wrong type.
 
 Limit today: `Hooks` holds five reviewed hooks (`init`, `the_title`, `rest_api_init`, `admin_menu`, `admin_init`), and a plugin cannot declare more. See [Direction](#6-direction).
 
@@ -148,15 +150,15 @@ public static function convert(grams:Int):Conversion {
 }
 ```
 
-The handler does not read a request array. Its parameter `grams` must match a named group of the path, so the `gram` mistake from section 1 does not compile:
+The handler does not read a request array. Its parameter `grams` must match a named group of the path, so the `gram` mistake from section 1 does not compile. In the test's version of that mistake the path captures `id` and the handler takes `todoId`, and the compiler prints the file, the line and the columns of the handler reference:
 
 ```text
-Rest.get handler negative.RouteGroupMismatch.show parameter todoId has no named group (?P<todoId>...) in the route path /todos/(?P<id>\d+)
+src/negative/RouteGroupMismatch.hx:12: characters 14-18 : Rest.get handler negative.RouteGroupMismatch.show parameter todoId has no named group (?P<todoId>...) in the route path /todos/(?P<id>\d+)
 ```
 
 The return type `Conversion` is a record of typed fields, and the build refuses a field type it cannot encode as JSON.
 
-The generated PHP declares `grams` to WordPress as an integer argument and checks it again before it calls `convert`. In WordPress 7.0, `convert/250` answers `{"grams":250,"ounces":9}`, `convert/flour` is a 404, and a number above Haxe's 32-bit `Int` range is a 400 (`scripts/examples/test-first-vertical.sh`, step 3).
+The generated PHP declares `grams` to WordPress as an integer argument and checks it again before it calls `convert`. In WordPress 7.0, `convert/250` answers `{"grams":250,"ounces":9}`, `convert/flour` is a 404, and a number above Haxe's 32-bit `Int` range is a 400 ([Recipe Cards README](../examples/first-vertical/README.md#what-is-checked-and-by-which-command), "What is checked", step 3).
 
 ### A route without a permission does not compile
 
@@ -164,7 +166,7 @@ The generated PHP declares `grams` to WordPress as an integer argument and check
 Rest.get route GET todo/v1/todos/(?P<id>\d+) must declare `permission`: WordPress requires a permission_callback for every route. Use Permission.Public for a route anyone may call, or Permission.Capability("edit_posts") for users with that capability
 ```
 
-A public route is still possible. You have to write `Permission.Public`, so it is a decision that a reviewer can see. The build then writes the `permission_callback` itself: `__return_true` for `Permission.Public`, and a `current_user_can` check for `Permission.Capability`. The expected PHP lines are written by hand in `scripts/scaffold/test-plugin-rest.py`, which also calls the routes over HTTP. For Recipe Cards, `/kitchen` answers 401 to a visitor, 403 to a subscriber and `{"open":true}` to an administrator (`scripts/examples/test-first-vertical.sh`, step 3).
+A public route is still possible. You have to write `Permission.Public`, so it is a decision that a reviewer can see. The build then writes the `permission_callback` itself: `__return_true` for `Permission.Public`, and a `current_user_can` check for `Permission.Capability`. The expected PHP lines are written by hand in `scripts/scaffold/test-plugin-rest.py`, which also calls the routes over HTTP. For Recipe Cards, `/kitchen` answers 401 to a visitor, 403 to a subscriber and `{"open":true}` to an administrator ([Recipe Cards README](../examples/first-vertical/README.md#what-is-checked-and-by-which-command), "What is checked", step 3).
 
 ### Markup is escaped by where a value appears
 
@@ -190,14 +192,15 @@ public static function render(string $title, int $count, bool $highlighted): str
 
 You do not choose the escaper, and there is no way to leave it out:
 
-- text goes through `esc_html`, an attribute through `esc_attr`, a URL attribute through `esc_url`;
+- text goes through `esc_html` and an attribute through `esc_attr`;
+- a URL attribute accepts only a `ValidatedUrl`, which goes through `esc_url`. Today a `ValidatedUrl` comes only from a URL written as a literal (`Url.literal`); URLs known only at run time, such as permalinks, are future work;
 - a plain `String` in `href` does not compile: "WPXHXX2020 href on <a> is a URL position and accepts ValidatedUrl, found String";
 - `<script>`, `onclick`, inline `style` and raw HTML attributes are compile errors;
 - a function that hands markup to WordPress must return `ServerMarkup`, and a `String` cannot be turned into one.
 
-`packages/hxx/scripts/test-server.sh` checks the compile errors and the generated PHP. `packages/hxx/scripts/test-server-wordpress.sh` renders hostile input in every position in WordPress 7.0. For Recipe Cards, the editor test types a dish name with `&` and finds it escaped on the public page (`scripts/examples/test-first-vertical.sh`, step 6).
+`packages/hxx/scripts/test-server.sh` checks the compile errors and the generated PHP. `packages/hxx/scripts/test-server-wordpress.sh` renders hostile input in every position in WordPress 7.0. For Recipe Cards, the editor test types a dish name with `&` and finds it escaped on the public page ([Recipe Cards README](../examples/first-vertical/README.md#what-is-checked-and-by-which-command), "What is checked", step 6).
 
-The guarantee has a stated boundary: it holds for code the WordPressHx compiler compiles. A project's own compiler macros, or a library that replaces SDK modules, are outside it ([ADR-012](adr/012-output-context-safety.md)). Server HXX is also still small: text, numbers, attributes, URLs, `<if>` and `<for>` over a list of strings.
+The guarantee has a stated boundary: it holds for code the WordPressHx compiler compiles. A project's own compiler macros, or a library that replaces SDK modules, are outside it ([ADR-012](adr/012-output-context-safety.md)). Server HXX is also still small: text, integers, attributes, URLs written as literals, `<if>`, and `<for>` over a list of strings. In a plugin, a markup function with an `Array<String>` parameter does not pass the build's PHP quality gate yet, so `<for>` is not usable there (README, "What works today").
 
 ### A block's attributes are declared once
 
@@ -220,10 +223,10 @@ final class RecipeAttributes {
 Three things use it:
 
 - **`block.json`** is generated from it. The Recipe Cards build test compares the generated file with a hand-written copy (`scripts/examples/test-first-vertical-build.py`).
-- **The editor view** receives `EditProps<RecipeAttributes>`, so `attributes.minutes` is an `Int`, and `EditAttributes.set(props, selected -> selected.minutes, attributes.minutes + 5)` is checked against the field's type. A value of the wrong type is compile error `WPX6103`, "attribute ... expects ..., found ..." (`packages/gutenberg/scripts/test-static-block.sh`).
-- **The server render function** must take exactly these attributes, with these names and types, in this order. In the test fixture, whose block has a `count:Int` attribute, changing the render parameter to `count:String` stops the build with an error that starts "The dynamic block typed-cards/card renders with typed.cards.markup.CardView.render(title:String, count:Int, highlighted:Bool):ServerMarkup, but reflaxe.php compiles typed.cards.markup.CardView.render as" (`scripts/scaffold/test-plugin-dynamic-block.py`).
+- **The editor view** receives `EditProps<RecipeAttributes>`, so `attributes.minutes` is an `Int`, and `EditAttributes.set(props, selected -> selected.minutes, attributes.minutes + 5)` is checked against the field's type. A value of the wrong type is compile error `WPX6103`; `packages/gutenberg/scripts/test-static-block.sh` checks for that code with a static block's fixture.
+- **The server render function** must take these attributes first, with these names and types, in this order. In the test fixture, whose block has a `count:Int` attribute, changing the render parameter to `count:String` stops the build with an error that starts "The dynamic block typed-cards/card renders with typed.cards.markup.CardView.render(title:String, count:Int, highlighted:Bool):ServerMarkup, but reflaxe.php compiles typed.cards.markup.CardView.render as" (`scripts/scaffold/test-plugin-dynamic-block.py`).
 
-Posts are not checked at compile time, so the generated `render_callback` checks each stored attribute's type. For a value of another type it renders nothing and calls `_doing_it_wrong()`. `scripts/scaffold/test-plugin-blocks.py` checks in WordPress 7.0 that hostile attributes render escaped and mistyped ones render nothing.
+Posts are not checked at compile time, so the generated `render_callback` checks each stored attribute's type. WordPress first replaces a value that fails the `block.json` schema with its default. For a value WordPress's own schema check lets through but that is not the declared type, the callback renders nothing and calls `_doing_it_wrong()`. `scripts/scaffold/test-plugin-blocks.py` checks in WordPress 7.0 that hostile attributes render escaped and mistyped ones render nothing.
 
 The attribute class is wordier than it should be. A shorter form is planned (`wordpresshx-khj.1.5`).
 
@@ -243,7 +246,7 @@ SettingsPage.options({
 })
 ```
 
-Each option name is written once here. A setting's type comes from its sanitize method: `Kitchen.cleanFooter` is `(String) -> String`, so the field is a text input; `Kitchen.keepShowTime` is `(Bool) -> Bool`, so it is a checkbox.
+Each option is declared once here; every other use of its name, such as the intro's parameters, is checked against this declaration at compile time. A setting's type comes from its sanitize method: `Kitchen.cleanFooter` is `(String) -> String`, so the field is a text input; `Kitchen.keepShowTime` is `(Bool) -> Bool`, so it is a checkbox.
 
 The build writes the WordPress Settings API calls: `add_options_page`, `register_setting` with the sanitize callback, `add_settings_field`, the form with `settings_fields` and `submit_button`, and inputs whose value goes through `esc_attr`. WordPress itself then enforces the capability and the nonce.
 
@@ -253,9 +256,9 @@ A page without a capability, an option name without the plugin's prefix, a dupli
 Setting.field name `blogname` must start with `hook_tracer_` (the plugin slug), use lowercase letters, digits, and underscores, and have at most 191 characters: WordPress asks plugins to prefix the options they own
 ```
 
-`scripts/scaffold/test-plugin-settings.py` checks the page over HTTP as an administrator and as a subscriber, with a valid and a forged nonce, and with a hostile stored value. `scripts/examples/test-first-vertical.sh` (step 5) does the same for Recipe Cards.
+`scripts/scaffold/test-plugin-settings.py` checks the page over HTTP as an administrator and as a subscriber, with a valid and a forged nonce, and with a hostile stored value. `scripts/examples/test-first-vertical.sh` does the same for Recipe Cards ([Recipe Cards README](../examples/first-vertical/README.md#what-is-checked-and-by-which-command), "What is checked", step 5).
 
-Limits today: text fields and checkboxes only, on a page under the Settings menu. The README's ["Not yet"](../README.md#not-yet) list says whether the rest of the plugin can read the saved values; that work is task `wordpresshx-sdk-plan.5.17`.
+Hook callbacks, routes and render functions can take the plugin's settings as parameters (README, "What works today"). Recipe Cards does not use this yet (`wordpresshx-sdk-plan.5.19`). Limits today: text fields and checkboxes only, on a page under the Settings menu.
 
 ### Types cross the PHP and JavaScript line
 
@@ -271,11 +274,11 @@ This page makes no claim that a WordPressHx plugin is shorter than its PHP and J
 
 Haxe is a statically typed, open-source language with a syntax close to TypeScript or ActionScript. It was chosen for five properties that this work needs together.
 
-**It compiles to both PHP and JavaScript.** Haxe has had a PHP target and a JavaScript target for many years. One language can therefore describe a value on both sides of WordPress. In a WordPressHx plugin, your callbacks compile to PHP with Haxe's own PHP target, server HXX compiles to PHP with this project's compiler (reflaxe.php), and the editor code compiles to JavaScript with [Genes](https://github.com/fullofcaffeine/genes-ts). `wphx build` runs all three.
+**It compiles to both PHP and JavaScript.** Haxe has had a PHP target and a JavaScript target for many years. One language can therefore describe a value on both sides of WordPress. In a WordPressHx plugin, your callbacks compile to PHP with Haxe's own PHP target, server HXX compiles to PHP with this project's compiler (reflaxe.php), and the editor code compiles with [Genes](https://github.com/fullofcaffeine/genes-ts) to TSX, which `@wordpress/scripts` bundles into `editor.js`. `wphx build` runs all three.
 
-**Macros run your declarations at compile time.** A Haxe macro is ordinary Haxe code that the compiler runs on the typed program. `WordPress.plugin`, `Rest.get` and `DynamicBlock.register` are macros. That is how a route can be compared with its handler's parameters, how an error can carry a WordPress-specific explanation at the right line, and how `block.json` and the PHP registration come from the same declaration without a separate code generator or a configuration file. Every compile error quoted on this page comes from project code of this kind, running inside the Haxe compiler.
+**Macros run your declarations at compile time.** A Haxe macro is ordinary Haxe code that the compiler runs on the typed program. `WordPress.plugin`, `Rest.get` and `DynamicBlock.register` are macros. That is how a route can be compared with its handler's parameters, how an error can carry a WordPress-specific explanation at the right line, and how `block.json` and the PHP registration come from the same declaration without a hand-written `block.json` or a generator you run yourself. Every compile error quoted on this page comes from project code of this kind, running inside the Haxe compiler.
 
-**Abstracts, enums and pattern matching make wrong values hard to build.** `ServerMarkup` is an abstract type over a string with no constructor and no conversion from `String`, so only the HXX compiler can make one. `ValidatedUrl` works the same way for URL attributes. `Permission` is an enum with two cases, `Public` and `Capability(name)`, so "no decision" is not a value. `Hooks.theTitle` carries its callback signature as a type parameter. At run time these cost nothing: an abstract compiles to the plain string or integer underneath.
+**Abstracts, enums and pattern matching make wrong values hard to build.** `ServerMarkup` is an abstract type over a string with no constructor and no conversion from `String`, so only the HXX compiler can make one. `ValidatedUrl` works the same way for URL attributes. `Permission` is an enum with two cases, `Public` and `Capability(name)`, so "no decision" is not a value. `Hooks.theTitle` carries its callback signature as a type parameter. `ServerMarkup` and `ValidatedUrl` are plain PHP strings at run time, as the generated `render` above shows.
 
 **Types are inferred.** `final attributes = props.attributes;` needs no annotation, and neither does the `next` in `onChange={next -> ...}`. Typed code does not have to be annotated code.
 
@@ -286,15 +289,17 @@ Haxe is a statically typed, open-source language with a syntax close to TypeScri
 | | Hook name and callback shape | Route parameters and permission | Escaping | Block attributes across `block.json`, editor and PHP |
 | --- | --- | --- | --- | --- |
 | **"Just be careful"** | review and run-time testing | review; a `WP_DEBUG` notice for a missing permission | review | review |
-| **PHP with PHPStan or Psalm** | PHP types are checked; with WordPress stubs and extensions, some callback shapes too. A misspelt hook name is still a valid string | handler body is checked; the link between the path's groups and what the handler reads is not | not checked by the type system; coding-standard sniffs flag unescaped `echo` | PHP side only |
-| **TypeScript plus PHP** | browser side only | browser side only | JSX escapes text in the editor; PHP output is unchanged | editor side can be typed, sometimes from `block.json`; the PHP render is separate |
+| **PHP with PHPStan or Psalm** | PHP types are checked; PHPStan's WordPress extension also checks a callback's parameter count against `accepted_args`, action return values and missing filter returns. A misspelt hook name is still a valid string, and the types WordPress passes are not checked | handler body is checked; the link between the path's groups and what the handler reads is not | type checks do not; Psalm taint analysis and PHPCS sniffs can flag missing escaping, not a wrong escaper for the position | PHP side only |
+| **TypeScript plus PHP** | not applicable to PHP hooks | browser side only | JSX escapes text in the editor; PHP output is unchanged | editor side can be typed, sometimes from `block.json`; the PHP render is separate |
 | **WordPressHx today** | compile error, for the five reviewed hooks | compile error | chosen by the compiler from the value's position | one declaration; mismatch is a compile error |
 
-This comparison is about what each approach can check, and it is honest in the other direction too. PHPStan, Psalm, PHPCS and TypeScript are mature, cover all of WordPress, need no new language and work on the plugin you already have. WordPressHx covers a narrow set of capabilities today. If your pain is general PHP type errors, PHPStan solves that now. WordPressHx is aimed at the mistakes between PHP, JavaScript, `block.json` and WordPress's string conventions, which those tools do not see.
+This comparison is about what each approach can check, and it is honest in the other direction too. PHPStan, Psalm, PHPCS and TypeScript are mature, cover all of WordPress, need no new language and work on the plugin you already have. WordPressHx covers a narrow set of capabilities today. If your pain is general PHP type errors, PHPStan solves that now. WordPressHx is aimed at the mistakes between PHP, JavaScript, `block.json` and WordPress's string conventions, which those tools mostly do not see.
+
+WordPressHx also uses these tools instead of competing with them. Every `wphx check` and `wphx build` runs PHPStan and the WordPress Coding Standards security sniffs on the PHP it generated, with a pinned configuration you do not write, and does not publish the files if they fail (`packages/cli/README.md`, "Project commands"; `scripts/php-quality/test-production.sh` checks that PHPStan public level 6 ran and that a syntax, formatting, WPCS or PHPStan failure stops the build).
 
 ## 4. Native output, not a new platform
 
-WordPressHx has no runtime of its own inside WordPress. `wphx build` writes an ordinary plugin folder and `dist/<slug>.zip`. A site owner uploads the ZIP through Plugins > Add New Plugin > Upload Plugin, and the server needs no Haxe, Node or build tools.
+WordPressHx needs no separate plugin or service in WordPress; each plugin carries the Haxe PHP runtime its callbacks need under `private/wordpresshx/`. `wphx build` writes an ordinary plugin folder and `dist/<slug>.zip`. A site owner uploads the ZIP through Plugins > Add New Plugin > Upload Plugin, and the server needs no Haxe, Node or build tools.
 
 What is in the Recipe Cards ZIP, as `scripts/examples/test-first-vertical-build.py` lists it by hand:
 
@@ -307,7 +312,7 @@ includes/markup/...                   the server HXX, compiled to PHP classes
 blocks/recipe/block.json              generated from RecipeAttributes and Editor.hx
 blocks/recipe/editor.js               bundled with @wordpress/scripts
 blocks/recipe/editor.asset.php        the official asset file, unchanged
-private/wordpresshx/...               your callbacks, compiled by Haxe's PHP target
+private/wordpresshx/...               your callbacks and the Haxe PHP runtime they need
 ```
 
 The generated registrations are the ones you would write. From the hand-written expectations in `scripts/scaffold/test-plugin-rest.py`:
@@ -333,25 +338,30 @@ Because these are ordinary WordPress calls with named static methods:
 
 - **Other plugins can inspect and unhook them.** `has_filter` finds the callback at its priority and `remove_filter` removes it. `scripts/scaffold/test-plugin-private-wordpress.sh` checks both in WordPress 7.0, and `scripts/scaffold/test-plugin-rest.py` removes the route registration with `remove_action`. This is also why an anonymous function is refused as a hook callback: WordPress removes a callback by its identity.
 - **Two WordPressHx plugins can be active together.** Each plugin's PHP is in its own namespace. `scripts/scaffold/test-plugin-markup.py` runs two such plugins side by side.
-- **Gutenberg sees a normal block.** The editor test inserts the block from the inserter, publishes, reopens the post and edits the block again, with no editor errors logged (`scripts/examples/test-first-vertical.sh`, step 6).
-- **Removal is normal.** After Deactivate and Delete, the plugin's folder and routes are gone (`scripts/examples/test-first-vertical.sh`, step 7).
+- **Gutenberg sees a normal block.** The editor test inserts the block from the inserter, publishes, reopens the post and edits the block again, with no editor errors logged ([Recipe Cards README](../examples/first-vertical/README.md#what-is-checked-and-by-which-command), "What is checked", step 6).
+- **Removal is normal.** After Deactivate and Delete, the plugin's folder and routes are gone ([Recipe Cards README](../examples/first-vertical/README.md#what-is-checked-and-by-which-command), "What is checked", step 7).
 - **The build is repeatable.** Two builds of the same project give the same bytes (`scripts/scaffold/test-plugin-rest.py`, `scripts/scaffold/test-plugin-markup.py`).
 
-One precision about "readable". The adapters and the markup classes are compared with PHP that a person reviewed, in the tests named above. The bodies of your callbacks are compiled by Haxe's standard PHP target into `private/wordpresshx/`. That is plain PHP as well, but it is compiler output with Haxe's small runtime library, and this page makes no readability claim for it.
+One precision about "readable". The adapters and the markup classes are compared with PHP that a person reviewed, in the tests named above. The bodies of your callbacks are compiled by Haxe's standard PHP target into `private/wordpresshx/`. That is plain PHP as well, but it is compiler output with Haxe's runtime library, and this page makes no readability claim for it.
 
 "Works with all of WordPress" is the intended architecture, not a current claim. WordPress 7.0 is the only version tested.
 
 ## 5. What it costs today
 
+- **Plugin code cannot call WordPress functions yet.** This is the biggest limit. A callback works only with the values WordPress passes to it and with the plugin's own settings. It cannot query posts or users, read other options, or call any other WordPress function. Typed bindings are planned (`wordpresshx-khj.1.1`).
 - **A build step.** You edit Haxe and run `wphx build`, or `wphx dev` for a local WordPress 7.0 site that rebuilds on save. The dev loop is tested for scaffolded plugins (`scripts/dev-loop/test-production.sh`), and for Recipe Cards only up to the first ready line (`scripts/examples/test-quick-start.sh`).
 - **An exact Node version.** `wphx` accepts only Node 22.17.0 for now. A tested range is planned (`wordpresshx-sdk-plan.6.2`).
-- **A slow first run.** The README quick start, from a fresh clone on a loaded macOS machine, took 706 seconds in one recorded measurement: 364 s to build `wphx` and install its pinned tools, 133 s for `wphx build`, and 176 s for `wphx dev` to start WordPress. CI's quick-start step, which runs after the tools are installed, takes 73 seconds. Both numbers, and the plan to get a fresh clone under five minutes, are in `wordpresshx-sdk-plan.6.19`; they are recorded measurements, not a tested limit.
+- **A slow first run.** The README quick start, from a fresh clone on a loaded macOS machine, took 706 seconds in one recorded measurement, including 364 s to build `wphx` and install its pinned tools, 133 s for `wphx build`, and 176 s for `wphx dev` to start WordPress. CI's quick-start step, which runs after the tools are installed, takes 73 seconds. Both numbers, and the plan to get a fresh clone under five minutes, are in `wordpresshx-sdk-plan.6.19`; they are recorded measurements, not a tested limit.
 - **Pre-release.** No package is published; you build `wphx` from a clone. Nothing is released, and the repository has no license grant yet.
-- **A narrow capability set.** Five hooks. `GET` routes with `Int` and `String` path parameters and flat record answers. One block per plugin with `String`, `Int` and `Bool` attributes and no stylesheet. Text and checkbox settings. No typed access to posts, users or options from plugin code. No themes. The README's ["Not yet"](../README.md#not-yet) list is the complete and current one.
+- **A narrow capability set.** Five hooks. `GET` routes with `Int` and `String` path parameters and flat record answers. One block per plugin with `String`, `Int` and `Bool` attributes and no stylesheet. Text and checkbox settings. No bindings to WordPress functions: plugin code cannot query posts or users, or read options other than its own settings (`wordpresshx-khj.1.1`). No themes. The README's ["Not yet"](../README.md#not-yet) list is the complete and current one.
+- **Markup lives apart.** Server HXX goes in its own package, `<package>.markup`, which reflaxe.php compiles from a small subset of Haxe. Other plugin code cannot call into it: only a registration in `WordPress.plugin` and code inside the package may use it, and anything else is a compile error (`MarkupCrossLane` in `packages/cli/scripts/test-project-api.py`).
 - **A new language.** A PHP or TypeScript developer can read the examples on this page without training, but writing Haxe means learning its type system, its tools (Lix, the compiler) and, when something goes wrong in a declaration, a macro's error message instead of a stack trace. Editor support for a `wphx` project is not set up by the tool yet (`wordpresshx-khj.1.12`).
 - **A smaller community.** Haxe has far fewer users than PHP or TypeScript, so there are fewer answers to search for.
 
-If you need a plugin in production this month, write it in PHP. If you want to see whether compile-time checks at these seams are worth a build step, the [quick start](../README.md#quick-start) builds and runs Recipe Cards.
+**Is it for me today?**
+
+- Yes, to evaluate: if your plugin's risk is in hooks, REST routes, a settings page or a server-rendered block, and you want to see whether compile-time checks there are worth a build step. The [quick start](../README.md#quick-start) builds and runs Recipe Cards.
+- No, to ship: if the plugin must query posts, call other WordPress functions, or go to production this month, write it in PHP.
 
 ## 6. Direction
 
