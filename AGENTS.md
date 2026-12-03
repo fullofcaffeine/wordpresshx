@@ -6,7 +6,8 @@ This project uses **bd** (beads) for issue tracking. Run `bd prime` for full wor
 > (`.beads/dolt/`); cross-machine sync uses `bd dolt push/pull` (a
 > git-compatible protocol), stored under `refs/dolt/data` on your git
 > remote — separate from `refs/heads/*` where your code lives.
-> `.beads/issues.jsonl` is a passive export, not the wire protocol.
+> `.beads/issues.jsonl` is not committed and not the wire protocol; make a
+> local copy with `bd export -o .beads/issues.jsonl` only if you need one.
 >
 > See [SYNC_CONCEPTS.md](https://github.com/gastownhall/beads/blob/main/docs/SYNC_CONCEPTS.md)
 > for the one-screen overview and anti-patterns (don't treat JSONL as the
@@ -21,6 +22,7 @@ bd show <id>          # View issue details
 bd update <id> --claim  # Claim work atomically
 bd close <id>         # Complete work
 bash scripts/beads/push-safe.sh  # Scan decoded records/history, then push Beads data
+bd dolt pull                     # Get Beads changes that other machines and agents pushed
 ```
 
 Durable project knowledge belongs in `bd remember`, not in local agent memory
@@ -76,9 +78,15 @@ files. `bd memories` lists the owner's product directives and decisions.
   add a follow-up "seal proof" commit.
 - Do not leave a pull request closed without merging: make its checks pass and
   merge it unless the user explicitly directs otherwise.
-- Every commit runs the pre-commit hook, which exports Beads to
-  `.beads/issues.jsonl`. When branches conflict only in that file, resolve it
-  by re-exporting (`bd export > .beads/issues.jsonl`) after rebasing.
+- Beads data is not part of a pull request. `.beads/issues.jsonl` is ignored
+  and no hook exports it (owner question `wordpresshx-mqv`, decided
+  2026-12-03), so Beads writes never make branches conflict. Publish Beads
+  changes with `bash scripts/beads/push-safe.sh`, and get other agents' changes
+  with `bd dolt pull`. On a fresh clone, `bd bootstrap` reads `refs/dolt/data`.
+- A branch made before that change conflicts with `main` once, in that file.
+  Resolve it with `git merge origin/main`, then
+  `git rm --cached .beads/issues.jsonl` (or `git rm` if it is still tracked in
+  the merge), and commit.
 
 ## Prefer Executable Contracts Over Architecture Ceremony
 
@@ -295,7 +303,7 @@ bd close <id>         # Complete work
 - Run `bd prime` for detailed command reference and session close protocol
 - Use `bd remember` for persistent knowledge — do NOT use MEMORY.md files
 
-**Architecture in one line:** issues live in a local Dolt DB; sync uses `refs/dolt/data` on your git remote; `.beads/issues.jsonl` is a passive export. See https://github.com/gastownhall/beads/blob/main/docs/SYNC_CONCEPTS.md for details and anti-patterns.
+**Architecture in one line:** issues live in a local Dolt DB; sync uses `refs/dolt/data` on your git remote; `.beads/issues.jsonl` is an optional local export that git ignores. See https://github.com/gastownhall/beads/blob/main/docs/SYNC_CONCEPTS.md for details and anti-patterns.
 
 ## Session Completion
 
