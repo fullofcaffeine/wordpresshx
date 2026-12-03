@@ -73,15 +73,23 @@ class CompilerRunner {
 		final plan = PluginMacroRuntime.finish(invocation, context);
 		if (plan != null) {
 			PluginCompilationRegistry.put(context.bootstrap.root, plan);
-			// The markup package is server HXX: reflaxe.php types and compiles it in the same stage.
-			final markup = PluginMarkupCompiler.compile(context, plan);
-			if (markup != null) {
-				PluginCompilationRegistry.putMarkup(context.bootstrap.root, markup);
-			}
-			// The editor entry is browser Haxe: Genes types it in the same stage.
+			// The editor entry is browser Haxe: Genes types it in the same stage. It
+			// comes first because a dynamic block names its render function there.
 			final editorEntry = PluginEditorBuild.entryClass(context);
-			if (editorEntry != null) {
-				PluginCompilationRegistry.putEditor(context.bootstrap.root, PluginEditorBuild.compile(context, editorEntry));
+			final editor = editorEntry == null ? null : PluginEditorBuild.compile(context, editorEntry);
+			if (editor != null) {
+				PluginCompilationRegistry.putEditor(context.bootstrap.root, editor);
+			}
+			// The markup package is server HXX: reflaxe.php types and compiles it in the
+			// same stage, and checks every hook callback and render function it serves.
+			try {
+				final markup = PluginMarkupCompiler.compile(context, plan, editor == null ? [] : editor.blocks);
+				if (markup != null) {
+					PluginCompilationRegistry.putMarkup(context.bootstrap.root, markup);
+				}
+			} catch (failure:haxe.Exception) {
+				PluginCompilationRegistry.discardEditor(context.bootstrap.root);
+				throw failure;
 			}
 		}
 	}

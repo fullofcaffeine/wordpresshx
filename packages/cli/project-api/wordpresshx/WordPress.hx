@@ -591,6 +591,14 @@ private typedef CollectedParameter = {
 	final type:String;
 }
 
+/** A markup-package function that a generated adapter calls; `block` names the dynamic block it renders, if any. */
+private typedef PlannedMarkupFunction = {
+	final block:Null<String>;
+	final className:String;
+	final methodName:String;
+	final parameters:Array<CollectedParameter>;
+}
+
 private typedef CollectedCallback = {
 	final className:String;
 	final methodName:String;
@@ -1773,27 +1781,47 @@ final class WordPress {
 	}
 
 	/**
-		Check, inside the reflaxe.php compile of the markup package, every hook
-		callback the plugin plan wires to it. The plan comes from the stock
-		compile, which saw only signatures (and a project macro can rewrite
-		it), but the adapter returns the callback's result to WordPress as is.
-		So each callback must exist here as a public static method that
-		returns exactly ServerMarkup and takes exactly the planned parameters.
-		`wordpress-hx-markup-callbacks` lists them as
-		`<class>.<method>(<name>:<type>,...)`, separated by `;`.
+		Check, inside the reflaxe.php compile of the markup package, every
+		function a generated adapter calls: the hook callbacks the plugin plan
+		wires to the package, and the render function of each dynamic block.
+		The plan comes from the stock compile, which saw only signatures (and a
+		project macro can rewrite it); a render function comes from the editor
+		compile, which only read its name. Each adapter returns the function's
+		result to WordPress as is, so each must exist here as a public static
+		method that returns exactly ServerMarkup and takes exactly the planned
+		parameters.
+
+		`wordpress-hx-markup-callbacks` lists hook callbacks as
+		`<class>.<method>(<name>:<type>,...)`, and `wordpress-hx-block-renders`
+		lists render functions as `<block name>=<class>.<method>(...)`, where
+		the parameters are the block's attributes in declaration order. Entries
+		are separated by `;`.
 	**/
 	public static function checkMarkupCallbacks():Void {
-		final value = Context.definedValue("wordpress-hx-markup-callbacks");
-		if (value == null || value.length == 0) {
+		final hooks = plannedMarkupFunctions("wordpress-hx-markup-callbacks", false);
+		final renders = plannedMarkupFunctions("wordpress-hx-block-renders", true);
+		if (hooks.length == 0 && renders.length == 0) {
 			return;
 		}
-		final pattern = ~/^([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+)\.([A-Za-z_][A-Za-z0-9_]*)\(((?:[A-Za-z_][A-Za-z0-9_]*:(?:String|Int|Bool)(?:,[A-Za-z_][A-Za-z0-9_]*:(?:String|Int|Bool))*)?)\)$/;
-		final expected = [
+		Context.onAfterTyping(types -> {
+			for (planned in hooks.concat(renders)) {
+				checkMarkupCallback(planned, types);
+			}
+		});
+	}
+
+	static function plannedMarkupFunctions(define:String, withBlock:Bool):Array<PlannedMarkupFunction> {
+		final value = Context.definedValue(define);
+		if (value == null || value.length == 0) {
+			return [];
+		}
+		final pattern = ~/^(?:([a-z][a-z0-9-]*\/[a-z][a-z0-9-]*)=)?([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+)\.([A-Za-z_][A-Za-z0-9_]*)\(((?:[A-Za-z_][A-Za-z0-9_]*:(?:String|Int|Bool)(?:,[A-Za-z_][A-Za-z0-9_]*:(?:String|Int|Bool))*)?)\)$/;
+		return [
 			for (entry in value.split(";")) {
-				if (!pattern.match(entry)) {
-					Context.fatalError("wordpress-hx-markup-callbacks has an invalid entry: " + entry, Context.currentPos());
+				if (!pattern.match(entry) || (pattern.matched(1) != null) != withBlock) {
+					Context.fatalError(define + " has an invalid entry: " + entry, Context.currentPos());
 				}
-				final listed = pattern.matched(3);
+				final listed = pattern.matched(4);
 				final parameters:Array<CollectedParameter> = [];
 				if (listed.length > 0) {
 					for (parameter in listed.split(",")) {
@@ -1801,22 +1829,30 @@ final class WordPress {
 						parameters.push({name: parts[0], type: parts[1]});
 					}
 				}
-				{className: pattern.matched(1), methodName: pattern.matched(2), parameters: parameters};
+				{
+					block: pattern.matched(1),
+					className: pattern.matched(2),
+					methodName: pattern.matched(3),
+					parameters: parameters
+				};
 			}
 		];
-		Context.onAfterTyping(types -> {
-			for (callback in expected) {
-				checkMarkupCallback(callback.className, callback.methodName, callback.parameters, types);
-			}
-		});
 	}
 
-	static function checkMarkupCallback(className:String, methodName:String, parameters:Array<CollectedParameter>, types:Array<ModuleType>):Void {
-		final planned = className
+	static function checkMarkupCallback(planned:PlannedMarkupFunction, types:Array<ModuleType>):Void {
+		final className = planned.className;
+		final methodName = planned.methodName;
+		final parameters = planned.parameters;
+		final signature = className
 			+ "."
 			+ methodName
 			+ "("
 			+ [for (parameter in parameters) parameter.name + ":" + parameter.type].join(", ") + "):ServerMarkup";
+		final block = planned.block;
+		final subject = block == null ? "The plugin plan wires the hook callback " + signature : "The dynamic block "
+			+ block
+			+ " renders with "
+			+ signature;
 		var owner:Null<ClassType> = null;
 		for (type in types) {
 			switch type {
@@ -1826,12 +1862,12 @@ final class WordPress {
 			}
 		}
 		if (owner == null) {
-			Context.error("The plugin plan wires the hook callback " + planned + ", but the markup package has no class " + className, Context.currentPos());
+			Context.error(subject + ", but the markup package has no class " + className, Context.currentPos());
 			return;
 		}
 		final field = Lambda.find(owner.statics.get(), candidate -> candidate.name == methodName);
 		if (field == null) {
-			Context.error("The plugin plan wires the hook callback " + planned + ", but " + className + " has no static method " + methodName, owner.pos);
+			Context.error(subject + ", but " + className + " has no static method " + methodName, owner.pos);
 			return;
 		}
 		final normal = switch field.kind {
@@ -1851,17 +1887,18 @@ final class WordPress {
 			case _: false;
 		};
 		if (!matches) {
-			Context.error("The plugin plan wires the hook callback "
-				+ planned
-				+ ", but reflaxe.php compiles "
-				+ className
-				+ "."
-				+ methodName
-				+ " as "
-				+ TypeTools.toString(field.type)
-				+
-				"; the adapter returns its result to WordPress unchanged, so it must be a public static method that returns ServerMarkup with exactly these parameters",
-				field.pos);
+			final rule = block == null ? "; the adapter returns its result to WordPress unchanged, so it must be a public static method that returns ServerMarkup with exactly these parameters" : "; the render adapter passes it the block's attributes and returns its result to WordPress unchanged, so it must be a public static method that returns ServerMarkup and takes one parameter per attribute, with the attribute's name and type, in the order the attribute class declares them";
+			Context.error(subject + ", but reflaxe.php compiles " + className + "." + methodName + " as " + TypeTools.toString(field.type) + rule, field.pos);
+			return;
+		}
+		for (parameter in parameters) {
+			if (PHP_SUPERGLOBALS.indexOf(parameter.name) >= 0) {
+				Context.error(subject
+					+ ", but parameter "
+					+ parameter.name
+					+ " has the name of a PHP superglobal, which PHP does not allow as a parameter; rename it",
+					field.pos);
+			}
 		}
 	}
 

@@ -57,7 +57,7 @@ fi
 if [[ ! -f "${repository_root}/packages/gutenberg/build-tooling/node_modules/@wordpress/scripts/bin/wp-scripts.js" ]]; then
   npm --prefix "${repository_root}/packages/gutenberg/build-tooling" ci --ignore-scripts --no-audit --no-fund
 fi
-haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter" -s "${package_root}/test/rest-adapter" -s "${package_root}/test/plugin-blocks" -s "${package_root}/test/settings-adapter" -s "${package_root}/test/plugin-markup"
+haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter" -s "${package_root}/test/rest-adapter" -s "${package_root}/test/plugin-blocks" -s "${package_root}/test/settings-adapter" -s "${package_root}/test/plugin-markup" -s "${package_root}/test/plugin-dynamic-block"
 python3 "${package_root}/scripts/test-project-api.py"
 
 if ! python3 - \
@@ -70,6 +70,8 @@ if ! python3 - \
 	"${package_root}/src/wordpresshx/cli/project/ProjectBuild.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginArtifactPermissions.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginArtifactLane.hx" \
+	"${package_root}/src/wordpresshx/cli/project/PluginBlockRender.hx" \
+	"${package_root}/src/wordpresshx/cli/project/PluginBlockRenderAdapter.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginBuildPublisher.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginCompilationRegistry.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginEmission.hx" \
@@ -116,7 +118,8 @@ if ! python3 - \
 	"${package_root}/test/rest-adapter" \
 	"${package_root}/test/plugin-blocks" \
 	"${package_root}/test/settings-adapter" \
-	"${package_root}/test/plugin-markup" <<'PY'
+	"${package_root}/test/plugin-markup" \
+	"${package_root}/test/plugin-dynamic-block" <<'PY'
 import re
 import sys
 from pathlib import Path

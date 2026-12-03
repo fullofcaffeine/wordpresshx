@@ -1,0 +1,186 @@
+// Insert the generated dynamic block in the real WordPress editor with
+// hostile attributes, publish, and read the public page; then change the
+// attributes through the block's Haxe edit view, save, and read the page
+// again. Expected values below are written by hand:
+//
+// - Gutenberg stores a dynamic block as a self-closing comment with the
+//   attributes that differ from their block.json defaults, in the block
+//   type's attribute order (getCommentAttributes), as JSON in which
+//   serializeAttributes writes < > & and \" as < > & ";
+// - the render function (CardView.render in the fixture) writes the title as
+//   esc_html text and esc_attr attribute text, which write & < > " ' as
+//   &amp; &lt; &gt; &quot; &#039;, the count as Int text, and "Featured" only
+//   when highlighted is true;
+// - the_content's later filters (wptexturize and others) leave text made of
+//   character references, letters, digits, and spaces unchanged.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import process from "node:process";
+
+import { chromium } from "playwright";
+
+const [baseUrl, blockName, evidencePath] = process.argv.slice(2);
+assert.match(baseUrl, /^http:\/\/[a-z0-9-]+(?::[0-9]+)?$/);
+assert.equal(blockName, "typed-cards/card");
+assert.ok(evidencePath, "evidence path is required");
+
+const hostileTitle = "<img src=x onerror=alert(1)> \"Tom\" & 'Jerry'";
+const escapedTitle = "&lt;img src=x onerror=alert(1)&gt; &quot;Tom&quot; &amp; &#039;Jerry&#039;";
+const firstContent =
+  '<!-- wp:typed-cards/card {"count":2,"highlighted":true,"title":"\\u003cimg src=x onerror=alert(1)\\u003e \\u0022Tom\\u0022 \\u0026 \'Jerry\'"} /-->';
+const firstMarkup =
+  `<section class="typed-card" data-title="${escapedTitle}"><h2>${escapedTitle}</h2><p>2 items</p><strong>Featured</strong></section>`;
+// "Add item" makes the count 3 and "Toggle highlight" makes highlighted
+// false; both equal their defaults, so the comment keeps only the title, and
+// the server renders the defaults.
+const secondTitle = "Second title";
+const secondContent = '<!-- wp:typed-cards/card {"title":"Second title"} /-->';
+const secondMarkup =
+  '<section class="typed-card" data-title="Second title"><h2>Second title</h2><p>3 items</p></section>';
+
+const browser = await chromium.launch({ headless: true });
+const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+const consoleErrors = [];
+const pageErrors = [];
+page.on("console", (entry) => {
+  if (entry.type() === "error") consoleErrors.push(entry.text());
+});
+page.on("pageerror", (error) => pageErrors.push(error.message));
+
+await page.goto(`${baseUrl}/wp-login.php`, { waitUntil: "domcontentloaded" });
+await page.locator("#user_login").fill("wordpresshx_admin");
+await page.locator("#user_pass").fill("wordpresshx-test-only");
+await Promise.all([
+  page.waitForURL(/\/wp-admin\//, { timeout: 120_000 }),
+  page.locator("#wp-submit").click(),
+]);
+
+async function openEditor(path) {
+  await page.goto(`${baseUrl}${path}`, { waitUntil: "domcontentloaded" });
+  await page
+    .locator(".edit-post-layout, .interface-interface-skeleton")
+    .first()
+    .waitFor({ state: "visible", timeout: 120_000 });
+  await page.waitForFunction(
+    (name) => window.wp?.blocks?.getBlockType(name) !== undefined,
+    blockName,
+    { timeout: 60_000 },
+  );
+  // The first visit opens the editor's welcome guide, which would cover the canvas.
+  await page.evaluate(() =>
+    window.wp.data.dispatch("core/preferences").set("core/edit-post", "welcomeGuide", false),
+  );
+}
+
+async function saveAndRead(id) {
+  await page.evaluate(() => window.wp.data.dispatch("core/editor").savePost());
+  await page.waitForFunction(
+    () =>
+      !window.wp.data.select("core/editor").isSavingPost() &&
+      !window.wp.data.select("core/editor").isEditedPostDirty(),
+    undefined,
+    { timeout: 60_000 },
+  );
+  return page.evaluate(async (postId) => {
+    const post = await window.wp.apiFetch({ path: `/wp/v2/posts/${postId}?context=edit` });
+    return { content: post.content.raw, link: post.link, status: post.status };
+  }, id);
+}
+
+/** The public page's HTML as WordPress sent it; page.content() would return the browser's re-serialized DOM. */
+async function frontEnd(link) {
+  const response = await page.goto(link, { waitUntil: "domcontentloaded" });
+  assert.equal(response?.status(), 200);
+  return response.text();
+}
+
+/** The rendered card elements, for a failure message. */
+function cards(html) {
+  return html.match(/<section class="typed-card"[\s\S]*?<\/section>/g) ?? [];
+}
+
+await openEditor("/wp-admin/post-new.php");
+const registered = await page.evaluate((name) => {
+  const type = window.wp.blocks.getBlockType(name);
+  const script = document.getElementById("typed-cards-card-editor-script-js");
+  return {
+    title: type.title,
+    category: type.category,
+    attributes: Object.fromEntries(
+      ["count", "highlighted", "title"].map((key) => [key, type.attributes[key]]),
+    ),
+    editorScriptSrc: script ? script.getAttribute("src") : null,
+  };
+}, blockName);
+// Title, category, and attributes come from block.json through WordPress's server registration.
+assert.deepEqual(registered.attributes, {
+  count: { type: "integer", default: 3 },
+  highlighted: { type: "boolean", default: false },
+  title: { type: "string", default: "Untitled" },
+});
+assert.equal(registered.title, "Typed card");
+assert.equal(registered.category, "widgets");
+assert.match(
+  registered.editorScriptSrc ?? "",
+  /\/wp-content\/plugins\/typed-cards\/blocks\/card\/editor\.js\?ver=[0-9a-f]{20}$/,
+);
+
+const postId = await page.evaluate(
+  async ({ name, title }) => {
+    const block = window.wp.blocks.createBlock(name, { title, count: 2, highlighted: true });
+    window.wp.data.dispatch("core/block-editor").resetBlocks([block]);
+    window.wp.data.dispatch("core/editor").editPost({ title: "Typed card post", status: "publish" });
+    return window.wp.data.select("core/editor").getCurrentPostId();
+  },
+  { name: blockName, title: hostileTitle },
+);
+const first = await saveAndRead(postId);
+assert.equal(first.status, "publish");
+assert.equal(first.content, firstContent);
+const firstPage = await frontEnd(first.link);
+assert.ok(firstPage.includes(firstMarkup), `the public page lacks the server-rendered, escaped card: ${JSON.stringify(cards(firstPage))}`);
+assert.ok(!firstPage.includes("<img src=x"), "a raw attribute value reached the public page");
+
+// Reopen the post and change every attribute through the edit view in the editor canvas.
+await openEditor(`/wp-admin/post.php?post=${postId}&action=edit`);
+const reloaded = await page.evaluate(() =>
+  window.wp.data
+    .select("core/block-editor")
+    .getBlocks()
+    .map((block) => ({ name: block.name, isValid: block.isValid, attributes: block.attributes })),
+);
+assert.equal(reloaded.length, 1);
+assert.equal(reloaded[0].name, blockName);
+assert.equal(reloaded[0].isValid, true);
+assert.equal(reloaded[0].attributes.title, hostileTitle);
+const canvas = page.frameLocator('iframe[name="editor-canvas"]');
+await canvas.getByLabel("Card title").fill(secondTitle);
+await canvas.getByRole("button", { name: "Add item" }).click();
+await canvas.getByRole("button", { name: "Toggle highlight" }).click();
+const edited = await page.evaluate(() => {
+  const [block] = window.wp.data.select("core/block-editor").getBlocks();
+  return { title: block.attributes.title, count: block.attributes.count, highlighted: block.attributes.highlighted };
+});
+assert.deepEqual(edited, { title: secondTitle, count: 3, highlighted: false });
+const second = await saveAndRead(postId);
+assert.equal(second.content, secondContent);
+const secondPage = await frontEnd(second.link);
+assert.ok(secondPage.includes(secondMarkup), `the public page did not change with the edited attributes: ${JSON.stringify(cards(secondPage))}`);
+assert.ok(!secondPage.includes(escapedTitle), "the public page still shows the first title");
+
+assert.deepEqual(pageErrors, [], "editor raised page errors");
+assert.deepEqual(consoleErrors, [], "editor logged console errors");
+await browser.close();
+
+fs.writeFileSync(
+  evidencePath,
+  `${JSON.stringify({
+    check: "wordpresshx-plugin-dynamic-block-editor-v1",
+    block: blockName,
+    registered,
+    firstContent: first.content,
+    secondContent: second.content,
+    frontEndFollowsAttributes: true,
+    outcome: "passed",
+  })}\n`,
+);

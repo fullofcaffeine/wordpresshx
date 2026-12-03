@@ -25,7 +25,11 @@ block from the plugin's generated PHP. The test checks:
   hyphen, which WordPress and Gutenberg accept) builds and registers;
 - hooks, a REST route, and a block generate one coherent PrivateBridge;
 - WordPress 7.0 registers the block with the bundle's script, and the editor
-  and public page show the saved markup (test-plugin-blocks-wordpress.sh).
+  and public page show the saved markup (test-plugin-blocks-wordpress.sh);
+- a plugin with one dynamic block builds and checks as
+  test-plugin-dynamic-block.py describes, and the same WordPress site
+  registers it as dynamic and renders it on the server
+  (test-plugin-blocks-wordpress.sh --dynamic).
 """
 
 from __future__ import annotations
@@ -352,6 +356,7 @@ def run(shared_runtime: Path) -> dict[str, object]:
         second_block_line = check_second_block(runtime, first, first_entry, good)
         edge_plugin = check_edge_name(runtime, evidence)
         edge_version = parse_asset(edge_plugin / "blocks/my--note-/editor.asset.php")[1]
+        dynamic = import_module("test-plugin-dynamic-block").build(runtime, evidence)
 
         wordpress = subprocess.run(
             [
@@ -366,6 +371,12 @@ def run(shared_runtime: Path) -> dict[str, object]:
                 "typed-edge",
                 "typed-edge/my--note-",
                 edge_version,
+                "--dynamic",
+                str(dynamic["plugin"]),
+                str(dynamic["slug"]),
+                str(dynamic["block"]),
+                str(dynamic["version"]),
+                json.dumps(dynamic["dependencies"]),
             ],
             check=True,
             text=True,
@@ -462,6 +473,7 @@ def run(shared_runtime: Path) -> dict[str, object]:
             "hooksRoutesBlocksAndSettings": "one-adapter",
             "noWriteAssertions": runtime.no_write,
             "editorDependencies": dependencies,
+            "dynamicBlock": dynamic["summary"],
             "wordpress": wordpress_summary,
             "outcome": "passed",
         }

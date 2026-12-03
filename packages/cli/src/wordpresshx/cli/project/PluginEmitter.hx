@@ -1,6 +1,8 @@
 package wordpresshx.cli.project;
 
 import js.node.Buffer;
+import reflaxe.php.ir.PhpIdentifier;
+import reflaxe.php.ir.PhpMethod;
 import reflaxe.php.ir.PhpQualifiedName;
 import reflaxe.php.ir.PhpSourceRange;
 import wordpress.hx.compiler.php.profile.PluginBootstrapPlan;
@@ -33,7 +35,8 @@ class PluginEmitter {
 	/**
 		Emit the native PHP: bootstrap, hook adapters, the markup package that
 		this compilation compiled through reflaxe.php, and one
-		register_block_type call per editor block.
+		register_block_type call per editor block, which for a dynamic block
+		names its render adapter as the render_callback.
 	**/
 	public static function emitPhp(context:ProjectContext, plan:PluginPlan, blocks:Array<PluginEditorBlock>):PluginPhpEmission {
 		final markup = PluginCompilationRegistry.markup(context.bootstrap.root);
@@ -43,8 +46,20 @@ class PluginEmitter {
 		final privateRuntime = plan.hasPrivateRuntime() ? PluginPrivateRuntimeCompiler.compile(context, plan) : null;
 		final registrations = [
 			for (block in blocks)
-				new WordPressBlockRegistration(block.name, null, "blocks/" + block.slug)
+				new WordPressBlockRegistration(block.name, block.render == null ? null : PhpIdentifier.named(PluginBlockRenderAdapter.methodName(block)),
+					"blocks/" + block.slug)
 		];
+		final renderMethods:Array<PhpMethod> = [];
+		for (block in blocks) {
+			final render = block.render;
+			if (render != null) {
+				if (markup == null) {
+					invalid("dynamic block " + block.name + " has no compiled markup package for its render function");
+				} else {
+					renderMethods.push(PluginBlockRenderAdapter.method(plan, block, render, PluginMarkupCompiler.phpClass(markup, render.className)));
+				}
+			}
+		}
 		final files = if (privateRuntime == null && registrations.length == 0 && markup == null) {
 			final artifact = new Wp70PhpProfile().emitPlugin(bootstrap);
 				[
@@ -52,7 +67,8 @@ class PluginEmitter {
 						new PluginEmittedFile(PublicNative, file.role, file.path, file.source)
 				];
 		} else {
-			final adapter = PluginPrivatePhpProfile.emit(plan, privateRuntime, registrations, markup).concat(markup == null ? [] : markup.files);
+			final adapter = PluginPrivatePhpProfile.emit(plan, privateRuntime, registrations, markup, renderMethods)
+				.concat(markup == null ? [] : markup.files);
 			privateRuntime == null ? adapter : adapter.concat(privateRuntime.files);
 		};
 		return {

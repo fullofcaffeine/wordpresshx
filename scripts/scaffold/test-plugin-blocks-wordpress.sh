@@ -7,8 +7,15 @@ set -euo pipefail
 # version. For the first plugin, also prove that the editor saves the block and
 # the public page renders its saved markup.
 #
+# With --dynamic, install one more plugin, whose block is dynamic, in the same
+# site. Prove that WordPress registered it as dynamic with the generated render
+# adapter as its render_callback, that render_block() renders hostile
+# attributes escaped and mistyped ones as nothing, and that the front end
+# follows attributes inserted and then changed in the editor.
+#
 # usage: test-plugin-blocks-wordpress.sh <dependencies-json>
 #          (<generated-plugin-dir> <slug> <block-name> <version>)...
+#          [--dynamic <generated-plugin-dir> <slug> <block-name> <version> <dependencies-json>]
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 compose_file="${repository_root}/docker/wordpress/compose.yml"
@@ -17,17 +24,15 @@ node_modules="${repository_root}/packages/gutenberg/build-tooling/node_modules"
 expected_dependencies="${1:-}"
 project_name="wordpresshx-plugin-blocks-$$"
 shift || true
-if (( $# == 0 || $# % 4 != 0 )); then
-  echo "usage: $0 <dependencies-json> (<generated-plugin-dir> <slug> <block-name> <version>)..." >&2
-  exit 2
-fi
+usage="usage: $0 <dependencies-json> (<generated-plugin-dir> <slug> <block-name> <version>)... [--dynamic <generated-plugin-dir> <slug> <block-name> <version> <dependencies-json>]"
 plugin_dirs=()
 slugs=()
 block_names=()
 versions=()
-while (( $# > 0 )); do
-  plugin_dir="$1" slug="$2" block_name="$3" version="$4"
-  shift 4
+dynamic_index=""
+dynamic_dependencies="null"
+check_plugin() {
+  local plugin_dir="$1" slug="$2" block_name="$3" version="$4"
   if [[ ! -d "${plugin_dir}" ]] || [[ -L "${plugin_dir}" ]] || [[ ! -f "${plugin_dir}/${slug}.php" ]]; then
     echo "generated plugin must be a real directory with ${slug}.php: ${plugin_dir}" >&2
     exit 2
@@ -40,7 +45,30 @@ while (( $# > 0 )); do
   slugs+=("${slug}")
   block_names+=("${block_name}")
   versions+=("${version}")
+}
+while (( $# > 0 )); do
+  if [[ "$1" == "--dynamic" ]]; then
+    if (( $# != 6 )) || [[ -n "${dynamic_index}" ]] || (( ${#plugin_dirs[@]} == 0 )); then
+      echo "${usage}" >&2
+      exit 2
+    fi
+    dynamic_index="${#plugin_dirs[@]}"
+    check_plugin "$2" "$3" "$4" "$5"
+    dynamic_dependencies="$6"
+    shift 6
+    continue
+  fi
+  if (( $# < 4 )); then
+    echo "${usage}" >&2
+    exit 2
+  fi
+  check_plugin "$1" "$2" "$3" "$4"
+  shift 4
 done
+if (( ${#plugin_dirs[@]} == 0 )); then
+  echo "${usage}" >&2
+  exit 2
+fi
 if [[ ! -f "${node_modules}/playwright/package.json" ]]; then
   echo "install the Gutenberg build tooling first: npm --prefix packages/gutenberg/build-tooling ci --ignore-scripts" >&2
   exit 1
@@ -101,34 +129,122 @@ for index in "${!plugin_dirs[@]}"; do
 done
 # Probe after every plugin is active, so each request loads all of them, as on a real site.
 for index in "${!plugin_dirs[@]}"; do
-  probe_json="$(wordpress_php probe "${slugs[index]}" "${block_names[index]}")"
-  printf 'probe\t%s\t%s\t%s\t%s\n' "${slugs[index]}" "${block_names[index]}" "${versions[index]}" "${probe_json}" >>"${records}"
+  mode=probe
+  if [[ "${index}" == "${dynamic_index}" ]]; then
+    mode=dynamic
+  fi
+  probe_json="$(wordpress_php "${mode}" "${slugs[index]}" "${block_names[index]}")"
+  printf '%s\t%s\t%s\t%s\t%s\n' "${mode}" "${slugs[index]}" "${block_names[index]}" "${versions[index]}" "${probe_json}" >>"${records}"
 done
 
 cp -f "${repository_root}/scripts/scaffold/plugin-blocks-playwright.mjs" "${tooling_root}/plugin-blocks-playwright.mjs"
+cp -f "${repository_root}/scripts/scaffold/plugin-dynamic-block-playwright.mjs" "${tooling_root}/plugin-dynamic-block-playwright.mjs"
+dynamic_block=""
+if [[ -n "${dynamic_index}" ]]; then
+  dynamic_block="${block_names[dynamic_index]}"
+fi
 playwright_status=0
+# One container runs the static check, then the dynamic one when there is a dynamic block.
 docker run --rm --network "${project_name}_default" --ipc=host \
   --mount "type=bind,src=${tooling_root},dst=/tooling" \
   --mount "type=bind,src=${node_modules},dst=/tooling/node_modules,readonly" \
   -w /tooling "${playwright_image}" \
-  node plugin-blocks-playwright.mjs http://wordpress-mariadb "${block_names[0]}" /tooling/editor-evidence.json >&2 \
+  sh -eu -c '
+    node plugin-blocks-playwright.mjs http://wordpress-mariadb "$1" /tooling/editor-evidence.json
+    if [ -n "$2" ]; then
+      node plugin-dynamic-block-playwright.mjs http://wordpress-mariadb "$2" /tooling/dynamic-editor-evidence.json
+    fi
+  ' sh "${block_names[0]}" "${dynamic_block}" >&2 \
   || playwright_status=$?
 if (( playwright_status != 0 )); then
   echo "the Playwright editor check exited ${playwright_status} (137 means the container was killed)" >&2
   exit 1
 fi
+if [[ -z "${dynamic_index}" ]]; then
+  printf 'null\n' >"${tooling_root}/dynamic-editor-evidence.json"
+fi
 
-python3 - "${expected_dependencies}" "${install_json}" "${records}" "${tooling_root}/editor-evidence.json" <<'PY'
+python3 - "${expected_dependencies}" "${install_json}" "${records}" "${tooling_root}/editor-evidence.json" \
+  "${dynamic_dependencies}" "${tooling_root}/dynamic-editor-evidence.json" <<'PY'
 import json
 import sys
 
-dependencies_source, install_source, records_path, editor_path = sys.argv[1:]
+dependencies_source, install_source, records_path, editor_path, dynamic_dependencies_source, dynamic_editor_path = sys.argv[1:]
 install = json.loads(install_source)
 with open(editor_path, encoding="utf-8") as handle:
     editor = json.load(handle)
+with open(dynamic_editor_path, encoding="utf-8") as handle:
+    dynamic_editor = json.load(handle)
+
+
+def check_dynamic(slug: str, block_name: str, version: str, document: dict[str, object]) -> dict[str, object]:
+    """The dynamic block's registration and render_block() results, against hand-written expectations."""
+    if document.get("wordpressVersion") != "7.0" or document.get("pluginActive") is not True:
+        raise SystemExit(f"unexpected WordPress runtime for {slug}: {document!r}")
+    handle = block_name.replace("/", "-") + "-editor-script"
+    expected_block = {
+        # WordPress keeps the block.json schema; the render adapter is the generated PrivateBridge method.
+        "attributes": {
+            "count": {"default": 3, "type": "integer"},
+            "highlighted": {"default": False, "type": "boolean"},
+            "title": {"default": "Untitled", "type": "string"},
+        },
+        "category": "widgets",
+        "editorScriptHandles": [handle],
+        "isDynamic": True,
+        "renderCallback": "Typed\\Cards\\PrivateBridge::renderCard",
+        "title": "Typed card",
+    }
+    if document.get("block") != expected_block:
+        raise SystemExit(f"WordPress registered a different {block_name}: {document.get('block')!r}")
+    expected_script = {
+        "deps": json.loads(dynamic_dependencies_source),
+        "src": f"http://wordpress-mariadb/wp-content/plugins/{slug}/blocks/{block_name.split('/', 1)[1]}/editor.js",
+        "ver": version,
+    }
+    if document.get("scripts") != {handle: expected_script}:
+        raise SystemExit(f"WordPress registered a different editor script for {block_name}: {document.get('scripts')!r}")
+
+    def card(title: str, count: int, highlighted: bool) -> str:
+        """CardView.render, as written in the fixture, with an already-escaped title."""
+        featured = "<strong>Featured</strong>" if highlighted else ""
+        return f'<section class="typed-card" data-title="{title}"><h2>{title}</h2><p>{count} items</p>{featured}</section>'
+
+    adapter = "Typed\\Cards\\PrivateBridge::renderCard"
+    expected_renders = {
+        # A missing attribute takes its block.json default.
+        "defaults": {"html": card("Untitled", 3, False), "doingItWrong": []},
+        # esc_html and esc_attr write & < > " ' as &amp; &lt; &gt; &quot; &#039;.
+        "hostile": {
+            "html": card("&lt;img src=x onerror=alert(1)&gt; &quot;Tom&quot; &amp; &#039;Jerry&#039;", 2, True),
+            "doingItWrong": [],
+        },
+        # WP_Block_Type::prepare_attributes_for_render() replaces values that fail
+        # the attribute schema (an array for a string, text for an integer, null
+        # for a boolean) with their defaults before the callback runs.
+        "schemaInvalid": {"html": card("Untitled", 3, False), "doingItWrong": []},
+        # The schema accepts "5" for an integer, "true" for a boolean, and 2.0 for
+        # an integer, but none is the declared PHP type: the adapter renders
+        # nothing and reports the call.
+        "numericString": {"html": "", "doingItWrong": [adapter]},
+        "booleanString": {"html": "", "doingItWrong": [adapter]},
+        "floatCount": {"html": "", "doingItWrong": [adapter]},
+        "directNonArray": {"html": "", "doingItWrong": [adapter]},
+    }
+    if document.get("renders") != expected_renders:
+        raise SystemExit(
+            f"WordPress rendered {block_name} differently:\n"
+            + json.dumps(document.get("renders"), indent=2, sort_keys=True)
+            + "\nexpected:\n"
+            + json.dumps(expected_renders, indent=2, sort_keys=True)
+        )
+    return {"block": block_name, "editorScript": handle, "renderCallback": "PrivateBridge::renderCard", "renders": sorted(expected_renders)}
+
+
 if install != {"freshInstall": True, "installed": True, "seed": "sdk-090"}:
     raise SystemExit(f"unexpected clean install: {install!r}")
 blocks = []
+dynamic_blocks = []
 with open(records_path, encoding="utf-8") as handle:
     for line in handle:
         kind, slug, block_name, version, document_source = line.rstrip("\n").split("\t")
@@ -136,6 +252,9 @@ with open(records_path, encoding="utf-8") as handle:
         if kind == "activation":
             if document != {"activationOutputBytes": 0, "pluginActive": True}:
                 raise SystemExit(f"generated plugin {slug} activation failed: {document!r}")
+            continue
+        if kind == "dynamic":
+            dynamic_blocks.append(check_dynamic(slug, block_name, version, document))
             continue
         if document.get("wordpressVersion") != "7.0" or document.get("pluginActive") is not True:
             raise SystemExit(f"unexpected WordPress runtime for {slug}: {document!r}")
@@ -164,12 +283,19 @@ if len(blocks) == 0:
     raise SystemExit("no block was probed")
 if editor.get("outcome") != "passed":
     raise SystemExit(f"editor check failed: {editor!r}")
-print(json.dumps({
-    "check": "wordpresshx-plugin-blocks-wordpress-v2",
+summary = {
+    "check": "wordpresshx-plugin-blocks-wordpress-v3",
     "blocks": blocks,
     "editor": "insert-publish-reload-valid",
     "frontEnd": "saved-markup-rendered",
     "wordpress": "7.0",
     "outcome": "passed",
-}, sort_keys=True, separators=(",", ":")))
+}
+if dynamic_dependencies_source != "null":
+    if len(dynamic_blocks) != 1 or dynamic_editor is None or dynamic_editor.get("outcome") != "passed":
+        raise SystemExit(f"dynamic block check failed: {dynamic_blocks!r} {dynamic_editor!r}")
+    summary["dynamic"] = dict(dynamic_blocks[0], editor="hostile-insert-then-edit-follows-on-front-end")
+elif dynamic_blocks or dynamic_editor is not None:
+    raise SystemExit("a dynamic block was checked without --dynamic")
+print(json.dumps(summary, sort_keys=True, separators=(",", ":")))
 PY

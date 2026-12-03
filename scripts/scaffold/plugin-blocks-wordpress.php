@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 // `activate` activates the generated plugin through WordPress. `probe`, run
 // as a separate request, reports how WordPress registered the plugin's block:
-// the registry entry and the editor script handle. This harness only
-// observes; the plugin's own generated PHP registers the block on init.
+// the registry entry and the editor script handle. `dynamic` reports the same
+// for a dynamic block, whether WordPress treats it as dynamic, and what
+// WordPress's own render_block() returns for chosen attributes, including
+// hostile and mistyped ones. This harness only observes; the plugin's own
+// generated PHP registers the block on init.
 
-if ($argc !== 4 || !in_array($argv[1], array('activate', 'probe'), true)
+if ($argc !== 4 || !in_array($argv[1], array('activate', 'probe', 'dynamic'), true)
     || !preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $argv[2]) || !preg_match('/^[a-z0-9-]+\/[a-z0-9-]+$/', $argv[3])) {
-    fwrite(STDERR, "usage: plugin-blocks-wordpress.php activate|probe <plugin-slug> <block-name>\n");
+    fwrite(STDERR, "usage: plugin-blocks-wordpress.php activate|probe|dynamic <plugin-slug> <block-name>\n");
     exit(2);
 }
 
@@ -60,6 +63,73 @@ foreach ($handles as $handle) {
         'ver' => $script->ver,
     );
 }
+
+if ($mode === 'dynamic') {
+    // Each case is one parsed block, rendered the way WordPress renders post
+    // content: render_block() builds a WP_Block, which replaces missing and
+    // schema-invalid attributes with their block.json defaults before it
+    // calls the render callback.
+    $hostile = '<img src=x onerror=alert(1)> "Tom" & \'Jerry\'';
+    $cases = array(
+        'defaults' => array(),
+        'hostile' => array('title' => $hostile, 'count' => 2, 'highlighted' => true),
+        // WordPress's schema check rejects these values, so it uses the defaults.
+        'schemaInvalid' => array('title' => array('nested'), 'count' => 'many', 'highlighted' => null),
+        // WordPress's schema check accepts these, but they are not the declared PHP types.
+        'numericString' => array('title' => 'Numbers', 'count' => '5'),
+        'booleanString' => array('title' => 'Flags', 'highlighted' => 'true'),
+        'floatCount' => array('title' => 'Floats', 'count' => 2.0),
+    );
+    $wrongCalls = array();
+    // WP_DEBUG is on in this site, so _doing_it_wrong() would also print a
+    // notice into this script's JSON; WordPress's own filter turns that off,
+    // and the doing_it_wrong_run action still records every call.
+    add_filter('doing_it_wrong_trigger_error', '__return_false');
+    add_action(
+        'doing_it_wrong_run',
+        static function ($function) use (&$wrongCalls) {
+            $wrongCalls[] = $function;
+        }
+    );
+    $renders = array();
+    foreach ($cases as $name => $attributes) {
+        $wrongCalls = array();
+        $output = render_block(
+            array(
+                'blockName' => $blockName,
+                'attrs' => $attributes,
+                'innerBlocks' => array(),
+                'innerHTML' => '',
+                'innerContent' => array(),
+            )
+        );
+        $renders[$name] = array('html' => $output, 'doingItWrong' => $wrongCalls);
+    }
+    // A caller that is not WordPress can pass anything to the callback.
+    $wrongCalls = array();
+    $direct = $block === null ? null : call_user_func($block->render_callback, 'not attributes');
+    $renders['directNonArray'] = array('html' => $direct, 'doingItWrong' => $wrongCalls);
+    $callback = $block === null ? null : $block->render_callback;
+    echo wp_json_encode(
+        array(
+            'block' => $block === null ? null : array(
+                'attributes' => array_intersect_key($block->attributes, array_flip(array('count', 'highlighted', 'title'))),
+                'category' => $block->category,
+                'editorScriptHandles' => $block->editor_script_handles,
+                'isDynamic' => $block->is_dynamic(),
+                'renderCallback' => is_array($callback) && count($callback) === 2 ? $callback[0] . '::' . $callback[1] : null,
+                'title' => $block->title,
+            ),
+            'pluginActive' => is_plugin_active($pluginFile),
+            'renders' => $renders,
+            'scripts' => $registeredScripts,
+            'wordpressVersion' => get_bloginfo('version'),
+        ),
+        JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
+    ), "\n";
+    exit(0);
+}
+
 
 echo wp_json_encode(
     array(

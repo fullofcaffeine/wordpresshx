@@ -42,7 +42,9 @@ type or silently changing the current save function.
 ## Run it
 
 From the repository root, run the compiler, deterministic replay, strict
-TypeScript, eight compile-negative cases, native Gutenberg parser/serializer,
+TypeScript, the compile-negative cases in `test-negative-static-block` (nine
+for static blocks, seven for `DynamicBlock.register`), native Gutenberg
+parser/serializer,
 and real WordPress 7.0 editor/frontend proof:
 
 ```sh

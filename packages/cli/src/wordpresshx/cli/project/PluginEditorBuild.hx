@@ -14,12 +14,19 @@ import wordpresshx.cli.NodeGlobals;
 import wordpresshx.cli.closedjson.JsonParser;
 import wordpresshx.cli.closedjson.JsonReader;
 import wordpresshx.cli.closedjson.JsonValue;
+import wordpresshx.cli.project.PluginBlockRender.PluginBlockAttribute;
+import wordpresshx.cli.project.PluginBlockRender.PluginBlockValue;
 
-/** One static block that the editor entry declared, with the `block.json` Haxe generated for it. */
+/**
+	One block that the editor entry declared, with the `block.json` Haxe
+	generated for it. A dynamic block (`DynamicBlock.register`) also names
+	the markup-package function that renders it on the server.
+**/
 typedef PluginEditorBlock = {
 	final name:String;
 	final slug:String;
 	final metadata:String;
+	final render:Null<PluginBlockRender>;
 }
 
 /** The editor entry after Genes typed it: strict TSX in a private directory, and its blocks. */
@@ -33,14 +40,19 @@ typedef PluginEditorCompilation = {
 /**
 	The browser half of a plugin build. The module `<entry package>.editor.Editor`
 	is the editor entry: Genes compiles it to strict TSX, its
-	`StaticBlock.register` calls write each block's `block.json`, and the
-	official `@wordpress/scripts` build bundles the TSX into `editor.js` plus
-	the `editor.asset.php` dependency file WordPress reads.
+	`StaticBlock.register` or `DynamicBlock.register` call writes the block's
+	`block.json`, and the official `@wordpress/scripts` build bundles the TSX
+	into `editor.js` plus the `editor.asset.php` dependency file WordPress
+	reads. A dynamic block's render function is in the markup package, which
+	this browser compile names but never types.
 **/
 class PluginEditorBuild {
 	static inline final TEMPORARY_PREFIX = "wordpresshx-editor-";
 	static inline final SDK_DIRECTORY = "browser-sdk";
 	static inline final CATALOG = "static-block";
+	static final CLASS_PATH = ~/^[a-z][A-Za-z0-9_]*(?:\.[a-z][A-Za-z0-9_]*)*\.[A-Z][A-Za-z0-9_]*$/;
+	static final IDENTIFIER = ~/^[A-Za-z_][A-Za-z0-9_]*$/;
+	static final INTEGER = ~/^(?:0|-?[1-9][0-9]*)$/;
 	static final ASSET = ~/^<\?php return array\('dependencies' => array\(((?:'[a-z0-9-]+'(?:, '[a-z0-9-]+')*)?)\), 'version' => '([0-9a-f]{20})'\);\n$/;
 
 	/** Files `@wordpress/scripts` writes for one entry; only `editor.js` and `editor.asset.php` are published. */
@@ -93,9 +105,12 @@ class PluginEditorBuild {
 				"wordpress_hx_static_block_plan=" + planPath,
 				"-D",
 				"wordpress_hx_static_block_output=" + metadataRoot,
-				// One bundle in one block directory: a second StaticBlock.register fails at its own call.
+				// One bundle in one block directory: a second block registration fails at its own call.
 				"-D",
 				"wordpress_hx_static_block_limit=1",
+				// A dynamic block's render function must be in the markup package.
+				"-D",
+				"wordpress_hx_block_render_package=" + PluginMarkupCompiler.packageName(context),
 				"-js",
 				Path.join(tsxRoot, "editor.tsx")
 			]) {
@@ -121,7 +136,7 @@ class PluginEditorBuild {
 				throw new CliFailure("WPHX2002", transcript.length == 0 ? "editor entry typing failed" : transcript, 6, "haxe-typing-and-plan", entry,
 					["Fix the reported Haxe source error and rerun the command."]);
 			}
-			final blocks = readBlocks(planPath, metadataRoot, entry);
+			final blocks = readBlocks(planPath, metadataRoot, entry, PluginMarkupCompiler.packageName(context));
 			return {
 				temporaryRoot: temporaryRoot,
 				entryClass: entryClass,
@@ -248,33 +263,107 @@ class PluginEditorBuild {
 		return null;
 	}
 
-	static function readBlocks(planPath:String, metadataRoot:String, entry:String):Array<PluginEditorBlock> {
+	static function readBlocks(planPath:String, metadataRoot:String, entry:String, renderPackage:String):Array<PluginEditorBlock> {
 		if (!Fs.existsSync(planPath)) {
-			throw singleBlock("the editor entry declares no StaticBlock.register block", entry);
+			throw singleBlock("the editor entry declares no block", entry);
 		}
 		final names:Array<String> = [];
+		final renders:Array<Null<JsonValue>> = [];
 		try {
 			final plan = JsonReader.from(JsonParser.parse(readText(planPath, "static block plan", "haxe-typing-and-plan")), "static block plan", "WPHX3501");
 			for (value in plan.array("blocks", "WPHX3501")) {
-				names.push(JsonReader.from(value, "static block", "WPHX3501").string("name", "WPHX3501"));
+				final block = JsonReader.from(value, "static block", "WPHX3501");
+				names.push(block.string("name", "WPHX3501"));
+				renders.push(block.has("render") ? block.value("render", "WPHX3501") : null);
 			}
 		} catch (failure:Exception) {
 			throw new CliFailure("WPHX3501", "the static block plan from the editor entry is invalid: " + failure.message, 6, "haxe-typing-and-plan", entry);
 		}
 		if (names.length != 1) {
-			throw singleBlock("the editor entry declares " + names.length + " StaticBlock.register blocks", entry);
+			throw singleBlock("the editor entry declares " + names.length + " blocks", entry);
 		}
 		final blocks:Array<PluginEditorBlock> = [];
-		for (name in names) {
+		for (index in 0...names.length) {
+			final name = names[index];
 			if (!WordPressBlockRegistration.isBlockName(name)) {
 				throw new CliFailure("WPHX3501", "the static block plan names an invalid block " + name, 6, "haxe-typing-and-plan", entry);
 			}
 			final slug = name.substr(name.indexOf("/") + 1);
 			final metadata = readText(Path.join(metadataRoot, "blocks", slug, "block.json"), "block.json for " + name, "haxe-typing-and-plan");
 			validateMetadata(metadata, name, entry);
-			blocks.push({name: name, slug: slug, metadata: metadata});
+			final render = renders[index];
+			blocks.push({
+				name: name,
+				slug: slug,
+				metadata: metadata,
+				render: render == null ? null : readRender(render, metadata, name, renderPackage, entry)
+			});
 		}
 		return blocks;
+	}
+
+	/**
+		A dynamic block's render function, with its parameters checked against
+		the block's `block.json`. The render adapter type-checks each attribute
+		with these types and uses these defaults for a missing one, so they
+		must be exactly what WordPress reads: every attribute, each a string,
+		integer, or boolean with a default of that type, and no `source`.
+	**/
+	static function readRender(value:JsonValue, metadata:String, name:String, renderPackage:String, entry:String):PluginBlockRender {
+		try {
+			final render = JsonReader.from(value, "render of " + name, "WPHX3501");
+			render.exact(["className", "methodName", "parameters"], "WPHX3501");
+			final className = render.string("className", "WPHX3501");
+			final methodName = render.string("methodName", "WPHX3501");
+			if (!StringTools.startsWith(className, renderPackage + ".") || !CLASS_PATH.match(className) || !IDENTIFIER.match(methodName)) {
+				throw invalidRender(name, "its render function " + className + "." + methodName + " is not in the markup package " + renderPackage, entry);
+			}
+			final attributes = blockAttributes(metadata, name, entry);
+			final names = render.strings("parameters", "WPHX3501");
+			final parameters:Array<PluginBlockAttribute> = [];
+			for (parameter in names) {
+				final attribute = Lambda.find(attributes, candidate -> candidate.name == parameter);
+				if (attribute == null || Lambda.exists(parameters, listed -> listed.name == parameter)) {
+					throw invalidRender(name, "its render parameters do not name each block.json attribute once", entry);
+				}
+				parameters.push(attribute);
+			}
+			if (parameters.length != attributes.length) {
+				throw invalidRender(name, "its render parameters do not name each block.json attribute once", entry);
+			}
+			return {className: className, methodName: methodName, parameters: parameters};
+		} catch (failure:CliFailure) {
+			throw failure;
+		} catch (failure:Exception) {
+			throw invalidRender(name, failure.message, entry);
+		}
+	}
+
+	static function blockAttributes(metadata:String, name:String, entry:String):Array<PluginBlockAttribute> {
+		final fields = switch JsonReader.from(JsonParser.parse(metadata), "block.json", "WPHX3501").value("attributes", "WPHX3501") {
+			case ObjectValue(fields): fields;
+			case _: throw invalidRender(name, "block.json attributes is not an object", entry);
+		};
+		final attributes:Array<PluginBlockAttribute> = [];
+		for (field in fields) {
+			final attribute = JsonReader.from(field.value, "block.json attribute " + field.name, "WPHX3501");
+			final type = attribute.string("type", "WPHX3501");
+			attribute.exact(attribute.has("role") ? ["default", "role", "type"] : ["default", "type"], "WPHX3501");
+			final value:PluginBlockValue = switch [type, attribute.value("default", "WPHX3501")] {
+				case ["string", StringValue(text)]: BlockString(text);
+				case ["boolean", BoolValue(flag)]: BlockBool(flag);
+				case ["integer", NumberValue(source)] if (INTEGER.match(source)
+					&& Std.string(Std.parseInt(source)) == source): BlockInt(Std.parseInt(source));
+				case _: throw invalidRender(name, "attribute " + field.name + " is not a string, integer, or boolean with a default of its type", entry);
+			};
+			attributes.push({name: field.name, value: value});
+		}
+		return attributes;
+	}
+
+	static function invalidRender(name:String, reason:String, entry:String):CliFailure {
+		return new CliFailure("WPHX3501", "the dynamic block " + name + " in the static block plan is invalid: " + reason, 6, "haxe-typing-and-plan", entry,
+			["Report the editor entry and the exact SDK; nothing was published."]);
 	}
 
 	static function validateMetadata(source:String, name:String, entry:String):Void {
@@ -409,8 +498,9 @@ class PluginEditorBuild {
 	}
 
 	static function singleBlock(message:String, entry:String):CliFailure {
-		return new CliFailure("WPHX3502", message + "; this build bundles exactly one static block per plugin", 6, "haxe-typing-and-plan", entry,
-			["Declare exactly one StaticBlock.register call in the editor entry."]);
+		return new CliFailure("WPHX3502", message + "; this build bundles exactly one block per plugin", 6, "haxe-typing-and-plan", entry, [
+			"Declare exactly one StaticBlock.register or DynamicBlock.register call in the editor entry."
+		]);
 	}
 
 	static function missingSdk(message:String):CliFailure {

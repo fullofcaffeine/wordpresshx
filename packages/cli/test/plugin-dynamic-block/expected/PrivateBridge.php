@@ -1,0 +1,31 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Typed\Cards;
+
+class PrivateBridge {
+	/**
+	 * Renders the block typed-cards/card with render when its attributes match (string $title, int $count, bool $highlighted); otherwise renders nothing.
+	 *
+	 * @param mixed $block_attributes Block attributes passed by WordPress.
+	 */
+	public static function renderCard($block_attributes = null): string {
+		if ( \is_array( $block_attributes ) ) {
+			$title = $block_attributes['title'] ?? 'Untitled';
+			$count = $block_attributes['count'] ?? 3;
+			$highlighted = $block_attributes['highlighted'] ?? false;
+			if ( \is_string( $title ) && \is_int( $count ) && \is_bool( $highlighted ) ) {
+				return \Typed\Cards\Markup\Hx_5_typed_5_cards_6_markup_8_CardView::render( $title, $count, $highlighted );
+			}
+		}
+		\_doing_it_wrong( 'Typed\\Cards\\PrivateBridge::renderCard', 'Typed Cards (typed-cards): block typed-cards/card received attributes that do not match (string $title, int $count, bool $highlighted); it rendered nothing.', '0.0.0' );
+		return '';
+	}
+
+	public static function registerBlocks(): void {
+		\register_block_type( __DIR__ . '/../blocks/card', array(
+			'render_callback' => array( self::class, 'renderCard' ),
+		) );
+	}
+}

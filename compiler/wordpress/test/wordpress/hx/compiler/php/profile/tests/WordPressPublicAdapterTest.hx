@@ -280,6 +280,23 @@ class WordPressPublicAdapterTest {
 			AcmeBooksAdapters.parameter("block", PhpObjectType)
 		], PhpStringType));
 		assertThrows(() -> rebuild(valid, null, badBlockMethods), "wrong block callback type");
+		// WP_Block_Type::render() passes two arguments, so a loose adapter may take only $attributes.
+		final looseBlockMethods = replaceMethod(valid.methods, "renderSummary", method("renderSummary", PhpPublic, true, [
+			reflaxe.php.ir.PhpParameter.named(AcmeBooksAdapters.id("block_attributes"), null, false, false, reflaxe.php.ir.PhpExpr.PhpNull)
+		], PhpStringType));
+		rebuild(valid, null, looseBlockMethods);
+		final typelessBlockMethods = replaceMethod(valid.methods, "renderSummary",
+			method("renderSummary", PhpPublic, true, [reflaxe.php.ir.PhpParameter.named(AcmeBooksAdapters.id("block_attributes"))], PhpStringType));
+		assertThrows(() -> rebuild(valid, null, typelessBlockMethods), "block callback parameter with no type and no default");
+		final emptyBlockMethods = replaceMethod(valid.methods, "renderSummary", method("renderSummary", PhpPublic, true, [], PhpStringType));
+		assertThrows(() -> rebuild(valid, null, emptyBlockMethods), "block callback without the attributes parameter");
+		final wideBlockMethods = replaceMethod(valid.methods, "renderSummary", method("renderSummary", PhpPublic, true, [
+			AcmeBooksAdapters.parameter("attributes", PhpArrayType),
+			AcmeBooksAdapters.parameter("content", PhpStringType),
+			AcmeBooksAdapters.parameter("block", AcmeBooksAdapters.namedType("\\WP_Block")),
+			AcmeBooksAdapters.parameter("extra", PhpStringType)
+		], PhpStringType));
+		assertThrows(() -> rebuild(valid, null, wideBlockMethods), "block callback with a fourth parameter");
 		final nonStaticMethods = replaceMethod(valid.methods, "normalizeTitle",
 			method("normalizeTitle", PhpPublic, false, [AcmeBooksAdapters.parameter("title", PhpStringType)], PhpStringType));
 		assertThrows(() -> rebuild(valid, null, nonStaticMethods), "non-static public export");
