@@ -39,6 +39,13 @@
     <exclude-pattern>*/includes/*.php</exclude-pattern>
   </rule>
 
+  <!-- Classes of a plugin's markup package keep the collision-safe
+       Hx_<length>_<segment> names that reflaxe.php derives from their Haxe
+       class paths, in the plugin's own namespace. -->
+  <rule ref="PEAR.NamingConventions.ValidClassName">
+    <exclude-pattern>*/includes/markup/*.php</exclude-pattern>
+  </rule>
+
   <!-- Fail-closed WPHX5201/5202 diagnostics are fixed compiler-owned strings
        in the generated loader only; every other public file retains the
        development-function diagnostic. -->

@@ -2,17 +2,29 @@ package wordpresshx.cli.project;
 
 import wordpresshx.cli.project.PluginEditorBuild.PluginEditorBlock;
 import wordpresshx.cli.project.PluginEditorBuild.PluginEditorCompilation;
+import wordpresshx.cli.project.PluginMarkupCompiler.PluginMarkupCompilation;
 
 /** Process-local handoff from one bounded compiler invocation to its build. */
 class PluginCompilationRegistry {
 	static final plans = new Map<String, PluginPlan>();
 	static final editors = new Map<String, PluginEditorCompilation>();
 	static final editorBlocks = new Map<String, Array<PluginEditorBlock>>();
+	static final markups = new Map<String, PluginMarkupCompilation>();
 
 	public static function clear(projectRoot:String):Void {
 		plans.remove(projectRoot);
 		discardEditor(projectRoot);
 		editorBlocks.remove(projectRoot);
+		markups.remove(projectRoot);
+	}
+
+	public static function putMarkup(projectRoot:String, markup:PluginMarkupCompilation):Void {
+		markups.set(projectRoot, markup);
+	}
+
+	/** The markup package of the current compilation, or null when the plugin has none. */
+	public static function markup(projectRoot:String):Null<PluginMarkupCompilation> {
+		return markups.get(projectRoot);
 	}
 
 	/** Remove the editor compilation's private directory; its block list stays until the next compilation. */

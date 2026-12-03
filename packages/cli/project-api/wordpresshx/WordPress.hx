@@ -2,10 +2,12 @@ package wordpresshx;
 
 #if macro
 import haxe.Json;
+import haxe.macro.Compiler;
 import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
+import haxe.macro.TypedExprTools;
 import sys.io.File;
 #end
 
@@ -1069,6 +1071,16 @@ final class WordPress {
 	static function settingCallback(expression:Expr, optionName:String):CollectedCallback {
 		final label = "Setting.field sanitize";
 		final method = staticMethod(expression, label + " callback");
+		if (inMarkupPackage(method.className)) {
+			Context.error(label
+				+ " callback "
+				+ method.display
+				+ " is in the markup package "
+				+ markupPackage()
+				+ ", which reflaxe.php compiles for server HXX; a sanitize callback returns the value to store, so declare it outside "
+				+ markupPackage(),
+				expression.pos);
+		}
 		if (method.arguments.length != 1) {
 			Context.error(label
 				+ " callback "
@@ -1447,6 +1459,14 @@ final class WordPress {
 	static function routeHandler(expression:Expr, label:String, path:String, groups:Array<String>):CollectedHandler {
 		final method = staticMethod(expression, label + " handler");
 		final role = label + " handler " + method.display;
+		if (inMarkupPackage(method.className)) {
+			Context.error(role
+				+ " is in the markup package "
+				+ markupPackage()
+				+ ", which reflaxe.php compiles for server HXX; a REST handler returns a record, so declare it outside "
+				+ markupPackage(),
+				expression.pos);
+		}
 		final parameters:Array<CollectedParameter> = [];
 		for (argument in method.arguments) {
 			if (argument.opt) {
@@ -1697,10 +1717,270 @@ final class WordPress {
 			className: method.className,
 			methodName: method.methodName,
 			parameters: checkParameters(method.arguments, contract, label, method.display, expression.pos),
-			returnType: checkResult(method.result, contract, label, method.display, expression.pos),
+			returnType: checkResult(method.result, contract, label, method.display, expression.pos, inMarkupPackage(method.className)),
 			location: method.location,
 			reference: expression.pos
 		};
+	}
+
+	/**
+		The markup package, `<entry package>.markup`, that `wphx` compiles
+		through reflaxe.php with server HXX into the plugin's public PHP; null
+		when the build names none.
+	**/
+	static function markupPackage():Null<String> {
+		final value = Context.definedValue("wordpress-hx-markup-package");
+		return value == null || value.length == 0 ? null : value;
+	}
+
+	static function inMarkupPackage(className:String):Bool {
+		final pack = markupPackage();
+		return pack != null && StringTools.startsWith(className, pack + ".");
+	}
+
+	/** `wordpress.hx.hxx.ServerMarkup`, matched by path so the type need not be on the class path. */
+	static function isServerMarkup(type:Type):Bool {
+		return switch Context.follow(type) {
+			case TAbstract(reference, []): reference.get().pack.join(".") == "wordpress.hx.hxx" && reference.get().name == "ServerMarkup";
+			case _: false;
+		};
+	}
+
+	static function isString(type:Type):Bool {
+		return switch Context.follow(type) {
+			case TInst(reference, []): reference.get().pack.length == 0 && reference.get().name == "String";
+			case _: false;
+		};
+	}
+
+	/**
+		Prepare a stock Haxe compile of a project with a markup package: the
+		project typing compile and the private callback compile.
+
+		Those compiles do not run server HXX, so they type only the signatures
+		of markup-package functions; `wphx` types and compiles their bodies
+		through reflaxe.php separately. Code outside the markup package must
+		not use it: in a stock compile it would get a copy without its body,
+		and reflaxe.php's escaping guarantee would not hold for it.
+	**/
+	public static function markupLane():Void {
+		final pack = markupPackage();
+		if (pack == null) {
+			return;
+		}
+		Compiler.addGlobalMetadata(pack, "@:build(wordpresshx.WordPress.markupSignatures())", true, true, false);
+		Context.onAfterTyping(types -> checkMarkupBoundary(pack, types));
+	}
+
+	/**
+		Check, inside the reflaxe.php compile of the markup package, every hook
+		callback the plugin plan wires to it. The plan comes from the stock
+		compile, which saw only signatures (and a project macro can rewrite
+		it), but the adapter returns the callback's result to WordPress as is.
+		So each callback must exist here as a public static method that
+		returns exactly ServerMarkup and takes exactly the planned parameters.
+		`wordpress-hx-markup-callbacks` lists them as
+		`<class>.<method>(<name>:<type>,...)`, separated by `;`.
+	**/
+	public static function checkMarkupCallbacks():Void {
+		final value = Context.definedValue("wordpress-hx-markup-callbacks");
+		if (value == null || value.length == 0) {
+			return;
+		}
+		final pattern = ~/^([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+)\.([A-Za-z_][A-Za-z0-9_]*)\(((?:[A-Za-z_][A-Za-z0-9_]*:(?:String|Int|Bool)(?:,[A-Za-z_][A-Za-z0-9_]*:(?:String|Int|Bool))*)?)\)$/;
+		final expected = [
+			for (entry in value.split(";")) {
+				if (!pattern.match(entry)) {
+					Context.fatalError("wordpress-hx-markup-callbacks has an invalid entry: " + entry, Context.currentPos());
+				}
+				final listed = pattern.matched(3);
+				final parameters:Array<CollectedParameter> = [];
+				if (listed.length > 0) {
+					for (parameter in listed.split(",")) {
+						final parts = parameter.split(":");
+						parameters.push({name: parts[0], type: parts[1]});
+					}
+				}
+				{className: pattern.matched(1), methodName: pattern.matched(2), parameters: parameters};
+			}
+		];
+		Context.onAfterTyping(types -> {
+			for (callback in expected) {
+				checkMarkupCallback(callback.className, callback.methodName, callback.parameters, types);
+			}
+		});
+	}
+
+	static function checkMarkupCallback(className:String, methodName:String, parameters:Array<CollectedParameter>, types:Array<ModuleType>):Void {
+		final planned = className
+			+ "."
+			+ methodName
+			+ "("
+			+ [for (parameter in parameters) parameter.name + ":" + parameter.type].join(", ") + "):ServerMarkup";
+		var owner:Null<ClassType> = null;
+		for (type in types) {
+			switch type {
+				case TClassDecl(reference) if (reference.get().pack.concat([reference.get().name]).join(".") == className):
+					owner = reference.get();
+				case _:
+			}
+		}
+		if (owner == null) {
+			Context.error("The plugin plan wires the hook callback " + planned + ", but the markup package has no class " + className, Context.currentPos());
+			return;
+		}
+		final field = Lambda.find(owner.statics.get(), candidate -> candidate.name == methodName);
+		if (field == null) {
+			Context.error("The plugin plan wires the hook callback " + planned + ", but " + className + " has no static method " + methodName, owner.pos);
+			return;
+		}
+		final normal = switch field.kind {
+			case FMethod(MethNormal): true;
+			case _: false;
+		};
+		final matches = switch Context.follow(field.type) {
+			case TFun(arguments, result) if (normal && field.isPublic && arguments.length == parameters.length && isServerMarkup(result)):
+				var same = true;
+				for (index in 0...arguments.length) {
+					same = same
+						&& !arguments[index].opt
+						&& arguments[index].name == parameters[index].name
+						&& markupParameterType(arguments[index].t) == parameters[index].type;
+				}
+				same;
+			case _: false;
+		};
+		if (!matches) {
+			Context.error("The plugin plan wires the hook callback "
+				+ planned
+				+ ", but reflaxe.php compiles "
+				+ className
+				+ "."
+				+ methodName
+				+ " as "
+				+ TypeTools.toString(field.type)
+				+
+				"; the adapter returns its result to WordPress unchanged, so it must be a public static method that returns ServerMarkup with exactly these parameters",
+				field.pos);
+		}
+	}
+
+	static function markupParameterType(type:Type):Null<String> {
+		return switch Context.follow(type) {
+			case TInst(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "String"): "String";
+			case TAbstract(reference, []) if (reference.get().pack.length == 0
+				&& (reference.get().name == "Int" || reference.get().name == "Bool")):
+				reference.get().name;
+			case _: null;
+		};
+	}
+
+	/**
+		Replace each function body of a markup-package class with a
+		placeholder; see markupLane. An `inline` function loses `inline` too:
+		Haxe would otherwise copy the placeholder into a stock caller and leave
+		no reference for checkMarkupBoundary to find.
+	**/
+	public static function markupSignatures():Array<Field> {
+		final fields = Context.getBuildFields();
+		for (field in fields) {
+			switch field.kind {
+				case FFun(fn) if (fn.expr != null && !Lambda.has(field.access, AMacro)):
+					field.access.remove(AInline);
+					fn.expr = {expr: EThrow(macro "compiled by reflaxe.php"), pos: field.pos};
+				case _:
+			}
+		}
+		return fields;
+	}
+
+	static function checkMarkupBoundary(pack:String, types:Array<ModuleType>):Void {
+		final roots = Context.definedValue("wordpress-hx-source-roots");
+		final sourceRoots = roots == null ? [] : roots.split(",");
+		for (type in types) {
+			switch type {
+				case TClassDecl(reference):
+					final owner = reference.get();
+					final ownerPath = owner.pack.concat([owner.name]).join(".");
+					if (inMarkup(pack, owner.pack, owner.name)) {
+						// Signature-only classes never reach stock output, not even through @:keep.
+						owner.exclude();
+						continue;
+					}
+					if (!inSourceRoot(Context.getPosInfos(owner.pos).file, sourceRoots)) {
+						continue;
+					}
+					final parents = owner.interfaces.copy();
+					if (owner.superClass != null) {
+						parents.push(owner.superClass);
+					}
+					for (parent in parents) {
+						final parentType = parent.t.get();
+						if (inMarkup(pack, parentType.pack, parentType.name)) {
+							rejectMarkup(pack, ownerPath, parentType.pack.concat([parentType.name]).join("."), owner.pos);
+						}
+					}
+					final fields = owner.fields.get().concat(owner.statics.get());
+					if (owner.constructor != null) {
+						fields.push(owner.constructor.get());
+					}
+					for (field in fields) {
+						final body = field.expr();
+						if (body != null) {
+							rejectMarkupUse(pack, ownerPath, body);
+						}
+					}
+					if (owner.init != null) {
+						rejectMarkupUse(pack, ownerPath, owner.init);
+					}
+				case _:
+			}
+		}
+	}
+
+	static function rejectMarkupUse(pack:String, ownerPath:String, expression:TypedExpr):Void {
+		final used:Null<{pack:Array<String>, name:String}> = switch expression.expr {
+			case TField(_, FStatic(reference, _) | FInstance(reference, _, _)) | TNew(reference, _, _) | TTypeExpr(TClassDecl(reference)):
+				reference.get();
+			case TField(_, FClosure(closure, _)) if (closure != null):
+				closure.c.get();
+			case TField(_, FEnum(reference, _)) | TTypeExpr(TEnumDecl(reference)):
+				reference.get();
+			case TTypeExpr(TAbstract(reference)):
+				reference.get();
+			case _:
+				null;
+		};
+		if (used != null && inMarkup(pack, used.pack, used.name)) {
+			rejectMarkup(pack, ownerPath, used.pack.concat([used.name]).join("."), expression.pos);
+		}
+		TypedExprTools.iter(expression, inner -> rejectMarkupUse(pack, ownerPath, inner));
+	}
+
+	static function inMarkup(pack:String, typePack:Array<String>, typeName:String):Bool {
+		return StringTools.startsWith(typePack.concat([typeName]).join("."), pack + ".");
+	}
+
+	static function rejectMarkup(pack:String, ownerPath:String, usedPath:String, position:Position):Void {
+		Context.error(ownerPath
+			+ " uses "
+			+ usedPath
+			+ ", but the markup package "
+			+ pack
+			+ " is compiled by reflaxe.php into the plugin's public PHP; only a hook registration in WordPress.plugin and code inside "
+			+ pack
+			+ " may use it",
+			position);
+	}
+
+	static function inSourceRoot(path:String, roots:Array<String>):Bool {
+		final portable = portablePath(path);
+		for (root in roots) {
+			if (root.length > 0 && StringTools.startsWith(portable, root + "/")) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** Callbacks must live in a project source root, where the wphx build compiles and packages them. */
@@ -1766,7 +2046,18 @@ final class WordPress {
 		return parameters;
 	}
 
-	static function checkResult(result:Type, contract:HookContract, label:String, display:String, position:Position):String {
+	static function checkResult(result:Type, contract:HookContract, label:String, display:String, position:Position, markupLane:Bool):String {
+		final markup = isServerMarkup(result);
+		if (markupLane && !markup) {
+			Context.error(label
+				+ " callback "
+				+ display
+				+ " is in the markup package "
+				+ markupPackage()
+				+ ", so it must return ServerMarkup; move other callbacks out of "
+				+ markupPackage(),
+				position);
+		}
 		if (!contract.isFilter) {
 			if (!isVoid(result)) {
 				Context.error(label + " callback " + display + " must return Void: WordPress ignores the return value of an action callback", position);
@@ -1777,6 +2068,23 @@ final class WordPress {
 		if (isVoid(result)) {
 			Context.error(label + " callback " + display + " must return the filtered " + expected + " value of `" + contract.name + "`", position);
 		}
+		if (markup) {
+			if (!markupLane) {
+				final pack = markupPackage();
+				Context.error(label
+					+ " callback "
+					+ display
+					+ " returns ServerMarkup, which only the markup package compiles: "
+					+ (pack == null ? "this build has no markup package" : "move it to " + pack),
+					position);
+			}
+			if (!isString(contract.result)) {
+				Context.error(label + " callback " + display + " returns ServerMarkup, but `" + contract.name + "` filters a " + expected
+					+ " value; ServerMarkup can only replace a String",
+					position);
+			}
+			return "ServerMarkup";
+		}
 		final type = nativeType(result, label + " callback " + display + " return", position);
 		if (!Context.unify(result, contract.result)) {
 			Context.error(label + " callback " + display + " returns " + type + ", but `" + contract.name + "` filters a " + expected + " value", position);
@@ -1786,6 +2094,12 @@ final class WordPress {
 
 	/** The closed Haxe value types the generated public PHP adapter can declare natively. */
 	static function nativeType(type:Type, role:String, position:Position):String {
+		if (isServerMarkup(type)) {
+			Context.error(role
+				+
+				" cannot be ServerMarkup: WordPress and other plugins can pass any string to a hook, so the callback would trust unescaped HTML; take a String and let server HXX escape it",
+				position);
+		}
 		return switch type {
 			case TAbstract(reference, _) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
 				Context.error(role + " must not be nullable in this profile", position);

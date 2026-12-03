@@ -42,10 +42,22 @@ fi
   cd "${repository_root}/packages/gutenberg"
   lix --silent download
 )
+# The markup package compiles server HXX with the pinned tink_hxx parser
+# closure of packages/hxx and reflaxe 4.0.0-beta.
+(
+  cd "${repository_root}/packages/hxx"
+  lix --silent download
+)
+# wphx finds reflaxe with the haxelib next to the Lix shim.
+lix_haxelib="$(dirname "${lix_command}")/haxelib"
+if [[ ! -f "$("${lix_haxelib}" libpath reflaxe:4.0.0-beta 2>/dev/null)haxelib.json" ]]; then
+  echo "SDK-045 production scaffold gate requires: ${lix_haxelib} install reflaxe 4.0.0-beta" >&2
+  exit 1
+fi
 if [[ ! -f "${repository_root}/packages/gutenberg/build-tooling/node_modules/@wordpress/scripts/bin/wp-scripts.js" ]]; then
   npm --prefix "${repository_root}/packages/gutenberg/build-tooling" ci --ignore-scripts --no-audit --no-fund
 fi
-haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter" -s "${package_root}/test/rest-adapter" -s "${package_root}/test/plugin-blocks" -s "${package_root}/test/settings-adapter"
+haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter" -s "${package_root}/test/rest-adapter" -s "${package_root}/test/plugin-blocks" -s "${package_root}/test/settings-adapter" -s "${package_root}/test/plugin-markup"
 python3 "${package_root}/scripts/test-project-api.py"
 
 if ! python3 - \
@@ -98,11 +110,13 @@ if ! python3 - \
 	"${package_root}/src/wordpresshx/cli/project/development/WordPressProvider.hx" \
 	"${package_root}/src/wordpresshx/cli/project/development/WordPressReloadAdapter.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginEditorBuild.hx" \
+	"${package_root}/src/wordpresshx/cli/project/PluginMarkupCompiler.hx" \
 	"${package_root}/test/project-api" \
 	"${package_root}/test/hook-adapter" \
 	"${package_root}/test/rest-adapter" \
 	"${package_root}/test/plugin-blocks" \
-	"${package_root}/test/settings-adapter" <<'PY'
+	"${package_root}/test/settings-adapter" \
+	"${package_root}/test/plugin-markup" <<'PY'
 import re
 import sys
 from pathlib import Path
@@ -152,5 +166,6 @@ python3 "${repository_root}/scripts/scaffold/test-plugin-production.py" "${test_
 python3 "${repository_root}/scripts/scaffold/test-plugin-rest.py" "${test_root}/runtime-a"
 python3 "${repository_root}/scripts/scaffold/test-plugin-blocks.py" "${test_root}/runtime-a"
 python3 "${repository_root}/scripts/scaffold/test-plugin-settings.py" "${test_root}/runtime-a"
+python3 "${repository_root}/scripts/scaffold/test-plugin-markup.py" "${test_root}/runtime-a"
 python3 "${repository_root}/scripts/generated-output-vcs/test-production-integration.py" "${test_root}/runtime-a"
 echo "SDK-045 Haxe-first scaffold gate passed"

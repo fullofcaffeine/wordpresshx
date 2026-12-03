@@ -33,7 +33,8 @@ the three narrow rulesets. The private compiler lane receives no automatic
 formatting or WordPress style rules because changing compiler-owned runtime
 bytes would invalidate its evidence. It still receives all correctness,
 compatibility, symbol, classmap, and autoload checks. The public lane excludes
-only stable Haxe-visible naming, generalized printer layout, and fixed
+only stable Haxe-visible naming (including the compiler-derived class names of
+a plugin's markup package), generalized printer layout, and fixed
 fail-closed loader diagnostics; input, output, SQL, nonce, capability, escaping,
 and other security diagnostics remain blocking.
 

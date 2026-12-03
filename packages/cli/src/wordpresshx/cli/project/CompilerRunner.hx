@@ -49,8 +49,9 @@ class CompilerRunner {
 	static function compile(context:ProjectContext, baseArguments:Array<String>):Void {
 		final hxmlPath = ".wphx/bootstrap/project.hxml";
 		PluginCompilationRegistry.clear(context.bootstrap.root);
+		final markupArguments = PluginMarkupCompiler.stockArguments(context);
 		final invocation = PluginMacroRuntime.prepare(context);
-		final arguments = PluginMacroRuntime.compilerArguments(invocation).concat(baseArguments);
+		final arguments = PluginMacroRuntime.compilerArguments(invocation).concat(markupArguments).concat(baseArguments);
 		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("haxe", arguments, {
 			cwd: context.bootstrap.root,
 			encoding: "utf8",
@@ -72,6 +73,11 @@ class CompilerRunner {
 		final plan = PluginMacroRuntime.finish(invocation, context);
 		if (plan != null) {
 			PluginCompilationRegistry.put(context.bootstrap.root, plan);
+			// The markup package is server HXX: reflaxe.php types and compiles it in the same stage.
+			final markup = PluginMarkupCompiler.compile(context, plan);
+			if (markup != null) {
+				PluginCompilationRegistry.putMarkup(context.bootstrap.root, markup);
+			}
 			// The editor entry is browser Haxe: Genes types it in the same stage.
 			final editorEntry = PluginEditorBuild.entryClass(context);
 			if (editorEntry != null) {

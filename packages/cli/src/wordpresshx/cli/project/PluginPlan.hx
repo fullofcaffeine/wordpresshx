@@ -40,15 +40,24 @@ class PluginPlan {
 		this.settingsPages = settingsPages == null ? [] : settingsPages.copy();
 	}
 
-	/** Hook callbacks, route handlers, and setting sanitize callbacks are Haxe code, so they are what require the private runtime. */
+	/**
+		Hook callbacks outside the markup package, route handlers, and setting
+		sanitize callbacks are compiled by stock Haxe, so they are what require
+		the private runtime.
+	**/
 	public function hasPrivateRuntime():Bool {
-		return hooks.length > 0 || routes.length > 0 || settingsPages.length > 0;
+		return privateCallbacks().length > 0 || routes.length > 0 || settingsPages.length > 0;
 	}
 
-	/** Every distinct hook callback and sanitize callback a generated adapter calls, in that order. Route handlers are listed by `routeHandlers`. */
-	public function runtimeCallbacks():Array<PluginHookCallback> {
-		final result = callbacks();
-		final seen = [for (callback in result) callback.identity() => true];
+	/**
+		Every distinct hook callback outside the markup package and every
+		sanitize callback, in that order: what the private stock-Haxe runtime
+		compiles. Route handlers are listed by `routeHandlers`, markup callbacks
+		by `markupCallbacks`.
+	**/
+	public function privateCallbacks():Array<PluginHookCallback> {
+		final result = [for (callback in callbacks()) if (callback.returnType != HookMarkup) callback];
+		final seen = [for (callback in callbacks()) callback.identity() => true];
 		for (page in settingsPages) {
 			for (setting in page.settings) {
 				if (!seen.exists(setting.sanitize.identity())) {
@@ -58,6 +67,11 @@ class PluginPlan {
 			}
 		}
 		return result;
+	}
+
+	/** Distinct callbacks of the markup package, which reflaxe.php compiles, in first-registration order. */
+	public function markupCallbacks():Array<PluginHookCallback> {
+		return [for (callback in callbacks()) if (callback.returnType == HookMarkup) callback];
 	}
 
 	/** Distinct callbacks in first-registration order; one native adapter method each. */

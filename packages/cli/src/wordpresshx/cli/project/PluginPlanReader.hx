@@ -468,9 +468,12 @@ class PluginPlanReader {
 			return invalid("plugin route handler response record has no fields");
 		}
 		for (responseField in response) {
-			if (responseField.type == HookVoid) {
-				invalid("plugin route handler response field cannot be Void");
+			if (responseField.type == HookVoid || responseField.type == HookMarkup) {
+				invalid("plugin route handler response field cannot be Void or ServerMarkup");
 			}
+		}
+		if (StringTools.startsWith(className, PluginMarkupCompiler.packageName(context) + ".")) {
+			invalid("plugin route handler " + className + "." + methodName + " is in the markup package, which reflaxe.php compiles");
 		}
 		final sourcePath = text(values, "sourcePath");
 		if (!validSourcePath(sourcePath) || !belongsToSourceRoot(sourcePath, context.bootstrap.sourceRoots)) {
@@ -552,7 +555,9 @@ class PluginPlanReader {
 					+ callback.parameters[index].name + " does not match " + hookName);
 			}
 		}
-		if (callback.returnType != valueType(contract.result)) {
+		// A markup-package filter returns ServerMarkup where WordPress filters a String.
+		final markupForString = callback.returnType == HookMarkup && kind == Filter && contract.result == "String";
+		if (!markupForString && callback.returnType != valueType(contract.result)) {
 			invalid("plugin hook callback " + callback.identity() + " return type does not match " + hookName);
 		}
 	}
@@ -589,8 +594,8 @@ class PluginPlanReader {
 							invalid("plugin hook callback parameter name is not a Haxe identifier PHP accepts");
 						}
 						final type = valueType(text(parameterFields, "type"));
-						if (type == HookVoid) {
-							invalid("plugin hook callback parameter cannot be Void");
+						if (type == HookVoid || type == HookMarkup) {
+							invalid("plugin hook callback parameter cannot be Void or ServerMarkup");
 						}
 						new PluginHookParameter(name, type);
 					}
@@ -598,6 +603,15 @@ class PluginPlanReader {
 			case _: return invalid("plugin hook callback parameters must be an array");
 		};
 		final returnType = valueType(text(values, "returnType"));
+		// The markup package is the only code reflaxe.php compiles with server HXX,
+		// so ServerMarkup comes from there and nothing else does.
+		if ((returnType == HookMarkup) != StringTools.startsWith(className, PluginMarkupCompiler.packageName(context) + ".")) {
+			return invalid("plugin hook callback "
+				+ className
+				+ "."
+				+ methodName
+				+ " must return ServerMarkup exactly when it is in the markup package");
+		}
 		final sourcePath = text(values, "sourcePath");
 		if (!validSourcePath(sourcePath) || !belongsToSourceRoot(sourcePath, context.bootstrap.sourceRoots)) {
 			return invalid("plugin hook callback must belong to a project source root");
@@ -618,6 +632,7 @@ class PluginPlanReader {
 			case "Int": HookInt;
 			case "Bool": HookBool;
 			case "Void": HookVoid;
+			case "ServerMarkup": HookMarkup;
 			case _: invalid("plugin hook callback type is outside the native adapter types");
 		};
 	}

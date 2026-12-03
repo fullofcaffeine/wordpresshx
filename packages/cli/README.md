@@ -257,6 +257,103 @@ browser SDK exposed next to the CLI as `browser-sdk`
 (`scripts/scaffold/expose-browser-sdk.sh`), with the Lix Haxe shim on `PATH`,
 `lix download` run in `packages/gutenberg`, and its `build-tooling` installed.
 
+## Server HXX in the markup package
+
+A plugin project keeps its server HXX in the package `<entry package>.markup`
+(for `typed.news.Site`, the directory `src/typed/news/markup`). Functions there
+may return `ServerMarkup` and return markup directly; a filter callback in the
+package may return `ServerMarkup` where WordPress filters a `String`:
+
+```haxe
+package typed.news.markup;
+
+final class TitleBadge {
+    public static function decorate(title:String, postId:Int):ServerMarkup {
+        return <span class="typed-title" data-title={title}>{title} <small>#{postId}</small></span>;
+    }
+}
+```
+
+```haxe
+WordPress.plugin({hooks: [Hook.filter(Hooks.theTitle, TitleBadge.decorate)]});
+```
+
+Plain `wphx build` (and `check` and `build --dry-run`) then, during
+`haxe-typing-and-plan`:
+
+1. types the project as before, but sees only the signatures of the markup
+   package (stock Haxe does not run server HXX);
+2. compiles every module of the package, and the project code it calls,
+   through reflaxe.php with server HXX enabled, as a library build in the PHP
+   namespace `<plugin namespace>\Markup` (`Typed\News\Markup`). The plugin's
+   declared namespace is unique to the plugin, so two plugins that compile the
+   same Haxe helper class get two different PHP classes. This compile also
+   checks every markup callback in the plugin plan (see below); and
+3. writes the classes to `includes/markup/`, requires them from
+   `includes/autoload.php` in reflaxe.php's load order, and generates an
+   adapter method that type-checks the hook's arguments and returns the
+   markup class's already-escaped string:
+
+```php
+public static function decorate($title = null, $postId = null) {
+	if ( \is_string( $title ) && \is_int( $postId ) ) {
+		return \Typed\News\Markup\Hx_5_typed_4_news_6_markup_10_TitleBadge::decorate( $title, $postId );
+	}
+	...
+}
+```
+
+When a caller passes arguments of other types, the adapter returns the incoming
+value unchanged, as WordPress would without the plugin, and reports the call
+with `_doing_it_wrong()` (shown when `WP_DEBUG` is on).
+
+The adapter returns the callback's result to WordPress as is, so that result is
+checked where it is produced. The plugin plan comes from the stock typing
+compile, which saw only signatures, and a project macro can rewrite it.
+Inside the reflaxe.php compile, every markup callback in the plan must be a
+public static method that returns exactly `ServerMarkup` and takes exactly the
+planned parameters, or the build fails as `WPHX2002` at that method. Neither an
+`#if` that gives a callback another return type in the reflaxe.php compile nor
+a rewritten plan can wire the adapter to a function that returns a plain
+`String`. In that compile the project's source root has the lowest class-path
+priority, and a project module in `wordpress.hx.*`, `reflaxe.*`, or `tink.*`
+fails as `WPHX3602`, so a project cannot replace the SDK's escaping code or the
+compiler. The guarantee covers code reflaxe.php compiles; compiler macros that
+the project itself adds (`--macro`, `@:build`) are outside it, as ADR-012 says.
+
+The markup package compiles only through reflaxe.php; nothing falls back to
+stock Haxe. Code that reflaxe.php does not compile yet fails as `WPHX2002` at
+its position. Stock Haxe code (other hook callbacks, route handlers, and their
+helpers) may not use the markup package: a call, a reference, a subclass, or a
+static initializer that uses it also fails as `WPHX2002` at that position, and
+markup-package classes are excluded from stock output, which is also checked
+to contain none (`WPHX5200`). A callback in the package must return `ServerMarkup`, a callback outside
+it may not, a REST handler may not live in it, and no hook callback may take a
+`ServerMarkup` parameter, because WordPress and other plugins can pass any
+string to a hook. The generated classes pass the same PHP quality gate as the
+other public files; their compiler-derived `Hx_<length>_<segment>` class names
+are the one naming exception (`tooling/php-quality/toolchain.json`).
+
+The markup compile runs the SDK exposed next to the CLI as `browser-sdk`
+(`scripts/scaffold/expose-browser-sdk.sh`), from its `packages/hxx` directory
+with the Lix Haxe shim, so `lix download` must have run there for the pinned
+`tink_hxx` closure (`packages/hxx/dependency-lock.json`). It also needs
+reflaxe 4.0.0-beta, installed with the `haxelib` next to that Lix shim
+(`haxelib install reflaxe 4.0.0-beta`), as the server HXX gates use it. A
+project without a markup package needs neither.
+
+Limits: among the reviewed hooks only `the_title` filters a `String`; no admin
+page or block render callback returns `ServerMarkup` yet; a markup function
+with an `Array<String>` parameter (what `<for>` iterates) fails the PHPStan
+level 6 gate as `WPHX3400`, because reflaxe.php declares it as a plain
+`array` with no element type; and `wphx dev` with a markup package is
+untested. `scripts/scaffold/test-plugin-markup.py` checks
+byte-identical builds, the hand-reviewed goldens in `test/plugin-markup`, the
+compile-negative cases (unsupported markup code, stock code that uses the
+package, a callback signature that differs between the two compiles, and a
+module in an SDK package), rewritten plans, a plugin with stock and markup
+callbacks, and two such plugins together on WordPress 7.0.
+
 ## PHP trace command
 
 Capture the native PHP exception as normal, then correlate it against the exact

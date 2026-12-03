@@ -44,6 +44,16 @@ The current admitted surface is deliberately bounded:
 - deterministic collision-safe PHP files and exact maps per owned Haxe type,
   plus a separate dependency-ordered `bootstrap.php`, a content-addressed
   artifact-graph manifest, and staged generated-file ownership; and
+- an optional PHP namespace, `-D reflaxe_php_namespace=Vendor\Package`:
+  every generated class, including the runtime helper classes, is declared
+  in it and referred to by its root-qualified name, so two programs compiled
+  into different namespaces load into one PHP process without a class name
+  collision (without it, classes stay global as before);
+- a library build, `-D reflaxe_php_library`, for code that PHP calls rather
+  than a program with a main class: the build takes no `-main`, emits the
+  modules named on the command line and the classes they use, writes no
+  `bootstrap.php`, and records `"entrypoint": null` in the artifact graph,
+  whose `loadOrder` lists the class files in the order to load them;
 - the explicit `php74-modern-v1` target profile, which selects PHP 7.4 and a
   64-bit PHP integer runtime as its floor;
 - `strict_types=1` and native `int` signatures, with no floating "latest PHP"
@@ -284,9 +294,28 @@ The current driver emits one file per owned Haxe type. Path segments are
 length-prefixed, so distinct module/type identities cannot collapse through a
 separator or case-normalization shortcut. A source-derived dependency plan
 orders the generated bootstrap independently of Reflaxe callback order. Cyclic
-owned dependencies currently fail closed; namespaces, a general autoloader,
-additional PHP profiles, and broader Haxe module/runtime semantics remain
-future capabilities rather than implied support.
+owned dependencies currently fail closed; a general autoloader, additional
+PHP profiles, and broader Haxe module/runtime semantics remain future
+capabilities rather than implied support. A configured namespace changes only
+the namespace line of each file and the qualified names of references.
+
+The namespace and library options have their own gate:
+
+```bash
+bash compiler/reflaxe.php/scripts/test-library.sh
+```
+
+It builds the neutral library in `test/library` twice into the namespaces
+`Acme\First` and `Acme\Second`, loads both into one PHP process from their
+`loadOrder`, and compares the output of a PHP caller with the hand-written
+`expected.stdout`. Two builds without a namespace collide, which shows what the
+namespace prevents. It also compares a class with a golden reviewed by hand,
+requires byte-identical rebuilds, and rejects a library build with a main
+class, a build without a main class that is not a library, and an absolute or
+invalid namespace before any output. The differential fixture
+`test/differential/namespaced-program` runs a program with classes, a
+`@:native` class, both runtime helpers, a closure, and an exception in a
+namespace on the Haxe interpreter and on PHP.
 
 Generated publication uses `.reflaxe.php-owned-files.v1`: only files whose
 previous content and length still match the ledger may be updated or removed,

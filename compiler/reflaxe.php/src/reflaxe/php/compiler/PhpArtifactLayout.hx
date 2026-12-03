@@ -12,6 +12,21 @@ class PhpArtifactLayout {
 		return PhpStableId.validate(moduleName + "@" + typeName, "module/type identity");
 	}
 
+	/**
+		The PHP class name of a Haxe class path (after `@:native`): `Hx_` and
+		the length-prefixed parts, so distinct paths cannot share a name.
+		A consumer that calls generated PHP computes the same name here.
+	**/
+	public static function className(classPath:Array<String>):String {
+		if (classPath == null || classPath.length == 0) {
+			throw "reflaxe.php class path cannot be empty";
+		}
+		for (part in classPath) {
+			validateSegment(part, "class path");
+		}
+		return "Hx_" + classPath.map(encodeSegment).join("_");
+	}
+
 	public static function typePath(moduleName:String, typeName:String):String {
 		validateModule(moduleName);
 		validateSegment(typeName, "type");

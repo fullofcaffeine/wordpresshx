@@ -131,6 +131,13 @@ Known gaps: tink_hxx 0.25.1 decodes only named character references in
 markup text, so `&#60;` is shown literally as `&#60;` rather than as `<`.
 Text inside `<pre>` follows the same whitespace rule as other text.
 
+In a `wphx` plugin project, server HXX lives in the package
+`<entry package>.markup`. `wphx build` compiles that package through
+reflaxe.php into the plugin's public PHP, in the plugin's own PHP namespace,
+and a filter callback there can return `ServerMarkup` to WordPress (see
+[the CLI README](../cli/README.md#server-hxx-in-the-markup-package)). The rules
+above apply unchanged; a hook callback cannot take a `ServerMarkup` parameter.
+
 Run the compile, golden, and compile-negative gate, then the WordPress 7.0
 rendering gate (Docker):
 

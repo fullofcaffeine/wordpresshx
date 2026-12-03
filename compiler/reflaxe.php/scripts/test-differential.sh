@@ -17,6 +17,9 @@
 # documented behavior for the inputs the program uses, which the interpreter
 # runs. The PHP build never sees the model and the interpreter never sees the
 # extern.
+#
+# A fixture may list reflaxe.php defines (name=value, one per line) in a
+# defines file, such as reflaxe_php_namespace. Only the PHP build gets them.
 set -euo pipefail
 
 package_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -59,7 +62,15 @@ for fixture in test/differential/*/; do
     interp_support=(-cp "${fixture}interp-support")
   fi
 
+  php_defines=()
+  if [[ -f "${fixture}defines" ]]; then
+    while IFS= read -r define || [[ -n "${define}" ]]; do
+      php_defines+=(-D "${define}")
+    done <"${fixture}defines"
+  fi
+
   haxe -cp src "${php_support[@]+"${php_support[@]}"}" -cp "${source_root}" -lib reflaxe:4.0.0-beta -main differential.Main \
+    "${php_defines[@]+"${php_defines[@]}"}" \
     -D "reflaxe_php_output=${output}" \
     -D reflaxe_php_profile=php74-modern-v1 \
     -D "reflaxe_php_source_root=${source_root}" \
@@ -88,6 +99,10 @@ for fixture in test/differential/*/; do
     echo "[differential] FAIL ${name}: ${problem}" >&2
     /usr/bin/diff "${output}.haxe.out" "${output}.php.out" >&2 || true
     cat "${output}.php.err" >&2
+  elif [[ -f "${fixture}defines" ]] && grep -q '^reflaxe_php_namespace=' "${fixture}defines" \
+    && ! grep -q '^namespace ' "${output}/modules/12_differential/4_Main/4_Main.php"; then
+    failure_count=$((failure_count + 1))
+    echo "[differential] FAIL ${name}: reflaxe_php_namespace did not reach the generated classes" >&2
   else
     echo "[differential] ok   ${name}"
   fi

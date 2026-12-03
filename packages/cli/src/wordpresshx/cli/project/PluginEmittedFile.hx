@@ -21,6 +21,7 @@ class PluginEmittedFile {
 	public function artifactKind():String {
 		return switch lane {
 			case PublicNative: "wordpress.plugin.public-php." + role;
+			case PublicMarkup: "wordpress.plugin.public-markup.php";
 			case PrivateRuntime: "wordpress.plugin.private-stock-haxe.php";
 			case PrivateClassmap: "wordpress.plugin.private-classmap.php";
 			case PrivateManifest: "wordpress.plugin.private-runtime-manifest.json";

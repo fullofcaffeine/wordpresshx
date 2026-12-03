@@ -993,7 +993,8 @@ def exercise_private_runtime(
     )
     first_runtime = first_emission["privateRuntime"]
     third_runtime = third_emission["privateRuntime"]
-    assert first_emission["schema"] == "wordpress-hx.plugin-emission.v3"
+    assert first_emission["schema"] == "wordpress-hx.plugin-emission.v4"
+    assert first_emission["markup"] is None
     assert first_emission["stockHaxePhpFiles"] == 15
     assert first_runtime["classmapEntries"] == 14
     assert first_runtime["privatePhpFileCount"] == 16

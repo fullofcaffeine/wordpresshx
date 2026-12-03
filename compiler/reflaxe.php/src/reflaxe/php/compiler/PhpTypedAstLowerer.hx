@@ -17,6 +17,7 @@ import reflaxe.php.ir.PhpIdentifier;
 import reflaxe.php.ir.PhpMethod;
 import reflaxe.php.ir.PhpParameter;
 import reflaxe.php.ir.PhpProperty;
+import reflaxe.php.ir.PhpQualifiedName;
 import reflaxe.php.ir.PhpSourceRange;
 import reflaxe.php.ir.PhpStmt;
 import reflaxe.php.ir.PhpType;
@@ -90,8 +91,13 @@ class PhpTypedAstLowerer {
 	// lowered. A return statement checks its value against it (see TReturn).
 	var functionReturnType:PhpHaxeType;
 
-	public function new(sources:PhpSourceRegistry) {
+	// The namespace every generated class is declared in, or null for global
+	// classes (PhpCompilerConfig.namespace).
+	final namespace:Null<PhpQualifiedName>;
+
+	public function new(sources:PhpSourceRegistry, namespace:Null<PhpQualifiedName>) {
 		this.sources = sources;
+		this.namespace = namespace;
 		this.stringRuntimeTrigger = null;
 		this.int32RuntimeTrigger = null;
 		this.mapSources = true;
@@ -155,7 +161,7 @@ class PhpTypedAstLowerer {
 		final members = loweredMembers.get(classKey(classType));
 		if (members == null) {
 			Context.error("reflaxe.php internal error: Reflaxe passed a class that was not lowered after typing", classType.pos);
-			return new PhpClass(PhpClassKindClass, PhpIdentifier.named(className(classType)), sources.range(classType.pos), null, [], [], [],
+			return new PhpClass(PhpClassKindClass, PhpIdentifier.named(declarationName(classType)), sources.range(classType.pos), null, [], [], [],
 				"class:unreachable");
 		}
 		final emitted = members.filter(member -> emittedFieldNames.contains(member.name));
@@ -180,7 +186,7 @@ class PhpTypedAstLowerer {
 			}
 		}
 		final path = nativeClassPath(classType);
-		return new PhpClass(PhpClassKindClass, PhpIdentifier.named(className(classType)), sources.range(classType.pos), null, [], properties, methods,
+		return new PhpClass(PhpClassKindClass, PhpIdentifier.named(declarationName(classType)), sources.range(classType.pos), null, [], properties, methods,
 			"class:"
 			+ classType.module
 			+ ":"
@@ -292,17 +298,35 @@ class PhpTypedAstLowerer {
 	}
 
 	/**
-		The PHP class name: `Hx_` and the length-prefixed parts of the class path.
+		The name a generated class is declared with: `Hx_` and the
+		length-prefixed parts of the class path (PhpArtifactLayout.className).
 
-		Every PHP class, method, and property name comes from className and
-		memberName. Both read `@:native` themselves: Haxe applies `@:native`
-		renames in its filters, after lowering has run but before Reflaxe
-		compiles, so a class or field shows its Haxe name during lowering and its
-		native name afterwards. Reading the metadata gives the same answer at
-		both times.
+		Every PHP class, method, and property name comes from declarationName,
+		className, and memberName. They read `@:native` themselves: Haxe applies
+		`@:native` renames in its filters, after lowering has run but before
+		Reflaxe compiles, so a class or field shows its Haxe name during lowering
+		and its native name afterwards. Reading the metadata gives the same
+		answer at both times.
+	**/
+	public function declarationName(classType:ClassType):String {
+		return PhpArtifactLayout.className(nativeClassPath(classType));
+	}
+
+	/**
+		The name generated code refers to a class by: the declared name, and,
+		with a configured namespace, root-qualified in that namespace.
 	**/
 	public function className(classType:ClassType):String {
-		return "Hx_" + nativeClassPath(classType).map(part -> part.length + "_" + part).join("_");
+		return qualified(declarationName(classType));
+	}
+
+	/** A compiler runtime class (PhpRuntimeLibrary), root-qualified as generated code refers to it. **/
+	function runtimeClass(name:String):String {
+		return namespace == null ? "\\" + name : qualified(name);
+	}
+
+	function qualified(name:String):String {
+		return namespace == null ? name : "\\" + namespace.toString() + "\\" + name;
 	}
 
 	/** The class path after `@:native`, split at dots as Haxe does. **/
@@ -1269,7 +1293,7 @@ class PhpTypedAstLowerer {
 				} else {
 					PhpSemanticCapabilities.requireAdmitted(Int32RuntimeHelper);
 					useInt32Runtime(expression.pos);
-					PhpStaticCall(PhpRuntimeLibrary.INT32_CLASS, "negate", [loweredInner]);
+					PhpStaticCall(runtimeClass(PhpRuntimeLibrary.INT32_CLASS), "negate", [loweredInner]);
 				}
 			case TArray(base, index): lowerProvenIntArrayIndex(expression, base, index, intArrayLengths, ProvenIntArrayRead);
 			case TField(receiver, FInstance(classRef, _, fieldRef)) if (isStringClass(classRef.get()) && fieldRef.get().name == "length"):
@@ -1278,7 +1302,7 @@ class PhpTypedAstLowerer {
 				if (memberStringRuntimeUse == null) {
 					memberStringRuntimeUse = expression.pos;
 				}
-				PhpStaticCall(PhpRuntimeLibrary.STRING_CLASS, "length", [lowerStringValue(receiver)]);
+				PhpStaticCall(runtimeClass(PhpRuntimeLibrary.STRING_CLASS), "length", [lowerStringValue(receiver)]);
 			case TField(receiver, FInstance(classRef, _, fieldRef)) if (isArrayClass(classRef.get()) && fieldRef.get().name == "length"):
 				lowerProvenIntArrayLength(expression, receiver, intArrayLengths);
 			case TCall(target, arguments):
@@ -1310,7 +1334,7 @@ class PhpTypedAstLowerer {
 		}
 		PhpSemanticCapabilities.requireAdmitted(Int32RuntimeHelper);
 		useInt32Runtime(expression.pos);
-		return PhpStaticCall(PhpRuntimeLibrary.INT32_CLASS, runtimeMethod, [loweredLeft, loweredRight]);
+		return PhpStaticCall(runtimeClass(PhpRuntimeLibrary.INT32_CLASS), runtimeMethod, [loweredLeft, loweredRight]);
 	}
 
 	function useInt32Runtime(position:Position):Void {
@@ -1409,7 +1433,7 @@ class PhpTypedAstLowerer {
 		}
 		PhpSemanticCapabilities.requireAdmitted(Int32RuntimeHelper);
 		useInt32Runtime(call.pos);
-		return PhpStaticCall(PhpRuntimeLibrary.INT32_CLASS, "divide", [loweredLeft, loweredRight]);
+		return PhpStaticCall(runtimeClass(PhpRuntimeLibrary.INT32_CLASS), "divide", [loweredLeft, loweredRight]);
 	}
 
 	static function intDivisionOperands(expression:TypedExpr):Null<PhpIntDivisionOperands> {

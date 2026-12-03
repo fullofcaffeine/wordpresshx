@@ -15,10 +15,10 @@ import reflaxe.php.ir.PhpVisibility;
 class PhpRuntimeLibrary {
 	public static inline final STRING_IDENTITY = "runtime:string";
 	public static inline final STRING_PATH = "runtime/ReflaxePhpStringRuntime.php";
-	public static inline final STRING_CLASS = "\\ReflaxePhpStringRuntime";
+	public static inline final STRING_CLASS = "ReflaxePhpStringRuntime";
 	public static inline final INT32_IDENTITY = "runtime:int32";
 	public static inline final INT32_PATH = "runtime/ReflaxePhpInt32Runtime.php";
-	public static inline final INT32_CLASS = "\\ReflaxePhpInt32Runtime";
+	public static inline final INT32_CLASS = "ReflaxePhpInt32Runtime";
 
 	public static function stringRuntime(source:PhpSourceRange):PhpClass {
 		if (source == null || !source.isExact) {
@@ -28,7 +28,8 @@ class PhpRuntimeLibrary {
 			new PhpMethod(PhpPublic, true, false, PhpIdentifier.named("length"), [PhpParameter.named(PhpIdentifier.named("value"), PhpStringType)], source,
 				PhpIntType, [
 					PhpLocal("characters", PhpFunctionCall("\\preg_split", [PhpString("//u"), PhpVar("value"), PhpInt(-1), PhpConst("PREG_SPLIT_NO_EMPTY")])),
-					PhpIf(PhpBinop("===", PhpVar("characters"), PhpBool(false)), [
+					// The constant comes first (a Yoda condition), which strict PHP coding standards require.
+					PhpIf(PhpBinop("===", PhpBool(false), PhpVar("characters")), [
 						PhpThrow(PhpNew("\\RuntimeException", [PhpString("reflaxe.php String runtime received invalid UTF-8")]))
 					]),
 					PhpReturn(PhpFunctionCall("\\count", [PhpVar("characters")]))

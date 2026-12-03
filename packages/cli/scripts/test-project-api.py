@@ -270,6 +270,67 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "show",
         "Rest.get handler negative.RouteOptionalField.show response field note must not be optional",
     ),
+    # Server HXX: a hook callback in the markup package returns ServerMarkup,
+    # which WordPress receives as the escaped string. A foreign PHP caller can
+    # pass any string, so no callback may take ServerMarkup as a parameter.
+    "MarkupParameter": (
+        6,
+        "fixture.markup.Badge.fromMarkup",
+        "Hook.filter callback fixture.markup.Badge.fromMarkup parameter title cannot be ServerMarkup: WordPress and other "
+        "plugins can pass any string to a hook, so the callback would trust unescaped HTML; take a String and let server HXX escape it",
+    ),
+    "MarkupOutsidePackage": (
+        7,
+        "render",
+        "Hook.filter callback negative.MarkupOutsidePackage.render returns ServerMarkup, which only the markup package compiles: "
+        "move it to fixture.markup",
+    ),
+    "MarkupPackageString": (
+        6,
+        "fixture.markup.Badge.plain",
+        "Hook.filter callback fixture.markup.Badge.plain is in the markup package fixture.markup, so it must return ServerMarkup; "
+        "move other callbacks out of fixture.markup",
+    ),
+    "MarkupRouteHandler": (
+        12,
+        "fixture.markup.Badge.respond",
+        "Rest.get handler fixture.markup.Badge.respond is in the markup package fixture.markup, which reflaxe.php compiles for "
+        "server HXX; a REST handler returns a record, so declare it outside fixture.markup",
+    ),
+    "MarkupCrossLane": (
+        10,
+        "Badge.plain",
+        "negative.MarkupCrossLane uses fixture.markup.Badge, but the markup package fixture.markup is compiled by reflaxe.php into "
+        "the plugin's public PHP; only a hook registration in WordPress.plugin and code inside fixture.markup may use it",
+    ),
+    # An inline markup function would copy its signature-only body into the
+    # stock caller; the stock compile drops `inline` so the use is still found.
+    "MarkupInlineCrossLane": (
+        10,
+        "Badge.label",
+        "negative.MarkupInlineCrossLane uses fixture.markup.Badge, but the markup package fixture.markup is compiled by reflaxe.php "
+        "into the plugin's public PHP; only a hook registration in WordPress.plugin and code inside fixture.markup may use it",
+    ),
+    # Extending a markup class, or using one from a static initializer, is a use too.
+    # A sanitize callback is stock Haxe; the markup package compiles only through reflaxe.php.
+    "MarkupSanitize": (
+        13,
+        "fixture.markup.Badge.plain",
+        "Setting.field sanitize callback fixture.markup.Badge.plain is in the markup package fixture.markup, which reflaxe.php compiles "
+        "for server HXX; a sanitize callback returns the value to store, so declare it outside fixture.markup",
+    ),
+    "MarkupSubclass": (
+        5,
+        "lines 5-7",
+        "negative.MarkupSubclass uses fixture.markup.Base, but the markup package fixture.markup is compiled by reflaxe.php into "
+        "the plugin's public PHP; only a hook registration in WordPress.plugin and code inside fixture.markup may use it",
+    ),
+    "MarkupInit": (
+        9,
+        "fixture.markup.Badge.plain",
+        "negative.MarkupInit uses fixture.markup.Badge, but the markup package fixture.markup is compiled by reflaxe.php into "
+        "the plugin's public PHP; only a hook registration in WordPress.plugin and code inside fixture.markup may use it",
+    ),
     "RouteNullableParameter": (
         12,
         "show",
@@ -408,6 +469,14 @@ def compile_fixture(module: str, plan: Path, project_id: str = "hook-tracer") ->
             "wordpress-hx-source-roots=src",
             "-D",
             f"wordpress-hx-plan-output={plan}",
+            # The markup package: stock typing sees only its signatures (see
+            # WordPress.markupLane); ServerMarkup comes from packages/hxx.
+            "-cp",
+            str(REPOSITORY / "packages/hxx/src"),
+            "-D",
+            "wordpress-hx-markup-package=fixture.markup",
+            "--macro",
+            "wordpresshx.WordPress.markupLane()",
             "--no-output",
         ],
         cwd=FIXTURES,
@@ -968,11 +1037,12 @@ def main() -> None:
         check_positive(scratch, "fixture.hooks.Site", "hooks-plan.json")
         check_positive(scratch, "fixture.rest.Site", "rest-plan.json")
         check_positive(scratch, "fixture.settings.Site", "settings-plan.json")
+        check_positive(scratch, "fixture.lanes.Site", "markup-plan.json")
         for case, (line, token, message) in NEGATIVE_CASES.items():
             check_negative(scratch, case, line, token, message)
     print(
         "WordPressHx project API hooks, routes, and settings passed: contract table, hook, REST, and settings adapter "
-        "shapes, 3 positive plans, "
+        "shapes, 4 positive plans, "
         f"{len(NEGATIVE_CASES)} positioned compile errors"
     )
 

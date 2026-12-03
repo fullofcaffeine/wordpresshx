@@ -330,17 +330,26 @@ class PluginEditorBuild {
 		return handles;
 	}
 
-	/** The WordPressHx browser SDK exposed next to the CLI entry as `browser-sdk`. */
-	static function sdkRoot():String {
+	/**
+		The WordPressHx SDK checkout exposed next to the CLI entry as
+		`browser-sdk`, resolved, or null when there is none. The editor build
+		and the markup package (PluginMarkupCompiler) compile with it.
+	**/
+	public static function exposedSdk():Null<String> {
 		final arguments = NodeGlobals.process().argv;
 		if (arguments.length < 2 || !Fs.existsSync(arguments[1])) {
-			throw missingSdk("the CLI entry path is unknown");
+			return null;
 		}
 		final candidate = Path.join(Path.dirname(Fs.realpathSync(Path.resolve(arguments[1]))), SDK_DIRECTORY);
-		if (!Fs.existsSync(candidate)) {
+		return Fs.existsSync(candidate) ? Fs.realpathSync(candidate) : null;
+	}
+
+	/** The WordPressHx browser SDK exposed next to the CLI entry as `browser-sdk`. */
+	static function sdkRoot():String {
+		final root = exposedSdk();
+		if (root == null) {
 			throw missingSdk("no browser-sdk directory is installed next to the CLI");
 		}
-		final root = Fs.realpathSync(candidate);
 		for (required in [
 			"packages/gutenberg/profiles/hxx-common.hxml",
 			"packages/gutenberg/haxe_libraries/genes-ts.hxml",
@@ -357,6 +366,15 @@ class PluginEditorBuild {
 
 	/** The Haxe shim next to the active `lix`; it resolves the browser SDK's scoped Haxe libraries. */
 	static function haxeShim():String {
+		final shim = lixHaxeShim();
+		if (shim == null) {
+			throw missingSdk("no Lix Haxe shim is on PATH");
+		}
+		return shim;
+	}
+
+	/** The Haxe shim next to the first `lix` on PATH, or null. */
+	public static function lixHaxeShim():Null<String> {
 		final path = NodeGlobals.process().env.get("PATH");
 		for (directory in (path == null ? "" : path).split(Path.delimiter)) {
 			if (directory.length == 0) {
@@ -368,7 +386,7 @@ class PluginEditorBuild {
 				return shim;
 			}
 		}
-		throw missingSdk("no Lix Haxe shim is on PATH");
+		return null;
 	}
 
 	static function redact(context:ProjectContext, sdk:String, temporaryRoot:String, text:String):String {

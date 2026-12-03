@@ -44,7 +44,7 @@ class PluginPrivateRuntimeCompiler {
 	static final EXPECTED_POLYFILLS = ["mb_chr", "mb_ord", "mb_scrub", "str_starts_with"];
 
 	public static function compile(context:ProjectContext, plan:PluginPlan):PluginPrivateRuntime {
-		final callbacks:Array<PrivateEntryMethod> = [for (callback in plan.runtimeCallbacks()) callback];
+		final callbacks:Array<PrivateEntryMethod> = [for (callback in plan.privateCallbacks()) callback];
 		for (handler in plan.routeHandlers()) {
 			callbacks.push(handler);
 		}
@@ -102,6 +102,9 @@ class PluginPrivateRuntimeCompiler {
 		}
 		arguments.push("-dce");
 		arguments.push("full");
+		for (argument in PluginMarkupCompiler.stockArguments(context)) {
+			arguments.push(argument);
+		}
 		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("haxe", arguments, {
 			cwd: context.bootstrap.root,
 			encoding: "utf8",
@@ -144,8 +147,14 @@ class PluginPrivateRuntimeCompiler {
 		var polyfillSha256:Null<String> = null;
 		final packaged:Array<PluginStockPhpFile> = [];
 		final classmap = new Map<String, String>();
+		// The stock compile types the markup package by signature only (WordPress.markupLane);
+		// none of its classes may survive into this runtime.
+		final markupPath = identity.prefixPath + "/" + PluginMarkupCompiler.packageName(context).split(".").join("/") + "/";
 		for (file in stockFiles) {
 			validateNoLocalPath(context, file);
+			if (StringTools.startsWith(file.relativePath, markupPath)) {
+				invalid("stock Haxe emitted a class of the markup package, which only reflaxe.php compiles: " + file.relativePath);
+			}
 			if (file.relativePath == entryRelative) {
 				entryObserved = true;
 				continue;
@@ -357,7 +366,11 @@ class PluginPrivateRuntimeCompiler {
 
 	/** Public adapter method signatures: hook callbacks, then route handlers, then permission checks. */
 	static function adapterSignatures(plan:PluginPlan):Array<String> {
-		final signatures = [for (callback in plan.callbacks()) adapterSignature(callback)];
+		// Sanitize callbacks are listed by PluginSettingsAdapter.signatures; markup callbacks call reflaxe.php classes.
+		final signatures = [
+			for (callback in plan.callbacks())
+				if (callback.returnType != HookMarkup) adapterSignature(callback)
+		];
 		for (handler in plan.routeHandlers()) {
 			signatures.push(PluginRestAdapter.handlerSignature(handler));
 		}
@@ -379,6 +392,7 @@ class PluginPrivateRuntimeCompiler {
 			case HookInt: "int";
 			case HookBool: "bool";
 			case HookVoid: "void";
+			case HookMarkup: "string";
 		};
 	}
 
@@ -533,6 +547,7 @@ class PluginPrivateRuntimeCompiler {
 			case HookInt: "0";
 			case HookBool: "false";
 			case HookVoid: invalid("hook callback parameters cannot be Void");
+			case HookMarkup: invalid("hook callback parameters cannot be ServerMarkup");
 		};
 	}
 
