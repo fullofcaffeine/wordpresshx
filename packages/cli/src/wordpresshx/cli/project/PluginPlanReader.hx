@@ -6,6 +6,7 @@ import wordpresshx.cli.closedjson.JsonParser.JsonParseError;
 import wordpresshx.cli.closedjson.JsonValue;
 import wordpresshx.cli.closedjson.JsonValue.JsonField;
 import wordpress.hx.compiler.php.profile.WordPressHookKind;
+import wordpresshx.WordPress.UpdateUriRules;
 
 /** Decode the macro handoff into a concrete validated project type. */
 class PluginPlanReader {
@@ -62,9 +63,10 @@ class PluginPlanReader {
 				"sourcePath",
 				"startColumn",
 				"startLine",
+				"updateUri",
 				"version"
 			]);
-			expect(text(fields, "schema"), "wordpress-hx.plugin-plan.v5", "plugin plan schema");
+			expect(text(fields, "schema"), "wordpress-hx.plugin-plan.v6", "plugin plan schema");
 			expect(text(fields, "kind"), "plugin", "plugin plan kind");
 			final slug = text(fields, "slug");
 			final projectId = configuredProjectId(context);
@@ -83,6 +85,10 @@ class PluginPlanReader {
 			}
 			final author = header(text(fields, "author"), "author");
 			final license = header(text(fields, "license"), "license");
+			final updateUri = text(fields, "updateUri");
+			if (updateUri != UpdateUriRules.NONE && !UpdateUriRules.validUri(updateUri)) {
+				return invalid("plugin updateUri is neither false nor an https URI with a host");
+			}
 			final namespace = text(fields, "namespace");
 			if (!NAMESPACE.match(namespace)) {
 				return invalid("plugin namespace is not a relative PHP namespace");
@@ -104,7 +110,7 @@ class PluginPlanReader {
 			final settingsPages = decodeSettingsPages(fields, context, slug, callbacks);
 			checkAdapterNames(hooks, routes, settingsPages);
 			return new PluginPlan(slug, profile, name, description, version, author, license, namespace, sourcePath, startLine, startColumn, endLine,
-				endColumn, hooks, routes, settingsPages);
+				endColumn, hooks, routes, settingsPages, updateUri);
 		} catch (error:JsonParseError) {
 			return invalid("plugin compiler plan is malformed: " + error.message);
 		}
