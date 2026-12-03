@@ -17,9 +17,11 @@ class PluginPlan {
 	public final endColumn:Int;
 	public final hooks:Array<PluginHook>;
 	public final routes:Array<PluginRoute>;
+	public final settingsPages:Array<PluginSettingsPage>;
 
 	public function new(slug:String, profile:String, name:String, description:String, version:String, author:String, license:String, namespace:String,
-			sourcePath:String, startLine:Int, startColumn:Int, endLine:Int, endColumn:Int, hooks:Array<PluginHook>, ?routes:Array<PluginRoute>) {
+			sourcePath:String, startLine:Int, startColumn:Int, endLine:Int, endColumn:Int, hooks:Array<PluginHook>, ?routes:Array<PluginRoute>,
+			?settingsPages:Array<PluginSettingsPage>) {
 		this.slug = slug;
 		this.profile = profile;
 		this.name = name;
@@ -35,19 +37,36 @@ class PluginPlan {
 		this.endColumn = endColumn;
 		this.hooks = hooks.copy();
 		this.routes = routes == null ? [] : routes.copy();
+		this.settingsPages = settingsPages == null ? [] : settingsPages.copy();
 	}
 
 	/**
-		Hook callbacks and route handlers outside the markup package are
-		compiled by stock Haxe, so they are what require the private runtime.
+		Hook callbacks outside the markup package, route handlers, and setting
+		sanitize callbacks are compiled by stock Haxe, so they are what require
+		the private runtime.
 	**/
 	public function hasPrivateRuntime():Bool {
-		return privateCallbacks().length > 0 || routes.length > 0;
+		return privateCallbacks().length > 0 || routes.length > 0 || settingsPages.length > 0;
 	}
 
-	/** Distinct callbacks that the private stock-Haxe runtime compiles, in first-registration order. */
+	/**
+		Every distinct hook callback outside the markup package and every
+		sanitize callback, in that order: what the private stock-Haxe runtime
+		compiles. Route handlers are listed by `routeHandlers`, markup callbacks
+		by `markupCallbacks`.
+	**/
 	public function privateCallbacks():Array<PluginHookCallback> {
-		return [for (callback in callbacks()) if (callback.returnType != HookMarkup) callback];
+		final result = [for (callback in callbacks()) if (callback.returnType != HookMarkup) callback];
+		final seen = [for (callback in callbacks()) callback.identity() => true];
+		for (page in settingsPages) {
+			for (setting in page.settings) {
+				if (!seen.exists(setting.sanitize.identity())) {
+					seen.set(setting.sanitize.identity(), true);
+					result.push(setting.sanitize);
+				}
+			}
+		}
+		return result;
 	}
 
 	/** Distinct callbacks of the markup package, which reflaxe.php compiles, in first-registration order. */

@@ -49,7 +49,7 @@ class PluginPrivateRuntimeCompiler {
 			callbacks.push(handler);
 		}
 		if (callbacks.length == 0) {
-			invalid("private PHP compilation requires at least one compiler-resolved hook callback or route handler");
+			invalid("private PHP compilation requires at least one compiler-resolved hook callback, route handler, or sanitize callback");
 		}
 		assertNoEntryShadow(context);
 		final identity = PluginPrivateRuntimeIdentity.derive(plan);
@@ -366,14 +366,18 @@ class PluginPrivateRuntimeCompiler {
 
 	/** Public adapter method signatures: hook callbacks, then route handlers, then permission checks. */
 	static function adapterSignatures(plan:PluginPlan):Array<String> {
-		final signatures = [for (callback in plan.privateCallbacks()) adapterSignature(callback)];
+		// Sanitize callbacks are listed by PluginSettingsAdapter.signatures; markup callbacks call reflaxe.php classes.
+		final signatures = [
+			for (callback in plan.callbacks())
+				if (callback.returnType != HookMarkup) adapterSignature(callback)
+		];
 		for (handler in plan.routeHandlers()) {
 			signatures.push(PluginRestAdapter.handlerSignature(handler));
 		}
 		for (capability in plan.capabilities()) {
 			signatures.push(PluginRestAdapter.permissionSignature(capability));
 		}
-		return signatures;
+		return signatures.concat(PluginSettingsAdapter.signatures(plan));
 	}
 
 	static function adapterSignature(callback:PluginHookCallback):String {

@@ -67,6 +67,10 @@ final class Greetings {
 \tpublic static function greet(name:String):Greeting {
 \t\treturn {message: "Hello, " + name + "!"};
 \t}
+
+\tpublic static function tagline(value:String):String {
+\t\treturn value;
+\t}
 }
 """
 
@@ -370,8 +374,10 @@ def run(shared_runtime: Path) -> dict[str, object]:
         wordpress_summary = json.loads(wordpress.stdout.splitlines()[-1])
         assert wordpress_summary["outcome"] == "passed"
 
-        # Hooks, a REST route, and a block share one adapter: the private runtime
-        # for the Haxe callbacks, registerRestRoutes, and registerBlocks.
+        # Hooks, REST routes (public and capability-checked), a block, and a
+        # settings page share one adapter: the private runtime for the Haxe
+        # callbacks, registerRestRoutes, can_manage_options, registerBlocks, and
+        # the settings page methods, with no name collisions.
         site = first / "src/typed/news/Site.hx"
         combined = plugin_production.private_site_source(site.read_text(), "news").replace(
             "\t\thooks: [\n",
@@ -381,6 +387,21 @@ def run(shared_runtime: Path) -> dict[str, object]:
             '\t\t\t\tpath: "/greetings/(?P<name>[a-z-]+)",\n'
             "\t\t\t\tpermission: Permission.Public,\n"
             "\t\t\t\thandler: Greetings.greet\n"
+            "\t\t\t}),\n"
+            "\t\t\tRest.get({\n"
+            '\t\t\t\tnamespace: "typed-news/v1",\n'
+            '\t\t\t\tpath: "/private-greetings/(?P<name>[a-z-]+)",\n'
+            '\t\t\t\tpermission: Permission.Capability("manage_options"),\n'
+            "\t\t\t\thandler: Greetings.greet\n"
+            "\t\t\t})\n"
+            "\t\t],\n"
+            "\t\tsettingsPages: [\n"
+            "\t\t\tSettingsPage.options({\n"
+            '\t\t\t\tslug: "typed-news",\n'
+            '\t\t\t\ttitle: "News settings",\n'
+            '\t\t\t\tmenuTitle: "News",\n'
+            "\t\t\t\tcapability: SettingsCapability.ManageOptions,\n"
+            '\t\t\t\tsettings: [Setting.field("typed_news_tagline", "Tagline", Greetings.tagline)]\n'
             "\t\t\t})\n"
             "\t\t],\n"
             "\t\thooks: [\n",
@@ -395,12 +416,27 @@ def run(shared_runtime: Path) -> dict[str, object]:
             "\tpublic static function registerRestRoutes(): void {\n\t\t\\register_rest_route( 'typed-news/v1', '/greetings/(?P<name>[a-z-]+)', array(\n",
             "public static function filterTitle(",
             "public static function greet(",
+            "public static function can_manage_options(",
+            "\tpublic static function register_settings_pages(): void {\n"
+            "\t\t\\add_options_page( 'News settings', 'News', 'manage_options', 'typed-news', array( self::class, 'render_typed_news' ) );\n",
+            "public static function register_settings(",
+            "public static function register_settings_fields(",
+            "public static function render_typed_news(",
+            "public static function field_typed_news_tagline(",
+            "public static function sanitize_typed_news_tagline(",
         ):
             assert required in bridge, (required, bridge)
         assert bridge.count("public static function registerBlocks(") == 1 and bridge.count("public static function registerRestRoutes(") == 1
+        # One adapter method per name: PHP method names are case-insensitive.
+        methods = re.findall(r"public static function ([A-Za-z0-9_]+)\(", bridge)
+        assert len(methods) == len({name.lower() for name in methods}), methods
         registrations = (plugin / "includes/register-adapters.php").read_text()
-        # Hand-written: the hook registrations, then one rest_api_init and one init registration.
+        # Hand-written: the hook registrations, the three settings page
+        # registrations, then one rest_api_init and one init registration.
         assert registrations == plugin_production.expected_registrations("Typed\\News") + (
+            "\\add_action( 'admin_menu', array( \\Typed\\News\\PrivateBridge::class, 'register_settings_pages' ), 10, 0 );\n"
+            "\\add_action( 'init', array( \\Typed\\News\\PrivateBridge::class, 'register_settings' ), 10, 0 );\n"
+            "\\add_action( 'admin_init', array( \\Typed\\News\\PrivateBridge::class, 'register_settings_fields' ), 10, 0 );\n"
             "\\add_action( 'rest_api_init', array( \\Typed\\News\\PrivateBridge::class, 'registerRestRoutes' ), 10, 0 );\n"
             "\\add_action( 'init', array( \\Typed\\News\\PrivateBridge::class, 'registerBlocks' ), 10, 0 );\n"
         ), registrations
@@ -408,7 +444,11 @@ def run(shared_runtime: Path) -> dict[str, object]:
         assert emission["privateRuntime"] is not None
         assert emission["blocks"] == [{"directory": "blocks/note", "name": "typed-news/note"}]
         plan = json.loads((first / "build/wordpress/.wphx/plugin-plan.json").read_text())
-        assert [route["path"] for route in plan["routes"]] == ["/greetings/(?P<name>[a-z-]+)"], plan["routes"]
+        assert [route["path"] for route in plan["routes"]] == [
+            "/greetings/(?P<name>[a-z-]+)",
+            "/private-greetings/(?P<name>[a-z-]+)",
+        ], plan["routes"]
+        assert [page["slug"] for page in plan["settingsPages"]] == ["typed-news"], plan["settingsPages"]
         assert parse_asset(plugin / "blocks/note/editor.asset.php") == (dependencies, version)
         return {
             "schema": "wordpress-hx.plugin-blocks-summary.v1",
@@ -419,7 +459,7 @@ def run(shared_runtime: Path) -> dict[str, object]:
             "splitChunk": split_code,
             "secondBlockLine": second_block_line,
             "edgeName": "typed-edge/my--note-",
-            "hooksRoutesAndBlocks": "one-adapter",
+            "hooksRoutesBlocksAndSettings": "one-adapter",
             "noWriteAssertions": runtime.no_write,
             "editorDependencies": dependencies,
             "wordpress": wordpress_summary,

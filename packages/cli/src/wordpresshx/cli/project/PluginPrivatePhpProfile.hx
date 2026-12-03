@@ -40,8 +40,8 @@ class PluginPrivatePhpProfile {
 			|| (plan.markupCallbacks().length > 0 && markup == null)
 			|| (runtime == null && blocks.length == 0 && markup == null)) {
 			throw new wordpresshx.cli.CliFailure("WPHX5200",
-				"public adapter requires compiler-resolved hook callbacks or route handlers with their private runtime, a markup package, or blocks", 6,
-				"private-php-emission");
+				"public adapter requires compiler-resolved hook callbacks, route handlers, or sanitize callbacks with their private runtime, a markup package, or blocks",
+				6, "private-php-emission");
 		}
 		final header = new PluginHeader(plan.name, plan.description, plan.version, "7.0", "7.4", plan.author, plan.license, plan.slug);
 		final bootstrap = new PluginBootstrapPlan(plan.slug, header, PhpQualifiedName.relative(plan.namespace), pluginSource(plan));
@@ -60,6 +60,9 @@ class PluginPrivatePhpProfile {
 			for (handler in plan.routeHandlers()) {
 				methods.push(PluginRestAdapter.handlerMethod(handler, runtime.identity.phpClass(handler.className)));
 			}
+			for (method in PluginSettingsAdapter.methods(plan, runtime.identity.phpClass)) {
+				methods.push(method);
+			}
 		}
 		for (capability in plan.capabilities()) {
 			methods.push(PluginRestAdapter.permissionMethod(capability, pluginSource(plan)));
@@ -68,7 +71,7 @@ class PluginPrivatePhpProfile {
 		final hooks:Array<WordPressHookRegistration> = [
 			for (hook in plan.hooks)
 				new WordPressHookRegistration(hook.kind, hook.hookName, id(hook.callback.methodName), hook.priority, hook.acceptedArgs())
-		];
+		].concat(PluginSettingsAdapter.registrations(plan));
 		final restRoutes:Array<WordPressRestRouteRegistration> = [for (route in plan.routes) PluginRestAdapter.registration(route)];
 		final exports:Array<WordPressPublicExport> = [];
 		final adapter = new WordPressPublicAdapterPlan(bootstrap, id("PrivateBridge"), pluginSource(plan), properties, methods, hooks, restRoutes, blocks,

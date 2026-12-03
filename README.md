@@ -21,13 +21,30 @@ These capabilities are on `main` and runtime-tested in real WordPress 7.0. Each 
     Hook.filter(Hooks.theTitle, filterTitle, Priority.of(5))
   ]})
   ```
-  A wrong parameter type, a wrong argument count, or a duplicate registration is a compile error at the line that causes it. The generated PHP uses ordinary `add_action` and `add_filter`, so other plugins can inspect and remove the callbacks. A theme or plugin that calls a filter with too few arguments, or with null, gets the value back unchanged instead of a fatal error. Reviewed hook contracts so far: `init`, `the_title` and `rest_api_init`. Checked by `scripts/scaffold/test-plugin-private-wordpress.sh`, which `scripts/scaffold/test-production.sh` runs.
+  A wrong parameter type, a wrong argument count, or a duplicate registration is a compile error at the line that causes it. The generated PHP uses ordinary `add_action` and `add_filter`, so other plugins can inspect and remove the callbacks. A theme or plugin that calls a filter with too few arguments, or with null, gets the value back unchanged instead of a fatal error. Reviewed hook contracts so far: `init`, `the_title`, `rest_api_init`, `admin_menu` and `admin_init`. Checked by `scripts/scaffold/test-plugin-private-wordpress.sh`, which `scripts/scaffold/test-production.sh` runs.
 - **Typed REST routes.** `Rest.get({namespace, path, permission, handler})` takes:
   - a required permission: `Permission.Public` or `Permission.Capability("edit_posts")`;
   - typed path parameters;
   - a typed record response.
 
   Over HTTP the route returns 200 for an allowed user, 401 or 403 for others, 400 for bad input and 404 for a path that does not match. A query string cannot override a path value. Checked by `scripts/scaffold/test-plugin-rest.py`.
+- **An admin settings page.** A plugin declares a page under the Settings menu and its settings. A setting's type comes from its sanitize method: `(String) -> String` gives a text field and `(Bool) -> Bool` gives a checkbox.
+  ```haxe
+  WordPress.plugin({settingsPages: [
+    SettingsPage.options({
+      slug: "greeting-settings", title: "Greeting settings", menuTitle: "Greeting",
+      capability: SettingsCapability.ManageOptions,
+      settings: [Setting.field("greeting_settings_text", "Greeting text", Greeting.cleanText)]
+    })
+  ]})
+  ```
+  The generated PHP uses the WordPress Settings API (`add_options_page`, `register_setting`, `add_settings_field`), so WordPress itself enforces the rules:
+  - **Capability:** a user without the capability is refused the page and the save.
+  - **Nonce:** `options.php` rejects a save whose nonce is invalid.
+  - **Sanitizing:** every value passes through the typed sanitize method, also when other code calls `update_option`. A value of the wrong type keeps the stored value.
+  - **Escaping:** the stored text is written into the form with `esc_attr`.
+
+  A missing capability, an unknown setting type, a duplicate page or option, or a name without the plugin prefix is a compile error at the line that causes it. Limits: the page body is the standard settings form, not server HXX (`wordpresshx-sdk-plan.5.14`); only text fields and checkboxes; only pages under the Settings menu that require `manage_options`. Runtime-tested by `scripts/scaffold/test-plugin-settings.py`, which `scripts/scaffold/test-production.sh` runs. Over HTTP it checks an administrator, a subscriber, valid and invalid nonces, the stored values, and a hostile stored value that renders escaped.
 - **Server HXX with escaping by position.** A Haxe function declared to return `ServerMarkup` can return markup directly, for example `return <a href={url}>{title}</a>;`. Every value goes through the WordPress escaper for where it appears:
   - text: `esc_html`;
   - attributes: `esc_attr`;
@@ -59,7 +76,7 @@ These capabilities are on `main` and runtime-tested in real WordPress 7.0. Each 
   Plain `wphx build` compiles it with Genes and writes `blocks/note/block.json` from the same declaration. It bundles `editor.js` with `@wordpress/scripts` and copies the official `editor.asset.php` unchanged. The plugin's generated PHP registers the block with `register_block_type` on `init`. A wrong attribute or view type, a missing title, or an invalid block name is a compile error at the line that causes it. Two builds of the same project are byte-identical, and undeclared environment such as `BROWSERSLIST` does not change the bundle. Limits: one static block per plugin, no stylesheets or view scripts yet, and `wphx dev` with an editor entry is untested. Checked by `scripts/scaffold/test-plugin-blocks.py`, which `scripts/scaffold/test-production.sh` runs. Its WordPress 7.0 lane checks the block registry and the editor script's dependencies and version. A Playwright run then inserts and publishes the block in the editor, reopens it as a valid block, and finds the saved markup on the public page.
 - **reflaxe.php**, the Haxe-to-PHP compiler, admits a deliberately small typed subset of Haxe and rejects the rest with a compile error at the source position. Every fix is checked by differential tests that run the same program on the Haxe interpreter and as generated PHP and compare the output (`compiler/reflaxe.php/scripts/test.sh`). [`compiler/reflaxe.php/README.md`](compiler/reflaxe.php/README.md) lists what is admitted.
 
-Not yet available: admin pages rendered with HXX, dynamic blocks, more than one block per plugin, an installable plugin ZIP, and any release.
+Not yet available: admin pages with a server HXX body, top-level admin menus, settings fields other than text and checkbox, dynamic blocks, more than one block per plugin, an installable plugin ZIP, and any release.
 
 Claim records use the evidence terms `inventoried`, `typed`, `generated`, `runtime-tested`, and `production-supported`; no earlier term implies a later one. Vanilla `wp70-release`, opt-in `gutenberg-forward-23.4`, and any future WordPressHx provider result remain separate fields. See [ADR-001](docs/adr/001-product-and-repository-boundary.md) for the exact qualification and correction rules.
 
