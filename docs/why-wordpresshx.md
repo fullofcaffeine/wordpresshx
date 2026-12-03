@@ -200,7 +200,7 @@ You do not choose the escaper, and there is no way to leave it out:
 
 `packages/hxx/scripts/test-server.sh` checks the compile errors and the generated PHP. `packages/hxx/scripts/test-server-wordpress.sh` renders hostile input in every position in WordPress 7.0. For Recipe Cards, the editor test types a dish name with `&` and finds it escaped on the public page ([Recipe Cards README](../examples/first-vertical/README.md#what-is-checked-and-by-which-command), "What is checked", step 6).
 
-The guarantee has a stated boundary: it holds for code the WordPressHx compiler compiles. A project's own compiler macros, or a library that replaces SDK modules, are outside it ([ADR-012](adr/012-output-context-safety.md)). Server HXX is also still small: text, integers, attributes, URLs written as literals, `<if>`, and `<for>` over a list of strings. In a plugin, a markup function with an `Array<String>` parameter does not pass the build's PHP quality gate yet, so `<for>` is not usable there (README, "What works today").
+The guarantee has a stated boundary: it holds for code the WordPressHx compiler compiles. A project's own compiler macros, or a library that replaces SDK modules, are outside it ([ADR-012](adr/012-output-context-safety.md)). Server HXX is also still small: text, integers, attributes, URLs written as literals, `<if>`, and `<for>` over a list of strings. In a plugin, a markup function with an `Array<String>` parameter does not pass the build's PHP quality gate yet, so `<for>` over a list passed as a parameter is not usable there yet (README, "What works today").
 
 ### A block's attributes are declared once
 
@@ -295,7 +295,7 @@ Haxe is a statically typed, open-source language with a syntax close to TypeScri
 
 This comparison is about what each approach can check, and it is honest in the other direction too. PHPStan, Psalm, PHPCS and TypeScript are mature, cover all of WordPress, need no new language and work on the plugin you already have. WordPressHx covers a narrow set of capabilities today. If your pain is general PHP type errors, PHPStan solves that now. WordPressHx is aimed at the mistakes between PHP, JavaScript, `block.json` and WordPress's string conventions, which those tools mostly do not see.
 
-WordPressHx also uses these tools instead of competing with them. Every `wphx check` and `wphx build` runs PHPStan and the WordPress Coding Standards security sniffs on the PHP it generated, with a pinned configuration you do not write, and does not publish the files if they fail (`packages/cli/README.md`, "Project commands"; `scripts/php-quality/test-production.sh` checks that PHPStan public level 6 ran and that a syntax, formatting, WPCS or PHPStan failure stops the build).
+WordPressHx also uses these tools instead of competing with them. Every `wphx build` runs a pinned PHP quality gate, which you do not configure, on the PHP it generated: PHPStan level 6 and the WordPress Coding Standards (WordPress-Extra, which includes the escaping and nonce sniffs) on the generated adapters and markup classes, and PHPStan level 0 with PHP-compatibility checks on the private runtime. The build does not publish if the gate fails (`packages/cli/README.md`, "Project commands"). `scripts/scaffold/test-plugin-production.py` checks the gate's report from a real build, and `scripts/php-quality/test-production.sh` shows the gate rejecting a syntax, formatting, WPCS or PHPStan failure.
 
 ## 4. Native output, not a new platform
 
