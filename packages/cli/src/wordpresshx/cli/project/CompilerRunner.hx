@@ -6,6 +6,7 @@ import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.project.PluginEditorBuild.PluginEditorBlock;
 import wordpresshx.cli.project.PluginEditorBuild.PluginEditorCompilation;
 import wordpresshx.cli.scaffold.ScaffoldProjection;
+import wordpresshx.plan.PluginPlan;
 
 /** Direct, bounded Haxe typing for build/check; SDK-044 alone owns --wait. **/
 class CompilerRunner {

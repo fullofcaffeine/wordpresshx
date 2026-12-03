@@ -91,17 +91,14 @@ if ! python3 - \
 	"${package_root}/src/wordpresshx/cli/project/PluginEmission.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginEmittedFile.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginEmitter.hx" \
-	"${package_root}/src/wordpresshx/cli/project/PluginHook.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginHookAdapter.hx" \
-	"${package_root}/src/wordpresshx/cli/project/PluginHookCallback.hx" \
-	"${package_root}/src/wordpresshx/cli/project/PluginHookParameter.hx" \
-	"${package_root}/src/wordpresshx/cli/project/PluginHookValue.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginLockIdentity.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginLockReader.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginMacroInvocation.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginMacroRuntime.hx" \
-	"${package_root}/src/wordpresshx/cli/project/PluginPlan.hx" \
+	"${package_root}/src/wordpresshx/cli/project/PluginPhpTarget.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginPlanReader.hx" \
+	"${package_root}/src/wordpresshx/cli/project/PluginPlanTools.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginPhpQuality.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginPhpQualityResult.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginProjectBuild.hx" \
@@ -110,12 +107,7 @@ if ! python3 - \
 	"${package_root}/src/wordpresshx/cli/project/PluginPrivateRuntimeCompiler.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginPrivateRuntimeIdentity.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginRestAdapter.hx" \
-	"${package_root}/src/wordpresshx/cli/project/PluginRoute.hx" \
-	"${package_root}/src/wordpresshx/cli/project/PluginRouteHandler.hx" \
-	"${package_root}/src/wordpresshx/cli/project/PluginRoutePermission.hx" \
-	"${package_root}/src/wordpresshx/cli/project/PluginSetting.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginSettingsAdapter.hx" \
-	"${package_root}/src/wordpresshx/cli/project/PluginSettingsPage.hx" \
 	"${package_root}/src/wordpresshx/cli/project/development/DevelopmentPlan.hx" \
 	"${package_root}/src/wordpresshx/cli/project/development/DevelopmentPlanReader.hx" \
 	"${package_root}/src/wordpresshx/cli/project/development/DevelopmentPlugin.hx" \

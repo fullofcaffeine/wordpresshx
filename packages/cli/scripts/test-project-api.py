@@ -34,6 +34,12 @@ WordPress argument, a filter whose first parameter is named like a setting, a
 route path group with the prefix, and a sanitize callback that asks for a
 setting. The private compile's check must refuse a planned signature that
 renames a WordPress argument to a setting or swaps two settings of one type.
+
+The plan's JSON comes from one definition, wordpresshx.plan.PluginPlanCodec,
+which the macro runs in the Haxe interpreter to write a plan and wphx runs in
+Node to read it. test/project-api/codec/PlanRoundTrip.hx reads each
+hand-written plan and each plan the macro wrote, and writes it again; on both
+targets the result must be the macro's exact bytes.
 """
 
 from __future__ import annotations
@@ -685,6 +691,33 @@ def check_positive(scratch: Path, module: str, expected_name: str) -> None:
             f"positive plan of {module} differs from the hand-written expectation:\n"
             + json.dumps(actual, indent=2, sort_keys=True)
         )
+
+
+POSITIVE_PLANS = ("hooks", "rest", "settings", "markup")
+
+
+def check_codec_round_trip(scratch: Path) -> None:
+    """Both targets of the plan codec must read and write every plan as the macro wrote it."""
+    arguments = ["-cp", str(PACKAGE / "src"), "-cp", str(API), "-cp", str(FIXTURES / "codec"), "-main", "PlanRoundTrip"]
+    for name in POSITIVE_PLANS:
+        arguments += ["-resource", f"{FIXTURES / 'expected' / (name + '-plan.json')}@expected/{name}"]
+        arguments += ["-resource", f"{scratch / (name + '-plan.json')}@macro/{name}"]
+    interpreted = subprocess.run(["haxe", *arguments, "--interp"], text=True, capture_output=True, check=False)
+    script = scratch / "plan-round-trip.js"
+    compiled = subprocess.run(["haxe", *arguments, "-js", str(script)], text=True, capture_output=True, check=False)
+    if interpreted.returncode != 0 or compiled.returncode != 0:
+        raise SystemExit(f"plan codec round trip failed to run:\n{interpreted.stderr}{compiled.stderr}")
+    node = subprocess.run(["node", str(script)], text=True, capture_output=True, check=False)
+    if node.returncode != 0 or node.stdout != interpreted.stdout:
+        raise SystemExit(f"plan codec differs between Node and the Haxe interpreter:\n{node.stdout}{node.stderr}\n{interpreted.stdout}")
+    written = dict(line.split("\t", 1) for line in interpreted.stdout.splitlines())
+    for name in POSITIVE_PLANS:
+        macro = (scratch / f"{name}-plan.json").read_text(encoding="utf-8")
+        if not macro.endswith("\n") or "\n" in macro[:-1]:
+            raise SystemExit(f"the macro must write the {name} plan as one line of JSON")
+        for source in ("expected", "macro"):
+            if written[f"{source}/{name}"] != macro[:-1]:
+                raise SystemExit(f"plan codec does not write the {source} {name} plan as the macro wrote it:\n{written[f'{source}/{name}']}")
 
 
 def check_contract_table() -> None:
@@ -1352,11 +1385,12 @@ def main() -> None:
         check_positive(scratch, "fixture.rest.Site", "rest-plan.json")
         check_positive(scratch, "fixture.settings.Site", "settings-plan.json")
         check_positive(scratch, "fixture.lanes.Site", "markup-plan.json")
+        check_codec_round_trip(scratch)
         for case, (line, token, message) in NEGATIVE_CASES.items():
             check_negative(scratch, case, line, token, message)
     print(
         "WordPressHx project API hooks, routes, and settings passed: contract table, hook, REST, and settings adapter "
-        "shapes, 4 positive plans, "
+        "shapes, 4 positive plans read and written alike on Node and the Haxe interpreter, "
         f"{len(NEGATIVE_CASES)} positioned compile errors"
     )
 

@@ -16,6 +16,9 @@ import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.Content;
 import wordpresshx.cli.closedjson.JsonValue;
 import wordpresshx.cli.scaffold.ScaffoldJson;
+import wordpresshx.plan.PluginPlan;
+
+using wordpresshx.cli.project.PluginPlanTools;
 
 /** A Haxe static method that a generated public adapter calls: a hook callback or a route handler. */
 private typedef PrivateEntryMethod = {
@@ -36,7 +39,6 @@ class PluginPrivateRuntimeCompiler {
 	static inline final TEMPORARY_PREFIX = "wordpresshx-private-php-";
 	static inline final ENTRY_CLASS = "wordpresshx.privateentry.Entry";
 	static inline final ENTRY_PATH = "wordpresshx/privateentry/Entry.hx";
-	static inline final API_PATH = "wordpresshx/WordPress.hx";
 	static inline final POLYFILL_SHA256 = "80f6c2172d93b501328e2c4fa131b81a186ff850e6a437e9068f9e842a6b3237";
 	static inline final POLYFILL_CONSTANT = "WORDPRESSHX_PRIVATE_POLYFILLS_V1_SHA256";
 	static inline final PRIVATE_REVIEW_MAX_BYTES = 163840;
@@ -56,7 +58,7 @@ class PluginPrivateRuntimeCompiler {
 		final temporaryRoot = Fs.mkdtempSync(Path.join(Os.tmpdir(), TEMPORARY_PREFIX));
 		try {
 			final sourceRoot = Path.join(temporaryRoot, "source");
-			writeNew(sourceRoot, API_PATH, PluginMacroRuntime.projectApiSource());
+			PluginMacroRuntime.writeProjectApi(sourceRoot);
 			writeNew(sourceRoot, ENTRY_PATH, entrySource(callbacks));
 			final outputRoot = Path.join(temporaryRoot, "output");
 			compileStock(context, plan, identity, sourceRoot, outputRoot, temporaryRoot, callbacks);
@@ -346,7 +348,7 @@ class PluginPrivateRuntimeCompiler {
 			])),
 			ScaffoldJson.field("projectId", ScaffoldJson.text(identity.projectId)),
 			ScaffoldJson.field("publicBoundary", ScaffoldJson.object([
-				ScaffoldJson.field("adapterClass", ScaffoldJson.text(plan.namespace + "\\PrivateBridge")),
+				ScaffoldJson.field("adapterClass", ScaffoldJson.text(plan.php.namespace + "\\PrivateBridge")),
 				ScaffoldJson.field("adapterMethods", ScaffoldJson.array([for (signature in adapterSignatures(plan)) ScaffoldJson.text(signature)])),
 				ScaffoldJson.field("privateNamesAllowedInPublicAbi", ScaffoldJson.boolean(false))
 			])),
@@ -375,7 +377,7 @@ class PluginPrivateRuntimeCompiler {
 		// Sanitize callbacks are listed by PluginSettingsAdapter.signatures; markup callbacks call reflaxe.php classes.
 		final signatures = [
 			for (callback in plan.callbacks())
-				if (callback.returnType != HookMarkup) adapterSignature(callback)
+				if (callback.returnType != HookMarkup) adapterSignature(plan, callback)
 		];
 		for (handler in plan.routeHandlers()) {
 			signatures.push(PluginRestAdapter.handlerSignature(handler));
@@ -387,10 +389,10 @@ class PluginPrivateRuntimeCompiler {
 	}
 
 	/** The adapter method takes only the hook's arguments; setting parameters come from the options. */
-	static function adapterSignature(callback:PluginHookCallback):String {
+	static function adapterSignature(plan:PluginPlan, callback:PluginHookCallback):String {
 		return callback.methodName + "(" + [
 			for (parameter in callback.parameters)
-				if (!parameter.setting) phpTypeName(parameter.type)
+				if (!plan.isSetting(parameter)) phpTypeName(parameter.type)
 		].join(",") + "):" + phpTypeName(callback.returnType);
 	}
 

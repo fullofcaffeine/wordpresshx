@@ -1,0 +1,345 @@
+package wordpresshx.plan;
+
+/**
+	The WordPress rules for the values of a plugin plan, shared by the
+	`WordPress.plugin` macro, which reports a broken rule at the source, and
+	the wphx plan reader, which checks a plan again because a project macro
+	can rewrite it. Each side words its own message.
+
+	These rules do not depend on the emitter; the PHP emitter's own rules are
+	in `PhpTargetRules`.
+**/
+final class PluginPlanRules {
+	/** The `Update URI` header that WordPress 5.8+ documents for a plugin that no update server may update. */
+	public static inline final NO_UPDATE_URI = "false";
+
+	static final SLUG = ~/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+	static final VERSION = ~/^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$/;
+	static final SOURCE_PATH = ~/^[A-Za-z0-9._@+\/-]+$/;
+	static final HAXE_TYPE = ~/^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/;
+	static final HAXE_IDENTIFIER = ~/^[A-Za-z_][A-Za-z0-9_]*$/;
+	static final HOOK_NAME = ~/^[a-z0-9_]+$/;
+	static final OPTION_NAME = ~/^[a-z][a-z0-9_]*$/;
+	static final DISPLAY_TEXT = ~/^[A-Za-z0-9 .,:;!?()'_\/-]+$/;
+	static final BLOCK_NAME = ~/^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/;
+	static final UPDATE_URI = ~/^https:\/\/[A-Za-z0-9.-]+(?::[0-9]+)?(?:[\/?#][!-~]*)?$/;
+
+	/** The capabilities a settings page may require: the closed set of `wordpresshx.WordPress.SettingsCapability`. */
+	public static final SETTINGS_CAPABILITIES:Array<String> = [wordpresshx.WordPress.SettingsCapability.ManageOptions];
+
+	/**
+		True when `pattern` matches all of `value`. In the macro interpreter
+		`$` also matches before a final newline, so the match must also end at
+		the end of the value.
+	**/
+	public static function whole(pattern:EReg, value:String):Bool {
+		return pattern.match(value) && pattern.matchedPos().pos == 0 && pattern.matchedPos().len == value.length;
+	}
+
+	/** A plugin or settings page slug: lowercase words of letters and digits joined by hyphens. */
+	public static function validSlug(value:String):Bool {
+		return whole(SLUG, value);
+	}
+
+	/** A slug that the plugin owns: its own slug, or its slug followed by `-` and more words. */
+	public static function ownedSlug(value:String, pluginSlug:String):Bool {
+		return validSlug(value) && (value == pluginSlug || StringTools.startsWith(value, pluginSlug + "-"));
+	}
+
+	/** An exact semantic version, such as `1.2.0` or `1.2.0-beta.1`. */
+	public static function validVersion(value:String):Bool {
+		return whole(VERSION, value);
+	}
+
+	/** A header value that cannot end the PHP comment holding the plugin header: not empty, not padded, and without a star followed by a slash. */
+	public static function safeHeaderValue(value:String):Bool {
+		return value.length > 0 && StringTools.trim(value) == value && value.indexOf("*/") < 0;
+	}
+
+	/** Printable ASCII only, which the current profile requires of header values. */
+	public static function printableAscii(value:String):Bool {
+		for (index in 0...value.length) {
+			final code = value.charCodeAt(index);
+			if (code < 0x20 || code > 0x7e) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+		An `Update URI`: an https URI with a host, in printable ASCII without
+		spaces. WordPress names the `update_plugins_<host>` filter after the
+		host, and a star followed by a slash would end the PHP comment that
+		holds the header.
+	**/
+	public static function validUpdateUri(value:String):Bool {
+		return value.indexOf("*/") < 0 && whole(UPDATE_URI, value);
+	}
+
+	/** A project-relative path with `/` separators that does not leave the project. */
+	public static function validSourcePath(value:String):Bool {
+		return whole(SOURCE_PATH, value) && !StringTools.startsWith(value, "/") && value.split("/").indexOf("..") < 0;
+	}
+
+	/** Whether a project-relative path is in one of the project's source roots. */
+	public static function inSourceRoot(path:String, roots:Array<String>):Bool {
+		for (root in roots) {
+			if (root.length > 0 && (path == root || StringTools.startsWith(path, root + "/"))) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** A dotted Haxe type path, such as `recipe.cards.Site`. */
+	public static function haxeTypePath(value:String):Bool {
+		return whole(HAXE_TYPE, value);
+	}
+
+	/** A Haxe identifier: a method, parameter, or field name. */
+	public static function haxeIdentifier(value:String):Bool {
+		return whole(HAXE_IDENTIFIER, value);
+	}
+
+	/** The alphabet of the reviewed WordPress hook names. */
+	public static function validHookName(value:String):Bool {
+		return whole(HOOK_NAME, value);
+	}
+
+	/**
+		The prefix of every option the plugin owns: its slug written with
+		underscores, followed by `_`. A hook callback, route handler, or render
+		function parameter whose name starts with it receives that setting.
+	**/
+	public static function optionPrefix(pluginSlug:String):String {
+		return pluginSlug.split("-").join("_") + "_";
+	}
+
+	/** An option the plugin owns: lowercase letters, digits, and underscores after its prefix, at most 191 characters. */
+	public static function validOptionName(name:String, prefix:String):Bool {
+		return whole(OPTION_NAME, name) && StringTools.startsWith(name, prefix) && name.length > prefix.length && name.length <= 191;
+	}
+
+	/** Text that WordPress prints as HTML (page titles, menu titles, field labels): 1 to 100 characters of a plain-text alphabet. */
+	public static function validDisplayText(value:String):Bool {
+		return StringTools.trim(value) == value && value.length > 0 && value.length <= 100 && whole(DISPLAY_TEXT, value);
+	}
+
+	/** Gutenberg's block name rule, `namespace/slug`. */
+	public static function validBlockName(value:String):Bool {
+		return whole(BLOCK_NAME, value);
+	}
+
+	/**
+		WordPress's own settings groups (`wp-admin/options.php` in WordPress
+		7.0). `register_setting` adds an option to an existing group, and
+		saving a page saves every option in its group, so a plugin page may
+		not use one of these as its slug.
+	**/
+	public static function coreSettingsGroups():Array<String> {
+		return [
+			"general",
+			"discussion",
+			"media",
+			"reading",
+			"writing",
+			"misc",
+			"options",
+			"privacy"
+		];
+	}
+}
+
+/** The result of checking one route path against the rules of this profile. */
+enum RestPathCheck {
+	/** The named groups, in pattern order. */
+	ValidPath(groups:Array<String>);
+
+	/** Why the path is outside this profile, written to follow the word "path". */
+	InvalidPath(reason:String);
+}
+
+/** WordPress REST route rules. */
+final class RestRules {
+	static final NAMESPACE = ~/^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z][a-z0-9.-]*)+$/;
+	static final IDENTIFIER = ~/^[A-Za-z_][A-Za-z0-9_]*$/;
+	static final CAPABILITY = ~/^[a-z][a-z0-9_]*$/;
+	static final OPTIONAL_GROUP = "makes a named group optional; every named group must capture whenever the route matches, so do not put it after |, under ?, * or {0, or inside (?!...) or (?<!...)";
+
+	/** A lowercase plugin/version prefix without edge slashes, such as `todo/v1`. */
+	public static function validNamespace(namespace:String):Bool {
+		return PluginPlanRules.whole(NAMESPACE, namespace);
+	}
+
+	/** A capability name of lowercase letters, digits, and underscores, such as `edit_posts`. */
+	public static function validCapability(name:String):Bool {
+		return PluginPlanRules.whole(CAPABILITY, name);
+	}
+
+	/**
+		The key under which WordPress stores and matches a checked route:
+		`'/' . $namespace . '/' . trim( $path, '/' )`, matched with the `i` flag.
+		Letters outside escapes are lowercased, so two routes that WordPress
+		cannot tell apart get the same key.
+	**/
+	public static function routeKey(namespace:String, path:String):String {
+		final full = "/" + namespace + path;
+		final key = new StringBuf();
+		var escaped = false;
+		for (index in 0...full.length) {
+			final character = full.charAt(index);
+			key.add(escaped ? character : character.toLowerCase());
+			escaped = !escaped && character == "\\";
+		}
+		return key.toString();
+	}
+
+	/**
+		Check a route pattern and return its named groups. WordPress matches the
+		pattern with `preg_match( '@^' . $route . '$@i', ... )` and passes each
+		named group to the route as the parameter of the same name. This admits
+		a subset of PCRE in which the groups found here are exactly the groups
+		PCRE captures on every match: plain, `(?:...)`, and lookaround groups,
+		character classes without POSIX names, and no `\Q...\E`, comments, inline
+		flags, or verbs.
+	**/
+	public static function check(path:String):RestPathCheck {
+		if (path.length < 2 || path.length > 240 || !StringTools.startsWith(path, "/")) {
+			return InvalidPath("must start with / and hold 2 to 240 characters");
+		}
+		if (StringTools.startsWith(path, "//") || StringTools.endsWith(path, "/")) {
+			return InvalidPath("must not start with // or end with /; WordPress removes those slashes when it registers the route");
+		}
+		for (index in 0...path.length) {
+			final code = path.charCodeAt(index);
+			if (code <= 32 || code >= 127) {
+				return InvalidPath("must use printable ASCII without spaces");
+			}
+			if (code == "@".code) {
+				return InvalidPath("must not contain @: WordPress uses @ to delimit the route pattern");
+			}
+		}
+		final groups:Array<String> = [];
+		// One frame per open group. The first frame is the whole pattern.
+		final frames:Array<RestPathFrame> = [new RestPathFrame(false, false)];
+		var index = 0;
+		var inClass = false;
+		while (index < path.length) {
+			final character = path.charAt(index);
+			final rest = path.substr(index);
+			if (character == "\\") {
+				if (index + 1 >= path.length) {
+					return InvalidPath("must not end with a lone backslash");
+				}
+				if (rest.charAt(1) == "Q" || rest.charAt(1) == "E") {
+					return InvalidPath("must not quote text with \\Q...\\E; escape each character instead");
+				}
+				index += 2;
+				continue;
+			}
+			if (inClass) {
+				if (character == "[" && rest.length > 1 && ":.=".indexOf(rest.charAt(1)) >= 0) {
+					return InvalidPath("must not use POSIX classes such as [:alpha:]; list the characters instead");
+				}
+				if (character == "]") {
+					inClass = false;
+				}
+				index++;
+				continue;
+			}
+			switch character {
+				case "[":
+					inClass = true;
+					index++;
+					// A ] right after [ or [^ is a literal member of the class.
+					if (path.charAt(index) == "^") {
+						index++;
+					}
+					if (path.charAt(index) == "]") {
+						index++;
+					}
+				case "(":
+					if (StringTools.startsWith(rest, "(?P<")) {
+						final end = path.indexOf(">", index + 4);
+						final name = end < 0 ? "" : path.substring(index + 4, end);
+						if (!IDENTIFIER.match(name)) {
+							return InvalidPath("group names must be identifiers, as in (?P<id>\\d+)");
+						}
+						if (groups.indexOf(name) >= 0) {
+							return InvalidPath("names the group " + name + " twice");
+						}
+						groups.push(name);
+						frames.push(new RestPathFrame(true, false));
+						index = end + 1;
+					} else if (StringTools.startsWith(rest, "(?:") || StringTools.startsWith(rest, "(?=")) {
+						frames.push(new RestPathFrame(false, false));
+						index += 3;
+					} else if (StringTools.startsWith(rest, "(?<=")) {
+						frames.push(new RestPathFrame(false, false));
+						index += 4;
+					} else if (StringTools.startsWith(rest, "(?!")) {
+						frames.push(new RestPathFrame(false, true));
+						index += 3;
+					} else if (StringTools.startsWith(rest, "(?<!")) {
+						frames.push(new RestPathFrame(false, true));
+						index += 4;
+					} else if (StringTools.startsWith(rest, "(?") || StringTools.startsWith(rest, "(*")) {
+						return InvalidPath("may use only (?P<name>...), (...), (?:...), and lookaround groups");
+					} else {
+						frames.push(new RestPathFrame(false, false));
+						index++;
+					}
+				case ")":
+					final frame = frames.pop();
+					if (frame == null || frames.length == 0) {
+						return InvalidPath("closes a group that it never opened");
+					}
+					index++;
+					final quantifier = path.substr(index);
+					final optional = StringTools.startsWith(quantifier, "?")
+						|| StringTools.startsWith(quantifier, "*")
+						|| StringTools.startsWith(quantifier, "{0")
+						|| StringTools.startsWith(quantifier, "{,");
+					final holdsNamed = frame.named || frame.containsNamed;
+					if (holdsNamed && (optional || frame.negative)) {
+						return InvalidPath(OPTIONAL_GROUP);
+					}
+					if (frame.alternation && frame.containsNamed) {
+						return InvalidPath(OPTIONAL_GROUP);
+					}
+					if (holdsNamed) {
+						frames[frames.length - 1].containsNamed = true;
+					}
+				case "|":
+					frames[frames.length - 1].alternation = true;
+					index++;
+				case _:
+					index++;
+			}
+		}
+		if (inClass) {
+			return InvalidPath("leaves a character class open");
+		}
+		if (frames.length != 1) {
+			return InvalidPath("leaves a group open");
+		}
+		if (frames[0].alternation && frames[0].containsNamed) {
+			return InvalidPath(OPTIONAL_GROUP);
+		}
+		return ValidPath(groups);
+	}
+}
+
+/** One open group while `RestRules.check` scans a route pattern. */
+private final class RestPathFrame {
+	public final named:Bool;
+	public final negative:Bool;
+	public var containsNamed = false;
+	public var alternation = false;
+
+	public function new(named:Bool, negative:Bool) {
+		this.named = named;
+		this.negative = negative;
+	}
+}

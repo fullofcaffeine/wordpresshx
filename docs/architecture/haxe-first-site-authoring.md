@@ -327,7 +327,8 @@ WordPress stores and matches routes). The routes are registered with
 `register_rest_route()` from one removable
 `array( PrivateBridge::class, 'registerRestRoutes' )` callback on the reviewed
 `rest_api_init` action contract. The wphx plan reader checks every route again
-with the same rules (`RestRules`) and the same contract table, so a plan that
+with the same rules (`RestRules`, in the `wordpresshx.plan` rules module that
+the macro also uses) and the same contract table, so a plan that
 a project macro damaged cannot produce malformed PHP. The reader cannot see the
 source, so it does not stop a macro that deliberately swaps a permission or
 two parameters of the same type; project macros already run with full compiler
