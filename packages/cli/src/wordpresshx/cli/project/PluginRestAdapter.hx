@@ -16,7 +16,10 @@ import reflaxe.php.ir.PhpVisibility;
 import wordpress.hx.compiler.php.profile.WordPressRestArgument;
 import wordpress.hx.compiler.php.profile.WordPressRestPermission;
 import wordpress.hx.compiler.php.profile.WordPressRestRouteRegistration;
-import wordpresshx.WordPress.RestRules;
+import wordpresshx.plan.PhpTargetRules;
+import wordpresshx.plan.PluginPlan;
+
+using wordpresshx.cli.project.PluginPlanTools;
 
 /** Native public adapter methods and registrations for typed Haxe REST routes. */
 class PluginRestAdapter {
@@ -38,10 +41,10 @@ class PluginRestAdapter {
 		from the request: the adapter passes each setting's stored value
 		through its generated setting method.
 	**/
-	public static function handlerMethod(handler:PluginRouteHandler, privateClass:String):PhpMethod {
-		final source = PhpSourceRange.at(handler.sourcePath, handler.startLine, handler.startColumn, handler.endLine, handler.endColumn);
-		final call = PhpStaticCall("\\" + privateClass, handler.methodName, PluginHookAdapter.callArguments(handler.parameters));
-		final pathParameters = [for (parameter in handler.parameters) if (!parameter.setting) parameter];
+	public static function handlerMethod(plan:PluginPlan, handler:PluginRouteHandler, privateClass:String):PhpMethod {
+		final source = PluginPhpTarget.source(handler.location);
+		final call = PhpStaticCall("\\" + privateClass, handler.methodName, PluginHookAdapter.callArguments(plan, handler.parameters));
+		final pathParameters = [for (parameter in handler.parameters) if (!plan.isSetting(parameter)) parameter];
 		final respond:Array<PhpStmt> = [
 			PhpLocal("record", PhpCastArray(call)),
 			PhpLocal("record", PhpLongArray([
@@ -90,7 +93,7 @@ class PluginRestAdapter {
 		final documentation = new PhpMethodDoc("Allows the request when the current user has the " + capability + " capability.", [
 			new PhpDocParameter(id("request"), requestDocType(), "The matched REST request; this check does not read it.")
 		]);
-		return new PhpMethod(PhpPublic, true, false, id(RestRules.permissionMethod(capability)), [requestParameter()], source, PhpBoolType, [
+		return new PhpMethod(PhpPublic, true, false, id(PhpTargetRules.permissionMethod(capability)), [requestParameter()], source, PhpBoolType, [
 			PhpUnset(PhpVar("request")),
 			PhpReturn(PhpFunctionCall("\\current_user_can", [PhpString(capability)]))
 		], null, documentation);
@@ -100,10 +103,10 @@ class PluginRestAdapter {
 	public static function registration(route:PluginRoute):WordPressRestRouteRegistration {
 		final permission = switch route.permission {
 			case RoutePublic: PublicRoute;
-			case RouteCapability(name): PermissionMethod(id(RestRules.permissionMethod(name)));
+			case RouteCapability(name): PermissionMethod(id(PhpTargetRules.permissionMethod(name)));
 		};
 		final args = [
-			for (group in route.groups)
+			for (group in route.groups())
 				new WordPressRestArgument(group, switch route.parameter(group).type {
 					case HookInt: RestInt32;
 					case HookString: RestString;
@@ -121,7 +124,7 @@ class PluginRestAdapter {
 
 	/** The signature the private runtime manifest records for one permission adapter. */
 	public static function permissionSignature(capability:String):String {
-		return RestRules.permissionMethod(capability) + "(WP_REST_Request):bool";
+		return PhpTargetRules.permissionMethod(capability) + "(WP_REST_Request):bool";
 	}
 
 	static function allMatch(values:Array<{type:PluginHookValue, value:PhpExpr}>):PhpExpr {

@@ -5,21 +5,27 @@ import js.node.Fs;
 import js.node.Os;
 import js.node.Path;
 import wordpresshx.cli.CliFailure;
+import wordpresshx.plan.PluginPlan;
 
 /** Materialize the packaged compile-time API only for one bounded invocation. */
 class PluginMacroRuntime {
-	static inline final RESOURCE_ID = "wordpresshx-project-api";
-	static inline final SOURCE_PATH = "wordpresshx/WordPress.hx";
+	/**
+		Each module of the compile-time API is packaged as the resource
+		`wordpresshx-project-api/<path below a class path root>`
+		(profiles/wphx.hxml).
+	**/
+	static inline final RESOURCE_PREFIX = "wordpresshx-project-api/";
+
+	/** The package that the compile-time API owns; no project module may live in it. */
+	static inline final API_PACKAGE = "wordpresshx";
+
 	static inline final TEMPORARY_PREFIX = "wordpresshx-plugin-plan-";
 
 	public static function prepare(context:ProjectContext):PluginMacroInvocation {
 		assertNoProjectShadow(context);
 		final temporaryRoot = Fs.mkdtempSync(Path.join(Os.tmpdir(), TEMPORARY_PREFIX));
 		final sourceRoot = Path.join(temporaryRoot, "source");
-		final sourcePath = Path.join(sourceRoot, SOURCE_PATH);
-		ensureDirectory(Path.dirname(sourcePath));
-		final source = projectApiSource();
-		Fs.writeFileSync(sourcePath, source, {flag: "wx", mode: 0x1a4});
+		writeProjectApi(sourceRoot);
 		return {
 			temporaryRoot: temporaryRoot,
 			sourceRoot: sourceRoot,
@@ -30,10 +36,32 @@ class PluginMacroRuntime {
 		};
 	}
 
-	public static function projectApiSource():String {
-		final source = Resource.getString(RESOURCE_ID);
-		if (source == null || source.length == 0) {
+	/** Write every module of the compile-time API below a new class path root. */
+	public static function writeProjectApi(root:String):Void {
+		for (module in apiModules()) {
+			final path = Path.join(root, module);
+			ensureDirectory(Path.dirname(path));
+			Fs.writeFileSync(path, projectApiSource(module), {flag: "wx", mode: 0x1a4});
+		}
+	}
+
+	/** The packaged modules of the compile-time API, as paths below a class path root, in name order. */
+	static function apiModules():Array<String> {
+		final modules = [
+			for (name in Resource.listNames())
+				if (StringTools.startsWith(name, RESOURCE_PREFIX)) name.substr(RESOURCE_PREFIX.length)
+		];
+		modules.sort(compareText);
+		if (modules.indexOf(API_PACKAGE + "/WordPress.hx") < 0) {
 			throw new CliFailure("WPHX3300", "packaged Haxe project API resource is missing", 70, "haxe-typing-and-plan");
+		}
+		return modules;
+	}
+
+	static function projectApiSource(module:String):String {
+		final source = Resource.getString(RESOURCE_PREFIX + module);
+		if (source == null || source.length == 0) {
+			throw new CliFailure("WPHX3300", "packaged Haxe project API resource is missing: " + module, 70, "haxe-typing-and-plan");
 		}
 		return source;
 	}
@@ -77,14 +105,44 @@ class PluginMacroRuntime {
 
 	static function assertNoProjectShadow(context:ProjectContext):Void {
 		for (root in context.bootstrap.sourceRoots.concat(context.bootstrap.testRoots)) {
-			final relative = root + "/" + SOURCE_PATH;
-			if (Fs.existsSync(Path.resolve(context.bootstrap.root, relative))) {
-				throw new CliFailure("WPHX3302", "project source may not shadow the packaged WordPressHx compile-time API", 6, "haxe-typing-and-plan",
-					relative, [
-						"Rename the colliding module; import wordpresshx.WordPress from the exact SDK instead."
+			final relative = root + "/" + API_PACKAGE;
+			final shadow = firstModule(Path.resolve(context.bootstrap.root, relative), relative);
+			if (shadow != null) {
+				throw new CliFailure("WPHX3302", "project source may not shadow the packaged WordPressHx compile-time API", 6, "haxe-typing-and-plan", shadow,
+					[
+						"Move the module out of the wordpresshx package, which the SDK owns; import wordpresshx.WordPress from the exact SDK instead."
 					]);
 			}
 		}
+	}
+
+	/**
+		The first Haxe module or link below a directory of the SDK-owned
+		package, or null. Every module there can shadow the API: Haxe resolves an
+		unqualified type name in the API module's own package before the
+		standard library, so a project `wordpresshx/plan/Std.hx` would replace
+		`Std` inside the plan modules.
+	**/
+	static function firstModule(directory:String, relative:String):Null<String> {
+		if (!Fs.existsSync(directory) || !Fs.lstatSync(directory).isDirectory()) {
+			return null;
+		}
+		final names = Fs.readdirSync(directory);
+		names.sort(compareText);
+		for (name in names) {
+			final stats = Fs.lstatSync(Path.join(directory, name));
+			// A case-insensitive file system resolves `Std.hx` to `Std.HX` too.
+			if (stats.isSymbolicLink() || (stats.isFile() && StringTools.endsWith(name.toLowerCase(), ".hx"))) {
+				return relative + "/" + name;
+			}
+			if (stats.isDirectory()) {
+				final nested = firstModule(Path.join(directory, name), relative + "/" + name);
+				if (nested != null) {
+					return nested;
+				}
+			}
+		}
+		return null;
 	}
 
 	static function ensureDirectory(path:String):Void {

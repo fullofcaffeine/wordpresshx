@@ -4,7 +4,11 @@
 -cp project-api
 -main wordpresshx.cli.WphxMain
 -resource assets/development-reload-client.js@wordpresshx-development-reload-client
--resource project-api/wordpresshx/WordPress.hx@wordpresshx-project-api
+-resource project-api/wordpresshx/WordPress.hx@wordpresshx-project-api/wordpresshx/WordPress.hx
+-resource project-api/wordpresshx/plan/PluginPlan.hx@wordpresshx-project-api/wordpresshx/plan/PluginPlan.hx
+-resource project-api/wordpresshx/plan/PluginPlanCodec.hx@wordpresshx-project-api/wordpresshx/plan/PluginPlanCodec.hx
+-resource project-api/wordpresshx/plan/PluginPlanRules.hx@wordpresshx-project-api/wordpresshx/plan/PluginPlanRules.hx
+-resource project-api/wordpresshx/plan/PhpTargetRules.hx@wordpresshx-project-api/wordpresshx/plan/PhpTargetRules.hx
 -resource ../../tooling/php-quality/composer.json@wordpresshx-php-quality-composer-json
 -resource ../../tooling/php-quality/composer.lock@wordpresshx-php-quality-composer-lock
 -resource ../../tooling/php-quality/phpcs-compat-private.xml@wordpresshx-php-quality-phpcs-compat-private

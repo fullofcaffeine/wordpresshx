@@ -37,7 +37,7 @@ class WordPressI18nPlan {
 		if (header.textDomain != slug || locale.catalog.textDomain.toString() != slug) {
 			throw "SDK-055 plugin, header, and catalog text domains must match";
 		}
-		if (header.requiresWordPress != "7.0" || header.requiresPhp != "7.4") {
+		if (header.requiresWordPress != PluginBootstrapPlan.REQUIRES_WORDPRESS || header.requiresPhp != PluginBootstrapPlan.REQUIRES_PHP) {
 			throw "SDK-055 requires the exact wp70-release floor profile";
 		}
 		final sourceByPath:Map<String, Bool> = [];

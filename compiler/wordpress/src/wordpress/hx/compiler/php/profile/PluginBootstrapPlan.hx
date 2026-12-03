@@ -5,6 +5,12 @@ import reflaxe.php.ir.PhpSourceRange;
 
 /** Closed SDK-022 file/symbol plan for one wp70-release plugin bootstrap. **/
 class PluginBootstrapPlan {
+	/** The `Requires at least` floor of the wp70-release profile. */
+	public static inline final REQUIRES_WORDPRESS = "7.0";
+
+	/** The `Requires PHP` floor of the wp70-release profile. */
+	public static inline final REQUIRES_PHP = "7.4";
+
 	static final SLUG = ~/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 	public final profileId:String;
@@ -31,7 +37,7 @@ class PluginBootstrapPlan {
 		if (header.textDomain != slug) {
 			throw "Plugin Text Domain must match the plugin slug";
 		}
-		if (header.requiresWordPress != "7.0" || header.requiresPhp != "7.4") {
+		if (header.requiresWordPress != REQUIRES_WORDPRESS || header.requiresPhp != REQUIRES_PHP) {
 			throw "wp70-release bootstrap requires WordPress 7.0 and PHP 7.4 headers";
 		}
 		this.profileId = "wp70-release";

@@ -791,6 +791,59 @@ swapped. On WordPress 7.0 it checks the route, the block on the public page,
 and the filtered title with the defaults, after a save, with a hostile value,
 and with an array and `"yes"` stored directly in the options.
 
+## The plugin plan
+
+`WordPress.plugin` runs in the stock Haxe typing compile and writes what it
+collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v7`).
+`wphx` reads the plan, checks it again, and emits the PHP from it. The
+packaged compile-time API holds the shared parts, so the macro and the reader
+cannot drift apart:
+
+- `project-api/wordpresshx/plan/PluginPlan.hx` holds the plan types. They
+  describe WordPress semantics (hooks, routes, settings, block renders) and
+  import nothing from the PHP compiler; the `php` options are the only
+  target-specific values. The macro collects into these types, and the CLI
+  emitters read them (`src/wordpresshx/cli/project/PluginPlanTools.hx` adds
+  the shared queries, such as `plan.callbacks()`).
+- `project-api/wordpresshx/plan/PluginPlanCodec.hx` defines the JSON once.
+  Each plan type has one record that names each field with its codec; the
+  macro writes the plan with it in the Haxe interpreter and `wphx` reads it
+  with it in Node. Reading checks shape only.
+- `project-api/wordpresshx/plan/PluginPlanRules.hx` holds the WordPress rules
+  for plan values (slugs, option names, display text, REST paths, the
+  `Update URI`), and `PhpTargetRules.hx` the PHP emitter's rules (superglobals,
+  adapter method names, the namespace). The macro reports a broken rule at
+  the source; the reader (`PluginPlanReader`) applies the same rules again,
+  because a project macro can rewrite the plan file.
+- The PHP side derives the plugin header and the PHP namespace from a plan in
+  `src/wordpresshx/cli/project/PluginPhpTarget.hx`.
+
+To add a capability to the plan:
+
+1. Add the field or type to `PluginPlan.hx`, and one `r.field(...)` line to
+   its record in `PluginPlanCodec.hx`. The compiler then reports every place
+   that builds a value of the type without the new field.
+2. Collect it in `WordPress.hx` and report a broken rule there with a
+   positioned error. Put a rule that the reader must apply again in
+   `PluginPlanRules` (or in `PhpTargetRules` when only the PHP emitter needs
+   it), and call it from both sides.
+3. Recheck it in `PluginPlanReader.hx`, in the order the plan's sections
+   depend on each other, and emit it from the PHP adapters.
+4. Update the hand-written plans in `test/project-api/expected/` and add a
+   tamper case to the scaffold test that refuses a rewritten value.
+   `scripts/test-project-api.py` reads and writes every expected plan with the
+   codec in Node and in the Haxe interpreter and requires the macro's exact
+   bytes.
+
+The project API is packaged as one resource per module, named
+`wordpresshx-project-api/<path>` in `profiles/wphx.hxml`; `wphx` writes every
+such resource, so a new module needs only its `-resource` line. The SDK owns
+the `wordpresshx` package: a project module anywhere in it is refused
+(`WPHX3302`), because it could replace a standard-library class inside the API
+modules. The published
+`.wphx/plugin-plan.json` in the build output is a separate summary of the
+plan, written by `PluginEmitter`.
+
 ## Installable plugin ZIP
 
 `wphx build` writes `dist/<slug>.zip` next to the plugin folder

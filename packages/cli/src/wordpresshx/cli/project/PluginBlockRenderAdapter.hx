@@ -13,6 +13,7 @@ import reflaxe.php.ir.PhpType;
 import reflaxe.php.ir.PhpVisibility;
 import wordpresshx.cli.project.PluginBlockRender.PluginBlockAttribute;
 import wordpresshx.cli.project.PluginEditorBuild.PluginEditorBlock;
+import wordpresshx.plan.PluginPlan;
 
 /** Native `render_callback` adapter for one dynamic block. */
 class PluginBlockRenderAdapter {
@@ -53,7 +54,7 @@ class PluginBlockRenderAdapter {
 	**/
 	public static function method(plan:PluginPlan, block:PluginEditorBlock, render:PluginBlockRender, markupClass:String,
 			settings:Array<PluginSetting>):PhpMethod {
-		final source = PhpSourceRange.at(plan.sourcePath, plan.startLine, plan.startColumn, plan.endLine, plan.endColumn);
+		final source = PluginPhpTarget.source(plan.location);
 		final name = methodName(block);
 		final locals:Array<PhpStmt> = [
 			for (parameter in render.parameters)
@@ -75,7 +76,7 @@ class PluginBlockRenderAdapter {
 		final body:Array<PhpStmt> = [
 			PhpIf(PhpFunctionCall("\\is_array", [PhpVar(ATTRIBUTES)]), locals.concat(typed)),
 			PhpExprStmt(PhpFunctionCall("\\_doing_it_wrong", [
-				PhpString(plan.namespace + "\\PrivateBridge::" + name),
+				PhpString(plan.php.namespace + "\\PrivateBridge::" + name),
 				PhpString(message),
 				PhpString(plan.version)
 			])),
