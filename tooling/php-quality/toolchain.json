@@ -95,6 +95,14 @@
         "reason": "reflaxe.php derives collision-safe Hx_<length>_<segment> class names from Haxe class paths and declares them in the plugin's own namespace; every WordPress correctness, escaping, and security sniff stays enabled."
       },
       {
+        "id": "server-hxx-settings-intro",
+        "scope": "includes/PrivateBridge.php: in a settings page method, the one statement that prints the page's server HXX intro",
+        "excludes": [
+          "WordPress.Security.EscapeOutput.OutputNotEscaped"
+        ],
+        "reason": "The statement prints the string that a reflaxe.php markup class returns for server HXX, in which every value already went through esc_html, esc_attr, esc_url, or wp_kses_post at its position (ADR-012); escaping it again would encode it twice. The sniff cannot see through the static call, so the CLI writes a fixed inline phpcs:ignore for this one sniff on the line before that statement only. Every other output statement, and every other sniff on that line, stays blocking."
+      },
+      {
         "id": "fail-closed-loader-diagnostics",
         "scope": "includes/autoload.php fixed WPHX5201 and WPHX5202 messages",
         "excludes": [

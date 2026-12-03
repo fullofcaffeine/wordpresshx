@@ -12,6 +12,14 @@ class PluginSettingsPage {
 	public final capability:String;
 
 	public final settings:Array<PluginSetting>;
+
+	/**
+		The markup-package function the page prints between its heading and
+		its form, or null. It takes one parameter per setting, named after the
+		option, in the order of `settings`, and returns ServerMarkup.
+	**/
+	public final intro:Null<PluginHookCallback>;
+
 	public final sourcePath:String;
 	public final startLine:Int;
 	public final startColumn:Int;
@@ -19,12 +27,13 @@ class PluginSettingsPage {
 	public final endColumn:Int;
 
 	public function new(slug:String, title:String, menuTitle:String, capability:String, settings:Array<PluginSetting>, sourcePath:String, startLine:Int,
-			startColumn:Int, endLine:Int, endColumn:Int) {
+			startColumn:Int, endLine:Int, endColumn:Int, ?intro:PluginHookCallback) {
 		this.slug = slug;
 		this.title = title;
 		this.menuTitle = menuTitle;
 		this.capability = capability;
 		this.settings = settings.copy();
+		this.intro = intro;
 		this.sourcePath = sourcePath;
 		this.startLine = startLine;
 		this.startColumn = startColumn;

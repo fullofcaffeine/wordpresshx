@@ -491,7 +491,10 @@ enum abstract SettingsCapability(String) to String {
 	final ManageOptions = "manage_options";
 }
 
-/** The fields of one `SettingsPage.options` call. All are required. */
+/**
+	The required fields of one `SettingsPage.options` call. The macro also
+	admits an optional `intro`, documented on `SettingsPage.options`.
+**/
 typedef SettingsPageOptions = {
 	/**
 		The page slug in `options-general.php?page=<slug>`, which is also the
@@ -544,6 +547,32 @@ final class SettingRegistration {
 	saves.
 **/
 final class SettingsPage {
+	/**
+		Declare one settings page with the fields of `SettingsPageOptions`
+		and, optionally, `intro`.
+
+		`intro` names server HXX that the page prints between its heading and
+		its form: a public static function of the markup package,
+		`<entry package>.markup`, that returns `ServerMarkup`. It takes the
+		current value of each setting, in the order `settings` lists them,
+		each parameter named after its option and typed like the setting
+		(`String` for a text field, `Bool` for a checkbox):
+
+		```haxe
+		SettingsPage.options({
+			slug: "greeting-settings",
+			title: "Greeting settings",
+			menuTitle: "Greeting",
+			capability: SettingsCapability.ManageOptions,
+			settings: [Setting.field("greeting_settings_text", "Greeting text", Greeting.cleanText)],
+			intro: GreetingPage.intro // intro(greeting_settings_text:String):ServerMarkup
+		})
+		```
+
+		The intro does not replace or change the form, which stays the native
+		Settings API form. Its type depends on the page's settings, so the
+		macro checks it rather than this typedef.
+	**/
 	public static macro function options(page:ExprOf<SettingsPageOptions>):ExprOf<SettingsPageRegistration> {
 		return WordPress.collectSettingsPage(page);
 	}
@@ -627,9 +656,21 @@ private typedef CollectedParameter = {
 	final type:String;
 }
 
-/** A markup-package function that a generated adapter calls; `block` names the dynamic block it renders, if any. */
+/** What calls a markup-package function through generated PHP. */
+private enum MarkupCaller {
+	/** The adapter of a hook callback. */
+	HookCaller;
+
+	/** The render adapter of this dynamic block. */
+	BlockCaller(block:String);
+
+	/** The page method of the settings page with this slug, which prints the function's result as its intro. */
+	SettingsPageCaller(slug:String);
+}
+
+/** A markup-package function that generated PHP calls. */
 private typedef PlannedMarkupFunction = {
-	final block:Null<String>;
+	final caller:MarkupCaller;
 	final className:String;
 	final methodName:String;
 	final parameters:Array<CollectedParameter>;
@@ -668,6 +709,10 @@ private typedef CollectedSettingsPage = {
 	final menuTitle:String;
 	final capability:String;
 	final settings:Array<CollectedSetting>;
+
+	/** The markup-package function the page prints above its form, if any. */
+	final intro:Null<CollectedCallback>;
+
 	final location:SourceLocation;
 }
 
@@ -985,12 +1030,13 @@ final class WordPress {
 		}
 		final fields = switch page.expr {
 			case EObjectDecl(values): values;
-			case _: Context.error("SettingsPage.options takes an inline object with slug, title, menuTitle, capability, and settings", page.pos);
+			case _: Context.error("SettingsPage.options takes an inline object with slug, title, menuTitle, capability, settings, and an optional intro",
+					page.pos);
 		};
 		final known = ["slug", "title", "menuTitle", "capability", "settings"];
 		final seen = new Map<String, Expr>();
 		for (field in fields) {
-			if (known.indexOf(field.field) < 0) {
+			if (known.indexOf(field.field) < 0 && field.field != "intro") {
 				Context.error("Unknown SettingsPage.options field " + field.field, field.expr.pos);
 			}
 			if (seen.exists(field.field)) {
@@ -1032,6 +1078,8 @@ final class WordPress {
 		final menuTitle = displayText(requiredField(seen, "menuTitle"), "SettingsPage.options menuTitle");
 		final capability = capabilityConstant(capabilityExpr);
 		final settings = collectSettings(requiredField(seen, "settings"));
+		final introExpr = seen.get("intro");
+		final intro = introExpr == null ? null : settingsIntro(introExpr, settings);
 		for (existing in pages) {
 			if (existing.slug == slug) {
 				Context.error("Duplicate settings page slug `" + slug + "`: WordPress keeps one admin page and one settings group per slug",
@@ -1051,9 +1099,77 @@ final class WordPress {
 			menuTitle: menuTitle,
 			capability: capability,
 			settings: settings,
+			intro: intro,
 			location: sourceLocation(position)
 		});
 		return macro wordpresshx.WordPress.SettingsPageRegistration.collected;
+	}
+
+	/**
+		The intro of a settings page. The page method passes it the value of
+		each setting, named after its option, in the order the page lists them,
+		and prints its result between the heading and the form without
+		escaping it again. So it must be server HXX: a function of the markup
+		package that returns exactly `ServerMarkup` and takes exactly those
+		parameters. This stock compile sees only its signature; the reflaxe.php
+		compile of the package checks it again (checkMarkupCallbacks).
+	**/
+	static function settingsIntro(expression:Expr, settings:Array<CollectedSetting>):CollectedCallback {
+		final label = "SettingsPage.options intro";
+		final method = staticMethod(expression, label);
+		if (!inMarkupPackage(method.className)) {
+			final pack = markupPackage();
+			Context.error(label
+				+ " "
+				+ method.display
+				+ " must be in the markup package"
+				+ (pack == null ? ", and this build has none" : " " + pack)
+				+ ": only that package compiles server HXX, which escapes every value the page prints",
+				expression.pos);
+		}
+		final expected = "(" + [for (setting in settings) setting.name + ":" + setting.type].join(", ") + "):ServerMarkup";
+		if (!exactly(method.result, isServerMarkup)) {
+			Context.error(label
+				+ " "
+				+ method.display
+				+ " returns "
+				+ TypeTools.toString(method.result)
+				+ ", but the page prints the intro as HTML without escaping it again, so it must return ServerMarkup: "
+				+ method.display
+				+ expected,
+				expression.pos);
+		}
+		var same = method.arguments.length == settings.length;
+		for (index in 0...method.arguments.length) {
+			final argument = method.arguments[index];
+			same = same
+				&& !argument.opt
+				&& argument.name == settings[index].name
+				&& exactly(argument.t, type -> markupParameterType(type) == settings[index].type);
+		}
+		if (!same) {
+			final actual = "(" + [
+				for (argument in method.arguments)
+					(argument.opt ? "?" : "") + argument.name + ":" + TypeTools.toString(argument.t)
+			].join(", ") + ")";
+			Context.error(label
+				+ " "
+				+ method.display
+				+ " takes "
+				+ actual
+				+ ", but the page passes the value of each setting, named after its option, in the order the settings are listed: "
+				+ method.display
+				+ expected,
+				expression.pos);
+		}
+		return {
+			className: method.className,
+			methodName: method.methodName,
+			parameters: [for (setting in settings) {name: setting.name, type: setting.type}],
+			returnType: "ServerMarkup",
+			location: method.location,
+			reference: expression.pos
+		};
 	}
 
 	static function collectSettings(expression:Expr):Array<CollectedSetting> {
@@ -1826,43 +1942,51 @@ final class WordPress {
 
 	/**
 		Check, inside the reflaxe.php compile of the markup package, every
-		function a generated adapter calls: the hook callbacks the plugin plan
-		wires to the package, and the render function of each dynamic block.
-		The plan comes from the stock compile, which saw only signatures (and a
-		project macro can rewrite it); a render function comes from the editor
-		compile, which only read its name. Each adapter returns the function's
-		result to WordPress as is, so each must exist here as a public static
-		method that returns exactly ServerMarkup and takes exactly the planned
-		parameters.
+		function that generated PHP calls: the hook callbacks the plugin plan
+		wires to the package, the render function of each dynamic block, and
+		the intro of each settings page. The plan comes from the stock compile,
+		which saw only signatures (and a project macro can rewrite it); a
+		render function comes from the editor compile, which only read its
+		name. The generated PHP returns or prints each function's result as
+		is, so each must exist here as a public static method that returns
+		exactly ServerMarkup and takes exactly the planned parameters.
 
 		`wordpress-hx-markup-callbacks` lists hook callbacks as
-		`<class>.<method>(<name>:<type>,...)`, and `wordpress-hx-block-renders`
+		`<class>.<method>(<name>:<type>,...)`; `wordpress-hx-block-renders`
 		lists render functions as `<block name>=<class>.<method>(...)`, where
-		the parameters are the block's attributes in declaration order. Entries
-		are separated by `;`.
+		the parameters are the block's attributes in declaration order; and
+		`wordpress-hx-settings-intros` lists intros as
+		`<page slug>=<class>.<method>(...)`, where the parameters are the
+		page's settings in the order it lists them. Entries are separated by
+		`;`.
 	**/
 	public static function checkMarkupCallbacks():Void {
-		final hooks = plannedMarkupFunctions("wordpress-hx-markup-callbacks", false);
-		final renders = plannedMarkupFunctions("wordpress-hx-block-renders", true);
-		if (hooks.length == 0 && renders.length == 0) {
+		final hooks = plannedMarkupFunctions("wordpress-hx-markup-callbacks", null, _ -> HookCaller);
+		final renders = plannedMarkupFunctions("wordpress-hx-block-renders", ~/^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/, block -> BlockCaller(block));
+		final intros = plannedMarkupFunctions("wordpress-hx-settings-intros", ~/^[a-z0-9]+(?:-[a-z0-9]+)*$/, slug -> SettingsPageCaller(slug));
+		final planned = hooks.concat(renders).concat(intros);
+		if (planned.length == 0) {
 			return;
 		}
 		Context.onAfterTyping(types -> {
-			for (planned in hooks.concat(renders)) {
-				checkMarkupCallback(planned, types);
+			for (entry in planned) {
+				checkMarkupCallback(entry, types);
 			}
 		});
 	}
 
-	static function plannedMarkupFunctions(define:String, withBlock:Bool):Array<PlannedMarkupFunction> {
+	/** The entries of one define; `key` matches the `<key>=` prefix that the define's entries need, or is null when they have none. */
+	static function plannedMarkupFunctions(define:String, key:Null<EReg>, caller:String->MarkupCaller):Array<PlannedMarkupFunction> {
 		final value = Context.definedValue(define);
 		if (value == null || value.length == 0) {
 			return [];
 		}
-		final pattern = ~/^(?:([a-z][a-z0-9-]*\/[a-z][a-z0-9-]*)=)?([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+)\.([A-Za-z_][A-Za-z0-9_]*)\(((?:[A-Za-z_][A-Za-z0-9_]*:(?:String|Int|Bool)(?:,[A-Za-z_][A-Za-z0-9_]*:(?:String|Int|Bool))*)?)\)$/;
+		final pattern = ~/^(?:([a-z0-9][a-z0-9\/-]*)=)?([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+)\.([A-Za-z_][A-Za-z0-9_]*)\(((?:[A-Za-z_][A-Za-z0-9_]*:(?:String|Int|Bool)(?:,[A-Za-z_][A-Za-z0-9_]*:(?:String|Int|Bool))*)?)\)$/;
 		return [
 			for (entry in value.split(";")) {
-				if (!pattern.match(entry) || (pattern.matched(1) != null) != withBlock) {
+				final matched = pattern.match(entry);
+				final prefix = matched ? pattern.matched(1) : null;
+				if (!matched || (prefix != null) != (key != null) || (key != null && !key.match(prefix))) {
 					Context.fatalError(define + " has an invalid entry: " + entry, Context.currentPos());
 				}
 				final listed = pattern.matched(4);
@@ -1874,7 +1998,7 @@ final class WordPress {
 					}
 				}
 				{
-					block: pattern.matched(1),
+					caller: caller(prefix),
 					className: pattern.matched(2),
 					methodName: pattern.matched(3),
 					parameters: parameters
@@ -1892,11 +2016,11 @@ final class WordPress {
 			+ methodName
 			+ "("
 			+ [for (parameter in parameters) parameter.name + ":" + parameter.type].join(", ") + "):ServerMarkup";
-		final block = planned.block;
-		final subject = block == null ? "The plugin plan wires the hook callback " + signature : "The dynamic block "
-			+ block
-			+ " renders with "
-			+ signature;
+		final subject = switch planned.caller {
+			case HookCaller: "The plugin plan wires the hook callback " + signature;
+			case BlockCaller(block): "The dynamic block " + block + " renders with " + signature;
+			case SettingsPageCaller(slug): "The settings page " + slug + " prints its intro with " + signature;
+		};
 		var owner:Null<ClassType> = null;
 		for (type in types) {
 			switch type {
@@ -1967,7 +2091,11 @@ final class WordPress {
 			case _: false;
 		};
 		if (!matches) {
-			final rule = block == null ? "; the adapter returns its result to WordPress unchanged, so it must be a public static method that returns ServerMarkup with exactly these parameters" : "; the render adapter passes it the block's attributes and returns its result to WordPress unchanged, so it must be a public static method that returns ServerMarkup and takes one parameter per attribute, with the attribute's name and type, in the order the attribute class declares them";
+			final rule = switch planned.caller {
+				case HookCaller: "; the adapter returns its result to WordPress unchanged, so it must be a public static method that returns ServerMarkup with exactly these parameters";
+				case BlockCaller(_): "; the render adapter passes it the block's attributes and returns its result to WordPress unchanged, so it must be a public static method that returns ServerMarkup and takes one parameter per attribute, with the attribute's name and type, in the order the attribute class declares them";
+				case SettingsPageCaller(_): "; the page passes it the value of each setting and prints its result unchanged, so it must be a public static method that returns ServerMarkup and takes one parameter per setting, named after its option and with its type, in the order the page lists the settings";
+			};
 			Context.error(subject + ", but reflaxe.php compiles " + className + "." + methodName + " as " + TypeTools.toString(field.type) + rule, field.pos);
 			return;
 		}
@@ -2461,9 +2589,12 @@ final class WordPress {
 	}
 
 	static function encodeSettingsPage(page:CollectedSettingsPage):String {
+		final intro = page.intro;
 		return '{"capability":'
 			+ Json.stringify(page.capability)
 			+ encodeLocation(page.location)
+			+ ',"intro":'
+			+ (intro == null ? "null" : encodeCallback(intro))
 			+ ',"menuTitle":'
 			+ Json.stringify(page.menuTitle)
 			+ ',"settings":['

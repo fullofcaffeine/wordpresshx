@@ -29,14 +29,21 @@ The closed policy is:
   file-count, classmap, and analysis-level identities.
 
 Generated-code exceptions are versioned in `toolchain.json` and implemented by
-the three narrow rulesets. The private compiler lane receives no automatic
-formatting or WordPress style rules because changing compiler-owned runtime
-bytes would invalidate its evidence. It still receives all correctness,
+the three narrow rulesets, except `server-hxx-settings-intro`, which is a
+fixed inline annotation that the CLI writes before one generated statement.
+The private compiler lane receives no automatic formatting or WordPress style
+rules because changing compiler-owned runtime bytes would invalidate its
+evidence. It still receives all correctness,
 compatibility, symbol, classmap, and autoload checks. The public lane excludes
 only stable Haxe-visible naming (including the compiler-derived class names of
 a plugin's markup package), generalized printer layout, and fixed
 fail-closed loader diagnostics; input, output, SQL, nonce, capability, escaping,
-and other security diagnostics remain blocking.
+and other security diagnostics remain blocking. The one escaping exception is
+the statement of a settings page method that prints the page's server HXX
+intro: it echoes a markup class's result, which server HXX already escaped,
+so the CLI writes a fixed `phpcs:ignore` for
+`WordPress.Security.EscapeOutput.OutputNotEscaped` on the line before it
+(`server-hxx-settings-intro` in `toolchain.json`).
 
 Install and exercise the policy from the repository root:
 

@@ -28,23 +28,30 @@ These capabilities are on `main` and runtime-tested in real WordPress 7.0. Each 
   - a typed record response.
 
   Over HTTP the route returns 200 for an allowed user, 401 or 403 for others, 400 for bad input and 404 for a path that does not match. A query string cannot override a path value. Checked by `scripts/scaffold/test-plugin-rest.py`.
-- **An admin settings page.** A plugin declares a page under the Settings menu and its settings. A setting's type comes from its sanitize method: `(String) -> String` gives a text field and `(Bool) -> Bool` gives a checkbox.
+- **An admin settings page with a server HXX intro.** A plugin declares a page under the Settings menu and its settings. A setting's type comes from its sanitize method: `(String) -> String` gives a text field and `(Bool) -> Bool` gives a checkbox. An optional `intro` names a server HXX function in the markup package; the page prints its markup between the heading and the form.
   ```haxe
+  // src/greeting/settings/Site.hx
   WordPress.plugin({settingsPages: [
     SettingsPage.options({
       slug: "greeting-settings", title: "Greeting settings", menuTitle: "Greeting",
       capability: SettingsCapability.ManageOptions,
-      settings: [Setting.field("greeting_settings_text", "Greeting text", Greeting.cleanText)]
+      settings: [Setting.field("greeting_settings_text", "Greeting text", Greeting.cleanText)],
+      intro: GreetingPage.intro
     })
   ]})
+
+  // src/greeting/settings/markup/GreetingPage.hx
+  public static function intro(greeting_settings_text:String):ServerMarkup {
+    return <p>Visitors see this greeting: <strong>{greeting_settings_text}</strong></p>;
+  }
   ```
-  The generated PHP uses the WordPress Settings API (`add_options_page`, `register_setting`, `add_settings_field`), so WordPress itself enforces the rules:
+  The intro takes the current value of each setting, named after its option, in the order the page lists them. The generated PHP uses the WordPress Settings API (`add_options_page`, `register_setting`, `add_settings_field`, `settings_fields`, `submit_button`), so WordPress itself enforces the rules; the intro does not replace or change the form:
   - **Capability:** a user without the capability is refused the page and the save.
   - **Nonce:** `options.php` rejects a save whose nonce is invalid.
   - **Sanitizing:** every value passes through the typed sanitize method, also when other code calls `update_option`. A value of the wrong type keeps the stored value.
-  - **Escaping:** the stored text is written into the form with `esc_attr`.
+  - **Escaping:** the stored text is written into the form with `esc_attr`, and server HXX escapes every value in the intro for its position.
 
-  A missing capability, an unknown setting type, a duplicate page or option, or a name without the plugin prefix is a compile error at the line that causes it. Limits: the page body is the standard settings form, not server HXX (`wordpresshx-sdk-plan.5.14`); only text fields and checkboxes; only pages under the Settings menu that require `manage_options`. Runtime-tested by `scripts/scaffold/test-plugin-settings.py`, which `scripts/scaffold/test-production.sh` runs. Over HTTP it checks an administrator, a subscriber, valid and invalid nonces, the stored values, and a hostile stored value that renders escaped.
+  A missing capability, an unknown setting type, a duplicate page or option, or a name without the plugin prefix is a compile error at the line that causes it. So is an intro outside the markup package, one that does not return exactly `ServerMarkup`, and one whose parameters differ from the settings in name, type, number, or order. The markup package's reflaxe.php compile checks the intro again. Limits: the intro is the only server HXX on the page, above the native form (fields still render with the Settings API); only text fields and checkboxes; only pages under the Settings menu that require `manage_options`; `wphx dev` with an intro is untested. Runtime-tested by `scripts/scaffold/test-plugin-settings.py`, which `scripts/scaffold/test-production.sh` runs. Over HTTP it checks an administrator, a subscriber, valid and invalid nonces, the stored values, the intro with the saved values, and a hostile stored value that renders escaped in the form field and in the intro's attribute and text.
 - **Server HXX with escaping by position.** A Haxe function declared to return `ServerMarkup` can return markup directly, for example `return <a href={url}>{title}</a>;`. Every value goes through the WordPress escaper for where it appears:
   - text: `esc_html`;
   - attributes: `esc_attr`;
@@ -96,7 +103,7 @@ These capabilities are on `main` and runtime-tested in real WordPress 7.0. Each 
 
 The example plugin [`examples/first-vertical`](examples/first-vertical/README.md), Recipe Cards, uses the plugin capabilities above together: an action, a filter, a public and a capability-protected REST route, a dynamic block rendered by server HXX, and a settings page. `wphx build` builds it into an installable ZIP, which `scripts/examples/test-first-vertical-build.py` checks (run by `scripts/scaffold/test-production.sh`). No check installs the example itself in WordPress yet (`wordpresshx-sdk-plan.5.8`).
 
-Not yet available: admin pages with a server HXX body, top-level admin menus, settings fields other than text and checkbox, more than one block per plugin, and any release.
+Not yet available: admin pages whose whole body is server HXX (a settings page has an HXX intro above the native form), top-level admin menus, settings fields other than text and checkbox, more than one block per plugin, and any release.
 
 Claim records use the evidence terms `inventoried`, `typed`, `generated`, `runtime-tested`, and `production-supported`; no earlier term implies a later one. Vanilla `wp70-release`, opt-in `gutenberg-forward-23.4`, and any future WordPressHx provider result remain separate fields. See [ADR-001](docs/adr/001-product-and-repository-boundary.md) for the exact qualification and correction rules.
 
