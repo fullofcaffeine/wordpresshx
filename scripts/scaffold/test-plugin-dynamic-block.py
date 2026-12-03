@@ -9,7 +9,8 @@ render function there, write `block.json`, bundle `editor.js`, and register
 the block from the plugin's generated PHP with a render adapter as its
 `render_callback`. The test checks:
 
-- the plugin file inventory, `block.json` against the hand-written
+- the plugin file inventory, that `dist/typed-cards.zip` holds exactly
+  those files with the published bytes, `block.json` against the hand-written
   packages/cli/test/plugin-dynamic-block/expected/block.json, the
   `editor.asset.php` dependencies, and that no server code reached
   `editor.js`;
@@ -204,23 +205,23 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
     assert stages["browser-emission"] == "passed" and stages["asset-build"] == "passed", stages
 
     plugin = project / "build/wordpress" / SLUG
-    assert sorted(path.relative_to(plugin).as_posix() for path in plugin.rglob("*") if path.is_file()) == sorted(
-        [
-            f"{SLUG}.php",
-            "includes/Bootstrap.php",
-            "includes/PrivateBridge.php",
-            "includes/autoload.php",
-            "includes/register-adapters.php",
-            CARD_VIEW_PATH,
-            *[f"blocks/card/{name}" for name in BLOCK_FILES],
-        ]
-    )
+    plugin_files = [
+        f"{SLUG}.php",
+        "includes/Bootstrap.php",
+        "includes/PrivateBridge.php",
+        "includes/autoload.php",
+        "includes/register-adapters.php",
+        CARD_VIEW_PATH,
+        *[f"blocks/card/{name}" for name in BLOCK_FILES],
+    ]
+    assert sorted(path.relative_to(plugin).as_posix() for path in plugin.rglob("*") if path.is_file()) == sorted(plugin_files)
     assert_public_plugin_permissions(plugin)
+    blocks = import_module("test-plugin-blocks")
+    zip_entries = blocks.assert_package_holds(project, SLUG, plugin_files)
 
     metadata_bytes = (plugin / "blocks/card/block.json").read_bytes()
     assert json.loads(metadata_bytes) == expected_metadata, metadata_bytes
     assert metadata_bytes == (json.dumps(expected_metadata, sort_keys=True, separators=(",", ":")) + "\n").encode()
-    blocks = import_module("test-plugin-blocks")
     dependencies, version = blocks.parse_asset(plugin / "blocks/card/editor.asset.php")
     assert dependencies == expected_asset["dependencies"], dependencies
     script = (plugin / "blocks/card/editor.js").read_text()
@@ -260,5 +261,5 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
         "block": BLOCK,
         "version": version,
         "dependencies": dependencies,
-        "summary": {"negativeCases": negatives, "editorDependencies": dependencies},
+        "summary": {"negativeCases": negatives, "editorDependencies": dependencies, "zipEntries": zip_entries},
     }

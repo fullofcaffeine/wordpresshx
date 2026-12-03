@@ -387,7 +387,9 @@ front end, while the ones it applies by filtering the rendered HTML's first
 tag on `render_block` (custom CSS, block visibility) do; and `wphx dev` with a
 dynamic block is untested. `scripts/scaffold/test-plugin-dynamic-block.py`, which
 `scripts/scaffold/test-plugin-blocks.py` runs, checks the hand-reviewed
-goldens in `test/plugin-dynamic-block`, that no server code reaches
+goldens in `test/plugin-dynamic-block`, that the plugin ZIP holds exactly the
+published plugin files (the markup class and the block files included), that
+no server code reaches
 `editor.js`, and the compile-negative cases (a render function that does not
 return `ServerMarkup`, one whose parameter types differ from the attributes,
 one whose parameters are in another order, one renamed with `@:native` next
