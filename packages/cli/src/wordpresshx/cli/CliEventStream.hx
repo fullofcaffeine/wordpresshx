@@ -50,6 +50,10 @@ class CliEventStream {
 				NodeGlobals.process().stdout.write("✓ project compiler cache ready\n");
 			case "change-detected":
 				NodeGlobals.process().stdout.write("↻ " + Contract.integer(payload, "coalescedChanges", "change-detected payload") + " changed path(s)\n");
+			case "service-ready":
+				final service = Contract.string(payload, "serviceId", "service-ready payload");
+				final url = Contract.string(payload, "url", "service-ready payload");
+				NodeGlobals.process().stdout.write("✓ " + service + " ready at " + url + "\n");
 			case "watch-ready":
 				NodeGlobals.process().stdout.write("✓ watching effective inputs\n");
 			case "shutdown-started":

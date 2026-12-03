@@ -280,6 +280,11 @@ jobs:
       - name: Build the first-vertical example and check it in WordPress 7.0
         if: matrix.lane == 'compiler'
         run: bash scripts/examples/test-first-vertical.sh
+      # The README quick start as written: build and link wphx, then run
+      # wphx build and wphx dev in examples/first-vertical.
+      - name: Run the README quick start
+        if: matrix.lane == 'compiler'
+        run: bash scripts/examples/test-quick-start.sh
 
       # cli lane
       - name: Test Haxe and Genes PHP trace CLI

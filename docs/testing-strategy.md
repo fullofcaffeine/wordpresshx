@@ -348,6 +348,11 @@ The first-vertical plugin (`examples/first-vertical`) is a Tier B capability
 showcase: `bash scripts/examples/test-first-vertical.sh` builds it with
 `wphx build`, installs its ZIP in exact WordPress 7.0, and checks its hooks,
 routes, settings page, and block in the editor and on the front end.
+`bash scripts/examples/test-quick-start.sh` runs the root README's quick start
+on the same example: the documented CLI build and `npm link`, `wphx build`,
+and `wphx dev` until its ready line, one public route over HTTP, and a clean
+Ctrl-C exit. It does not exercise rebuilds, the block, or the settings page
+under `wphx dev`.
 
 Typed internationalization has one cross-layer system owner:
 `bash packages/gutenberg/scripts/test-i18n.sh`. It starts with literal catalog
