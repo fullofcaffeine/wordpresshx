@@ -54,15 +54,17 @@ Owner membership is reciprocal: an owner that declares a surface must appear
 in that scorecard, and no scorecard may borrow an owner that declares a
 different surface. Each clean proof names its exact workflow, job, run, commit,
 and covered owners. An owner without matching proof is listed explicitly under
-`unprovenOwners`; today the complete scaffolded plugin install owner remains
-unproven for the WordPress/package/migration scorecards rather than borrowing
-the narrower example or compiler jobs.
+`unprovenOwners`. The scaffolded plugin's ZIP is now installed, activated,
+deactivated, and deleted through WordPress 7.0's own plugin installer by
+`scripts/scaffold/test-plugin-rest.py`; installing over an older version
+(migration) remains unproven rather than borrowing the narrower example or
+compiler jobs.
 
 | Surface | Current evidence | Current limit |
 | --- | --- | --- |
 | `compiler-adapter` | Typed generic PHP IR/printer fixtures, an ordinary-Haxe → custom Reflaxe driver → mapped PHP → native PHP tracer, a typed semantic matrix with a stock-Haxe/PHP numeric-control-flow differential, clean package consumer, WordPress emitter fixtures, and bounded contract/output adapters | The real driver path admits only the matrix’s exact records; runtime/stdlib breadth and official Haxe target qualification remain unproved |
 | `wordpress-runtime-abi` | Exact PHP lanes plus clean WordPress 7.0/MySQL/MariaDB activation, hook, filter, REST, block, reflection, reference, and error observations | No general WordPress compatibility, version range, theme, full-site, or production claim |
-| `package-install` | Deterministic internal compiler/plugin packages, ownership replay, and two generated showcase plugins installed on WordPress | No public SDK package, theme/full-site package, upgrade/uninstall matrix, notices, or release proof |
+| `package-install` | Deterministic internal compiler/plugin packages, ownership replay, two generated showcase plugins installed on WordPress, and the `wphx build` plugin ZIP installed through WordPress 7.0's `Plugin_Upgrader` (PclZip and ZipArchive), activated, deactivated, and deleted | No public SDK package, theme/full-site package, upgrade matrix, SBOM, notices, or release proof |
 | `gutenberg-browser` | Strict Genes output, real Gutenberg editor and data registry, compact Chromium flows, accessibility, focus, and fatal-error checks | No general Gutenberg, Interactivity API, browser matrix, or production claim |
 | `migration-downstream` | Profile/generated-output mutations, static-block migration, and bounded adoption/downstream fixtures | No production adoption generator, real provider portfolio, or broad downstream compatibility |
 

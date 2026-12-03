@@ -74,8 +74,11 @@ contents or licensing of a future public generated artifact. In particular:
 - the HXX parser closure is compile-time-only and prohibited from generated
   runtime output by ADR-011;
 - Haxe standard-library/runtime copying has not yet been inventoried per target;
-- no scaffold, installable plugin/theme/site ZIP, or public package currently
-  exists to audit.
+- `wphx build` now writes an installable plugin ZIP (`dist/<slug>.zip`). Its
+  bytes, including the Haxe runtime classes copied into
+  `private/wordpresshx/runtime/`, have not been audited, and it carries no
+  license notices yet (`wordpresshx-sdk-101`); no theme or site ZIP or public
+  package exists.
 
 The official Haxe Foundation statement distinguishes its compiler and standard
 library licenses, and the GNU GPL FAQ explains why compiler output generally

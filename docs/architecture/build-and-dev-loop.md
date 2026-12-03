@@ -164,6 +164,14 @@ paths, stored entries, the 1980 ZIP epoch, regular-file mode `0644`, no extra
 fields, and no archive or entry comments. It has no host `zip`, Python, zlib,
 locale, timezone, mtime, or permission input.
 
+The plugin lane uses the same writer for an installable plugin ZIP. It writes
+`dist/<slug>.zip` instead of `dist/wordpress-hx.zip`, and the ZIP holds only
+the emitted plugin files below one top-level `<slug>/` folder. The report stays
+outside it as `dist/wordpress-hx-build.json`, because WordPress's plugin
+installer accepts a ZIP only when the plugin folder is its single top-level
+entry. [`packages/cli/README.md`](../../packages/cli/README.md#installable-plugin-zip)
+describes its contents and the WordPress install check.
+
 The SDK-042 gate compiles the Genes CLI twice, then builds the same fixture in
 two unrelated fresh roots with deliberately different input mtimes and modes.
 It byte-compares the complete ownership manifest, generated artifacts, report,

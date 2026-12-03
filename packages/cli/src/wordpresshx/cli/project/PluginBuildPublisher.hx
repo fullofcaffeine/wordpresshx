@@ -44,7 +44,7 @@ class PluginBuildPublisher {
 			final validators:Array<StageValidator> = [
 				{
 					validatorId: "wphx.deterministic-archive",
-					run: root -> ReproducibleBuild.validateStage(root, generation.paths, context, generation.packagePayloads)
+					run: root -> ReproducibleBuild.validateStage(root, generation.paths, context, generation.packagePayloads, false)
 				},
 				{
 					validatorId: "wphx.effective-inputs",
@@ -73,9 +73,9 @@ class PluginBuildPublisher {
 			return {outcome: outcome, manifestDigest: digest};
 		} catch (failure:OwnershipFailure) {
 			removeTemporary(temporaryRoot);
-			throw new CliFailure("WPHX3306", failure.message, 5, "ownership-publish", failure.relativePath, [
-				"Restore exact owned bytes and rerun; no partial plugin generation was published."
-			], failure);
+			// For example a hand-made ZIP at dist/<slug>.zip: wphx never overwrites a file it does not own.
+			final remediation = failure.code == "unowned-collision" ? "Move or delete the file that wphx does not own at this path, then rerun; nothing was published." : "Restore exact owned bytes and rerun; no partial plugin generation was published.";
+			throw new CliFailure("WPHX3306", failure.message, 5, "ownership-publish", failure.relativePath, [remediation], failure);
 		} catch (failure:Exception) {
 			removeTemporary(temporaryRoot);
 			throw failure;
@@ -86,17 +86,20 @@ class PluginBuildPublisher {
 	}
 
 	static function prepare(context:ProjectContext, emission:PluginEmission, quality:Null<PluginPhpQualityResult>) {
-		final paths = OwnershipPaths.resolve(context.bootstrap);
+		final paths = OwnershipPaths.plugin(context.bootstrap, emission.plan.slug);
 		final wordpressRoot = requiredRoot(context, "wordpress");
 		final metadataRoot = requiredRoot(context, paths.metadataRootId);
 		final pluginBase = wordpressRoot.path + "/" + emission.plan.slug;
 		final qualityPath = metadataRoot.path + "/.wphx/php-quality.json";
 		final effectiveBytes = OwnershipJson.encodeDocument(context.effectiveInputs);
+		// The installable ZIP holds exactly the emitted plugin files below one
+		// top-level <slug>/ folder. It is built from this in-memory emission, never
+		// from the live build tree, so hand-added or stale files cannot enter it.
 		final packagePayloads:Array<ReproduciblePayload> = [
 			for (file in emission.files)
 				{path: emission.plan.slug + "/" + file.relativePath, bytes: file.bytes}
 		];
-		final reproducible = ReproducibleBuild.create(context, packagePayloads);
+		final reproducible = ReproducibleBuild.create(context, packagePayloads, false);
 		final commonValidators = ["wphx.deterministic-archive", "wphx.plugin-public-php"];
 		if (quality != null) {
 			commonValidators.push("wphx.plugin-php-quality");
