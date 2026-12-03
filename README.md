@@ -1,14 +1,30 @@
 # WordPressHx
 
-WordPressHx lets you write ordinary WordPress plugins in typed [Haxe](https://haxe.org) and HXX, which is Haxe with inline HTML-like markup. Its command, `wphx`, turns that source into the plain PHP, JavaScript and `block.json` files that WordPress runs like any other plugin, and the PHP writes the HTML. WordPressHx does not replace, fork or patch WordPress.
+**Write a WordPress plugin in one typed language, and ship the plain PHP, JavaScript and `block.json` that WordPress already runs.**
+
+The language is [Haxe](https://haxe.org), with HXX, its inline HTML-like markup. The `wphx` command compiles a plugin written in them into the files WordPress runs like any other plugin, and the generated PHP writes the HTML. WordPressHx does not replace, fork or patch WordPress.
 
 > **Status: pre-release, milestone M1.** One plugin written only in Haxe and HXX, [Recipe Cards](examples/first-vertical/README.md), is runtime-tested. `bash scripts/examples/test-first-vertical.sh` builds it with `wphx build`, installs its ZIP in WordPress 7.0 with `Plugin_Upgrader` (the installer behind Plugins > Add New Plugin > Upload Plugin), and checks its action, filter, two REST routes, server-rendered block and settings page over HTTP and in the block editor. CI runs this check on every pull request that changes code. Recipe Cards is checked on WordPress 7.0 with PHP 8.4 and MariaDB 11.4 (the official `wordpress:7.0.0-php8.4-apache` image); narrower checks also use MySQL 8.4 and PHP 7.4. WordPress 7.0 is the only WordPress version tested. Nothing is released: no package is published, and nothing is production-supported.
+
+**Who it is for.** WordPress developers who maintain PHP together with JavaScript or TypeScript and want mistakes in the wiring between them (hook names, callback arguments, REST permissions, escaping, block attributes) found by a compiler, not by a visitor. You do not need to know Haxe to read the examples. Today it is for trying out, not for a site that must ship.
+
+**Why choose it:**
+
+- **Wiring mistakes are compile errors.** A hook is a typed reference, so its name cannot be misspelt. A callback that does not take what WordPress passes and a route handler that reads a parameter the path does not have both fail at the line that causes them, before WordPress runs.
+- **A REST route cannot ship without a permission decision.** WordPress only warns about a missing `permission_callback`; here the route does not compile until it says `Permission.Public` or names a capability.
+- **Output is escaped by where a value appears.** In server HXX the compiler picks `esc_html`, `esc_attr` or `esc_url` from the value's position, and a plain string in a URL attribute does not compile.
+- **A block is declared once.** One Haxe class gives the block's attributes to `block.json`, to the editor script and to the PHP render function, and a render function that disagrees with it does not compile.
+- **The result is a normal plugin.** `wphx build` writes a ZIP that installs through the WordPress upload screen. The server needs no Haxe or Node, and other plugins can inspect and unhook the generated callbacks.
+
+The checks behind these five: `packages/cli/scripts/test-project-api.py` (hook and route compile errors), `packages/hxx/scripts/test-server.sh` (escaping), `scripts/scaffold/test-plugin-dynamic-block.py` (the block), `scripts/scaffold/test-plugin-private-wordpress.sh` (inspecting and unhooking), and `scripts/examples/test-first-vertical.sh` (the ZIP installed and used in WordPress 7.0). The capabilities are few so far; see [Not yet](#not-yet).
+
+**[Why WordPressHx](docs/why-wordpresshx.md)** makes the full case: the problems of WordPress development in PHP plus JavaScript, a before and after for each, why Haxe, how it compares with PHPStan and TypeScript, what it costs today, and where it is going.
 
 Canonical source: [github.com/fullofcaffeine/wordpresshx](https://github.com/fullofcaffeine/wordpresshx).
 
 ## Why write a plugin in Haxe
 
-WordPress connects a plugin's PHP by strings and arrays, so many mistakes in a hand-written plugin raise no error. They show up later in a browser, or never. Here is one part of Recipe Cards written both ways.
+WordPress connects a plugin's PHP by strings and arrays, so many mistakes in a hand-written plugin raise no error. They show up later in a browser, or never. Here is one part of Recipe Cards written both ways. [Why WordPressHx](docs/why-wordpresshx.md) has a before and after for each problem, with the exact compile errors.
 
 **Before: hand-written PHP.** PHP and WordPress accept each commented line without an error:
 
@@ -205,7 +221,7 @@ Each plugin capability below is on `main` and runtime-tested in WordPress 7.0 on
 
 ## Direction
 
-This is the goal, not a current capability (epic `wordpresshx-khj`): a developer or an AI agent builds, checks and ships ordinary WordPress plugins, blocks, themes and complete sites using only typed Haxe and HXX, verified in real WordPress. Compile errors and machine-readable diagnostics should point at the source line, so that people and agents can fix a mistake before WordPress runs.
+This is the goal, not a current capability (epic `wordpresshx-khj`): a developer or an AI agent builds, checks and ships ordinary WordPress plugins, blocks, themes and complete sites using only typed Haxe and HXX, verified in real WordPress. Compile errors and machine-readable diagnostics should point at the source line, so that people and agents can fix a mistake before WordPress runs. [Why WordPressHx](docs/why-wordpresshx.md#6-direction) lists the planned work by task, including shorter declarations and typed WordPress API bindings (`wordpresshx-khj.1`).
 
 The intended build flow:
 
