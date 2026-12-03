@@ -55,7 +55,8 @@ class PluginEmitter {
 				if (markup == null) {
 					invalid("dynamic block " + block.name + " has no compiled markup package for its render function");
 				} else {
-					renderMethods.push(PluginBlockRenderAdapter.method(plan, block, render, PluginMarkupCompiler.phpClass(markup, render.className)));
+					renderMethods.push(PluginBlockRenderAdapter.method(plan, block, render, PluginMarkupCompiler.phpClass(markup, render.className),
+						plan.renderSettings(block.name, render.className, render.methodName)));
 				}
 			}
 		}
@@ -88,7 +89,7 @@ class PluginEmitter {
 		final privateRuntime = php.privateRuntime;
 		validate(files, plan, privateRuntime, php.markup, php.blocks, blockFiles.length > 0);
 		final planBytes = Buffer.from(ScaffoldJson.document(ScaffoldJson.object([
-			ScaffoldJson.field("schema", ScaffoldJson.text("wordpress-hx.plugin-plan.v6")),
+			ScaffoldJson.field("schema", ScaffoldJson.text("wordpress-hx.plugin-plan.v7")),
 			ScaffoldJson.field("kind", ScaffoldJson.text("plugin")),
 			ScaffoldJson.field("slug", ScaffoldJson.text(plan.slug)),
 			ScaffoldJson.field("profile", ScaffoldJson.text(plan.profile)),
@@ -102,6 +103,15 @@ class PluginEmitter {
 			ScaffoldJson.field("hooks", ScaffoldJson.array([for (hook in plan.hooks) hookValue(hook)])),
 			ScaffoldJson.field("routes", ScaffoldJson.array([for (route in plan.routes) routeValue(route)])),
 			ScaffoldJson.field("settingsPages", ScaffoldJson.array([for (page in plan.settingsPages) settingsPageValue(page)])),
+			ScaffoldJson.field("blockRenders", ScaffoldJson.array([
+				for (render in plan.blockRenders)
+					ScaffoldJson.object([
+						ScaffoldJson.field("block", ScaffoldJson.text(render.block)),
+						ScaffoldJson.field("className", ScaffoldJson.text(render.className)),
+						ScaffoldJson.field("methodName", ScaffoldJson.text(render.methodName)),
+						ScaffoldJson.field("settings", ScaffoldJson.array([for (setting in render.settings) ScaffoldJson.text(setting.name)]))
+					])
+			])),
 			ScaffoldJson.field("source", ScaffoldJson.object([
 				ScaffoldJson.field("path", ScaffoldJson.text(plan.sourcePath)),
 				ScaffoldJson.field("startLine", ScaffoldJson.number(plan.startLine)),

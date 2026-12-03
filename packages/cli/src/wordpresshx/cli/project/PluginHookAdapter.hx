@@ -29,10 +29,16 @@ class PluginHookAdapter {
 		without this filter, and an action does nothing. Either way it reports
 		the mismatch through `_doing_it_wrong()`, which WordPress shows only
 		when WP_DEBUG is on. Haxe callbacks keep their exact types.
+
+		The callback's setting parameters, after the hook's arguments, are not
+		hook arguments: the adapter passes each setting's stored value through
+		its generated setting method, and WordPress passes only the hook's
+		arguments (accepted_args counts only those).
 	**/
 	public static function method(plan:PluginPlan, callback:PluginHookCallback, privateClass:String):PhpMethod {
 		final source = PhpSourceRange.at(callback.sourcePath, callback.startLine, callback.startColumn, callback.endLine, callback.endColumn);
-		final call = PhpStaticCall("\\" + privateClass, callback.methodName, [for (parameter in callback.parameters) PhpVar(parameter.name)]);
+		final call = PhpStaticCall("\\" + privateClass, callback.methodName, callArguments(callback.parameters));
+		final hookParameters = [for (parameter in callback.parameters) if (!parameter.setting) parameter];
 		final typedCall:PhpStmt = switch callback.returnType {
 			case HookVoid: PhpExprStmt(call);
 			case HookString: PhpReturn(PhpCastString(call));
@@ -42,21 +48,21 @@ class PluginHookAdapter {
 			case HookMarkup: PhpReturn(call);
 		};
 		final isFilter = callback.returnType != HookVoid;
-		if (callback.parameters.length == 0) {
+		if (hookParameters.length == 0) {
 			return new PhpMethod(PhpPublic, true, false, id(callback.methodName), [], source, isFilter ? nativeType(callback.returnType) : PhpVoidType,
 				[typedCall]);
 		}
 		final parameters = [
-			for (parameter in callback.parameters)
+			for (parameter in hookParameters)
 				PhpParameter.named(id(parameter.name), null, false, false, PhpNull)
 		];
 		var matches:Null<PhpExpr> = null;
-		for (parameter in callback.parameters) {
+		for (parameter in hookParameters) {
 			matches = typeCheck(matches, parameter.type, PhpVar(parameter.name));
 		}
 		final adapterName = plan.namespace + "\\PrivateBridge::" + callback.methodName;
 		final arguments = "(" + [
-			for (parameter in callback.parameters)
+			for (parameter in hookParameters)
 				phpTypeName(parameter.type) + " $" + parameter.name
 		].join(", ") + ")";
 		final message = plan.name
@@ -76,7 +82,7 @@ class PluginHookAdapter {
 		final body:Array<PhpStmt> = isFilter ? [
 			PhpIf(matches, matched),
 			reportMismatch,
-			PhpReturn(PhpVar(callback.parameters[0].name))
+			PhpReturn(PhpVar(hookParameters[0].name))
 		] : [PhpIf(matches, matched), reportMismatch];
 		final documentation = new PhpMethodDoc("Calls "
 			+ callback.methodName
@@ -84,11 +90,24 @@ class PluginHookAdapter {
 			+ arguments
 			+ (isFilter ? "; otherwise returns the first argument unchanged." : "; otherwise does nothing."),
 			[
-				for (parameter in callback.parameters)
+				for (parameter in hookParameters)
 					new PhpDocParameter(id(parameter.name), PhpDocType.mixed(), "Value passed by the hook caller.")
 			], isFilter ? PhpDocType.mixed() : null,
 			isFilter ? "The typed callback result, or the first argument unchanged." : null);
 		return new PhpMethod(PhpPublic, true, false, id(callback.methodName), parameters, source, isFilter ? null : PhpVoidType, body, null, documentation);
+	}
+
+	/**
+		The arguments of a call to a typed Haxe callback: each parameter's
+		adapter variable, or, for a setting parameter, the call to the
+		setting's generated method (PluginSettingsAdapter.read). The hook,
+		REST, and block render adapters all pass settings with this.
+	**/
+	public static function callArguments(parameters:Array<PluginHookParameter>):Array<PhpExpr> {
+		return [
+			for (parameter in parameters)
+				parameter.setting ? PluginSettingsAdapter.read(parameter.name) : PhpVar(parameter.name)
+		];
 	}
 
 	/**

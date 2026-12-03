@@ -405,7 +405,9 @@ final class CardView {
 
 Every attribute of `CardAttributes` is a `String`, `Int`, or `Bool` with a
 `@:wpDefault` and no `@:wpSource`; the render function takes one parameter per
-attribute, with the same name and type, in the order the class declares them.
+attribute, with the same name and type, in the order the class declares them,
+and then any of the plugin's settings (see
+[Settings in hooks, routes, and render functions](#settings-in-hooks-routes-and-render-functions)).
 The editor entry names the render function by its full path and must not
 import it: it is server HXX, which the Genes compile cannot type. The Genes
 compile only checks that the path is in the markup package and that its module
@@ -414,14 +416,16 @@ the function itself.
 
 Plain `wphx build` then:
 
-1. types the editor entry (after the stock typing, before the markup package)
+1. types the editor entry (before the stock typing, which records the
+   settings each render function takes, and the markup package)
    and writes `block.json` as for a static block; `asset-build` later bundles
    `editor.js` the same way. The entry registers only the `edit` view, and
    Gutenberg's default `save` returns null, so the editor stores only the
    block comment with the attributes that differ from their defaults;
 2. compiles the markup package through reflaxe.php and checks that the render
    function is a public static method that returns exactly `ServerMarkup`
-   (not `Null<ServerMarkup>`) and takes exactly the attribute parameters, on
+   (not `Null<ServerMarkup>`) and takes exactly the attribute parameters, then
+   the settings the plugin plan records for it, on
    its module's primary class, which is neither extern nor generic. The
    adapter calls the PHP class and method named after the Haxe path, so
    neither may be renamed with `@:native`, and no other class or method may
@@ -654,11 +658,9 @@ public static function render_greeting_settings(): void {
 	if ( ! \current_user_can( 'manage_options' ) ) {
 		return;
 	}
-	$greeting_settings_text = \get_option( 'greeting_settings_text', '' );
-	$greeting_settings_shout = \get_option( 'greeting_settings_shout', false );
 	echo '<div class="wrap"><h1>' . \esc_html( \get_admin_page_title() ) . '</h1>';
 	/* phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- server HXX escaped every value in this markup */
-	echo \Greeting\Settings\Markup\Hx_8_greeting_8_settings_6_markup_12_GreetingPage::intro( \is_string( $greeting_settings_text ) ? $greeting_settings_text : '', true === $greeting_settings_shout || '1' === $greeting_settings_shout );
+	echo \Greeting\Settings\Markup\Hx_8_greeting_8_settings_6_markup_12_GreetingPage::intro( self::setting_greeting_settings_text(), self::setting_greeting_settings_shout() );
 	echo '<form action="options.php" method="post">';
 	\settings_fields( 'greeting-settings' );
 	\do_settings_sections( 'greeting-settings' );
@@ -672,8 +674,9 @@ writes the settings group and the nonce that `options.php` checks, and
 `options.php` checks the capability and runs each value through its typed
 sanitize method. The intro sits outside the `<form>` element, so nothing it
 prints is submitted with the form. Each value reaches the intro as its field
-shows it: a stored text that is not a string is empty, and a checkbox is
-checked only when WordPress stored `true` or `"1"`. Server HXX escaped every
+shows it, from the setting's generated method (see the next section): a
+stored text that is not a string is empty, and a checkbox is checked only
+when WordPress stored `true` or `"1"`. Server HXX escaped every
 value in the intro's markup, so the page prints it as is. The WordPress coding
 standard's escaping sniff cannot see that the markup class returns escaped
 HTML, so the CLI writes one fixed `phpcs:ignore` for that sniff on the line
@@ -696,6 +699,136 @@ the generated page method, a rewritten plan, and the `#if` case, and on
 WordPress 7.0 checks the intro with the default and saved values, a hostile
 stored value escaped in the intro's attribute and text, a valid save, an
 invalid nonce, and a subscriber refused with 403.
+
+### Settings in hooks, routes, and render functions
+
+The rule: a parameter whose name starts with the plugin's option prefix (the
+slug with underscores, then `_`: `greeting_settings_` for `greeting-settings`)
+receives that setting, and comes after the values that WordPress passes to the
+function. In a hook callback that is the leading hook arguments the callback
+takes, which an action may leave out entirely; in a REST route handler, its
+path values; and in a dynamic block's render function, the block's
+attributes. For the settings page above:
+
+```haxe
+WordPress.plugin({
+    hooks: [Hook.filter(Hooks.theTitle, Greeting.shoutTitle)],
+    routes: [Rest.get({namespace: "greeting-settings/v1", path: "/greeting", permission: Permission.Public, handler: Greeting.current})],
+    settingsPages: [/* the page above */]
+})
+```
+
+```haxe
+// WordPress passes the title; the checkbox setting follows it.
+public static function shoutTitle(title:String, greeting_settings_shout:Bool):String {
+    return greeting_settings_shout ? title + "!" : title;
+}
+
+// The route has no path values; it takes both settings.
+public static function current(greeting_settings_text:String, greeting_settings_shout:Bool):GreetingReply {
+    return {text: greeting_settings_text, shout: greeting_settings_shout};
+}
+
+// An action may take only settings: Hook.action(Hooks.init, Greeting.noteSettings).
+public static function noteSettings(greeting_settings_text:String):Void {}
+```
+
+```haxe
+// In the markup package: the block's attribute `name`, then two settings.
+public static function render(name:String, greeting_settings_text:String, greeting_settings_shout:Bool):ServerMarkup {
+    return <p class="greeting-block" data-name={name}>{greeting_settings_text}, {name}<if {greeting_settings_shout}>!</if></p>;
+}
+```
+
+Each setting gets one private generated method in `includes/PrivateBridge.php`.
+It is the only code that reads the option back; the field, the sanitize
+fallback, the intro, and every adapter call it:
+
+```php
+private static function setting_greeting_settings_text(): string {
+	$value = \get_option( 'greeting_settings_text', '' );
+	return \is_string( $value ) ? $value : '';
+}
+
+private static function setting_greeting_settings_shout(): bool {
+	$value = \get_option( 'greeting_settings_shout', false );
+	return true === $value || '1' === $value;
+}
+
+public static function shoutTitle($title = null) {
+	if ( \is_string( $title ) ) {
+		return (string) \<private runtime class>::shoutTitle( $title, self::setting_greeting_settings_shout() );
+	}
+	...
+}
+```
+
+The filter is registered with `accepted_args` 1, because only the title is a
+hook argument; it leaves out the post ID that `the_title` also passes. An
+action that takes only settings is registered with `accepted_args` 0, and its
+adapter has no parameters. The route adapter reads only path values from the
+request, and
+the render adapter passes `self::setting_greeting_settings_text()` and
+`self::setting_greeting_settings_shout()` after the attributes.
+
+Why the rule: WordPress returns whatever is stored, and any code can store
+any value with `update_option` (or a database import can), but the typed Haxe
+methods and the reflaxe.php classes accept only their exact types. So a value
+is read as its form field shows it: a text that is not a PHP string is `''`,
+and a checkbox is true only for `true` (in the request that saved it) or
+`"1"` (read back). No other value reaches Haxe code, and every reader of one
+setting gets the same value. One consequence of WordPress 7.0's own
+`update_option` and `get_option`: code that skips the sanitizer and stores the
+integer `5` (or `1`) reads `''` (or `false`) for the rest of that request,
+because the object cache holds the integer, and `"5"` (or `true`) in later
+requests, which read the string from the database.
+
+The stock typing compile fails at the callback or handler reference, or at
+the render function, when:
+
+- a prefixed name is not a declared setting (the message lists the settings);
+- the parameter's type is not the setting's type: `String` for a text field,
+  `Bool` for a checkbox;
+- a WordPress value comes after a setting parameter, or a filter's first
+  parameter is prefixed. The filtered value must come first, so a name never
+  silently replaces a WordPress value with a setting;
+- a route path group starts with the prefix; or
+- a sanitize callback asks for a setting: it receives only the submitted
+  value.
+
+The plugin plan records which settings each render function takes: `wphx`
+types the editor entry first and passes its render functions to the stock
+compile, which reads their signatures (it sees only the signatures of the
+markup package). The plan reader checks every setting parameter again (a
+declared setting with its type, after the WordPress values, for a block that
+the editor entry declares). The reflaxe.php compile of the markup package
+then checks the whole render signature: the attributes in `block.json` order,
+then the recorded settings. The private stock compile, which compiles the
+hook callbacks and route handlers, checks each one against the plan by
+parameter name and type, so a plan rewritten to pass a setting where
+WordPress passes a value, or to swap two settings of one type, fails there at
+the method (`WPHX5200`). A rewritten plan fails in the plan reader
+(`WPHX3301`), in the private compile (`WPHX5200`), or at the render function
+(`WPHX2002`). A plugin plan exists only for a plugin: in a site project, a
+module named `<package>.editor.Editor` is ordinary project code, and the build
+ignores what the browser editor build says about it.
+
+Limits: only these three entry points take settings; helper code and static
+initializers have no adapter and cannot read them. Only text and checkbox
+settings exist. The intro still takes every setting of its page, in order.
+`wphx dev` with settings parameters is untested.
+`packages/cli/scripts/test-project-api.py` checks the recorded plan (with a
+markup-package filter and an action that take settings), the compile errors
+(including the private compile's check), and, against stand-ins for the
+WordPress functions, a filter and an action with setting parameters and
+stored values of other types. `scripts/scaffold/test-plugin-settings.py` adds
+the filter, the route, the block, an `admin_menu` action and an `init` action
+that takes only settings to its plugin. It checks the generated readers and
+refuses rewritten plans: a render entry rewritten to other declared settings,
+the action's WordPress argument renamed to a setting, and two text settings
+swapped. On WordPress 7.0 it checks the route, the block on the public page,
+and the filtered title with the defaults, after a save, with a hostile value,
+and with an array and `"yes"` stored directly in the options.
 
 ## Installable plugin ZIP
 
