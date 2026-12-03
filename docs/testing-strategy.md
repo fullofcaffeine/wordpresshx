@@ -344,9 +344,10 @@ Their full commands install generated plugins into exact WordPress 7.0 and run
 distinctive browser flows. The `--skip-wordpress` variants are faster build
 owners and cannot replace the advertised runtime proof. Todo Studio remains a
 planned Tier A flagship; the in-memory data-store lab cannot borrow that claim.
-The first-vertical plugin (`examples/first-vertical`) is Tier C until its
-real-WordPress check lands (`wordpresshx-sdk-plan.5.8`): its build check
-builds the committed source with `wphx build` and checks the plugin ZIP.
+The first-vertical plugin (`examples/first-vertical`) is a Tier B capability
+showcase: `bash scripts/examples/test-first-vertical.sh` builds it with
+`wphx build`, installs its ZIP in exact WordPress 7.0, and checks its hooks,
+routes, settings page, and block in the editor and on the front end.
 
 Typed internationalization has one cross-layer system owner:
 `bash packages/gutenberg/scripts/test-i18n.sh`. It starts with literal catalog

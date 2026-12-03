@@ -262,17 +262,24 @@ jobs:
           bash scripts/runtime-support/test.sh
           bash scripts/runtime-support/test-php-matrix.sh
 
-      # cli, scaffold and gutenberg lanes share the scoped HXX toolchain.
+      # Every lane installs the scoped HXX toolchain here. The compiler lane
+      # reaches this step after all of its compiler steps, which keep the
+      # setup-haxe compiler, and needs it only for the example check below.
       # Lix brings its own haxelib, with its own library repository; the wphx
       # markup package build looks reflaxe up with that haxelib.
       - name: Install exact scoped HXX toolchain
-        if: matrix.lane != 'compiler'
         run: |
           npm install --global lix@15.12.4
           lix install haxe 4.3.7 --global
           haxelib install formatter 1.18.0 --quiet
           haxelib install reflaxe 4.0.0-beta --quiet
           "$(dirname "$(command -v lix)")/haxelib" install reflaxe 4.0.0-beta --quiet
+
+      # compiler lane, which is the shortest lane: the M1 example plugin,
+      # built with wphx and checked in WordPress 7.0 and Playwright.
+      - name: Build the first-vertical example and check it in WordPress 7.0
+        if: matrix.lane == 'compiler'
+        run: bash scripts/examples/test-first-vertical.sh
 
       # cli lane
       - name: Test Haxe and Genes PHP trace CLI
