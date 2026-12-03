@@ -1,4 +1,4 @@
-package sdk064.fixture;
+package todo.lab;
 
 @:ts.type("'calm' | 'focused' | 'urgent'")
 enum abstract TodoPriority(String) to String {

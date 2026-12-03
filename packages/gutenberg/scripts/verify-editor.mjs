@@ -120,7 +120,7 @@ for (const [relativePath, content] of relativeTree(workRoot, ignoredGenerated)) 
 }
 const generatedTreeSha256 = treeDigest(workRoot, ignoredGenerated);
 
-const generatedMainPath = path.join(workRoot, "sdk063/fixture/Main.tsx");
+const generatedMainPath = path.join(workRoot, "todo/readiness/Main.tsx");
 const generatedEntryPath = path.join(workRoot, "editor.tsx");
 const generatedMain = fs.readFileSync(generatedMainPath, "utf8");
 const generatedEntry = fs.readFileSync(generatedEntryPath, "utf8");
@@ -162,7 +162,7 @@ for (const forbidden of [
 
 const ownedGeneratedFiles = walkFiles(workRoot).filter((file) =>
   [
-    "/sdk063/fixture/",
+    "/todo/readiness/",
     "/wordpress/hx/gutenberg/editor/",
     "/wordpress/hx/gutenberg/components/PanelBodyProps.tsx",
     "/wordpress/hx/gutenberg/components/ToggleControlProps.tsx",
@@ -198,11 +198,9 @@ for (const file of ownedGeneratedFiles) {
 const mainMap = readJson(`${generatedMainPath}.map`);
 assert.ok(
   mainMap.sources.some((source) =>
-    source.endsWith(
-      "test/editor-plugin-fixture/src/sdk063/fixture/Main.hx"
-    )
+    source.endsWith("examples/editor-sidebar/src/todo/readiness/Main.hx")
   ),
-  "generated source map does not point to the Haxe editor fixture"
+  "generated source map does not point to the example's Haxe source"
 );
 
 const sourceFiles = walkFiles(workRoot).filter((file) => file.endsWith(".tsx"));
@@ -402,7 +400,7 @@ const plan = {
   },
   source: {
     generatedTreeSha256,
-    haxeEntry: "test/editor-plugin-fixture/src/sdk063/fixture/Main.hx",
+    haxeEntry: "examples/editor-sidebar/src/todo/readiness/Main.hx",
     sourceImports: evidence.imports,
   },
   script: {

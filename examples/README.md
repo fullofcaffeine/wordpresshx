@@ -7,8 +7,8 @@ they are small capability proofs, not yet the complete Todo Studio flagship:
 | Example | QA tier | What it proves | Start here |
 | --- | --- | --- | --- |
 | First vertical: Recipe Cards | Tier B: capability showcase | A plugin project written only in Haxe/HXX builds with `wphx build`, installs from its ZIP in WordPress 7.0, and works there: an action, a filter, a public and a capability-protected REST route, a settings page, and a dynamic block inserted and edited in the editor and rendered by server HXX. | [`first-vertical/README.md`](first-vertical/README.md) |
-| Editor sidebar | Tier B: capability showcase | Haxe/HXX registers a native Gutenberg SlotFill extension with typed components and post-type gating. | [`editor-sidebar/README.md`](editor-sidebar/README.md) |
-| Todo data-store lab | Tier B: capability showcase | A compile-time-validated Haxe store drives native `@wordpress/data`, HXX UI, subscriptions, and async error recovery. | [`todo-data-store-lab/README.md`](todo-data-store-lab/README.md) |
+| Editor sidebar | Tier B: capability showcase | A block editor sidebar written in Haxe/HXX (`editor-sidebar/src/`) registers through Gutenberg's own plugin API, shows only on posts, and works in WordPress 7.0 with the keyboard and the mouse. A package script builds it (`packages/gutenberg/scripts/test-editor-plugin.sh`), not `wphx build`, which cannot build an editor sidebar yet. | [`editor-sidebar/README.md`](editor-sidebar/README.md) |
+| Todo data-store lab | Tier B: capability showcase | A Haxe store checked at compile time (`todo-data-store-lab/src/`) runs in WordPress's own `@wordpress/data` registry and drives an HXX sidebar: tasks completed, a failed sync and its retry, checked in WordPress 7.0. A package script builds it (`packages/gutenberg/scripts/test-data-store.sh`), not `wphx build`, which cannot build it yet. | [`todo-data-store-lab/README.md`](todo-data-store-lab/README.md) |
 
 Hidden test-only APIs and unsupported capability demonstrations remain
 forbidden. Each guide identifies what is production-shaped and what is still

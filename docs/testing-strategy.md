@@ -340,9 +340,13 @@ Examples are QA assets only at the tier they execute:
 - Tier C, compile-only snippet: compile/typecheck only; never runtime evidence.
 
 The editor sidebar and Todo data-store lab are Tier B capability showcases.
-Their full commands install generated plugins into exact WordPress 7.0 and run
-distinctive browser flows. The `--skip-wordpress` variants are faster build
-owners and cannot replace the advertised runtime proof. Todo Studio remains a
+Their source is in `examples/editor-sidebar/src` and
+`examples/todo-data-store-lab/src`; the package scripts
+`packages/gutenberg/scripts/test-editor-plugin.sh` and `test-data-store.sh`
+build it, because `wphx build` cannot build an editor sidebar or a data store
+yet. Their full commands install generated plugins into exact WordPress 7.0
+and run distinctive browser flows. The `--skip-wordpress` variants are faster
+build owners and cannot replace the advertised runtime proof. Todo Studio remains a
 planned Tier A flagship; the in-memory data-store lab cannot borrow that claim.
 The first-vertical plugin (`examples/first-vertical`) is a Tier B capability
 showcase: `bash scripts/examples/test-first-vertical.sh` builds it with
