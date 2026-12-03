@@ -29,9 +29,11 @@ The closed policy is:
   file-count, classmap, and analysis-level identities.
 
 Generated-code exceptions are versioned in `toolchain.json` and implemented by
-the three narrow rulesets. The private compiler lane receives no automatic
-formatting or WordPress style rules because changing compiler-owned runtime
-bytes would invalidate its evidence. It still receives all correctness,
+the three narrow rulesets, except `server-hxx-settings-intro`, which is a
+fixed inline annotation that the CLI writes before one generated statement.
+The private compiler lane receives no automatic formatting or WordPress style
+rules because changing compiler-owned runtime bytes would invalidate its
+evidence. It still receives all correctness,
 compatibility, symbol, classmap, and autoload checks. The public lane excludes
 only stable Haxe-visible naming (including the compiler-derived class names of
 a plugin's markup package), generalized printer layout, and fixed

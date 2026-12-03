@@ -490,6 +490,13 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "the value of each setting, named after its option, in the order the settings are listed: "
         "fixture.markup.GreetingIntro.none(hook_tracer_greeting:String):ServerMarkup",
     ),
+    # The macro, not the SettingsPageOptions typedef, admits fields: a misspelled
+    # intro is refused rather than ignored.
+    "SettingsUnknownField": (
+        14,
+        "fixture.markup.GreetingIntro.text",
+        "Unknown SettingsPage.options field intros",
+    ),
     "SettingsIntroParameterOrder": (
         17,
         "fixture.markup.GreetingIntro.reversed",

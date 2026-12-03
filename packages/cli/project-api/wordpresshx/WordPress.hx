@@ -455,7 +455,10 @@ enum abstract SettingsCapability(String) to String {
 	final ManageOptions = "manage_options";
 }
 
-/** The fields of one `SettingsPage.options` call. All but `intro` are required. */
+/**
+	The required fields of one `SettingsPage.options` call. The macro also
+	admits an optional `intro`, documented on `SettingsPage.options`.
+**/
 typedef SettingsPageOptions = {
 	/**
 		The page slug in `options-general.php?page=<slug>`, which is also the
@@ -476,16 +479,6 @@ typedef SettingsPageOptions = {
 
 	/** The settings on the page, each one `Setting.field` call, in display order. */
 	final settings:Array<SettingRegistration>;
-
-	/**
-		Server HXX that the page prints between its heading and its form: a
-		public static function of the markup package, `<entry package>.markup`,
-		that returns `ServerMarkup`. It takes the current value of each
-		setting, in the order `settings` lists them, each parameter named after
-		its option and typed like it (`String` for a text field, `Bool` for a
-		checkbox). The form itself stays the native Settings API form.
-	**/
-	@:optional final intro:haxe.Constraints.Function;
 }
 
 /** Compile-time marker for one collected settings page. */
@@ -515,10 +508,35 @@ final class SettingRegistration {
 	`add_settings_field` on `admin_init`. The page is the standard Settings
 	API form: `settings_fields` writes the settings group and its nonce, and
 	WordPress `options.php` checks the capability and the nonce before it
-	saves. An `intro` function prints server HXX above that form; it does
-	not change the form.
+	saves.
 **/
 final class SettingsPage {
+	/**
+		Declare one settings page with the fields of `SettingsPageOptions`
+		and, optionally, `intro`.
+
+		`intro` names server HXX that the page prints between its heading and
+		its form: a public static function of the markup package,
+		`<entry package>.markup`, that returns `ServerMarkup`. It takes the
+		current value of each setting, in the order `settings` lists them,
+		each parameter named after its option and typed like the setting
+		(`String` for a text field, `Bool` for a checkbox):
+
+		```haxe
+		SettingsPage.options({
+			slug: "greeting-settings",
+			title: "Greeting settings",
+			menuTitle: "Greeting",
+			capability: SettingsCapability.ManageOptions,
+			settings: [Setting.field("greeting_settings_text", "Greeting text", Greeting.cleanText)],
+			intro: GreetingPage.intro // intro(greeting_settings_text:String):ServerMarkup
+		})
+		```
+
+		The intro does not replace or change the form, which stays the native
+		Settings API form. Its type depends on the page's settings, so the
+		macro checks it rather than this typedef.
+	**/
 	public static macro function options(page:ExprOf<SettingsPageOptions>):ExprOf<SettingsPageRegistration> {
 		return WordPress.collectSettingsPage(page);
 	}

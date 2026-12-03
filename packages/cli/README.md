@@ -528,6 +528,8 @@ SettingsPage.options({
 ```haxe
 package greeting.settings.markup;
 
+import wordpress.hx.hxx.ServerMarkup;
+
 final class GreetingPage {
     public static function intro(greeting_settings_text:String, greeting_settings_shout:Bool):ServerMarkup {
         return <section class="greeting-intro" data-greeting={greeting_settings_text}>
