@@ -23,6 +23,13 @@ repository's pinned images and, in order:
 4. deactivates and deletes the plugin as the Plugins screen does, and checks
    that its files, its route, its block output and its title filter are gone.
 
+With `--twin <recipe-cards.zip>` instead of the wphx entry, it skips the wphx
+build and runs the same checks on that ZIP: the hand-written PHP and
+JavaScript twin in benchmarks/recipe-cards-php, which
+benchmarks/test-recipe-cards-php.sh builds. The only expectation that differs
+is that the twin has no WordPressHx runtime, so its activation boots no
+generated Bootstrap class.
+
 Every expected status, JSON body and HTML fragment is written by hand from the
 example's source and WordPress 7.0 behavior, named next to each value.
 """
@@ -42,6 +49,7 @@ import urllib.parse
 import zipfile
 from importlib import import_module
 from pathlib import Path
+from typing import Callable
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/examples"))
@@ -241,7 +249,7 @@ class Session:
         return status, json.loads(content)
 
 
-def install_and_activate(site: Site, package: Path) -> dict[str, object]:
+def install_and_activate(site: Site, package: Path, wordpresshx_runtime: bool) -> dict[str, object]:
     with zipfile.ZipFile(package) as archive:
         files = {name.removeprefix(f"{SLUG}/"): hashlib.sha256(archive.read(name)).hexdigest() for name in archive.namelist()}
     site.copy(package, f"/opt/wordpresshx/{SLUG}.zip")
@@ -268,7 +276,8 @@ def install_and_activate(site: Site, package: Path) -> dict[str, object]:
     _, activation = site.php("/opt/wordpresshx/activate-plugin.php", PLUGIN, BOOTSTRAP)
     require(
         activation.get("active") is True
-        and activation.get("booted") is True
+        # Only a wphx build has the generated Bootstrap class; the twin has none.
+        and activation.get("booted") is wordpresshx_runtime
         and activation.get("error") is None
         and activation.get("outputBytes") == 0
         and activation.get("header", {}).get("Name") == "Recipe Cards",
@@ -426,7 +435,7 @@ def remove_and_check(site: Site, visitor: Session, recipe_post: int, editor_link
     return "deactivated-deleted-route-filter-block-gone"
 
 
-def run(cli: Path) -> dict[str, object]:
+def run(build: Callable[[Path], dict[str, object]], wordpresshx_runtime: bool) -> dict[str, object]:
     started = time.monotonic()
     seconds: dict[str, int] = {}
 
@@ -435,7 +444,7 @@ def run(cli: Path) -> dict[str, object]:
 
     with tempfile.TemporaryDirectory(prefix="wordpresshx-first-vertical-wp-") as raw:
         scratch = Path(raw)
-        built = first_vertical_build.build(cli, scratch / "build")
+        built = build(scratch)
         lap("build")
         site = Site()
         try:
@@ -450,7 +459,7 @@ def run(cli: Path) -> dict[str, object]:
                 f"unexpected site preparation: {prepared!r}",
             )
             lap("wordpressStart")
-            installed = install_and_activate(site, built["package"])
+            installed = install_and_activate(site, built["package"], wordpresshx_runtime)
             port = site.port()
             visitor, admin, subscriber = Session(port), Session(port), Session(port)
             admin.log_in(ADMIN)
@@ -479,10 +488,23 @@ def run(cli: Path) -> dict[str, object]:
     }
 
 
+def twin_package(package: Path) -> dict[str, object]:
+    """A ZIP built outside wphx; the WordPress checks compare the installed files with it."""
+    with zipfile.ZipFile(package) as archive:
+        names = sorted(archive.namelist())
+    return {"package": package, "summary": {"package": package.name, "files": names}}
+
+
 def main() -> None:
-    if len(sys.argv) != 2:
-        raise SystemExit("usage: test-first-vertical.py <packages/cli/build/wphx.js>")
-    print(json.dumps(run(Path(sys.argv[1])), sort_keys=True, separators=(",", ":")))
+    if len(sys.argv) == 2:
+        cli = Path(sys.argv[1])
+        result = run(lambda scratch: first_vertical_build.build(cli, scratch / "build"), wordpresshx_runtime=True)
+    elif len(sys.argv) == 3 and sys.argv[1] == "--twin":
+        package = Path(sys.argv[2]).resolve()
+        result = run(lambda scratch: twin_package(package), wordpresshx_runtime=False)
+    else:
+        raise SystemExit("usage: test-first-vertical.py <packages/cli/build/wphx.js> | --twin <recipe-cards.zip>")
+    print(json.dumps(result, sort_keys=True, separators=(",", ":")))
 
 
 if __name__ == "__main__":
