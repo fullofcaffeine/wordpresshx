@@ -87,6 +87,14 @@
         "reason": "Stable namespaced class files and Haxe-visible callback/export identities remain readable and reflection-safe; all WordPress correctness and security sniffs stay enabled."
       },
       {
+        "id": "reflaxe-php-markup-class-names",
+        "scope": "includes/markup/**/*.php classes that reflaxe.php compiles from a plugin's markup package",
+        "excludes": [
+          "PEAR.NamingConventions.ValidClassName"
+        ],
+        "reason": "reflaxe.php derives collision-safe Hx_<length>_<segment> class names from Haxe class paths and declares them in the plugin's own namespace; every WordPress correctness, escaping, and security sniff stays enabled."
+      },
+      {
         "id": "fail-closed-loader-diagnostics",
         "scope": "includes/autoload.php fixed WPHX5201 and WPHX5202 messages",
         "excludes": [

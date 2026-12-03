@@ -77,7 +77,7 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 	public function lowerApplication(moduleTypes:Array<ModuleType>):Void {
 		PhpSemanticCapabilities.requireAdmitted(UnsupportedAstDiagnostic);
 		sources = new PhpSourceRegistry(config);
-		lowerer = new PhpTypedAstLowerer(sources);
+		lowerer = new PhpTypedAstLowerer(sources, config.namespace);
 		for (moduleType in moduleTypes) {
 			switch (moduleType) {
 				case TClassDecl(classRef):
@@ -135,13 +135,17 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 	override public function onCompileEnd():Void {
 		PhpSemanticCapabilities.requireAdmitted(ExactHaxeRangeMap);
 		final mainModule = getMainModule();
-		final mainClass = switch (mainModule) {
+		final mainClass:Null<ClassType> = switch (mainModule) {
+			case TClassDecl(classRef) if (config.library):
+				Context.fatalError("reflaxe.php library build (-D reflaxe_php_library) takes no -main class; name its modules instead", classRef.get().pos);
+				return;
 			case TClassDecl(classRef): classRef.get();
+			case _ if (config.library): null;
 			case _:
 				Context.fatalError("reflaxe.php requires a Haxe-selected static main class", Context.currentPos());
 				return;
 		}
-		if (!sources.owns(mainClass.pos)) {
+		if (mainClass != null && !sources.owns(mainClass.pos)) {
 			Context.fatalError("reflaxe.php selected main class is outside reflaxe_php_source_root", mainClass.pos);
 		}
 		final stringRuntimeTrigger = lowerer.requiredStringRuntimeTrigger();
@@ -165,8 +169,11 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 			});
 		}
 		final orderedTypes = orderLoweredTypes();
-		final mainIdentity = PhpArtifactLayout.typeIdentity(mainClass.module, mainClass.name);
-		if (!hasLoweredIdentity(mainIdentity)) {
+		if (config.library && orderedTypes.length == 0) {
+			Context.fatalError("reflaxe.php library build emitted no class; name at least one module under reflaxe_php_source_root", Context.currentPos());
+		}
+		final mainIdentity = mainClass == null ? null : PhpArtifactLayout.typeIdentity(mainClass.module, mainClass.name);
+		if (mainClass != null && mainIdentity != null && !hasLoweredIdentity(mainIdentity)) {
 			// On a warm compile server this would mean Reflaxe skipped cached
 			// application classes; CompilerInit.retypeApplicationSources prevents it.
 			Context.fatalError("reflaxe.php selected main class did not produce an owned module artifact "
@@ -180,7 +187,7 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 		final nextFiles:Array<PhpOwnedGeneratedFile> = [];
 		final manifestRecords:Array<PhpCompilationArtifactRecord> = [];
 		for (artifact in orderedTypes) {
-			final file = new PhpFile(artifact.path, null, config.targetProfile.usesStrictTypes(), [PhpClassDeclaration(artifact.declaration)], []);
+			final file = new PhpFile(artifact.path, config.namespace, config.targetProfile.usesStrictTypes(), [PhpClassDeclaration(artifact.declaration)], []);
 			final rendered = new PhpPrinter().printFile(file);
 			final mapPath = artifact.path + ".haxe-map.json";
 			final rangeMap = writer.write(rendered);
@@ -191,29 +198,32 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 				digest(rangeMap), artifact.dependencies));
 		}
 
-		final mainRange = sources.range(mainClass.pos);
-		final invokeMain = PhpMapped(PhpExprStmt(PhpStaticCall(lowerer.className(mainClass), "main", [])), mainRange,
-			"entrypoint:"
-			+ mainClass.module
-			+ ":"
-			+ mainClass.name, false);
-		final bootstrapStatements:Array<PhpStmt> = [];
-		for (artifact in orderedTypes) {
-			bootstrapStatements.push(PhpRequireOnce(PhpBinop(".", PhpMagicConst("__DIR__"), PhpString("/" + artifact.path))));
-		}
-		bootstrapStatements.push(invokeMain);
-		final bootstrapPath = "bootstrap.php";
-		final bootstrapFile = new PhpFile(bootstrapPath, null, config.targetProfile.usesStrictTypes(), [], bootstrapStatements);
-		final bootstrap = new PhpPrinter().printFile(bootstrapFile);
-		final bootstrapMapPath = bootstrapPath + ".haxe-map.json";
-		final bootstrapMap = writer.write(bootstrap);
-		nextFiles.push(new PhpOwnedGeneratedFile(bootstrapPath, bootstrap.source));
-		nextFiles.push(new PhpOwnedGeneratedFile(bootstrapMapPath, bootstrapMap));
 		final loadOrder = orderedTypes.map(artifact -> artifact.path);
-		manifestRecords.push(new PhpCompilationArtifactRecord(BootstrapArtifact, "entrypoint:" + mainIdentity, bootstrapPath, digest(bootstrap.source),
-			bootstrapMapPath, digest(bootstrapMap), orderedTypes.map(artifact -> artifact.identity)));
+		final bootstrapPath = "bootstrap.php";
+		if (mainClass != null && mainIdentity != null) {
+			final bootstrapStatements:Array<PhpStmt> = [];
+			for (artifact in orderedTypes) {
+				bootstrapStatements.push(PhpRequireOnce(PhpBinop(".", PhpMagicConst("__DIR__"), PhpString("/" + artifact.path))));
+			}
+			final mainRange = sources.range(mainClass.pos);
+			bootstrapStatements.push(PhpMapped(PhpExprStmt(PhpStaticCall(lowerer.className(mainClass), "main", [])), mainRange,
+				"entrypoint:"
+				+ mainClass.module
+				+ ":"
+				+ mainClass.name, false));
+			final bootstrapFile = new PhpFile(bootstrapPath, null, config.targetProfile.usesStrictTypes(), [], bootstrapStatements);
+			final bootstrap = new PhpPrinter().printFile(bootstrapFile);
+			final bootstrapMapPath = bootstrapPath + ".haxe-map.json";
+			final bootstrapMap = writer.write(bootstrap);
+			nextFiles.push(new PhpOwnedGeneratedFile(bootstrapPath, bootstrap.source));
+			nextFiles.push(new PhpOwnedGeneratedFile(bootstrapMapPath, bootstrapMap));
+			manifestRecords.push(new PhpCompilationArtifactRecord(BootstrapArtifact, "entrypoint:" + mainIdentity, bootstrapPath, digest(bootstrap.source),
+				bootstrapMapPath, digest(bootstrapMap), orderedTypes.map(artifact -> artifact.identity)));
+		}
+		// A library build writes no bootstrap: PHP code loads the files in
+		// loadOrder itself, then calls the classes.
 		final manifest = PhpArtifactManifestWriter.write(config.targetProfile, generatorSha256, buildInputsSha256, mainIdentity, bootstrapPath, loadOrder,
-			manifestRecords);
+			manifestRecords, config.namespace == null ? null : config.namespace.toString());
 		nextFiles.push(new PhpOwnedGeneratedFile("reflaxe.php-artifacts.json", manifest));
 		nextFiles.sort((left, right) -> compareText(left.path, right.path));
 		generatedFiles = nextFiles;

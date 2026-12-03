@@ -37,6 +37,8 @@ class PluginHookAdapter {
 			case HookString: PhpReturn(PhpCastString(call));
 			case HookInt: PhpReturn(PhpCastInt(call));
 			case HookBool: PhpReturn(PhpCastBool(call));
+			// reflaxe.php declares the markup method's native `string` return.
+			case HookMarkup: PhpReturn(call);
 		};
 		final isFilter = callback.returnType != HookVoid;
 		if (callback.parameters.length == 0) {
@@ -96,6 +98,7 @@ class PluginHookAdapter {
 			case HookInt: "\\is_int";
 			case HookBool: "\\is_bool";
 			case HookVoid: throw new wordpresshx.cli.CliFailure("WPHX5200", "hook callback parameters cannot be Void", 6, "private-php-emission");
+			case HookMarkup: throw new wordpresshx.cli.CliFailure("WPHX5200", "hook callback parameters cannot be ServerMarkup", 6, "private-php-emission");
 		};
 	}
 
@@ -105,6 +108,7 @@ class PluginHookAdapter {
 			case HookInt: "int";
 			case HookBool: "bool";
 			case HookVoid: "void";
+			case HookMarkup: "string";
 		};
 	}
 
@@ -125,6 +129,7 @@ class PluginHookAdapter {
 			case HookInt: PhpIntType;
 			case HookBool: PhpBoolType;
 			case HookVoid: PhpVoidType;
+			case HookMarkup: PhpStringType;
 		};
 	}
 

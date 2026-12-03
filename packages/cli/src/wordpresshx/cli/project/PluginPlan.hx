@@ -37,9 +37,22 @@ class PluginPlan {
 		this.routes = routes == null ? [] : routes.copy();
 	}
 
-	/** Every hook callback and route handler is Haxe code, so they are what require the private runtime. */
+	/**
+		Hook callbacks and route handlers outside the markup package are
+		compiled by stock Haxe, so they are what require the private runtime.
+	**/
 	public function hasPrivateRuntime():Bool {
-		return hooks.length > 0 || routes.length > 0;
+		return privateCallbacks().length > 0 || routes.length > 0;
+	}
+
+	/** Distinct callbacks that the private stock-Haxe runtime compiles, in first-registration order. */
+	public function privateCallbacks():Array<PluginHookCallback> {
+		return [for (callback in callbacks()) if (callback.returnType != HookMarkup) callback];
+	}
+
+	/** Distinct callbacks of the markup package, which reflaxe.php compiles, in first-registration order. */
+	public function markupCallbacks():Array<PluginHookCallback> {
+		return [for (callback in callbacks()) if (callback.returnType == HookMarkup) callback];
 	}
 
 	/** Distinct callbacks in first-registration order; one native adapter method each. */

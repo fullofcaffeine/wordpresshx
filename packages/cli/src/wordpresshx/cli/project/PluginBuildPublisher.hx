@@ -280,6 +280,7 @@ class PluginBuildPublisher {
 	static function projectionId(file:PluginEmittedFile):String {
 		return switch file.lane {
 			case PublicNative: "php/plugin/" + file.role;
+			case PublicMarkup: "php/plugin/markup/" + wordpresshx.cli.Content.digest(file.relativePath).substr(0, 24);
 			case BlockAsset: "block/plugin/" + wordpresshx.cli.Content.digest(file.relativePath).substr(0, 24);
 			case _: "php/plugin/private/" + wordpresshx.cli.Content.digest(file.relativePath).substr(0, 24);
 		};

@@ -422,6 +422,20 @@
     },
     {
       "category": "module-type-layout",
+      "evidence": "bash compiler/reflaxe.php/scripts/test-library.sh",
+      "id": "module.library-build",
+      "owner": "reflaxe.php-runtime-semantics",
+      "state": "admitted"
+    },
+    {
+      "category": "module-type-layout",
+      "evidence": "bash compiler/reflaxe.php/scripts/test-library.sh",
+      "id": "module.php-namespace",
+      "owner": "reflaxe.php-runtime-semantics",
+      "state": "admitted"
+    },
+    {
+      "category": "module-type-layout",
       "evidence": "bash compiler/reflaxe.php/scripts/test-semantic-matrix.sh",
       "id": "module.private-instance-string-field",
       "owner": "reflaxe.php-runtime-semantics",
@@ -715,10 +729,10 @@
   },
   "status": "incremental-runtime-semantics-hosted-pending",
   "summary": {
-    "capabilityCount": 99,
+    "capabilityCount": 101,
     "categoryCount": 13,
     "stateCounts": {
-      "admitted": 86,
+      "admitted": 88,
       "unsupported-owned": 6,
       "unverified-owned": 7
     }

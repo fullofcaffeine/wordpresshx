@@ -59,8 +59,15 @@ class PhpCompilationArtifactRecord {
 
 /** Canonical, content-addressed description of a per-module PHP compilation. **/
 class PhpArtifactManifestWriter {
-	public static function write(profile:PhpTargetProfile, generatorSourceSha256:String, buildInputsSha256:String, entrypointIdentity:String,
-			entrypointPath:String, loadOrder:Array<String>, artifacts:Array<PhpCompilationArtifactRecord>):String {
+	/**
+		`entrypointIdentity` is null for a library build, which has no main
+		class and no bootstrap file: its `entrypoint` is then JSON null, and a
+		PHP caller loads the files in `loadOrder`, in that order. `namespace`
+		is the PHP namespace of every generated class, or null for global
+		classes.
+	**/
+	public static function write(profile:PhpTargetProfile, generatorSourceSha256:String, buildInputsSha256:String, entrypointIdentity:Null<String>,
+			entrypointPath:String, loadOrder:Array<String>, artifacts:Array<PhpCompilationArtifactRecord>, ?namespace:String):String {
 		final orderedArtifacts = artifacts.copy();
 		orderedArtifacts.sort((left, right) -> compareText(left.path, right.path));
 		return PhpCanonicalJson.encode(object([
@@ -79,14 +86,15 @@ class PhpArtifactManifestWriter {
 				field("sourceSha256", StringValue(generatorSourceSha256))
 			])),
 			field("buildInputsSha256", StringValue(buildInputsSha256)),
-			field("entrypoint", object([
-				field("identity", StringValue(entrypointIdentity)),
-				field("path", StringValue(entrypointPath)),
-				field("method", StringValue("main"))
-			])),
+			field("entrypoint",
+				entrypointIdentity == null ? NullValue : object([
+					field("identity", StringValue(entrypointIdentity)),
+					field("path", StringValue(entrypointPath)),
+					field("method", StringValue("main"))
+				])),
 			field("loadOrder", ArrayValue(loadOrder.map(StringValue))),
 			field("artifacts", ArrayValue(orderedArtifacts.map(artifactValue)))
-		]));
+		].concat(namespace == null ? [] : [field("namespace", StringValue(namespace))])));
 	}
 
 	static function artifactValue(artifact:PhpCompilationArtifactRecord):PhpJsonValue {

@@ -34,7 +34,18 @@ These capabilities are on `main` and runtime-tested in real WordPress 7.0. Each 
   - URL attributes: `esc_url`, which accept only a validated URL type;
   - allowed rich HTML: `wp_kses_post`.
 
-  Markup supports `<if>`/`<elseif>`/`<else>`, `<for>` over string lists, and numbers in text. Event handlers, inline styles, `<script>` and Interactivity `data-wp-*` attributes are compile errors. Checked by `packages/hxx/scripts/test-server.sh` and, with hostile input in every position, by `packages/hxx/scripts/test-server-wordpress.sh`. Server HXX compiles through reflaxe.php today; `wphx`-built plugins cannot use it yet (`wordpresshx-sdk-plan.5.14`).
+  Markup supports `<if>`/`<elseif>`/`<else>`, `<for>` over string lists, and numbers in text. Event handlers, inline styles, `<script>` and Interactivity `data-wp-*` attributes are compile errors. Checked by `packages/hxx/scripts/test-server.sh` and, with hostile input in every position, by `packages/hxx/scripts/test-server-wordpress.sh`.
+- **Server HXX in a `wphx`-built plugin.** A plugin project keeps its server HXX in the package `<package>.markup`, and a filter callback there can return `ServerMarkup` to WordPress:
+  ```haxe
+  // src/typed/news/markup/TitleBadge.hx
+  public static function decorate(title:String, postId:Int):ServerMarkup {
+    return <span class="typed-title" data-title={title}>{title} <small>#{postId}</small></span>;
+  }
+
+  // src/typed/news/Site.hx
+  WordPress.plugin({hooks: [Hook.filter(Hooks.theTitle, TitleBadge.decorate)]})
+  ```
+  `wphx build` compiles the markup package through reflaxe.php into readable PHP classes in the plugin's own namespace (`Typed\News\Markup`), so two plugins can load the same Haxe helper class without a name collision. Code in the package that reflaxe.php does not compile yet, and other plugin code that calls the package, are compile errors at the line that causes them. A hook callback cannot take a `ServerMarkup` parameter, because a PHP caller can pass any string. Checked by `scripts/scaffold/test-plugin-markup.py`, which `scripts/scaffold/test-production.sh` runs: two builds are byte-identical, the generated PHP matches goldens reviewed by hand, and its WordPress 7.0 lane runs two such plugins side by side and renders `the_title` with hostile input escaped in text, attribute, and URL positions. Limits: only `the_title` among the reviewed hooks takes a `ServerMarkup` result, and `wphx dev` with a markup package is untested.
 - **A static block built from a plugin project.** The plugin declares its block once, in the browser module `<package>.editor.Editor`:
   ```haxe
   StaticBlock.register(NoteAttributes, {

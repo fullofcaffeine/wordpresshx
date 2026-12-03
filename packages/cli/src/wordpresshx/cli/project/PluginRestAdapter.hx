@@ -102,7 +102,7 @@ class PluginRestAdapter {
 				new WordPressRestArgument(group, switch route.parameter(group).type {
 					case HookInt: RestInt32;
 					case HookString: RestString;
-					case HookBool | HookVoid: throw new wordpresshx.cli.CliFailure("WPHX5200", "REST route parameters must be Int or String", 6,
+					case HookBool | HookVoid | HookMarkup: throw new wordpresshx.cli.CliFailure("WPHX5200", "REST route parameters must be Int or String", 6,
 							"private-php-emission");
 				})
 		];

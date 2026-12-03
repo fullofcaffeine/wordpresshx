@@ -4,6 +4,7 @@ package reflaxe.php.compiler;
 import haxe.io.Path;
 import haxe.macro.Context;
 import haxe.macro.Expr.Position;
+import reflaxe.php.ir.PhpQualifiedName;
 import sys.FileSystem;
 #end
 
@@ -13,8 +14,41 @@ class PhpCompilerConfig {
 	public final sourceRoot:String;
 	public final targetProfile:PhpTargetProfile;
 
+	/**
+		`-D reflaxe_php_namespace=Vendor\Package`: the PHP namespace every
+		generated class, including runtime helpers, is declared in. Without it
+		classes are global. Two programs compiled with different namespaces can
+		be loaded into one PHP process without a class name collision.
+	**/
+	public final namespace:Null<PhpQualifiedName>;
+
+	/**
+		`-D reflaxe_php_library`: a build without a main class. The modules
+		named on the command line and the classes they use are emitted, with
+		no `bootstrap.php`: PHP code loads the files in the manifest's
+		`loadOrder`, then calls the classes itself.
+	**/
+	public final library:Bool;
+
 	public function new() {
 		PhpSemanticCapabilities.requireAdmitted(ApplicationSourceRoot);
+		this.library = Context.defined("reflaxe_php_library");
+		final configuredNamespace = Context.definedValue("reflaxe_php_namespace");
+		if (configuredNamespace == null) {
+			this.namespace = null;
+		} else {
+			PhpSemanticCapabilities.requireAdmitted(PhpNamespace);
+			this.namespace = try {
+				PhpQualifiedName.relative(configuredNamespace);
+			} catch (message:String) {
+				Context.fatalError("reflaxe.php requires -D reflaxe_php_namespace=<relative PHP namespace such as Vendor\\Package>: " + message,
+					Context.currentPos());
+				null;
+			}
+		}
+		if (library) {
+			PhpSemanticCapabilities.requireAdmitted(LibraryBuild);
+		}
 		final configuredProfile = Context.definedValue("reflaxe_php_profile");
 		if (configuredProfile == null || StringTools.trim(configuredProfile).length == 0) {
 			Context.fatalError("reflaxe.php requires -D reflaxe_php_profile=<exact profile ID>", Context.currentPos());

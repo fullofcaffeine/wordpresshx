@@ -22,28 +22,41 @@ import wordpress.hx.compiler.php.profile.WordPressPublicAdapterPlan;
 import wordpress.hx.compiler.php.profile.WordPressPublicExport;
 import wordpress.hx.compiler.php.profile.WordPressRestRouteRegistration;
 import wordpress.hx.compiler.php.profile.Wp70PublicAdapterProfile;
+import wordpresshx.cli.project.PluginMarkupCompiler.PluginMarkupCompilation;
 
 /**
 	Native public adapter for the plugin's typed hook callbacks, REST routes,
 	and blocks. Hook callbacks and route handlers are Haxe code, so they also
 	need the fail-closed loader of the private runtime; a plugin with blocks
-	only needs no private runtime.
+	only needs no private runtime. Callbacks of the markup package call the
+	reflaxe.php classes that the loader requires first.
 **/
 class PluginPrivatePhpProfile {
 	static inline final POLYFILL_CONSTANT = "WORDPRESSHX_PRIVATE_POLYFILLS_V1_SHA256";
 
-	public static function emit(plan:PluginPlan, runtime:Null<PluginPrivateRuntime>, blocks:Array<WordPressBlockRegistration>):Array<PluginEmittedFile> {
-		if (plan.hasPrivateRuntime() != (runtime != null) || (runtime == null && blocks.length == 0)) {
+	public static function emit(plan:PluginPlan, runtime:Null<PluginPrivateRuntime>, blocks:Array<WordPressBlockRegistration>,
+			markup:Null<PluginMarkupCompilation>):Array<PluginEmittedFile> {
+		if (plan.hasPrivateRuntime() != (runtime != null)
+			|| (plan.markupCallbacks().length > 0 && markup == null)
+			|| (runtime == null && blocks.length == 0 && markup == null)) {
 			throw new wordpresshx.cli.CliFailure("WPHX5200",
-				"public adapter requires compiler-resolved hook callbacks or route handlers with their private runtime, or blocks", 6, "private-php-emission");
+				"public adapter requires compiler-resolved hook callbacks or route handlers with their private runtime, a markup package, or blocks", 6,
+				"private-php-emission");
 		}
 		final header = new PluginHeader(plan.name, plan.description, plan.version, "7.0", "7.4", plan.author, plan.license, plan.slug);
 		final bootstrap = new PluginBootstrapPlan(plan.slug, header, PhpQualifiedName.relative(plan.namespace), pluginSource(plan));
 		final methods:Array<PhpMethod> = [];
+		for (callback in plan.callbacks()) {
+			final target = if (callback.returnType == HookMarkup && markup != null) {
+				PluginMarkupCompiler.phpClass(markup, callback.className);
+			} else if (callback.returnType != HookMarkup && runtime != null) {
+				runtime.identity.phpClass(callback.className);
+			} else {
+				throw new wordpresshx.cli.CliFailure("WPHX5200", "hook callback " + callback.identity() + " has no compiled lane", 6, "private-php-emission");
+			};
+			methods.push(PluginHookAdapter.method(plan, callback, target));
+		}
 		if (runtime != null) {
-			for (callback in plan.callbacks()) {
-				methods.push(PluginHookAdapter.method(plan, callback, runtime.identity.phpClass(callback.className)));
-			}
 			for (handler in plan.routeHandlers()) {
 				methods.push(PluginRestAdapter.handlerMethod(handler, runtime.identity.phpClass(handler.className)));
 			}
@@ -62,12 +75,14 @@ class PluginPrivatePhpProfile {
 			exports);
 		final artifact = new Wp70PublicAdapterProfile().emitPlugin(adapter);
 		if (runtime == null) {
+			final markupLoader = markup == null ? null : markupLoaderSource(markup);
 			return [
 				for (file in artifact.files)
-					new PluginEmittedFile(PublicNative, file.role, file.path, file.source)
+					new PluginEmittedFile(PublicNative, file.role,
+						file.path, markupLoader != null && file.path == bootstrap.autoloadPath ? markupLoader : file.source)
 			];
 		}
-		final loader = loaderSource(plan, runtime);
+		final loader = loaderSource(plan, runtime, markup);
 		final root = rootSource(bootstrap);
 		return [
 			for (file in artifact.files)
@@ -88,7 +103,25 @@ class PluginPrivatePhpProfile {
 		return new WordPressPhpPrinter().printPluginRoot(plan.header, new PhpFile(plan.rootPath, null, false, [], statements)).source;
 	}
 
-	static function loaderSource(plan:PluginPlan, runtime:PluginPrivateRuntime):String {
+	/** The loader of a plugin without a private runtime: the markup classes, then the public adapter files. */
+	static function markupLoaderSource(markup:PluginMarkupCompilation):String {
+		final statements = markupIncludes(markup).concat([
+			includePublic("/Bootstrap.php"),
+			includePublic("/PrivateBridge.php"),
+			includePublic("/register-adapters.php")
+		]);
+		return new WordPressPhpPrinter().print(new PhpFile("includes/autoload.php", null, true, [], statements)).source;
+	}
+
+	/** The markup classes in reflaxe.php's load order; they live below includes/markup/. */
+	static function markupIncludes(markup:Null<PluginMarkupCompilation>):Array<PhpStmt> {
+		return markup == null ? [] : [
+			for (file in markup.files)
+				includePublic("/" + file.relativePath.substr("includes/".length))
+		];
+	}
+
+	static function loaderSource(plan:PluginPlan, runtime:PluginPrivateRuntime, markup:Null<PluginMarkupCompilation>):String {
 		final polyfillFunctions:Array<PhpArrayEntry> = [
 			for (name in ["mb_chr", "mb_ord", "mb_scrub", "str_starts_with"])
 				{key: null, value: PhpString(name)}
@@ -152,17 +185,17 @@ class PluginPrivatePhpProfile {
 				PhpBool(false)
 			])),
 			PhpIf(PhpBinop("!==", PhpBool(true), PhpVar("autoload_registered")), [
-				PhpExprStmt(PhpFunctionCall("error_log",
-					[
-						PhpString("WPHX5202 WordPressHx private runtime could not register its class map.")
-					])),
+				PhpExprStmt(PhpFunctionCall("error_log", [
+					PhpString("WPHX5202 WordPressHx private runtime could not register its class map.")
+				])),
 				PhpReturn(PhpBool(false))
-			]),
+			])
+		].concat(markupIncludes(markup)).concat([
 			includePublic("/Bootstrap.php"),
 			includePublic("/PrivateBridge.php"),
 			includePublic("/register-adapters.php"),
 			PhpReturn(PhpBool(true))
-		];
+		]);
 		return new WordPressPhpPrinter().print(new PhpFile("includes/autoload.php", null, true, [], statements)).source;
 	}
 

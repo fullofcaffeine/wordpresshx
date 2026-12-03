@@ -3,6 +3,8 @@ package reflaxe.php.compiler;
 enum abstract PhpSemanticCapabilityId(String) to String {
 	var ApplicationSourceRoot = "module.application-source-root";
 	var StaticClass = "module.static-class";
+	var PhpNamespace = "module.php-namespace";
+	var LibraryBuild = "module.library-build";
 	var StaticVoidNoArgMethod = "declaration.static-void-no-arg-method";
 	var StringLiteral = "value.string-literal";
 	var InitializedStringLocal = "value.initialized-string-local";
@@ -153,6 +155,8 @@ class PhpSemanticCapabilities {
 		return [
 			record(ApplicationSourceRoot, ModuleTypeLayout, Admitted, tracer, owner),
 			record(StaticClass, ModuleTypeLayout, Admitted, tracer, owner),
+			record(PhpNamespace, ModuleTypeLayout, Admitted, "bash compiler/reflaxe.php/scripts/test-library.sh", owner),
+			record(LibraryBuild, ModuleTypeLayout, Admitted, "bash compiler/reflaxe.php/scripts/test-library.sh", owner),
 			record(StaticVoidNoArgMethod, ModuleTypeLayout, Admitted, tracer, owner),
 			record(RequiredStringConstructor, ModuleTypeLayout, Admitted, semantic, owner),
 			record(RequiredStringInstanceMethod, ModuleTypeLayout, Admitted, semantic, owner),

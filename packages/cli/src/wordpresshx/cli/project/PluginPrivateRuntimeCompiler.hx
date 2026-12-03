@@ -44,7 +44,7 @@ class PluginPrivateRuntimeCompiler {
 	static final EXPECTED_POLYFILLS = ["mb_chr", "mb_ord", "mb_scrub", "str_starts_with"];
 
 	public static function compile(context:ProjectContext, plan:PluginPlan):PluginPrivateRuntime {
-		final callbacks:Array<PrivateEntryMethod> = [for (callback in plan.callbacks()) callback];
+		final callbacks:Array<PrivateEntryMethod> = [for (callback in plan.privateCallbacks()) callback];
 		for (handler in plan.routeHandlers()) {
 			callbacks.push(handler);
 		}
@@ -102,6 +102,9 @@ class PluginPrivateRuntimeCompiler {
 		}
 		arguments.push("-dce");
 		arguments.push("full");
+		for (argument in PluginMarkupCompiler.stockArguments(context)) {
+			arguments.push(argument);
+		}
 		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("haxe", arguments, {
 			cwd: context.bootstrap.root,
 			encoding: "utf8",
@@ -357,7 +360,7 @@ class PluginPrivateRuntimeCompiler {
 
 	/** Public adapter method signatures: hook callbacks, then route handlers, then permission checks. */
 	static function adapterSignatures(plan:PluginPlan):Array<String> {
-		final signatures = [for (callback in plan.callbacks()) adapterSignature(callback)];
+		final signatures = [for (callback in plan.privateCallbacks()) adapterSignature(callback)];
 		for (handler in plan.routeHandlers()) {
 			signatures.push(PluginRestAdapter.handlerSignature(handler));
 		}
@@ -379,6 +382,7 @@ class PluginPrivateRuntimeCompiler {
 			case HookInt: "int";
 			case HookBool: "bool";
 			case HookVoid: "void";
+			case HookMarkup: "string";
 		};
 	}
 
@@ -533,6 +537,7 @@ class PluginPrivateRuntimeCompiler {
 			case HookInt: "0";
 			case HookBool: "false";
 			case HookVoid: invalid("hook callback parameters cannot be Void");
+			case HookMarkup: invalid("hook callback parameters cannot be ServerMarkup");
 		};
 	}
 

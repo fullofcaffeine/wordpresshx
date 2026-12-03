@@ -6,4 +6,12 @@ enum PluginHookValue {
 	HookInt;
 	HookBool;
 	HookVoid;
+
+	/**
+		`ServerMarkup` returned by a filter callback of the markup package,
+		which reflaxe.php compiled with server HXX. WordPress receives it as the
+		already escaped PHP string. Never a parameter type: a PHP caller can
+		pass any string.
+	**/
+	HookMarkup;
 }
