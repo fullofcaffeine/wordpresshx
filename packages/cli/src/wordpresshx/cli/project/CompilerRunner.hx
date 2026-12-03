@@ -3,6 +3,8 @@ package wordpresshx.cli.project;
 import js.node.ChildProcess;
 import js.node.ChildProcess.ChildProcessSpawnSyncResult;
 import wordpresshx.cli.CliFailure;
+import wordpresshx.cli.project.PluginEditorBuild.PluginEditorBlock;
+import wordpresshx.cli.project.PluginEditorBuild.PluginEditorCompilation;
 import wordpresshx.cli.scaffold.ScaffoldProjection;
 
 /** Direct, bounded Haxe typing for build/check; SDK-044 alone owns --wait. **/
@@ -49,9 +51,60 @@ class CompilerRunner {
 	static function compile(context:ProjectContext, baseArguments:Array<String>):Void {
 		final hxmlPath = ".wphx/bootstrap/project.hxml";
 		PluginCompilationRegistry.clear(context.bootstrap.root);
+		// The editor entry is browser Haxe: Genes types it in the same stage. It comes
+		// first because a dynamic block names its render function there, and the stock
+		// compile records the settings that function takes in the plugin plan.
+		//
+		// Only a plugin has an editor entry, but whether the project declares a
+		// plugin is known only from the stock compile's plan. So an editor failure
+		// waits: a site project's `editor/Editor.hx` is ordinary project code, which
+		// Genes may not type, and the failure is dropped when no plan is written.
+		final editorEntry = PluginEditorBuild.entryClass(context);
+		var editor:Null<PluginEditorCompilation> = null;
+		var editorFailure:Null<CliFailure> = null;
+		if (editorEntry != null) {
+			try {
+				editor = PluginEditorBuild.compile(context, editorEntry);
+				PluginCompilationRegistry.putEditor(context.bootstrap.root, editor);
+			} catch (failure:CliFailure) {
+				editorFailure = failure;
+			}
+		}
+		try {
+			final plan = typePlugin(context, baseArguments, editor == null ? [] : editor.blocks, hxmlPath);
+			if (plan == null) {
+				PluginCompilationRegistry.discardEditor(context.bootstrap.root);
+				return;
+			}
+			if (editorFailure != null) {
+				throw editorFailure;
+			}
+			PluginCompilationRegistry.put(context.bootstrap.root, plan);
+			// The markup package is server HXX: reflaxe.php types and compiles it in the
+			// same stage, and checks every hook callback and render function it serves.
+			final markup = PluginMarkupCompiler.compile(context, plan, editor == null ? [] : editor.blocks);
+			if (markup != null) {
+				PluginCompilationRegistry.putMarkup(context.bootstrap.root, markup);
+			}
+		} catch (failure:haxe.Exception) {
+			PluginCompilationRegistry.discardEditor(context.bootstrap.root);
+			throw failure;
+		}
+	}
+
+	/** The stock typing compile; returns the plugin plan, or null for a project that declares no plugin. */
+	static function typePlugin(context:ProjectContext, baseArguments:Array<String>, blocks:Array<PluginEditorBlock>, hxmlPath:String):Null<PluginPlan> {
 		final markupArguments = PluginMarkupCompiler.stockArguments(context);
+		final renders = [
+			for (block in blocks)
+				if (block.render != null) PluginMarkupCompiler.renderEntry(block)
+		];
+		final renderArguments = renders.length == 0 ? [] : ["-D", "wordpress-hx-block-renders=" + renders.join(";")];
 		final invocation = PluginMacroRuntime.prepare(context);
-		final arguments = PluginMacroRuntime.compilerArguments(invocation).concat(markupArguments).concat(baseArguments);
+		final arguments = PluginMacroRuntime.compilerArguments(invocation)
+			.concat(markupArguments)
+			.concat(renderArguments)
+			.concat(baseArguments);
 		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("haxe", arguments, {
 			cwd: context.bootstrap.root,
 			encoding: "utf8",
@@ -70,28 +123,7 @@ class CompilerRunner {
 			final message = StringTools.trim(redacted).length == 0 ? "Haxe typing failed" : StringTools.trim(redacted);
 			throw new CliFailure("WPHX2002", message, 6, "haxe-typing-and-plan", hxmlPath, ["Fix the reported Haxe source error and rerun the command."]);
 		}
-		final plan = PluginMacroRuntime.finish(invocation, context);
-		if (plan != null) {
-			PluginCompilationRegistry.put(context.bootstrap.root, plan);
-			// The editor entry is browser Haxe: Genes types it in the same stage. It
-			// comes first because a dynamic block names its render function there.
-			final editorEntry = PluginEditorBuild.entryClass(context);
-			final editor = editorEntry == null ? null : PluginEditorBuild.compile(context, editorEntry);
-			if (editor != null) {
-				PluginCompilationRegistry.putEditor(context.bootstrap.root, editor);
-			}
-			// The markup package is server HXX: reflaxe.php types and compiles it in the
-			// same stage, and checks every hook callback and render function it serves.
-			try {
-				final markup = PluginMarkupCompiler.compile(context, plan, editor == null ? [] : editor.blocks);
-				if (markup != null) {
-					PluginCompilationRegistry.putMarkup(context.bootstrap.root, markup);
-				}
-			} catch (failure:haxe.Exception) {
-				PluginCompilationRegistry.discardEditor(context.bootstrap.root);
-				throw failure;
-			}
-		}
+		return PluginMacroRuntime.finish(invocation, context);
 	}
 
 	public static function version(command:String):Null<String> {

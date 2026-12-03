@@ -2,10 +2,20 @@ package fixture.settings;
 
 import wordpresshx.WordPress;
 
-/** Positive tracer: two settings pages, a text setting and a checkbox, beside an admin_init hook; the first page has a server HXX intro. */
+/**
+	Positive tracer: two settings pages, a text setting and a checkbox, beside
+	an admin_init hook; the first page has a server HXX intro. A filter, an
+	action that takes only a setting, a markup-package filter, a route, and a
+	render function take settings as parameters.
+**/
 final class Site {
 	public static final definition = WordPress.plugin({
-		hooks: [Hook.action(Hooks.adminInit, countAdminInit)],
+		hooks: [
+			Hook.action(Hooks.adminInit, countAdminInit),
+			Hook.filter(Hooks.theTitle, Greeting.sign),
+			Hook.action(Hooks.adminMenu, Greeting.noteMenu),
+			Hook.filter(Hooks.theTitle, fixture.markup.Card.title)
+		],
 		settingsPages: [
 			SettingsPage.options({
 				slug: "hook-tracer",
@@ -24,6 +34,14 @@ final class Site {
 				menuTitle: "Greeting (advanced)",
 				capability: ManageOptions,
 				settings: [Setting.field("hook_tracer_signature", "Signature", Greeting.cleanText)]
+			})
+		],
+		routes: [
+			Rest.get({
+				namespace: "hook-tracer/v1",
+				path: "/greeting/(?P<name>[a-z]+)",
+				permission: Permission.Public,
+				handler: Greeting.greet
 			})
 		]
 	});

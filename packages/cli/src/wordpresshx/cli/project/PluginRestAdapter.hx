@@ -33,10 +33,15 @@ class PluginRestAdapter {
 		answers 400, as WordPress does for an invalid parameter. A Haxe result
 		that does not match its record (for example null) answers 500. Only
 		exact values reach the typed Haxe method and the JSON response.
+
+		The handler's setting parameters, after its path values, are not read
+		from the request: the adapter passes each setting's stored value
+		through its generated setting method.
 	**/
 	public static function handlerMethod(handler:PluginRouteHandler, privateClass:String):PhpMethod {
 		final source = PhpSourceRange.at(handler.sourcePath, handler.startLine, handler.startColumn, handler.endLine, handler.endColumn);
-		final call = PhpStaticCall("\\" + privateClass, handler.methodName, [for (parameter in handler.parameters) PhpVar(parameter.name)]);
+		final call = PhpStaticCall("\\" + privateClass, handler.methodName, PluginHookAdapter.callArguments(handler.parameters));
+		final pathParameters = [for (parameter in handler.parameters) if (!parameter.setting) parameter];
 		final respond:Array<PhpStmt> = [
 			PhpLocal("record", PhpCastArray(call)),
 			PhpLocal("record", PhpLongArray([
@@ -50,26 +55,26 @@ class PluginRestAdapter {
 				[PhpReturn(PhpNew("\\WP_REST_Response", [PhpVar("record"), PhpInt(200)]))]),
 			PhpReturn(error("wordpresshx_invalid_response", "The route handler returned a value that does not match its declared record.", 500))
 		];
-		final body:Array<PhpStmt> = if (handler.parameters.length == 0) {
+		final body:Array<PhpStmt> = if (pathParameters.length == 0) {
 			[PhpUnset(PhpVar("request"))].concat(respond);
 		} else {
 			final reads:Array<PhpStmt> = [
-				for (parameter in handler.parameters)
+				for (parameter in pathParameters)
 					PhpLocal(parameter.name,
 						PhpNullCoalesce(PhpArrayRead(PhpMethodCall(PhpVar("request"), "get_url_params", []), PhpString(parameter.name)), PhpNull))
 			];
 			var valid = allMatch([
-				for (parameter in handler.parameters)
+				for (parameter in pathParameters)
 					{type: parameter.type, value: PhpVar(parameter.name)}
 			]);
-			for (parameter in handler.parameters) {
+			for (parameter in pathParameters) {
 				if (parameter.type == HookString) {
 					valid = PhpBinop("&&", valid, PhpFunctionCall("\\wp_is_valid_utf8", [PhpVar(parameter.name)]));
 				}
 			}
 			reads.concat([
 				PhpIf(valid, respond),
-				PhpReturn(error("rest_invalid_param", "Invalid parameter(s): " + [for (parameter in handler.parameters) parameter.name].join(", "), 400))
+				PhpReturn(error("rest_invalid_param", "Invalid parameter(s): " + [for (parameter in pathParameters) parameter.name].join(", "), 400))
 			]);
 		};
 		final documentation = new PhpMethodDoc("Serves REST requests with " + handler.identity() + ".", [
