@@ -264,6 +264,15 @@ def main() -> None:
             diagnostic="WPHX2002",
             message_parts=("wordpress.hx.hxx._internal.ServerSinks.text", "has no body on the Haxe interpreter"),
         )
+        # The SDK owns the wordpresshx package, so a project module may not replace the runner.
+        runner.case(
+            "project-module-shadows-runner",
+            plugin,
+            {"test/wordpresshx/TestRunner.hx": "package wordpresshx;\n\nclass TestRunner {\n\tstatic function main():Void {}\n}\n"},
+            6,
+            diagnostic="WPHX3302",
+            message_parts=("project source may not shadow the packaged WordPressHx compile-time API", "test/wordpresshx/TestRunner.hx"),
+        )
 
     if runner.failures:
         print("\n\n".join(runner.failures), file=sys.stderr)
