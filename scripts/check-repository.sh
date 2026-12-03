@@ -62,6 +62,14 @@ if git grep -nE "${floating_reflaxe_dependency_pattern}" -- \
   exit 1
 fi
 
+# A committed Beads export makes every open pull request conflict after each
+# merge. A branch that resolves its one-time conflict by keeping the file
+# would bring that back.
+if git ls-files --error-unmatch .beads/issues.jsonl >/dev/null 2>&1; then
+  echo ".beads/issues.jsonl must not be tracked; run: git rm --cached .beads/issues.jsonl" >&2
+  exit 1
+fi
+
 # These Oracle reports keep reviewer-authored Markdown hard-break spaces.
 git diff --check HEAD -- \
   . \
