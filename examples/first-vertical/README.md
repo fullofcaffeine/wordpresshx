@@ -27,10 +27,12 @@ in the block editor, and removes the plugin again. See
 | Dynamic block "Recipe card" | `editor/Editor.hx`, `editor/RecipeEditor.hx`, `markup/RecipeCard.hx` | The editor shows the Haxe edit view: a dish name field, an "Add 5 minutes" button and a button that turns the vegetarian flag on or off. The post stores only the attributes. On each page view, WordPress calls the server HXX function `RecipeCard.render`, which writes the card with every value escaped. |
 | Settings > Recipe cards | `Site.hx` (`SettingsPage.options`), `Kitchen.cleanFooter`, `Kitchen.keepShowTime`, `markup/SettingsIntro.hx` | A WordPress Settings API page with a text field, "Card footer" (trimmed to 60 characters), and a checkbox, "Show cooking time". Above the native form, the server HXX intro `SettingsIntro.render` shows the saved values. Only administrators (`manage_options`) can open and save it. |
 
-The block, the filter and the routes do not read the settings yet. WordPressHx
-has no typed way to read a plugin's own option from a hook callback, a route
-handler or a render function (`wordpresshx-sdk-plan.5.17`). Only the settings
-page's intro receives them.
+The block, the filter and the routes do not read the settings yet; only the
+settings page's intro receives them. WordPressHx can now pass a setting to a
+hook callback, a route handler or a render function as a parameter named after
+it (see
+[Settings in hooks, routes, and render functions](../../packages/cli/README.md#settings-in-hooks-routes-and-render-functions)),
+and a follow-up will use that here (`wordpresshx-sdk-plan.5.17`).
 
 The `/wp-json/` paths need pretty permalinks. On any site,
 `/?rest_route=/recipe-cards/v1/convert/250` reaches the same route.
