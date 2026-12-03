@@ -835,8 +835,12 @@ To add a capability to the plan:
    codec in Node and in the Haxe interpreter and requires the macro's exact
    bytes.
 
-The project API is packaged as one resource per module (`profiles/wphx.hxml`,
-`PluginMacroRuntime.API_MODULES`); a new module needs both. The published
+The project API is packaged as one resource per module, named
+`wordpresshx-project-api/<path>` in `profiles/wphx.hxml`; `wphx` writes every
+such resource, so a new module needs only its `-resource` line. The SDK owns
+the `wordpresshx` package: a project module anywhere in it is refused
+(`WPHX3302`), because it could replace a standard-library class inside the API
+modules. The published
 `.wphx/plugin-plan.json` in the build output is a separate summary of the
 plan, written by `PluginEmitter`.
 

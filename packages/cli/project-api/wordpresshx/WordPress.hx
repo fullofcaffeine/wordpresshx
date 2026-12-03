@@ -1727,11 +1727,11 @@ final class WordPress {
 				if (listed.length > 0) {
 					for (parameter in listed.split(",")) {
 						final parts = parameter.split(":");
-						// The pattern admits exactly these three type names.
 						final type = switch parts[1] {
+							case "String": HookString;
 							case "Int": HookInt;
 							case "Bool": HookBool;
-							case _: HookString;
+							case other: Context.fatalError(define + " has an invalid type " + other + " in " + entry, Context.currentPos());
 						};
 						parameters.push({name: parts[0], type: type});
 					}

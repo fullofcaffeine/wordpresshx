@@ -5,13 +5,19 @@ import reflaxe.php.ir.PhpSourceRange;
 import wordpress.hx.compiler.php.profile.PluginBootstrapPlan;
 import wordpress.hx.compiler.php.profile.PluginHeader;
 import wordpresshx.plan.PluginPlan;
+import wordpresshx.plan.PluginPlanRules;
 
 /** What the PHP emitter derives from a plugin plan: the plugin header, the PHP namespace, and PHP source ranges. */
 class PluginPhpTarget {
-	/** The main plugin file's header, at the WordPress and PHP floor of the wp70-release profile. */
+	/**
+		The main plugin file's header, at the WordPress and PHP floor of the
+		wp70-release profile. The plan says "no update server" with its own
+		value; the header writes it as the PHP profile's `Update URI: false`.
+	**/
 	public static function header(plan:PluginPlan):PluginHeader {
+		final updateUri = plan.updateUri == PluginPlanRules.NO_UPDATE_URI ? PluginHeader.NO_UPDATE_URI : plan.updateUri;
 		return new PluginHeader(plan.name, plan.description, plan.version, PluginBootstrapPlan.REQUIRES_WORDPRESS, PluginBootstrapPlan.REQUIRES_PHP,
-			plan.author, plan.license, plan.slug, "/languages", false, null, null, null, plan.updateUri);
+			plan.author, plan.license, plan.slug, "/languages", false, null, null, null, updateUri);
 	}
 
 	/** The relative PHP namespace of the plugin's generated classes. */

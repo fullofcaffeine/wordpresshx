@@ -55,15 +55,18 @@ class PluginPlanCodec {
 		namespace: r.field("namespace", PlanCodec.text, php -> php.namespace)
 	});
 
-	static final PARAMETER:PlanRecord<PluginHookParameter> = PlanRecord.sorted("plugin hook parameter", (r:PlanFields<PluginHookParameter>) -> {
-		name: r.field("name", PlanCodec.text, parameter -> parameter.name),
-		type: r.field("type", VALUE, parameter -> parameter.type)
-	});
+	/** A list of parameters (or record fields) whose messages name what they are, such as "plugin route handler parameter". */
+	static function parameters(label:String):PlanCodec<Array<PluginHookParameter>> {
+		return PlanCodec.list(PlanRecord.sorted(label, (r:PlanFields<PluginHookParameter>) -> {
+			name: r.field("name", PlanCodec.text, parameter -> parameter.name),
+			type: r.field("type", VALUE, parameter -> parameter.type)
+		}).codec, label + "s must be an array");
+	}
 
 	static final CALLBACK:PlanRecord<PluginHookCallback> = PlanRecord.sorted("plugin hook callback", (r:PlanFields<PluginHookCallback>) -> {
 		className: r.field("className", PlanCodec.text, callback -> callback.className),
 		methodName: r.field("methodName", PlanCodec.text, callback -> callback.methodName),
-		parameters: r.field("parameters", PlanCodec.list(PARAMETER.codec), callback -> callback.parameters),
+		parameters: r.field("parameters", parameters("plugin hook callback parameter"), callback -> callback.parameters),
 		returnType: r.field("returnType", VALUE, callback -> callback.returnType),
 		location: r.merged(RANGE, callback -> callback.location)
 	});
@@ -89,19 +92,24 @@ class PluginPlanCodec {
 	static final PERMISSION:PlanCodec<PluginRoutePermission> = new PlanCodec((permission:PluginRoutePermission) -> switch permission {
 		case RoutePublic: PUBLIC_PERMISSION.codec.write(permission);
 		case RouteCapability(name): CAPABILITY_PERMISSION.codec.write(name);
-	}, (json:PlanJson, field:String) -> switch PlanCodec.tag(json, "kind") {
-		case "public": PUBLIC_PERMISSION.codec.read(json, field);
-		case "capability": RouteCapability(CAPABILITY_PERMISSION.codec.read(json, field));
-		// Not an object, or no string kind: reading it as a record reports which.
-		case null: PUBLIC_PERMISSION.codec.read(json, field);
-		case _: throw new PlanCodecError(PERMISSION_KIND);
+	}, (json:PlanJson, field:String) -> switch json {
+		case PlanObject(fields):
+			switch Lambda.find(fields, candidate -> candidate.name == "kind") {
+				case null: throw new PlanCodecError("plugin compiler plan is missing kind");
+				case {value: PlanString("public")}: PUBLIC_PERMISSION.codec.read(json, field);
+				case {value: PlanString("capability")}: RouteCapability(CAPABILITY_PERMISSION.codec.read(json, field));
+				case {value: PlanString(_)}: throw new PlanCodecError(PERMISSION_KIND);
+				case _: throw new PlanCodecError("plugin compiler plan kind must be a string");
+			}
+		case _:
+			throw new PlanCodecError("plugin route permission must be an object");
 	});
 
 	static final HANDLER:PlanRecord<PluginRouteHandler> = PlanRecord.sorted("plugin route handler", (r:PlanFields<PluginRouteHandler>) -> {
 		className: r.field("className", PlanCodec.text, handler -> handler.className),
 		methodName: r.field("methodName", PlanCodec.text, handler -> handler.methodName),
-		parameters: r.field("parameters", PlanCodec.list(PARAMETER.codec), handler -> handler.parameters),
-		response: r.field("response", PlanCodec.list(PARAMETER.codec), handler -> handler.response),
+		parameters: r.field("parameters", parameters("plugin route handler parameter"), handler -> handler.parameters),
+		response: r.field("response", parameters("plugin route handler response field"), handler -> handler.response),
 		location: r.merged(RANGE, handler -> handler.location)
 	});
 
@@ -130,7 +138,7 @@ class PluginPlanCodec {
 		location: r.merged(RANGE, page -> page.location),
 		intro: r.field("intro", PlanCodec.nullable(CALLBACK.codec), page -> page.intro),
 		menuTitle: r.field("menuTitle", PlanCodec.text, page -> page.menuTitle),
-		settings: r.field("settings", PlanCodec.list(SETTING.codec), page -> page.settings),
+		settings: r.field("settings", PlanCodec.list(SETTING.codec, "plugin settings page settings must be a non-empty array"), page -> page.settings),
 		slug: r.field("slug", PlanCodec.text, page -> page.slug),
 		title: r.field("title", PlanCodec.text, page -> page.title)
 	});
@@ -139,7 +147,7 @@ class PluginPlanCodec {
 		block: r.field("block", PlanCodec.text, render -> render.block),
 		className: r.field("className", PlanCodec.text, render -> render.className),
 		methodName: r.field("methodName", PlanCodec.text, render -> render.methodName),
-		settings: r.field("settings", PlanCodec.list(PARAMETER.codec), render -> render.settings)
+		settings: r.field("settings", parameters("plugin block render setting"), render -> render.settings)
 	});
 
 	static final PLAN:PlanRecord<PluginPlan> = PlanRecord.sorted("plugin compiler plan", (r:PlanFields<PluginPlan>) -> {
@@ -207,14 +215,14 @@ final class PlanCodec<T> {
 		case _: throw new PlanCodecError("plugin compiler plan " + field + " must be a string");
 	});
 
-	/** A source line or column: an integer of at least 1. */
+	/** A source line or column: an integer from 1 to the largest Haxe `Int`. */
 	public static final position:PlanCodec<Int> = new PlanCodec(value -> PlanNumber(Std.string(value)), (json, field) -> switch json {
 		case PlanNumber(source):
 			if (!~/^[1-9][0-9]*$/.match(source)) {
 				throw new PlanCodecError("plugin compiler plan " + field + " must be positive");
 			}
 			final value = Std.parseInt(source);
-			if (value == null || value < 1) {
+			if (value == null || value < 1 || source.length > 10 || Std.parseFloat(source) > 2147483647.0) {
 				throw new PlanCodecError("plugin compiler plan " + field + " is outside the supported range");
 			}
 			value;
@@ -236,10 +244,11 @@ final class PlanCodec<T> {
 		case _: throw new PlanCodecError("plugin compiler plan " + field + " must be an integer");
 	});
 
-	public static function list<T>(item:PlanCodec<T>):PlanCodec<Array<T>> {
+	/** A JSON array; `message` replaces the default message for a value that is not one. */
+	public static function list<T>(item:PlanCodec<T>, ?message:String):PlanCodec<Array<T>> {
 		return new PlanCodec((values:Array<T>) -> PlanArray([for (value in values) item.write(value)]), (json:PlanJson, field:String) -> switch json {
 			case PlanArray(items): [for (value in items) item.read(value, field)];
-			case _: throw new PlanCodecError("plugin compiler plan " + field + " must be an array");
+			case _: throw new PlanCodecError(message == null ? "plugin compiler plan " + field + " must be an array" : message);
 		});
 	}
 
@@ -264,23 +273,14 @@ final class PlanCodec<T> {
 		});
 	}
 
-	/** The string field `name` of an object, or null; a variant codec reads it to choose its record. */
-	public static function tag(json:PlanJson, name:String):Null<String> {
-		switch json {
-			case PlanObject(fields):
-				for (field in fields) {
-					switch field {
-						case {name: found, value: PlanString(value)} if (found == name):
-							return value;
-						case _:
-					}
-				}
-			case _:
-		}
-		return null;
-	}
-
-	/** Compact JSON, keys in the order of each object. Strings are escaped as `haxe.Json.stringify` escapes them. */
+	/**
+		Compact JSON, keys in the order of each object. A string escapes `"`,
+		`\\`, and every control character, as JSON requires: the short escapes
+		where JSON has them and `\u00XX` otherwise. This matches what
+		`haxe.Json.stringify` writes in the macro interpreter for every string a
+		valid plan holds; it also escapes the other control characters, which
+		that writes raw.
+	**/
 	public static function print(json:PlanJson):String {
 		final output = new StringBuf();
 		printValue(output, json);
@@ -331,6 +331,7 @@ final class PlanCodec<T> {
 				case "\t".code: "\\t";
 				case 8: "\\b";
 				case 12: "\\f";
+				case code if (code < 0x20): "\\u00" + StringTools.hex(code, 2).toLowerCase();
 				case _: value.charAt(index);
 			});
 		}
@@ -361,7 +362,7 @@ final class PlanRecord<T> {
 		this.build = build;
 		codec = new PlanCodec(value -> {
 			final fields:Array<PlanJsonField> = [];
-			build(new PlanFields(value, fields, []));
+			build(new PlanFields(Write(value), fields, []));
 			if (sort) {
 				fields.sort((left, right) -> left.name < right.name ? -1 : left.name > right.name ? 1 : 0);
 			}
@@ -369,7 +370,7 @@ final class PlanRecord<T> {
 		}, (json, _) -> switch json {
 			case PlanObject(fields):
 				final taken:Array<String> = [];
-				final value = build(new PlanFields(null, fields, taken));
+				final value = build(new PlanFields(Read, fields, taken));
 				for (field in fields) {
 					if (taken.indexOf(field.name) < 0) {
 						throw new PlanCodecError(PlanFields.CLOSED);
@@ -388,47 +389,59 @@ final class PlanRecord<T> {
 	}
 }
 
+/** Whether a record's fields are visited to write a value or to read one. */
+enum PlanFieldsMode<T> {
+	Write(value:T);
+	Read;
+}
+
 /**
 	The fields of one record, visited once by its definition. When writing,
-	each call reads the field from `value` and adds its JSON; when reading,
+	each call reads the field from the value and adds its JSON; when reading,
 	each call takes the field from the JSON object.
 **/
 final class PlanFields<T> {
 	public static inline final CLOSED = "plugin compiler plan fields differ from the closed schema";
 
-	final value:Null<T>;
+	final mode:PlanFieldsMode<T>;
 	final fields:Array<PlanJsonField>;
 	final taken:Array<String>;
 
 	@:allow(wordpresshx.plan.PlanRecord)
-	function new(value:Null<T>, fields:Array<PlanJsonField>, taken:Array<String>) {
-		this.value = value;
+	function new(mode:PlanFieldsMode<T>, fields:Array<PlanJsonField>, taken:Array<String>) {
+		this.mode = mode;
 		this.fields = fields;
 		this.taken = taken;
 	}
 
 	public function field<F>(name:String, codec:PlanCodec<F>, get:T->F):F {
-		final source = value;
-		if (source != null) {
-			final result = get(source);
-			fields.push({name: name, value: codec.write(result)});
-			return result;
-		}
-		return codec.read(take(name), name);
+		return switch mode {
+			case Write(value):
+				final result = get(value);
+				fields.push({name: name, value: codec.write(result)});
+				result;
+			case Read:
+				codec.read(take(name), name);
+		};
 	}
 
 	/** A nested record whose fields are written into this record's object. */
 	public function merged<F>(record:PlanRecord<F>, get:T->F):F {
-		final source = value;
-		return record.visit(new PlanFields(source == null ? null : get(source), fields, taken));
+		return record.visit(new PlanFields(switch mode {
+			case Write(value): Write(get(value));
+			case Read: Read;
+		}, fields, taken));
 	}
 
 	/** A string field that always holds `expected`; reading another value fails with `message`. */
 	public function constant(name:String, expected:String, message:String):Void {
-		if (value != null) {
-			fields.push({name: name, value: PlanString(expected)});
-		} else if (PlanCodec.text.read(take(name), name) != expected) {
-			throw new PlanCodecError(message);
+		switch mode {
+			case Write(_):
+				fields.push({name: name, value: PlanString(expected)});
+			case Read:
+				if (PlanCodec.text.read(take(name), name) != expected) {
+					throw new PlanCodecError(message);
+				}
 		}
 	}
 

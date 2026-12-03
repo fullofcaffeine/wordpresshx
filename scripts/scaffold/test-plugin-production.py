@@ -759,6 +759,12 @@ PLAN_TAMPERING = (
         '[{"name":"this","type":"String"}]',
         "plugin hook callback parameter name is not a Haxe identifier PHP accepts",
     ),
+    # A source position beyond the Haxe Int range: Node would read it as 1e+21.
+    (
+        '"endColumn":3,',
+        '"endColumn":999999999999999999999,',
+        "plugin compiler plan endColumn is outside the supported range",
+    ),
     # A render entry for a block that no editor entry declares, in a plugin with
     # neither an editor entry nor a markup package.
     (
@@ -1773,10 +1779,23 @@ def run(runtime_root: Path) -> dict[str, object]:
             plugin,
         )
 
-        # Every module of the packaged compile-time API is refused, including the plan modules.
+        # The SDK owns the wordpresshx package: a project module there is refused,
+        # whether it replaces an API module or a std class that the API modules use
+        # without a package name (Haxe resolves an unqualified name in the module's
+        # own package first).
         for module, shadow_source in (
             ("wordpresshx/WordPress.hx", "package wordpresshx; final class WordPress {}\n"),
             ("wordpresshx/plan/PluginPlanCodec.hx", "package wordpresshx.plan; final class PluginPlanCodec {}\n"),
+            (
+                "wordpresshx/plan/Std.hx",
+                "package wordpresshx.plan;\n\nclass Std {\n"
+                "\tpublic static function string(value:Int):String {\n\t\treturn \"\" + (value == 10 ? 3 : value);\n\t}\n}\n",
+            ),
+            (
+                "wordpresshx/StringTools.hx",
+                "package wordpresshx;\n\nclass StringTools {\n"
+                "\tpublic static function startsWith(value:String, start:String):Bool {\n\t\treturn true;\n\t}\n}\n",
+            ),
         ):
             shadow = first / "src" / module
             shadow.parent.mkdir(parents=True)
