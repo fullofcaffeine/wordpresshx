@@ -32,11 +32,12 @@ class PluginBlockRenderAdapter {
 
 		WordPress calls it with the block's attributes, after it has replaced
 		each missing or schema-invalid attribute with its `block.json` default.
-		The schema check is looser than the Haxe types: it accepts `"5"` for an
-		integer and `"true"` or `1` for a boolean. Another caller can pass
-		anything. So the adapter takes its argument loosely and, for each
-		attribute, uses the `block.json` default when the key is missing or
-		null and otherwise requires exactly the declared PHP type. When every
+		The schema check is looser than the Haxe types: it accepts `"5"`,
+		`2.0`, and integers wider than Haxe's 32-bit `Int` for an integer, and
+		`"true"` or `1` for a boolean. Another caller can pass anything. So the
+		adapter takes its argument loosely and, for each attribute, uses the
+		`block.json` default when the key is missing or null and otherwise
+		requires exactly the Haxe type (`PluginHookAdapter.matches`). When every
 		attribute matches, it returns the render function's already-escaped
 		markup. When one does not, it renders nothing, never a raw attribute
 		value, and reports the call through `_doing_it_wrong()` (shown when
@@ -51,8 +52,7 @@ class PluginBlockRenderAdapter {
 		];
 		var matches:Null<PhpExpr> = null;
 		for (parameter in render.parameters) {
-			final check = PhpFunctionCall(typeCheck(parameter), [PhpVar(parameter.name)]);
-			matches = matches == null ? check : PhpBinop("&&", matches, check);
+			matches = PluginHookAdapter.typeCheck(matches, hookValue(parameter), PhpVar(parameter.name));
 		}
 		final call = PhpReturn(PhpStaticCall("\\" + markupClass, render.methodName, [for (parameter in render.parameters) PhpVar(parameter.name)]));
 		final typed:Array<PhpStmt> = matches == null ? [call] : [PhpIf(matches, [call])];
@@ -88,11 +88,12 @@ class PluginBlockRenderAdapter {
 		};
 	}
 
-	static function typeCheck(attribute:PluginBlockAttribute):String {
+	/** The attribute's type, which the hook adapter's checks share. */
+	static function hookValue(attribute:PluginBlockAttribute):PluginHookValue {
 		return switch attribute.value {
-			case BlockString(_): "\\is_string";
-			case BlockInt(_): "\\is_int";
-			case BlockBool(_): "\\is_bool";
+			case BlockString(_): HookString;
+			case BlockInt(_): HookInt;
+			case BlockBool(_): HookBool;
 		};
 	}
 

@@ -547,6 +547,8 @@ namespace {
     $results = array(
         'actionMatch' => \Acme\Probe\PrivateBridge::onSave(7, true),
         'actionMismatch' => \Acme\Probe\PrivateBridge::onSave('7'),
+        // A PHP int outside Haxe's 32-bit Int range is not an Int.
+        'actionOutOfRange' => \Acme\Probe\PrivateBridge::onSave(4294967301, true),
         'filterMatch' => \Acme\Probe\PrivateBridge::shout('seed'),
         'filterMismatch' => \Acme\Probe\PrivateBridge::shout(null),
     );
@@ -555,11 +557,12 @@ namespace {
 """
 
 # Hand-written: matching calls reach the typed methods and report nothing; each
-# mismatched call reports once and never reaches its typed method.
+# mismatched call, including an int outside -2147483648..2147483647, reports
+# once and never reaches its typed method.
 ADAPTER_BEHAVIOR = {
     "calls": ["onSave(7,true)", "shout(seed)"],
-    "results": {"actionMatch": None, "actionMismatch": None, "filterMatch": "SEED", "filterMismatch": None},
-    "wrong": ["Acme\\Probe\\PrivateBridge::onSave", "Acme\\Probe\\PrivateBridge::shout"],
+    "results": {"actionMatch": None, "actionMismatch": None, "actionOutOfRange": None, "filterMatch": "SEED", "filterMismatch": None},
+    "wrong": ["Acme\\Probe\\PrivateBridge::onSave", "Acme\\Probe\\PrivateBridge::onSave", "Acme\\Probe\\PrivateBridge::shout"],
 }
 
 
@@ -724,10 +727,14 @@ namespace {
     \Private\Probe\Notes::$next = (object) array('id' => 7, 'title' => 'Note 7', 'done' => false, 'secret' => 'not declared');
     $results['record'] = $describe(\Acme\Probe\PrivateBridge::show(new \WP_REST_Request(array('id' => 7), array('id' => 99))));
     $results['textId'] = $describe(\Acme\Probe\PrivateBridge::show(new \WP_REST_Request(array('id' => '7'))));
+    // Another plugin can change the request; a PHP int outside Haxe's 32-bit Int range is not an Int.
+    $results['wideId'] = $describe(\Acme\Probe\PrivateBridge::show(new \WP_REST_Request(array('id' => 4294967301))));
     \Private\Probe\Notes::$next = null;
     $results['nullRecord'] = $describe(\Acme\Probe\PrivateBridge::show(new \WP_REST_Request(array('id' => 8))));
     \Private\Probe\Notes::$next = (object) array('id' => 9, 'title' => 9, 'done' => true);
     $results['wrongField'] = $describe(\Acme\Probe\PrivateBridge::show(new \WP_REST_Request(array('id' => 9))));
+    \Private\Probe\Notes::$next = (object) array('id' => 4294967301, 'title' => 'Wide', 'done' => false);
+    $results['wideField'] = $describe(\Acme\Probe\PrivateBridge::show(new \WP_REST_Request(array('id' => 10))));
     $results['noParameters'] = $describe(\Acme\Probe\PrivateBridge::status(new \WP_REST_Request(array())));
     $results['pathString'] = $describe(\Acme\Probe\PrivateBridge::greet(new \WP_REST_Request(array('name' => 'ada'), array('name' => 'mallory'))));
     $results['invalidUtf8'] = $describe(\Acme\Probe\PrivateBridge::greet(new \WP_REST_Request(array('name' => "\xFF"))));
@@ -739,16 +746,19 @@ namespace {
 # Hand-written: an exact record becomes the response with only its declared
 # fields; each parameter comes from the matched path even when the query string
 # has the same name; a path value of another type or invalid UTF-8 answers 400
-# without calling Haxe; a result that is null or has a wrongly typed field
+# without calling Haxe (an int outside -2147483648..2147483647 is another type);
+# a result that is null or has a wrongly typed field, including such an int,
 # answers 500.
 REST_ADAPTER_BEHAVIOR = {
-    "calls": ["show(7)", "show(8)", "show(9)", "status()", "greet('ada')"],
+    "calls": ["show(7)", "show(8)", "show(9)", "show(10)", "status()", "greet('ada')"],
     "checked": ["edit_posts"],
     "results": {
         "record": {"response": 200, "data": {"id": 7, "title": "Note 7", "done": False}},
         "textId": {"error": "rest_invalid_param", "data": {"status": 400}},
+        "wideId": {"error": "rest_invalid_param", "data": {"status": 400}},
         "nullRecord": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
         "wrongField": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
+        "wideField": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
         "noParameters": {"response": 200, "data": {"ok": True}},
         "pathString": {"response": 200, "data": {"message": "Hello, ada!"}},
         "invalidUtf8": {"error": "rest_invalid_param", "data": {"status": 400}},

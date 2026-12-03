@@ -631,7 +631,7 @@ def expected_adapter_lines(namespace: str) -> list[str]:
     return [
         "\tpublic static function countInit(): void {",
         "\tpublic static function filterTitle($title = null, $postId = null) {",
-        "\t\tif ( \\is_string( $title ) && \\is_int( $postId ) ) {",
+        "\t\tif ( \\is_string( $title ) && \\is_int( $postId ) && $postId >= -2147483648 && $postId <= 2147483647 ) {",
         f"\t\t\\_doing_it_wrong( '{escaped}\\\\PrivateBridge::filterTitle', '{name} ({slug}): the_title passed arguments "
         f"that do not match {title_args}; filterTitle was skipped and the first argument was returned unchanged.', '0.0.0' );",
         "\t\treturn $title;",

@@ -223,12 +223,13 @@ def check_dynamic(slug: str, block_name: str, version: str, document: dict[str, 
         # the attribute schema (an array for a string, text for an integer, null
         # for a boolean) with their defaults before the callback runs.
         "schemaInvalid": {"html": card("Untitled", 3, False), "doingItWrong": []},
-        # The schema accepts "5" for an integer, "true" for a boolean, and 2.0 for
-        # an integer, but none is the declared PHP type: the adapter renders
-        # nothing and reports the call.
+        # The schema accepts "5" for an integer, "true" for a boolean, and 2.0 or
+        # 4294967301 for an integer, but none is the declared type (Haxe's Int
+        # is 32-bit): the adapter renders nothing and reports the call.
         "numericString": {"html": "", "doingItWrong": [adapter]},
         "booleanString": {"html": "", "doingItWrong": [adapter]},
         "floatCount": {"html": "", "doingItWrong": [adapter]},
+        "wideCount": {"html": "", "doingItWrong": [adapter]},
         "directNonArray": {"html": "", "doingItWrong": [adapter]},
     }
     if document.get("renders") != expected_renders:

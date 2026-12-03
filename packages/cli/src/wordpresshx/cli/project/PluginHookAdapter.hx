@@ -11,6 +11,7 @@ import reflaxe.php.ir.PhpSourceRange;
 import reflaxe.php.ir.PhpStmt;
 import reflaxe.php.ir.PhpType;
 import reflaxe.php.ir.PhpVisibility;
+import wordpress.hx.compiler.php.profile.WordPressRestArgument;
 
 /** Native public adapter method for one typed Haxe hook callback. */
 class PluginHookAdapter {
@@ -51,8 +52,7 @@ class PluginHookAdapter {
 		];
 		var matches:Null<PhpExpr> = null;
 		for (parameter in callback.parameters) {
-			final check = PhpFunctionCall(typeCheck(parameter.type), [PhpVar(parameter.name)]);
-			matches = matches == null ? check : PhpBinop("&&", matches, check);
+			matches = typeCheck(matches, parameter.type, PhpVar(parameter.name));
 		}
 		final adapterName = plan.namespace + "\\PrivateBridge::" + callback.methodName;
 		final arguments = "(" + [
@@ -91,15 +91,31 @@ class PluginHookAdapter {
 		return new PhpMethod(PhpPublic, true, false, id(callback.methodName), parameters, source, isFilter ? null : PhpVoidType, body, null, documentation);
 	}
 
-	/** The PHP function that checks a value has exactly this native type. */
-	public static function typeCheck(type:PluginHookValue):String {
-		return switch type {
-			case HookString: "\\is_string";
-			case HookInt: "\\is_int";
-			case HookBool: "\\is_bool";
+	/**
+		`chain` (when not null) and a PHP condition that holds when `value` is
+		exactly this Haxe type, as one flat `&&` chain. A Haxe `Int` is 32-bit,
+		but a PHP int is 64-bit on the hosts WordPress runs on, so an int must
+		also be within -2147483648..2147483647; a wider one is another type, as
+		`"5"` is. The hook, REST, and block render adapters all check values
+		with this.
+	**/
+	public static function typeCheck(chain:Null<PhpExpr>, type:PluginHookValue, value:PhpExpr):PhpExpr {
+		final checks = switch type {
+			case HookString: [PhpFunctionCall("\\is_string", [value])];
+			case HookInt: [
+					PhpFunctionCall("\\is_int", [value]),
+					PhpBinop(">=", value, PhpInt(WordPressRestArgument.INT32_MINIMUM)),
+					PhpBinop("<=", value, PhpInt(WordPressRestArgument.INT32_MAXIMUM))
+				];
+			case HookBool: [PhpFunctionCall("\\is_bool", [value])];
 			case HookVoid: throw new wordpresshx.cli.CliFailure("WPHX5200", "hook callback parameters cannot be Void", 6, "private-php-emission");
 			case HookMarkup: throw new wordpresshx.cli.CliFailure("WPHX5200", "hook callback parameters cannot be ServerMarkup", 6, "private-php-emission");
 		};
+		var result = chain;
+		for (check in checks) {
+			result = result == null ? check : PhpBinop("&&", result, check);
+		}
+		return result;
 	}
 
 	static function phpTypeName(type:PluginHookValue):String {

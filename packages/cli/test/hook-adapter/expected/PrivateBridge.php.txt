@@ -12,7 +12,7 @@ class PrivateBridge {
 	 * @param mixed $update Value passed by the hook caller.
 	 */
 	public static function onSave($postId = null, $update = null): void {
-		if ( \is_int( $postId ) && \is_bool( $update ) ) {
+		if ( \is_int( $postId ) && $postId >= -2147483648 && $postId <= 2147483647 && \is_bool( $update ) ) {
 			\Private\Probe\Site::onSave( $postId, $update );
 			return;
 		}

@@ -156,8 +156,8 @@ EXPECTED_REGISTER_LINES = [
 EXPECTED_ADAPTER_LINES = [
     "\tpublic static function show(\\WP_REST_Request $request) {",
     "\t\t$id = $request->get_url_params()['id'] ?? null;",
-    "\t\tif ( \\is_int( $id ) ) {",
-    "\t\t\tif ( \\is_int( $record['id'] ) && \\is_string( $record['title'] ) && \\is_bool( $record['done'] ) ) {",
+    "\t\tif ( \\is_int( $id ) && $id >= -2147483648 && $id <= 2147483647 ) {",
+    "\t\t\tif ( \\is_int( $record['id'] ) && $record['id'] >= -2147483648 && $record['id'] <= 2147483647 && \\is_string( $record['title'] ) && \\is_bool( $record['done'] ) ) {",
     "\t\t\t\treturn new \\WP_REST_Response( $record, 200 );",
     "\t\treturn new \\WP_Error( 'rest_invalid_param', 'Invalid parameter(s): id', array(",
     "\tpublic static function greet(\\WP_REST_Request $request) {",

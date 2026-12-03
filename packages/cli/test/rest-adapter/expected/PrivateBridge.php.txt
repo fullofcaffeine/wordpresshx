@@ -13,14 +13,14 @@ class PrivateBridge {
 	 */
 	public static function show(\WP_REST_Request $request) {
 		$id = $request->get_url_params()['id'] ?? null;
-		if ( \is_int( $id ) ) {
+		if ( \is_int( $id ) && $id >= -2147483648 && $id <= 2147483647 ) {
 			$record = (array) \Private\Probe\Notes::show( $id );
 			$record = array(
 				'id'    => $record['id'] ?? null,
 				'title' => $record['title'] ?? null,
 				'done'  => $record['done'] ?? null,
 			);
-			if ( \is_int( $record['id'] ) && \is_string( $record['title'] ) && \is_bool( $record['done'] ) ) {
+			if ( \is_int( $record['id'] ) && $record['id'] >= -2147483648 && $record['id'] <= 2147483647 && \is_string( $record['title'] ) && \is_bool( $record['done'] ) ) {
 				return new \WP_REST_Response( $record, 200 );
 			}
 			return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared record.', array(

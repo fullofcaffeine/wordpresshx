@@ -15,7 +15,7 @@ class PrivateBridge {
 			$title = $block_attributes['title'] ?? 'Untitled';
 			$count = $block_attributes['count'] ?? 3;
 			$highlighted = $block_attributes['highlighted'] ?? false;
-			if ( \is_string( $title ) && \is_int( $count ) && \is_bool( $highlighted ) ) {
+			if ( \is_string( $title ) && \is_int( $count ) && $count >= -2147483648 && $count <= 2147483647 && \is_bool( $highlighted ) ) {
 				return \Typed\Cards\Markup\Hx_5_typed_5_cards_6_markup_8_CardView::render( $title, $count, $highlighted );
 			}
 		}

@@ -9,6 +9,7 @@ import js.node.Fs;
 import js.node.Os;
 import js.node.Path;
 import wordpress.hx.compiler.php.profile.WordPressBlockRegistration;
+import wordpress.hx.compiler.php.profile.WordPressRestArgument;
 import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.NodeGlobals;
 import wordpresshx.cli.closedjson.JsonParser;
@@ -352,13 +353,21 @@ class PluginEditorBuild {
 			final value:PluginBlockValue = switch [type, attribute.value("default", "WPHX3501")] {
 				case ["string", StringValue(text)]: BlockString(text);
 				case ["boolean", BoolValue(flag)]: BlockBool(flag);
-				case ["integer", NumberValue(source)] if (INTEGER.match(source)
-					&& Std.string(Std.parseInt(source)) == source): BlockInt(Std.parseInt(source));
+				case ["integer", NumberValue(source)] if (int32(source) != null): BlockInt(int32(source));
 				case _: throw invalidRender(name, "attribute " + field.name + " is not a string, integer, or boolean with a default of its type", entry);
 			};
 			attributes.push({name: field.name, value: value});
 		}
 		return attributes;
+	}
+
+	/** The value of integer text within Haxe's 32-bit `Int` range, or null. */
+	static function int32(source:String):Null<Int> {
+		final value = INTEGER.match(source) ? Std.parseInt(source) : null;
+		return value != null
+			&& Std.string(value) == source
+			&& value >= WordPressRestArgument.INT32_MINIMUM
+			&& value <= WordPressRestArgument.INT32_MAXIMUM ? value : null;
 	}
 
 	static function invalidRender(name:String, reason:String, entry:String):CliFailure {

@@ -79,6 +79,8 @@ if ($mode === 'dynamic') {
         'numericString' => array('title' => 'Numbers', 'count' => '5'),
         'booleanString' => array('title' => 'Flags', 'highlighted' => 'true'),
         'floatCount' => array('title' => 'Floats', 'count' => 2.0),
+        // An integer outside Haxe's 32-bit Int range, which the schema also accepts.
+        'wideCount' => array('title' => 'Wide', 'count' => 4294967301),
     );
     $wrongCalls = array();
     // WP_DEBUG is on in this site, so _doing_it_wrong() would also print a

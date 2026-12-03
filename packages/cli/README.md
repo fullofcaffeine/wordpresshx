@@ -329,7 +329,7 @@ public static function renderCard($block_attributes = null): string {
 		$title = $block_attributes['title'] ?? 'Untitled';
 		$count = $block_attributes['count'] ?? 3;
 		$highlighted = $block_attributes['highlighted'] ?? false;
-		if ( \is_string( $title ) && \is_int( $count ) && \is_bool( $highlighted ) ) {
+		if ( \is_string( $title ) && \is_int( $count ) && $count >= -2147483648 && $count <= 2147483647 && \is_bool( $highlighted ) ) {
 			return \Typed\Cards\Markup\Hx_5_typed_5_cards_6_markup_8_CardView::render( $title, $count, $highlighted );
 		}
 	}
@@ -345,10 +345,13 @@ public static function registerBlocks(): void {
 ```
 
 WordPress replaces a missing or schema-invalid attribute with its `block.json`
-default before it calls the adapter, but its schema check also accepts `"5"`
-for an integer and `"true"` or `1` for a boolean, and another caller can pass
-anything. So the adapter uses the `block.json` default for a missing or null
-attribute and otherwise requires exactly the declared PHP type. When one
+default before it calls the adapter, but its schema check also accepts `"5"`,
+`2.0`, and integers wider than Haxe's 32-bit `Int` for an integer, and
+`"true"` or `1` for a boolean, and another caller can pass anything. So the
+adapter uses the `block.json` default for a missing or null attribute and
+otherwise requires exactly the Haxe type: a PHP string, a PHP bool, or a PHP
+int within -2147483648..2147483647 (the hook and REST adapters check an `Int`
+the same way). When one
 attribute has another type, it renders nothing and reports the call with
 `_doing_it_wrong()` (shown when `WP_DEBUG` is on); it never writes a raw
 attribute value. Its defaults are read from the generated `block.json`, so they
@@ -356,7 +359,9 @@ are the defaults WordPress uses. Block bindings can replace attribute values
 after WordPress's schema check, so the adapter's own type check, not
 WordPress's, is what keeps a mistyped value from the render function.
 WordPress runs shortcodes over post content after it renders blocks, so
-shortcode text in a string attribute expands as it would in any paragraph.
+shortcode text in a string attribute expands in element text as it would in
+any paragraph, and inside an attribute value such as `data-title`, where
+WordPress filters the expansion through kses.
 
 The adapter is named `render` plus the block's slug in PascalCase
 (`renderCard` for `typed-cards/card`). PHP method names are case-insensitive,
@@ -373,9 +378,12 @@ public files, with no template that echoes output.
 Limits: one block per plugin; `String`, `Int`, and `Bool` attributes only; the
 editor shows the `edit` view, not a server-rendered preview; the render
 function does not receive `$content`, the `WP_Block`, or block context, and
-does not call `get_block_wrapper_attributes()`, so block supports such as an
-extra CSS class do not reach the front end; and `wphx dev` with a dynamic
-block is untested. `scripts/scaffold/test-plugin-dynamic-block.py`, which
+does not call `get_block_wrapper_attributes()`. So the block supports that
+WordPress applies only through that function (an extra CSS class, the
+generated `wp-block-*` class, colors, spacing, typography) do not reach the
+front end, while the ones it applies by filtering the rendered HTML's first
+tag on `render_block` (custom CSS, block visibility) do; and `wphx dev` with a
+dynamic block is untested. `scripts/scaffold/test-plugin-dynamic-block.py`, which
 `scripts/scaffold/test-plugin-blocks.py` runs, checks the hand-reviewed
 goldens in `test/plugin-dynamic-block`, that no server code reaches
 `editor.js`, and the compile-negative cases (a render function that does not
@@ -430,7 +438,7 @@ Plain `wphx build` (and `check` and `build --dry-run`) then, during
 
 ```php
 public static function decorate($title = null, $postId = null) {
-	if ( \is_string( $title ) && \is_int( $postId ) ) {
+	if ( \is_string( $title ) && \is_int( $postId ) && $postId >= -2147483648 && $postId <= 2147483647 ) {
 		return \Typed\News\Markup\Hx_5_typed_4_news_6_markup_10_TitleBadge::decorate( $title, $postId );
 	}
 	...

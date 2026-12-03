@@ -13,7 +13,7 @@ class PrivateBridge {
 	 * @return mixed The typed callback result, or the first argument unchanged.
 	 */
 	public static function decorate($title = null, $postId = null) {
-		if ( \is_string( $title ) && \is_int( $postId ) ) {
+		if ( \is_string( $title ) && \is_int( $postId ) && $postId >= -2147483648 && $postId <= 2147483647 ) {
 			return \Typed\News\Markup\Hx_5_typed_4_news_6_markup_10_TitleBadge::decorate( $title, $postId );
 		}
 		\_doing_it_wrong( 'Typed\\News\\PrivateBridge::decorate', 'Typed News (typed-news): the_title passed arguments that do not match (string $title, int $postId); decorate was skipped and the first argument was returned unchanged.', '0.0.0' );
