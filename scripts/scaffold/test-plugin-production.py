@@ -759,6 +759,14 @@ PLAN_TAMPERING = (
         '[{"name":"this","type":"String"}]',
         "plugin hook callback parameter name is not a Haxe identifier PHP accepts",
     ),
+    # A render entry for a block that no editor entry declares, in a plugin with
+    # neither an editor entry nor a markup package.
+    (
+        '"blockRenders":[]',
+        '"blockRenders":[{"block":"typed-news/ghost","className":"typed.news.markup.Ghost","methodName":"render","settings":[]}]',
+        "the plugin plan records a render function for block typed-news/ghost, which the editor entry does not declare as a "
+        "dynamic block",
+    ),
 )
 
 

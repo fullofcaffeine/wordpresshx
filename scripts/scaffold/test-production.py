@@ -339,6 +339,25 @@ def run(runtime_root: Path) -> dict[str, object]:
         assert manifest["schema"] == "wordpress-hx.generated-files.v1"
         assert (first / "dist/wordpress-hx.zip").is_file()
 
+        # Only a plugin has an editor entry. In a site project, a module that
+        # happens to be <package>.editor.Editor is ordinary project code that the
+        # browser editor build need not type, so check and build ignore it.
+        site_editor = second / "src/acme/observatory/editor/Editor.hx"
+        site_editor.parent.mkdir()
+        site_editor.write_text(
+            "package acme.observatory.editor;\n\n"
+            "/** A site helper that happens to be named Editor. */\n"
+            "class Editor {\n"
+            "\tpublic static function main():Void {\n"
+            '\t\tSys.println(sys.io.File.getContent("notes.txt"));\n'
+            "\t}\n"
+            "}\n"
+        )
+        site_check = runtime.project_command(second, "check")
+        assert not any(value.get("event") == "diagnostic" for value in site_check), site_check
+        site_build = runtime.project_command(second, "build")
+        assert any(value.get("event") == "build-published" for value in site_build), site_build
+
         init_parent = evidence / "init-parent"
         init_root = init_parent / "editorial-site"
         init_root.mkdir(parents=True)

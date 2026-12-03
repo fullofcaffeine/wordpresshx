@@ -8,6 +8,10 @@ declare(strict_types=1);
 //   subscriber <login> <password>   create a subscriber account
 //   options <name>...               print each option's raw database value, or null without a row
 //   update <name> <json>            call update_option outside the admin, as cron or REST code would
+//   store <name> <json>             store a value of any PHP type: update_option without the setting's
+//                                   sanitize callback, as code that runs before init or a database import can
+//   post <title> <content>          publish a post and print its ID
+//   title <id>                      print get_the_title(), which applies the the_title filters
 //
 // Raw rows avoid get_option defaults and caches, so the lane sees exactly
 // what options.php stored.
@@ -80,6 +84,47 @@ if ('update' === $command && 4 === $argc) {
         ),
         JSON_UNESCAPED_SLASHES
     ), "\n";
+    exit(0);
+}
+
+if ('store' === $command && 4 === $argc) {
+    global $wpdb;
+    remove_all_filters('sanitize_option_' . $argv[2]);
+    $updated = update_option($argv[2], json_decode($argv[3], true));
+    $row = $wpdb->get_row(
+        $wpdb->prepare("SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $argv[2]),
+        ARRAY_A
+    );
+    echo wp_json_encode(
+        array(
+            'updated' => $updated,
+            'stored' => null === $row ? null : $row['option_value'],
+        ),
+        JSON_UNESCAPED_SLASHES
+    ), "\n";
+    exit(0);
+}
+
+if ('post' === $command && 4 === $argc) {
+    $post_id = wp_insert_post(
+        array(
+            'post_title' => $argv[2],
+            'post_content' => $argv[3],
+            'post_status' => 'publish',
+            'post_type' => 'post',
+        ),
+        true
+    );
+    if (is_wp_error($post_id)) {
+        fwrite(STDERR, $post_id->get_error_message() . "\n");
+        exit(1);
+    }
+    echo wp_json_encode(array('id' => $post_id)), "\n";
+    exit(0);
+}
+
+if ('title' === $command && 3 === $argc) {
+    echo wp_json_encode(array('title' => get_the_title((int) $argv[2])), JSON_UNESCAPED_SLASHES), "\n";
     exit(0);
 }
 
