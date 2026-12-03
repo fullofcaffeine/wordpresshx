@@ -596,7 +596,8 @@ class PluginPlanReader {
 						final parameterFields = objectFields(item, "plugin hook callback parameter");
 						exact(parameterFields, ["name", "type"]);
 						final name = text(parameterFields, "name");
-						if (!HAXE_FIELD.match(name) || PHP_SUPERGLOBALS.indexOf(name) >= 0) {
+						// PHP refuses `$this` and the superglobals as parameter names.
+						if (!HAXE_FIELD.match(name) || name == "this" || PHP_SUPERGLOBALS.indexOf(name) >= 0) {
 							invalid("plugin hook callback parameter name is not a Haxe identifier PHP accepts");
 						}
 						final type = valueType(text(parameterFields, "type"));

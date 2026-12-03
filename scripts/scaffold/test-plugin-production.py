@@ -752,6 +752,13 @@ PLAN_TAMPERING = (
         '[{"name":"_GET","type":"String"}]',
         "plugin hook callback parameter name is not a Haxe identifier PHP accepts",
     ),
+    # Haxe rejects `this` as a parameter name, so only a rewritten plan can hold
+    # it; PHP refuses to load a method with a $this parameter.
+    (
+        '[{"name":"title","type":"String"}]',
+        '[{"name":"this","type":"String"}]',
+        "plugin hook callback parameter name is not a Haxe identifier PHP accepts",
+    ),
 )
 
 
