@@ -261,9 +261,16 @@ unqualified claim for every locale or WordPress version.
 
 SDK-060 removes a common three-way drift problem: the Haxe attribute type, the
 browser registration, and WordPress' `block.json` can no longer describe
-different blocks. A public Haxe class is the attribute schema. Field metadata
-adds only the WordPress facts Haxe cannot infer, such as where saved markup is
-read from:
+different blocks. A public Haxe class is the attribute schema. Each public field
+is an attribute, and its initializer gives the attribute's type and default:
+`public final count = 6;` is an `integer` attribute whose default is `6`. Haxe
+generates the constructor, so the fields stay read-only without one. The
+initializer must be a literal: a string, number, `Bool`, enum constructor, or
+array of strings, numbers, or `Bool`s (`WPX6019`, reported at the initializer).
+Where Haxe allows no initializer, in an extern class or for a final field that a
+hand-written constructor sets, `@:wpDefault(...)` gives the default instead; a
+field with both is `WPX6017`. Field metadata adds only the WordPress facts Haxe
+cannot infer, such as where saved markup is read from:
 
 Source and role values use their complete SDK type paths because these
 annotations live on a separate schema class. The macro validates the nominal
@@ -271,15 +278,13 @@ enum-abstract identity, so a local lookalike named `AttributeSource` or
 `AttributeRole` fails compilation instead of silently producing metadata.
 
 ```haxe
-extern class CalloutAttributes {
+final class CalloutAttributes {
   @:wpSource(wordpress.hx.gutenberg.block.AttributeSource.RichText)
   @:wpSelector("p")
   @:wpRole(wordpress.hx.gutenberg.block.AttributeRole.Content)
-  @:wpDefault("")
-  public var message:String;
+  public final message = "";
 
-  @:wpDefault(CalloutTone.Info)
-  public var tone:CalloutTone;
+  public final tone = CalloutTone.Info;
 }
 ```
 
@@ -334,10 +339,14 @@ Omit `--skip-wordpress` to install the generated metadata on exact WordPress
 SDK-061 connects that metadata to a real Haxe/HXX block implementation. Edit
 and save are separate nominal boundaries: only `EditProps<Attributes>` exposes
 the native partial-update capability, while `SaveProps<Attributes>` is a
-read-only serialization input. `EditAttributes.set` selects one field through a
-typed Haxe expression, checks the new value against that field at compile time,
-and emits the small native `setAttributes({ field: value })` call Gutenberg
-expects.
+read-only serialization input. `EditAttributes.set(props, {message: next})`
+takes an object literal and checks it field by field at compile time: each
+field must be a public field of the attribute class (`WPX6102`), and each value
+must have that field's type (`WPX6103`). One call can set several fields. The
+literal itself becomes the native `props.setAttributes({message: next})` call
+Gutenberg expects. The selector form,
+`EditAttributes.set(props, selected -> selected.message, next)`, sets one field
+and emits the same call.
 
 This boundary prevents an edit setter from leaking into save code; it is not a
 general Haxe effect system. Application `save` and migration callbacks must
@@ -352,7 +361,7 @@ public static function edit(props:EditProps<CalloutAttributes>):BrowserNode {
       ariaLabel="Callout message"
       value={props.attributes.message}
       onChange={next ->
-        EditAttributes.set(props, selected -> selected.message, next)}
+        EditAttributes.set(props, {message: next})}
     />
   </aside>;
 }
@@ -365,7 +374,8 @@ public static function save(props:SaveProps<CalloutAttributes>):BrowserNode {
 ```
 
 Every current and deprecated attribute has an explicit default, so missing and
-`null` cannot blur together. Ordered `StaticBlock.deprecated(...)` records have
+`null` cannot blur together; an attribute without one is `WPX6105`, reported at
+its field. Ordered `StaticBlock.deprecated(...)` records have
 their own old attribute type, exact old save function, exact old-to-current
 migration, and optional typed eligibility predicate. The generated browser
 registration and generated `block.json` must agree on the block name and full
@@ -398,7 +408,7 @@ function, which is server HXX; it checks that the path is in the render
 package and that the module file exists (`WPX6122`), and it registers only the
 `edit` view, so Gutenberg's default `save` stores the block as a comment with
 its attributes. Every attribute must be a `String`, `Int`, or `Bool` with a
-`@:wpDefault` and no `@:wpSource` (`WPX6121`). The static block plan records
+default and no `@:wpSource` (`WPX6121`). The static block plan records
 the render function and its parameters (the attribute names, in declaration
 order) for the server compile, which checks the function. Static and dynamic
 blocks share one plan, one `block.json` emitter, and the

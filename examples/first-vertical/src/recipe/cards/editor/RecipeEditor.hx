@@ -15,13 +15,13 @@ final class RecipeEditor {
 			<PlainText
 				ariaLabel="Dish"
 				className="recipe-card-editor__dish"
-				onChange={next -> EditAttributes.set(props, selected -> selected.dish, next)}
+				onChange={next -> EditAttributes.set(props, {dish: next})}
 				placeholder="Dish name"
 				value={attributes.dish}
 			/>
 			<p className="recipe-card-editor__time">Ready in {attributes.minutes} minutes</p>
-			<Button className="recipe-card-editor__longer" onClick={_ -> EditAttributes.set(props, selected -> selected.minutes, attributes.minutes + 5)}>Add 5 minutes</Button>
-			<Button className="recipe-card-editor__vegetarian" onClick={_ -> EditAttributes.set(props, selected -> selected.vegetarian, !attributes.vegetarian)}>{attributes.vegetarian ? "Vegetarian: yes" : "Vegetarian: no"}</Button>
+			<Button className="recipe-card-editor__longer" onClick={_ -> EditAttributes.set(props, {minutes: attributes.minutes + 5})}>Add 5 minutes</Button>
+			<Button className="recipe-card-editor__vegetarian" onClick={_ -> EditAttributes.set(props, {vegetarian: !attributes.vegetarian})}>{attributes.vegetarian ? "Vegetarian: yes" : "Vegetarian: no"}</Button>
 		</div>;
 	}
 }
