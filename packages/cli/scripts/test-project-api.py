@@ -63,6 +63,16 @@ CONSTANT_PRIORITY = (
 
 # case: (line, source text under the error range or "lines A-B", message)
 NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
+    # The Update URI header names the plugin's own update server. WordPress 5.8+
+    # sends every installed plugin to the WordPress.org update check, and
+    # WordPress.org skips a plugin whose Update URI is not its wordpress.org page.
+    "UpdateUriNotHttps": (
+        6,
+        '"http://updates.example.com/hook-tracer/"',
+        "WordPress.plugin updateUri must be an https URI with a host, such as https://updates.example.com/my-plugin/. "
+        "Leave it out to emit `Update URI: false`, which stops WordPress.org from offering a plugin with the same slug "
+        "as an update",
+    ),
     "FilterWrongReturn": (
         6,
         "titleLength",

@@ -68,11 +68,13 @@ final class Site {
 ```
 
 Haxe derives the slug, display name, description, text domain, PHP namespace,
-WordPress/PHP requirements, version, author, and license from the authenticated
-project identity and exact profile. An inline typed options object overrides
-only metadata that differs from convention. `check` validates the complete
-private generation without writing; `build` atomically publishes three
-readable PHP files plus an installable plugin ZIP, `dist/<slug>.zip` (see
+WordPress/PHP requirements, version, author, license, and `Update URI: false`
+(see [Updates and the Update URI header](#updates-and-the-update-uri-header))
+from the authenticated project identity and exact profile. An inline typed
+options object overrides only metadata that differs from convention. `check`
+validates the complete private generation without writing; `build` atomically
+publishes three readable PHP files plus an installable plugin ZIP,
+`dist/<slug>.zip` (see
 [Installable plugin ZIP](#installable-plugin-zip)); and plain `dev` reuses the
 same transaction through the managed Haxe compile server, starts a fresh exact
 WordPress 7.0/MariaDB development runtime, and installs and activates the
@@ -652,8 +654,13 @@ runs, checks the layout and form above against hand-written rules, the refusal
 of an unowned file, hand-added files staying out, and a byte-identical rebuild.
 It then installs the ZIP in WordPress 7.0 with `Plugin_Upgrader`, as the upload
 screen does, once with PclZip and once with ZipArchive. It activates the
-plugin, calls its REST routes over HTTP, and deactivates and deletes it as the
-Plugins screen does; after that the plugin's files and routes are gone.
+plugin and captures the request that `wp_update_plugins()` would send to
+WordPress.org: the plugin is listed with `UpdateURI` `false`, and the bundled
+Hello Dolly, a directory plugin without the header, with an empty one. The
+test makes no network request, so the WordPress.org side of the rule rests on
+WordPress's published documentation. The test then calls the plugin's REST
+routes over HTTP, and deactivates and deletes it as the Plugins screen does;
+after that the plugin's files and routes are gone.
 `scripts/scaffold/test-plugin-blocks.py` and `test-plugin-markup.py` check that
 the ZIP holds exactly the published plugin folder for a plugin with a block
 (`block.json`, `editor.js`, `editor.asset.php`), for one with hooks, REST
@@ -665,6 +672,31 @@ Limits: there is no SBOM, license text or third-party notice, checksum file,
 or signed provenance yet (`wordpresshx-sdk-101`); there is no `readme.txt`, so
 the ZIP suits upload but not the WordPress.org plugin directory; and installing
 a new version over an installed one is not tested.
+
+### Updates and the Update URI header
+
+The main file's header ends with `Update URI: false`, unless the declaration
+names the plugin's own update server:
+
+```haxe
+WordPress.plugin({updateUri: "https://updates.example.com/typed-news/"});
+```
+
+WordPress regularly sends the list of installed plugins to the WordPress.org
+update check, which matches each plugin by its slug. Without an `Update URI`,
+a directory plugin with the same slug would be offered as an update, and
+installing it would replace the Haxe-built plugin with different code. Since
+WordPress 5.8, WordPress.org returns no update for a plugin whose
+`Update URI` is set to anything other than its own page,
+`https://wordpress.org/plugins/<slug>/`. WordPress 7.0 still lists the plugin
+in that request, with its `UpdateURI` field; WordPress.org applies the rule.
+
+`updateUri` must be an `https://` URI with a host. Any other value is a
+compile error at the option. For a host other than WordPress.org, WordPress
+asks the `update_plugins_<host>` filter for update data, so a self-hosted
+plugin must answer that filter; WordPressHx does not generate an updater. A
+plugin published in the WordPress.org directory would set
+`https://wordpress.org/plugins/<slug>/`.
 
 ## PHP trace command
 

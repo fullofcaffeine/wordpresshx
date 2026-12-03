@@ -5,6 +5,7 @@ import wordpresshx.WordPress;
 /** Positive tracer: two REST routes and one hook, in a fixed registration order. */
 final class Site {
 	public static final definition = WordPress.plugin({
+		updateUri: "https://updates.example.com/hook-tracer/",
 		routes: [
 			Rest.get({
 				namespace: "todo/v1",

@@ -4,6 +4,13 @@ package wordpress.hx.compiler.php.profile;
 class PluginHeader {
 	static final VERSION_REQUIREMENT = ~/^[0-9]+\.[0-9]+$/;
 
+	/**
+		The `Update URI` that WordPress 5.8+ documents for a plugin that no
+		update server may update. WordPress.org offers no update for a plugin
+		whose `Update URI` is anything other than its own wordpress.org page.
+	**/
+	public static inline final NO_UPDATE_URI = "false";
+
 	public final name:String;
 	public final description:String;
 	public final version:String;
@@ -35,7 +42,7 @@ class PluginHeader {
 		this.pluginUri = optionalUri("Plugin URI", pluginUri);
 		this.authorUri = optionalUri("Author URI", authorUri);
 		this.licenseUri = optionalUri("License URI", licenseUri);
-		this.updateUri = optionalUri("Update URI", updateUri);
+		this.updateUri = updateUri == NO_UPDATE_URI ? NO_UPDATE_URI : optionalUri("Update URI", updateUri);
 	}
 
 	public function orderedEntries():Array<PluginHeaderEntry> {

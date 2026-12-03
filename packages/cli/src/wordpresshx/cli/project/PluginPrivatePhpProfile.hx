@@ -13,7 +13,6 @@ import reflaxe.php.ir.PhpSourceRange;
 import reflaxe.php.ir.PhpStmt;
 import reflaxe.php.ir.PhpVisibility;
 import wordpress.hx.compiler.php.profile.PluginBootstrapPlan;
-import wordpress.hx.compiler.php.profile.PluginHeader;
 import wordpress.hx.compiler.php.profile.WordPressBlockRegistration;
 import wordpress.hx.compiler.php.profile.WordPressHookKind;
 import wordpress.hx.compiler.php.profile.WordPressHookRegistration;
@@ -43,7 +42,7 @@ class PluginPrivatePhpProfile {
 				"public adapter requires compiler-resolved hook callbacks, route handlers, or sanitize callbacks with their private runtime, a markup package, or blocks",
 				6, "private-php-emission");
 		}
-		final header = new PluginHeader(plan.name, plan.description, plan.version, "7.0", "7.4", plan.author, plan.license, plan.slug);
+		final header = plan.header();
 		final bootstrap = new PluginBootstrapPlan(plan.slug, header, PhpQualifiedName.relative(plan.namespace), pluginSource(plan));
 		final methods:Array<PhpMethod> = [];
 		for (callback in plan.callbacks()) {
