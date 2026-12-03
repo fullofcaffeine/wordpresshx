@@ -23,6 +23,7 @@ block from the plugin's generated PHP. The test checks:
   instead of shipping without it;
 - the edge-case name typed-edge/my--note- (a double hyphen and a trailing
   hyphen, which WordPress and Gutenberg accept) builds and registers;
+- hooks, a REST route, and a block generate one coherent PrivateBridge;
 - WordPress 7.0 registers the block with the bundle's script, and the editor
   and public page show the saved markup (test-plugin-blocks-wordpress.sh).
 """
@@ -55,6 +56,19 @@ ASSET = re.compile(
     r"'version' => '(?P<version>[0-9a-f]{20})'\);\n$"
 )
 BLOCK_FILES = ("block.json", "editor.asset.php", "editor.js")
+
+GREETINGS_SOURCE = """package typed.news;
+
+typedef Greeting = {
+\tfinal message:String;
+}
+
+final class Greetings {
+\tpublic static function greet(name:String):Greeting {
+\t\treturn {message: "Hello, " + name + "!"};
+\t}
+}
+"""
 
 # case: (edit applied to Editor.hx, compiler diagnostic, source line of the error)
 NEGATIVE_CASES: dict[str, tuple[tuple[str, str], str, int]] = {
@@ -341,20 +355,45 @@ def run(runtime_root: Path) -> dict[str, object]:
         wordpress_summary = json.loads(wordpress.stdout.splitlines()[-1])
         assert wordpress_summary["outcome"] == "passed"
 
-        # Hooks and blocks share one adapter: the hook callbacks' private runtime and registerBlocks.
+        # Hooks, a REST route, and a block share one adapter: the private runtime
+        # for the Haxe callbacks, registerRestRoutes, and registerBlocks.
         site = first / "src/typed/news/Site.hx"
-        site.write_text(plugin_production.private_site_source(site.read_text(), "news"))
+        combined = plugin_production.private_site_source(site.read_text(), "news").replace(
+            "\t\thooks: [\n",
+            "\t\troutes: [\n"
+            "\t\t\tRest.get({\n"
+            '\t\t\t\tnamespace: "typed-news/v1",\n'
+            '\t\t\t\tpath: "/greetings/(?P<name>[a-z-]+)",\n'
+            "\t\t\t\tpermission: Permission.Public,\n"
+            "\t\t\t\thandler: Greetings.greet\n"
+            "\t\t\t})\n"
+            "\t\t],\n"
+            "\t\thooks: [\n",
+            1,
+        )
+        site.write_text(combined)
+        (first / "src/typed/news/Greetings.hx").write_text(GREETINGS_SOURCE)
         runtime.command(first, "build")
         bridge = (plugin / "includes/PrivateBridge.php").read_text()
-        assert "\t\t\\register_block_type( __DIR__ . '/../blocks/note' );\n" in bridge, bridge
-        assert "public static function filterTitle(" in bridge, bridge
+        for required in (
+            "\tpublic static function registerBlocks(): void {\n\t\t\\register_block_type( __DIR__ . '/../blocks/note' );\n",
+            "\tpublic static function registerRestRoutes(): void {\n\t\t\\register_rest_route( 'typed-news/v1', '/greetings/(?P<name>[a-z-]+)', array(\n",
+            "public static function filterTitle(",
+            "public static function greet(",
+        ):
+            assert required in bridge, (required, bridge)
+        assert bridge.count("public static function registerBlocks(") == 1 and bridge.count("public static function registerRestRoutes(") == 1
         registrations = (plugin / "includes/register-adapters.php").read_text()
+        # Hand-written: the hook registrations, then one rest_api_init and one init registration.
         assert registrations == plugin_production.expected_registrations("Typed\\News") + (
+            "\\add_action( 'rest_api_init', array( \\Typed\\News\\PrivateBridge::class, 'registerRestRoutes' ), 10, 0 );\n"
             "\\add_action( 'init', array( \\Typed\\News\\PrivateBridge::class, 'registerBlocks' ), 10, 0 );\n"
         ), registrations
         emission = json.loads((first / "build/wordpress/.wphx/plugin-emission.json").read_text())
         assert emission["privateRuntime"] is not None
         assert emission["blocks"] == [{"directory": "blocks/note", "name": "typed-news/note"}]
+        plan = json.loads((first / "build/wordpress/.wphx/plugin-plan.json").read_text())
+        assert [route["path"] for route in plan["routes"]] == ["/greetings/(?P<name>[a-z-]+)"], plan["routes"]
         assert parse_asset(plugin / "blocks/note/editor.asset.php") == (dependencies, version)
         return {
             "schema": "wordpress-hx.plugin-blocks-summary.v1",
@@ -365,7 +404,7 @@ def run(runtime_root: Path) -> dict[str, object]:
             "splitChunk": split_code,
             "secondBlockLine": second_block_line,
             "edgeName": "typed-edge/my--note-",
-            "hooksAndBlocks": "one-adapter",
+            "hooksRoutesAndBlocks": "one-adapter",
             "noWriteAssertions": runtime.no_write,
             "editorDependencies": dependencies,
             "wordpress": wordpress_summary,
