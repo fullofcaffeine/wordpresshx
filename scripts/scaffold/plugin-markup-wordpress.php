@@ -10,8 +10,8 @@ declare(strict_types=1);
 // - each plugin's filter alone, through WordPress's own apply_filters, with a
 //   hostile title (the other plugin's callback is removed with remove_filter
 //   and added back, which also exercises the callbacks' native identity);
-// - get_the_title() of a stored post through typed-news's filter, after
-//   WordPress's own the_title formatting;
+// - get_the_title() of a post stored with a hostile title, through
+//   typed-news's filter, after WordPress's own the_title formatting;
 // - TitleBadge.card of each plugin called directly as public PHP with hostile
 //   text, attribute, and URL values (a PHP caller is not bound by the Haxe
 //   types, so the URL cases pass strings Url.literal would reject);
@@ -109,9 +109,12 @@ function only(array $plugins, string $keep, string $title, int $post_id): string
     }
 }
 
+// Store the hostile title as written: this request has no user, so KSES would
+// otherwise filter post titles on save (kses_init_filters).
+kses_remove_filters();
 $post_id = wp_insert_post(
     array(
-        'post_title' => 'Weekly news',
+        'post_title' => '<script>alert(1)</script> Fish & Chips',
         'post_status' => 'publish',
         'post_type' => 'post',
     ),

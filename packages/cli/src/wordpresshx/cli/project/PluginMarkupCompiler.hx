@@ -43,6 +43,59 @@ class PluginMarkupCompiler {
 	static inline final REFLAXE = "reflaxe:4.0.0-beta";
 	static inline final PROFILE = "php74-modern-v1";
 	static final MODULE_SEGMENT = ~/^[A-Za-z_][A-Za-z0-9_]*$/;
+
+	/** Packages owned by the SDK, reflaxe.php, tink_hxx and its closure, and the Haxe 4.3.7 standard library. */
+	static final RESERVED_PACKAGES = [
+		"wordpress/hx",
+		"reflaxe",
+		"tink",
+		"haxe",
+		"sys",
+		"eval",
+		"php",
+		"cpp",
+		"cs",
+		"flash",
+		"hl",
+		"java",
+		"js",
+		"jvm",
+		"lua",
+		"neko",
+		"python"
+	];
+
+	/**
+		The top-level modules of the Haxe 4.3.7 standard library, in lower case:
+		a case-insensitive file system resolves any spelling of the file name.
+	**/
+	static final STANDARD_TOP_LEVEL_MODULES = [
+		"any",
+		"array",
+		"class",
+		"date",
+		"datetools",
+		"ereg",
+		"enum",
+		"enumvalue",
+		"intiterator",
+		"lambda",
+		"list",
+		"map",
+		"math",
+		"reflect",
+		"std",
+		"stdtypes",
+		"string",
+		"stringbuf",
+		"stringtools",
+		"sys",
+		"type",
+		"uint",
+		"unicodestring",
+		"xml"
+	];
+
 	static final GRAPH_PATH = ~/^(?:modules\/(?:[0-9]+_[A-Za-z_][A-Za-z0-9_]*\/)+[0-9]+_[A-Za-z_][A-Za-z0-9_]*|runtime\/ReflaxePhp[A-Za-z0-9]+Runtime)\.php$/;
 
 	/** `<entry package>.markup`, where the entry package holds the configured entry point. */
@@ -109,6 +162,7 @@ class PluginMarkupCompiler {
 			throw new CliFailure("WPHX3600", "the markup package " + packageName + " has no Haxe modules", 6, "haxe-typing-and-plan", markupDirectory,
 				["Add a module to the markup package or remove its directory."]);
 		}
+		requireNoReservedModules(context);
 		final sdk = requireSdk(context);
 		final haxe = PluginEditorBuild.lixHaxeShim();
 		if (haxe == null) {
@@ -120,7 +174,15 @@ class PluginMarkupCompiler {
 		final temporaryRoot = Fs.mkdtempSync(Path.join(Fs.realpathSync(Os.tmpdir()), TEMPORARY_PREFIX));
 		try {
 			final graphRoot = Path.join(temporaryRoot, "graph");
+			final apiRoot = Path.join(temporaryRoot, "api");
+			Fs.mkdirSync(apiRoot, 0x1c0);
+			Fs.mkdirSync(Path.join(apiRoot, "wordpresshx"), 0x1c0);
+			Fs.writeFileSync(Path.join(apiRoot, "wordpresshx/WordPress.hx"), PluginMacroRuntime.projectApiSource(), {flag: "wx", mode: 0x1a4});
+			// Haxe searches the last class path first: the project's source root comes first,
+			// so no project module can replace an SDK, compiler, or parser module.
 			final arguments = [
+				"-cp",
+				sourceRoot,
 				"-lib",
 				"tink_hxx",
 				"-cp",
@@ -129,14 +191,14 @@ class PluginMarkupCompiler {
 				Path.join(sdk, "compiler/reflaxe.php/src"),
 				"-cp",
 				Path.join(reflaxe, "src"),
+				"-cp",
+				apiRoot,
 				"-D",
 				"reflaxe=4.0.0-beta",
 				"--macro",
 				"nullSafety(\"reflaxe\")",
 				"--macro",
 				"reflaxe.ReflectCompiler.Start()",
-				"-cp",
-				sourceRoot,
 				"-D",
 				"reflaxe_php_profile=" + PROFILE,
 				"-D",
@@ -148,8 +210,15 @@ class PluginMarkupCompiler {
 				"-D",
 				"reflaxe_php_namespace=" + namespace,
 				"--macro",
-				"wordpress.hx.hxx.ServerHxx.enable()"
+				"wordpress.hx.hxx.ServerHxx.enable()",
+				"--macro",
+				"wordpresshx.WordPress.checkMarkupCallbacks()"
 			];
+			final callbacks = plan.markupCallbacks();
+			if (callbacks.length > 0) {
+				arguments.push("-D");
+				arguments.push("wordpress-hx-markup-callbacks=" + [for (callback in callbacks) callbackEntry(callback)].join(";"));
+			}
 			for (module in modules) {
 				arguments.push(module);
 			}
@@ -191,6 +260,69 @@ class PluginMarkupCompiler {
 			removeTree(temporaryRoot);
 			throw failure;
 		}
+	}
+
+	/** `<class>.<method>(<name>:<type>,...)`, the plan's view of a markup callback that WordPress.checkMarkupCallbacks verifies. */
+	static function callbackEntry(callback:PluginHookCallback):String {
+		return callback.className + "." + callback.methodName + "(" + [
+			for (parameter in callback.parameters)
+				parameter.name + ":" + haxeTypeName(parameter.type)
+		].join(",") + ")";
+	}
+
+	static function haxeTypeName(type:PluginHookValue):String {
+		return switch type {
+			case HookString: "String";
+			case HookInt: "Int";
+			case HookBool: "Bool";
+			case HookVoid | HookMarkup: throw invalid("a markup callback parameter cannot be Void or ServerMarkup");
+		};
+	}
+
+	/**
+		Project modules may not live in packages that the SDK, reflaxe.php, the
+		HXX parser, or the Haxe 4.3.7 standard library own, nor use a top-level
+		standard-library module name. Haxe prefers a project class path to the
+		standard library, so in the markup compile such a module could replace
+		code that escapes markup or that the lowering macros run.
+	**/
+	static function requireNoReservedModules(context:ProjectContext):Void {
+		for (root in context.bootstrap.sourceRoots) {
+			for (reserved in RESERVED_PACKAGES) {
+				final directory = Path.resolve(context.bootstrap.root, root, reserved);
+				if (!Fs.existsSync(directory) || !Fs.lstatSync(directory).isDirectory()) {
+					continue;
+				}
+				final found:Array<String> = [];
+				collectModules(directory, reserved.split("/").join("."), found);
+				if (found.length > 0) {
+					found.sort(compareText);
+					throw reservedModule(root, found[0]);
+				}
+			}
+			final directory = Path.resolve(context.bootstrap.root, root);
+			final names = Fs.existsSync(directory) ? Fs.readdirSync(directory) : [];
+			names.sort(compareText);
+			for (name in names) {
+				final module = StringTools.endsWith(name, ".hx") ? name.substr(0, name.length - 3) : "";
+				if (STANDARD_TOP_LEVEL_MODULES.indexOf(module.toLowerCase()) >= 0 && Fs.lstatSync(Path.join(directory, name)).isFile()) {
+					throw reservedModule(root, module);
+				}
+			}
+		}
+	}
+
+	static function reservedModule(root:String, module:String):CliFailure {
+		return new CliFailure("WPHX3602",
+			"project module "
+			+ module
+			+ " is in a package or has a name that the WordPressHx SDK, reflaxe.php, tink_hxx, or the Haxe standard library owns",
+			6, "haxe-typing-and-plan", root
+			+ "/"
+			+ module.split(".").join("/")
+			+ ".hx", [
+				"Move the module into the plugin's own package; the markup package compiles with the SDK's own escaping code and the standard library."
+			]);
 	}
 
 	/** Every module below the markup package directory, by its dotted Haxe path, sorted. */

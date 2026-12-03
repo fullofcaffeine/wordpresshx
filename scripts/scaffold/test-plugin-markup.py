@@ -10,12 +10,15 @@ generated adapter returns to WordPress. The test checks:
   is an ownership no-op;
 - the markup classes, the loader, and the adapter equal the goldens reviewed
   by hand in packages/cli/test/plugin-markup/expected;
-- markup code that reflaxe.php does not compile, and stock code that calls
-  the markup package, fail during Haxe typing at the authored position and
-  change no output;
+- markup code that reflaxe.php does not compile, stock code that calls the
+  markup package, a callback whose return type differs between the stock and
+  the reflaxe.php compile (`#if`), and a project module in an SDK package fail
+  during Haxe typing at the authored position and change no output;
 - a plugin with both stock callbacks (private runtime) and a markup callback
-  loads the markup classes before its adapter, and the CLI refuses a plan that
-  a project macro rewrote to break the markup-lane rules;
+  loads the markup classes before its adapter, ships no markup class in its
+  stock runtime (not even a `@:keep @:native` one), and the CLI refuses a plan
+  that a project macro rewrote to break the markup-lane rules or to wire the
+  adapter to a String helper of the markup package;
 - WordPress 7.0 runs two such plugins, typed-news and typed-shop, side by
   side, each with its own copy of the same shared helper class, and renders
   their markup with hostile input escaped (test-plugin-markup-wordpress.sh).
@@ -99,6 +102,41 @@ CROSS_LANE_SITE_SOURCE = SITE_SOURCE.format(package="typed.news").replace(
 )
 CROSS_LANE_LINE = 11
 
+# A callback whose stock signature returns ServerMarkup but whose reflaxe.php
+# compile returns String would hand WordPress its raw input; the reflaxe.php
+# compile checks every planned callback (WordPress.checkMarkupCallbacks).
+IFDEF_FROM = (
+    "\tpublic static function decorate(title:String, postId:Int):ServerMarkup {\n"
+    "\t\treturn <span class=\"typed-title\" data-title={title} data-length={Html.characters(title)}>{title} <small>#{postId}</small></span>;\n\t}"
+)
+IFDEF_TO = (
+    "\tpublic static function decorate(title:String, postId:Int):#if reflaxe_php_library String #else ServerMarkup #end {\n"
+    '\t\treturn title + "#" + Std.string(postId);\n\t}'
+)
+IFDEF_LINE = 14
+SIGNATURE_MISMATCH = "but reflaxe.php compiles typed.news.markup.TitleBadge.{method} as"
+
+# A String helper in the markup package that a rewritten plan could point the adapter at.
+RAW_HELPER = '\tpublic static function raw(title:String, postId:Int):String {\n\t\treturn title + "#" + Std.string(postId);\n\t}\n\n'
+RAW_LINE = 13
+
+# A project module in a package the SDK owns: in the markup compile it could replace the escaping lowerer.
+SHADOW_PATH = "src/wordpress/hx/hxx/_internal/ServerHxxLowerer.hx"
+SHADOW_SOURCE = "package wordpress.hx.hxx._internal;\n\nclass ServerHxxLowerer {}\n"
+
+# A markup class that @:keep and @:native would otherwise carry into the stock runtime.
+HIDDEN_SOURCE = """package typed.news.markup;
+
+import wordpress.hx.hxx.ServerMarkup;
+
+@:keep @:native("hidden.Thing")
+final class Hidden {
+\tpublic static function render(text:String):ServerMarkup {
+\t\treturn <strong>{text}</strong>;
+\t}
+}
+"""
+
 # A project macro can rewrite the plan JSON; the plan reader rechecks the lane rules.
 MARKUP_PLAN_TAMPERING = (
     (
@@ -145,13 +183,19 @@ def diagnostic(documents: list[dict[str, object]]) -> dict[str, object]:
     return next(value for value in documents if value.get("event") == "diagnostic")["payload"]["diagnostic"]
 
 
-def expect_typing_failure(runtime: Runtime, project: Path, path: Path, source: str, located: str, contains: str) -> str:
-    """A Haxe error at the authored position, with no output change."""
+def expect_typing_failure(
+    runtime: Runtime, project: Path, path: Path, source: str, located: str, contains: str, code: str = "WPHX2002"
+) -> str:
+    """A failure at the authored position (in the message, or as the diagnostic path), with no output change."""
     original = path.read_text() if path.exists() else None
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(source)
     before = output_snapshot(project)
     failure = diagnostic(runtime.command(project, "build", expected=6))
-    assert failure["code"] == "WPHX2002", failure
+    assert failure["code"] == code, failure
+    if code != "WPHX2002":
+        assert failure["source"]["path"] == located, failure
+        located = ""
     message = str(failure["message"])
     assert located in message and contains in message, message
     assert str(project) not in message and ABSOLUTE_PATH.search(message) is None, message
@@ -207,6 +251,16 @@ def check_mixed(runtime: Runtime, project: Path) -> list[str]:
     assert emission["markup"]["classFileCount"] == 3, emission["markup"]
     assert not any("/markup/" in entry["path"] for entry in emission["files"] if entry["lane"] == "private-stock-haxe-runtime"), emission
     reject_tampered_plans(runtime, project)
+    reject_rewired_callback(runtime, project)
+    hidden = project / "src/typed/news/markup/Hidden.hx"
+    hidden.write_text(HIDDEN_SOURCE)
+    # Importing a module types it in the stock compile; @:keep would then keep the class.
+    site.write_text(MIXED_SITE_SOURCE.replace("import typed.news.markup.TitleBadge;", "import typed.news.markup.Hidden;\nimport typed.news.markup.TitleBadge;"))
+    runtime.command(project, "build")
+    shipped = [path for path in (plugin / "private").rglob("*") if "hidden" in path.as_posix().lower() or "thing" in path.as_posix().lower()]
+    assert shipped == [], shipped
+    assert "Hx_6_hidden_5_Thing" in (plugin / "includes/autoload.php").read_text()
+    hidden.unlink()
     site.write_text(original)
     runtime.command(project, "build")
     return emission["privateRuntime"]["privateClasses"]
@@ -234,6 +288,33 @@ def reject_tampered_plans(runtime: Runtime, project: Path) -> None:
     finally:
         tamper.unlink()
         site.write_text(good)
+
+
+def reject_rewired_callback(runtime: Runtime, project: Path) -> None:
+    """A plan rewritten to wire the adapter to a String helper fails in the reflaxe.php compile."""
+    site = project / "src/typed/news/Site.hx"
+    badge = project / "src/typed/news/markup/TitleBadge.hx"
+    tamper = project / "src/typed/news/Tamper.hx"
+    good_site = site.read_text()
+    good_badge = badge.read_text()
+    before = output_snapshot(project)
+    badge.write_text(good_badge.replace("final class TitleBadge {\n", "final class TitleBadge {\n" + RAW_HELPER, 1))
+    tamper.write_text(plugin_production.TAMPER_MACRO)
+    site.write_text(good_site.replace(
+        "final class Site {",
+        "@:build(typed.news.Tamper.install('\"methodName\":\"decorate\"', '\"methodName\":\"raw\"'))\nfinal class Site {",
+    ))
+    try:
+        failure = diagnostic(runtime.command(project, "build", expected=6))
+        message = str(failure["message"])
+        assert failure["code"] == "WPHX2002", failure
+        assert f"src/typed/news/markup/TitleBadge.hx:{RAW_LINE}:" in message and SIGNATURE_MISMATCH.format(method="raw") in message, message
+        assert output_snapshot(project) == before
+        runtime.no_write += 1
+    finally:
+        tamper.unlink()
+        site.write_text(good_site)
+        badge.write_text(good_badge)
 
 
 def run(shared_runtime: Path) -> dict[str, object]:
@@ -303,6 +384,36 @@ def run(shared_runtime: Path) -> dict[str, object]:
             f"src/typed/news/Site.hx:{CROSS_LANE_LINE}:",
             "typed.news.Site uses typed.news.markup.TitleBadge, but the markup package typed.news.markup is compiled by reflaxe.php",
         )
+        badge_path = first / "src/typed/news/markup/TitleBadge.hx"
+        drift = expect_typing_failure(
+            runtime,
+            first,
+            badge_path,
+            badge_path.read_text().replace(IFDEF_FROM, IFDEF_TO),
+            f"src/typed/news/markup/TitleBadge.hx:{IFDEF_LINE}:",
+            SIGNATURE_MISMATCH.format(method="decorate"),
+        )
+        shadow = expect_typing_failure(
+            runtime,
+            first,
+            first / SHADOW_PATH,
+            SHADOW_SOURCE,
+            SHADOW_PATH,
+            "project module wordpress.hx.hxx._internal.ServerHxxLowerer is in a package or has a name that the WordPressHx SDK",
+            code="WPHX3602",
+        )
+        for directory in ("src/wordpress/hx/hxx/_internal", "src/wordpress/hx/hxx", "src/wordpress/hx", "src/wordpress"):
+            (first / directory).rmdir()
+        # Haxe prefers a project class path to the standard library, which the lowering macros use.
+        expect_typing_failure(
+            runtime,
+            first,
+            first / "src/StringTools.hx",
+            "class StringTools {}\n",
+            "src/StringTools.hx",
+            "project module StringTools is in a package or has a name that the WordPressHx SDK",
+            code="WPHX3602",
+        )
         private_classes = check_mixed(runtime, first)
         assert output_snapshot(first) == before_replay, "restoring the markup-only plugin changed its output"
 
@@ -328,6 +439,8 @@ def run(shared_runtime: Path) -> dict[str, object]:
             "buildReplay": "no-op-byte-identical",
             "unsupportedMarkup": unsupported.splitlines()[0],
             "crossLane": cross_lane.splitlines()[0],
+            "signatureDrift": drift.splitlines()[0],
+            "sdkShadow": shadow.splitlines()[0],
             "mixedPrivateClasses": private_classes,
             "noWriteAssertions": runtime.no_write,
             "wordpress": wordpress_summary,

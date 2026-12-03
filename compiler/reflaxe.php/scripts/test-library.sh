@@ -132,4 +132,10 @@ expect_failure absolute-namespace "reflaxe.php requires -D reflaxe_php_namespace
 expect_failure invalid-namespace "reflaxe.php requires -D reflaxe_php_namespace=<relative PHP namespace" \
 	"${fixture_root}/src" -D reflaxe_php_library -D 'reflaxe_php_namespace=Acme\Not-Valid' library.Labels
 
+# PHP 7.4 reads these as keywords in a namespace name, in any letter case.
+expect_failure reserved-namespace "reflaxe.php -D reflaxe_php_namespace segment \`List\` is a PHP reserved word" \
+	"${fixture_root}/src" -D reflaxe_php_library -D 'reflaxe_php_namespace=Acme\List' library.Labels
+expect_failure reserved-namespace-case "reflaxe.php -D reflaxe_php_namespace segment \`CLASS\` is a PHP reserved word" \
+	"${fixture_root}/src" -D reflaxe_php_library -D 'reflaxe_php_namespace=CLASS\Labels' library.Labels
+
 echo "reflaxe.php namespaced library builds passed"

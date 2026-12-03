@@ -30,6 +30,92 @@ class PhpCompilerConfig {
 	**/
 	public final library:Bool;
 
+	/**
+		Words the PHP 7.4 parser reads as keywords anywhere in a namespace
+		name, compared without letter case. `match` and `readonly` are PHP 8
+		keywords; the php74-modern-v1 output also runs on PHP 8.
+	**/
+	static final RESERVED_NAMESPACE_WORDS = [
+		"__halt_compiler",
+		"abstract",
+		"and",
+		"array",
+		"as",
+		"break",
+		"callable",
+		"case",
+		"catch",
+		"class",
+		"clone",
+		"const",
+		"continue",
+		"declare",
+		"default",
+		"die",
+		"do",
+		"echo",
+		"else",
+		"elseif",
+		"empty",
+		"enddeclare",
+		"endfor",
+		"endforeach",
+		"endif",
+		"endswitch",
+		"endwhile",
+		"eval",
+		"exit",
+		"extends",
+		"final",
+		"finally",
+		"fn",
+		"for",
+		"foreach",
+		"function",
+		"global",
+		"goto",
+		"if",
+		"implements",
+		"include",
+		"include_once",
+		"instanceof",
+		"insteadof",
+		"interface",
+		"isset",
+		"list",
+		"match",
+		"namespace",
+		"new",
+		"or",
+		"print",
+		"private",
+		"protected",
+		"public",
+		"readonly",
+		"require",
+		"require_once",
+		"return",
+		"static",
+		"switch",
+		"throw",
+		"trait",
+		"try",
+		"unset",
+		"use",
+		"var",
+		"while",
+		"xor",
+		"yield",
+		"__class__",
+		"__dir__",
+		"__file__",
+		"__function__",
+		"__line__",
+		"__method__",
+		"__namespace__",
+		"__trait__"
+	];
+
 	public function new() {
 		PhpSemanticCapabilities.requireAdmitted(ApplicationSourceRoot);
 		this.library = Context.defined("reflaxe_php_library");
@@ -44,6 +130,14 @@ class PhpCompilerConfig {
 				Context.fatalError("reflaxe.php requires -D reflaxe_php_namespace=<relative PHP namespace such as Vendor\\Package>: " + message,
 					Context.currentPos());
 				null;
+			}
+			for (segment in configuredNamespace.split("\\")) {
+				if (RESERVED_NAMESPACE_WORDS.indexOf(segment.toLowerCase()) >= 0) {
+					Context.fatalError("reflaxe.php -D reflaxe_php_namespace segment `"
+						+ segment
+						+ "` is a PHP reserved word, which PHP 7.4 does not accept in a namespace name",
+						Context.currentPos());
+				}
 			}
 		}
 		if (library) {

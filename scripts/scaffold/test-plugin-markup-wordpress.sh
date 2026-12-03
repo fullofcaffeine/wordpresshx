@@ -151,8 +151,14 @@ expected = {
     "newsOnly": badge(ESCAPED_TEXT, len(HOSTILE_TEXT), 42),
     "shopOnly": badge(ESCAPED_ATTRIBUTE, len(HOSTILE_ATTRIBUTE), 7),
     # get_the_title runs WordPress's own wptexturize, convert_chars, and trim
-    # first; they leave this plain title unchanged.
-    "storedTitle": badge("Weekly news", len("Weekly news"), post_id),
+    # first. wptexturize leaves the <script> element's text alone and writes a
+    # bare & as &#038;; the callback receives that, and esc_html and esc_attr
+    # keep the existing character reference.
+    "storedTitle": badge(
+        "&lt;script&gt;alert(1)&lt;/script&gt; Fish &#038; Chips",
+        len("<script>alert(1)</script> Fish &#038; Chips"),
+        post_id,
+    ),
     "cards": {"news": cards, "shop": cards},
 }
 if render != expected:
