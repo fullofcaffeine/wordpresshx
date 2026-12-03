@@ -1,14 +1,12 @@
 # Examples
 
 Consumer-facing examples use public SDK paths and are installed and tested from
-their generated native packages. Two focused examples are runnable today; they
-are small capability proofs, not yet the complete Todo Studio flagship. The
-first-vertical plugin is the M1 example; for now it is built and packaged, not
-yet installed in WordPress:
+their generated native packages. Three focused examples are runnable today;
+they are small capability proofs, not yet the complete Todo Studio flagship:
 
 | Example | QA tier | What it proves | Start here |
 | --- | --- | --- | --- |
-| First vertical: Recipe Cards | Tier C: compile-only snippet (until `wordpresshx-sdk-plan.5.8`) | A plugin project written only in Haxe/HXX, with an action, a filter, a public and a capability-protected REST route, a dynamic block rendered by server HXX, and a settings page, builds with `wphx build` into an installable plugin ZIP. | [`first-vertical/README.md`](first-vertical/README.md) |
+| First vertical: Recipe Cards | Tier B: capability showcase | A plugin project written only in Haxe/HXX builds with `wphx build`, installs from its ZIP in WordPress 7.0, and works there: an action, a filter, a public and a capability-protected REST route, a settings page, and a dynamic block inserted and edited in the editor and rendered by server HXX. | [`first-vertical/README.md`](first-vertical/README.md) |
 | Editor sidebar | Tier B: capability showcase | Haxe/HXX registers a native Gutenberg SlotFill extension with typed components and post-type gating. | [`editor-sidebar/README.md`](editor-sidebar/README.md) |
 | Todo data-store lab | Tier B: capability showcase | A compile-time-validated Haxe store drives native `@wordpress/data`, HXX UI, subscriptions, and async error recovery. | [`todo-data-store-lab/README.md`](todo-data-store-lab/README.md) |
 

@@ -17,8 +17,8 @@ with the compiled CLI given as the first argument. It checks:
   Editor.hx, RecipeAttributes.hx and RecipeEditor.hx declare, written here
   by hand.
 
-The real-WordPress behavior of the same ZIP is checked elsewhere; see
-examples/first-vertical/README.md.
+test-first-vertical.py calls `build` and then installs the same ZIP in
+WordPress 7.0; scripts/examples/test-first-vertical.sh runs both.
 """
 
 from __future__ import annotations

@@ -10,12 +10,11 @@ plugin capability on `main` once: an action, a filter, a public REST route, a
 REST route that needs a capability, a dynamic block whose front end is server
 HXX, and a settings page.
 
-**QA tier: Tier C, compile-only snippet, for now.** The check below builds
-this source with `wphx build` and checks the plugin ZIP. No check installs
-this example in WordPress yet. The real-WordPress check is
-`wordpresshx-sdk-plan.5.8`. Until it lands, each capability is runtime-tested
-only with the scaffold test plugins listed in
-[What works today](../../README.md#what-works-today), not with this source.
+**QA tier: Tier B, capability showcase.** One command builds this source with
+`wphx build`, installs the ZIP in a fresh WordPress 7.0 site through
+WordPress's own upload installer, uses every part of the plugin over HTTP and
+in the block editor, and removes the plugin again. See
+[What is checked](#what-is-checked-and-by-which-command).
 
 ## What the plugin does
 
@@ -97,29 +96,64 @@ removes the files the build wrote.
 
 ## What is checked, and by which command
 
-`python3 scripts/examples/test-first-vertical-build.py <compiled-wphx-dir>`
-copies the committed source of this directory to a temporary directory and
-runs `wphx build` there. It checks that:
+Run this from the repository root. It needs Docker with Compose v2 and the
+tools listed under [Build it](#build-it); it installs the libraries and
+compiles `wphx` itself, in a temporary directory:
 
-- the build publishes, including the block's editor script;
-- `dist/recipe-cards.zip` holds one `recipe-cards/` folder with exactly the
-  plugin files the test lists by hand, plus the compiled private runtime
-  classes (including `Kitchen`), with the bytes of the published plugin
-  folder;
-- `block.json` and the editor script's WordPress dependencies match what the
-  source declares, written by hand in the test.
+```sh
+bash scripts/examples/test-first-vertical.sh
+```
 
-`bash scripts/scaffold/test-production.sh plugins` runs it after compiling the
-CLI. CI runs that command in the `haxe (scaffold-plugins)` job.
+Expect the last line `first-vertical WordPress check passed`. CI runs the same
+command in the `haxe (compiler)` job on every pull request that changes more
+than documentation. It took about 2 minutes locally after the one-time setup.
+
+Every expected value in the check is written by hand from this source and
+from WordPress 7.0 behavior. In order, it:
+
+1. **Builds** the committed source with `wphx build` in a temporary copy
+   (`scripts/examples/test-first-vertical-build.py`). It checks that
+   `dist/recipe-cards.zip` holds one `recipe-cards/` folder with exactly the
+   plugin files the test lists, plus the compiled private runtime classes,
+   with the bytes of the published folder, and that `block.json` and the
+   editor script's dependencies match the source.
+2. **Installs and activates** the ZIP in a fresh WordPress 7.0/MariaDB site
+   from the repository's pinned images, with `Plugin_Upgrader` run as the web
+   server user, as Plugins > Add New Plugin > Upload Plugin does. The
+   installed files equal the ZIP's files, and activation prints nothing.
+3. **Checks the routes over HTTP:** `convert/250` and `convert/1000` answer
+   9 and 35 ounces to a visitor; `convert/flour` matches no route (404); a
+   value above Haxe's 32-bit `Int` range is a 400. `kitchen` answers 401 to a
+   visitor, 403 to a subscriber, and `{"open":true}` to an administrator,
+   which shows that the `init` action ran in that request.
+4. **Checks the title filter:** a post titled `Recipe: Lemon pancakes` has
+   the REST title `Lemon pancakes (recipe)` and shows it on its public page;
+   a post titled `Pancake tips` does not change.
+5. **Checks the settings page:** an administrator sees the page with both
+   fields at their defaults; a save with the page's nonce stores the footer as
+   `Kitchen.cleanFooter` cuts it and the checkbox as `"1"`, and the page shows
+   "Settings saved." with the stored values; a forged nonce gets 403 and
+   stores nothing; a subscriber gets 403 for the page and for `options.php`.
+6. **Uses the block in the editor** with Playwright: inserts "Recipe card"
+   through the block inserter, types the dish, clicks "Add 5 minutes" and the
+   vegetarian button, and publishes. The post stores only the block comment
+   with the changed attributes, and the public page shows the card that
+   `RecipeCard.render` writes, together with the labelled title. It then
+   reopens the post, changes the dish to one with `&`, the time and the flag,
+   and saves; the public page follows, with the `&` escaped. The editor logs
+   no errors.
+7. **Removes** the plugin as the Plugins screen's Deactivate and Delete links
+   do. Its folder is gone, its routes answer 404, the title shows as stored,
+   and the block comment renders nothing.
 
 ## Not covered
 
-- No check installs this example in WordPress yet: activation, the hooks, the
-  REST routes, the settings page and the block in the editor and on the front
-  end are `wordpresshx-sdk-plan.5.8`.
 - The block, the filter and the routes do not read the settings yet
   (`wordpresshx-sdk-plan.5.17`).
 - `wphx dev` with this example is untested.
+- The check uses one WordPress version (7.0), one database (MariaDB), the
+  default theme, and Chromium. Installing over an older version of the plugin
+  and PclZip extraction are not checked for this example.
 - The limits of the capabilities apply: one block per plugin; `String`,
   `Int` and `Bool` block attributes only; no server-rendered preview in the
   editor; no stylesheet, so the card is unstyled; no translations.

@@ -1,0 +1,470 @@
+#!/usr/bin/env python3
+"""Install the examples/first-vertical plugin in WordPress 7.0 and use it.
+
+The compiled wphx CLI given as the first argument builds the committed example
+with `wphx build` (test-first-vertical-build.py, which also checks the ZIP).
+This script then starts a fresh WordPress 7.0/MariaDB site from the
+repository's pinned images and, in order:
+
+1. installs dist/recipe-cards.zip the way Plugins > Add New Plugin > Upload
+   Plugin does (Plugin_Upgrader, run as the web server user) and activates it;
+2. over HTTP from this process, checks each part of the plugin: the public
+   REST route for a visitor; the editors-only route for a visitor, a
+   subscriber and an administrator, whose answer shows that the init action
+   ran; the the_title filter on a post's REST title and public page; and the
+   settings page for an administrator and a subscriber, including a save with
+   a valid nonce and a refused forged nonce;
+3. in Playwright (the pinned image of the blocks lane, with the Gutenberg
+   build tooling's playwright package), inserts the block through the block
+   inserter, fills it in through its Haxe edit view, publishes, reads the
+   public page, edits the block and reads the page again
+   (first-vertical-playwright.mjs);
+4. deactivates and deletes the plugin as the Plugins screen does, and checks
+   that its files, its route, its block output and its title filter are gone.
+
+Every expected status, JSON body and HTML fragment is written by hand from the
+example's source and WordPress 7.0 behavior, named next to each value.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import http.client
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.parse
+import zipfile
+from importlib import import_module
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts/examples"))
+
+first_vertical_build = import_module("test-first-vertical-build")
+
+COMPOSE_FILE = ROOT / "docker/wordpress/compose.yml"
+SERVICE = "wordpress-mariadb"
+HOST = "wordpress-mariadb"
+PLAYWRIGHT_IMAGE = "mcr.microsoft.com/playwright@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d"
+NODE_MODULES = ROOT / "packages/gutenberg/build-tooling/node_modules"
+SLUG = "recipe-cards"
+PLUGIN = f"{SLUG}/{SLUG}.php"
+BOOTSTRAP = "Recipe\\Cards\\Bootstrap"
+ADMIN = ("wordpresshx_admin", "wordpresshx-test-only")
+SUBSCRIBER = ("wordpresshx_subscriber", "wordpresshx-subscriber-test-only")
+SETTINGS_PAGE = f"/wp-admin/options-general.php?page={SLUG}"
+OPTIONS = ("recipe_cards_footer", "recipe_cards_show_time")
+
+# WordPress 7.0 REST answers, from rest_authorization_required_code,
+# WP_REST_Server::dispatch and rest_validate_integer_value_from_schema.
+FORBIDDEN = {"code": "rest_forbidden", "message": "Sorry, you are not allowed to do that."}
+NO_ROUTE = {"code": "rest_no_route", "message": "No route was found matching the URL and request method.", "data": {"status": 404}}
+OUT_OF_BOUNDS = "grams must be between -2147483648 (inclusive) and 2147483647 (inclusive)"
+
+# (who, route, expected status, expected JSON body). Kitchen.convert rounds
+# grams / 28.349523125 to whole ounces: 250 g is 8.82 oz, 1000 g is 35.27 oz.
+ROUTE_CASES = (
+    (None, "/recipe-cards/v1/convert/250", 200, {"grams": 250, "ounces": 9}),
+    (None, "/recipe-cards/v1/convert/1000", 200, {"grams": 1000, "ounces": 35}),
+    # The path pattern is \d+, so text matches no route.
+    (None, "/recipe-cards/v1/convert/flour", 404, NO_ROUTE),
+    # An Int path value outside Haxe's 32-bit range fails the integer schema.
+    (
+        None,
+        "/recipe-cards/v1/convert/2147483648",
+        400,
+        {
+            "code": "rest_invalid_param",
+            "message": "Invalid parameter(s): grams",
+            "data": {
+                "status": 400,
+                "params": {"grams": OUT_OF_BOUNDS},
+                "details": {"grams": {"code": "rest_out_of_bounds", "message": OUT_OF_BOUNDS, "data": None}},
+            },
+        },
+    ),
+    # Permission.Capability("edit_posts"): 401 for a visitor, 403 for a
+    # subscriber; an administrator gets Kitchen.status, whose open flag only
+    # Kitchen.open, the init action, sets.
+    (None, "/recipe-cards/v1/kitchen", 401, {**FORBIDDEN, "data": {"status": 401}}),
+    ("subscriber", "/recipe-cards/v1/kitchen", 403, {**FORBIDDEN, "data": {"status": 403}}),
+    ("admin", "/recipe-cards/v1/kitchen", 200, {"open": True}),
+)
+
+RECIPE_TITLE = "Recipe: Lemon pancakes"
+LABELLED_TITLE = "Lemon pancakes (recipe)"
+PLAIN_TITLE = "Pancake tips"
+
+# options.php trims the submitted text, then Kitchen.cleanFooter keeps the
+# first 60 characters and trims again.
+SUBMITTED_FOOTER = "  Made in the Recipe Cards test kitchen with flour, butter, eggs and lemons  "
+STORED_FOOTER = "Made in the Recipe Cards test kitchen with flour, butter, eg"
+
+
+def text_field(value: str) -> str:
+    """The generated text field row (PluginSettingsAdapter), with the value already escaped by esc_attr."""
+    return (
+        '<tr><th scope="row"><label for="recipe_cards_footer">Card footer</label></th><td>'
+        f'<input type="text" id="recipe_cards_footer" name="recipe_cards_footer" value="{value}" class="regular-text">'
+        "</td></tr>"
+    )
+
+
+def checkbox_field(checked: bool) -> str:
+    return (
+        '<tr><th scope="row"><label for="recipe_cards_show_time">Show cooking time</label></th><td>'
+        '<input type="checkbox" id="recipe_cards_show_time" name="recipe_cards_show_time" value="1"'
+        + (" checked" if checked else "")
+        + "></td></tr>"
+    )
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise SystemExit(message)
+
+
+class Site:
+    """A fresh WordPress 7.0/MariaDB site from the repository's pinned images."""
+
+    def __init__(self) -> None:
+        self.project = f"wordpresshx-first-vertical-{os.getpid()}"
+        self.compose = ["docker", "compose", "--project-name", self.project, "--file", str(COMPOSE_FILE), "--profile", "mariadb"]
+
+    def run(self, *arguments: str) -> str:
+        result = subprocess.run([*self.compose, *arguments], text=True, stdout=subprocess.PIPE, stderr=sys.stderr, check=False)
+        if result.returncode != 0:
+            raise SystemExit(f"docker compose {' '.join(arguments)} exited {result.returncode}:\n{result.stdout}")
+        return result.stdout
+
+    def php(self, *arguments: str, user: str | None = None) -> tuple[str, object]:
+        """Run PHP in the WordPress container; return what it printed before its last line, and the last line as JSON."""
+        as_user = ["--user", user] if user else []
+        output = self.run("exec", "--no-TTY", *as_user, SERVICE, "php", *arguments).rstrip("\n")
+        before, _, last = output.rpartition("\n")
+        return before, json.loads(last)
+
+    def start(self) -> None:
+        subprocess.run([sys.executable, str(ROOT / "scripts/docker/check-image-lock.py")], check=True, stdout=sys.stderr)
+        self.down()
+        self.run("pull", "mariadb", SERVICE)
+        subprocess.run([sys.executable, str(ROOT / "scripts/wordpress/verify-distribution.py")], check=True, stdout=sys.stderr)
+        self.run("up", "--detach", "--wait", "--wait-timeout", "180", "mariadb", SERVICE)
+        exec_prefix = " ".join(f"'{part}'" for part in [*self.compose, "exec", "--no-TTY", SERVICE])
+        subprocess.run(
+            ["bash", "-c", f"source '{ROOT}/scripts/wordpress/wait-for-wordpress.sh' && wait_for_wordpress 120 {exec_prefix}"],
+            check=True,
+        )
+
+    def copy(self, source: Path, destination: str) -> None:
+        self.run("cp", str(source), f"{SERVICE}:{destination}")
+
+    def port(self) -> int:
+        address = self.run("port", SERVICE, "80").strip().splitlines()[-1]
+        return int(address.rsplit(":", 1)[1])
+
+    def down(self) -> None:
+        subprocess.run([*self.compose, "down", "--volumes", "--remove-orphans"], capture_output=True, check=False)
+
+
+class Session:
+    """One HTTP client of the site: anonymous, or logged in with WordPress cookies. Redirects are not followed."""
+
+    def __init__(self, port: int) -> None:
+        self.port = port
+        self.cookies: dict[str, str] = {}
+        self.rest_nonce: str | None = None
+
+    def request(self, method: str, target: str, form: list[tuple[str, str]] | None = None, body: object = None) -> tuple[int, str, str]:
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
+        headers = {"Host": HOST}
+        if self.cookies:
+            headers["Cookie"] = "; ".join(f"{name}={value}" for name, value in self.cookies.items())
+        data = None
+        if form is not None:
+            data = urllib.parse.urlencode(form)
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+        elif body is not None:
+            data = json.dumps(body)
+            headers["Content-Type"] = "application/json"
+        if self.rest_nonce is not None and target.startswith("/?rest_route="):
+            headers["X-WP-Nonce"] = self.rest_nonce
+        connection.request(method, target, body=data, headers=headers)
+        response = connection.getresponse()
+        for header in response.msg.get_all("Set-Cookie") or []:
+            name, _, rest = header.partition("=")
+            value = rest.split(";", 1)[0]
+            if "expires=Thu, 01-Jan-1970" in header or "Max-Age=0" in header:
+                self.cookies.pop(name, None)
+            else:
+                self.cookies[name] = value
+        content = response.read().decode("utf-8")
+        location = response.getheader("Location") or ""
+        connection.close()
+        return response.status, location, content
+
+    def log_in(self, user: tuple[str, str]) -> None:
+        self.request("GET", "/wp-login.php")
+        status, _, _ = self.request(
+            "POST",
+            "/wp-login.php",
+            [("log", user[0]), ("pwd", user[1]), ("wp-submit", "Log In"), ("redirect_to", f"http://{HOST}/wp-admin/"), ("testcookie", "1")],
+        )
+        require(status == 302 and any(name.startswith("wordpress_logged_in_") for name in self.cookies), f"{user[0]} could not log in: {status}")
+        # REST requests with cookies need a wp_rest nonce; core's rest-nonce Ajax action gives the logged-in user one.
+        status, _, nonce = self.request("GET", "/wp-admin/admin-ajax.php?action=rest-nonce")
+        require(status == 200 and re.fullmatch(r"[0-9a-f]{10}", nonce) is not None, f"no REST nonce for {user[0]}: {status} {nonce!r}")
+        self.rest_nonce = nonce
+
+    def rest(self, method: str, route: str, body: object = None) -> tuple[int, object]:
+        status, _, content = self.request(method, "/?rest_route=" + urllib.parse.quote(route, safe="/"), body=body)
+        return status, json.loads(content)
+
+
+def install_and_activate(site: Site, package: Path) -> dict[str, object]:
+    with zipfile.ZipFile(package) as archive:
+        files = {name.removeprefix(f"{SLUG}/"): hashlib.sha256(archive.read(name)).hexdigest() for name in archive.namelist()}
+    site.copy(package, f"/opt/wordpresshx/{SLUG}.zip")
+    html, installed = site.php("/opt/wordpresshx/plugin-zip-wordpress.php", "install", f"/opt/wordpresshx/{SLUG}.zip", "ziparchive", user="www-data")
+    # Plugin_Upgrader::install_strings: the message the upload screen shows after a successful install.
+    require("<p>Plugin installed successfully.</p>" in html, html)
+    require(
+        installed
+        == {
+            "canUploadPlugins": True,
+            "error": None,
+            # The installed folder holds exactly the ZIP's files, byte for byte.
+            "files": files,
+            # get_plugins() reads the name from the main file's plugin header, derived from the slug.
+            "name": "Recipe Cards",
+            "pclZipLoaded": False,
+            # WordPress names the plugin folder after the ZIP's single top-level folder.
+            "plugin": PLUGIN,
+            "result": True,
+            "zipArchiveAvailable": True,
+        },
+        f"unexpected install: {installed!r}",
+    )
+    _, activation = site.php("/opt/wordpresshx/activate-plugin.php", PLUGIN, BOOTSTRAP)
+    require(
+        activation.get("active") is True
+        and activation.get("booted") is True
+        and activation.get("error") is None
+        and activation.get("outputBytes") == 0
+        and activation.get("header", {}).get("Name") == "Recipe Cards",
+        f"plugin did not activate cleanly: {activation!r}",
+    )
+    return {"files": len(files), "activated": True}
+
+
+def check_routes(sessions: dict[str | None, Session]) -> list[dict[str, object]]:
+    observed = []
+    for who, route, expected_status, expected_body in ROUTE_CASES:
+        status, body = sessions[who].rest("GET", route)
+        require((status, body) == (expected_status, expected_body), f"{who or 'visitor'} GET {route}: {status} {body!r}")
+        observed.append({"user": who or "visitor", "route": route, "status": status})
+    return observed
+
+
+def public_page(session: Session, link: str) -> str:
+    parsed = urllib.parse.urlsplit(link)
+    require(parsed.netloc == HOST, f"unexpected post link {link}")
+    status, _, content = session.request("GET", parsed.path + ("?" + parsed.query if parsed.query else ""))
+    require(status == 200, f"public page {link} returned {status}")
+    return content
+
+
+def check_title_filter(admin: Session, visitor: Session) -> dict[str, object]:
+    """Kitchen.labelRecipe on the_title: the stored title stays as written; WordPress shows the labelled one."""
+    created = {}
+    for title in (RECIPE_TITLE, PLAIN_TITLE):
+        status, post = admin.rest("POST", "/wp/v2/posts", {"title": title, "status": "publish", "content": "<!-- wp:paragraph --><p>Whisk, rest, fry.</p><!-- /wp:paragraph -->"})
+        require(status == 201 and post["title"]["raw"] == title, f"creating {title!r}: {status} {post!r}")
+        created[title] = post
+    expected = {RECIPE_TITLE: LABELLED_TITLE, PLAIN_TITLE: PLAIN_TITLE}
+    for title, post in created.items():
+        status, public = visitor.rest("GET", f"/wp/v2/posts/{post['id']}")
+        require(status == 200 and public["title"]["rendered"] == expected[title], f"REST title of {title!r}: {public.get('title')!r}")
+        page = public_page(visitor, post["link"])
+        require(expected[title] in page, f"the public page of {title!r} does not show {expected[title]!r}")
+    require(RECIPE_TITLE not in public_page(visitor, created[RECIPE_TITLE]["link"]).split("<body", 1)[1], "the unlabelled title reached the page body")
+    return {"recipePost": created[RECIPE_TITLE]["id"], "link": created[RECIPE_TITLE]["link"]}
+
+
+def nonce(page: str) -> str:
+    match = re.search(r'name="_wpnonce" value="([0-9a-f]+)"', page)
+    require(match is not None, "the settings page has no Settings API nonce field")
+    return match.group(1)
+
+
+def save_settings(session: Session, page_nonce: str, fields: list[tuple[str, str]]) -> tuple[int, str, str]:
+    return session.request(
+        "POST",
+        "/wp-admin/options.php",
+        [("option_page", SLUG), ("action", "update"), ("_wpnonce", page_nonce), ("_wp_http_referer", SETTINGS_PAGE), *fields, ("submit", "Save Changes")],
+    )
+
+
+def check_settings(site: Site, admin: Session, subscriber: Session) -> list[str]:
+    """The Settings > Recipe cards page, from WordPress 7.0's Settings API and options.php behavior."""
+
+    def stored() -> object:
+        return site.php("/opt/wordpresshx/first-vertical-wordpress.php", "options", *OPTIONS)[1]
+
+    status, _, page = admin.request("GET", SETTINGS_PAGE)
+    require(status == 200, f"administrator got {status} for the settings page")
+    require("<a href='options-general.php?page=recipe-cards'" in page and ">Recipe cards</a>" in page, "Settings menu entry is missing")
+    require('<div class="wrap"><h1>Recipe cards</h1><form action="options.php" method="post">' in page, "page heading or form differs")
+    require("<input type='hidden' name='option_page' value='recipe-cards' />" in page, "settings group field is missing")
+    require(text_field("") in page and checkbox_field(False) in page, "default fields differ")
+    require(stored() == {"recipe_cards_footer": None, "recipe_cards_show_time": None}, "options exist before saving")
+
+    # A valid save: options.php checks the nonce and capability, trims, and
+    # runs each value through the typed sanitizer; the checked box is stored as "1".
+    status, location, _ = save_settings(admin, nonce(page), [("recipe_cards_footer", SUBMITTED_FOOTER), ("recipe_cards_show_time", "1")])
+    require(status == 302 and location.endswith(SETTINGS_PAGE + "&settings-updated=true"), f"valid save returned {status} {location}")
+    require(stored() == {"recipe_cards_footer": STORED_FOOTER, "recipe_cards_show_time": "1"}, f"valid save stored {stored()!r}")
+    status, _, page = admin.request("GET", SETTINGS_PAGE + "&settings-updated=true")
+    require("<p><strong>Settings saved.</strong></p>" in page, "Settings saved. notice is missing")
+    require(text_field(STORED_FOOTER) in page and checkbox_field(True) in page, "saved fields differ")
+
+    # check_admin_referer refuses a forged nonce before anything is stored.
+    status, _, content = save_settings(admin, "0123456789", [("recipe_cards_footer", "forged"), ("recipe_cards_show_time", "1")])
+    require(status == 403 and "The link you followed has expired." in content, f"forged nonce returned {status}")
+    require(stored()["recipe_cards_footer"] == STORED_FOOTER, "the forged save changed the footer")
+
+    # add_options_page and options.php refuse a user without manage_options.
+    status, _, content = subscriber.request("GET", SETTINGS_PAGE)
+    require(status == 403 and "Sorry, you are not allowed to access this page." in content, f"subscriber got {status} for the page")
+    status, _, content = save_settings(subscriber, nonce(page), [("recipe_cards_footer", "subscriber")])
+    require(status == 403 and "You need a higher level of permission." in content, f"subscriber got {status} from options.php")
+    require(stored()["recipe_cards_footer"] == STORED_FOOTER, "the subscriber changed the footer")
+    return [
+        "administrator-sees-page-with-defaults",
+        "valid-nonce-saves-sanitized-values",
+        "forged-nonce-refused",
+        "subscriber-refused-page",
+        "subscriber-refused-options-php",
+    ]
+
+
+def run_editor(site: Site, scratch: Path) -> dict[str, object]:
+    tooling = scratch / "playwright"
+    tooling.mkdir()
+    (tooling / "first-vertical-playwright.mjs").write_bytes((ROOT / "scripts/examples/first-vertical-playwright.mjs").read_bytes())
+    result = subprocess.run(
+        [
+            "docker", "run", "--rm", "--network", f"{site.project}_default", "--ipc=host",
+            # node_modules sits beside the script directory, not inside it, so
+            # Docker creates no mount point in the host directory; Node finds
+            # playwright in /work/node_modules from /work/tooling.
+            "--mount", f"type=bind,src={tooling},dst=/work/tooling",
+            "--mount", f"type=bind,src={NODE_MODULES},dst=/work/node_modules,readonly",
+            "-w", "/work/tooling", PLAYWRIGHT_IMAGE,
+            "node", "first-vertical-playwright.mjs", f"http://{HOST}", "/work/tooling/editor-evidence.json",
+        ],
+        stdout=sys.stderr,
+        stderr=sys.stderr,
+        check=False,
+    )
+    require(result.returncode == 0, f"the Playwright editor check exited {result.returncode} (137 means the container was killed)")
+    evidence = json.loads((tooling / "editor-evidence.json").read_text())
+    require(evidence.get("outcome") == "passed", f"editor check failed: {evidence!r}")
+    return evidence
+
+
+def remove_and_check(site: Site, visitor: Session, recipe_post: int, editor_link: str) -> str:
+    _, removed = site.php("/opt/wordpresshx/plugin-zip-wordpress.php", "remove", PLUGIN, user="www-data")
+    # deactivate_plugins and delete_plugins, as the Plugins screen's links do.
+    require(
+        removed
+        == {
+            "activeAfterDeactivate": False,
+            "activeBefore": True,
+            "canDeletePlugins": True,
+            "deleted": True,
+            "directoryExists": False,
+            "error": None,
+            "listed": False,
+            "outputBytes": 0,
+        },
+        f"unexpected removal: {removed!r}",
+    )
+    # With the plugin gone, its route no longer exists, the title shows as
+    # stored, and the block comment renders nothing (WordPress renders an
+    # unregistered self-closing block as its empty inner HTML).
+    status, body = visitor.rest("GET", "/recipe-cards/v1/convert/250")
+    require((status, body) == (404, NO_ROUTE), f"the route survived removal: {status} {body!r}")
+    status, post = visitor.rest("GET", f"/wp/v2/posts/{recipe_post}")
+    require(status == 200 and post["title"]["rendered"] == RECIPE_TITLE, f"the title filter survived removal: {post.get('title')!r}")
+    page = public_page(visitor, editor_link)
+    require('class="recipe-card"' not in page, "the block still renders after removal")
+    return "deactivated-deleted-route-filter-block-gone"
+
+
+def run(runtime_root: Path) -> dict[str, object]:
+    started = time.monotonic()
+    seconds: dict[str, int] = {}
+
+    def lap(phase: str) -> None:
+        seconds[phase] = round(time.monotonic() - started) - sum(seconds.values())
+
+    with tempfile.TemporaryDirectory(prefix="wordpresshx-first-vertical-wp-") as raw:
+        scratch = Path(raw)
+        built = first_vertical_build.build(runtime_root, scratch / "build")
+        lap("build")
+        site = Site()
+        try:
+            site.start()
+            _, install = site.php("/opt/wordpresshx/install.php")
+            require(install == {"freshInstall": True, "installed": True, "seed": "sdk-090"}, f"unexpected install: {install!r}")
+            for helper in ("scripts/scaffold/plugin-zip-wordpress.php", "compiler/wordpress/runtime/activate-plugin.php", "scripts/examples/first-vertical-wordpress.php"):
+                site.copy(ROOT / helper, "/opt/wordpresshx/" + Path(helper).name)
+            _, prepared = site.php("/opt/wordpresshx/first-vertical-wordpress.php", "prepare", *SUBSCRIBER)
+            require(
+                prepared == {"home": f"http://{HOST}", "subscriber": {"roles": ["subscriber"], "editPosts": False, "manageOptions": False}},
+                f"unexpected site preparation: {prepared!r}",
+            )
+            lap("wordpressStart")
+            installed = install_and_activate(site, built["package"])
+            port = site.port()
+            visitor, admin, subscriber = Session(port), Session(port), Session(port)
+            admin.log_in(ADMIN)
+            subscriber.log_in(SUBSCRIBER)
+            routes = check_routes({None: visitor, "admin": admin, "subscriber": subscriber})
+            titles = check_title_filter(admin, visitor)
+            settings = check_settings(site, admin, subscriber)
+            lap("installAndHttp")
+            editor = run_editor(site, scratch)
+            lap("editor")
+            removal = remove_and_check(site, visitor, titles["recipePost"], editor["link"])
+            lap("removal")
+        finally:
+            site.down()
+    return {
+        "check": "wordpresshx-first-vertical-wordpress-v1",
+        "build": built["summary"],
+        "install": installed,
+        "routes": routes,
+        "titleFilter": "labelled-in-rest-and-page",
+        "settings": settings,
+        "editor": {"firstContent": editor["firstContent"], "secondContent": editor["secondContent"]},
+        "removal": removal,
+        "seconds": {**seconds, "total": round(time.monotonic() - started)},
+        "outcome": "passed",
+    }
+
+
+def main() -> None:
+    if len(sys.argv) != 2:
+        raise SystemExit("usage: test-first-vertical.py <compiled-wphx-runtime>")
+    print(json.dumps(run(Path(sys.argv[1])), sort_keys=True, separators=(",", ":")))
+
+
+if __name__ == "__main__":
+    main()
