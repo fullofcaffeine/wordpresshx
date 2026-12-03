@@ -1,7 +1,6 @@
 package wordpresshx.cli.project;
 
 import wordpress.hx.compiler.php.profile.PluginHeader;
-import wordpresshx.WordPress.UpdateUriRules;
 
 /** Closed compiler-collected definition for one native plugin artifact. */
 class PluginPlan {
@@ -44,7 +43,7 @@ class PluginPlan {
 		this.hooks = hooks.copy();
 		this.routes = routes == null ? [] : routes.copy();
 		this.settingsPages = settingsPages == null ? [] : settingsPages.copy();
-		this.updateUri = updateUri == null ? UpdateUriRules.NONE : updateUri;
+		this.updateUri = updateUri == null ? PluginHeader.NO_UPDATE_URI : updateUri;
 	}
 
 	/** The main plugin file's header, at the WordPress 7.0 and PHP 7.4 floor of the wp70-release profile. */
