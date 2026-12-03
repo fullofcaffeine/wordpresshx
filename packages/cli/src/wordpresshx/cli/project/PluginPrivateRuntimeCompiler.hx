@@ -147,8 +147,14 @@ class PluginPrivateRuntimeCompiler {
 		var polyfillSha256:Null<String> = null;
 		final packaged:Array<PluginStockPhpFile> = [];
 		final classmap = new Map<String, String>();
+		// The stock compile types the markup package by signature only (WordPress.markupLane);
+		// none of its classes may survive into this runtime.
+		final markupPath = identity.prefixPath + "/" + PluginMarkupCompiler.packageName(context).split(".").join("/") + "/";
 		for (file in stockFiles) {
 			validateNoLocalPath(context, file);
+			if (StringTools.startsWith(file.relativePath, markupPath)) {
+				invalid("stock Haxe emitted a class of the markup package, which only reflaxe.php compiles: " + file.relativePath);
+			}
 			if (file.relativePath == entryRelative) {
 				entryObserved = true;
 				continue;

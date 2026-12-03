@@ -248,7 +248,7 @@ class PluginEmitter {
 			} else if (file.lane != PrivateManifest || !StringTools.startsWith(file.bytes.toString("utf8"), "{")) {
 				invalid("generated plugin non-PHP file is outside the private manifest contract: " + file.relativePath);
 			}
-			if (file.lane == PublicNative || file.lane == PublicMarkup) {
+			if (file.lane == PublicNative) {
 				for (marker in FORBIDDEN_OUTPUT) {
 					if (file.bytes.toString("utf8").indexOf(marker) >= 0) {
 						invalid("public plugin file leaked a forbidden runtime/compiler marker");

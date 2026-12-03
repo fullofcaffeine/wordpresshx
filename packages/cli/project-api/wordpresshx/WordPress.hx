@@ -1189,7 +1189,7 @@ final class WordPress {
 
 	/** `wordpress.hx.hxx.ServerMarkup`, matched by path so the type need not be on the class path. */
 	static function isServerMarkup(type:Type):Bool {
-		return switch Context.follow(type, true) {
+		return switch Context.follow(type) {
 			case TAbstract(reference, []): reference.get().pack.join(".") == "wordpress.hx.hxx" && reference.get().name == "ServerMarkup";
 			case _: false;
 		};
@@ -1233,7 +1233,7 @@ final class WordPress {
 			switch field.kind {
 				case FFun(fn) if (fn.expr != null && !Lambda.has(field.access, AMacro)):
 					field.access.remove(AInline);
-					fn.expr = macro throw "compiled by reflaxe.php";
+					fn.expr = {expr: EThrow(macro "compiled by reflaxe.php"), pos: field.pos};
 				case _:
 			}
 		}
@@ -1248,8 +1248,18 @@ final class WordPress {
 				case TClassDecl(reference):
 					final owner = reference.get();
 					final ownerPath = owner.pack.concat([owner.name]).join(".");
-					if (StringTools.startsWith(ownerPath, pack + ".") || !inSourceRoot(Context.getPosInfos(owner.pos).file, sourceRoots)) {
+					if (inMarkup(pack, owner.pack, owner.name) || !inSourceRoot(Context.getPosInfos(owner.pos).file, sourceRoots)) {
 						continue;
+					}
+					final parents = owner.interfaces.copy();
+					if (owner.superClass != null) {
+						parents.push(owner.superClass);
+					}
+					for (parent in parents) {
+						final parentType = parent.t.get();
+						if (inMarkup(pack, parentType.pack, parentType.name)) {
+							rejectMarkup(pack, ownerPath, parentType.pack.concat([parentType.name]).join("."), owner.pos);
+						}
 					}
 					final fields = owner.fields.get().concat(owner.statics.get());
 					if (owner.constructor != null) {
@@ -1261,35 +1271,47 @@ final class WordPress {
 							rejectMarkupUse(pack, ownerPath, body);
 						}
 					}
+					if (owner.init != null) {
+						rejectMarkupUse(pack, ownerPath, owner.init);
+					}
 				case _:
 			}
 		}
 	}
 
 	static function rejectMarkupUse(pack:String, ownerPath:String, expression:TypedExpr):Void {
-		final used = switch expression.expr {
+		final used:Null<{pack:Array<String>, name:String}> = switch expression.expr {
 			case TField(_, FStatic(reference, _) | FInstance(reference, _, _)) | TNew(reference, _, _) | TTypeExpr(TClassDecl(reference)):
 				reference.get();
 			case TField(_, FClosure(closure, _)) if (closure != null):
 				closure.c.get();
+			case TField(_, FEnum(reference, _)) | TTypeExpr(TEnumDecl(reference)):
+				reference.get();
+			case TTypeExpr(TAbstract(reference)):
+				reference.get();
 			case _:
 				null;
 		};
-		if (used != null) {
-			final usedPath = used.pack.concat([used.name]).join(".");
-			if (StringTools.startsWith(usedPath, pack + ".")) {
-				Context.error(ownerPath
-					+ " uses "
-					+ usedPath
-					+ ", but the markup package "
-					+ pack
-					+ " is compiled by reflaxe.php into the plugin's public PHP; only a hook registration in WordPress.plugin and code inside "
-					+ pack
-					+ " may use it",
-					expression.pos);
-			}
+		if (used != null && inMarkup(pack, used.pack, used.name)) {
+			rejectMarkup(pack, ownerPath, used.pack.concat([used.name]).join("."), expression.pos);
 		}
 		TypedExprTools.iter(expression, inner -> rejectMarkupUse(pack, ownerPath, inner));
+	}
+
+	static function inMarkup(pack:String, typePack:Array<String>, typeName:String):Bool {
+		return StringTools.startsWith(typePack.concat([typeName]).join("."), pack + ".");
+	}
+
+	static function rejectMarkup(pack:String, ownerPath:String, usedPath:String, position:Position):Void {
+		Context.error(ownerPath
+			+ " uses "
+			+ usedPath
+			+ ", but the markup package "
+			+ pack
+			+ " is compiled by reflaxe.php into the plugin's public PHP; only a hook registration in WordPress.plugin and code inside "
+			+ pack
+			+ " may use it",
+			position);
 	}
 
 	static function inSourceRoot(path:String, roots:Array<String>):Bool {

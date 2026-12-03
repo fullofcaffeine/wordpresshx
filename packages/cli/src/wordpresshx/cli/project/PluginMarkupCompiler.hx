@@ -44,7 +44,6 @@ class PluginMarkupCompiler {
 	static inline final PROFILE = "php74-modern-v1";
 	static final MODULE_SEGMENT = ~/^[A-Za-z_][A-Za-z0-9_]*$/;
 	static final GRAPH_PATH = ~/^(?:modules\/(?:[0-9]+_[A-Za-z_][A-Za-z0-9_]*\/)+[0-9]+_[A-Za-z_][A-Za-z0-9_]*|runtime\/ReflaxePhp[A-Za-z0-9]+Runtime)\.php$/;
-	static final LEAK = ~/tink[._\/]hxx|hxx[._\/]_internal|coconut|virtual.?dom|component.?registry|template.?resolver/i;
 
 	/** `<entry package>.markup`, where the entry package holds the configured entry point. */
 	public static function packageName(context:ProjectContext):String {
@@ -163,16 +162,17 @@ class PluginMarkupCompiler {
 				stdio: ["ignore", "pipe", "pipe"]
 			});
 			if (result.error != null) {
-				throw new CliFailure("WPHX2001", "could not start the Lix Haxe shim for the markup package", 6, "haxe-typing-and-plan", markupDirectory, [
-					"Install the exact Lix package and run lix download in the SDK's packages/hxx directory."
-				]);
+				throw new CliFailure("WPHX2001", "the Lix Haxe shim for the markup package did not start or did not finish within 5 minutes", 6,
+					"haxe-typing-and-plan", markupDirectory, [
+						"Install the exact Lix package and run lix download in the SDK's packages/hxx directory."
+					]);
 			}
 			if (result.status != 0) {
 				final errors = [
 					for (line in (Std.string(result.stderr) + "\n" + Std.string(result.stdout)).split("\n"))
 						if (StringTools.trim(line).length > 0 && line.indexOf(" : Warning : ") < 0) line
 				];
-				final transcript = redact(context, sdk, temporaryRoot, errors.join("\n"));
+				final transcript = redact(context, sdk, reflaxe, temporaryRoot, errors.join("\n"));
 				throw new CliFailure("WPHX2002", transcript.length == 0 ? "markup package typing failed" : transcript, 6, "haxe-typing-and-plan",
 					markupDirectory, [
 						"Fix the reported Haxe source error; code in the markup package must be code reflaxe.php compiles."
@@ -243,8 +243,10 @@ class PluginMarkupCompiler {
 				|| source.indexOf("\nnamespace " + namespace + ";\n") < 0) {
 				throw invalid("reflaxe.php wrote a class outside the plugin's markup namespace: " + path);
 			}
-			if (LEAK.match(source) || source.indexOf(context.bootstrap.root) >= 0) {
-				throw invalid("the compile-time HXX parser, a UI runtime, or a local path reached the generated PHP: " + path);
+			// reflaxe.php emits only classes under the source root, so no parser or UI runtime can
+			// be among them; the class text is the author's markup and is not scanned for words.
+			if (source.indexOf(context.bootstrap.root) >= 0) {
+				throw invalid("a local path reached the generated PHP: " + path);
 			}
 			files.push(new PluginEmittedFile(PublicMarkup, "markup-class", OUTPUT_DIRECTORY + path, source));
 		}
@@ -309,12 +311,13 @@ class PluginMarkupCompiler {
 		return root;
 	}
 
-	static function redact(context:ProjectContext, sdk:String, temporaryRoot:String, text:String):String {
+	static function redact(context:ProjectContext, sdk:String, reflaxe:String, temporaryRoot:String, text:String):String {
 		var result = text;
 		for (replacement in [
 			{from: temporaryRoot + "/", to: "<markup-build>/"},
 			{from: context.bootstrap.root + "/", to: ""},
-			{from: sdk + "/", to: "<browser-sdk>/"}
+			{from: sdk + "/", to: "<browser-sdk>/"},
+			{from: Path.join(reflaxe, "/"), to: "<reflaxe>/"}
 		]) {
 			result = StringTools.replace(result, replacement.from, replacement.to);
 		}

@@ -69,7 +69,7 @@ $plugins = array(
         'html' => 'Typed\Shop\Markup\Hx_6_shared_4_Html',
     ),
 );
-$hostile_text = '<script>alert("x")</script> & \'q\'';
+$hostile_text = '<script>alert("x")</script> & \'q\' café 🚀';
 $hostile_attribute = 'x" onmouseover="alert(1)';
 
 /**

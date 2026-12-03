@@ -104,11 +104,11 @@ post_id = render.pop("postId")
 if not isinstance(post_id, int) or post_id < 1:
     raise SystemExit(f"unexpected stored post: {post_id!r}")
 
-HOSTILE_TEXT = '<script>alert("x")</script> & \'q\''
+HOSTILE_TEXT = '<script>alert("x")</script> & \'q\' café 🚀'
 HOSTILE_ATTRIBUTE = 'x" onmouseover="alert(1)'
 # esc_html and esc_attr write & < > " ' as &amp; &lt; &gt; &quot; &#039;
 # and leave other characters.
-ESCAPED_TEXT = "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &#039;q&#039;"
+ESCAPED_TEXT = "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &#039;q&#039; café 🚀"
 ESCAPED_ATTRIBUTE = "x&quot; onmouseover=&quot;alert(1)"
 
 
@@ -117,7 +117,8 @@ def badge(escaped: str, characters: int, post: int) -> str:
 
     The title is element text (esc_html) and the data-title attribute
     (esc_attr); data-length is shared.Html.characters, the title's length in
-    Unicode characters; the post ID is Int text.
+    Unicode characters (Python's len counts the same code points, so the
+    multibyte é and 🚀 count once each); the post ID is Int text.
     """
     return (
         f'<span class="typed-title" data-title="{escaped}" data-length="{characters}">'

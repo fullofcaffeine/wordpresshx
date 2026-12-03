@@ -28,7 +28,7 @@ class PhpRuntimeLibrary {
 			new PhpMethod(PhpPublic, true, false, PhpIdentifier.named("length"), [PhpParameter.named(PhpIdentifier.named("value"), PhpStringType)], source,
 				PhpIntType, [
 					PhpLocal("characters", PhpFunctionCall("\\preg_split", [PhpString("//u"), PhpVar("value"), PhpInt(-1), PhpConst("PREG_SPLIT_NO_EMPTY")])),
-					// The constant comes first, as WordPress's coding standard asks of generated public PHP.
+					// The constant comes first (a Yoda condition), which strict PHP coding standards require.
 					PhpIf(PhpBinop("===", PhpBool(false), PhpVar("characters")), [
 						PhpThrow(PhpNew("\\RuntimeException", [PhpString("reflaxe.php String runtime received invalid UTF-8")]))
 					]),

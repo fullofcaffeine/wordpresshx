@@ -305,8 +305,9 @@ public static function decorate($title = null, $postId = null) {
 The markup package compiles only through reflaxe.php; nothing falls back to
 stock Haxe. Code that reflaxe.php does not compile yet fails as `WPHX2002` at
 its position. Stock Haxe code (other hook callbacks, route handlers, and their
-helpers) may not call the markup package: that also fails as `WPHX2002` at the
-call. A callback in the package must return `ServerMarkup`, a callback outside
+helpers) may not use the markup package: a call, a reference, a subclass, or a
+static initializer that uses it also fails as `WPHX2002` at that position, and
+the stock runtime is checked to contain no markup-package class (`WPHX5200`). A callback in the package must return `ServerMarkup`, a callback outside
 it may not, a REST handler may not live in it, and no hook callback may take a
 `ServerMarkup` parameter, because WordPress and other plugins can pass any
 string to a hook. The generated classes pass the same PHP quality gate as the
@@ -321,8 +322,11 @@ with the Lix Haxe shim, so `lix download` must have run there for the pinned
 without a markup package needs neither.
 
 Limits: among the reviewed hooks only `the_title` filters a `String`; no admin
-page or block render callback returns `ServerMarkup` yet; and `wphx dev` with a
-markup package is untested. `scripts/scaffold/test-plugin-markup.py` checks
+page or block render callback returns `ServerMarkup` yet; a markup function
+with an `Array<String>` parameter (what `<for>` iterates) fails the PHPStan
+level 6 gate as `WPHX3400`, because reflaxe.php declares it as a plain
+`array` with no element type; and `wphx dev` with a markup package is
+untested. `scripts/scaffold/test-plugin-markup.py` checks
 byte-identical builds, the hand-reviewed goldens in `test/plugin-markup`, both
 compile-negative cases, a plugin with stock and markup callbacks, and two such
 plugins together on WordPress 7.0.

@@ -14,7 +14,8 @@ generated adapter returns to WordPress. The test checks:
   the markup package, fail during Haxe typing at the authored position and
   change no output;
 - a plugin with both stock callbacks (private runtime) and a markup callback
-  loads the markup classes before its adapter;
+  loads the markup classes before its adapter, and the CLI refuses a plan that
+  a project macro rewrote to break the markup-lane rules;
 - WordPress 7.0 runs two such plugins, typed-news and typed-shop, side by
   side, each with its own copy of the same shared helper class, and renders
   their markup with hostile input escaped (test-plugin-markup-wordpress.sh).
@@ -23,6 +24,7 @@ generated adapter returns to WordPress. The test checks:
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -97,6 +99,26 @@ CROSS_LANE_SITE_SOURCE = SITE_SOURCE.format(package="typed.news").replace(
 )
 CROSS_LANE_LINE = 11
 
+# A project macro can rewrite the plan JSON; the plan reader rechecks the lane rules.
+MARKUP_PLAN_TAMPERING = (
+    (
+        '"methodName":"decorate","parameters":[{"name":"title","type":"String"},{"name":"postId","type":"Int"}],"returnType":"ServerMarkup"',
+        '"methodName":"decorate","parameters":[{"name":"title","type":"String"},{"name":"postId","type":"Int"}],"returnType":"String"',
+        "plugin hook callback typed.news.markup.TitleBadge.decorate must return ServerMarkup exactly when it is in the markup package",
+    ),
+    (
+        '"methodName":"bracketTitle","parameters":[{"name":"title","type":"String"}],"returnType":"String"',
+        '"methodName":"bracketTitle","parameters":[{"name":"title","type":"String"}],"returnType":"ServerMarkup"',
+        "plugin hook callback typed.news.Site.bracketTitle must return ServerMarkup exactly when it is in the markup package",
+    ),
+    (
+        '"parameters":[{"name":"title","type":"String"},{"name":"postId","type":"Int"}]',
+        '"parameters":[{"name":"title","type":"ServerMarkup"},{"name":"postId","type":"Int"}]',
+        "plugin hook callback parameter cannot be Void or ServerMarkup",
+    ),
+)
+ABSOLUTE_PATH = re.compile(r"(?:^|[\s(\"'])/[A-Za-z0-9_.-]+/")
+
 
 def install_markup(project: Path, package: str) -> None:
     """The fixture's markup package and shared helper, and a Site that registers the markup callback."""
@@ -132,7 +154,7 @@ def expect_typing_failure(runtime: Runtime, project: Path, path: Path, source: s
     assert failure["code"] == "WPHX2002", failure
     message = str(failure["message"])
     assert located in message and contains in message, message
-    assert str(project) not in message and "/Users/" not in message, message
+    assert str(project) not in message and ABSOLUTE_PATH.search(message) is None, message
     assert output_snapshot(project) == before, f"a failed build changed the output: {located}"
     runtime.no_write += 1
     if original is None:
@@ -183,9 +205,35 @@ def check_mixed(runtime: Runtime, project: Path) -> list[str]:
     emission = json.loads((project / "build/wordpress/.wphx/plugin-emission.json").read_text())
     assert emission["privateRuntime"]["privateClasses"] == [f"{prefix}\\typed\\news\\Site"], emission["privateRuntime"]
     assert emission["markup"]["classFileCount"] == 3, emission["markup"]
+    assert not any("/markup/" in entry["path"] for entry in emission["files"] if entry["lane"] == "private-stock-haxe-runtime"), emission
+    reject_tampered_plans(runtime, project)
     site.write_text(original)
     runtime.command(project, "build")
     return emission["privateRuntime"]["privateClasses"]
+
+
+def reject_tampered_plans(runtime: Runtime, project: Path) -> None:
+    """The CLI refuses a rewritten plan before it emits any PHP."""
+    site = project / "src/typed/news/Site.hx"
+    tamper = project / "src/typed/news/Tamper.hx"
+    good = site.read_text()
+    before = output_snapshot(project)
+    tamper.write_text(plugin_production.TAMPER_MACRO)
+    try:
+        for original, replacement, message in MARKUP_PLAN_TAMPERING:
+            tampered = good.replace(
+                "final class Site {",
+                f"@:build(typed.news.Tamper.install('{original}', '{replacement}'))\nfinal class Site {{",
+            )
+            assert tampered != good
+            site.write_text(tampered)
+            failure = diagnostic(runtime.command(project, "build", expected=6))
+            assert failure["code"] == "WPHX3301" and failure["message"] == message, failure
+            assert output_snapshot(project) == before
+            runtime.no_write += 1
+    finally:
+        tamper.unlink()
+        site.write_text(good)
 
 
 def run(shared_runtime: Path) -> dict[str, object]:

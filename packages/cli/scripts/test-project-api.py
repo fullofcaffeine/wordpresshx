@@ -300,6 +300,19 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "negative.MarkupInlineCrossLane uses fixture.markup.Badge, but the markup package fixture.markup is compiled by reflaxe.php "
         "into the plugin's public PHP; only a hook registration in WordPress.plugin and code inside fixture.markup may use it",
     ),
+    # Extending a markup class, or using one from a static initializer, is a use too.
+    "MarkupSubclass": (
+        5,
+        "lines 5-7",
+        "negative.MarkupSubclass uses fixture.markup.Base, but the markup package fixture.markup is compiled by reflaxe.php into "
+        "the plugin's public PHP; only a hook registration in WordPress.plugin and code inside fixture.markup may use it",
+    ),
+    "MarkupInit": (
+        9,
+        "fixture.markup.Badge.plain",
+        "negative.MarkupInit uses fixture.markup.Badge, but the markup package fixture.markup is compiled by reflaxe.php into "
+        "the plugin's public PHP; only a hook registration in WordPress.plugin and code inside fixture.markup may use it",
+    ),
     "RouteNullableParameter": (
         12,
         "show",
