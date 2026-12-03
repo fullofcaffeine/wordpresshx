@@ -23,9 +23,26 @@ mac_temp="/var/fol""ders/"
 mac_private_temp="/private/var/fol""ders/"
 windows_users='[A-Za-z]:\\Us''ers\\'
 absolute_local_pattern="(${mac_users}[^[:space:]\"'<>]+|${linux_home}[^[:space:]\"'<>]+|${mac_temp}[^[:space:]\"'<>]+|${mac_private_temp}[^[:space:]\"'<>]+|${windows_users}[^[:space:]\"'<>]+)"
-if grep -En "${absolute_local_pattern}" "${decoded_state}" >/dev/null; then
+
+# An explicitly elided path is allowed: a machine-local prefix whose next path
+# segment is exactly "...", for example the macOS temporary prefix followed by
+# ".../project/runtime". Such text names no user and no machine, because the
+# identifying segment is the one that was replaced. Notes use this form to say
+# where something ran, and old states of a note stay in Beads history forever.
+#
+# The rule is applied by masking only the prefix and its "..." segment, then
+# running the unchanged pattern on the result. So everything else still fails:
+# a real name after the prefix, "..." in a later segment, a segment that only
+# starts with dots, and a second machine-local path later in the same text.
+local_prefix_pattern="(${mac_private_temp}|${mac_temp}|${mac_users}|${linux_home}|${windows_users})"
+segment_end_pattern='($|[/\\[:space:]"'"'"'<>])'
+checked_state="$(mktemp "${TMPDIR:-/tmp}/wordpresshx-beads-checked.XXXXXX")"
+trap 'rm -f "${checked_state}"' EXIT
+sed -E "s#${local_prefix_pattern}\\.\\.\\.${segment_end_pattern}#[elided-local-path]\\2#g" "${decoded_state}" > "${checked_state}"
+
+if grep -En "${absolute_local_pattern}" "${checked_state}" >/dev/null; then
   echo "[beads-decoded-scan] ERROR: machine-local paths exist in decoded Beads state or history." >&2
-  grep -En "${absolute_local_pattern}" "${decoded_state}" | sed -n '1,40p' >&2
+  grep -En "${absolute_local_pattern}" "${checked_state}" | sed -n '1,40p' >&2
   exit 1
 fi
 

@@ -74,7 +74,7 @@ bash scripts/hooks/install.sh
 bash scripts/hooks/test.sh
 ```
 
-The pre-commit path formats staged Haxe with Formatter 1.18.0, rejects machine-local paths and whitespace errors, and scans staged bytes with Gitleaks 8.30.0. The pre-push path scans every reachable Git revision. Do not bypass these hooks. Use the decoded-state guard for Beads synchronization because the Dolt ref is separate from ordinary Git branches:
+The pre-commit path formats staged Haxe with Formatter 1.18.0, rejects machine-local paths and whitespace errors, and scans staged bytes with Gitleaks 8.30.0. The pre-push path scans every reachable Git revision. Do not bypass these hooks. Beads issues are not committed: `.beads/issues.jsonl` is ignored, and the issues sync only through the Dolt ref, which is separate from ordinary Git branches. Use the decoded-state guard to publish them. It rejects secrets and machine-local paths in every current record and in issue history:
 
 ```bash
 bash scripts/beads/push-safe.sh
