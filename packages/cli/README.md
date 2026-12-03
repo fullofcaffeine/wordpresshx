@@ -26,6 +26,60 @@ the active Lix executable, so scoped libraries do not depend on whichever
 system Haxe happens to appear first on `PATH`. SDK-025 required no Genes source
 change or pull request.
 
+## Build `wphx` from this checkout
+
+The package is not published, so build `wphx` from a clone. From the
+repository root:
+
+```bash
+npm --prefix packages/cli run build
+(cd packages/cli && npm link)
+```
+
+The first command runs [`scripts/build.sh`](scripts/build.sh). It needs Lix
+with Haxe 4.3.7 (`npm install --global lix@15.12.4`, then
+`lix install haxe 4.3.7 --global`), Node 22.17.0 with npm 10.9.2, PHP 8,
+Python 3 and curl, and it does three things:
+
+1. It installs what a plugin build needs: the pinned Haxe libraries of
+   `packages/cli`, `packages/gutenberg` and `packages/hxx` (`lix download`),
+   reflaxe 4.0.0-beta with the `haxelib` next to the Lix shim if it is
+   missing, the Gutenberg build tooling (`npm ci`) if it is missing, and the
+   exact PHP quality tools (`scripts/php-quality/install.sh`, which also runs
+   `composer audit` and so needs the network).
+2. It compiles `profiles/wphx.hxml` with Genes into `build/wphx.js`, the file
+   `package.json` names as the `wphx` bin, and makes it executable.
+3. It links two directories next to `build/wphx.js`, where wphx looks for
+   them: `build/php-quality` to `tooling/php-quality`, the PHP quality gate
+   that `check` and `build` run (without it they fail with `WPHX3400`), and
+   `build/browser-sdk` to the checkout, from which the editor and server HXX
+   builds run. `.npmignore` keeps `build/browser-sdk` out of any package.
+
+The result runs only from this checkout; it is not a package to publish. Each
+run replaces `build/` completely. `scripts/test.sh` also writes `build/` (the
+trace-only `wphx-sdk` entry, `build/index.js`), so run the build again after
+it.
+
+`npm link` links the package into npm's global directory, so `wphx` is on
+`PATH` wherever npm's global `bin` directory is. The link points at the
+checkout, so a later build needs no new link. Build before you link: npm skips
+a bin whose file does not exist yet. Without a writable global npm directory,
+run `node <checkout>/packages/cli/build/wphx.js` in place of `wphx`.
+
+How a project finds the CLI: `wphx new plugin <name>` writes a `package.json`
+that names `@wordpress-hx/cli` `0.0.0` as a dev dependency, and the project
+lock pins that file and `package-lock.json` by SHA-256. That version is not on
+any registry, so do not run `npm install` in a project yet; it fails. The
+linked `wphx` takes its place, also for the project's `npm run build`, because
+npm keeps the global `bin` directory on `PATH`. A `file:` dependency is not an
+option: the project contract requires an exact version (`WPHX1013`), and
+editing `package.json` would break the project lock.
+
+`scripts/examples/test-first-vertical.sh` builds the CLI with this command
+before it builds and checks Recipe Cards, and
+`scripts/examples/test-quick-start.sh` runs the root README's quick start with
+it; both run in the `haxe (compiler)` CI job.
+
 ## Generated artifact ownership
 
 SDK-041 adds the production Haxe implementation of
@@ -80,10 +134,8 @@ same transaction through the managed Haxe compile server, starts a fresh exact
 WordPress 7.0/MariaDB development runtime, and installs and activates the
 plugin. No additional service declaration or maintained PHP, JavaScript,
 WordPress JSON, Compose, or raw target segment is required. `dev
---services=none` is the explicit compile/watch-only opt-out. This pre-release
-slice is deliberately limited to the plugin bootstrap; typed hooks and
-lifecycle behavior beyond bootstrap remain later work, and the CLI package is
-not publicly installable.
+--services=none` is the explicit compile/watch-only opt-out. The CLI package
+is not published; [build it from this checkout](#build-wphx-from-this-checkout).
 
 ```bash
 wphx build
@@ -199,7 +251,11 @@ and a complete native site producer are not registered.
 Use `--json` for canonical JSONL lifecycle events and closed diagnostics. Human
 errors include a stable `WPHXnnnn` code, failing stage, safe project-relative
 path when one is available, and an actionable remediation. Runtime secrets are
-neither read into the effective graph nor serialized into diagnostics.
+neither read into the effective graph nor serialized into diagnostics. When a
+development service is ready, human output prints its address, for example
+`✓ wordpress ready at http://127.0.0.1:8888/`; the port is 8888 or the next
+free one. The site's admin password is not shown yet
+(`wordpresshx-sdk-plan.6.7`).
 
 ## Blocks and editor assets
 
@@ -257,9 +313,10 @@ second `StaticBlock.register` or `DynamicBlock.register` fails at its own line
 into `wphx build` yet. `wphx dev` runs the same editor build in each generation, and
 its published-tree check knows the block files, but no test covers `dev` with an
 editor entry yet. The editor build runs the
-browser SDK exposed next to the CLI as `browser-sdk`
-(`scripts/scaffold/expose-browser-sdk.sh`), with the Lix Haxe shim on `PATH`,
-`lix download` run in `packages/gutenberg`, and its `build-tooling` installed.
+browser SDK exposed next to the CLI as `browser-sdk`, with the Lix Haxe shim on
+`PATH`, `lix download` run in `packages/gutenberg`, and its `build-tooling`
+installed. The [build command](#build-wphx-from-this-checkout) sets all of
+this up (`scripts/scaffold/expose-browser-sdk.sh` makes the link).
 
 ### Dynamic blocks
 
@@ -482,13 +539,13 @@ string to a hook. The generated classes pass the same PHP quality gate as the
 other public files; their compiler-derived `Hx_<length>_<segment>` class names
 are the one naming exception (`tooling/php-quality/toolchain.json`).
 
-The markup compile runs the SDK exposed next to the CLI as `browser-sdk`
-(`scripts/scaffold/expose-browser-sdk.sh`), from its `packages/hxx` directory
-with the Lix Haxe shim, so `lix download` must have run there for the pinned
-`tink_hxx` closure (`packages/hxx/dependency-lock.json`). It also needs
-reflaxe 4.0.0-beta, installed with the `haxelib` next to that Lix shim
-(`haxelib install reflaxe 4.0.0-beta`), as the server HXX gates use it. A
-project without a markup package needs neither.
+The markup compile runs the SDK exposed next to the CLI as `browser-sdk`,
+from its `packages/hxx` directory with the Lix Haxe shim, so `lix download`
+must have run there for the pinned `tink_hxx` closure
+(`packages/hxx/dependency-lock.json`). It also needs reflaxe 4.0.0-beta,
+installed with the `haxelib` next to that Lix shim, as the server HXX gates
+use it. A project without a markup package needs neither. The
+[build command](#build-wphx-from-this-checkout) sets all of this up.
 
 Limits: among the reviewed hooks only `the_title` filters a `String`; the only
 admin markup is a settings page intro (see

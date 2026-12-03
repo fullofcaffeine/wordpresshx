@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Run the README quick start without a terminal, from the repository root of
+# a checkout whose prerequisites are installed (Lix with Haxe 4.3.7, Node
+# 22.17.0, PHP 8, Python 3, curl and Docker with Compose v2):
+#
+#   npm --prefix packages/cli run build
+#   (cd packages/cli && npm link)
+#   cd examples/first-vertical
+#   wphx build
+#   wphx dev
+#
+# `npm link` writes to a temporary global npm directory, so the test leaves
+# the machine's global packages alone. `wphx build` must write the plugin
+# ZIP. `wphx dev` runs until it prints `✓ wordpress ready at <url>`; the test
+# then asks that site for the plugin's public REST route, expects the answer
+# Kitchen.convert gives for 250 grams, written here by hand, and stops
+# `wphx dev` with SIGINT, as Ctrl-C does. `wphx dev` must then exit with
+# status 130.
+#
+# The build and dev outputs stay in examples/first-vertical, in the paths its
+# .gitignore lists, as they do for a reader who follows the quick start.
+
+repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
+example_root="${repository_root}/examples/first-vertical"
+temporary_parent="$(cd "${TMPDIR:-/tmp}" && pwd -P)"
+test_root="$(mktemp -d "${temporary_parent}/wordpresshx-quick-start.XXXXXX")"
+dev_pid=""
+cleanup() {
+  if [[ -n "${dev_pid}" ]] && kill -0 "${dev_pid}" 2>/dev/null; then
+    kill -INT "${dev_pid}" 2>/dev/null || true
+    wait "${dev_pid}" 2>/dev/null || true
+  fi
+  case "${test_root}" in
+    "${temporary_parent}"/wordpresshx-quick-start.*) rm -rf -- "${test_root}" ;;
+    *) echo "refusing to remove unexpected quick-start test path" >&2 ;;
+  esac
+}
+trap cleanup EXIT
+
+for command_name in curl docker npm; do
+  if ! command -v "${command_name}" >/dev/null 2>&1; then
+    echo "the quick-start check requires ${command_name}" >&2
+    exit 1
+  fi
+done
+docker info >/dev/null
+docker compose version >/dev/null
+
+cd "${repository_root}"
+npm --prefix packages/cli run build
+unset NPM_CONFIG_PREFIX
+export npm_config_prefix="${test_root}/npm-global"
+(cd packages/cli && npm link --no-audit --no-fund)
+export PATH="${npm_config_prefix}/bin:${PATH}"
+if [[ "$(command -v wphx)" != "${npm_config_prefix}/bin/wphx" ]]; then
+  echo "npm link did not put wphx on PATH" >&2
+  exit 1
+fi
+
+cd "${example_root}"
+wphx build
+if [[ ! -f dist/recipe-cards.zip ]]; then
+  echo "wphx build did not write dist/recipe-cards.zip" >&2
+  exit 1
+fi
+
+output="${test_root}/dev-output.txt"
+errors="${test_root}/dev-errors.txt"
+wphx dev >"${output}" 2>"${errors}" &
+dev_pid=$!
+show_dev_output() {
+  echo "--- wphx dev output" >&2
+  cat "${output}" >&2
+  echo "--- wphx dev errors" >&2
+  cat "${errors}" >&2
+}
+# WordPress readiness has its own 240 s limit inside wphx dev; the initial
+# build comes before it.
+ready_prefix="✓ wordpress ready at "
+deadline=$((SECONDS + 420))
+until grep -q "^${ready_prefix}" "${output}"; do
+  if ! kill -0 "${dev_pid}" 2>/dev/null; then
+    echo "wphx dev exited before WordPress was ready" >&2
+    show_dev_output
+    exit 1
+  fi
+  if ((SECONDS >= deadline)); then
+    echo "wphx dev did not report WordPress ready within 420 s" >&2
+    show_dev_output
+    exit 1
+  fi
+  sleep 1
+done
+site_url="$(grep -m 1 "^${ready_prefix}" "${output}")"
+site_url="${site_url#"${ready_prefix}"}"
+if [[ ! "${site_url}" =~ ^http://127\.0\.0\.1:[0-9]+/?$ ]]; then
+  echo "wphx dev printed an unexpected WordPress address: ${site_url}" >&2
+  show_dev_output
+  exit 1
+fi
+answer="$(curl --fail --silent --show-error --max-time 30 "${site_url%/}/?rest_route=/recipe-cards/v1/convert/250")"
+if [[ "${answer}" != '{"grams":250,"ounces":9}' ]]; then
+  echo "the development site answered ${answer} for /recipe-cards/v1/convert/250" >&2
+  show_dev_output
+  exit 1
+fi
+
+kill -INT "${dev_pid}"
+set +e
+wait "${dev_pid}"
+dev_status=$?
+set -e
+dev_pid=""
+if ((dev_status != 130)); then
+  echo "wphx dev exited ${dev_status} after SIGINT, expected 130" >&2
+  show_dev_output
+  exit 1
+fi
+echo "quick start passed: wphx built, linked, built Recipe Cards, and served it with wphx dev at ${site_url}"

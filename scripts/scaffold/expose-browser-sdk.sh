@@ -6,8 +6,10 @@ set -euo pipefail
 # @wordpress/scripts build tooling under <runtime>/browser-sdk.
 #
 # The link points at the whole checkout, including .git and node_modules. Use
-# it only on a private runtime copy, never on a runtime that is packed as the
-# CLI package (the CLI's .npmignore also excludes build/browser-sdk).
+# it only on a runtime that runs from this checkout: packages/cli/build, which
+# packages/cli/scripts/build.sh links (the CLI's .npmignore excludes
+# build/browser-sdk), or a private runtime copy. Never use it on a runtime
+# that is packed as the CLI package.
 
 if (( $# == 0 )); then
   echo "usage: expose-browser-sdk.sh <compiled-wphx-directory> [...]" >&2

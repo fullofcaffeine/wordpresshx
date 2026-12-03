@@ -65,26 +65,22 @@ it wrote them: `wordpress-hx.json`, `.wphx/project.lock.json`,
 
 ## Build it
 
-The `wphx` CLI is not published yet, so compile it from this checkout first.
-You need Haxe 4.3.7 selected through Lix 15.12.4, Node 22.17.0 with npm
-10.9.2, PHP 8, Python 3 and Git. Run these commands once, from the repository
-root:
+The `wphx` CLI is not published yet, so build it from this checkout first. You
+need Lix with Haxe 4.3.7 (`npm install --global lix@15.12.4`, then
+`lix install haxe 4.3.7 --global`), Node 22.17.0 with npm 10.9.2, PHP 8,
+Python 3 and curl. From the repository root:
 
 ```sh
-(cd packages/cli && lix download)
-(cd packages/gutenberg && lix download)
-(cd packages/hxx && lix download)
-"$(dirname "$(command -v lix)")/haxelib" install reflaxe 4.0.0-beta
-npm --prefix packages/gutenberg/build-tooling ci --ignore-scripts
-bash scripts/php-quality/install.sh
-
-wphx_dir="$HOME/.cache/wordpresshx-wphx"   # any empty directory outside the checkout
-(cd packages/cli && haxe profiles/wphx.hxml -js "$wphx_dir/index.js")
-python3 packages/cli/scripts/add-node-shebang.py "$wphx_dir/index.js"
-bash scripts/php-quality/expose-runtime.sh "$wphx_dir"
-bash scripts/scaffold/expose-browser-sdk.sh "$wphx_dir"
-alias wphx="node $wphx_dir/index.js"
+npm --prefix packages/cli run build
+(cd packages/cli && npm link)
 ```
+
+The first command installs the pinned libraries and tools and writes
+`packages/cli/build/wphx.js`; the second puts `wphx` on your `PATH`.
+[`packages/cli/README.md`](../../packages/cli/README.md#build-wphx-from-this-checkout)
+says what each step does. Do not run `npm install` in this directory: the
+`@wordpress-hx/cli` dependency in `package.json` is not published, and the
+linked `wphx` stands in for it.
 
 Then build the plugin:
 
@@ -98,11 +94,19 @@ ZIP to `dist/recipe-cards.zip`. Both directories are ignored by Git. `wphx
 check` runs the same checks without writing anything, and `wphx clean`
 removes the files the build wrote.
 
+`wphx dev`, run in the same directory, also needs Docker with Compose v2. It
+builds the plugin, starts a fresh WordPress 7.0/MariaDB site with the plugin
+active, and prints `✓ wordpress ready at http://127.0.0.1:8888/` (or the next
+free port). `/?rest_route=/recipe-cards/v1/convert/250` at that address
+answers `{"grams":250,"ounces":9}`. The site's admin password is not shown
+yet (`wordpresshx-sdk-plan.6.7`), so the block and the settings page cannot be
+tried there. Ctrl-C stops it and removes the site.
+
 ## What is checked, and by which command
 
 Run this from the repository root. It needs Docker with Compose v2 and the
-tools listed under [Build it](#build-it); it installs the libraries and
-compiles `wphx` itself, in a temporary directory:
+tools listed under [Build it](#build-it); it builds `wphx` itself with the
+command above:
 
 ```sh
 bash scripts/examples/test-first-vertical.sh
@@ -155,7 +159,10 @@ from WordPress 7.0 behavior. In order, it:
 
 - The block, the filter and the routes do not read the settings yet
   (`wordpresshx-sdk-plan.5.17`).
-- `wphx dev` with this example is untested.
+- `wphx dev` with this example is checked only up to its ready line, one
+  route answer and a clean Ctrl-C exit (`scripts/examples/test-quick-start.sh`,
+  in the same CI job). Rebuilds after a source change, the block and the
+  settings page under `wphx dev` are not checked.
 - The check uses one WordPress version (7.0), one database (MariaDB), the
   default theme, and Chromium. Installing over an older version of the plugin
   and PclZip extraction are not checked for this example.
