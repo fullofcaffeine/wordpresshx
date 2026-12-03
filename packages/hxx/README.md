@@ -138,8 +138,10 @@ and a filter callback there can return `ServerMarkup` to WordPress (see
 [the CLI README](../cli/README.md#server-hxx-in-the-markup-package)). So can a
 dynamic block's render function, which WordPress calls through a generated
 adapter that type-checks the block's attributes first (see
-[Dynamic blocks](../cli/README.md#dynamic-blocks)). The rules above apply
-unchanged; a hook callback cannot take a `ServerMarkup` parameter.
+[Dynamic blocks](../cli/README.md#dynamic-blocks)), and a settings page's
+intro, which the page prints above its native Settings API form (see
+[Settings page intro](../cli/README.md#settings-page-intro)). The rules above
+apply unchanged; a hook callback cannot take a `ServerMarkup` parameter.
 
 Run the compile, golden, and compile-negative gate, then the WordPress 7.0
 rendering gate (Docker):

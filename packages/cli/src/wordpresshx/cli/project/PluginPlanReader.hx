@@ -64,7 +64,7 @@ class PluginPlanReader {
 				"startLine",
 				"version"
 			]);
-			expect(text(fields, "schema"), "wordpress-hx.plugin-plan.v5", "plugin plan schema");
+			expect(text(fields, "schema"), "wordpress-hx.plugin-plan.v6", "plugin plan schema");
 			expect(text(fields, "kind"), "plugin", "plugin plan kind");
 			final slug = text(fields, "slug");
 			final projectId = configuredProjectId(context);
@@ -189,6 +189,7 @@ class PluginPlanReader {
 				"capability",
 				"endColumn",
 				"endLine",
+				"intro",
 				"menuTitle",
 				"settings",
 				"slug",
@@ -257,10 +258,36 @@ class PluginPlanReader {
 				settings.push(new PluginSetting(name, label, sanitize, settingLocation.path, settingLocation.startLine, settingLocation.startColumn,
 					settingLocation.endLine, settingLocation.endColumn));
 			}
+			final intro = switch field(pageFields, "intro") {
+				case NullValue: null;
+				case introValue: sharedCallback(decodeCallback(introValue, context), callbacks);
+			};
+			if (intro != null && !takesSettings(intro, settings)) {
+				return invalid("plugin settings page intro "
+					+ intro.identity()
+					+ " must return ServerMarkup and take the value of each setting of the page, named after its option, in order");
+			}
 			pages.push(new PluginSettingsPage(slug, title, menuTitle, capability, settings, location.path, location.startLine, location.startColumn,
-				location.endLine, location.endColumn));
+				location.endLine, location.endColumn, intro));
 		}
 		return pages;
+	}
+
+	/**
+		An intro returns ServerMarkup, which decodeCallback admits only from the
+		markup package, and takes one parameter per setting with the option's
+		name and the setting's type, in the page's order.
+	**/
+	static function takesSettings(intro:PluginHookCallback, settings:Array<PluginSetting>):Bool {
+		if (intro.returnType != HookMarkup || intro.parameters.length != settings.length) {
+			return false;
+		}
+		for (index in 0...settings.length) {
+			if (intro.parameters[index].name != settings[index].name || intro.parameters[index].type != settings[index].valueType()) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**

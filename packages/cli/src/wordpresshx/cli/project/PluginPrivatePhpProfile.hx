@@ -37,7 +37,7 @@ class PluginPrivatePhpProfile {
 	public static function emit(plan:PluginPlan, runtime:Null<PluginPrivateRuntime>, blocks:Array<WordPressBlockRegistration>,
 			markup:Null<PluginMarkupCompilation>, renderMethods:Array<PhpMethod>):Array<PluginEmittedFile> {
 		if (plan.hasPrivateRuntime() != (runtime != null)
-			|| (plan.markupCallbacks().length > 0 && markup == null)
+			|| ((plan.markupCallbacks().length > 0 || plan.introPages().length > 0) && markup == null)
 			|| (runtime == null && blocks.length == 0 && markup == null)) {
 			throw new wordpresshx.cli.CliFailure("WPHX5200",
 				"public adapter requires compiler-resolved hook callbacks, route handlers, or sanitize callbacks with their private runtime, a markup package, or blocks",
@@ -60,7 +60,7 @@ class PluginPrivatePhpProfile {
 			for (handler in plan.routeHandlers()) {
 				methods.push(PluginRestAdapter.handlerMethod(handler, runtime.identity.phpClass(handler.className)));
 			}
-			for (method in PluginSettingsAdapter.methods(plan, runtime.identity.phpClass)) {
+			for (method in PluginSettingsAdapter.methods(plan, runtime.identity.phpClass, className -> markupClass(markup, className))) {
 				methods.push(method);
 			}
 		}
@@ -104,6 +104,14 @@ class PluginPrivatePhpProfile {
 				new PluginEmittedFile(PublicNative, file.role, file.path,
 					file.path == bootstrap.rootPath ? root : file.path == bootstrap.autoloadPath ? loader : file.source)
 		];
+	}
+
+	/** The reflaxe.php class of a markup-package class that a settings page intro names. */
+	static function markupClass(markup:Null<PluginMarkupCompilation>, className:String):String {
+		if (markup == null) {
+			throw new wordpresshx.cli.CliFailure("WPHX5200", "settings page intro " + className + " has no compiled markup package", 6, "private-php-emission");
+		}
+		return PluginMarkupCompiler.phpClass(markup, className);
 	}
 
 	static function rootSource(plan:PluginBootstrapPlan):String {

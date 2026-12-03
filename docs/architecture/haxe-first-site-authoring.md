@@ -399,13 +399,19 @@ same rules again. The prefix rule does not reject a core option name that
 happens to start with the plugin slug (plugin `blog` and option
 `blog_public`).
 
-This slice does not render author markup: the page body is the Settings API
-form generated from the declarations. Server HXX cannot run in a wphx build
-yet, because server HXX lowers through reflaxe.php while a wphx plugin's
-private Haxe code compiles with stock Haxe, and the wphx toolchain does not
-carry the HXX parser. Top-level menus, capabilities other than
-`manage_options`, settings exposed over REST, and other field kinds are later
-work.
+A page can also print author markup above that form: `intro` names a server
+HXX function in the plugin's markup package (`<entry package>.markup`, which
+`wphx build` compiles through reflaxe.php). The function takes the current
+value of each setting, named after its option, in the order the page lists
+them, and returns `ServerMarkup`; the page method prints it between the
+heading and the form. The compiler reports a positioned error for an intro
+outside the markup package, one that does not return exactly `ServerMarkup`,
+and one whose parameters differ from the settings, and the reflaxe.php compile
+of the markup package checks the intro again. The form, with its nonce,
+fields, and submit button, stays the Settings API's own: an intro cannot
+replace it, and the fields do not render through HXX. Top-level menus,
+capabilities other than `manage_options`, a page body that is entirely HXX,
+settings exposed over REST, and other field kinds are later work.
 
 ## Native artifact mapping
 

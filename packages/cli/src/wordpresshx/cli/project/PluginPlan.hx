@@ -74,6 +74,11 @@ class PluginPlan {
 		return [for (callback in callbacks()) if (callback.returnType == HookMarkup) callback];
 	}
 
+	/** The settings pages that print a markup-package intro above their form. */
+	public function introPages():Array<PluginSettingsPage> {
+		return [for (page in settingsPages) if (page.intro != null) page];
+	}
+
 	/** Distinct callbacks in first-registration order; one native adapter method each. */
 	public function callbacks():Array<PluginHookCallback> {
 		final seen = new Map<String, Bool>();

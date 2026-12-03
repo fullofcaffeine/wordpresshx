@@ -36,7 +36,12 @@ compatibility, symbol, classmap, and autoload checks. The public lane excludes
 only stable Haxe-visible naming (including the compiler-derived class names of
 a plugin's markup package), generalized printer layout, and fixed
 fail-closed loader diagnostics; input, output, SQL, nonce, capability, escaping,
-and other security diagnostics remain blocking.
+and other security diagnostics remain blocking. The one escaping exception is
+the statement of a settings page method that prints the page's server HXX
+intro: it echoes a markup class's result, which server HXX already escaped,
+so the CLI writes a fixed `phpcs:ignore` for
+`WordPress.Security.EscapeOutput.OutputNotEscaped` on the line before it
+(`server-hxx-settings-intro` in `toolchain.json`).
 
 Install and exercise the policy from the repository root:
 

@@ -19,8 +19,10 @@ test/project-api/expected/settings-plan.json, and the Settings API generator
 must print test/settings-adapter/expected/SettingsAdapter.php.txt. That PHP,
 run against recording stand-ins for the WordPress functions, must pass only
 values of the setting's type to the typed sanitize method, keep the stored
-value otherwise, route a stored text value through esc_attr, and print the
-form only for a user with the capability.
+value otherwise, route a stored text value through esc_attr, print the form
+only for a user with the capability, and print a page's server HXX intro
+between its heading and its form with each setting's value as its field shows
+it.
 """
 
 from __future__ import annotations
@@ -444,6 +446,58 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "NegativeSettings.maybeText",
         "Setting `hook_tracer_greeting` (from negative.NegativeSettings.maybeText) must not be nullable",
     ),
+    # A settings page intro is server HXX that the page prints without escaping
+    # it again: a markup-package function that returns exactly ServerMarkup and
+    # takes the value of each setting, named after its option, in order.
+    "SettingsIntroOutsidePackage": (
+        15,
+        "render",
+        "SettingsPage.options intro negative.SettingsIntroOutsidePackage.render must be in the markup package fixture.markup: "
+        "only that package compiles server HXX, which escapes every value the page prints",
+    ),
+    "SettingsIntroReturnType": (
+        14,
+        "fixture.markup.GreetingIntro.plain",
+        "SettingsPage.options intro fixture.markup.GreetingIntro.plain returns String, but the page prints the intro as HTML "
+        "without escaping it again, so it must return ServerMarkup: "
+        "fixture.markup.GreetingIntro.plain(hook_tracer_greeting:String):ServerMarkup",
+    ),
+    "SettingsIntroNullable": (
+        14,
+        "fixture.markup.GreetingIntro.maybe",
+        "SettingsPage.options intro fixture.markup.GreetingIntro.maybe returns Null<wordpress.hx.hxx.ServerMarkup>, but the page "
+        "prints the intro as HTML without escaping it again, so it must return ServerMarkup: "
+        "fixture.markup.GreetingIntro.maybe(hook_tracer_greeting:String):ServerMarkup",
+    ),
+    "SettingsIntroParameterType": (
+        14,
+        "fixture.markup.GreetingIntro.shout",
+        "SettingsPage.options intro fixture.markup.GreetingIntro.shout takes (hook_tracer_greeting:Bool), but the page passes "
+        "the value of each setting, named after its option, in the order the settings are listed: "
+        "fixture.markup.GreetingIntro.shout(hook_tracer_greeting:String):ServerMarkup",
+    ),
+    "SettingsIntroParameterName": (
+        14,
+        "fixture.markup.GreetingIntro.renamed",
+        "SettingsPage.options intro fixture.markup.GreetingIntro.renamed takes (greeting:String), but the page passes "
+        "the value of each setting, named after its option, in the order the settings are listed: "
+        "fixture.markup.GreetingIntro.renamed(hook_tracer_greeting:String):ServerMarkup",
+    ),
+    "SettingsIntroParameterCount": (
+        14,
+        "fixture.markup.GreetingIntro.none",
+        "SettingsPage.options intro fixture.markup.GreetingIntro.none takes (), but the page passes "
+        "the value of each setting, named after its option, in the order the settings are listed: "
+        "fixture.markup.GreetingIntro.none(hook_tracer_greeting:String):ServerMarkup",
+    ),
+    "SettingsIntroParameterOrder": (
+        17,
+        "fixture.markup.GreetingIntro.reversed",
+        "SettingsPage.options intro fixture.markup.GreetingIntro.reversed takes (hook_tracer_shout:Bool, "
+        "hook_tracer_greeting:String), but the page passes the value of each setting, named after its option, in the order "
+        "the settings are listed: fixture.markup.GreetingIntro.reversed(hook_tracer_greeting:String, "
+        "hook_tracer_shout:Bool):ServerMarkup",
+    ),
 }
 
 NEGATIVE_HELPERS = {"NegativeTitles", "NegativeTodo", "NegativeTodos", "NegativeSettings"}
@@ -824,6 +878,18 @@ namespace Private\probe {
     }
 }
 
+// Stands in for the reflaxe.php class of the markup-package intro. The bridge
+// declares strict_types, so a value of another type would be a TypeError here.
+namespace Acme\Probe\Markup {
+    final class WelcomeIntro
+    {
+        public static function render(string $probe_plugin_welcome, bool $probe_plugin_loud): string
+        {
+            return '[intro:' . $probe_plugin_welcome . ':' . ($probe_plugin_loud ? 'loud' : 'quiet') . ']';
+        }
+    }
+}
+
 namespace {
     $options = array();
     $errors = array();
@@ -917,8 +983,18 @@ namespace {
     $options['probe_plugin_shout'] = '';
     $results['boxFieldEmpty'] = capture(array($bridge, 'field_probe_plugin_shout'));
     $results['pageWithoutCapability'] = capture(array($bridge, 'render_probe_plugin'));
+    $results['introPageWithoutCapability'] = capture(array($bridge, 'render_probe_plugin_welcome'));
     $can = true;
     $results['pageWithCapability'] = capture(array($bridge, 'render_probe_plugin'));
+    $results['introPageDefaults'] = capture(array($bridge, 'render_probe_plugin_welcome'));
+    $options['probe_plugin_welcome'] = '"><script>alert(1)</script>';
+    $options['probe_plugin_loud'] = '1';
+    $results['introPageStored'] = capture(array($bridge, 'render_probe_plugin_welcome'));
+    $options['probe_plugin_welcome'] = array('x');
+    $options['probe_plugin_loud'] = 'yes';
+    $results['introPageOtherTypes'] = capture(array($bridge, 'render_probe_plugin_welcome'));
+    $options['probe_plugin_loud'] = true;
+    $results['introPageCheckedInRequest'] = capture(array($bridge, 'render_probe_plugin_welcome'));
     echo json_encode(array('calls' => \Private\probe\Greeting::$calls, 'errors' => $errors, 'results' => $results)), "\n";
 }
 """
@@ -966,6 +1042,22 @@ SETTINGS_BEHAVIOR = {
         "pageWithCapability": '<div class="wrap"><h1>[esc_html:Greeting settings]</h1>'
         '<form action="options.php" method="post">[settings_fields:probe-plugin]'
         "[do_settings_sections:probe-plugin][submit_button]</form></div>",
+        # The intro page prints the markup class's result between the heading
+        # and the native form, with each value as its field shows it: text that
+        # is not a string is empty, and only true or "1" is a checked box.
+        "introPageWithoutCapability": "",
+        "introPageDefaults": '<div class="wrap"><h1>[esc_html:Greeting settings]</h1>[intro::quiet]'
+        '<form action="options.php" method="post">[settings_fields:probe-plugin-welcome]'
+        "[do_settings_sections:probe-plugin-welcome][submit_button]</form></div>",
+        "introPageStored": '<div class="wrap"><h1>[esc_html:Greeting settings]</h1>[intro:"><script>alert(1)</script>:loud]'
+        '<form action="options.php" method="post">[settings_fields:probe-plugin-welcome]'
+        "[do_settings_sections:probe-plugin-welcome][submit_button]</form></div>",
+        "introPageOtherTypes": '<div class="wrap"><h1>[esc_html:Greeting settings]</h1>[intro::quiet]'
+        '<form action="options.php" method="post">[settings_fields:probe-plugin-welcome]'
+        "[do_settings_sections:probe-plugin-welcome][submit_button]</form></div>",
+        "introPageCheckedInRequest": '<div class="wrap"><h1>[esc_html:Greeting settings]</h1>[intro::loud]'
+        '<form action="options.php" method="post">[settings_fields:probe-plugin-welcome]'
+        "[do_settings_sections:probe-plugin-welcome][submit_button]</form></div>",
     },
 }
 

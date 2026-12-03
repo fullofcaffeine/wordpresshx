@@ -488,9 +488,11 @@ reflaxe 4.0.0-beta, installed with the `haxelib` next to that Lix shim
 (`haxelib install reflaxe 4.0.0-beta`), as the server HXX gates use it. A
 project without a markup package needs neither.
 
-Limits: among the reviewed hooks only `the_title` filters a `String`; no admin
-page returns `ServerMarkup` yet (a dynamic block's render function does, see
-[Dynamic blocks](#dynamic-blocks)); a markup function
+Limits: among the reviewed hooks only `the_title` filters a `String`; the only
+admin markup is a settings page intro (see
+[Settings page intro](#settings-page-intro)), and a dynamic block's render
+function also returns `ServerMarkup` (see [Dynamic blocks](#dynamic-blocks));
+a markup function
 with an `Array<String>` parameter (what `<for>` iterates) fails the PHPStan
 level 6 gate as `WPHX3400`, because reflaxe.php declares it as a plain
 `array` with no element type; and `wphx dev` with a markup package is
@@ -500,6 +502,92 @@ compile-negative cases (unsupported markup code, stock code that uses the
 package, a callback signature that differs between the two compiles, and a
 module in an SDK package), rewritten plans, a plugin with stock and markup
 callbacks, and two such plugins together on WordPress 7.0.
+
+### Settings page intro
+
+A settings page (`SettingsPage.options`, under the WordPress Settings menu)
+can print server HXX above its form. `intro` names a function of the markup
+package that takes the current value of each setting of the page, in the order
+`settings` lists them, each parameter named after its option and typed like
+the setting (`String` for a text field, `Bool` for a checkbox):
+
+```haxe
+SettingsPage.options({
+    slug: "greeting-settings",
+    title: "Greeting settings",
+    menuTitle: "Greeting",
+    capability: SettingsCapability.ManageOptions,
+    settings: [
+        Setting.field("greeting_settings_text", "Greeting text", Greeting.cleanText),
+        Setting.field("greeting_settings_shout", "Shout the greeting", Greeting.keepShout)
+    ],
+    intro: GreetingPage.intro
+})
+```
+
+```haxe
+package greeting.settings.markup;
+
+final class GreetingPage {
+    public static function intro(greeting_settings_text:String, greeting_settings_shout:Bool):ServerMarkup {
+        return <section class="greeting-intro" data-greeting={greeting_settings_text}>
+            <p>Visitors see this greeting: <strong>{greeting_settings_text}</strong></p>
+            <if {greeting_settings_shout}><p>It is shouted.</p></if>
+        </section>;
+    }
+}
+```
+
+The generated page method keeps the capability check and the native Settings
+API form, and prints the intro's markup between the heading and the form:
+
+```php
+public static function render_greeting_settings(): void {
+	if ( ! \current_user_can( 'manage_options' ) ) {
+		return;
+	}
+	$greeting_settings_text = \get_option( 'greeting_settings_text', '' );
+	$greeting_settings_shout = \get_option( 'greeting_settings_shout', false );
+	echo '<div class="wrap"><h1>' . \esc_html( \get_admin_page_title() ) . '</h1>';
+	/* phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- server HXX escaped every value in this markup */
+	echo \Greeting\Settings\Markup\Hx_8_greeting_8_settings_6_markup_12_GreetingPage::intro( \is_string( $greeting_settings_text ) ? $greeting_settings_text : '', true === $greeting_settings_shout || '1' === $greeting_settings_shout );
+	echo '<form action="options.php" method="post">';
+	\settings_fields( 'greeting-settings' );
+	\do_settings_sections( 'greeting-settings' );
+	\submit_button();
+	echo '</form></div>';
+}
+```
+
+The form stays native because WordPress owns saving it: `settings_fields()`
+writes the settings group and the nonce that `options.php` checks, and
+`options.php` checks the capability and runs each value through its typed
+sanitize method. The intro sits outside the `<form>` element, so nothing it
+prints is submitted with the form. Each value reaches the intro as its field
+shows it: a stored text that is not a string is empty, and a checkbox is
+checked only when WordPress stored `true` or `"1"`. Server HXX escaped every
+value in the intro's markup, so the page prints it as is. The WordPress coding
+standard's escaping sniff cannot see that the markup class returns escaped
+HTML, so the CLI writes one fixed `phpcs:ignore` for that sniff on the line
+before that statement; it is the only escaping exception in the generated
+public PHP (`server-hxx-settings-intro` in `tooling/php-quality/toolchain.json`).
+
+The stock typing compile fails at the `intro:` reference when the function is
+not in the markup package, does not return exactly `ServerMarkup` (a
+`Null<ServerMarkup>` does not), or does not take exactly one parameter per
+setting with the option's name and the setting's type, in order. The plan
+reader rechecks a rewritten plan, and the reflaxe.php compile of the markup
+package checks the function again, so an `#if` that makes it return a `String`
+there fails as `WPHX2002` at the function. Limits: the intro is the only
+server HXX on the page; the fields still render through the Settings API, so a
+page whose whole body is HXX is not available; and `wphx dev` with an intro is
+untested. `packages/cli/scripts/test-project-api.py` checks the compile
+errors and, against stand-ins for the WordPress functions, the page method;
+`scripts/scaffold/test-plugin-settings.py` builds the plugin above, checks
+the generated page method, a rewritten plan, and the `#if` case, and on
+WordPress 7.0 checks the intro with the default and saved values, a hostile
+stored value escaped in the intro's attribute and text, a valid save, an
+invalid nonce, and a subscriber refused with 403.
 
 ## Installable plugin ZIP
 

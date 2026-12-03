@@ -89,7 +89,7 @@ class PluginEmitter {
 		final privateRuntime = php.privateRuntime;
 		validate(files, plan, privateRuntime, php.markup, php.blocks, blockFiles.length > 0);
 		final planBytes = Buffer.from(ScaffoldJson.document(ScaffoldJson.object([
-			ScaffoldJson.field("schema", ScaffoldJson.text("wordpress-hx.plugin-plan.v5")),
+			ScaffoldJson.field("schema", ScaffoldJson.text("wordpress-hx.plugin-plan.v6")),
 			ScaffoldJson.field("kind", ScaffoldJson.text("plugin")),
 			ScaffoldJson.field("slug", ScaffoldJson.text(plan.slug)),
 			ScaffoldJson.field("profile", ScaffoldJson.text(plan.profile)),
@@ -201,6 +201,7 @@ class PluginEmitter {
 			ScaffoldJson.field("title", ScaffoldJson.text(page.title)),
 			ScaffoldJson.field("menuTitle", ScaffoldJson.text(page.menuTitle)),
 			ScaffoldJson.field("capability", ScaffoldJson.text(page.capability)),
+			ScaffoldJson.field("intro", introValue(page.intro)),
 			ScaffoldJson.field("settings", ScaffoldJson.array([
 				for (setting in page.settings)
 					ScaffoldJson.object([
@@ -220,6 +221,16 @@ class PluginEmitter {
 				ScaffoldJson.field("endLine", ScaffoldJson.number(page.endLine)),
 				ScaffoldJson.field("endColumn", ScaffoldJson.number(page.endColumn))
 			]))
+		]);
+	}
+
+	static function introValue(intro:Null<PluginHookCallback>):JsonValue {
+		if (intro == null) {
+			return NullValue;
+		}
+		return ScaffoldJson.object([
+			ScaffoldJson.field("className", ScaffoldJson.text(intro.className)),
+			ScaffoldJson.field("methodName", ScaffoldJson.text(intro.methodName))
 		]);
 	}
 
