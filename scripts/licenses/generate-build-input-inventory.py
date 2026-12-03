@@ -347,9 +347,12 @@ class InventoryBuilder:
         if not isinstance(packages, dict):
             raise ValueError(f"{relative}: npm lock packages must be an object")
         count = 0
+        # Example projects are built by repository tests and never
+        # published; their npm locks name only the repository's own
+        # unpublished packages, as the fixture projects' locks do.
         distribution = (
             "fixture-build-input"
-            if relative.startswith("fixtures/")
+            if relative.startswith(("fixtures/", "examples/"))
             else "repository-build-input"
         )
         for locator, package in packages.items():

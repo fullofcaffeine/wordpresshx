@@ -3,7 +3,8 @@ set -euo pipefail
 
 # Which part of the gate to run after the shared setup: "core" (site and
 # plugin production checks, generated-output integration), "plugins" (the
-# REST, blocks, settings and markup WordPress lanes), or "all" (default).
+# REST, blocks, settings and markup WordPress lanes, and the build of the
+# examples/first-vertical plugin), or "all" (default).
 # CI runs core and plugins in separate parallel jobs so neither nears its
 # timeout; every check still runs exactly once.
 part="${1:-all}"
@@ -187,6 +188,7 @@ if [[ "${part}" == all || "${part}" == plugins ]]; then
   python3 "${repository_root}/scripts/scaffold/test-plugin-blocks.py" "${test_root}/runtime-a"
   python3 "${repository_root}/scripts/scaffold/test-plugin-settings.py" "${test_root}/runtime-a"
   python3 "${repository_root}/scripts/scaffold/test-plugin-markup.py" "${test_root}/runtime-a"
+  python3 "${repository_root}/scripts/examples/test-first-vertical-build.py" "${test_root}/runtime-a"
 fi
 if [[ "${part}" == all || "${part}" == core ]]; then
   python3 "${repository_root}/scripts/generated-output-vcs/test-production-integration.py" "${test_root}/runtime-a"

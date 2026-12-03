@@ -24,6 +24,16 @@
       "componentObservationCount": 7
     },
     {
+      "path": "examples/first-vertical/.wphx/project.lock.json",
+      "parser": "wordpresshx-project-lock",
+      "componentObservationCount": 8
+    },
+    {
+      "path": "examples/first-vertical/package-lock.json",
+      "parser": "npm-package-lock",
+      "componentObservationCount": 1
+    },
+    {
       "path": "fixtures/project-cli/project/.wphx/project.lock.json",
       "parser": "wordpresshx-project-lock",
       "componentObservationCount": 8
@@ -17327,6 +17337,29 @@
           "declaredLicenses": [
             "MIT"
           ]
+        }
+      ]
+    },
+    {
+      "id": "npm:@wordpress-hx/cli@0.0.0#f87dd0a72c96a3b1",
+      "ecosystem": "npm",
+      "name": "@wordpress-hx/cli",
+      "version": "0.0.0",
+      "resolution": "lock-local:examples/first-vertical/package-lock.json#node_modules/@wordpress-hx/cli",
+      "declaredLicenses": [
+        "NOASSERTION"
+      ],
+      "licenseEvidenceStatus": "fixture-only-no-publication-conclusion",
+      "distributionClass": "fixture-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
+        {
+          "source": "examples/first-vertical/package-lock.json",
+          "locator": "/packages/node_modules/@wordpress-hx/cli",
+          "scope": "development",
+          "declaredLicenses": []
         }
       ]
     },
@@ -60811,6 +60844,12 @@
       "exactLicenseEvidenceIds": [],
       "observedIn": [
         {
+          "source": "examples/first-vertical/.wphx/project.lock.json",
+          "locator": "/components/0",
+          "scope": "compiler",
+          "declaredLicenses": []
+        },
+        {
           "source": "fixtures/project-cli/project/.wphx/project.lock.json",
           "locator": "/components/0",
           "scope": "compiler",
@@ -60833,6 +60872,12 @@
       "reviewBindings": [],
       "exactLicenseEvidenceIds": [],
       "observedIn": [
+        {
+          "source": "examples/first-vertical/.wphx/project.lock.json",
+          "locator": "/components/1",
+          "scope": "compiler",
+          "declaredLicenses": []
+        },
         {
           "source": "fixtures/project-cli/project/.wphx/project.lock.json",
           "locator": "/components/1",
@@ -60857,6 +60902,12 @@
       "exactLicenseEvidenceIds": [],
       "observedIn": [
         {
+          "source": "examples/first-vertical/.wphx/project.lock.json",
+          "locator": "/components/2",
+          "scope": "compiler",
+          "declaredLicenses": []
+        },
+        {
           "source": "fixtures/project-cli/project/.wphx/project.lock.json",
           "locator": "/components/2",
           "scope": "compiler",
@@ -60879,6 +60930,12 @@
       "reviewBindings": [],
       "exactLicenseEvidenceIds": [],
       "observedIn": [
+        {
+          "source": "examples/first-vertical/.wphx/project.lock.json",
+          "locator": "/components/3",
+          "scope": "runtime",
+          "declaredLicenses": []
+        },
         {
           "source": "fixtures/project-cli/project/.wphx/project.lock.json",
           "locator": "/components/3",
@@ -60903,6 +60960,12 @@
       "exactLicenseEvidenceIds": [],
       "observedIn": [
         {
+          "source": "examples/first-vertical/.wphx/project.lock.json",
+          "locator": "/components/4",
+          "scope": "sdk",
+          "declaredLicenses": []
+        },
+        {
           "source": "fixtures/project-cli/project/.wphx/project.lock.json",
           "locator": "/components/4",
           "scope": "sdk",
@@ -60925,6 +60988,12 @@
       "reviewBindings": [],
       "exactLicenseEvidenceIds": [],
       "observedIn": [
+        {
+          "source": "examples/first-vertical/.wphx/project.lock.json",
+          "locator": "/components/5",
+          "scope": "dependency-manager",
+          "declaredLicenses": []
+        },
         {
           "source": "fixtures/project-cli/project/.wphx/project.lock.json",
           "locator": "/components/5",
@@ -60949,6 +61018,12 @@
       "exactLicenseEvidenceIds": [],
       "observedIn": [
         {
+          "source": "examples/first-vertical/.wphx/project.lock.json",
+          "locator": "/components/6",
+          "scope": "package-manager",
+          "declaredLicenses": []
+        },
+        {
           "source": "fixtures/project-cli/project/.wphx/project.lock.json",
           "locator": "/components/6",
           "scope": "package-manager",
@@ -60972,6 +61047,12 @@
       "exactLicenseEvidenceIds": [],
       "observedIn": [
         {
+          "source": "examples/first-vertical/.wphx/project.lock.json",
+          "locator": "/components/7",
+          "scope": "build-tool",
+          "declaredLicenses": []
+        },
+        {
           "source": "fixtures/project-cli/project/.wphx/project.lock.json",
           "locator": "/components/7",
           "scope": "build-tool",
@@ -60982,9 +61063,9 @@
   ],
   "unresolvedLicenseEvidence": [],
   "summary": {
-    "sourceCount": 21,
-    "componentObservationCount": 3820,
-    "uniqueComponentCount": 1781,
+    "sourceCount": 23,
+    "componentObservationCount": 3829,
+    "uniqueComponentCount": 1782,
     "unresolvedLicenseEvidenceCount": 0
   }
 }
