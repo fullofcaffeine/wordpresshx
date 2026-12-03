@@ -3,6 +3,10 @@
 .dolt/
 *.db
 .beads-credential-key
+# Beads issues sync through refs/dolt/data (scripts/beads/push-safe.sh). A JSONL
+# export is a local copy only: committing it made every open pull request
+# conflict after each merge.
+.beads/issues.jsonl
 
 # Python validation caches
 __pycache__/
