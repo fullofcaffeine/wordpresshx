@@ -22,6 +22,9 @@ import wordpress.hx.compiler.php.profile.WordPressPublicExport;
 import wordpress.hx.compiler.php.profile.WordPressRestRouteRegistration;
 import wordpress.hx.compiler.php.profile.Wp70PublicAdapterProfile;
 import wordpresshx.cli.project.PluginMarkupCompiler.PluginMarkupCompilation;
+import wordpresshx.plan.PluginPlan;
+
+using wordpresshx.cli.project.PluginPlanTools;
 
 /**
 	Native public adapter for the plugin's typed hook callbacks, REST routes,
@@ -42,8 +45,8 @@ class PluginPrivatePhpProfile {
 				"public adapter requires compiler-resolved hook callbacks, route handlers, or sanitize callbacks with their private runtime, a markup package, or blocks",
 				6, "private-php-emission");
 		}
-		final header = plan.header();
-		final bootstrap = new PluginBootstrapPlan(plan.slug, header, PhpQualifiedName.relative(plan.namespace), pluginSource(plan));
+		final header = PluginPhpTarget.header(plan);
+		final bootstrap = new PluginBootstrapPlan(plan.slug, header, PluginPhpTarget.namespace(plan), pluginSource(plan));
 		final methods:Array<PhpMethod> = [];
 		for (callback in plan.callbacks()) {
 			final target = if (callback.returnType == HookMarkup && markup != null) {
@@ -57,7 +60,7 @@ class PluginPrivatePhpProfile {
 		}
 		if (runtime != null) {
 			for (handler in plan.routeHandlers()) {
-				methods.push(PluginRestAdapter.handlerMethod(handler, runtime.identity.phpClass(handler.className)));
+				methods.push(PluginRestAdapter.handlerMethod(plan, handler, runtime.identity.phpClass(handler.className)));
 			}
 			for (method in PluginSettingsAdapter.methods(plan, runtime.identity.phpClass, className -> markupClass(markup, className))) {
 				methods.push(method);
@@ -81,7 +84,7 @@ class PluginPrivatePhpProfile {
 		final properties:Array<PhpProperty> = [];
 		final hooks:Array<WordPressHookRegistration> = [
 			for (hook in plan.hooks)
-				new WordPressHookRegistration(hook.kind, hook.hookName, id(hook.callback.methodName), hook.priority, hook.acceptedArgs())
+				new WordPressHookRegistration(hookKind(hook.kind), hook.hookName, id(hook.callback.methodName), hook.priority, plan.acceptedArgs(hook))
 		].concat(PluginSettingsAdapter.registrations(plan));
 		final restRoutes:Array<WordPressRestRouteRegistration> = [for (route in plan.routes) PluginRestAdapter.registration(route)];
 		final exports:Array<WordPressPublicExport> = [];
@@ -235,7 +238,14 @@ class PluginPrivatePhpProfile {
 	}
 
 	static function pluginSource(plan:PluginPlan):PhpSourceRange {
-		return PhpSourceRange.at(plan.sourcePath, plan.startLine, plan.startColumn, plan.endLine, plan.endColumn);
+		return PluginPhpTarget.source(plan.location);
+	}
+
+	static function hookKind(kind:PluginHookKind):WordPressHookKind {
+		return switch kind {
+			case Action: WordPressHookKind.Action;
+			case Filter: WordPressHookKind.Filter;
+		};
 	}
 
 	static function id(value:String):PhpIdentifier {

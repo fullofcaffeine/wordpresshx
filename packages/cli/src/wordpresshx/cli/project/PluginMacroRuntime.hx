@@ -5,21 +5,31 @@ import js.node.Fs;
 import js.node.Os;
 import js.node.Path;
 import wordpresshx.cli.CliFailure;
+import wordpresshx.plan.PluginPlan;
 
 /** Materialize the packaged compile-time API only for one bounded invocation. */
 class PluginMacroRuntime {
-	static inline final RESOURCE_ID = "wordpresshx-project-api";
-	static inline final SOURCE_PATH = "wordpresshx/WordPress.hx";
+	/**
+		The modules of the compile-time API, as paths below a class path root.
+		Each is packaged as the resource `wordpresshx-project-api/<path>`
+		(profiles/wphx.hxml).
+	**/
+	public static final API_MODULES = [
+		"wordpresshx/WordPress.hx",
+		"wordpresshx/plan/PluginPlan.hx",
+		"wordpresshx/plan/PluginPlanCodec.hx",
+		"wordpresshx/plan/PluginPlanRules.hx",
+		"wordpresshx/plan/PhpTargetRules.hx"
+	];
+
+	static inline final RESOURCE_PREFIX = "wordpresshx-project-api/";
 	static inline final TEMPORARY_PREFIX = "wordpresshx-plugin-plan-";
 
 	public static function prepare(context:ProjectContext):PluginMacroInvocation {
 		assertNoProjectShadow(context);
 		final temporaryRoot = Fs.mkdtempSync(Path.join(Os.tmpdir(), TEMPORARY_PREFIX));
 		final sourceRoot = Path.join(temporaryRoot, "source");
-		final sourcePath = Path.join(sourceRoot, SOURCE_PATH);
-		ensureDirectory(Path.dirname(sourcePath));
-		final source = projectApiSource();
-		Fs.writeFileSync(sourcePath, source, {flag: "wx", mode: 0x1a4});
+		writeProjectApi(sourceRoot);
 		return {
 			temporaryRoot: temporaryRoot,
 			sourceRoot: sourceRoot,
@@ -30,10 +40,19 @@ class PluginMacroRuntime {
 		};
 	}
 
-	public static function projectApiSource():String {
-		final source = Resource.getString(RESOURCE_ID);
+	/** Write every module of the compile-time API below a new class path root. */
+	public static function writeProjectApi(root:String):Void {
+		for (module in API_MODULES) {
+			final path = Path.join(root, module);
+			ensureDirectory(Path.dirname(path));
+			Fs.writeFileSync(path, projectApiSource(module), {flag: "wx", mode: 0x1a4});
+		}
+	}
+
+	static function projectApiSource(module:String):String {
+		final source = Resource.getString(RESOURCE_PREFIX + module);
 		if (source == null || source.length == 0) {
-			throw new CliFailure("WPHX3300", "packaged Haxe project API resource is missing", 70, "haxe-typing-and-plan");
+			throw new CliFailure("WPHX3300", "packaged Haxe project API resource is missing: " + module, 70, "haxe-typing-and-plan");
 		}
 		return source;
 	}
@@ -77,12 +96,14 @@ class PluginMacroRuntime {
 
 	static function assertNoProjectShadow(context:ProjectContext):Void {
 		for (root in context.bootstrap.sourceRoots.concat(context.bootstrap.testRoots)) {
-			final relative = root + "/" + SOURCE_PATH;
-			if (Fs.existsSync(Path.resolve(context.bootstrap.root, relative))) {
-				throw new CliFailure("WPHX3302", "project source may not shadow the packaged WordPressHx compile-time API", 6, "haxe-typing-and-plan",
-					relative, [
-						"Rename the colliding module; import wordpresshx.WordPress from the exact SDK instead."
-					]);
+			for (module in API_MODULES) {
+				final relative = root + "/" + module;
+				if (Fs.existsSync(Path.resolve(context.bootstrap.root, relative))) {
+					throw new CliFailure("WPHX3302", "project source may not shadow the packaged WordPressHx compile-time API", 6, "haxe-typing-and-plan",
+						relative, [
+							"Rename the colliding module; import wordpresshx.WordPress from the exact SDK instead."
+						]);
+				}
 			}
 		}
 	}

@@ -12,6 +12,9 @@ import reflaxe.php.ir.PhpStmt;
 import reflaxe.php.ir.PhpType;
 import reflaxe.php.ir.PhpVisibility;
 import wordpress.hx.compiler.php.profile.WordPressRestArgument;
+import wordpresshx.plan.PluginPlan;
+
+using wordpresshx.cli.project.PluginPlanTools;
 
 /** Native public adapter method for one typed Haxe hook callback. */
 class PluginHookAdapter {
@@ -36,9 +39,9 @@ class PluginHookAdapter {
 		arguments (accepted_args counts only those).
 	**/
 	public static function method(plan:PluginPlan, callback:PluginHookCallback, privateClass:String):PhpMethod {
-		final source = PhpSourceRange.at(callback.sourcePath, callback.startLine, callback.startColumn, callback.endLine, callback.endColumn);
-		final call = PhpStaticCall("\\" + privateClass, callback.methodName, callArguments(callback.parameters));
-		final hookParameters = [for (parameter in callback.parameters) if (!parameter.setting) parameter];
+		final source = PluginPhpTarget.source(callback.location);
+		final call = PhpStaticCall("\\" + privateClass, callback.methodName, callArguments(plan, callback.parameters));
+		final hookParameters = [for (parameter in callback.parameters) if (!plan.isSetting(parameter)) parameter];
 		final typedCall:PhpStmt = switch callback.returnType {
 			case HookVoid: PhpExprStmt(call);
 			case HookString: PhpReturn(PhpCastString(call));
@@ -60,7 +63,7 @@ class PluginHookAdapter {
 		for (parameter in hookParameters) {
 			matches = typeCheck(matches, parameter.type, PhpVar(parameter.name));
 		}
-		final adapterName = plan.namespace + "\\PrivateBridge::" + callback.methodName;
+		final adapterName = plan.php.namespace + "\\PrivateBridge::" + callback.methodName;
 		final arguments = "(" + [
 			for (parameter in hookParameters)
 				phpTypeName(parameter.type) + " $" + parameter.name
@@ -103,10 +106,10 @@ class PluginHookAdapter {
 		setting's generated method (PluginSettingsAdapter.read). The hook,
 		REST, and block render adapters all pass settings with this.
 	**/
-	public static function callArguments(parameters:Array<PluginHookParameter>):Array<PhpExpr> {
+	public static function callArguments(plan:PluginPlan, parameters:Array<PluginHookParameter>):Array<PhpExpr> {
 		return [
 			for (parameter in parameters)
-				parameter.setting ? PluginSettingsAdapter.read(parameter.name) : PhpVar(parameter.name)
+				plan.isSetting(parameter) ? PluginSettingsAdapter.read(parameter.name) : PhpVar(parameter.name)
 		];
 	}
 

@@ -14,8 +14,8 @@ import reflaxe.php.ir.PhpType;
 import reflaxe.php.ir.PhpVisibility;
 import wordpress.hx.compiler.php.profile.WordPressHookKind;
 import wordpress.hx.compiler.php.profile.WordPressHookRegistration;
-import wordpresshx.WordPress.Setting;
-import wordpresshx.WordPress.SettingsPage;
+import wordpresshx.plan.PhpTargetRules;
+import wordpresshx.plan.PluginPlan;
 
 /**
 	Native Settings API methods for a plugin's settings pages.
@@ -69,7 +69,7 @@ class PluginSettingsAdapter {
 		if (plan.settingsPages.length == 0) {
 			return [];
 		}
-		final names = SettingsPage.registrationMethods();
+		final names = PhpTargetRules.settingsRegistrationMethods();
 		return [
 			new WordPressHookRegistration(Action, "admin_menu", id(names[0]), 10, 0),
 			new WordPressHookRegistration(Action, "init", id(names[1]), 10, 0),
@@ -82,12 +82,12 @@ class PluginSettingsAdapter {
 		if (plan.settingsPages.length == 0) {
 			return [];
 		}
-		final result = [for (name in SettingsPage.registrationMethods()) name + "():void"];
+		final result = [for (name in PhpTargetRules.settingsRegistrationMethods()) name + "():void"];
 		for (page in plan.settingsPages) {
-			final generated = SettingsPage.adapterMethods(page.slug, [for (setting in page.settings) setting.name]);
+			final generated = PhpTargetRules.settingsPageMethods(page.slug, [for (setting in page.settings) setting.name]);
 			result.push(generated[0] + "():void");
 			for (setting in page.settings) {
-				final type = setting.valueType() == HookBool ? "bool" : "string";
+				final type = setting.type == HookBool ? "bool" : "string";
 				result.push("field_" + setting.name + "():void");
 				result.push("sanitize_" + setting.name + "(" + type + "):" + type);
 			}
@@ -104,14 +104,14 @@ class PluginSettingsAdapter {
 		if (plan.settingsPages.length == 0) {
 			return [];
 		}
-		final pluginSource = PhpSourceRange.at(plan.sourcePath, plan.startLine, plan.startColumn, plan.endLine, plan.endColumn);
-		final names = SettingsPage.registrationMethods();
+		final pluginSource = PluginPhpTarget.source(plan.location);
+		final names = PhpTargetRules.settingsRegistrationMethods();
 		final pages:Array<PhpStmt> = [];
 		final settings:Array<PhpStmt> = [];
 		final fields:Array<PhpStmt> = [];
 		final methods:Array<PhpMethod> = [];
 		for (page in plan.settingsPages) {
-			final generated = SettingsPage.adapterMethods(page.slug, [for (setting in page.settings) setting.name]);
+			final generated = PhpTargetRules.settingsPageMethods(page.slug, [for (setting in page.settings) setting.name]);
 			final renderMethod = generated[0];
 			pages.push(PhpExprStmt(PhpFunctionCall("\\add_options_page", [
 				PhpString(page.title),
@@ -134,7 +134,7 @@ class PluginSettingsAdapter {
 					PhpString(page.slug),
 					PhpString(setting.name),
 					PhpLongArray([
-						entry("type", PhpString(setting.valueType() == HookBool ? "boolean" : "string")),
+						entry("type", PhpString(setting.type == HookBool ? "boolean" : "string")),
 						entry("sanitize_callback", selfCallable(sanitizeMethod)),
 						entry("default", defaultValue(setting))
 					])
@@ -171,7 +171,7 @@ class PluginSettingsAdapter {
 		statement carries a fixed `phpcs:ignore` for it.
 	**/
 	static function renderPage(page:PluginSettingsPage, name:String, markupClass:String->String):PhpMethod {
-		final source = PhpSourceRange.at(page.sourcePath, page.startLine, page.startColumn, page.endLine, page.endColumn);
+		final source = PluginPhpTarget.source(page.location);
 		final heading = PhpFunctionCall("\\esc_html", [PhpFunctionCall("\\get_admin_page_title", [])]);
 		final form = "<form action=\"options.php\" method=\"post\">";
 		final body:Array<PhpStmt> = [
@@ -196,9 +196,9 @@ class PluginSettingsAdapter {
 
 	/** One field, showing the setting's value from its generated method. The option name is the input's id and name, so the field label points at it and options.php reads it. */
 	static function renderField(setting:PluginSetting, name:String):PhpMethod {
-		final source = PhpSourceRange.at(setting.sourcePath, setting.startLine, setting.startColumn, setting.endLine, setting.endColumn);
+		final source = PluginPhpTarget.source(setting.location);
 		final attributes = "id=\"" + setting.name + "\" name=\"" + setting.name + "\"";
-		final output = switch setting.valueType() {
+		final output = switch setting.type {
 			case HookBool:
 				PhpEcho(concat([
 					PhpString("<input type=\"checkbox\" " + attributes + " value=\"1\""),
@@ -225,8 +225,8 @@ class PluginSettingsAdapter {
 		plugin's public PHP.
 	**/
 	static function readSetting(setting:PluginSetting):PhpMethod {
-		final source = PhpSourceRange.at(setting.sourcePath, setting.startLine, setting.startColumn, setting.endLine, setting.endColumn);
-		final isBool = setting.valueType() == HookBool;
+		final source = PluginPhpTarget.source(setting.location);
+		final isBool = setting.type == HookBool;
 		final value = PhpVar("value");
 		final shown = isBool ? storedBool(value) : PhpTernary(PhpFunctionCall("\\is_string", [value]), value, PhpString(""));
 		final documentation = new PhpMethodDoc("The stored value of "
@@ -234,7 +234,7 @@ class PluginSettingsAdapter {
 			+ " as its field shows it: "
 			+ (isBool ? "true only when WordPress stored true or '1'." : "the stored string, or '' when the stored value is not a string."),
 			[]);
-		return new PhpMethod(PhpPrivate, true, false, id(Setting.readMethod(setting.name)), [], source, isBool ? PhpBoolType : PhpStringType, [
+		return new PhpMethod(PhpPrivate, true, false, id(PhpTargetRules.settingReadMethod(setting.name)), [], source, isBool ? PhpBoolType : PhpStringType, [
 			PhpLocal("value", PhpFunctionCall("\\get_option", [PhpString(setting.name), defaultValue(setting)])),
 			PhpReturn(shown)
 		], null, documentation);
@@ -242,7 +242,7 @@ class PluginSettingsAdapter {
 
 	/** A call of the setting's generated method, from another method of the same adapter class. */
 	public static function read(optionName:String):PhpExpr {
-		return PhpStaticCall("self", Setting.readMethod(optionName), []);
+		return PhpStaticCall("self", PhpTargetRules.settingReadMethod(optionName), []);
 	}
 
 	/**
@@ -252,9 +252,9 @@ class PluginSettingsAdapter {
 	**/
 	static function sanitize(plan:PluginPlan, setting:PluginSetting, name:String, privateClass:String):PhpMethod {
 		final callback = setting.sanitize;
-		final source = PhpSourceRange.at(callback.sourcePath, callback.startLine, callback.startColumn, callback.endLine, callback.endColumn);
+		final source = PluginPhpTarget.source(callback.location);
 		final call = (value:PhpExpr) -> PhpStaticCall("\\" + privateClass, callback.methodName, [value]);
-		final isBool = setting.valueType() == HookBool;
+		final isBool = setting.type == HookBool;
 		final kind = isBool ? "a checkbox value" : "text";
 		final report = PhpIf(PhpFunctionCall("\\function_exists", [PhpString("add_settings_error")]), [
 			PhpExprStmt(PhpFunctionCall("\\add_settings_error", [
@@ -305,7 +305,7 @@ class PluginSettingsAdapter {
 	}
 
 	static function defaultValue(setting:PluginSetting):PhpExpr {
-		return setting.valueType() == HookBool ? PhpBool(false) : PhpString("");
+		return setting.type == HookBool ? PhpBool(false) : PhpString("");
 	}
 
 	static function concat(parts:Array<PhpExpr>):PhpExpr {

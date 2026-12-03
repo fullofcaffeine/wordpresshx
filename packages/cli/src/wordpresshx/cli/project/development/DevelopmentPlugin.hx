@@ -5,9 +5,9 @@ import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.project.ProjectJson as OwnershipJson;
 import wordpresshx.cli.project.PluginCompilationRegistry;
 import wordpresshx.cli.project.PluginEmitter;
-import wordpresshx.cli.project.PluginPlan;
 import wordpresshx.cli.project.ProjectContext;
 import wordpresshx.cli.project.ProjectFiles;
+import wordpresshx.plan.PluginPlan;
 
 /** Validated current native plugin generation available to a development provider. */
 class DevelopmentPlugin {
@@ -56,7 +56,7 @@ class DevelopmentPlugin {
 				return invalid("the published plugin bytes differ from the current typed emission");
 			}
 		}
-		return new DevelopmentPlugin(plan.slug, relativeDirectory, plan.slug + "/" + plan.slug + ".php", plan.namespace + "\\Bootstrap");
+		return new DevelopmentPlugin(plan.slug, relativeDirectory, plan.slug + "/" + plan.slug + ".php", plan.php.namespace + "\\Bootstrap");
 	}
 
 	function new(slug:String, relativeDirectory:String, entry:String, bootstrapClass:String) {

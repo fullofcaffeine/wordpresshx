@@ -1773,12 +1773,16 @@ def run(runtime_root: Path) -> dict[str, object]:
             plugin,
         )
 
-        shadow = first / "src/wordpresshx/WordPress.hx"
-        shadow.parent.mkdir()
-        shadow.write_text("package wordpresshx; final class WordPress {}\n")
-        expect_command_no_write(runtime, first, "build", 6, "WPHX3302")
-        shadow.unlink()
-        shadow.parent.rmdir()
+        # Every module of the packaged compile-time API is refused, including the plan modules.
+        for module, source in (
+            ("wordpresshx/WordPress.hx", "package wordpresshx; final class WordPress {}\n"),
+            ("wordpresshx/plan/PluginPlanCodec.hx", "package wordpresshx.plan; final class PluginPlanCodec {}\n"),
+        ):
+            shadow = first / "src" / module
+            shadow.parent.mkdir(parents=True)
+            shadow.write_text(source)
+            expect_command_no_write(runtime, first, "build", 6, "WPHX3302")
+            shutil.rmtree(first / "src/wordpresshx")
 
         owned_before = root_php.read_bytes()
         root_php.write_bytes(owned_before + b"// modified\n")

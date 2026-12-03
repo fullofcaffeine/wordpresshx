@@ -1,6 +1,7 @@
 package wordpresshx.cli.project;
 
 import js.node.Buffer;
+import wordpresshx.plan.PluginPlan;
 
 /** Complete deterministic native bootstrap emission and its typed receipts. */
 class PluginEmission {

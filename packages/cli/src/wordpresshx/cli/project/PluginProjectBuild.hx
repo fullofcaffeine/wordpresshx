@@ -3,6 +3,7 @@ package wordpresshx.cli.project;
 import wordpresshx.cli.CliEventStream;
 import wordpresshx.cli.CliJson;
 import wordpresshx.cli.project.PluginEditorBuild.PluginEditorCompilation;
+import wordpresshx.plan.PluginPlan;
 
 /** Complete stages after Haxe has collected one typed plugin definition. */
 class PluginProjectBuild {

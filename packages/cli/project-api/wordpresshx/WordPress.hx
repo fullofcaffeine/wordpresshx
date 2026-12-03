@@ -1,7 +1,6 @@
 package wordpresshx;
 
 #if macro
-import haxe.Json;
 import haxe.macro.Compiler;
 import haxe.macro.Context;
 import haxe.macro.Expr;
@@ -9,6 +8,10 @@ import haxe.macro.Type;
 import haxe.macro.TypeTools;
 import haxe.macro.TypedExprTools;
 import sys.io.File;
+import wordpresshx.plan.PhpTargetRules;
+import wordpresshx.plan.PluginPlan;
+import wordpresshx.plan.PluginPlanCodec;
+import wordpresshx.plan.PluginPlanRules;
 #end
 
 /** Optional behavior and metadata; identity and packaging remain derived. */
@@ -251,232 +254,6 @@ final class Rest {
 	}
 }
 
-/** The result of checking one route path against the rules of this profile. */
-@:noCompletion enum RestPathCheck {
-	/** The named groups, in pattern order. */
-	ValidPath(groups:Array<String>);
-
-	/** Why the path is outside this profile, written to follow the word "path". */
-	InvalidPath(reason:String);
-}
-
-/**
-	The `Update URI` rule shared by the compile-time macro and the wphx plan
-	reader, so a plan that a project macro rewrote is checked by the same rule.
-**/
-@:noCompletion final class UpdateUriRules {
-	/** The default: WordPress 5.8+ documents `Update URI: false` for a plugin that no update server may update. */
-	public static inline final NONE = "false";
-
-	static final URI = ~/^https:\/\/[A-Za-z0-9.-]+(?::[0-9]+)?(?:[\/?#][!-~]*)?$/;
-
-	/**
-		An https URI with a host, in printable ASCII without spaces. WordPress
-		names the `update_plugins_<host>` filter after the host, and a star
-		followed by a slash would end the PHP comment that holds the header.
-	**/
-	public static function validUri(value:String):Bool {
-		// The macro's PCRE `$` also matches before a final newline, so reject one explicitly.
-		return value.indexOf("\n") < 0 && value.indexOf("*/") < 0 && URI.match(value);
-	}
-}
-
-/**
-	REST route rules shared by the compile-time macro and the wphx plan reader,
-	so a plan that a project macro rewrote is checked by the same rules.
-**/
-@:noCompletion final class RestRules {
-	static final NAMESPACE = ~/^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z][a-z0-9.-]*)+$/;
-	static final IDENTIFIER = ~/^[A-Za-z_][A-Za-z0-9_]*$/;
-	static final CAPABILITY = ~/^[a-z][a-z0-9_]*$/;
-	static final OPTIONAL_GROUP = "makes a named group optional; every named group must capture whenever the route matches, so do not put it after |, under ?, * or {0, or inside (?!...) or (?<!...)";
-
-	/** Route parameter names that the generated PHP adapter uses for its own variables, or that PHP reserves. */
-	public static final RESERVED_PARAMETERS = ["request", "record", "this"];
-
-	/** A lowercase plugin/version prefix without edge slashes, such as `todo/v1`. */
-	public static function validNamespace(namespace:String):Bool {
-		// The macro's PCRE `$` also matches before a final newline, so reject one explicitly.
-		return namespace.indexOf("\n") < 0 && NAMESPACE.match(namespace);
-	}
-
-	/** A capability name of lowercase letters, digits, and underscores, such as `edit_posts`. */
-	public static function validCapability(name:String):Bool {
-		return name.indexOf("\n") < 0 && CAPABILITY.match(name);
-	}
-
-	/** The adapter method that checks one capability; capabilities are lowercase, so distinct ones never collide. */
-	public static function permissionMethod(capability:String):String {
-		return "can_" + capability;
-	}
-
-	/**
-		The key under which WordPress stores and matches a checked route:
-		`'/' . $namespace . '/' . trim( $path, '/' )`, matched with the `i` flag.
-		Letters outside escapes are lowercased, so two routes that WordPress
-		cannot tell apart get the same key.
-	**/
-	public static function routeKey(namespace:String, path:String):String {
-		final full = "/" + namespace + path;
-		final key = new StringBuf();
-		var escaped = false;
-		for (index in 0...full.length) {
-			final character = full.charAt(index);
-			key.add(escaped ? character : character.toLowerCase());
-			escaped = !escaped && character == "\\";
-		}
-		return key.toString();
-	}
-
-	/**
-		Check a route pattern and return its named groups. WordPress matches the
-		pattern with `preg_match( '@^' . $route . '$@i', ... )` and passes each
-		named group to the route as the parameter of the same name. This admits
-		a subset of PCRE in which the groups found here are exactly the groups
-		PCRE captures on every match: plain, `(?:...)`, and lookaround groups,
-		character classes without POSIX names, and no `\Q...\E`, comments, inline
-		flags, or verbs.
-	**/
-	public static function check(path:String):RestPathCheck {
-		if (path.length < 2 || path.length > 240 || !StringTools.startsWith(path, "/")) {
-			return InvalidPath("must start with / and hold 2 to 240 characters");
-		}
-		if (StringTools.startsWith(path, "//") || StringTools.endsWith(path, "/")) {
-			return InvalidPath("must not start with // or end with /; WordPress removes those slashes when it registers the route");
-		}
-		for (index in 0...path.length) {
-			final code = path.charCodeAt(index);
-			if (code <= 32 || code >= 127) {
-				return InvalidPath("must use printable ASCII without spaces");
-			}
-			if (code == "@".code) {
-				return InvalidPath("must not contain @: WordPress uses @ to delimit the route pattern");
-			}
-		}
-		final groups:Array<String> = [];
-		// One frame per open group. The first frame is the whole pattern.
-		final frames:Array<RestPathFrame> = [new RestPathFrame(false, false)];
-		var index = 0;
-		var inClass = false;
-		while (index < path.length) {
-			final character = path.charAt(index);
-			final rest = path.substr(index);
-			if (character == "\\") {
-				if (index + 1 >= path.length) {
-					return InvalidPath("must not end with a lone backslash");
-				}
-				if (rest.charAt(1) == "Q" || rest.charAt(1) == "E") {
-					return InvalidPath("must not quote text with \\Q...\\E; escape each character instead");
-				}
-				index += 2;
-				continue;
-			}
-			if (inClass) {
-				if (character == "[" && rest.length > 1 && ":.=".indexOf(rest.charAt(1)) >= 0) {
-					return InvalidPath("must not use POSIX classes such as [:alpha:]; list the characters instead");
-				}
-				if (character == "]") {
-					inClass = false;
-				}
-				index++;
-				continue;
-			}
-			switch character {
-				case "[":
-					inClass = true;
-					index++;
-					// A ] right after [ or [^ is a literal member of the class.
-					if (path.charAt(index) == "^") {
-						index++;
-					}
-					if (path.charAt(index) == "]") {
-						index++;
-					}
-				case "(":
-					if (StringTools.startsWith(rest, "(?P<")) {
-						final end = path.indexOf(">", index + 4);
-						final name = end < 0 ? "" : path.substring(index + 4, end);
-						if (!IDENTIFIER.match(name)) {
-							return InvalidPath("group names must be identifiers, as in (?P<id>\\d+)");
-						}
-						if (groups.indexOf(name) >= 0) {
-							return InvalidPath("names the group " + name + " twice");
-						}
-						groups.push(name);
-						frames.push(new RestPathFrame(true, false));
-						index = end + 1;
-					} else if (StringTools.startsWith(rest, "(?:") || StringTools.startsWith(rest, "(?=")) {
-						frames.push(new RestPathFrame(false, false));
-						index += 3;
-					} else if (StringTools.startsWith(rest, "(?<=")) {
-						frames.push(new RestPathFrame(false, false));
-						index += 4;
-					} else if (StringTools.startsWith(rest, "(?!")) {
-						frames.push(new RestPathFrame(false, true));
-						index += 3;
-					} else if (StringTools.startsWith(rest, "(?<!")) {
-						frames.push(new RestPathFrame(false, true));
-						index += 4;
-					} else if (StringTools.startsWith(rest, "(?") || StringTools.startsWith(rest, "(*")) {
-						return InvalidPath("may use only (?P<name>...), (...), (?:...), and lookaround groups");
-					} else {
-						frames.push(new RestPathFrame(false, false));
-						index++;
-					}
-				case ")":
-					final frame = frames.pop();
-					if (frame == null || frames.length == 0) {
-						return InvalidPath("closes a group that it never opened");
-					}
-					index++;
-					final quantifier = path.substr(index);
-					final optional = StringTools.startsWith(quantifier, "?")
-						|| StringTools.startsWith(quantifier, "*")
-						|| StringTools.startsWith(quantifier, "{0")
-						|| StringTools.startsWith(quantifier, "{,");
-					final holdsNamed = frame.named || frame.containsNamed;
-					if (holdsNamed && (optional || frame.negative)) {
-						return InvalidPath(OPTIONAL_GROUP);
-					}
-					if (frame.alternation && frame.containsNamed) {
-						return InvalidPath(OPTIONAL_GROUP);
-					}
-					if (holdsNamed) {
-						frames[frames.length - 1].containsNamed = true;
-					}
-				case "|":
-					frames[frames.length - 1].alternation = true;
-					index++;
-				case _:
-					index++;
-			}
-		}
-		if (inClass) {
-			return InvalidPath("leaves a character class open");
-		}
-		if (frames.length != 1) {
-			return InvalidPath("leaves a group open");
-		}
-		if (frames[0].alternation && frames[0].containsNamed) {
-			return InvalidPath(OPTIONAL_GROUP);
-		}
-		return ValidPath(groups);
-	}
-}
-
-/** One open group while `RestRules.check` scans a route pattern. */
-@:noCompletion private final class RestPathFrame {
-	public final named:Bool;
-	public final negative:Bool;
-	public var containsNamed = false;
-	public var alternation = false;
-
-	public function new(named:Bool, negative:Bool) {
-		this.named = named;
-		this.negative = negative;
-	}
-}
-
 /**
 	The WordPress capability that a settings page requires. WordPress checks it
 	before it shows the page.
@@ -576,48 +353,6 @@ final class SettingsPage {
 	public static macro function options(page:ExprOf<SettingsPageOptions>):ExprOf<SettingsPageRegistration> {
 		return WordPress.collectSettingsPage(page);
 	}
-
-	/**
-		The public PHP adapter methods generated for one page, which no hook
-		callback may share. The macro and the wphx plan reader both use it.
-	**/
-	@:noCompletion public static function adapterMethods(slug:String, optionNames:Array<String>):Array<String> {
-		final names = ["render_" + slug.split("-").join("_")];
-		for (option in optionNames) {
-			names.push("field_" + option);
-			names.push("sanitize_" + option);
-			names.push(Setting.readMethod(option));
-		}
-		return names;
-	}
-
-	/**
-		The adapter methods that register every page (on `admin_menu`), every
-		setting (on `init`), and every section and field (on `admin_init`);
-		present once a plugin has a settings page.
-	**/
-	@:noCompletion public static function registrationMethods():Array<String> {
-		return ["register_settings_pages", "register_settings", "register_settings_fields"];
-	}
-
-	/**
-		WordPress's own settings groups (`wp-admin/options.php` in WordPress
-		7.0). `register_setting` adds an option to an existing group, and
-		saving a page saves every option in its group, so a plugin page may
-		not use one of these as its slug.
-	**/
-	@:noCompletion public static function coreGroups():Array<String> {
-		return [
-			"general",
-			"discussion",
-			"media",
-			"reading",
-			"writing",
-			"misc",
-			"options",
-			"privacy"
-		];
-	}
 }
 
 /**
@@ -657,38 +392,13 @@ final class Setting {
 	public static macro function field(name:ExprOf<String>, label:ExprOf<String>, sanitize:Expr):ExprOf<SettingRegistration> {
 		return WordPress.collectSetting(name, label, sanitize);
 	}
-
-	/**
-		The prefix of every option name the plugin owns: its slug written with
-		underscores, followed by `_`. A hook callback, route handler, or render
-		function parameter whose name starts with it receives that setting.
-		The macro and the wphx plan reader both use it.
-	**/
-	@:noCompletion public static function optionPrefix(pluginSlug:String):String {
-		return pluginSlug.split("-").join("_") + "_";
-	}
-
-	/**
-		The public PHP adapter method that returns an option's stored value as
-		its field shows it; every generated reader of the option calls it.
-	**/
-	@:noCompletion public static function readMethod(optionName:String):String {
-		return "setting_" + optionName;
-	}
 }
 
 #if macro
-private typedef SourceLocation = {
-	final path:String;
-	final startLine:Int;
-	final startColumn:Int;
-	final endLine:Int;
-	final endColumn:Int;
-}
-
-private typedef CollectedParameter = {
-	final name:String;
-	final type:String;
+/** A plan value and where the declaration that made it is written; the position is for diagnostics and is not part of the plan. */
+private typedef Collected<T> = {
+	final value:T;
+	final position:Position;
 }
 
 /** What calls a markup-package function through generated PHP. */
@@ -708,47 +418,7 @@ private typedef PlannedMarkupFunction = {
 	final caller:MarkupCaller;
 	final className:String;
 	final methodName:String;
-	final parameters:Array<CollectedParameter>;
-}
-
-private typedef CollectedCallback = {
-	final className:String;
-	final methodName:String;
-	final parameters:Array<CollectedParameter>;
-	final returnType:String;
-	final location:SourceLocation;
-
-	/** Where the callback is referenced, for diagnostics; not part of the plan. */
-	final reference:Position;
-}
-
-private typedef CollectedHook = {
-	final isFilter:Bool;
-	final hook:String;
-	final priority:Int;
-	final callback:CollectedCallback;
-}
-
-private typedef CollectedSetting = {
-	final name:String;
-	final label:String;
-	final type:String;
-	final sanitize:CollectedCallback;
-	final location:SourceLocation;
-	final position:Position;
-}
-
-private typedef CollectedSettingsPage = {
-	final slug:String;
-	final title:String;
-	final menuTitle:String;
-	final capability:String;
-	final settings:Array<CollectedSetting>;
-
-	/** The markup-package function the page prints above its form, if any. */
-	final intro:Null<CollectedCallback>;
-
-	final location:SourceLocation;
+	final parameters:Array<PluginHookParameter>;
 }
 
 private typedef HookContract = {
@@ -765,107 +435,40 @@ private typedef StaticMethod = {
 	final display:String;
 	final arguments:Array<{name:String, opt:Bool, t:Type}>;
 	final result:Type;
-	final location:SourceLocation;
+	final location:PluginSourceRange;
 }
 
-private enum CollectedPermission {
-	PublicPermission;
-	CapabilityPermission(name:String);
-}
-
-private typedef CollectedHandler = {
-	final className:String;
-	final methodName:String;
-	final parameters:Array<CollectedParameter>;
-	final response:Array<CollectedParameter>;
-	final location:SourceLocation;
-}
-
-private typedef CollectedRoute = {
-	final method:String;
-	final namespace:String;
-	final path:String;
-	final permission:CollectedPermission;
-	final handler:CollectedHandler;
-	final handlerPosition:Position;
-}
-
+/** Hooks with the position of their callback reference, routes with the position of their handler. */
 private typedef CollectedOptions = {
-	final hooks:Array<CollectedHook>;
-	final routes:Array<CollectedRoute>;
-	final settingsPages:Array<CollectedSettingsPage>;
-}
-
-/**
-	The plugin settings that a dynamic block's render function takes after
-	the block's attributes, as the stock compile typed its signature.
-**/
-private typedef CollectedRender = {
-	final block:String;
-	final className:String;
-	final methodName:String;
-	final settings:Array<CollectedParameter>;
-}
-
-private typedef CollectedPlugin = {
-	final slug:String;
-	final profile:String;
-	final name:String;
-	final description:String;
-	final version:String;
-	final author:String;
-	final license:String;
-	final updateUri:String;
-	final namespace:String;
-	final location:SourceLocation;
-	final hooks:Array<CollectedHook>;
-	final routes:Array<CollectedRoute>;
-	final settingsPages:Array<CollectedSettingsPage>;
-	final blockRenders:Array<CollectedRender>;
+	final hooks:Array<Collected<PluginHook>>;
+	final routes:Array<Collected<PluginRoute>>;
+	final settingsPages:Array<PluginSettingsPage>;
 }
 #end
 
 /** Haxe-first WordPress declarations collected at compile time. */
 final class WordPress {
 	#if macro
-	static var collected:Null<CollectedPlugin>;
+	static var collected:Null<PluginPlan>;
 	static var writerRegistered = false;
 
-	static final PHP_SUPERGLOBALS = [
-		"GLOBALS",
-		"_SERVER",
-		"_GET",
-		"_POST",
-		"_FILES",
-		"_COOKIE",
-		"_SESSION",
-		"_REQUEST",
-		"_ENV"
-	];
+	/** Non-null only while `WordPress.plugin` types its `hooks` entries; each position is the callback reference. */
+	static var hookCollection:Null<Array<Collected<PluginHook>>>;
 
-	/** Non-null only while `WordPress.plugin` types its `hooks` entries. */
-	static var hookCollection:Null<Array<CollectedHook>>;
-
-	/** Non-null only while `WordPress.plugin` types its `routes` entries. */
-	static var routeCollection:Null<Array<CollectedRoute>>;
+	/** Non-null only while `WordPress.plugin` types its `routes` entries; each position is the handler reference. */
+	static var routeCollection:Null<Array<Collected<PluginRoute>>>;
 
 	/** Non-null only while `WordPress.plugin` types its `settingsPages` entries. */
-	static var settingsPageCollection:Null<Array<CollectedSettingsPage>>;
+	static var settingsPageCollection:Null<Array<PluginSettingsPage>>;
 
-	/** Non-null only while `SettingsPage.options` types its `settings` entries. */
-	static var settingCollection:Null<Array<CollectedSetting>>;
+	/** Non-null only while `SettingsPage.options` types its `settings` entries; each position is the option name. */
+	static var settingCollection:Null<Array<Collected<PluginSetting>>>;
 
 	/**
 		Every setting of the plugin, collected before its hooks and routes so
 		that their callbacks can take settings as parameters.
 	**/
-	static var declaredSettings:Array<CollectedSetting> = [];
-
-	/** Gutenberg's block name rule, `namespace/slug`. */
-	static final BLOCK_NAME = ~/^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/;
-
-	/** Text WordPress prints as HTML (menu titles, field labels) is limited to this alphabet. */
-	static final DISPLAY_TEXT = ~/^[A-Za-z0-9 .,:;!?()'_\/-]+$/;
+	static var declaredSettings:Array<PluginSetting> = [];
 	#end
 
 	/**
@@ -882,7 +485,7 @@ final class WordPress {
 		if (profile != "wp70-release") {
 			Context.error("WordPress.plugin requires the exact wp70-release profile", position);
 		}
-		if (!~/^[a-z0-9]+(?:-[a-z0-9]+)*$/.match(slug)) {
+		if (!PluginPlanRules.validSlug(slug)) {
 			Context.error("WordPress.plugin requires a lowercase portable project slug", position);
 		}
 
@@ -893,8 +496,8 @@ final class WordPress {
 			"version" => "0.0.0",
 			"author" => "WordPressHx project",
 			"license" => "GPL-2.0-or-later",
-			"updateUri" => UpdateUriRules.NONE,
-			"namespace" => phpNamespace(slug)
+			"updateUri" => PluginPlanRules.NO_UPDATE_URI,
+			"namespace" => PhpTargetRules.defaultNamespace(slug)
 		];
 		declaredSettings = [];
 		final declared:CollectedOptions = options == null ? {hooks: [], routes: [], settingsPages: []} : readOptions(options, values);
@@ -910,10 +513,12 @@ final class WordPress {
 			author: required(values, "author", position),
 			license: required(values, "license", position),
 			updateUri: required(values, "updateUri", position),
-			namespace: required(values, "namespace", position),
+			php: {
+				namespace: required(values, "namespace", position)
+			},
 			location: sourceLocation(position),
-			hooks: declared.hooks,
-			routes: declared.routes,
+			hooks: [for (hook in declared.hooks) hook.value],
+			routes: [for (route in declared.routes) route.value],
 			settingsPages: declared.settingsPages,
 			blockRenders: blockRenders
 		};
@@ -925,9 +530,9 @@ final class WordPress {
 	static function readOptions(options:ExprOf<PluginOptions>, values:Map<String, String>):CollectedOptions {
 		return switch options.expr {
 			case EObjectDecl(fields):
-				var hooks:Null<Array<CollectedHook>> = null;
-				var routes:Null<Array<CollectedRoute>> = null;
-				var settingsPages:Null<Array<CollectedSettingsPage>> = null;
+				var hooks:Null<Array<Collected<PluginHook>>> = null;
+				var routes:Null<Array<Collected<PluginRoute>>> = null;
+				var settingsPages:Null<Array<PluginSettingsPage>> = null;
 				// Settings first, wherever they are written: a hook callback or route
 				// handler may take a setting as a parameter.
 				for (field in fields) {
@@ -964,7 +569,7 @@ final class WordPress {
 						case EConst(CString(source, _)): source;
 						case _: Context.error("WordPress.plugin options must be literal strings", field.expr.pos);
 					};
-					if (field.field == "updateUri" && !UpdateUriRules.validUri(value)) {
+					if (field.field == "updateUri" && !PluginPlanRules.validUpdateUri(value)) {
 						Context.error("WordPress.plugin updateUri must be an https URI with a host, such as https://updates.example.com/my-plugin/. "
 							+ "Leave it out to emit `Update URI: false`, which stops WordPress.org from offering a plugin with the same slug as an update",
 							field.expr.pos);
@@ -993,41 +598,42 @@ final class WordPress {
 		final owners = new Map<String, String>();
 		final positions = new Map<String, Position>();
 		for (hook in options.hooks) {
-			owners.set(hook.callback.methodName.toLowerCase(), qualified(hook.callback));
-			positions.set(hook.callback.methodName.toLowerCase(), hook.callback.reference);
+			owners.set(PhpTargetRules.adapterMethodKey(hook.value.callback.methodName), qualified(hook.value.callback));
+			positions.set(PhpTargetRules.adapterMethodKey(hook.value.callback.methodName), hook.position);
 		}
-		for (route in options.routes) {
-			final handler = route.handler.className + "." + route.handler.methodName;
-			final handlerName = route.handler.methodName.toLowerCase();
+		for (collectedRoute in options.routes) {
+			final route = collectedRoute.value;
+			final handler = qualified(route.handler);
+			final handlerName = PhpTargetRules.adapterMethodKey(route.handler.methodName);
 			final handlerOwner = owners.get(handlerName);
 			if (handlerOwner != null && handlerOwner != handler) {
 				Context.error(handlerOwner
 					+ " and REST handler "
 					+ handler
 					+ " would share one PHP adapter method name; PHP method names are case-insensitive, so rename one of them",
-					route.handlerPosition);
+					collectedRoute.position);
 			}
 			owners.set(handlerName, handler);
-			positions.set(handlerName, route.handlerPosition);
+			positions.set(handlerName, collectedRoute.position);
 		}
 		for (route in options.routes) {
-			switch route.permission {
-				case PublicPermission:
-				case CapabilityPermission(capability):
-					final method = RestRules.permissionMethod(capability);
+			switch route.value.permission {
+				case RoutePublic:
+				case RouteCapability(capability):
+					final method = PhpTargetRules.permissionMethod(capability);
 					final owner = owners.get(method);
 					if (owner != null && owner != method) {
 						Context.error(owner + " would share the PHP adapter method name " + method
 							+ " with the generated check for Permission.Capability(\"" + capability + "\"); rename " + owner,
-							route.handlerPosition);
+							route.position);
 					}
 					owners.set(method, method);
 			}
 		}
 		if (options.settingsPages.length > 0) {
-			var generated = SettingsPage.registrationMethods();
+			var generated = PhpTargetRules.settingsRegistrationMethods();
 			for (page in options.settingsPages) {
-				generated = generated.concat(SettingsPage.adapterMethods(page.slug, [for (setting in page.settings) setting.name]));
+				generated = generated.concat(PhpTargetRules.settingsPageMethods(page.slug, [for (setting in page.settings) setting.name]));
 			}
 			for (method in generated) {
 				final owner = owners.get(method);
@@ -1045,7 +651,7 @@ final class WordPress {
 			final contract = restApiInitContract();
 			if (contract == null || contract.isFilter || contract.name != "rest_api_init") {
 				Context.error("WordPress REST routes need the reviewed rest_api_init action contract in wordpresshx.WordPress.Hooks",
-					options.routes[0].handlerPosition);
+					options.routes[0].position);
 			}
 		}
 	}
@@ -1064,14 +670,13 @@ final class WordPress {
 		return null;
 	}
 
-	/** Type each listed registration in source order; that order is the native registration order. */
 	/** Type each listed settings page in source order; that order is the Settings menu order. */
-	static function collectSettingsPages(expression:Expr):Array<CollectedSettingsPage> {
+	static function collectSettingsPages(expression:Expr):Array<PluginSettingsPage> {
 		final entries = switch expression.expr {
 			case EArrayDecl(values): values;
 			case _: Context.error("WordPress.plugin settingsPages must be an inline array of SettingsPage.options calls", expression.pos);
 		};
-		final pages:Array<CollectedSettingsPage> = [];
+		final pages:Array<PluginSettingsPage> = [];
 		final message = "Each WordPress.plugin settingsPages entry must be exactly one SettingsPage.options call";
 		for (entry in entries) {
 			if (!isCall(entry, "options")) {
@@ -1122,7 +727,7 @@ final class WordPress {
 		}
 		final slug = literalText(requiredField(seen, "slug"), "SettingsPage.options slug");
 		final pluginSlug = requiredDefine("wordpress-hx-project-id", position);
-		if (!whole(~/^[a-z0-9]+(?:-[a-z0-9]+)*$/, slug) || (slug != pluginSlug && !StringTools.startsWith(slug, pluginSlug + "-"))) {
+		if (!PluginPlanRules.ownedSlug(slug, pluginSlug)) {
 			Context.error("SettingsPage.options slug `"
 				+ shown(slug)
 				+ "` must be the plugin slug `"
@@ -1132,7 +737,7 @@ final class WordPress {
 				+ "-`, in lowercase words joined by hyphens: WordPress asks plugins to prefix the names they own",
 				requiredField(seen, "slug").pos);
 		}
-		if (SettingsPage.coreGroups().indexOf(slug) >= 0) {
+		if (PluginPlanRules.coreSettingsGroups().indexOf(slug) >= 0) {
 			Context.error("SettingsPage.options slug `"
 				+ slug
 				+ "` is a WordPress settings group; saving this page would also save every core option in that group, so use a longer slug such as `"
@@ -1143,7 +748,8 @@ final class WordPress {
 		final title = displayText(requiredField(seen, "title"), "SettingsPage.options title");
 		final menuTitle = displayText(requiredField(seen, "menuTitle"), "SettingsPage.options menuTitle");
 		final capability = capabilityConstant(capabilityExpr);
-		final settings = collectSettings(requiredField(seen, "settings"));
+		final collectedSettings = collectSettings(requiredField(seen, "settings"));
+		final settings = [for (setting in collectedSettings) setting.value];
 		final introExpr = seen.get("intro");
 		final intro = introExpr == null ? null : settingsIntro(introExpr, settings);
 		for (existing in pages) {
@@ -1151,10 +757,10 @@ final class WordPress {
 				Context.error("Duplicate settings page slug `" + slug + "`: WordPress keeps one admin page and one settings group per slug",
 					requiredField(seen, "slug").pos);
 			}
-			for (setting in settings) {
+			for (setting in collectedSettings) {
 				for (other in existing.settings) {
-					if (other.name == setting.name) {
-						Context.error("Duplicate setting `" + setting.name + "`: WordPress stores one option per name", setting.position);
+					if (other.name == setting.value.name) {
+						Context.error("Duplicate setting `" + setting.value.name + "`: WordPress stores one option per name", setting.position);
 					}
 				}
 			}
@@ -1180,7 +786,7 @@ final class WordPress {
 		parameters. This stock compile sees only its signature; the reflaxe.php
 		compile of the package checks it again (checkMarkupCallbacks).
 	**/
-	static function settingsIntro(expression:Expr, settings:Array<CollectedSetting>):CollectedCallback {
+	static function settingsIntro(expression:Expr, settings:Array<PluginSetting>):PluginHookCallback {
 		final label = "SettingsPage.options intro";
 		final method = staticMethod(expression, label);
 		if (!inMarkupPackage(method.className)) {
@@ -1232,13 +838,12 @@ final class WordPress {
 			className: method.className,
 			methodName: method.methodName,
 			parameters: [for (setting in settings) {name: setting.name, type: setting.type}],
-			returnType: "ServerMarkup",
-			location: method.location,
-			reference: expression.pos
+			returnType: HookMarkup,
+			location: method.location
 		};
 	}
 
-	static function collectSettings(expression:Expr):Array<CollectedSetting> {
+	static function collectSettings(expression:Expr):Array<Collected<PluginSetting>> {
 		final entries = switch expression.expr {
 			case EArrayDecl(values): values;
 			case _: Context.error("SettingsPage.options settings must be an inline array of Setting.field calls", expression.pos);
@@ -1246,7 +851,7 @@ final class WordPress {
 		if (entries.length == 0) {
 			Context.error("SettingsPage.options settings must list at least one Setting.field", expression.pos);
 		}
-		final settings:Array<CollectedSetting> = [];
+		final settings:Array<Collected<PluginSetting>> = [];
 		final message = "Each SettingsPage.options settings entry must be exactly one Setting.field call";
 		for (entry in entries) {
 			if (!isCall(entry, "field")) {
@@ -1270,11 +875,8 @@ final class WordPress {
 			Context.error("Setting.field must be listed in SettingsPage.options({settings: [...]})", position);
 		}
 		final optionName = literalText(name, "Setting.field name");
-		final prefix = requiredDefine("wordpress-hx-project-id", position).split("-").join("_") + "_";
-		if (!whole(~/^[a-z][a-z0-9_]*$/, optionName)
-			|| !StringTools.startsWith(optionName, prefix)
-			|| optionName.length == prefix.length
-			|| optionName.length > 191) {
+		final prefix = optionPrefix(position);
+		if (!PluginPlanRules.validOptionName(optionName, prefix)) {
 			Context.error("Setting.field name `"
 				+ shown(optionName)
 				+ "` must start with `"
@@ -1286,23 +888,25 @@ final class WordPress {
 		final fieldLabel = displayText(label, "Setting.field label");
 		final callback = settingCallback(sanitize, optionName);
 		for (existing in settings) {
-			if (existing.name == optionName) {
+			if (existing.value.name == optionName) {
 				Context.error("Duplicate setting `" + optionName + "`: WordPress stores one option per name", name.pos);
 			}
 		}
 		settings.push({
-			name: optionName,
-			label: fieldLabel,
-			type: callback.returnType,
-			sanitize: callback,
-			location: sourceLocation(position),
+			value: {
+				name: optionName,
+				label: fieldLabel,
+				type: callback.returnType,
+				sanitize: callback,
+				location: sourceLocation(position)
+			},
 			position: name.pos
 		});
 		return macro wordpresshx.WordPress.SettingRegistration.collected;
 	}
 
 	/** A sanitize callback has the shape `(value:T) -> T`; T is the setting's type. */
-	static function settingCallback(expression:Expr, optionName:String):CollectedCallback {
+	static function settingCallback(expression:Expr, optionName:String):PluginHookCallback {
 		final label = "Setting.field sanitize";
 		final method = staticMethod(expression, label + " callback");
 		if (inMarkupPackage(method.className)) {
@@ -1338,7 +942,7 @@ final class WordPress {
 		if (argument.opt) {
 			Context.error(label + " callback " + method.display + " parameter " + argument.name + " must be required", expression.pos);
 		}
-		if (PHP_SUPERGLOBALS.indexOf(argument.name) >= 0) {
+		if (PhpTargetRules.isSuperglobal(argument.name)) {
 			Context.error(label
 				+ " callback "
 				+ method.display
@@ -1359,13 +963,12 @@ final class WordPress {
 			methodName: method.methodName,
 			parameters: [{name: argument.name, type: type}],
 			returnType: result,
-			location: method.location,
-			reference: expression.pos
+			location: method.location
 		};
 	}
 
 	/** The setting types this profile stores and renders. Typedefs are followed one level at a time, so `Null` is seen before it is unwrapped. */
-	static function settingType(type:Type, role:String, position:Position):String {
+	static function settingType(type:Type, role:String, position:Position):PluginHookValue {
 		return switch type {
 			case TAbstract(reference, _) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
 				Context.error(role + " must not be nullable", position);
@@ -1377,9 +980,9 @@ final class WordPress {
 			case TType(_, _):
 				settingType(Context.follow(type, true), role, position);
 			case TInst(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "String"):
-				"String";
+				HookString;
 			case TAbstract(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "Bool"):
-				"Bool";
+				HookBool;
 			case other:
 				Context.error(role
 					+ " has type "
@@ -1430,7 +1033,7 @@ final class WordPress {
 	/** WordPress prints menu titles and field labels as HTML, so they are plain text in a closed alphabet. */
 	static function displayText(expression:Expr, label:String):String {
 		final value = literalText(expression, label);
-		if (StringTools.trim(value) != value || value.length == 0 || value.length > 100 || !whole(DISPLAY_TEXT, value)) {
+		if (!PluginPlanRules.validDisplayText(value)) {
 			Context.error(label
 				+ " is printed by WordPress as HTML; use 1 to 100 letters, digits, spaces, or . , : ; ! ? ( ) ' _ / -, with no leading or trailing space",
 				expression.pos);
@@ -1438,11 +1041,6 @@ final class WordPress {
 		return value;
 	}
 
-	/**
-		True when the pattern matches all of `value`. In the macro interpreter
-		`$` also matches before a final newline, so the match must also end
-		at the end of the value.
-	**/
 	/** A rejected value as it appears in a one-line diagnostic: backslashes and line breaks written as escapes. */
 	static function shown(value:String):String {
 		return value.split("\\")
@@ -1453,10 +1051,6 @@ final class WordPress {
 			.join("\\r")
 			.split("\t")
 			.join("\\t");
-	}
-
-	static function whole(pattern:EReg, value:String):Bool {
-		return pattern.match(value) && pattern.matchedPos().pos == 0 && pattern.matchedPos().len == value.length;
 	}
 
 	static function isCall(expression:Expr, method:String):Bool {
@@ -1475,12 +1069,12 @@ final class WordPress {
 		};
 	}
 
-	static function collectHooks(expression:Expr):Array<CollectedHook> {
+	static function collectHooks(expression:Expr):Array<Collected<PluginHook>> {
 		final entries = switch expression.expr {
 			case EArrayDecl(values): values;
 			case _: Context.error("WordPress.plugin hooks must be an inline array of Hook.action and Hook.filter calls", expression.pos);
 		};
-		final hooks:Array<CollectedHook> = [];
+		final hooks:Array<Collected<PluginHook>> = [];
 		for (entry in entries) {
 			if (!isRegistrationCall(entry)) {
 				Context.error("Each WordPress.plugin hooks entry must be exactly one Hook.action or Hook.filter call", entry.pos);
@@ -1528,21 +1122,22 @@ final class WordPress {
 				hook.pos);
 		}
 		final resolvedPriority = priority == null || isNullLiteral(priority) ? 10 : constantPriority(priority);
-		final registration:CollectedHook = {
-			isFilter: isFilter,
-			hook: contract.name,
+		final registration:PluginHook = {
+			kind: isFilter ? Filter : Action,
+			hookName: contract.name,
 			priority: resolvedPriority,
 			callback: staticCallback(callback, contract, label)
 		};
-		for (existing in hooks) {
-			final sameCallback = existing.callback.className == registration.callback.className
-				&& existing.callback.methodName == registration.callback.methodName;
-			if (sameCallback && existing.hook == registration.hook && existing.priority == registration.priority) {
-				Context.error("Duplicate hook registration: " + qualified(registration.callback) + " is already registered on `" + registration.hook
+		for (collectedHook in hooks) {
+			final existing = collectedHook.value;
+			final sameCallback = qualified(existing.callback) == qualified(registration.callback);
+			if (sameCallback && existing.hookName == registration.hookName && existing.priority == registration.priority) {
+				Context.error("Duplicate hook registration: " + qualified(registration.callback) + " is already registered on `" + registration.hookName
 					+ "` at priority " + registration.priority + "; WordPress keeps one entry per callback and priority",
 					position);
 			}
-			if (!sameCallback && existing.callback.methodName.toLowerCase() == registration.callback.methodName.toLowerCase()) {
+			if (!sameCallback
+				&& PhpTargetRules.adapterMethodKey(existing.callback.methodName) == PhpTargetRules.adapterMethodKey(registration.callback.methodName)) {
 				Context.error("Hook callbacks "
 					+ qualified(existing.callback)
 					+ " and "
@@ -1551,18 +1146,18 @@ final class WordPress {
 					callback.pos);
 			}
 		}
-		hooks.push(registration);
+		hooks.push({value: registration, position: callback.pos});
 		return macro wordpresshx.WordPress.HookRegistration.collected;
 	}
 
 	/** Type each listed route in source order; that order is the native registration order. */
-	static function collectRoutes(expression:Expr):Array<CollectedRoute> {
+	static function collectRoutes(expression:Expr):Array<Collected<PluginRoute>> {
 		final message = "Each WordPress.plugin routes entry must be exactly one Rest.get call";
 		final entries = switch expression.expr {
 			case EArrayDecl(values): values;
 			case _: Context.error("WordPress.plugin routes must be an inline array of Rest.get calls", expression.pos);
 		};
-		final routes:Array<CollectedRoute> = [];
+		final routes:Array<Collected<PluginRoute>> = [];
 		for (entry in entries) {
 			if (!isRouteCall(entry)) {
 				Context.error(message, entry.pos);
@@ -1657,17 +1252,18 @@ final class WordPress {
 		final handler = routeHandler(handlerExpr, label, path, groups);
 		final key = RestRules.routeKey(namespace, path);
 		for (existing in routes) {
-			if (existing.method == method && RestRules.routeKey(existing.namespace, existing.path) == key) {
+			if (RestRules.routeKey(existing.value.namespace, existing.value.path) == key) {
 				Context.error("Duplicate REST route " + display + ": WordPress would call only the handler registered first", position);
 			}
 		}
 		routes.push({
-			method: method,
-			namespace: namespace,
-			path: path,
-			permission: permission,
-			handler: handler,
-			handlerPosition: handlerExpr.pos
+			value: {
+				namespace: namespace,
+				path: path,
+				permission: permission,
+				handler: handler
+			},
+			position: handlerExpr.pos
 		});
 		return macro wordpresshx.WordPress.RestRoute.collected;
 	}
@@ -1686,13 +1282,13 @@ final class WordPress {
 		};
 	}
 
-	static function routePermission(expression:Expr, label:String):CollectedPermission {
+	static function routePermission(expression:Expr, label:String):PluginRoutePermission {
 		final message = label + " permission must be written in place as Permission.Public or Permission.Capability(\"<capability>\")";
 		final typed = Context.typeExpr({expr: ECheckType(expression, macro :wordpresshx.WordPress.Permission), pos: expression.pos});
 		return switch unwrap(typed).expr {
 			case TField(_, FEnum(owner, field)) if (isApiType(owner.get().module, owner.get().name, "Permission")
 				&& field.name == "Public"):
-				PublicPermission;
+				RoutePublic;
 			case TCall({expr: TField(_, FEnum(owner, field))}, [argument])
 				if (isApiType(owner.get().module, owner.get().name, "Permission") && field.name == "Capability"):
 				switch unwrap(argument).expr {
@@ -1701,7 +1297,7 @@ final class WordPress {
 							Context.error("Permission.Capability needs a WordPress capability name of lowercase letters, digits, and underscores, such as \"edit_posts\"",
 								argument.pos);
 						}
-						CapabilityPermission(name);
+						RouteCapability(name);
 					case _:
 						Context.error("Permission.Capability needs a literal capability name, such as \"edit_posts\"", argument.pos);
 				}
@@ -1710,7 +1306,7 @@ final class WordPress {
 		};
 	}
 
-	static function routeHandler(expression:Expr, label:String, path:String, groups:Array<String>):CollectedHandler {
+	static function routeHandler(expression:Expr, label:String, path:String, groups:Array<String>):PluginRouteHandler {
 		final method = staticMethod(expression, label + " handler");
 		final role = label + " handler " + method.display;
 		if (inMarkupPackage(method.className)) {
@@ -1722,7 +1318,7 @@ final class WordPress {
 				expression.pos);
 		}
 		final pathArguments = leadingArguments(method.arguments, role, "the route's path values", expression.pos);
-		final parameters:Array<CollectedParameter> = [];
+		final parameters:Array<PluginHookParameter> = [];
 		for (argument in method.arguments.slice(0, pathArguments)) {
 			if (argument.opt) {
 				Context.error(role
@@ -1730,10 +1326,10 @@ final class WordPress {
 					+ argument.name
 					+ " must be required; WordPress passes every named group of the route path", expression.pos);
 			}
-			if (PHP_SUPERGLOBALS.indexOf(argument.name) >= 0) {
+			if (PhpTargetRules.isSuperglobal(argument.name)) {
 				Context.error(role + " parameter " + argument.name + " has the name of a PHP superglobal; rename it and its route group", expression.pos);
 			}
-			if (RestRules.RESERVED_PARAMETERS.indexOf(argument.name) >= 0) {
+			if (PhpTargetRules.REST_ADAPTER_VARIABLES.indexOf(argument.name) >= 0) {
 				Context.error(role + " parameter " + argument.name + " is a variable of the generated PHP adapter; rename it and its route group",
 					expression.pos);
 			}
@@ -1759,7 +1355,7 @@ final class WordPress {
 	}
 
 	/** A route path carries text, so a handler parameter is a non-null `Int` or `String`. */
-	static function pathParameterType(type:Type, role:String, position:Position):String {
+	static function pathParameterType(type:Type, role:String, position:Position):PluginHookValue {
 		return switch type {
 			case TAbstract(reference, _) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
 				Context.error(role + " must not be nullable in this profile", position);
@@ -1771,9 +1367,9 @@ final class WordPress {
 			case TType(_, _):
 				pathParameterType(Context.follow(type, true), role, position);
 			case TInst(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "String"):
-				"String";
+				HookString;
 			case TAbstract(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "Int"):
-				"Int";
+				HookInt;
 			case _:
 				Context.error(role + " has type " + TypeTools.toString(type) + ", which a route path cannot carry in this profile; use Int or String",
 					position);
@@ -1784,7 +1380,7 @@ final class WordPress {
 		The fields of the record a route handler returns, in declaration order.
 		WordPress encodes the generated PHP array as a JSON object.
 	**/
-	static function responseFields(result:Type, role:String, position:Position):Array<CollectedParameter> {
+	static function responseFields(result:Type, role:String, position:Position):Array<PluginHookParameter> {
 		final unencodable = role
 			+ " returns "
 			+ TypeTools.toString(result)
@@ -1813,7 +1409,7 @@ final class WordPress {
 			final rightInfo = Context.getPosInfos(right.pos);
 			return leftInfo.file != rightInfo.file ? (leftInfo.file < rightInfo.file ? -1 : 1) : leftInfo.min - rightInfo.min;
 		});
-		final response:Array<CollectedParameter> = [];
+		final response:Array<PluginHookParameter> = [];
 		for (field in fields) {
 			final fieldRole = role + " response field " + field.name;
 			if (field.meta.has(":optional")) {
@@ -1849,8 +1445,7 @@ final class WordPress {
 				final location = sourceLocation(field.pos);
 				requireProjectSource(location.path, label + " " + className + "." + field.name, expression.pos);
 				final methodName = field.name;
-				final lowered = methodName.toLowerCase();
-				if (lowered == "registerrestroutes" || lowered == "registerblocks" || StringTools.startsWith(methodName, "__")) {
+				if (PhpTargetRules.reservedAdapterMethod(methodName)) {
 					Context.error(label + " name " + methodName + " is reserved in the generated PHP adapter; rename the method", expression.pos);
 				}
 				final signature = switch Context.follow(field.type) {
@@ -1936,7 +1531,7 @@ final class WordPress {
 				for (argument in contract.arguments)
 					macro $v{contractType(argument.t, role + " argument " + argument.name, field.pos)}
 			];
-			final result = contract.isFilter ? nativeType(contract.result, role + " result", field.pos) : "Void";
+			final result:String = contract.isFilter ? nativeType(contract.result, role + " result", field.pos) : HookVoid;
 			rows.push(macro {
 				name: $v{contract.name},
 				kind: $v{contract.isFilter ? "filter" : "action"},
@@ -1966,15 +1561,14 @@ final class WordPress {
 		};
 	}
 
-	static function staticCallback(expression:Expr, contract:HookContract, label:String):CollectedCallback {
+	static function staticCallback(expression:Expr, contract:HookContract, label:String):PluginHookCallback {
 		final method = staticMethod(expression, label + " callback");
 		return {
 			className: method.className,
 			methodName: method.methodName,
 			parameters: checkParameters(method.arguments, contract, label, method.display, expression.pos),
 			returnType: checkResult(method.result, contract, label, method.display, expression.pos, inMarkupPackage(method.className)),
-			location: method.location,
-			reference: expression.pos
+			location: method.location
 		};
 	}
 
@@ -2051,8 +1645,8 @@ final class WordPress {
 	**/
 	public static function checkMarkupCallbacks():Void {
 		final hooks = plannedMarkupFunctions("wordpress-hx-markup-callbacks", null, _ -> HookCaller);
-		final renders = plannedMarkupFunctions("wordpress-hx-block-renders", BLOCK_NAME, block -> BlockCaller(block));
-		final intros = plannedMarkupFunctions("wordpress-hx-settings-intros", ~/^[a-z0-9]+(?:-[a-z0-9]+)*$/, slug -> SettingsPageCaller(slug));
+		final renders = plannedMarkupFunctions("wordpress-hx-block-renders", PluginPlanRules.validBlockName, block -> BlockCaller(block));
+		final intros = plannedMarkupFunctions("wordpress-hx-settings-intros", PluginPlanRules.validSlug, slug -> SettingsPageCaller(slug));
 		final planned = hooks.concat(renders).concat(intros);
 		if (planned.length == 0) {
 			return;
@@ -2074,9 +1668,9 @@ final class WordPress {
 		and the settings this records. A render function this compile cannot
 		find is recorded without settings and left to that check.
 	**/
-	static function collectBlockRenders(position:Position):Array<CollectedRender> {
-		final renders:Array<CollectedRender> = [];
-		for (planned in plannedMarkupFunctions("wordpress-hx-block-renders", BLOCK_NAME, block -> BlockCaller(block))) {
+	static function collectBlockRenders(position:Position):Array<PluginRenderSettings> {
+		final renders:Array<PluginRenderSettings> = [];
+		for (planned in plannedMarkupFunctions("wordpress-hx-block-renders", PluginPlanRules.validBlockName, block -> BlockCaller(block))) {
 			final block = switch planned.caller {
 				case BlockCaller(name): name;
 				case HookCaller | SettingsPageCaller(_): Context.error("wordpress-hx-block-renders lists a function that is not a render function", position);
@@ -2086,7 +1680,7 @@ final class WordPress {
 				case TFun(values, _): values;
 				case _: [];
 			};
-			var settings:Array<CollectedParameter> = [];
+			var settings:Array<PluginHookParameter> = [];
 			if (field != null && arguments.length > 0) {
 				final role = "Render function " + planned.className + "." + planned.methodName + " (dynamic block " + block + ")";
 				final attributes = leadingArguments(arguments, role, "the block's attributes", field.pos);
@@ -2114,8 +1708,8 @@ final class WordPress {
 		};
 	}
 
-	/** The entries of one define; `key` matches the `<key>=` prefix that the define's entries need, or is null when they have none. */
-	static function plannedMarkupFunctions(define:String, key:Null<EReg>, caller:String->MarkupCaller):Array<PlannedMarkupFunction> {
+	/** The entries of one define; `key` accepts the `<key>=` prefix that the define's entries need, or is null when they have none. */
+	static function plannedMarkupFunctions(define:String, key:Null<String->Bool>, caller:String->MarkupCaller):Array<PlannedMarkupFunction> {
 		final value = Context.definedValue(define);
 		if (value == null || value.length == 0) {
 			return [];
@@ -2125,15 +1719,21 @@ final class WordPress {
 			for (entry in value.split(";")) {
 				final matched = pattern.match(entry);
 				final prefix = matched ? pattern.matched(1) : null;
-				if (!matched || (prefix != null) != (key != null) || (key != null && !key.match(prefix))) {
+				if (!matched || (prefix != null) != (key != null) || (key != null && !key(prefix))) {
 					Context.fatalError(define + " has an invalid entry: " + entry, Context.currentPos());
 				}
 				final listed = pattern.matched(4);
-				final parameters:Array<CollectedParameter> = [];
+				final parameters:Array<PluginHookParameter> = [];
 				if (listed.length > 0) {
 					for (parameter in listed.split(",")) {
 						final parts = parameter.split(":");
-						parameters.push({name: parts[0], type: parts[1]});
+						// The pattern admits exactly these three type names.
+						final type = switch parts[1] {
+							case "Int": HookInt;
+							case "Bool": HookBool;
+							case _: HookString;
+						};
+						parameters.push({name: parts[0], type: type});
 					}
 				}
 				{
@@ -2239,7 +1839,7 @@ final class WordPress {
 			return;
 		}
 		for (parameter in parameters) {
-			if (PHP_SUPERGLOBALS.indexOf(parameter.name) >= 0) {
+			if (PhpTargetRules.isSuperglobal(parameter.name)) {
 				Context.error(subject
 					+ ", but parameter "
 					+ parameter.name
@@ -2353,12 +1953,11 @@ final class WordPress {
 		};
 	}
 
-	static function markupParameterType(type:Type):Null<String> {
+	static function markupParameterType(type:Type):Null<PluginHookValue> {
 		return switch Context.follow(type) {
-			case TInst(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "String"): "String";
-			case TAbstract(reference, []) if (reference.get().pack.length == 0
-				&& (reference.get().name == "Int" || reference.get().name == "Bool")):
-				reference.get().name;
+			case TInst(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "String"): HookString;
+			case TAbstract(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "Int"): HookInt;
+			case TAbstract(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "Bool"): HookBool;
 			case _: null;
 		};
 	}
@@ -2462,30 +2061,20 @@ final class WordPress {
 	}
 
 	static function inSourceRoot(path:String, roots:Array<String>):Bool {
-		final portable = portablePath(path);
-		for (root in roots) {
-			if (root.length > 0 && StringTools.startsWith(portable, root + "/")) {
-				return true;
-			}
-		}
-		return false;
+		return PluginPlanRules.inSourceRoot(portablePath(path), roots);
 	}
 
 	/** Callbacks must live in a project source root, where the wphx build compiles and packages them. */
 	static function requireProjectSource(path:String, subject:String, position:Position):Void {
 		final roots = requiredDefine("wordpress-hx-source-roots", position).split(",");
-		final portable = portablePath(path);
-		for (root in roots) {
-			if (root.length > 0 && StringTools.startsWith(portable, root + "/")) {
-				return;
-			}
+		if (!inSourceRoot(path, roots)) {
+			Context.error(subject + " must be declared in a project source root (" + roots.join(", ") + ")", position);
 		}
-		Context.error(subject + " must be declared in a project source root (" + roots.join(", ") + ")", position);
 	}
 
 	/** A hook callback takes a prefix of the hook's arguments, then the settings it reads (settingArguments). */
 	static function checkParameters(arguments:Array<{name:String, opt:Bool, t:Type}>, contract:HookContract, label:String, display:String,
-			position:Position):Array<CollectedParameter> {
+			position:Position):Array<PluginHookParameter> {
 		final role = label + " callback " + display;
 		final hookArguments = leadingArguments(arguments, role, "the hook's own arguments", position);
 		if (hookArguments > contract.arguments.length) {
@@ -2511,7 +2100,7 @@ final class WordPress {
 			}
 			Context.error(role + " must accept the filtered value `" + filtered + "` as its first parameter", position);
 		}
-		final parameters:Array<CollectedParameter> = [];
+		final parameters:Array<PluginHookParameter> = [];
 		for (index in 0...hookArguments) {
 			final argument = arguments[index];
 			final expected = contract.arguments[index];
@@ -2524,7 +2113,7 @@ final class WordPress {
 					+ " must be required; WordPress passes an exact prefix of the hook arguments",
 					position);
 			}
-			if (PHP_SUPERGLOBALS.indexOf(argument.name) >= 0) {
+			if (PhpTargetRules.isSuperglobal(argument.name)) {
 				Context.error(label
 					+ " callback "
 					+ display
@@ -2550,7 +2139,7 @@ final class WordPress {
 		parameter whose name starts with it receives that setting.
 	**/
 	static function optionPrefix(position:Position):String {
-		return Setting.optionPrefix(requiredDefine("wordpress-hx-project-id", position));
+		return PluginPlanRules.optionPrefix(requiredDefine("wordpress-hx-project-id", position));
 	}
 
 	/**
@@ -2587,7 +2176,7 @@ final class WordPress {
 		for a text field and a `Bool` for a checkbox. An unknown name or
 		another type fails here.
 	**/
-	static function settingArguments(arguments:Array<{name:String, opt:Bool, t:Type}>, role:String, position:Position):Array<CollectedParameter> {
+	static function settingArguments(arguments:Array<{name:String, opt:Bool, t:Type}>, role:String, position:Position):Array<PluginHookParameter> {
 		final prefix = optionPrefix(position);
 		return [
 			for (argument in arguments) {
@@ -2615,7 +2204,7 @@ final class WordPress {
 						+ " receives the setting "
 						+ argument.name
 						+ ", which is "
-						+ (setting.type == "Bool" ? "a checkbox (Bool)" : "a text field (String)")
+						+ (setting.type == HookBool ? "a checkbox (Bool)" : "a text field (String)")
 						+ ", but it is declared "
 						+ TypeTools.toString(argument.t),
 						position);
@@ -2625,7 +2214,7 @@ final class WordPress {
 		];
 	}
 
-	static function checkResult(result:Type, contract:HookContract, label:String, display:String, position:Position, markupLane:Bool):String {
+	static function checkResult(result:Type, contract:HookContract, label:String, display:String, position:Position, markupLane:Bool):PluginHookValue {
 		final markup = isServerMarkup(result);
 		if (markupLane && !markup) {
 			Context.error(label
@@ -2641,7 +2230,7 @@ final class WordPress {
 			if (!isVoid(result)) {
 				Context.error(label + " callback " + display + " must return Void: WordPress ignores the return value of an action callback", position);
 			}
-			return "Void";
+			return HookVoid;
 		}
 		final expected = TypeTools.toString(contract.result);
 		if (isVoid(result)) {
@@ -2662,7 +2251,7 @@ final class WordPress {
 					+ " value; ServerMarkup can only replace a String",
 					position);
 			}
-			return "ServerMarkup";
+			return HookMarkup;
 		}
 		final type = nativeType(result, label + " callback " + display + " return", position);
 		if (!Context.unify(result, contract.result)) {
@@ -2672,7 +2261,7 @@ final class WordPress {
 	}
 
 	/** The closed Haxe value types the generated public PHP adapter can declare natively. */
-	static function nativeType(type:Type, role:String, position:Position):String {
+	static function nativeType(type:Type, role:String, position:Position):PluginHookValue {
 		if (isServerMarkup(type)) {
 			Context.error(role
 				+
@@ -2690,10 +2279,11 @@ final class WordPress {
 			case TType(_, _):
 				nativeType(Context.follow(type, true), role, position);
 			case TInst(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "String"):
-				"String";
-			case TAbstract(reference, []) if (reference.get().pack.length == 0
-				&& (reference.get().name == "Int" || reference.get().name == "Bool")):
-				reference.get().name;
+				HookString;
+			case TAbstract(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "Int"):
+				HookInt;
+			case TAbstract(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "Bool"):
+				HookBool;
 			case _:
 				Context.error(role + " type " + TypeTools.toString(type) + " has no native PHP type in this profile; use String, Int, or Bool", position);
 		};
@@ -2756,33 +2346,26 @@ final class WordPress {
 		return value + " " + noun + (value == 1 ? "" : "s");
 	}
 
-	static function qualified(callback:CollectedCallback):String {
-		return callback.className + "." + callback.methodName;
+	/** A Haxe method as `<class>.<method>`. */
+	static function qualified(method:{final className:String; final methodName:String;}):String {
+		return method.className + "." + method.methodName;
 	}
 
 	static function validate(values:Map<String, String>, position:Position):Void {
 		for (name in ["name", "description", "author", "license"]) {
-			printableHeader(required(values, name, position), name, position);
+			final value = required(values, name, position);
+			if (!PluginPlanRules.safeHeaderValue(value)) {
+				Context.error("WordPress.plugin " + name + " is not a safe header value", position);
+			}
+			if (!PluginPlanRules.printableAscii(value)) {
+				Context.error("WordPress.plugin " + name + " must use printable ASCII in the current profile", position);
+			}
 		}
-		final version = required(values, "version", position);
-		if (!~/^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$/.match(version)) {
+		if (!PluginPlanRules.validVersion(required(values, "version", position))) {
 			Context.error("WordPress.plugin version must be an exact semantic version", position);
 		}
-		final namespace = required(values, "namespace", position);
-		if (!~/^[A-Z_][A-Za-z0-9_]*(?:\\[A-Z_][A-Za-z0-9_]*)*$/.match(namespace)) {
+		if (!PhpTargetRules.validNamespace(required(values, "namespace", position))) {
 			Context.error("WordPress.plugin namespace must be a relative PHP namespace", position);
-		}
-	}
-
-	static function printableHeader(value:String, label:String, position:Position):Void {
-		if (StringTools.trim(value) != value || value.length == 0 || value.indexOf("*/") >= 0) {
-			Context.error("WordPress.plugin " + label + " is not a safe header value", position);
-		}
-		for (index in 0...value.length) {
-			final code = value.charCodeAt(index);
-			if (code < 0x20 || code > 0x7e) {
-				Context.error("WordPress.plugin " + label + " must use printable ASCII in the current profile", position);
-			}
 		}
 	}
 
@@ -2797,148 +2380,21 @@ final class WordPress {
 				Context.error("WordPress.plugin collection completed without a definition", position);
 			}
 			final output = requiredDefine("wordpress-hx-plan-output", position);
-			File.saveContent(output, encode(plugin) + "\n");
+			File.saveContent(output, PluginPlanCodec.write(plugin) + "\n");
 		});
-	}
-
-	static function encode(plugin:CollectedPlugin):String {
-		return "{"
-			+ '"author":'
-			+ Json.stringify(plugin.author)
-			+ ',"blockRenders":['
-			+ [for (render in plugin.blockRenders) encodeRender(render)].join(",")
-				+ '],"description":'
-				+ Json.stringify(plugin.description)
-				+ ',"endColumn":'
-				+ plugin.location.endColumn
-				+ ',"endLine":'
-				+ plugin.location.endLine
-				+ ',"hooks":['
-				+ [for (hook in plugin.hooks) encodeHook(hook)].join(",")
-					+ '],"kind":"plugin"'
-					+ ',"license":'
-					+ Json.stringify(plugin.license)
-					+ ',"name":'
-					+ Json.stringify(plugin.name)
-					+ ',"namespace":'
-					+ Json.stringify(plugin.namespace)
-					+ ',"profile":'
-					+ Json.stringify(plugin.profile)
-					+ ',"routes":['
-					+ [for (route in plugin.routes) encodeRoute(route)].join(",")
-						+ '],"schema":"wordpress-hx.plugin-plan.v7"'
-						+ ',"settingsPages":['
-						+ [for (page in plugin.settingsPages) encodeSettingsPage(page)].join(",")
-							+ '],"slug":'
-							+ Json.stringify(plugin.slug)
-							+ ',"sourcePath":'
-							+ Json.stringify(portablePath(plugin.location.path))
-							+ ',"startColumn":'
-							+ plugin.location.startColumn
-							+ ',"startLine":'
-							+ plugin.location.startLine
-							+ ',"updateUri":'
-							+ Json.stringify(plugin.updateUri)
-							+ ',"version":'
-							+ Json.stringify(plugin.version)
-							+ "}";
-	}
-
-	static function encodeHook(hook:CollectedHook):String {
-		final callback = hook.callback;
-		final parameters = [
-			for (parameter in callback.parameters)
-				'{"name":'
-				+ Json.stringify(parameter.name)
-				+ ',"type":'
-				+ Json.stringify(parameter.type)
-				+ "}"];
-		return '{"callback":{"className":' + Json.stringify(callback.className) + ',"endColumn":' + callback.location.endColumn + ',"endLine":'
-			+ callback.location.endLine + ',"methodName":' + Json.stringify(callback.methodName) + ',"parameters":[' + parameters.join(",")
-			+ '],"returnType":' + Json.stringify(callback.returnType) + ',"sourcePath":' + Json.stringify(portablePath(callback.location.path))
-			+ ',"startColumn":' + callback.location.startColumn + ',"startLine":' + callback.location.startLine + '},"hook":' + Json.stringify(hook.hook)
-			+ ',"kind":' + Json.stringify(hook.isFilter ? "filter" : "action") + ',"priority":' + hook.priority + "}";
-	}
-
-	static function encodeRender(render:CollectedRender):String {
-		return '{"block":' + Json.stringify(render.block) + ',"className":' + Json.stringify(render.className) + ',"methodName":'
-			+ Json.stringify(render.methodName) + ',"settings":' + encodeParameters(render.settings) + "}";
-	}
-
-	static function encodeRoute(route:CollectedRoute):String {
-		final handler = route.handler;
-		final permission = switch route.permission {
-			case PublicPermission: '{"kind":"public"}';
-			case CapabilityPermission(name): '{"capability":' + Json.stringify(name) + ',"kind":"capability"}';
-		};
-		return '{"handler":{"className":' + Json.stringify(handler.className) + ',"endColumn":' + handler.location.endColumn + ',"endLine":'
-			+ handler.location.endLine + ',"methodName":' + Json.stringify(handler.methodName) + ',"parameters":' + encodeParameters(handler.parameters)
-			+ ',"response":' + encodeParameters(handler.response) + ',"sourcePath":' + Json.stringify(portablePath(handler.location.path))
-			+ ',"startColumn":' + handler.location.startColumn + ',"startLine":' + handler.location.startLine + '},"method":' + Json.stringify(route.method)
-			+ ',"namespace":' + Json.stringify(route.namespace) + ',"path":' + Json.stringify(route.path) + ',"permission":' + permission + "}";
-	}
-
-	static function encodeParameters(parameters:Array<CollectedParameter>):String {
-		return "[" + [
-			for (parameter in parameters)
-				'{"name":' + Json.stringify(parameter.name) + ',"type":' + Json.stringify(parameter.type) + "}"
-		].join(",") + "]";
-	}
-
-	static function encodeCallback(callback:CollectedCallback):String {
-		final parameters = [
-			for (parameter in callback.parameters)
-				'{"name":'
-				+ Json.stringify(parameter.name)
-				+ ',"type":'
-				+ Json.stringify(parameter.type)
-				+ "}"];
-		return '{"className":' + Json.stringify(callback.className) + ',"endColumn":' + callback.location.endColumn + ',"endLine":'
-			+ callback.location.endLine + ',"methodName":' + Json.stringify(callback.methodName) + ',"parameters":[' + parameters.join(",")
-			+ '],"returnType":' + Json.stringify(callback.returnType) + ',"sourcePath":' + Json.stringify(portablePath(callback.location.path))
-			+ ',"startColumn":' + callback.location.startColumn + ',"startLine":' + callback.location.startLine + "}";
-	}
-
-	static function encodeSettingsPage(page:CollectedSettingsPage):String {
-		final intro = page.intro;
-		return '{"capability":'
-			+ Json.stringify(page.capability)
-			+ encodeLocation(page.location)
-			+ ',"intro":'
-			+ (intro == null ? "null" : encodeCallback(intro))
-			+ ',"menuTitle":'
-			+ Json.stringify(page.menuTitle)
-			+ ',"settings":['
-			+ [for (setting in page.settings) encodeSetting(setting)].join(",")
-				+ '],"slug":'
-				+ Json.stringify(page.slug)
-				+ ',"title":'
-				+ Json.stringify(page.title)
-				+ "}";
-	}
-
-	static function encodeSetting(setting:CollectedSetting):String {
-		return '{"label":' + Json.stringify(setting.label) + encodeLocation(setting.location) + ',"name":' + Json.stringify(setting.name) + ',"sanitize":'
-			+ encodeCallback(setting.sanitize) + ',"type":' + Json.stringify(setting.type) + "}";
-	}
-
-	/** The five source location fields, each preceded by a comma. */
-	static function encodeLocation(location:SourceLocation):String {
-		return ',"endColumn":' + location.endColumn + ',"endLine":' + location.endLine + ',"sourcePath":' + Json.stringify(portablePath(location.path))
-			+ ',"startColumn":' + location.startColumn + ',"startLine":' + location.startLine;
 	}
 
 	static function portablePath(path:String):String {
 		return path.split("\\").join("/");
 	}
 
-	static function sourceLocation(position:Position):SourceLocation {
+	static function sourceLocation(position:Position):PluginSourceRange {
 		final info = Context.getPosInfos(position);
 		final source = File.getContent(info.file);
 		final start = lineColumn(source, info.min);
 		final end = lineColumn(source, info.max);
 		return {
-			path: info.file,
+			path: portablePath(info.file),
 			startLine: start.line,
 			startColumn: start.column,
 			endLine: end.line,
@@ -2963,15 +2419,6 @@ final class WordPress {
 
 	static function display(slug:String):String {
 		return [for (part in slug.split("-")) upperFirst(part)].join(" ");
-	}
-
-	static function phpNamespace(slug:String):String {
-		return [for (part in slug.split("-")) phpSegment(part)].join("\\");
-	}
-
-	static function phpSegment(value:String):String {
-		final prefixed = value.charCodeAt(0) >= 48 && value.charCodeAt(0) <= 57 ? "P" + value : value;
-		return upperFirst(prefixed);
 	}
 
 	static function upperFirst(value:String):String {
