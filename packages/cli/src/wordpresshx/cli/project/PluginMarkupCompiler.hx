@@ -14,6 +14,9 @@ import wordpresshx.cli.closedjson.JsonParser;
 import wordpresshx.cli.closedjson.JsonReader;
 import wordpresshx.cli.closedjson.JsonValue;
 import wordpresshx.cli.project.PluginEditorBuild.PluginEditorBlock;
+import wordpresshx.plan.PluginPlan;
+
+using wordpresshx.cli.project.PluginPlanTools;
 
 /** The markup package after reflaxe.php compiled it: its PHP classes, in the order the plugin loads them. */
 typedef PluginMarkupCompilation = {
@@ -189,15 +192,14 @@ class PluginMarkupCompiler {
 			throw missingSdk("no Lix Haxe shim is on PATH");
 		}
 		final reflaxe = reflaxeRoot(haxe);
-		final namespace = plan.namespace + "\\Markup";
+		final namespace = plan.php.namespace + "\\Markup";
 		final sourceRoot = Path.join(context.bootstrap.root, root);
 		final temporaryRoot = Fs.mkdtempSync(Path.join(Fs.realpathSync(Os.tmpdir()), TEMPORARY_PREFIX));
 		try {
 			final graphRoot = Path.join(temporaryRoot, "graph");
 			final apiRoot = Path.join(temporaryRoot, "api");
 			Fs.mkdirSync(apiRoot, 0x1c0);
-			Fs.mkdirSync(Path.join(apiRoot, "wordpresshx"), 0x1c0);
-			Fs.writeFileSync(Path.join(apiRoot, "wordpresshx/WordPress.hx"), PluginMacroRuntime.projectApiSource(), {flag: "wx", mode: 0x1a4});
+			PluginMacroRuntime.writeProjectApi(apiRoot);
 			// Haxe searches the last class path first: the project's source root comes first,
 			// so no project module can replace an SDK, compiler, or parser module.
 			final arguments = [
@@ -332,7 +334,7 @@ class PluginMarkupCompiler {
 		];
 		final settings = plan == null ? [] : [
 			for (setting in plan.renderSettings(block.name, render.className, render.methodName))
-				setting.name + ":" + (setting.valueType() == HookBool ? "Bool" : "String")
+				setting.name + ":" + (setting.type == HookBool ? "Bool" : "String")
 		];
 		return block.name + "=" + render.className + "." + render.methodName + "(" + attributes.concat(settings).join(",") + ")";
 	}

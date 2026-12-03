@@ -1,0 +1,161 @@
+package wordpresshx.cli.project;
+
+import wordpresshx.cli.CliFailure;
+import wordpresshx.plan.PluginPlan;
+import wordpresshx.plan.PluginPlanRules;
+
+/**
+	Queries on a plugin plan that the emitters share. With
+	`using wordpresshx.cli.project.PluginPlanTools`, they read as methods of
+	the plan types, such as `plan.callbacks()`.
+**/
+class PluginPlanTools {
+	/** A Haxe method as `<class>.<method>`: the identity of a hook callback, route handler, or render function. */
+	public static function identity(method:{final className:String; final methodName:String;}):String {
+		return method.className + "." + method.methodName;
+	}
+
+	/**
+		Whether a hook callback, route handler, or render function parameter
+		is a setting parameter: its name starts with the plugin's option
+		prefix, so the adapter passes that setting's stored value instead of a
+		WordPress argument.
+	**/
+	public static function isSetting(plan:PluginPlan, parameter:PluginHookParameter):Bool {
+		return StringTools.startsWith(parameter.name, PluginPlanRules.optionPrefix(plan.slug));
+	}
+
+	/** WordPress accepted_args: how many of the hook's arguments the callback takes; its setting parameters come from the options. */
+	public static function acceptedArgs(plan:PluginPlan, hook:PluginHook):Int {
+		return [
+			for (parameter in hook.callback.parameters)
+				if (!isSetting(plan, parameter)) parameter
+		].length;
+	}
+
+	/** Every setting of every settings page, in declaration order. */
+	public static function settings(plan:PluginPlan):Array<PluginSetting> {
+		return [for (page in plan.settingsPages) for (setting in page.settings) setting];
+	}
+
+	/** The settings the render function of this dynamic block takes after its attributes, as the plan records them. */
+	public static function renderSettings(plan:PluginPlan, block:String, className:String, methodName:String):Array<PluginSetting> {
+		for (render in plan.blockRenders) {
+			if (render.block == block) {
+				if (render.className != className || render.methodName != methodName) {
+					throw new CliFailure("WPHX3301", "the plugin plan records another render function for block " + block, 6, "haxe-typing-and-plan", null,
+						["Rebuild; the plugin plan and the editor entry must come from the same build."]);
+				}
+				final declared = settings(plan);
+				return [
+					for (parameter in render.settings)
+						for (setting in declared)
+							if (setting.name == parameter.name)
+								setting
+				];
+			}
+		}
+		throw new CliFailure("WPHX3301", "the plugin plan does not record the render function of block " + block, 6, "haxe-typing-and-plan", null,
+			["Rebuild; the plugin plan and the editor entry must come from the same build."]);
+	}
+
+	/**
+		Hook callbacks outside the markup package, route handlers, and setting
+		sanitize callbacks are compiled by stock Haxe, so they are what require
+		the private runtime.
+	**/
+	public static function hasPrivateRuntime(plan:PluginPlan):Bool {
+		return privateCallbacks(plan).length > 0 || plan.routes.length > 0 || plan.settingsPages.length > 0;
+	}
+
+	/**
+		Every distinct hook callback outside the markup package and every
+		sanitize callback, in that order: what the private stock-Haxe runtime
+		compiles. Route handlers are listed by `routeHandlers`, markup callbacks
+		by `markupCallbacks`.
+	**/
+	public static function privateCallbacks(plan:PluginPlan):Array<PluginHookCallback> {
+		final distinct = callbacks(plan);
+		final result = [for (callback in distinct) if (callback.returnType != HookMarkup) callback];
+		final seen = [for (callback in distinct) identity(callback) => true];
+		for (page in plan.settingsPages) {
+			for (setting in page.settings) {
+				if (!seen.exists(identity(setting.sanitize))) {
+					seen.set(identity(setting.sanitize), true);
+					result.push(setting.sanitize);
+				}
+			}
+		}
+		return result;
+	}
+
+	/** Distinct callbacks of the markup package, which reflaxe.php compiles, in first-registration order. */
+	public static function markupCallbacks(plan:PluginPlan):Array<PluginHookCallback> {
+		return [
+			for (callback in callbacks(plan))
+				if (callback.returnType == HookMarkup) callback
+		];
+	}
+
+	/** The settings pages that print a markup-package intro above their form. */
+	public static function introPages(plan:PluginPlan):Array<PluginSettingsPage> {
+		return [for (page in plan.settingsPages) if (page.intro != null) page];
+	}
+
+	/** Distinct hook callbacks in first-registration order; one native adapter method each. */
+	public static function callbacks(plan:PluginPlan):Array<PluginHookCallback> {
+		final seen = new Map<String, Bool>();
+		final result:Array<PluginHookCallback> = [];
+		for (hook in plan.hooks) {
+			if (!seen.exists(identity(hook.callback))) {
+				seen.set(identity(hook.callback), true);
+				result.push(hook.callback);
+			}
+		}
+		return result;
+	}
+
+	/** Distinct route handlers in first-registration order; one native adapter method each. */
+	public static function routeHandlers(plan:PluginPlan):Array<PluginRouteHandler> {
+		final seen = new Map<String, Bool>();
+		final result:Array<PluginRouteHandler> = [];
+		for (route in plan.routes) {
+			if (!seen.exists(identity(route.handler))) {
+				seen.set(identity(route.handler), true);
+				result.push(route.handler);
+			}
+		}
+		return result;
+	}
+
+	/** Distinct route capabilities in first-registration order; one native permission method each. */
+	public static function capabilities(plan:PluginPlan):Array<String> {
+		final result:Array<String> = [];
+		for (route in plan.routes) {
+			switch route.permission {
+				case RouteCapability(name) if (result.indexOf(name) < 0):
+					result.push(name);
+				case RouteCapability(_) | RoutePublic:
+			}
+		}
+		return result;
+	}
+
+	/** The named groups of a route's path, in pattern order; each is one handler parameter. */
+	public static function groups(route:PluginRoute):Array<String> {
+		return switch RestRules.check(route.path) {
+			case ValidPath(names): names;
+			case InvalidPath(reason): throw new CliFailure("WPHX5200", "REST route path " + reason, 6, "private-php-emission");
+		};
+	}
+
+	/** The handler parameter for one named group. */
+	public static function parameter(route:PluginRoute, group:String):PluginHookParameter {
+		for (parameter in route.handler.parameters) {
+			if (parameter.name == group) {
+				return parameter;
+			}
+		}
+		throw new CliFailure("WPHX5200", "REST route group " + group + " has no handler parameter", 6, "private-php-emission");
+	}
+}

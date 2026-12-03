@@ -1,0 +1,96 @@
+package wordpresshx.plan;
+
+/**
+	The PHP emitter's rules for the values of a plugin plan, shared by the
+	`WordPress.plugin` macro and the wphx plan reader.
+
+	The emitter turns every hook callback, route handler, permission check,
+	and settings page into a method of one PHP adapter class named after the
+	plan's Haxe names, so the names it generates must not collide and the
+	names it copies must be valid in PHP. `PluginPlanRules` holds the rules
+	that do not depend on the emitter.
+**/
+final class PhpTargetRules {
+	static final NAMESPACE = ~/^[A-Z_][A-Za-z0-9_]*(?:\\[A-Z_][A-Za-z0-9_]*)*$/;
+
+	/** The PHP superglobals, which PHP does not allow as parameter names. */
+	public static final SUPERGLOBALS = [
+		"GLOBALS",
+		"_SERVER",
+		"_GET",
+		"_POST",
+		"_FILES",
+		"_COOKIE",
+		"_SESSION",
+		"_REQUEST",
+		"_ENV"
+	];
+
+	/** Route parameter names that the generated REST adapter uses for its own variables, or that PHP reserves. */
+	public static final REST_ADAPTER_VARIABLES = ["request", "record", "this"];
+
+	/** Methods that the adapter class declares for itself, compared as `adapterMethodKey` compares names. */
+	static final ADAPTER_METHODS = ["registerrestroutes", "registerblocks"];
+
+	/** A relative PHP namespace, such as `Recipe\Cards`. */
+	public static function validNamespace(namespace:String):Bool {
+		return PluginPlanRules.whole(NAMESPACE, namespace);
+	}
+
+	/** The namespace a plugin gets when its declaration names none: each slug word capitalized, a word that starts with a digit prefixed with `P`. */
+	public static function defaultNamespace(slug:String):String {
+		return [
+			for (part in slug.split("-"))
+				upperFirst(part.charCodeAt(0) >= "0".code && part.charCodeAt(0) <= "9".code ? "P" + part : part)
+		].join("\\");
+	}
+
+	public static function isSuperglobal(name:String):Bool {
+		return SUPERGLOBALS.indexOf(name) >= 0;
+	}
+
+	/** A parameter name PHP accepts: neither `$this` nor a superglobal. */
+	public static function acceptsParameter(name:String):Bool {
+		return name != "this" && !isSuperglobal(name);
+	}
+
+	/** PHP method names are case-insensitive: two names with the same key are the same method. */
+	public static function adapterMethodKey(name:String):String {
+		return name.toLowerCase();
+	}
+
+	/** A Haxe method name that the adapter cannot copy: one of its own methods, or a PHP magic method name. */
+	public static function reservedAdapterMethod(name:String):Bool {
+		return ADAPTER_METHODS.indexOf(adapterMethodKey(name)) >= 0 || StringTools.startsWith(name, "__");
+	}
+
+	/** The adapter method that checks one route capability; capabilities are lowercase, so distinct ones never collide. */
+	public static function permissionMethod(capability:String):String {
+		return "can_" + capability;
+	}
+
+	/** The adapter method that returns an option's stored value as its field shows it; every generated reader of the option calls it. */
+	public static function settingReadMethod(optionName:String):String {
+		return "setting_" + optionName;
+	}
+
+	/** The adapter methods that register every page (on `admin_menu`), every setting (on `init`), and every section and field (on `admin_init`). */
+	public static function settingsRegistrationMethods():Array<String> {
+		return ["register_settings_pages", "register_settings", "register_settings_fields"];
+	}
+
+	/** The adapter methods generated for one settings page: its render method, then three per setting. */
+	public static function settingsPageMethods(slug:String, optionNames:Array<String>):Array<String> {
+		final names = ["render_" + slug.split("-").join("_")];
+		for (option in optionNames) {
+			names.push("field_" + option);
+			names.push("sanitize_" + option);
+			names.push(settingReadMethod(option));
+		}
+		return names;
+	}
+
+	static function upperFirst(value:String):String {
+		return value.substr(0, 1).toUpperCase() + value.substr(1);
+	}
+}

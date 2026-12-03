@@ -7,13 +7,15 @@ import reflaxe.php.ir.PhpQualifiedName;
 import reflaxe.php.ir.PhpSourceRange;
 import wordpress.hx.compiler.php.profile.PluginBootstrapPlan;
 import wordpress.hx.compiler.php.profile.WordPressBlockRegistration;
-import wordpress.hx.compiler.php.profile.WordPressHookKind;
 import wordpress.hx.compiler.php.profile.Wp70PhpProfile;
 import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.closedjson.JsonValue;
 import wordpresshx.cli.project.PluginEditorBuild.PluginEditorBlock;
 import wordpresshx.cli.project.PluginMarkupCompiler.PluginMarkupCompilation;
 import wordpresshx.cli.scaffold.ScaffoldJson;
+import wordpresshx.plan.PluginPlan;
+
+using wordpresshx.cli.project.PluginPlanTools;
 
 /**
 	The plugin's PHP files and, when it has hook callbacks or route handlers,
@@ -39,9 +41,8 @@ class PluginEmitter {
 	**/
 	public static function emitPhp(context:ProjectContext, plan:PluginPlan, blocks:Array<PluginEditorBlock>):PluginPhpEmission {
 		final markup = PluginCompilationRegistry.markup(context.bootstrap.root);
-		final header = plan.header();
-		final bootstrap = new PluginBootstrapPlan(plan.slug, header, PhpQualifiedName.relative(plan.namespace),
-			PhpSourceRange.at(plan.sourcePath, plan.startLine, plan.startColumn, plan.endLine, plan.endColumn));
+		final header = PluginPhpTarget.header(plan);
+		final bootstrap = new PluginBootstrapPlan(plan.slug, header, PluginPhpTarget.namespace(plan), PluginPhpTarget.source(plan.location));
 		final privateRuntime = plan.hasPrivateRuntime() ? PluginPrivateRuntimeCompiler.compile(context, plan) : null;
 		final registrations = [
 			for (block in blocks)
@@ -99,8 +100,8 @@ class PluginEmitter {
 			ScaffoldJson.field("author", ScaffoldJson.text(plan.author)),
 			ScaffoldJson.field("license", ScaffoldJson.text(plan.license)),
 			ScaffoldJson.field("updateUri", ScaffoldJson.text(plan.updateUri)),
-			ScaffoldJson.field("namespace", ScaffoldJson.text(plan.namespace)),
-			ScaffoldJson.field("hooks", ScaffoldJson.array([for (hook in plan.hooks) hookValue(hook)])),
+			ScaffoldJson.field("namespace", ScaffoldJson.text(plan.php.namespace)),
+			ScaffoldJson.field("hooks", ScaffoldJson.array([for (hook in plan.hooks) hookValue(plan, hook)])),
 			ScaffoldJson.field("routes", ScaffoldJson.array([for (route in plan.routes) routeValue(route)])),
 			ScaffoldJson.field("settingsPages", ScaffoldJson.array([for (page in plan.settingsPages) settingsPageValue(page)])),
 			ScaffoldJson.field("blockRenders", ScaffoldJson.array([
@@ -112,13 +113,7 @@ class PluginEmitter {
 						ScaffoldJson.field("settings", ScaffoldJson.array([for (setting in render.settings) ScaffoldJson.text(setting.name)]))
 					])
 			])),
-			ScaffoldJson.field("source", ScaffoldJson.object([
-				ScaffoldJson.field("path", ScaffoldJson.text(plan.sourcePath)),
-				ScaffoldJson.field("startLine", ScaffoldJson.number(plan.startLine)),
-				ScaffoldJson.field("startColumn", ScaffoldJson.number(plan.startColumn)),
-				ScaffoldJson.field("endLine", ScaffoldJson.number(plan.endLine)),
-				ScaffoldJson.field("endColumn", ScaffoldJson.number(plan.endColumn))
-			]))
+			ScaffoldJson.field("source", sourceValue(plan.location))
 		]), false), "utf8");
 		final resultBytes = Buffer.from(ScaffoldJson.document(ScaffoldJson.object([
 			ScaffoldJson.field("schema", ScaffoldJson.text("wordpress-hx.plugin-emission.v4")),
@@ -157,23 +152,17 @@ class PluginEmitter {
 		return new PluginEmission(plan, files, planBytes, resultBytes);
 	}
 
-	static function hookValue(hook:PluginHook):JsonValue {
+	static function hookValue(plan:PluginPlan, hook:PluginHook):JsonValue {
 		final callback = hook.callback;
 		return ScaffoldJson.object([
-			ScaffoldJson.field("kind", ScaffoldJson.text(hook.kind == Action ? "action" : "filter")),
+			ScaffoldJson.field("kind", ScaffoldJson.text(hook.kind)),
 			ScaffoldJson.field("hook", ScaffoldJson.text(hook.hookName)),
 			ScaffoldJson.field("priority", ScaffoldJson.number(hook.priority)),
-			ScaffoldJson.field("acceptedArgs", ScaffoldJson.number(hook.acceptedArgs())),
+			ScaffoldJson.field("acceptedArgs", ScaffoldJson.number(plan.acceptedArgs(hook))),
 			ScaffoldJson.field("callback", ScaffoldJson.object([
 				ScaffoldJson.field("className", ScaffoldJson.text(callback.className)),
 				ScaffoldJson.field("methodName", ScaffoldJson.text(callback.methodName)),
-				ScaffoldJson.field("source", ScaffoldJson.object([
-					ScaffoldJson.field("path", ScaffoldJson.text(callback.sourcePath)),
-					ScaffoldJson.field("startLine", ScaffoldJson.number(callback.startLine)),
-					ScaffoldJson.field("startColumn", ScaffoldJson.number(callback.startColumn)),
-					ScaffoldJson.field("endLine", ScaffoldJson.number(callback.endLine)),
-					ScaffoldJson.field("endColumn", ScaffoldJson.number(callback.endColumn))
-				]))
+				ScaffoldJson.field("source", sourceValue(callback.location))
 			]))
 		]);
 	}
@@ -194,13 +183,7 @@ class PluginEmitter {
 			ScaffoldJson.field("handler", ScaffoldJson.object([
 				ScaffoldJson.field("className", ScaffoldJson.text(handler.className)),
 				ScaffoldJson.field("methodName", ScaffoldJson.text(handler.methodName)),
-				ScaffoldJson.field("source", ScaffoldJson.object([
-					ScaffoldJson.field("path", ScaffoldJson.text(handler.sourcePath)),
-					ScaffoldJson.field("startLine", ScaffoldJson.number(handler.startLine)),
-					ScaffoldJson.field("startColumn", ScaffoldJson.number(handler.startColumn)),
-					ScaffoldJson.field("endLine", ScaffoldJson.number(handler.endLine)),
-					ScaffoldJson.field("endColumn", ScaffoldJson.number(handler.endColumn))
-				]))
+				ScaffoldJson.field("source", sourceValue(handler.location))
 			]))
 		]);
 	}
@@ -217,20 +200,25 @@ class PluginEmitter {
 					ScaffoldJson.object([
 						ScaffoldJson.field("name", ScaffoldJson.text(setting.name)),
 						ScaffoldJson.field("label", ScaffoldJson.text(setting.label)),
-						ScaffoldJson.field("type", ScaffoldJson.text(setting.valueType() == HookBool ? "Bool" : "String")),
+						ScaffoldJson.field("type", ScaffoldJson.text(setting.type == HookBool ? "Bool" : "String")),
 						ScaffoldJson.field("sanitize", ScaffoldJson.object([
 							ScaffoldJson.field("className", ScaffoldJson.text(setting.sanitize.className)),
 							ScaffoldJson.field("methodName", ScaffoldJson.text(setting.sanitize.methodName))
 						]))
 					])
 			])),
-			ScaffoldJson.field("source", ScaffoldJson.object([
-				ScaffoldJson.field("path", ScaffoldJson.text(page.sourcePath)),
-				ScaffoldJson.field("startLine", ScaffoldJson.number(page.startLine)),
-				ScaffoldJson.field("startColumn", ScaffoldJson.number(page.startColumn)),
-				ScaffoldJson.field("endLine", ScaffoldJson.number(page.endLine)),
-				ScaffoldJson.field("endColumn", ScaffoldJson.number(page.endColumn))
-			]))
+			ScaffoldJson.field("source", sourceValue(page.location))
+		]);
+	}
+
+	/** A source range as the published plan records it. */
+	static function sourceValue(range:PluginSourceRange):JsonValue {
+		return ScaffoldJson.object([
+			ScaffoldJson.field("path", ScaffoldJson.text(range.path)),
+			ScaffoldJson.field("startLine", ScaffoldJson.number(range.startLine)),
+			ScaffoldJson.field("startColumn", ScaffoldJson.number(range.startColumn)),
+			ScaffoldJson.field("endLine", ScaffoldJson.number(range.endLine)),
+			ScaffoldJson.field("endColumn", ScaffoldJson.number(range.endColumn))
 		]);
 	}
 

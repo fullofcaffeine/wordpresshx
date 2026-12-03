@@ -3,6 +3,7 @@ package wordpresshx.cli.project;
 import wordpresshx.cli.project.PluginEditorBuild.PluginEditorBlock;
 import wordpresshx.cli.project.PluginEditorBuild.PluginEditorCompilation;
 import wordpresshx.cli.project.PluginMarkupCompiler.PluginMarkupCompilation;
+import wordpresshx.plan.PluginPlan;
 
 /** Process-local handoff from one bounded compiler invocation to its build. */
 class PluginCompilationRegistry {

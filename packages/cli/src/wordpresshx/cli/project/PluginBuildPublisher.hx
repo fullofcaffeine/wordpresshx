@@ -17,6 +17,9 @@ import wordpresshx.cli.project.ProjectJson as OwnershipJson;
 import wordpresshx.cli.ownership.OwnershipResult;
 import wordpresshx.cli.ownership.StageSnapshot;
 import wordpresshx.cli.ownership.StageValidator;
+import wordpresshx.plan.PluginPlan;
+
+using wordpresshx.cli.project.PluginPlanTools;
 
 /** Publish one native plugin generation through the established owner protocol. */
 class PluginBuildPublisher {
@@ -186,9 +189,9 @@ class PluginBuildPublisher {
 	static function manifest(context:ProjectContext, emission:PluginEmission, paths:ProjectOwnershipPaths, artifacts:Array<PreparedArtifact>,
 			quality:Null<PluginPhpQualityResult>):JsonValue {
 		final lock = PluginLockReader.read(context);
-		final sourceBytes = ProjectFiles.read(context.bootstrap.root, emission.plan.sourcePath, "plugin declaration", "artifact-validation");
+		final sourceBytes = ProjectFiles.read(context.bootstrap.root, emission.plan.location.path, "plugin declaration", "artifact-validation");
 		final sourceSpan = OwnershipJson.object([
-			"path" => emission.plan.sourcePath,
+			"path" => emission.plan.location.path,
 			"sourceSha256" => OwnershipJson.digest(sourceBytes),
 			"start" => OwnershipJson.object(["offset" => 0, "line" => 1, "column" => 0]),
 			"end" => endPosition(sourceBytes),

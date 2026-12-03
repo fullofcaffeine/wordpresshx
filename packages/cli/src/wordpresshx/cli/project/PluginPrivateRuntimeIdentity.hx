@@ -1,6 +1,7 @@
 package wordpresshx.cli.project;
 
 import wordpresshx.cli.Content;
+import wordpresshx.plan.PluginPlan;
 
 /** Stable package-specific namespace derived from authenticated Haxe identity. */
 class PluginPrivateRuntimeIdentity {

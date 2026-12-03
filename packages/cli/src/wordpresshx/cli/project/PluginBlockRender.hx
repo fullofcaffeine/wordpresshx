@@ -23,14 +23,3 @@ typedef PluginBlockRender = {
 	final methodName:String;
 	final parameters:Array<PluginBlockAttribute>;
 }
-
-/**
-	What the plugin plan records for one dynamic block's render function: the
-	plugin settings it takes after the block's attributes, in order.
-**/
-typedef PluginRenderSettings = {
-	final block:String;
-	final className:String;
-	final methodName:String;
-	final settings:Array<PluginSetting>;
-}
