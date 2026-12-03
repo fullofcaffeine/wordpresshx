@@ -389,10 +389,37 @@ StaticBlock.register(NoteAttributes, {
 });
 ```
 
+`DynamicBlock.register` declares a dynamic block the same way, with no `save`
+and no deprecations. Its `render` field is the full path of the server
+function that renders the front end, in the package that
+`-D wordpress_hx_block_render_package` names (for `wphx build`, the plugin's
+markup package). The browser compile reads that path but does not type the
+function, which is server HXX; it checks that the path is in the render
+package and that the module file exists (`WPX6122`), and it registers only the
+`edit` view, so Gutenberg's default `save` stores the block as a comment with
+its attributes. Every attribute must be a `String`, `Int`, or `Bool` with a
+`@:wpDefault` and no `@:wpSource` (`WPX6121`). The static block plan records
+the render function and its parameters (the attribute names, in declaration
+order) for the server compile, which checks the function. Static and dynamic
+blocks share one plan, one `block.json` emitter, and the
+`wordpress_hx_static_block_limit` count. See the CLI README for the server
+half.
+
+```haxe
+DynamicBlock.register(CardAttributes, {
+  name: "typed-cards/card",
+  title: "Typed card",
+  category: BlockCategory.Widgets,
+  edit: Card.edit,
+  render: typed.cards.markup.CardView.render
+});
+```
+
 Follow the beginner walkthrough in
 [`test/static-block-fixture`](test/static-block-fixture/README.md). Its gate
 proves deterministic Genes TSX, strict TypeScript, official WordPress bundles,
-native Gutenberg parse/serialize/replay bytes, eight compile failures, real
+native Gutenberg parse/serialize/replay bytes, the static and dynamic block
+compile failures in `test-negative-static-block`, real
 insert/edit/undo/redo/save/reload, public frontend markup, and an old-content
 migration with no recovery prompt:
 

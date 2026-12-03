@@ -122,8 +122,7 @@ class PluginRestAdapter {
 	static function allMatch(values:Array<{type:PluginHookValue, value:PhpExpr}>):PhpExpr {
 		var matches:Null<PhpExpr> = null;
 		for (value in values) {
-			final check = PhpFunctionCall(PluginHookAdapter.typeCheck(value.type), [value.value]);
-			matches = matches == null ? check : PhpBinop("&&", matches, check);
+			matches = PluginHookAdapter.typeCheck(matches, value.type, value.value);
 		}
 		if (matches == null) {
 			throw new wordpresshx.cli.CliFailure("WPHX5200", "a REST type check needs at least one value", 6, "private-php-emission");

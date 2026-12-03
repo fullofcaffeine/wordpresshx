@@ -110,6 +110,7 @@ fi
 haxelib run formatter --check \
   -s "${package_root}/src/wordpress/hx/gutenberg/block" \
   -s "${package_root}/test/static-block-fixture/src" \
+  -s "${package_root}/test/dynamic-block-fixture/src" \
   -s "${package_root}/test-negative-static-block"
 
 weak_type_guard="${repository_root}/scripts/lint/haxe-weak-type-guard.py"
@@ -119,6 +120,7 @@ python3 "${weak_type_guard}" \
   "${repository_root}/packages/build/src" \
   "${package_root}/src" \
   "${package_root}/test/static-block-fixture/src" \
+  "${package_root}/test/dynamic-block-fixture/src" \
   "${package_root}/test-negative-static-block"
 
 temporary_parent="${package_root}/.sdk061-tmp"
@@ -155,9 +157,11 @@ generate_browser() {
 generate_browser "${build_root}"
 generate_browser "${replay_root}"
 
+# usage: expect_compile_failure <fixture> <diagnostic> [extra Haxe arguments...]
 expect_compile_failure() {
   local fixture="$1"
   local diagnostic="$2"
+  shift 2
   local output="${negative_root}/${fixture}.txt"
   local plan="${negative_root}/${fixture}.json"
   if (
@@ -170,6 +174,7 @@ expect_compile_failure() {
       -cp test/static-block-fixture/src \
       -main Main \
       -D "wordpress_hx_static_block_plan=${plan}" \
+      "$@" \
       -js "${negative_root}/${fixture}.tsx"
   ) >"${output}" 2>&1; then
     echo "negative static block fixture unexpectedly compiled: ${fixture}" >&2
@@ -192,6 +197,18 @@ expect_compile_failure spoof_deprecation WPX6114
 expect_compile_failure missing_title WPX6110
 expect_compile_failure string_category WPX6027
 expect_compile_failure leading_digit_name WPX6111
+
+# DynamicBlock.register: the browser compile reads, but never types, the
+# server render function, so these checks are all it can do; the server
+# compile checks the function itself (scripts/scaffold/test-plugin-dynamic-block.py).
+dynamic_arguments=(-cp test/dynamic-block-fixture/src -D wordpress_hx_block_render_package=cards.markup)
+expect_compile_failure dynamic_render_outside "WPX6122: render must name a function in the package cards.markup by its full path" "${dynamic_arguments[@]}"
+expect_compile_failure dynamic_render_missing "WPX6122: render names cards.markup.MissingView, but no source root has cards/markup/MissingView.hx." "${dynamic_arguments[@]}"
+expect_compile_failure dynamic_no_package "WPX6122: dynamic blocks need -D wordpress_hx_block_render_package=<package>" -cp test/dynamic-block-fixture/src
+expect_compile_failure dynamic_source_attribute "WPX6121: dynamic block attribute title cannot use @:wpSource" "${dynamic_arguments[@]}"
+expect_compile_failure dynamic_float_attribute "WPX6121: dynamic block attribute ratio must be String, Int, or Bool" "${dynamic_arguments[@]}"
+expect_compile_failure dynamic_with_save "WPX6120: unknown field save." "${dynamic_arguments[@]}"
+expect_compile_failure dynamic_second_block "WPX6119: this build bundles at most 1 block(s) per editor entry; wordpresshx/second is one too many." "${dynamic_arguments[@]}" -D wordpress_hx_static_block_limit=1
 
 cp -f "${package_root}/editor-tooling/package.json" "${tooling_root}/package.json"
 cp -f "${package_root}/editor-tooling/package-lock.json" "${tooling_root}/package-lock.json"

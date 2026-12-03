@@ -249,15 +249,159 @@ dynamic import or editor CSS, fails as `WPHX3505` instead of shipping without
 it. Block names follow Gutenberg's rule, `^[a-z][a-z0-9-]*/[a-z][a-z0-9-]*$`,
 at every layer.
 
-This first slice bundles exactly one static block per plugin; a second
-`StaticBlock.register` fails at its own line (`WPX6119`). Stylesheets, view
-scripts, dynamic blocks, and other editor surfaces are not wired into
-`wphx build` yet. `wphx dev` runs the same editor build in each generation, and
+This first slice bundles exactly one block per plugin, static or dynamic; a
+second `StaticBlock.register` or `DynamicBlock.register` fails at its own line
+(`WPX6119`). Stylesheets, view scripts, and other editor surfaces are not wired
+into `wphx build` yet. `wphx dev` runs the same editor build in each generation, and
 its published-tree check knows the block files, but no test covers `dev` with an
 editor entry yet. The editor build runs the
 browser SDK exposed next to the CLI as `browser-sdk`
 (`scripts/scaffold/expose-browser-sdk.sh`), with the Lix Haxe shim on `PATH`,
 `lix download` run in `packages/gutenberg`, and its `build-tooling` installed.
+
+### Dynamic blocks
+
+A dynamic block keeps its attributes in the post and renders its front-end
+HTML on the server for every request. The editor entry declares it with
+`DynamicBlock.register`: the same metadata and `edit` view as a static block,
+no `save`, and `render`, the full path of a function in the markup package (see
+the next section):
+
+```haxe
+package typed.cards.editor;
+
+final class Editor {
+    public static function main():Void {
+        DynamicBlock.register(CardAttributes, {
+            name: "typed-cards/card",
+            title: "Typed card",
+            category: BlockCategory.Widgets,
+            edit: Card.edit,
+            render: typed.cards.markup.CardView.render
+        });
+    }
+}
+```
+
+```haxe
+package typed.cards.markup;
+
+final class CardView {
+    public static function render(title:String, count:Int, highlighted:Bool):ServerMarkup {
+        return <section class="typed-card" data-title={title}>
+            <h2>{title}</h2>
+            <p>{count} items</p>
+            <if {highlighted}><strong>Featured</strong></if>
+        </section>;
+    }
+}
+```
+
+Every attribute of `CardAttributes` is a `String`, `Int`, or `Bool` with a
+`@:wpDefault` and no `@:wpSource`; the render function takes one parameter per
+attribute, with the same name and type, in the order the class declares them.
+The editor entry names the render function by its full path and must not
+import it: it is server HXX, which the Genes compile cannot type. The Genes
+compile only checks that the path is in the markup package and that its module
+file exists (`WPX6122`); the reflaxe.php compile of the markup package checks
+the function itself.
+
+Plain `wphx build` then:
+
+1. types the editor entry (after the stock typing, before the markup package)
+   and writes `block.json` as for a static block; `asset-build` later bundles
+   `editor.js` the same way. The entry registers only the `edit` view, and
+   Gutenberg's default `save` returns null, so the editor stores only the
+   block comment with the attributes that differ from their defaults;
+2. compiles the markup package through reflaxe.php and checks that the render
+   function is a public static method that returns exactly `ServerMarkup`
+   (not `Null<ServerMarkup>`) and takes exactly the attribute parameters, on
+   its module's primary class, which is neither extern nor generic. The
+   adapter calls the PHP class and method named after the Haxe path, so
+   neither may be renamed with `@:native`, and no other class or method may
+   take those names with `@:native`. Otherwise the build fails as `WPHX2002`
+   at that method. The same check now applies to hook callbacks of the
+   markup package; and
+3. generates a render adapter in `includes/PrivateBridge.php` and registers it
+   as the block's `render_callback`:
+
+```php
+public static function renderCard($block_attributes = null): string {
+	if ( \is_array( $block_attributes ) ) {
+		$title = $block_attributes['title'] ?? 'Untitled';
+		$count = $block_attributes['count'] ?? 3;
+		$highlighted = $block_attributes['highlighted'] ?? false;
+		if ( \is_string( $title ) && \is_int( $count ) && $count >= -2147483648 && $count <= 2147483647 && \is_bool( $highlighted ) ) {
+			return \Typed\Cards\Markup\Hx_5_typed_5_cards_6_markup_8_CardView::render( $title, $count, $highlighted );
+		}
+	}
+	\_doing_it_wrong( 'Typed\\Cards\\PrivateBridge::renderCard', 'Typed Cards (typed-cards): block typed-cards/card received attributes that do not match (string $title, int $count, bool $highlighted); it rendered nothing.', '0.0.0' );
+	return '';
+}
+
+public static function registerBlocks(): void {
+	\register_block_type( __DIR__ . '/../blocks/card', array(
+		'render_callback' => array( self::class, 'renderCard' ),
+	) );
+}
+```
+
+WordPress replaces a missing or schema-invalid attribute with its `block.json`
+default before it calls the adapter, but its schema check also accepts `"5"`,
+`2.0`, and integers wider than Haxe's 32-bit `Int` for an integer, and
+`"true"` or `1` for a boolean, and another caller can pass anything. So the
+adapter uses the `block.json` default for a missing or null attribute and
+otherwise requires exactly the Haxe type: a PHP string, a PHP bool, or a PHP
+int within -2147483648..2147483647 (the hook and REST adapters check an `Int`
+the same way). When one
+attribute has another type, it renders nothing and reports the call with
+`_doing_it_wrong()` (shown when `WP_DEBUG` is on); it never writes a raw
+attribute value. Its defaults are read from the generated `block.json`, so they
+are the defaults WordPress uses. Block bindings can replace attribute values
+after WordPress's schema check, so the adapter's own type check, not
+WordPress's, is what keeps a mistyped value from the render function.
+WordPress runs shortcodes over post content after it renders blocks, so
+shortcode text in a string attribute expands in element text as it would in
+any paragraph, and inside an attribute value such as `data-title`, where
+WordPress filters the expansion through kses.
+
+The adapter is named `render` plus the block's slug in PascalCase
+(`renderCard` for `typed-cards/card`). PHP method names are case-insensitive,
+so a hook callback, route handler, or settings method whose adapter method has
+the same name fails the build as `WPHX3506`.
+
+The adapter takes one parameter because `WP_Block_Type::render()` passes only
+two of the three arguments WordPress documents for `render_callback`, and the
+block's content and `WP_Block` are not used. The registration uses
+`render_callback` rather than a `render` file in `block.json`: the adapter is
+an ordinary class method that passes the same PHP quality gate as the other
+public files, with no template that echoes output.
+
+Limits: one block per plugin; `String`, `Int`, and `Bool` attributes only; the
+editor shows the `edit` view, not a server-rendered preview; the render
+function does not receive `$content`, the `WP_Block`, or block context, and
+does not call `get_block_wrapper_attributes()`. So the block supports that
+WordPress applies only through that function (an extra CSS class, the
+generated `wp-block-*` class, colors, spacing, typography) do not reach the
+front end, while the ones it applies by filtering the rendered HTML's first
+tag on `render_block` (custom CSS, block visibility) do; and `wphx dev` with a
+dynamic block is untested. `scripts/scaffold/test-plugin-dynamic-block.py`, which
+`scripts/scaffold/test-plugin-blocks.py` runs, checks the hand-reviewed
+goldens in `test/plugin-dynamic-block`, that the plugin ZIP holds exactly the
+published plugin files (the markup class and the block files included), that
+no server code reaches
+`editor.js`, and the compile-negative cases (a render function that does not
+return `ServerMarkup`, one whose parameter types differ from the attributes,
+one whose parameters are in another order, one renamed with `@:native` next
+to a `String` helper that takes its PHP name, and one outside the markup
+package), and the `WPHX3506` name clash. The blocks
+WordPress 7.0 lane then checks
+that WordPress registers the block as dynamic with the adapter as its
+callback, that `render_block()` renders hostile attributes escaped and
+mistyped ones as nothing, and, in Playwright, that inserting the block with
+hostile attributes and then editing it in the editor changes the public page.
+`packages/gutenberg/scripts/test-static-block.sh` checks the other
+`DynamicBlock.register` errors, including a second block.
 
 ## Server HXX in the markup package
 
@@ -298,7 +442,7 @@ Plain `wphx build` (and `check` and `build --dry-run`) then, during
 
 ```php
 public static function decorate($title = null, $postId = null) {
-	if ( \is_string( $title ) && \is_int( $postId ) ) {
+	if ( \is_string( $title ) && \is_int( $postId ) && $postId >= -2147483648 && $postId <= 2147483647 ) {
 		return \Typed\News\Markup\Hx_5_typed_4_news_6_markup_10_TitleBadge::decorate( $title, $postId );
 	}
 	...
@@ -345,7 +489,8 @@ reflaxe 4.0.0-beta, installed with the `haxelib` next to that Lix shim
 project without a markup package needs neither.
 
 Limits: among the reviewed hooks only `the_title` filters a `String`; no admin
-page or block render callback returns `ServerMarkup` yet; a markup function
+page returns `ServerMarkup` yet (a dynamic block's render function does, see
+[Dynamic blocks](#dynamic-blocks)); a markup function
 with an `Array<String>` parameter (what `<for>` iterates) fails the PHPStan
 level 6 gate as `WPHX3400`, because reflaxe.php declares it as a plain
 `array` with no element type; and `wphx dev` with a markup package is

@@ -13,6 +13,7 @@ import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.closedjson.JsonParser;
 import wordpresshx.cli.closedjson.JsonReader;
 import wordpresshx.cli.closedjson.JsonValue;
+import wordpresshx.cli.project.PluginEditorBuild.PluginEditorBlock;
 
 /** The markup package after reflaxe.php compiled it: its PHP classes, in the order the plugin loads them. */
 typedef PluginMarkupCompilation = {
@@ -34,8 +35,8 @@ typedef PluginMarkupCompilation = {
 	error; nothing falls back to stock Haxe. Its classes are declared in the
 	plugin's own PHP namespace, so two plugins cannot collide, and hook
 	callbacks of the package return `ServerMarkup` through the generated
-	adapter. The stock Haxe compiles type only the package's signatures
-	(`WordPress.markupLane`).
+	adapter, as does the render function of a dynamic block. The stock Haxe
+	compiles type only the package's signatures (`WordPress.markupLane`).
 **/
 class PluginMarkupCompiler {
 	static inline final TEMPORARY_PREFIX = "wordpresshx-markup-";
@@ -149,12 +150,17 @@ class PluginMarkupCompiler {
 		];
 	}
 
-	/** Compile the markup package, or return null when the project has none. */
-	public static function compile(context:ProjectContext, plan:PluginPlan):Null<PluginMarkupCompilation> {
+	/**
+		Compile the markup package, or return null when the project has none.
+		`blocks` are the editor entry's blocks; a dynamic one names its render
+		function in the package.
+	**/
+	public static function compile(context:ProjectContext, plan:PluginPlan, blocks:Array<PluginEditorBlock>):Null<PluginMarkupCompilation> {
 		final root = sourceRoot(context);
+		final renders = [for (block in blocks) if (block.render != null) block];
 		if (root == null) {
-			if (plan.markupCallbacks().length > 0) {
-				throw invalid("the plugin plan names markup callbacks, but the project has no markup package");
+			if (plan.markupCallbacks().length > 0 || renders.length > 0) {
+				throw invalid("the plugin plan or a dynamic block names markup functions, but the project has no markup package");
 			}
 			return null;
 		}
@@ -222,6 +228,10 @@ class PluginMarkupCompiler {
 				arguments.push("-D");
 				arguments.push("wordpress-hx-markup-callbacks=" + [for (callback in callbacks) callbackEntry(callback)].join(";"));
 			}
+			if (renders.length > 0) {
+				arguments.push("-D");
+				arguments.push("wordpress-hx-block-renders=" + [for (block in renders) renderEntry(block)].join(";"));
+			}
 			for (module in modules) {
 				arguments.push(module);
 			}
@@ -252,7 +262,13 @@ class PluginMarkupCompiler {
 			}
 			final compilation:PluginMarkupCompilation = {packageName: packageName, namespace: namespace, files: readGraph(context, graphRoot, namespace)};
 			for (callback in plan.markupCallbacks()) {
-				requireCallback(compilation, callback);
+				requireMethod(compilation, callback.className, callback.methodName, "the markup callback " + callback.identity());
+			}
+			for (block in renders) {
+				final render = block.render;
+				if (render != null) {
+					requireMethod(compilation, render.className, render.methodName, "the render function of " + block.name);
+				}
 			}
 			removeTree(temporaryRoot);
 			return compilation;
@@ -270,6 +286,25 @@ class PluginMarkupCompiler {
 		return callback.className + "." + callback.methodName + "(" + [
 			for (parameter in callback.parameters)
 				parameter.name + ":" + haxeTypeName(parameter.type)
+		].join(",") + ")";
+	}
+
+	/**
+		`<block name>=<class>.<method>(<name>:<type>,...)`, a render function as
+		WordPress.checkMarkupCallbacks verifies it: one parameter per attribute.
+	**/
+	static function renderEntry(block:PluginEditorBlock):String {
+		final render = block.render;
+		if (render == null) {
+			throw invalid("block " + block.name + " has no render function");
+		}
+		return block.name + "=" + render.className + "." + render.methodName + "(" + [
+			for (parameter in render.parameters)
+				parameter.name + ":" + switch parameter.value {
+					case BlockString(_): "String";
+					case BlockInt(_): "Int";
+					case BlockBool(_): "Bool";
+				}
 		].join(",") + ")";
 	}
 
@@ -388,20 +423,20 @@ class PluginMarkupCompiler {
 		return files;
 	}
 
-	/** The adapter calls a markup callback directly, so its class and method must be in the graph. */
-	static function requireCallback(compilation:PluginMarkupCompilation, callback:PluginHookCallback):Void {
-		final segments = callback.className.split(".");
-		final path = OUTPUT_DIRECTORY + PhpArtifactLayout.typePath(callback.className, segments[segments.length - 1]);
+	/** An adapter calls a markup function directly, so its class and method must be in the graph. */
+	static function requireMethod(compilation:PluginMarkupCompilation, className:String, methodName:String, subject:String):Void {
+		final segments = className.split(".");
+		final path = OUTPUT_DIRECTORY + PhpArtifactLayout.typePath(className, segments[segments.length - 1]);
 		for (file in compilation.files) {
 			if (file.relativePath == path) {
 				final source = file.bytes.toString("utf8");
 				if (source.indexOf("\nclass " + PhpArtifactLayout.className(segments) + " {\n") >= 0
-					&& source.indexOf("\tpublic static function " + callback.methodName + "(") >= 0) {
+					&& source.indexOf("\tpublic static function " + methodName + "(") >= 0) {
 					return;
 				}
 			}
 		}
-		throw invalid("reflaxe.php output has no class method for the markup callback " + callback.identity());
+		throw invalid("reflaxe.php output has no class method for " + subject);
 	}
 
 	static function requireSdk(context:ProjectContext):String {

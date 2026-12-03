@@ -130,7 +130,7 @@ class WordPressPublicAdapterPlan {
 			final renderCallback = block.renderCallback;
 			if (renderCallback != null) {
 				final callback = publicStatic(renderCallback, "block render callback");
-				requireParameters(callback, ["array", "string", "\\WP_Block"], "block render callback");
+				requireRenderParameters(callback);
 				requireReturn(callback, "string", "block render callback");
 			}
 		}
@@ -166,6 +166,30 @@ class WordPressPublicAdapterPlan {
 		for (index in 0...expected.length) {
 			if (typeLabel(method.parameters[index].type) != expected[index]) {
 				throw label + " parameter " + (index + 1) + " must be " + expected[index] + ": " + method.name.value;
+			}
+		}
+	}
+
+	/**
+		WordPress calls `render_callback($attributes, $content, $block)`, and
+		`WP_Block_Type::render()` passes only the first two. A render callback
+		takes a prefix of those, each declared with its documented type or with
+		no type and a default. A loose adapter, which declares every parameter
+		the second way and checks the values itself, cannot raise a PHP
+		TypeError or ArgumentCountError for another caller's missing or odd
+		argument; a callback with typed parameters and no defaults still can.
+	**/
+	static function requireRenderParameters(method:PhpMethod):Void {
+		final documented = ["array", "string", "\\WP_Block"];
+		if (method.parameters.length == 0 || method.parameters.length > documented.length) {
+			throw "block render callback has the wrong arity: " + method.name.value;
+		}
+		for (index in 0...method.parameters.length) {
+			final parameter = method.parameters[index];
+			final loose = parameter.type == null && parameter.defaultValue != null;
+			if (!loose && typeLabel(parameter.type) != documented[index]) {
+				throw "block render callback parameter " + (index + 1) + " must be " + documented[index] + " or have no type and a default: "
+					+ method.name.value;
 			}
 		}
 	}

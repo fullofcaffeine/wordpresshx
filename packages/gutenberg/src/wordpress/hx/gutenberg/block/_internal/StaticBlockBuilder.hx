@@ -23,21 +23,45 @@ private typedef StaticDeprecation = {
 	final position:Position;
 }
 
+/**
+	The server function that renders a dynamic block, named by its full path.
+	The browser compile does not type it; the server compile checks that it
+	takes `parameters` (the attribute names, in declaration order).
+**/
+private typedef BlockRender = {
+	final className:String;
+	final methodName:String;
+	final parameters:Array<String>;
+}
+
 private typedef StaticPlan = {
 	final name:String;
 	final metadata:BlockDraft;
 	final attributes:Array<BlockAttribute>;
 	final deprecations:Array<StaticDeprecation>;
+	final render:Null<BlockRender>;
 	final sourcePath:String;
 	final position:Position;
 }
 
-/** Compile-time checker and deterministic plan emitter for static blocks. */
+/**
+	Compile-time checker and deterministic plan emitter for the blocks an
+	editor entry registers: static blocks (`StaticBlock.register`) and dynamic
+	blocks (`DynamicBlock.register`). Both share one plan, one block limit, and
+	one `block.json` emitter.
+**/
 class StaticBlockBuilder {
 	static final SEMVER = ~/^[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[0-9A-Za-z.-]+)?$/;
 	static final REGISTER_REQUIRED = ["name", "title", "category", "edit", "save"];
 	static final REGISTER_FIELDS = BlockOptions.METADATA_FIELDS.concat(["edit", "save", "deprecations"]);
 	static final DEPRECATION_FIELDS = ["version", "save", "migrate", "isEligible"];
+	static final DYNAMIC_REQUIRED = ["name", "title", "category", "edit", "render"];
+	static final DYNAMIC_FIELDS = BlockOptions.METADATA_FIELDS.concat(["edit", "render"]);
+	static final DYNAMIC_TYPES = ["string", "integer", "boolean"];
+	static final RENDER_PACKAGE_DEFINE = "wordpress_hx_block_render_package";
+	static final PACKAGE_SEGMENT = ~/^[a-z][A-Za-z0-9_]*$/;
+	static final TYPE_SEGMENT = ~/^[A-Z][A-Za-z0-9_]*$/;
+	static final METHOD_SEGMENT = ~/^[A-Za-z_][A-Za-z0-9_]*$/;
 	static final PROFILE_DEFINE = "wordpress_hx_block_profile";
 	static final PROFILE_RESOURCE = "wordpress/hx/gutenberg/profile/wp70-release.block-metadata.json";
 	static final OUTPUT_DEFINE = "wordpress_hx_static_block_output";
@@ -49,7 +73,7 @@ class StaticBlockBuilder {
 	public static function register(attributeShape:Expr, options:Expr):Expr {
 		final currentOwner = shapeOwner(attributeShape);
 		final currentAttributes = BlockAttributeDeriver.derive(attributeShape);
-		requireExplicitDefaults(currentAttributes, "current", options.pos);
+		requireExplicitDefaults(currentAttributes, "current static", options.pos);
 		final fields = objectFields(options, "WPX6110", "StaticBlock.register options");
 		requireAllowedAndRequired(fields, REGISTER_FIELDS, REGISTER_REQUIRED, "WPX6110", options.pos);
 		final name = literalString(fields.get("name"), "WPX6111", "static block name");
@@ -67,28 +91,150 @@ class StaticBlockBuilder {
 		validateView(save, "wordpress.hx.gutenberg.block.SaveProps", currentOwner, "save", "WPX6113");
 		final deprecationsExpression = fields.exists("deprecations") ? fields.get("deprecations") : macro @:pos(options.pos) [];
 		final deprecations = parseDeprecations(deprecationsExpression, currentOwner);
-		installCallback();
-		for (plan in plans) {
-			if (plan.name == name) {
-				Context.error('WPX6111: duplicate static block registration ${name}.', options.pos);
-			}
-		}
-		final limit = Context.definedValue(LIMIT_DEFINE);
-		if (limit != null && Std.parseInt(limit) != null && plans.length >= Std.parseInt(limit)) {
-			Context.error('WPX6119: this build bundles at most ${limit} static block(s) per editor entry; ${name} is one too many.', options.pos);
-		}
-		plans.push({
-			name: name,
-			metadata: metadata,
-			attributes: currentAttributes,
-			deprecations: deprecations,
-			sourcePath: sourcePath(options.pos),
-			position: options.pos
-		});
+		addPlan(name, metadata, currentAttributes, deprecations, null, options.pos);
 
 		final nativeDeprecations:Array<Expr> = [for (deprecation in deprecations) nativeDeprecation(deprecation)];
 		final nativeArray:Expr = {expr: EArrayDecl(nativeDeprecations), pos: deprecationsExpression.pos};
 		return macro @:pos(options.pos) wordpress.hx.gutenberg.block._internal.StaticBlockRuntime.register($v{name}, $edit, $save, $nativeArray);
+	}
+
+	/**
+		Declares one dynamic block (`DynamicBlock.register`): the same
+		`block.json` metadata and `edit` checks as a static block, no `save`,
+		and a `render` reference to a server function.
+	**/
+	public static function registerDynamic(attributeShape:Expr, options:Expr):Expr {
+		final owner = shapeOwner(attributeShape);
+		final attributes = BlockAttributeDeriver.derive(attributeShape);
+		requireExplicitDefaults(attributes, "dynamic block", options.pos);
+		requireServerAttributes(owner, attributes);
+		final fields = objectFields(options, "WPX6120", "DynamicBlock.register options");
+		requireAllowedAndRequired(fields, DYNAMIC_FIELDS, DYNAMIC_REQUIRED, "WPX6120", options.pos);
+		final name = literalString(fields.get("name"), "WPX6111", "dynamic block name");
+		if (!BlockInputs.isBlockName(name)) {
+			Context.error("WPX6111: dynamic block name must use namespace/slug lowercase syntax.", fields.get("name").pos);
+		}
+		final metadataFields:Map<String, Expr> = [
+			for (field => value in fields)
+				if (BlockOptions.METADATA_FIELDS.contains(field)) field => value
+		];
+		final metadata = BlockOptions.registeredDraft(blockProfile(options.pos), attributes, metadataFields, options.pos);
+		final edit = fields.get("edit");
+		validateView(edit, "wordpress.hx.gutenberg.block.EditProps", owner, "edit", "WPX6112");
+		final render = renderReference(fields.get("render"), declarationOrder(owner));
+		addPlan(name, metadata, attributes, [], render, options.pos);
+		return macro @:pos(options.pos) wordpress.hx.gutenberg.block._internal.DynamicBlockRuntime.register($v{name}, $edit);
+	}
+
+	/** One block per name, and at most `wordpress_hx_static_block_limit` blocks of either kind. */
+	static function addPlan(name:String, metadata:BlockDraft, attributes:Array<BlockAttribute>, deprecations:Array<StaticDeprecation>,
+			render:Null<BlockRender>, position:Position):Void {
+		installCallback();
+		for (plan in plans) {
+			if (plan.name == name) {
+				Context.error('WPX6111: duplicate block registration ${name}.', position);
+			}
+		}
+		final limit = Context.definedValue(LIMIT_DEFINE);
+		if (limit != null && Std.parseInt(limit) != null && plans.length >= Std.parseInt(limit)) {
+			Context.error('WPX6119: this build bundles at most ${limit} block(s) per editor entry; ${name} is one too many.', position);
+		}
+		plans.push({
+			name: name,
+			metadata: metadata,
+			attributes: attributes,
+			deprecations: deprecations,
+			render: render,
+			sourcePath: sourcePath(position),
+			position: position
+		});
+	}
+
+	/**
+		A dynamic block keeps its attributes in its block comment, and the
+		server function receives each one as a String, Int, or Bool.
+	**/
+	static function requireServerAttributes(owner:ClassType, attributes:Array<BlockAttribute>):Void {
+		for (attribute in attributes) {
+			final position = fieldPosition(owner, attribute.name);
+			if (attribute.source != null) {
+				Context.error('WPX6121: dynamic block attribute ${attribute.name} cannot use @:wpSource; a dynamic block saves no HTML to read it from.',
+					position);
+			}
+			if (attribute.enumValues.length > 0 || !DYNAMIC_TYPES.contains(attribute.typeName)) {
+				Context.error('WPX6121: dynamic block attribute ${attribute.name} must be String, Int, or Bool, the types its server render function takes.',
+					position);
+			}
+		}
+	}
+
+	/** The public attribute fields in the order the class declares them: the render function's parameter order. */
+	static function declarationOrder(owner:ClassType):Array<String> {
+		return [
+			for (field in owner.fields.get())
+				if (field.isPublic && field.kind.match(FVar(_, _))) field.name
+		];
+	}
+
+	static function fieldPosition(owner:ClassType, name:String):Position {
+		for (field in owner.fields.get()) {
+			if (field.name == name) {
+				return field.pos;
+			}
+		}
+		return owner.pos;
+	}
+
+	/**
+		The `render` field names a static function by its full dotted path in
+		the render package. It is read, not typed: the function is server HXX,
+		which this browser compile cannot type, so only its module file must
+		exist here. The server compile checks the function itself.
+	**/
+	static function renderReference(expression:Expr, parameters:Array<String>):BlockRender {
+		final pack = Context.definedValue(RENDER_PACKAGE_DEFINE);
+		if (pack == null || pack == "" || pack == "1") {
+			return Context.error('WPX6122: dynamic blocks need -D ${RENDER_PACKAGE_DEFINE}=<package>, the server package whose functions render blocks.',
+				expression.pos);
+		}
+		final example = pack + ".CardView.render";
+		final segments = dottedPath(expression);
+		if (segments == null || segments.length < 2) {
+			return Context.error('WPX6122: render must be the full path of a static function in ${pack}, such as ${example}.', expression.pos);
+		}
+		final className = segments.slice(0, segments.length - 1).join(".");
+		final methodName = segments[segments.length - 1];
+		if (!StringTools.startsWith(className, pack + ".")) {
+			return
+				Context.error('WPX6122: render must name a function in the package ${pack} by its full path, such as ${example}; found ${segments.join(".")}. Do not import it into the editor entry.',
+				expression.pos);
+		}
+		final classSegments = className.split(".");
+		final typeName = classSegments.pop();
+		if (!TYPE_SEGMENT.match(typeName) || !METHOD_SEGMENT.match(methodName) || !Lambda.foreach(classSegments, PACKAGE_SEGMENT.match)) {
+			return Context.error('WPX6122: render must be <package>.<Class>.<function>, found ${segments.join(".")}.', expression.pos);
+		}
+		final modulePath = className.split(".").join("/") + ".hx";
+		final found = try {
+			Context.resolvePath(modulePath);
+			true;
+		} catch (_:haxe.Exception) {
+			false;
+		};
+		if (!found) {
+			return Context.error('WPX6122: render names ${className}, but no source root has ${modulePath}.', expression.pos);
+		}
+		return {className: className, methodName: methodName, parameters: parameters};
+	}
+
+	static function dottedPath(expression:Expr):Null<Array<String>> {
+		return switch expression.expr {
+			case EConst(CIdent(name)): [name];
+			case EField(owner, name):
+				final prefix = dottedPath(owner);
+				prefix == null ? null : prefix.concat([name]);
+			case _: null;
+		};
 	}
 
 	static function parseDeprecations(expression:Expr, currentOwner:ClassType):Array<StaticDeprecation> {
@@ -102,7 +248,7 @@ class StaticBlockBuilder {
 			final marker = markerCall(entry);
 			final oldOwner = shapeOwner(marker.shape);
 			final oldAttributes = BlockAttributeDeriver.derive(marker.shape);
-			requireExplicitDefaults(oldAttributes, "deprecated", marker.options.pos);
+			requireExplicitDefaults(oldAttributes, "deprecated static", marker.options.pos);
 			final fields = objectFields(marker.options, "WPX6114", "StaticBlock.deprecated options");
 			requireAllowedAndRequired(fields, DEPRECATION_FIELDS, ["version", "save", "migrate"], "WPX6114", marker.options.pos);
 			final version = literalString(fields.get("version"), "WPX6114", "deprecation version");
@@ -276,7 +422,7 @@ class StaticBlockBuilder {
 	}
 
 	static function planValue(plan:StaticPlan):JsonValue {
-		return ObjectValue([
+		final fields = [
 			field("name", StringValue(plan.name)),
 			field("sourcePath", StringValue(plan.sourcePath)),
 			field("attributes", BlockSchema.value(plan.attributes)),
@@ -288,7 +434,16 @@ class StaticBlockBuilder {
 						field("hasEligibility", BoolValue(deprecation.isEligible != null))
 					])
 			]))
-		]);
+		];
+		final render = plan.render;
+		if (render != null) {
+			fields.push(field("render", ObjectValue([
+				field("className", StringValue(render.className)),
+				field("methodName", StringValue(render.methodName)),
+				field("parameters", ArrayValue([for (parameter in render.parameters) StringValue(parameter)]))
+			])));
+		}
+		return ObjectValue(fields);
 	}
 
 	static function shapeOwner(expression:Expr):ClassType {
@@ -330,7 +485,7 @@ class StaticBlockBuilder {
 	static function requireExplicitDefaults(attributes:Array<BlockAttribute>, label:String, position:Position):Void {
 		for (attribute in attributes) {
 			if (attribute.defaultValue == null) {
-				Context.error('WPX6105: ${label} static attribute ${attribute.name} needs @:wpDefault so missing values have explicit semantics.', position);
+				Context.error('WPX6105: ${label} attribute ${attribute.name} needs @:wpDefault so missing values have explicit semantics.', position);
 			}
 		}
 	}

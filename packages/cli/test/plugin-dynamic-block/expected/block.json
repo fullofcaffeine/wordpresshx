@@ -1,0 +1,28 @@
+{
+  "$schema": "https://schemas.wp.org/trunk/block.json",
+  "apiVersion": 3,
+  "name": "typed-cards/card",
+  "title": "Typed card",
+  "category": "widgets",
+  "description": "A card rendered on the server by Haxe.",
+  "icon": "index-card",
+  "textdomain": "typed-cards",
+  "attributes": {
+    "title": {
+      "type": "string",
+      "default": "Untitled"
+    },
+    "count": {
+      "type": "integer",
+      "default": 3
+    },
+    "highlighted": {
+      "type": "boolean",
+      "default": false
+    }
+  },
+  "supports": {
+    "html": false
+  },
+  "editorScript": "file:./editor.js"
+}
