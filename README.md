@@ -8,6 +8,8 @@ Canonical source: [github.com/fullofcaffeine/wordpresshx](https://github.com/ful
 
 ## Why write a plugin in Haxe
 
+**Is it less code? Not clearly, yet.** We compared Recipe Cards with a twin written by hand in PHP and JavaScript, without access to the Haxe source, that passes the same WordPress checks. The Haxe source needs 0.90 times the twin's code tokens, and 1.00 times when the project configuration files are counted too. It needs less for the REST routes (0.72) and the settings page (0.54), and more for the block (1.31). The [density benchmark](benchmarks/README.md) has the numbers and the method. The epic `wordpresshx-khj.1` tracks the work to make Haxe clearly shorter. Today the advantage is the compile-time checks below, not less code.
+
 WordPress connects a plugin's PHP by strings and arrays, so many mistakes in a hand-written plugin raise no error. They show up later in a browser, or never. Here is one part of Recipe Cards written both ways.
 
 **Before: hand-written PHP.** PHP and WordPress accept each commented line without an error:

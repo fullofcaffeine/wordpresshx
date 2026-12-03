@@ -25,6 +25,11 @@ python3 scripts/profiles/validate-profile-schema.py
 python3 scripts/source-correlation/validate-contracts.py
 python3 scripts/project-cli/test-contract.py
 
+# The density benchmark (benchmarks/README.md): the tokenizer rules, and a
+# count that fails when a file of either side has no place in its file table.
+python3 benchmarks/count-density.py --self-test
+python3 benchmarks/count-density.py >/dev/null
+
 forbidden_dependency_pattern='\.\./wordpresshx-port|wordpresshx-port/(src|compiler|packages)|haxelib[[:space:]]+dev[^[:cntrl:]]*wordpresshx-port'
 scan_output="$(mktemp)"
 trap 'rm -f "${scan_output}"' EXIT
