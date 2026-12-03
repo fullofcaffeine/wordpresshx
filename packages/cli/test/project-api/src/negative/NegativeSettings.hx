@@ -6,6 +6,10 @@ final class NegativeSettings {
 		return value;
 	}
 
+	public static function keepShout(value:Bool):Bool {
+		return value;
+	}
+
 	public static function cleanCount(value:Int):Int {
 		return value;
 	}

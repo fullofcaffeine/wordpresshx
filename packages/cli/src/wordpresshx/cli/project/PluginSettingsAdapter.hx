@@ -35,6 +35,11 @@ import wordpresshx.WordPress.SettingsPage;
 	field's value goes through `esc_attr`; a checkbox prints only a fixed
 	`checked` attribute. Titles and labels are compile-time plain text.
 
+	A page with an intro prints, between its heading and its form, the
+	`ServerMarkup` that its markup-package function returns for the values
+	the form shows. Server HXX escaped every value in it, so the page
+	prints it as is; the form stays the native one.
+
 	A sanitize callback accepts its value loosely, like a hook adapter: a form
 	can submit an array, and other code can call `update_option` with any
 	value. When the value has the setting's type, the typed Haxe method
@@ -43,6 +48,13 @@ import wordpresshx.WordPress.SettingsPage;
 	error, as WordPress core's own `sanitize_option` does for invalid values.
 **/
 class PluginSettingsAdapter {
+	/**
+		The annotation before the statement that prints an intro: the one
+		escaping-sniff exception in generated public PHP
+		(tooling/php-quality/toolchain.json, `server-hxx-settings-intro`).
+	**/
+	static inline final INTRO_OUTPUT_ANNOTATION = "phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- server HXX escaped every value in this markup";
+
 	/** The native registrations for the generated methods; empty when the plugin has no settings page. */
 	public static function registrations(plan:PluginPlan):Array<WordPressHookRegistration> {
 		if (plan.settingsPages.length == 0) {
@@ -74,8 +86,12 @@ class PluginSettingsAdapter {
 		return result;
 	}
 
-	/** Every generated method; `privateClass` maps a Haxe class to its PHP class in the private runtime. */
-	public static function methods(plan:PluginPlan, privateClass:String->String):Array<PhpMethod> {
+	/**
+		Every generated method; `privateClass` maps a Haxe class to its PHP
+		class in the private runtime, and `markupClass` a markup-package class
+		to its reflaxe.php class.
+	**/
+	public static function methods(plan:PluginPlan, privateClass:String->String, markupClass:String->String):Array<PhpMethod> {
 		if (plan.settingsPages.length == 0) {
 			return [];
 		}
@@ -101,7 +117,7 @@ class PluginSettingsAdapter {
 				PhpString("__return_false"),
 				PhpString(page.slug)
 			])));
-			methods.push(renderPage(page, renderMethod));
+			methods.push(renderPage(page, renderMethod, markupClass));
 			for (setting in page.settings) {
 				final fieldMethod = "field_" + setting.name;
 				final sanitizeMethod = "sanitize_" + setting.name;
@@ -137,21 +153,43 @@ class PluginSettingsAdapter {
 		The page: WordPress already refused it to a user without the
 		capability; the method checks again, as the Handbook recommends,
 		before it prints the form.
+
+		An intro gets each setting's value as its field shows it: a text that
+		is not a string is empty, and a checkbox is checked only for the two
+		ways WordPress stores a checked box. Its result is server HXX, in
+		which every value is already escaped, so it is printed as is. The
+		escaping sniff cannot see that a markup class returns escaped HTML,
+		so that one statement carries a fixed `phpcs:ignore` for it.
 	**/
-	static function renderPage(page:PluginSettingsPage, name:String):PhpMethod {
+	static function renderPage(page:PluginSettingsPage, name:String, markupClass:String->String):PhpMethod {
 		final source = PhpSourceRange.at(page.sourcePath, page.startLine, page.startColumn, page.endLine, page.endColumn);
-		return new PhpMethod(PhpPublic, true, false, id(name), [], source, PhpVoidType, [
-			PhpIf(PhpNot(PhpFunctionCall("\\current_user_can", [PhpString(page.capability)])), [PhpReturnVoid]),
-			PhpEcho(concat([
-				PhpString("<div class=\"wrap\"><h1>"),
-				PhpFunctionCall("\\esc_html", [PhpFunctionCall("\\get_admin_page_title", [])]),
-				PhpString("</h1><form action=\"options.php\" method=\"post\">")
-			])),
+		final heading = PhpFunctionCall("\\esc_html", [PhpFunctionCall("\\get_admin_page_title", [])]);
+		final form = "<form action=\"options.php\" method=\"post\">";
+		final body:Array<PhpStmt> = [
+			PhpIf(PhpNot(PhpFunctionCall("\\current_user_can", [PhpString(page.capability)])), [PhpReturnVoid])
+		];
+		final intro = page.intro;
+		if (intro == null) {
+			body.push(PhpEcho(concat([PhpString("<div class=\"wrap\"><h1>"), heading, PhpString("</h1>" + form)])));
+		} else {
+			for (setting in page.settings) {
+				body.push(PhpLocal(setting.name, PhpFunctionCall("\\get_option", [PhpString(setting.name), defaultValue(setting)])));
+			}
+			body.push(PhpEcho(concat([PhpString("<div class=\"wrap\"><h1>"), heading, PhpString("</h1>")])));
+			body.push(PhpComment(INTRO_OUTPUT_ANNOTATION));
+			body.push(PhpEcho(PhpStaticCall("\\" + markupClass(intro.className), intro.methodName, [
+				for (setting in page.settings)
+					setting.valueType() == HookBool ? storedBool(PhpVar(setting.name)) : PhpTernary(PhpFunctionCall("\\is_string", [PhpVar(setting.name)]),
+						PhpVar(setting.name), PhpString(""))
+			])));
+			body.push(PhpEcho(PhpString(form)));
+		}
+		return new PhpMethod(PhpPublic, true, false, id(name), [], source, PhpVoidType, body.concat([
 			PhpExprStmt(PhpFunctionCall("\\settings_fields", [PhpString(page.slug)])),
 			PhpExprStmt(PhpFunctionCall("\\do_settings_sections", [PhpString(page.slug)])),
 			PhpExprStmt(PhpFunctionCall("\\submit_button", [])),
 			PhpEcho(PhpString("</form></div>"))
-		]);
+		]));
 	}
 
 	/** One field. The option name is the input's id and name, so the field label points at it and options.php reads it. */

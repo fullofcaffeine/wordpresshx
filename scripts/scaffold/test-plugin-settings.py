@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """A Haxe-only settings page, built by wphx and used in real WordPress 7.0.
 
-The plugin source is two Haxe files: a WordPress.plugin declaration with one
-SettingsPage.options page (a text setting and a checkbox) and the typed
-sanitize methods. The compiled wphx CLI given as the first argument builds it;
-this script checks the generated registrations, installs the plugin on a
-fresh checksum-pinned WordPress 7.0/MySQL site, and then drives the page over
-HTTP as an administrator and as a subscriber.
+The plugin source is three Haxe files: a WordPress.plugin declaration with one
+SettingsPage.options page (a text setting and a checkbox), the typed sanitize
+methods, and the page's intro, a server HXX function in the markup package.
+The compiled wphx CLI given as the first argument builds it; this script
+checks the generated registrations and page method, refuses rewritten plans
+and an intro whose reflaxe.php signature differs from its stock one, installs
+the plugin on a fresh checksum-pinned WordPress 7.0/MySQL site, and then
+drives the page over HTTP as an administrator and as a subscriber.
 
 Every expected value below is written by hand from WordPress 7.0 behavior:
 add_options_page refuses the page to a user without the capability with
@@ -16,8 +18,10 @@ level of permission." and a bad nonce with "The link you followed has
 expired." (check_admin_referer, wp_nonce_ays), trims and unslashes each
 submitted value, passes it through sanitize_option, stores it with
 update_option (a false value is stored as an empty string, true as "1"), and
-redirects with settings-updated=true; esc_attr writes & < > " ' as
-&amp; &lt; &gt; &quot; &#039;.
+redirects with settings-updated=true; esc_attr and esc_html write & < > " '
+as &amp; &lt; &gt; &quot; &#039;. The intro's HTML is written by hand from
+the HXX source below: whitespace between tags is dropped, a value in an
+attribute goes through esc_attr and a value in text through esc_html.
 """
 
 from __future__ import annotations
@@ -29,7 +33,12 @@ import subprocess
 import sys
 import tempfile
 import urllib.parse
+from importlib import import_module
 from pathlib import Path
+
+SCRIPT_DIRECTORY = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPT_DIRECTORY))
+plugin_blocks = import_module("test-plugin-blocks")
 
 ROOT = Path(__file__).resolve().parents[2]
 COMPOSE_FILE = ROOT / "docker/wordpress/compose.yml"
@@ -41,6 +50,7 @@ HOSTILE = '"><script>alert(1)</script>'
 
 SITE_SOURCE = """package greeting.settings;
 
+import greeting.settings.markup.GreetingPage;
 import wordpresshx.WordPress;
 
 /** Haxe-owned plugin authority; identity and native PHP are derived. */
@@ -55,7 +65,8 @@ final class Site {
 \t\t\t\tsettings: [
 \t\t\t\t\tSetting.field("greeting_settings_text", "Greeting text", Greeting.cleanText),
 \t\t\t\t\tSetting.field("greeting_settings_shout", "Shout the greeting", Greeting.keepShout)
-\t\t\t\t]
+\t\t\t\t],
+\t\t\t\tintro: GreetingPage.intro
 \t\t\t})
 \t\t]
 \t});
@@ -76,6 +87,64 @@ final class Greeting {
 \t}
 }
 """
+
+# The page's intro: server HXX in the markup package, which takes the value of
+# each setting, named after its option, in the order the page lists them.
+GREETING_PAGE_SOURCE = """package greeting.settings.markup;
+
+import wordpress.hx.hxx.ServerMarkup;
+
+/** Server HXX that the greeting settings page prints above its form. */
+final class GreetingPage {
+\t/** The stored greeting as an attribute and as element text, and whether it is shouted. */
+\tpublic static function intro(greeting_settings_text:String, greeting_settings_shout:Bool):ServerMarkup {
+\t\treturn <section class="greeting-intro" data-greeting={greeting_settings_text}>
+\t\t\t<p>Visitors see this greeting: <strong>{greeting_settings_text}</strong></p>
+\t\t\t<if {greeting_settings_shout}><p>It is shouted.</p></if>
+\t\t</section>;
+\t}
+}
+"""
+INTRO_LINE = 8
+
+# An intro whose stock signature returns ServerMarkup but whose reflaxe.php
+# compile returns String would print raw text; the reflaxe.php compile checks
+# the planned intro again (WordPress.checkMarkupCallbacks).
+INTRO_DRIFT = (
+    "greeting_settings_shout:Bool):ServerMarkup {",
+    "greeting_settings_shout:Bool):#if reflaxe_php_library String #else ServerMarkup #end {\n"
+    "\t\treturn greeting_settings_text;\n\t}\n\n"
+    "\tpublic static function unused(greeting_settings_text:String, greeting_settings_shout:Bool):ServerMarkup {",
+)
+INTRO_DRIFT_MESSAGE = (
+    "The settings page greeting-settings prints its intro with greeting.settings.markup.GreetingPage.intro("
+    "greeting_settings_text:String, greeting_settings_shout:Bool):ServerMarkup, but reflaxe.php compiles "
+    "greeting.settings.markup.GreetingPage.intro as "
+)
+
+# The page method, written by hand: the capability check, each setting's value
+# as its field shows it, the heading, the intro's markup printed as is (server
+# HXX escaped it), and the native Settings API form.
+EXPECTED_PAGE_METHOD = (
+    "\tpublic static function render_greeting_settings(): void {\n"
+    "\t\tif ( ! \\current_user_can( 'manage_options' ) ) {\n"
+    "\t\t\treturn;\n"
+    "\t\t}\n"
+    "\t\t$greeting_settings_text = \\get_option( 'greeting_settings_text', '' );\n"
+    "\t\t$greeting_settings_shout = \\get_option( 'greeting_settings_shout', false );\n"
+    "\t\techo '<div class=\"wrap\"><h1>' . \\esc_html( \\get_admin_page_title() ) . '</h1>';\n"
+    "\t\t/* phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- server HXX escaped every value in this markup */\n"
+    "\t\techo \\Greeting\\Settings\\Markup\\Hx_8_greeting_8_settings_6_markup_12_GreetingPage::intro( "
+    "\\is_string( $greeting_settings_text ) ? $greeting_settings_text : '', "
+    "true === $greeting_settings_shout || '1' === $greeting_settings_shout );\n"
+    "\t\techo '<form action=\"options.php\" method=\"post\">';\n"
+    "\t\t\\settings_fields( 'greeting-settings' );\n"
+    "\t\t\\do_settings_sections( 'greeting-settings' );\n"
+    "\t\t\\submit_button();\n"
+    "\t\techo '</form></div>';\n"
+    "\t}\n"
+)
+GREETING_PAGE_PATH = "includes/markup/modules/8_greeting/8_settings/6_markup/12_GreetingPage/12_GreetingPage.php"
 
 # Hand-written native registrations, each with no arguments: the page on
 # admin_menu, the settings on init (as core registers its own), and the
@@ -158,6 +227,19 @@ PLAN_TAMPERING = (
     ),
     ('"type":"Bool"}', '"type":"Int"}', "plugin setting type must be String or Bool"),
     (
+        '"methodName":"intro","parameters":[{"name":"greeting_settings_text","type":"String"},'
+        '{"name":"greeting_settings_shout","type":"Bool"}]',
+        '"methodName":"intro","parameters":[{"name":"greeting_settings_shout","type":"Bool"},'
+        '{"name":"greeting_settings_text","type":"String"}]',
+        "plugin settings page intro greeting.settings.markup.GreetingPage.intro must return ServerMarkup and take the value "
+        "of each setting of the page, named after its option, in order",
+    ),
+    (
+        '"className":"greeting.settings.markup.GreetingPage"',
+        '"className":"greeting.settings.Greeting"',
+        "plugin hook callback greeting.settings.Greeting.intro must return ServerMarkup exactly when it is in the markup package",
+    ),
+    (
         '"methodName":"cleanText","parameters":[{"name":"value","type":"String"}],"returnType":"String"',
         '"methodName":"cleanText","parameters":[{"name":"value","type":"String"}],"returnType":"Bool"',
         "plugin setting sanitize callback greeting.settings.Greeting.cleanText must accept and return the setting type",
@@ -166,6 +248,15 @@ PLAN_TAMPERING = (
 
 SAVED_NOTICE = "<p><strong>Settings saved.</strong></p>"
 TEXT_ERROR = "<p><strong>Greeting text: the submitted value is not text; the saved value was kept.</strong></p>"
+
+
+def intro(text: str, shouted: bool) -> str:
+    """The intro's HTML; `text` is already escaped, as esc_attr and esc_html write it."""
+    return (
+        f'<section class="greeting-intro" data-greeting="{text}"><p>Visitors see this greeting: <strong>{text}</strong></p>'
+        + ("<p>It is shouted.</p>" if shouted else "")
+        + "</section>"
+    )
 
 
 def text_field(value: str) -> str:
@@ -197,6 +288,8 @@ def build_plugin(runtime_root: Path, parent: Path) -> Path:
     source_root = project / "src/greeting/settings"
     (source_root / "Site.hx").write_text(SITE_SOURCE, encoding="utf-8")
     (source_root / "Greeting.hx").write_text(GREETING_SOURCE, encoding="utf-8")
+    (source_root / "markup").mkdir()
+    (source_root / "markup/GreetingPage.hx").write_text(GREETING_PAGE_SOURCE, encoding="utf-8")
     result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
     if result.returncode != 0:
         raise SystemExit(f"wphx build failed ({result.returncode}):\n{result.stdout}\n{result.stderr}")
@@ -211,7 +304,14 @@ def build_plugin(runtime_root: Path, parent: Path) -> Path:
     manifest = json.loads((plugin / "private/wordpresshx/runtime-manifest.v2.json").read_text(encoding="utf-8"))
     if manifest["publicBoundary"]["adapterMethods"] != EXPECTED_ADAPTER_METHODS:
         raise SystemExit(f"unexpected adapter methods: {manifest['publicBoundary']!r}")
+    bridge = (plugin / "includes/PrivateBridge.php").read_text(encoding="utf-8")
+    if EXPECTED_PAGE_METHOD not in bridge:
+        raise SystemExit(f"unexpected settings page method:\n{bridge}")
+    loader = (plugin / "includes/autoload.php").read_text(encoding="utf-8")
+    if f"require_once __DIR__ . '/{GREETING_PAGE_PATH.removeprefix('includes/')}';\nrequire_once __DIR__ . '/Bootstrap.php';" not in loader:
+        raise SystemExit(f"the loader does not require the intro's markup class before the adapter:\n{loader}")
     reject_tampered_plans(cli, project)
+    reject_intro_drift(cli, project)
     return plugin
 
 
@@ -244,6 +344,34 @@ def reject_tampered_plans(cli: list[str], project: Path) -> None:
     finally:
         tamper_path.unlink()
         source_path.write_text(SITE_SOURCE, encoding="utf-8")
+
+
+def reject_intro_drift(cli: list[str], project: Path) -> None:
+    """An intro that returns String only in the reflaxe.php compile fails there, at the intro, and changes nothing."""
+    page_path = project / "src/greeting/settings/markup/GreetingPage.hx"
+    published = tree(project / "build")
+    old, new = INTRO_DRIFT
+    assert GREETING_PAGE_SOURCE.count(old) == 1
+    page_path.write_text(GREETING_PAGE_SOURCE.replace(old, new), encoding="utf-8")
+    try:
+        result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
+        diagnostics = [
+            event["payload"]["diagnostic"]
+            for event in map(json.loads, result.stdout.splitlines())
+            if event.get("event") == "diagnostic"
+        ]
+        message = str(diagnostics[0]["message"]) if diagnostics else ""
+        if (
+            result.returncode != 6
+            or [item["code"] for item in diagnostics] != ["WPHX2002"]
+            or f"src/greeting/settings/markup/GreetingPage.hx:{INTRO_LINE}:" not in message
+            or INTRO_DRIFT_MESSAGE not in message
+        ):
+            raise SystemExit(f"an intro that returns String in the reflaxe.php compile was not refused:\n{result.stdout}\n{result.stderr}")
+        if tree(project / "build") != published:
+            raise SystemExit("the refused intro changed the published plugin")
+    finally:
+        page_path.write_text(GREETING_PAGE_SOURCE, encoding="utf-8")
 
 
 class WordPressSite:
@@ -384,13 +512,16 @@ def exercise(site: WordPressSite, plugin: Path) -> dict[str, object]:
     admin = Browser(site.port())
     admin.log_in(ADMIN)
 
-    # The administrator sees the page under Settings, with the title, the
-    # Settings API form, and both fields at their registered defaults.
+    # The administrator sees the page under Settings, with the title, the HXX
+    # intro, the Settings API form, and both fields at their registered defaults.
     status, _location, page = admin.request("GET", PAGE)
     require(status == 200, f"administrator got {status} for the settings page")
     require("<title>Greeting settings &lsaquo; WordPressHx SDK Harness &#8212; WordPress</title>" in page, "page title differs")
     require("<a href='options-general.php?page=greeting-settings'" in page and ">Greeting</a>" in page, "Settings menu entry is missing")
-    require('<div class="wrap"><h1>Greeting settings</h1><form action="options.php" method="post">' in page, "page heading or form differs")
+    require(
+        '<div class="wrap"><h1>Greeting settings</h1>' + intro("", False) + '<form action="options.php" method="post">' in page,
+        "page heading, HXX intro, or form differs",
+    )
     require("<input type='hidden' name='option_page' value='greeting-settings' />" in page, "settings group field is missing")
     require('<input type="hidden" name="action" value="update" />' in page, "update action field is missing")
     require(text_field("") in page and checkbox_field(False) in page, "default fields differ")
@@ -411,6 +542,7 @@ def exercise(site: WordPressSite, plugin: Path) -> dict[str, object]:
     status, _location, page = admin.request("GET", PAGE + "&settings-updated=true")
     require(SAVED_NOTICE in page, "Settings saved. notice is missing")
     require(text_field("Welcome to the WordPressHx greeting sett") in page and checkbox_field(True) in page, "saved fields differ")
+    require(intro("Welcome to the WordPressHx greeting sett", True) in page, "the HXX intro does not show the saved values")
 
     # A forged nonce is refused before anything is stored.
     status, _location, content = save(admin, "0123456789", [("greeting_settings_text", "forged"), ("greeting_settings_shout", "1")])
@@ -436,6 +568,10 @@ def exercise(site: WordPressSite, plugin: Path) -> dict[str, object]:
     require(stored()["greeting_settings_text"] == HOSTILE, f"hostile save stored {stored()!r}")
     status, _location, page = admin.request("GET", PAGE)
     require(text_field("&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;") in page, "hostile value is not escaped by esc_attr")
+    require(
+        intro("&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;", False) in page,
+        "hostile value is not escaped in the HXX intro's attribute and text",
+    )
     require("<script>alert(1)</script>" not in page, "hostile value reached the page unescaped")
 
     # A subscriber is refused the page and refused options.php.
@@ -469,28 +605,34 @@ def exercise(site: WordPressSite, plugin: Path) -> dict[str, object]:
     )
 
     return {
-        "check": "wordpresshx-settings-page-wordpress-v1",
+        "check": "wordpresshx-settings-page-wordpress-v2",
         "cases": [
-            "administrator-sees-page",
+            "administrator-sees-page-with-hxx-intro",
+            "hxx-intro-shows-saved-values",
             "valid-nonce-saves-sanitized-values",
             "invalid-nonce-refused",
             "non-text-value-kept-with-error",
-            "hostile-value-escaped",
+            "hostile-value-escaped-in-field-and-hxx-intro",
             "subscriber-refused-page",
             "subscriber-refused-options-php",
             "sanitizer-runs-outside-admin",
         ],
         "outcome": "passed",
         "tamperedPlansRefused": len(PLAN_TAMPERING),
+        "introDriftRefused": True,
     }
 
 
 def main() -> None:
     if len(sys.argv) != 2:
         raise SystemExit("usage: test-plugin-settings.py <compiled-wphx-runtime>")
-    runtime_root = Path(sys.argv[1])
+    shared_runtime = Path(sys.argv[1])
     with tempfile.TemporaryDirectory(prefix="wordpresshx-settings-page-") as raw:
-        plugin = build_plugin(runtime_root, Path(raw))
+        # The intro's markup package compiles with the SDK exposed next to the CLI.
+        runtime_root = plugin_blocks.private_runtime(shared_runtime, Path(raw))
+        projects = Path(raw) / "projects"
+        projects.mkdir()
+        plugin = build_plugin(runtime_root, projects)
         with WordPressSite(f"wordpresshx-settings-{Path(raw).name[-8:].lower()}") as site:
             result = exercise(site, plugin)
     print(json.dumps(result, sort_keys=True))

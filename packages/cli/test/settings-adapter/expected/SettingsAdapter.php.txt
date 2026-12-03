@@ -7,6 +7,7 @@ namespace Acme\Probe;
 class PrivateBridge {
 	public static function register_settings_pages(): void {
 		\add_options_page( 'Greeting settings', 'Greeting', 'manage_options', 'probe-plugin', array( self::class, 'render_probe_plugin' ) );
+		\add_options_page( 'Welcome', 'Welcome', 'manage_options', 'probe-plugin-welcome', array( self::class, 'render_probe_plugin_welcome' ) );
 	}
 
 	public static function register_settings(): void {
@@ -20,6 +21,16 @@ class PrivateBridge {
 			'sanitize_callback' => array( self::class, 'sanitize_probe_plugin_shout' ),
 			'default'           => false,
 		) );
+		\register_setting( 'probe-plugin-welcome', 'probe_plugin_welcome', array(
+			'type'              => 'string',
+			'sanitize_callback' => array( self::class, 'sanitize_probe_plugin_welcome' ),
+			'default'           => '',
+		) );
+		\register_setting( 'probe-plugin-welcome', 'probe_plugin_loud', array(
+			'type'              => 'boolean',
+			'sanitize_callback' => array( self::class, 'sanitize_probe_plugin_loud' ),
+			'default'           => false,
+		) );
 	}
 
 	public static function register_settings_fields(): void {
@@ -29,6 +40,13 @@ class PrivateBridge {
 		) );
 		\add_settings_field( 'probe_plugin_shout', 'Shout it', array( self::class, 'field_probe_plugin_shout' ), 'probe-plugin', 'probe-plugin', array(
 			'label_for' => 'probe_plugin_shout',
+		) );
+		\add_settings_section( 'probe-plugin-welcome', '', '__return_false', 'probe-plugin-welcome' );
+		\add_settings_field( 'probe_plugin_welcome', 'Welcome text', array( self::class, 'field_probe_plugin_welcome' ), 'probe-plugin-welcome', 'probe-plugin-welcome', array(
+			'label_for' => 'probe_plugin_welcome',
+		) );
+		\add_settings_field( 'probe_plugin_loud', 'Loud', array( self::class, 'field_probe_plugin_loud' ), 'probe-plugin-welcome', 'probe-plugin-welcome', array(
+			'label_for' => 'probe_plugin_loud',
 		) );
 	}
 
@@ -85,6 +103,67 @@ class PrivateBridge {
 			\add_settings_error( 'probe_plugin_shout', 'probe_plugin_shout', 'Shout it: the submitted value is not a checkbox value; the saved value was kept.' );
 		}
 		$previous = \get_option( 'probe_plugin_shout', false );
+		return true === $previous || '1' === $previous;
+	}
+
+	public static function render_probe_plugin_welcome(): void {
+		if ( ! \current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		$probe_plugin_welcome = \get_option( 'probe_plugin_welcome', '' );
+		$probe_plugin_loud = \get_option( 'probe_plugin_loud', false );
+		echo '<div class="wrap"><h1>' . \esc_html( \get_admin_page_title() ) . '</h1>';
+		/* phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- server HXX escaped every value in this markup */
+		echo \Acme\Probe\Markup\WelcomeIntro::render( \is_string( $probe_plugin_welcome ) ? $probe_plugin_welcome : '', true === $probe_plugin_loud || '1' === $probe_plugin_loud );
+		echo '<form action="options.php" method="post">';
+		\settings_fields( 'probe-plugin-welcome' );
+		\do_settings_sections( 'probe-plugin-welcome' );
+		\submit_button();
+		echo '</form></div>';
+	}
+
+	public static function field_probe_plugin_welcome(): void {
+		$value = \get_option( 'probe_plugin_welcome', '' );
+		echo '<input type="text" id="probe_plugin_welcome" name="probe_plugin_welcome" value="' . \esc_attr( \is_string( $value ) ? $value : '' ) . '" class="regular-text">';
+	}
+
+	/**
+	 * Calls cleanText when probe_plugin_welcome receives text; otherwise keeps the stored value.
+	 *
+	 * @param mixed $value Value submitted for the option.
+	 */
+	public static function sanitize_probe_plugin_welcome($value = null): string {
+		if ( \is_string( $value ) ) {
+			return (string) \Private\probe\Greeting::cleanText( $value );
+		}
+		if ( \function_exists( 'add_settings_error' ) ) {
+			\add_settings_error( 'probe_plugin_welcome', 'probe_plugin_welcome', 'Welcome text: the submitted value is not text; the saved value was kept.' );
+		}
+		$previous = \get_option( 'probe_plugin_welcome', '' );
+		return \is_string( $previous ) ? $previous : '';
+	}
+
+	public static function field_probe_plugin_loud(): void {
+		$value = \get_option( 'probe_plugin_loud', false );
+		echo '<input type="checkbox" id="probe_plugin_loud" name="probe_plugin_loud" value="1"' . ( true === $value || '1' === $value ? ' checked' : '' ) . '>';
+	}
+
+	/**
+	 * Calls keepShout when probe_plugin_loud receives a checkbox value; otherwise keeps the stored value.
+	 *
+	 * @param mixed $value Value submitted for the option.
+	 */
+	public static function sanitize_probe_plugin_loud($value = null): bool {
+		if ( null === $value || false === $value || '' === $value || '0' === $value ) {
+			return (bool) \Private\probe\Greeting::keepShout( false );
+		}
+		if ( true === $value || '1' === $value ) {
+			return (bool) \Private\probe\Greeting::keepShout( true );
+		}
+		if ( \function_exists( 'add_settings_error' ) ) {
+			\add_settings_error( 'probe_plugin_loud', 'probe_plugin_loud', 'Loud: the submitted value is not a checkbox value; the saved value was kept.' );
+		}
+		$previous = \get_option( 'probe_plugin_loud', false );
 		return true === $previous || '1' === $previous;
 	}
 }

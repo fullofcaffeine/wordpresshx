@@ -35,8 +35,9 @@ typedef PluginMarkupCompilation = {
 	error; nothing falls back to stock Haxe. Its classes are declared in the
 	plugin's own PHP namespace, so two plugins cannot collide, and hook
 	callbacks of the package return `ServerMarkup` through the generated
-	adapter, as does the render function of a dynamic block. The stock Haxe
-	compiles type only the package's signatures (`WordPress.markupLane`).
+	adapter, as does the render function of a dynamic block; a settings page
+	prints its intro's `ServerMarkup`. The stock Haxe compiles type only the
+	package's signatures (`WordPress.markupLane`).
 **/
 class PluginMarkupCompiler {
 	static inline final TEMPORARY_PREFIX = "wordpresshx-markup-";
@@ -159,7 +160,7 @@ class PluginMarkupCompiler {
 		final root = sourceRoot(context);
 		final renders = [for (block in blocks) if (block.render != null) block];
 		if (root == null) {
-			if (plan.markupCallbacks().length > 0 || renders.length > 0) {
+			if (plan.markupCallbacks().length > 0 || plan.introPages().length > 0 || renders.length > 0) {
 				throw invalid("the plugin plan or a dynamic block names markup functions, but the project has no markup package");
 			}
 			return null;
@@ -232,6 +233,11 @@ class PluginMarkupCompiler {
 				arguments.push("-D");
 				arguments.push("wordpress-hx-block-renders=" + [for (block in renders) renderEntry(block)].join(";"));
 			}
+			final introPages = plan.introPages();
+			if (introPages.length > 0) {
+				arguments.push("-D");
+				arguments.push("wordpress-hx-settings-intros=" + [for (page in introPages) introEntry(page)].join(";"));
+			}
 			for (module in modules) {
 				arguments.push(module);
 			}
@@ -270,6 +276,12 @@ class PluginMarkupCompiler {
 					requireMethod(compilation, render.className, render.methodName, "the render function of " + block.name);
 				}
 			}
+			for (page in introPages) {
+				final intro = page.intro;
+				if (intro != null) {
+					requireMethod(compilation, intro.className, intro.methodName, "the intro of the settings page " + page.slug);
+				}
+			}
 			removeTree(temporaryRoot);
 			return compilation;
 		} catch (failure:Exception) {
@@ -306,6 +318,18 @@ class PluginMarkupCompiler {
 					case BlockBool(_): "Bool";
 				}
 		].join(",") + ")";
+	}
+
+	/**
+		`<page slug>=<class>.<method>(<name>:<type>,...)`, a settings page intro
+		as WordPress.checkMarkupCallbacks verifies it: one parameter per setting.
+	**/
+	static function introEntry(page:PluginSettingsPage):String {
+		final intro = page.intro;
+		if (intro == null) {
+			throw invalid("settings page " + page.slug + " has no intro");
+		}
+		return page.slug + "=" + callbackEntry(intro);
 	}
 
 	static function haxeTypeName(type:PluginHookValue):String {

@@ -2,7 +2,7 @@ package fixture.settings;
 
 import wordpresshx.WordPress;
 
-/** Positive tracer: two settings pages, a text setting and a checkbox, beside an admin_init hook. */
+/** Positive tracer: two settings pages, a text setting and a checkbox, beside an admin_init hook; the first page has a server HXX intro. */
 final class Site {
 	public static final definition = WordPress.plugin({
 		hooks: [Hook.action(Hooks.adminInit, countAdminInit)],
@@ -15,7 +15,8 @@ final class Site {
 				settings: [
 					Setting.field("hook_tracer_greeting", "Greeting text", Greeting.cleanText),
 					Setting.field("hook_tracer_shout", "Shout it", Greeting.keepShout)
-				]
+				],
+				intro: fixture.markup.GreetingIntro.render
 			}),
 			SettingsPage.options({
 				slug: "hook-tracer-advanced",
