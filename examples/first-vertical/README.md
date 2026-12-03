@@ -160,8 +160,8 @@ from WordPress 7.0 behavior. In order, it:
 - The block, the filter and the routes do not read the settings yet
   (`wordpresshx-sdk-plan.5.17`).
 - `wphx dev` with this example is checked only up to its ready line, one
-  route answer and a clean Ctrl-C exit (`scripts/examples/test-quick-start.sh`,
-  in the same CI job). Rebuilds after a source change, the block and the
+  route answer, and a Ctrl-C exit that removes the site's Docker resources
+  (`scripts/examples/test-quick-start.sh`, in the same CI job). Rebuilds after a source change, the block and the
   settings page under `wphx dev` are not checked.
 - The check uses one WordPress version (7.0), one database (MariaDB), the
   default theme, and Chromium. Installing over an older version of the plugin

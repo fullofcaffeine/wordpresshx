@@ -72,7 +72,7 @@ The output is readable PHP that uses ordinary WordPress APIs, so other plugins c
 
 ## Quick start
 
-This builds the `wphx` command from a clone, builds the example plugin [Recipe Cards](examples/first-vertical/README.md), and runs it in a local WordPress 7.0 site. You need macOS or Linux with:
+This builds the `wphx` command from a clone, builds the example plugin [Recipe Cards](examples/first-vertical/README.md), and runs it in a local WordPress 7.0 site. You need Linux or macOS (CI runs these steps on Ubuntu 24.04; no CI job covers macOS) with:
 
 - Node 22.17.0, which comes with npm 10.9.2. `wphx` accepts only this Node version for now (`wordpresshx-sdk-plan.6.2`).
 - Lix and Haxe 4.3.7: `npm install --global lix@15.12.4`, then `lix install haxe 4.3.7 --global`.
@@ -89,11 +89,11 @@ wphx build                            # writes the plugin ZIP, dist/recipe-cards
 wphx dev                              # starts WordPress 7.0 with the plugin active
 ```
 
-`wphx dev` prints `✓ wordpress ready at http://127.0.0.1:8888/` (or the next free port). Open `/?rest_route=/recipe-cards/v1/convert/250` at that address: the plugin's REST route, written in Haxe, answers `{"grams":250,"ounces":9}`. Press Ctrl-C to stop `wphx dev`; it removes the site's containers and data.
+`wphx dev` prints `✓ wordpress ready at http://127.0.0.1:8888/` (or the next free port). Open `/?rest_route=/recipe-cards/v1/convert/250` at that address: the plugin's REST route, written in Haxe, answers `{"grams":250,"ounces":9}`. Press Ctrl-C to stop `wphx dev`; it removes the site's containers, network and data volumes.
 
 Limits: `wphx dev` does not show the site's admin password yet, so you cannot log in to try the block or the settings page there (`wordpresshx-sdk-plan.6.7`); upload `dist/recipe-cards.zip` to a WordPress 7.0 site of your own instead. Do not run `npm install` in a project: the `@wordpress-hx/cli` dependency it names is not published, and the linked `wphx` stands in for it. [`packages/cli/README.md`](packages/cli/README.md#build-wphx-from-this-checkout) explains the build command.
 
-`bash scripts/examples/test-quick-start.sh` runs these commands without a terminal, in the `haxe (compiler)` CI job: it builds and links `wphx`, builds Recipe Cards, waits for `wphx dev` to print the ready line, checks the route's answer, and stops `wphx dev` with Ctrl-C (SIGINT).
+`bash scripts/examples/test-quick-start.sh` runs these commands without a terminal, in the `haxe (compiler)` CI job: it builds and links `wphx`, builds Recipe Cards, waits for `wphx dev` to print the ready line, checks the route's answer, stops `wphx dev` with Ctrl-C (SIGINT), and checks that the site's Docker containers, networks and volumes are gone.
 
 ## What works today
 

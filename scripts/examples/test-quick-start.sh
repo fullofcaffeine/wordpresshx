@@ -17,7 +17,8 @@ set -euo pipefail
 # then asks that site for the plugin's public REST route, expects the answer
 # Kitchen.convert gives for 250 grams, written here by hand, and stops
 # `wphx dev` with SIGINT, as Ctrl-C does. `wphx dev` must then exit with
-# status 130.
+# status 130 and leave none of the site's Docker containers, networks or
+# volumes (found by the Compose project of its .wphx/runtime file).
 #
 # The build and dev outputs stay in examples/first-vertical, in the paths its
 # .gitignore lists, as they do for a reader who follows the quick start.
@@ -107,6 +108,25 @@ if [[ "${answer}" != '{"grams":250,"ounces":9}' ]]; then
   exit 1
 fi
 
+# The site's Docker resources carry the Compose project named after the one
+# wphx-*.compose.json file that wphx dev writes under .wphx/runtime.
+compose_files=(.wphx/runtime/wphx-*.compose.json)
+if ((${#compose_files[@]} != 1)) || [[ ! -f "${compose_files[0]}" ]]; then
+  echo "expected one wphx dev Compose file under .wphx/runtime, found: ${compose_files[*]}" >&2
+  exit 1
+fi
+compose_project="$(basename "${compose_files[0]}" .compose.json)"
+docker_resources() {
+  local filter="label=com.docker.compose.project=${compose_project}"
+  docker ps --all --quiet --filter "${filter}"
+  docker network ls --quiet --filter "${filter}"
+  docker volume ls --quiet --filter "${filter}"
+}
+if [[ -z "$(docker_resources)" ]]; then
+  echo "found no Docker resources of the running site (${compose_project})" >&2
+  exit 1
+fi
+
 kill -INT "${dev_pid}"
 set +e
 wait "${dev_pid}"
@@ -118,4 +138,10 @@ if ((dev_status != 130)); then
   show_dev_output
   exit 1
 fi
-echo "quick start passed: wphx built, linked, built Recipe Cards, and served it with wphx dev at ${site_url}"
+leftover="$(docker_resources)"
+if [[ -n "${leftover}" ]]; then
+  echo "Docker resources of ${compose_project} survived Ctrl-C:" >&2
+  echo "${leftover}" >&2
+  exit 1
+fi
+echo "quick start passed: wphx built and linked; Recipe Cards built, served by wphx dev at ${site_url}, and removed on Ctrl-C"
