@@ -1,0 +1,233 @@
+<?php
+/**
+ * Plugin Name:       Recipe Cards
+ * Description:       A recipe card block, a grams-to-ounces REST route and a card settings page for a food blog.
+ * Version:           0.1.0
+ * Requires at least: 7.0
+ * Requires PHP:      7.4
+ *
+ * @package RecipeCards
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/*
+ * The init action and the the_title filter.
+ */
+
+add_action( 'init', 'recipe_cards_open_kitchen' );
+add_filter( 'the_title', 'recipe_cards_label_recipe_title' );
+
+/**
+ * Marks the kitchen open for the rest of this request. The kitchen REST route reports it.
+ */
+function recipe_cards_open_kitchen(): void {
+	$GLOBALS['recipe_cards_kitchen_open'] = true;
+}
+
+/**
+ * Shows a title such as "Recipe: Lemon pancakes" as "Lemon pancakes (recipe)". Other titles do not change.
+ *
+ * @param string $title The post title.
+ * @return string
+ */
+function recipe_cards_label_recipe_title( $title ) {
+	$prefix = 'Recipe: ';
+	if ( ! str_starts_with( $title, $prefix ) ) {
+		return $title;
+	}
+	return substr( $title, strlen( $prefix ) ) . ' (recipe)';
+}
+
+/*
+ * REST API routes under recipe-cards/v1.
+ */
+
+const RECIPE_CARDS_GRAMS_PER_OUNCE = 28.349523125;
+
+add_action( 'rest_api_init', 'recipe_cards_register_rest_routes' );
+
+/**
+ * Registers the public convert route and the editors-only kitchen route.
+ */
+function recipe_cards_register_rest_routes(): void {
+	register_rest_route(
+		'recipe-cards/v1',
+		'/convert/(?P<grams>\d+)',
+		array(
+			'methods'             => WP_REST_Server::READABLE,
+			'callback'            => 'recipe_cards_rest_convert',
+			'permission_callback' => '__return_true',
+			'args'                => array(
+				// The schema validates and casts the path value; keep it in the 32-bit integer range.
+				'grams' => array(
+					'type'     => 'integer',
+					'required' => true,
+					'minimum'  => -2147483648,
+					'maximum'  => 2147483647,
+				),
+			),
+		)
+	);
+
+	register_rest_route(
+		'recipe-cards/v1',
+		'/kitchen',
+		array(
+			'methods'             => WP_REST_Server::READABLE,
+			'callback'            => 'recipe_cards_rest_kitchen_status',
+			'permission_callback' => static function () {
+				return current_user_can( 'edit_posts' );
+			},
+		)
+	);
+}
+
+/**
+ * GET /recipe-cards/v1/convert/<grams>: the weight in grams and in whole ounces.
+ *
+ * @param WP_REST_Request $request The request, with grams already validated as an integer.
+ * @return WP_REST_Response
+ */
+function recipe_cards_rest_convert( WP_REST_Request $request ): WP_REST_Response {
+	$grams = $request['grams'];
+	return rest_ensure_response(
+		array(
+			'grams'  => $grams,
+			'ounces' => (int) round( $grams / RECIPE_CARDS_GRAMS_PER_OUNCE ),
+		)
+	);
+}
+
+/**
+ * GET /recipe-cards/v1/kitchen: whether the init action has opened the kitchen in this request.
+ *
+ * @return WP_REST_Response
+ */
+function recipe_cards_rest_kitchen_status(): WP_REST_Response {
+	return rest_ensure_response( array( 'open' => ! empty( $GLOBALS['recipe_cards_kitchen_open'] ) ) );
+}
+
+/*
+ * The Recipe card block.
+ */
+
+add_action( 'init', 'recipe_cards_register_recipe_block' );
+
+/**
+ * Registers the block from its built block.json, which names the editor script and render.php.
+ */
+function recipe_cards_register_recipe_block(): void {
+	register_block_type( __DIR__ . '/build/recipe' );
+}
+
+/*
+ * Settings > Recipe cards: a Settings API page with the card footer and the cooking-time switch.
+ */
+
+const RECIPE_CARDS_SETTINGS_PAGE = 'recipe-cards';
+
+add_action( 'admin_init', 'recipe_cards_register_settings' );
+add_action( 'admin_menu', 'recipe_cards_add_settings_page' );
+
+/**
+ * Registers both options with their sanitizers, and the fields that edit them.
+ *
+ * options.php checks the page's nonce and the manage_options capability before it saves.
+ */
+function recipe_cards_register_settings(): void {
+	register_setting(
+		RECIPE_CARDS_SETTINGS_PAGE,
+		'recipe_cards_footer',
+		array(
+			'type'              => 'string',
+			'default'           => '',
+			'sanitize_callback' => 'recipe_cards_sanitize_footer',
+		)
+	);
+	register_setting(
+		RECIPE_CARDS_SETTINGS_PAGE,
+		'recipe_cards_show_time',
+		array(
+			'type'              => 'boolean',
+			'default'           => false,
+			'sanitize_callback' => 'rest_sanitize_boolean',
+		)
+	);
+
+	add_settings_section( 'recipe_cards_card', '', '__return_false', RECIPE_CARDS_SETTINGS_PAGE );
+	add_settings_field(
+		'recipe_cards_footer',
+		'Card footer',
+		'recipe_cards_render_footer_field',
+		RECIPE_CARDS_SETTINGS_PAGE,
+		'recipe_cards_card',
+		array( 'label_for' => 'recipe_cards_footer' )
+	);
+	add_settings_field(
+		'recipe_cards_show_time',
+		'Show cooking time',
+		'recipe_cards_render_show_time_field',
+		RECIPE_CARDS_SETTINGS_PAGE,
+		'recipe_cards_card',
+		array( 'label_for' => 'recipe_cards_show_time' )
+	);
+}
+
+/**
+ * Keeps the footer to one line of plain text of at most 60 characters.
+ *
+ * @param mixed $value The submitted value.
+ * @return string
+ */
+function recipe_cards_sanitize_footer( $value ): string {
+	return trim( mb_substr( sanitize_text_field( (string) $value ), 0, 60 ) );
+}
+
+/**
+ * Adds Settings > Recipe cards for administrators.
+ */
+function recipe_cards_add_settings_page(): void {
+	add_options_page( 'Recipe cards', 'Recipe cards', 'manage_options', RECIPE_CARDS_SETTINGS_PAGE, 'recipe_cards_render_settings_page' );
+}
+
+/**
+ * Prints the text field for the footer.
+ */
+function recipe_cards_render_footer_field(): void {
+	printf(
+		'<input type="text" id="recipe_cards_footer" name="recipe_cards_footer" value="%s" class="regular-text">',
+		esc_attr( get_option( 'recipe_cards_footer' ) )
+	);
+}
+
+/**
+ * Prints the checkbox for the cooking-time switch.
+ */
+function recipe_cards_render_show_time_field(): void {
+	printf(
+		'<input type="checkbox" id="recipe_cards_show_time" name="recipe_cards_show_time" value="1"%s>',
+		get_option( 'recipe_cards_show_time' ) ? ' checked' : ''
+	);
+}
+
+/**
+ * Prints the page: the heading, an intro with the saved values, and the Settings API form.
+ */
+function recipe_cards_render_settings_page(): void {
+	if ( ! current_user_can( 'manage_options' ) ) {
+		return;
+	}
+
+	echo '<div class="wrap"><h1>' . esc_html( get_admin_page_title() ) . '</h1>';
+	printf(
+		'<div class="recipe-cards-intro"><p>Card footer: <strong>%s</strong></p><p>Show cooking time: <strong>%s</strong></p></div>',
+		esc_html( get_option( 'recipe_cards_footer' ) ),
+		get_option( 'recipe_cards_show_time' ) ? 'yes' : 'no'
+	);
+	echo '<form action="options.php" method="post">';
+	settings_fields( RECIPE_CARDS_SETTINGS_PAGE );
+	do_settings_sections( RECIPE_CARDS_SETTINGS_PAGE );
+	submit_button();
+	echo '</form></div>';
+}

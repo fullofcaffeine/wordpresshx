@@ -23,12 +23,14 @@ repository's pinned images and, in order:
 4. deactivates and deletes the plugin as the Plugins screen does, and checks
    that its files, its route, its block output and its title filter are gone.
 
-With `--twin <recipe-cards.zip>` instead of the wphx entry, it skips the wphx
-build and runs the same checks on that ZIP: the hand-written PHP and
+With `--twin <recipe-cards.zip>` instead of the wphx entry, it runs the
+WordPress checks (steps 1 to 4) on that ZIP: the hand-written PHP and
 JavaScript twin in benchmarks/recipe-cards-php, which
-benchmarks/test-recipe-cards-php.sh builds. The only expectation that differs
-is that the twin has no WordPressHx runtime, so its activation boots no
-generated Bootstrap class.
+benchmarks/test-recipe-cards-php.sh builds. It skips the wphx build and its
+check in test-first-vertical-build.py (file list, permissions, ZIP equal to
+the folder, block.json and editor dependencies), which test wphx output. Its
+one different expectation: the twin has no WordPressHx runtime, so activation
+boots no generated Bootstrap class.
 
 Every expected status, JSON body and HTML fragment is written by hand from the
 example's source and WordPress 7.0 behavior, named next to each value.

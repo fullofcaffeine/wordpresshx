@@ -7,12 +7,29 @@ set -euo pipefail
 # assertions that scripts/examples/test-first-vertical.sh runs on the wphx
 # build (scripts/examples/test-first-vertical.py --twin).
 #
+#   bash benchmarks/test-recipe-cards-php.sh            # the twin as written
+#   bash benchmarks/test-recipe-cards-php.sh --single   # the one-file layout
+#
+# --single replaces the twin's recipe-cards.php and includes/ with
+# benchmarks/recipe-cards-php-single/recipe-cards.php, the same PHP in one
+# file. The block files, package.json and the lock stay the same.
+#
 # The build runs in a temporary copy of the twin's files: `npm ci` from the
 # committed lock, `wp-scripts build`, then `wp-scripts plugin-zip`. The
 # temporary copy and the WordPress containers are removed when it ends.
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 twin="benchmarks/recipe-cards-php"
+
+layout="files"
+case "${1:-}" in
+  "") ;;
+  --single) layout="single" ;;
+  *)
+    echo "usage: test-recipe-cards-php.sh [--single]" >&2
+    exit 2
+    ;;
+esac
 
 for command_name in docker git npm python3; do
   if ! command -v "${command_name}" >/dev/null 2>&1; then
@@ -31,6 +48,11 @@ git -C "${repository_root}" ls-files -z --cached --others --exclude-standard -- 
   (cd "${repository_root}" && xargs -0 tar -cf -) |
   tar -xf - -C "${scratch}"
 
+if [[ "${layout}" == "single" ]]; then
+  rm -rf "${scratch:?}/${twin}/includes"
+  /bin/cp -f "${repository_root}/benchmarks/recipe-cards-php-single/recipe-cards.php" "${scratch}/${twin}/recipe-cards.php"
+fi
+
 (
   cd "${scratch}/${twin}"
   npm ci --ignore-scripts --no-audit --no-fund
@@ -44,4 +66,4 @@ if [[ ! -f "${repository_root}/packages/gutenberg/build-tooling/node_modules/pla
 fi
 
 python3 "${repository_root}/scripts/examples/test-first-vertical.py" --twin "${scratch}/${twin}/recipe-cards.zip"
-echo "Recipe Cards twin WordPress check passed"
+echo "Recipe Cards twin WordPress check passed (${layout} layout)"
