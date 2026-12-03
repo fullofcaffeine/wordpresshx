@@ -51,7 +51,7 @@ final class Site {
 \t\t\t\tslug: "greeting-settings",
 \t\t\t\ttitle: "Greeting settings",
 \t\t\t\tmenuTitle: "Greeting",
-\t\t\t\tcapability: Capability.ManageOptions,
+\t\t\t\tcapability: SettingsCapability.ManageOptions,
 \t\t\t\tsettings: [
 \t\t\t\t\tSetting.field("greeting_settings_text", "Greeting text", Greeting.cleanText),
 \t\t\t\t\tSetting.field("greeting_settings_shout", "Shout the greeting", Greeting.keepShout)

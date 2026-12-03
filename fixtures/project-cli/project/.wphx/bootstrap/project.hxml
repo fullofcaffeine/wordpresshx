@@ -1,5 +1,5 @@
 -cp src
 -cp test
---macro include('acme.site')
+--macro include('acme.site', true, ['acme.site.editor'])
 -D wordpress-hx
 --no-output

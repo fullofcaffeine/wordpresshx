@@ -26,7 +26,8 @@
   "name": "Hook Tracer",
   "namespace": "Hook\\Tracer",
   "profile": "wp70-release",
-  "schema": "wordpress-hx.plugin-plan.v4",
+  "routes": [],
+  "schema": "wordpress-hx.plugin-plan.v5",
   "settingsPages": [
     {
       "capability": "manage_options",

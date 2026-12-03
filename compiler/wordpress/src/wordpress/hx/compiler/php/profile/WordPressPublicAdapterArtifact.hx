@@ -52,7 +52,8 @@ typedef WordPressPublicAdapterManifestRoute = {
 
 typedef WordPressPublicAdapterManifestBlock = {
 	final name:String;
-	final renderCallback:String;
+	@:optional final renderCallback:String;
+	@:optional final metadataDirectory:String;
 }
 
 typedef WordPressPublicAdapterManifestParameter = {
@@ -210,15 +211,24 @@ class WordPressPublicAdapterArtifact {
 				route: route.route,
 				method: WordPressRestMethodTools.constantName(route.method),
 				callback: plan.absoluteAdapterClass + "::" + route.callback.value,
-				permissionCallback: plan.absoluteAdapterClass + "::" + route.permissionCallback.value
+				permissionCallback: switch route.permission {
+					case PublicRoute: "__return_true";
+					case PermissionMethod(method): plan.absoluteAdapterClass + "::" + method.value;
+				}
 			});
 		}
 		final blockRecords:Array<WordPressPublicAdapterManifestBlock> = [];
 		for (block in plan.blocks) {
-			blockRecords.push({
-				name: block.blockName,
-				renderCallback: plan.absoluteAdapterClass + "::" + block.renderCallback.value
-			});
+			final renderCallback = block.renderCallback;
+			final metadataDirectory = block.metadataDirectory;
+			final record:WordPressPublicAdapterManifestBlock = if (metadataDirectory == null) {
+				{name: block.blockName, renderCallback: plan.absoluteAdapterClass + "::" + renderCallback.value};
+			} else if (renderCallback == null) {
+				{name: block.blockName, metadataDirectory: metadataDirectory};
+			} else {
+				{name: block.blockName, renderCallback: plan.absoluteAdapterClass + "::" + renderCallback.value, metadataDirectory: metadataDirectory};
+			};
+			blockRecords.push(record);
 		}
 		final exportRecords:Array<WordPressPublicAdapterManifestExport> = [];
 		for (export in plan.exports) {

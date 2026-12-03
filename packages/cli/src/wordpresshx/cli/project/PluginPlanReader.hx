@@ -33,7 +33,7 @@ class PluginPlanReader {
 	static final DISPLAY_TEXT = ~/^[A-Za-z0-9 .,:;!?()'_\/-]+$/;
 
 	/** The reviewed capabilities a settings page can require; the same closed set as `wordpresshx.WordPress.Capability`. */
-	static final CAPABILITIES:Array<String> = [wordpresshx.WordPress.Capability.ManageOptions];
+	static final CAPABILITIES:Array<String> = [wordpresshx.WordPress.SettingsCapability.ManageOptions];
 
 	/** The reviewed contracts, expanded at compile time from the same `Hooks` declarations the macro uses. */
 	static final CONTRACTS:Array<wordpresshx.WordPress.HookContractRow> = wordpresshx.WordPress.Hooks.contracts();
@@ -55,6 +55,7 @@ class PluginPlanReader {
 				"name",
 				"namespace",
 				"profile",
+				"routes",
 				"schema",
 				"settingsPages",
 				"slug",
@@ -63,7 +64,7 @@ class PluginPlanReader {
 				"startLine",
 				"version"
 			]);
-			expect(text(fields, "schema"), "wordpress-hx.plugin-plan.v4", "plugin plan schema");
+			expect(text(fields, "schema"), "wordpress-hx.plugin-plan.v5", "plugin plan schema");
 			expect(text(fields, "kind"), "plugin", "plugin plan kind");
 			final slug = text(fields, "slug");
 			final projectId = configuredProjectId(context);
@@ -99,10 +100,11 @@ class PluginPlanReader {
 			}
 			final callbacks = new Map<String, PluginHookCallback>();
 			final hooks = decodeHooks(fields, context, callbacks);
+			final routes = decodeRoutes(fields, context, hooks);
 			final settingsPages = decodeSettingsPages(fields, context, slug, callbacks);
-			checkAdapterNames(hooks, settingsPages);
+			checkAdapterNames(hooks, routes, settingsPages);
 			return new PluginPlan(slug, profile, name, description, version, author, license, namespace, sourcePath, startLine, startColumn, endLine,
-				endColumn, hooks, settingsPages);
+				endColumn, hooks, routes, settingsPages);
 		} catch (error:JsonParseError) {
 			return invalid("plugin compiler plan is malformed: " + error.message);
 		}
@@ -261,8 +263,13 @@ class PluginPlanReader {
 		return pages;
 	}
 
-	/** A hook callback's adapter method must not take the name of a method generated for a settings page. */
-	static function checkAdapterNames(hooks:Array<PluginHook>, pages:Array<PluginSettingsPage>):Void {
+	/**
+		No hook callback, route handler, or generated permission check may take
+		the name of a method generated for a settings page: they all become
+		methods of one PHP adapter class, whose method names are
+		case-insensitive.
+	**/
+	static function checkAdapterNames(hooks:Array<PluginHook>, routes:Array<PluginRoute>, pages:Array<PluginSettingsPage>):Void {
 		if (pages.length == 0) {
 			return;
 		}
@@ -270,9 +277,23 @@ class PluginPlanReader {
 		for (page in pages) {
 			generated = generated.concat(wordpresshx.WordPress.SettingsPage.adapterMethods(page.slug, [for (setting in page.settings) setting.name]));
 		}
+		final taken = new Map<String, String>();
 		for (hook in hooks) {
-			if (generated.indexOf(hook.callback.methodName.toLowerCase()) >= 0) {
-				invalid("plugin hook callback " + hook.callback.identity() + " has the name of a generated settings page adapter method");
+			taken.set(hook.callback.methodName.toLowerCase(), "plugin hook callback " + hook.callback.identity());
+		}
+		for (route in routes) {
+			taken.set(route.handler.methodName.toLowerCase(), "plugin route handler " + route.handler.identity());
+			switch route.permission {
+				case RouteCapability(capability):
+					final method = wordpresshx.WordPress.RestRules.permissionMethod(capability);
+					taken.set(method, "the generated permission check " + method);
+				case RoutePublic:
+			}
+		}
+		for (method in generated) {
+			final owner = taken.get(method);
+			if (owner != null) {
+				invalid(owner + " has the name of a generated settings page adapter method");
 			}
 		}
 	}
@@ -310,6 +331,196 @@ class PluginPlanReader {
 			return invalid("plugin settings " + label + " is outside the plain-text alphabet WordPress prints as HTML");
 		}
 		return value;
+	}
+
+	/**
+		Decode the ordered route list with the same trust as hooks: recheck
+		each route against the shared REST rules, the handler naming rules, and
+		the reviewed `rest_api_init` contract that registers it.
+	**/
+	static function decodeRoutes(fields:Array<JsonField>, context:ProjectContext, hooks:Array<PluginHook>):Array<PluginRoute> {
+		final values = switch field(fields, "routes") {
+			case ArrayValue(items): items;
+			case _: return invalid("plugin compiler plan routes must be an array");
+		};
+		if (values.length > 0) {
+			// The adapter registers its routes with add_action('rest_api_init', registerRestRoutes, 10, 0):
+			// a Void callback that accepts no arguments must fit the reviewed contract.
+			checkContract(Action, "rest_api_init", new PluginHookCallback("wordpresshx.WordPress", "registerRestRoutes", [], HookVoid, "", 1, 1, 1, 1));
+		}
+		final adapterMethods = new Map<String, String>();
+		for (hook in hooks) {
+			adapterMethods.set(hook.callback.methodName.toLowerCase(), hook.callback.identity());
+		}
+		final handlers = new Map<String, PluginRouteHandler>();
+		final registrations = new Map<String, Bool>();
+		final routes:Array<PluginRoute> = [];
+		for (value in values) {
+			final routeFields = objectFields(value, "plugin compiler plan route");
+			exact(routeFields, ["handler", "method", "namespace", "path", "permission"]);
+			if (text(routeFields, "method") != "GET") {
+				return invalid("plugin route method must be GET in this profile");
+			}
+			final namespace = text(routeFields, "namespace");
+			if (!wordpresshx.WordPress.RestRules.validNamespace(namespace)) {
+				return invalid("plugin route namespace is not a lowercase plugin/version prefix");
+			}
+			final path = text(routeFields, "path");
+			final groups = switch wordpresshx.WordPress.RestRules.check(path) {
+				case ValidPath(names): names;
+				case InvalidPath(reason): return invalid("plugin route path " + reason);
+			};
+			final permission = decodePermission(field(routeFields, "permission"));
+			var handler = decodeHandler(field(routeFields, "handler"), context);
+			for (parameter in handler.parameters) {
+				if (groups.indexOf(parameter.name) < 0) {
+					return invalid("plugin route handler " + handler.identity() + " parameter " + parameter.name + " has no named group in " + path);
+				}
+			}
+			if (handler.parameters.length != groups.length) {
+				return invalid("plugin route path " + path + " has a named group that handler " + handler.identity() + " does not accept");
+			}
+			final previous = handlers.get(handler.identity());
+			if (previous == null) {
+				final adapterMethod = handler.methodName.toLowerCase();
+				if (adapterMethods.exists(adapterMethod)) {
+					return invalid("a plugin route handler shares one PHP adapter method name with another callback");
+				}
+				adapterMethods.set(adapterMethod, handler.identity());
+				handlers.set(handler.identity(), handler);
+			} else {
+				if (!sameHandler(previous, handler)) {
+					return invalid("one plugin route handler has two different signatures");
+				}
+				handler = previous;
+			}
+			switch permission {
+				case RouteCapability(capability):
+					final method = wordpresshx.WordPress.RestRules.permissionMethod(capability);
+					final owner = adapterMethods.get(method);
+					if (owner != null && owner != method) {
+						return invalid("a plugin callback shares the PHP adapter method name of a generated permission check");
+					}
+					adapterMethods.set(method, method);
+				case RoutePublic:
+			}
+			final registration = wordpresshx.WordPress.RestRules.routeKey(namespace, path);
+			if (registrations.exists(registration)) {
+				return invalid("plugin REST route is duplicated");
+			}
+			registrations.set(registration, true);
+			routes.push(new PluginRoute(namespace, path, groups, permission, handler));
+		}
+		return routes;
+	}
+
+	static function decodePermission(value:JsonValue):PluginRoutePermission {
+		final permissionFields = objectFields(value, "plugin route permission");
+		return switch text(permissionFields, "kind") {
+			case "public":
+				exact(permissionFields, ["kind"]);
+				RoutePublic;
+			case "capability":
+				exact(permissionFields, ["capability", "kind"]);
+				final capability = text(permissionFields, "capability");
+				if (!wordpresshx.WordPress.RestRules.validCapability(capability)) {
+					invalid("plugin route capability is outside the WordPress capability alphabet");
+				}
+				RouteCapability(capability);
+			case _:
+				invalid("plugin route permission must be public or capability");
+		};
+	}
+
+	static function decodeHandler(value:JsonValue, context:ProjectContext):PluginRouteHandler {
+		final values = objectFields(value, "plugin route handler");
+		exact(values, [
+			"className",
+			"endColumn",
+			"endLine",
+			"methodName",
+			"parameters",
+			"response",
+			"sourcePath",
+			"startColumn",
+			"startLine"
+		]);
+		final className = text(values, "className");
+		final methodName = text(values, "methodName");
+		if (!HAXE_TYPE.match(className)
+			|| !HAXE_FIELD.match(methodName)
+			|| StringTools.startsWith(methodName, "__")
+			|| RESERVED_ADAPTER_METHODS.indexOf(methodName.toLowerCase()) >= 0) {
+			return invalid("plugin route handler is not a closed Haxe static method identity");
+		}
+		final parameters = typedList(field(values, "parameters"), "plugin route handler parameter");
+		for (parameter in parameters) {
+			if (PHP_SUPERGLOBALS.indexOf(parameter.name) >= 0
+				|| wordpresshx.WordPress.RestRules.RESERVED_PARAMETERS.indexOf(parameter.name) >= 0) {
+				invalid("plugin route handler parameter name is reserved in the generated PHP adapter");
+			}
+			if (parameter.type != HookInt && parameter.type != HookString) {
+				invalid("plugin route handler parameter must be Int or String");
+			}
+		}
+		final response = typedList(field(values, "response"), "plugin route handler response field");
+		if (response.length == 0) {
+			return invalid("plugin route handler response record has no fields");
+		}
+		for (responseField in response) {
+			if (responseField.type == HookVoid) {
+				invalid("plugin route handler response field cannot be Void");
+			}
+		}
+		final sourcePath = text(values, "sourcePath");
+		if (!validSourcePath(sourcePath) || !belongsToSourceRoot(sourcePath, context.bootstrap.sourceRoots)) {
+			return invalid("plugin route handler must belong to a project source root");
+		}
+		final startLine = positive(values, "startLine");
+		final startColumn = positive(values, "startColumn");
+		final endLine = positive(values, "endLine");
+		final endColumn = positive(values, "endColumn");
+		if (endLine < startLine || (endLine == startLine && endColumn < startColumn)) {
+			return invalid("plugin route handler source range is reversed");
+		}
+		return new PluginRouteHandler(className, methodName, parameters, response, sourcePath, startLine, startColumn, endLine, endColumn);
+	}
+
+	/** A list of uniquely named Haxe identifiers with native value types. */
+	static function typedList(value:JsonValue, label:String):Array<PluginHookParameter> {
+		final items = switch value {
+			case ArrayValue(items): items;
+			case _: return invalid(label + "s must be an array");
+		};
+		final names = new Map<String, Bool>();
+		return [
+			for (item in items) {
+				final itemFields = objectFields(item, label);
+				exact(itemFields, ["name", "type"]);
+				final name = text(itemFields, "name");
+				if (!HAXE_FIELD.match(name) || names.exists(name)) {
+					invalid(label + " name is not a unique Haxe identifier");
+				}
+				names.set(name, true);
+				new PluginHookParameter(name, valueType(text(itemFields, "type")));
+			}
+		];
+	}
+
+	static function sameHandler(left:PluginRouteHandler, right:PluginRouteHandler):Bool {
+		return sameList(left.parameters, right.parameters) && sameList(left.response, right.response);
+	}
+
+	static function sameList(left:Array<PluginHookParameter>, right:Array<PluginHookParameter>):Bool {
+		if (left.length != right.length) {
+			return false;
+		}
+		for (index in 0...left.length) {
+			if (left[index].name != right[index].name || left[index].type != right[index].type) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	static function checkContract(kind:WordPressHookKind, hookName:String, callback:PluginHookCallback):Void {

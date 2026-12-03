@@ -6,6 +6,7 @@ enum abstract PluginArtifactLane(String) {
 	final PrivateRuntime = "private-stock-haxe-runtime";
 	final PrivateClassmap = "private-classmap";
 	final PrivateManifest = "private-runtime-manifest";
+	final BlockAsset = "block-asset";
 
 	public inline function label():String {
 		return this;

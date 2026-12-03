@@ -36,7 +36,16 @@ fi
   cd "${package_root}"
   lix --silent download
 )
-haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter" -s "${package_root}/test/settings-adapter"
+# The editor build compiles a plugin's browser Haxe with the Gutenberg Genes
+# profile and bundles it with the pinned @wordpress/scripts closure.
+(
+  cd "${repository_root}/packages/gutenberg"
+  lix --silent download
+)
+if [[ ! -f "${repository_root}/packages/gutenberg/build-tooling/node_modules/@wordpress/scripts/bin/wp-scripts.js" ]]; then
+  npm --prefix "${repository_root}/packages/gutenberg/build-tooling" ci --ignore-scripts --no-audit --no-fund
+fi
+haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter" -s "${package_root}/test/rest-adapter" -s "${package_root}/test/plugin-blocks" -s "${package_root}/test/settings-adapter"
 python3 "${package_root}/scripts/test-project-api.py"
 
 if ! python3 - \
@@ -72,6 +81,10 @@ if ! python3 - \
 	"${package_root}/src/wordpresshx/cli/project/PluginPrivateRuntime.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginPrivateRuntimeCompiler.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginPrivateRuntimeIdentity.hx" \
+	"${package_root}/src/wordpresshx/cli/project/PluginRestAdapter.hx" \
+	"${package_root}/src/wordpresshx/cli/project/PluginRoute.hx" \
+	"${package_root}/src/wordpresshx/cli/project/PluginRouteHandler.hx" \
+	"${package_root}/src/wordpresshx/cli/project/PluginRoutePermission.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginSetting.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginSettingsAdapter.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginSettingsPage.hx" \
@@ -84,8 +97,11 @@ if ! python3 - \
 	"${package_root}/src/wordpresshx/cli/project/development/WordPressBootstrapAdapter.hx" \
 	"${package_root}/src/wordpresshx/cli/project/development/WordPressProvider.hx" \
 	"${package_root}/src/wordpresshx/cli/project/development/WordPressReloadAdapter.hx" \
+	"${package_root}/src/wordpresshx/cli/project/PluginEditorBuild.hx" \
 	"${package_root}/test/project-api" \
 	"${package_root}/test/hook-adapter" \
+	"${package_root}/test/rest-adapter" \
+	"${package_root}/test/plugin-blocks" \
 	"${package_root}/test/settings-adapter" <<'PY'
 import re
 import sys
@@ -133,6 +149,8 @@ docker run --rm --network none \
 
 python3 "${repository_root}/scripts/scaffold/test-production.py" "${test_root}/runtime-a"
 python3 "${repository_root}/scripts/scaffold/test-plugin-production.py" "${test_root}/runtime-a"
+python3 "${repository_root}/scripts/scaffold/test-plugin-rest.py" "${test_root}/runtime-a"
+python3 "${repository_root}/scripts/scaffold/test-plugin-blocks.py" "${test_root}/runtime-a"
 python3 "${repository_root}/scripts/scaffold/test-plugin-settings.py" "${test_root}/runtime-a"
 python3 "${repository_root}/scripts/generated-output-vcs/test-production-integration.py" "${test_root}/runtime-a"
 echo "SDK-045 Haxe-first scaffold gate passed"

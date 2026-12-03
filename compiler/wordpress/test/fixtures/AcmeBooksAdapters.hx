@@ -22,6 +22,7 @@ import wordpress.hx.compiler.php.profile.WordPressHookRegistration;
 import wordpress.hx.compiler.php.profile.WordPressPublicAdapterPlan;
 import wordpress.hx.compiler.php.profile.WordPressPublicExport;
 import wordpress.hx.compiler.php.profile.WordPressRestMethod;
+import wordpress.hx.compiler.php.profile.WordPressRestPermission;
 import wordpress.hx.compiler.php.profile.WordPressRestRouteRegistration;
 
 /** Haxe-only application input for the SDK-023 native WordPress adapter fixture. **/
@@ -135,7 +136,7 @@ class AcmeBooksAdapters {
 
 	public static function restRoutes():Array<WordPressRestRouteRegistration> {
 		return [
-			new WordPressRestRouteRegistration("acme-books/v1", "/books/(?P<id>[\\d]+)", Readable, id("restBook"), id("restPermission"))
+			new WordPressRestRouteRegistration("acme-books/v1", "/books/(?P<id>[\\d]+)", Readable, id("restBook"), PermissionMethod(id("restPermission")))
 		];
 	}
 

@@ -11,7 +11,7 @@ final class Site {
 				slug: "hook-tracer",
 				title: "Greeting settings",
 				menuTitle: "Greeting",
-				capability: Capability.ManageOptions,
+				capability: SettingsCapability.ManageOptions,
 				settings: [
 					Setting.field("hook_tracer_greeting", "Greeting text", Greeting.cleanText),
 					Setting.field("hook_tracer_shout", "Shout it", Greeting.keepShout)

@@ -67,26 +67,58 @@ class Wp70PublicAdapterProfile {
 	static function restRegistrationBody(plan:WordPressPublicAdapterPlan):Array<PhpStmt> {
 		final body:Array<PhpStmt> = [];
 		for (route in plan.restRoutes) {
-			body.push(PhpExprStmt(PhpFunctionCall("\\register_rest_route", [
-				PhpString(route.namespace),
-				PhpString(route.route),
-				PhpLongArray([
-					entry("methods", PhpClassConst("\\WP_REST_Server", WordPressRestMethodTools.constantName(route.method))),
-					entry("callback", selfCallable(route.callback)),
-					entry("permission_callback", selfCallable(route.permissionCallback))
-				])
-			])));
+			final options = [
+				entry("methods", PhpClassConst("\\WP_REST_Server", WordPressRestMethodTools.constantName(route.method))),
+				entry("callback", selfCallable(route.callback)),
+				entry("permission_callback", permissionCallable(route.permission))
+			];
+			final args = route.args;
+			if (args.length > 0) {
+				options.push(entry("args", PhpLongArray([for (argument in args) entry(argument.name, argumentSchema(argument))])));
+			}
+			body.push(PhpExprStmt(PhpFunctionCall("\\register_rest_route", [PhpString(route.namespace), PhpString(route.route), PhpLongArray(options)])));
 		}
 		return body;
+	}
+
+	/** WordPress's documented public choice is the core `__return_true` helper; every other route names an adapter method. **/
+	static function permissionCallable(permission:WordPressRestPermission):PhpExpr {
+		return switch permission {
+			case PublicRoute: PhpString("__return_true");
+			case PermissionMethod(method): selfCallable(method);
+		};
+	}
+
+	/**
+		The argument's JSON schema. With a `type` and no `sanitize_callback`,
+		WordPress runs `rest_parse_request_arg`, which answers 400
+		`rest_invalid_param` for a value outside the schema and converts the
+		accepted value before the permission and route callbacks run.
+	**/
+	static function argumentSchema(argument:WordPressRestArgument):PhpExpr {
+		return switch argument.type {
+			case RestInt32: PhpLongArray([
+					entry("type", PhpString("integer")),
+					entry("minimum", PhpInt(WordPressRestArgument.INT32_MINIMUM)),
+					entry("maximum", PhpInt(WordPressRestArgument.INT32_MAXIMUM))
+				]);
+			case RestString: PhpLongArray([entry("type", PhpString("string"))]);
+		};
 	}
 
 	static function blockRegistrationBody(plan:WordPressPublicAdapterPlan):Array<PhpStmt> {
 		final body:Array<PhpStmt> = [];
 		for (block in plan.blocks) {
-			body.push(PhpExprStmt(PhpFunctionCall("\\register_block_type", [
-				PhpString(block.blockName),
-				PhpLongArray([entry("render_callback", selfCallable(block.renderCallback))])
-			])));
+			// The adapter class lives in includes/, so a block.json directory is one level up.
+			final arguments:Array<PhpExpr> = [
+				block.metadataDirectory == null ? PhpString(block.blockName) : PhpBinop(".", PhpMagicConst("__DIR__"),
+					PhpString("/../" + block.metadataDirectory))
+			];
+			final renderCallback = block.renderCallback;
+			if (renderCallback != null) {
+				arguments.push(PhpLongArray([entry("render_callback", selfCallable(renderCallback))]));
+			}
+			body.push(PhpExprStmt(PhpFunctionCall("\\register_block_type", arguments)));
 		}
 		return body;
 	}

@@ -5,33 +5,59 @@ import reflaxe.php.ir.PhpQualifiedName;
 import reflaxe.php.ir.PhpSourceRange;
 import wordpress.hx.compiler.php.profile.PluginBootstrapPlan;
 import wordpress.hx.compiler.php.profile.PluginHeader;
+import wordpress.hx.compiler.php.profile.WordPressBlockRegistration;
 import wordpress.hx.compiler.php.profile.WordPressHookKind;
 import wordpress.hx.compiler.php.profile.Wp70PhpProfile;
 import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.closedjson.JsonValue;
+import wordpresshx.cli.project.PluginEditorBuild.PluginEditorBlock;
 import wordpresshx.cli.scaffold.ScaffoldJson;
+
+/** The plugin's PHP files and, when it has hook callbacks or route handlers, their private runtime. */
+typedef PluginPhpEmission = {
+	final files:Array<PluginEmittedFile>;
+	final privateRuntime:Null<PluginPrivateRuntime>;
+	final blocks:Array<PluginEditorBlock>;
+}
 
 /** Adapt the compile-time declaration to the existing structured PHP profile. */
 class PluginEmitter {
 	static final FORBIDDEN_OUTPUT = ["RawPhp", "PhpSegment", "HaxeBoot", "haxe.root"];
 
-	public static function emit(context:ProjectContext, plan:PluginPlan):PluginEmission {
+	/** Emit the native PHP: bootstrap, hook adapters, and one register_block_type call per editor block. */
+	public static function emitPhp(context:ProjectContext, plan:PluginPlan, blocks:Array<PluginEditorBlock>):PluginPhpEmission {
 		final header = new PluginHeader(plan.name, plan.description, plan.version, "7.0", "7.4", plan.author, plan.license, plan.slug);
 		final bootstrap = new PluginBootstrapPlan(plan.slug, header, PhpQualifiedName.relative(plan.namespace),
 			PhpSourceRange.at(plan.sourcePath, plan.startLine, plan.startColumn, plan.endLine, plan.endColumn));
 		final privateRuntime = plan.hasPrivateRuntime() ? PluginPrivateRuntimeCompiler.compile(context, plan) : null;
-		final files = if (privateRuntime == null) {
+		final registrations = [
+			for (block in blocks)
+				new WordPressBlockRegistration(block.name, null, "blocks/" + block.slug)
+		];
+		final files = if (privateRuntime == null && registrations.length == 0) {
 			final artifact = new Wp70PhpProfile().emitPlugin(bootstrap);
 				[
 					for (file in artifact.files)
 						new PluginEmittedFile(PublicNative, file.role, file.path, file.source)
 				];
 		} else {
-			PluginPrivatePhpProfile.emit(plan, privateRuntime).concat(privateRuntime.files);
+			final adapter = PluginPrivatePhpProfile.emit(plan, privateRuntime, registrations);
+			privateRuntime == null ? adapter : adapter.concat(privateRuntime.files);
 		};
-		validate(files, plan, privateRuntime);
+		return {files: files, privateRuntime: privateRuntime, blocks: blocks.copy()};
+	}
+
+	/**
+		Validate the complete plugin file set and render its plan and emission
+		receipts. `blockFiles` is empty for the PHP quality gate, which checks
+		PHP only, and holds every block's files for publication.
+	**/
+	public static function assemble(plan:PluginPlan, php:PluginPhpEmission, blockFiles:Array<PluginEmittedFile>):PluginEmission {
+		final files = php.files.concat(blockFiles);
+		final privateRuntime = php.privateRuntime;
+		validate(files, plan, privateRuntime, php.blocks, blockFiles.length > 0);
 		final planBytes = Buffer.from(ScaffoldJson.document(ScaffoldJson.object([
-			ScaffoldJson.field("schema", ScaffoldJson.text("wordpress-hx.plugin-plan.v4")),
+			ScaffoldJson.field("schema", ScaffoldJson.text("wordpress-hx.plugin-plan.v5")),
 			ScaffoldJson.field("kind", ScaffoldJson.text("plugin")),
 			ScaffoldJson.field("slug", ScaffoldJson.text(plan.slug)),
 			ScaffoldJson.field("profile", ScaffoldJson.text(plan.profile)),
@@ -42,6 +68,7 @@ class PluginEmitter {
 			ScaffoldJson.field("license", ScaffoldJson.text(plan.license)),
 			ScaffoldJson.field("namespace", ScaffoldJson.text(plan.namespace)),
 			ScaffoldJson.field("hooks", ScaffoldJson.array([for (hook in plan.hooks) hookValue(hook)])),
+			ScaffoldJson.field("routes", ScaffoldJson.array([for (route in plan.routes) routeValue(route)])),
 			ScaffoldJson.field("settingsPages", ScaffoldJson.array([for (page in plan.settingsPages) settingsPageValue(page)])),
 			ScaffoldJson.field("source", ScaffoldJson.object([
 				ScaffoldJson.field("path", ScaffoldJson.text(plan.sourcePath)),
@@ -57,6 +84,14 @@ class PluginEmitter {
 			ScaffoldJson.field("profile", ScaffoldJson.text(plan.profile)),
 			ScaffoldJson.field("plugin", ScaffoldJson.text(plan.slug)),
 			ScaffoldJson.field("privateRuntime", privateRuntimeValue(privateRuntime)),
+			ScaffoldJson.field("blocks",
+				ScaffoldJson.array([
+					for (block in php.blocks)
+						ScaffoldJson.object([
+							ScaffoldJson.field("name", ScaffoldJson.text(block.name)),
+							ScaffoldJson.field("directory", ScaffoldJson.text("blocks/" + block.slug))
+						])
+				])),
 			ScaffoldJson.field("rawPhpSegments", ScaffoldJson.number(0)),
 			ScaffoldJson.field("stockHaxePhpFiles", ScaffoldJson.number(countLane(files, PrivateRuntime))),
 			ScaffoldJson.field("runtimeHxxDependency", ScaffoldJson.boolean(false)),
@@ -90,6 +125,33 @@ class PluginEmitter {
 					ScaffoldJson.field("startColumn", ScaffoldJson.number(callback.startColumn)),
 					ScaffoldJson.field("endLine", ScaffoldJson.number(callback.endLine)),
 					ScaffoldJson.field("endColumn", ScaffoldJson.number(callback.endColumn))
+				]))
+			]))
+		]);
+	}
+
+	static function routeValue(route:PluginRoute):JsonValue {
+		final handler = route.handler;
+		return ScaffoldJson.object([
+			ScaffoldJson.field("method", ScaffoldJson.text("GET")),
+			ScaffoldJson.field("namespace", ScaffoldJson.text(route.namespace)),
+			ScaffoldJson.field("path", ScaffoldJson.text(route.path)),
+			ScaffoldJson.field("permission", switch route.permission {
+				case RoutePublic: ScaffoldJson.object([ScaffoldJson.field("kind", ScaffoldJson.text("public"))]);
+				case RouteCapability(name): ScaffoldJson.object([
+						ScaffoldJson.field("kind", ScaffoldJson.text("capability")),
+						ScaffoldJson.field("capability", ScaffoldJson.text(name))
+					]);
+			}),
+			ScaffoldJson.field("handler", ScaffoldJson.object([
+				ScaffoldJson.field("className", ScaffoldJson.text(handler.className)),
+				ScaffoldJson.field("methodName", ScaffoldJson.text(handler.methodName)),
+				ScaffoldJson.field("source", ScaffoldJson.object([
+					ScaffoldJson.field("path", ScaffoldJson.text(handler.sourcePath)),
+					ScaffoldJson.field("startLine", ScaffoldJson.number(handler.startLine)),
+					ScaffoldJson.field("startColumn", ScaffoldJson.number(handler.startColumn)),
+					ScaffoldJson.field("endLine", ScaffoldJson.number(handler.endLine)),
+					ScaffoldJson.field("endColumn", ScaffoldJson.number(handler.endColumn))
 				]))
 			]))
 		]);
@@ -140,19 +202,32 @@ class PluginEmitter {
 		]);
 	}
 
-	static function validate(files:Array<PluginEmittedFile>, plan:PluginPlan, runtime:Null<PluginPrivateRuntime>):Void {
-		final expected = runtime == null ? [plan.slug + ".php", "includes/Bootstrap.php", "includes/autoload.php"] : [
-			plan.slug + ".php",
-			"includes/Bootstrap.php",
-			"includes/PrivateBridge.php",
-			"includes/autoload.php",
-			"includes/register-adapters.php"
-		];
+	static function validate(files:Array<PluginEmittedFile>, plan:PluginPlan, runtime:Null<PluginPrivateRuntime>, blocks:Array<PluginEditorBlock>,
+			withBlockFiles:Bool):Void {
+		final expected = runtime == null
+			&& blocks.length == 0 ? [plan.slug + ".php", "includes/Bootstrap.php", "includes/autoload.php"] : [
+				plan.slug + ".php",
+				"includes/Bootstrap.php",
+				"includes/PrivateBridge.php",
+				"includes/autoload.php",
+				"includes/register-adapters.php"
+			];
 		final actual = [for (file in files) if (file.lane == PublicNative) file.relativePath];
 		actual.sort(compareText);
 		expected.sort(compareText);
 		if (actual.join("\n") != expected.join("\n")) {
 			invalid("structured public plugin file inventory differs");
+		}
+		final expectedBlockFiles = withBlockFiles ? [
+			for (block in blocks)
+				for (name in ["block.json", "editor.asset.php", "editor.js"])
+					"blocks/" + block.slug + "/" + name
+		] : [];
+		final actualBlockFiles = [for (file in files) if (file.lane == BlockAsset) file.relativePath];
+		actualBlockFiles.sort(compareText);
+		expectedBlockFiles.sort(compareText);
+		if (actualBlockFiles.join("\n") != expectedBlockFiles.join("\n")) {
+			invalid("block asset file inventory differs from the editor's blocks");
 		}
 		final paths = new Map<String, Bool>();
 		var packagePhpBytes = 0;
@@ -161,7 +236,10 @@ class PluginEmitter {
 				invalid("generated plugin file path is duplicated: " + file.relativePath);
 			}
 			paths.set(file.relativePath, true);
-			if (StringTools.endsWith(file.relativePath, ".php")) {
+			if (file.lane == BlockAsset) {
+				// The editor build validated the official bundle and asset file; only their paths are checked here.
+				packagePhpBytes += StringTools.endsWith(file.relativePath, ".php") ? file.bytes.length : 0;
+			} else if (StringTools.endsWith(file.relativePath, ".php")) {
 				packagePhpBytes += file.bytes.length;
 				if (!StringTools.startsWith(file.bytes.toString("utf8"), "<?php\n")) {
 					invalid("generated plugin file is not ordinary PHP: " + file.relativePath);
@@ -186,8 +264,8 @@ class PluginEmitter {
 		if (packagePhpBytes > 409600) {
 			invalid("generated server-only plugin exceeds the 400 KiB PHP/runtime ceiling");
 		}
-		if (runtime == null && files.length != 3) {
-			invalid("plugin without private behavior must contain exactly three PHP files");
+		if (runtime == null && files.length != expected.length + actualBlockFiles.length) {
+			invalid("plugin without private behavior must contain only its public PHP and block files");
 		}
 		if (runtime != null
 			&& (countLane(files, PrivateClassmap) != 1

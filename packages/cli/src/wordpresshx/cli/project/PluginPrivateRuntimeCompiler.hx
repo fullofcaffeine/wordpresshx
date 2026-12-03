@@ -17,6 +17,13 @@ import wordpresshx.cli.Content;
 import wordpresshx.cli.closedjson.JsonValue;
 import wordpresshx.cli.scaffold.ScaffoldJson;
 
+/** A Haxe static method that a generated public adapter calls: a hook callback or a route handler. */
+private typedef PrivateEntryMethod = {
+	final className:String;
+	final methodName:String;
+	final parameters:Array<PluginHookParameter>;
+}
+
 private typedef PluginStockPhpFile = {
 	final relativePath:String;
 	final source:String;
@@ -37,9 +44,12 @@ class PluginPrivateRuntimeCompiler {
 	static final EXPECTED_POLYFILLS = ["mb_chr", "mb_ord", "mb_scrub", "str_starts_with"];
 
 	public static function compile(context:ProjectContext, plan:PluginPlan):PluginPrivateRuntime {
-		final callbacks = plan.runtimeCallbacks();
+		final callbacks:Array<PrivateEntryMethod> = [for (callback in plan.runtimeCallbacks()) callback];
+		for (handler in plan.routeHandlers()) {
+			callbacks.push(handler);
+		}
 		if (callbacks.length == 0) {
-			invalid("private PHP compilation requires at least one compiler-resolved hook or sanitize callback");
+			invalid("private PHP compilation requires at least one compiler-resolved hook callback, route handler, or sanitize callback");
 		}
 		assertNoEntryShadow(context);
 		final identity = PluginPrivateRuntimeIdentity.derive(plan);
@@ -108,7 +118,7 @@ class PluginPrivateRuntimeCompiler {
 		}
 	}
 
-	static function packageOutput(context:ProjectContext, plan:PluginPlan, callbacks:Array<PluginHookCallback>, identity:PluginPrivateRuntimeIdentity,
+	static function packageOutput(context:ProjectContext, plan:PluginPlan, callbacks:Array<PrivateEntryMethod>, identity:PluginPrivateRuntimeIdentity,
 			outputRoot:String):PluginPrivateRuntime {
 		requireDirectory(outputRoot, "stock Haxe output");
 		final topLevel = Fs.readdirSync(outputRoot);
@@ -199,8 +209,8 @@ class PluginPrivateRuntimeCompiler {
 		if (privatePhpBytes > PRIVATE_REVIEW_MAX_BYTES) {
 			invalid("private PHP closure exceeds the ADR-018 160 KiB review threshold: " + privatePhpBytes + " bytes");
 		}
-		final manifestSource = manifest(plan, callbacks, callbackFiles, identity, privateClasses, front.sha256, polyfillRelative, polyfillSha256, packaged,
-			classmapFile, classmap, privatePhpFileCount, privatePhpBytes);
+		final manifestSource = manifest(plan, callbackFiles, identity, privateClasses, front.sha256, polyfillRelative, polyfillSha256, packaged, classmapFile,
+			classmap, privatePhpFileCount, privatePhpBytes);
 		final files = runtimeFiles.concat([
 			classmapFile,
 			new PluginEmittedFile(PrivateManifest, "private-runtime-manifest", "private/wordpresshx/runtime-manifest.v2.json", manifestSource)
@@ -210,7 +220,7 @@ class PluginPrivateRuntimeCompiler {
 	}
 
 	/** Private runtime file of each callback class, with the callback methods it must declare. */
-	static function callbackFileMethods(identity:PluginPrivateRuntimeIdentity, callbacks:Array<PluginHookCallback>):Map<String, Array<String>> {
+	static function callbackFileMethods(identity:PluginPrivateRuntimeIdentity, callbacks:Array<PrivateEntryMethod>):Map<String, Array<String>> {
 		final files = new Map<String, Array<String>>();
 		for (callback in callbacks) {
 			final relative = identity.prefixPath + "/" + callback.className.split(".").join("/") + ".php";
@@ -224,7 +234,7 @@ class PluginPrivateRuntimeCompiler {
 		return files;
 	}
 
-	static function privateCallbackClasses(identity:PluginPrivateRuntimeIdentity, callbacks:Array<PluginHookCallback>):Array<String> {
+	static function privateCallbackClasses(identity:PluginPrivateRuntimeIdentity, callbacks:Array<PrivateEntryMethod>):Array<String> {
 		final classes:Array<String> = [];
 		for (callback in callbacks) {
 			final privateClass = identity.phpClass(callback.className);
@@ -249,10 +259,9 @@ class PluginPrivateRuntimeCompiler {
 		return new PhpPrinter().printFile(new PhpFile("private/wordpresshx/classmap.php", null, true, [], [PhpReturn(PhpLongArray(entries))])).source;
 	}
 
-	static function manifest(plan:PluginPlan, callbacks:Array<PluginHookCallback>, callbackFiles:Map<String, Array<String>>,
-			identity:PluginPrivateRuntimeIdentity, privateClasses:Array<String>, frontSha256:String, polyfillRelative:String, polyfillSha256:String,
-			runtimeFiles:Array<PluginStockPhpFile>, classmapFile:PluginEmittedFile, classmap:Map<String, String>, privatePhpFileCount:Int,
-			privatePhpBytes:Int):String {
+	static function manifest(plan:PluginPlan, callbackFiles:Map<String, Array<String>>, identity:PluginPrivateRuntimeIdentity, privateClasses:Array<String>,
+			frontSha256:String, polyfillRelative:String, polyfillSha256:String, runtimeFiles:Array<PluginStockPhpFile>, classmapFile:PluginEmittedFile,
+			classmap:Map<String, String>, privatePhpFileCount:Int, privatePhpBytes:Int):String {
 		final inventory:Array<JsonValue> = [];
 		for (file in runtimeFiles) {
 			final isCallback = callbackFiles.exists(file.relativePath);
@@ -323,10 +332,7 @@ class PluginPrivateRuntimeCompiler {
 			ScaffoldJson.field("projectId", ScaffoldJson.text(identity.projectId)),
 			ScaffoldJson.field("publicBoundary", ScaffoldJson.object([
 				ScaffoldJson.field("adapterClass", ScaffoldJson.text(plan.namespace + "\\PrivateBridge")),
-				ScaffoldJson.field("adapterMethods", ScaffoldJson.array([
-					for (signature in [for (callback in plan.callbacks()) adapterSignature(callback)].concat(PluginSettingsAdapter.signatures(plan)))
-						ScaffoldJson.text(signature)
-				])),
+				ScaffoldJson.field("adapterMethods", ScaffoldJson.array([for (signature in adapterSignatures(plan)) ScaffoldJson.text(signature)])),
 				ScaffoldJson.field("privateNamesAllowedInPublicAbi", ScaffoldJson.boolean(false))
 			])),
 			ScaffoldJson.field("sbom",
@@ -347,6 +353,18 @@ class PluginPrivateRuntimeCompiler {
 				ScaffoldJson.field("sha256", ScaffoldJson.text(frontSha256))
 			]))
 		]), true);
+	}
+
+	/** Public adapter method signatures: hook callbacks, then route handlers, then permission checks. */
+	static function adapterSignatures(plan:PluginPlan):Array<String> {
+		final signatures = [for (callback in plan.callbacks()) adapterSignature(callback)];
+		for (handler in plan.routeHandlers()) {
+			signatures.push(PluginRestAdapter.handlerSignature(handler));
+		}
+		for (capability in plan.capabilities()) {
+			signatures.push(PluginRestAdapter.permissionSignature(capability));
+		}
+		return signatures.concat(PluginSettingsAdapter.signatures(plan));
 	}
 
 	static function adapterSignature(callback:PluginHookCallback):String {
@@ -490,7 +508,7 @@ class PluginPrivateRuntimeCompiler {
 		return {source: source, sha256: wordpresshx.cli.ownership.OwnershipJson.digest(bytes), sizeBytes: bytes.length};
 	}
 
-	static function entrySource(callbacks:Array<PluginHookCallback>):String {
+	static function entrySource(callbacks:Array<PrivateEntryMethod>):String {
 		final calls = [
 			for (callback in callbacks)
 				"\t\t"
@@ -601,7 +619,7 @@ class PluginPrivateRuntimeCompiler {
 
 	static function invalid<T>(message:String):T {
 		throw new CliFailure("WPHX5200", message, 6, "private-php-emission", null, [
-			"Keep each hook callback a public static Haxe method with native String, Int, or Bool types, then rebuild.",
+			"Keep each hook callback and route handler a public static Haxe method with the documented types, then rebuild.",
 			"If the bounded stock closure changed, migrate the behavior to the native compiler instead of weakening isolation."
 		]);
 	}

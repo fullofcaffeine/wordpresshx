@@ -13,6 +13,8 @@ import wordpress.hx.compiler.php.profile.WordPressPublicAdapterArtifact;
 import wordpress.hx.compiler.php.profile.WordPressPublicAdapterFile;
 import wordpress.hx.compiler.php.profile.WordPressPublicAdapterPlan;
 import wordpress.hx.compiler.php.profile.WordPressPublicExport;
+import wordpress.hx.compiler.php.profile.WordPressRestArgument;
+import wordpress.hx.compiler.php.profile.WordPressRestPermission;
 import wordpress.hx.compiler.php.profile.WordPressRestRouteRegistration;
 import wordpress.hx.compiler.php.profile.Wp70PublicAdapterProfile;
 
@@ -30,6 +32,103 @@ class WordPressPublicAdapterTest {
 		assertPublicShapes(first);
 		assertManifest(first);
 		assertNegativePlans(profile);
+		assertMetadataBlocks(profile);
+		assertPublicRouteArguments(profile);
+	}
+
+	/** A static block registers from its block.json directory; a dynamic one may add a render callback. */
+	static function assertMetadataBlocks(profile:Wp70PublicAdapterProfile):Void {
+		final valid = AcmeBooksAdapters.plan();
+		final plan = rebuild(valid, null, null, null, null, [
+			new WordPressBlockRegistration("acme-books/note", null, "blocks/note"),
+			new WordPressBlockRegistration("acme-books/summary", AcmeBooksAdapters.id("renderSummary"), "blocks/summary")
+		]);
+		final adapter = profile.emitPlugin(plan).file(plan.adapterPath).source;
+		for (required in [
+			"\\register_block_type( __DIR__ . '/../blocks/note' );",
+			"\\register_block_type( __DIR__ . '/../blocks/summary', array(\n\t\t\t'render_callback' => array( self::class, 'renderSummary' ),\n\t\t) );"
+		]) {
+			if (adapter.indexOf(required) == -1) {
+				throw "adapter class is missing block.json registration: " + required;
+			}
+		}
+		final manifest = profile.emitPlugin(plan).manifest();
+		assertEquals("blocks/note", manifest.blocks[0].metadataDirectory, "metadata block directory");
+		assertEquals("null", Std.string(manifest.blocks[0].renderCallback), "metadata block has no render callback");
+		assertEquals("\\Acme\\BooksAdapters\\PublicAdapters::renderSummary", manifest.blocks[1].renderCallback, "dynamic metadata block callback");
+		assertThrows(() -> new WordPressBlockRegistration("acme-books/note", null), "block without callback or directory");
+		assertThrows(() -> new WordPressBlockRegistration("acme-books/note", null, "../blocks/note"), "block directory outside the plugin");
+		assertThrows(() -> new WordPressBlockRegistration("acme-books/note", null, "/blocks/note"), "absolute block directory");
+		assertThrows(() -> new WordPressBlockRegistration("acme-books/note", null, "blocks/Note"), "uppercase block directory");
+		// A double hyphen and a trailing hyphen are valid WordPress and Gutenberg block names.
+		final edge = rebuild(valid, null, null, null, null, [new WordPressBlockRegistration("acme-books/my--note-", null, "blocks/my--note-")]);
+		if (profile.emitPlugin(edge).file(edge.adapterPath).source.indexOf("\\register_block_type( __DIR__ . '/../blocks/my--note-' );") == -1) {
+			throw "adapter class is missing the edge-case block.json registration";
+		}
+		assertThrows(() -> new WordPressBlockRegistration("acme-books/2note", null, "blocks/2note"), "block name with a leading digit");
+		assertThrows(() -> new WordPressBlockRegistration("2acme/note", null, "blocks/note"), "block namespace with a leading digit");
+		assertThrows(() -> new WordPressBlockRegistration("acme-books/note", null, "blocks/-note"), "block directory segment with a leading hyphen");
+	}
+
+	/**
+		A public route uses WordPress's documented `__return_true`, and typed
+		arguments become native `args` schema entries. Expected PHP is written
+		by hand from the register_rest_route documentation and the printer's
+		existing layout in the acme-books-adapters snapshot.
+	**/
+	static function assertPublicRouteArguments(profile:Wp70PublicAdapterProfile):Void {
+		final valid = AcmeBooksAdapters.plan();
+		final plan = rebuild(valid, null, null, null, [
+			new WordPressRestRouteRegistration("acme-books/v1", "/books/(?P<id>[\\d]+)", Readable, AcmeBooksAdapters.id("restBook"), PublicRoute,
+				[new WordPressRestArgument("id", RestInt32)]),
+			new WordPressRestRouteRegistration("acme-books/v1", "/authors/(?P<slug>[\\w-]+)", Readable, AcmeBooksAdapters.id("restBook"),
+				PermissionMethod(AcmeBooksAdapters.id("restPermission")), [new WordPressRestArgument("slug", RestString)])
+		]);
+		final artifact = profile.emitPlugin(plan);
+		final adapter = artifact.file("includes/PublicAdapters.php").source;
+		final expected = [
+			"\tpublic static function registerRestRoutes(): void {",
+			"\t\t\\register_rest_route( 'acme-books/v1', '/books/(?P<id>[\\\\d]+)', array(",
+			"\t\t\t'methods'             => \\WP_REST_Server::READABLE,",
+			"\t\t\t'callback'            => array( self::class, 'restBook' ),",
+			"\t\t\t'permission_callback' => '__return_true',",
+			"\t\t\t'args'                => array(",
+			"\t\t\t\t'id' => array(",
+			"\t\t\t\t\t'type'    => 'integer',",
+			"\t\t\t\t\t'minimum' => -2147483648,",
+			"\t\t\t\t\t'maximum' => 2147483647,",
+			"\t\t\t\t),",
+			"\t\t\t),",
+			"\t\t) );",
+			"\t\t\\register_rest_route( 'acme-books/v1', '/authors/(?P<slug>[\\\\w-]+)', array(",
+			"\t\t\t'methods'             => \\WP_REST_Server::READABLE,",
+			"\t\t\t'callback'            => array( self::class, 'restBook' ),",
+			"\t\t\t'permission_callback' => array( self::class, 'restPermission' ),",
+			"\t\t\t'args'                => array(",
+			"\t\t\t\t'slug' => array(",
+			"\t\t\t\t\t'type' => 'string',",
+			"\t\t\t\t),",
+			"\t\t\t),",
+			"\t\t) );",
+			"\t}"
+		].join("\n");
+		if (adapter.indexOf(expected) < 0) {
+			throw "public route registration differs from the hand-written PHP:\n" + adapter;
+		}
+		final routes = artifact.manifest().restRoutes;
+		assertEquals("__return_true", routes[0].permissionCallback, "public route manifest permission");
+		assertEquals("\\Acme\\BooksAdapters\\PublicAdapters::restPermission", routes[1].permissionCallback, "capability route manifest permission");
+
+		assertThrows(() -> new WordPressRestArgument("bad-name", RestString), "unsafe REST argument name");
+		assertThrows(() -> new WordPressRestRouteRegistration("acme-books/v1", "/books/(?P<id>[\\d]+)", Readable, AcmeBooksAdapters.id("restBook"),
+			PublicRoute, [
+				new WordPressRestArgument("id", RestInt32),
+				new WordPressRestArgument("id", RestString)
+			]), "duplicate REST argument");
+		assertThrows(() -> new WordPressRestRouteRegistration("acme-books/v1", "/books", Readable, AcmeBooksAdapters.id("restBook"), PermissionMethod(null)),
+			"REST permission method without a name");
+		assertThrows(() -> new WordPressRestRouteRegistration("acme-books/v1", "/books", Readable, AcmeBooksAdapters.id("restBook"), null),
+			"REST route without a permission");
 	}
 
 	static function assertArtifactsEqual(first:WordPressPublicAdapterArtifact, second:WordPressPublicAdapterArtifact):Void {
@@ -126,10 +225,10 @@ class WordPressPublicAdapterTest {
 		assertThrows(() -> new WordPressHookRegistration(Action, "bad hook", AcmeBooksAdapters.id("onInit"), 10, 0), "unsafe hook name");
 		assertThrows(() -> new WordPressHookRegistration(Action, "init", AcmeBooksAdapters.id("onInit"), 10, -1), "negative accepted args");
 		assertThrows(() -> new WordPressRestRouteRegistration("Bad/v1", "/books", Readable, AcmeBooksAdapters.id("restBook"),
-			AcmeBooksAdapters.id("restPermission")),
+			PermissionMethod(AcmeBooksAdapters.id("restPermission"))),
 			"unsafe REST namespace");
 		assertThrows(() -> new WordPressRestRouteRegistration("acme-books/v1", "/bad route", Readable, AcmeBooksAdapters.id("restBook"),
-			AcmeBooksAdapters.id("restPermission")),
+			PermissionMethod(AcmeBooksAdapters.id("restPermission"))),
 			"unsafe REST route");
 		assertThrows(() -> new WordPressBlockRegistration("Bad/summary", AcmeBooksAdapters.id("renderSummary")), "unsafe block name");
 
@@ -138,12 +237,12 @@ class WordPressPublicAdapterTest {
 		]), "hook accepted args mismatch");
 		assertThrows(() -> rebuild(valid, null, null, null, [
 			new WordPressRestRouteRegistration("acme-books/v1", "/books/(?P<id>[\\d]+)", Readable, AcmeBooksAdapters.id("restBook"),
-				AcmeBooksAdapters.id("missingPermission"))
+				PermissionMethod(AcmeBooksAdapters.id("missingPermission")))
 		]), "missing REST permission callback");
 		assertThrows(() -> rebuild(valid, null, null, null, [
 			valid.restRoutes[0],
 			new WordPressRestRouteRegistration("acme-books/v1", "/books/(?P<id>[\\d]+)", Readable, AcmeBooksAdapters.id("restBook"),
-				AcmeBooksAdapters.id("restPermission"))
+				PermissionMethod(AcmeBooksAdapters.id("restPermission")))
 		]), "duplicate REST route");
 		assertThrows(() -> rebuild(valid, null, null, null, null, null, [valid.exports[0], new WordPressPublicExport(AcmeBooksAdapters.id("appendLabel"))]),
 			"duplicate public export");

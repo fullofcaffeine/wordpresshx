@@ -36,7 +36,10 @@ class PluginPhpQuality {
 		try {
 			ensureDirectory(pluginRoot);
 			for (file in emission.files) {
-				write(pluginRoot, file.relativePath, file.bytes);
+				// Block assets are official @wordpress/scripts output, not generated PHP source.
+				if (file.lane != BlockAsset) {
+					write(pluginRoot, file.relativePath, file.bytes);
+				}
 			}
 			final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("php", [Path.join(toolRoot, "run.php"), pluginRoot], {
 				cwd: toolRoot,
@@ -187,7 +190,7 @@ class PluginPhpQuality {
 		var expectedPublic = 0;
 		var expectedPrivate = 0;
 		for (file in emission.files) {
-			if (!StringTools.endsWith(file.relativePath, ".php")) {
+			if (file.lane == BlockAsset || !StringTools.endsWith(file.relativePath, ".php")) {
 				continue;
 			}
 			if (StringTools.startsWith(file.relativePath, "private/wordpresshx/")) {

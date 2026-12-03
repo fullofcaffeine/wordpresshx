@@ -12,6 +12,7 @@ import wordpress.hx.gutenberg.block._internal.BlockInputs.digestBytes;
 import wordpress.hx.gutenberg.block._internal.BlockInputs.fail;
 import wordpress.hx.gutenberg.block._internal.BlockModel.BlockContextProvider;
 import wordpress.hx.gutenberg.block._internal.BlockModel.BlockDraft;
+import wordpress.hx.gutenberg.block._internal.BlockModel.BlockProfile;
 import wordpress.hx.gutenberg.block._internal.BlockModel.BlockSession;
 import wordpress.hx.gutenberg.block._internal.BlockModel.OwnedAsset;
 
@@ -72,7 +73,7 @@ class BlockEmitter {
 			}
 		}
 
-		final metadataContent = BlockJson.encode(metadata(session, draft)) + "\n";
+		final metadataContent = BlockJson.encode(metadata(session.profile, draft)) + "\n";
 		File.saveContent(physicalMetadata, metadataContent);
 		final metadataSha256 = digestBytes(Bytes.ofString(metadataContent));
 		final isDynamic = [for (asset in draft.assets) asset.metadataKey].contains("render");
@@ -88,10 +89,11 @@ class BlockEmitter {
 		};
 	}
 
-	static function metadata(session:BlockSession, draft:BlockDraft):JsonValue {
+	/** The native `block.json` document for one validated block draft. */
+	public static function metadata(profile:BlockProfile, draft:BlockDraft):JsonValue {
 		final fields:Array<JsonField> = [
-			field("$schema", StringValue(session.profile.schemaUrl)),
-			field("apiVersion", NumberValue(Std.string(session.profile.apiVersion))),
+			field("$schema", StringValue(profile.schemaUrl)),
+			field("apiVersion", NumberValue(Std.string(profile.apiVersion))),
 			field("name", StringValue(draft.name)),
 			field("title", StringValue(draft.title)),
 			field("category", StringValue(draft.category)),
@@ -116,7 +118,7 @@ class BlockEmitter {
 			fields.push(assetField);
 		}
 		for (entry in fields) {
-			if (!session.profile.allowedMetadata.exists(entry.name) && entry.name != "$schema") {
+			if (!profile.allowedMetadata.exists(entry.name) && entry.name != "$schema") {
 				fail("WPX6034", "emitter produced metadata key outside wp70-release: " + entry.name, draft.position);
 			}
 		}

@@ -42,10 +42,12 @@ ERROR = re.compile(
 )
 
 # WordPress 7.0: do_action('init') passes nothing; apply_filters('the_title', $post_title, $post_id);
+# do_action('rest_api_init', $wp_rest_server) in wp-includes/rest-api.php (rest_get_server);
 # do_action('admin_menu', '') in wp-admin/includes/menu.php; do_action('admin_init') in wp-admin/admin.php.
 CONTRACT_ROWS = (
     "init action () Void\n"
     "the_title filter (String,Int) String\n"
+    "rest_api_init action (WP_REST_Server) Void\n"
     "admin_menu action (String) Void\n"
     "admin_init action () Void\n"
 )
@@ -160,11 +162,124 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "StringTools.trim",
         "Hook.filter callback StringTools.trim must be declared in a project source root (src)",
     ),
+    # REST routes. WordPress 5.5+ reports a route without permission_callback;
+    # named groups of the path reach the handler parameter of the same name.
+    "RouteMissingPermission": (
+        8,
+        '{namespace: "todo/v1", path: "/todos/(?P<id>\\\\d+)", handler: NegativeTodos.show}',
+        "Rest.get route GET todo/v1/todos/(?P<id>\\d+) must declare `permission`: WordPress requires a "
+        "permission_callback for every route. Use Permission.Public for a route anyone may call, or "
+        'Permission.Capability("edit_posts") for users with that capability',
+    ),
+    "RouteParameterType": (
+        12,
+        "show",
+        "Rest.get handler negative.RouteParameterType.show parameter id has type Float, which a route path "
+        "cannot carry in this profile; use Int or String",
+    ),
+    "RouteGroupMismatch": (
+        12,
+        "show",
+        "Rest.get handler negative.RouteGroupMismatch.show parameter todoId has no named group "
+        "(?P<todoId>...) in the route path /todos/(?P<id>\\d+)",
+    ),
+    "RouteGroupWithoutParameter": (
+        12,
+        "NegativeTodos.show",
+        "Route path /todos/(?P<id>\\d+)/(?P<slug>[a-z-]+) captures slug, but Rest.get handler "
+        "negative.NegativeTodos.show has no parameter named slug",
+    ),
+    "DuplicateRoute": (
+        14,
+        "lines 14-19",
+        "Duplicate REST route GET todo/v1/todos/(?P<id>\\d+): WordPress would call only the handler registered first",
+    ),
+    "RouteUnencodableReturn": (
+        12,
+        "score",
+        "Rest.get handler negative.RouteUnencodableReturn.score returns Float, which has no JSON encoding in this "
+        "profile; return a record (an anonymous structure, usually a typedef) whose fields are String, Int, or Bool",
+    ),
+    "RouteUnencodableField": (
+        17,
+        "score",
+        "Rest.get handler negative.RouteUnencodableField.score response field value type Float has no native "
+        "PHP type in this profile; use String, Int, or Bool",
+    ),
+    "RouteOutsidePlugin": (7, "lines 7-12", "Rest.get must be listed in WordPress.plugin({routes: [...]})"),
+    "RouteInvalidNamespace": (
+        9,
+        '"Todo"',
+        'Rest.get namespace must be a lowercase plugin/version prefix without edge slashes, such as "todo/v1"; '
+        "WordPress prefixes every route with it",
+    ),
+    "RouteNamedGroupSyntax": (
+        10,
+        '"/todos/(?<id>\\\\d+)"',
+        "Rest.get path may use only (?P<name>...), (...), (?:...), and lookaround groups",
+    ),
+    "RouteReservedParameter": (
+        12,
+        "show",
+        "Rest.get handler negative.RouteReservedParameter.show parameter request is a variable of the generated "
+        "PHP adapter; rename it and its route group",
+    ),
+    "RouteCapabilityNotLiteral": (
+        12,
+        "capability",
+        'Permission.Capability needs a literal capability name, such as "edit_posts"',
+    ),
+    "RouteHandlerCollision": (
+        13,
+        "NegativeTodos.show",
+        "negative.RouteHandlerCollision.show and REST handler negative.NegativeTodos.show would share one PHP "
+        "adapter method name; PHP method names are case-insensitive, so rename one of them",
+    ),
+    "RouteOptionalGroup": (
+        10,
+        '"/todos(?:/(?P<id>\\\\d+))?"',
+        "Rest.get path makes a named group optional; every named group must capture whenever the route matches, "
+        "so do not put it after |, under ?, * or {0, or inside (?!...) or (?<!...)",
+    ),
+    "RoutePathTrailingSlash": (
+        10,
+        '"/todos/(?P<id>\\\\d+)/"',
+        "Rest.get path must not start with // or end with /; WordPress removes those slashes when it registers the route",
+    ),
+    "RouteUnbalancedPath": (10, '"/todos/(?P<id>\\\\d+"', "Rest.get path leaves a group open"),
+    "RouteCapabilityAlphabet": (
+        11,
+        '"Edit Posts"',
+        "Permission.Capability needs a WordPress capability name of lowercase letters, digits, and underscores, "
+        'such as "edit_posts"',
+    ),
+    "RoutePermissionCollision": (
+        12,
+        "can_read",
+        "negative.RoutePermissionCollision.can_read would share the PHP adapter method name can_read with the "
+        'generated check for Permission.Capability("read"); rename negative.RoutePermissionCollision.can_read',
+    ),
+    "RouteEmptyRecord": (
+        12,
+        "show",
+        "Rest.get handler negative.RouteEmptyRecord.show returns a record without fields; WordPress would send an "
+        "empty PHP array as [] instead of an object",
+    ),
+    "RouteOptionalField": (
+        12,
+        "show",
+        "Rest.get handler negative.RouteOptionalField.show response field note must not be optional",
+    ),
+    "RouteNullableParameter": (
+        12,
+        "show",
+        "Rest.get handler negative.RouteNullableParameter.show parameter id must not be nullable in this profile",
+    ),
     "SettingsMissingCapability": (
         8,
         "lines 8-13",
         "SettingsPage.options requires capability: the WordPress capability a user needs to open the page "
-        "and save it, such as Capability.ManageOptions",
+        "and save it, such as SettingsCapability.ManageOptions",
     ),
     "SettingsUnknownType": (
         13,
@@ -204,7 +319,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
     "SettingsCapabilityString": (
         12,
         '"read"',
-        "SettingsPage.options capability must be a Capability constant, such as Capability.ManageOptions, "
+        "SettingsPage.options capability must be a SettingsCapability constant, such as SettingsCapability.ManageOptions, "
         "not a string: only reviewed capabilities are admitted",
     ),
     "SettingsMarkupLabel": (
@@ -221,11 +336,17 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
     "SettingsAdapterCollision": (
         7,
         "Register_Settings",
-        "Hook callback negative.SettingsAdapterCollision.Register_Settings has the name of the PHP adapter "
-        "method register_settings that WordPressHx generates for a settings page; PHP method names are "
-        "case-insensitive, so rename the callback",
+        "negative.SettingsAdapterCollision.Register_Settings has the name of the PHP adapter method "
+        "register_settings that WordPressHx generates for a settings page; PHP method names are "
+        "case-insensitive, so rename it",
     ),
     "SettingsEmpty": (13, "[]", "SettingsPage.options settings must list at least one Setting.field"),
+    "SettingsRouteCollision": (
+        12,
+        "SettingsRouteCollision.render_hook_tracer",
+        "negative.SettingsRouteCollision.render_hook_tracer has the name of the PHP adapter method render_hook_tracer "
+        "that WordPressHx generates for a settings page; PHP method names are case-insensitive, so rename it",
+    ),
     "SettingsCoreGroup": (
         9,
         '"media"',
@@ -264,7 +385,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
     ),
 }
 
-SUPPORT_CLASSES = {"NegativeTitles", "NegativeSettings"}
+NEGATIVE_HELPERS = {"NegativeTitles", "NegativeTodo", "NegativeTodos", "NegativeSettings"}
 
 # Negative fixtures compiled under another project identity (the default is hook-tracer).
 PROJECT_IDS = {"SettingsCoreGroup": "media"}
@@ -403,6 +524,202 @@ def check_adapter_shapes(scratch: Path) -> None:
     executed = subprocess.run(["php", str(runner), str(bridge)], text=True, capture_output=True, check=False)
     if executed.returncode != 0 or executed.stderr or json.loads(executed.stdout) != ADAPTER_BEHAVIOR:
         raise SystemExit(f"generated hook adapters behaved unexpectedly:\n{executed.stdout}{executed.stderr}")
+
+
+REST_ADAPTER_RUNNER = r"""<?php
+declare(strict_types=1);
+
+namespace {
+    // Like WordPress 7.0 for a GET request, get_param() prefers the query
+    // string to the matched path; get_url_params() returns only the path.
+    class WP_REST_Request
+    {
+        /** @var array<string, mixed> */
+        private $url;
+        /** @var array<string, mixed> */
+        private $query;
+
+        /**
+         * @param array<string, mixed> $url
+         * @param array<string, mixed> $query
+         */
+        public function __construct(array $url, array $query = array())
+        {
+            $this->url = $url;
+            $this->query = $query;
+        }
+
+        /** @return mixed */
+        public function get_param(string $key)
+        {
+            return $this->query[$key] ?? $this->url[$key] ?? null;
+        }
+
+        /** @return array<string, mixed> */
+        public function get_url_params(): array
+        {
+            return $this->url;
+        }
+    }
+
+    class WP_REST_Response
+    {
+        /** @var mixed */
+        public $data;
+        /** @var int */
+        public $status;
+
+        /** @param mixed $data */
+        public function __construct($data = null, int $status = 200)
+        {
+            $this->data = $data;
+            $this->status = $status;
+        }
+    }
+
+    class WP_Error
+    {
+        /** @var string */
+        public $code;
+        /** @var mixed */
+        public $data;
+
+        /** @param mixed $data */
+        public function __construct(string $code = '', string $message = '', $data = '')
+        {
+            $this->code = $code;
+            $this->data = $data;
+        }
+    }
+
+    /** @var list<string> */
+    $checked = array();
+
+    function wp_is_valid_utf8(string $bytes): bool
+    {
+        return preg_match('//u', $bytes) === 1;
+    }
+
+    function current_user_can(string $capability): bool
+    {
+        global $checked;
+        $checked[] = $capability;
+        return $capability === 'edit_posts';
+    }
+}
+
+namespace Private\Probe {
+    final class Notes
+    {
+        /** @var list<string> */
+        public static $calls = array();
+        /** @var mixed */
+        public static $next;
+
+        /** @return mixed */
+        public static function show($id)
+        {
+            self::$calls[] = 'show(' . var_export($id, true) . ')';
+            return self::$next;
+        }
+
+        /** @return object */
+        public static function status()
+        {
+            self::$calls[] = 'status()';
+            return (object) array('ok' => true);
+        }
+
+        /** @return object */
+        public static function greet($name)
+        {
+            self::$calls[] = 'greet(' . var_export($name, true) . ')';
+            return (object) array('message' => 'Hello, ' . $name . '!');
+        }
+    }
+}
+
+namespace {
+    require $argv[1];
+
+    $describe = static function ($value): array {
+        if ($value instanceof \WP_REST_Response) {
+            return array('response' => $value->status, 'data' => $value->data);
+        }
+        if ($value instanceof \WP_Error) {
+            return array('error' => $value->code, 'data' => $value->data);
+        }
+        return array('unexpected' => gettype($value));
+    };
+    $results = array();
+    \Private\Probe\Notes::$next = (object) array('id' => 7, 'title' => 'Note 7', 'done' => false, 'secret' => 'not declared');
+    $results['record'] = $describe(\Acme\Probe\PrivateBridge::show(new \WP_REST_Request(array('id' => 7), array('id' => 99))));
+    $results['textId'] = $describe(\Acme\Probe\PrivateBridge::show(new \WP_REST_Request(array('id' => '7'))));
+    \Private\Probe\Notes::$next = null;
+    $results['nullRecord'] = $describe(\Acme\Probe\PrivateBridge::show(new \WP_REST_Request(array('id' => 8))));
+    \Private\Probe\Notes::$next = (object) array('id' => 9, 'title' => 9, 'done' => true);
+    $results['wrongField'] = $describe(\Acme\Probe\PrivateBridge::show(new \WP_REST_Request(array('id' => 9))));
+    $results['noParameters'] = $describe(\Acme\Probe\PrivateBridge::status(new \WP_REST_Request(array())));
+    $results['pathString'] = $describe(\Acme\Probe\PrivateBridge::greet(new \WP_REST_Request(array('name' => 'ada'), array('name' => 'mallory'))));
+    $results['invalidUtf8'] = $describe(\Acme\Probe\PrivateBridge::greet(new \WP_REST_Request(array('name' => "\xFF"))));
+    $results['permission'] = \Acme\Probe\PrivateBridge::can_edit_posts(new \WP_REST_Request(array()));
+    echo json_encode(array('calls' => \Private\Probe\Notes::$calls, 'checked' => $checked, 'results' => $results)), "\n";
+}
+"""
+
+# Hand-written: an exact record becomes the response with only its declared
+# fields; each parameter comes from the matched path even when the query string
+# has the same name; a path value of another type or invalid UTF-8 answers 400
+# without calling Haxe; a result that is null or has a wrongly typed field
+# answers 500.
+REST_ADAPTER_BEHAVIOR = {
+    "calls": ["show(7)", "show(8)", "show(9)", "status()", "greet('ada')"],
+    "checked": ["edit_posts"],
+    "results": {
+        "record": {"response": 200, "data": {"id": 7, "title": "Note 7", "done": False}},
+        "textId": {"error": "rest_invalid_param", "data": {"status": 400}},
+        "nullRecord": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
+        "wrongField": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
+        "noParameters": {"response": 200, "data": {"ok": True}},
+        "pathString": {"response": 200, "data": {"message": "Hello, ada!"}},
+        "invalidUtf8": {"error": "rest_invalid_param", "data": {"status": 400}},
+        "permission": True,
+    },
+}
+
+
+def check_rest_adapter_shapes(scratch: Path) -> None:
+    printed = subprocess.run(
+        [
+            "haxe",
+            "-cp",
+            str(PACKAGE / "src"),
+            "-cp",
+            str(PACKAGE / "project-api"),
+            "-cp",
+            str(REPOSITORY / "compiler/reflaxe.php/src"),
+            "-cp",
+            str(REPOSITORY / "compiler/wordpress/src"),
+            "-cp",
+            str(PACKAGE / "test/rest-adapter/src"),
+            "-main",
+            "restadapter.PrintRestAdapters",
+            "--interp",
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    expected = (PACKAGE / "test/rest-adapter/expected/PrivateBridge.php.txt").read_text(encoding="utf-8")
+    if printed.returncode != 0 or printed.stdout != expected:
+        raise SystemExit(f"generated REST adapters differ from the hand-written PHP:\n{printed.stdout}{printed.stderr}")
+    bridge = scratch / "RestBridge.php"
+    bridge.write_text(printed.stdout, encoding="utf-8")
+    runner = scratch / "run-rest-adapters.php"
+    runner.write_text(REST_ADAPTER_RUNNER, encoding="utf-8")
+    executed = subprocess.run(["php", str(runner), str(bridge)], text=True, capture_output=True, check=False)
+    if executed.returncode != 0 or executed.stderr or json.loads(executed.stdout) != REST_ADAPTER_BEHAVIOR:
+        raise SystemExit(f"generated REST adapters behaved unexpectedly:\n{executed.stdout}{executed.stderr}")
 
 
 SETTINGS_RUNNER = r"""<?php
@@ -639,20 +956,23 @@ def main() -> None:
     version = subprocess.run(["haxe", "--version"], text=True, capture_output=True, check=True).stdout.strip()
     if version != "4.3.7":
         raise SystemExit(f"project API hook test requires Haxe 4.3.7, found {version}")
-    fixtures = sorted(path.stem for path in (FIXTURES / "src/negative").glob("*.hx") if path.stem not in SUPPORT_CLASSES)
+    fixtures = sorted(path.stem for path in (FIXTURES / "src/negative").glob("*.hx") if path.stem not in NEGATIVE_HELPERS)
     if fixtures != sorted(NEGATIVE_CASES):
         raise SystemExit(f"negative fixture files and expectations differ: {fixtures} vs {sorted(NEGATIVE_CASES)}")
     with tempfile.TemporaryDirectory(prefix="wordpresshx-project-api-") as raw:
         scratch = Path(raw)
         check_contract_table()
         check_adapter_shapes(scratch)
+        check_rest_adapter_shapes(scratch)
         check_settings_adapter(scratch)
         check_positive(scratch, "fixture.hooks.Site", "hooks-plan.json")
+        check_positive(scratch, "fixture.rest.Site", "rest-plan.json")
         check_positive(scratch, "fixture.settings.Site", "settings-plan.json")
         for case, (line, token, message) in NEGATIVE_CASES.items():
             check_negative(scratch, case, line, token, message)
     print(
-        "WordPressHx project API hooks and settings passed: contract table, adapter shapes, 2 positive plans, "
+        "WordPressHx project API hooks, routes, and settings passed: contract table, hook, REST, and settings adapter "
+        "shapes, 3 positive plans, "
         f"{len(NEGATIVE_CASES)} positioned compile errors"
     )
 
