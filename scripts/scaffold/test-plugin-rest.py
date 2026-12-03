@@ -1,23 +1,36 @@
 #!/usr/bin/env python3
-"""Prove a Haxe-only plugin's typed REST routes in real WordPress 7.0.
+"""Prove a Haxe-only plugin's typed REST routes and its plugin ZIP in real WordPress 7.0.
 
 The test scaffolds a plugin project, declares three routes in Haxe, builds it
 with wphx, and checks the generated registration PHP against hand-written
-expectations. It then rewrites the compiler plan through a project macro and
-checks that wphx refuses each tampered route. Finally it installs the plugin
-in the locked WordPress 7.0 image and calls the routes over HTTP from this
-process, a non-Haxe client, as anonymous, subscriber, and author users.
+expectations. It checks the plugin ZIP that the build writes to
+dist/typed-rest.zip: one top-level typed-rest/ folder holding exactly the
+plugin's runtime files, in the fixed ZIP form, with no machine paths. A file
+wphx does not own at that path stops the build, and files added by hand to the
+build folder stay out of the ZIP. It then rewrites the compiler plan through a
+project macro and checks that wphx refuses each tampered route.
+
+Finally it installs the ZIP in the locked WordPress 7.0 image the way the
+Plugins > Add New Plugin > Upload screen does, once with PclZip and once with
+ZipArchive, activates it, and calls the routes over HTTP from this process, a
+non-Haxe client, as anonymous, subscriber, and author users. It then
+deactivates and deletes the plugin as the Plugins screen does, and checks that
+the files and the routes are gone.
 
 Every expected status code and JSON body is written by hand from the
 WordPress 7.0 REST source: register_rest_route, WP_REST_Server::dispatch and
 respond_to_request, WP_REST_Request::sanitize_params, rest_parse_request_arg,
 rest_validate_integer_value_from_schema, rest_authorization_required_code, and
-rest_convert_error_to_response.
+rest_convert_error_to_response. The install and removal expectations come from
+Plugin_Upgrader::install, install_strings and check_package, unzip_file,
+deactivate_plugins, and delete_plugins.
 """
 
 from __future__ import annotations
 
 import base64
+import getpass
+import hashlib
 import importlib.util
 import json
 import os
@@ -28,6 +41,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from pathlib import Path
 
 
@@ -340,6 +354,94 @@ def check_generated(plugin: Path) -> None:
     ], manifest["publicBoundary"]
 
 
+PACKAGE = Path("dist") / f"{SLUG}.zip"
+
+# Hand-written: what the ZIP holds besides the private runtime classes. The
+# main file carries the plugin header, includes/ is the public native PHP, and
+# private/wordpresshx/ holds the private runtime with its class map and the
+# inventory that ADR-018 places in every plugin.
+EXPECTED_PACKAGE_FILES = (
+    f"{SLUG}/includes/Bootstrap.php",
+    f"{SLUG}/includes/PrivateBridge.php",
+    f"{SLUG}/includes/autoload.php",
+    f"{SLUG}/includes/register-adapters.php",
+    f"{SLUG}/private/wordpresshx/classmap.php",
+    f"{SLUG}/private/wordpresshx/runtime-manifest.v2.json",
+    f"{SLUG}/{SLUG}.php",
+)
+
+# Files a developer or a tool may leave in the build folder. wphx does not own
+# them, so they must stay out of the ZIP.
+HAND_ADDED = {".DS_Store": b"Finder metadata\n", "notes.txt": b"release notes draft\n"}
+
+STRAY_PACKAGE = b"a ZIP made by hand, not by wphx\n"
+
+
+def tree_digests(root: Path, prefix: str = "") -> dict[str, str]:
+    return {
+        prefix + path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in sorted(root.rglob("*"))
+        if path.is_file()
+    }
+
+
+def refuse_unowned_package(runtime, project: Path) -> str:
+    """A file wphx does not own at dist/<slug>.zip stops the build before anything is published."""
+    stray = project / PACKAGE
+    stray.parent.mkdir()
+    stray.write_bytes(STRAY_PACKAGE)
+    documents = runtime.command(project, "build", expected=5)
+    diagnostic = next(value for value in documents if value.get("event") == "diagnostic")["payload"]["diagnostic"]
+    assert diagnostic["code"] == "WPHX3306", diagnostic
+    assert diagnostic["message"] == f"unowned destination already exists: {PACKAGE.as_posix()}", diagnostic
+    assert diagnostic["source"]["path"] == PACKAGE.as_posix(), diagnostic
+    assert diagnostic["remediations"] == [
+        "Move or delete the file that wphx does not own at this path, then rerun; nothing was published."
+    ], diagnostic
+    assert stray.read_bytes() == STRAY_PACKAGE
+    assert not (project / "build/wordpress/_GeneratedFiles.json").exists()
+    stray.unlink()
+    return diagnostic["code"]
+
+
+def check_package(project: Path, plugin: Path, scratch: Path) -> dict[str, str]:
+    """Check the ZIP against hand-written layout and format rules; return its files as path -> SHA-256."""
+    for name, data in HAND_ADDED.items():
+        assert (plugin / name).read_bytes() == data, name
+    data = (project / PACKAGE).read_bytes()
+    with zipfile.ZipFile(project / PACKAGE) as archive:
+        assert archive.comment == b""
+        infos = archive.infolist()
+        names = [info.filename for info in infos]
+        # Sorted, unique, files only, all below one top-level <slug>/ folder.
+        assert names == sorted(set(names), key=lambda name: name.encode()), names
+        assert all(name.startswith(f"{SLUG}/") and not name.endswith("/") for name in names), names
+        for info in infos:
+            # The fixed form from docs/architecture/build-and-dev-loop.md.
+            assert info.compress_type == zipfile.ZIP_STORED, info
+            assert info.date_time == (1980, 1, 1, 0, 0, 0), info
+            assert info.create_system == 3 and info.external_attr >> 16 == 0o100644, info
+            assert info.extra == b"" and info.comment == b"", info
+            # Runtime files only: no dotfiles or .wphx state, maps, Haxe source, or tests.
+            assert not any(segment.startswith(".") for segment in info.filename.split("/")), info.filename
+            assert info.filename.endswith(".php") or info.filename.endswith("/runtime-manifest.v2.json"), info.filename
+        private_prefix = load_production_helpers().expected_private_prefix(SLUG)[0].replace(".", "/")
+        runtime_prefix = f"{SLUG}/private/wordpresshx/runtime/{private_prefix}/"
+        runtime_classes = [name for name in names if name.startswith(runtime_prefix)]
+        assert f"{runtime_prefix}typed/rest/Todos.php" in runtime_classes, names
+        assert sorted(set(names) - set(runtime_classes)) == sorted(EXPECTED_PACKAGE_FILES), names
+        packaged = {name: hashlib.sha256(archive.read(name)).hexdigest() for name in names}
+    # The ZIP holds the published plugin folder byte for byte, without the hand-added files.
+    published = tree_digests(plugin, f"{SLUG}/")
+    for name in HAND_ADDED:
+        del published[f"{SLUG}/{name}"]
+    assert packaged == published
+    # No machine paths or user names.
+    for needle in (str(project), str(project.resolve()), str(scratch), str(scratch.resolve()), str(Path.home()), f"/{getpass.getuser()}/"):
+        assert needle.encode() not in data, needle
+    return {name.removeprefix(f"{SLUG}/"): digest for name, digest in packaged.items()}
+
+
 def haxe_single_quoted(text: str) -> str:
     return text.replace("\\", "\\\\").replace("'", "\\'").replace("$", "$$")
 
@@ -405,10 +507,18 @@ class WordPressLane:
         assert len(lines) == 1, output
         return json.loads(lines[0])
 
+    def as_web_server(self, *arguments: str) -> tuple[str, dict[str, object]]:
+        """Run plugin-zip-wordpress.php as www-data; return the HTML it printed and its JSON."""
+        output = self.run(
+            "exec", "--no-TTY", "--user", "www-data", "wordpress-mariadb", "php", "/opt/wordpresshx/plugin-zip-wordpress.php", *arguments
+        )
+        html, _, last = output.rstrip("\n").rpartition("\n")
+        return html, json.loads(last)
+
     def down(self) -> None:
         subprocess.run([*self.compose, "down", "--volumes", "--remove-orphans"], check=False, stdout=sys.stderr, stderr=sys.stderr)
 
-    def start(self, plugin: Path, scratch: Path) -> str:
+    def start(self, package: Path, scratch: Path) -> str:
         subprocess.run([sys.executable, str(ROOT / "scripts/docker/check-image-lock.py")], check=True, stdout=sys.stderr)
         self.down()
         self.run("pull", "mariadb", "wordpress-mariadb", capture=False)
@@ -421,20 +531,56 @@ class WordPressLane:
         )
         install = self.php("/opt/wordpresshx/install.php")
         assert install == {"freshInstall": True, "installed": True, "seed": "sdk-090"}, install
-        self.run("cp", str(plugin), f"wordpress-mariadb:/var/www/html/wp-content/plugins/{SLUG}", capture=False)
+        self.run("cp", str(package), f"wordpress-mariadb:/opt/wordpresshx/{SLUG}.zip", capture=False)
+        self.run("cp", str(ROOT / "scripts/scaffold/plugin-zip-wordpress.php"), "wordpress-mariadb:/opt/wordpresshx/plugin-zip-wordpress.php", capture=False)
         self.run("cp", str(ROOT / "compiler/wordpress/runtime/activate-plugin.php"), "wordpress-mariadb:/opt/wordpresshx/activate-plugin.php", capture=False)
         self.run("cp", str(ROOT / "scripts/scaffold/plugin-rest-wordpress.php"), "wordpress-mariadb:/opt/wordpresshx/plugin-rest-wordpress.php", capture=False)
         mu_plugin = scratch / "wordpresshx-rest-lane.php"
         mu_plugin.write_text(APPLICATION_PASSWORDS_MU_PLUGIN)
         self.run("exec", "--no-TTY", "wordpress-mariadb", "mkdir", "-p", "/var/www/html/wp-content/mu-plugins", capture=False)
         self.run("cp", str(mu_plugin), "wordpress-mariadb:/var/www/html/wp-content/mu-plugins/wordpresshx-rest-lane.php", capture=False)
-        activation = self.php("/opt/wordpresshx/activate-plugin.php", f"{SLUG}/{SLUG}.php", BOOTSTRAP)
-        assert activation.get("error") is None and activation.get("outputBytes") == 0, activation
-        assert activation.get("active") is True and activation.get("booted") is True, activation
         address = self.run("port", "wordpress-mariadb", "80").strip().splitlines()[-1]
         host, port = address.rsplit(":", 1)
         assert host in {"127.0.0.1", "0.0.0.0"}, address
         return f"http://127.0.0.1:{port}"
+
+
+# Hand-written from Plugin_Upgrader::install_strings: the message the upload
+# screen shows after a successful install.
+INSTALLED_MESSAGE = "<p>Plugin installed successfully.</p>"
+
+
+def install_package(lane: WordPressLane, unzip: str, files: dict[str, str]) -> dict[str, object]:
+    html, installed = lane.as_web_server("install", f"/opt/wordpresshx/{SLUG}.zip", unzip)
+    assert INSTALLED_MESSAGE in html, html
+    assert installed == {
+        "canUploadPlugins": True,
+        "error": None,
+        # The installed folder holds exactly the ZIP's files, byte for byte.
+        "files": files,
+        # get_plugins() reads the name from the main file's plugin header.
+        "name": "Typed Rest",
+        "pclZipLoaded": unzip == "pclzip",
+        # WordPress names the plugin folder after the ZIP's single top-level folder.
+        "plugin": f"{SLUG}/{SLUG}.php",
+        "result": True,
+        "zipArchiveAvailable": True,
+    }, (unzip, installed)
+    return {"unzip": unzip, "files": len(files)}
+
+
+def remove_plugin(lane: WordPressLane, was_active: bool) -> None:
+    _, removed = lane.as_web_server("remove", f"{SLUG}/{SLUG}.php")
+    assert removed == {
+        "activeAfterDeactivate": False,
+        "activeBefore": was_active,
+        "canDeletePlugins": True,
+        "deleted": True,
+        "directoryExists": False,
+        "error": None,
+        "listed": False,
+        "outputBytes": 0,
+    }, removed
 
 
 def request(base_url: str, path: str, query: str, credentials: dict[str, str] | None) -> tuple[int, str, object]:
@@ -451,10 +597,17 @@ def request(base_url: str, path: str, query: str, credentials: dict[str, str] | 
     return status, content_type, json.loads(body)
 
 
-def exercise_wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
+def exercise_wordpress(package: Path, files: dict[str, str], scratch: Path) -> dict[str, object]:
     lane = WordPressLane()
     try:
-        base_url = lane.start(plugin, scratch)
+        base_url = lane.start(package, scratch)
+        # A host without the PHP zip extension extracts with PclZip.
+        installs = [install_package(lane, "pclzip", files)]
+        remove_plugin(lane, was_active=False)
+        installs.append(install_package(lane, "ziparchive", files))
+        activation = lane.php("/opt/wordpresshx/activate-plugin.php", f"{SLUG}/{SLUG}.php", BOOTSTRAP)
+        assert activation.get("error") is None and activation.get("outputBytes") == 0, activation
+        assert activation.get("active") is True and activation.get("booted") is True, activation
         users = lane.php("/opt/wordpresshx/plugin-rest-wordpress.php", "users", BRIDGE)
         # WordPress roles: an author can edit_posts, a subscriber cannot.
         assert users["author"]["canEditPosts"] is True and users["subscriber"]["canEditPosts"] is False, users
@@ -469,7 +622,14 @@ def exercise_wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
             assert (status, body) == (expected_status, expected_body), (user, path, query, status, body)
             assert content_type.startswith("application/json"), (path, content_type)
             observed.append({"user": user or "anonymous", "path": path + ("?" + query if query else ""), "status": status})
-        return {"wordpress": routes["wordpressVersion"], "requests": observed}
+        # Deactivate and delete as the Plugins screen does; the routes go with the plugin.
+        remove_plugin(lane, was_active=True)
+        status, _, body = request(base_url, "/typed-rest/v1/greetings/ada-lovelace", "", None)
+        assert (status, body) == (
+            404,
+            {"code": "rest_no_route", "message": "No route was found matching the URL and request method.", "data": {"status": 404}},
+        ), (status, body)
+        return {"wordpress": routes["wordpressVersion"], "installs": installs, "requests": observed, "removal": "deactivated-deleted-routes-gone"}
     finally:
         lane.down()
 
@@ -483,14 +643,24 @@ def run(runtime_root: Path) -> dict[str, object]:
         project = parent / SLUG
         (project / "src/typed/rest/Site.hx").write_text(SITE_SOURCE)
         (project / "src/typed/rest/Todos.hx").write_text(TODOS_SOURCE)
-        runtime.command(project, "build")
         plugin = project / "build/wordpress" / SLUG
+        plugin.mkdir(parents=True)
+        for name, data in HAND_ADDED.items():
+            (plugin / name).write_bytes(data)
+        unowned = refuse_unowned_package(runtime, project)
+        runtime.command(project, "build")
         check_generated(plugin)
+        files = check_package(project, plugin, parent)
+        package_bytes = (project / PACKAGE).read_bytes()
         rejected = reject_tampered_routes(helpers, runtime, project)
+        # Packaging the same project again gives the same bytes.
+        runtime.command(project, "build")
+        assert (project / PACKAGE).read_bytes() == package_bytes
         started = time.monotonic()
-        wordpress = exercise_wordpress(plugin, parent)
+        wordpress = exercise_wordpress(project / PACKAGE, files, parent)
         return {
             "check": "wordpresshx-rest-route-v1",
+            "package": {"path": PACKAGE.as_posix(), "files": len(files), "rebuild": "byte-identical", "unownedPackagePath": unowned},
             "rejectedTamperedPlans": rejected,
             "wordpress": wordpress,
             "wordpressSeconds": round(time.monotonic() - started),

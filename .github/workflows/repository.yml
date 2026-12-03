@@ -193,7 +193,7 @@ jobs:
         run: bash scripts/security/run-local-path-audit.sh
 
   haxe:
-    # Four lanes run in parallel. Each lane keeps its steps in their original
+    # Five lanes run in parallel. Each lane keeps its steps in their original
     # order and builds its own inputs, so no lane needs another lane's output.
     # The PHP trace CLI test used to rely on the compiler lane having pulled the
     # PHP Docker image first (wordpresshx-4uh.13); it now pulls the image itself.
@@ -203,7 +203,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [compiler, cli, scaffold, gutenberg]
+        lane: [compiler, cli, scaffold, scaffold-plugins, gutenberg]
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -291,10 +291,13 @@ jobs:
         if: matrix.lane == 'cli'
         run: bash packages/cli/scripts/test-browser-source-correlation.sh
 
-      # scaffold lane
+      # scaffold lanes: one shared setup in each, the checks split between them
       - name: Test Haxe-first site scaffolding
         if: matrix.lane == 'scaffold'
-        run: bash scripts/scaffold/test-production.sh
+        run: bash scripts/scaffold/test-production.sh core
+      - name: Test plugin REST, block, settings and markup lanes
+        if: matrix.lane == 'scaffold-plugins'
+        run: bash scripts/scaffold/test-production.sh plugins
       - name: Test deterministic build and unsigned archive replay
         if: matrix.lane == 'scaffold'
         run: bash scripts/determinism/test-production.sh

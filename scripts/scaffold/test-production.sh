@@ -1,6 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Which part of the gate to run after the shared setup: "core" (site and
+# plugin production checks, generated-output integration), "plugins" (the
+# REST, blocks, settings and markup WordPress lanes), or "all" (default).
+# CI runs core and plugins in separate parallel jobs so neither nears its
+# timeout; every check still runs exactly once.
+part="${1:-all}"
+case "${part}" in
+  all | core | plugins) ;;
+  *)
+    echo "usage: test-production.sh [all|core|plugins]" >&2
+    exit 2
+    ;;
+esac
+
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 package_root="${repository_root}/packages/cli"
 temporary_parent="$(cd "${TMPDIR:-/tmp}" && pwd -P)"
@@ -164,11 +178,17 @@ docker run --rm --network none \
   docker.io/library/node@sha256:b04ce4ae4e95b522112c2e5c52f781471a5cbc3b594527bcddedee9bc48c03a0 \
   node --version | grep -Fx 'v22.17.0' >/dev/null
 
-python3 "${repository_root}/scripts/scaffold/test-production.py" "${test_root}/runtime-a"
-python3 "${repository_root}/scripts/scaffold/test-plugin-production.py" "${test_root}/runtime-a"
-python3 "${repository_root}/scripts/scaffold/test-plugin-rest.py" "${test_root}/runtime-a"
-python3 "${repository_root}/scripts/scaffold/test-plugin-blocks.py" "${test_root}/runtime-a"
-python3 "${repository_root}/scripts/scaffold/test-plugin-settings.py" "${test_root}/runtime-a"
-python3 "${repository_root}/scripts/scaffold/test-plugin-markup.py" "${test_root}/runtime-a"
-python3 "${repository_root}/scripts/generated-output-vcs/test-production-integration.py" "${test_root}/runtime-a"
-echo "SDK-045 Haxe-first scaffold gate passed"
+if [[ "${part}" == all || "${part}" == core ]]; then
+  python3 "${repository_root}/scripts/scaffold/test-production.py" "${test_root}/runtime-a"
+  python3 "${repository_root}/scripts/scaffold/test-plugin-production.py" "${test_root}/runtime-a"
+fi
+if [[ "${part}" == all || "${part}" == plugins ]]; then
+  python3 "${repository_root}/scripts/scaffold/test-plugin-rest.py" "${test_root}/runtime-a"
+  python3 "${repository_root}/scripts/scaffold/test-plugin-blocks.py" "${test_root}/runtime-a"
+  python3 "${repository_root}/scripts/scaffold/test-plugin-settings.py" "${test_root}/runtime-a"
+  python3 "${repository_root}/scripts/scaffold/test-plugin-markup.py" "${test_root}/runtime-a"
+fi
+if [[ "${part}" == all || "${part}" == core ]]; then
+  python3 "${repository_root}/scripts/generated-output-vcs/test-production-integration.py" "${test_root}/runtime-a"
+fi
+echo "SDK-045 Haxe-first scaffold gate passed (${part})"

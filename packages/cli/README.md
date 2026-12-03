@@ -72,7 +72,8 @@ WordPress/PHP requirements, version, author, and license from the authenticated
 project identity and exact profile. An inline typed options object overrides
 only metadata that differs from convention. `check` validates the complete
 private generation without writing; `build` atomically publishes three
-readable PHP files plus a deterministic plugin ZIP; and plain `dev` reuses the
+readable PHP files plus an installable plugin ZIP, `dist/<slug>.zip` (see
+[Installable plugin ZIP](#installable-plugin-zip)); and plain `dev` reuses the
 same transaction through the managed Haxe compile server, starts a fresh exact
 WordPress 7.0/MariaDB development runtime, and installs and activates the
 plugin. No additional service declaration or maintained PHP, JavaScript,
@@ -146,7 +147,8 @@ The generic site lane still emits only effective-input metadata, a canonical
 reproducibility report, and a deterministic unsigned evidence ZIP; missing
 native producers remain explicit skipped stages. The generated plugin lane now
 registers its structured PHP producer and emits an ordinary installable plugin
-ZIP. A skipped producer is never represented as a site build.
+ZIP at `dist/<slug>.zip`. A skipped producer is never represented as a site
+build.
 `wphx dev` now runs the same complete transaction initially, starts a
 project-bound Haxe wait cache when its lease is safe, watches the authenticated
 effective-input graph, and serializes coalesced rebuilds. Failed rebuilds keep
@@ -496,6 +498,81 @@ compile-negative cases (unsupported markup code, stock code that uses the
 package, a callback signature that differs between the two compiles, and a
 module in an SDK package), rewritten plans, a plugin with stock and markup
 callbacks, and two such plugins together on WordPress 7.0.
+
+## Installable plugin ZIP
+
+`wphx build` writes `dist/<slug>.zip` next to the plugin folder
+`build/wordpress/<slug>/`. A site owner installs it like any other plugin ZIP,
+through Plugins > Add New Plugin > Upload Plugin. The server needs no Haxe,
+Node, Composer, or build step. WP-CLI's `wp plugin install <zip>` uses the same
+WordPress installer, but this repository does not test it.
+
+The ZIP has one top-level folder, `<slug>/`, which WordPress uses as the plugin
+folder name. It holds exactly the files of the published plugin folder:
+
+- `<slug>.php`, the main file with the plugin header;
+- `includes/`, the public PHP: bootstrap, autoloader, and the hook, REST,
+  settings, and markup adapters and classes;
+- `private/wordpresshx/`, the compiled Haxe classes of the private runtime, its
+  class map, and `runtime-manifest.v2.json`, the inventory that ADR-018 puts in
+  every plugin; and
+- `blocks/<name>/` with `block.json`, `editor.js`, and `editor.asset.php`, when
+  the plugin declares a block.
+
+Everything that the plugin does not need at run time stays out:
+
+- the build state in `build/wordpress/.wphx/` and `_GeneratedFiles.json`;
+- the reproducibility report, which stays beside the ZIP as
+  `dist/wordpress-hx-build.json`;
+- Haxe source and tests;
+- source maps and the source index, which ADR-014 keeps in a separate debug
+  companion (not built yet); and
+- any file that wphx does not own.
+
+The ZIP is made from the same in-memory generation that the build publishes,
+not by reading the build folder, so a `.DS_Store` or a hand-copied file in
+`build/wordpress/<slug>/` never gets into it. There is no separate package
+step, so the ZIP cannot be built from a missing or stale build.
+
+Two builds of the same project give the same bytes. Entries are sorted, stored
+without compression, dated 1980-01-01, marked as regular Unix files with mode
+`0644`, and have no extra fields or comments. The ZIP contains no machine paths
+or user names. Because the entries are not compressed, the ZIP is larger than a
+compressed one would be.
+
+If a file that wphx does not own is already at `dist/<slug>.zip`, the build
+stops before it publishes anything and leaves that file as it is:
+
+```text
+wphx WPHX3306 [ownership-publish]: unowned destination already exists: dist/typed-rest.zip
+  at dist/typed-rest.zip
+  fix: Move or delete the file that wphx does not own at this path, then rerun; nothing was published.
+```
+
+Earlier CLI builds wrote the plugin ZIP as `dist/wordpress-hx.zip` with a
+second top-level folder, `_wphx/`, so WordPress refused it ("No valid plugins
+were found"). The next build removes that owned file and writes
+`dist/<slug>.zip`. The site lane keeps its evidence ZIP at
+`dist/wordpress-hx.zip`.
+
+`scripts/scaffold/test-plugin-rest.py`, which `scripts/scaffold/test-production.sh`
+runs, checks the layout and form above against hand-written rules, the refusal
+of an unowned file, hand-added files staying out, and a byte-identical rebuild.
+It then installs the ZIP in WordPress 7.0 with `Plugin_Upgrader`, as the upload
+screen does, once with PclZip and once with ZipArchive. It activates the
+plugin, calls its REST routes over HTTP, and deactivates and deletes it as the
+Plugins screen does; after that the plugin's files and routes are gone.
+`scripts/scaffold/test-plugin-blocks.py` and `test-plugin-markup.py` check that
+the ZIP holds exactly the published plugin folder for a plugin with a block
+(`block.json`, `editor.js`, `editor.asset.php`), for one with hooks, REST
+routes, a block, and a settings page, and for one with a markup package. CI
+installs only the REST plugin's ZIP in WordPress; the block and markup lanes
+install the plugin folder, whose files the ZIP matches byte for byte.
+
+Limits: there is no SBOM, license text or third-party notice, checksum file,
+or signed provenance yet (`wordpresshx-sdk-101`); there is no `readme.txt`, so
+the ZIP suits upload but not the WordPress.org plugin directory; and installing
+a new version over an installed one is not tested.
 
 ## PHP trace command
 

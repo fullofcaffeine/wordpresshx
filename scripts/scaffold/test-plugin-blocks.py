@@ -8,6 +8,10 @@ block from the plugin's generated PHP. The test checks:
 
 - two fresh projects build byte-identical plugin trees and ZIPs, and a replay
   is an ownership no-op;
+- dist/typed-news.zip holds exactly the published plugin folder, with the
+  block's block.json, editor.js, and editor.asset.php, below one typed-news/
+  folder; so does the ZIP of the plugin with hooks, REST routes, a block, and
+  a settings page;
 - `block.json` equals the hand-written golden in
   packages/cli/test/plugin-blocks/expected/block.json;
 - `editor.asset.php` has the exact dependency handles in
@@ -40,6 +44,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
 SCRIPT_DIRECTORY = Path(__file__).resolve().parent
@@ -230,6 +235,17 @@ def check_second_block(runtime: Runtime, project: Path, entry: Path, good: str) 
     return line
 
 
+def assert_package_holds(project: Path, slug: str, files: list[str]) -> int:
+    """dist/<slug>.zip holds exactly these plugin files below one <slug>/ folder, with the published bytes."""
+    plugin = project / "build/wordpress" / slug
+    with zipfile.ZipFile(project / "dist" / f"{slug}.zip") as archive:
+        names = archive.namelist()
+        assert sorted(names) == sorted(f"{slug}/{path}" for path in files), names
+        for path in files:
+            assert archive.read(f"{slug}/{path}") == (plugin / path).read_bytes(), path
+    return len(names)
+
+
 def parse_asset(path: Path) -> tuple[list[str], str]:
     match = ASSET.match(path.read_text(encoding="utf-8"))
     assert match, f"editor.asset.php is not the @wordpress/scripts format: {path.read_text()!r}"
@@ -300,17 +316,17 @@ def run(shared_runtime: Path) -> dict[str, object]:
         environment = check_environment(runtime_root, evidence, first)
 
         plugin = first / "build/wordpress/typed-news"
-        assert sorted(path.relative_to(plugin).as_posix() for path in plugin.rglob("*") if path.is_file()) == sorted(
-            [
-                "typed-news.php",
-                "includes/Bootstrap.php",
-                "includes/PrivateBridge.php",
-                "includes/autoload.php",
-                "includes/register-adapters.php",
-                *[f"blocks/note/{name}" for name in BLOCK_FILES],
-            ]
-        )
+        plugin_files = [
+            "typed-news.php",
+            "includes/Bootstrap.php",
+            "includes/PrivateBridge.php",
+            "includes/autoload.php",
+            "includes/register-adapters.php",
+            *[f"blocks/note/{name}" for name in BLOCK_FILES],
+        ]
+        assert sorted(path.relative_to(plugin).as_posix() for path in plugin.rglob("*") if path.is_file()) == sorted(plugin_files)
         assert_public_plugin_permissions(plugin)
+        assert_package_holds(first, "typed-news", plugin_files)
 
         metadata_bytes = (plugin / "blocks/note/block.json").read_bytes()
         assert json.loads(metadata_bytes) == expected_metadata, metadata_bytes
@@ -461,6 +477,15 @@ def run(shared_runtime: Path) -> dict[str, object]:
         ], plan["routes"]
         assert [page["slug"] for page in plan["settingsPages"]] == ["typed-news"], plan["settingsPages"]
         assert parse_asset(plugin / "blocks/note/editor.asset.php") == (dependencies, version)
+        combined_files = sorted(path.relative_to(plugin).as_posix() for path in plugin.rglob("*") if path.is_file())
+        for required in (
+            "typed-news.php",
+            "includes/PrivateBridge.php",
+            "private/wordpresshx/classmap.php",
+            *[f"blocks/note/{name}" for name in BLOCK_FILES],
+        ):
+            assert required in combined_files, (required, combined_files)
+        combined_package_files = assert_package_holds(first, "typed-news", combined_files)
         return {
             "schema": "wordpress-hx.plugin-blocks-summary.v1",
             "freshTreeReplay": "byte-identical",
@@ -471,6 +496,7 @@ def run(shared_runtime: Path) -> dict[str, object]:
             "secondBlockLine": second_block_line,
             "edgeName": "typed-edge/my--note-",
             "hooksRoutesBlocksAndSettings": "one-adapter",
+            "combinedPackageFiles": combined_package_files,
             "noWriteAssertions": runtime.no_write,
             "editorDependencies": dependencies,
             "dynamicBlock": dynamic["summary"],
