@@ -338,8 +338,9 @@ The markup compile runs the SDK exposed next to the CLI as `browser-sdk`
 (`scripts/scaffold/expose-browser-sdk.sh`), from its `packages/hxx` directory
 with the Lix Haxe shim, so `lix download` must have run there for the pinned
 `tink_hxx` closure (`packages/hxx/dependency-lock.json`). It also needs
-`haxelib install reflaxe 4.0.0-beta`, as the server HXX gates do. A project
-without a markup package needs neither.
+reflaxe 4.0.0-beta, installed with the `haxelib` next to that Lix shim
+(`haxelib install reflaxe 4.0.0-beta`), as the server HXX gates use it. A
+project without a markup package needs neither.
 
 Limits: among the reviewed hooks only `the_title` filters a `String`; no admin
 page or block render callback returns `ServerMarkup` yet; a markup function

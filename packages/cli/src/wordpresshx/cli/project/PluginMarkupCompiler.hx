@@ -136,6 +136,9 @@ class PluginMarkupCompiler {
 		if (sourceRoot(context) == null) {
 			return [];
 		}
+		// Checked before the first compile: a module that replaces a standard-library
+		// module would otherwise break the stock typing compile with a confusing error.
+		requireNoReservedModules(context);
 		return [
 			"-cp",
 			Path.join(requireSdk(context), "packages/hxx/src"),
@@ -168,7 +171,7 @@ class PluginMarkupCompiler {
 		if (haxe == null) {
 			throw missingSdk("no Lix Haxe shim is on PATH");
 		}
-		final reflaxe = reflaxeRoot();
+		final reflaxe = reflaxeRoot(haxe);
 		final namespace = plan.namespace + "\\Markup";
 		final sourceRoot = Path.join(context.bootstrap.root, root);
 		final temporaryRoot = Fs.mkdtempSync(Path.join(Fs.realpathSync(Os.tmpdir()), TEMPORARY_PREFIX));
@@ -419,8 +422,11 @@ class PluginMarkupCompiler {
 	}
 
 	/** reflaxe 4.0.0-beta from Haxelib, as the server HXX gates use it. */
-	static function reflaxeRoot():String {
-		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("haxelib", ["libpath", REFLAXE], {
+	static function reflaxeRoot(haxe:String):String {
+		// The haxelib of the same Lix toolchain as the Haxe shim: a machine can have
+		// another haxelib first on PATH, with a different library repository.
+		final haxelib = Path.join(Path.dirname(haxe), "haxelib");
+		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(Fs.existsSync(haxelib) ? haxelib : "haxelib", ["libpath", REFLAXE], {
 			encoding: "utf8",
 			timeout: 30000,
 			stdio: ["ignore", "pipe", "pipe"]

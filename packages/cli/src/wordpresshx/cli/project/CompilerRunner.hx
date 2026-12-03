@@ -49,8 +49,9 @@ class CompilerRunner {
 	static function compile(context:ProjectContext, baseArguments:Array<String>):Void {
 		final hxmlPath = ".wphx/bootstrap/project.hxml";
 		PluginCompilationRegistry.clear(context.bootstrap.root);
+		final markupArguments = PluginMarkupCompiler.stockArguments(context);
 		final invocation = PluginMacroRuntime.prepare(context);
-		final arguments = PluginMacroRuntime.compilerArguments(invocation).concat(PluginMarkupCompiler.stockArguments(context)).concat(baseArguments);
+		final arguments = PluginMacroRuntime.compilerArguments(invocation).concat(markupArguments).concat(baseArguments);
 		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("haxe", arguments, {
 			cwd: context.bootstrap.root,
 			encoding: "utf8",

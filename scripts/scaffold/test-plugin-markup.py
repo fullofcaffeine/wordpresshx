@@ -259,7 +259,9 @@ def check_mixed(runtime: Runtime, project: Path) -> list[str]:
     runtime.command(project, "build")
     shipped = [path for path in (plugin / "private").rglob("*") if "hidden" in path.as_posix().lower() or "thing" in path.as_posix().lower()]
     assert shipped == [], shipped
-    assert "Hx_6_hidden_5_Thing" in (plugin / "includes/autoload.php").read_text()
+    # The markup lane still compiles it, under its @:native class name.
+    markup_classes = [path.read_text() for path in (plugin / "includes/markup").rglob("*.php")]
+    assert sum("\nclass Hx_6_hidden_5_Thing {\n" in source for source in markup_classes) == 1, markup_classes
     hidden.unlink()
     site.write_text(original)
     runtime.command(project, "build")

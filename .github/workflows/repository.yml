@@ -263,8 +263,8 @@ jobs:
           bash scripts/runtime-support/test-php-matrix.sh
 
       # cli, scaffold and gutenberg lanes share the scoped HXX toolchain.
-      # Lix brings its own haxelib, so reflaxe is installed again for the
-      # wphx markup package build in the scaffold lane.
+      # Lix brings its own haxelib, with its own library repository; the wphx
+      # markup package build looks reflaxe up with that haxelib.
       - name: Install exact scoped HXX toolchain
         if: matrix.lane != 'compiler'
         run: |
@@ -272,6 +272,7 @@ jobs:
           lix install haxe 4.3.7 --global
           haxelib install formatter 1.18.0 --quiet
           haxelib install reflaxe 4.0.0-beta --quiet
+          "$(dirname "$(command -v lix)")/haxelib" install reflaxe 4.0.0-beta --quiet
 
       # cli lane
       - name: Test Haxe and Genes PHP trace CLI

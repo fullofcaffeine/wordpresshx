@@ -48,8 +48,10 @@ fi
   cd "${repository_root}/packages/hxx"
   lix --silent download
 )
-if [[ ! -f "$(haxelib libpath reflaxe:4.0.0-beta 2>/dev/null)haxelib.json" ]]; then
-  echo "SDK-045 production scaffold gate requires: haxelib install reflaxe 4.0.0-beta" >&2
+# wphx finds reflaxe with the haxelib next to the Lix shim.
+lix_haxelib="$(dirname "${lix_command}")/haxelib"
+if [[ ! -f "$("${lix_haxelib}" libpath reflaxe:4.0.0-beta 2>/dev/null)haxelib.json" ]]; then
+  echo "SDK-045 production scaffold gate requires: ${lix_haxelib} install reflaxe 4.0.0-beta" >&2
   exit 1
 fi
 if [[ ! -f "${repository_root}/packages/gutenberg/build-tooling/node_modules/@wordpress/scripts/bin/wp-scripts.js" ]]; then
