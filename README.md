@@ -1,8 +1,8 @@
 # WordPressHx
 
-WordPressHx lets you write ordinary WordPress plugins in typed [Haxe](https://haxe.org) and HXX, which is Haxe with inline HTML-like markup. Its command, `wphx`, turns that source into the plain PHP, HTML, JavaScript and `block.json` files that WordPress runs like any other plugin; WordPressHx does not replace, fork or patch WordPress.
+WordPressHx lets you write ordinary WordPress plugins in typed [Haxe](https://haxe.org) and HXX, which is Haxe with inline HTML-like markup. Its command, `wphx`, turns that source into the plain PHP, JavaScript and `block.json` files that WordPress runs like any other plugin, and the PHP writes the HTML. WordPressHx does not replace, fork or patch WordPress.
 
-> **Status: pre-release, milestone M1.** One plugin written only in Haxe and HXX, [Recipe Cards](examples/first-vertical/README.md), is runtime-tested. `bash scripts/examples/test-first-vertical.sh` builds it with `wphx build`, installs its ZIP in WordPress 7.0 through the upload installer, and checks its action, filter, two REST routes, server-rendered block and settings page over HTTP and in the block editor. CI runs this check on every pull request that changes code. The only tested profile is WordPress 7.0 on PHP 8.4 with MariaDB (the official `wordpress:7.0.0-php8.4-apache` image). Nothing is released: no package is published, and nothing is production-supported.
+> **Status: pre-release, milestone M1.** One plugin written only in Haxe and HXX, [Recipe Cards](examples/first-vertical/README.md), is runtime-tested. `bash scripts/examples/test-first-vertical.sh` builds it with `wphx build`, installs its ZIP in WordPress 7.0 with `Plugin_Upgrader` (the installer behind Plugins > Add New Plugin > Upload Plugin), and checks its action, filter, two REST routes, server-rendered block and settings page over HTTP and in the block editor. CI runs this check on every pull request that changes code. Recipe Cards is checked on WordPress 7.0 with PHP 8.4 and MariaDB 11.4 (the official `wordpress:7.0.0-php8.4-apache` image); narrower checks also use MySQL 8.4 and PHP 7.4. WordPress 7.0 is the only WordPress version tested. Nothing is released: no package is published, and nothing is production-supported.
 
 Canonical source: [github.com/fullofcaffeine/wordpresshx](https://github.com/fullofcaffeine/wordpresshx).
 
@@ -19,8 +19,8 @@ add_action( 'rest_api_init', function () {
 	register_rest_route( 'recipe-cards/v1', '/convert/(?P<grams>\d+)', array(
 		'methods'  => 'GET',
 		'callback' => 'recipe_cards_convert',
-		// no permission_callback: WordPress registers the route anyway and
-		// reports it only as a debug notice
+		// no permission_callback: WordPress registers the route as public
+		// and logs a notice only when WP_DEBUG is on
 	) );
 } );
 
@@ -30,7 +30,7 @@ function recipe_cards_convert( WP_REST_Request $request ) {
 }
 ```
 
-The plugin header, `block.json`, the editor script's asset file and the settings registration are more hand-written files, kept in step with this code by hand.
+The plugin header, `block.json` and the settings registration are more code to write by hand and keep in step with this code.
 
 **After: Haxe**, from Recipe Cards' [`Site.hx`](examples/first-vertical/src/recipe/cards/Site.hx) and [`Kitchen.hx`](examples/first-vertical/src/recipe/cards/Kitchen.hx):
 
@@ -53,10 +53,10 @@ public static function convert(grams:Int):Conversion {
 Here the same mistakes are compile errors at the line that causes them, before anything runs:
 
 - A hook is a typed reference such as `Hooks.theTitle`. A hook named by a string does not compile.
-- A route without `permission` does not compile: "must declare `permission`: WordPress requires a permission_callback for every route".
+- A route without `permission` does not compile: "must declare `permission`: WordPress requires a permission_callback for every route". (WordPress itself only warns.)
 - A handler parameter must match a named group of the path, so `gram` against `(?P<grams>...)` does not compile. Neither does a parameter type that a path cannot carry.
 - A hook callback must take what WordPress passes. A `the_title` filter whose second parameter is a `String` fails with "`the_title` passes postId:Int at position 2".
-- A dynamic block declares its attributes once, in Haxe. The editor script, `block.json` and the server render function all use that declaration, and a render function whose parameters differ from the attributes does not compile.
+- A dynamic block declares its attributes once, in Haxe. The editor script, `block.json` and the server render function all use that declaration, and a render function whose parameter types or order differ from the attributes does not compile.
 
 `packages/cli/scripts/test-project-api.py` compiles each hook and route mistake above and checks the error text and line. `scripts/scaffold/test-plugin-dynamic-block.py` does the same for the block. CI runs both through `scripts/scaffold/test-production.sh`.
 
@@ -68,7 +68,7 @@ From the one declaration, `wphx build` writes the rest:
 - the block's `block.json`, editor script and render callback;
 - adapters that check each argument's PHP type before they call your Haxe code. For example, a `grams` value above Haxe's 32-bit `Int` range gets a 400 from WordPress and never reaches `convert`.
 
-The output is readable PHP that uses ordinary WordPress APIs, so other plugins can inspect and remove its callbacks. `scripts/examples/test-first-vertical.sh` checks three things: that the Recipe Cards ZIP holds exactly these files, that `block.json` matches the Haxe declaration, and that WordPress 7.0 runs the plugin as declared.
+The output is readable PHP that uses ordinary WordPress APIs, so other plugins can inspect and remove its callbacks. `scripts/examples/test-first-vertical.sh` checks three things: that the Recipe Cards ZIP holds exactly the files its build test lists by hand, that `block.json` matches the Haxe declaration, and that WordPress 7.0 runs the plugin as declared.
 
 ## Quick start
 
@@ -193,10 +193,13 @@ Each plugin capability below is on `main` and runtime-tested in WordPress 7.0 on
 - Plugin code cannot read the plugin's own settings yet: hooks, routes and the block's render function do not receive them; only a settings page intro does (`wordpresshx-sdk-plan.5.17`, in progress).
 - `wphx dev` does not show the development site's admin password, and it deletes the site's content when it stops (`wordpresshx-sdk-plan.6.7`). Rebuilds under `wphx dev` are tested for scaffolded plugins, not for Recipe Cards or for plugins with a block or a markup package.
 - No published `wphx` package: build it from a clone (see the [quick start](#quick-start)). Node must be exactly 22.17.0 (`wordpresshx-sdk-plan.6.2`).
+- Five reviewed hooks: `init`, `the_title`, `rest_api_init`, `admin_menu` and `admin_init`.
+- REST routes are `GET` only. Handler parameters come only from named groups of the path, as `Int` or `String`; responses are flat records of `String`, `Int` and `Bool`.
+- Plugin code has no typed bindings to WordPress functions such as posts, users or options. It works with the values that hooks and routes pass in.
 - One block per plugin. A dynamic block's attributes must be `String`, `Int` or `Bool`. No block stylesheets or view scripts.
 - Settings: text fields and checkboxes only, on pages under the Settings menu. No admin pages whose whole body is server HXX, and no top-level admin menus.
 - No themes or complete sites: the site producer is not built yet.
-- Runtime checks cover WordPress 7.0 on PHP 8.4 with MariaDB only; other WordPress versions, PHP versions and databases are not tested. `wphx` runs on macOS and Linux; on Windows only its process cleanup is tested.
+- WordPress 7.0 is the only WordPress version tested. Recipe Cards and the plugin lanes run on PHP 8.4; PHP 7.4 and MySQL 8.4 appear only in narrower checks. CI runs `wphx` on Ubuntu 24.04 only; `wphx` also accepts macOS, which no CI job covers, and on Windows only its process cleanup is tested.
 - The plugin ZIP has no SBOM, license texts or checksums yet (`wordpresshx-sdk-101`), and no `readme.txt` for the WordPress.org directory.
 - No release.
 
@@ -220,11 +223,11 @@ validated semantic build plan
 unmodified vanilla WordPress and Gutenberg
 ```
 
-The product is not a WordPress fork, a replacement runtime, a generic CMS abstraction, or a proprietary site builder. The SDK and the separate full `wordpress-hx` port may share released generic compiler packages and public contracts, but neither project may import the other's unpublished implementation internals or merge its compatibility claims. The longer-term architecture should compose with the maintainer's broader Haxe compiler and framework family through portable Haxe contracts, versioned schemas and immutable compiler packages, without floating dependencies on sibling repositories.
+The product is not a WordPress fork, a replacement runtime, a generic CMS abstraction, or a proprietary site builder. WordPressHx and the separate `wordpress-hx` port, a different project that ports WordPress Core itself to Haxe, may share released generic compiler packages and public contracts, but neither project may import the other's unpublished implementation internals or merge its compatibility claims. The longer-term architecture should compose with the maintainer's broader Haxe compiler and framework family through portable Haxe contracts, versioned schemas and immutable compiler packages, without floating dependencies on sibling repositories.
 
 ## Architecture decisions
 
-- [ADR-006](docs/adr/006-semantic-plan-and-emitter-contract.md): the versioned semantic build plan and staged emitters behind the flow above. Its contract fixture passes; macro collection and production emission remain later work.
+- [ADR-006](docs/adr/006-semantic-plan-and-emitter-contract.md): the versioned semantic build plan and staged emitters behind the flow above. Its contract fixtures pass in CI (`scripts/semantic-plan/test.sh`, `scripts/semantic-collector/test.sh`).
 - [ADR-007](docs/adr/007-generated-artifact-ownership.md): generated-file ownership. `wphx build` publishes a complete staged tree with a path-and-hash manifest written last and recovers from an interrupted publish; `wphx clean` removes only files whose bytes still match. Checked by `scripts/ownership/test.sh`.
 - [ADR-016](docs/adr/016-project-and-cli-configuration.md): the project-local `wphx` command, its exact project lock, and the `wphx dev` loop: watched rebuilds that keep the last good build live when one fails, a managed Haxe compile server, development services and WordPress reload. `scripts/dev-loop/test-production.sh` checks the loop; `.github/workflows/windows-dev-loop.yml` checks only service process cleanup on Windows.
 
