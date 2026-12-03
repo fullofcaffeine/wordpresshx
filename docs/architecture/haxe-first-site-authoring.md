@@ -248,7 +248,9 @@ reports a positioned error for a filter that returns the wrong type or
 anonymous function, a callback outside the project source roots, a
 non-constant priority, or a duplicate registration. The wphx plan reader
 checks every registration again against the same contract table, because a
-project macro can rewrite the plan file.
+project macro can rewrite the plan file. It also refuses, as `WPHX3301`, a
+callback parameter named `this` or after a PHP superglobal such as `_GET`,
+which PHP does not accept as a parameter name.
 `accepted_args` is the callback's parameter count, so a callback may take a
 prefix of the hook arguments. Priorities are signed integers; registrations
 with equal priority keep their listed order.
