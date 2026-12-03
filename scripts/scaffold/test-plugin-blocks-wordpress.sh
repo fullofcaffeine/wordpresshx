@@ -64,7 +64,19 @@ compose=(
 tooling_root="$(mktemp -d "${TMPDIR:-/tmp}/wordpresshx-plugin-blocks-tooling.XXXXXX")"
 cleanup() {
   "${compose[@]}" down --volumes --remove-orphans >&2
-  rm -rf -- "${tooling_root}"
+  rm -rf -- "${tooling_root}" || echo "could not remove ${tooling_root}" >&2
+}
+
+# Run the harness inside WordPress. PHP CLI prints fatal errors to stdout, so
+# show the captured output when the request fails.
+wordpress_php() {
+  local output status
+  output="$("${compose[@]}" exec --no-TTY "${wordpress_service}" php /opt/wordpresshx/plugin-blocks-wordpress.php "$@")" && status=0 || status=$?
+  if (( status != 0 )); then
+    echo "plugin-blocks-wordpress.php $* exited ${status}: ${output}" >&2
+    return "${status}"
+  fi
+  printf '%s' "${output}"
 }
 trap cleanup EXIT
 
@@ -84,23 +96,27 @@ install_json="$("${compose[@]}" exec --no-TTY "${wordpress_service}" php /opt/wo
 records="${tooling_root}/records.tsv"
 for index in "${!plugin_dirs[@]}"; do
   "${compose[@]}" cp "${plugin_dirs[index]}" "${wordpress_service}:/var/www/html/wp-content/plugins/${slugs[index]}" >&2
-  activation_json="$("${compose[@]}" exec --no-TTY "${wordpress_service}" php \
-    /opt/wordpresshx/plugin-blocks-wordpress.php activate "${slugs[index]}" "${block_names[index]}")"
+  activation_json="$(wordpress_php activate "${slugs[index]}" "${block_names[index]}")"
   printf 'activation\t%s\t%s\t%s\t%s\n' "${slugs[index]}" "${block_names[index]}" "${versions[index]}" "${activation_json}" >>"${records}"
 done
 # Probe after every plugin is active, so each request loads all of them, as on a real site.
 for index in "${!plugin_dirs[@]}"; do
-  probe_json="$("${compose[@]}" exec --no-TTY "${wordpress_service}" php \
-    /opt/wordpresshx/plugin-blocks-wordpress.php probe "${slugs[index]}" "${block_names[index]}")"
+  probe_json="$(wordpress_php probe "${slugs[index]}" "${block_names[index]}")"
   printf 'probe\t%s\t%s\t%s\t%s\n' "${slugs[index]}" "${block_names[index]}" "${versions[index]}" "${probe_json}" >>"${records}"
 done
 
 cp -f "${repository_root}/scripts/scaffold/plugin-blocks-playwright.mjs" "${tooling_root}/plugin-blocks-playwright.mjs"
+playwright_status=0
 docker run --rm --network "${project_name}_default" --ipc=host \
   --mount "type=bind,src=${tooling_root},dst=/tooling" \
   --mount "type=bind,src=${node_modules},dst=/tooling/node_modules,readonly" \
   -w /tooling "${playwright_image}" \
-  node plugin-blocks-playwright.mjs http://wordpress-mariadb "${block_names[0]}" /tooling/editor-evidence.json >&2
+  node plugin-blocks-playwright.mjs http://wordpress-mariadb "${block_names[0]}" /tooling/editor-evidence.json >&2 \
+  || playwright_status=$?
+if (( playwright_status != 0 )); then
+  echo "the Playwright editor check exited ${playwright_status} (137 means the container was killed)" >&2
+  exit 1
+fi
 
 python3 - "${expected_dependencies}" "${install_json}" "${records}" "${tooling_root}/editor-evidence.json" <<'PY'
 import json
