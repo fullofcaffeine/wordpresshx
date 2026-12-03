@@ -1,0 +1,160 @@
+// Insert the Recipe Cards block (examples/first-vertical) in the real
+// WordPress editor through the block inserter, fill it in through its Haxe
+// edit view, publish, and read the public page; then change the attributes in
+// the editor, save, and read the page again. Expected values are written by
+// hand:
+//
+// - Gutenberg stores a dynamic block as a self-closing comment with the
+//   attributes that differ from their block.json defaults (dish "Untitled
+//   dish", minutes 30, vegetarian false), in the attribute order of
+//   RecipeAttributes.hx (getCommentAttributes); serializeAttributes writes &
+//   as &;
+// - RecipeCard.render (markup/RecipeCard.hx) writes the dish as esc_html text
+//   and as the esc_attr value of data-dish, which write & as &amp;, the
+//   minutes as Int text, and the Vegetarian tag only when vegetarian is true;
+// - the plugin's the_title filter (Kitchen.labelRecipe) shows the post title
+//   "Recipe: Lemon pancakes" as "Lemon pancakes (recipe)".
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import process from "node:process";
+
+import { chromium } from "playwright";
+
+const [baseUrl, evidencePath] = process.argv.slice(2);
+assert.match(baseUrl, /^http:\/\/[a-z0-9-]+(?::[0-9]+)?$/);
+assert.ok(evidencePath, "evidence path is required");
+const blockName = "recipe-cards/recipe";
+
+const postTitle = "Recipe: Lemon pancakes";
+const labelledTitle = "Lemon pancakes (recipe)";
+// Inserted with the defaults, then: dish typed, "Add 5 minutes" once (30 + 5),
+// and the vegetarian button once (false -> true).
+const firstContent = '<!-- wp:recipe-cards/recipe {"dish":"Lemon pancakes","minutes":35,"vegetarian":true} /-->';
+const firstCard =
+  '<article class="recipe-card" data-dish="Lemon pancakes"><h3 class="recipe-card__dish">Lemon pancakes</h3>' +
+  '<p class="recipe-card__time">Ready in 35 minutes</p><p class="recipe-card__tag">Vegetarian</p></article>';
+// Then: a dish with an ampersand, "Add 5 minutes" twice more (35 + 10), and
+// the vegetarian button again (true -> false, the default, so the comment
+// leaves it out).
+const secondDish = "Lemon & ricotta pancakes";
+const secondContent = '<!-- wp:recipe-cards/recipe {"dish":"Lemon \\u0026 ricotta pancakes","minutes":45} /-->';
+const secondCard =
+  '<article class="recipe-card" data-dish="Lemon &amp; ricotta pancakes"><h3 class="recipe-card__dish">Lemon &amp; ricotta pancakes</h3>' +
+  '<p class="recipe-card__time">Ready in 45 minutes</p></article>';
+
+const browser = await chromium.launch({ headless: true });
+const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+const consoleErrors = [];
+const pageErrors = [];
+page.on("console", (entry) => {
+  if (entry.type() === "error") consoleErrors.push(entry.text());
+});
+page.on("pageerror", (error) => pageErrors.push(error.message));
+
+await page.goto(`${baseUrl}/wp-login.php`, { waitUntil: "domcontentloaded" });
+await page.locator("#user_login").fill("wordpresshx_admin");
+await page.locator("#user_pass").fill("wordpresshx-test-only");
+await Promise.all([page.waitForURL(/\/wp-admin\//, { timeout: 120_000 }), page.locator("#wp-submit").click()]);
+
+async function openEditor(path) {
+  await page.goto(`${baseUrl}${path}`, { waitUntil: "domcontentloaded" });
+  await page.locator(".edit-post-layout, .interface-interface-skeleton").first().waitFor({ state: "visible", timeout: 120_000 });
+  await page.waitForFunction((name) => window.wp?.blocks?.getBlockType(name) !== undefined, blockName, { timeout: 60_000 });
+  // The first visit opens the editor's welcome guide, which would cover the canvas.
+  await page.evaluate(() => window.wp.data.dispatch("core/preferences").set("core/edit-post", "welcomeGuide", false));
+}
+
+async function save(id) {
+  await page.evaluate(() => window.wp.data.dispatch("core/editor").savePost());
+  await page.waitForFunction(
+    () => !window.wp.data.select("core/editor").isSavingPost() && !window.wp.data.select("core/editor").isEditedPostDirty(),
+    undefined,
+    { timeout: 60_000 },
+  );
+  return page.evaluate(async (postId) => {
+    const post = await window.wp.apiFetch({ path: `/wp/v2/posts/${postId}?context=edit` });
+    return { content: post.content.raw, link: post.link, status: post.status, title: post.title.raw };
+  }, id);
+}
+
+/** The public page's HTML as WordPress sent it. */
+async function frontEnd(link) {
+  const response = await page.goto(link, { waitUntil: "domcontentloaded" });
+  assert.equal(response?.status(), 200);
+  return response.text();
+}
+
+function cards(html) {
+  return html.match(/<article class="recipe-card"[\s\S]*?<\/article>/g) ?? [];
+}
+
+function attributes() {
+  return page.evaluate(() =>
+    window.wp.data
+      .select("core/block-editor")
+      .getBlocks()
+      .map((block) => ({ name: block.name, isValid: block.isValid, attributes: block.attributes })),
+  );
+}
+
+await openEditor("/wp-admin/post-new.php");
+const canvas = page.frameLocator('iframe[name="editor-canvas"]');
+await canvas.getByRole("textbox", { name: "Add title" }).fill(postTitle);
+
+// Insert the block the way an author does: the inserter, a search, a click.
+await page.getByRole("button", { name: "Block Inserter", exact: true }).click();
+await page.getByRole("searchbox", { name: "Search" }).fill("Recipe card");
+await page.getByRole("option", { name: "Recipe card" }).click();
+const inserted = await attributes();
+assert.deepEqual(inserted, [
+  { name: blockName, isValid: true, attributes: { dish: "Untitled dish", minutes: 30, vegetarian: false } },
+]);
+
+await canvas.getByLabel("Dish").fill("Lemon pancakes");
+await canvas.getByRole("button", { name: "Add 5 minutes" }).click();
+await canvas.getByRole("button", { name: "Vegetarian: no" }).click();
+await canvas.getByRole("button", { name: "Vegetarian: yes" }).waitFor({ state: "visible" });
+const postId = await page.evaluate(() => {
+  window.wp.data.dispatch("core/editor").editPost({ status: "publish" });
+  return window.wp.data.select("core/editor").getCurrentPostId();
+});
+const first = await save(postId);
+assert.equal(first.status, "publish");
+assert.equal(first.title, postTitle);
+assert.equal(first.content, firstContent);
+const firstPage = await frontEnd(first.link);
+assert.ok(firstPage.includes(firstCard), `the public page lacks the server-rendered card: ${JSON.stringify(cards(firstPage))}`);
+assert.ok(firstPage.includes(labelledTitle), "the public page does not show the title through the plugin's the_title filter");
+
+// Reopen the post and change the attributes through the edit view.
+await openEditor(`/wp-admin/post.php?post=${postId}&action=edit`);
+const reloaded = await attributes();
+assert.deepEqual(reloaded, [
+  { name: blockName, isValid: true, attributes: { dish: "Lemon pancakes", minutes: 35, vegetarian: true } },
+]);
+await canvas.getByLabel("Dish").fill(secondDish);
+await canvas.getByRole("button", { name: "Add 5 minutes" }).click();
+await canvas.getByRole("button", { name: "Add 5 minutes" }).click();
+await canvas.getByRole("button", { name: "Vegetarian: yes" }).click();
+await canvas.getByRole("button", { name: "Vegetarian: no" }).waitFor({ state: "visible" });
+const second = await save(postId);
+assert.equal(second.content, secondContent);
+const secondPage = await frontEnd(second.link);
+assert.ok(secondPage.includes(secondCard), `the public page did not follow the edited attributes: ${JSON.stringify(cards(secondPage))}`);
+assert.equal(cards(secondPage).length, 1, "the public page shows more than one card");
+
+assert.deepEqual(pageErrors, [], "editor raised page errors");
+assert.deepEqual(consoleErrors, [], "editor logged console errors");
+await browser.close();
+
+fs.writeFileSync(
+  evidencePath,
+  `${JSON.stringify({
+    check: "wordpresshx-first-vertical-editor-v1",
+    postId,
+    link: second.link,
+    firstContent: first.content,
+    secondContent: second.content,
+    outcome: "passed",
+  })}\n`,
+);
