@@ -67,6 +67,13 @@ class WordPressBootstrapAdapter {
 			"add_filter('pre_wp_mail', static function () { return true; });",
 			"if (!is_blog_installed()) {",
 			"	wp_install($wordpresshx_site_title, '" + ADMIN_USER + "', 'wordpresshx@example.invalid', false, '', $wordpresshx_admin_password);",
+			"} else {",
+			// wphx dev prints this launch's password, so a site installed earlier gets it too.
+			"	$wordpresshx_admin = get_user_by('login', '" + ADMIN_USER + "');",
+			"	if (!$wordpresshx_admin instanceof WP_User) {",
+			"		throw new RuntimeException('the development administrator is missing from the installed site');",
+			"	}",
+			"	wp_set_password($wordpresshx_admin_password, $wordpresshx_admin->ID);",
 			"}",
 			"update_option('home', $wordpresshx_site_url, false);",
 			"update_option('siteurl', $wordpresshx_site_url, false);",

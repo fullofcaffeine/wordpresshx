@@ -13,9 +13,11 @@ import haxe.macro.Expr;
 	function without parameters of those classes is one test, called in
 	declaration order. A test passes when it returns and fails when it throws.
 
-	The program exits with 0 when every test passes, with `FAILED_EXIT` when a
-	test fails or there is no test, and with another status only when the
-	interpreter itself stops, for example on a compile error.
+	The last line it prints is always `<n> passed, <m> failed`. It exits with 0
+	when every test passes, with `FAILED_EXIT` when a test fails or there is no
+	test, and with another status only when the interpreter itself stops, for
+	example on a compile error. `wphx test` accepts a run only when the status
+	and that last line agree, so a test that ends the process early fails.
 **/
 class TestRunner {
 	static inline final FAILED_EXIT = 3;
@@ -26,10 +28,9 @@ class TestRunner {
 		final total = runAll();
 		if (total == 0) {
 			Sys.println("no tests: a test is a public static function without parameters in a *Test class");
-			Sys.exit(FAILED_EXIT);
 		}
 		Sys.println(Std.string(total - failures) + " passed, " + Std.string(failures) + " failed");
-		Sys.exit(failures == 0 ? 0 : FAILED_EXIT);
+		Sys.exit(total > 0 && failures == 0 ? 0 : FAILED_EXIT);
 	}
 
 	static function check(name:String, test:() -> Void):Void {

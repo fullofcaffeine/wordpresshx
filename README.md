@@ -108,13 +108,13 @@ npm test                              # runs the plugin's Haxe tests with wphx t
 wphx dev                              # starts WordPress 7.0 with the plugin active
 ```
 
-`npm test` runs `wphx test`, which runs the plugin's tests in `test/` on the Haxe interpreter; one of them checks that `Kitchen.convert(250)` gives 9 ounces. It prints one line per test and exits with status 5 if a test fails. It needs no WordPress and no PHP.
+`npm test` runs `wphx test`, which runs the plugin's tests in `test/` on the Haxe interpreter; one of them checks that `Kitchen.convert(250)` gives 9 ounces. It prints one line per test and exits with status 5 if a test fails or does not compile. It needs no WordPress and no PHP.
 
 `wphx dev` prints `✓ wordpress ready at http://127.0.0.1:8888/` (or the next free port) and, under it, the address of `wp-admin`, the user `wordpresshx_admin` and a password for this site. Open `/?rest_route=/recipe-cards/v1/convert/250` at that address: the plugin's REST route, written in Haxe, answers `{"grams":250,"ounces":9}`. Log in to try the Recipe card block in the editor and the page under Settings > Recipe cards; the check below loads that page as the administrator, but does not use the block under `wphx dev` yet. Press Ctrl-C to stop `wphx dev`; it removes the site's containers, network and data volumes.
 
 Limits: each start of `wphx dev` installs a new site with a new random password, and Ctrl-C deletes the site with everything you created in it (`wordpresshx-sdk-plan.6.7`). Do not run `npm install` in a project: the `@wordpress-hx/cli` dependency it names is not published, and the linked `wphx` stands in for it. [`packages/cli/README.md`](packages/cli/README.md#build-wphx-from-this-checkout) explains the build command, and [Project commands](packages/cli/README.md#project-commands) explains `wphx test`.
 
-`bash scripts/examples/test-quick-start.sh` runs these commands without a terminal, in the `haxe (cli)` CI job: it builds and links `wphx`, builds Recipe Cards, runs `npm test` there and in a new plugin from `wphx new plugin`, adds a test that throws to that plugin and expects `wphx test` to fail with status 5, waits for `wphx dev` to print the ready line and the login, checks the route's answer, logs in to `wp-admin` over HTTP with the printed password, loads Settings > Recipe cards as that administrator, stops `wphx dev` with Ctrl-C (SIGINT), and checks that the site's Docker containers, networks and volumes are gone.
+`bash scripts/examples/test-quick-start.sh` runs these commands without a terminal, in the `haxe (cli)` CI job: it builds and links `wphx`, builds Recipe Cards, runs `npm test` there and in a new plugin from `wphx new plugin`, adds a test that throws to that plugin and expects `wphx test` to fail with status 5, runs `packages/cli/scripts/test-wphx-test.py` for the other results of `wphx test`, waits for `wphx dev` to print the ready line and the login, checks the route's answer, logs in to `wp-admin` over HTTP with the printed password, loads Settings > Recipe cards as that administrator, stops `wphx dev` with Ctrl-C (SIGINT), and checks that the site's Docker containers, networks and volumes are gone.
 
 ## What works today
 
@@ -214,7 +214,7 @@ Each plugin capability below is on `main` and runtime-tested in WordPress 7.0 on
 ## Not yet
 
 - `wphx dev` deletes the development site's content when it stops, and each start installs a new site with a new admin password (`wordpresshx-sdk-plan.6.7`). Rebuilds under `wphx dev` are tested for scaffolded plugins, not for Recipe Cards or for plugins with a block or a markup package.
-- `wphx test` runs tests on the Haxe interpreter, not as PHP in WordPress. Tests cannot call the markup package or the editor package, and there is no assertion library: a test fails when it throws.
+- `wphx test` runs tests on the Haxe interpreter, not as PHP in WordPress. Tests cannot call the markup package or the editor package, a test class cannot be inside the markup package, and there is no assertion library: a test fails when it throws.
 - No published `wphx` package: build it from a clone (see the [quick start](#quick-start)). Node must be exactly 22.17.0 (`wordpresshx-sdk-plan.6.2`).
 - Five reviewed hooks: `init`, `the_title`, `rest_api_init`, `admin_menu` and `admin_init`.
 - REST routes are `GET` only. Handler parameters come only from named groups of the path, as `Int` or `String`, and from the plugin's own settings; responses are flat records of `String`, `Int` and `Bool`.

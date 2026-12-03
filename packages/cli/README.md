@@ -174,17 +174,30 @@ class. The command prints `✓` or `✗` and the test's name for each test, then
 wphx WPHX2003 [test]: 1 passed, 1 failed: recipe.cards.KitchenTest.cleanFooterKeepsSixtyCharactersWithoutEdgeSpaces: expected 60, got 61
 ```
 
-A failing test, or no test at all, exits with status 5 (`WPHX2003`); a test
-root without a `*Test.hx` module or with a module path that is not a Haxe
-package and class name is `WPHX2004`. A compile error, or an exception outside
-a test such as in a static initializer, exits with status 6 (`WPHX2002`) and
-prints the Haxe message. With `--json`, the result is the `test` stage's
-`stage-completed` reason or the diagnostic. The compile uses the same
-`WordPress.plugin` macros and markup boundary as the build, so a test that
-calls the markup package is a compile error. Limits: the interpreter is not
-PHP, so a test checks the Haxe logic, not the PHP that reflaxe.php or the
-private runtime compiler emits, and not WordPress; tests cannot use the editor
-package or WordPress functions; there is no assertion library.
+Every failure exits with status 5, as ADR-016 gives to test failures, except
+that status 6 (`WPHX2001`) means the Haxe compiler could not start. Note that
+`wphx check` still exits with 6 for a Haxe typing error.
+
+- `WPHX2003`: a test failed; no class has a test; a test ended the process,
+  for example with `Sys.exit`, so the run stopped before its last line; the
+  tests ran longer than 300 s; or they printed more than 64 MiB.
+- `WPHX2002`: Haxe reported an error: a compile error, or an exception outside
+  a test, such as in a static initializer. The message is Haxe's. A call to a
+  function that has no body on the interpreter, such as an SDK function that
+  only the PHP build implements, is named as such.
+- `WPHX2004`: a test root has no `*Test.hx` module, a module path is not a
+  Haxe package and class name, or a test class is inside the markup package.
+
+With `--json`, the result is the `test` stage's `stage-completed` reason or
+the diagnostic. The compile uses the same `WordPress.plugin` macros and markup
+boundary as the build, so a test outside the markup package that calls it is a
+compile error at the call. A test class cannot be inside the markup package,
+because only reflaxe.php compiles that package (`WPHX2004`). Limits: the
+interpreter is not PHP, so a test checks the Haxe logic, not the PHP that
+reflaxe.php or the private runtime compiler emits, and not WordPress; tests
+cannot use the editor package or WordPress functions; there is no assertion
+library. `packages/cli/scripts/test-wphx-test.py` checks each of these results
+with a built `wphx`; the quick-start check runs it.
 
 `inspect --why <generated-path>` is the concise form of
 `inspect provenance <generated-path>`. Both resolve one exact current manifest
@@ -305,9 +318,14 @@ The `service-ready` JSON event carries the same values as
 `adminLogin: {url, user, password}`. The password is 32 bytes from Node's
 cryptographic random generator, written as hexadecimal, and is new each time
 the site is installed: on each start of `wphx dev`, and after a restart of a
-crashed site. It reaches the installer only through the environment of the
-`docker compose` process; it is not written to the Compose or bootstrap files.
-The site listens on 127.0.0.1 only, and Ctrl-C deletes it with its database.
+crashed site. If the site was already installed, the installer sets the admin
+password to the printed one, or stops when the admin user is missing. The
+password is not written to the Compose or bootstrap files: `docker compose`
+gets it in its environment and passes it to the environment of the site's
+`bootstrap` container. That container lasts as long as the site, so anyone
+who can use Docker on the machine can read the password with `docker
+inspect`. This was already so before the password was printed. The site
+listens on 127.0.0.1 only, and Ctrl-C deletes it with its database.
 The password is printed so that the developer who started `wphx dev` can log
 in; anything that records the output, such as a CI log, records it too.
 Content does not survive a restart yet (`wordpresshx-sdk-plan.6.7`).

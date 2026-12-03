@@ -18,6 +18,8 @@ set -euo pipefail
 # and print the result line of each. The test also creates a new plugin with
 # `wphx new plugin`, whose `npm test` must pass too, then adds a test that
 # throws: `wphx test` must then exit with status 5 and name that test.
+# packages/cli/scripts/test-wphx-test.py then checks the other results of
+# `wphx test` with the same wphx.
 #
 # `wphx dev` runs until it prints `✓ wordpress ready at <url>` and the admin
 # login under it; the test then asks that site for the plugin's public REST
@@ -138,6 +140,7 @@ HAXE
     "✓ first.run.SiteTest.targetIsTyped" \
     "1 passed, 1 failed"
 )
+python3 "${repository_root}/packages/cli/scripts/test-wphx-test.py" "$(command -v wphx)"
 
 output="${test_root}/dev-output.txt"
 errors="${test_root}/dev-errors.txt"
