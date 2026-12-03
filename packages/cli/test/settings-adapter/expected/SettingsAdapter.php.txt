@@ -83,7 +83,7 @@ class PrivateBridge {
 	/**
 	 * The stored value of probe_plugin_greeting as its field shows it: the stored string, or '' when the stored value is not a string.
 	 */
-	public static function setting_probe_plugin_greeting(): string {
+	private static function setting_probe_plugin_greeting(): string {
 		$value = \get_option( 'probe_plugin_greeting', '' );
 		return \is_string( $value ) ? $value : '';
 	}
@@ -113,7 +113,7 @@ class PrivateBridge {
 	/**
 	 * The stored value of probe_plugin_shout as its field shows it: true only when WordPress stored true or '1'.
 	 */
-	public static function setting_probe_plugin_shout(): bool {
+	private static function setting_probe_plugin_shout(): bool {
 		$value = \get_option( 'probe_plugin_shout', false );
 		return true === $value || '1' === $value;
 	}
@@ -154,7 +154,7 @@ class PrivateBridge {
 	/**
 	 * The stored value of probe_plugin_welcome as its field shows it: the stored string, or '' when the stored value is not a string.
 	 */
-	public static function setting_probe_plugin_welcome(): string {
+	private static function setting_probe_plugin_welcome(): string {
 		$value = \get_option( 'probe_plugin_welcome', '' );
 		return \is_string( $value ) ? $value : '';
 	}
@@ -184,7 +184,7 @@ class PrivateBridge {
 	/**
 	 * The stored value of probe_plugin_loud as its field shows it: true only when WordPress stored true or '1'.
 	 */
-	public static function setting_probe_plugin_loud(): bool {
+	private static function setting_probe_plugin_loud(): bool {
 		$value = \get_option( 'probe_plugin_loud', false );
 		return true === $value || '1' === $value;
 	}
@@ -201,6 +201,10 @@ class PrivateBridge {
 		}
 		\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::sign', 'Probe Plugin (probe-plugin): the_title passed arguments that do not match (string $title); sign was skipped and the first argument was returned unchanged.', '1.0.0' );
 		return $title;
+	}
+
+	public static function announce(): void {
+		\Private\probe\Site::announce( self::setting_probe_plugin_shout() );
 	}
 
 	/**
@@ -258,3 +262,4 @@ declare(strict_types=1);
 \add_action( 'init', array( \Acme\Probe\PrivateBridge::class, 'register_settings' ), 10, 0 );
 \add_action( 'admin_init', array( \Acme\Probe\PrivateBridge::class, 'register_settings_fields' ), 10, 0 );
 \add_filter( 'the_title', array( \Acme\Probe\PrivateBridge::class, 'sign' ), 10, 1 );
+\add_action( 'admin_menu', array( \Acme\Probe\PrivateBridge::class, 'announce' ), 10, 0 );

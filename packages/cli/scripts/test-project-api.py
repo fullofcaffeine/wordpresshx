@@ -32,7 +32,8 @@ must record such parameters in its plan, and the negative fixtures must fail
 for an unknown setting, a setting of the other type, a setting before a
 WordPress argument, a filter whose first parameter is named like a setting, a
 route path group with the prefix, and a sanitize callback that asks for a
-setting.
+setting. The private compile's check must refuse a planned signature that
+renames a WordPress argument to a setting or swaps two settings of one type.
 """
 
 from __future__ import annotations
@@ -578,7 +579,27 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "for a setting, but WordPress passes a sanitize callback only the submitted value; read settings in a hook "
         "callback, a route handler, or a dynamic block's render function",
     ),
-    # Compiled with wordpress-hx-block-renders naming render (see NEGATIVE_DEFINES).
+    # The private stock compile checks the planned hook callbacks and route
+    # handlers by name and type (WordPress.checkPrivateCallbacks), so a
+    # rewritten plan cannot feed a setting into a WordPress argument or swap two
+    # settings of one type. Compiled with the planned signature (FIXTURE_DEFINES).
+    "PrivateArgumentRenamed": (
+        10,
+        "lines 10-12",
+        "The plugin plan has the adapter call negative.PrivateArgumentRenamed.noteMenu(hook_tracer_greeting:String), but "
+        "negative.PrivateArgumentRenamed.noteMenu is (context : String) -> Void; the adapter passes each value by the "
+        "planned parameter's name (a setting for a name with the option prefix), so the parameters must match in name, "
+        "type, and order",
+    ),
+    "PrivateSettingsSwap": (
+        10,
+        "lines 10-12",
+        "The plugin plan has the adapter call negative.PrivateSettingsSwap.note(hook_tracer_signature:String, "
+        "hook_tracer_greeting:String), but negative.PrivateSettingsSwap.note is (hook_tracer_greeting : String, "
+        "hook_tracer_signature : String) -> Void; the adapter passes each value by the planned parameter's name (a "
+        "setting for a name with the option prefix), so the parameters must match in name, type, and order",
+    ),
+    # Compiled with wordpress-hx-block-renders naming render (see FIXTURE_DEFINES).
     "SettingsRenderUnknown": (
         25,
         "lines 25-27",
@@ -601,6 +622,18 @@ FIXTURE_DEFINES = {
     "negative.SettingsRenderUnknown": [
         "-D",
         "wordpress-hx-block-renders=hook-tracer/card=negative.SettingsRenderUnknown.render(title:String)",
+    ],
+    "negative.PrivateArgumentRenamed": [
+        "-D",
+        "wordpress-hx-private-callbacks=negative.PrivateArgumentRenamed.noteMenu(hook_tracer_greeting:String)",
+        "--macro",
+        "wordpresshx.WordPress.checkPrivateCallbacks()",
+    ],
+    "negative.PrivateSettingsSwap": [
+        "-D",
+        "wordpress-hx-private-callbacks=negative.PrivateSettingsSwap.note(hook_tracer_signature:String,hook_tracer_greeting:String)",
+        "--macro",
+        "wordpresshx.WordPress.checkPrivateCallbacks()",
     ],
 }
 
@@ -989,6 +1022,11 @@ namespace Private\probe {
             self::$calls[] = 'sign(' . $title . ',' . $probe_plugin_greeting . ',' . ($probe_plugin_shout ? 'true' : 'false') . ')';
             return $title . ' - ' . $probe_plugin_greeting . ($probe_plugin_shout ? '!' : '');
         }
+
+        public static function announce(bool $probe_plugin_shout): void
+        {
+            self::$calls[] = 'announce(' . ($probe_plugin_shout ? 'true' : 'false') . ')';
+        }
     }
 }
 
@@ -1125,16 +1163,22 @@ namespace {
     $options['probe_plugin_shout'] = 'yes';
     $results['signOtherTypes'] = $bridge::sign('Title');
     $results['signMismatch'] = $bridge::sign(null);
+    // An int stored without the sanitizer, as get_option returns it in the request
+    // that stored it; then a missing text with a checkbox checked in that request.
     $options['probe_plugin_greeting'] = 42;
-    $results['settingTextInt'] = $bridge::setting_probe_plugin_greeting();
-    unset($options['probe_plugin_greeting']);
-    $results['settingTextMissing'] = $bridge::setting_probe_plugin_greeting();
     $options['probe_plugin_shout'] = 1;
-    $results['settingBoxInt'] = $bridge::setting_probe_plugin_shout();
+    $results['signIntegers'] = $bridge::sign('Title');
+    unset($options['probe_plugin_greeting']);
     $options['probe_plugin_shout'] = true;
-    $results['settingBoxTrue'] = $bridge::setting_probe_plugin_shout();
+    $results['signMissingTextChecked'] = $bridge::sign('Title');
     unset($options['probe_plugin_shout']);
-    $results['settingBoxMissing'] = $bridge::setting_probe_plugin_shout();
+    $results['signMissing'] = $bridge::sign('Title');
+    $results['settingMethodPrivate'] = (new \ReflectionMethod($bridge, 'setting_probe_plugin_greeting'))->isPrivate();
+    // An action that takes only a setting: WordPress passes nothing (accepted_args 0).
+    $options['probe_plugin_shout'] = '1';
+    $results['announceChecked'] = $bridge::announce();
+    $options['probe_plugin_shout'] = 'yes';
+    $results['announceOther'] = $bridge::announce();
     echo json_encode(array(
         'calls' => \Private\probe\Greeting::$calls,
         'errors' => $errors,
@@ -1210,13 +1254,22 @@ SETTINGS_BEHAVIOR = {
         "signStored": "Title - Hello!",
         "signOtherTypes": "Title - ",
         "signMismatch": None,
-        "settingTextInt": "",
-        "settingTextMissing": "",
-        "settingBoxInt": False,
-        "settingBoxTrue": True,
-        "settingBoxMissing": False,
+        "signIntegers": "Title - ",
+        "signMissingTextChecked": "Title - !",
+        "signMissing": "Title - ",
+        "settingMethodPrivate": True,
+        "announceChecked": None,
+        "announceOther": None,
     },
-    "siteCalls": ["sign(Title,Hello,true)", "sign(Title,,false)"],
+    "siteCalls": [
+        "sign(Title,Hello,true)",
+        "sign(Title,,false)",
+        "sign(Title,,false)",
+        "sign(Title,,true)",
+        "sign(Title,,false)",
+        "announce(true)",
+        "announce(false)",
+    ],
     "wrong": ["Acme\\Probe\\PrivateBridge::sign"],
 }
 

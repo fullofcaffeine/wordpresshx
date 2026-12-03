@@ -36,7 +36,7 @@ import wordpresshx.WordPress.SettingsPage;
 	field's value goes through `esc_attr`; a checkbox prints only a fixed
 	`checked` attribute. Titles and labels are compile-time plain text.
 
-	Each setting also gets a public `setting_<option>` method that returns
+	Each setting also gets a private `setting_<option>` method that returns
 	its stored value as its field shows it: a string (or `''` when the
 	stored value is not one) for a text field, and true only for `true` or
 	`"1"` for a checkbox. It is the one place that reads an option back:
@@ -90,7 +90,6 @@ class PluginSettingsAdapter {
 				final type = setting.valueType() == HookBool ? "bool" : "string";
 				result.push("field_" + setting.name + "():void");
 				result.push("sanitize_" + setting.name + "(" + type + "):" + type);
-				result.push(Setting.readMethod(setting.name) + "():" + type);
 			}
 		}
 		return result;
@@ -221,7 +220,9 @@ class PluginSettingsAdapter {
 		it. WordPress returns whatever is stored, and other code can store any
 		value with `update_option`, so a text that is not a PHP string reads
 		as `''` and a checkbox is checked only for the two ways WordPress
-		stores a checked box. This is the only definition of that rule.
+		stores a checked box. This is the only definition of that rule. It is
+		private: WordPress never calls it, and it is not part of the
+		plugin's public PHP.
 	**/
 	static function readSetting(setting:PluginSetting):PhpMethod {
 		final source = PhpSourceRange.at(setting.sourcePath, setting.startLine, setting.startColumn, setting.endLine, setting.endColumn);
@@ -233,7 +234,7 @@ class PluginSettingsAdapter {
 			+ " as its field shows it: "
 			+ (isBool ? "true only when WordPress stored true or '1'." : "the stored string, or '' when the stored value is not a string."),
 			[]);
-		return new PhpMethod(PhpPublic, true, false, id(Setting.readMethod(setting.name)), [], source, isBool ? PhpBoolType : PhpStringType, [
+		return new PhpMethod(PhpPrivate, true, false, id(Setting.readMethod(setting.name)), [], source, isBool ? PhpBoolType : PhpStringType, [
 			PhpLocal("value", PhpFunctionCall("\\get_option", [PhpString(setting.name), defaultValue(setting)])),
 			PhpReturn(shown)
 		], null, documentation);

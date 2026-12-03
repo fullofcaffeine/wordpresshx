@@ -4,13 +4,16 @@
 The plugin source is Haxe only: a WordPress.plugin declaration with one
 SettingsPage.options page (a text setting and a checkbox), the typed sanitize
 methods, the page's intro (a server HXX function in the markup package), and
-three readers of the settings. A the_title filter and a REST route handler
-take settings as parameters after their WordPress values, and a dynamic
-block, declared in the editor entry, renders with a markup function that
-takes its attribute and then both settings. The compiled wphx CLI given as
+readers of the settings. A the_title filter and a REST route handler take
+settings as parameters after their WordPress values, an init action takes
+only settings (one from a second settings page), and a dynamic block,
+declared in the editor entry, renders with a markup function that takes its
+attribute and then both settings. An admin_menu action takes only its
+WordPress argument. The compiled wphx CLI given as
 the first argument builds it; this script checks the generated registrations,
 page method, and readers, refuses rewritten plans (including a rewritten list
-of the settings a render function takes) and an intro whose reflaxe.php
+of the settings a render function takes, an action argument renamed to a
+setting, and two settings swapped) and an intro whose reflaxe.php
 signature differs from its stock one, installs the plugin on a fresh
 checksum-pinned WordPress 7.0/MySQL site, and then drives the page over HTTP
 as an administrator and as a subscriber. Saving the page changes what the
@@ -64,7 +67,11 @@ import wordpresshx.WordPress;
 /** Haxe-owned plugin authority; identity and native PHP are derived. */
 final class Site {
 \tpublic static final definition = WordPress.plugin({
-\t\thooks: [Hook.filter(Hooks.theTitle, Greeting.shoutTitle)],
+\t\thooks: [
+\t\t\tHook.filter(Hooks.theTitle, Greeting.shoutTitle),
+\t\t\tHook.action(Hooks.adminMenu, Greeting.noteMenu),
+\t\t\tHook.action(Hooks.init, Greeting.noteSettings)
+\t\t],
 \t\troutes: [
 \t\t\tRest.get({
 \t\t\t\tnamespace: "greeting-settings/v1",
@@ -84,6 +91,13 @@ final class Site {
 \t\t\t\t\tSetting.field("greeting_settings_shout", "Shout the greeting", Greeting.keepShout)
 \t\t\t\t],
 \t\t\t\tintro: GreetingPage.intro
+\t\t\t}),
+\t\t\tSettingsPage.options({
+\t\t\t\tslug: "greeting-settings-signature",
+\t\t\t\ttitle: "Greeting signature",
+\t\t\t\tmenuTitle: "Signature",
+\t\t\t\tcapability: SettingsCapability.ManageOptions,
+\t\t\t\tsettings: [Setting.field("greeting_settings_signature", "Signature", Greeting.cleanText)]
 \t\t\t})
 \t\t]
 \t});
@@ -117,6 +131,12 @@ final class Greeting {
 \tpublic static function current(greeting_settings_text:String, greeting_settings_shout:Bool):GreetingReply {
 \t\treturn {text: greeting_settings_text, shout: greeting_settings_shout};
 \t}
+
+\t/** admin_menu passes its context string; this action reads no setting. */
+\tpublic static function noteMenu(context:String):Void {}
+
+\t/** init passes nothing: an action that takes only settings, registered with accepted_args 0. */
+\tpublic static function noteSettings(greeting_settings_text:String, greeting_settings_signature:String):Void {}
 }
 """
 
@@ -260,14 +280,14 @@ EXPECTED_SETTING_METHODS = (
     "\t/**\n"
     "\t * The stored value of greeting_settings_text as its field shows it: the stored string, or '' when the stored value is not a string.\n"
     "\t */\n"
-    "\tpublic static function setting_greeting_settings_text(): string {\n"
+    "\tprivate static function setting_greeting_settings_text(): string {\n"
     "\t\t$value = \\get_option( 'greeting_settings_text', '' );\n"
     "\t\treturn \\is_string( $value ) ? $value : '';\n"
     "\t}\n",
     "\t/**\n"
     "\t * The stored value of greeting_settings_shout as its field shows it: true only when WordPress stored true or '1'.\n"
     "\t */\n"
-    "\tpublic static function setting_greeting_settings_shout(): bool {\n"
+    "\tprivate static function setting_greeting_settings_shout(): bool {\n"
     "\t\t$value = \\get_option( 'greeting_settings_shout', false );\n"
     "\t\treturn true === $value || '1' === $value;\n"
     "\t}\n",
@@ -302,7 +322,9 @@ EXPECTED_RENDER_METHOD = (
 )
 
 # Hand-written native registrations: the filter with accepted_args 1 (only the
-# title; its setting parameter is not a hook argument), then the page on
+# title; its setting parameter is not a hook argument), the admin_menu action
+# with its context, the init action that takes only settings with
+# accepted_args 0, then the page on
 # admin_menu, the settings on init (as core registers its own), and the
 # section and fields on admin_init, each with no arguments, then the route and
 # the block.
@@ -310,6 +332,8 @@ EXPECTED_REGISTRATIONS = (
     "<?php\n\n"
     "declare(strict_types=1);\n\n"
     "\\add_filter( 'the_title', array( \\Greeting\\Settings\\PrivateBridge::class, 'shoutTitle' ), 10, 1 );\n"
+    "\\add_action( 'admin_menu', array( \\Greeting\\Settings\\PrivateBridge::class, 'noteMenu' ), 10, 1 );\n"
+    "\\add_action( 'init', array( \\Greeting\\Settings\\PrivateBridge::class, 'noteSettings' ), 10, 0 );\n"
     "\\add_action( 'admin_menu', array( \\Greeting\\Settings\\PrivateBridge::class, 'register_settings_pages' ), 10, 0 );\n"
     "\\add_action( 'init', array( \\Greeting\\Settings\\PrivateBridge::class, 'register_settings' ), 10, 0 );\n"
     "\\add_action( 'admin_init', array( \\Greeting\\Settings\\PrivateBridge::class, 'register_settings_fields' ), 10, 0 );\n"
@@ -319,6 +343,8 @@ EXPECTED_REGISTRATIONS = (
 
 EXPECTED_ADAPTER_METHODS = [
     "shoutTitle(string):string",
+    "noteMenu(string):void",
+    "noteSettings():void",
     "current(WP_REST_Request):WP_REST_Response|WP_Error",
     "register_settings_pages():void",
     "register_settings():void",
@@ -326,10 +352,11 @@ EXPECTED_ADAPTER_METHODS = [
     "render_greeting_settings():void",
     "field_greeting_settings_text():void",
     "sanitize_greeting_settings_text(string):string",
-    "setting_greeting_settings_text():string",
     "field_greeting_settings_shout():void",
     "sanitize_greeting_settings_shout(bool):bool",
-    "setting_greeting_settings_shout():bool",
+    "render_greeting_settings_signature():void",
+    "field_greeting_settings_signature():void",
+    "sanitize_greeting_settings_signature(string):string",
 ]
 
 # The plan's record of the settings the render function takes after the
@@ -455,17 +482,53 @@ RENDER_TAMPERING = (
 # but not the ones the render function takes (here in the other order), passes
 # the plan reader; the reflaxe.php compile of the markup package checks the
 # whole signature and refuses it at the render function.
-RENDER_SWAP = (
-    RENDER_SETTINGS,
-    '"methodName":"render","settings":[{"name":"greeting_settings_shout","type":"Bool"},'
-    '{"name":"greeting_settings_text","type":"String"}]',
+def source_line(source: str, text: str) -> int:
+    """The line of the authored source where `text` starts."""
+    assert source.count(text) == 1, text
+    return source[: source.index(text)].count("\n") + 1
+
+
+# (text in the SDK-written plan, replacement, diagnostic code, error position,
+# start of the message). Each rewrite passes the plan reader, so a compile that
+# sees the real methods refuses it at the method and publishes nothing.
+COMPILE_TAMPERING = (
+    # A rewritten render entry that names declared settings of the right types,
+    # but not the ones the render function takes (here in the other order): the
+    # reflaxe.php compile checks the whole signature.
+    (
+        RENDER_SETTINGS,
+        '"methodName":"render","settings":[{"name":"greeting_settings_shout","type":"Bool"},'
+        '{"name":"greeting_settings_text","type":"String"}]',
+        "WPHX2002",
+        f"src/greeting/settings/markup/GreetingBlock.hx:{source_line(GREETING_BLOCK_SOURCE, '\tpublic static function render(')}:",
+        "The dynamic block greeting-settings/greeting renders with greeting.settings.markup.GreetingBlock.render("
+        "name:String, greeting_settings_shout:Bool, greeting_settings_text:String):ServerMarkup, but reflaxe.php compiles "
+        "greeting.settings.markup.GreetingBlock.render as ",
+    ),
+    # admin_menu's WordPress argument renamed to a declared text setting: the
+    # plan reader sees an action that takes only that setting. The private
+    # compile checks the planned names against the real method.
+    (
+        '"methodName":"noteMenu","parameters":[{"name":"context"',
+        '"methodName":"noteMenu","parameters":[{"name":"greeting_settings_text"',
+        "WPHX5200",
+        f"src/greeting/settings/Greeting.hx:{source_line(GREETING_SOURCE, '\tpublic static function noteMenu(')}:",
+        "The plugin plan has the adapter call greeting.settings.Greeting.noteMenu(greeting_settings_text:String), but "
+        "greeting.settings.Greeting.noteMenu is (context : String) -> Void; ",
+    ),
+    # Two text settings swapped: both are declared with that type.
+    (
+        '"methodName":"noteSettings","parameters":[{"name":"greeting_settings_text","type":"String"},'
+        '{"name":"greeting_settings_signature","type":"String"}]',
+        '"methodName":"noteSettings","parameters":[{"name":"greeting_settings_signature","type":"String"},'
+        '{"name":"greeting_settings_text","type":"String"}]',
+        "WPHX5200",
+        f"src/greeting/settings/Greeting.hx:{source_line(GREETING_SOURCE, '\tpublic static function noteSettings(')}:",
+        "The plugin plan has the adapter call greeting.settings.Greeting.noteSettings(greeting_settings_signature:String, "
+        "greeting_settings_text:String), but greeting.settings.Greeting.noteSettings is (greeting_settings_text : String, "
+        "greeting_settings_signature : String) -> Void; ",
+    ),
 )
-RENDER_SWAP_MESSAGE = (
-    "The dynamic block greeting-settings/greeting renders with greeting.settings.markup.GreetingBlock.render("
-    "name:String, greeting_settings_shout:Bool, greeting_settings_text:String):ServerMarkup, but reflaxe.php compiles "
-    "greeting.settings.markup.GreetingBlock.render as "
-)
-RENDER_LINE = 7
 
 SAVED_NOTICE = "<p><strong>Settings saved.</strong></p>"
 TEXT_ERROR = "<p><strong>Greeting text: the submitted value is not text; the saved value was kept.</strong></p>"
@@ -542,7 +605,7 @@ def build_plugin(runtime_root: Path, parent: Path) -> Path:
         if expected not in bridge:
             raise SystemExit(f"the bridge lacks {expected!r}:\n{bridge}")
     # Every reader goes through the setting methods: get_option appears only there.
-    if bridge.count("\\get_option(") != 2:
+    if bridge.count("\\get_option(") != 3:
         raise SystemExit(f"a reader calls get_option outside the setting methods:\n{bridge}")
     loader = (plugin / "includes/autoload.php").read_text(encoding="utf-8")
     bootstrap = loader.index("require_once __DIR__ . '/Bootstrap.php';")
@@ -568,10 +631,11 @@ def build_plugin(runtime_root: Path, parent: Path) -> Path:
     editor.rename(parked)
     try:
         reject_tampered_plans(cli, project, PLAN_TAMPERING)
+        reject_compile_drift(cli, project, COMPILE_TAMPERING[1:])
     finally:
         parked.rename(editor)
     reject_tampered_plans(cli, project, RENDER_TAMPERING)
-    reject_render_swap(cli, project)
+    reject_compile_drift(cli, project, COMPILE_TAMPERING[:1])
     reject_intro_drift(cli, project)
     return plugin
 
@@ -607,36 +671,31 @@ def reject_tampered_plans(cli: list[str], project: Path, cases: tuple[tuple[str,
         source_path.write_text(SITE_SOURCE, encoding="utf-8")
 
 
-def reject_render_swap(cli: list[str], project: Path) -> None:
-    """A rewritten render entry that still names declared settings fails in the reflaxe.php compile, at the render function."""
+def reject_compile_drift(cli: list[str], project: Path, cases: tuple[tuple[str, str, str, str, str], ...]) -> None:
+    """Each rewrite passes the plan reader and fails in a compile that sees the real methods, at the method."""
     source_path = project / "src/greeting/settings/Site.hx"
     tamper_path = project / "src/greeting/settings/Tamper.hx"
     published = tree(project / "build")
-    original, replacement = RENDER_SWAP
     tamper_path.write_text(TAMPER_MACRO, encoding="utf-8")
-    source_path.write_text(
-        SITE_SOURCE.replace(
-            "final class Site {", f"@:build(greeting.settings.Tamper.install('{original}', '{replacement}'))\nfinal class Site {{"
-        ),
-        encoding="utf-8",
-    )
     try:
-        result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
-        diagnostics = [
-            event["payload"]["diagnostic"]
-            for event in map(json.loads, result.stdout.splitlines())
-            if event.get("event") == "diagnostic"
-        ]
-        message = str(diagnostics[0]["message"]) if diagnostics else ""
-        if (
-            result.returncode != 6
-            or [item["code"] for item in diagnostics] != ["WPHX2002"]
-            or f"src/greeting/settings/markup/GreetingBlock.hx:{RENDER_LINE}:" not in message
-            or RENDER_SWAP_MESSAGE not in message
-        ):
-            raise SystemExit(f"a swapped render entry was not refused at the render function:\n{result.stdout}\n{result.stderr}")
-        if tree(project / "build") != published:
-            raise SystemExit("the swapped render entry changed the published plugin")
+        for original, replacement, code, position, message in cases:
+            source_path.write_text(
+                SITE_SOURCE.replace(
+                    "final class Site {", f"@:build(greeting.settings.Tamper.install('{original}', '{replacement}'))\nfinal class Site {{"
+                ),
+                encoding="utf-8",
+            )
+            result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
+            diagnostics = [
+                event["payload"]["diagnostic"]
+                for event in map(json.loads, result.stdout.splitlines())
+                if event.get("event") == "diagnostic"
+            ]
+            text = str(diagnostics[0]["message"]) if diagnostics else ""
+            if result.returncode != 6 or [item["code"] for item in diagnostics] != [code] or position not in text or message not in text:
+                raise SystemExit(f"the rewrite {original!r} was not refused at {position}:\n{result.stdout}\n{result.stderr}")
+            if tree(project / "build") != published:
+                raise SystemExit(f"the rewrite {original!r} changed the published plugin")
     finally:
         tamper_path.unlink()
         source_path.write_text(SITE_SOURCE, encoding="utf-8")
@@ -968,7 +1027,7 @@ def exercise(site: WordPressSite, plugin: Path) -> dict[str, object]:
         ],
         "outcome": "passed",
         "tamperedPlansRefused": len(PLAN_TAMPERING) + len(RENDER_TAMPERING),
-        "renderSwapRefused": True,
+        "compileRewritesRefused": len(COMPILE_TAMPERING),
         "introDriftRefused": True,
     }
 

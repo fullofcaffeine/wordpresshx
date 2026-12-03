@@ -32,7 +32,7 @@ settings page's intro receives them. WordPressHx can now pass a setting to a
 hook callback, a route handler or a render function as a parameter named after
 it (see
 [Settings in hooks, routes, and render functions](../../packages/cli/README.md#settings-in-hooks-routes-and-render-functions)),
-and a follow-up will use that here (`wordpresshx-sdk-plan.5.17`).
+and a follow-up will use that here (`wordpresshx-sdk-plan.5.19`).
 
 The `/wp-json/` paths need pretty permalinks. On any site,
 `/?rest_route=/recipe-cards/v1/convert/250` reaches the same route.
@@ -156,7 +156,7 @@ from WordPress 7.0 behavior. In order, it:
 ## Not covered
 
 - The block, the filter and the routes do not read the settings yet
-  (`wordpresshx-sdk-plan.5.17`).
+  (`wordpresshx-sdk-plan.5.19`).
 - `wphx dev` with this example is untested.
 - The check uses one WordPress version (7.0), one database (MariaDB), the
   default theme, and Chromium. Installing over an older version of the plugin

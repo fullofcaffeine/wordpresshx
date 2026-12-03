@@ -159,20 +159,21 @@ class PluginMarkupCompiler {
 	public static function compile(context:ProjectContext, plan:PluginPlan, blocks:Array<PluginEditorBlock>):Null<PluginMarkupCompilation> {
 		final root = sourceRoot(context);
 		final renders = [for (block in blocks) if (block.render != null) block];
-		if (root == null) {
-			if (plan.markupCallbacks().length > 0 || plan.introPages().length > 0 || renders.length > 0) {
-				throw invalid("the plugin plan or a dynamic block names markup functions, but the project has no markup package");
-			}
-			return null;
-		}
 		// The plan's render entries come from the stock compile, which typed the render
-		// functions the editor entry named; a stale or rewritten plan names others.
+		// functions the editor entry named; a stale or rewritten plan names others,
+		// with or without a markup package.
 		for (render in plan.blockRenders) {
 			if (!Lambda.exists(renders, block -> block.name == render.block)) {
 				throw new CliFailure("WPHX3301",
 					"the plugin plan records a render function for block " + render.block + ", which the editor entry does not declare as a dynamic block", 6,
 					"haxe-typing-and-plan", null, ["Rebuild; the plugin plan and the editor entry must come from the same build."]);
 			}
+		}
+		if (root == null) {
+			if (plan.markupCallbacks().length > 0 || plan.introPages().length > 0 || renders.length > 0) {
+				throw invalid("the plugin plan or a dynamic block names markup functions, but the project has no markup package");
+			}
+			return null;
 		}
 		final packageName = packageName(context);
 		final markupDirectory = root + "/" + packageName.split(".").join("/");

@@ -4,6 +4,7 @@ import js.node.ChildProcess;
 import js.node.ChildProcess.ChildProcessSpawnSyncResult;
 import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.project.PluginEditorBuild.PluginEditorBlock;
+import wordpresshx.cli.project.PluginEditorBuild.PluginEditorCompilation;
 import wordpresshx.cli.scaffold.ScaffoldProjection;
 
 /** Direct, bounded Haxe typing for build/check; SDK-044 alone owns --wait. **/
@@ -53,16 +54,30 @@ class CompilerRunner {
 		// The editor entry is browser Haxe: Genes types it in the same stage. It comes
 		// first because a dynamic block names its render function there, and the stock
 		// compile records the settings that function takes in the plugin plan.
+		//
+		// Only a plugin has an editor entry, but whether the project declares a
+		// plugin is known only from the stock compile's plan. So an editor failure
+		// waits: a site project's `editor/Editor.hx` is ordinary project code, which
+		// Genes may not type, and the failure is dropped when no plan is written.
 		final editorEntry = PluginEditorBuild.entryClass(context);
-		final editor = editorEntry == null ? null : PluginEditorBuild.compile(context, editorEntry);
-		if (editor != null) {
-			PluginCompilationRegistry.putEditor(context.bootstrap.root, editor);
+		var editor:Null<PluginEditorCompilation> = null;
+		var editorFailure:Null<CliFailure> = null;
+		if (editorEntry != null) {
+			try {
+				editor = PluginEditorBuild.compile(context, editorEntry);
+				PluginCompilationRegistry.putEditor(context.bootstrap.root, editor);
+			} catch (failure:CliFailure) {
+				editorFailure = failure;
+			}
 		}
 		try {
 			final plan = typePlugin(context, baseArguments, editor == null ? [] : editor.blocks, hxmlPath);
 			if (plan == null) {
 				PluginCompilationRegistry.discardEditor(context.bootstrap.root);
 				return;
+			}
+			if (editorFailure != null) {
+				throw editorFailure;
 			}
 			PluginCompilationRegistry.put(context.bootstrap.root, plan);
 			// The markup package is server HXX: reflaxe.php types and compiles it in the

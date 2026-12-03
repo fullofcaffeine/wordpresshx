@@ -638,8 +638,10 @@ final class SettingsPage {
 	give the same value.
 
 	To read a setting, give a hook callback, a route handler, or a dynamic
-	block's render function a parameter named after it, after every value
-	WordPress passes, typed like the setting:
+	block's render function a parameter named after it, typed like the
+	setting, after the values WordPress passes to the function: the leading
+	hook arguments the callback takes (an action may take only settings), the
+	route's path values, or the block's attributes:
 
 	```haxe
 	public static function shoutTitle(title:String, greeting_settings_shout:Bool):String
@@ -2100,10 +2102,13 @@ final class WordPress {
 		return renders;
 	}
 
-	/** A static field of a class, or null when the class or the field does not exist. */
+	/**
+		A static field of a class, or null when the type is not a class or has
+		no such field. The editor compile checked that the class's module file
+		exists, so any error typing it is a real one and is reported as is.
+	**/
 	static function staticField(className:String, methodName:String):Null<ClassField> {
-		final type:Null<Type> = try Context.getType(className) catch (_:haxe.Exception) null;
-		return switch type {
+		return switch Context.getType(className) {
 			case TInst(reference, _): Lambda.find(reference.get().statics.get(), candidate -> candidate.name == methodName);
 			case _: null;
 		};
@@ -2115,7 +2120,7 @@ final class WordPress {
 		if (value == null || value.length == 0) {
 			return [];
 		}
-		final pattern = ~/^(?:([a-z0-9][a-z0-9\/-]*)=)?([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+)\.([A-Za-z_][A-Za-z0-9_]*)\(((?:[A-Za-z_][A-Za-z0-9_]*:(?:String|Int|Bool)(?:,[A-Za-z_][A-Za-z0-9_]*:(?:String|Int|Bool))*)?)\)$/;
+		final pattern = ~/^(?:([a-z0-9][a-z0-9\/-]*)=)?([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)\.([A-Za-z_][A-Za-z0-9_]*)\(((?:[A-Za-z_][A-Za-z0-9_]*:(?:String|Int|Bool)(?:,[A-Za-z_][A-Za-z0-9_]*:(?:String|Int|Bool))*)?)\)$/;
 		return [
 			for (entry in value.split(";")) {
 				final matched = pattern.match(entry);
@@ -2241,6 +2246,80 @@ final class WordPress {
 					+ " has the name of a PHP superglobal, which PHP does not allow as a parameter; rename it",
 					field.pos);
 			}
+		}
+	}
+
+	/**
+		Check, inside the private stock compile, every Haxe method that a
+		generated adapter calls with named values: the hook callbacks outside
+		the markup package, the route handlers, and the sanitize callbacks. The
+		plan names their parameters, and an adapter passes a setting for a
+		parameter named with the option prefix and a WordPress value
+		otherwise, so each method must take exactly the planned parameters,
+		by name and by type. A rewritten plan that renames a WordPress argument
+		to a setting, or swaps two settings of one type, fails here at the
+		method. `wordpress-hx-private-callbacks` lists them as
+		`<class>.<method>(<name>:<type>,...)`, separated by `;`.
+	**/
+	public static function checkPrivateCallbacks():Void {
+		final planned = plannedMarkupFunctions("wordpress-hx-private-callbacks", null, _ -> HookCaller);
+		if (planned.length == 0) {
+			return;
+		}
+		Context.onAfterTyping(types -> {
+			for (entry in planned) {
+				checkPrivateCallback(entry, types);
+			}
+		});
+	}
+
+	static function checkPrivateCallback(planned:PlannedMarkupFunction, types:Array<ModuleType>):Void {
+		final signature = planned.className
+			+ "."
+			+ planned.methodName
+			+ "("
+			+ [for (parameter in planned.parameters) parameter.name + ":" + parameter.type].join(", ") + ")";
+		final subject = "The plugin plan has the adapter call " + signature;
+		var owner:Null<ClassType> = null;
+		for (type in types) {
+			switch type {
+				case TClassDecl(reference) if (reference.get().pack.concat([reference.get().name]).join(".") == planned.className):
+					owner = reference.get();
+				case _:
+			}
+		}
+		if (owner == null) {
+			Context.error(subject + ", but the private compile has no class " + planned.className, Context.currentPos());
+			return;
+		}
+		final field = Lambda.find(owner.statics.get(), candidate -> candidate.name == planned.methodName);
+		if (field == null) {
+			Context.error(subject + ", but " + planned.className + " has no static method " + planned.methodName, owner.pos);
+			return;
+		}
+		final matches = switch Context.follow(field.type) {
+			case TFun(arguments, _) if (arguments.length == planned.parameters.length):
+				var same = true;
+				for (index in 0...arguments.length) {
+					same = same
+						&& !arguments[index].opt
+						&& arguments[index].name == planned.parameters[index].name
+						&& exactly(arguments[index].t, type -> markupParameterType(type) == planned.parameters[index].type);
+				}
+				same;
+			case _: false;
+		};
+		if (!matches) {
+			Context.error(subject
+				+ ", but "
+				+ planned.className
+				+ "."
+				+ planned.methodName
+				+ " is "
+				+ TypeTools.toString(field.type)
+				+
+				"; the adapter passes each value by the planned parameter's name (a setting for a name with the option prefix), so the parameters must match in name, type, and order",
+				field.pos);
 		}
 	}
 
