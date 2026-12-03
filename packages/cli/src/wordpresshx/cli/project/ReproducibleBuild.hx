@@ -11,7 +11,16 @@ class ReproducibleBuild {
 	public static inline final SCHEMA = "wordpress-hx.reproducible-build.v1";
 	public static inline final REPORT_ARCHIVE_PATH = "_wphx/reproducible-build.json";
 
-	public static function create(context:ProjectContext, payloads:Array<ReproduciblePayload>):ReproducibleProducts {
+	/**
+		Build the report and the archive of `payloads`.
+
+		With `reportInArchive`, the archive also carries the report at
+		`REPORT_ARCHIVE_PATH`. The plugin lane passes false and keeps the report
+		beside the ZIP. WordPress uses a ZIP's only top-level folder as the plugin;
+		with the report as a second top-level folder, it looked for the plugin
+		file at the ZIP root, found none, and refused the ZIP.
+	**/
+	public static function create(context:ProjectContext, payloads:Array<ReproduciblePayload>, reportInArchive:Bool = true):ReproducibleProducts {
 		if (payloads.length == 0) {
 			fail("a reproducible package requires at least one generated payload");
 		}
@@ -63,7 +72,9 @@ class ReproducibleBuild {
 			"entries" => reportEntries
 		]);
 		final reportBytes = OwnershipJson.encodeDocument(report);
-		archiveEntries.push({path: REPORT_ARCHIVE_PATH, bytes: reportBytes});
+		if (reportInArchive) {
+			archiveEntries.push({path: REPORT_ARCHIVE_PATH, bytes: reportBytes});
+		}
 		archiveEntries.sort((left, right) -> ProjectJson.compareText(left.path, right.path));
 		final archiveBytes = DeterministicZip.create(archiveEntries);
 		final allNames = [for (entry in archiveEntries) entry.path];
@@ -75,9 +86,9 @@ class ReproducibleBuild {
 		};
 	}
 
-	public static function validateStage(snapshot:StageSnapshot, paths:ProjectOwnershipPaths, context:ProjectContext,
-			payloads:Array<ReproduciblePayload>):Void {
-		final expected = create(context, payloads);
+	public static function validateStage(snapshot:StageSnapshot, paths:ProjectOwnershipPaths, context:ProjectContext, payloads:Array<ReproduciblePayload>,
+			reportInArchive:Bool = true):Void {
+		final expected = create(context, payloads, reportInArchive);
 		final reportBytes = readStage(snapshot, paths.reproducibilityPath);
 		final archiveBytes = readStage(snapshot, paths.archivePath);
 		final report = OwnershipJson.parseCanonical(reportBytes, "staged reproducibility report");

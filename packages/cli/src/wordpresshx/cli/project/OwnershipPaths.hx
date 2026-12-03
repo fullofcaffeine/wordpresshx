@@ -35,6 +35,22 @@ class OwnershipPaths {
 		};
 	}
 
+	/**
+		The plugin lane names its ZIP after the plugin slug, the way WordPress
+		plugin ZIPs are named: `<distribution root>/<slug>.zip`.
+	**/
+	public static function plugin(bootstrap:ProjectBootstrap, slug:String):ProjectOwnershipPaths {
+		final paths = resolve(bootstrap);
+		return {
+			layout: paths.layout,
+			metadataPath: paths.metadataPath,
+			metadataRootId: paths.metadataRootId,
+			distributionRootId: paths.distributionRootId,
+			reproducibilityPath: paths.reproducibilityPath,
+			archivePath: bootstrap.distributionRoot + "/" + slug + ".zip"
+		};
+	}
+
 	public static function manifestRoots(bootstrap:ProjectBootstrap, paths:ProjectOwnershipPaths):Array<JsonValue> {
 		final roots:Array<JsonValue> = [
 			for (root in bootstrap.outputRoots)
