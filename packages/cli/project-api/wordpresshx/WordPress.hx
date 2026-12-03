@@ -1870,18 +1870,54 @@ final class WordPress {
 			Context.error(subject + ", but " + className + " has no static method " + methodName, owner.pos);
 			return;
 		}
+		// The adapter calls the PHP class and method named after the Haxe path, so
+		// nothing may rename either one (the stock compile applies the same rules to
+		// hook callbacks it types; a render function is typed only here).
+		if (owner.module != className || owner.isPrivate || owner.isExtern || owner.params.length != 0 || owner.meta.has(":native")
+			|| field.params.length != 0 || field.meta.has(":native")) {
+			Context.error(subject
+				+ ", but "
+				+ className
+				+ "."
+				+ methodName
+				+ " is not a method of a primary, non-extern, non-generic class without @:native, so the generated PHP may not name it as the adapter does",
+				field.pos);
+			return;
+		}
+		for (type in types) {
+			switch type {
+				case TClassDecl(reference):
+					final other = reference.get();
+					if (other != owner && nativeName(other.meta) == className) {
+						Context.error(subject + ", but another class takes the name " + className + " with @:native", other.pos);
+					}
+					if (other == owner) {
+						for (candidate in other.statics.get().concat(other.fields.get())) {
+							final renamed = nativeName(candidate.meta);
+							if (candidate != field && renamed != null && renamed.toLowerCase() == methodName.toLowerCase()) {
+								Context.error(subject + ", but " + className + "." + candidate.name + " takes the PHP name " + methodName + " with @:native",
+									candidate.pos);
+							}
+						}
+					}
+				case _:
+			}
+		}
 		final normal = switch field.kind {
 			case FMethod(MethNormal): true;
 			case _: false;
 		};
 		final matches = switch Context.follow(field.type) {
-			case TFun(arguments, result) if (normal && field.isPublic && arguments.length == parameters.length && isServerMarkup(result)):
+			case TFun(arguments, result) if (normal
+				&& field.isPublic
+				&& arguments.length == parameters.length
+				&& exactly(result, isServerMarkup)):
 				var same = true;
 				for (index in 0...arguments.length) {
 					same = same
 						&& !arguments[index].opt
 						&& arguments[index].name == parameters[index].name
-						&& markupParameterType(arguments[index].t) == parameters[index].type;
+						&& exactly(arguments[index].t, type -> markupParameterType(type) == parameters[index].type);
 				}
 				same;
 			case _: false;
@@ -1900,6 +1936,36 @@ final class WordPress {
 					field.pos);
 			}
 		}
+	}
+
+	/** The string of a `@:native("...")`, or null. */
+	static function nativeName(meta:MetaAccess):Null<String> {
+		for (entry in meta.extract(":native")) {
+			switch entry.params {
+				case [{expr: EConst(CString(name, _))}]:
+					return name;
+				case _:
+			}
+		}
+		return null;
+	}
+
+	/**
+		Whether `test` accepts the type, which must not be `Null<T>` at any
+		typedef level. `Context.follow` unwraps `Null<T>`, but a function that
+		may return null does not return exactly `ServerMarkup`, and a nullable
+		parameter is not the native type the adapter checks.
+	**/
+	static function exactly(type:Type, test:Type->Bool):Bool {
+		return switch type {
+			case TAbstract(reference, [_]) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
+				false;
+			case TMono(_) | TLazy(_) | TType(_, _):
+				final next = Context.follow(type, true);
+				next == type ? test(type) : exactly(next, test);
+			case _:
+				test(type);
+		};
 	}
 
 	static function markupParameterType(type:Type):Null<String> {

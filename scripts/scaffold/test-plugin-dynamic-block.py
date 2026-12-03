@@ -16,9 +16,10 @@ the block from the plugin's generated PHP with a render adapter as its
 - the render adapter, the loader, and the markup class against the goldens
   reviewed by hand in packages/cli/test/plugin-dynamic-block/expected;
 - a render function that does not return ServerMarkup, one whose parameter
-  types differ from the attributes, and a render reference outside the
-  markup package fail during Haxe typing at the authored position and change
-  no output;
+  types differ from the attributes, one whose parameters are in another
+  order, one renamed with @:native next to a String helper that takes its PHP
+  name, and a render reference outside the markup package fail during Haxe
+  typing at the authored position and change no output;
 - a hook callback whose adapter method would take the render adapter's PHP
   name fails as WPHX3506, not as an internal error, and changes no output.
 
@@ -82,6 +83,25 @@ NEGATIVE_CASES: dict[str, tuple[str, tuple[str, str], str, str]] = {
         MISMATCH,
         "\tpublic static function render(",
     ),
+    # Adding, renaming, or reordering an attribute without updating render.
+    "parameters in another order than the attributes": (
+        "markup/CardView.hx",
+        (RENDER_FROM, RENDER_FROM.replace("count:Int, highlighted:Bool", "highlighted:Bool, count:Int")),
+        MISMATCH,
+        "\tpublic static function render(",
+    ),
+    # @:native would make the PHP method the adapter calls differ from the
+    # checked Haxe method: here a String helper takes the PHP name render.
+    "render renamed with @:native": (
+        "markup/CardView.hx",
+        (
+            RENDER_FROM,
+            '\t@:native("render") public static function raw(title:String):String {\n\t\treturn title;\n\t}\n\n'
+            + RENDER_FROM.replace("\tpublic static", '\t@:native("view") public static'),
+        ),
+        "is not a method of a primary, non-extern, non-generic class without @:native",
+        '\t@:native("view") public static function render(',
+    ),
     # Only the markup package compiles through reflaxe.php with escaping server HXX.
     "render outside the markup package": (
         "editor/Editor.hx",
@@ -137,7 +157,7 @@ def expect_typing_failure(runtime: Runtime, project: Path, case: str) -> str:
     message = str(failure["message"])
     assert expected in message, (case, message)
     assert f"src/typed/cards/{relative}:{line}:" in message, (case, message)
-    if relative.startswith("markup/"):
+    if relative.startswith("markup/") and "@:native" not in case:
         assert RENDER_RULE in message, (case, message)
     assert str(project) not in message and "/Users/" not in message, (case, message)
     assert output_snapshot(project) == before, f"{case} changed the generated output"

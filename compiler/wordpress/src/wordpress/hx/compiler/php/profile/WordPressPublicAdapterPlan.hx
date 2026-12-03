@@ -173,10 +173,11 @@ class WordPressPublicAdapterPlan {
 	/**
 		WordPress calls `render_callback($attributes, $content, $block)`, and
 		`WP_Block_Type::render()` passes only the first two. A render callback
-		takes a prefix of those, each declared with its documented type or,
-		for a loose adapter that checks the value itself, with no type and a
-		default, so another caller's missing or odd argument cannot raise a
-		PHP TypeError or ArgumentCountError.
+		takes a prefix of those, each declared with its documented type or with
+		no type and a default. A loose adapter, which declares every parameter
+		the second way and checks the values itself, cannot raise a PHP
+		TypeError or ArgumentCountError for another caller's missing or odd
+		argument; a callback with typed parameters and no defaults still can.
 	**/
 	static function requireRenderParameters(method:PhpMethod):Void {
 		final documented = ["array", "string", "\\WP_Block"];

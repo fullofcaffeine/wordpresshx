@@ -313,8 +313,13 @@ Plain `wphx build` then:
    block comment with the attributes that differ from their defaults;
 2. compiles the markup package through reflaxe.php and checks that the render
    function is a public static method that returns exactly `ServerMarkup`
-   and takes exactly the attribute parameters. Otherwise the build fails as
-   `WPHX2002` at that method; and
+   (not `Null<ServerMarkup>`) and takes exactly the attribute parameters, on
+   its module's primary class, which is neither extern nor generic. The
+   adapter calls the PHP class and method named after the Haxe path, so
+   neither may be renamed with `@:native`, and no other class or method may
+   take those names with `@:native`. Otherwise the build fails as `WPHX2002`
+   at that method. The same check now applies to hook callbacks of the
+   markup package; and
 3. generates a render adapter in `includes/PrivateBridge.php` and registers it
    as the block's `render_callback`:
 
@@ -347,7 +352,11 @@ attribute and otherwise requires exactly the declared PHP type. When one
 attribute has another type, it renders nothing and reports the call with
 `_doing_it_wrong()` (shown when `WP_DEBUG` is on); it never writes a raw
 attribute value. Its defaults are read from the generated `block.json`, so they
-are the defaults WordPress uses.
+are the defaults WordPress uses. Block bindings can replace attribute values
+after WordPress's schema check, so the adapter's own type check, not
+WordPress's, is what keeps a mistyped value from the render function.
+WordPress runs shortcodes over post content after it renders blocks, so
+shortcode text in a string attribute expands as it would in any paragraph.
 
 The adapter is named `render` plus the block's slug in PascalCase
 (`renderCard` for `typed-cards/card`). PHP method names are case-insensitive,
@@ -371,7 +380,9 @@ block is untested. `scripts/scaffold/test-plugin-dynamic-block.py`, which
 goldens in `test/plugin-dynamic-block`, that no server code reaches
 `editor.js`, and the compile-negative cases (a render function that does not
 return `ServerMarkup`, one whose parameter types differ from the attributes,
-and one outside the markup package), and the `WPHX3506` name clash. The blocks
+one whose parameters are in another order, one renamed with `@:native` next
+to a `String` helper that takes its PHP name, and one outside the markup
+package), and the `WPHX3506` name clash. The blocks
 WordPress 7.0 lane then checks
 that WordPress registers the block as dynamic with the adapter as its
 callback, that `render_block()` renders hostile attributes escaped and

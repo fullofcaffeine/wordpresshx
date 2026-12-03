@@ -6,7 +6,7 @@ namespace Typed\Cards;
 
 class PrivateBridge {
 	/**
-	 * Renders the block typed-cards/card with render when its attributes match (string $title, int $count, bool $highlighted); otherwise renders nothing.
+	 * Renders the block typed-cards/card with typed.cards.markup.CardView.render when its attributes match (string $title, int $count, bool $highlighted); otherwise renders nothing.
 	 *
 	 * @param mixed $block_attributes Block attributes passed by WordPress.
 	 */

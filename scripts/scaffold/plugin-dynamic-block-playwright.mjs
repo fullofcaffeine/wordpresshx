@@ -6,7 +6,8 @@
 // - Gutenberg stores a dynamic block as a self-closing comment with the
 //   attributes that differ from their block.json defaults, in the block
 //   type's attribute order (getCommentAttributes), as JSON in which
-//   serializeAttributes writes < > & and \" as < > & ";
+//   serializeAttributes writes < > & and \" as the escapes \u003c \u003e
+//   \u0026 \u0022;
 // - the render function (CardView.render in the fixture) writes the title as
 //   esc_html text and esc_attr attribute text, which write & < > " ' as
 //   &amp; &lt; &gt; &quot; &#039;, the count as Int text, and "Featured" only

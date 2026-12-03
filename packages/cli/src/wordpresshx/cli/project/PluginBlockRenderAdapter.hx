@@ -71,8 +71,9 @@ class PluginBlockRenderAdapter {
 			])),
 			PhpReturn(PhpString(""))
 		];
-		final documentation = new PhpMethodDoc("Renders the block " + block.name + " with " + render.methodName + " when its attributes match " + signature
-			+ "; otherwise renders nothing.", [
+		final documentation = new PhpMethodDoc("Renders the block " + block.name + " with " + render.className + "." + render.methodName
+			+ " when its attributes match " + signature + "; otherwise renders nothing.",
+			[
 				new PhpDocParameter(id(ATTRIBUTES), PhpDocType.mixed(), "Block attributes passed by WordPress.")
 			]);
 		return new PhpMethod(PhpPublic, true, false, id(name), [PhpParameter.named(id(ATTRIBUTES), null, false, false, PhpNull)], source, PhpStringType, body,
