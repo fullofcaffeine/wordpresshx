@@ -10,6 +10,35 @@ Canonical source: [github.com/fullofcaffeine/wordpresshx](https://github.com/ful
 
 > **Status: bootstrap / pre-feasibility.** There is no released SDK, supported compatibility profile, installable package, or production-readiness claim yet. The feasibility gates in the product requirements document decide when any narrower claim becomes valid.
 
+## What works today
+
+These capabilities are on `main` and runtime-tested in real WordPress 7.0. Each one names the check that proves it. None of them is released or production-supported; the status note above still applies.
+
+- **Typed WordPress hooks in a `wphx`-built plugin.** A plugin lists its hooks in Haxe, with method references instead of callback strings:
+  ```haxe
+  WordPress.plugin({hooks: [
+    Hook.action(Hooks.init, countInit),
+    Hook.filter(Hooks.theTitle, filterTitle, Priority.of(5))
+  ]})
+  ```
+  A wrong parameter type, a wrong argument count, or a duplicate registration is a compile error at the line that causes it. The generated PHP uses ordinary `add_action` and `add_filter`, so other plugins can inspect and remove the callbacks. A theme or plugin that calls a filter with too few arguments, or with null, gets the value back unchanged instead of a fatal error. Reviewed hook contracts so far: `init`, `the_title` and `rest_api_init`. Checked by `scripts/scaffold/test-plugin-private-wordpress.sh`, which `scripts/scaffold/test-production.sh` runs.
+- **Typed REST routes.** `Rest.get({namespace, path, permission, handler})` takes:
+  - a required permission: `Permission.Public` or `Permission.Capability("edit_posts")`;
+  - typed path parameters;
+  - a typed record response.
+
+  Over HTTP the route returns 200 for an allowed user, 401 or 403 for others, 400 for bad input and 404 for a path that does not match. A query string cannot override a path value. Checked by `scripts/scaffold/test-plugin-rest.py`.
+- **Server HXX with escaping by position.** A Haxe function declared to return `ServerMarkup` can return markup directly, for example `return <a href={url}>{title}</a>;`. Every value goes through the WordPress escaper for where it appears:
+  - text: `esc_html`;
+  - attributes: `esc_attr`;
+  - URL attributes: `esc_url`, which accept only a validated URL type;
+  - allowed rich HTML: `wp_kses_post`.
+
+  Markup supports `<if>`/`<elseif>`/`<else>`, `<for>` over string lists, and numbers in text. Event handlers, inline styles, `<script>` and Interactivity `data-wp-*` attributes are compile errors. Checked by `packages/hxx/scripts/test-server.sh` and, with hostile input in every position, by `packages/hxx/scripts/test-server-wordpress.sh`. Server HXX compiles through reflaxe.php today; `wphx`-built plugins cannot use it yet (`wordpresshx-sdk-plan.5.14`).
+- **reflaxe.php**, the Haxe-to-PHP compiler, admits a deliberately small typed subset of Haxe and rejects the rest with a compile error at the source position. Every fix is checked by differential tests that run the same program on the Haxe interpreter and as generated PHP and compare the output (`compiler/reflaxe.php/scripts/test.sh`). [`compiler/reflaxe.php/README.md`](compiler/reflaxe.php/README.md) lists what is admitted.
+
+Not yet available: block and editor assets built from a plugin project (in review), admin pages rendered with HXX, dynamic blocks, an installable plugin ZIP, and any release.
+
 Claim records use the evidence terms `inventoried`, `typed`, `generated`, `runtime-tested`, and `production-supported`; no earlier term implies a later one. Vanilla `wp70-release`, opt-in `gutenberg-forward-23.4`, and any future WordPressHx provider result remain separate fields. See [ADR-001](docs/adr/001-product-and-repository-boundary.md) for the exact qualification and correction rules.
 
 The intended build flow is:
