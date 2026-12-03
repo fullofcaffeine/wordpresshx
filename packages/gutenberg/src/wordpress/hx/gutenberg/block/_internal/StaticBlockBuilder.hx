@@ -11,6 +11,8 @@ import sys.io.File;
 import wordpress.hx.build._internal.JsonValue;
 import wordpress.hx.build._internal.JsonValue.JsonField;
 import wordpress.hx.gutenberg.block._internal.BlockModel.BlockAttribute;
+import wordpress.hx.gutenberg.block._internal.BlockModel.BlockDraft;
+import wordpress.hx.gutenberg.block._internal.BlockModel.BlockProfile;
 
 private typedef StaticDeprecation = {
 	final version:String;
@@ -23,6 +25,7 @@ private typedef StaticDeprecation = {
 
 private typedef StaticPlan = {
 	final name:String;
+	final metadata:BlockDraft;
 	final attributes:Array<BlockAttribute>;
 	final deprecations:Array<StaticDeprecation>;
 	final sourcePath:String;
@@ -31,39 +34,52 @@ private typedef StaticPlan = {
 
 /** Compile-time checker and deterministic plan emitter for static blocks. */
 class StaticBlockBuilder {
-	static final BLOCK_NAME = ~/^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/;
 	static final SEMVER = ~/^[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[0-9A-Za-z.-]+)?$/;
-	static final REGISTER_FIELDS = ["name", "edit", "save", "deprecations"];
+	static final REGISTER_REQUIRED = ["name", "title", "category", "edit", "save"];
+	static final REGISTER_FIELDS = BlockOptions.METADATA_FIELDS.concat(["edit", "save", "deprecations"]);
 	static final DEPRECATION_FIELDS = ["version", "save", "migrate", "isEligible"];
+	static final PROFILE_DEFINE = "wordpress_hx_block_profile";
+	static final PROFILE_RESOURCE = "wordpress/hx/gutenberg/profile/wp70-release.block-metadata.json";
+	static final OUTPUT_DEFINE = "wordpress_hx_static_block_output";
+	static final LIMIT_DEFINE = "wordpress_hx_static_block_limit";
 	static var callbackInstalled = false;
 	static var plans:Array<StaticPlan> = [];
+	static var profile:Null<BlockProfile>;
 
 	public static function register(attributeShape:Expr, options:Expr):Expr {
 		final currentOwner = shapeOwner(attributeShape);
 		final currentAttributes = BlockAttributeDeriver.derive(attributeShape);
 		requireExplicitDefaults(currentAttributes, "current", options.pos);
 		final fields = objectFields(options, "WPX6110", "StaticBlock.register options");
-		requireExactFields(fields, REGISTER_FIELDS, "WPX6110", options.pos);
+		requireAllowedAndRequired(fields, REGISTER_FIELDS, REGISTER_REQUIRED, "WPX6110", options.pos);
 		final name = literalString(fields.get("name"), "WPX6111", "static block name");
-		if (!BLOCK_NAME.match(name)) {
+		if (!BlockInputs.isBlockName(name)) {
 			Context.error("WPX6111: static block name must use namespace/slug lowercase syntax.", fields.get("name").pos);
 		}
+		final metadataFields:Map<String, Expr> = [
+			for (field => value in fields)
+				if (BlockOptions.METADATA_FIELDS.contains(field)) field => value
+		];
+		final metadata = BlockOptions.registeredDraft(blockProfile(options.pos), currentAttributes, metadataFields, options.pos);
 		final edit = fields.get("edit");
 		final save = fields.get("save");
 		validateView(edit, "wordpress.hx.gutenberg.block.EditProps", currentOwner, "edit", "WPX6112");
 		validateView(save, "wordpress.hx.gutenberg.block.SaveProps", currentOwner, "save", "WPX6113");
-		final deprecations = parseDeprecations(fields.get("deprecations"), currentOwner);
-		if (deprecations.length == 0) {
-			Context.error("WPX6114: a static compatibility proof needs at least one immutable deprecation record.", fields.get("deprecations").pos);
-		}
+		final deprecationsExpression = fields.exists("deprecations") ? fields.get("deprecations") : macro @:pos(options.pos) [];
+		final deprecations = parseDeprecations(deprecationsExpression, currentOwner);
 		installCallback();
 		for (plan in plans) {
 			if (plan.name == name) {
 				Context.error('WPX6111: duplicate static block registration ${name}.', options.pos);
 			}
 		}
+		final limit = Context.definedValue(LIMIT_DEFINE);
+		if (limit != null && Std.parseInt(limit) != null && plans.length >= Std.parseInt(limit)) {
+			Context.error('WPX6119: this build bundles at most ${limit} static block(s) per editor entry; ${name} is one too many.', options.pos);
+		}
 		plans.push({
 			name: name,
+			metadata: metadata,
 			attributes: currentAttributes,
 			deprecations: deprecations,
 			sourcePath: sourcePath(options.pos),
@@ -71,7 +87,7 @@ class StaticBlockBuilder {
 		});
 
 		final nativeDeprecations:Array<Expr> = [for (deprecation in deprecations) nativeDeprecation(deprecation)];
-		final nativeArray:Expr = {expr: EArrayDecl(nativeDeprecations), pos: fields.get("deprecations").pos};
+		final nativeArray:Expr = {expr: EArrayDecl(nativeDeprecations), pos: deprecationsExpression.pos};
 		return macro @:pos(options.pos) wordpress.hx.gutenberg.block._internal.StaticBlockRuntime.register($v{name}, $edit, $save, $nativeArray);
 	}
 
@@ -217,6 +233,46 @@ class StaticBlockBuilder {
 			]))
 		]);
 		File.saveContent(resolved, BlockJson.encode(document) + "\n");
+		emitMetadata();
+	}
+
+	/**
+		With `-D wordpress_hx_static_block_output=<directory>`, write each
+		registered block's native `block.json` to `<directory>/blocks/<slug>/`.
+	**/
+	static function emitMetadata():Void {
+		final output = Context.definedValue(OUTPUT_DEFINE);
+		if (output == null) {
+			return;
+		}
+		final root = Path.isAbsolute(output) ? output : Path.join([Sys.getCwd(), output]);
+		if (output == "" || output == "1" || !FileSystem.exists(root) || !FileSystem.isDirectory(root)) {
+			Context.error("WPX6118: -D " + OUTPUT_DEFINE + " must name an existing directory.", Context.currentPos());
+		}
+		for (plan in plans) {
+			final slug = plan.name.substr(plan.name.indexOf("/") + 1);
+			final blockRoot = Path.join([root, "blocks", slug]);
+			final metadataPath = Path.join([blockRoot, "block.json"]);
+			if (FileSystem.exists(metadataPath)) {
+				Context.error("WPX6118: static block metadata output already exists: blocks/" + slug + "/block.json.", plan.position);
+			}
+			FileSystem.createDirectory(blockRoot);
+			File.saveContent(metadataPath, BlockJson.encode(BlockEmitter.metadata(blockProfile(plan.position), plan.metadata)) + "\n");
+		}
+	}
+
+	/** The exact block profile: `-D wordpress_hx_block_profile=<path>`, or the copy on the class path. */
+	static function blockProfile(position:Position):BlockProfile {
+		final cached = profile;
+		if (cached != null) {
+			return cached;
+		}
+		final configured = Context.definedValue(PROFILE_DEFINE);
+		final path = configured == null || configured == "" || configured == "1" ? Context.resolvePath(PROFILE_RESOURCE) : configured;
+		final absolute = FileSystem.fullPath(Path.isAbsolute(path) ? path : Path.join([Sys.getCwd(), path]));
+		final loaded = BlockInputs.profile(absolute, position);
+		profile = loaded;
+		return loaded;
 	}
 
 	static function planValue(plan:StaticPlan):JsonValue {
@@ -293,10 +349,6 @@ class StaticBlockBuilder {
 				Context.error('${code}: ${label} must be a closed object literal.', expression.pos);
 		}
 		return result;
-	}
-
-	static function requireExactFields(fields:Map<String, Expr>, expected:Array<String>, code:String, position:Position):Void {
-		requireAllowedAndRequired(fields, expected, expected, code, position);
 	}
 
 	static function requireAllowedAndRequired(fields:Map<String, Expr>, allowed:Array<String>, required:Array<String>, code:String, position:Position):Void {

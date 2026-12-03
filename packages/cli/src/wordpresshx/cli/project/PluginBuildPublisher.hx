@@ -22,11 +22,11 @@ import wordpresshx.cli.ownership.StageValidator;
 class PluginBuildPublisher {
 	static inline final TEMPORARY_PREFIX = "wordpresshx-plugin-build-";
 
-	public static function plan(context:ProjectContext, emission:PluginEmission):Void {
+	public static function plan(context:ProjectContext, emission:PluginEmission, stage:String = "metadata-emission"):Void {
 		try {
 			prepare(context, emission, null);
 		} catch (failure:OwnershipFailure) {
-			throw new CliFailure("WPHX3306", failure.message, 5, "metadata-emission", failure.relativePath,
+			throw new CliFailure("WPHX3306", failure.message, 5, stage, failure.relativePath,
 				["The typed plugin generation was rejected before staging or publication."], failure);
 		}
 	}
@@ -278,7 +278,11 @@ class PluginBuildPublisher {
 	}
 
 	static function projectionId(file:PluginEmittedFile):String {
-		return file.lane == PublicNative ? "php/plugin/" + file.role : "php/plugin/private/" + wordpresshx.cli.Content.digest(file.relativePath).substr(0, 24);
+		return switch file.lane {
+			case PublicNative: "php/plugin/" + file.role;
+			case BlockAsset: "block/plugin/" + wordpresshx.cli.Content.digest(file.relativePath).substr(0, 24);
+			case _: "php/plugin/private/" + wordpresshx.cli.Content.digest(file.relativePath).substr(0, 24);
+		};
 	}
 
 	static function requiredRoot(context:ProjectContext, id:String):ProjectOutputRoot {

@@ -1,0 +1,8 @@
+{
+  "dependencies": ["react-jsx-runtime", "wp-block-editor", "wp-blocks"],
+  "reasons": {
+    "react-jsx-runtime": "Genes emits TSX that @wordpress/scripts compiles with the automatic React JSX runtime (react/jsx-runtime).",
+    "wp-block-editor": "Note.hx uses BlockProps (useBlockProps) and PlainText from @wordpress/block-editor.",
+    "wp-blocks": "StaticBlock.register calls registerBlockType from @wordpress/blocks."
+  }
+}

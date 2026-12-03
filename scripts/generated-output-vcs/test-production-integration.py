@@ -159,6 +159,12 @@ def pack_and_install_cli(
     assert "build/wphx.js" in file_paths
     assert "package.json" in file_paths
     assert "build/php-quality/vendor/autoload.php" in file_paths
+    # The browser SDK link points at a source checkout; no link target and no
+    # Git metadata may enter the package.
+    assert not any(
+        Path(path).parts[:2] == ("build", "browser-sdk") or ".git" in Path(path).parts
+        for path in file_paths
+    ), sorted(path for path in file_paths if "browser-sdk" in path or ".git" in path)[:10]
     archive = (archive_root / pack_result[0]["filename"]).resolve(strict=True)
     assert hashlib.sha1(archive.read_bytes()).hexdigest() == pack_result[0]["shasum"]
 

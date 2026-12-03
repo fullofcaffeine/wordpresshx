@@ -72,6 +72,11 @@ class CompilerRunner {
 		final plan = PluginMacroRuntime.finish(invocation, context);
 		if (plan != null) {
 			PluginCompilationRegistry.put(context.bootstrap.root, plan);
+			// The editor entry is browser Haxe: Genes types it in the same stage.
+			final editorEntry = PluginEditorBuild.entryClass(context);
+			if (editorEntry != null) {
+				PluginCompilationRegistry.putEditor(context.bootstrap.root, PluginEditorBuild.compile(context, editorEntry));
+			}
 		}
 	}
 

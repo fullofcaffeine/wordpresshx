@@ -9,16 +9,18 @@ import wordpress.hx.build._internal.JsonValue.JsonField;
 import wordpress.hx.gutenberg.block._internal.BlockInputs.fail;
 import wordpress.hx.gutenberg.block._internal.BlockModel.BlockAttribute;
 import wordpress.hx.gutenberg.block._internal.BlockModel.BlockContextProvider;
+import wordpress.hx.gutenberg.block._internal.BlockModel.BlockProfile;
 import wordpress.hx.gutenberg.block._internal.BlockModel.BlockDraft;
 import wordpress.hx.gutenberg.block._internal.BlockModel.BlockSession;
 import wordpress.hx.gutenberg.block._internal.BlockModel.OwnedAsset;
 
 /** Parses the closed ergonomic Haxe authoring object into a typed block draft. */
 class BlockOptions {
-	static final BLOCK_NAME = ~/^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/;
 	static final SLUG = ~/^[a-z][a-z0-9-]*$/;
 	static final SEMVER = ~/^[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[0-9A-Za-z.-]+)?$/;
 	static final ATTRIBUTE_NAME = ~/^[A-Za-z][A-Za-z0-9]*$/;
+
+	/** Every `block.json` field an author may declare; `assets` lists owned asset IDs. */
 	static final AUTHORING_FIELDS = [
 		"name",
 		"title",
@@ -37,6 +39,10 @@ class BlockOptions {
 		"supports",
 		"assets"
 	];
+
+	/** The `AUTHORING_FIELDS` a block registered by `StaticBlock.register` may declare; its assets are derived. */
+	public static final METADATA_FIELDS = [for (name in AUTHORING_FIELDS) if (name != "assets") name];
+
 	static final BOOLEAN_SUPPORTS = [
 		"anchor",
 		"alignWide",
@@ -97,14 +103,51 @@ class BlockOptions {
 				fail("WPX6022", "block declaration is missing required field " + required, options.pos);
 			}
 		}
+		return draft(session.profile, attributes, fields, options.pos, name -> {
+			final assets = assetValues(session, name, fields.get("assets"));
+			if (![for (asset in assets) asset.metadataKey].contains("editorScript")) {
+				fail("WPX6026", "every SDK-060 block needs an owned editorScript so client registration can be proven", fields.get("assets").pos);
+			}
+			assets;
+		});
+	}
+
+	/**
+		Metadata of a block whose browser registration is declared in the same
+		Haxe call (`StaticBlock.register`). The caller has already checked the
+		field names against `METADATA_FIELDS` and that `name`, `title`, and
+		`category` exist. The block's only asset is its editor bundle, which the
+		build places beside `block.json` as `editor.js`; WordPress registers it
+		together with the adjacent `editor.asset.php`.
+	**/
+	public static function registeredDraft(profile:BlockProfile, attributes:Array<BlockAttribute>, fields:Map<String, Expr>, position:Position):BlockDraft {
+		return draft(profile, attributes, fields, position, name -> {
+			final slug = name.substr(name.indexOf("/") + 1);
+			final editorScript:OwnedAsset = {
+				id: slug + "-editor",
+				blockName: name,
+				metadataKey: "editorScript",
+				kind: "script",
+				referenceKind: FileReference,
+				reference: "file:./editor.js",
+				path: "blocks/" + slug + "/editor.js",
+				owner: name,
+				capabilityId: "",
+				sha256: ""
+			};
+				[editorScript];
+		});
+	}
+
+	static function draft(profile:BlockProfile, attributes:Array<BlockAttribute>, fields:Map<String, Expr>, position:Position,
+			resolveAssets:String->Array<OwnedAsset>):BlockDraft {
 		final name = literalString(fields.get("name"), "WPX6023", "block name");
-		if (!BLOCK_NAME.match(name)) {
+		if (!BlockInputs.isBlockName(name)) {
 			fail("WPX6023", "block name must use namespace/slug lowercase syntax", fields.get("name").pos);
 		}
 		final title = printableText(fields.get("title"), "WPX6024", "block title");
-		if (fields.exists("apiVersion")
-			&& literalInteger(fields.get("apiVersion"), "WPX6025", "apiVersion") != session.profile.apiVersion) {
-			fail("WPX6025", "wp70-release block apiVersion must be " + session.profile.apiVersion, fields.get("apiVersion").pos);
+		if (fields.exists("apiVersion") && literalInteger(fields.get("apiVersion"), "WPX6025", "apiVersion") != profile.apiVersion) {
+			fail("WPX6025", "wp70-release block apiVersion must be " + profile.apiVersion, fields.get("apiVersion").pos);
 		}
 		final category = categoryValue(fields.get("category"));
 		final description = fields.exists("description") ? printableText(fields.get("description"), "WPX6024", "block description") : null;
@@ -128,11 +171,8 @@ class BlockOptions {
 		final allowedBlocks = optionalBlockNames(fields, "allowedBlocks");
 		final usesContext = fields.exists("usesContext") ? contextNames(fields.get("usesContext"), "usesContext") : [];
 		final providesContext = fields.exists("providesContext") ? contextProviders(fields.get("providesContext"), attributes) : [];
-		final supports = fields.exists("supports") ? supportsValue(session, fields.get("supports")) : null;
-		final assets = assetValues(session, name, fields.get("assets"));
-		if (![for (asset in assets) asset.metadataKey].contains("editorScript")) {
-			fail("WPX6026", "every SDK-060 block needs an owned editorScript so client registration can be proven", fields.get("assets").pos);
-		}
+		final supports = fields.exists("supports") ? supportsValue(profile, fields.get("supports")) : null;
+		final assets = resolveAssets(name);
 
 		return {
 			name: name,
@@ -151,7 +191,7 @@ class BlockOptions {
 			supports: supports,
 			attributes: attributes,
 			assets: assets,
-			position: options.pos
+			position: position
 		};
 	}
 
@@ -191,7 +231,7 @@ class BlockOptions {
 		}
 		final values = stringArray(fields.get(name), "WPX6028", name);
 		for (value in values) {
-			if (!BLOCK_NAME.match(value)) {
+			if (!BlockInputs.isBlockName(value)) {
 				fail("WPX6028", name + " contains an invalid block name " + value, fields.get(name).pos);
 			}
 		}
@@ -201,7 +241,7 @@ class BlockOptions {
 	static function contextNames(expression:Expr, label:String):Array<String> {
 		final values = stringArray(expression, "WPX6028", label);
 		for (value in values) {
-			if (!BLOCK_NAME.match(value)) {
+			if (!BlockInputs.isBlockName(value)) {
 				fail("WPX6028", label + " contains an invalid namespaced context " + value, expression.pos);
 			}
 		}
@@ -225,7 +265,7 @@ class BlockOptions {
 					}
 					final name = literalString(fields.get("name"), "WPX6028", "context name");
 					final attribute = literalString(fields.get("attribute"), "WPX6028", "context attribute");
-					if (!BLOCK_NAME.match(name) || !ATTRIBUTE_NAME.match(attribute) || !attributeNames.contains(attribute)) {
+					if (!BlockInputs.isBlockName(name) || !ATTRIBUTE_NAME.match(attribute) || !attributeNames.contains(attribute)) {
 						fail("WPX6028", "provided context must reference a declared attribute by a namespaced name", value.pos);
 					}
 					if ([for (entry in result) entry.name].contains(name)) {
@@ -240,11 +280,11 @@ class BlockOptions {
 		return result;
 	}
 
-	static function supportsValue(session:BlockSession, expression:Expr):JsonValue {
+	static function supportsValue(profile:BlockProfile, expression:Expr):JsonValue {
 		final fields = objectFields(expression);
 		final values:Array<JsonField> = [];
 		for (name in fields.keys()) {
-			if (!session.profile.allowedSupports.exists(name)) {
+			if (!profile.allowedSupports.exists(name)) {
 				fail("WPX6029", "supports key " + name + " is unavailable in wp70-release", fields.get(name).pos);
 			}
 			final value = if (BOOLEAN_SUPPORTS.contains(name)) {

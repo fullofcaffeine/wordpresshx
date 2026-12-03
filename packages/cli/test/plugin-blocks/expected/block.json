@@ -1,0 +1,25 @@
+{
+  "$schema": "https://schemas.wp.org/trunk/block.json",
+  "apiVersion": 3,
+  "name": "typed-news/note",
+  "title": "Typed note",
+  "category": "text",
+  "description": "A short note written in Haxe.",
+  "icon": "edit",
+  "keywords": ["note"],
+  "version": "1.0.0",
+  "textdomain": "typed-news",
+  "attributes": {
+    "message": {
+      "type": "string",
+      "source": "text",
+      "selector": ".typed-note__message",
+      "role": "content",
+      "default": ""
+    }
+  },
+  "supports": {
+    "html": false
+  },
+  "editorScript": "file:./editor.js"
+}

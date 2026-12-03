@@ -109,10 +109,16 @@ class Wp70PublicAdapterProfile {
 	static function blockRegistrationBody(plan:WordPressPublicAdapterPlan):Array<PhpStmt> {
 		final body:Array<PhpStmt> = [];
 		for (block in plan.blocks) {
-			body.push(PhpExprStmt(PhpFunctionCall("\\register_block_type", [
-				PhpString(block.blockName),
-				PhpLongArray([entry("render_callback", selfCallable(block.renderCallback))])
-			])));
+			// The adapter class lives in includes/, so a block.json directory is one level up.
+			final arguments:Array<PhpExpr> = [
+				block.metadataDirectory == null ? PhpString(block.blockName) : PhpBinop(".", PhpMagicConst("__DIR__"),
+					PhpString("/../" + block.metadataDirectory))
+			];
+			final renderCallback = block.renderCallback;
+			if (renderCallback != null) {
+				arguments.push(PhpLongArray([entry("render_callback", selfCallable(renderCallback))]));
+			}
+			body.push(PhpExprStmt(PhpFunctionCall("\\register_block_type", arguments)));
 		}
 		return body;
 	}

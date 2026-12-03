@@ -35,9 +35,20 @@ These capabilities are on `main` and runtime-tested in real WordPress 7.0. Each 
   - allowed rich HTML: `wp_kses_post`.
 
   Markup supports `<if>`/`<elseif>`/`<else>`, `<for>` over string lists, and numbers in text. Event handlers, inline styles, `<script>` and Interactivity `data-wp-*` attributes are compile errors. Checked by `packages/hxx/scripts/test-server.sh` and, with hostile input in every position, by `packages/hxx/scripts/test-server-wordpress.sh`. Server HXX compiles through reflaxe.php today; `wphx`-built plugins cannot use it yet (`wordpresshx-sdk-plan.5.14`).
+- **A static block built from a plugin project.** The plugin declares its block once, in the browser module `<package>.editor.Editor`:
+  ```haxe
+  StaticBlock.register(NoteAttributes, {
+    name: "typed-news/note",
+    title: "Typed note",
+    category: BlockCategory.Text,
+    edit: Note.edit,
+    save: Note.save
+  });
+  ```
+  Plain `wphx build` compiles it with Genes and writes `blocks/note/block.json` from the same declaration. It bundles `editor.js` with `@wordpress/scripts` and copies the official `editor.asset.php` unchanged. The plugin's generated PHP registers the block with `register_block_type` on `init`. A wrong attribute or view type, a missing title, or an invalid block name is a compile error at the line that causes it. Two builds of the same project are byte-identical, and undeclared environment such as `BROWSERSLIST` does not change the bundle. Limits: one static block per plugin, no stylesheets or view scripts yet, and `wphx dev` with an editor entry is untested. Checked by `scripts/scaffold/test-plugin-blocks.py`, which `scripts/scaffold/test-production.sh` runs. Its WordPress 7.0 lane checks the block registry and the editor script's dependencies and version. A Playwright run then inserts and publishes the block in the editor, reopens it as a valid block, and finds the saved markup on the public page.
 - **reflaxe.php**, the Haxe-to-PHP compiler, admits a deliberately small typed subset of Haxe and rejects the rest with a compile error at the source position. Every fix is checked by differential tests that run the same program on the Haxe interpreter and as generated PHP and compare the output (`compiler/reflaxe.php/scripts/test.sh`). [`compiler/reflaxe.php/README.md`](compiler/reflaxe.php/README.md) lists what is admitted.
 
-Not yet available: block and editor assets built from a plugin project (in review), admin pages rendered with HXX, dynamic blocks, an installable plugin ZIP, and any release.
+Not yet available: admin pages rendered with HXX, dynamic blocks, more than one block per plugin, an installable plugin ZIP, and any release.
 
 Claim records use the evidence terms `inventoried`, `typed`, `generated`, `runtime-tested`, and `production-supported`; no earlier term implies a later one. Vanilla `wp70-release`, opt-in `gutenberg-forward-23.4`, and any future WordPressHx provider result remain separate fields. See [ADR-001](docs/adr/001-product-and-repository-boundary.md) for the exact qualification and correction rules.
 

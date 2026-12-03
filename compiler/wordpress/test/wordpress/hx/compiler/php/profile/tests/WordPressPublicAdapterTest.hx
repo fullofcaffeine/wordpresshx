@@ -32,7 +32,42 @@ class WordPressPublicAdapterTest {
 		assertPublicShapes(first);
 		assertManifest(first);
 		assertNegativePlans(profile);
+		assertMetadataBlocks(profile);
 		assertPublicRouteArguments(profile);
+	}
+
+	/** A static block registers from its block.json directory; a dynamic one may add a render callback. */
+	static function assertMetadataBlocks(profile:Wp70PublicAdapterProfile):Void {
+		final valid = AcmeBooksAdapters.plan();
+		final plan = rebuild(valid, null, null, null, null, [
+			new WordPressBlockRegistration("acme-books/note", null, "blocks/note"),
+			new WordPressBlockRegistration("acme-books/summary", AcmeBooksAdapters.id("renderSummary"), "blocks/summary")
+		]);
+		final adapter = profile.emitPlugin(plan).file(plan.adapterPath).source;
+		for (required in [
+			"\\register_block_type( __DIR__ . '/../blocks/note' );",
+			"\\register_block_type( __DIR__ . '/../blocks/summary', array(\n\t\t\t'render_callback' => array( self::class, 'renderSummary' ),\n\t\t) );"
+		]) {
+			if (adapter.indexOf(required) == -1) {
+				throw "adapter class is missing block.json registration: " + required;
+			}
+		}
+		final manifest = profile.emitPlugin(plan).manifest();
+		assertEquals("blocks/note", manifest.blocks[0].metadataDirectory, "metadata block directory");
+		assertEquals("null", Std.string(manifest.blocks[0].renderCallback), "metadata block has no render callback");
+		assertEquals("\\Acme\\BooksAdapters\\PublicAdapters::renderSummary", manifest.blocks[1].renderCallback, "dynamic metadata block callback");
+		assertThrows(() -> new WordPressBlockRegistration("acme-books/note", null), "block without callback or directory");
+		assertThrows(() -> new WordPressBlockRegistration("acme-books/note", null, "../blocks/note"), "block directory outside the plugin");
+		assertThrows(() -> new WordPressBlockRegistration("acme-books/note", null, "/blocks/note"), "absolute block directory");
+		assertThrows(() -> new WordPressBlockRegistration("acme-books/note", null, "blocks/Note"), "uppercase block directory");
+		// A double hyphen and a trailing hyphen are valid WordPress and Gutenberg block names.
+		final edge = rebuild(valid, null, null, null, null, [new WordPressBlockRegistration("acme-books/my--note-", null, "blocks/my--note-")]);
+		if (profile.emitPlugin(edge).file(edge.adapterPath).source.indexOf("\\register_block_type( __DIR__ . '/../blocks/my--note-' );") == -1) {
+			throw "adapter class is missing the edge-case block.json registration";
+		}
+		assertThrows(() -> new WordPressBlockRegistration("acme-books/2note", null, "blocks/2note"), "block name with a leading digit");
+		assertThrows(() -> new WordPressBlockRegistration("2acme/note", null, "blocks/note"), "block namespace with a leading digit");
+		assertThrows(() -> new WordPressBlockRegistration("acme-books/note", null, "blocks/-note"), "block directory segment with a leading hyphen");
 	}
 
 	/**

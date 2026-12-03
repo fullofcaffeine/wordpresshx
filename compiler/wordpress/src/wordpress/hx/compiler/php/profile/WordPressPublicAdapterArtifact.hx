@@ -52,7 +52,8 @@ typedef WordPressPublicAdapterManifestRoute = {
 
 typedef WordPressPublicAdapterManifestBlock = {
 	final name:String;
-	final renderCallback:String;
+	@:optional final renderCallback:String;
+	@:optional final metadataDirectory:String;
 }
 
 typedef WordPressPublicAdapterManifestParameter = {
@@ -218,10 +219,16 @@ class WordPressPublicAdapterArtifact {
 		}
 		final blockRecords:Array<WordPressPublicAdapterManifestBlock> = [];
 		for (block in plan.blocks) {
-			blockRecords.push({
-				name: block.blockName,
-				renderCallback: plan.absoluteAdapterClass + "::" + block.renderCallback.value
-			});
+			final renderCallback = block.renderCallback;
+			final metadataDirectory = block.metadataDirectory;
+			final record:WordPressPublicAdapterManifestBlock = if (metadataDirectory == null) {
+				{name: block.blockName, renderCallback: plan.absoluteAdapterClass + "::" + renderCallback.value};
+			} else if (renderCallback == null) {
+				{name: block.blockName, metadataDirectory: metadataDirectory};
+			} else {
+				{name: block.blockName, renderCallback: plan.absoluteAdapterClass + "::" + renderCallback.value, metadataDirectory: metadataDirectory};
+			};
+			blockRecords.push(record);
 		}
 		final exportRecords:Array<WordPressPublicAdapterManifestExport> = [];
 		for (export in plan.exports) {
