@@ -101,9 +101,10 @@ LABELLED_TITLE = "Lemon pancakes (recipe)"
 PLAIN_TITLE = "Pancake tips"
 
 # options.php trims the submitted text, then Kitchen.cleanFooter keeps the
-# first 60 characters and trims again.
-SUBMITTED_FOOTER = "  Made in the Recipe Cards test kitchen with flour, butter, eggs and lemons  "
-STORED_FOOTER = "Made in the Recipe Cards test kitchen with flour, butter, eg"
+# first 60 characters and trims again. esc_attr and esc_html write & as &amp;.
+SUBMITTED_FOOTER = "  Made in the Recipe Cards test kitchen & lab, with flour, butter, eggs and lemons  "
+STORED_FOOTER = "Made in the Recipe Cards test kitchen & lab, with flour, but"
+ESCAPED_FOOTER = "Made in the Recipe Cards test kitchen &amp; lab, with flour, but"
 
 
 def text_field(value: str) -> str:
@@ -113,6 +114,19 @@ def text_field(value: str) -> str:
         f'<input type="text" id="recipe_cards_footer" name="recipe_cards_footer" value="{value}" class="regular-text">'
         "</td></tr>"
     )
+
+
+def intro(escaped_footer: str, show_time: bool) -> str:
+    """SettingsIntro.render (markup/SettingsIntro.hx) for the saved values, the footer already escaped by esc_html."""
+    return (
+        '<div class="recipe-cards-intro"><p>Card footer: <strong>' + escaped_footer + "</strong></p>"
+        "<p>Show cooking time: <strong>" + ("yes" if show_time else "no") + "</strong></p></div>"
+    )
+
+
+def page_start(escaped_footer: str, show_time: bool) -> str:
+    """The page heading, then the intro, then the native form (the generated page method)."""
+    return '<div class="wrap"><h1>Recipe cards</h1>' + intro(escaped_footer, show_time) + '<form action="options.php" method="post">'
 
 
 def checkbox_field(checked: bool) -> str:
@@ -319,7 +333,9 @@ def check_settings(site: Site, admin: Session, subscriber: Session) -> list[str]
     status, _, page = admin.request("GET", SETTINGS_PAGE)
     require(status == 200, f"administrator got {status} for the settings page")
     require("<a href='options-general.php?page=recipe-cards'" in page and ">Recipe cards</a>" in page, "Settings menu entry is missing")
-    require('<div class="wrap"><h1>Recipe cards</h1><form action="options.php" method="post">' in page, "page heading or form differs")
+    # The intro gets each option as its field shows it: no row yet means the
+    # registered defaults, an empty footer and an unchecked box.
+    require(page_start("", False) in page, "page heading, intro with the defaults, or form differs")
     require("<input type='hidden' name='option_page' value='recipe-cards' />" in page, "settings group field is missing")
     require(text_field("") in page and checkbox_field(False) in page, "default fields differ")
     require(stored() == {"recipe_cards_footer": None, "recipe_cards_show_time": None}, "options exist before saving")
@@ -331,7 +347,9 @@ def check_settings(site: Site, admin: Session, subscriber: Session) -> list[str]
     require(stored() == {"recipe_cards_footer": STORED_FOOTER, "recipe_cards_show_time": "1"}, f"valid save stored {stored()!r}")
     status, _, page = admin.request("GET", SETTINGS_PAGE + "&settings-updated=true")
     require("<p><strong>Settings saved.</strong></p>" in page, "Settings saved. notice is missing")
-    require(text_field(STORED_FOOTER) in page and checkbox_field(True) in page, "saved fields differ")
+    require(text_field(ESCAPED_FOOTER) in page and checkbox_field(True) in page, "saved fields differ")
+    require(page_start(ESCAPED_FOOTER, True) in page, "the intro does not show the saved values")
+    require(STORED_FOOTER not in page, "the footer reached the page without escaping")
 
     # check_admin_referer refuses a forged nonce before anything is stored.
     status, _, content = save_settings(admin, "0123456789", [("recipe_cards_footer", "forged"), ("recipe_cards_show_time", "1")])
@@ -345,8 +363,8 @@ def check_settings(site: Site, admin: Session, subscriber: Session) -> list[str]
     require(status == 403 and "You need a higher level of permission." in content, f"subscriber got {status} from options.php")
     require(stored()["recipe_cards_footer"] == STORED_FOOTER, "the subscriber changed the footer")
     return [
-        "administrator-sees-page-with-defaults",
-        "valid-nonce-saves-sanitized-values",
+        "administrator-sees-page-and-intro-with-defaults",
+        "valid-nonce-saves-sanitized-values-intro-follows",
         "forged-nonce-refused",
         "subscriber-refused-page",
         "subscriber-refused-options-php",

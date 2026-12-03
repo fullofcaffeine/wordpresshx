@@ -1,5 +1,6 @@
 package recipe.cards;
 
+import recipe.cards.markup.SettingsIntro;
 import wordpresshx.WordPress;
 
 /**
@@ -39,7 +40,8 @@ final class Site {
 				settings: [
 					Setting.field("recipe_cards_footer", "Card footer", Kitchen.cleanFooter),
 					Setting.field("recipe_cards_show_time", "Show cooking time", Kitchen.keepShowTime)
-				]
+				],
+				intro: SettingsIntro.render
 			})
 		]
 	});

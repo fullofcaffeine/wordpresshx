@@ -42,8 +42,9 @@ SLUG = "recipe-cards"
 
 # Hand-written: the plugin files besides the private runtime classes. The main
 # file carries the plugin header; includes/ holds the generated adapters and
-# the markup class that reflaxe.php compiles from markup/RecipeCard.hx (its
-# path spells each package segment and the class name with its length);
+# the markup classes that reflaxe.php compiles from markup/RecipeCard.hx and
+# markup/SettingsIntro.hx (each path spells every package segment and the
+# class name with its length);
 # blocks/recipe/ holds the block files; private/wordpresshx/ holds the private
 # runtime's class map and inventory.
 EXPECTED_FILES = (
@@ -53,6 +54,7 @@ EXPECTED_FILES = (
     "includes/autoload.php",
     "includes/register-adapters.php",
     "includes/markup/modules/6_recipe/5_cards/6_markup/10_RecipeCard/10_RecipeCard.php",
+    "includes/markup/modules/6_recipe/5_cards/6_markup/13_SettingsIntro/13_SettingsIntro.php",
     "blocks/recipe/block.json",
     "blocks/recipe/editor.asset.php",
     "blocks/recipe/editor.js",

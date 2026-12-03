@@ -25,11 +25,12 @@ in the block editor, and removes the plugin again. See
 | Public REST route | `Kitchen.convert` | `GET /wp-json/recipe-cards/v1/convert/250` answers `{"grams":250,"ounces":9}` to anyone. |
 | REST route for editors | `Kitchen.status` | `GET /wp-json/recipe-cards/v1/kitchen` answers `{"open":true}` to users who can `edit_posts`. WordPress answers 401 to visitors and 403 to other logged-in users. `open` is true because the `init` action ran first. |
 | Dynamic block "Recipe card" | `editor/Editor.hx`, `editor/RecipeEditor.hx`, `markup/RecipeCard.hx` | The editor shows the Haxe edit view: a dish name field, an "Add 5 minutes" button and a button that turns the vegetarian flag on or off. The post stores only the attributes. On each page view, WordPress calls the server HXX function `RecipeCard.render`, which writes the card with every value escaped. |
-| Settings > Recipe cards | `Site.hx` (`SettingsPage.options`), `Kitchen.cleanFooter`, `Kitchen.keepShowTime` | A WordPress Settings API page with a text field, "Card footer" (trimmed to 60 characters), and a checkbox, "Show cooking time". Only administrators (`manage_options`) can open and save it. |
+| Settings > Recipe cards | `Site.hx` (`SettingsPage.options`), `Kitchen.cleanFooter`, `Kitchen.keepShowTime`, `markup/SettingsIntro.hx` | A WordPress Settings API page with a text field, "Card footer" (trimmed to 60 characters), and a checkbox, "Show cooking time". Above the native form, the server HXX intro `SettingsIntro.render` shows the saved values. Only administrators (`manage_options`) can open and save it. |
 
 The block, the filter and the routes do not read the settings yet. WordPressHx
 has no typed way to read a plugin's own option from a hook callback, a route
-handler or a render function (`wordpresshx-sdk-plan.5.17`).
+handler or a render function (`wordpresshx-sdk-plan.5.17`). Only the settings
+page's intro receives them.
 
 The `/wp-json/` paths need pretty permalinks. On any site,
 `/?rest_route=/recipe-cards/v1/convert/250` reaches the same route.
@@ -47,6 +48,9 @@ The source you edit:
   generated adapters that check each argument's type first.
 - [`src/recipe/cards/markup/RecipeCard.hx`](src/recipe/cards/markup/RecipeCard.hx):
   the block's front end, server HXX compiled to PHP by reflaxe.php.
+- [`src/recipe/cards/markup/SettingsIntro.hx`](src/recipe/cards/markup/SettingsIntro.hx):
+  the settings page's intro, also server HXX. It takes one parameter per
+  setting, named after the option.
 - [`src/recipe/cards/editor/`](src/recipe/cards/editor): the block, compiled
   to the editor script with Genes. `Editor.hx` declares it,
   `RecipeAttributes.hx` lists its attributes and defaults, and
@@ -129,10 +133,11 @@ from WordPress 7.0 behavior. In order, it:
 4. **Checks the title filter:** a post titled `Recipe: Lemon pancakes` has
    the REST title `Lemon pancakes (recipe)` and shows it on its public page;
    a post titled `Pancake tips` does not change.
-5. **Checks the settings page:** an administrator sees the page with both
-   fields at their defaults; a save with the page's nonce stores the footer as
-   `Kitchen.cleanFooter` cuts it and the checkbox as `"1"`, and the page shows
-   "Settings saved." with the stored values; a forged nonce gets 403 and
+5. **Checks the settings page:** an administrator sees the heading, the intro
+   and the form, with both fields and the intro at their defaults; a save with
+   the page's nonce stores the footer as `Kitchen.cleanFooter` cuts it and the
+   checkbox as `"1"`, and the page shows "Settings saved.", the stored values
+   in the fields, and the same values in the intro, with `&` escaped in both; a forged nonce gets 403 and
    stores nothing; a subscriber gets 403 for the page and for `options.php`.
 6. **Uses the block in the editor** with Playwright: inserts "Recipe card"
    through the block inserter, types the dish, clicks "Add 5 minutes" and the
