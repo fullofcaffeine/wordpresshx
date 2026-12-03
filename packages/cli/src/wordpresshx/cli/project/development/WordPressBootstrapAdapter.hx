@@ -2,6 +2,9 @@ package wordpresshx.cli.project.development;
 
 /** Private development-only WordPress installer and plugin activator. */
 class WordPressBootstrapAdapter {
+	/** The user name of the administrator that the installer creates. */
+	public static inline final ADMIN_USER = "wordpresshx_admin";
+
 	public static function source():String {
 		return [
 			"<?php",
@@ -63,7 +66,7 @@ class WordPressBootstrapAdapter {
 			"require_once ABSPATH . 'wp-admin/includes/plugin.php';",
 			"add_filter('pre_wp_mail', static function () { return true; });",
 			"if (!is_blog_installed()) {",
-			"	wp_install($wordpresshx_site_title, 'wordpresshx_admin', 'wordpresshx@example.invalid', false, '', $wordpresshx_admin_password);",
+			"	wp_install($wordpresshx_site_title, '" + ADMIN_USER + "', 'wordpresshx@example.invalid', false, '', $wordpresshx_admin_password);",
 			"}",
 			"update_option('home', $wordpresshx_site_url, false);",
 			"update_option('siteurl', $wordpresshx_site_url, false);",

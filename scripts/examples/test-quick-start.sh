@@ -9,16 +9,25 @@ set -euo pipefail
 #   (cd packages/cli && npm link)
 #   cd examples/first-vertical
 #   wphx build
+#   npm test
 #   wphx dev
 #
 # `npm link` writes to a temporary global npm directory, so the test leaves
 # the machine's global packages alone. `wphx build` must write the plugin
-# ZIP. `wphx dev` runs until it prints `✓ wordpress ready at <url>`; the test
-# then asks that site for the plugin's public REST route, expects the answer
-# Kitchen.convert gives for 250 grams, written here by hand, and stops
-# `wphx dev` with SIGINT, as Ctrl-C does. `wphx dev` must then exit with
-# status 130 and leave none of the site's Docker containers, networks or
-# volumes (found by the Compose project of its .wphx/runtime file).
+# ZIP. `npm test` runs `wphx test`, which must pass the example's Haxe tests
+# and print the result line of each. The test also creates a new plugin with
+# `wphx new plugin`, whose `npm test` must pass too, then adds a test that
+# throws: `wphx test` must then exit with status 5 and name that test.
+#
+# `wphx dev` runs until it prints `✓ wordpress ready at <url>` and the admin
+# login under it; the test then asks that site for the plugin's public REST
+# route and expects the answer Kitchen.convert gives for 250 grams. It logs
+# in to wp-admin over HTTP with the printed user and password, the way the
+# login form does, and loads Settings > Recipe cards as that administrator.
+# It stops `wphx dev` with SIGINT, as Ctrl-C does. `wphx dev` must then exit
+# with status 130 and leave none of the site's Docker containers, networks or
+# volumes (found by the Compose project of its .wphx/runtime file). Expected
+# values are written here by hand from the example's source.
 #
 # The build and dev outputs stay in examples/first-vertical, in the paths its
 # .gitignore lists, as they do for a reader who follows the quick start.
@@ -67,6 +76,69 @@ if [[ ! -f dist/recipe-cards.zip ]]; then
   exit 1
 fi
 
+# expect_lines <output file> <line>...: each line must appear, whole, in the file.
+expect_lines() {
+  local file="$1"
+  shift
+  local line
+  for line in "$@"; do
+    if ! grep -Fxq -- "${line}" "${file}"; then
+      echo "expected the line '${line}' in:" >&2
+      cat "${file}" >&2
+      exit 1
+    fi
+  done
+}
+
+test_output="${test_root}/test-output.txt"
+if ! npm test >"${test_output}" 2>&1; then
+  echo "npm test failed in examples/first-vertical" >&2
+  cat "${test_output}" >&2
+  exit 1
+fi
+expect_lines "${test_output}" \
+  "✓ recipe.cards.KitchenTest.convertRoundsToWholeOunces" \
+  "✓ recipe.cards.KitchenTest.labelRecipeChangesOnlyRecipeTitles" \
+  "✓ recipe.cards.KitchenTest.cleanFooterKeepsSixtyCharactersWithoutEdgeSpaces" \
+  "✓ recipe.cards.SiteTest.targetIsTyped" \
+  "4 passed, 0 failed" \
+  "✓ test"
+
+# A new plugin's scaffolded test passes, and a test that throws fails the run.
+(
+  cd "${test_root}"
+  wphx new plugin first-run >/dev/null
+  cd first-run
+  if ! npm test >"${test_output}" 2>&1; then
+    echo "npm test failed in a new plugin" >&2
+    cat "${test_output}" >&2
+    exit 1
+  fi
+  expect_lines "${test_output}" "✓ first.run.SiteTest.targetIsTyped" "1 passed, 0 failed"
+  cat >test/first/run/BrokenTest.hx <<'HAXE'
+package first.run;
+
+final class BrokenTest {
+	public static function fails():Void {
+		throw new haxe.Exception("deliberate failure");
+	}
+}
+HAXE
+  set +e
+  wphx test >"${test_output}" 2>&1
+  test_status=$?
+  set -e
+  if ((test_status != 5)); then
+    echo "wphx test exited ${test_status} with a failing test, expected 5" >&2
+    cat "${test_output}" >&2
+    exit 1
+  fi
+  expect_lines "${test_output}" \
+    "✗ first.run.BrokenTest.fails: deliberate failure" \
+    "✓ first.run.SiteTest.targetIsTyped" \
+    "1 passed, 1 failed"
+)
+
 output="${test_root}/dev-output.txt"
 errors="${test_root}/dev-errors.txt"
 wphx dev >"${output}" 2>"${errors}" &
@@ -108,6 +180,48 @@ if [[ "${answer}" != '{"grams":250,"ounces":9}' ]]; then
   exit 1
 fi
 
+# The three lines after the ready line give the admin login.
+login_lines=()
+while IFS= read -r line; do
+  login_lines+=("${line}")
+done < <(grep -A 3 -m 1 "^${ready_prefix}" "${output}" | tail -n 3)
+if ((${#login_lines[@]} != 3)) \
+  || [[ "${login_lines[0]}" != "  log in at ${site_url%/}/wp-admin/" ]] \
+  || [[ "${login_lines[1]}" != "  user: wordpresshx_admin" ]] \
+  || [[ ! "${login_lines[2]}" =~ ^\ \ password:\ ([0-9a-f]{64})$ ]]; then
+  echo "wphx dev did not print the admin login under the ready line" >&2
+  show_dev_output
+  exit 1
+fi
+admin_password="${BASH_REMATCH[1]}"
+
+cookies="${test_root}/cookies.txt"
+settings_page="${site_url%/}/wp-admin/options-general.php?page=recipe-cards"
+# Without a login, wp-admin sends the visitor to the login form.
+anonymous_status="$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 30 "${settings_page}")"
+if [[ "${anonymous_status}" != "302" ]]; then
+  echo "the settings page answered ${anonymous_status} without a login, expected 302" >&2
+  exit 1
+fi
+# wp-login.php sets its test cookie on GET and requires it on POST.
+curl --fail --silent --show-error --max-time 30 --cookie-jar "${cookies}" --output /dev/null "${site_url%/}/wp-login.php"
+login_status="$(curl --silent --show-error --max-time 30 --cookie "${cookies}" --cookie-jar "${cookies}" \
+  --output /dev/null --write-out '%{http_code}' \
+  --data-urlencode "log=wordpresshx_admin" --data-urlencode "pwd=${admin_password}" \
+  --data-urlencode "wp-submit=Log In" --data-urlencode "redirect_to=${site_url%/}/wp-admin/" \
+  --data-urlencode "testcookie=1" "${site_url%/}/wp-login.php")"
+if [[ "${login_status}" != "302" ]] || ! grep -q "wordpress_logged_in_" "${cookies}"; then
+  echo "logging in as wordpresshx_admin with the printed password failed (HTTP ${login_status})" >&2
+  exit 1
+fi
+settings_html="$(curl --fail --silent --show-error --max-time 30 --cookie "${cookies}" "${settings_page}")"
+# The generated page method and SettingsIntro.render, with no option saved yet.
+expected_page_start='<div class="wrap"><h1>Recipe cards</h1><div class="recipe-cards-intro"><p>Card footer: <strong></strong></p><p>Show cooking time: <strong>no</strong></p></div><form action="options.php" method="post">'
+if [[ "${settings_html}" != *"${expected_page_start}"* ]]; then
+  echo "Settings > Recipe cards did not show its heading, intro and form to the administrator" >&2
+  exit 1
+fi
+
 # The site's Docker resources carry the Compose project named after the one
 # wphx-*.compose.json file that wphx dev writes under .wphx/runtime.
 compose_files=(.wphx/runtime/wphx-*.compose.json)
@@ -144,4 +258,4 @@ if [[ -n "${leftover}" ]]; then
   echo "${leftover}" >&2
   exit 1
 fi
-echo "quick start passed: wphx built and linked; Recipe Cards built, served by wphx dev at ${site_url}, and removed on Ctrl-C"
+echo "quick start passed: wphx built and linked; Recipe Cards built and tested; a new plugin's tests run and fail when a test throws; Recipe Cards served by wphx dev at ${site_url}, its settings page loaded as the printed admin, and the site removed on Ctrl-C"

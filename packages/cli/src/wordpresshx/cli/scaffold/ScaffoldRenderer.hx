@@ -224,7 +224,7 @@ class ScaffoldRenderer {
 			case Site:
 				"Pre-release limitation: native site/plugin/block producers and public package installation are not registered yet, so the current build proves only the typed project and deterministic ownership foundation.\n";
 			case Plugin:
-				"The zero-argument `WordPress.plugin()` declaration derives conventional plugin metadata from the project identity. Pass an inline typed options object only for metadata or behavior you need to override. `hooks: [Hook.action(Hooks.init, Site.onInit), Hook.filter(Hooks.theTitle, Site.filterTitle)]` registers public static Haxe methods as native WordPress actions and filters; Haxe checks each callback against the hook's arguments and return value, and the build compiles the methods into an isolated private PHP closure behind generated `add_action`/`add_filter` adapters. Plain `wphx dev` also derives a fresh WordPress runtime, installs and activates the generated plugin, and reloads only after complete builds; use `wphx dev --services=none` for compile/watch-only work. `wphx build` also writes `dist/" +
+				"The zero-argument `WordPress.plugin()` declaration derives conventional plugin metadata from the project identity. Pass an inline typed options object only for metadata or behavior you need to override. `hooks: [Hook.action(Hooks.init, Site.onInit), Hook.filter(Hooks.theTitle, Site.filterTitle)]` registers public static Haxe methods as native WordPress actions and filters; Haxe checks each callback against the hook's arguments and return value, and the build compiles the methods into an isolated private PHP closure behind generated `add_action`/`add_filter` adapters. Plain `wphx dev` also derives a fresh WordPress runtime, installs and activates the generated plugin, prints that site's admin user and password, and reloads only after complete builds; use `wphx dev --services=none` for compile/watch-only work. `wphx build` also writes `dist/" +
 				projectId +
 				".zip`, an ordinary plugin ZIP that a site owner uploads through Plugins > Add New Plugin > Upload Plugin. Hooks beyond the reviewed `Hooks` list, lifecycle APIs, and public package installation remain dependency-gated.\n";
 		};
@@ -237,8 +237,11 @@ class ScaffoldRenderer {
 			+ "```bash\n"
 			+ "wphx dev\n"
 			+ "wphx check\n"
+			+ "wphx test\n"
 			+ "wphx build\n"
 			+ "```\n\n"
+			+
+			"`wphx test` (`npm test`) runs the tests in `test/` on the Haxe interpreter: each public static function without parameters of a `*Test` class is a test, and it fails when it throws.\n\n"
 			+ "Exact profile: `"
 			+ profile
 			+ "`. Bootstrap JSON, HXML, npm metadata, and the project lock are CLI-owned projections; edit `Site.hx` for normal work.\n\n"

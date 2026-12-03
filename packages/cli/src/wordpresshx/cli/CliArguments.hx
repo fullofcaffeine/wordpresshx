@@ -4,7 +4,7 @@ import wordpresshx.cli.project.ProjectContract;
 
 /** Small closed parser: command first, options in any subsequent position. **/
 class CliArguments {
-	static final COMMANDS = ["build", "check", "inspect", "clean", "doctor", "dev"];
+	static final COMMANDS = ["build", "check", "test", "inspect", "clean", "doctor", "dev"];
 
 	public static function parse(arguments:Array<String>):CliInvocation {
 		if (arguments.length == 0) {
@@ -102,7 +102,7 @@ class CliArguments {
 
 	static function usage<T>(message:String):T {
 		throw new CliFailure("WPHX0001", message, 2, "command", null, [
-			"Use: wphx <build|check|inspect|clean|doctor|dev> [--project <path>] [--profile <id>] [--json]; inspect also accepts --why <generated-path>."
+			"Use: wphx <build|check|test|inspect|clean|doctor|dev> [--project <path>] [--profile <id>] [--json]; inspect also accepts --why <generated-path>."
 		]);
 	}
 }

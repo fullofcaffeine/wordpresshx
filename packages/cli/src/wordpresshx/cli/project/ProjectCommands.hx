@@ -32,6 +32,7 @@ class ProjectCommands {
 			final exitCode = switch (invocation.command) {
 				case "build": runBuild(context, invocation, events, false);
 				case "check": runBuild(context, invocation, events, true);
+				case "test": ProjectTests.run(context, events, invocation.json);
 				case "inspect":
 					OwnershipPreflight.inspect(context);
 					Inspector.run(context, invocation.positionals, invocation.json);

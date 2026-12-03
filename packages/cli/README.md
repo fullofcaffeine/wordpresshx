@@ -76,9 +76,9 @@ not an option: the project contract requires an exact version (`WPHX1013`), and
 editing `package.json` would break the project lock.
 
 `scripts/examples/test-first-vertical.sh` builds the CLI with this command
-before it builds and checks Recipe Cards, and
+before it builds and checks Recipe Cards, in the `haxe (compiler)` CI job, and
 `scripts/examples/test-quick-start.sh` runs the root README's quick start with
-it; both run in the `haxe (compiler)` CI job.
+it, in the `haxe (cli)` CI job.
 
 ## Generated artifact ownership
 
@@ -141,6 +141,7 @@ is not published; [build it from this checkout](#build-wphx-from-this-checkout).
 wphx build
 wphx build --dry-run --json
 wphx check
+wphx test
 wphx inspect project
 wphx inspect inputs --json
 wphx inspect build --json
@@ -148,6 +149,34 @@ wphx inspect --why .wphx/generated/effective-inputs.json --json
 wphx doctor
 wphx clean
 ```
+
+`wphx test`, which a project's `npm test` runs, compiles the project's tests
+with its source and runs them on the Haxe interpreter (`--interp`). The tests
+are the classes in the test roots whose module name ends with `Test`, such as
+`test/recipe/cards/KitchenTest.hx`. Each public static function without
+parameters in them is one test; it passes when it returns and fails when it
+throws. Tests run in class-name order, and in declaration order within a
+class. The command prints `✓` or `✗` and the test's name for each test, then
+`<n> passed, <m> failed`:
+
+```text
+✓ recipe.cards.KitchenTest.convertRoundsToWholeOunces
+✗ recipe.cards.KitchenTest.cleanFooterKeepsSixtyCharactersWithoutEdgeSpaces: expected 60, got 61
+1 passed, 1 failed
+wphx WPHX2003 [test]: 1 passed, 1 failed: recipe.cards.KitchenTest.cleanFooterKeepsSixtyCharactersWithoutEdgeSpaces: expected 60, got 61
+```
+
+A failing test, or no test at all, exits with status 5 (`WPHX2003`); a test
+root without a `*Test.hx` module or with a module path that is not a Haxe
+package and class name is `WPHX2004`. A compile error, or an exception outside
+a test such as in a static initializer, exits with status 6 (`WPHX2002`) and
+prints the Haxe message. With `--json`, the result is the `test` stage's
+`stage-completed` reason or the diagnostic. The compile uses the same
+`WordPress.plugin` macros and markup boundary as the build, so a test that
+calls the markup package is a compile error. Limits: the interpreter is not
+PHP, so a test checks the Haxe logic, not the PHP that reflaxe.php or the
+private runtime compiler emits, and not WordPress; tests cannot use the editor
+package or WordPress functions; there is no assertion library.
 
 `inspect --why <generated-path>` is the concise form of
 `inspect provenance <generated-path>`. Both resolve one exact current manifest
@@ -254,8 +283,26 @@ path when one is available, and an actionable remediation. Runtime secrets are
 neither read into the effective graph nor serialized into diagnostics. When a
 development service is ready, human output prints its address, for example
 `✓ wordpress ready at http://127.0.0.1:8888/`; the port is 8888 or the next
-free one. The site's admin password is not shown yet
-(`wordpresshx-sdk-plan.6.7`).
+free one. For the WordPress site that `wphx dev` installs for a plugin, the
+next three lines give its admin login:
+
+```text
+✓ wordpress ready at http://127.0.0.1:8888/
+  log in at http://127.0.0.1:8888/wp-admin/
+  user: wordpresshx_admin
+  password: 3f0c…(64 hexadecimal characters)
+```
+
+The `service-ready` JSON event carries the same values as
+`adminLogin: {url, user, password}`. The password is 32 bytes from Node's
+cryptographic random generator, written as hexadecimal, and is new each time
+the site is installed: on each start of `wphx dev`, and after a restart of a
+crashed site. It reaches the installer only through the environment of the
+`docker compose` process; it is not written to the Compose or bootstrap files.
+The site listens on 127.0.0.1 only, and Ctrl-C deletes it with its database.
+The password is printed so that the developer who started `wphx dev` can log
+in; anything that records the output, such as a CI log, records it too.
+Content does not survive a restart yet (`wordpresshx-sdk-plan.6.7`).
 
 ## Blocks and editor assets
 

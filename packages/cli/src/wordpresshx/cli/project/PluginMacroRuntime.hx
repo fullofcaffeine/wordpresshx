@@ -10,30 +10,55 @@ import wordpresshx.cli.CliFailure;
 class PluginMacroRuntime {
 	static inline final RESOURCE_ID = "wordpresshx-project-api";
 	static inline final SOURCE_PATH = "wordpresshx/WordPress.hx";
+	static inline final TEST_RUNNER_RESOURCE_ID = "wordpresshx-test-runner";
+	static inline final TEST_RUNNER_PATH = "wordpresshx/TestRunner.hx";
 	static inline final TEMPORARY_PREFIX = "wordpresshx-plugin-plan-";
 
 	public static function prepare(context:ProjectContext):PluginMacroInvocation {
-		assertNoProjectShadow(context);
+		return materialize(context, [SOURCE_PATH => projectApiSource()], context.bootstrap.sourceRoots.copy());
+	}
+
+	/**
+		The invocation of `wphx test`. It adds the test runner, the entry point
+		of that compile, and counts the test roots as source roots, so that test
+		code keeps the markup package boundary of source code.
+	**/
+	public static function prepareTests(context:ProjectContext):PluginMacroInvocation {
+		return materialize(context, [
+			SOURCE_PATH => projectApiSource(),
+			TEST_RUNNER_PATH => resource(TEST_RUNNER_RESOURCE_ID, "packaged Haxe test runner resource is missing")
+		], context.bootstrap.sourceRoots.concat(context.bootstrap.testRoots));
+	}
+
+	public static function projectApiSource():String {
+		return resource(RESOURCE_ID, "packaged Haxe project API resource is missing");
+	}
+
+	static function materialize(context:ProjectContext, sources:Map<String, String>, sourceRoots:Array<String>):PluginMacroInvocation {
+		for (path in sources.keys()) {
+			assertNoProjectShadow(context, path);
+		}
 		final temporaryRoot = Fs.mkdtempSync(Path.join(Os.tmpdir(), TEMPORARY_PREFIX));
 		final sourceRoot = Path.join(temporaryRoot, "source");
-		final sourcePath = Path.join(sourceRoot, SOURCE_PATH);
-		ensureDirectory(Path.dirname(sourcePath));
-		final source = projectApiSource();
-		Fs.writeFileSync(sourcePath, source, {flag: "wx", mode: 0x1a4});
+		for (path => source in sources) {
+			final sourcePath = Path.join(sourceRoot, path);
+			ensureDirectory(Path.dirname(sourcePath));
+			Fs.writeFileSync(sourcePath, source, {flag: "wx", mode: 0x1a4});
+		}
 		return {
 			temporaryRoot: temporaryRoot,
 			sourceRoot: sourceRoot,
 			planPath: Path.join(temporaryRoot, "plugin-plan.json"),
 			projectId: PluginPlanReader.configuredProjectId(context),
 			profileId: context.profileId(),
-			sourceRoots: context.bootstrap.sourceRoots.copy()
+			sourceRoots: sourceRoots
 		};
 	}
 
-	public static function projectApiSource():String {
-		final source = Resource.getString(RESOURCE_ID);
+	static function resource(id:String, missing:String):String {
+		final source = Resource.getString(id);
 		if (source == null || source.length == 0) {
-			throw new CliFailure("WPHX3300", "packaged Haxe project API resource is missing", 70, "haxe-typing-and-plan");
+			throw new CliFailure("WPHX3300", missing, 70, "haxe-typing-and-plan");
 		}
 		return source;
 	}
@@ -75,9 +100,9 @@ class PluginMacroRuntime {
 		removeTree(invocation.temporaryRoot);
 	}
 
-	static function assertNoProjectShadow(context:ProjectContext):Void {
+	static function assertNoProjectShadow(context:ProjectContext, path:String):Void {
 		for (root in context.bootstrap.sourceRoots.concat(context.bootstrap.testRoots)) {
-			final relative = root + "/" + SOURCE_PATH;
+			final relative = root + "/" + path;
 			if (Fs.existsSync(Path.resolve(context.bootstrap.root, relative))) {
 				throw new CliFailure("WPHX3302", "project source may not shadow the packaged WordPressHx compile-time API", 6, "haxe-typing-and-plan",
 					relative, [
