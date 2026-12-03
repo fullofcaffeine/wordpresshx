@@ -1,5 +1,13 @@
 # WordPressHx CLI
 
+`wphx` is the command a plugin author runs. `wphx build` turns a Haxe and HXX
+plugin project into an ordinary WordPress plugin folder and an installable
+ZIP; `wphx check` runs the same compile-time checks without writing files;
+`wphx dev` runs the plugin in a local WordPress 7.0 site.
+[Why WordPressHx](../../docs/why-wordpresshx.md) explains what those checks
+catch that hand-written PHP and JavaScript do not. The package is not
+published; [build it from this checkout](#build-wphx-from-this-checkout).
+
 `@wordpress-hx/cli` is the version-matched host executable for WordPressHx.
 SDK-043 adds the production Haxe command foundation at `wphx`; SDK-025's
 private `wphx-sdk` trace launcher remains as a compatibility alias for its
