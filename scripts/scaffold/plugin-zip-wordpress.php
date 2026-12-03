@@ -15,6 +15,11 @@ declare(strict_types=1);
 //   remove <plugin>
 //       What the Deactivate and Delete links of wp-admin/plugins.php do:
 //       deactivate_plugins() and then delete_plugins().
+//   update-check
+//       What wp_update_plugins() sends to the WordPress.org plugin update
+//       check when its twelve-hour timer runs out. The request is captured
+//       before it leaves the site and answered with an empty 200 response, so
+//       WordPress records no update and does not retry over plain HTTP.
 //
 // The last line of the output is one JSON object. Before it, install prints
 // the HTML that the upload screen shows the administrator; the skin flushes
@@ -22,9 +27,10 @@ declare(strict_types=1);
 
 $command = $argv[1] ?? '';
 $valid = ($command === 'install' && $argc === 4 && in_array($argv[3], array('ziparchive', 'pclzip'), true))
-    || ($command === 'remove' && $argc === 3);
+    || ($command === 'remove' && $argc === 3)
+    || ($command === 'update-check' && $argc === 2);
 if (!$valid) {
-    fwrite(STDERR, "usage: plugin-zip-wordpress.php install <zip> ziparchive|pclzip | remove <plugin>\n");
+    fwrite(STDERR, "usage: plugin-zip-wordpress.php install <zip> ziparchive|pclzip | remove <plugin> | update-check\n");
     exit(2);
 }
 
@@ -82,6 +88,43 @@ $tree = static function (string $directory): array {
     ksort($files, SORT_STRING);
     return $files;
 };
+
+if ($command === 'update-check') {
+    $requests = array();
+    // Priority 11 runs after the offline filter above and replaces its error.
+    add_filter(
+        'pre_http_request',
+        static function ($preempt, $args, $url) use (&$requests) {
+            $requests[] = array('args' => $args, 'url' => $url);
+            return array(
+                'headers' => array(),
+                'body' => '',
+                'response' => array('code' => 200, 'message' => 'OK'),
+                'cookies' => array(),
+                'filename' => null,
+            );
+        },
+        11,
+        3
+    );
+    delete_site_transient('update_plugins');
+    wp_update_plugins();
+    $sent = isset($requests[0]['args']['body']['plugins']) ? json_decode($requests[0]['args']['body']['plugins'], true) : null;
+    echo wp_json_encode(
+        array(
+            'requests' => array_map(
+                static function (array $request): array {
+                    return array('method' => $request['args']['method'], 'url' => $request['url']);
+                },
+                $requests
+            ),
+            // The plugin list in the request: compact('plugins', 'active') in wp_update_plugins().
+            'sent' => $sent,
+        ),
+        JSON_UNESCAPED_SLASHES
+    ), "\n";
+    exit(0);
+}
 
 if ($command === 'install') {
     $package = $argv[2];

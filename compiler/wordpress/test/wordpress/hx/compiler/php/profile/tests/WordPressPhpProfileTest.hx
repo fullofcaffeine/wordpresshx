@@ -24,6 +24,7 @@ class WordPressPhpProfileTest {
 		assertSnapshots(first);
 		assertPublicShapes(first);
 		assertNegativePlans(profile);
+		assertUpdateUri();
 		WordPressPublicAdapterTest.run();
 		WordPressLifecycleTest.run();
 		WordPressSourceCorrelationTest.run();
@@ -122,6 +123,23 @@ class WordPressPhpProfileTest {
 		if (valid.files.length != 3) {
 			throw "artifact file inventory was mutable through its getter";
 		}
+	}
+
+	/**
+		WordPress 5.8 documents `Update URI: false` for a plugin that no update
+		server may update; any other value must be the https address of the
+		plugin's own update server.
+	**/
+	static function assertUpdateUri():Void {
+		final header = (updateUri:String) -> new PluginHeader("Acme Books", "Description", "1.0.0", "7.0", "7.4", "Author", "Pending", "acme-books",
+			"/languages", false, null, null, null, updateUri);
+		final entries = header("false").orderedEntries();
+		final last = entries[entries.length - 1];
+		assertEquals("Update URI: false", last.label + ": " + last.value, "disabled Update URI entry");
+		final own = header("https://updates.example.com/acme-books/").orderedEntries();
+		assertEquals("https://updates.example.com/acme-books/", own[own.length - 1].value, "own Update URI entry");
+		assertThrows(() -> header("http://updates.example.com/acme-books/"), "Update URI without https");
+		assertThrows(() -> header("False"), "Update URI that is neither false nor https");
 	}
 
 	static function ensureParent(path:String):Void {
