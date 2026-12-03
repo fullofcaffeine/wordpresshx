@@ -61,8 +61,9 @@ final current:TodoState = DataStores.snapshot(store);
 DataStores.send(store, TodoDomain.toggleTask("invite-review"));
 ~~~
 
-Passing a string or another store's action to `send` does not produce a late
-Redux error; Haxe rejects the program.
+`send` takes only this store's action type, so passing a string does not
+produce a late Redux error: Haxe rejects the program. Step 4 of the check
+below tries this.
 
 ## Build and check it
 
