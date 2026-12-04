@@ -75,9 +75,14 @@ assert_compile_negative() {
 	local stock_stderr="${temporary_root}/stock-negative-${fixture}.stderr"
 	local negative_diagnostic
 	local negative_status
+	# A fixture may keep library classes, outside its source root, in lib/.
+	local library=()
+	if [[ -d "${package_root}/test/semantic-matrix/negative/${fixture}/lib" ]]; then
+		library=(-cp "test/semantic-matrix/negative/${fixture}/lib")
+	fi
 	if ! (
 		cd "${package_root}"
-		haxe -cp "test/semantic-matrix/negative/${fixture}/src" --run semantics.Main
+		haxe "${library[@]+"${library[@]}"}" -cp "test/semantic-matrix/negative/${fixture}/src" --run semantics.Main
 	) >"${stock_stdout}" 2>"${stock_stderr}"; then
 		printf '%s\n' "$(<"${stock_stderr}")" >&2
 		echo "semantic negative fixture is not valid under stock Haxe: ${fixture}" >&2
@@ -301,6 +306,11 @@ assert_compile_negative "record-class-nested-field" "Main.hx:9: characters 2-29 
 assert_compile_negative "record-class-nullable-field" "Main.hx:5: characters 2-39 : reflaxe.php cannot take card as a record parameter: field note is Null<String>"
 assert_compile_negative "record-class-native-field" "Main.hx:4: characters 22-50 : reflaxe.php cannot take card as a record parameter: field title is renamed with @:native"
 assert_compile_negative "record-class-computed-initializer" "Main.hx:4: characters 23-39 : reflaxe.php cannot take card as a record parameter: field title is initialized with an expression that is not a constant of its type"
+# A record class is declared in the source root: a compilation server types a
+# library module once, so its constructor would read differently warm and cold.
+# It has no PHP class, so @:native would rename nothing.
+assert_compile_negative "record-class-outside-source-root" "LibCard.hx:4: lines 4-6 : reflaxe.php cannot take card as a record parameter: class LibCard is declared outside the source root"
+assert_compile_negative "record-class-native-class" "Main.hx:3: lines 3-5 : reflaxe.php cannot take card as a record parameter: class Card is renamed with @:native"
 assert_compile_negative "record-class-superclass" "Main.hx:5: lines 5-7 : reflaxe.php cannot take card as a record parameter: class Card extends or implements another type"
 assert_compile_negative "record-class-optional-field" "Main.hx:5: characters 13-38 : reflaxe.php cannot take card as a record parameter: field note is optional"
 assert_compile_negative "record-class-no-fields" "Main.hx:3: characters 20-33 : reflaxe.php cannot take card as a record parameter: class Card has no fields"
