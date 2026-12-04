@@ -1,25 +1,30 @@
 #!/usr/bin/env python3
 """A Haxe-only settings page, built by wphx and used in real WordPress 7.0.
 
-The plugin source is Haxe only: a WordPress.plugin declaration with one
-SettingsPage.options page (a text setting and a checkbox), the typed sanitize
-methods, the page's intro (a server HXX function in the markup package), and
-readers of the settings. A the_title filter and a REST route handler take
-settings as parameters after their WordPress values, an init action takes
-only settings (one from a second settings page), and a dynamic block,
-declared in the editor entry, renders with a markup function that takes its
-attribute and then both settings. An admin_menu action takes only its
-WordPress argument. The compiled wphx CLI given as
-the first argument builds it; this script checks the generated registrations,
-page method, and readers, refuses rewritten plans (including a rewritten list
-of the settings a render function takes, an action argument renamed to a
-setting, and two settings swapped) and an intro whose reflaxe.php
+The plugin source is Haxe only: a WordPress.plugin declaration with two
+settings pages, each from a settings class (GreetingSettings: a text with the
+default "Hello" and a checkbox checked by default; SignatureSettings: one
+text), one typed sanitize method, the first page's intro (a server HXX
+function in the markup package), and readers of the settings. A the_title
+filter and a REST route handler take GreetingSettings after their WordPress
+values, an init action takes only settings (both classes), and a dynamic
+block, declared in the editor entry, renders with a markup function that
+takes its attribute and then GreetingSettings. An admin_menu action takes
+only its WordPress argument. The compiled wphx CLI given as the first
+argument builds it; this script checks the generated registrations, page
+method, sanitize callbacks (also for settings without a Haxe sanitize
+method) and readers, refuses rewritten plans (including a render entry that
+names another settings class, an action argument turned into a settings
+object, and two settings classes swapped) and an intro whose reflaxe.php
 signature differs from its stock one, installs the plugin on a fresh
-checksum-pinned WordPress 7.0/MySQL site, and then drives the page over HTTP
-as an administrator and as a subscriber. Saving the page changes what the
-route answers, what the block renders on the public page, and the filtered
-title; values of another PHP type stored directly read as their coerced
-value, without a TypeError.
+checksum-pinned WordPress 7.0/MySQL site, and then drives the pages over HTTP
+as an administrator and as a subscriber. The readers get the declared
+defaults before any save, also get_option called by other code after init;
+saving the defaults stores no row; a cleared text and an unticked
+default-on box read back as saved. Saving the page changes what the route
+answers, what the block renders on the public page, and the filtered title;
+values of another PHP type stored directly read as the defaults, without a
+TypeError.
 
 Every expected value below is written by hand from WordPress 7.0 behavior:
 add_options_page refuses the page to a user without the capability with
@@ -29,7 +34,9 @@ level of permission." and a bad nonce with "The link you followed has
 expired." (check_admin_referer, wp_nonce_ays), trims and unslashes each
 submitted value, passes it through sanitize_option, stores it with
 update_option (a false value is stored as an empty string, true as "1"), and
-redirects with settings-updated=true; esc_attr and esc_html write & < > " '
+redirects with settings-updated=true; update_option stores nothing when the
+value equals what get_option returns, the registered default for an option
+never saved; esc_attr and esc_html write & < > " '
 as &amp; &lt; &gt; &quot; &#039;. The intro's HTML is written by hand from
 the HXX source below: whitespace between tags is dropped, a value in an
 attribute goes through esc_attr and a value in text through esc_html.
@@ -437,9 +444,9 @@ final class Tamper {
 PLAN_TAMPERING = (
     ('"capability":"manage_options"', '"capability":"read"', "plugin settings page capability is not a reviewed WordPress capability"),
     (
-        '"slug":"greeting-settings","sourcePath"',
-        '"slug":"general","sourcePath"',
-        "plugin settings page slug general is not the one its position and settings class give it",
+        '"slug":"greeting-settings-signature"',
+        '"slug":"greeting-settings-other"',
+        "plugin settings page slug greeting-settings-other is not the one its position and settings class give it",
     ),
     (
         '"name":"greeting_settings_text"',

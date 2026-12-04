@@ -29,26 +29,30 @@ duplicate registration, one hook declared by two fields, and a hook reference
 made without Hook.declareFilter, which the registration checks again.
 
 Settings pages are checked the same way: the positive fixture must produce
-test/project-api/expected/settings-plan.json, and the Settings API generator
-must print test/settings-adapter/expected/SettingsAdapter.php.txt. That PHP,
-run against recording stand-ins for the WordPress functions, must pass only
-values of the setting's type to the typed sanitize method, keep the stored
-value otherwise, route a stored text value through esc_attr, print the form
-only for a user with the capability, and print a page's server HXX intro
-between its heading and its form with each setting's value as its field shows
-it. A filter whose callback takes settings after the title must get each one
-from the setting's generated method, by the same rule, and only the title from
+test/project-api/expected/settings-plan.json (two settings classes, one with
+an @:option, a derived label, sanitize methods for some fields, an intro, and
+a filter, an action, a markup filter, a route and a render function that take
+settings classes), and the Settings API generator must print
+test/settings-adapter/expected/SettingsAdapter.php.txt. That PHP, run against
+recording stand-ins for the WordPress functions, must pass only values of the
+setting's type to the typed sanitize method (or store them as they are for a
+setting without one), keep the stored value otherwise, read a stored value of
+another PHP type as the setting's default, route a stored text value through
+esc_attr, print the form only for a user with the capability, and print a
+page's server HXX intro between its heading and its form, given the page's
+settings record. A filter and an action that take a settings object must get
+one built from the setting methods, by the same rule, and only the title from
 WordPress.
 
-A hook callback, route handler, or render function parameter whose name starts
-with the option prefix receives that setting: the positive settings fixture
-must record such parameters in its plan, and the negative fixtures must fail
-for an unknown setting, a setting of the other type, a setting before a
-WordPress argument, a filter whose first parameter is named like a setting, a
-route path group with the prefix, and a sanitize callback that asks for a
-setting. The private compile's check must refuse a planned signature that
-renames a WordPress argument to a setting, swaps two settings of one type, or
-plans a Void result for a method that returns a value.
+The negative fixtures cover the settings class (unknown metadata, defaults,
+types, field names and options, the class's shape and module, its package),
+the page (listing, derived slugs and titles, options, sanitize methods), the
+settings parameters of callbacks (an unlisted class, order, a filter's first
+place, Null, optional, a repeat, a misspelled field, a route answer field),
+the intro, and the private compile's check of a rewritten plan that turns a
+WordPress argument into a settings object or names another settings class.
+A fixture whose error is in the settings class it lists names that file in
+NEGATIVE_PATHS.
 
 The plan's JSON comes from one definition, wordpresshx.plan.PluginPlanCodec,
 which the macro runs in the Haxe interpreter to write a plan and wphx runs in

@@ -268,6 +268,7 @@ SCOPE = (
      r'variant="secondary"|isPressed=\{ vegetarian \}|__next40pxDefaultSize|__nextHasNoMarginBottom'),
     ("scope", "haxe", "src/recipe/cards/Kitchen.hx", "typed route answers Conversion and KitchenStatus",
      r"typedef Conversion.*?\n\}\n.*?typedef KitchenStatus.*?\n\}"),
+    ("scope", "haxe", "src/recipe/cards/Kitchen.hx", "typed route answer CardInfo", r"typedef CardInfo.*?\n\}"),
     ("scope", "haxe", "src/recipe/cards/Kitchen.hx", "typed route answers LatestPosts, DraftSummary and PostSummary",
      r"typedef LatestPosts.*?\n\}\n.*?typedef DraftSummary.*?\n\}\n.*?typedef PostSummary.*?\n\}"),
     ("scope", "haxe", "src/recipe/cards/Kitchen.hx", "named constants for the post counts (the twin writes 5 and 2)",

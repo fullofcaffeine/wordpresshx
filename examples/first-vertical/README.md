@@ -9,7 +9,8 @@ This is the example for milestone M1 (`wordpresshx-sdk-plan.5`). It uses each
 plugin capability on `main` once: an action, a filter, a public REST route, a
 REST route that needs a capability, three REST routes that read posts and the
 site's name from WordPress, a dynamic block whose front end is server HXX,
-and a settings page.
+and a settings page whose settings the block, a public REST route and the
+page's intro read.
 
 **QA tier: Tier B, capability showcase.** One command builds this source with
 `wphx build`, installs the ZIP in a fresh WordPress 7.0 site through
@@ -28,15 +29,16 @@ in the block editor, and removes the plugin again. See
 | Public REST route that reads posts | `Kitchen.latest` (`Posts.query`, `SiteInfo.name`) | `GET /wp-json/recipe-cards/v1/latest` answers the site title, how many of the five newest published blog posts exist, and the stored titles of the newest and the oldest of them. The titles are the raw stored ones, so the title filter does not label them. |
 | REST route for editors that reads drafts | `Kitchen.drafts` (`Posts.query`) | `GET /wp-json/recipe-cards/v1/drafts` answers, to users who can `edit_posts`, how many of the two newest drafts they may read it found and the newest one's stored title. An author gets their own drafts; an administrator gets everyone's. |
 | Public REST route that reads one post | `Kitchen.post` (`Posts.get`) | `GET /wp-json/recipe-cards/v1/posts/<id>` answers `found`, `type`, `status` and the stored `title` of a published post or page. A draft or a private post is found only for a user who may read it. A trashed post, an attachment, a revision, a post of another type and a missing id answer `found: false` to everyone. |
-| Dynamic block "Recipe card" | `editor/Editor.hx`, `editor/RecipeEditor.hx`, `markup/RecipeCard.hx` | The editor shows the Haxe edit view: a dish name field, an "Add 5 minutes" button and a button that turns the vegetarian flag on or off. The post stores only the attributes. On each page view, WordPress calls the server HXX function `RecipeCard.render`, which writes the card with every value escaped. |
-| Settings > Recipe cards | `Site.hx` (`SettingsPage.options`), `Kitchen.cleanFooter`, `Kitchen.keepShowTime`, `markup/SettingsIntro.hx` | A WordPress Settings API page with a text field, "Card footer" (trimmed to 60 characters), and a checkbox, "Show cooking time". Above the native form, the server HXX intro `SettingsIntro.render` shows the saved values. Only administrators (`manage_options`) can open and save it. |
+| Dynamic block "Recipe card" | `editor/Editor.hx`, `editor/RecipeEditor.hx`, `markup/RecipeCard.hx` | The editor shows the Haxe edit view: a dish name field, an "Add 5 minutes" button and a button that turns the vegetarian flag on or off. The post stores only the attributes. On each page view, WordPress calls the server HXX function `RecipeCard.render` with the attributes and the settings. It writes the card with every value escaped: the cooking time while "Show cooking time" is checked, and the card footer unless it is empty. |
+| Public REST route that reads the settings | `Kitchen.card` | `GET /wp-json/recipe-cards/v1/card` answers the card footer and whether cards show the cooking time, such as `{"footer":"Cooked with Recipe Cards","showTime":true}` before anything is saved. |
+| Settings > Recipe Cards | `CardSettings.hx`, `Site.hx` (`SettingsPage.of`), `Kitchen.cleanFooter`, `markup/SettingsIntro.hx` | A WordPress Settings API page with a text field, "Card footer" (trimmed to 60 characters, default "Cooked with Recipe Cards"), and a checkbox, "Show cooking time" (checked by default). Above the native form, the server HXX intro `SettingsIntro.render` shows the saved values. Only administrators (`manage_options`) can open and save it. |
 
-The block, the filter and the routes do not read the settings yet; only the
-settings page's intro receives them. WordPressHx can now pass a setting to a
-hook callback, a route handler or a render function as a parameter named after
-it (see
-[Settings in hooks, routes, and render functions](../../packages/cli/README.md#settings-in-hooks-routes-and-render-functions)),
-and a follow-up will use that here (`wordpresshx-sdk-plan.5.19`).
+The settings are the fields of one class, `CardSettings`: each field is one
+WordPress option (`recipe_cards_footer`, `recipe_cards_show_time`), and its
+initializer is the default. The block's render function, the `card` route and
+the intro take the class as a parameter and read `settings.footer` and
+`settings.showTime` (see
+[Settings pages](../../packages/cli/README.md#settings-pages)).
 
 The `/wp-json/` paths need pretty permalinks. On any site,
 `/?rest_route=/recipe-cards/v1/convert/250` reaches the same route.
@@ -48,23 +50,27 @@ The source you edit:
 - [`src/recipe/cards/Site.hx`](src/recipe/cards/Site.hx): the plugin
   declaration, `WordPress.plugin({...})`, with its hooks, routes and settings
   page.
+- [`src/recipe/cards/CardSettings.hx`](src/recipe/cards/CardSettings.hx):
+  the settings, one field per option, each initializer its default.
 - [`src/recipe/cards/Kitchen.hx`](src/recipe/cards/Kitchen.hx): the hook
-  callbacks, route handlers and setting sanitizers. wphx compiles them with
+  callbacks, route handlers and the footer sanitizer. wphx compiles them with
   the Haxe PHP target into the plugin's private runtime and calls them from
   generated adapters that check each argument's type first. Three route
-  handlers read WordPress through `wordpresshx.api`.
+  handlers read WordPress through `wordpresshx.api`, and `card` reads the
+  settings.
 - [`src/recipe/cards/markup/RecipeCard.hx`](src/recipe/cards/markup/RecipeCard.hx):
   the block's front end, server HXX compiled to PHP by reflaxe.php.
 - [`src/recipe/cards/markup/SettingsIntro.hx`](src/recipe/cards/markup/SettingsIntro.hx):
-  the settings page's intro, also server HXX. It takes one parameter per
-  setting, named after the option.
+  the settings page's intro, also server HXX. It takes the settings class.
 - [`src/recipe/cards/editor/`](src/recipe/cards/editor): the block, compiled
   to the editor script with Genes. `Editor.hx` declares it,
   `RecipeAttributes.hx` lists its attributes, each with its default as the
   field's initializer, and `RecipeEditor.hx` is the edit view.
 - [`test/recipe/cards/KitchenTest.hx`](test/recipe/cards/KitchenTest.hx):
-  tests of `Kitchen`'s route handler, filter and footer sanitizer, which
-  `npm test` (`wphx test`) runs on the Haxe interpreter.
+  tests of `Kitchen`'s route handlers, filter and footer sanitizer, which
+  `npm test` (`wphx test`) runs on the Haxe interpreter. `cardReadsTheSettings`
+  builds settings objects as `{}` (the defaults) and
+  `{footer: "Serves four", showTime: false}`.
 
 `wphx new plugin recipe-cards` created the project; the directory was then
 renamed to `first-vertical`. These files came from that command and stay as
@@ -106,7 +112,7 @@ removes the files the build wrote.
 
 `npm test` runs `wphx test`: it compiles `test/recipe/cards/KitchenTest.hx`
 and `SiteTest.hx` with the plugin source, runs each test on the Haxe
-interpreter, and prints `4 passed, 0 failed`. A test that throws makes it
+interpreter, and prints `5 passed, 0 failed`. A test that throws makes it
 exit with status 5. It needs no WordPress and no PHP.
 
 `wphx dev`, run in the same directory, also needs Docker with Compose v2. It
@@ -115,7 +121,7 @@ active, and prints `✓ wordpress ready at http://127.0.0.1:8888/` (or the next
 free port), then the `wp-admin` address, the user `wordpresshx_admin` and a
 password made for this site. `/?rest_route=/recipe-cards/v1/convert/250` at
 that address answers `{"grams":250,"ounces":9}`. Log in to add the Recipe
-card block to a post and to open Settings > Recipe cards (see
+card block to a post and to open Settings > Recipe Cards (see
 [Not covered](#not-covered) for what is checked there). Ctrl-C stops it and
 removes the site with its content; the next start makes a new site and a new
 password (`wordpresshx-sdk-plan.6.7`).
@@ -170,12 +176,17 @@ from WordPress 7.0 behavior. In order, it:
 4. **Checks the title filter:** a post titled `Recipe: Lemon pancakes` has
    the REST title `Lemon pancakes (recipe)` and shows it on its public page;
    a post titled `Pancake tips` does not change.
-5. **Checks the settings page:** an administrator sees the heading, the intro
-   and the form, with both fields and the intro at their defaults; a save with
-   the page's nonce stores the footer as `Kitchen.cleanFooter` cuts it and the
-   checkbox as `"1"`, and the page shows "Settings saved.", the stored values
-   in the fields, and the same values in the intro, with `&` escaped in both; a forged nonce gets 403 and
-   stores nothing; a subscriber gets 403 for the page and for `options.php`.
+5. **Checks the settings page and its readers:** before anything is saved,
+   the `card` route, a published card on its public page, the intro and the
+   fields show the defaults (the default footer, the cooking time shown). A
+   save with the page's nonce and the box unticked stores the footer as
+   `Kitchen.cleanFooter` cuts it and the checkbox as `""`, and the page shows
+   "Settings saved.", the stored values in the fields and the intro, with `&`
+   escaped. The public card then shows the saved footer, escaped, without the
+   cooking time, and the route answers the same; ticking the box again shows
+   the cooking time again. A forged nonce gets 403 and stores nothing; a
+   subscriber gets 403 for the page and for `options.php`. The check ends
+   with the defaults saved again, which the editor check's cards show.
 6. **Uses the block in the editor** with Playwright: inserts "Recipe card"
    through the block inserter, types the dish, clicks "Add 5 minutes" and the
    vegetarian button, and publishes. The post stores only the block comment
@@ -190,8 +201,7 @@ from WordPress 7.0 behavior. In order, it:
 
 ## Not covered
 
-- The block, the filter and the routes do not read the settings yet
-  (`wordpresshx-sdk-plan.5.19`).
+- The filter does not read the settings.
 - `wphx dev` with this example is checked only up to its ready line and
   login, one route answer, a login with the printed password, the settings
   page as the administrator, and a Ctrl-C exit that removes the site's Docker

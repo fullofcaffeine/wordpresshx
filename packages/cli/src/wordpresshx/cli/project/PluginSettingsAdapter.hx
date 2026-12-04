@@ -49,8 +49,11 @@ import wordpresshx.plan.PluginPlan;
 	class: one value per setting of the page, read through those methods.
 	Code compiled by stock Haxe gets an instance of the settings class,
 	built with the constructor that `@:structInit` gives it, whose
-	parameters are the fields in declaration order. Markup-package code,
-	compiled by reflaxe.php, gets a record: a PHP array keyed by field name.
+	parameters are the fields in declaration order; the setting methods
+	never return null, so no field falls back to its initializer.
+	Markup-package code, compiled by reflaxe.php, gets a record: a PHP array
+	keyed by field name. The two lanes never pass a settings value to each
+	other: each adapter builds the value for the one function it calls.
 
 	A page with an intro prints, between its heading and its form, the
 	`ServerMarkup` that its markup-package function returns for the values

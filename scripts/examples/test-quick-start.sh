@@ -25,7 +25,7 @@ set -euo pipefail
 # login under it; the test then asks that site for the plugin's public REST
 # route and expects the answer Kitchen.convert gives for 250 grams. It logs
 # in to wp-admin over HTTP with the printed user and password, the way the
-# login form does, and loads Settings > Recipe cards as that administrator.
+# login form does, and loads Settings > Recipe Cards as that administrator.
 # It stops `wphx dev` with SIGINT, as Ctrl-C does. `wphx dev` must then exit
 # with status 130 and leave none of the site's Docker containers, networks or
 # volumes (found by the Compose project of its .wphx/runtime file). Expected
@@ -102,8 +102,9 @@ expect_lines "${test_output}" \
   "✓ recipe.cards.KitchenTest.convertRoundsToWholeOunces" \
   "✓ recipe.cards.KitchenTest.labelRecipeChangesOnlyRecipeTitles" \
   "✓ recipe.cards.KitchenTest.cleanFooterKeepsSixtyCharactersWithoutEdgeSpaces" \
+  "✓ recipe.cards.KitchenTest.cardReadsTheSettings" \
   "✓ recipe.cards.SiteTest.targetIsTyped" \
-  "4 passed, 0 failed" \
+  "5 passed, 0 failed" \
   "✓ test"
 
 # A new plugin's scaffolded test passes, and a test that throws fails the run.
@@ -218,10 +219,11 @@ if [[ "${login_status}" != "302" ]] || ! grep -q "wordpress_logged_in_" "${cooki
   exit 1
 fi
 settings_html="$(curl --fail --silent --show-error --max-time 30 --cookie "${cookies}" "${settings_page}")"
-# The generated page method and SettingsIntro.render, with no option saved yet.
-expected_page_start='<div class="wrap"><h1>Recipe cards</h1><div class="recipe-cards-intro"><p>Card footer: <strong></strong></p><p>Show cooking time: <strong>no</strong></p></div><form action="options.php" method="post">'
+# The generated page method and SettingsIntro.render, with no option saved yet:
+# the defaults that CardSettings declares.
+expected_page_start='<div class="wrap"><h1>Recipe Cards</h1><div class="recipe-cards-intro"><p>Card footer: <strong>Cooked with Recipe Cards</strong></p><p>Show cooking time: <strong>yes</strong></p></div><form action="options.php" method="post">'
 if [[ "${settings_html}" != *"${expected_page_start}"* ]]; then
-  echo "Settings > Recipe cards did not show its heading, intro and form to the administrator" >&2
+  echo "Settings > Recipe Cards did not show its heading, intro and form to the administrator" >&2
   exit 1
 fi
 
