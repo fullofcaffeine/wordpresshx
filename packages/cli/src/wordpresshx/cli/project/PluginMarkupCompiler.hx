@@ -255,6 +255,10 @@ class PluginMarkupCompiler {
 			}
 			arguments.push("--macro");
 			arguments.push("reflaxe.php.compiler.CompilerInit.Start()");
+			// After CompilerInit: Haxe runs the after-typing callback registered last first,
+			// so the refusal of wordpresshx.api comes before reflaxe.php lowers that code.
+			arguments.push("--macro");
+			arguments.push("wordpresshx.WordPress.rejectApiInMarkup(\"" + packageName + "\")");
 			final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(haxe, arguments, {
 				cwd: Path.join(sdk, "packages/hxx"),
 				encoding: "utf8",

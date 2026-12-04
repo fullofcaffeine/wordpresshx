@@ -71,8 +71,9 @@ fi
 if [[ ! -f "${repository_root}/packages/gutenberg/build-tooling/node_modules/@wordpress/scripts/bin/wp-scripts.js" ]]; then
   npm --prefix "${repository_root}/packages/gutenberg/build-tooling" ci --ignore-scripts --no-audit --no-fund
 fi
-haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter" -s "${package_root}/test/rest-adapter" -s "${package_root}/test/plugin-blocks" -s "${package_root}/test/settings-adapter" -s "${package_root}/test/plugin-markup" -s "${package_root}/test/plugin-dynamic-block"
+haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter" -s "${package_root}/test/rest-adapter" -s "${package_root}/test/plugin-blocks" -s "${package_root}/test/settings-adapter" -s "${package_root}/test/plugin-markup" -s "${package_root}/test/plugin-dynamic-block" -s "${package_root}/test/wordpress-api"
 python3 "${package_root}/scripts/test-project-api.py"
+python3 "${package_root}/scripts/test-wordpress-api.py"
 
 if ! python3 - \
 	"${package_root}/project-api" \
@@ -125,7 +126,8 @@ if ! python3 - \
 	"${package_root}/test/plugin-blocks" \
 	"${package_root}/test/settings-adapter" \
 	"${package_root}/test/plugin-markup" \
-	"${package_root}/test/plugin-dynamic-block" <<'PY'
+	"${package_root}/test/plugin-dynamic-block" \
+	"${package_root}/test/wordpress-api" <<'PY'
 import re
 import sys
 from pathlib import Path

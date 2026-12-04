@@ -1,0 +1,128 @@
+package wordpresshx.api._php;
+
+#if php
+import php.NativeAssocArray;
+import wordpresshx.api._php.Native;
+import wordpresshx.api.Post;
+import wordpresshx.api.PostStatus;
+import wordpresshx.api.PostType;
+
+/**
+	`Posts` on PHP: WordPress's `get_posts` and `get_post`, with every value
+	narrowed (see `NativeValue`) before it becomes a `Post`.
+
+	A value that does not fit is dropped or replaced, never passed on:
+
+	- a result of `get_posts` that is not an array reads as no posts;
+	- an item that is not a `WP_Post` is skipped (`get` returns null);
+	- so is a post whose `ID` is not a PHP int from 1 to 2147483647;
+	- so is a post whose type is not in `PostType` or whose status is not in
+	  `PostStatus`: `get_post` returns attachments, revisions, menu items,
+	  trashed posts and every other type and status;
+	- so is a post whose status is not `publish`, unless
+	  `current_user_can('read_post', id)`;
+	- a title or slug that is not a string, or that other code unset, reads
+	  as `""`.
+
+	A query for a status other than `Publish` passes WP_Query's `perm`
+	argument, so the database returns only posts the user may read and
+	`limit` counts them. A filter can still remove posts after the query, so
+	a query can return fewer than `limit` posts.
+**/
+final class PhpPosts {
+	static inline final INT_MAX = 2147483647;
+
+	public static function query(type:PostType, status:PostStatus, limit:Int):Array<Post> {
+		final args = new NativeAssocArray<String>();
+		args["post_type"] = type.toString();
+		args["post_status"] = status.toString();
+		args["numberposts"] = Std.string(limit);
+		args["orderby"] = "date";
+		args["order"] = "DESC";
+		// WP_Query's own permission filter narrows the SQL query, so `limit`
+		// counts posts the user may read: `editable` keeps another author's
+		// draft, pending or scheduled post only for a user who can edit others'
+		// posts, and `readable` keeps another author's private post only for a
+		// user who can read private posts. The read check below still runs.
+		switch status {
+			case Publish:
+			case Private:
+				args["perm"] = "readable";
+			case Draft | Pending | Future:
+				args["perm"] = "editable";
+		}
+		final found = Native.get_posts(args);
+		final posts:Array<Post> = [];
+		if (!Native.is_array(found)) {
+			return posts;
+		}
+		for (value in Native.array_values(found)) {
+			final post = read(value);
+			if (post != null) {
+				posts.push(post);
+			}
+		}
+		return posts;
+	}
+
+	public static function get(id:Int):Null<Post> {
+		return read(Native.get_post(id));
+	}
+
+	static function read(value:NativeValue):Null<Post> {
+		final post = Std.downcast(value, WpPost);
+		if (post == null) {
+			return null;
+		}
+		final fields = Native.get_object_vars(post);
+		final rawId = field(fields, "ID");
+		if (!Native.is_int(rawId)) {
+			return null;
+		}
+		final id = Native.intval(rawId);
+		final type = postType(field(fields, "post_type"));
+		final status = postStatus(field(fields, "post_status"));
+		if (id < 1 || id > INT_MAX || type == null || status == null) {
+			return null;
+		}
+		if (status != PostStatus.Publish && !Native.current_user_can("read_post", id)) {
+			return null;
+		}
+		return {
+			id: id,
+			type: type,
+			status: status,
+			title: text(field(fields, "post_title")),
+			slug: text(field(fields, "post_name"))
+		};
+	}
+
+	/** The property, or null when the post has no such property set. */
+	static function field(fields:NativeAssocArray<NativeValue>, name:String):Null<NativeValue> {
+		return Native.array_key_exists(name, fields) ? fields[name] : null;
+	}
+
+	static function postType(value:NativeValue):Null<PostType> {
+		return switch text(value) {
+			case "post": PostType.Post;
+			case "page": PostType.Page;
+			case _: null;
+		};
+	}
+
+	static function postStatus(value:NativeValue):Null<PostStatus> {
+		return switch text(value) {
+			case "publish": PostStatus.Publish;
+			case "future": PostStatus.Future;
+			case "draft": PostStatus.Draft;
+			case "pending": PostStatus.Pending;
+			case "private": PostStatus.Private;
+			case _: null;
+		};
+	}
+
+	static function text(value:NativeValue):String {
+		return Native.is_string(value) ? Native.strval(value) : "";
+	}
+}
+#end

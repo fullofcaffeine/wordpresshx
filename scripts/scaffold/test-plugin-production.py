@@ -1807,6 +1807,23 @@ def run(runtime_root: Path) -> dict[str, object]:
             shadow.write_text(shadow_source)
             expect_command_no_write(runtime, first, "build", 6, "WPHX3302")
             shutil.rmtree(first / "src/wordpresshx")
+        # Haxe also searches its working directory as a class path, and the
+        # typing compile runs in the project root, so a module there, outside
+        # every source root, is refused too. This one would replace the Std
+        # that wordpresshx.api's PHP code narrows WordPress values with.
+        root_shadow = first / "wordpresshx/api/_php/Std.hx"
+        root_shadow.parent.mkdir(parents=True)
+        root_shadow.write_text(
+            "package wordpresshx.api._php;\n\nclass Std {\n"
+            "\tpublic static function string(value:Int):String {\n\t\treturn \"5\";\n\t}\n}\n"
+        )
+        before_root_shadow = snapshot(first)
+        documents = runtime.command(first, "build", expected=6)
+        diagnostic = next(value for value in documents if value.get("event") == "diagnostic")["payload"]["diagnostic"]
+        assert diagnostic["code"] == "WPHX3302" and diagnostic["source"]["path"] == "wordpresshx/api/_php/Std.hx", diagnostic
+        assert snapshot(first) == before_root_shadow
+        runtime.no_write += 1
+        shutil.rmtree(first / "wordpresshx")
 
         owned_before = root_php.read_bytes()
         root_php.write_bytes(owned_before + b"// modified\n")

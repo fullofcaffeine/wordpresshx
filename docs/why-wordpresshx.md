@@ -348,12 +348,12 @@ One precision about "readable". The adapters and the markup classes are compared
 
 ## 5. What it costs today
 
-- **Plugin code cannot call WordPress functions yet.** This is the biggest limit. A callback works only with the values WordPress passes to it and with the plugin's own settings. It cannot query posts or users, read other options, or call any other WordPress function. Typed bindings are planned (`wordpresshx-khj.1.1`).
+- **Plugin code reads little of WordPress yet.** This is the biggest limit. Hook callbacks, route handlers and settings sanitizers can read posts and pages (`Posts.query`, `Posts.get`) and the site's name and tagline (`SiteInfo`) through `wordpresshx.api`, whose signatures use only Haxe types ([`packages/cli/README.md`](../packages/cli/README.md#reading-wordpress-from-plugin-code-wordpresshxapi)). They cannot write, read users, meta, taxonomies or other options, or call any other WordPress function. Markup functions cannot call the API at all yet; they get only block attributes and settings.
 - **A build step.** You edit Haxe and run `wphx build`, or `wphx dev` for a local WordPress 7.0 site that rebuilds on save. The dev loop is tested for scaffolded plugins (`scripts/dev-loop/test-production.sh`), and for Recipe Cards only up to the first ready line (`scripts/examples/test-quick-start.sh`).
 - **An exact Node version.** `wphx` accepts only Node 22.17.0 for now. A tested range is planned (`wordpresshx-sdk-plan.6.2`).
 - **A slow first run.** The README quick start, from a fresh clone on a loaded macOS machine, took 706 seconds in one recorded measurement, including 364 s to build `wphx` and install its pinned tools, 133 s for `wphx build`, and 176 s for `wphx dev` to start WordPress. CI's quick-start step, which runs after the tools are installed, takes 73 seconds. Both numbers, and the plan to get a fresh clone under five minutes, are in `wordpresshx-sdk-plan.6.19`; they are recorded measurements, not a tested limit.
 - **Pre-release.** No package is published; you build `wphx` from a clone. Nothing is released, and the repository has no license grant yet.
-- **A narrow capability set.** Five hooks. `GET` routes with `Int` and `String` path parameters and flat record answers. One block per plugin with `String`, `Int` and `Bool` attributes and no stylesheet. Text and checkbox settings. No bindings to WordPress functions: plugin code cannot query posts or users, or read options other than its own settings (`wordpresshx-khj.1.1`). No themes. The README's ["Not yet"](../README.md#not-yet) list is the complete and current one.
+- **A narrow capability set.** Five hooks. `GET` routes with `Int` and `String` path parameters and flat record answers. One block per plugin with `String`, `Int` and `Bool` attributes and no stylesheet. Text and checkbox settings. Reading posts, pages and two site options is the only access to WordPress data. No themes. The README's ["Not yet"](../README.md#not-yet) list is the complete and current one.
 - **Markup lives apart.** Server HXX goes in its own package, `<package>.markup`, which reflaxe.php compiles from a small subset of Haxe. Other plugin code cannot call into it: only a registration in `WordPress.plugin` and code inside the package may use it, and anything else is a compile error (`MarkupCrossLane` in `packages/cli/scripts/test-project-api.py`).
 - **A new language.** A PHP or TypeScript developer can read the examples on this page without training, but writing Haxe means learning its type system, its tools (Lix, the compiler) and, when something goes wrong in a declaration, a macro's error message instead of a stack trace. Editor support for a `wphx` project is not set up by the tool yet (`wordpresshx-khj.1.12`).
 - **A smaller community.** Haxe has far fewer users than PHP or TypeScript, so there are fewer answers to search for.
@@ -361,7 +361,7 @@ One precision about "readable". The adapters and the markup classes are compared
 **Is it for me today?**
 
 - Yes, to evaluate: if your plugin's risk is in hooks, REST routes, a settings page or a server-rendered block, and you want to see whether compile-time checks there are worth a build step. The [quick start](../README.md#quick-start) builds and runs Recipe Cards.
-- No, to ship: if the plugin must query posts, call other WordPress functions, or go to production this month, write it in PHP.
+- No, to ship: if the plugin must write posts, read users, meta or taxonomies, call other WordPress functions, or go to production this month, write it in PHP.
 
 ## 6. Direction
 
@@ -377,7 +377,7 @@ Everything in this section is planned work, not a current capability. The ids ar
 
 **More of WordPress.**
 
-- Typed bindings to WordPress functions, starting with reading posts and options (`wordpresshx-khj.1.1`).
+- More typed WordPress API bindings after the first one, which reads posts, pages and the site's name: REST answers with lists of records, so a route can return the posts it read, and post data for markup functions through a typed loader (`wordpresshx-khj.1.17`).
 - Hook contracts that a plugin author declares, for custom and third-party hooks such as WooCommerce's (`wordpresshx-khj.1.2`).
 - Hook contracts for WordPress Core generated from Core's own docblocks, with a reviewed list of corrections (`wordpresshx-khj.1.14`).
 - Activation, deactivation, uninstall and translations (`wordpresshx-khj.1.9`).
