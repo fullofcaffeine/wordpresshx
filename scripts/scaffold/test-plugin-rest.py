@@ -168,6 +168,12 @@ EXPECTED_REGISTRATIONS = (
 # each argument (an Int within -2147483648..2147483647), then the typed call,
 # or _doing_it_wrong and the filtered value unchanged or the action skipped.
 EXPECTED_HOOK_ADAPTER_LINES = [
+    # Set while an adapter reports a mismatch: a nested mismatch inside
+    # _doing_it_wrong() returns without reporting again.
+    "\tprivate static bool $reporting = false;",
+    "\t\tif ( self::$reporting ) {",
+    "\t\tself::$reporting = true;",
+    "\t\tself::$reporting = false;",
     "\tpublic static function titleWithSaves($title = null, $todoId = null) {",
     "\t\tif ( \\is_string( $title ) && \\is_int( $todoId ) && $todoId >= -2147483648 && $todoId <= 2147483647 ) {",
     "\t\t\\_doing_it_wrong( 'Typed\\\\Rest\\\\PrivateBridge::titleWithSaves', 'Typed Rest (typed-rest): typed_rest_todo_title passed "
@@ -335,9 +341,15 @@ HOOK_TAMPERING = (
     ),
     # The registration loses its contract.
     (
+        ',{"hook":"typed_rest_todo_saved","kind":"action","parameters":[{"name":"todoId","type":"Int"},{"name":"done","type":"Bool"}]}',
+        "",
+        "plugin hook typed_rest_todo_saved has neither a reviewed WordPress contract nor a declared one",
+    ),
+    # A contract renamed away from its registration is an orphan.
+    (
         '"hook":"typed_rest_todo_saved","kind":"action","parameters"',
         '"hook":"typed_rest_todo_done","kind":"action","parameters"',
-        "plugin hook typed_rest_todo_saved has neither a reviewed WordPress contract nor a declared one",
+        "plugin hook contract typed_rest_todo_done has no registration",
     ),
     (
         '"kind":"filter","parameters":[',
@@ -349,6 +361,26 @@ HOOK_TAMPERING = (
         '{"name":"todoId","type":"Int"}]},{"hook"',
         '{"name":"todoId","type":"Bool"}]},{"hook"',
         "plugin hook callback typed.rest.Todos.titleWithSaves parameter todoId does not match typed_rest_todo_title",
+    ),
+    # The adapter's own mismatch report fires doing_it_wrong_run.
+    (
+        "typed_rest_todo_saved",
+        "doing_it_wrong_run",
+        "plugin hook contract doing_it_wrong_run names a hook that the adapter's _doing_it_wrong() report fires",
+    ),
+    # The plan holds exactly the contracts of the registered hooks, in the order
+    # of their first registration.
+    (
+        '"hookContracts":[',
+        '"hookContracts":[{"hook":"save_post","kind":"action","parameters":[{"name":"postId","type":"Int"}]},',
+        "plugin hook contract save_post has no registration",
+    ),
+    (
+        '{"hook":"typed_rest_todo_title","kind":"filter","parameters":[{"name":"title","type":"String"},{"name":"todoId","type":"Int"}]},'
+        '{"hook":"typed_rest_todo_saved","kind":"action","parameters":[{"name":"todoId","type":"Int"},{"name":"done","type":"Bool"}]}',
+        '{"hook":"typed_rest_todo_saved","kind":"action","parameters":[{"name":"todoId","type":"Int"},{"name":"done","type":"Bool"}]},'
+        '{"hook":"typed_rest_todo_title","kind":"filter","parameters":[{"name":"title","type":"String"},{"name":"todoId","type":"Int"}]}',
+        "plugin hook contracts are not in first-registration order",
     ),
 )
 
@@ -471,7 +503,9 @@ def save_mismatch() -> dict[str, str]:
 # saves; the filter shows the count, so it observes each action call that ran.
 # A text ID, a missing ID, and an int outside the Haxe Int range never reach
 # Haxe: the filter returns its value unchanged and the action is skipped, each
-# with one _doing_it_wrong report and no PHP error.
+# with one _doing_it_wrong report and no PHP error. A listener of
+# doing_it_wrong_run that fires the filter with a wrong value again gets that
+# value back without a second report, and the next mismatch reports again.
 EXPECTED_HOOKS = {
     "registrations": {
         "typed_rest_todo_title": {"priority": 10, "acceptedArgs": 2},
@@ -484,10 +518,14 @@ EXPECTED_HOOKS = {
         "titleAfterSaves": {"value": "Todo 7 #7 (2 saves)", "doingItWrong": []},
         "titleWithTextId": {"value": "Todo 7", "doingItWrong": [title_mismatch()]},
         "titleWithoutId": {"value": "Todo 7", "doingItWrong": [title_mismatch()]},
+        # A doing_it_wrong_run listener fires the filter with a wrong value
+        # again; the nested call returns its value without a second report.
+        "titleReportedInsideReport": {"value": "Todo 7", "doingItWrong": [title_mismatch()]},
         "saveTextId": {"value": None, "doingItWrong": [save_mismatch()]},
         "saveWideId": {"value": None, "doingItWrong": [save_mismatch()]},
         "titleAfterWrongSaves": {"value": "Todo 7 #7 (2 saves)", "doingItWrong": []},
     },
+    "nested": ["Inside"],
     "pluginErrors": [],
 }
 
@@ -647,43 +685,69 @@ def source_line(source: str, text: str) -> int:
     return source[: source.index(text)].count("\n") + 1
 
 
-# A rewrite that the plan reader accepts: the callback parameter is renamed,
-# and its type still fits the declared contract. The private compile checks
-# the planned names against the real method (WordPress.checkPrivateCallbacks),
-# so a declared hook's callback is refused at the method as any other.
+TITLE_LINE = source_line(TODOS_SOURCE, chr(9) + "public static function titleWithSaves(")
+
+# Rewrites that the plan reader accepts, each a list of (text in the
+# SDK-written plan, replacement) applied in order, then the expected code,
+# position, and start of the message. The private compile checks the planned
+# names and result types against the real method
+# (WordPress.checkPrivateCallbacks), so a declared hook's callback is refused
+# at the method as any other.
 COMPILE_TAMPERING = (
-    '"methodName":"titleWithSaves","parameters":[{"name":"title","type":"String"},{"name":"todoId","type":"Int"}]',
-    '"methodName":"titleWithSaves","parameters":[{"name":"title","type":"String"},{"name":"todo","type":"Int"}]',
-    "WPHX5200",
-    f"src/typed/rest/Todos.hx:{source_line(TODOS_SOURCE, chr(9) + 'public static function titleWithSaves(')}:",
-    "The plugin plan has the adapter call typed.rest.Todos.titleWithSaves(title:String, todo:Int), but "
-    "typed.rest.Todos.titleWithSaves is (title : String, todoId : Int) -> String; ",
+    # The callback parameter is renamed; its type still fits the contract.
+    (
+        [
+            (
+                '"methodName":"titleWithSaves","parameters":[{"name":"title","type":"String"},{"name":"todoId","type":"Int"}]',
+                '"methodName":"titleWithSaves","parameters":[{"name":"title","type":"String"},{"name":"todo","type":"Int"}]',
+            )
+        ],
+        "WPHX5200",
+        f"src/typed/rest/Todos.hx:{TITLE_LINE}:",
+        "The plugin plan has the adapter call typed.rest.Todos.titleWithSaves(title:String, todo:Int), but "
+        "typed.rest.Todos.titleWithSaves is (title : String, todoId : Int) -> String; ",
+    ),
+    # The declared filter becomes an action: the contract kind and the
+    # registration kind change together, and the callback's result becomes
+    # Void. The action adapter would drop the title, and apply_filters would
+    # return null.
+    (
+        [
+            ('"hook":"typed_rest_todo_title","kind":"filter"', '"hook":"typed_rest_todo_title","kind":"action"'),
+            ('"returnType":"String"', '"returnType":"Void"'),
+        ],
+        "WPHX5200",
+        f"src/typed/rest/Todos.hx:{TITLE_LINE}:",
+        "The plugin plan has the adapter call typed.rest.Todos.titleWithSaves(title:String, todoId:Int) for a Void result, "
+        "but typed.rest.Todos.titleWithSaves is (title : String, todoId : Int) -> String; ",
+    ),
 )
 
 
-def reject_compile_drift(helpers, runtime, project: Path) -> str:
-    """The rewrite passes the plan reader and fails in the private compile, at the method, and publishes nothing."""
-    original, replacement, code, position, message = COMPILE_TAMPERING
+def reject_compile_drift(helpers, runtime, project: Path) -> list[str]:
+    """Each rewrite passes the plan reader and fails in the private compile, at the method, and publishes nothing."""
     source_path = project / "src/typed/rest/Site.hx"
     tamper_path = project / "src/typed/rest/Tamper.hx"
     good_outputs = helpers.output_snapshot(project)
     tamper_path.write_text(helpers.TAMPER_MACRO.replace("package typed.news;", "package typed.rest;"))
+    codes = []
     try:
-        source_path.write_text(
-            SITE_SOURCE.replace(
-                "final class Site {",
-                "@:build(typed.rest.Tamper.install('" + haxe_single_quoted(original) + "', '" + haxe_single_quoted(replacement) + "'))\nfinal class Site {",
+        for rewrites, code, position, message in COMPILE_TAMPERING:
+            builds = "".join(
+                "@:build(typed.rest.Tamper.install('" + haxe_single_quoted(original) + "', '" + haxe_single_quoted(replacement) + "'))\n"
+                for original, replacement in rewrites
             )
-        )
-        documents = runtime.command(project, "build", expected=6)
-        diagnostics = [value["payload"]["diagnostic"] for value in documents if value.get("event") == "diagnostic"]
-        assert [diagnostic["code"] for diagnostic in diagnostics] == [code], diagnostics
-        assert position in diagnostics[0]["message"] and message in diagnostics[0]["message"], diagnostics
-        assert helpers.output_snapshot(project) == good_outputs
+            source_path.write_text(SITE_SOURCE.replace("final class Site {", builds + "final class Site {"))
+            documents = runtime.command(project, "build", expected=6)
+            diagnostics = [value["payload"]["diagnostic"] for value in documents if value.get("event") == "diagnostic"]
+            assert [diagnostic["code"] for diagnostic in diagnostics] == [code], diagnostics
+            assert position in diagnostics[0]["message"] and message in diagnostics[0]["message"], diagnostics
+            assert helpers.output_snapshot(project) == good_outputs
+            codes.append(code)
     finally:
         tamper_path.unlink()
         source_path.write_text(SITE_SOURCE)
-    return code
+    return codes
 
 
 class WordPressLane:
@@ -925,7 +989,7 @@ def run(runtime_root: Path) -> dict[str, object]:
             "check": "wordpresshx-rest-route-v1",
             "package": {"path": PACKAGE.as_posix(), "files": len(files), "rebuild": "byte-identical", "unownedPackagePath": unowned},
             "rejectedTamperedPlans": rejected,
-            "rejectedCompileRewrite": compile_refusal,
+            "rejectedCompileRewrites": compile_refusal,
             "wordpress": wordpress,
             "wordpressSeconds": round(time.monotonic() - started),
             "outcome": "passed",

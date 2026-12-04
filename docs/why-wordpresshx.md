@@ -146,9 +146,9 @@ Any other hook, such as one of WooCommerce's or the plugin's own, is declared on
 public static final orderPaid:ActionHook<(orderId:Int) -> Void> = Hook.declareAction("woocommerce_payment_complete");
 ```
 
-Callbacks registered on `orderPaid` get the same checks. The compiler checks the declaration itself (the name's alphabet, `String`, `Int` or `Bool` arguments, a filter returning its first argument's type), but it cannot check the declaration against the PHP that fires the hook, so for these hooks the run-time check above is the only guard against a wrong contract. `scripts/scaffold/test-plugin-rest.py` fires a declared filter and action in WordPress 7.0 with matching and wrongly typed arguments.
+Callbacks registered on `orderPaid` get the same checks, against what the declaration says the hook passes rather than what WordPress was checked to pass. The compiler checks the declaration itself (the name's alphabet, `String`, `Int` or `Bool` arguments, a filter returning its first argument's type), but it cannot check the declaration against the PHP that fires the hook, so for these hooks the run-time check above is the only guard against a wrong contract. `scripts/scaffold/test-plugin-rest.py` fires a declared filter and action in WordPress 7.0 with matching and wrongly typed arguments.
 
-Limit today: five reviewed hooks (`init`, `the_title`, `rest_api_init`, `admin_menu`, `admin_init`); a declared contract cannot take an object argument, and plugin code cannot fire its own hooks yet. See [Direction](#6-direction).
+Limit today: five reviewed hooks (`init`, `the_title`, `rest_api_init`, `admin_menu`, `admin_init`); a declared contract cannot take an object argument, and plugin code cannot fire its own hooks yet. A filter declared by mistake with `Hook.declareAction` compiles, and because WordPress runs actions and filters alike, its action adapter makes `apply_filters` return null. See [Direction](#6-direction).
 
 ### A route handler takes typed parameters
 

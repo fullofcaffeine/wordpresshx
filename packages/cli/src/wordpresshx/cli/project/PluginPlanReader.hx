@@ -177,15 +177,20 @@ class PluginPlanReader {
 
 	/**
 		Recheck what `Hook.declareAction` and `Hook.declareFilter` checked: a
-		name in the hook name alphabet that has no reviewed contract, one
-		contract per hook, uniquely named String, Int, or Bool arguments, and a
-		filtered value first. The registrations are checked against them next.
+		name in the hook name alphabet that may be declared and has no reviewed
+		contract, one contract per hook, uniquely named String, Int, or Bool
+		arguments, and a filtered value first. The macro records exactly the
+		contracts of the registered hooks, in first-registration order, so the
+		list must be that. The registrations are checked against them next.
 	**/
 	static function checkHookContracts(plan:PluginPlan):Void {
 		final names = new Map<String, Bool>();
 		for (contract in plan.hookContracts) {
 			if (!PluginPlanRules.validHookName(contract.hookName)) {
 				invalid("plugin hook contract name is outside the hook name alphabet");
+			}
+			if (PluginPlanRules.UNDECLARABLE_HOOKS.indexOf(contract.hookName) >= 0) {
+				invalid("plugin hook contract " + contract.hookName + " names a hook that the adapter's _doing_it_wrong() report fires");
 			}
 			if (reviewedContract(contract.hookName) != null) {
 				invalid("plugin hook contract " + contract.hookName + " replaces the reviewed WordPress contract");
@@ -203,6 +208,20 @@ class PluginPlanReader {
 			if (contract.kind == Filter && contract.parameters.length == 0) {
 				invalid("plugin hook contract " + contract.hookName + " is a filter without the filtered value");
 			}
+		}
+		final registered:Array<String> = [];
+		for (hook in plan.hooks) {
+			if (reviewedContract(hook.hookName) == null && registered.indexOf(hook.hookName) < 0) {
+				registered.push(hook.hookName);
+			}
+		}
+		for (contract in plan.hookContracts) {
+			if (registered.indexOf(contract.hookName) < 0) {
+				invalid("plugin hook contract " + contract.hookName + " has no registration");
+			}
+		}
+		if ([for (contract in plan.hookContracts) contract.hookName].join("\x00") != [for (name in registered) if (names.exists(name)) name].join("\x00")) {
+			invalid("plugin hook contracts are not in first-registration order");
 		}
 	}
 

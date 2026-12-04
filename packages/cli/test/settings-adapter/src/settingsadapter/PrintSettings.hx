@@ -154,8 +154,8 @@ final class PrintSettings {
 			location: range("src/probe/Site.hx", 38, 2, 40, 3)
 		}, "Private\\probe\\Site"));
 
-		final bridge = new PhpClass(PhpClassKindClass, PhpIdentifier.named("PrivateBridge"), PhpSourceRange.at("src/probe/Site.hx", 1, 1, 1, 2), null, [], [],
-			methods);
+		final bridge = new PhpClass(PhpClassKindClass, PhpIdentifier.named("PrivateBridge"), PhpSourceRange.at("src/probe/Site.hx", 1, 1, 1, 2), null, [],
+			[PluginHookAdapter.reportingProperty()], methods);
 		final printer = new WordPressPhpPrinter();
 		Sys.print(printer.print(new PhpFile("includes/PrivateBridge.php", PluginPhpTarget.namespace(plan), true, [PhpClassDeclaration(bridge)])).source);
 		final registrations:Array<PhpStmt> = [

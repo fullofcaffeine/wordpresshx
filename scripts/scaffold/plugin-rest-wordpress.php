@@ -98,6 +98,7 @@ if ($mode === 'hooks') {
     }, 10, 3);
     add_filter('doing_it_wrong_trigger_error', '__return_false');
     $plugin_errors = array();
+    $nested = array();
     set_error_handler(static function (int $level, string $message, string $file) use (&$plugin_errors): bool {
         if (strpos($file, '/wp-content/plugins/') !== false) {
             $plugin_errors[] = $message;
@@ -113,6 +114,19 @@ if ($mode === 'hooks') {
         'titleAfterSaves' => static fn () => apply_filters('typed_rest_todo_title', 'Todo 7', 7),
         'titleWithTextId' => static fn () => apply_filters('typed_rest_todo_title', 'Todo 7', '7'),
         'titleWithoutId' => static fn () => apply_filters('typed_rest_todo_title', 'Todo 7'),
+        // Another plugin's doing_it_wrong_run listener fires the filter with a
+        // wrong value while the adapter reports one.
+        'titleReportedInsideReport' => static function () use (&$nested) {
+            $listener = static function () use (&$nested): void {
+                $nested[] = apply_filters('typed_rest_todo_title', 'Inside', 'x');
+            };
+            add_action('doing_it_wrong_run', $listener, 20, 0);
+            try {
+                return apply_filters('typed_rest_todo_title', 'Todo 7', 'y');
+            } finally {
+                remove_action('doing_it_wrong_run', $listener, 20);
+            }
+        },
         'saveTextId' => static fn () => do_action('typed_rest_todo_saved', '9', true),
         'saveWideId' => static fn () => do_action('typed_rest_todo_saved', 4294967301, true),
         'titleAfterWrongSaves' => static fn () => apply_filters('typed_rest_todo_title', 'Todo 7', 7),
@@ -133,6 +147,7 @@ if ($mode === 'hooks') {
             'typed_rest_todo_saved' => $registration_of('typed_rest_todo_saved', 'countSave'),
         ),
         'steps' => $results,
+        'nested' => $nested,
         'pluginErrors' => $plugin_errors,
     ), JSON_UNESCAPED_SLASHES), "\n";
     exit(0);

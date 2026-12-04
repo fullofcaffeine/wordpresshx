@@ -18,7 +18,10 @@ Hooks without a reviewed contract are declared with Hook.declareAction and
 Hook.declareFilter. The positive fixture fixture.declared.Site must produce
 test/project-api/expected/declared-plan.json, which records each declared
 contract once, and the negative fixtures must fail for a bad hook name, a
-reviewed hook declared again, an argument type a callback cannot receive, an
+hook that the adapter's own _doing_it_wrong() report fires, a reference
+initialized by a helper instead of the hook constructor, a callback that takes
+more arguments than the contract, a setting parameter in the place of a
+contract argument of the same name, a reviewed hook declared again, an argument type a callback cannot receive, an
 unnamed argument, a filter that does not return its first argument's type, an
 action that returns a value, a declaration without its contract type, a
 declaration of the other kind, a callback that does not fit the contract, a
@@ -44,7 +47,8 @@ for an unknown setting, a setting of the other type, a setting before a
 WordPress argument, a filter whose first parameter is named like a setting, a
 route path group with the prefix, and a sanitize callback that asks for a
 setting. The private compile's check must refuse a planned signature that
-renames a WordPress argument to a setting or swaps two settings of one type.
+renames a WordPress argument to a setting, swaps two settings of one type, or
+plans a Void result for a method that returns a value.
 
 The plan's JSON comes from one definition, wordpresshx.plan.PluginPlanCodec,
 which the macro runs in the Haxe interpreter to write a plan and wphx runs in
@@ -242,10 +246,44 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "at priority 10; WordPress keeps one entry per callback and priority",
     ),
     "DeclaredTwice": (
-        12,
+        10,
         "sameBadge",
         "`hook_tracer_badge` is declared twice, by negative.DeclaredTwice.badge and negative.DeclaredTwice.sameBadge; "
         "declare a hook once and register each callback on that field",
+    ),
+    # The adapter reports a mismatch with _doing_it_wrong(), which fires all,
+    # doing_it_wrong_run and doing_it_wrong_trigger_error: a callback on one of
+    # them would report into itself until PHP runs out of memory.
+    "DeclaredUndeclarable": (
+        7,
+        '"doing_it_wrong_run"',
+        "Hook.declareAction cannot declare `doing_it_wrong_run`: a generated adapter reports a mismatched call with "
+        "_doing_it_wrong(), which fires `all`, `doing_it_wrong_run` and `doing_it_wrong_trigger_error`, so a callback on "
+        "one of them would run inside its own report without end",
+    ),
+    # Only the hook type's constructor is read: a helper given "helper" could
+    # return a reference to another hook.
+    "DeclaredHelperInitializer": (
+        7,
+        'public static final probe:FilterHook<(label:String) -> String> = named("helper");',
+        "Hook reference probe must be initialized with Hook.declareFilter and a literal hook name, such as "
+        'Hook.declareFilter("woocommerce_get_price_html")',
+    ),
+    # A declared contract is the author's word, not WordPress's.
+    "DeclaredTooManyArguments": (
+        8,
+        "decorate",
+        "Hook.filter callback negative.DeclaredTooManyArguments.decorate accepts 2 arguments, but the contract declared by "
+        "negative.DeclaredTooManyArguments.badge passes at most 1 argument to `hook_tracer_badge` (label:String)",
+    ),
+    # A parameter named like a setting receives the setting, so it may not take
+    # the place of a contract argument of the same name.
+    "DeclaredSettingNamedArgument": (
+        10,
+        "decorate",
+        "Hook.filter callback negative.DeclaredSettingNamedArgument.decorate parameter hook_tracer_greeting receives the "
+        "setting hook_tracer_greeting, but `hook_tracer_badge` passes an argument of that name at position 2; rename the "
+        "parameter, or the argument in the contract: a parameter whose name starts with hook_tracer_ always receives a setting",
     ),
     # A reference made with @:privateAccess instead of Hook.declareFilter gets
     # the same checks where it is registered.
@@ -690,6 +728,15 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "hook_tracer_signature : String) -> Void; the adapter passes each value by the planned parameter's name (a "
         "setting for a name with the option prefix), so the parameters must match in name, type, and order",
     ),
+    # A rewritten plan that turns a filter callback into an action plans a Void
+    # result; the private compile compares it with the real method.
+    "PrivateReturnChanged": (
+        10,
+        "lines 10-12",
+        "The plugin plan has the adapter call negative.PrivateReturnChanged.decorate(title:String) for a Void result, but "
+        "negative.PrivateReturnChanged.decorate is (title : String) -> String; a filter adapter returns the callback's "
+        "result and an action adapter drops it, so the return type must match the plan",
+    ),
     # Compiled with wordpress-hx-block-renders naming render (see FIXTURE_DEFINES).
     "SettingsRenderUnknown": (
         25,
@@ -717,6 +764,12 @@ FIXTURE_DEFINES = {
     "negative.PrivateArgumentRenamed": [
         "-D",
         "wordpress-hx-private-callbacks=negative.PrivateArgumentRenamed.noteMenu(hook_tracer_greeting:String)",
+        "--macro",
+        "wordpresshx.WordPress.checkPrivateCallbacks()",
+    ],
+    "negative.PrivateReturnChanged": [
+        "-D",
+        "wordpress-hx-private-callbacks=negative.PrivateReturnChanged.decorate(title:String):Void",
         "--macro",
         "wordpresshx.WordPress.checkPrivateCallbacks()",
     ],
@@ -842,10 +895,18 @@ namespace Private\Probe {
 namespace {
     $wrong = array();
 
+    $reenter = false;
+    $nested = array();
+
     function _doing_it_wrong(string $function, string $message, string $version): void
     {
-        global $wrong;
+        global $wrong, $reenter, $nested;
         $wrong[] = $function;
+        if ($reenter) {
+            // Like a doing_it_wrong_run listener that fires the same filter
+            // with a wrong value: the report must not repeat.
+            $nested[] = \Acme\Probe\PrivateBridge::shout(42);
+        }
     }
 
     require $argv[1];
@@ -857,17 +918,39 @@ namespace {
         'filterMatch' => \Acme\Probe\PrivateBridge::shout('seed'),
         'filterMismatch' => \Acme\Probe\PrivateBridge::shout(null),
     );
-    echo json_encode(array('calls' => \Private\Probe\Site::$calls, 'results' => $results, 'wrong' => $wrong)), "\n";
+    $reenter = true;
+    $results['filterReportedInsideReport'] = \Acme\Probe\PrivateBridge::shout(null);
+    $reenter = false;
+    // The guard is reset after the report, so the next mismatch reports again.
+    $results['actionAfterNestedReport'] = \Acme\Probe\PrivateBridge::onSave(1, 'no');
+    echo json_encode(array('calls' => \Private\Probe\Site::$calls, 'results' => $results, 'wrong' => $wrong, 'nested' => $nested)), "\n";
 }
 """
 
 # Hand-written: matching calls reach the typed methods and report nothing; each
 # mismatched call, including an int outside -2147483648..2147483647, reports
-# once and never reaches its typed method.
+# once and never reaches its typed method. A mismatched call made while the
+# class reports another one (from inside _doing_it_wrong) returns its value
+# unchanged without a second report, and the next mismatch reports again.
 ADAPTER_BEHAVIOR = {
     "calls": ["onSave(7,true)", "shout(seed)"],
-    "results": {"actionMatch": None, "actionMismatch": None, "actionOutOfRange": None, "filterMatch": "SEED", "filterMismatch": None},
-    "wrong": ["Acme\\Probe\\PrivateBridge::onSave", "Acme\\Probe\\PrivateBridge::onSave", "Acme\\Probe\\PrivateBridge::shout"],
+    "results": {
+        "actionMatch": None,
+        "actionMismatch": None,
+        "actionOutOfRange": None,
+        "filterMatch": "SEED",
+        "filterMismatch": None,
+        "filterReportedInsideReport": None,
+        "actionAfterNestedReport": None,
+    },
+    "wrong": [
+        "Acme\\Probe\\PrivateBridge::onSave",
+        "Acme\\Probe\\PrivateBridge::onSave",
+        "Acme\\Probe\\PrivateBridge::shout",
+        "Acme\\Probe\\PrivateBridge::shout",
+        "Acme\\Probe\\PrivateBridge::onSave",
+    ],
+    "nested": [42],
 }
 
 

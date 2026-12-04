@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Acme\Probe;
 
 class PrivateBridge {
+	private static bool $reporting = false;
+
 	public static function register_settings_pages(): void {
 		\add_options_page( 'Greeting settings', 'Greeting', 'manage_options', 'probe-plugin', array( self::class, 'render_probe_plugin' ) );
 		\add_options_page( 'Welcome', 'Welcome', 'manage_options', 'probe-plugin-welcome', array( self::class, 'render_probe_plugin_welcome' ) );
@@ -199,7 +201,12 @@ class PrivateBridge {
 		if ( \is_string( $title ) ) {
 			return (string) \Private\probe\Site::sign( $title, self::setting_probe_plugin_greeting(), self::setting_probe_plugin_shout() );
 		}
+		if ( self::$reporting ) {
+			return $title;
+		}
+		self::$reporting = true;
 		\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::sign', 'Probe Plugin (probe-plugin): the_title passed arguments that do not match (string $title); sign was skipped and the first argument was returned unchanged.', '1.0.0' );
+		self::$reporting = false;
 		return $title;
 	}
 

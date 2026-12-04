@@ -392,15 +392,20 @@ WordPress.plugin({
 });
 ```
 
-A callback on a declared hook gets the same checks as one on a reviewed hook.
-It may take only the first arguments, and a callback of the markup package may
-return `ServerMarkup` for a `String` filter. A declaration that breaks one of
-these rules does not compile:
+A callback on a declared hook gets the same checks as one on a reviewed hook,
+against the arguments that the declaration lists. It may take only the first
+of them, and a callback of the markup package may return `ServerMarkup` for a
+`String` filter. A declaration that breaks one of these rules does not
+compile:
 
 - The hook name is a literal string of lowercase letters, digits and
   underscores.
 - The hook has no reviewed contract. Declaring `the_title` fails and names
   `Hooks.theTitle`.
+- The hook is not `all`, `doing_it_wrong_run` or
+  `doing_it_wrong_trigger_error`. The adapter reports a mismatched call with
+  `_doing_it_wrong()`, which fires those hooks, so a callback on one of them
+  would report into itself until PHP runs out of memory.
 - Each argument has a name and is a required `String`, `Int` or `Bool`. Code
   can pass more arguments than a contract lists, so a contract may stop
   before an argument of another type, as `priceHtml` stops before
@@ -408,7 +413,9 @@ these rules does not compile:
 - A filter's first argument is the filtered value, and the filter returns its
   type. An action returns `Void`.
 - One field declares each hook. A second field that declares the same hook
-  name fails where it is registered.
+  name fails where it is registered. Only registered fields are compared: a
+  declaration that `WordPress.plugin` does not use is not checked against
+  others.
 - The field has the contract as its type. `Hook.declareFilter` without a
   `FilterHook<...>` field type fails.
 
@@ -418,27 +425,46 @@ when WordPress calls it, as it does for a reviewed hook: when an argument is
 missing, has another PHP type, or is an integer outside the 32-bit Haxe `Int`
 range, the filter returns its value unchanged or the action does nothing, and
 `_doing_it_wrong()` reports the call. WordPress shows that report only when
-`WP_DEBUG` is on.
+`WP_DEBUG` is on. `_doing_it_wrong()` fires hooks of its own, and other
+plugins listen to them; when one of those calls an adapter of the plugin with
+mismatched arguments again, the nested call returns its value without a second
+report.
 
-The plugin plan records each declared contract once, in `hookContracts`, and
-`wphx` checks the contracts again before it emits PHP: a rewritten contract
-that replaces a reviewed hook, leaves the alphabet, takes another argument
-type, drops a filter's value, or no longer fits its callback is refused.
+The plugin plan records the contract of each registered declared hook once,
+in `hookContracts`, in the order of their first registration. `wphx` checks
+the contracts again before it emits PHP: a rewritten contract that replaces a
+reviewed hook, names a hook that `_doing_it_wrong()` fires, leaves the
+alphabet, takes another argument type, drops a filter's value, no longer fits
+its callback, has no registration, or is out of order is refused. A rewrite
+that turns a filter into an action is refused by the private compile, which
+compares each callback's planned result type with the method.
 
 Limits:
 
+- A filter declared with `Hook.declareAction` compiles. WordPress runs actions
+  and filters alike, and an action adapter returns nothing, so
+  `Hook.declareAction("the_content")` with `(content:String) -> Void` makes
+  every `apply_filters('the_content', ...)` return null. Declare filters with
+  `Hook.declareFilter`.
+- A published contract is verified only as far as its callbacks take
+  arguments. The adapter receives and checks only those, and the reader
+  compares only those with the callbacks. The arguments after them appear in
+  `hookContracts` as declared, and a rewritten plan can change them unnoticed.
 - An argument cannot be an object, such as `WC_Product` or `WP_Post`.
 - A hook name with `/`, `-` or `.`, such as `acf/save_post`, is outside the
   alphabet. Write a dynamic hook name, such as `save_post_product`, in full.
 - Plugin code cannot fire its own hooks with `do_action` or `apply_filters`
   yet.
 
-`scripts/test-project-api.py` checks the recorded plan and each compile error
-above. `scripts/scaffold/test-plugin-rest.py` declares a custom filter and a
-custom action in its plugin, checks their generated PHP and refuses rewritten
-contracts, and in WordPress 7.0 fires both with `apply_filters` and
-`do_action`, the way another plugin would: with matching arguments, with a
-text ID, without the ID, and with an integer outside the `Int` range.
+`packages/cli/scripts/test-project-api.py` checks the recorded plan, each
+compile error above, and the adapter's guard against a nested report.
+`scripts/scaffold/test-plugin-rest.py` declares a custom filter and a custom
+action in its plugin, checks their generated PHP, and refuses rewritten
+contracts and a filter rewritten into an action. In WordPress 7.0 it fires
+both hooks with `apply_filters` and `do_action`, the way another plugin
+would: with matching arguments, with a text ID, without the ID, with an
+integer outside the `Int` range, and from a `doing_it_wrong_run` listener
+while the adapter reports.
 
 ## Blocks and editor assets
 
