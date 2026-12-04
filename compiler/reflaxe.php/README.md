@@ -127,6 +127,33 @@ The current admitted surface is deliberately bounded:
   other methods, and a String written directly in an object literal for a
   field typed as a plain abstract is rejected, because Haxe types that
   conversion as a cast;
+- record classes, which those methods take like records: a `final`
+  `@:structInit` class that extends and implements nothing, has no type
+  parameters and no static members, keeps the constructor `@:structInit`
+  generates, and holds only `public final` fields of the record field types,
+  each with no initializer or a constant one, such as
+  `@:structInit final class RecipeCard { public final dish = "Soup"; public
+  final servings:Int; }`. Haxe types a record class by its class, so a
+  record class value goes only where its own class is expected, never where
+  a structure with the same fields is. In PHP it is the same associative
+  array as a record, with the same PHPDoc array shape; no PHP class is
+  emitted for it. A `@:structInit` literal is lowered to `array( ... )` with
+  one entry per field in declaration order: a field the literal leaves out
+  (or gives `null`, which the generated constructor treats the same way)
+  takes its initializer, and a field without one must be given. Haxe keeps a
+  literal's written order by computing values into locals first; those are
+  put back into their entries when that keeps the same order, and a
+  literal whose values call code in another order than the fields are
+  declared is rejected. The differential fixture
+  `test/differential/record-classes` runs the slice on the Haxe interpreter
+  and on PHP with goldens reviewed by hand; the semantic-matrix negatives
+  `record-class-*` keep a mutable, method, private, `Float`, nested,
+  `Null<String>`, or `@:native` field, a computed initializer, a class that
+  is not final, implements an interface, declares its own constructor, has
+  type parameters or a static member, a record class local, a value passed
+  as a structure, a literal `null` for a field without an initializer, and
+  a reordered literal rejected. Every other `@:structInit` class is
+  rejected where it is declared;
 - every admitted type also when it is reached through a typedef
   (`typedef Count = Int`, including typedefs of typedefs) or a plain abstract.
   A plain abstract is one that is not a core type and declares nothing that

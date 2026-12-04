@@ -282,6 +282,32 @@ assert_compile_negative "record-extended-mutable-field" "Main.hx:4: characters 2
 assert_compile_negative "record-wider-argument" "Main.hx:21: characters 23-27 : reflaxe.php passes a record parameter only where a record with exactly the same fields is expected"
 assert_compile_negative "record-null-argument" "Main.hx:9: characters 27-31 : reflaxe.php supports only an object literal or a record parameter as a record value"
 assert_compile_negative "record-local" "Main.hx:9: characters 3-37 : reflaxe.php does not yet admit record locals"
+# A record class (test/differential/record-classes) is a final @:structInit
+# class that holds only public final String, Int, and Bool fields, with
+# constant initializers and the constructor @:structInit generates. Any other
+# @:structInit class is refused where it is declared, at the member at fault.
+assert_compile_negative "record-class-mutable-field" "Main.hx:4: characters 2-28 : reflaxe.php cannot use Card as a record class: field title is not final"
+assert_compile_negative "record-class-method-field" "Main.hx:6: lines 6-8 : reflaxe.php cannot use Card as a record class: field label is a method"
+assert_compile_negative "record-class-not-final" "Main.hx:3: lines 3-5 : reflaxe.php cannot use Card as a record class: class Card is not final"
+assert_compile_negative "record-class-interface" "Main.hx:5: lines 5-7 : reflaxe.php cannot use Card as a record class: class Card extends or implements another type"
+assert_compile_negative "record-class-constructor" "Main.hx:3: lines 3-9 : reflaxe.php cannot use Card as a record class: class Card declares its own constructor"
+assert_compile_negative "record-class-type-parameter" "Main.hx:3: lines 3-5 : reflaxe.php cannot use Box as a record class: class Box has type parameters"
+assert_compile_negative "record-class-static-field" "Main.hx:3: lines 3-7 : reflaxe.php cannot use Card as a record class: class Card has the static member LIMIT"
+assert_compile_negative "record-class-private-field" "Main.hx:4: characters 2-21 : reflaxe.php cannot use Card as a record class: field secret is private"
+assert_compile_negative "record-class-float-field" "Main.hx:5: characters 2-27 : reflaxe.php cannot use Card as a record class: field ratio has type Float"
+assert_compile_negative "record-class-nested-field" "Main.hx:9: characters 2-29 : reflaxe.php cannot use Card as a record class: field author has type semantics.Author"
+assert_compile_negative "record-class-nullable-field" "Main.hx:5: characters 2-39 : reflaxe.php cannot use Card as a record class: field note is Null<String>"
+assert_compile_negative "record-class-native-field" "Main.hx:4: characters 22-50 : reflaxe.php cannot use Card as a record class: field title is renamed with @:native"
+assert_compile_negative "record-class-computed-initializer" "Main.hx:4: characters 23-39 : reflaxe.php cannot use Card as a record class: field title is initialized with an expression that is not a constant of its type"
+# A record class value is a literal or a parameter, and goes only where its own
+# class is expected. A literal's null leaves a field at its initializer, which
+# a field without one does not have. Haxe evaluates a literal's values in the
+# order they are written; a PHP array literal evaluates them in field order,
+# so values that call code must be written in field order.
+assert_compile_negative "record-class-local" "Main.hx:9: characters 3-37 : reflaxe.php does not yet admit record locals"
+assert_compile_negative "record-class-as-structure" "Main.hx:20: characters 23-27 : reflaxe.php passes a record class value only where that class is expected"
+assert_compile_negative "record-class-null-without-default" "Main.hx:9: characters 35-39 : reflaxe.php record class field title has no initializer, so its literal must give it a value"
+assert_compile_negative "record-class-reordered-literal" "Main.hx:10: characters 27-80 : reflaxe.php lowers a record class literal whose values call code only when it names the fields in the class's declaration order"
 python3 "${repository_root}/scripts/lint/haxe-weak-type-guard.py" "${fixture_root}"
 
 echo "reflaxe.php numeric/local/control-flow/function-call/while/array/string/bool/instance-layout/closure/exception/null/runtime semantic slices passed"

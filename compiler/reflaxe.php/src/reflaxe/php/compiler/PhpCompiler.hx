@@ -17,6 +17,7 @@ import reflaxe.php.compiler.PhpArtifactManifestWriter.PhpCompilationArtifactKind
 import reflaxe.php.compiler.PhpArtifactManifestWriter.PhpCompilationArtifactRecord;
 import reflaxe.php.compiler.PhpGeneratedOutputOwner.PhpOwnedGeneratedFile;
 import reflaxe.php.compiler.PhpHaxeTypes.PhpHaxeType;
+import reflaxe.php.compiler.PhpHaxeTypes.PhpRecordType;
 import reflaxe.php.compiler.PhpModulePlan.PhpModuleNode;
 import reflaxe.php.ir.PhpClass;
 import reflaxe.php.ir.PhpDeclaration;
@@ -83,10 +84,19 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 				case TClassDecl(classRef):
 					final classType = classRef.get();
 					if (sources.owns(classType.pos)) {
-						// Reflaxe later compiles exactly the classes for which
-						// shouldGenerateClass is true; extern classes are checked
-						// but never emitted.
-						lowerer.lowerClass(classType, shouldGenerateClass(classType));
+						switch (PhpHaxeTypes.recordClass(classType)) {
+							case Record(_):
+								// A record class has no PHP class: each use lowers its
+								// values to PHP arrays (PhpTypedAstLowerer.lowerRecordValue).
+							case RejectedRecord(reason, position):
+								Context.error("reflaxe.php cannot use " + classType.name + " as a record class: " + reason,
+									position == null ? classType.pos : position);
+							case NotRecord:
+								// Reflaxe later compiles exactly the classes for which
+								// shouldGenerateClass is true; extern classes are checked
+								// but never emitted.
+								lowerer.lowerClass(classType, shouldGenerateClass(classType));
+						}
 					}
 				case TEnumDecl(enumRef):
 					final enumType = enumRef.get();
@@ -104,7 +114,7 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 	}
 
 	override public function shouldGenerateClass(classType:ClassType):Bool {
-		return sources.owns(classType.pos) && super.shouldGenerateClass(classType);
+		return sources.owns(classType.pos) && !PhpHaxeTypes.isRecordClass(classType) && super.shouldGenerateClass(classType);
 	}
 
 	override public function shouldGenerateEnum(enumType:EnumType):Bool {
@@ -263,7 +273,7 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 					dependencies.set(PhpRuntimeLibrary.INT32_IDENTITY, true);
 				case TField(_, FInstance(classRef, _, _)) | TNew(classRef, _, _):
 					final dependencyClass = classRef.get();
-					if (sources.owns(dependencyClass.pos)) {
+					if (sources.owns(dependencyClass.pos) && !PhpHaxeTypes.isRecordClass(dependencyClass)) {
 						final identity = PhpArtifactLayout.typeIdentity(dependencyClass.module, dependencyClass.name);
 						if (identity != self) {
 							dependencies.set(identity, true);

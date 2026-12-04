@@ -8,6 +8,17 @@ has been authorized.
 
 ## Unreleased
 
+- Added record classes: a `final` `@:structInit` class holding only
+  `public final` `String`, `Int`, and `Bool` fields with constant
+  initializers, without a superclass, interfaces, type parameters, static
+  members, or a constructor of its own. A static `String`-returning method
+  takes one like a record, as a PHP associative array with a PHPDoc array
+  shape, and no PHP class is emitted for it. A `@:structInit` literal becomes
+  an array literal in field order, where a left-out field takes its
+  initializer. A record class value is passed on only to its own class.
+  Every other `@:structInit` class, record class locals, and literals whose
+  values call code in another order than the fields are declared are
+  rejected.
 - Added read-only records as parameters of static `String`-returning
   methods: an anonymous structure type, also one that extends another with
   `>` or `&`, whose fields are all `final`, required, named without
