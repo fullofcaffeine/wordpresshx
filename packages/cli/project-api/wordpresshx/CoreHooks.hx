@@ -5828,7 +5828,7 @@ final class CoreHooks {
 		string $domain )` in `wp-includes/l10n.php`, line 498.
 		Left out: `$number` (`int`) and the arguments after it. Narrowed by
 		scripts/wordpress-hooks/overrides.json: documented as int $number, but _n() passes the count it
-		was given, such as a numeric string or a float (wp-includes/l10n.php line 498; recorded by
+		was given, such as a float (wp-includes/l10n.php line 498; recorded by
 		scripts/wordpress-hooks/type-recorder.php).
 	**/
 	public static final ngettext:FilterHook<(translation:String, single:String, plural:String) -> String> = new FilterHook("ngettext");
@@ -13692,11 +13692,11 @@ final class CoreHooks {
 		"allow_dev_auto_core_updates: documented as bool $upgrade_dev, but wp-admin/includes/class-wp-site-health-auto-updates.php line 433 passes $wp_version, a string.",
 		"dashboard_secondary_items: documented as string $items, but wp-admin/includes/dashboard.php line 1617 passes the integer 3.",
 		"disable_captions: documented as bool $bool, but all eight callers pass the empty string '', such as wp-admin/includes/media.php line 216.",
-		"duplicate_comment_id: documented as int $dupe_id, but wp_allow_comment() passes null when there is no duplicate and $wpdb->get_var()'s numeric string when there is one (wp-includes/comment.php line 730; recorded by scripts/wordpress-hooks/type-recorder.php on every new comment).",
+		"duplicate_comment_id: documented as int $dupe_id, but wp_allow_comment() passes null when there is no duplicate (wp-includes/comment.php line 730; recorded by scripts/wordpress-hooks/type-recorder.php on every new comment).",
 		"get_header_image: documented as string $url, but get_header_image() passes false when the theme sets no header image (wp-includes/theme.php line 1248; recorded by scripts/wordpress-hooks/type-recorder.php).",
 		"get_space_allowed: documented as int $space_allowed, but get_space_allowed() passes get_option( 'blog_upload_space' ), a numeric string that is_numeric() checks, so it may also be one such as '1.5' (wp-includes/ms-functions.php line 2615). The adapter accepts the canonical decimal string of an Int, but scripts/wordpress-hooks/type-recorder.php does not drive multisite, so the argument stays out until a recording shows what core passes.",
 		"notify_moderator: documented as bool $maybe_notify, but wp_notify_moderator() passes get_option( 'moderation_notify' ), the string '1' (wp-includes/pluggable.php line 2018; recorded by scripts/wordpress-hooks/type-recorder.php).",
-		"notify_post_author: documented as bool $maybe_notify and int $comment_id, but wp_new_comment_notify_postauthor() passes get_option( 'comments_notify' ), the string '1', and a numeric string ID (wp-includes/comment.php line 2488; recorded by scripts/wordpress-hooks/type-recorder.php).",
+		"notify_post_author: documented as bool $maybe_notify, but wp_new_comment_notify_postauthor() passes get_option( 'comments_notify' ), the string '1' (wp-includes/comment.php line 2488; recorded by scripts/wordpress-hooks/type-recorder.php).",
 		"pre_term_link: documented as string $termlink, but get_term_link() passes false for a taxonomy without a permalink structure (wp-includes/taxonomy.php line 4701; recorded by scripts/wordpress-hooks/type-recorder.php).",
 		"redirect_canonical: documented as string $redirect_url, but redirect_canonical() sets it to false for a post that is not publicly viewable and still applies the filter (wp-includes/canonical.php line 829).",
 		"script_loader_src: documented as string $src, but WP_Scripts passes false for a script handle without a source (wp-includes/class-wp-scripts.php line 378; recorded by scripts/wordpress-hooks/type-recorder.php).",

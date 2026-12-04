@@ -50,7 +50,7 @@
     {
       "hook": "duplicate_comment_id",
       "keep": 0,
-      "reason": "documented as int $dupe_id, but wp_allow_comment() passes null when there is no duplicate and $wpdb->get_var()'s numeric string when there is one (wp-includes/comment.php line 730; recorded by scripts/wordpress-hooks/type-recorder.php on every new comment)."
+      "reason": "documented as int $dupe_id, but wp_allow_comment() passes null when there is no duplicate (wp-includes/comment.php line 730; recorded by scripts/wordpress-hooks/type-recorder.php on every new comment)."
     },
     {
       "hook": "esc_html",
@@ -80,7 +80,7 @@
     {
       "hook": "ngettext",
       "keep": 3,
-      "reason": "documented as int $number, but _n() passes the count it was given, such as a numeric string or a float (wp-includes/l10n.php line 498; recorded by scripts/wordpress-hooks/type-recorder.php)."
+      "reason": "documented as int $number, but _n() passes the count it was given, such as a float (wp-includes/l10n.php line 498; recorded by scripts/wordpress-hooks/type-recorder.php)."
     },
     {
       "hook": "notify_moderator",
@@ -90,7 +90,7 @@
     {
       "hook": "notify_post_author",
       "keep": 0,
-      "reason": "documented as bool $maybe_notify and int $comment_id, but wp_new_comment_notify_postauthor() passes get_option( 'comments_notify' ), the string '1', and a numeric string ID (wp-includes/comment.php line 2488; recorded by scripts/wordpress-hooks/type-recorder.php)."
+      "reason": "documented as bool $maybe_notify, but wp_new_comment_notify_postauthor() passes get_option( 'comments_notify' ), the string '1' (wp-includes/comment.php line 2488; recorded by scripts/wordpress-hooks/type-recorder.php)."
     },
     {
       "hook": "pre_term_link",

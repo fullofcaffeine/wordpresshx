@@ -1416,7 +1416,10 @@ namespace {
         'fullWidthDigit' => "\u{FF15}",
         'float' => 5.0,
         'bool' => true,
+        'false' => false,
         'null' => null,
+        'array' => array('5'),
+        'object' => new \stdClass(),
     );
     \Acme\Probe\Runtime\Site::$calls = array();
     $observed['edges'] = array();
@@ -1497,7 +1500,12 @@ ADAPTER_BEHAVIOR = {
         # json_encode() writes the float 5.0 as 5 without JSON_PRESERVE_ZERO_FRACTION.
         "float": ["double 5", 1],
         "bool": ["boolean true", 1],
+        "false": ["boolean false", 1],
         "null": ["NULL null", 1],
+        # The type checks come before (int), so neither reaches it, and
+        # PHP's notice or warning for an object converted to int never appears.
+        "array": ['array ["5"]', 1],
+        "object": ["object {}", 1],
     },
     "edgeCalls": ["keepCount(5)", "keepCount(0)", "keepCount(-7)", "keepCount(2147483647)", "keepCount(-2147483648)", "keepCount(5)"],
 }

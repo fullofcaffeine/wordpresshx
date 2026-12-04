@@ -466,7 +466,7 @@ correctly.
 - Recorder: `type-recorder.php` applies the same rule. With it the recorder
   passed without 21 narrowing entries, which were removed; the driver now
   also reads the Atom comments feed and runs the Add to Menu Ajax handler,
-  so all 21 hooks were called. `month_link` and `day_link` keep the year now
+  and the check fails when one of those 21 hooks was not called. `month_link` and `day_link` keep the year now
   and still leave out the month, which `redirect_canonical()` and the
   Breadcrumbs block pass as a piece of `?m=` such as `'05'`. Five multisite
   entries stay, with their reasons rewritten: core passes numeric strings

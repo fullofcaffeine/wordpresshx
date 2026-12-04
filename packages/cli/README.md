@@ -370,16 +370,18 @@ of an int, which `(string) (int) $value === $value` checks. `'5'`, `'0'` and
 range, -2147483648 to 2147483647. Your callback gets the int:
 
 ```php
-if ( ( \is_int( $postId ) || ( \is_string( $postId ) && (string) (int) $postId === $postId ) ) && (int) $postId >= -2147483648 && (int) $postId <= 2147483647 ) {
-	\Acme\Probe\Runtime\Site::onSave( (int) $postId );
+// onSave(postId:Int, update:Bool)
+if ( ( \is_int( $postId ) || ( \is_string( $postId ) && (string) (int) $postId === $postId ) ) && (int) $postId >= -2147483648 && (int) $postId <= 2147483647 && \is_bool( $update ) ) {
+	\Acme\Probe\Runtime\Site::onSave( (int) $postId, $update );
 ```
 
 An `Int` filter whose value arrives as `'5'` therefore returns the int `5`,
-its documented type, when your callback runs. When the adapter skips your
-callback, the value comes back unchanged, as the string. `Bool` and `String`
+its documented type, when your callback runs, and later callbacks on that
+filter get the int. When the adapter skips your callback, the value comes
+back unchanged, as the string. `Bool` and `String`
 arguments are never converted: `'1'` is not a `Bool`, and `5` is not a
 `String`. REST route values and block attributes keep their exact checks.
-`packages/cli/scripts/test-project-api.py` runs the generated adapter on 23
+`packages/cli/scripts/test-project-api.py` runs the generated adapter on 26
 edge values, on the host's PHP and on PHP 7.4 and 8.4.
 
 ### WordPress core hooks: `CoreHooks`
@@ -449,7 +451,7 @@ contract.
   passes a piece of `?m=` such as `'05'`, which is not an `Int`, so
   `CoreHooks.monthLink` stops after the year. Database IDs that arrive as
   numeric strings need no entry, because an `Int` accepts them. Five
-  multisite entries still leave out such an ID, because the recorder does
+  multisite entries still leave out such a value, because the recorder does
   not run multisite. The list has 28 entries.
 
 | WordPress 7.0 hooks with a literal name | Count |
@@ -488,12 +490,13 @@ so the report cannot repeat without end, and calls with the right types still
 reach the callbacks.
 
 **Declaring a core hook yourself.** A plugin may replace a generated
-contract with its own declaration, as for any hook. To get the term taxonomy
-ID of `add_term_relationship` as the string that core passes, not as an
-`Int`:
+contract with its own declaration, as for any hook. The declaration then
+stands for every call of the hook, so its types must hold for all of them.
+The plugin of the core hook lane declares `add_term_relationship` itself,
+with the two arguments it uses:
 
 ```haxe
-public static final relationship:ActionHook<(objectId:Int, ttId:String) -> Void> = Hook.declareAction("add_term_relationship");
+public static final relationship:ActionHook<(objectId:Int, ttId:Int) -> Void> = Hook.declareAction("add_term_relationship");
 ```
 
 This compiles with a warning that names the contract it replaces:
@@ -501,6 +504,10 @@ This compiles with a warning that names the contract it replaces:
 ```text
 Warning : `add_term_relationship` has a generated WordPress 7.0 contract, CoreHooks.addTermRelationship (objectId:Int, ttId:Int, taxonomy:String) -> Void; this declaration replaces it in this plugin
 ```
+
+A `String` term taxonomy ID would be wrong here: core passes the ID that
+`term_exists()` returns, a string, for an existing term, but the int that
+`wp_insert_term()` returns for a term it creates while saving the post.
 
 A filter whose contract the override list removes may be declared too, with
 the override's reason as the warning: `dashboard_secondary_items` really
@@ -559,8 +566,9 @@ lane with a six-minute limit, does three things:
   administrator logs in and opens 31 admin screens. The recorder accepts an
   argument as the adapter does, so a canonical decimal string is an `Int`.
   The check fails when a contract receives a missing argument or another
-  type, or when one of ten hand-picked hooks, such as `save_post`, `wp_head`
-  and `month_link`, was never called. Multisite paths are not driven.
+  type, or when a hook it must see was never called: ten hand-picked ones,
+  such as `save_post`, `wp_head` and `month_link`, and the 21 hooks whose
+  override entries it made unnecessary. Multisite paths are not driven.
 - It installs a plugin on `theContent`, `savePost`, `excerptLength`,
   `commentsOpen`, `theTitle`, `gettext`, `wpTriggerErrorRun` and
   `addedTermRelationship`, and on its own declaration of

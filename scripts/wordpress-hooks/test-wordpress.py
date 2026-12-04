@@ -12,9 +12,11 @@
    the calendar and an author box. Over HTTP, a visitor reads
    front-end pages and feeds, and an administrator logs in and opens the
    admin screens. The check fails when any contract received a missing
-   argument or one of another type than it declares. Multisite paths are not
-   driven; their contracts rest on the docblocks and the override list. A
-   hand-written list of hooks must each have been called.
+   argument or one of another type than it declares, by the adapter's rule
+   (a canonical decimal string is an Int). Multisite paths are not driven;
+   their contracts rest on the docblocks and the override list. Two
+   hand-written lists of hooks must each have been called: central ones, and
+   those whose override entries the recorder made unnecessary.
 
 2. Plugin. The wphx entry given as the first argument
    (packages/cli/build/wphx.js) builds the plugin typed-core, whose Haxe
@@ -211,6 +213,34 @@ REQUIRED_HOOKS = (
     "month_link",
 )
 
+# Hand-written: hooks whose override entries were removed because the
+# recorder saw core pass only what their contracts accept, with a decimal
+# string for an Int (wordpresshx-khj.1.48). The recorder must keep calling
+# them, or that evidence is gone.
+WIDENED_HOOKS = (
+    "add_term_relationship",
+    "added_term_relationship",
+    "clean_comment_cache",
+    "comment_atom_entry",
+    "commentrss2_item",
+    "delete_link",
+    "delete_term",
+    "delete_term_taxonomy",
+    "deleted_link",
+    "deleted_term_taxonomy",
+    "get_usernumposts",
+    "pre_user_id",
+    "spam_comment",
+    "spammed_comment",
+    "update_postmeta",
+    "update_term_count",
+    "updated_postmeta",
+    "wp_edit_nav_menu_walker",
+    "wp_media_attach_action",
+    "wp_update_term_parent",
+    "year_link",
+)
+
 SCALARS = ("String", "Int", "Bool")
 
 
@@ -281,7 +311,7 @@ def record_types(site: object, contracts: dict[str, dict[str, object]], scratch:
             contract = contracts[hook]
             lines.append(f"{hook}: CoreHooks.{contract['field']} argument {position + 1} is {contract['types'][position]}, but got {example}")
         raise AssertionError("generated contracts received other types in WordPress 7.0:\n" + "\n".join(lines))
-    missing = [hook for hook in REQUIRED_HOOKS if calls.get(hook, 0) == 0]
+    missing = [hook for hook in REQUIRED_HOOKS + WIDENED_HOOKS if calls.get(hook, 0) == 0]
     assert not missing, f"the recorder saw no call of {missing}"
     typed = [hook for hook, contract in contracts.items() if any(kind in SCALARS for kind in contract["types"])]
     exercised = [hook for hook in typed if calls.get(hook, 0) > 0]
