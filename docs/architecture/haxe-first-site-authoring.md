@@ -306,8 +306,13 @@ and 403 to logged-in users.
 
 Every route of a plugin is in one REST namespace: `restNamespace` in
 `WordPress.plugin`, or the plugin slug followed by `/v1`, as WordPress's REST
-handbook advises. WordPress's own namespaces (`wp`, `wp-...`, `oembed`) are
-refused. Each `{name}` of the path template reaches the handler parameter of
+handbook advises. The namespaces in which WordPress 7.0 registers its own
+routes (`wp`, `oembed`, `wp-site-health`, `wp-block-editor`, `wp-abilities`,
+and `batch/v1`, read from its `register_rest_route` calls) are refused,
+written or derived from the slug; other `wp-` names are allowed, at the risk
+that a later release takes one. A route that an earlier route matches
+entirely is refused, because WordPress calls the first route that matches;
+routes with a raw pattern are not compared. Each `{name}` of the path template reaches the handler parameter of
 the same name, typed `Int` or `String`, and every handler parameter before the
 settings needs one. The macro writes the WordPress route pattern from the
 template: literal text (letters, digits, `/`, `-`, `_`, `.`, `~`, with `.`

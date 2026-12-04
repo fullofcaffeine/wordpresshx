@@ -406,7 +406,7 @@ class PluginPlanReader {
 				invalid("plugin route namespace is not a lowercase plugin/version prefix");
 			}
 			if (RestRules.coreNamespace(route.namespace)) {
-				invalid("plugin route namespace " + route.namespace + " is one that WordPress uses for its own routes");
+				invalid("plugin route namespace " + route.namespace + " is one in which WordPress 7.0 registers its own routes");
 			}
 			final groups = switch RestRules.check(route.path) {
 				case ValidPath(names): names;
@@ -415,6 +415,8 @@ class PluginPlanReader {
 			switch route.permission {
 				case RouteCapability(capability) if (!RestRules.validCapability(capability)):
 					invalid("plugin route capability is outside the WordPress capability alphabet");
+				case RouteCapability(capability) if (RestRules.refusedCapability(capability) != null):
+					invalid("plugin route capability " + capability + " is refused: " + RestRules.refusedCapability(capability));
 				case RouteCapability(_) | RoutePublic:
 			}
 			for (group in groups) {

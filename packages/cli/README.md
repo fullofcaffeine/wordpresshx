@@ -495,9 +495,15 @@ WordPress puts before the path: `/wp-json/recipe-cards/v1/convert/250`. It
 is the plugin slug followed by `/v1`, as WordPress's REST handbook advises (a
 namespace unique to the plugin, with a version). Set another one with
 `restNamespace`, such as `WordPress.plugin({restNamespace: "recipes/v2",
-routes: [...]})`: lowercase words joined by hyphens, a `/` and a version.
-WordPress's own namespaces (`wp/...`, `wp-.../...` and `oembed/...`) are
-refused, because a route there would sit beside core's routes.
+routes: [...]})`: lowercase words joined by hyphens, a `/` and a version
+`v<digits>`. The namespaces in which WordPress 7.0 registers its own routes
+are refused, whether written or derived from the slug: `wp/...`,
+`oembed/...`, `wp-site-health/...`, `wp-block-editor/...`,
+`wp-abilities/...` and `batch/v1`. A route there would sit beside core's
+routes, and WordPress calls the first route that matches. A plugin named
+`wp` or `oembed` therefore needs `restNamespace`. Other `wp-` names, such as
+the default `wp-mail-smtp/v1` of a plugin with that slug, are allowed;
+a later WordPress release could still register one of them.
 
 **Path.** Each `{name}` in the path is a path value. WordPress passes it to
 the handler parameter of the same name, which is `Int` or `String`, and every
@@ -512,7 +518,8 @@ checks before the permission and the handler run:
 
 For another pattern, write it after a colon: `"/greetings/{name:[a-z-]+}"`
 or `"/items/{id:[^/]+}"`. It is a PCRE that WordPress matches without regard
-to case, and it may not name a group of its own. Text outside the braces is
+to case. It must close every group and character class it opens, so that it
+cannot end the value early, and it may not name a group of its own. Text outside the braces is
 literal: letters, digits, `/`, `-`, `_`, `.` (matched as a dot) and `~`. So
 `"/convert/{grams}"` becomes the route `/convert/(?P<grams>\d+)`, which is what
 the plugin plan and the generated PHP hold.
@@ -558,10 +565,19 @@ Compile errors, each at the line that causes it:
 - a duplicate route, also when two paths differ only in the names of their
   values (`/todos/{id}` and `/todos/{key}` match the same requests, and
   WordPress calls only the first);
-- an invalid `restNamespace`, a core namespace, or `restNamespace` without
+- an unreachable route: one that an earlier route matches entirely, such as
+  `/todos/latest` after `/todos/{name}`, or `/todos/7` after `/todos/{id}`
+  with an `Int` id. WordPress calls the first route that matches, so declare
+  the literal route first. Routes with a `{name:pattern}` of their own, and
+  segments that mix literal text and values, are not compared;
+- an invalid `restNamespace` (a version `v<digits>` is required), a core
+  namespace written or derived from the slug, or `restNamespace` without
   routes;
+- a route without a handler;
 - a capability that is not a `Capability` constant or `Capability.custom`
-  with a literal, and a custom name outside the alphabet;
+  with a literal (a `cast` included), a custom name outside the alphabet, and
+  `Capability.custom` of `exist`, `do_not_allow`, or a meta capability that
+  WordPress 7.0 checks for one object, such as `edit_post`;
 - a parameter type other than `Int` and `String`, a nullable parameter, a
   record field type with no JSON encoding, an optional field, an empty
   record, and a handler whose PHP adapter method name collides with another

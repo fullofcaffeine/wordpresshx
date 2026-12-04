@@ -353,15 +353,29 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
     "DuplicateRoute": (
         9,
         'Rest.get("/todos/{id}", UserCan(Read), NegativeTodos.show)',
-        "Duplicate REST route GET hook-tracer/v1/todos/{id}: it matches the same requests as GET "
-        "hook-tracer/v1/todos/(?P<id>\\d+), and WordPress would call only the handler registered first",
+        "Duplicate REST route GET hook-tracer/v1/todos/{id}: GET hook-tracer/v1/todos/{id} above matches the same "
+        "requests, and WordPress would call only the handler registered first",
     ),
     # Two templates that differ only in the value's name match the same requests.
     "DuplicateRouteRenamed": (
         10,
         'Rest.get("/todos/{key}", Public, byKey)',
-        "Duplicate REST route GET hook-tracer/v1/todos/{key}: it matches the same requests as GET "
-        "hook-tracer/v1/todos/(?P<id>\\d+), and WordPress would call only the handler registered first",
+        "Duplicate REST route GET hook-tracer/v1/todos/{key}: GET hook-tracer/v1/todos/{id} above matches the same "
+        "requests, and WordPress would call only the handler registered first",
+    ),
+    # WordPress calls the first route that matches: a later route that an
+    # earlier template matches entirely never runs.
+    "RouteShadowed": (
+        10,
+        'Rest.get("/todos/latest", Public, latest)',
+        "Rest.get route GET hook-tracer/v1/todos/latest is unreachable: GET hook-tracer/v1/todos/{name} above matches every "
+        "request it matches, and WordPress calls the first route that matches; declare it first",
+    ),
+    "RouteShadowedNumber": (
+        10,
+        'Rest.get("/todos/7", Public, seven)',
+        "Rest.get route GET hook-tracer/v1/todos/7 is unreachable: GET hook-tracer/v1/todos/{id} above matches every "
+        "request it matches, and WordPress calls the first route that matches; declare it first",
     ),
     "RouteUnencodableReturn": (
         7,
@@ -390,14 +404,36 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
     "RouteInvalidNamespace": (
         7,
         '"Todo"',
-        "WordPress.plugin restNamespace `Todo` must be lowercase words joined by hyphens, a /, and a version, without "
-        'edge slashes, such as "recipe-cards/v1"; WordPress puts it before every route path',
+        "WordPress.plugin restNamespace `Todo` must be lowercase words joined by hyphens, a /, and a version such as v1, "
+        'as in "recipe-cards/v1"; WordPress puts it before every route path',
+    ),
+    "RouteVersionlessNamespace": (
+        7,
+        '"recipes/latest"',
+        "WordPress.plugin restNamespace `recipes/latest` must be lowercase words joined by hyphens, a /, and a version "
+        'such as v1, as in "recipe-cards/v1"; WordPress puts it before every route path',
     ),
     "RouteCoreNamespace": (
         7,
-        '"wp/v2"',
-        "WordPress.plugin restNamespace `wp/v2` is in a namespace that WordPress uses for its own routes (wp, wp-..., "
-        "oembed); use one unique to the plugin, such as its slug and /v1",
+        '"wp-site-health/v1"',
+        "WordPress.plugin restNamespace `wp-site-health/v1` is a namespace in which WordPress 7.0 registers its own "
+        "routes (wp, oembed, wp-site-health, wp-block-editor, wp-abilities, batch/v1); use one unique to the plugin, "
+        "such as its slug and /v1",
+    ),
+    # Compiled as the plugins wp and oembed (PROJECT_IDS): the default namespace,
+    # which the author did not write, is checked where the routes are.
+    "RouteDefaultNamespaceWp": (
+        8,
+        '[Rest.get("/todos/{id}", Public, NegativeTodos.show)]',
+        "WordPress.plugin routes would be in the REST namespace `wp/v1`, the plugin slug followed by /v1, but WordPress "
+        '7.0 registers its own routes there; set restNamespace to one unique to the plugin, such as "wp-plugin/v1"',
+    ),
+    "RouteDefaultNamespaceOembed": (
+        8,
+        '[Rest.get("/todos/{id}", Public, NegativeTodos.show)]',
+        "WordPress.plugin routes would be in the REST namespace `oembed/v1`, the plugin slug followed by /v1, but "
+        "WordPress 7.0 registers its own routes there; set restNamespace to one unique to the plugin, such as "
+        '"oembed-plugin/v1"',
     ),
     "RouteNamespaceWithoutRoutes": (
         7,
@@ -420,8 +456,14 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
     "RoutePatternNamedGroup": (
         7,
         '"/todos/{id:(?P<digits>\\\\d+)}"',
-        "Rest.get path /todos/{id:(?P<digits>\\d+)} names a group in the pattern of {id}; the value is the group, so "
-        "use (?:...) inside it",
+        "Rest.get path /todos/{id:(?P<digits>\\d+)} gives {id} a pattern that names a group; the value is the group, "
+        "so use (?:...) inside it",
+    ),
+    "RoutePatternUnbalanced": (
+        8,
+        '"/todos/{id:\\\\d+)(x}"',
+        "Rest.get path /todos/{id:\\d+)(x} gives {id} a pattern that closes a group that it did not open, which would "
+        "end the value early",
     ),
     "RouteDuplicateValue": (7, '"/todos/{id}/{id}"', "Rest.get path /todos/{id}/{id} names {id} twice"),
     "RouteUnbalancedPath": (7, '"/todos/{id"', "Rest.get path /todos/{id leaves {id open; close it with }"),
@@ -447,6 +489,30 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         8,
         "name",
         'Capability.custom needs a literal capability name, such as Capability.custom("manage_recipes")',
+    ),
+    # exist makes a route public; an object capability always fails without its object ID.
+    "RouteCapabilityExist": (
+        7,
+        'Capability.custom("exist")',
+        'Capability.custom("exist") is refused: every user has it, so the route would be public; use Public',
+    ),
+    "RouteCapabilityObject": (
+        9,
+        'Capability.custom("edit_post")',
+        'Capability.custom("edit_post") is refused: WordPress checks it for one object, whose ID a route\'s permission '
+        "check does not pass, so the check always fails",
+    ),
+    "RouteMissingHandler": (
+        7,
+        'Rest.get("/todos/{id}", Public)',
+        "Rest.get route GET hook-tracer/v1/todos/{id} needs a handler, a public static method that serves it: "
+        "Rest.get(path, permission, handler)",
+    ),
+    "RouteNullableScalar": (
+        7,
+        "show",
+        "Rest.get handler negative.RouteNullableScalar.show returns Null<Int>, which has no JSON encoding in this profile; "
+        "return a record (an anonymous structure, usually a typedef) whose fields are String, Int, or Bool",
     ),
     "RouteCapabilityAlphabet": (
         8,
@@ -812,7 +878,55 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
 NEGATIVE_HELPERS = {"NegativeTitles", "NegativeTodo", "NegativeTodos", "NegativeSettings"}
 
 # Negative fixtures compiled under another project identity (the default is hook-tracer).
-PROJECT_IDS = {"SettingsCoreGroup": "media"}
+PROJECT_IDS = {"SettingsCoreGroup": "media", "RouteDefaultNamespaceWp": "wp", "RouteDefaultNamespaceOembed": "oembed"}
+
+# Negative fixtures that use cast, written by this script into a scratch
+# source root at run time: the repository's weak-type guard refuses cast in
+# every tracked Haxe file. (case: (line, token, message, source)).
+GENERATED_NEGATIVES = {
+    "RouteCapabilityCast": (
+        7,
+        'cast "edit_posts"',
+        "Rest.get permission may not convert a value to a Capability, which would admit any capability name; write a "
+        'Capability constant, such as UserCan(EditPosts), or UserCan(Capability.custom("manage_recipes"))',
+        """package negative;
+
+import wordpresshx.WordPress;
+
+final class RouteCapabilityCast {
+\tpublic static final definition = WordPress.plugin({
+\t\troutes: [Rest.get("/todos/{id}", UserCan(cast "edit_posts"), show)]
+\t});
+
+\tpublic static function show(id:Int):{final id:Int;} {
+\t\treturn {id: id};
+\t}
+}
+""",
+    ),
+    # An inline constant made with cast is not a Capability constant.
+    "RouteCapabilityInlineCast": (
+        8,
+        "Everyone",
+        'UserCan needs a Capability constant, such as UserCan(EditPosts), or Capability.custom("exist") for a capability '
+        "that the constants do not list",
+        """package negative;
+
+import wordpresshx.WordPress;
+
+final class RouteCapabilityInlineCast {
+\tstatic inline final Everyone:Capability = cast "exist";
+\tpublic static final definition = WordPress.plugin({
+\t\troutes: [Rest.get("/todos/{id}", UserCan(Everyone), show)]
+\t});
+
+\tpublic static function show(id:Int):{final id:Int;} {
+\t\treturn {id: id};
+\t}
+}
+""",
+    ),
+}
 
 # Render functions the editor entry would name: wphx passes them to the stock
 # compile as <block>=<class>.<method>(<attributes>), and the macro records the
@@ -844,7 +958,9 @@ FIXTURE_DEFINES = {
 }
 
 
-def compile_fixture(module: str, plan: Path, project_id: str = "hook-tracer") -> subprocess.CompletedProcess[str]:
+def compile_fixture(
+    module: str, plan: Path, project_id: str = "hook-tracer", root: Path = FIXTURES
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [
             "haxe",
@@ -872,16 +988,16 @@ def compile_fixture(module: str, plan: Path, project_id: str = "hook-tracer") ->
             "--no-output",
             *FIXTURE_DEFINES.get(module, []),
         ],
-        cwd=FIXTURES,
+        cwd=root,
         text=True,
         capture_output=True,
         check=False,
     )
 
 
-def check_positive(scratch: Path, module: str, expected_name: str) -> None:
+def check_positive(scratch: Path, module: str, expected_name: str, project_id: str = "hook-tracer") -> None:
     plan = scratch / expected_name
-    result = compile_fixture(module, plan)
+    result = compile_fixture(module, plan, project_id)
     if result.returncode != 0:
         raise SystemExit(f"positive fixture {module} failed to compile:\n{result.stderr}")
     expected = json.loads((FIXTURES / "expected" / expected_name).read_text(encoding="utf-8"))
@@ -893,7 +1009,7 @@ def check_positive(scratch: Path, module: str, expected_name: str) -> None:
         )
 
 
-POSITIVE_PLANS = ("hooks", "rest", "settings", "markup", "declared")
+POSITIVE_PLANS = ("hooks", "rest", "settings", "markup", "declared", "wpslug")
 
 
 def check_codec_round_trip(scratch: Path) -> None:
@@ -1615,9 +1731,9 @@ def check_settings_adapter(scratch: Path) -> None:
             raise SystemExit(f"generated settings adapters behaved unexpectedly ({mode}):\n{executed.stdout}{executed.stderr}")
 
 
-def check_negative(scratch: Path, case: str, line: int, token: str, message: str) -> None:
+def check_negative(scratch: Path, case: str, line: int, token: str, message: str, root: Path = FIXTURES) -> None:
     plan = scratch / f"{case}.json"
-    result = compile_fixture(f"negative.{case}", plan, PROJECT_IDS.get(case, "hook-tracer"))
+    result = compile_fixture(f"negative.{case}", plan, PROJECT_IDS.get(case, "hook-tracer"), root)
     if result.returncode == 0:
         raise SystemExit(f"{case}: compiled, but a positioned error was expected")
     first = result.stderr.strip().splitlines()[0] if result.stderr.strip() else ""
@@ -1629,7 +1745,7 @@ def check_negative(scratch: Path, case: str, line: int, token: str, message: str
     if match["first"] is not None:
         covered = f"lines {match['first']}-{match['last']}"
     else:
-        source_line = (FIXTURES / match["path"]).read_text(encoding="utf-8").splitlines()[line - 1]
+        source_line = (root / match["path"]).read_text(encoding="utf-8").splitlines()[line - 1]
         covered = source_line[int(match["start"]) - 1 : int(match["end"]) - 1]
     if covered != token:
         raise SystemExit(f"{case}: error range covers {covered!r}, expected {token!r}:\n{first}")
@@ -1655,13 +1771,20 @@ def main() -> None:
         check_positive(scratch, "fixture.settings.Site", "settings-plan.json")
         check_positive(scratch, "fixture.lanes.Site", "markup-plan.json")
         check_positive(scratch, "fixture.declared.Site", "declared-plan.json")
+        check_positive(scratch, "fixture.wpslug.Site", "wpslug-plan.json", "wp-probe")
         check_codec_round_trip(scratch)
         for case, (line, token, message) in NEGATIVE_CASES.items():
             check_negative(scratch, case, line, token, message)
+        # The generated fixtures' root holds them and a copy of the API's source root layout.
+        generated = scratch / "generated"
+        (generated / "src/negative").mkdir(parents=True)
+        for case, (line, token, message, source) in GENERATED_NEGATIVES.items():
+            (generated / "src/negative" / f"{case}.hx").write_text(source, encoding="utf-8")
+            check_negative(scratch, case, line, token, message, generated)
     print(
         "WordPressHx project API hooks, routes, and settings passed: contract table, hook, REST, and settings adapter "
-        "shapes, 5 positive plans read and written alike on Node and the Haxe interpreter, "
-        f"{len(NEGATIVE_CASES)} positioned compile errors"
+        f"shapes, {len(POSITIVE_PLANS)} positive plans read and written alike on Node and the Haxe interpreter, "
+        f"{len(NEGATIVE_CASES) + len(GENERATED_NEGATIVES)} positioned compile errors"
     )
 
 
