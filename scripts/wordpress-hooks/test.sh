@@ -10,8 +10,10 @@ set -euo pipefail
 #    source tree with the host's PHP.
 # 2. generate.sh --check regenerates CoreHooks.hx from the pinned WordPress
 #    7.0 image and fails when the committed file differs.
-# 3. test-wordpress.py builds a plugin on generated contracts with the given
-#    wphx entry and runs it in a fresh WordPress 7.0 site.
+# 3. test-wordpress.py runs the type recorder in a fresh WordPress 7.0 site
+#    and fails when a contract receives an argument of another type, then
+#    builds a plugin on generated contracts with the given wphx entry and runs
+#    it there, with WP_DEBUG off and on.
 #
 # The compile-time checks of every contract run in
 # packages/cli/scripts/test-project-api.py. scripts/examples/test-first-vertical.sh
