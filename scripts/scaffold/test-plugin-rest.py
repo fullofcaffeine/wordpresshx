@@ -1,23 +1,29 @@
 #!/usr/bin/env python3
-"""Prove a Haxe-only plugin's typed REST routes and its plugin ZIP in real WordPress 7.0.
+"""Prove a Haxe-only plugin's typed REST routes, declared hooks, and plugin ZIP in real WordPress 7.0.
 
-The test scaffolds a plugin project, declares three routes in Haxe, builds it
-with wphx, and checks the generated registration PHP against hand-written
+The test scaffolds a plugin project, declares three routes in Haxe, and
+declares a custom filter and a custom action with Hook.declareFilter and
+Hook.declareAction, with one callback each. It builds the project with wphx
+and checks the generated registration and adapter PHP against hand-written
 expectations. It checks the plugin ZIP that the build writes to
 dist/typed-rest.zip: one top-level typed-rest/ folder holding exactly the
 plugin's runtime files, in the fixed ZIP form, with no machine paths. A file
 wphx does not own at that path stops the build, and files added by hand to the
 build folder stay out of the ZIP. It then rewrites the compiler plan through a
-project macro and checks that wphx refuses each tampered route.
+project macro and checks that wphx refuses each tampered route and hook
+contract, and a renamed callback parameter that only the private compile can
+catch.
 
 Finally it installs the ZIP in the locked WordPress 7.0 image the way the
 Plugins > Add New Plugin > Upload screen does, once with PclZip and once with
 ZipArchive, activates it, and calls the routes over HTTP from this process, a
 non-Haxe client, as anonymous, subscriber, and author users. It captures the
 request that WordPress's plugin update check would send to WordPress.org and
-checks that the plugin goes out with `Update URI: false`. It then deactivates
-and deletes the plugin as the Plugins screen does, and checks that the files
-and the routes are gone.
+checks that the plugin goes out with `Update URI: false`. It fires the declared
+filter and action with apply_filters and do_action, as another plugin would,
+with matching and with wrongly typed arguments. It then deactivates and
+deletes the plugin as the Plugins screen does, and checks that the files and
+the routes are gone.
 
 Every expected status code and JSON body is written by hand from the
 WordPress 7.0 REST source: register_rest_route, WP_REST_Server::dispatch and
@@ -70,9 +76,13 @@ SITE_SOURCE = """package typed.rest;
 
 import wordpresshx.WordPress;
 
-/** Three GET routes; /todos and /items share one handler. */
+/** Three GET routes; /todos and /items share one handler. Two hooks the plugin declares for other code to fire. */
 final class Site {
 \tpublic static final definition = WordPress.plugin({
+\t\thooks: [
+\t\t\tHook.filter(Todos.todoTitle, Todos.titleWithSaves),
+\t\t\tHook.action(Todos.todoSaved, Todos.countSave)
+\t\t],
 \t\troutes: [
 \t\t\tRest.get({
 \t\t\t\tnamespace: "typed-rest/v1",
@@ -99,6 +109,8 @@ final class Site {
 
 TODOS_SOURCE = """package typed.rest;
 
+import wordpresshx.WordPress;
+
 typedef Todo = {
 \tfinal id:Int;
 \tfinal title:String;
@@ -111,6 +123,25 @@ typedef Greeting = {
 }
 
 final class Todos {
+\t/** Other code fires `apply_filters( 'typed_rest_todo_title', $title, $todo_id )`. */
+\tpublic static final todoTitle:FilterHook<(title:String, todoId:Int) -> String> = Hook.declareFilter("typed_rest_todo_title");
+
+\t/** Other code fires `do_action( 'typed_rest_todo_saved', $todo_id, $done )`. */
+\tpublic static final todoSaved:ActionHook<(todoId:Int, done:Bool) -> Void> = Hook.declareAction("typed_rest_todo_saved");
+
+\tstatic var saves = 0;
+
+\tpublic static function titleWithSaves(title:String, todoId:Int):String {
+\t\treturn title + " #" + todoId + " (" + saves + " saves)";
+\t}
+
+\t/** Takes the todo ID only: a prefix of the declared arguments. */
+\tpublic static function countSave(todoId:Int):Void {
+\t\tif (todoId > 0) {
+\t\t\tsaves++;
+\t\t}
+\t}
+
 \tpublic static function show(id:Int):Todo {
 \t\treturn {id: id, title: "Todo " + id, done: id % 2 == 0};
 \t}
@@ -121,12 +152,47 @@ final class Todos {
 }
 """
 
-# Hand-written: one removable rest_api_init registration that accepts no arguments.
+# Hand-written: the declared filter and action in source order, each with
+# accepted_args equal to the hook arguments its callback takes, then one
+# removable rest_api_init registration that accepts no arguments.
 EXPECTED_REGISTRATIONS = (
     "<?php\n\n"
     "declare(strict_types=1);\n\n"
+    "\\add_filter( 'typed_rest_todo_title', array( \\Typed\\Rest\\PrivateBridge::class, 'titleWithSaves' ), 10, 2 );\n"
+    "\\add_action( 'typed_rest_todo_saved', array( \\Typed\\Rest\\PrivateBridge::class, 'countSave' ), 10, 1 );\n"
     "\\add_action( 'rest_api_init', array( \\Typed\\Rest\\PrivateBridge::class, 'registerRestRoutes' ), 10, 0 );\n"
 )
+
+# Hand-written adapter lines for the declared hooks, the same loose-argument
+# adapter as for a reviewed hook: no native parameter types, an exact check of
+# each argument (an Int within -2147483648..2147483647), then the typed call,
+# or _doing_it_wrong and the filtered value unchanged or the action skipped.
+EXPECTED_HOOK_ADAPTER_LINES = [
+    "\tpublic static function titleWithSaves($title = null, $todoId = null) {",
+    "\t\tif ( \\is_string( $title ) && \\is_int( $todoId ) && $todoId >= -2147483648 && $todoId <= 2147483647 ) {",
+    "\t\t\\_doing_it_wrong( 'Typed\\\\Rest\\\\PrivateBridge::titleWithSaves', 'Typed Rest (typed-rest): typed_rest_todo_title passed "
+    "arguments that do not match (string $title, int $todoId); titleWithSaves was skipped and the first argument was returned "
+    "unchanged.', '0.0.0' );",
+    "\t\treturn $title;",
+    "\tpublic static function countSave($todoId = null): void {",
+    "\t\tif ( \\is_int( $todoId ) && $todoId >= -2147483648 && $todoId <= 2147483647 ) {",
+    "\t\t\\_doing_it_wrong( 'Typed\\\\Rest\\\\PrivateBridge::countSave', 'Typed Rest (typed-rest): typed_rest_todo_saved passed "
+    "arguments that do not match (int $todoId); countSave was skipped.', '0.0.0' );",
+]
+
+# Hand-written: the build's plugin plan records each declared contract once.
+EXPECTED_HOOK_CONTRACTS = [
+    {
+        "kind": "filter",
+        "hook": "typed_rest_todo_title",
+        "parameters": [{"name": "title", "type": "String"}, {"name": "todoId", "type": "Int"}],
+    },
+    {
+        "kind": "action",
+        "hook": "typed_rest_todo_saved",
+        "parameters": [{"name": "todoId", "type": "Int"}, {"name": "done", "type": "Bool"}],
+    },
+]
 
 # Hand-written register_rest_route calls. Each route states its permission; an
 # Int group is an integer argument bounded to the Haxe Int range; a String group
@@ -240,6 +306,52 @@ ROUTE_TAMPERING = (
     ),
 )
 
+# (text in the SDK-written plan, replacement, expected WPHX3301 message) for
+# the declared hook contracts. The plan reader checks each contract again, and
+# each registration against its contract.
+HOOK_TAMPERING = (
+    # A declared contract may not replace a reviewed one.
+    (
+        '"hook":"typed_rest_todo_title","kind":"filter","parameters"',
+        '"hook":"the_title","kind":"filter","parameters"',
+        "plugin hook contract the_title replaces the reviewed WordPress contract",
+    ),
+    # Every occurrence of the name changes, in the contract and the registration.
+    ("typed_rest_todo_saved", "typed-rest/todo-saved", "plugin hook contract name is outside the hook name alphabet"),
+    (
+        '"hookContracts":[',
+        '"hookContracts":[{"hook":"typed_rest_todo_saved","kind":"action","parameters":[]},',
+        "plugin hook contract typed_rest_todo_saved is declared twice",
+    ),
+    (
+        '{"name":"done","type":"Bool"}',
+        '{"name":"done","type":"ServerMarkup"}',
+        "plugin hook contract typed_rest_todo_saved parameter done must be String, Int, or Bool",
+    ),
+    (
+        '"kind":"filter","parameters":[{"name":"title","type":"String"},{"name":"todoId","type":"Int"}]',
+        '"kind":"filter","parameters":[]',
+        "plugin hook contract typed_rest_todo_title is a filter without the filtered value",
+    ),
+    # The registration loses its contract.
+    (
+        '"hook":"typed_rest_todo_saved","kind":"action","parameters"',
+        '"hook":"typed_rest_todo_done","kind":"action","parameters"',
+        "plugin hook typed_rest_todo_saved has neither a reviewed WordPress contract nor a declared one",
+    ),
+    (
+        '"kind":"filter","parameters":[',
+        '"kind":"action","parameters":[',
+        "plugin hook typed_rest_todo_title is a declared action, not a filter",
+    ),
+    # Only the contract's argument type changes; the callback still takes an Int.
+    (
+        '{"name":"todoId","type":"Int"}]},{"hook"',
+        '{"name":"todoId","type":"Bool"}]},{"hook"',
+        "plugin hook callback typed.rest.Todos.titleWithSaves parameter todoId does not match typed_rest_todo_title",
+    ),
+)
+
 FORBIDDEN = {"code": "rest_forbidden", "message": "Sorry, you are not allowed to do that."}
 OUT_OF_BOUNDS = "id must be between -2147483648 (inclusive) and 2147483647 (inclusive)"
 
@@ -333,6 +445,52 @@ EXPECTED_ROUTES = {
 # Hand-written: remove_action reports the removal, and the routes never register.
 EXPECTED_REMOVAL = {"removed": True, "priorityAfterRemoval": False, "routes": []}
 
+def title_mismatch() -> dict[str, str]:
+    return {
+        "function": BRIDGE + "::titleWithSaves",
+        "message": "Typed Rest (typed-rest): typed_rest_todo_title passed arguments that do not match (string $title, int "
+        "$todoId); titleWithSaves was skipped and the first argument was returned unchanged.",
+        "version": "0.0.0",
+    }
+
+
+def save_mismatch() -> dict[str, str]:
+    return {
+        "function": BRIDGE + "::countSave",
+        "message": "Typed Rest (typed-rest): typed_rest_todo_saved passed arguments that do not match (int $todoId); countSave "
+        "was skipped.",
+        "version": "0.0.0",
+    }
+
+
+# Hand-written from WP_Hook in WordPress 7.0 (apply_filters, do_action, and
+# _wp_call_all_hook pass at most accepted_args arguments, and fewer when the
+# caller passes fewer) and from _doing_it_wrong, which fires
+# doing_it_wrong_run with the adapter's own message. Each step is what another
+# plugin or a theme would write. The action takes the todo ID only and counts
+# saves; the filter shows the count, so it observes each action call that ran.
+# A text ID, a missing ID, and an int outside the Haxe Int range never reach
+# Haxe: the filter returns its value unchanged and the action is skipped, each
+# with one _doing_it_wrong report and no PHP error.
+EXPECTED_HOOKS = {
+    "registrations": {
+        "typed_rest_todo_title": {"priority": 10, "acceptedArgs": 2},
+        "typed_rest_todo_saved": {"priority": 10, "acceptedArgs": 1},
+    },
+    "steps": {
+        "titleBeforeSaves": {"value": "Todo 7 #7 (0 saves)", "doingItWrong": []},
+        "saveSeven": {"value": None, "doingItWrong": []},
+        "saveEight": {"value": None, "doingItWrong": []},
+        "titleAfterSaves": {"value": "Todo 7 #7 (2 saves)", "doingItWrong": []},
+        "titleWithTextId": {"value": "Todo 7", "doingItWrong": [title_mismatch()]},
+        "titleWithoutId": {"value": "Todo 7", "doingItWrong": [title_mismatch()]},
+        "saveTextId": {"value": None, "doingItWrong": [save_mismatch()]},
+        "saveWideId": {"value": None, "doingItWrong": [save_mismatch()]},
+        "titleAfterWrongSaves": {"value": "Todo 7 #7 (2 saves)", "doingItWrong": []},
+    },
+    "pluginErrors": [],
+}
+
 # Test harness only: the lane serves WordPress over plain HTTP on 127.0.0.1,
 # where WordPress disables application passwords unless a site opts in.
 APPLICATION_PASSWORDS_MU_PLUGIN = """<?php
@@ -347,10 +505,14 @@ def check_generated(plugin: Path) -> None:
     start = lines.index("\tpublic static function registerRestRoutes(): void {")
     assert lines[start + 1 : start + 1 + len(EXPECTED_REGISTER_LINES)] == EXPECTED_REGISTER_LINES, bridge
     assert lines[start + 1 + len(EXPECTED_REGISTER_LINES)] == "\t}", bridge
-    for line in EXPECTED_ADAPTER_LINES:
+    for line in EXPECTED_ADAPTER_LINES + EXPECTED_HOOK_ADAPTER_LINES:
         assert line in lines, line
+    plan = json.loads((plugin / ".wphx/plugin-plan.json").read_text())
+    assert plan["hookContracts"] == EXPECTED_HOOK_CONTRACTS, plan["hookContracts"]
     manifest = json.loads((plugin / "private/wordpresshx/runtime-manifest.v2.json").read_text())
     assert manifest["publicBoundary"]["adapterMethods"] == [
+        "titleWithSaves(string,int):string",
+        "countSave(int):void",
         "show(WP_REST_Request):WP_REST_Response|WP_Error",
         "greet(WP_REST_Request):WP_REST_Response|WP_Error",
         "can_edit_posts(WP_REST_Request):bool",
@@ -457,7 +619,7 @@ def reject_tampered_routes(helpers, runtime, project: Path) -> int:
     tamper_path.write_text(helpers.TAMPER_MACRO.replace("package typed.news;", "package typed.rest;"))
     rejected = 0
     try:
-        for original, replacement, message in ROUTE_TAMPERING:
+        for original, replacement, message in ROUTE_TAMPERING + HOOK_TAMPERING:
             tampered = SITE_SOURCE.replace(
                 "final class Site {",
                 "@:build(typed.rest.Tamper.install('"
@@ -477,6 +639,51 @@ def reject_tampered_routes(helpers, runtime, project: Path) -> int:
         tamper_path.unlink()
         source_path.write_text(SITE_SOURCE)
     return rejected
+
+
+def source_line(source: str, text: str) -> int:
+    """The line of the authored source where `text` starts."""
+    assert source.count(text) == 1, text
+    return source[: source.index(text)].count("\n") + 1
+
+
+# A rewrite that the plan reader accepts: the callback parameter is renamed,
+# and its type still fits the declared contract. The private compile checks
+# the planned names against the real method (WordPress.checkPrivateCallbacks),
+# so a declared hook's callback is refused at the method as any other.
+COMPILE_TAMPERING = (
+    '"methodName":"titleWithSaves","parameters":[{"name":"title","type":"String"},{"name":"todoId","type":"Int"}]',
+    '"methodName":"titleWithSaves","parameters":[{"name":"title","type":"String"},{"name":"todo","type":"Int"}]',
+    "WPHX5200",
+    f"src/typed/rest/Todos.hx:{source_line(TODOS_SOURCE, chr(9) + 'public static function titleWithSaves(')}:",
+    "The plugin plan has the adapter call typed.rest.Todos.titleWithSaves(title:String, todo:Int), but "
+    "typed.rest.Todos.titleWithSaves is (title : String, todoId : Int) -> String; ",
+)
+
+
+def reject_compile_drift(helpers, runtime, project: Path) -> str:
+    """The rewrite passes the plan reader and fails in the private compile, at the method, and publishes nothing."""
+    original, replacement, code, position, message = COMPILE_TAMPERING
+    source_path = project / "src/typed/rest/Site.hx"
+    tamper_path = project / "src/typed/rest/Tamper.hx"
+    good_outputs = helpers.output_snapshot(project)
+    tamper_path.write_text(helpers.TAMPER_MACRO.replace("package typed.news;", "package typed.rest;"))
+    try:
+        source_path.write_text(
+            SITE_SOURCE.replace(
+                "final class Site {",
+                "@:build(typed.rest.Tamper.install('" + haxe_single_quoted(original) + "', '" + haxe_single_quoted(replacement) + "'))\nfinal class Site {",
+            )
+        )
+        documents = runtime.command(project, "build", expected=6)
+        diagnostics = [value["payload"]["diagnostic"] for value in documents if value.get("event") == "diagnostic"]
+        assert [diagnostic["code"] for diagnostic in diagnostics] == [code], diagnostics
+        assert position in diagnostics[0]["message"] and message in diagnostics[0]["message"], diagnostics
+        assert helpers.output_snapshot(project) == good_outputs
+    finally:
+        tamper_path.unlink()
+        source_path.write_text(SITE_SOURCE)
+    return code
 
 
 class WordPressLane:
@@ -661,6 +868,8 @@ def exercise_wordpress(package: Path, files: dict[str, str], scratch: Path) -> d
         assert routes == EXPECTED_ROUTES, json.dumps(routes, indent=2)
         removal = lane.php("/opt/wordpresshx/plugin-rest-wordpress.php", "removal", BRIDGE)
         assert removal == EXPECTED_REMOVAL, removal
+        hooks = lane.php("/opt/wordpresshx/plugin-rest-wordpress.php", "hooks", BRIDGE)
+        assert hooks == EXPECTED_HOOKS, json.dumps(hooks, indent=2)
         observed = []
         for user, path, query, expected_status, expected_body in HTTP_CASES:
             credentials = None if user is None else users[user]
@@ -679,6 +888,7 @@ def exercise_wordpress(package: Path, files: dict[str, str], scratch: Path) -> d
             "wordpress": routes["wordpressVersion"],
             "installs": installs,
             "updateUri": update_uri,
+            "declaredHooks": sorted(hooks["steps"]),
             "requests": observed,
             "removal": "deactivated-deleted-routes-gone",
         }
@@ -705,6 +915,7 @@ def run(runtime_root: Path) -> dict[str, object]:
         files = check_package(project, plugin, parent)
         package_bytes = (project / PACKAGE).read_bytes()
         rejected = reject_tampered_routes(helpers, runtime, project)
+        compile_refusal = reject_compile_drift(helpers, runtime, project)
         # Packaging the same project again gives the same bytes.
         runtime.command(project, "build")
         assert (project / PACKAGE).read_bytes() == package_bytes
@@ -714,6 +925,7 @@ def run(runtime_root: Path) -> dict[str, object]:
             "check": "wordpresshx-rest-route-v1",
             "package": {"path": PACKAGE.as_posix(), "files": len(files), "rebuild": "byte-identical", "unownedPackagePath": unowned},
             "rejectedTamperedPlans": rejected,
+            "rejectedCompileRewrite": compile_refusal,
             "wordpress": wordpress,
             "wordpressSeconds": round(time.monotonic() - started),
             "outcome": "passed",

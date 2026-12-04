@@ -47,6 +47,7 @@ final class PrintAdapters {
 				namespace: "Acme\\Probe"
 			},
 			location: range(1, 1, 1, 2),
+			hookContracts: [],
 			hooks: [
 				{
 					kind: Action,

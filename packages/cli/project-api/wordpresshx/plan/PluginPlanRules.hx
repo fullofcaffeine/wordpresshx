@@ -102,7 +102,7 @@ final class PluginPlanRules {
 		return whole(HAXE_IDENTIFIER, value);
 	}
 
-	/** The alphabet of the reviewed WordPress hook names. */
+	/** The hook name alphabet: lowercase letters, digits, and underscores, for reviewed and declared hooks alike. */
 	public static function validHookName(value:String):Bool {
 		return whole(HOOK_NAME, value);
 	}

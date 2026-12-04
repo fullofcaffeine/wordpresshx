@@ -10,7 +10,7 @@ The language is [Haxe](https://haxe.org), with HXX, its inline HTML-like markup.
 
 **Why choose it:**
 
-- **Wiring mistakes are compile errors.** A hook is a typed reference, so its name cannot be misspelt (for the five reviewed hooks). A callback that does not take what WordPress passes and a route handler that reads a parameter the path does not have both fail at the line that causes them, before WordPress runs.
+- **Wiring mistakes are compile errors.** A hook is a typed reference, so its name is written once, where it is declared: in the five reviewed hooks, or in the plugin's own declaration of any other hook. A callback that does not take what WordPress passes and a route handler that reads a parameter the path does not have both fail at the line that causes them, before WordPress runs.
 - **A REST route cannot ship without a permission decision.** WordPress only warns about a missing `permission_callback`; here the route does not compile until it says `Permission.Public` or names a capability.
 - **Output is escaped by where a value appears.** In server HXX the compiler picks `esc_html`, `esc_attr` or `esc_url` from the value's position. A plain string in a URL attribute does not compile; URLs are literals for now.
 - **A block is declared once.** One Haxe class gives the block's attributes to `block.json`, to the editor script and to the PHP render function, and a render function that disagrees with it does not compile.
@@ -128,6 +128,11 @@ Each plugin capability below is on `main` and runtime-tested in WordPress 7.0 on
   ]})
   ```
   A wrong parameter type, a wrong argument count, or a duplicate registration is a compile error at the line that causes it (`packages/cli/scripts/test-project-api.py`). The generated PHP uses ordinary `add_action` and `add_filter`, so other plugins can inspect and remove the callbacks. A theme or plugin that calls a filter with too few arguments, or with null, gets the value back unchanged instead of a fatal error. Reviewed hook contracts so far: `init`, `the_title`, `rest_api_init`, `admin_menu` and `admin_init`. The WordPress behavior is checked by `scripts/scaffold/test-plugin-private-wordpress.sh`, which `scripts/scaffold/test-production.sh` runs.
+- **Declared contracts for any other hook.** A hook of another plugin, a WordPress hook that is not reviewed yet, or the plugin's own hook gets its contract from the type of a static field:
+  ```haxe
+  public static final orderPaid:ActionHook<(orderId:Int) -> Void> = Hook.declareAction("woocommerce_payment_complete");
+  ```
+  `Hook.action(Shop.orderPaid, Shop.onPaid)` then registers a callback with the same compile-time checks as a reviewed hook. A hook name outside lowercase letters, digits and underscores, an argument that is not a named `String`, `Int` or `Bool`, a filter that does not return the type of its first argument, a reviewed hook declared again, or one hook declared by two fields is a compile error at the declaration or the registration (`packages/cli/scripts/test-project-api.py`). The compiler cannot see the code that fires the hook, so the generated adapter checks every argument when WordPress calls it: an argument of another PHP type skips the callback, the filter value comes back unchanged, and `_doing_it_wrong()` reports it. `scripts/scaffold/test-plugin-rest.py` declares a custom filter and action, fires them in WordPress 7.0 with `apply_filters` and `do_action` as another plugin would, with matching and wrongly typed arguments, and refuses rewritten contracts in the plan. See [Declared hooks](packages/cli/README.md#declared-hooks).
 - **Typed REST routes.** `Rest.get({namespace, path, permission, handler})` takes:
   - a required permission: `Permission.Public` or `Permission.Capability("edit_posts")`;
   - typed path parameters;
@@ -216,7 +221,7 @@ Each plugin capability below is on `main` and runtime-tested in WordPress 7.0 on
 - `wphx dev` deletes the development site's content when it stops, and each start installs a new site with a new admin password (`wordpresshx-sdk-plan.6.7`). Rebuilds under `wphx dev` are tested for scaffolded plugins, not for Recipe Cards or for plugins with a block or a markup package.
 - `wphx test` runs tests on the Haxe interpreter, not as PHP in WordPress. Tests cannot call the markup package or the editor package, a test class cannot be inside the markup package, and there is no assertion library: a test fails when it throws.
 - No published `wphx` package: build it from a clone (see the [quick start](#quick-start)). Node must be exactly 22.17.0 (`wordpresshx-sdk-plan.6.2`).
-- Five reviewed hooks: `init`, `the_title`, `rest_api_init`, `admin_menu` and `admin_init`.
+- Five reviewed hooks: `init`, `the_title`, `rest_api_init`, `admin_menu` and `admin_init`. Any other hook needs a declared contract, and nothing checks a declared contract against the code that fires the hook; only the adapter's run-time check of each argument protects the callback. A declared contract takes only `String`, `Int` and `Bool` arguments (no objects such as `WC_Product` or `WP_Post`), and its hook name only lowercase letters, digits and underscores (not `acf/save_post`). Plugin code cannot fire its own hooks with `do_action` or `apply_filters` yet.
 - REST routes are `GET` only. Handler parameters come only from named groups of the path, as `Int` or `String`, and from the plugin's own settings; responses are flat records of `String`, `Int` and `Bool`.
 - Plugin code has no typed bindings to WordPress functions such as posts, users or options. It works with the values that hooks and routes pass in, and with the plugin's own settings as parameters of hook callbacks, route handlers and render functions.
 - One block per plugin. A dynamic block's attributes must be `String`, `Int` or `Bool`. No block stylesheets or view scripts.

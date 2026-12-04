@@ -25,6 +25,13 @@ typedef PluginPlan = {
 	final php:PluginPhpOptions;
 	final location:PluginSourceRange;
 
+	/**
+		The contracts the project declared with `Hook.declareAction` and
+		`Hook.declareFilter` for the hooks it registers that have no reviewed
+		contract, one per hook name, in first-registration order.
+	**/
+	final hookContracts:Array<PluginHookContract>;
+
 	/** Native add_action/add_filter registrations, in declared order. */
 	final hooks:Array<PluginHook>;
 
@@ -55,6 +62,19 @@ typedef PluginSourceRange = {
 enum abstract PluginHookKind(String) to String {
 	final Action = "action";
 	final Filter = "filter";
+}
+
+/**
+	A hook contract that the project declared: the arguments that the code
+	firing the hook passes, as the declaration names and types them
+	(`HookString`, `HookInt`, or `HookBool`). A filter's first argument is the
+	filtered value, so its callbacks return that type; an action's callbacks
+	return `HookVoid`.
+**/
+typedef PluginHookContract = {
+	final kind:PluginHookKind;
+	final hookName:String;
+	final parameters:Array<PluginHookParameter>;
 }
 
 /** One native add_action/add_filter registration. */

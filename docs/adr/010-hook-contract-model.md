@@ -159,6 +159,26 @@ and provenance. Arbitrary runtime concatenation produces no supported hook
 reference. A low-level native extern may remain available as an explicitly
 classified escape, but it cannot advance stable or runtime-tested hook claims.
 
+#### Implemented first step: declared contracts (2026-12-03)
+
+`wordpresshx-khj.1.2` implements a smaller form of project and third-party
+contracts than the paragraph above describes. A static field declares a
+contract with `Hook.declareAction` or `Hook.declareFilter`, and the field's
+type gives the ordered argument types and, for a filter, the filtered value
+type. The macro checks the declaration (hook name alphabet, named `String`,
+`Int` or `Bool` arguments, a filter returning its first argument's type, no
+reviewed hook declared again, one declaring field per hook), the plan records
+it (`hookContracts`, plan schema v8), and the wphx plan reader checks it again.
+
+It records no version, digest, owner, or adoption-bundle provenance; the
+owner's 2026-12-01 directive against committed receipts and digest pins does
+not ask for them. A declared contract is the author's statement, not a
+reviewed contract, and it advances no claim about the code that fires the
+hook. That code is outside the compiler, so the generated adapter's run-time
+check of each argument is the guard against a wrong declaration. Dynamic
+pattern constructors, object arguments, and firing hooks from Haxe remain
+open.
+
 ### Emission stays native and ordered
 
 The WordPress profile emits ordinary `add_action`, `add_filter`,

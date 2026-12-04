@@ -14,6 +14,17 @@ test/hook-adapter/expected/PrivateBridge.php.txt for a test-only action with
 parameters and a filter, and that PHP must call the typed method on matching
 arguments and report _doing_it_wrong only on mismatched ones.
 
+Hooks without a reviewed contract are declared with Hook.declareAction and
+Hook.declareFilter. The positive fixture fixture.declared.Site must produce
+test/project-api/expected/declared-plan.json, which records each declared
+contract once, and the negative fixtures must fail for a bad hook name, a
+reviewed hook declared again, an argument type a callback cannot receive, an
+unnamed argument, a filter that does not return its first argument's type, an
+action that returns a value, a declaration without its contract type, a
+declaration of the other kind, a callback that does not fit the contract, a
+duplicate registration, one hook declared by two fields, and a hook reference
+made without Hook.declareFilter, which the registration checks again.
+
 Settings pages are checked the same way: the positive fixture must produce
 test/project-api/expected/settings-plan.json, and the Settings API generator
 must print test/settings-adapter/expected/SettingsAdapter.php.txt. That PHP,
@@ -168,7 +179,81 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
     "StringHookName": (
         6,
         '"the_title"',
-        "Hook.filter requires a reviewed hook reference from wordpresshx.WordPress.Hooks, such as Hooks.theTitle",
+        "Hook.filter requires a hook reference: a field of wordpresshx.WordPress.Hooks, such as Hooks.theTitle, or a "
+        "static field declared with Hook.declareFilter",
+    ),
+    # Declared contracts (Hook.declareAction, Hook.declareFilter): the field's
+    # type is the contract, checked where it is declared.
+    "DeclaredBadName": (
+        6,
+        '"Woo-Payment"',
+        "Hook.declareAction hook name `Woo-Payment` must use lowercase letters, digits, and underscores, such as "
+        '"woocommerce_payment_complete"',
+    ),
+    "DeclaredReviewed": (
+        6,
+        '"the_title"',
+        "`the_title` has a reviewed contract; register Hooks.theTitle instead of declaring it",
+    ),
+    "DeclaredArgumentType": (
+        6,
+        'Hook.declareFilter("hook_tracer_price")',
+        "Hook.declareFilter `hook_tracer_price` contract argument amount type Float has no native PHP type in this "
+        "profile; use String, Int, or Bool",
+    ),
+    "DeclaredUnnamedArgument": (
+        6,
+        'Hook.declareFilter("hook_tracer_badge")',
+        "Hook.declareFilter `hook_tracer_badge` contract argument 1 has no name; name each argument, as in "
+        "(label:String, count:Int) -> String",
+    ),
+    "DeclaredFilterReturn": (
+        6,
+        'Hook.declareFilter("hook_tracer_badge")',
+        "Hook.declareFilter `hook_tracer_badge` contract returns Int, but a filter returns its filtered value, the "
+        "first argument label:String",
+    ),
+    "DeclaredActionReturn": (
+        6,
+        'Hook.declareAction("woocommerce_payment_complete")',
+        "Hook.declareAction `woocommerce_payment_complete` contract returns Bool, but an action returns Void",
+    ),
+    "DeclaredWithoutType": (
+        6,
+        'Hook.declareFilter("hook_tracer_badge")',
+        "Hook.declareFilter needs the hook's contract as the type of the field it initializes, as in public static "
+        'final priceHtml:FilterHook<(html:String) -> String> = Hook.declareFilter("woocommerce_get_price_html")',
+    ),
+    "DeclaredKindMismatch": (
+        6,
+        'Hook.declareAction("hook_tracer_badge")',
+        "Hook.declareAction makes an ActionHook, but the field is a FilterHook; use Hook.declareFilter",
+    ),
+    "DeclaredCallbackMismatch": (
+        8,
+        "decorate",
+        "Hook.filter callback negative.DeclaredCallbackMismatch.decorate parameter count has type String, but "
+        "`hook_tracer_badge` passes count:Int at position 2",
+    ),
+    "DeclaredDuplicateRegistration": (
+        11,
+        "Hook.filter(badge, NegativeTitles.decorate, Priority.Default)",
+        "Duplicate hook registration: negative.NegativeTitles.decorate is already registered on `hook_tracer_badge` "
+        "at priority 10; WordPress keeps one entry per callback and priority",
+    ),
+    "DeclaredTwice": (
+        12,
+        "sameBadge",
+        "`hook_tracer_badge` is declared twice, by negative.DeclaredTwice.badge and negative.DeclaredTwice.sameBadge; "
+        "declare a hook once and register each callback on that field",
+    ),
+    # A reference made with @:privateAccess instead of Hook.declareFilter gets
+    # the same checks where it is registered.
+    "DeclaredBypass": (
+        9,
+        "price",
+        "Hook.declareFilter `hook_tracer_price` contract argument amount type Float has no native PHP type in this "
+        "profile; use String, Int, or Bool",
     ),
     "OutsidePlugin": (
         7,
@@ -693,7 +778,7 @@ def check_positive(scratch: Path, module: str, expected_name: str) -> None:
         )
 
 
-POSITIVE_PLANS = ("hooks", "rest", "settings", "markup")
+POSITIVE_PLANS = ("hooks", "rest", "settings", "markup", "declared")
 
 
 def check_codec_round_trip(scratch: Path) -> None:
@@ -1385,12 +1470,13 @@ def main() -> None:
         check_positive(scratch, "fixture.rest.Site", "rest-plan.json")
         check_positive(scratch, "fixture.settings.Site", "settings-plan.json")
         check_positive(scratch, "fixture.lanes.Site", "markup-plan.json")
+        check_positive(scratch, "fixture.declared.Site", "declared-plan.json")
         check_codec_round_trip(scratch)
         for case, (line, token, message) in NEGATIVE_CASES.items():
             check_negative(scratch, case, line, token, message)
     print(
         "WordPressHx project API hooks, routes, and settings passed: contract table, hook, REST, and settings adapter "
-        "shapes, 4 positive plans read and written alike on Node and the Haxe interpreter, "
+        "shapes, 5 positive plans read and written alike on Node and the Haxe interpreter, "
         f"{len(NEGATIVE_CASES)} positioned compile errors"
     )
 

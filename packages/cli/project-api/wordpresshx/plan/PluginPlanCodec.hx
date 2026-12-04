@@ -4,7 +4,7 @@ import haxe.Exception;
 import wordpresshx.plan.PluginPlan;
 
 /**
-	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v7`, defined once
+	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v8`, defined once
 	for both directions. The `WordPress.plugin` macro writes a plan with
 	`write` (in the Haxe macro interpreter), and `wphx` reads it back with
 	`read` (in Node).
@@ -23,7 +23,7 @@ import wordpresshx.plan.PluginPlan;
 	`r.field(...)` line to its record here.
 **/
 class PluginPlanCodec {
-	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v7";
+	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v8";
 
 	/** The plan as one line of JSON, without the final line feed. */
 	public static function write(plan:PluginPlan):String {
@@ -69,6 +69,12 @@ class PluginPlanCodec {
 		parameters: r.field("parameters", parameters("plugin hook callback parameter"), callback -> callback.parameters),
 		returnType: r.field("returnType", VALUE, callback -> callback.returnType),
 		location: r.merged(RANGE, callback -> callback.location)
+	});
+
+	static final CONTRACT:PlanRecord<PluginHookContract> = PlanRecord.sorted("plugin hook contract", (r:PlanFields<PluginHookContract>) -> {
+		hookName: r.field("hook", PlanCodec.text, contract -> contract.hookName),
+		kind: r.field("kind", HOOK_KIND, contract -> contract.kind),
+		parameters: r.field("parameters", parameters("plugin hook contract parameter"), contract -> contract.parameters)
 	});
 
 	static final HOOK:PlanRecord<PluginHook> = PlanRecord.sorted("plugin compiler plan hook", (r:PlanFields<PluginHook>) -> {
@@ -164,6 +170,7 @@ class PluginPlanCodec {
 			updateUri: r.field("updateUri", PlanCodec.text, plan -> plan.updateUri),
 			php: r.merged(PHP, plan -> plan.php),
 			location: r.merged(RANGE, plan -> plan.location),
+			hookContracts: r.field("hookContracts", PlanCodec.list(CONTRACT.codec), plan -> plan.hookContracts),
 			hooks: r.field("hooks", PlanCodec.list(HOOK.codec), plan -> plan.hooks),
 			routes: r.field("routes", PlanCodec.list(ROUTE.codec), plan -> plan.routes),
 			settingsPages: r.field("settingsPages", PlanCodec.list(SETTINGS_PAGE.codec), plan -> plan.settingsPages),

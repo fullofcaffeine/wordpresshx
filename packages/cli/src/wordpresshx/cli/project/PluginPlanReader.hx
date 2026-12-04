@@ -16,8 +16,8 @@ using wordpresshx.cli.project.PluginPlanTools;
 	decodes its shape. A project macro can rewrite the file after the macro
 	wrote it, so the plan is a trust boundary: this then checks every value
 	again, with the rules the macro used (`PluginPlanRules`,
-	`PhpTargetRules`, and the reviewed hook contracts), before any PHP is
-	emitted from it.
+	`PhpTargetRules`, the reviewed hook contracts, and the rules for declared
+	ones), before any PHP is emitted from it.
 **/
 class PluginPlanReader {
 	/** The reviewed contracts, expanded at compile time from the same `Hooks` declarations the macro uses. */
@@ -89,6 +89,7 @@ class PluginPlanReader {
 		final signatures = new Map<String, PluginHookCallback>();
 		checkSettingsPages(plan, context, signatures);
 		final settings = [for (setting in plan.settings()) setting.name => setting];
+		checkHookContracts(plan);
 		checkHooks(plan, context, signatures, settings);
 		checkRoutes(plan, context, settings);
 		checkAdapterNames(plan);
@@ -174,7 +175,47 @@ class PluginPlanReader {
 		return true;
 	}
 
-	/** Recheck each registration against the reviewed contract table and the adapter naming rules. */
+	/**
+		Recheck what `Hook.declareAction` and `Hook.declareFilter` checked: a
+		name in the hook name alphabet that has no reviewed contract, one
+		contract per hook, uniquely named String, Int, or Bool arguments, and a
+		filtered value first. The registrations are checked against them next.
+	**/
+	static function checkHookContracts(plan:PluginPlan):Void {
+		final names = new Map<String, Bool>();
+		for (contract in plan.hookContracts) {
+			if (!PluginPlanRules.validHookName(contract.hookName)) {
+				invalid("plugin hook contract name is outside the hook name alphabet");
+			}
+			if (reviewedContract(contract.hookName) != null) {
+				invalid("plugin hook contract " + contract.hookName + " replaces the reviewed WordPress contract");
+			}
+			if (names.exists(contract.hookName)) {
+				invalid("plugin hook contract " + contract.hookName + " is declared twice");
+			}
+			names.set(contract.hookName, true);
+			uniqueNames(contract.parameters, "plugin hook contract parameter");
+			for (parameter in contract.parameters) {
+				if (parameter.type != HookString && parameter.type != HookInt && parameter.type != HookBool) {
+					invalid("plugin hook contract " + contract.hookName + " parameter " + parameter.name + " must be String, Int, or Bool");
+				}
+			}
+			if (contract.kind == Filter && contract.parameters.length == 0) {
+				invalid("plugin hook contract " + contract.hookName + " is a filter without the filtered value");
+			}
+		}
+	}
+
+	static function reviewedContract(hookName:String):Null<wordpresshx.WordPress.HookContractRow> {
+		for (row in CONTRACTS) {
+			if (row.name == hookName) {
+				return row;
+			}
+		}
+		return null;
+	}
+
+	/** Recheck each registration against its reviewed or declared contract and the adapter naming rules. */
 	static function checkHooks(plan:PluginPlan, context:ProjectContext, signatures:Map<String, PluginHookCallback>, settings:Map<String, PluginSetting>):Void {
 		final adapterMethods = new Map<String, String>();
 		final registrations = new Map<String, Bool>();
@@ -452,19 +493,38 @@ class PluginPlanReader {
 		return true;
 	}
 
-	static function checkContract(plan:PluginPlan, kind:PluginHookKind, hookName:String, callback:PluginHookCallback):Void {
-		var contract:Null<wordpresshx.WordPress.HookContractRow> = null;
-		for (row in CONTRACTS) {
-			if (row.name == hookName) {
-				contract = row;
+	/** The contract of a hook as a contract row: the reviewed one, or else the one the plan declares. */
+	static function contractRow(plan:PluginPlan, hookName:String):Null<{row:wordpresshx.WordPress.HookContractRow, source:String}> {
+		final reviewed = reviewedContract(hookName);
+		if (reviewed != null) {
+			return {row: reviewed, source: "WordPress"};
+		}
+		for (declared in plan.hookContracts) {
+			if (declared.hookName == hookName) {
+				final parameters:Array<String> = [for (parameter in declared.parameters) parameter.type];
+				return {
+					row: {
+						name: declared.hookName,
+						kind: declared.kind,
+						parameters: parameters,
+						result: declared.kind == Filter ? parameters[0] : HookVoid
+					},
+					source: "declared"
+				};
 			}
 		}
-		if (contract == null) {
-			invalid("plugin hook " + hookName + " is not a reviewed WordPress hook contract");
+		return null;
+	}
+
+	static function checkContract(plan:PluginPlan, kind:PluginHookKind, hookName:String, callback:PluginHookCallback):Void {
+		final found = contractRow(plan, hookName);
+		if (found == null) {
+			invalid("plugin hook " + hookName + " has neither a reviewed WordPress contract nor a declared one");
 			return;
 		}
+		final contract = found.row;
 		if (contract.kind != kind) {
-			invalid("plugin hook " + hookName + " is a WordPress " + contract.kind + ", not a " + kind);
+			invalid("plugin hook " + hookName + " is a " + found.source + " " + contract.kind + ", not a " + kind);
 		}
 		// Setting parameters, after the hook's arguments, come from the options.
 		final arguments = [for (parameter in callback.parameters) if (!plan.isSetting(parameter)) parameter];

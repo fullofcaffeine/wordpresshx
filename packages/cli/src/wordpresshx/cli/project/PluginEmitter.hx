@@ -90,7 +90,7 @@ class PluginEmitter {
 		final privateRuntime = php.privateRuntime;
 		validate(files, plan, privateRuntime, php.markup, php.blocks, blockFiles.length > 0);
 		final planBytes = Buffer.from(ScaffoldJson.document(ScaffoldJson.object([
-			ScaffoldJson.field("schema", ScaffoldJson.text("wordpress-hx.plugin-plan.v7")),
+			ScaffoldJson.field("schema", ScaffoldJson.text("wordpress-hx.plugin-plan.v8")),
 			ScaffoldJson.field("kind", ScaffoldJson.text("plugin")),
 			ScaffoldJson.field("slug", ScaffoldJson.text(plan.slug)),
 			ScaffoldJson.field("profile", ScaffoldJson.text(plan.profile)),
@@ -101,6 +101,22 @@ class PluginEmitter {
 			ScaffoldJson.field("license", ScaffoldJson.text(plan.license)),
 			ScaffoldJson.field("updateUri", ScaffoldJson.text(plan.updateUri)),
 			ScaffoldJson.field("namespace", ScaffoldJson.text(plan.php.namespace)),
+			ScaffoldJson.field("hookContracts",
+				ScaffoldJson.array([
+					for (contract in plan.hookContracts)
+						ScaffoldJson.object([
+							ScaffoldJson.field("kind", ScaffoldJson.text(contract.kind)),
+							ScaffoldJson.field("hook", ScaffoldJson.text(contract.hookName)),
+							ScaffoldJson.field("parameters",
+								ScaffoldJson.array([
+									for (parameter in contract.parameters)
+										ScaffoldJson.object([
+											ScaffoldJson.field("name", ScaffoldJson.text(parameter.name)),
+											ScaffoldJson.field("type", ScaffoldJson.text(parameter.type))
+										])
+								]))
+						])
+				])),
 			ScaffoldJson.field("hooks", ScaffoldJson.array([for (hook in plan.hooks) hookValue(plan, hook)])),
 			ScaffoldJson.field("routes", ScaffoldJson.array([for (route in plan.routes) routeValue(route)])),
 			ScaffoldJson.field("settingsPages", ScaffoldJson.array([for (page in plan.settingsPages) settingsPageValue(page)])),

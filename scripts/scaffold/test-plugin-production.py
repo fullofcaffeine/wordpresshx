@@ -714,7 +714,7 @@ PLAN_TAMPERING = (
         '"updateUri":"https://updates.example.com/*/"',
         "plugin updateUri is neither false nor an https URI with a host",
     ),
-    ('"hook":"init"', '"hook":"save_post"', "plugin hook save_post is not a reviewed WordPress hook contract"),
+    ('"hook":"init"', '"hook":"save_post"', "plugin hook save_post has neither a reviewed WordPress contract nor a declared one"),
     (
         '"hook":"the_title","kind":"filter","priority":5',
         '"hook":"init","kind":"filter","priority":5',
@@ -730,7 +730,7 @@ PLAN_TAMPERING = (
         '"hooks":[{"callback":{"className":"typed.news.Site","endColumn":3,"endLine":2,"methodName":"bracketTitle",'
         '"parameters":[{"name":"title","type":"String"}],"returnType":"String","sourcePath":"src/typed/news/Site.hx",'
         '"startColumn":1,"startLine":1},"hook":"wp_insert_post_data","kind":"filter","priority":10},',
-        "plugin hook wp_insert_post_data is not a reviewed WordPress hook contract",
+        "plugin hook wp_insert_post_data has neither a reviewed WordPress contract nor a declared one",
     ),
     (
         '{"name":"postId","type":"Int"}',

@@ -109,6 +109,7 @@ final class PrintSettings {
 				namespace: "Acme\\Probe"
 			},
 			location: range("src/probe/Site.hx", 1, 1, 1, 2),
+			hookContracts: [],
 			hooks: [
 				{
 					kind: Filter,

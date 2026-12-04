@@ -330,6 +330,116 @@ The password is printed so that the developer who started `wphx dev` can log
 in; anything that records the output, such as a CI log, records it too.
 Content does not survive a restart yet (`wordpresshx-sdk-plan.6.7`).
 
+## Hooks
+
+A plugin lists its WordPress actions and filters in
+`WordPress.plugin({hooks: [...]})`. Each entry is one `Hook.action` or
+`Hook.filter` call: a hook reference, a named public static method, and an
+optional priority.
+
+```haxe
+WordPress.plugin({
+    hooks: [
+        Hook.action(Hooks.init, Site.countInit),
+        Hook.filter(Hooks.theTitle, Site.decorateTitle, Priority.of(5))
+    ]
+});
+```
+
+The hook reference carries the hook's contract: the arguments that the code
+firing the hook passes and, for a filter, the type of the filtered value. A
+callback takes the first arguments of the contract, as many as it needs, with
+the same types, and a filter callback returns the filtered value's type. A
+callback that does not fit is a compile error at the callback. The generated
+plugin registers each method with `add_action` or `add_filter`, with
+`accepted_args` set to the number of hook arguments the callback takes.
+
+`wordpresshx.WordPress.Hooks` holds the reviewed contracts: `init`,
+`the_title`, `rest_api_init`, `admin_menu` and `admin_init`. Each one was
+checked against the WordPress 7.0 source.
+
+### Declared hooks
+
+Any other hook needs a declared contract: a hook of another plugin, such as
+WooCommerce, a WordPress hook that `Hooks` does not review yet, or a hook of
+the plugin itself. Declare it with `Hook.declareAction` or
+`Hook.declareFilter`. The type of the static field is the contract:
+
+```haxe
+import wordpresshx.WordPress;
+
+final class Shop {
+    // WooCommerce: do_action( 'woocommerce_payment_complete', $order_id, $transaction_id )
+    public static final orderPaid:ActionHook<(orderId:Int) -> Void> = Hook.declareAction("woocommerce_payment_complete");
+
+    // WooCommerce: apply_filters( 'woocommerce_get_price_html', $price_html, $product )
+    public static final priceHtml:FilterHook<(html:String) -> String> = Hook.declareFilter("woocommerce_get_price_html");
+
+    public static function onPaid(orderId:Int):Void {}
+
+    public static function decorate(html:String):String {
+        return html + " (incl. tax)";
+    }
+}
+```
+
+```haxe
+WordPress.plugin({
+    hooks: [
+        Hook.action(Shop.orderPaid, Shop.onPaid),
+        Hook.filter(Shop.priceHtml, Shop.decorate)
+    ]
+});
+```
+
+A callback on a declared hook gets the same checks as one on a reviewed hook.
+It may take only the first arguments, and a callback of the markup package may
+return `ServerMarkup` for a `String` filter. A declaration that breaks one of
+these rules does not compile:
+
+- The hook name is a literal string of lowercase letters, digits and
+  underscores.
+- The hook has no reviewed contract. Declaring `the_title` fails and names
+  `Hooks.theTitle`.
+- Each argument has a name and is a required `String`, `Int` or `Bool`. Code
+  can pass more arguments than a contract lists, so a contract may stop
+  before an argument of another type, as `priceHtml` stops before
+  WooCommerce's product object.
+- A filter's first argument is the filtered value, and the filter returns its
+  type. An action returns `Void`.
+- One field declares each hook. A second field that declares the same hook
+  name fails where it is registered.
+- The field has the contract as its type. `Hook.declareFilter` without a
+  `FilterHook<...>` field type fails.
+
+The contract is the author's statement about the code that fires the hook,
+which the compiler cannot see. So the generated adapter checks each argument
+when WordPress calls it, as it does for a reviewed hook: when an argument is
+missing, has another PHP type, or is an integer outside the 32-bit Haxe `Int`
+range, the filter returns its value unchanged or the action does nothing, and
+`_doing_it_wrong()` reports the call. WordPress shows that report only when
+`WP_DEBUG` is on.
+
+The plugin plan records each declared contract once, in `hookContracts`, and
+`wphx` checks the contracts again before it emits PHP: a rewritten contract
+that replaces a reviewed hook, leaves the alphabet, takes another argument
+type, drops a filter's value, or no longer fits its callback is refused.
+
+Limits:
+
+- An argument cannot be an object, such as `WC_Product` or `WP_Post`.
+- A hook name with `/`, `-` or `.`, such as `acf/save_post`, is outside the
+  alphabet. Write a dynamic hook name, such as `save_post_product`, in full.
+- Plugin code cannot fire its own hooks with `do_action` or `apply_filters`
+  yet.
+
+`scripts/test-project-api.py` checks the recorded plan and each compile error
+above. `scripts/scaffold/test-plugin-rest.py` declares a custom filter and a
+custom action in its plugin, checks their generated PHP and refuses rewritten
+contracts, and in WordPress 7.0 fires both with `apply_filters` and
+`do_action`, the way another plugin would: with matching arguments, with a
+text ID, without the ID, and with an integer outside the `Int` range.
+
 ## Blocks and editor assets
 
 A plugin project declares its block once, in the browser module
@@ -859,7 +969,7 @@ and with an array and `"yes"` stored directly in the options.
 ## The plugin plan
 
 `WordPress.plugin` runs in the stock Haxe typing compile and writes what it
-collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v7`).
+collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v8`).
 `wphx` reads the plan, checks it again, and emits the PHP from it. The
 packaged compile-time API holds the shared parts, so the macro and the reader
 cannot drift apart:
