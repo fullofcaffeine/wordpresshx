@@ -53,6 +53,17 @@ typedef PluginOptions = {
 	@:optional final routes:Array<RestRoute>;
 
 	/**
+		The REST namespace of every route, which WordPress puts before each
+		route path: `/wp-json/<restNamespace>/<path>`. It is lowercase words
+		joined by hyphens, a `/`, and a version, such as `"recipe-cards/v1"`.
+		Leave it out to use the plugin slug followed by `/v1`, as WordPress's
+		REST handbook advises: a namespace unique to the plugin, with a
+		version. WordPress's own namespaces (`wp`, `wp-` and `oembed`) are
+		refused.
+	**/
+	@:optional final restNamespace:String;
+
+	/**
 		Admin settings pages under the WordPress Settings menu. Each entry is one
 		`SettingsPage.options` call. WordPress registers, renders, and saves
 		them through its Settings API.
@@ -251,6 +262,70 @@ final class Hook {
 @:native("WP_REST_Server") extern final class RestServer {}
 
 /**
+	A WordPress capability, checked with `current_user_can()`. REST routes
+	(`Permission.UserCan`) and settings pages use it.
+
+	The constants are primitive capabilities that need no object ID. The
+	roles named with each are the ones that `populate_roles()` in WordPress
+	7.0 (`wp-admin/includes/schema.php`) gives it on a single site; a site or
+	another plugin can change roles. A capability these constants do not
+	list, such as one that another plugin adds, is written with `custom`.
+**/
+enum abstract Capability(String) to String {
+	/** `read`: every role, subscribers included. */
+	final Read = "read";
+
+	/** `edit_posts`: contributors, authors, editors, and administrators. */
+	final EditPosts = "edit_posts";
+
+	/** `publish_posts`: authors, editors, and administrators. */
+	final PublishPosts = "publish_posts";
+
+	/** `upload_files`: authors, editors, and administrators. */
+	final UploadFiles = "upload_files";
+
+	/** `edit_others_posts`: editors and administrators. */
+	final EditOthersPosts = "edit_others_posts";
+
+	/** `edit_pages`: editors and administrators. */
+	final EditPages = "edit_pages";
+
+	/** `moderate_comments`: editors and administrators. */
+	final ModerateComments = "moderate_comments";
+
+	/** `manage_categories`: editors and administrators. */
+	final ManageCategories = "manage_categories";
+
+	/** `manage_options`: administrators. */
+	final ManageOptions = "manage_options";
+
+	/** `list_users`: administrators. */
+	final ListUsers = "list_users";
+
+	/** `edit_theme_options`: administrators. */
+	final EditThemeOptions = "edit_theme_options";
+
+	/** `activate_plugins`: administrators. */
+	final ActivatePlugins = "activate_plugins";
+
+	/**
+		A capability that the constants above do not list, such as
+		`Capability.custom("manage_recipes")` for a capability that the site
+		or another plugin adds. The name is a literal of lowercase letters,
+		digits, and underscores, which the macro that reads the capability
+		checks. It must need no object ID, and a capability that every user
+		holds, such as `"exist"`, makes a route public.
+	**/
+	public static function custom(name:String):Capability {
+		return new Capability(name);
+	}
+
+	function new(name:String) {
+		this = name;
+	}
+}
+
+/**
 	Who may call a REST route. WordPress requires every route to decide, so a
 	route without a permission does not compile.
 **/
@@ -263,14 +338,13 @@ enum Permission {
 	Public;
 
 	/**
-		Only users who have this WordPress capability, checked with
-		`current_user_can()`. When the check fails, WordPress answers 401 to
-		visitors who are not logged in and 403 to logged-in users. Use a
-		capability that needs no object ID, such as `"read"`, `"edit_posts"`, or
-		`"manage_options"`; a capability that every user holds, such as
-		`"exist"`, makes the route public.
+		Only users who have this capability, such as `UserCan(EditPosts)`:
+		the generated `permission_callback` returns
+		`current_user_can( 'edit_posts' )`. When the check fails, WordPress
+		answers 401 to visitors who are not logged in and 403 to logged-in
+		users.
 	**/
-	Capability(name:String);
+	UserCan(capability:Capability);
 }
 
 /** Compile-time marker for one collected REST route. */
@@ -287,25 +361,33 @@ final class RestRoute {
 **/
 final class Rest {
 	/**
-		A `GET` route (`WP_REST_Server::READABLE`), written as one inline object:
+		A `GET` route (`WP_REST_Server::READABLE`): its path, who may call it,
+		and the public static method that serves it.
 
 		```haxe
-		Rest.get({
-			namespace: "todo/v1",
-			path: "/todos/(?P<id>\\d+)",
-			permission: Permission.Capability("edit_posts"),
-			handler: Todos.show
-		})
+		Rest.get("/todos/{id}", UserCan(EditPosts), Todos.show) // show(id:Int):Todo
 		```
 
-		Each named group of `path` reaches the handler parameter of the same
-		name. A parameter is `Int` or `String`; WordPress checks the value
-		against that type before the permission and the handler run, and answers
-		400 when it does not fit. The handler returns a record of `String`,
-		`Int`, and `Bool` fields, which WordPress sends as a JSON object.
+		The route answers at `/wp-json/<restNamespace>/todos/<id>`; see
+		`PluginOptions.restNamespace`. Each `{name}` in the path is a path
+		value that WordPress passes to the handler parameter of the same name,
+		and each handler parameter before the settings needs one. The
+		parameter's type gives the pattern: `Int` matches digits (`\d+`), and
+		`String` matches one path segment, any characters except `/`
+		(`[^/]+`). WordPress checks an `Int` against the signed 32-bit range
+		before the permission and the handler run, and answers 400 when it
+		does not fit. For another pattern, write it after a colon, as a PCRE
+		that WordPress matches without regard to case, such as
+		`"/greetings/{name:[a-z-]+}"`. Text outside the braces is literal: it
+		may use letters, digits, `/`, `-`, `_`, `.`, and `~`.
+
+		The handler returns a record of `String`, `Int`, and `Bool` fields,
+		which WordPress sends as a JSON object with status 200. A handler that
+		returns `Null<Record>` may return null; the route then answers 404
+		with the error code `wordpresshx_not_found`.
 	**/
-	public static macro function get(route:Expr):ExprOf<RestRoute> {
-		return WordPress.collectRoute("GET", route);
+	public static macro function get(path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:Expr):ExprOf<RestRoute> {
+		return WordPress.collectRoute("GET", path, permission, handler);
 	}
 }
 
@@ -315,13 +397,12 @@ final class Rest {
 
 	`options.php`, which saves every settings page, checks `manage_options`
 	unless the `option_page_capability_<group>` filter changes it. Only
-	`ManageOptions` is admitted, so the two checks agree; a further constant
-	needs that filter, generated beside its page.
+	`Capability.ManageOptions` is admitted, so the two checks agree; another
+	capability needs that filter, generated beside its page. It is the
+	`Capability` type that REST routes use, under the name settings pages
+	had before routes shared it.
 **/
-enum abstract SettingsCapability(String) to String {
-	/** `manage_options`: administrators have it on a single site. */
-	final ManageOptions = "manage_options";
-}
+typedef SettingsCapability = Capability;
 
 /**
 	The required fields of one `SettingsPage.options` call. The macro also
@@ -542,6 +623,9 @@ final class WordPress {
 	/** Non-null only while `WordPress.plugin` types its `routes` entries; each position is the handler reference. */
 	static var routeCollection:Null<Array<Collected<PluginRoute>>>;
 
+	/** The REST namespace of every route of the plugin, read before its routes. */
+	static var restNamespace = "";
+
 	/** Non-null only while `WordPress.plugin` types its `settingsPages` entries. */
 	static var settingsPageCollection:Null<Array<PluginSettingsPage>>;
 
@@ -585,6 +669,7 @@ final class WordPress {
 		];
 		declaredSettings = [];
 		declaredContracts = [];
+		restNamespace = RestRules.defaultNamespace(slug);
 		final declared:CollectedOptions = options == null ? {hooks: [], routes: [], settingsPages: []} : readOptions(options, values);
 		validate(values, position);
 		checkAdapterNames(declared);
@@ -619,9 +704,18 @@ final class WordPress {
 				var hooks:Null<Array<Collected<PluginHook>>> = null;
 				var routes:Null<Array<Collected<PluginRoute>>> = null;
 				var settingsPages:Null<Array<PluginSettingsPage>> = null;
+				var namespaceExpr:Null<Expr> = null;
 				// Settings first, wherever they are written: a hook callback or route
-				// handler may take a setting as a parameter.
+				// handler may take a setting as a parameter. The REST namespace before
+				// the routes, which carry it.
 				for (field in fields) {
+					if (field.field == "restNamespace") {
+						if (namespaceExpr != null) {
+							Context.error("WordPress.plugin restNamespace may be declared once", field.expr.pos);
+						}
+						namespaceExpr = field.expr;
+						restNamespace = checkedRestNamespace(field.expr);
+					}
 					if (field.field == "settingsPages") {
 						if (settingsPages != null) {
 							Context.error("WordPress.plugin settingsPages may be declared once", field.expr.pos);
@@ -631,7 +725,7 @@ final class WordPress {
 					}
 				}
 				for (field in fields) {
-					if (field.field == "settingsPages") {
+					if (field.field == "settingsPages" || field.field == "restNamespace") {
 						continue;
 					}
 					if (field.field == "hooks") {
@@ -661,6 +755,10 @@ final class WordPress {
 							field.expr.pos);
 					}
 					values.set(field.field, value);
+				}
+				if (namespaceExpr != null && (routes == null || routes.length == 0)) {
+					Context.error("WordPress.plugin restNamespace is the namespace of the plugin's routes, but it declares none; remove it or add routes",
+						namespaceExpr.pos);
 				}
 				{
 					hooks: hooks == null ? [] : hooks,
@@ -709,8 +807,13 @@ final class WordPress {
 					final method = PhpTargetRules.permissionMethod(capability);
 					final owner = owners.get(method);
 					if (owner != null && owner != method) {
-						Context.error(owner + " would share the PHP adapter method name " + method
-							+ " with the generated check for Permission.Capability(\"" + capability + "\"); rename " + owner,
+						Context.error(owner
+							+ " would share the PHP adapter method name "
+							+ method
+							+ " with the generated permission check for the capability "
+							+ capability
+							+ "; rename "
+							+ owner,
 							route.position);
 					}
 					owners.set(method, method);
@@ -1091,6 +1194,12 @@ final class WordPress {
 		if (value == null) {
 			Context.error("SettingsPage.options capability must be a SettingsCapability constant, such as SettingsCapability.ManageOptions", expression.pos);
 		}
+		if (PluginPlanRules.SETTINGS_CAPABILITIES.indexOf(value) < 0) {
+			Context.error("SettingsPage.options capability must be Capability.ManageOptions, not `"
+				+ value
+				+ "`: options.php, which saves every settings page, checks manage_options",
+				expression.pos);
+		}
 		return value;
 	}
 
@@ -1280,76 +1389,74 @@ final class WordPress {
 		};
 	}
 
-	public static function collectRoute(method:String, route:Expr):Expr {
+	public static function collectRoute(method:String, pathExpr:Expr, permissionExpr:Null<Expr>, handlerExpr:Null<Expr>):Expr {
 		final label = "Rest." + method.toLowerCase();
 		final position = Context.currentPos();
 		final routes = routeCollection;
 		if (routes == null) {
 			Context.error(label + " must be listed in WordPress.plugin({routes: [...]})", position);
 		}
-		final fields = switch route.expr {
-			case EObjectDecl(fields): fields;
-			case _: Context.error(label + " takes one inline object: {namespace, path, permission, handler}", route.pos);
-		};
-		final values = new Map<String, Expr>();
-		for (field in fields) {
-			if (["namespace", "path", "permission", "handler"].indexOf(field.field) < 0) {
-				Context.error("Unknown " + label + " field " + field.field + "; a route has namespace, path, permission, and handler", field.expr.pos);
-			}
-			if (values.exists(field.field)) {
-				Context.error(label + " field " + field.field + " is declared twice", field.expr.pos);
-			}
-			values.set(field.field, field.expr);
-		}
-		final namespaceExpr = values.get("namespace");
-		if (namespaceExpr == null) {
-			Context.error(label + " needs `namespace`, a plugin/version prefix such as \"todo/v1\"", route.pos);
-		}
-		final namespace = literalString(namespaceExpr, label + " namespace");
-		if (!RestRules.validNamespace(namespace)) {
-			Context.error(label
-				+ " namespace must be a lowercase plugin/version prefix without edge slashes, such as \"todo/v1\"; WordPress prefixes every route with it",
-				namespaceExpr.pos);
-		}
-		final pathExpr = values.get("path");
-		if (pathExpr == null) {
-			Context.error(label + " needs `path`, a route pattern such as \"/todos/(?P<id>\\\\d+)\"", route.pos);
-		}
-		final path = literalString(pathExpr, label + " path");
-		final groups = routeGroups(path, label, pathExpr.pos);
-		final prefix = optionPrefix(pathExpr.pos);
-		for (group in groups) {
-			if (StringTools.startsWith(group, prefix)) {
-				Context.error(label + " path " + path + " captures " + group + ", but a handler parameter whose name starts with " + prefix
-					+ " receives a setting, not a path value; rename the group",
+		final template = switch pathExpr.expr {
+			case EConst(CString(value, _)): value;
+			case EObjectDecl(_):
+				Context.error(label
+					+ " takes the path, the permission, and the handler, such as "
+					+ label
+					+ "(\"/todos/{id}\", UserCan(EditPosts), Todos.show); the namespace is the plugin's restNamespace",
 					pathExpr.pos);
-			}
-		}
-		final display = method + " " + namespace + path;
-		final permissionExpr = values.get("permission");
-		if (permissionExpr == null) {
+			case _: Context.error(label + " path must be a literal string, such as \"/todos/{id}\"", pathExpr.pos);
+		};
+		final parts = switch RestRules.template(template) {
+			case ValidTemplate(parts): parts;
+			case InvalidTemplate(reason): Context.error(label + " path " + template + " " + reason, pathExpr.pos);
+		};
+		final display = method + " " + restNamespace + template;
+		if (permissionExpr == null || isNullLiteral(permissionExpr) || handlerExpr == null || isNullLiteral(handlerExpr)) {
 			Context.error(label
 				+ " route "
 				+ display
-				+
-				" must declare `permission`: WordPress requires a permission_callback for every route. Use Permission.Public for a route anyone may call, or Permission.Capability(\"edit_posts\") for users with that capability",
-				route.pos);
+				+ " must declare a permission: WordPress requires a permission_callback for every route. Write "
+				+ label
+				+ "(path, permission, handler), with Public for a route anyone may call or UserCan(EditPosts) for users with that capability",
+				position);
 		}
 		final permission = routePermission(permissionExpr, label);
-		final handlerExpr = values.get("handler");
-		if (handlerExpr == null) {
-			Context.error(label + " route " + display + " needs `handler`, a public static method that serves it", route.pos);
+		final handler = routeHandler(handlerExpr, label, template, parts, pathExpr.pos);
+		final path = RestRules.pattern(parts, name -> switch Lambda.find(handler.parameters, parameter -> parameter.name == name).type {
+			case HookInt: RestRules.INT_PATTERN;
+			case _: RestRules.STRING_PATTERN;
+		});
+		final groups = switch RestRules.check(path) {
+			case ValidPath(groups): groups;
+			case InvalidPath(reason): Context.error(label + " path " + template + " " + reason, pathExpr.pos);
+		};
+		final names = [
+			for (part in parts)
+				switch part {
+					case Value(name, _):
+						name;
+					case Literal(_):
+						continue;
+				}
+		];
+		if (groups.join(",") != names.join(",")) {
+			Context.error(label + " path " + template + " has a pattern with a named group; the value is the group, so use (?:...) inside it", pathExpr.pos);
 		}
-		final handler = routeHandler(handlerExpr, label, path, groups);
-		final key = RestRules.routeKey(namespace, path);
+		final key = RestRules.routeKey(restNamespace, path);
 		for (existing in routes) {
 			if (RestRules.routeKey(existing.value.namespace, existing.value.path) == key) {
-				Context.error("Duplicate REST route " + display + ": WordPress would call only the handler registered first", position);
+				Context.error("Duplicate REST route "
+					+ display
+					+ ": it matches the same requests as GET "
+					+ existing.value.namespace
+					+ existing.value.path
+					+ ", and WordPress would call only the handler registered first",
+					position);
 			}
 		}
 		routes.push({
 			value: {
-				namespace: namespace,
+				namespace: restNamespace,
 				path: path,
 				permission: permission,
 				handler: handler
@@ -1359,45 +1466,72 @@ final class WordPress {
 		return macro wordpresshx.WordPress.RestRoute.collected;
 	}
 
-	static function literalString(expression:Expr, role:String):String {
-		return switch expression.expr {
+	/** The `restNamespace` option: a literal plugin/version prefix outside WordPress's own namespaces. */
+	static function checkedRestNamespace(expression:Expr):String {
+		final namespace = switch expression.expr {
 			case EConst(CString(value, _)): value;
-			case _: Context.error(role + " must be a literal string", expression.pos);
+			case _: Context.error("WordPress.plugin restNamespace must be a literal string, such as \"recipe-cards/v1\"", expression.pos);
 		};
-	}
-
-	static function routeGroups(path:String, label:String, position:Position):Array<String> {
-		return switch RestRules.check(path) {
-			case ValidPath(groups): groups;
-			case InvalidPath(reason): Context.error(label + " path " + reason, position);
-		};
+		if (!RestRules.validNamespace(namespace)) {
+			Context.error("WordPress.plugin restNamespace `"
+				+ shown(namespace)
+				+
+				"` must be lowercase words joined by hyphens, a /, and a version, without edge slashes, such as \"recipe-cards/v1\"; WordPress puts it before every route path",
+				expression.pos);
+		}
+		if (RestRules.coreNamespace(namespace)) {
+			Context.error("WordPress.plugin restNamespace `"
+				+ namespace
+				+ "` is in a namespace that WordPress uses for its own routes (wp, wp-..., oembed); use one unique to the plugin, such as its slug and /v1",
+				expression.pos);
+		}
+		return namespace;
 	}
 
 	static function routePermission(expression:Expr, label:String):PluginRoutePermission {
-		final message = label + " permission must be written in place as Permission.Public or Permission.Capability(\"<capability>\")";
+		final message = label + " permission must be written in place as Public or UserCan(<capability>), such as UserCan(EditPosts)";
 		final typed = Context.typeExpr({expr: ECheckType(expression, macro :wordpresshx.WordPress.Permission), pos: expression.pos});
 		return switch unwrap(typed).expr {
 			case TField(_, FEnum(owner, field)) if (isApiType(owner.get().module, owner.get().name, "Permission")
 				&& field.name == "Public"):
 				RoutePublic;
 			case TCall({expr: TField(_, FEnum(owner, field))}, [argument])
-				if (isApiType(owner.get().module, owner.get().name, "Permission") && field.name == "Capability"):
-				switch unwrap(argument).expr {
-					case TConst(TString(name)):
-						if (!RestRules.validCapability(name)) {
-							Context.error("Permission.Capability needs a WordPress capability name of lowercase letters, digits, and underscores, such as \"edit_posts\"",
-								argument.pos);
-						}
-						RouteCapability(name);
-					case _:
-						Context.error("Permission.Capability needs a literal capability name, such as \"edit_posts\"", argument.pos);
-				}
+				if (isApiType(owner.get().module, owner.get().name, "Permission") && field.name == "UserCan"):
+				RouteCapability(routeCapability(argument));
 			case _:
 				Context.error(message, expression.pos);
 		};
 	}
 
-	static function routeHandler(expression:Expr, label:String, path:String, groups:Array<String>):PluginRouteHandler {
+	/** The name of a `Capability` constant, or of a `Capability.custom` call with a literal name. */
+	static function routeCapability(argument:TypedExpr):String {
+		final constant = constantString(argument);
+		final name = if (constant != null) {
+			constant;
+		} else {
+			switch unwrap(argument).expr {
+				case TCall({expr: TField(_, FStatic(owner, field))}, [custom])
+					if (isApiType(owner.get().module, owner.get().name, "Capability_Impl_") && field.get().name == "custom"):
+					final literal = constantString(custom);
+					if (literal == null) {
+						Context.error("Capability.custom needs a literal capability name, such as Capability.custom(\"manage_recipes\")", custom.pos);
+					}
+					literal;
+				case _:
+					Context.error("UserCan needs a Capability written in place, such as UserCan(EditPosts) or UserCan(Capability.custom(\"manage_recipes\"))",
+						argument.pos);
+			}
+		};
+		if (!RestRules.validCapability(name)) {
+			Context.error("Capability.custom needs a WordPress capability name of lowercase letters, digits, and underscores, such as \"manage_recipes\", not `"
+				+ shown(name)
+				+ "`",
+				argument.pos);
+		}
+		return name;
+	}
+
+	static function routeHandler(expression:Expr, label:String, template:String, parts:Array<RestTemplatePart>, pathPosition:Position):PluginRouteHandler {
 		final method = staticMethod(expression, label + " handler");
 		final role = label + " handler " + method.display;
 		if (inMarkupPackage(method.className)) {
@@ -1409,38 +1543,64 @@ final class WordPress {
 				expression.pos);
 		}
 		final pathArguments = leadingArguments(method.arguments, role, "the route's path values", expression.pos);
+		final names = [
+			for (part in parts)
+				switch part {
+					case Value(name, _):
+						name;
+					case Literal(_):
+						continue;
+				}
+		];
+		final prefix = optionPrefix(pathPosition);
+		for (name in names) {
+			if (StringTools.startsWith(name, prefix)) {
+				Context.error(label + " path " + template + " names {" + name + "}, but a handler parameter whose name starts with " + prefix
+					+ " receives a setting, not a path value; rename the value",
+					pathPosition);
+			}
+			if (!Lambda.exists(method.arguments.slice(0, pathArguments), argument -> argument.name == name)) {
+				final known = [for (argument in method.arguments.slice(0, pathArguments)) argument.name];
+				Context.error(label
+					+ " path "
+					+ template
+					+ " names {"
+					+ name
+					+ "}, but "
+					+ role
+					+ " has no parameter "
+					+ name
+					+ "; "
+					+ (known.length == 0 ? "it takes no path values" : "its path values are " + known.join(", ")),
+					pathPosition);
+			}
+		}
 		final parameters:Array<PluginHookParameter> = [];
 		for (argument in method.arguments.slice(0, pathArguments)) {
+			if (names.indexOf(argument.name) < 0) {
+				Context.error(role + " parameter " + argument.name + " is not in the path " + template + "; add {" + argument.name
+					+ "} to the path, or remove the parameter",
+					expression.pos);
+			}
 			if (argument.opt) {
-				Context.error(role
-					+ " parameter "
-					+ argument.name
-					+ " must be required; WordPress passes every named group of the route path", expression.pos);
+				Context.error(role + " parameter " + argument.name + " must be required; WordPress passes every value of the route path", expression.pos);
 			}
 			if (PhpTargetRules.isSuperglobal(argument.name)) {
-				Context.error(role + " parameter " + argument.name + " has the name of a PHP superglobal; rename it and its route group", expression.pos);
+				Context.error(role + " parameter " + argument.name + " has the name of a PHP superglobal; rename it and its path value", expression.pos);
 			}
 			if (PhpTargetRules.REST_ADAPTER_VARIABLES.indexOf(argument.name) >= 0) {
-				Context.error(role + " parameter " + argument.name + " is a variable of the generated PHP adapter; rename it and its route group",
+				Context.error(role + " parameter " + argument.name + " is a variable of the generated PHP adapter; rename it and its path value",
 					expression.pos);
 			}
-			final type = pathParameterType(argument.t, role + " parameter " + argument.name, expression.pos);
-			if (groups.indexOf(argument.name) < 0) {
-				Context.error(role + " parameter " + argument.name + " has no named group (?P<" + argument.name + ">...) in the route path " + path,
-					expression.pos);
-			}
-			parameters.push({name: argument.name, type: type});
+			parameters.push({name: argument.name, type: pathParameterType(argument.t, role + " parameter " + argument.name, expression.pos)});
 		}
-		for (group in groups) {
-			if (!Lambda.exists(parameters, parameter -> parameter.name == group)) {
-				Context.error("Route path " + path + " captures " + group + ", but " + role + " has no parameter named " + group, expression.pos);
-			}
-		}
+		final result = routeResult(method.result, role, expression.pos);
 		return {
 			className: method.className,
 			methodName: method.methodName,
 			parameters: parameters.concat(settingArguments(method.arguments.slice(pathArguments), role, expression.pos)),
-			response: responseFields(method.result, role, expression.pos),
+			response: result.fields,
+			nullable: result.nullable,
 			location: method.location
 		};
 	}
@@ -1468,6 +1628,25 @@ final class WordPress {
 	}
 
 	/**
+		The record a route handler returns, and whether it may return null:
+		a handler that returns `Null<Record>` answers 404 for null.
+	**/
+	static function routeResult(result:Type, role:String, position:Position):{fields:Array<PluginHookParameter>, nullable:Bool} {
+		return switch result {
+			case TAbstract(reference, [inner]) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
+				{fields: responseFields(inner, role, position), nullable: true};
+			case TMono(reference) if (reference.get() != null):
+				routeResult(reference.get(), role, position);
+			case TLazy(resolve):
+				routeResult(resolve(), role, position);
+			case TType(_, _):
+				routeResult(Context.follow(result, true), role, position);
+			case _:
+				{fields: responseFields(result, role, position), nullable: false};
+		};
+	}
+
+	/**
 		The fields of the record a route handler returns, in declaration order.
 		WordPress encodes the generated PHP array as a JSON object.
 	**/
@@ -1478,7 +1657,7 @@ final class WordPress {
 			+ ", which has no JSON encoding in this profile; return a record (an anonymous structure, usually a typedef) whose fields are String, Int, or Bool";
 		final fields = switch result {
 			case TAbstract(reference, _) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
-				Context.error(role + " return must not be nullable in this profile", position);
+				Context.error(role + " return may be nullable only once, as Null<Record>; a null result answers 404", position);
 			case TMono(reference) if (reference.get() == null):
 				Context.error(role + " return type is not known yet; annotate it", position);
 			case TMono(reference):

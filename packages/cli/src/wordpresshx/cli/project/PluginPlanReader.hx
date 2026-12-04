@@ -405,6 +405,9 @@ class PluginPlanReader {
 			if (!RestRules.validNamespace(route.namespace)) {
 				invalid("plugin route namespace is not a lowercase plugin/version prefix");
 			}
+			if (RestRules.coreNamespace(route.namespace)) {
+				invalid("plugin route namespace " + route.namespace + " is one that WordPress uses for its own routes");
+			}
 			final groups = switch RestRules.check(route.path) {
 				case ValidPath(names): names;
 				case InvalidPath(reason): invalid("plugin route path " + reason);
@@ -439,7 +442,9 @@ class PluginPlanReader {
 				}
 				adapterMethods.set(adapterMethod, handler.identity());
 				handlers.set(handler.identity(), handler);
-			} else if (!sameList(previous.parameters, handler.parameters) || !sameList(previous.response, handler.response)) {
+			} else if (!sameList(previous.parameters, handler.parameters)
+				|| !sameList(previous.response, handler.response)
+				|| previous.nullable != handler.nullable) {
 				invalid("one plugin route handler has two different signatures");
 			}
 			switch route.permission {

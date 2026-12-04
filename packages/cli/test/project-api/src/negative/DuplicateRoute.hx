@@ -5,18 +5,8 @@ import wordpresshx.WordPress;
 final class DuplicateRoute {
 	public static final definition = WordPress.plugin({
 		routes: [
-			Rest.get({
-				namespace: "todo/v1",
-				path: "/todos/(?P<id>\\d+)",
-				permission: Public,
-				handler: NegativeTodos.show
-			}),
-			Rest.get({
-				namespace: "todo/v1",
-				path: "/todos/(?P<id>\\d+)",
-				permission: Capability("read"),
-				handler: NegativeTodos.show
-			})
+			Rest.get("/todos/{id}", Public, NegativeTodos.show),
+			Rest.get("/todos/{id}", UserCan(Read), NegativeTodos.show)
 		]
 	});
 }

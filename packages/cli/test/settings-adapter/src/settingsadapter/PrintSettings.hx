@@ -141,6 +141,7 @@ final class PrintSettings {
 				{name: "probe_plugin_welcome", type: HookString}
 			],
 			response: reply,
+			nullable: false,
 			location: range("src/probe/Site.hx", 34, 2, 36, 3)
 		}, "Private\\probe\\Site"));
 		methods.push(PluginRestAdapter.handlerMethod(plan, {
@@ -151,6 +152,7 @@ final class PrintSettings {
 				{name: "probe_plugin_loud", type: HookBool}
 			],
 			response: reply,
+			nullable: false,
 			location: range("src/probe/Site.hx", 38, 2, 40, 3)
 		}, "Private\\probe\\Site"));
 

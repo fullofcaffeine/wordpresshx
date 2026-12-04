@@ -4,14 +4,7 @@ import wordpresshx.WordPress;
 
 final class SettingsRouteCollision {
 	public static final definition = WordPress.plugin({
-		routes: [
-			Rest.get({
-				namespace: "todo/v1",
-				path: "/todos/(?P<id>\\d+)",
-				permission: Permission.Public,
-				handler: SettingsRouteCollision.render_hook_tracer
-			})
-		],
+		routes: [Rest.get("/todos/{id}", Public, SettingsRouteCollision.render_hook_tracer)],
 		settingsPages: [
 			SettingsPage.options({
 				slug: "hook-tracer",

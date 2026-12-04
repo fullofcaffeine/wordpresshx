@@ -5,14 +5,7 @@ import wordpresshx.WordPress;
 /** hook_tracer_shout is a checkbox, so the adapter passes a Bool. */
 final class SettingsParameterBoolAsText {
 	public static final definition = WordPress.plugin({
-		routes: [
-			Rest.get({
-				namespace: "todo/v1",
-				path: "/todos/(?P<id>\\d+)",
-				permission: Public,
-				handler: show
-			})
-		],
+		routes: [Rest.get("/todos/{id}", Public, show)],
 		settingsPages: [
 			SettingsPage.options({
 				slug: "hook-tracer",

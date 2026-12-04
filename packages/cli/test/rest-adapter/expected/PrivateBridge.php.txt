@@ -78,6 +78,38 @@ class PrivateBridge {
 	}
 
 	/**
+	 * Serves REST requests with probe.Notes.find.
+	 *
+	 * @param \WP_REST_Request $request The matched REST request; WordPress has validated its route arguments.
+	 * @return \WP_Error|\WP_REST_Response The typed record, a 404 error when the handler returns null, or an error when a value does not match its declared type.
+	 */
+	public static function find(\WP_REST_Request $request) {
+		$id = $request->get_url_params()['id'] ?? null;
+		if ( \is_int( $id ) && $id >= -2147483648 && $id <= 2147483647 ) {
+			$record = \Private\Probe\Notes::find( $id );
+			if ( null === $record ) {
+				return new \WP_Error( 'wordpresshx_not_found', 'Not found.', array(
+					'status' => 404,
+				) );
+			}
+			$record = (array) $record;
+			$record = array(
+				'id'    => $record['id'] ?? null,
+				'title' => $record['title'] ?? null,
+			);
+			if ( \is_int( $record['id'] ) && $record['id'] >= -2147483648 && $record['id'] <= 2147483647 && \is_string( $record['title'] ) ) {
+				return new \WP_REST_Response( $record, 200 );
+			}
+			return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared record.', array(
+				'status' => 500,
+			) );
+		}
+		return new \WP_Error( 'rest_invalid_param', 'Invalid parameter(s): id', array(
+			'status' => 400,
+		) );
+	}
+
+	/**
 	 * Allows the request when the current user has the edit_posts capability.
 	 *
 	 * @param \WP_REST_Request $request The matched REST request; this check does not read it.

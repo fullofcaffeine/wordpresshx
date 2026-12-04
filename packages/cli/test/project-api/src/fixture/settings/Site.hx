@@ -36,14 +36,7 @@ final class Site {
 				settings: [Setting.field("hook_tracer_signature", "Signature", Greeting.cleanText)]
 			})
 		],
-		routes: [
-			Rest.get({
-				namespace: "hook-tracer/v1",
-				path: "/greeting/(?P<name>[a-z]+)",
-				permission: Permission.Public,
-				handler: Greeting.greet
-			})
-		]
+		routes: [Rest.get("/greeting/{name:[a-z]+}", Public, Greeting.greet)]
 	});
 
 	static var adminInitCalls = 0;

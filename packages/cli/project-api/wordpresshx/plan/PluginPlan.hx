@@ -155,6 +155,9 @@ typedef PluginRouteHandler = {
 	/** Fields of the returned record, typed `HookString`, `HookInt`, or `HookBool`, in declaration order. */
 	final response:Array<PluginHookParameter>;
 
+	/** Whether the handler returns `Null<Record>`: the route answers 404 Not Found when it returns null. */
+	final nullable:Bool;
+
 	final location:PluginSourceRange;
 }
 

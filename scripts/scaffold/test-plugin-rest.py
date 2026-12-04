@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prove a Haxe-only plugin's typed REST routes, declared hooks, and plugin ZIP in real WordPress 7.0.
 
-The test scaffolds a plugin project, declares three routes in Haxe, and
+The test scaffolds a plugin project, declares four routes in Haxe, and
 declares a custom filter and a custom action with Hook.declareFilter and
 Hook.declareAction, with one callback each. It builds the project with wphx
 and checks the generated registration and adapter PHP against hand-written
@@ -76,7 +76,10 @@ SITE_SOURCE = """package typed.rest;
 
 import wordpresshx.WordPress;
 
-/** Three GET routes; /todos and /items share one handler. Two hooks the plugin declares for other code to fire. */
+/**
+\tFour GET routes in the default REST namespace, typed-rest/v1; /todos and
+\t/items share one handler. Two hooks the plugin declares for other code to fire.
+**/
 final class Site {
 \tpublic static final definition = WordPress.plugin({
 \t\thooks: [
@@ -84,24 +87,10 @@ final class Site {
 \t\t\tHook.action(Todos.todoSaved, Todos.countSave)
 \t\t],
 \t\troutes: [
-\t\t\tRest.get({
-\t\t\t\tnamespace: "typed-rest/v1",
-\t\t\t\tpath: "/todos/(?P<id>\\\\d+)",
-\t\t\t\tpermission: Permission.Capability("edit_posts"),
-\t\t\t\thandler: Todos.show
-\t\t\t}),
-\t\t\tRest.get({
-\t\t\t\tnamespace: "typed-rest/v1",
-\t\t\t\tpath: "/items/(?P<id>[^/]+)",
-\t\t\t\tpermission: Permission.Public,
-\t\t\t\thandler: Todos.show
-\t\t\t}),
-\t\t\tRest.get({
-\t\t\t\tnamespace: "typed-rest/v1",
-\t\t\t\tpath: "/greetings/(?P<name>[a-z-]+)",
-\t\t\t\tpermission: Permission.Public,
-\t\t\t\thandler: Todos.greet
-\t\t\t})
+\t\t\tRest.get("/todos/{id}", UserCan(EditPosts), Todos.show),
+\t\t\tRest.get("/items/{id:[^/]+}", Public, Todos.show),
+\t\t\tRest.get("/greetings/{name:[a-z-]+}", Public, Todos.greet),
+\t\t\tRest.get("/lookup/{id}", Public, Todos.lookup)
 \t\t]
 \t});
 }
@@ -148,6 +137,11 @@ final class Todos {
 
 \tpublic static function greet(name:String):Greeting {
 \t\treturn {message: "Hello, " + name + "!", length: name.length};
+\t}
+
+\t/** Todos 1 to 10 exist; for any other id the route answers 404. */
+\tpublic static function lookup(id:Int):Null<Todo> {
+\t\treturn id >= 1 && id <= 10 ? show(id) : null;
 \t}
 }
 """
@@ -206,8 +200,9 @@ EXPECTED_HOOK_CONTRACTS = [
 ]
 
 # Hand-written register_rest_route calls. Each route states its permission; an
-# Int group is an integer argument bounded to the Haxe Int range; a String group
-# is a string argument. PHP single-quoted strings keep \\d as \d.
+# Int value is an integer argument bounded to the Haxe Int range, matched by
+# \d+ unless the template gives a pattern; a String value is a string argument.
+# The namespace is the plugin slug and /v1. PHP single-quoted strings keep \\d as \d.
 EXPECTED_REGISTER_LINES = [
     "\t\t\\register_rest_route( 'typed-rest/v1', '/todos/(?P<id>\\\\d+)', array(",
     "\t\t\t'methods'             => \\WP_REST_Server::READABLE,",
@@ -243,6 +238,18 @@ EXPECTED_REGISTER_LINES = [
     "\t\t\t\t),",
     "\t\t\t),",
     "\t\t) );",
+    "\t\t\\register_rest_route( 'typed-rest/v1', '/lookup/(?P<id>\\\\d+)', array(",
+    "\t\t\t'methods'             => \\WP_REST_Server::READABLE,",
+    "\t\t\t'callback'            => array( self::class, 'lookup' ),",
+    "\t\t\t'permission_callback' => '__return_true',",
+    "\t\t\t'args'                => array(",
+    "\t\t\t\t'id' => array(",
+    "\t\t\t\t\t'type'    => 'integer',",
+    "\t\t\t\t\t'minimum' => -2147483648,",
+    "\t\t\t\t\t'maximum' => 2147483647,",
+    "\t\t\t\t),",
+    "\t\t\t),",
+    "\t\t) );",
 ]
 
 # Hand-written adapter lines: a native WP_REST_Request parameter, an exact type
@@ -256,6 +263,12 @@ EXPECTED_ADAPTER_LINES = [
     "\t\treturn new \\WP_Error( 'rest_invalid_param', 'Invalid parameter(s): id', array(",
     "\tpublic static function greet(\\WP_REST_Request $request) {",
     "\t\tif ( \\is_string( $name ) && \\wp_is_valid_utf8( $name ) ) {",
+    # Null<Todo>: null answers 404 before the record is checked.
+    "\tpublic static function lookup(\\WP_REST_Request $request) {",
+    "\t\t\tif ( null === $record ) {",
+    "\t\t\t\treturn new \\WP_Error( 'wordpresshx_not_found', 'Not found.', array(",
+    "\t\t\t\t\t'status' => 404,",
+    "\t\t\t$record = (array) $record;",
     "\tpublic static function can_edit_posts(\\WP_REST_Request $request): bool {",
     "\t\tunset( $request );",
     "\t\treturn \\current_user_can( 'edit_posts' );",
@@ -314,6 +327,12 @@ ROUTE_TAMPERING = (
         '"methodName":"greet"',
         '"methodName":"registerRestRoutes"',
         "plugin route handler is not a closed Haxe static method identity",
+    ),
+    ('"nullable":false', '"nullable":"no"', "plugin compiler plan nullable must be a boolean"),
+    (
+        '"namespace":"typed-rest/v1"',
+        '"namespace":"wp/v2"',
+        "plugin route namespace wp/v2 is one that WordPress uses for its own routes",
     ),
 )
 
@@ -452,6 +471,16 @@ HTTP_CASES = (
     # A String group reaches the handler as a string.
     (None, "/typed-rest/v1/greetings/ada-lovelace", "", 200, {"message": "Hello, ada-lovelace!", "length": 12}),
     (None, "/typed-rest/v1/greetings/ada-lovelace", "name=mallory", 200, {"message": "Hello, ada-lovelace!", "length": 12}),
+    # Todos.lookup returns Null<Todo>: a todo for 1 to 10, and for any other id
+    # null, which the adapter answers with a 404 WP_Error.
+    (None, "/typed-rest/v1/lookup/3", "", 200, {"id": 3, "title": "Todo 3", "done": False}),
+    (
+        None,
+        "/typed-rest/v1/lookup/11",
+        "",
+        404,
+        {"code": "wordpresshx_not_found", "message": "Not found.", "data": {"status": 404}},
+    ),
 )
 
 
@@ -468,13 +497,14 @@ def route_entry(callback: str, permission: object, args: dict[str, object]) -> l
 
 INT_ARGUMENT = {"id": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647}}
 
-# Hand-written: how WP_REST_Server::get_routes() reports the three registrations.
+# Hand-written: how WP_REST_Server::get_routes() reports the four registrations.
 EXPECTED_ROUTES = {
     "registration": {"priority": 10, "acceptedArgs": 0},
     "routes": {
         "/typed-rest/v1/todos/(?P<id>\\d+)": route_entry("show", [BRIDGE, "can_edit_posts"], INT_ARGUMENT),
         "/typed-rest/v1/items/(?P<id>[^/]+)": route_entry("show", "__return_true", INT_ARGUMENT),
         "/typed-rest/v1/greetings/(?P<name>[a-z-]+)": route_entry("greet", "__return_true", {"name": {"type": "string"}}),
+        "/typed-rest/v1/lookup/(?P<id>\\d+)": route_entry("lookup", "__return_true", INT_ARGUMENT),
     },
     "wordpressVersion": "7.0",
 }
@@ -558,6 +588,7 @@ def check_generated(plugin: Path) -> None:
         "countSave(int):void",
         "show(WP_REST_Request):WP_REST_Response|WP_Error",
         "greet(WP_REST_Request):WP_REST_Response|WP_Error",
+        "lookup(WP_REST_Request):WP_REST_Response|WP_Error",
         "can_edit_posts(WP_REST_Request):bool",
     ], manifest["publicBoundary"]
 
