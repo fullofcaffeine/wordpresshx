@@ -1144,6 +1144,10 @@ def exercise_private_runtime(
             expected_title,
             expected_after_removal,
             json.dumps(expected_loose_calls(), sort_keys=True),
+            # Stock Haxe's Boot class in each private namespace: the error
+            # probe requires both to have booted.
+            first_runtime["prefix"].replace(".", "\\") + "\\php\\Boot",
+            third_runtime["prefix"].replace(".", "\\") + "\\php\\Boot",
         ],
         check=True,
         text=True,
@@ -1151,6 +1155,7 @@ def exercise_private_runtime(
     )
     wordpress_summary = json.loads(wordpress.stdout.splitlines()[-1])
     assert wordpress_summary["outcome"] == "passed"
+    assert wordpress_summary["errorHandling"]["outcome"] == "passed"
     assert third_plan["kind"] == "plugin"
     return {
         "schema": "wordpress-hx.sdk024-private-runtime-result.v1",

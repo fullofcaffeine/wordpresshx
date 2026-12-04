@@ -1465,6 +1465,60 @@ standard-library class inside the API modules. The published
 `.wphx/plugin-plan.json` in the build output is a separate summary of the
 plan, written by `PluginEmitter`.
 
+## PHP error handling
+
+A WordPressHx plugin leaves PHP's error settings to WordPress, as other
+plugins do. WordPress sets `error_reporting()` in `wp_debug_mode()`: every
+error with `WP_DEBUG` on, and no notices or deprecations with it off. Core
+installs no error handler, so PHP's standard handler logs or shows each
+reported error, and the code continues.
+
+Stock Haxe's PHP runtime would change both. The first call into the private
+runtime loads its `php\Boot` class. Unless an error handler is already
+installed, `Boot` sets `error_reporting(E_ALL & ~E_DEPRECATED)` and installs a
+handler that throws `ErrorException` for every warning and notice. Before this
+was fixed (`wordpresshx-khj.1.43`), on a site without such a handler:
+
+- notices came back with `WP_DEBUG` off;
+- every later warning or notice in the request, from any plugin, theme or
+  core, was a fatal error. This included the `_doing_it_wrong()` notices that
+  the generated adapters raise with `WP_DEBUG` on.
+
+So the generated loader, `includes/autoload.php`, defines
+`HAXE_CUSTOM_ERROR_HANDLER` as true before it registers the class map. It does
+this only when the constant is not defined yet. Stock Haxe's `Boot` reads this
+constant and then leaves error handling to the host. A PHP constant applies to
+the whole request:
+
+- Several WordPressHx plugins define the same value. The first one that loads
+  defines it.
+- Another stock Haxe PHP program that boots later in the same request also
+  leaves error handling to WordPress. It already does this whenever another
+  plugin has installed a handler first.
+- A site that defines the constant itself, for example as `false` in
+  `wp-config.php`, keeps its value.
+
+A PHP warning in private Haxe code is therefore an ordinary PHP warning, as in
+any plugin, and not a Haxe exception. For example, `sys.io.File.getContent`
+on a missing file returns `false` with a warning and does not throw. The
+generated adapters do not depend on warnings that become exceptions. They
+check each value with `is_string`, `is_int`, `is_bool` or `is_array`, or read
+it with `??`, before they use it.
+
+`scripts/scaffold/error_probe.py` checks this in WordPress 7.0, in two lanes:
+the private runtime lane of `test-plugin-production.py` (two WordPressHx
+plugins and their hook callbacks) and `test-plugin-settings.py` (a sanitize
+callback, a REST route, a dynamic block and a filter). After each step, a
+must-use plugin raises an `E_USER_WARNING`, an `E_USER_NOTICE` and an
+undefined-array-key warning. This runs with `WP_DEBUG` off and on, with the
+plugins active and with no plugins. `error_reporting()`, the error handler,
+and what PHP logs and shows must be the same as WordPress documents. Each
+private runtime must have booted.
+
+Limits: `Boot` still calls `mb_internal_encoding('UTF-8')` when it boots.
+This changes the request only on a site whose `blog_charset` is not UTF-8.
+The checks run WordPress through PHP's command line, not through a web server.
+
 ## Installable plugin ZIP
 
 `wphx build` writes `dist/<slug>.zip` next to the plugin folder

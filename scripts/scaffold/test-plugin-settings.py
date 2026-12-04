@@ -59,6 +59,7 @@ from pathlib import Path
 SCRIPT_DIRECTORY = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIRECTORY))
 plugin_blocks = import_module("test-plugin-blocks")
+error_probe = import_module("error_probe")
 
 ROOT = Path(__file__).resolve().parents[2]
 COMPOSE_FILE = ROOT / "docker/wordpress/compose.yml"
@@ -1083,6 +1084,54 @@ def require(condition: bool, message: str) -> None:
         raise SystemExit(message)
 
 
+def check_error_handling(site: WordPressSite, plugin: Path, post_id: int) -> dict[str, object]:
+    """Each way WordPress reaches the plugin's code leaves PHP error handling to WordPress.
+
+    The steps run a setting's sanitize callback, the REST route, the dynamic
+    block and the the_title filter. With the plugin active, init has already
+    booted the private runtime through noteSettings in every request. An
+    ordinary must-use plugin's warnings and notices after each step must
+    behave as with no plugin active, with WP_DEBUG off and on (error_probe.py).
+    The stored checkbox is "yes" from the last check of `exercise`, a value of
+    another PHP type, which reads as the declared default: checked.
+    """
+    namespace = json.loads((plugin / "private/wordpresshx/runtime-manifest.v2.json").read_text(encoding="utf-8"))["privateNamespace"]
+    text = "Every error probe request saves this greeting text"
+    kept = "Every error probe request saves this gre"  # cleanText keeps the first 40 characters
+    plan = {
+        "bootClasses": [namespace["value"].replace(".", "\\") + "\\php\\Boot"],
+        "steps": [
+            {"label": "load", "entry": "load"},
+            {"label": "sanitize", "entry": "option", "name": "greeting_settings_text", "value": text},
+            {"label": "rest", "entry": "rest", "route": "/greeting-settings/v1/greeting"},
+            {"label": "block", "entry": "blocks", "content": BLOCK_CONTENT},
+            {"label": "title", "entry": "filter", "hook": "the_title", "args": ["Hello", post_id]},
+        ],
+    }
+    # Without the plugin, update_option stores the text as given, WordPress
+    # has no such route (WP_REST_Server::dispatch), and an unregistered
+    # self-closing block renders as its empty inner HTML.
+    no_route = {
+        "status": 404,
+        "data": {"code": "rest_no_route", "message": "No route was found matching the URL and request method.", "data": {"status": 404}},
+    }
+    with_plugin = {
+        "load": None,
+        "sanitize": kept,
+        "rest": {"status": 200, "data": {"text": kept, "shout": True}},
+        "block": block(kept, True),
+        "title": "Hello!",
+    }
+    without_plugin = {"load": None, "sanitize": text, "rest": no_route, "block": "", "title": "Hello"}
+
+    def expected(label: str, _debug: bool, plugins: bool) -> tuple[object, list[str]]:
+        return (with_plugin if plugins else without_plugin)[label], []
+
+    error_probe.install(site.compose, "wordpress-mysql")
+    results = error_probe.run(site.compose, "wordpress-mysql", plan)
+    return error_probe.check(results, plan, [f"{SLUG}/{SLUG}.php"], expected)
+
+
 def exercise(site: WordPressSite, plugin: Path) -> dict[str, object]:
     install = site.php("/opt/wordpresshx/install.php")
     require(install == {"freshInstall": True, "installed": True, "seed": "sdk-090"}, f"unexpected install: {install!r}")
@@ -1320,8 +1369,11 @@ def exercise(site: WordPressSite, plugin: Path) -> dict[str, object]:
         "the page does not show the defaults for values of other types",
     )
 
+    error_handling = check_error_handling(site, plugin, post_id)
+
     return {
-        "check": "wordpresshx-settings-page-wordpress-v4",
+        "errorHandling": error_handling,
+        "check": "wordpresshx-settings-page-wordpress-v5",
         "cases": [
             "readers-get-declared-defaults-before-saving",
             "get-option-after-init-gets-typed-default",
