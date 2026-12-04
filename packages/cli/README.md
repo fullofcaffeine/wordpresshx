@@ -821,18 +821,33 @@ public static function post(id:Int):PostSummary {
 | `SiteInfo.name()`, `SiteInfo.description()` | `String`: the site title and the tagline (options `blogname` and `blogdescription`). |
 
 A `Post` has `id:Int`, `type:PostType`, `status:PostStatus`, `title:String`
-and `slug:String`. A string where a `PostType` is expected, a `limit` that is
-not an `Int`, an unknown query field such as `perPage`, or a `String` id is a
-compile error at that argument.
+and `slug:String`. These are compile errors at the argument: a string where a
+`PostType` is expected, a `limit` that is not an `Int`, an unknown query field
+such as `perPage`, and a `String` id. `PostType` and `PostStatus` do not
+convert to `String` by themselves, so `post.status == "publised"` is a compile
+error too; compare with `PostStatus.Publish`, and call `toString()` for the
+WordPress name, for example in a REST answer.
 
 What WordPress may return, and what plugin code gets:
 
 - **Only published posts reach every visitor.** A post whose status is not
   `publish` is returned only when the current user may read it, by
-  `current_user_can('read_post', $id)`, the check the core REST posts
-  endpoint makes. So a public route cannot show a draft or a private post to
-  a visitor. In a cron job or a WP-CLI command the current user is usually
-  user 0, so only published posts are returned there.
+  `current_user_can('read_post', $id)`. For one post that is what the core
+  REST posts endpoint decides. For a list, core refuses a non-published
+  status with a 400 to a user without `edit_posts`; `Posts.query` instead
+  returns that user the posts they may read, which for a visitor is none.
+  In a cron job or a WP-CLI command the current user is usually user 0, so
+  only published posts are returned there. A password-protected post returns
+  its title and slug, as core REST does; the API returns no content.
+- **A full page for other statuses.** A query for a status other than
+  `Publish` passes WP_Query's `perm` argument: `editable` for drafts, pending
+  and scheduled posts, so another author's post is kept only for a user who
+  can edit others' posts, and `readable` for private posts, so another
+  author's private post is kept only for a user who can read private posts.
+  The database then returns only posts the user may read, and `limit` counts
+  them: an author asking for two drafts gets their own two, not two newer
+  drafts by others that the read check would drop. A filter can still remove
+  posts after the query, so a query can return fewer than `limit` posts.
 - **Only the types and statuses the API lists.** `get_post()` returns any
   post: attachments, revisions, menu items, reusable blocks, templates,
   custom post types, trashed and auto-draft posts. `Posts` returns null (or
@@ -848,16 +863,19 @@ What WordPress may return, and what plugin code gets:
   route sends it as JSON text, which a browser must escape before it shows
   it.
 - **`get_posts` defaults.** `Posts.query` calls `get_posts` with `post_type`,
-  `post_status`, `numberposts`, `orderby=date` and `order=DESC`, and keeps
-  its other defaults: sticky posts are not moved to the front, and the
-  `posts_*` SQL filters do not run. Multilingual plugins that narrow queries
-  by language through those filters therefore do not narrow these results.
+  `post_status`, `numberposts`, `orderby=date`, `order=DESC` and, for a
+  status other than `Publish`, `perm`. It keeps the other defaults of
+  `get_posts`: sticky posts are not moved to the front, and the `posts_*` SQL
+  filters do not run, so multilingual plugins that narrow queries by
+  language through those filters do not narrow these results. The
+  `pre_get_posts` action and the `posts_pre_query` filter still run.
 - **Values of the wrong type never pass.** A filter, the object cache or
   another plugin can make WordPress return a value of another type. A result
   of `get_posts` that is not an array reads as no posts. An item that is not a
   `WP_Post`, an `ID` that is not a PHP int from 1 to 2147483647, and a type or
   status outside the lists drop the post. A title, slug or option that is not
-  a string reads as `""`, the rule that a plugin's own text setting follows.
+  a string reads as `""`, the rule that a plugin's own text setting follows;
+  so does a property that other code unset, without a PHP warning.
 
 How it is built. The public modules (`Posts`, `Post`, `PostQuery`,
 `PostType`, `PostStatus`, `SiteInfo`) name no PHP type, and each function has
@@ -867,45 +885,64 @@ lives in `wordpresshx.api._php`, which only the PHP target compiles. It calls
 return is an opaque `NativeValue`, and it is narrowed only by a PHP check
 followed by a conversion whose PHP result has the target type: `is_string`
 then `strval`; `is_int` then `intval` and the 32-bit range;
-`Std.downcast(value, WpPost)`, which compiles to `instanceof \WP_Post`; and a
+`Std.downcast(value, WpPost)`, which compiles to `instanceof \WP_Post`;
+`get_object_vars` and `array_key_exists` for a post's properties; and a
 `switch` over the closed set of `PostType` and `PostStatus` values. It is
 written in Haxe without `Dynamic` or casts. Stock Haxe compiles it into the
 plugin's private runtime, inside the plugin's private namespace, so two
 plugins never share it, and a plugin that does not call the API gets none of
-its classes. The `wordpresshx` package belongs to the SDK: a project module
-there is refused with `WPHX3302`.
+its classes.
+
+The `wordpresshx` package belongs to the SDK. A project module in it is
+refused with `WPHX3302` below every directory that a compile of the project
+searches: each source and test root, and the project root, because Haxe also
+searches its working directory and the typing compile runs in the project
+root. The private PHP compile runs in an empty directory with absolute class
+paths, so nothing in the project root reaches it. Other class paths that a
+project adds itself, for example through a library, are not checked.
 
 The markup package cannot call the API yet. reflaxe.php compiles the markup
 package, and the API's PHP code is stock Haxe code. So the markup compile
-refuses, with a positioned error, any use of `wordpresshx.api` in the project
-code it compiles. A markup function gets WordPress data only as parameters
-(block attributes and settings). The planned route is a private-lane function
-whose typed result becomes the render function's parameters; it needs records
-in reflaxe.php (`wordpresshx-khj.1.17`). REST answers are still flat records,
-so a route cannot return the list of posts itself yet; arrays of records in
-REST answers are the next task.
+refuses, with a positioned error at the markup code, an expression that
+names a `wordpresshx.api` class, or that names a project class outside the
+package that uses the API; that error names the class and its API use
+instead of blaming it. A type annotation alone, or an inlined constant such
+as `Posts.MAX_LIMIT`, passes this check; reflaxe.php then refuses a `Post`
+parameter itself, because it admits no record parameters yet. A markup
+function gets WordPress data only as parameters (block attributes and
+settings). The planned route is a private-lane function whose typed result
+becomes the render function's parameters; it needs records in reflaxe.php
+(`wordpresshx-khj.1.17`). REST answers are still flat records, so a route
+cannot return the list of posts itself yet; arrays of records in REST answers
+are the next task.
 
 Checked by `packages/cli/scripts/test-wordpress-api.py`:
 
 - It compiles the public modules for the Haxe interpreter, where the `php`
   package is refused, and shows that a signature naming a PHP type fails
-  there.
+  there. It also compares the public types that Haxe's `-xml` writes for the
+  target-less compile and for the PHP compile, so a declaration that only the
+  PHP compile sees fails.
 - It checks that its fixtures type in the target-less compile that `wphx`
   runs, including an entry class named `Site` that imports `SiteInfo`.
-- It checks the compile errors above and the markup refusal by line, source
-  text and message.
+- It checks the compile errors above, and the markup refusal for a direct
+  and an indirect use, by line, source text and message.
 - It compiles a driver with the stock PHP target and a private prefix, as
-  the private runtime is compiled, and runs it against stand-ins for the four
-  WordPress functions that return values of every wrong type. It runs on the
-  host's PHP and on PHP 7.4 and 8.4; the output and the calls are written by
-  hand.
+  the private runtime is compiled, and runs it against stand-ins for the
+  WordPress functions that return values of every wrong type, including posts
+  with unset properties. It runs on the host's PHP and on PHP 7.4 and 8.4;
+  the output and the calls, with each `perm`, are written by hand.
 
 `scripts/scaffold/test-plugin-markup.py` checks the refusal in the real
 reflaxe.php compile of a markup package: it is the first and only error.
+`scripts/scaffold/test-plugin-production.py` refuses `wordpresshx/` modules in
+`src/` and in the project root (`WPHX3302`).
 `scripts/examples/test-first-vertical.py` checks the Recipe Cards routes in
-WordPress 7.0. It stores published, draft, private and trashed posts, a page,
-an attachment, a revision and a post of a custom type, then checks the
-answers for a visitor, a subscriber and an administrator.
+WordPress 7.0. It stores published, draft, private and trashed posts, an
+author's drafts older than two drafts by others, a page, an attachment, a
+revision and a post of a custom type. It then checks the answers for a
+visitor, a subscriber, an author, an administrator, and the administrator's
+cookies without a REST nonce, which WordPress treats as a visitor.
 
 Limits: reading only; posts and pages only, with their id, type, status,
 title and slug (no content, excerpt, dates, author or link); two site
@@ -959,9 +996,9 @@ To add a capability to the plan:
 The project API is packaged as one resource per module, named
 `wordpresshx-project-api/<path>` in `profiles/wphx.hxml`; `wphx` writes every
 such resource, so a new module needs only its `-resource` line. The SDK owns
-the `wordpresshx` package: a project module anywhere in it is refused
-(`WPHX3302`), because it could replace a standard-library class inside the API
-modules. The published
+the `wordpresshx` package: a project module in it, below a source or test root
+or the project root, is refused (`WPHX3302`), because it could replace a
+standard-library class inside the API modules. The published
 `.wphx/plugin-plan.json` in the build output is a separate summary of the
 plan, written by `PluginEmitter`.
 

@@ -38,6 +38,12 @@ final class Site {
 			}),
 			Rest.get({
 				namespace: "recipe-cards/v1",
+				path: "/drafts",
+				permission: Permission.Capability("edit_posts"),
+				handler: Kitchen.drafts
+			}),
+			Rest.get({
+				namespace: "recipe-cards/v1",
 				path: "/posts/(?P<id>\\d+)",
 				permission: Permission.Public,
 				handler: Kitchen.post

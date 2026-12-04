@@ -21,18 +21,36 @@ import wordpresshx.api.PostType;
 	  trashed posts and every other type and status;
 	- so is a post whose status is not `publish`, unless
 	  `current_user_can('read_post', id)`;
-	- a title or slug that is not a string reads as `""`.
+	- a title or slug that is not a string, or that other code unset, reads
+	  as `""`.
+
+	A query for a status other than `Publish` passes WP_Query's `perm`
+	argument, so the database returns only posts the user may read and
+	`limit` counts them. A filter can still remove posts after the query, so
+	a query can return fewer than `limit` posts.
 **/
 final class PhpPosts {
 	static inline final INT_MAX = 2147483647;
 
 	public static function query(type:PostType, status:PostStatus, limit:Int):Array<Post> {
 		final args = new NativeAssocArray<String>();
-		args["post_type"] = type;
-		args["post_status"] = status;
+		args["post_type"] = type.toString();
+		args["post_status"] = status.toString();
 		args["numberposts"] = Std.string(limit);
 		args["orderby"] = "date";
 		args["order"] = "DESC";
+		// WP_Query's own permission filter narrows the SQL query, so `limit`
+		// counts posts the user may read: `editable` keeps another author's
+		// draft, pending or scheduled post only for a user who can edit others'
+		// posts, and `readable` keeps another author's private post only for a
+		// user who can read private posts. The read check below still runs.
+		switch status {
+			case Publish:
+			case Private:
+				args["perm"] = "readable";
+			case Draft | Pending | Future:
+				args["perm"] = "editable";
+		}
 		final found = Native.get_posts(args);
 		final posts:Array<Post> = [];
 		if (!Native.is_array(found)) {
@@ -53,12 +71,17 @@ final class PhpPosts {
 
 	static function read(value:NativeValue):Null<Post> {
 		final post = Std.downcast(value, WpPost);
-		if (post == null || !Native.is_int(post.ID)) {
+		if (post == null) {
 			return null;
 		}
-		final id = Native.intval(post.ID);
-		final type = postType(post.post_type);
-		final status = postStatus(post.post_status);
+		final fields = Native.get_object_vars(post);
+		final rawId = field(fields, "ID");
+		if (!Native.is_int(rawId)) {
+			return null;
+		}
+		final id = Native.intval(rawId);
+		final type = postType(field(fields, "post_type"));
+		final status = postStatus(field(fields, "post_status"));
 		if (id < 1 || id > INT_MAX || type == null || status == null) {
 			return null;
 		}
@@ -69,9 +92,14 @@ final class PhpPosts {
 			id: id,
 			type: type,
 			status: status,
-			title: text(post.post_title),
-			slug: text(post.post_name)
+			title: text(field(fields, "post_title")),
+			slug: text(field(fields, "post_name"))
 		};
+	}
+
+	/** The property, or null when the post has no such property set. */
+	static function field(fields:NativeAssocArray<NativeValue>, name:String):Null<NativeValue> {
+		return Native.array_key_exists(name, fields) ? fields[name] : null;
 	}
 
 	static function postType(value:NativeValue):Null<PostType> {

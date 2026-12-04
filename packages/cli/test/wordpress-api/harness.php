@@ -48,6 +48,11 @@ function get_posts($args)
     wordpresshx_record('get_posts', array($args));
     switch ($args['numberposts'] . '/' . $args['post_status']) {
         case '5/publish':
+            // Properties that other code unset: the title, and the ID.
+            $no_title = new WP_Post(22, 'post', 'publish', 'unset title', 'y');
+            unset($no_title->post_title);
+            $no_id = new WP_Post(23, 'post', 'publish', 'unset id', 'u');
+            unset($no_id->ID);
             return array(
                 new WP_Post(3, 'post', 'publish', 'Lemon <b>pancakes</b> & "syrup"', 'lemon'),
                 // An ID that is a numeric string, not an int.
@@ -59,6 +64,8 @@ function get_posts($args)
                 new WP_Post(0, 'post', 'publish', 'zero', 'z'),
                 // A title and a slug of the wrong type.
                 new WP_Post(5, 'post', 'publish', array('array title'), 42),
+                $no_title,
+                $no_id,
                 // Types and statuses outside PostType and PostStatus.
                 new WP_Post(6, 'attachment', 'inherit', 'photo', 'p'),
                 new WP_Post(16, 'post', 'trash', 'trashed', 't'),
@@ -79,6 +86,9 @@ function get_posts($args)
             return array(new WP_Post(30, 'page', 'draft', 'page draft', 'pd'));
         case '1/publish':
             return array(new WP_Post(40, 'post', 'publish', 'one', 'o'));
+        case '2/private':
+            // The private 9 is readable; the draft 17, which a filter could add, is not.
+            return array(new WP_Post(9, 'post', 'private', 'mine', 'm'), new WP_Post(17, 'post', 'draft', 'secret', 'd'));
         default:
             // A posts_pre_query filter can return anything.
             return false;

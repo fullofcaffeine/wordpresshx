@@ -6,7 +6,7 @@ package wordpresshx.api;
 	Only `Publish` is public. `Posts` returns a post with another status
 	only to a user who may read it, by WordPress's `read_post` check.
 **/
-enum abstract PostStatus(String) to String {
+enum abstract PostStatus(String) {
 	/** Published: everyone can read it. */
 	final Publish = "publish";
 
@@ -21,4 +21,13 @@ enum abstract PostStatus(String) to String {
 
 	/** Private: only users who can read private posts see it. */
 	final Private = "private";
+
+	/**
+		The WordPress name of the status, such as `"publish"`. There is no implicit
+		conversion to `String`, so comparing with a misspelt name such as
+		`"publised"` is a compile error; compare with the values above.
+	**/
+	public inline function toString():String {
+		return this;
+	}
 }

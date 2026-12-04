@@ -7,9 +7,9 @@ no hand-written PHP, JavaScript, `block.json` or WordPress configuration.
 
 This is the example for milestone M1 (`wordpresshx-sdk-plan.5`). It uses each
 plugin capability on `main` once: an action, a filter, a public REST route, a
-REST route that needs a capability, two public REST routes that read posts and
-the site's name from WordPress, a dynamic block whose front end is server
-HXX, and a settings page.
+REST route that needs a capability, three REST routes that read posts and the
+site's name from WordPress, a dynamic block whose front end is server HXX,
+and a settings page.
 
 **QA tier: Tier B, capability showcase.** One command builds this source with
 `wphx build`, installs the ZIP in a fresh WordPress 7.0 site through
@@ -26,6 +26,7 @@ in the block editor, and removes the plugin again. See
 | Public REST route | `Kitchen.convert` | `GET /wp-json/recipe-cards/v1/convert/250` answers `{"grams":250,"ounces":9}` to anyone. |
 | REST route for editors | `Kitchen.status` | `GET /wp-json/recipe-cards/v1/kitchen` answers `{"open":true}` to users who can `edit_posts`. WordPress answers 401 to visitors and 403 to other logged-in users. `open` is true because the `init` action ran first. |
 | Public REST route that reads posts | `Kitchen.latest` (`Posts.query`, `SiteInfo.name`) | `GET /wp-json/recipe-cards/v1/latest` answers the site title, how many of the five newest published blog posts exist, and the stored titles of the newest and the oldest of them. The titles are the raw stored ones, so the title filter does not label them. |
+| REST route for editors that reads drafts | `Kitchen.drafts` (`Posts.query`) | `GET /wp-json/recipe-cards/v1/drafts` answers, to users who can `edit_posts`, how many of the two newest drafts they may read it found and the newest one's stored title. An author gets their own drafts; an administrator gets everyone's. |
 | Public REST route that reads one post | `Kitchen.post` (`Posts.get`) | `GET /wp-json/recipe-cards/v1/posts/<id>` answers `found`, `type`, `status` and the stored `title` of a published post or page. A draft or a private post is found only for a user who may read it. A trashed post, an attachment, a revision, a post of another type and a missing id answer `found: false` to everyone. |
 | Dynamic block "Recipe card" | `editor/Editor.hx`, `editor/RecipeEditor.hx`, `markup/RecipeCard.hx` | The editor shows the Haxe edit view: a dish name field, an "Add 5 minutes" button and a button that turns the vegetarian flag on or off. The post stores only the attributes. On each page view, WordPress calls the server HXX function `RecipeCard.render`, which writes the card with every value escaped. |
 | Settings > Recipe cards | `Site.hx` (`SettingsPage.options`), `Kitchen.cleanFooter`, `Kitchen.keepShowTime`, `markup/SettingsIntro.hx` | A WordPress Settings API page with a text field, "Card footer" (trimmed to 60 characters), and a checkbox, "Show cooking time". Above the native form, the server HXX intro `SettingsIntro.render` shows the saved values. Only administrators (`manage_options`) can open and save it. |
@@ -50,7 +51,7 @@ The source you edit:
 - [`src/recipe/cards/Kitchen.hx`](src/recipe/cards/Kitchen.hx): the hook
   callbacks, route handlers and setting sanitizers. wphx compiles them with
   the Haxe PHP target into the plugin's private runtime and calls them from
-  generated adapters that check each argument's type first. Two route
+  generated adapters that check each argument's type first. Three route
   handlers read WordPress through `wordpresshx.api`.
 - [`src/recipe/cards/markup/RecipeCard.hx`](src/recipe/cards/markup/RecipeCard.hx):
   the block's front end, server HXX compiled to PHP by reflaxe.php.
@@ -141,15 +142,20 @@ from WordPress 7.0 behavior. In order, it:
    visitor, 403 to a subscriber, and `{"open":true}` to an administrator,
    which shows that the `init` action ran in that request.
    Then a helper replaces the blog posts with six published ones, one day
-   apart, the newest titled `Recipe: Lemon <em>pancakes</em> & "syrup"`, and
-   adds a newer draft and private post, a trashed post, a page, an
-   attachment, a revision and a post of the custom type `wphx_cookbook`.
-   For a visitor, a subscriber and an administrator, `latest` answers the
-   site title, a count of 5, and the newest and fifth-newest titles as stored,
-   with `Recipe: ` kept. `posts/<id>` finds the published posts and the page
-   for all three, the draft and the private post only for the administrator,
-   and none of the trashed post, the attachment, the revision, the custom
-   type and a missing id.
+   apart, the newest titled `Recipe: Lemon <em>pancakes</em> & "syrup"`. It
+   adds an author account with two drafts, two newer drafts by others, a
+   private post, a trashed post, a page, an attachment, a revision and a post
+   of the custom type `wphx_cookbook`. The users are a visitor, a subscriber,
+   the author, an administrator, and the administrator's cookies without a
+   REST nonce, which WordPress treats as a visitor. For all of them, `latest`
+   answers the site title, a count of 5, and the newest and fifth-newest
+   titles as stored, with `Recipe: ` kept. `drafts` answers 401 to the
+   visitors, 403 to the subscriber, the author's own two drafts to the author,
+   and the two newest drafts to the administrator. `posts/<id>` finds the
+   published posts and the page for everyone; the author's draft only for the
+   author and the administrator; the other drafts and the private post only
+   for the administrator; and none of the trashed post, the attachment, the
+   revision, the custom type and a missing id.
 4. **Checks the title filter:** a post titled `Recipe: Lemon pancakes` has
    the REST title `Lemon pancakes (recipe)` and shows it on its public page;
    a post titled `Pancake tips` does not change.

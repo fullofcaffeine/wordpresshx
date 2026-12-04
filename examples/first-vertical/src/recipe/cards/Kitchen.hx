@@ -22,6 +22,12 @@ typedef LatestPosts = {
 	final oldest:String;
 }
 
+/** The answer of the drafts route: how many of the newest drafts the user may read it returned, and the newest one's stored title. */
+typedef DraftSummary = {
+	final count:Int;
+	final newest:String;
+}
+
 /** The answer of the public post route: whether a visitor may see the post, and if so its type, status and stored title. */
 typedef PostSummary = {
 	final found:Bool;
@@ -40,6 +46,7 @@ final class Kitchen {
 	static inline final GRAMS_PER_OUNCE = 28.349523125;
 	static inline final FOOTER_LENGTH = 60;
 	static inline final LATEST_COUNT = 5;
+	static inline final DRAFT_COUNT = 2;
 
 	static var opened = false;
 
@@ -80,6 +87,17 @@ final class Kitchen {
 	}
 
 	/**
+		`GET /recipe-cards/v1/drafts`, for users who can edit posts: the two
+		newest drafts that the current user may read, by their count and the
+		stored title of the newest. An author gets their own drafts, an editor
+		or administrator everyone's.
+	**/
+	public static function drafts():DraftSummary {
+		final drafts = Posts.query({status: Draft, limit: DRAFT_COUNT});
+		return {count: drafts.length, newest: drafts.length == 0 ? "" : drafts[0].title};
+	}
+
+	/**
 		`GET /recipe-cards/v1/posts/<id>`, public: a published post or page,
 		or a draft or private one that the current user may read. Other
 		posts, and ids that are not a post or a page, answer `found: false`.
@@ -96,8 +114,8 @@ final class Kitchen {
 		}
 		return {
 			found: true,
-			type: post.type,
-			status: post.status,
+			type: post.type.toString(),
+			status: post.status.toString(),
 			title: post.title
 		};
 	}

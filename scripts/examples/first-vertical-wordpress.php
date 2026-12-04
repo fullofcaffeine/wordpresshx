@@ -8,10 +8,11 @@ declare(strict_types=1);
 //   prepare <subscriber-login> <subscriber-password>
 //       Serve the site as http://wordpress-mariadb, the name the Playwright
 //       container reaches it by, and create a subscriber account.
-//   posts
+//   posts <author-login> <author-password>
 //       Replace the blog posts with six published ones, one day apart, then
-//       add a draft, a private post, a trashed post, a page, an attachment, a
-//       revision and a post of an unregistered custom type; print their ids.
+//       add drafts (two by a new author account, two newer ones by others), a
+//       private post, a trashed post, a page, an attachment, a revision and a
+//       post of an unregistered custom type; print their ids.
 //   options <name>...
 //       Print each option's raw database value, or null when it has no row.
 //
@@ -20,7 +21,7 @@ declare(strict_types=1);
 // activate-plugin.php); this helper never touches its files.
 
 if ($argc < 2) {
-    fwrite(STDERR, "usage: first-vertical-wordpress.php prepare <login> <password> | posts | options <name>...\n");
+    fwrite(STDERR, "usage: first-vertical-wordpress.php prepare <login> <password> | posts <login> <password> | options <name>...\n");
     exit(2);
 }
 
@@ -63,7 +64,19 @@ if ('prepare' === $command && 4 === $argc) {
     exit(0);
 }
 
-if ('posts' === $command && 2 === $argc) {
+if ('posts' === $command && 4 === $argc) {
+    $author = wp_insert_user(
+        array(
+            'user_login' => $argv[2],
+            'user_pass' => $argv[3],
+            'user_email' => $argv[2] . '@example.invalid',
+            'role' => 'author',
+        )
+    );
+    if (is_wp_error($author)) {
+        fwrite(STDERR, $author->get_error_message() . "\n");
+        exit(1);
+    }
     // Start without blog posts: the fresh install's "Hello world!" would
     // otherwise be the newest one.
     foreach (get_posts(array('post_type' => 'post', 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids')) as $old) {
@@ -96,6 +109,13 @@ if ('posts' === $command && 2 === $argc) {
     wp_trash_post($trashed);
     $ids = array(
         'published' => $published,
+        // The author's drafts are older than two drafts by others, so the two
+        // newest drafts are not the author's.
+        'authorDrafts' => array(
+            $insert(array('post_title' => "Draft: author's soup", 'post_status' => 'draft', 'post_author' => $author, 'post_date' => '2020-01-05 12:00:00')),
+            $insert(array('post_title' => "Draft: author's bread", 'post_status' => 'draft', 'post_author' => $author, 'post_date' => '2020-01-06 12:00:00')),
+        ),
+        'staffDraft' => $insert(array('post_title' => 'Draft: staff menu', 'post_status' => 'draft', 'post_author' => 1, 'post_date' => '2020-01-10 12:00:00')),
         'draft' => $insert(array('post_title' => 'Draft: tomorrow', 'post_status' => 'draft', 'post_date' => '2020-01-08 12:00:00')),
         'private' => $insert(array('post_title' => 'Private: family recipe', 'post_status' => 'private', 'post_date' => '2020-01-09 12:00:00')),
         'trashed' => $trashed,
@@ -112,6 +132,7 @@ if ('posts' === $command && 2 === $argc) {
         $stored[$name] = get_post_field('post_type', $ids[$name], 'raw') . '/' . get_post_field('post_status', $ids[$name], 'raw');
     }
     $ids['stored'] = $stored;
+    $ids['author'] = array('roles' => get_userdata($author)->roles, 'editPosts' => user_can($author, 'edit_posts'), 'editOthersPosts' => user_can($author, 'edit_others_posts'));
     $ids['titles'] = array_map(static function (int $id): string {
         return get_post_field('post_title', $id, 'raw');
     }, $published);

@@ -20,6 +20,7 @@ final class Driver {
 		print("query page draft over limit", Posts.query({type: Page, status: Draft, limit: 500}));
 		print("query zero limit", Posts.query({limit: 0}));
 		print("query not an array", Posts.query({status: Future}));
+		print("query private", Posts.query({status: Private, limit: 2}));
 		for (id in [7, 8, 0, -1, 10, 11, 12, 13, 14, 15]) {
 			final post = Posts.get(id);
 			Sys.println("get " + id + ": " + (post == null ? "null" : describe(post)));
@@ -34,8 +35,6 @@ final class Driver {
 	}
 
 	static function describe(post:Post):String {
-		final type:String = post.type;
-		final status:String = post.status;
-		return post.id + "|" + type + "|" + status + "|" + post.title + "|" + post.slug;
+		return post.id + "|" + post.type.toString() + "|" + post.status.toString() + "|" + post.title + "|" + post.slug;
 	}
 }

@@ -5,10 +5,14 @@ package wordpresshx.api;
 
 	Only published posts reach every visitor. A post with another status is
 	returned only when the current user may read it, by WordPress's
-	`read_post` capability check, as the core REST posts endpoint decides.
-	So a public route cannot show a draft or a private post to a visitor. In
-	a cron job or a WP-CLI command the current user is usually nobody (user
-	0), so there only published posts are returned.
+	`read_post` capability check, as the core REST posts endpoint decides for
+	one post. So a public route cannot show a draft or a private post to a
+	visitor. (For a list, core REST refuses a non-published status to a user
+	without `edit_posts`; `query` returns such a user the posts they may read,
+	which for a visitor is none.) In a cron job or a WP-CLI command the
+	current user is usually nobody (user 0), so there only published posts
+	are returned. A password-protected post returns its title and slug, as
+	core REST does.
 
 	Only the post types in `PostType` and the statuses in `PostStatus` are
 	returned. Attachments, revisions, menu items, reusable blocks, templates,
@@ -30,11 +34,17 @@ final class Posts {
 		`limit` of them. Every field of `query` is optional: `Posts.query()`
 		reads the 10 newest published blog posts.
 
+		For a status other than `Publish`, WordPress returns only posts that
+		the current user may read (WP_Query's `perm`), so `limit` counts
+		those. A filter can still remove posts afterwards, so the result can
+		be shorter than `limit`.
+
 		On PHP this is WordPress's `get_posts` with its documented defaults:
 		sticky posts are not moved to the front, and the `posts_*` SQL filters
 		do not run. Plugins that add a language or another condition through
 		those filters, such as multilingual plugins, therefore do not narrow
-		the result.
+		the result. The `pre_get_posts` action and the `posts_pre_query`
+		filter still run.
 	**/
 	public static function query(?query:PostQuery):Array<Post> {
 		final type = query == null || query.type == null ? PostType.Post : query.type;

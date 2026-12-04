@@ -20,27 +20,25 @@ import php.NativeIndexedArray;
 	- post: `Std.downcast(value, WpPost)`, which stock Haxe compiles to
 	  `$value instanceof \WP_Post ? $value : null`, a checked conversion with
 	  the type `Null<WpPost>`;
+	- a post's property: `get_object_vars`, then `array_key_exists` before
+	  the read, so a property that other code unset reads as null instead of
+	  raising PHP's undefined-property warning;
 	- an enum abstract such as `PostType`: text first, then a `switch` over
 	  the abstract's closed set of values; any other text is rejected.
 
 	Every extern below that a filter, the object cache or another plugin can
 	influence returns `NativeValue`: `get_posts`, `get_post`, `get_option`
-	and each `WP_Post` property.
+	and each `WP_Post` property that `get_object_vars` returns.
 **/
 extern class NativeValue {}
 
 /**
-	WordPress's `WP_Post`. Its properties are public, so other code can store
-	a value of another type in them; each is a `NativeValue` until narrowed.
+	WordPress's `WP_Post`, only for the `instanceof` check. Its properties are
+	public, so other code can store a value of another type in them, or unset
+	them; they are read through `get_object_vars`.
 **/
 @:native("WP_Post")
-extern class WpPost extends NativeValue {
-	var ID:NativeValue;
-	var post_type:NativeValue;
-	var post_status:NativeValue;
-	var post_title:NativeValue;
-	var post_name:NativeValue;
-}
+extern class WpPost extends NativeValue {}
 
 /** The PHP and WordPress functions the PHP backend calls, as global PHP functions. */
 @:phpGlobal
@@ -56,6 +54,11 @@ extern class Native {
 
 	/** `current_user_can` with an object id, for a meta capability such as `read_post`. WordPress returns a bool. */
 	static function current_user_can(capability:String, objectId:Int):Bool;
+
+	/** The object's public properties that are set, by name. */
+	static function get_object_vars(object:WpPost):NativeAssocArray<NativeValue>;
+
+	static function array_key_exists(key:String, array:NativeAssocArray<NativeValue>):Bool;
 
 	static function is_string(value:NativeValue):Bool;
 	static function is_int(value:NativeValue):Bool;
