@@ -104,7 +104,7 @@ WordPress.plugin({
 		Rest.get("/convert/{grams}", Public, Kitchen.convert),
 		Rest.get("/kitchen", UserCan(EditPosts), Kitchen.status)
 	],
-	settingsPages: [/* shown below */]
+	settings: [/* shown below */]
 });
 ```
 
@@ -226,35 +226,35 @@ Three things use it:
 
 Posts are not checked at compile time, so the generated `render_callback` checks each stored attribute's type. WordPress first replaces a value that fails the `block.json` schema with its default. For a value WordPress's own schema check lets through but that is not the declared type, the callback renders nothing and calls `_doing_it_wrong()`. `scripts/scaffold/test-plugin-blocks.py` checks in WordPress 7.0 that hostile attributes render escaped and mistyped ones render nothing.
 
-### A settings page is one declaration
+### A settings page is one class
 
 ```haxe
-SettingsPage.options({
-	slug: "recipe-cards",
-	title: "Recipe cards",
-	menuTitle: "Recipe cards",
-	capability: SettingsCapability.ManageOptions,
-	settings: [
-		Setting.field("recipe_cards_footer", "Card footer", Kitchen.cleanFooter),
-		Setting.field("recipe_cards_show_time", "Show cooking time", Kitchen.keepShowTime)
-	],
-	intro: SettingsIntro.render
-})
+@:structInit final class CardSettings {
+	@:label("Card footer") public final footer = "Cooked with Recipe Cards";
+	@:label("Show cooking time") public final showTime = true;
+}
+
+// In WordPress.plugin:
+settings: [SettingsPage.of(CardSettings, {sanitize: {footer: Kitchen.cleanFooter}, intro: SettingsIntro.render})]
 ```
 
-Each option is declared once here; every other use of its name, such as the intro's parameters, is checked against this declaration at compile time. A setting's type comes from its sanitize method: `Kitchen.cleanFooter` is `(String) -> String`, so the field is a text input; `Kitchen.keepShowTime` is `(Bool) -> Bool`, so it is a checkbox.
+Each field is one option. Its name is the plugin's prefix and the field in snake case (`recipe_cards_footer`, `recipe_cards_show_time`), its type picks the input (`String` a text field, `Bool` a checkbox), and its initializer is the default. The page slug, the menu entry and the `manage_options` capability are derived too. Code that reads the settings takes the class as a parameter, after the values WordPress passes:
 
-The build writes the WordPress Settings API calls: `add_options_page`, `register_setting` with the sanitize callback, `add_settings_field`, the form with `settings_fields` and `submit_button`, and inputs whose value goes through `esc_attr`. WordPress itself then enforces the capability and the nonce.
+```haxe
+public static function render(dish:String, minutes:Int, vegetarian:Bool, settings:CardSettings):ServerMarkup
+```
 
-A page without a capability, an option name without the plugin's prefix, a duplicate option, and a sanitize method that takes one type and returns another are compile errors (`packages/cli/scripts/test-project-api.py`). For example:
+So `settings.footr` is Haxe's own "has no field" error where it is written, with completion in the IDE, instead of a `get_option( 'recipe_cards_footr' )` that quietly returns `false`. In PHP the option name and its default are written again wherever the option is read. The twin in the density benchmark writes each default three times, in `register_setting`, in the block's render file and in the `card` route. That shape follows the Plugin Handbook, but the author of the Haxe change chose it when the twin gained these reads, so it is the comparison's choice, not a measured habit of PHP authors; a PHP plugin can keep its defaults in one constant.
+
+The build writes the WordPress Settings API calls: `add_options_page`, `register_setting` with the default and a generated sanitize callback (also for a setting without a Haxe sanitize method), `add_settings_field`, the form with `settings_fields` and `submit_button`, and inputs whose value goes through `esc_attr`. WordPress itself then enforces the capability and the nonce. One generated method per setting reads the option back: a stored value of the wrong PHP type reads as the default, so it never reaches Haxe code.
+
+Unknown metadata on a field, a default that is not a constant, a type other than `String` or `Bool`, two fields that store one option, a field name that would not read back from its option, a sanitize method of the wrong type, and a callback that takes a settings class the plugin does not list are compile errors (`packages/cli/scripts/test-project-api.py`). For example:
 
 ```text
-Setting.field name `blogname` must start with `hook_tracer_` (the plugin slug), use lowercase letters, digits, and underscores, and have at most 191 characters: WordPress asks plugins to prefix the options they own
+Settings field AcronymSettings.showURL has two capitals in a row; write showUrl, because its option writes each capital as `_` and its lowercase letter
 ```
 
-`scripts/scaffold/test-plugin-settings.py` checks the page over HTTP as an administrator and as a subscriber, with a valid and a forged nonce, and with a hostile stored value. `scripts/examples/test-first-vertical.sh` does the same for Recipe Cards ([Recipe Cards README](../examples/first-vertical/README.md#what-is-checked-and-by-which-command), "What is checked", step 5).
-
-Hook callbacks, routes and render functions can take the plugin's settings as parameters (README, "What works today"). Recipe Cards does not use this yet (`wordpresshx-sdk-plan.5.19`). Limits today: text fields and checkboxes only, on a page under the Settings menu.
+`scripts/scaffold/test-plugin-settings.py` checks a settings page in WordPress 7.0 over HTTP: as an administrator and as a subscriber, with a valid and a forged nonce, with the defaults before any save, with a hostile stored value, and with values of another PHP type stored directly. `scripts/examples/test-first-vertical.sh` checks that Recipe Cards' block and `card` route show the saved footer, escaped, and that the cooking time toggles ([Recipe Cards README](../examples/first-vertical/README.md#what-is-checked-and-by-which-command), "What is checked", step 5). Limits today: text fields and checkboxes only, on a page under the Settings menu.
 
 ### Types cross the PHP and JavaScript line
 
@@ -264,7 +264,7 @@ It is not yet true for REST. A route's answer is typed on the server, but WordPr
 
 ### What about the size of the code?
 
-This page makes no general claim that a WordPressHx plugin is shorter than its PHP and JavaScript equivalent: there is one measurement, of one small plugin. The [density benchmark](../benchmarks/README.md) compares Recipe Cards with a twin in PHP and JavaScript that passes the same WordPress checks. The twin was written from the example's README and its WordPress checks, before its author opened the Haxe source; the answers of its three post routes were later changed by the author of the Haxe change. The Haxe code needs 0.74 to 0.81 times the twin's code tokens, depending on whether the twin's PHP is in six files or one, and 0.81 to 0.89 with the project configuration files. Before REST answers could be lists and records it was 0.84 to 0.92, and before routes became one line each, 0.89 to 0.97. Haxe needs less for the settings page and the REST routes (0.56 to 0.64), and more for the block. The three routes that read posts through the typed WordPress API need 0.47 to 0.52 times the twin's tokens: `Posts` applies the read rules that the twin writes by hand, a route sends a `Post` or an `Array<Post>` as it is, and the generated adapter writes the 404. The epic `wordpresshx-khj.1` tracks the work on density.
+This page makes no general claim that a WordPressHx plugin is shorter than its PHP and JavaScript equivalent: there is one measurement, of one small plugin. The [density benchmark](../benchmarks/README.md) compares Recipe Cards with a twin in PHP and JavaScript that passes the same WordPress checks. The twin was written from the example's README and its WordPress checks, before its author opened the Haxe source; the answers of its three post routes and its settings reads (`wordpresshx-khj.1.6`) were later changed by the author of the Haxe change ([density benchmark](../benchmarks/README.md#how-the-twin-was-kept-independent)). The Haxe code needs 0.74 to 0.81 times the twin's code tokens, depending on whether the twin's PHP is in six files or one, and 0.81 to 0.89 with the project configuration files. Before REST answers could be lists and records it was 0.84 to 0.91, and before routes became one line each, 0.89 to 0.97. Haxe needs less for the settings page (0.51 to 0.54) and the REST routes (0.63 to 0.70), and more for the block. The three routes that read posts through the typed WordPress API need 0.47 to 0.52 times the twin's tokens: `Posts` applies the read rules that the twin writes by hand, a route sends a `Post` or an `Array<Post>` as it is, and the generated adapter writes the 404. The epic `wordpresshx-khj.1` tracks the work on density.
 
 ## 3. Why Haxe
 

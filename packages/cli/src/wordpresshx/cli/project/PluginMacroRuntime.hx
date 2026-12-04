@@ -56,7 +56,8 @@ class PluginMacroRuntime {
 			planPath: Path.join(temporaryRoot, "plugin-plan.json"),
 			projectId: PluginPlanReader.configuredProjectId(context),
 			profileId: context.profileId(),
-			sourceRoots: sourceRoots
+			sourceRoots: sourceRoots,
+			entryPoint: entryPoint(context)
 		};
 	}
 
@@ -109,8 +110,15 @@ class PluginMacroRuntime {
 			"-D",
 			"wordpress-hx-source-roots=" + invocation.sourceRoots.join(","),
 			"-D",
-			"wordpress-hx-plan-output=" + invocation.planPath
+			"wordpress-hx-plan-output=" + invocation.planPath,
+			"-D",
+			"wordpress-hx-entry-point=" + invocation.entryPoint
 		];
+	}
+
+	/** The configured entry point class, which ProjectLoader checked is a Haxe type with a module in a source root. */
+	public static function entryPoint(context:ProjectContext):String {
+		return ProjectContract.string(context.bootstrap.config, "entryPoint", "project configuration");
 	}
 
 	public static function finish(invocation:PluginMacroInvocation, context:ProjectContext):Null<PluginPlan> {

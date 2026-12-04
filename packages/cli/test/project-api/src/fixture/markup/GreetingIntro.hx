@@ -1,38 +1,32 @@
 package fixture.markup;
 
+import fixture.settings.AdvancedSettings;
+import fixture.settings.GreetingSettings;
 import wordpress.hx.hxx.ServerMarkup;
 
 /**
-	Settings page intros for the project API fixtures. An intro takes one
-	parameter per setting of its page, named after the option.
+	Settings page intros for the project API fixtures. An intro takes its
+	page's settings class.
 **/
 final class GreetingIntro {
-	public static function render(hook_tracer_greeting:String, hook_tracer_shout:Bool):ServerMarkup {
-		return <p class="greeting-intro" data-greeting={hook_tracer_greeting}>{hook_tracer_greeting}<if {hook_tracer_shout}>!</if></p>;
+	public static function render(settings:GreetingSettings):ServerMarkup {
+		return <p class="greeting-intro" data-greeting={settings.greeting}>{settings.greeting}<if {settings.shout}>!</if></p>;
 	}
 
-	public static function text(hook_tracer_greeting:String):ServerMarkup {
-		return <p>{hook_tracer_greeting}</p>;
+	public static function plain(settings:GreetingSettings):String {
+		return settings.greeting;
 	}
 
-	public static function plain(hook_tracer_greeting:String):String {
-		return hook_tracer_greeting;
-	}
-
-	public static function maybe(hook_tracer_greeting:String):Null<ServerMarkup> {
+	public static function maybe(settings:GreetingSettings):Null<ServerMarkup> {
 		return null;
 	}
 
-	public static function shout(hook_tracer_greeting:Bool):ServerMarkup {
-		return <p>Shout</p>;
+	public static function advanced(settings:AdvancedSettings):ServerMarkup {
+		return <p>{settings.signature}</p>;
 	}
 
-	public static function reversed(hook_tracer_shout:Bool, hook_tracer_greeting:String):ServerMarkup {
-		return <p>{hook_tracer_greeting}</p>;
-	}
-
-	public static function renamed(greeting:String):ServerMarkup {
-		return <p>{greeting}</p>;
+	public static function optional(?settings:GreetingSettings):ServerMarkup {
+		return <p>Settings</p>;
 	}
 
 	public static function none():ServerMarkup {

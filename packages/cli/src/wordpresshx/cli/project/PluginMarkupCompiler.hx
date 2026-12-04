@@ -314,14 +314,20 @@ class PluginMarkupCompiler {
 		return callback.className + "." + callback.methodName + "(" + [
 			for (parameter in callback.parameters)
 				parameter.name + ":" + haxeTypeName(parameter.type)
-		].join(",") + ")";
+		].concat(settingsEntries(callback.settings)).join(",") + ")";
+	}
+
+	/** Settings objects as `<name>:<settings class>`, after the WordPress values. */
+	static function settingsEntries(settings:Array<PluginSettingsParameter>):Array<String> {
+		return [for (setting in settings) setting.name + ":" + setting.className];
 	}
 
 	/**
 		`<block name>=<class>.<method>(<name>:<type>,...)`, a render function as
 		WordPress.checkMarkupCallbacks verifies it: one parameter per attribute,
-		then, with a plan, each setting the plan records for it. Without a plan
-		(the stock compile, which records those settings), only the attributes.
+		then, with a plan, each settings class the plan records for it. Without
+		a plan (the stock compile, which records those settings), only the
+		attributes.
 	**/
 	public static function renderEntry(block:PluginEditorBlock, ?plan:PluginPlan):String {
 		final render = block.render;
@@ -336,16 +342,14 @@ class PluginMarkupCompiler {
 					case BlockBool(_): "Bool";
 				}
 		];
-		final settings = plan == null ? [] : [
-			for (setting in plan.renderSettings(block.name, render.className, render.methodName))
-				setting.name + ":" + (setting.type == HookBool ? "Bool" : "String")
-		];
+		final settings = plan == null ? [] : settingsEntries(plan.renderSettings(block.name, render.className, render.methodName));
 		return block.name + "=" + render.className + "." + render.methodName + "(" + attributes.concat(settings).join(",") + ")";
 	}
 
 	/**
-		`<page slug>=<class>.<method>(<name>:<type>,...)`, a settings page intro
-		as WordPress.checkMarkupCallbacks verifies it: one parameter per setting.
+		`<page slug>=<class>.<method>(<name>:<settings class>)`, a settings page
+		intro as WordPress.checkMarkupCallbacks verifies it: the page's settings
+		class.
 	**/
 	static function introEntry(page:PluginSettingsPage):String {
 		final intro = page.intro;

@@ -57,11 +57,14 @@ class PluginPrivatePhpProfile {
 			} else {
 				throw new wordpresshx.cli.CliFailure("WPHX5200", "hook callback " + callback.identity() + " has no compiled lane", 6, "private-php-emission");
 			};
-			methods.push(PluginHookAdapter.method(plan, callback, target));
+			final settingsObject = callback.returnType == HookMarkup ? PluginSettingsAdapter.record.bind(plan) : (parameter ->
+				PluginSettingsAdapter.instance(plan, parameter, privateClass(runtime)));
+			methods.push(PluginHookAdapter.method(plan, callback, target, settingsObject));
 		}
 		if (runtime != null) {
 			for (handler in plan.routeHandlers()) {
-				methods.push(PluginRestAdapter.handlerMethod(plan, handler, runtime.identity.phpClass));
+				methods.push(PluginRestAdapter.handlerMethod(plan, handler, runtime.identity.phpClass,
+					parameter -> PluginSettingsAdapter.instance(plan, parameter, runtime.identity.phpClass)));
 			}
 			if (PluginRestAdapter.answersArrays(plan)) {
 				methods.push(PluginRestAdapter.itemsMethod("\\" + runtime.identity.phpClass(PluginRestAdapter.ARRAY_CLASS), pluginSource(plan)));
@@ -88,7 +91,7 @@ class PluginPrivatePhpProfile {
 		final properties:Array<PhpProperty> = PluginHookAdapter.reportingProperties(plan);
 		final hooks:Array<WordPressHookRegistration> = [
 			for (hook in plan.hooks)
-				new WordPressHookRegistration(hookKind(hook.kind), hook.hookName, id(hook.callback.methodName), hook.priority, plan.acceptedArgs(hook))
+				new WordPressHookRegistration(hookKind(hook.kind), hook.hookName, id(hook.callback.methodName), hook.priority, hook.acceptedArgs())
 		].concat(PluginSettingsAdapter.registrations(plan));
 		final restRoutes:Array<WordPressRestRouteRegistration> = [for (route in plan.routes) PluginRestAdapter.registration(route)];
 		final exports:Array<WordPressPublicExport> = [];
@@ -110,6 +113,14 @@ class PluginPrivatePhpProfile {
 				new PluginEmittedFile(PublicNative, file.role, file.path,
 					file.path == bootstrap.rootPath ? root : file.path == bootstrap.autoloadPath ? loader : file.source)
 		];
+	}
+
+	/** The private runtime's PHP class of a Haxe class; a plugin with settings always has a private runtime. */
+	static function privateClass(runtime:Null<PluginPrivateRuntime>):String->String {
+		if (runtime == null) {
+			throw new wordpresshx.cli.CliFailure("WPHX5200", "a settings object needs the private runtime", 6, "private-php-emission");
+		}
+		return runtime.identity.phpClass;
 	}
 
 	/** The reflaxe.php class of a markup-package class that a settings page intro names. */

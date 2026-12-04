@@ -41,26 +41,30 @@ duplicate registration, one hook declared by two fields, and a hook reference
 made without Hook.declareFilter, which the registration checks again.
 
 Settings pages are checked the same way: the positive fixture must produce
-test/project-api/expected/settings-plan.json, and the Settings API generator
-must print test/settings-adapter/expected/SettingsAdapter.php.txt. That PHP,
-run against recording stand-ins for the WordPress functions, must pass only
-values of the setting's type to the typed sanitize method, keep the stored
-value otherwise, route a stored text value through esc_attr, print the form
-only for a user with the capability, and print a page's server HXX intro
-between its heading and its form with each setting's value as its field shows
-it. A filter whose callback takes settings after the title must get each one
-from the setting's generated method, by the same rule, and only the title from
+test/project-api/expected/settings-plan.json (two settings classes, one with
+an @:option, a derived label, sanitize methods for some fields, an intro, and
+a filter, an action, a markup filter, a route and a render function that take
+settings classes), and the Settings API generator must print
+test/settings-adapter/expected/SettingsAdapter.php.txt. That PHP, run against
+recording stand-ins for the WordPress functions, must pass only values of the
+setting's type to the typed sanitize method (or store them as they are for a
+setting without one), keep the stored value otherwise, read a stored value of
+another PHP type as the setting's default, route a stored text value through
+esc_attr, print the form only for a user with the capability, and print a
+page's server HXX intro between its heading and its form, given the page's
+settings record. A filter and an action that take a settings object must get
+one built from the setting methods, by the same rule, and only the title from
 WordPress.
 
-A hook callback, route handler, or render function parameter whose name starts
-with the option prefix receives that setting: the positive settings fixture
-must record such parameters in its plan, and the negative fixtures must fail
-for an unknown setting, a setting of the other type, a setting before a
-WordPress argument, a filter whose first parameter is named like a setting, a
-route path group with the prefix, and a sanitize callback that asks for a
-setting. The private compile's check must refuse a planned signature that
-renames a WordPress argument to a setting, swaps two settings of one type, or
-plans a Void result for a method that returns a value.
+The negative fixtures cover the settings class (unknown metadata, defaults,
+types, field names and options, the class's shape and module, its package),
+the page (listing, derived slugs and titles, options, sanitize methods), the
+settings parameters of callbacks (an unlisted class, order, a filter's first
+place, Null, optional, a repeat, a misspelled field, a route answer field),
+the intro, and the private compile's check of a rewritten plan that turns a
+WordPress argument into a settings object or names another settings class.
+A fixture whose error is in the settings class it lists names that file in
+NEGATIVE_PATHS.
 
 The plan's JSON comes from one definition, wordpresshx.plan.PluginPlanCodec,
 which the macro runs in the Haxe interpreter to write a plan and wphx runs in
@@ -163,6 +167,9 @@ CONSTANT_PRIORITY = (
 )
 
 # case: (line, source text under the error range or "lines A-B", message)
+# The end of every message about a plan that differs from the source it was written from.
+PLANNED = "; the generated PHP follows the plan, so wphx refuses a plan that does not describe the source"
+
 NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
     # The Update URI header names the plugin's own update server. WordPress 5.8+
     # sends every installed plugin to the WordPress.org update check, and
@@ -382,15 +389,6 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "decorate",
         "Hook.filter callback negative.DeclaredTooManyArguments.decorate accepts 2 arguments, but the contract declared by "
         "negative.DeclaredTooManyArguments.badge passes at most 1 argument to `hook_tracer_badge` (label:String)",
-    ),
-    # A parameter named like a setting receives the setting, so it may not take
-    # the place of a contract argument of the same name.
-    "DeclaredSettingNamedArgument": (
-        10,
-        "decorate",
-        "Hook.filter callback negative.DeclaredSettingNamedArgument.decorate parameter hook_tracer_greeting receives the "
-        "setting hook_tracer_greeting, but `hook_tracer_badge` passes an argument of that name at position 2; rename the "
-        "parameter, or the argument in the contract: a parameter whose name starts with hook_tracer_ always receives a setting",
     ),
     # A reference made with @:privateAccess instead of Hook.declareFilter gets
     # the same checks where it is registered.
@@ -750,14 +748,6 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "negative.MarkupInlineCrossLane uses fixture.markup.Badge, but the markup package fixture.markup is compiled by reflaxe.php "
         "into the plugin's public PHP; only a hook registration in WordPress.plugin and code inside fixture.markup may use it",
     ),
-    # Extending a markup class, or using one from a static initializer, is a use too.
-    # A sanitize callback is stock Haxe; the markup package compiles only through reflaxe.php.
-    "MarkupSanitize": (
-        13,
-        "fixture.markup.Badge.plain",
-        "Setting.field sanitize callback fixture.markup.Badge.plain is in the markup package fixture.markup, which reflaxe.php compiles "
-        "for server HXX; a sanitize callback returns the value to store, so declare it outside fixture.markup",
-    ),
     "MarkupSubclass": (
         5,
         "lines 5-7",
@@ -775,253 +765,6 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "show",
         "Rest.get handler negative.RouteNullableParameter.show parameter id must not be nullable in this profile",
     ),
-    "SettingsMissingCapability": (
-        8,
-        "lines 8-13",
-        "SettingsPage.options requires capability: the WordPress capability a user needs to open the page "
-        "and save it, such as SettingsCapability.ManageOptions",
-    ),
-    "SettingsUnknownType": (
-        13,
-        "NegativeSettings.cleanCount",
-        "Setting `hook_tracer_count` (from negative.NegativeSettings.cleanCount) has type Int, which is not a "
-        "setting type in this profile; use String for a text field or Bool for a checkbox",
-    ),
-    "SettingsReturnType": (
-        13,
-        "NegativeSettings.isLong",
-        "Setting.field sanitize callback negative.NegativeSettings.isLong accepts String but returns Bool; "
-        "it must return the String value to store",
-    ),
-    "SettingsDuplicateSlug": (
-        16,
-        '"hook-tracer"',
-        "Duplicate settings page slug `hook-tracer`: WordPress keeps one admin page and one settings group per slug",
-    ),
-    "SettingsDuplicateName": (
-        21,
-        '"hook_tracer_greeting"',
-        "Duplicate setting `hook_tracer_greeting`: WordPress stores one option per name",
-    ),
-    "SettingsSlugPrefix": (
-        9,
-        '"general"',
-        "SettingsPage.options slug `general` must be the plugin slug `hook-tracer` or start with `hook-tracer-`, "
-        "in lowercase words joined by hyphens: WordPress asks plugins to prefix the names they own",
-    ),
-    "SettingsNamePrefix": (
-        13,
-        '"blogname"',
-        "Setting.field name `blogname` must start with `hook_tracer_` (the plugin slug), use lowercase letters, "
-        "digits, and underscores, and have at most 191 characters: WordPress asks plugins to prefix the options "
-        "they own",
-    ),
-    "SettingsCapabilityString": (
-        12,
-        '"read"',
-        "SettingsPage.options capability must be a SettingsCapability constant, such as SettingsCapability.ManageOptions, "
-        "not a string: only reviewed capabilities are admitted",
-    ),
-    "SettingsMarkupLabel": (
-        14,
-        '"<b>Greeting</b>"',
-        "Setting.field label is printed by WordPress as HTML; use 1 to 100 letters, digits, spaces, or "
-        ". , : ; ! ? ( ) ' _ / -, with no leading or trailing space",
-    ),
-    "SettingsFieldOutsidePage": (
-        7,
-        'Setting.field("hook_tracer_greeting", "Greeting", NegativeSettings.cleanText)',
-        "Setting.field must be listed in SettingsPage.options({settings: [...]})",
-    ),
-    "SettingsAdapterCollision": (
-        7,
-        "Register_Settings",
-        "negative.SettingsAdapterCollision.Register_Settings has the name of the PHP adapter method "
-        "register_settings that WordPressHx generates for a settings page; PHP method names are "
-        "case-insensitive, so rename it",
-    ),
-    "SettingsEmpty": (13, "[]", "SettingsPage.options settings must list at least one Setting.field"),
-    "SettingsRouteCollision": (
-        7,
-        "SettingsRouteCollision.render_hook_tracer",
-        "negative.SettingsRouteCollision.render_hook_tracer has the name of the PHP adapter method render_hook_tracer "
-        "that WordPressHx generates for a settings page; PHP method names are case-insensitive, so rename it",
-    ),
-    "SettingsCoreGroup": (
-        9,
-        '"media"',
-        "SettingsPage.options slug `media` is a WordPress settings group; saving this page would also save every "
-        "core option in that group, so use a longer slug such as `media-settings`",
-    ),
-    "SettingsMarkupMenuTitle": (
-        11,
-        '"Greeting & more"',
-        "SettingsPage.options menuTitle is printed by WordPress as HTML; use 1 to 100 letters, digits, spaces, or "
-        ". , : ; ! ? ( ) ' _ / -, with no leading or trailing space",
-    ),
-    "SettingsLongName": (
-        14,
-        '"hook_tracer_' + "x" * 180 + '"',
-        "Setting.field name `hook_tracer_" + "x" * 180 + "` must start with `hook_tracer_` (the plugin slug), use "
-        "lowercase letters, digits, and underscores, and have at most 191 characters: WordPress asks plugins to "
-        "prefix the options they own",
-    ),
-    "SettingsNewlineName": (
-        13,
-        '"hook_tracer_greeting\\n"',
-        "Setting.field name `hook_tracer_greeting\\n` must start with `hook_tracer_` (the plugin slug), use lowercase "
-        "letters, digits, and underscores, and have at most 191 characters: WordPress asks plugins to prefix the "
-        "options they own",
-    ),
-    "SettingsReservedSanitize": (
-        13,
-        "NegativeSettings.__trim",
-        "Setting.field sanitize callback name __trim is reserved in the generated PHP adapter; rename the method",
-    ),
-    "SettingsNullable": (
-        13,
-        "NegativeSettings.maybeText",
-        "Setting `hook_tracer_greeting` (from negative.NegativeSettings.maybeText) must not be nullable",
-    ),
-    # A settings page intro is server HXX that the page prints without escaping
-    # it again: a markup-package function that returns exactly ServerMarkup and
-    # takes the value of each setting, named after its option, in order.
-    "SettingsIntroOutsidePackage": (
-        15,
-        "render",
-        "SettingsPage.options intro negative.SettingsIntroOutsidePackage.render must be in the markup package fixture.markup: "
-        "only that package compiles server HXX, which escapes every value the page prints",
-    ),
-    "SettingsIntroReturnType": (
-        14,
-        "fixture.markup.GreetingIntro.plain",
-        "SettingsPage.options intro fixture.markup.GreetingIntro.plain returns String, but the page prints the intro as HTML "
-        "without escaping it again, so it must return ServerMarkup: "
-        "fixture.markup.GreetingIntro.plain(hook_tracer_greeting:String):ServerMarkup",
-    ),
-    "SettingsIntroNullable": (
-        14,
-        "fixture.markup.GreetingIntro.maybe",
-        "SettingsPage.options intro fixture.markup.GreetingIntro.maybe returns Null<wordpress.hx.hxx.ServerMarkup>, but the page "
-        "prints the intro as HTML without escaping it again, so it must return ServerMarkup: "
-        "fixture.markup.GreetingIntro.maybe(hook_tracer_greeting:String):ServerMarkup",
-    ),
-    "SettingsIntroParameterType": (
-        14,
-        "fixture.markup.GreetingIntro.shout",
-        "SettingsPage.options intro fixture.markup.GreetingIntro.shout takes (hook_tracer_greeting:Bool), but the page passes "
-        "the value of each setting, named after its option, in the order the settings are listed: "
-        "fixture.markup.GreetingIntro.shout(hook_tracer_greeting:String):ServerMarkup",
-    ),
-    "SettingsIntroParameterName": (
-        14,
-        "fixture.markup.GreetingIntro.renamed",
-        "SettingsPage.options intro fixture.markup.GreetingIntro.renamed takes (greeting:String), but the page passes "
-        "the value of each setting, named after its option, in the order the settings are listed: "
-        "fixture.markup.GreetingIntro.renamed(hook_tracer_greeting:String):ServerMarkup",
-    ),
-    "SettingsIntroParameterCount": (
-        14,
-        "fixture.markup.GreetingIntro.none",
-        "SettingsPage.options intro fixture.markup.GreetingIntro.none takes (), but the page passes "
-        "the value of each setting, named after its option, in the order the settings are listed: "
-        "fixture.markup.GreetingIntro.none(hook_tracer_greeting:String):ServerMarkup",
-    ),
-    # The macro, not the SettingsPageOptions typedef, admits fields: a misspelled
-    # intro is refused rather than ignored.
-    "SettingsUnknownField": (
-        14,
-        "fixture.markup.GreetingIntro.text",
-        "Unknown SettingsPage.options field intros",
-    ),
-    "SettingsIntroParameterOrder": (
-        17,
-        "fixture.markup.GreetingIntro.reversed",
-        "SettingsPage.options intro fixture.markup.GreetingIntro.reversed takes (hook_tracer_shout:Bool, "
-        "hook_tracer_greeting:String), but the page passes the value of each setting, named after its option, in the order "
-        "the settings are listed: fixture.markup.GreetingIntro.reversed(hook_tracer_greeting:String, "
-        "hook_tracer_shout:Bool):ServerMarkup",
-    ),
-    # A hook callback, route handler, or render function parameter whose name
-    # starts with the option prefix (hook_tracer_) receives that setting's
-    # stored value; it must name a declared setting and have its type.
-    "SettingsParameterUnknown": (
-        8,
-        "decorate",
-        "Hook.filter callback negative.SettingsParameterUnknown.decorate parameter hook_tracer_greting starts with "
-        "hook_tracer_, so it receives a setting, but the plugin has no setting hook_tracer_greting; its settings are "
-        "hook_tracer_greeting:String, hook_tracer_shout:Bool",
-    ),
-    "SettingsParameterTextAsBool": (
-        8,
-        "decorate",
-        "Hook.filter callback negative.SettingsParameterTextAsBool.decorate parameter hook_tracer_greeting receives the "
-        "setting hook_tracer_greeting, which is a text field (String), but it is declared Bool",
-    ),
-    "SettingsParameterBoolAsText": (
-        8,
-        "show",
-        "Rest.get handler negative.SettingsParameterBoolAsText.show parameter hook_tracer_shout receives the setting "
-        "hook_tracer_shout, which is a checkbox (Bool), but it is declared String",
-    ),
-    # The split by name is never ambiguous: settings come after every WordPress value.
-    "SettingsParameterBeforeArgument": (
-        8,
-        "decorate",
-        "Hook.filter callback negative.SettingsParameterBeforeArgument.decorate parameter title follows the setting "
-        "parameter hook_tracer_greeting; the hook's own arguments come first and the settings after them, because a "
-        "parameter whose name starts with hook_tracer_ receives a setting",
-    ),
-    # A filter's first parameter named like a declared setting of the same type
-    # fails; it is never silently filled with the setting instead of the title.
-    "SettingsParameterFiltered": (
-        14,
-        "decorate",
-        "Hook.filter callback negative.SettingsParameterFiltered.decorate parameter hook_tracer_greeting starts with "
-        "hook_tracer_, so it receives a setting, but `the_title` passes the filtered value `title:String` first; name "
-        "the first parameter without that prefix",
-    ),
-    "SettingsRouteGroup": (
-        8,
-        '"/todos/{hook_tracer_id}"',
-        "Rest.get path /todos/{hook_tracer_id} names {hook_tracer_id}, but a handler parameter whose name starts with "
-        "hook_tracer_ receives a setting, not a path value; rename the value",
-    ),
-    # options.php checks manage_options when it saves any settings page.
-    "SettingsCapabilityNotManageOptions": (
-        13,
-        "Capability.EditPosts",
-        "SettingsPage.options capability must be Capability.ManageOptions, not `edit_posts`: options.php, which saves "
-        "every settings page, checks manage_options",
-    ),
-    # A sanitize callback is not a place that reads settings.
-    "SettingsSanitizeParameter": (
-        15,
-        "cleanWith",
-        "Setting.field sanitize callback negative.SettingsSanitizeParameter.cleanWith parameter hook_tracer_shout asks "
-        "for a setting, but WordPress passes a sanitize callback only the submitted value; read settings in a hook "
-        "callback, a route handler, or a dynamic block's render function",
-    ),
-    # The private stock compile checks the planned hook callbacks and route
-    # handlers by name and type (WordPress.checkPrivateCallbacks), so a
-    # rewritten plan cannot feed a setting into a WordPress argument or swap two
-    # settings of one type. Compiled with the planned signature (FIXTURE_DEFINES).
-    "PrivateArgumentRenamed": (
-        10,
-        "lines 10-12",
-        "The plugin plan has the adapter call negative.PrivateArgumentRenamed.noteMenu(hook_tracer_greeting:String), but "
-        "negative.PrivateArgumentRenamed.noteMenu is (context : String) -> Void; the adapter passes each value by the "
-        "planned parameter's name (a setting for a name with the option prefix), so the parameters must match in name, "
-        "type, and order",
-    ),
-    "PrivateSettingsSwap": (
-        10,
-        "lines 10-12",
-        "The plugin plan has the adapter call negative.PrivateSettingsSwap.note(hook_tracer_signature:String, "
-        "hook_tracer_greeting:String), but negative.PrivateSettingsSwap.note is (hook_tracer_greeting : String, "
-        "hook_tracer_signature : String) -> Void; the adapter passes each value by the planned parameter's name (a "
-        "setting for a name with the option prefix), so the parameters must match in name, type, and order",
-    ),
     # A rewritten plan that turns a filter callback into an action plans a Void
     # result; the private compile compares it with the real method.
     "PrivateReturnChanged": (
@@ -1031,6 +774,460 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "negative.PrivateReturnChanged.decorate is (title : String) -> String; a filter adapter returns the callback's "
         "result and an action adapter drops it, so the return type must match the plan",
     ),
+    # A settings class (WordPress.SettingsPage.of) is a final @:structInit class, alone in its
+    # module, whose public final String or Bool fields with constant initializers are the
+    # settings. Each problem is reported where it is written, mostly in the class itself
+    # (NEGATIVE_PATHS).
+    "SettingsAcronymField": (
+        4,
+        "public final showURL = false;",
+        "Settings field AcronymSettings.showURL has two capitals in a row; write showUrl, because its option "
+        "writes each capital as `_` and its lowercase letter",
+    ),
+    "SettingsBadOption": (
+        4,
+        "@:option",
+        "Settings field BadOptionSettings.siteName @:option `blogname` must start with `hook_tracer_` (the "
+        "plugin slug), use lowercase letters, digits, and underscores, and have at most 191 characters: "
+        "WordPress asks plugins to prefix the options they own",
+    ),
+    "SettingsComputedDefault": (
+        4,
+        "negative.NegativeSettings.defaultText()",
+        "Settings field ComputedDefaultSettings.greeting's default must be a literal or an inline constant: "
+        "the plan records it, and WordPress uses it before the option is saved",
+    ),
+    "SettingsConstructor": (
+        6,
+        "lines 6-8",
+        "Settings class negative.settings.ConstructorSettings must not declare a constructor: @:structInit "
+        "generates the one the adapter calls, which only sets the fields",
+    ),
+    "SettingsDigitField": (
+        4,
+        'public final line2 = "";',
+        "Settings field DigitSettings.line2 has a digit in its name; its option is its name in snake case, "
+        "so a settings field name uses letters only",
+    ),
+    "SettingsInEditor": (
+        4,
+        "lines 4-6",
+        "Settings class negative.editor.EditorSettings is in the editor package negative.editor, which "
+        "compiles to the browser; settings are read on the server, so declare it outside negative.editor",
+    ),
+    "SettingsInMarkup": (
+        4,
+        "lines 4-6",
+        "Settings class fixture.markup.MarkupSettings is in the markup package fixture.markup, which "
+        "reflaxe.php compiles for server HXX, but the private runtime builds settings objects too; declare "
+        "it outside fixture.markup",
+    ),
+    "SettingsIntField": (
+        4,
+        "public final count = 3;",
+        "Settings field CountSettings.count has type Int, which is not a setting type in this profile; use "
+        "String for a text field or Bool for a checkbox",
+    ),
+    "SettingsInterface": (
+        3,
+        "lines 3-5",
+        "Settings class negative.settings.InterfaceSettings must not extend or implement another type: a "
+        "settings class holds exactly its settings",
+    ),
+    # Options that WordPress itself stores (populate_options in WordPress 7.0's
+    # wp-admin/includes/schema.php, and WP_Roles's <table prefix>user_roles).
+    "SettingsCoreOption": (
+        4,
+        'public final onFront = "";',
+        "Settings field FrontSettings.onFront stores the option page_on_front, which WordPress itself stores; saving the "
+        'page would overwrite it, so rename the field or name another option with @:option("...")',
+    ),
+    "SettingsCoreOptionNamed": (
+        4,
+        "@:option",
+        "Settings field RolesSettings.roles stores the option wp_user_roles, which WordPress itself stores for the user "
+        "roles of a site whose table prefix is wp_; saving the page would overwrite it, so rename the field or name "
+        'another option with @:option("...")',
+    ),
+    # A text default is printable ASCII: the plan receipt beside the plugin is
+    # canonical printable-ASCII JSON.
+    "SettingsDefaultLineBreak": (
+        4,
+        '"Hello\\nthere"',
+        "Settings field BrokenDefaultSettings.greeting's default must be printable ASCII in the current profile: the "
+        "characters from space to ~, so no accented letters, line breaks, or tabs",
+    ),
+    "SettingsDefaultNonAscii": (
+        4,
+        '"Caf\u00e9"',
+        "Settings field AccentSettings.greeting's default must be printable ASCII in the current profile: the "
+        "characters from space to ~, so no accented letters, line breaks, or tabs",
+    ),
+    # Names WordPress builds: <taxonomy>_children (wp-includes/taxonomy.php) and
+    # widget_<id base> (wp-includes/class-wp-widget.php).
+    "SettingsCoreOptionChildren": (
+        4,
+        'public final children = "";',
+        "Settings field ChildrenSettings.children stores the option category_children, which WordPress itself stores; "
+        'saving the page would overwrite it, so rename the field or name another option with @:option("...")',
+    ),
+    "SettingsCoreOptionWidget": (
+        4,
+        'public final title = "";',
+        "Settings field WidgetTitleSettings.title stores the option widget_title, which WordPress itself stores; saving "
+        'the page would overwrite it, so rename the field or name another option with @:option("...")',
+    ),
+    "SettingsNative": (
+        4,
+        "lines 4-6",
+        "Settings class negative.settings.NativeSettings must not have @:native: the generated adapter names its PHP "
+        "class after the Haxe path, and reflaxe.php reads it as a record only without one",
+    ),
+    "SettingsLongOption": (
+        4,
+        'public final ' + "a" * 185 + ' = "";',
+        "Settings field LongSettings." + "a" * 185 + " stores the option hook_tracer_" + "a" * 185 + ", which is longer "
+        "than WordPress's 191 characters; name a shorter option with @:option(\"...\")",
+    ),
+    "SettingsMarkupLabel": (
+        4,
+        "@:label",
+        "Settings field MarkupLabelSettings.greeting @:label is printed by WordPress as HTML; use 1 to 100 "
+        "letters, digits, spaces, or . , : ; ! ? ( ) ' _ / -, with no leading or trailing space",
+    ),
+    "SettingsMethod": (
+        6,
+        "lines 6-8",
+        "Settings field MethodSettings.shouted is a method; a settings class holds only its settings",
+    ),
+    "SettingsMissingDefault": (
+        4,
+        "public final greeting:String;",
+        "Settings field MissingDefaultSettings.greeting needs a default: write it as the initializer, such "
+        'as `public final greeting = "";`',
+    ),
+    "SettingsMutableField": (
+        4,
+        'public var greeting = "Hello";',
+        "Settings field MutableSettings.greeting must be final: settings are read-only where code receives "
+        "them",
+    ),
+    "SettingsNoFields": (
+        3,
+        "class EmptySettings {}",
+        "Settings class negative.settings.EmptySettings has no fields; each public final field is one setting",
+    ),
+    "SettingsNoStructInit": (
+        3,
+        "lines 3-5",
+        "Settings class negative.settings.PlainSettings needs @:structInit: the generated adapter builds it "
+        "with the constructor @:structInit gives it, and a test builds one as an object literal such as "
+        '{footer: "Fresh"}, where left-out fields keep their defaults',
+    ),
+    "SettingsNotFinal": (
+        3,
+        "lines 3-5",
+        "Settings class negative.settings.OpenSettings must be final: a settings class holds exactly its "
+        "settings",
+    ),
+    "SettingsNullableField": (
+        4,
+        'public final note:Null<String> = "x";',
+        "Settings field NullableSettings.note must not be nullable",
+    ),
+    "SettingsOptionCollision": (
+        5,
+        "@:option",
+        "Settings fields CollidingSettings.greeting and CollidingSettings.salutation both store the option "
+        "hook_tracer_greeting; WordPress stores one option per name",
+    ),
+    "SettingsOptionCollisionAcross": (
+        5,
+        'public final greeting = "";',
+        "Settings fields GreetingSettings.greeting and EchoSettings.greeting both store the option "
+        "hook_tracer_greeting; WordPress stores one option per name, so rename one field or name its option "
+        'with @:option("...")',
+    ),
+    "SettingsPrivateField": (
+        4,
+        'final secret = "x";',
+        "Settings field PrivateFieldSettings.secret must be public: every field of a settings class is a "
+        "setting",
+    ),
+    "SettingsSharedModule": (
+        3,
+        "lines 3-5",
+        "Settings class negative.settings.SharedSettings must be the only type of its module: its module "
+        "holds the settings and nothing else",
+    ),
+    "SettingsStaticMember": (
+        4,
+        "public static final LIMIT = 3;",
+        "Settings class negative.settings.StaticSettings has the static member LIMIT; a settings class holds "
+        "only its settings, so move it to another class",
+    ),
+    "SettingsTypeParameter": (
+        3,
+        "lines 3-5",
+        "Settings class negative.settings.GenericSettings must not have type parameters",
+    ),
+    "SettingsUnknownMetadata": (
+        5,
+        "@:lable",
+        'Unknown settings metadata @:lable on LabelTypoSettings.greeting; a setting takes @:label("...") and '
+        '@:option("...")',
+    ),
+    # A settings page: listed once in WordPress.plugin, with a slug, title, options, and
+    # sanitize methods WordPress accepts, and adapter names that do not collide.
+    "SettingsAdapterCollision": (
+        9,
+        "Register_Settings",
+        "negative.SettingsAdapterCollision.Register_Settings has the name of the PHP adapter method "
+        "register_settings that WordPressHx generates for a settings page; PHP method names are "
+        "case-insensitive, so rename it",
+    ),
+    "SettingsCoreGroup": (
+        9,
+        "GreetingSettings",
+        "Settings class negative.settings.GreetingSettings gives the page slug `media`, a WordPress settings "
+        "group; saving the page would also save every core option in that group, so the plugin needs another "
+        "slug",
+    ),
+    "SettingsDuplicateTitle": (
+        11,
+        "negative.settings.AdvancedSettings",
+        "Settings pages negative.settings.GreetingSettings and negative.settings.AdvancedSettings both have "
+        "the title `Hook Tracer`, so their Settings menu entries would look alike; give this page another "
+        "title",
+    ),
+    "SettingsEmptyStem": (
+        11,
+        "negative.settings.Settings",
+        "Settings class negative.settings.Settings is not the first settings page, so its page slug is the "
+        "plugin slug followed by its name without a final `Settings`, which is empty; name it after what it "
+        "holds, such as AdvancedSettings for the page `hook-tracer-advanced`",
+    ),
+    "SettingsListedTwice": (
+        11,
+        "GreetingSettings",
+        "Settings class negative.settings.GreetingSettings is listed twice; each settings class is one page",
+    ),
+    "SettingsMarkupTitle": (
+        9,
+        '"Greeting & more"',
+        "SettingsPage.of title is printed by WordPress as HTML; use 1 to 100 letters, digits, spaces, or . , "
+        ": ; ! ? ( ) ' _ / -, with no leading or trailing space",
+    ),
+    "SettingsNotAClass": (
+        9,
+        '"GreetingSettings"',
+        "SettingsPage.of takes a settings class, such as SettingsPage.of(CardSettings)",
+    ),
+    "SettingsOutsidePlugin": (
+        8,
+        "SettingsPage.of(GreetingSettings)",
+        "SettingsPage.of must be listed in WordPress.plugin({settings: [...]})",
+    ),
+    "SettingsRouteCollision": (
+        9,
+        "SettingsRouteCollision.render_hook_tracer",
+        "negative.SettingsRouteCollision.render_hook_tracer has the name of the PHP adapter method "
+        "render_hook_tracer that WordPressHx generates for a settings page; PHP method names are "
+        "case-insensitive, so rename it",
+    ),
+    "SettingsSanitizeArity": (
+        10,
+        "NegativeSettings.cleanWith",
+        "SettingsPage.of sanitize GreetingSettings.greeting callback negative.NegativeSettings.cleanWith "
+        "must accept exactly one parameter, the submitted value, and return the value to store",
+    ),
+    "SettingsSanitizeMarkup": (
+        10,
+        "fixture.markup.Badge.plain",
+        "SettingsPage.of sanitize GreetingSettings.greeting callback fixture.markup.Badge.plain is in the "
+        "markup package fixture.markup, which reflaxe.php compiles for server HXX; a sanitize callback "
+        "returns the value to store, so declare it outside fixture.markup",
+    ),
+    "SettingsSanitizeNullable": (
+        10,
+        "NegativeSettings.maybeText",
+        "SettingsPage.of sanitize GreetingSettings.greeting callback negative.NegativeSettings.maybeText "
+        "parameter value must not be nullable",
+    ),
+    "SettingsSanitizeReserved": (
+        10,
+        "NegativeSettings.__trim",
+        "SettingsPage.of sanitize GreetingSettings.greeting callback name __trim is reserved in the "
+        "generated PHP adapter; rename the method",
+    ),
+    "SettingsSanitizeReturnType": (
+        10,
+        "NegativeSettings.isLong",
+        "SettingsPage.of sanitize GreetingSettings.greeting callback negative.NegativeSettings.isLong is "
+        "(value:String) -> Bool, but GreetingSettings.greeting is String: it must accept and return the "
+        "String value to store",
+    ),
+    "SettingsSanitizeType": (
+        10,
+        "NegativeSettings.cleanText",
+        "SettingsPage.of sanitize GreetingSettings.shout callback negative.NegativeSettings.cleanText is "
+        "(value:String) -> String, but GreetingSettings.shout is Bool: it must accept and return the Bool "
+        "value to store",
+    ),
+    "SettingsSanitizeUnknownField": (
+        10,
+        "NegativeSettings.cleanText",
+        "SettingsPage.of sanitize names greting, which is not a field of the settings class; its fields are "
+        "greeting, shout",
+    ),
+    "SettingsSlugCollision": (
+        12,
+        "negative.other.AdvancedSettings",
+        "Settings classes negative.settings.AdvancedSettings and negative.other.AdvancedSettings both give "
+        "the page slug `hook-tracer-advanced`; WordPress keeps one admin page and one settings group per "
+        "slug, so rename one of them",
+    ),
+    "SettingsUnknownOption": (
+        9,
+        "fixture.markup.GreetingIntro.render",
+        "Unknown SettingsPage.of option intros; a settings page takes title, sanitize, and intro",
+    ),
+    # Callbacks take settings classes by type, after the values WordPress passes; a misspelled
+    # field is Haxe's own error where it is read.
+    "SettingsFieldTypo": (
+        14,
+        "greting",
+        "negative.settings.GreetingSettings has no field greting (Suggestion: greeting)",
+    ),
+    "SettingsParameterBeforeArgument": (
+        9,
+        "noteMenu",
+        "Hook.action callback negative.SettingsParameterBeforeArgument.noteMenu parameter context follows "
+        "the settings parameter settings; the hook's own arguments come first and the settings classes after "
+        "them",
+    ),
+    "SettingsParameterFiltered": (
+        9,
+        "decorate",
+        "Hook.filter callback negative.SettingsParameterFiltered.decorate parameter settings is a settings "
+        "object, but `the_title` passes the filtered value `title:String` first; take it first and the "
+        "settings class after it",
+    ),
+    "SettingsParameterNullable": (
+        9,
+        "decorate",
+        "Hook.filter callback negative.SettingsParameterNullable.decorate parameter settings must not be "
+        "nullable: the generated adapter always passes the settings",
+    ),
+    "SettingsParameterOptional": (
+        9,
+        "decorate",
+        "Hook.filter callback negative.SettingsParameterOptional.decorate parameter settings must be "
+        "required, without a default: the generated adapter always passes the settings",
+    ),
+    "SettingsParameterTwice": (
+        9,
+        "decorate",
+        "Hook.filter callback negative.SettingsParameterTwice.decorate parameter second takes the settings "
+        "class negative.settings.GreetingSettings a second time; take it once",
+    ),
+    "SettingsParameterUnlisted": (
+        10,
+        "decorate",
+        "Hook.filter callback negative.SettingsParameterUnlisted.decorate parameter settings has type "
+        "negative.settings.AdvancedSettings, which is not a settings class of the plugin; its settings "
+        "classes are negative.settings.GreetingSettings, and a callback receives only those after the values "
+        "WordPress passes",
+    ),
+    "SettingsRenderUnlisted": (
+        13,
+        "lines 13-15",
+        "Render function negative.SettingsRenderUnlisted.render (dynamic block hook-tracer/card) parameter "
+        "settings has type negative.settings.AdvancedSettings, which is not a settings class of the plugin; "
+        "its settings classes are negative.settings.GreetingSettings, and a callback receives only those "
+        "after the values WordPress passes",
+    ),
+    "SettingsResponseField": (
+        9,
+        "SettingsResponseField.show",
+        "Rest.get handler negative.SettingsResponseField.show response field settings is the settings class "
+        "negative.settings.GreetingSettings, which the route would send as JSON to anyone it answers; return "
+        "the fields the route needs instead",
+    ),
+    # A settings page intro is server HXX that the page prints without escaping it again: a
+    # markup-package function that returns exactly ServerMarkup and takes its page's class.
+    "SettingsIntroNone": (
+        9,
+        "fixture.markup.GreetingIntro.none",
+        "SettingsPage.of intro fixture.markup.GreetingIntro.none takes (), but the page passes its settings "
+        "object: fixture.markup.GreetingIntro.none(settings:GreetingSettings):ServerMarkup",
+    ),
+    "SettingsIntroNullable": (
+        9,
+        "fixture.markup.GreetingIntro.maybe",
+        "SettingsPage.of intro fixture.markup.GreetingIntro.maybe returns "
+        "Null<wordpress.hx.hxx.ServerMarkup>, but the page prints the intro as HTML without escaping it "
+        "again, so it must return ServerMarkup: "
+        "fixture.markup.GreetingIntro.maybe(settings:GreetingSettings):ServerMarkup",
+    ),
+    "SettingsIntroOptional": (
+        10,
+        "fixture.markup.GreetingIntro.optional",
+        "SettingsPage.of intro fixture.markup.GreetingIntro.optional takes "
+        "(?settings:Null<fixture.settings.GreetingSettings>), but the page passes its settings object: "
+        "fixture.markup.GreetingIntro.optional(settings:GreetingSettings):ServerMarkup",
+    ),
+    "SettingsIntroOtherClass": (
+        10,
+        "fixture.markup.GreetingIntro.advanced",
+        "SettingsPage.of intro fixture.markup.GreetingIntro.advanced takes "
+        "(settings:fixture.settings.AdvancedSettings), but the page passes its settings object: "
+        "fixture.markup.GreetingIntro.advanced(settings:GreetingSettings):ServerMarkup",
+    ),
+    "SettingsIntroOutsidePackage": (
+        10,
+        "render",
+        "SettingsPage.of intro negative.SettingsIntroOutsidePackage.render must be in the markup package "
+        "fixture.markup: only that package compiles server HXX, which escapes every value the page prints",
+    ),
+    "SettingsIntroReturnType": (
+        9,
+        "fixture.markup.GreetingIntro.plain",
+        "SettingsPage.of intro fixture.markup.GreetingIntro.plain returns String, but the page prints the "
+        "intro as HTML without escaping it again, so it must return ServerMarkup: "
+        "fixture.markup.GreetingIntro.plain(settings:GreetingSettings):ServerMarkup",
+    ),
+    # The private stock compile checks the planned methods by name and type
+    # (WordPress.checkPrivateCallbacks), so a rewritten plan cannot turn a WordPress argument
+    # into a settings object or name another settings class. Compiled with the planned
+    # signature (FIXTURE_DEFINES).
+    "PrivateArgumentRenamed": (
+        10,
+        "lines 10-12",
+        "The plugin plan has the adapter call "
+        "negative.PrivateArgumentRenamed.noteMenu(context:negative.settings.GreetingSettings), but "
+        "negative.PrivateArgumentRenamed.noteMenu is (context : String) -> Void; the adapter passes each "
+        "WordPress value and then each settings object in the planned order, so the parameters must match in "
+        "name, type, and order",
+    ),
+    # The private compile also types the plugin declaration and compares its
+    # settings with the plan's (FIXTURE_DEFINES: the planned text, written by
+    # hand in test/project-api/planned/).
+    "PlannedSanitizeDropped": (
+        14,
+        "NegativeSettings.cleanText",
+        "The plugin plan records the sanitize method of GreetingSettings.greeting as null, but the source declares "
+        '{"className":"negative.NegativeSettings","methodName":"cleanText","parameters":[{"name":"value","type":"String"}],'
+        '"returnType":"String","settings":[]}' + PLANNED,
+    ),
+    "PlannedDefaultChanged": (
+        5,
+        'public final greeting = "Hello";',
+        "The plugin plan records setting 1 of negative.settings.GreetingSettings as "
+        '{"field":"greeting","kind":{"default":"Howdy","type":"text"},"label":"Greeting","name":"hook_tracer_greeting",'
+        '"namedOption":false}, but the source declares {"field":"greeting","kind":{"default":"Hello","type":"text"},'
+        '"label":"Greeting","name":"hook_tracer_greeting","namedOption":false}' + PLANNED,
+    ),
     # A rewritten plan that changes a route's answer fails in the private compile, at the handler.
     "PrivateResponseChanged": (
         9,
@@ -1039,20 +1236,80 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "but negative.PrivateResponseChanged.all returns Array<{id:Int,title:String}>; the adapter checks each answer "
         "against the planned type, so it must be the type the method returns",
     ),
-    # Compiled with wordpress-hx-block-renders naming render (see FIXTURE_DEFINES).
-    "SettingsRenderUnknown": (
-        25,
-        "lines 25-27",
-        "Render function negative.SettingsRenderUnknown.render (dynamic block hook-tracer/card) parameter "
-        "hook_tracer_footer starts with hook_tracer_, so it receives a setting, but the plugin has no setting "
-        "hook_tracer_footer; its settings are hook_tracer_greeting:String",
+    # The plan check compiles the configured entry point (FIXTURE_DEFINES), which
+    # must hold the declaration.
+    "EntryPointElsewhere": (
+        8,
+        "lines 8-10",
+        "WordPress.plugin must be declared in the project's entry point class negative.Site (`entryPoint` in "
+        "wordpress-hx.json): wphx compiles that class again to check the plugin plan against this declaration",
+    ),
+    "PlannedNoPlugin": (
+        7,
+        "lines 7-9",
+        "The entry point negative.PlannedNoPlugin declares no WordPress.plugin, so wphx cannot check the plugin plan "
+        "against the source",
+    ),
+    "PrivateSettingsClass": (
+        11,
+        "lines 11-13",
+        "The plugin plan has the adapter call "
+        "negative.PrivateSettingsClass.note(settings:negative.settings.AdvancedSettings), but "
+        "negative.PrivateSettingsClass.note is (settings : negative.settings.GreetingSettings) -> Void; the "
+        "adapter passes each WordPress value and then each settings object in the planned order, so the "
+        "parameters must match in name, type, and order",
     ),
 }
 
 NEGATIVE_HELPERS = {"NegativeTitles", "NegativeTodo", "NegativeTodos", "NegativeSettings"}
 
 # Negative fixtures compiled under another project identity (the default is hook-tracer).
-PROJECT_IDS = {"SettingsCoreGroup": "media", "RouteDefaultNamespaceWp": "wp", "RouteDefaultNamespaceOembed": "oembed"}
+PROJECT_IDS = {
+    "SettingsCoreGroup": "media",
+    "RouteDefaultNamespaceWp": "wp",
+    "RouteDefaultNamespaceOembed": "oembed",
+    "SettingsCoreOption": "page",
+    "SettingsCoreOptionNamed": "wp",
+    "SettingsCoreOptionChildren": "category",
+    "SettingsCoreOptionWidget": "widget",
+}
+
+# Negative fixtures whose error is in another file: the settings class they list.
+NEGATIVE_PATHS = {
+    "SettingsAcronymField": "src/negative/settings/AcronymSettings.hx",
+    "SettingsBadOption": "src/negative/settings/BadOptionSettings.hx",
+    "SettingsComputedDefault": "src/negative/settings/ComputedDefaultSettings.hx",
+    "SettingsConstructor": "src/negative/settings/ConstructorSettings.hx",
+    "SettingsDigitField": "src/negative/settings/DigitSettings.hx",
+    "SettingsInEditor": "src/negative/editor/EditorSettings.hx",
+    "SettingsInMarkup": "src/fixture/markup/MarkupSettings.hx",
+    "SettingsIntField": "src/negative/settings/CountSettings.hx",
+    "SettingsInterface": "src/negative/settings/InterfaceSettings.hx",
+    "SettingsLongOption": "src/negative/settings/LongSettings.hx",
+    "PlannedDefaultChanged": "src/negative/settings/GreetingSettings.hx",
+    "SettingsCoreOption": "src/negative/settings/FrontSettings.hx",
+    "SettingsCoreOptionNamed": "src/negative/settings/RolesSettings.hx",
+    "SettingsCoreOptionChildren": "src/negative/settings/ChildrenSettings.hx",
+    "SettingsCoreOptionWidget": "src/negative/settings/WidgetTitleSettings.hx",
+    "SettingsDefaultLineBreak": "src/negative/settings/BrokenDefaultSettings.hx",
+    "SettingsDefaultNonAscii": "src/negative/settings/AccentSettings.hx",
+    "SettingsNative": "src/negative/settings/NativeSettings.hx",
+    "SettingsMarkupLabel": "src/negative/settings/MarkupLabelSettings.hx",
+    "SettingsMethod": "src/negative/settings/MethodSettings.hx",
+    "SettingsMissingDefault": "src/negative/settings/MissingDefaultSettings.hx",
+    "SettingsMutableField": "src/negative/settings/MutableSettings.hx",
+    "SettingsNoFields": "src/negative/settings/EmptySettings.hx",
+    "SettingsNoStructInit": "src/negative/settings/PlainSettings.hx",
+    "SettingsNotFinal": "src/negative/settings/OpenSettings.hx",
+    "SettingsNullableField": "src/negative/settings/NullableSettings.hx",
+    "SettingsOptionCollision": "src/negative/settings/CollidingSettings.hx",
+    "SettingsOptionCollisionAcross": "src/negative/settings/EchoSettings.hx",
+    "SettingsPrivateField": "src/negative/settings/PrivateFieldSettings.hx",
+    "SettingsSharedModule": "src/negative/settings/SharedSettings.hx",
+    "SettingsStaticMember": "src/negative/settings/StaticSettings.hx",
+    "SettingsTypeParameter": "src/negative/settings/GenericSettings.hx",
+    "SettingsUnknownMetadata": "src/negative/settings/LabelTypoSettings.hx",
+}
 
 # Negative fixtures that use cast, written by this script into a scratch
 # source root at run time: the repository's weak-type guard refuses cast in
@@ -1106,14 +1363,25 @@ final class RouteCapabilityInlineCast {
 # compile as <block>=<class>.<method>(<attributes>), and the macro records the
 # settings each one takes after the attributes.
 FIXTURE_DEFINES = {
-    "fixture.settings.Site": ["-D", "wordpress-hx-block-renders=hook-tracer/card=fixture.markup.Card.render(title:String,count:Int)"],
-    "negative.SettingsRenderUnknown": [
+    "negative.PlannedSanitizeDropped": ["-D", "wordpress-hx-planned-settings=planned/sanitize-dropped.txt"],
+    "negative.PlannedDefaultChanged": ["-D", "wordpress-hx-planned-settings=planned/default-changed.txt"],
+    "negative.EntryPointElsewhere": ["-D", "wordpress-hx-entry-point=negative.Site"],
+    "negative.PlannedNoPlugin": [
         "-D",
-        "wordpress-hx-block-renders=hook-tracer/card=negative.SettingsRenderUnknown.render(title:String)",
+        "wordpress-hx-entry-point=negative.PlannedNoPlugin",
+        "-D",
+        "wordpress-hx-planned-settings=planned/default-changed.txt",
+        "--macro",
+        "wordpresshx.WordPress.checkPlannedPlugin()",
+    ],
+    "fixture.settings.Site": ["-D", "wordpress-hx-block-renders=hook-tracer/card=fixture.markup.Card.render(title:String,count:Int)"],
+    "negative.SettingsRenderUnlisted": [
+        "-D",
+        "wordpress-hx-block-renders=hook-tracer/card=negative.SettingsRenderUnlisted.render(title:String)",
     ],
     "negative.PrivateArgumentRenamed": [
         "-D",
-        "wordpress-hx-private-callbacks=negative.PrivateArgumentRenamed.noteMenu(hook_tracer_greeting:String)",
+        "wordpress-hx-private-callbacks=negative.PrivateArgumentRenamed.noteMenu(context:negative.settings.GreetingSettings)",
         "--macro",
         "wordpresshx.WordPress.checkPrivateCallbacks()",
     ],
@@ -1123,9 +1391,9 @@ FIXTURE_DEFINES = {
         "--macro",
         "wordpresshx.WordPress.checkPrivateCallbacks()",
     ],
-    "negative.PrivateSettingsSwap": [
+    "negative.PrivateSettingsClass": [
         "-D",
-        "wordpress-hx-private-callbacks=negative.PrivateSettingsSwap.note(hook_tracer_signature:String,hook_tracer_greeting:String)",
+        "wordpress-hx-private-callbacks=negative.PrivateSettingsClass.note(settings:negative.settings.AdvancedSettings)",
         "--macro",
         "wordpresshx.WordPress.checkPrivateCallbacks()",
     ],
@@ -1772,32 +2040,54 @@ namespace Private\probe {
         }
     }
 
+    // Stands in for the stock-Haxe class of a settings class: the @:structInit
+    // constructor takes the fields in declaration order. The runner declares
+    // strict_types and native types, so a value of another type, or null,
+    // would be a TypeError here.
+    final class GreetingSettings
+    {
+        /** @var string */
+        public $greeting;
+        /** @var bool */
+        public $shout;
+
+        public function __construct(string $greeting, bool $shout)
+        {
+            $this->greeting = $greeting;
+            $this->shout = $shout;
+        }
+    }
+
     final class Site
     {
         /** @var list<string> */
         public static $calls = array();
 
-        public static function sign(string $title, string $probe_plugin_greeting, bool $probe_plugin_shout): string
+        public static function sign(string $title, GreetingSettings $settings): string
         {
-            self::$calls[] = 'sign(' . $title . ',' . $probe_plugin_greeting . ',' . ($probe_plugin_shout ? 'true' : 'false') . ')';
-            return $title . ' - ' . $probe_plugin_greeting . ($probe_plugin_shout ? '!' : '');
+            self::$calls[] = 'sign(' . $title . ',' . $settings->greeting . ',' . ($settings->shout ? 'true' : 'false') . ')';
+            return $title . ' - ' . $settings->greeting . ($settings->shout ? '!' : '');
         }
 
-        public static function announce(bool $probe_plugin_shout): void
+        public static function announce(GreetingSettings $settings): void
         {
-            self::$calls[] = 'announce(' . ($probe_plugin_shout ? 'true' : 'false') . ')';
+            self::$calls[] = 'announce(' . $settings->greeting . ',' . ($settings->shout ? 'true' : 'false') . ')';
         }
     }
 }
 
-// Stands in for the reflaxe.php class of the markup-package intro. The bridge
-// declares strict_types, so a value of another type would be a TypeError here.
+// Stands in for the reflaxe.php class of the markup-package intro, which takes
+// the page's settings object as a record: an array with exactly the fields.
 namespace Acme\Probe\Markup {
     final class WelcomeIntro
     {
-        public static function render(string $probe_plugin_welcome, bool $probe_plugin_loud): string
+        /** @param array{welcome: string, loud: bool} $settings */
+        public static function render(array $settings): string
         {
-            return '[intro:' . $probe_plugin_welcome . ':' . ($probe_plugin_loud ? 'loud' : 'quiet') . ']';
+            if (array_keys($settings) !== array('welcome', 'loud') || !is_string($settings['welcome']) || !is_bool($settings['loud'])) {
+                throw new \TypeError('the intro record does not have exactly its fields and types');
+            }
+            return '[intro:' . $settings['welcome'] . ':' . ($settings['loud'] ? 'loud' : 'quiet') . ']';
         }
     }
 }
@@ -1875,6 +2165,7 @@ namespace {
     require $argv[1];
     $bridge = '\\Acme\\Probe\\PrivateBridge';
     $results = array();
+    // A setting with a sanitize method: only text reaches it.
     $results['textValid'] = $bridge::sanitize_probe_plugin_greeting('  hello  ');
     $options['probe_plugin_greeting'] = 'kept';
     $results['textArray'] = $bridge::sanitize_probe_plugin_greeting(array('x'));
@@ -1894,6 +2185,16 @@ namespace {
     $results['boxOther'] = $bridge::sanitize_probe_plugin_shout('yes');
     $results['boxInt'] = $bridge::sanitize_probe_plugin_shout(1);
     $results['boxObject'] = $bridge::sanitize_probe_plugin_shout(new \stdClass());
+    // Settings without a sanitize method store a value of their type as it is,
+    // and still refuse another type: a form submits footer[]=x as an array.
+    $results['plainText'] = $bridge::sanitize_probe_plugin_welcome('  <b>Hi</b>  ');
+    $options['probe_plugin_welcome'] = 'kept';
+    $results['plainTextArray'] = $bridge::sanitize_probe_plugin_welcome(array('x'));
+    $results['plainBoxUnchecked'] = $bridge::sanitize_probe_plugin_loud(null);
+    $results['plainBoxChecked'] = $bridge::sanitize_probe_plugin_loud('1');
+    $options['probe_plugin_loud'] = '';
+    $results['plainBoxOther'] = $bridge::sanitize_probe_plugin_loud(array('1'));
+    unset($options['probe_plugin_welcome'], $options['probe_plugin_loud']);
     $options['probe_plugin_greeting'] = '"><script>alert(1)</script>';
     $results['textField'] = capture(array($bridge, 'field_probe_plugin_greeting'));
     $options['probe_plugin_greeting'] = false;
@@ -1907,16 +2208,18 @@ namespace {
     $results['pageWithCapability'] = capture(array($bridge, 'render_probe_plugin'));
     $results['introPageDefaults'] = capture(array($bridge, 'render_probe_plugin_welcome'));
     $options['probe_plugin_welcome'] = '"><script>alert(1)</script>';
-    $options['probe_plugin_loud'] = '1';
+    $options['probe_plugin_loud'] = '';
     $results['introPageStored'] = capture(array($bridge, 'render_probe_plugin_welcome'));
     $options['probe_plugin_welcome'] = array('x');
     $options['probe_plugin_loud'] = 'yes';
     $results['introPageOtherTypes'] = capture(array($bridge, 'render_probe_plugin_welcome'));
-    $options['probe_plugin_loud'] = true;
-    $results['introPageCheckedInRequest'] = capture(array($bridge, 'render_probe_plugin_welcome'));
-    // A filter callback with setting parameters: WordPress passes the title only,
-    // and the adapter passes each setting as its field shows it.
-    $options['probe_plugin_greeting'] = 'Hello';
+    $options['probe_plugin_loud'] = '0';
+    $results['introPageUncheckedZero'] = capture(array($bridge, 'render_probe_plugin_welcome'));
+    $options['probe_plugin_loud'] = false;
+    $results['introPageUncheckedInRequest'] = capture(array($bridge, 'render_probe_plugin_welcome'));
+    // A filter callback with a settings object: WordPress passes the title only,
+    // and the adapter builds the object from each setting as its field shows it.
+    $options['probe_plugin_greeting'] = 'Hello there';
     $options['probe_plugin_shout'] = '1';
     $results['signStored'] = $bridge::sign('Title');
     $options['probe_plugin_greeting'] = array('x');
@@ -1934,7 +2237,7 @@ namespace {
     unset($options['probe_plugin_shout']);
     $results['signMissing'] = $bridge::sign('Title');
     $results['settingMethodPrivate'] = (new \ReflectionMethod($bridge, 'setting_probe_plugin_greeting'))->isPrivate();
-    // An action that takes only a setting: WordPress passes nothing (accepted_args 0).
+    // An action that takes only a settings object: WordPress passes nothing (accepted_args 0).
     $options['probe_plugin_shout'] = '1';
     $results['announceChecked'] = $bridge::announce();
     $options['probe_plugin_shout'] = 'yes';
@@ -1949,12 +2252,19 @@ namespace {
 }
 """
 
-# Hand-written: only values of the setting's type reach the typed methods; any
-# other value keeps the stored value (or the type's empty value when the stored
-# value has another type) and reports one settings error where WordPress has
-# loaded add_settings_error. A checkbox reads null, false, "" and "0" as
-# unchecked and true and "1" as checked.
-SETTINGS_ERRORS = ["probe_plugin_greeting"] * 6 + ["probe_plugin_shout"] * 3
+# Hand-written: only values of the setting's type reach the typed methods, or
+# are stored as they are when the setting has none; any other value keeps the
+# stored value and reports one settings error where WordPress has loaded
+# add_settings_error. A checkbox reads null, false, "" and "0" as unchecked
+# and true and "1" as checked. Reading a setting back gives the stored value
+# when it has the field's PHP type and the default otherwise: greeting
+# "Hello", shout false, welcome "Welcome!", loud true.
+SETTINGS_ERRORS = ["probe_plugin_greeting"] * 6 + ["probe_plugin_shout"] * 3 + ["probe_plugin_welcome", "probe_plugin_loud"]
+INTRO_PAGE = (
+    '<div class="wrap"><h1>[esc_html:Greeting settings]</h1>{intro}'
+    '<form action="options.php" method="post">[settings_fields:probe-plugin-welcome]'
+    "[do_settings_sections:probe-plugin-welcome][submit_button]</form></div>"
+)
 SETTINGS_BEHAVIOR = {
     "calls": [
         "cleanText(  hello  )",
@@ -1972,7 +2282,8 @@ SETTINGS_BEHAVIOR = {
         "textInt": "kept",
         "textBool": "kept",
         "textObject": "kept",
-        "textArrayOverInvalidStored": "",
+        # The stored 7 is not a string, so the kept value is the default.
+        "textArrayOverInvalidStored": "Hello",
         "boxUnchecked": False,
         "boxChecked": True,
         "boxEmpty": False,
@@ -1982,10 +2293,15 @@ SETTINGS_BEHAVIOR = {
         "boxOther": True,
         "boxInt": True,
         "boxObject": True,
+        "plainText": "  <b>Hi</b>  ",
+        "plainTextArray": "kept",
+        "plainBoxUnchecked": False,
+        "plainBoxChecked": True,
+        "plainBoxOther": False,
         "textField": '<input type="text" id="probe_plugin_greeting" name="probe_plugin_greeting" '
         'value="[esc_attr:"><script>alert(1)</script>]" class="regular-text">',
         "textFieldNotString": '<input type="text" id="probe_plugin_greeting" name="probe_plugin_greeting" '
-        'value="[esc_attr:]" class="regular-text">',
+        'value="[esc_attr:Hello]" class="regular-text">',
         "boxFieldStored": '<input type="checkbox" id="probe_plugin_shout" name="probe_plugin_shout" value="1" checked>',
         "boxFieldEmpty": '<input type="checkbox" id="probe_plugin_shout" name="probe_plugin_shout" value="1">',
         "pageWithoutCapability": "",
@@ -1993,42 +2309,34 @@ SETTINGS_BEHAVIOR = {
         '<form action="options.php" method="post">[settings_fields:probe-plugin]'
         "[do_settings_sections:probe-plugin][submit_button]</form></div>",
         # The intro page prints the markup class's result between the heading
-        # and the native form, with each value as its field shows it: text that
-        # is not a string is empty, and only true or "1" is a checked box.
+        # and the native form, given the settings record of its page.
         "introPageWithoutCapability": "",
-        "introPageDefaults": '<div class="wrap"><h1>[esc_html:Greeting settings]</h1>[intro::quiet]'
-        '<form action="options.php" method="post">[settings_fields:probe-plugin-welcome]'
-        "[do_settings_sections:probe-plugin-welcome][submit_button]</form></div>",
-        "introPageStored": '<div class="wrap"><h1>[esc_html:Greeting settings]</h1>[intro:"><script>alert(1)</script>:loud]'
-        '<form action="options.php" method="post">[settings_fields:probe-plugin-welcome]'
-        "[do_settings_sections:probe-plugin-welcome][submit_button]</form></div>",
-        "introPageOtherTypes": '<div class="wrap"><h1>[esc_html:Greeting settings]</h1>[intro::quiet]'
-        '<form action="options.php" method="post">[settings_fields:probe-plugin-welcome]'
-        "[do_settings_sections:probe-plugin-welcome][submit_button]</form></div>",
-        "introPageCheckedInRequest": '<div class="wrap"><h1>[esc_html:Greeting settings]</h1>[intro::loud]'
-        '<form action="options.php" method="post">[settings_fields:probe-plugin-welcome]'
-        "[do_settings_sections:probe-plugin-welcome][submit_button]</form></div>",
-        # The filter gets the setting values by the same rule: a stored array is
-        # empty text and "yes" is an unchecked box, never a TypeError in the
-        # strictly typed callback. A null title skips it and returns null.
-        "signStored": "Title - Hello!",
-        "signOtherTypes": "Title - ",
+        "introPageDefaults": INTRO_PAGE.format(intro="[intro:Welcome!:loud]"),
+        "introPageStored": INTRO_PAGE.format(intro='[intro:"><script>alert(1)</script>:quiet]'),
+        "introPageOtherTypes": INTRO_PAGE.format(intro="[intro:Welcome!:loud]"),
+        "introPageUncheckedZero": INTRO_PAGE.format(intro="[intro:Welcome!:quiet]"),
+        "introPageUncheckedInRequest": INTRO_PAGE.format(intro="[intro:Welcome!:quiet]"),
+        # The filter gets the settings object by the same rule: a stored array
+        # is the default text and "yes" the default checkbox, never a TypeError
+        # in the strictly typed callback. A null title skips it and returns null.
+        "signStored": "Title - Hello there!",
+        "signOtherTypes": "Title - Hello",
         "signMismatch": None,
-        "signIntegers": "Title - ",
-        "signMissingTextChecked": "Title - !",
-        "signMissing": "Title - ",
+        "signIntegers": "Title - Hello",
+        "signMissingTextChecked": "Title - Hello!",
+        "signMissing": "Title - Hello",
         "settingMethodPrivate": True,
         "announceChecked": None,
         "announceOther": None,
     },
     "siteCalls": [
+        "sign(Title,Hello there,true)",
+        "sign(Title,Hello,false)",
+        "sign(Title,Hello,false)",
         "sign(Title,Hello,true)",
-        "sign(Title,,false)",
-        "sign(Title,,false)",
-        "sign(Title,,true)",
-        "sign(Title,,false)",
-        "announce(true)",
-        "announce(false)",
+        "sign(Title,Hello,false)",
+        "announce(Hello,true)",
+        "announce(Hello,false)",
     ],
     "wrong": ["Acme\\Probe\\PrivateBridge::sign"],
 }
@@ -2082,7 +2390,7 @@ def check_negative(scratch: Path, case: str, line: int, token: str, message: str
     match = ERROR.match(first)
     if match is None:
         raise SystemExit(f"{case}: error has no Haxe source position:\n{result.stderr}")
-    if match["path"] != f"src/negative/{case}.hx" or int(match["line"]) != line:
+    if match["path"] != NEGATIVE_PATHS.get(case, f"src/negative/{case}.hx") or int(match["line"]) != line:
         raise SystemExit(f"{case}: error points at {match['path']}:{match['line']}, expected line {line}:\n{first}")
     if match["first"] is not None:
         covered = f"lines {match['first']}-{match['last']}"

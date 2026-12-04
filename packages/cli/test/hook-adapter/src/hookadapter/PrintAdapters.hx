@@ -24,6 +24,7 @@ final class PrintAdapters {
 			className: "probe.Site",
 			methodName: "onSave",
 			parameters: [{name: "postId", type: HookInt}, {name: "update", type: HookBool}],
+			settings: [],
 			returnType: HookVoid,
 			location: range(3, 2, 5, 3)
 		};
@@ -31,6 +32,7 @@ final class PrintAdapters {
 			className: "probe.Site",
 			methodName: "shout",
 			parameters: [{name: "title", type: HookString}],
+			settings: [],
 			returnType: HookString,
 			location: range(7, 2, 9, 3)
 		};
@@ -68,7 +70,7 @@ final class PrintAdapters {
 		};
 		final methods = [
 			for (callback in plan.callbacks())
-				PluginHookAdapter.method(plan, callback, "Private\\Probe\\Site")
+				PluginHookAdapter.method(plan, callback, "Private\\Probe\\Site", _ -> throw "no settings")
 		];
 		final bridge = new PhpClass(PhpClassKindClass, PhpIdentifier.named("PrivateBridge"), PhpSourceRange.at("src/probe/Site.hx", 1, 1, 1, 2), null, [],
 			PluginHookAdapter.reportingProperties(plan), methods);

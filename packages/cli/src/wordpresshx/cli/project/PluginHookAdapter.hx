@@ -36,7 +36,7 @@ class PluginHookAdapter {
 	**/
 	public static function reportingProperties(plan:PluginPlan):Array<PhpProperty> {
 		for (callback in plan.callbacks()) {
-			if (Lambda.exists(callback.parameters, parameter -> !plan.isSetting(parameter))) {
+			if (callback.parameters.length > 0) {
 				return [new PhpProperty(PhpPrivate, true, id(REPORTING), PhpBool(false), PhpBoolType)];
 			}
 		}
@@ -62,15 +62,16 @@ class PluginHookAdapter {
 		in a test run, does not silence later reports. Haxe callbacks keep their
 		exact types.
 
-		The callback's setting parameters, after the hook's arguments, are not
-		hook arguments: the adapter passes each setting's stored value through
-		its generated setting method, and WordPress passes only the hook's
-		arguments (accepted_args counts only those).
+		The callback's settings parameters, after the hook's arguments, are not
+		hook arguments: the adapter passes each one the settings object that
+		`settingsObject` builds from the stored settings, and WordPress passes
+		only the hook's arguments (accepted_args counts only those).
 	**/
-	public static function method(plan:PluginPlan, callback:PluginHookCallback, privateClass:String):PhpMethod {
+	public static function method(plan:PluginPlan, callback:PluginHookCallback, privateClass:String,
+			settingsObject:PluginSettingsParameter->PhpExpr):PhpMethod {
 		final source = PluginPhpTarget.source(callback.location);
-		final call = PhpStaticCall("\\" + privateClass, callback.methodName, callArguments(plan, callback.parameters));
-		final hookParameters = [for (parameter in callback.parameters) if (!plan.isSetting(parameter)) parameter];
+		final call = PhpStaticCall("\\" + privateClass, callback.methodName, callArguments(callback.parameters, callback.settings, settingsObject));
+		final hookParameters = callback.parameters;
 		final typedCall:PhpStmt = switch callback.returnType {
 			case HookVoid: PhpExprStmt(call);
 			case HookString: PhpReturn(PhpCastString(call));
@@ -138,16 +139,14 @@ class PluginHookAdapter {
 	}
 
 	/**
-		The arguments of a call to a typed Haxe callback: each parameter's
-		adapter variable, or, for a setting parameter, the call to the
-		setting's generated method (PluginSettingsAdapter.read). The hook,
-		REST, and block render adapters all pass settings with this.
+		The arguments of a call to a typed Haxe method: each WordPress value's
+		adapter variable, then each settings object that `settingsObject`
+		builds (PluginSettingsAdapter.instance or record). The hook, REST, and
+		block render adapters all pass settings with this.
 	**/
-	public static function callArguments(plan:PluginPlan, parameters:Array<PluginHookParameter>):Array<PhpExpr> {
-		return [
-			for (parameter in parameters)
-				plan.isSetting(parameter) ? PluginSettingsAdapter.read(parameter.name) : PhpVar(parameter.name)
-		];
+	public static function callArguments(parameters:Array<PluginHookParameter>, settings:Array<PluginSettingsParameter>,
+			settingsObject:PluginSettingsParameter->PhpExpr):Array<PhpExpr> {
+		return [for (parameter in parameters) PhpVar(parameter.name)].concat([for (parameter in settings) settingsObject(parameter)]);
 	}
 
 	/**

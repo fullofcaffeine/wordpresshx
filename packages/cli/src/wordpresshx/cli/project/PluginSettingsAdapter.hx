@@ -37,24 +37,38 @@ import wordpresshx.plan.PluginPlan;
 	`checked` attribute. Titles and labels are compile-time plain text.
 
 	Each setting also gets a private `setting_<option>` method that returns
-	its stored value as its field shows it: a string (or `''` when the
-	stored value is not one) for a text field, and true only for `true` or
-	`"1"` for a checkbox. It is the one place that reads an option back:
-	the field, the sanitize fallback, a page's intro, and every hook
-	callback, route handler, and render function parameter named after the
-	setting go through it, so each receives exactly its Haxe type.
+	its stored value as its field shows it (the setting's default when the
+	option was never saved): a string (or `''` when the stored value is not
+	one) for a text field, and true only for `true` or `"1"` for a
+	checkbox. It is the one place that reads an option back:
+	the field, the sanitize fallback, and every settings object go through
+	it, so each field receives exactly its Haxe type.
+
+	A settings object is what a hook callback, route handler, render
+	function, or intro receives for a parameter typed with a settings
+	class: one value per setting of the page, read through those methods.
+	Code compiled by stock Haxe gets an instance of the settings class,
+	built with the constructor that `@:structInit` gives it, whose
+	parameters are the fields in declaration order; the setting methods
+	never return null, so no field falls back to its initializer.
+	Markup-package code, compiled by reflaxe.php, gets a record: a PHP array
+	keyed by field name. The two lanes never pass a settings value to each
+	other: each adapter builds the value for the one function it calls.
 
 	A page with an intro prints, between its heading and its form, the
 	`ServerMarkup` that its markup-package function returns for the values
 	the form shows. Server HXX escaped every value in it, so the page
 	prints it as is; the form stays the native one.
 
-	A sanitize callback accepts its value loosely, like a hook adapter: a form
-	can submit an array, and other code can call `update_option` with any
-	value. When the value has the setting's type, the typed Haxe method
-	decides what to store. Otherwise the adapter keeps the stored value and,
-	where `add_settings_error` is loaded (admin requests), reports a settings
-	error, as WordPress core's own `sanitize_option` does for invalid values.
+	Every setting is registered with a sanitize callback, the adapter's
+	`sanitize_<option>` method. It accepts its value loosely, like a hook
+	adapter: a form can submit an array, and other code can call
+	`update_option` with any value. When the value has the setting's type,
+	the setting's typed Haxe method decides what to store, or, without one,
+	the value is stored as it is. Otherwise the adapter keeps the stored
+	value and, where `add_settings_error` is loaded (admin requests),
+	reports a settings error, as WordPress core's own `sanitize_option` does
+	for invalid values.
 **/
 class PluginSettingsAdapter {
 	/**
@@ -63,6 +77,9 @@ class PluginSettingsAdapter {
 		(tooling/php-quality/toolchain.json, `server-hxx-settings-intro`).
 	**/
 	static inline final INTRO_OUTPUT_ANNOTATION = "phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- server HXX escaped every value in this markup";
+
+	/** The page method's local that holds the settings record its intro takes. */
+	static inline final INTRO_SETTINGS = "settings";
 
 	/** The native registrations for the generated methods; empty when the plugin has no settings page. */
 	public static function registrations(plan:PluginPlan):Array<WordPressHookRegistration> {
@@ -87,7 +104,7 @@ class PluginSettingsAdapter {
 			final generated = PhpTargetRules.settingsPageMethods(page.slug, [for (setting in page.settings) setting.name]);
 			result.push(generated[0] + "():void");
 			for (setting in page.settings) {
-				final type = setting.type == HookBool ? "bool" : "string";
+				final type = isCheckbox(setting) ? "bool" : "string";
 				result.push("field_" + setting.name + "():void");
 				result.push("sanitize_" + setting.name + "(" + type + "):" + type);
 			}
@@ -126,7 +143,7 @@ class PluginSettingsAdapter {
 				PhpString("__return_false"),
 				PhpString(page.slug)
 			])));
-			methods.push(renderPage(page, renderMethod, markupClass));
+			methods.push(renderPage(plan, page, renderMethod, markupClass));
 			for (setting in page.settings) {
 				final fieldMethod = "field_" + setting.name;
 				final sanitizeMethod = "sanitize_" + setting.name;
@@ -134,7 +151,7 @@ class PluginSettingsAdapter {
 					PhpString(page.slug),
 					PhpString(setting.name),
 					PhpLongArray([
-						entry("type", PhpString(setting.type == HookBool ? "boolean" : "string")),
+						entry("type", PhpString(isCheckbox(setting) ? "boolean" : "string")),
 						entry("sanitize_callback", selfCallable(sanitizeMethod)),
 						entry("default", defaultValue(setting))
 					])
@@ -148,7 +165,8 @@ class PluginSettingsAdapter {
 					PhpLongArray([entry("label_for", PhpString(setting.name))])
 				])));
 				methods.push(renderField(setting, fieldMethod));
-				methods.push(sanitize(plan, setting, sanitizeMethod, privateClass(setting.sanitize.className)));
+				final callback = setting.sanitize;
+				methods.push(sanitize(setting, sanitizeMethod, callback == null ? null : privateClass(callback.className)));
 				methods.push(readSetting(setting));
 			}
 		}
@@ -164,13 +182,13 @@ class PluginSettingsAdapter {
 		capability; the method checks again, as the Handbook recommends,
 		before it prints the form.
 
-		An intro gets each setting's value as its field shows it, from the
-		setting's generated method. Its result is server HXX, in which every
+		An intro gets the page's settings object, a record of each setting's
+		value as its field shows it. Its result is server HXX, in which every
 		value is already escaped, so it is printed as is. The escaping sniff
 		cannot see that a markup class returns escaped HTML, so that one
 		statement carries a fixed `phpcs:ignore` for it.
 	**/
-	static function renderPage(page:PluginSettingsPage, name:String, markupClass:String->String):PhpMethod {
+	static function renderPage(plan:PluginPlan, page:PluginSettingsPage, name:String, markupClass:String->String):PhpMethod {
 		final source = PluginPhpTarget.source(page.location);
 		final heading = PhpFunctionCall("\\esc_html", [PhpFunctionCall("\\get_admin_page_title", [])]);
 		final form = "<form action=\"options.php\" method=\"post\">";
@@ -182,8 +200,10 @@ class PluginSettingsAdapter {
 			body.push(PhpEcho(concat([PhpString("<div class=\"wrap\"><h1>"), heading, PhpString("</h1>" + form)])));
 		} else {
 			body.push(PhpEcho(concat([PhpString("<div class=\"wrap\"><h1>"), heading, PhpString("</h1>")])));
+			// The record goes into a local first, so the escaping exception covers the one line that echoes.
+			body.push(PhpLocal(INTRO_SETTINGS, record(plan, intro.settings[0])));
 			body.push(PhpComment(INTRO_OUTPUT_ANNOTATION));
-			body.push(PhpEcho(PhpStaticCall("\\" + markupClass(intro.className), intro.methodName, [for (setting in page.settings) read(setting.name)])));
+			body.push(PhpEcho(PhpStaticCall("\\" + markupClass(intro.className), intro.methodName, [PhpVar(INTRO_SETTINGS)])));
 			body.push(PhpEcho(PhpString(form)));
 		}
 		return new PhpMethod(PhpPublic, true, false, id(name), [], source, PhpVoidType, body.concat([
@@ -198,14 +218,14 @@ class PluginSettingsAdapter {
 	static function renderField(setting:PluginSetting, name:String):PhpMethod {
 		final source = PluginPhpTarget.source(setting.location);
 		final attributes = "id=\"" + setting.name + "\" name=\"" + setting.name + "\"";
-		final output = switch setting.type {
-			case HookBool:
+		final output = switch setting.kind {
+			case CheckboxSetting(_):
 				PhpEcho(concat([
 					PhpString("<input type=\"checkbox\" " + attributes + " value=\"1\""),
 					PhpParenthesized(PhpTernary(read(setting.name), PhpString(" checked"), PhpString(""))),
 					PhpString(">")
 				]));
-			case _:
+			case TextSetting(_):
 				PhpEcho(concat([
 					PhpString("<input type=\"text\" " + attributes + " value=\""),
 					PhpFunctionCall("\\esc_attr", [read(setting.name)]),
@@ -217,27 +237,47 @@ class PluginSettingsAdapter {
 
 	/**
 		The setting's generated method: its stored value as its field shows
-		it. WordPress returns whatever is stored, and other code can store any
-		value with `update_option`, so a text that is not a PHP string reads
-		as `''` and a checkbox is checked only for the two ways WordPress
-		stores a checked box. This is the only definition of that rule. It is
-		private: WordPress never calls it, and it is not part of the
-		plugin's public PHP.
+		it. `get_option` returns the setting's default when the option was
+		never saved; the default is passed to it as well as registered, so a
+		read before `init` registers the setting gets it too. WordPress
+		returns whatever is stored, and other code can store any value with
+		`update_option`. A text field reads a stored string; a checkbox reads
+		true for the two ways WordPress stores a checked box (true in the
+		request that saved it, `"1"` when read back) and false for an
+		unchecked one (false, `""`, or `"0"`). Every other stored value has the
+		wrong PHP type and reads as the default. This is the only definition
+		of that rule. It is private: WordPress never calls it, and it is not
+		part of the plugin's public PHP.
 	**/
 	static function readSetting(setting:PluginSetting):PhpMethod {
 		final source = PluginPhpTarget.source(setting.location);
-		final isBool = setting.type == HookBool;
 		final value = PhpVar("value");
-		final shown = isBool ? storedBool(value) : PhpTernary(PhpFunctionCall("\\is_string", [value]), value, PhpString(""));
+		final stored = PhpLocal("value", PhpFunctionCall("\\get_option", [PhpString(setting.name), defaultValue(setting)]));
+		final body:Array<PhpStmt> = switch setting.kind {
+			case TextSetting(_): [
+					stored,
+					PhpReturn(PhpTernary(PhpFunctionCall("\\is_string", [value]), value, defaultValue(setting)))
+				];
+			// Unchecked by default: only a checked box reads true. Checked by
+			// default: only an unchecked box reads false.
+			case CheckboxSetting(false): [stored, PhpReturn(storedBool(value))];
+			case CheckboxSetting(true): [
+					stored,
+					PhpReturn(all([
+						PhpBinop("!==", PhpBool(false), value),
+						PhpBinop("!==", PhpString(""), value),
+						PhpBinop("!==", PhpString("0"), value)
+					]))
+				];
+		};
 		final documentation = new PhpMethodDoc("The stored value of "
 			+ setting.name
 			+ " as its field shows it: "
-			+ (isBool ? "true only when WordPress stored true or '1'." : "the stored string, or '' when the stored value is not a string."),
+			+
+			(isCheckbox(setting) ? "true for a checked box (true or '1'), false for an unchecked one (false, '' or '0'), and the default otherwise." : "the stored string, or the default when it is missing or not a string."),
 			[]);
-		return new PhpMethod(PhpPrivate, true, false, id(PhpTargetRules.settingReadMethod(setting.name)), [], source, isBool ? PhpBoolType : PhpStringType, [
-			PhpLocal("value", PhpFunctionCall("\\get_option", [PhpString(setting.name), defaultValue(setting)])),
-			PhpReturn(shown)
-		], null, documentation);
+		return new PhpMethod(PhpPrivate, true, false, id(PhpTargetRules.settingReadMethod(setting.name)), [], source,
+			isCheckbox(setting) ? PhpBoolType : PhpStringType, body, null, documentation);
 	}
 
 	/** A call of the setting's generated method, from another method of the same adapter class. */
@@ -246,15 +286,61 @@ class PluginSettingsAdapter {
 	}
 
 	/**
+		The settings object for a parameter of code that stock Haxe compiled:
+		a new instance of the settings class, whose PHP class `phpClass`
+		names. The constructor that `@:structInit` gives the class takes one
+		value per field, in declaration order, which is the order of the
+		page's settings.
+	**/
+	public static function instance(plan:PluginPlan, parameter:PluginSettingsParameter, phpClass:String->String):PhpExpr {
+		final page = settingsPage(plan, parameter);
+		return PhpNew("\\" + phpClass(page.className), [for (setting in page.settings) read(setting.name)]);
+	}
+
+	/**
+		The settings object for a parameter of markup-package code, which
+		reflaxe.php compiled: a record, the PHP array that reflaxe.php reads
+		as `$settings['field']`, with one entry per field.
+	**/
+	public static function record(plan:PluginPlan, parameter:PluginSettingsParameter):PhpExpr {
+		return PhpLongArray([
+			for (setting in settingsPage(plan, parameter).settings)
+				entry(setting.field, read(setting.name))
+		]);
+	}
+
+	static function settingsPage(plan:PluginPlan, parameter:PluginSettingsParameter):PluginSettingsPage {
+		for (page in plan.settingsPages) {
+			if (page.className == parameter.className) {
+				return page;
+			}
+		}
+		throw new wordpresshx.cli.CliFailure("WPHX5200",
+			"settings parameter "
+			+ parameter.name
+			+ " names "
+			+ parameter.className
+			+ ", which is not a settings class of the plugin", 6,
+			"private-php-emission");
+	}
+
+	/**
 		The sanitize callback. A checkbox submits `1` when it is checked and
 		nothing when it is not, which options.php passes as null; a stored
-		false reads back as an empty string.
+		false reads back as an empty string. A value of the setting's type
+		goes through the setting's typed Haxe method, in `privateClass`, or
+		is stored as it is when the setting has none.
 	**/
-	static function sanitize(plan:PluginPlan, setting:PluginSetting, name:String, privateClass:String):PhpMethod {
+	static function sanitize(setting:PluginSetting, name:String, privateClass:Null<String>):PhpMethod {
 		final callback = setting.sanitize;
-		final source = PluginPhpTarget.source(callback.location);
-		final call = (value:PhpExpr) -> PhpStaticCall("\\" + privateClass, callback.methodName, [value]);
-		final isBool = setting.type == HookBool;
+		final source = PluginPhpTarget.source(callback == null ? setting.location : callback.location);
+		final isBool = isCheckbox(setting);
+		final typed = (value:PhpExpr) -> if (callback == null || privateClass == null) {
+			value;
+		} else {
+			final call = PhpStaticCall("\\" + privateClass, callback.methodName, [value]);
+			isBool ? PhpCastBool(call) : PhpCastString(call);
+		};
 		final kind = isBool ? "a checkbox value" : "text";
 		final report = PhpIf(PhpFunctionCall("\\function_exists", [PhpString("add_settings_error")]), [
 			PhpExprStmt(PhpFunctionCall("\\add_settings_error", [
@@ -271,22 +357,27 @@ class PluginSettingsAdapter {
 					PhpBinop("===", PhpString(""), PhpVar("value")),
 					PhpBinop("===", PhpString("0"), PhpVar("value"))
 				]),
-					[PhpReturn(PhpCastBool(call(PhpBool(false))))]),
-				PhpIf(storedBool(PhpVar("value")), [PhpReturn(PhpCastBool(call(PhpBool(true))))]),
+					[PhpReturn(typed(PhpBool(false)))]),
+				PhpIf(storedBool(PhpVar("value")), [PhpReturn(typed(PhpBool(true)))]),
 				report,
 				PhpReturn(read(setting.name))
 			];
 		} else {
 			[
-				PhpIf(PhpFunctionCall("\\is_string", [PhpVar("value")]), [PhpReturn(PhpCastString(call(PhpVar("value"))))]),
+				PhpIf(PhpFunctionCall("\\is_string", [PhpVar("value")]), [PhpReturn(typed(PhpVar("value")))]),
 				report,
 				PhpReturn(read(setting.name))
 			];
 		};
-		final documentation = new PhpMethodDoc("Calls " + callback.methodName + " when " + setting.name + " receives " + kind
-			+ "; otherwise keeps the stored value.", [
-				new PhpDocParameter(id("value"), PhpDocType.mixed(), "Value submitted for the option.")
-			]);
+		final summary = callback == null ? "Stores " + kind + " given to " + setting.name : "Calls "
+			+ callback.methodName
+			+ " when "
+			+ setting.name
+			+ " receives "
+			+ kind;
+		final documentation = new PhpMethodDoc(summary + "; otherwise keeps the stored value.", [
+			new PhpDocParameter(id("value"), PhpDocType.mixed(), "Value submitted for the option.")
+		]);
 		return new PhpMethod(PhpPublic, true, false, id(name), [PhpParameter.named(id("value"), null, false, false, PhpNull)], source,
 			isBool ? PhpBoolType : PhpStringType, body, null, documentation);
 	}
@@ -294,6 +385,14 @@ class PluginSettingsAdapter {
 	/** True only for the two ways WordPress stores a checked box: true in the request that saved it, "1" when read back. */
 	static function storedBool(value:PhpExpr):PhpExpr {
 		return any([PhpBinop("===", PhpBool(true), value), PhpBinop("===", PhpString("1"), value)]);
+	}
+
+	static function all(conditions:Array<PhpExpr>):PhpExpr {
+		var result = conditions[0];
+		for (index in 1...conditions.length) {
+			result = PhpBinop("&&", result, conditions[index]);
+		}
+		return result;
 	}
 
 	static function any(conditions:Array<PhpExpr>):PhpExpr {
@@ -305,7 +404,14 @@ class PluginSettingsAdapter {
 	}
 
 	static function defaultValue(setting:PluginSetting):PhpExpr {
-		return setting.type == HookBool ? PhpBool(false) : PhpString("");
+		return switch setting.kind {
+			case TextSetting(text): PhpString(text);
+			case CheckboxSetting(checked): PhpBool(checked);
+		};
+	}
+
+	static function isCheckbox(setting:PluginSetting):Bool {
+		return setting.kind.match(CheckboxSetting(_));
 	}
 
 	static function concat(parts:Array<PhpExpr>):PhpExpr {

@@ -84,30 +84,50 @@ class PluginPlanReader {
 		if (!PluginPlanRules.validSourcePath(plan.location.path)) {
 			invalid("plugin source path is not project-relative");
 		}
+		// WordPress.plugin is declared in the entry point class, which the plan check compiles.
+		final entryModule = PluginMacroRuntime.entryPoint(context).split(".").join("/") + ".hx";
+		if (!Lambda.exists(context.bootstrap.sourceRoots, root -> plan.location.path == root + "/" + entryModule)) {
+			invalid("plugin source path is not the configured entry point");
+		}
 		forward(plan.location, "plugin");
-		// Settings first: hook callbacks, route handlers, and render functions may take them as parameters.
+		// Settings first: hook callbacks, route handlers, and render functions may take settings classes as parameters.
 		final signatures = new Map<String, PluginHookCallback>();
 		checkSettingsPages(plan, context, signatures);
-		final settings = [for (setting in plan.settings()) setting.name => setting];
+		final classes = [for (page in plan.settingsPages) page.className => true];
 		checkHookContracts(plan);
-		checkHooks(plan, context, signatures, settings);
-		checkRoutes(plan, context, settings);
+		checkHooks(plan, context, signatures, classes);
+		checkRoutes(plan, context, classes);
 		checkAdapterNames(plan);
-		checkBlockRenders(plan, context, settings);
+		checkBlockRenders(plan, context, classes);
 	}
 
 	/**
-		Closed capabilities, prefixed slugs and option names, display text
-		WordPress prints as HTML, and `(value:T) -> T` sanitize callbacks with
-		T a String or a Bool.
+		Recheck what `SettingsPage.of` derived: one page per settings class,
+		outside the markup package, with the slug its position and class
+		name give it; the reviewed capability; display text WordPress prints
+		as HTML; for each setting a camelCase field, the option its field
+		gives (or a prefixed one that `@:option` named), unique across the
+		plugin; and `(value:T) -> T` sanitize callbacks with T the setting's
+		type. An intro takes exactly its page's settings class.
 	**/
 	static function checkSettingsPages(plan:PluginPlan, context:ProjectContext, signatures:Map<String, PluginHookCallback>):Void {
 		final prefix = PluginPlanRules.optionPrefix(plan.slug);
+		final classes = new Map<String, Bool>();
 		final slugs = new Map<String, Bool>();
+		final titles = new Map<String, Bool>();
 		final options = new Map<String, Bool>();
-		for (page in plan.settingsPages) {
-			if (!PluginPlanRules.ownedSlug(page.slug, plan.slug)) {
-				invalid("plugin settings page slug must be the plugin slug or start with it");
+		for (index in 0...plan.settingsPages.length) {
+			final page = plan.settingsPages[index];
+			if (!PluginPlanRules.haxeTypePath(page.className) || classes.exists(page.className)) {
+				invalid("plugin settings page class " + page.className + " is not a unique Haxe type path");
+			}
+			classes.set(page.className, true);
+			if (StringTools.startsWith(page.className, PluginMarkupCompiler.packageName(context) + ".")) {
+				invalid("plugin settings class " + page.className + " is in the markup package, which reflaxe.php compiles");
+			}
+			if (page.slug != PluginPlanRules.settingsPageSlug(plan.slug, page.className, index == 0)
+				|| !PluginPlanRules.validSlug(page.slug)) {
+				invalid("plugin settings page slug " + page.slug + " is not the one its position and settings class give it");
 			}
 			if (PluginPlanRules.coreSettingsGroups().indexOf(page.slug) >= 0) {
 				invalid("plugin settings page slug is a WordPress settings group");
@@ -120,59 +140,60 @@ class PluginPlanReader {
 				invalid("plugin settings page capability is not a reviewed WordPress capability");
 			}
 			displayText(page.title, "title");
-			displayText(page.menuTitle, "menu title");
+			if (page.menuTitle != page.title || titles.exists(page.title)) {
+				invalid("plugin settings page menu title must be its title, and titles must differ");
+			}
+			titles.set(page.title, true);
 			sourceRange(page.location, context, "plugin settings page");
 			if (page.settings.length == 0) {
 				invalid("plugin settings page settings must be a non-empty array");
 			}
+			final fields = new Map<String, Bool>();
 			for (setting in page.settings) {
+				if (!PluginPlanRules.validSettingField(setting.field) || fields.exists(setting.field)) {
+					invalid("plugin setting field " + setting.field + " is not a unique camelCase name of letters");
+				}
+				fields.set(setting.field, true);
 				if (!PluginPlanRules.validOptionName(setting.name, prefix)) {
 					invalid("plugin setting name must be a lowercase option name that starts with the plugin slug");
+				}
+				if (!setting.namedOption && setting.name != PluginPlanRules.settingOptionName(plan.slug, setting.field)) {
+					invalid("plugin setting " + setting.name + " is not the option its field " + setting.field + " gives");
 				}
 				if (options.exists(setting.name)) {
 					invalid("plugin setting name is duplicated");
 				}
+				if (PluginPlanRules.coreOption(setting.name)) {
+					invalid("plugin setting name " + setting.name + " is an option WordPress itself stores");
+				}
+				switch setting.kind {
+					case TextSetting(text) if (!PluginPlanRules.printableAscii(text)):
+						invalid("plugin setting default must use printable ASCII in the current profile");
+					case _:
+				}
 				options.set(setting.name, true);
 				displayText(setting.label, "setting label");
-				if (setting.type != HookString && setting.type != HookBool) {
-					invalid("plugin setting type must be String or Bool");
-				}
 				final sanitize = setting.sanitize;
-				checkCallback(sanitize, context, signatures);
-				if (sanitize.parameters.length != 1
-					|| sanitize.parameters[0].type != setting.type
-					|| sanitize.returnType != setting.type) {
-					invalid("plugin setting sanitize callback " + sanitize.identity() + " must accept and return the setting type");
+				if (sanitize != null) {
+					checkCallback(sanitize, context, signatures);
+					final type = PluginPlanRules.settingValue(setting.kind);
+					if (sanitize.parameters.length != 1 || sanitize.settings.length != 0 || sanitize.parameters[0].type != type || sanitize.returnType != type) {
+						invalid("plugin setting sanitize callback " + sanitize.identity() + " must accept and return the setting type");
+					}
 				}
 				sourceRange(setting.location, context, "plugin setting");
 			}
 			final intro = page.intro;
 			if (intro != null) {
 				checkCallback(intro, context, signatures);
-				if (!takesSettings(intro, page.settings)) {
-					invalid("plugin settings page intro "
-						+ intro.identity()
-						+ " must return ServerMarkup and take the value of each setting of the page, named after its option, in order");
+				if (intro.returnType != HookMarkup
+					|| intro.parameters.length != 0
+					|| intro.settings.length != 1
+					|| intro.settings[0].className != page.className) {
+					invalid("plugin settings page intro " + intro.identity() + " must return ServerMarkup and take exactly the page's settings class");
 				}
 			}
 		}
-	}
-
-	/**
-		An intro returns ServerMarkup, which checkCallback admits only from the
-		markup package, and takes one parameter per setting with the option's
-		name and the setting's type, in the page's order.
-	**/
-	static function takesSettings(intro:PluginHookCallback, settings:Array<PluginSetting>):Bool {
-		if (intro.returnType != HookMarkup || intro.parameters.length != settings.length) {
-			return false;
-		}
-		for (index in 0...settings.length) {
-			if (intro.parameters[index].name != settings[index].name || intro.parameters[index].type != settings[index].type) {
-				return false;
-			}
-		}
-		return true;
 	}
 
 	/**
@@ -235,7 +256,7 @@ class PluginPlanReader {
 	}
 
 	/** Recheck each registration against its reviewed or declared contract and the adapter naming rules. */
-	static function checkHooks(plan:PluginPlan, context:ProjectContext, signatures:Map<String, PluginHookCallback>, settings:Map<String, PluginSetting>):Void {
+	static function checkHooks(plan:PluginPlan, context:ProjectContext, signatures:Map<String, PluginHookCallback>, classes:Map<String, Bool>):Void {
 		final adapterMethods = new Map<String, String>();
 		final registrations = new Map<String, Bool>();
 		for (hook in plan.hooks) {
@@ -244,7 +265,7 @@ class PluginPlanReader {
 			}
 			final callback = hook.callback;
 			checkCallback(callback, context, signatures);
-			checkSettingParameters(plan, callback.parameters, settings, "plugin hook callback " + callback.identity());
+			checkSettingsParameters(callback.parameters, callback.settings, classes, "plugin hook callback " + callback.identity());
 			final adapterMethod = PhpTargetRules.adapterMethodKey(callback.methodName);
 			final adapterOwner = adapterMethods.get(adapterMethod);
 			if (adapterOwner != null && adapterOwner != callback.identity()) {
@@ -261,32 +282,28 @@ class PluginPlanReader {
 	}
 
 	/**
-		Recheck what the macro checked for the setting parameters of a hook
-		callback or route handler: they come after every other parameter, and
-		each names a declared setting and has its type, so the adapter's
-		setting method returns exactly the parameter's type.
+		Recheck what the macro checked for the settings parameters of a hook
+		callback, route handler, or render function: each names a settings
+		class of the plugin, at most once, and no parameter name repeats.
 	**/
-	static function checkSettingParameters(plan:PluginPlan, parameters:Array<PluginHookParameter>, settings:Map<String, PluginSetting>, label:String):Void {
-		final names = new Map<String, Bool>();
-		var afterSetting = false;
-		for (parameter in parameters) {
-			if (names.exists(parameter.name)) {
-				invalid(label + " has two parameters named " + parameter.name);
+	static function checkSettingsParameters(parameters:Array<PluginHookParameter>, settings:Array<PluginSettingsParameter>, classes:Map<String, Bool>,
+			label:String):Void {
+		final names = [for (parameter in parameters) parameter.name => true];
+		final taken = new Map<String, Bool>();
+		for (setting in settings) {
+			if (!PluginPlanRules.haxeIdentifier(setting.name)
+				|| !PhpTargetRules.acceptsParameter(setting.name)
+				|| names.exists(setting.name)) {
+				invalid(label + " settings parameter name is not a unique Haxe identifier PHP accepts");
 			}
-			names.set(parameter.name, true);
-			if (!plan.isSetting(parameter)) {
-				if (afterSetting) {
-					invalid(label + " parameter " + parameter.name + " follows a setting parameter");
-				}
-				continue;
+			names.set(setting.name, true);
+			if (!classes.exists(setting.className)) {
+				invalid(label + " parameter " + setting.name + " takes " + setting.className + ", which is not a settings class of the plugin");
 			}
-			afterSetting = true;
-			final setting = settings.get(parameter.name);
-			if (setting == null) {
-				invalid(label + " parameter " + parameter.name + " is not a setting of the plugin");
-			} else if (setting.type != parameter.type) {
-				invalid(label + " parameter " + parameter.name + " does not have the type of the setting " + parameter.name);
+			if (taken.exists(setting.className)) {
+				invalid(label + " takes the settings class " + setting.className + " twice");
 			}
+			taken.set(setting.className, true);
 		}
 	}
 
@@ -297,7 +314,7 @@ class PluginPlanReader {
 		whole signature against the attributes and these settings, so a
 		rewritten entry that still names declared settings fails there.
 	**/
-	static function checkBlockRenders(plan:PluginPlan, context:ProjectContext, settings:Map<String, PluginSetting>):Void {
+	static function checkBlockRenders(plan:PluginPlan, context:ProjectContext, classes:Map<String, Bool>):Void {
 		final blocks = new Map<String, Bool>();
 		for (render in plan.blockRenders) {
 			if (!PluginPlanRules.validBlockName(render.block) || blocks.exists(render.block)) {
@@ -309,17 +326,7 @@ class PluginPlanReader {
 				|| !StringTools.startsWith(render.className, PluginMarkupCompiler.packageName(context) + ".")) {
 				invalid("plugin block render of " + render.block + " is not a static method of the markup package");
 			}
-			uniqueNames(render.settings, "plugin block render setting");
-			for (parameter in render.settings) {
-				final setting = settings.get(parameter.name);
-				if (setting == null || setting.type != parameter.type) {
-					invalid("plugin block render of "
-						+ render.block
-						+ " takes "
-						+ parameter.name
-						+ ", which is not a setting of the plugin with that type");
-				}
-			}
+			checkSettingsParameters([], render.settings, classes, "plugin block render of " + render.block);
 		}
 	}
 
@@ -382,7 +389,7 @@ class PluginPlanReader {
 		Recheck each route against the shared REST rules, the handler naming
 		rules, and the reviewed `rest_api_init` contract that registers it.
 	**/
-	static function checkRoutes(plan:PluginPlan, context:ProjectContext, settings:Map<String, PluginSetting>):Void {
+	static function checkRoutes(plan:PluginPlan, context:ProjectContext, classes:Map<String, Bool>):Void {
 		if (plan.routes.length > 0) {
 			// The adapter registers its routes with add_action('rest_api_init', registerRestRoutes, 10, 0):
 			// a Void callback that accepts no arguments must fit the reviewed contract.
@@ -390,11 +397,11 @@ class PluginPlanReader {
 				className: "wordpresshx.WordPress",
 				methodName: "registerRestRoutes",
 				parameters: [],
+				settings: [],
 				returnType: HookVoid,
 				location: plan.location
 			});
 		}
-		final prefix = PluginPlanRules.optionPrefix(plan.slug);
 		final adapterMethods = new Map<String, String>();
 		for (hook in plan.hooks) {
 			adapterMethods.set(PhpTargetRules.adapterMethodKey(hook.callback.methodName), hook.callback.identity());
@@ -419,15 +426,10 @@ class PluginPlanReader {
 					invalid("plugin route capability " + capability + " is refused: " + RestRules.refusedCapability(capability));
 				case RouteCapability(_) | RoutePublic:
 			}
-			for (group in groups) {
-				if (StringTools.startsWith(group, prefix)) {
-					invalid("plugin route path " + route.path + " has a named group that starts with the option prefix " + prefix);
-				}
-			}
 			final handler = route.handler;
 			checkHandler(plan, handler, context);
-			checkSettingParameters(plan, handler.parameters, settings, "plugin route handler " + handler.identity());
-			final pathParameters = [for (parameter in handler.parameters) if (!plan.isSetting(parameter)) parameter];
+			checkSettingsParameters(handler.parameters, handler.settings, classes, "plugin route handler " + handler.identity());
+			final pathParameters = handler.parameters;
 			for (parameter in pathParameters) {
 				if (groups.indexOf(parameter.name) < 0) {
 					invalid("plugin route handler " + handler.identity() + " parameter " + parameter.name + " has no named group in " + route.path);
@@ -445,6 +447,7 @@ class PluginPlanReader {
 				adapterMethods.set(adapterMethod, handler.identity());
 				handlers.set(handler.identity(), handler);
 			} else if (!sameList(previous.parameters, handler.parameters)
+				|| !sameSettings(previous.settings, handler.settings)
 				|| !sameResponse(previous.response, handler.response)
 				|| previous.nullable != handler.nullable) {
 				invalid("one plugin route handler has two different signatures");
@@ -478,7 +481,7 @@ class PluginPlanReader {
 			if (PhpTargetRules.isSuperglobal(parameter.name) || PhpTargetRules.REST_ADAPTER_VARIABLES.indexOf(parameter.name) >= 0) {
 				invalid("plugin route handler parameter name is reserved in the generated PHP adapter");
 			}
-			if (!plan.isSetting(parameter) && parameter.type != HookInt && parameter.type != HookString) {
+			if (parameter.type != HookInt && parameter.type != HookString) {
 				invalid("plugin route handler parameter must be Int or String");
 			}
 		}
@@ -558,6 +561,13 @@ class PluginPlanReader {
 		return true;
 	}
 
+	static function sameSettings(left:Array<PluginSettingsParameter>, right:Array<PluginSettingsParameter>):Bool {
+		return [for (setting in left) setting.name + ":" + setting.className].join(",") == [
+			for (setting in right)
+				setting.name + ":" + setting.className
+		].join(",");
+	}
+
 	/** The contract of a hook as a contract row: the reviewed one, or else the one the plan declares. */
 	static function contractRow(plan:PluginPlan, hookName:String):Null<{row:wordpresshx.WordPress.HookContractRow, source:String}> {
 		final reviewed = reviewedContract(hookName);
@@ -591,8 +601,8 @@ class PluginPlanReader {
 		if (contract.kind != kind) {
 			invalid("plugin hook " + hookName + " is a " + found.source + " " + contract.kind + ", not a " + kind);
 		}
-		// Setting parameters, after the hook's arguments, come from the options.
-		final arguments = [for (parameter in callback.parameters) if (!plan.isSetting(parameter)) parameter];
+		// Settings objects, after the hook's arguments, come from the options.
+		final arguments = callback.parameters;
 		if (arguments.length > contract.parameters.length || (kind == Filter && arguments.length == 0)) {
 			invalid("plugin hook callback " + callback.identity() + " does not accept a valid argument prefix of " + hookName);
 		}
@@ -637,7 +647,9 @@ class PluginPlanReader {
 		final previous = signatures.get(callback.identity());
 		if (previous == null) {
 			signatures.set(callback.identity(), callback);
-		} else if (previous.returnType != callback.returnType || !sameList(previous.parameters, callback.parameters)) {
+		} else if (previous.returnType != callback.returnType
+			|| !sameList(previous.parameters, callback.parameters)
+			|| !sameSettings(previous.settings, callback.settings)) {
 			invalid("one plugin callback has two different signatures");
 		}
 	}

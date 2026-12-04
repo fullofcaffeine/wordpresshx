@@ -123,6 +123,9 @@ PLAIN_TITLE = "Pancake tips"
 SUBMITTED_FOOTER = "  Made in the Recipe Cards test kitchen & lab, with flour, butter, eggs and lemons  "
 STORED_FOOTER = "Made in the Recipe Cards test kitchen & lab, with flour, but"
 ESCAPED_FOOTER = "Made in the Recipe Cards test kitchen &amp; lab, with flour, but"
+# The defaults that CardSettings declares (and the twin's settings.php).
+DEFAULT_FOOTER = "Cooked with Recipe Cards"
+CARD_CONTENT = '<!-- wp:recipe-cards/recipe {"dish":"Lemon pancakes","minutes":35,"vegetarian":true} /-->'
 
 
 def text_field(value: str) -> str:
@@ -144,7 +147,18 @@ def intro(escaped_footer: str, show_time: bool) -> str:
 
 def page_start(escaped_footer: str, show_time: bool) -> str:
     """The page heading, then the intro, then the native form (the generated page method)."""
-    return '<div class="wrap"><h1>Recipe cards</h1>' + intro(escaped_footer, show_time) + '<form action="options.php" method="post">'
+    return '<div class="wrap"><h1>Recipe Cards</h1>' + intro(escaped_footer, show_time) + '<form action="options.php" method="post">'
+
+
+def card(escaped_footer: str, show_time: bool) -> str:
+    """RecipeCard.render (markup/RecipeCard.hx) for CARD_CONTENT: the cooking time while it is shown, then the footer unless empty."""
+    return (
+        '<article class="recipe-card" data-dish="Lemon pancakes"><h3 class="recipe-card__dish">Lemon pancakes</h3>'
+        + ('<p class="recipe-card__time">Ready in 35 minutes</p>' if show_time else "")
+        + '<p class="recipe-card__tag">Vegetarian</p>'
+        + (f'<p class="recipe-card__footer">{escaped_footer}</p>' if escaped_footer else "")
+        + "</article>"
+    )
 
 
 def checkbox_field(checked: bool) -> str:
@@ -475,32 +489,60 @@ def save_settings(session: Session, page_nonce: str, fields: list[tuple[str, str
     )
 
 
-def check_settings(site: Site, admin: Session, subscriber: Session) -> list[str]:
-    """The Settings > Recipe cards page, from WordPress 7.0's Settings API and options.php behavior."""
+def check_settings(site: Site, admin: Session, subscriber: Session, visitor: Session) -> list[str]:
+    """The Settings > Recipe Cards page, from WordPress 7.0's Settings API and options.php behavior, and its readers."""
 
     def stored() -> object:
         return site.php("/opt/wordpresshx/first-vertical-wordpress.php", "options", *OPTIONS)[1]
 
+    # A published post with a recipe card, whose public page the settings change.
+    status, post = admin.rest("POST", "/wp/v2/posts", {"title": "Card settings", "status": "publish", "content": CARD_CONTENT})
+    require(status == 201, f"creating the card post: {status} {post!r}")
+
+    def readers() -> tuple[object, str]:
+        """What the public card route answers, and the card on the post's public page."""
+        status, answer = visitor.rest("GET", "/recipe-cards/v1/card")
+        require(status == 200, f"the card route answered {status}: {answer!r}")
+        return answer, public_page(visitor, post["link"])
+
+    # Before anything is saved, the route, the block, the page and its fields
+    # show the declared defaults: the default footer and the cooking time.
+    answer, page = readers()
+    require(answer == {"footer": DEFAULT_FOOTER, "showTime": True}, f"the card route answered {answer!r} before saving")
+    require(card(DEFAULT_FOOTER, True) in page, "the card does not show the default footer and cooking time")
     status, _, page = admin.request("GET", SETTINGS_PAGE)
     require(status == 200, f"administrator got {status} for the settings page")
-    require("<a href='options-general.php?page=recipe-cards'" in page and ">Recipe cards</a>" in page, "Settings menu entry is missing")
-    # The intro gets each option as its field shows it: no row yet means the
-    # registered defaults, an empty footer and an unchecked box.
-    require(page_start("", False) in page, "page heading, intro with the defaults, or form differs")
+    require("<a href='options-general.php?page=recipe-cards'" in page and ">Recipe Cards</a>" in page, "Settings menu entry is missing")
+    require(page_start(DEFAULT_FOOTER, True) in page, "page heading, intro with the defaults, or form differs")
     require("<input type='hidden' name='option_page' value='recipe-cards' />" in page, "settings group field is missing")
-    require(text_field("") in page and checkbox_field(False) in page, "default fields differ")
+    require(text_field(DEFAULT_FOOTER) in page and checkbox_field(True) in page, "default fields differ")
     require(stored() == {"recipe_cards_footer": None, "recipe_cards_show_time": None}, "options exist before saving")
 
-    # A valid save: options.php checks the nonce and capability, trims, and
-    # runs each value through the typed sanitizer; the checked box is stored as "1".
-    status, location, _ = save_settings(admin, nonce(page), [("recipe_cards_footer", SUBMITTED_FOOTER), ("recipe_cards_show_time", "1")])
+    # A valid save with the cooking time unticked: options.php checks the
+    # nonce and capability, trims, and runs each value through its sanitizer.
+    # The first save of an option goes through update_option and add_option,
+    # which stores false as an empty string.
+    status, location, _ = save_settings(admin, nonce(page), [("recipe_cards_footer", SUBMITTED_FOOTER)])
     require(status == 302 and location.endswith(SETTINGS_PAGE + "&settings-updated=true"), f"valid save returned {status} {location}")
-    require(stored() == {"recipe_cards_footer": STORED_FOOTER, "recipe_cards_show_time": "1"}, f"valid save stored {stored()!r}")
+    require(stored() == {"recipe_cards_footer": STORED_FOOTER, "recipe_cards_show_time": ""}, f"valid save stored {stored()!r}")
     status, _, page = admin.request("GET", SETTINGS_PAGE + "&settings-updated=true")
     require("<p><strong>Settings saved.</strong></p>" in page, "Settings saved. notice is missing")
-    require(text_field(ESCAPED_FOOTER) in page and checkbox_field(True) in page, "saved fields differ")
-    require(page_start(ESCAPED_FOOTER, True) in page, "the intro does not show the saved values")
+    require(text_field(ESCAPED_FOOTER) in page and checkbox_field(False) in page, "saved fields differ")
+    require(page_start(ESCAPED_FOOTER, False) in page, "the intro does not show the saved values")
     require(STORED_FOOTER not in page, "the footer reached the page without escaping")
+    # The public card shows the saved footer, escaped, and no cooking time.
+    answer, public = readers()
+    require(answer == {"footer": STORED_FOOTER, "showTime": False}, f"the card route answered {answer!r} after saving")
+    require(card(ESCAPED_FOOTER, False) in public, "the card does not show the saved footer without the cooking time")
+    require(STORED_FOOTER not in public, "the footer reached the public page without escaping")
+
+    # Ticking the box again shows the cooking time again.
+    status, location, _ = save_settings(admin, nonce(page), [("recipe_cards_footer", STORED_FOOTER), ("recipe_cards_show_time", "1")])
+    require(status == 302, f"second save returned {status} {location}")
+    require(stored() == {"recipe_cards_footer": STORED_FOOTER, "recipe_cards_show_time": "1"}, f"second save stored {stored()!r}")
+    answer, public = readers()
+    require(answer == {"footer": STORED_FOOTER, "showTime": True}, f"the card route answered {answer!r} after ticking the box")
+    require(card(ESCAPED_FOOTER, True) in public, "the card does not show the cooking time again")
 
     # check_admin_referer refuses a forged nonce before anything is stored.
     status, _, content = save_settings(admin, "0123456789", [("recipe_cards_footer", "forged"), ("recipe_cards_show_time", "1")])
@@ -513,9 +555,17 @@ def check_settings(site: Site, admin: Session, subscriber: Session) -> list[str]
     status, _, content = save_settings(subscriber, nonce(page), [("recipe_cards_footer", "subscriber")])
     require(status == 403 and "You need a higher level of permission." in content, f"subscriber got {status} from options.php")
     require(stored()["recipe_cards_footer"] == STORED_FOOTER, "the subscriber changed the footer")
+
+    # Back to the default values, which the editor check's cards show.
+    status, _, page = admin.request("GET", SETTINGS_PAGE)
+    status, location, _ = save_settings(admin, nonce(page), [("recipe_cards_footer", DEFAULT_FOOTER), ("recipe_cards_show_time", "1")])
+    require(status == 302, f"restoring the defaults returned {status} {location}")
+    answer, public = readers()
+    require(answer == {"footer": DEFAULT_FOOTER, "showTime": True} and card(DEFAULT_FOOTER, True) in public, "the defaults were not restored")
     return [
-        "administrator-sees-page-and-intro-with-defaults",
+        "route-block-page-and-fields-show-defaults",
         "valid-nonce-saves-sanitized-values-intro-follows",
+        "card-shows-saved-footer-escaped-and-time-toggles",
         "forged-nonce-refused",
         "subscriber-refused-page",
         "subscriber-refused-options-php",
@@ -610,7 +660,7 @@ def run(build: Callable[[Path], dict[str, object]], wordpresshx_runtime: bool) -
                 site, {None: visitor, "admin": admin, "subscriber": subscriber}, NOT_FOUND if wordpresshx_runtime else TWIN_NOT_FOUND
             )
             titles = check_title_filter(admin, visitor)
-            settings = check_settings(site, admin, subscriber)
+            settings = check_settings(site, admin, subscriber, visitor)
             lap("installAndHttp")
             editor = run_editor(site, scratch)
             lap("editor")

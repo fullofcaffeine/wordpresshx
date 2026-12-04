@@ -22,6 +22,7 @@ final class PluginPlanRules {
 	static final HAXE_IDENTIFIER = ~/^[A-Za-z_][A-Za-z0-9_]*$/;
 	static final HOOK_NAME = ~/^[a-z0-9_]+$/;
 	static final OPTION_NAME = ~/^[a-z][a-z0-9_]*$/;
+	static final SETTING_FIELD = ~/^[a-z]+(?:[A-Z][a-z]+)*[A-Z]?$/;
 	static final DISPLAY_TEXT = ~/^[A-Za-z0-9 .,:;!?()'_\/-]+$/;
 	static final BLOCK_NAME = ~/^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/;
 	static final UPDATE_URI = ~/^https:\/\/[A-Za-z0-9.-]+(?::[0-9]+)?(?:[\/?#][!-~]*)?$/;
@@ -120,11 +121,7 @@ final class PluginPlanRules {
 	**/
 	public static final UNDECLARABLE_HOOKS:Array<String> = ["all", "doing_it_wrong_run", "doing_it_wrong_trigger_error"];
 
-	/**
-		The prefix of every option the plugin owns: its slug written with
-		underscores, followed by `_`. A hook callback, route handler, or render
-		function parameter whose name starts with it receives that setting.
-	**/
+	/** The prefix of every option the plugin owns: its slug written with underscores, followed by `_`. */
 	public static function optionPrefix(pluginSlug:String):String {
 		return pluginSlug.split("-").join("_") + "_";
 	}
@@ -132,6 +129,88 @@ final class PluginPlanRules {
 	/** An option the plugin owns: lowercase letters, digits, and underscores after its prefix, at most 191 characters. */
 	public static function validOptionName(name:String, prefix:String):Bool {
 		return whole(OPTION_NAME, name) && StringTools.startsWith(name, prefix) && name.length > prefix.length && name.length <= 191;
+	}
+
+	/**
+		A field of a settings class: letters only, starting with a lowercase
+		one, and never two capitals in a row, so `settingOptionName`, which
+		writes each capital as `_` and its lowercase letter, maps two fields
+		to two options and reads back as the field.
+	**/
+	public static function validSettingField(field:String):Bool {
+		return whole(SETTING_FIELD, field);
+	}
+
+	/** The adapter value type of a setting's kind: `HookString` for a text field, `HookBool` for a checkbox. */
+	public static function settingValue(kind:PluginSettingKind):PluginHookValue {
+		return switch kind {
+			case TextSetting(_): HookString;
+			case CheckboxSetting(_): HookBool;
+		};
+	}
+
+	/**
+		The option that stores a settings field: the option prefix, then the
+		field in snake case, so `showTime` of the plugin `recipe-cards` is
+		`recipe_cards_show_time`. Renaming the field renames the option.
+	**/
+	public static function settingOptionName(pluginSlug:String, field:String):String {
+		final snake = new StringBuf();
+		for (index in 0...field.length) {
+			final character = field.charAt(index);
+			final lower = character.toLowerCase();
+			if (character != lower) {
+				snake.add("_");
+			}
+			snake.add(lower);
+		}
+		return optionPrefix(pluginSlug) + snake.toString();
+	}
+
+	/** The label of a settings field without `@:label`: its words, the first capitalized, so `showTime` reads "Show time". */
+	public static function settingLabel(field:String):String {
+		final words = new StringBuf();
+		for (index in 0...field.length) {
+			final character = field.charAt(index);
+			final lower = character.toLowerCase();
+			if (index == 0) {
+				words.add(character.toUpperCase());
+			} else if (character != lower) {
+				words.add(" ");
+				words.add(lower);
+			} else {
+				words.add(character);
+			}
+		}
+		return words.toString();
+	}
+
+	/**
+		The slug of a settings page. The first page listed takes the plugin
+		slug; a further one adds the class name without a final `Settings`,
+		in lowercase words joined by hyphens, so `AdvancedSettings` of the
+		plugin `recipe-cards` is `recipe-cards-advanced`. Null when that
+		name is empty.
+	**/
+	public static function settingsPageSlug(pluginSlug:String, className:String, first:Bool):Null<String> {
+		if (first) {
+			return pluginSlug;
+		}
+		final simple = className.substr(className.lastIndexOf(".") + 1);
+		final stem = StringTools.endsWith(simple, "Settings") ? simple.substr(0, simple.length - "Settings".length) : simple;
+		if (stem.length == 0) {
+			return null;
+		}
+		final kebab = new StringBuf();
+		for (index in 0...stem.length) {
+			final character = stem.charAt(index);
+			final lower = character.toLowerCase();
+			if (index > 0 && character != lower) {
+				kebab.add("-");
+			}
+			kebab.add(lower);
+		}
+		return pluginSlug + "-" + kebab.toString();
 	}
 
 	/** Text that WordPress prints as HTML (page titles, menu titles, field labels): 1 to 100 characters of a plain-text alphabet. */
@@ -143,6 +222,166 @@ final class PluginPlanRules {
 	public static function validBlockName(value:String):Bool {
 		return whole(BLOCK_NAME, value);
 	}
+
+	/**
+		Whether WordPress 7.0 itself stores an option under this name, so a
+		setting with it would overwrite core data: each option that
+		`populate_options()` in `wp-admin/includes/schema.php` creates
+		(`CORE_OPTIONS`), the other options core writes (`OTHER_CORE_OPTIONS`),
+		and the names core builds from a variable part (`CORE_OPTION_PREFIXES`
+		and `CORE_OPTION_SUFFIXES`).
+	**/
+	public static function coreOption(name:String):Bool {
+		return CORE_OPTIONS.indexOf(name) >= 0
+			|| OTHER_CORE_OPTIONS.indexOf(name) >= 0
+			|| Lambda.exists(CORE_OPTION_PREFIXES, prefix -> StringTools.startsWith(name, prefix))
+			|| Lambda.exists(CORE_OPTION_SUFFIXES, suffix -> StringTools.endsWith(name, suffix));
+	}
+
+	/** Options that WordPress 7.0 writes outside `populate_options()`, each with the file that writes or reads it. */
+	static final OTHER_CORE_OPTIONS = [
+		"widget_block", // wp-admin/includes/upgrade.php (wp_install_defaults)
+		"auto_update_plugins", // wp-admin/plugins.php, a site option, which a single site stores as an option
+		"auto_update_themes", // wp-admin/themes.php, wp-admin/includes/theme.php, a site option
+		"sidebars_widgets", // wp-includes/widgets.php
+		"recently_activated", // wp-admin/plugins.php
+		"nav_menu_options", // wp-includes/nav-menu.php
+		"theme_switched", // wp-includes/theme.php
+		"current_theme", // wp-includes/theme.php
+		"fresh_site", // wp-admin/includes/upgrade.php (wp_install)
+		"db_upgraded", // wp-admin/includes/upgrade.php
+		"can_compress_scripts", // wp-includes/script-loader.php
+		"stylesheet_root", // wp-includes/theme.php
+		"template_root", // wp-includes/theme.php
+		"site_logo", // wp-includes/blocks/site-logo.php
+		"recovery_keys" // wp-includes/class-wp-recovery-mode-key-service.php
+	];
+
+	/**
+		Starts of option names that WordPress 7.0 builds: `widget_` and a
+		widget's id base (`WP_Widget`, wp-includes/class-wp-widget.php), and
+		`theme_mods_` and a theme's stylesheet (wp-includes/theme.php).
+	**/
+	static final CORE_OPTION_PREFIXES = ["widget_", "theme_mods_"];
+
+	/**
+		Ends of option names that WordPress 7.0 builds: the database table
+		prefix and `user_roles`, where `WP_Roles` keeps the roles
+		(wp-includes/class-wp-roles.php; the table prefix is each site's own
+		configuration), and a taxonomy and `_children`, its term hierarchy
+		(`_get_term_hierarchy`, wp-includes/taxonomy.php).
+	**/
+	static final CORE_OPTION_SUFFIXES = ["user_roles", "_children"];
+
+	/**
+		The options `populate_options()` creates in WordPress 7.0, in its
+		order: the keys of its `$defaults` array, then `initial_db_version`,
+		which it adds on a single site. Read from the pinned
+		`docker.io/library/wordpress` 7.0 image that the WordPress lanes run.
+	**/
+	static final CORE_OPTIONS = [
+		"siteurl",
+		"home",
+		"blogname",
+		"blogdescription",
+		"users_can_register",
+		"admin_email",
+		"start_of_week",
+		"use_balanceTags",
+		"use_smilies",
+		"require_name_email",
+		"comments_notify",
+		"posts_per_rss",
+		"rss_use_excerpt",
+		"mailserver_url",
+		"mailserver_login",
+		"mailserver_pass",
+		"mailserver_port",
+		"default_category",
+		"default_comment_status",
+		"default_ping_status",
+		"default_pingback_flag",
+		"posts_per_page",
+		"date_format",
+		"time_format",
+		"links_updated_date_format",
+		"comment_moderation",
+		"moderation_notify",
+		"permalink_structure",
+		"rewrite_rules",
+		"hack_file",
+		"blog_charset",
+		"moderation_keys",
+		"active_plugins",
+		"category_base",
+		"ping_sites",
+		"comment_max_links",
+		"gmt_offset",
+		"default_email_category",
+		"recently_edited",
+		"template",
+		"stylesheet",
+		"comment_registration",
+		"html_type",
+		"use_trackback",
+		"default_role",
+		"db_version",
+		"uploads_use_yearmonth_folders",
+		"upload_path",
+		"blog_public",
+		"default_link_category",
+		"show_on_front",
+		"tag_base",
+		"show_avatars",
+		"avatar_rating",
+		"upload_url_path",
+		"thumbnail_size_w",
+		"thumbnail_size_h",
+		"thumbnail_crop",
+		"medium_size_w",
+		"medium_size_h",
+		"avatar_default",
+		"large_size_w",
+		"large_size_h",
+		"image_default_link_type",
+		"image_default_size",
+		"image_default_align",
+		"close_comments_for_old_posts",
+		"close_comments_days_old",
+		"thread_comments",
+		"thread_comments_depth",
+		"page_comments",
+		"comments_per_page",
+		"default_comments_page",
+		"comment_order",
+		"sticky_posts",
+		"widget_categories",
+		"widget_text",
+		"widget_rss",
+		"uninstall_plugins",
+		"timezone_string",
+		"page_for_posts",
+		"page_on_front",
+		"default_post_format",
+		"link_manager_enabled",
+		"finished_splitting_shared_terms",
+		"site_icon",
+		"medium_large_size_w",
+		"medium_large_size_h",
+		"wp_page_for_privacy_policy",
+		"show_comments_cookies_opt_in",
+		"admin_email_lifespan",
+		"disallowed_keys",
+		"comment_previously_approved",
+		"auto_plugin_theme_update_emails",
+		"auto_update_core_dev",
+		"auto_update_core_minor",
+		"auto_update_core_major",
+		"wp_force_deactivated_plugins",
+		"wp_attachment_pages_enabled",
+		"wp_notes_notify",
+		"initial_db_version"
+	];
 
 	/**
 		WordPress's own settings groups (`wp-admin/options.php` in WordPress

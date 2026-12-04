@@ -15,22 +15,9 @@ class PluginPlanTools {
 		return method.className + "." + method.methodName;
 	}
 
-	/**
-		Whether a hook callback, route handler, or render function parameter
-		is a setting parameter: its name starts with the plugin's option
-		prefix, so the adapter passes that setting's stored value instead of a
-		WordPress argument.
-	**/
-	public static function isSetting(plan:PluginPlan, parameter:PluginHookParameter):Bool {
-		return StringTools.startsWith(parameter.name, PluginPlanRules.optionPrefix(plan.slug));
-	}
-
-	/** WordPress accepted_args: how many of the hook's arguments the callback takes; its setting parameters come from the options. */
-	public static function acceptedArgs(plan:PluginPlan, hook:PluginHook):Int {
-		return [
-			for (parameter in hook.callback.parameters)
-				if (!isSetting(plan, parameter)) parameter
-		].length;
+	/** WordPress accepted_args: how many of the hook's arguments the callback takes; its settings objects come from the options. */
+	public static function acceptedArgs(hook:PluginHook):Int {
+		return hook.callback.parameters.length;
 	}
 
 	/** Every setting of every settings page, in declaration order. */
@@ -38,21 +25,15 @@ class PluginPlanTools {
 		return [for (page in plan.settingsPages) for (setting in page.settings) setting];
 	}
 
-	/** The settings the render function of this dynamic block takes after its attributes, as the plan records them. */
-	public static function renderSettings(plan:PluginPlan, block:String, className:String, methodName:String):Array<PluginSetting> {
+	/** The settings objects the render function of this dynamic block takes after its attributes, as the plan records them. */
+	public static function renderSettings(plan:PluginPlan, block:String, className:String, methodName:String):Array<PluginSettingsParameter> {
 		for (render in plan.blockRenders) {
 			if (render.block == block) {
 				if (render.className != className || render.methodName != methodName) {
 					throw new CliFailure("WPHX3301", "the plugin plan records another render function for block " + block, 6, "haxe-typing-and-plan", null,
 						["Rebuild; the plugin plan and the editor entry must come from the same build."]);
 				}
-				final declared = settings(plan);
-				return [
-					for (parameter in render.settings)
-						for (setting in declared)
-							if (setting.name == parameter.name)
-								setting
-				];
+				return render.settings;
 			}
 		}
 		throw new CliFailure("WPHX3301", "the plugin plan does not record the render function of block " + block, 6, "haxe-typing-and-plan", null,
@@ -80,9 +61,10 @@ class PluginPlanTools {
 		final seen = [for (callback in distinct) identity(callback) => true];
 		for (page in plan.settingsPages) {
 			for (setting in page.settings) {
-				if (!seen.exists(identity(setting.sanitize))) {
-					seen.set(identity(setting.sanitize), true);
-					result.push(setting.sanitize);
+				final sanitize = setting.sanitize;
+				if (sanitize != null && !seen.exists(identity(sanitize))) {
+					seen.set(identity(sanitize), true);
+					result.push(sanitize);
 				}
 			}
 		}
