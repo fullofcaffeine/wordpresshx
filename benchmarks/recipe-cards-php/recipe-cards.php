@@ -15,5 +15,6 @@ defined( 'ABSPATH' ) || exit;
 
 require_once __DIR__ . '/includes/hooks.php';
 require_once __DIR__ . '/includes/rest-api.php';
+require_once __DIR__ . '/includes/rest-posts.php';
 require_once __DIR__ . '/includes/block.php';
 require_once __DIR__ . '/includes/settings.php';
