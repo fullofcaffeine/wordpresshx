@@ -35,6 +35,7 @@ using wordpresshx.cli.project.PluginPlanTools;
 **/
 class PluginPrivatePhpProfile {
 	static inline final POLYFILL_CONSTANT = "WORDPRESSHX_PRIVATE_POLYFILLS_V1_SHA256";
+	static inline final HAXE_ERROR_HANDLER_CONSTANT = "HAXE_CUSTOM_ERROR_HANDLER";
 
 	public static function emit(plan:PluginPlan, runtime:Null<PluginPrivateRuntime>, blocks:Array<WordPressBlockRegistration>,
 			markup:Null<PluginMarkupCompilation>, renderMethods:Array<PhpMethod>):Array<PluginEmittedFile> {
@@ -201,6 +202,7 @@ class PluginPrivatePhpProfile {
 				PhpExprStmt(PhpFunctionCall("error_log", [PhpString("WPHX5202 WordPressHx private runtime rejected its class map.")])),
 				PhpReturn(PhpBool(false))
 			]),
+			keepWordPressErrorHandling(),
 			PhpLocal("autoload_registered", PhpFunctionCall("spl_autoload_register", [
 				PhpClosure([PhpParameter.named(id("class_name"), PhpStringType)], [new PhpClosureCapture(id("class_map"))], [
 					PhpIf(PhpFunctionCall("isset", [PhpArrayRead(PhpVar("class_map"), PhpVar("class_name"))]),
@@ -222,6 +224,36 @@ class PluginPrivatePhpProfile {
 			PhpReturn(PhpBool(true))
 		]);
 		return new WordPressPhpPrinter().print(new PhpFile("includes/autoload.php", null, true, [], statements)).source;
+	}
+
+	/**
+		Defines `HAXE_CUSTOM_ERROR_HANDLER` as true before the class map can
+		load a private class, unless something defined it already.
+
+		The first private class that an adapter calls loads the stock Haxe
+		`php\Boot` class, and `Boot::__hx__init` then sets
+		`error_reporting(E_ALL & ~E_DEPRECATED)` and installs an error handler
+		that throws `ErrorException` for every reported warning and notice. It
+		undoes both only when another handler was installed first, and
+		WordPress core installs none. Without this constant, a WordPressHx
+		plugin turns notices back on when `WP_DEBUG` is off, and turns every
+		warning or notice of the rest of the request, from any plugin, theme or
+		core and from `_doing_it_wrong()`, into an uncaught exception, which is
+		a fatal error. The constant is Haxe 4.3.7's switch for a host that owns
+		error handling, as WordPress does (`wp_debug_mode`).
+
+		A PHP constant is process-wide. Every WordPressHx plugin defines the
+		same value, so the first one to load decides for all of them. A stock
+		Haxe PHP runtime of another kind that boots later in the request also
+		leaves error handling to WordPress, as it already does whenever another
+		plugin installed a handler first. A value the site defined itself, for
+		example in `wp-config.php`, is kept.
+	**/
+	static function keepWordPressErrorHandling():PhpStmt {
+		return PhpIf(PhpNot(PhpFunctionCall("defined", [PhpString(HAXE_ERROR_HANDLER_CONSTANT)])), [
+			PhpComment("Leave error_reporting and the error handler to WordPress: stock Haxe would turn every warning and notice into an exception."),
+			PhpExprStmt(PhpFunctionCall("define", [PhpString(HAXE_ERROR_HANDLER_CONSTANT), PhpBool(true)]))
+		]);
 	}
 
 	static function requiredPolyfillPath(runtime:PluginPrivateRuntime):String {
