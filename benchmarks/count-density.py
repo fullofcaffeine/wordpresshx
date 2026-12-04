@@ -109,11 +109,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-CAPABILITIES = ("hooks", "rest", "block", "settings", "plugin", "config")
+CAPABILITIES = ("hooks", "rest", "data", "block", "settings", "plugin", "config")
 CODE = CAPABILITIES[:-1]
 TITLES = {
     "hooks": "Action and filter",
     "rest": "REST routes",
+    "data": "WordPress data API",
     "block": "Dynamic block",
     "settings": "Settings page",
     "plugin": "Plugin declaration",
@@ -155,6 +156,7 @@ SIDES = {
             "recipe-cards.php": "plugin",
             "includes/hooks.php": "hooks",
             "includes/rest-api.php": "rest",
+            "includes/rest-posts.php": "data",
             "includes/block.php": "block",
             "includes/settings.php": "settings",
             **TWIN_BLOCK,
@@ -199,6 +201,7 @@ PARTS = {
     "single": (
         ("recipe-cards.php", "hooks", r"^ \* The init action and the the_title filter\.$", "section"),
         ("recipe-cards.php", "rest", r"^ \* REST API routes under recipe-cards/v1\.$", "section"),
+        ("recipe-cards.php", "data", r"^ \* REST routes under recipe-cards/v1 that read posts and the site name\.$", "section"),
         ("recipe-cards.php", "block", r"^ \* The Recipe card block\.$", "section"),
         ("recipe-cards.php", "settings", r"^ \* Settings > Recipe cards:", "section"),
     ),
