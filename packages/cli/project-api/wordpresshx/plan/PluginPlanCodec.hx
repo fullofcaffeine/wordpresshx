@@ -4,7 +4,7 @@ import haxe.Exception;
 import wordpresshx.plan.PluginPlan;
 
 /**
-	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v9`, defined once
+	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v10`, defined once
 	for both directions. The `WordPress.plugin` macro writes a plan with
 	`write` (in the Haxe macro interpreter), and `wphx` reads it back with
 	`read` (in Node).
@@ -23,7 +23,7 @@ import wordpresshx.plan.PluginPlan;
 	`r.field(...)` line to its record here.
 **/
 class PluginPlanCodec {
-	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v9";
+	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v10";
 
 	/** The plan as one line of JSON, without the final line feed. */
 	public static function write(plan:PluginPlan):String {
@@ -111,11 +111,42 @@ class PluginPlanCodec {
 			throw new PlanCodecError("plugin route permission must be an object");
 	});
 
+	static inline final RESPONSE_KIND = "plugin route response must be String, Int, Bool, an array of fields, or an object with items";
+
+	/**
+		A route response: a value type as its name (`"Int"`), a record as the
+		array of its fields (`[{"name":"id","type":"Int"}]`, the form of a
+		flat record since v8), and an array as `{"items":<type>}`.
+	**/
+	static final RESPONSE:PlanCodec<PluginResponse> = new PlanCodec((response:PluginResponse) -> switch response {
+		case ResponseValue(type): RESPONSE_VALUE.write(type);
+		case ResponseRecord(fields): PlanCodec.list(RESPONSE_FIELD.codec).write(fields);
+		case ResponseList(item): RESPONSE_LIST.codec.write(item);
+	}, (json:PlanJson, field:String) -> switch json {
+		case PlanString(_): ResponseValue(RESPONSE_VALUE.read(json, field));
+		case PlanArray(_): ResponseRecord(PlanCodec.list(RESPONSE_FIELD.codec).read(json, field));
+		case PlanObject(_): ResponseList(RESPONSE_LIST.codec.read(json, field));
+		case _: throw new PlanCodecError(RESPONSE_KIND);
+	});
+
+	static final RESPONSE_VALUE:PlanCodec<PluginHookValue> = PlanCodec.closed([HookString, HookInt, HookBool], value -> value, RESPONSE_KIND);
+
+	static final RESPONSE_FIELD:PlanRecord<PluginResponseField> = PlanRecord.sorted("plugin route handler response field",
+		(r:PlanFields<PluginResponseField>) -> {
+			name: r.field("name", PlanCodec.text, responseField -> responseField.name),
+			type: r.field("type", RESPONSE, responseField -> responseField.type)
+		});
+
+	/** The item type of an array response. */
+	static final RESPONSE_LIST:PlanRecord<PluginResponse> = PlanRecord.sorted("plugin route response array", (r:PlanFields<PluginResponse>) -> {
+		return r.field("items", RESPONSE, item -> item);
+	});
+
 	static final HANDLER:PlanRecord<PluginRouteHandler> = PlanRecord.sorted("plugin route handler", (r:PlanFields<PluginRouteHandler>) -> {
 		className: r.field("className", PlanCodec.text, handler -> handler.className),
 		methodName: r.field("methodName", PlanCodec.text, handler -> handler.methodName),
 		parameters: r.field("parameters", parameters("plugin route handler parameter"), handler -> handler.parameters),
-		response: r.field("response", parameters("plugin route handler response field"), handler -> handler.response),
+		response: r.field("response", RESPONSE, handler -> handler.response),
 		nullable: r.field("nullable", PlanCodec.boolean, handler -> handler.nullable),
 		location: r.merged(RANGE, handler -> handler.location)
 	});
