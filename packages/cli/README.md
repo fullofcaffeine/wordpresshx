@@ -1458,9 +1458,108 @@ plugins active and with no plugins. `error_reporting()`, the error handler,
 and what PHP logs and shows must be the same as WordPress documents. Each
 private runtime must have booted.
 
-Limits: `Boot` still calls `mb_internal_encoding('UTF-8')` when it boots.
-This changes the request only on a site whose `blog_charset` is not UTF-8.
-The checks run WordPress through PHP's command line, not through a web server.
+Limits: the checks run WordPress through PHP's command line, not through a
+web server. `Boot` also sets the multibyte encoding; see the next section.
+
+## Site requirements: mbstring and UTF-8
+
+A plugin with hook callbacks, REST routes or settings callbacks runs them in
+its private runtime, which is stock Haxe PHP. That runtime needs two things
+from the site:
+
+- **The PHP mbstring extension.** Stock Haxe compiles `String` methods to
+  mbstring functions: `length` to `mb_strlen`, `substr` and `charAt` to
+  `mb_substr`, `toUpperCase` to `mb_strtoupper`, and `String.fromCharCode`
+  to `mb_chr`. WordPress 7.0 itself requires only the json and hash
+  extensions.
+- **UTF-8 as the site encoding** (the `blog_charset` option, which is UTF-8
+  on every site that WordPress installs). These mbstring calls pass no
+  encoding, so they use PHP's internal encoding. WordPress sets that encoding
+  from `blog_charset` in `wp_set_internal_encoding()`, just after it loads
+  the plugin files. When the first private class loads, `Boot` calls
+  `mb_internal_encoding('UTF-8')` for the whole request. On a UTF-8 site this
+  changes nothing.
+
+Before this was fixed (`wordpresshx-khj.1.44`), a WordPressHx plugin did not
+check either one:
+
+- On a site whose `blog_charset` was ISO-8859-1, `mb_internal_encoding()` was
+  ISO-8859-1 at `plugins_loaded` and UTF-8 after the plugin's `init`
+  callback, for every later plugin, theme and core function.
+- On a PHP without mbstring, the first callback into Haxe (here `init`, on
+  every request) stopped with "Call to undefined function
+  mb_internal_encoding()".
+
+Setting the old encoding back after `Boot` does not help. The runtime's
+strings would then use the site's encoding: `"Café ☺".length` is 9 and not
+6, and `toUpperCase` and `charAt` break UTF-8 characters.
+
+So the generated loader, `includes/autoload.php`, first checks that
+`mb_internal_encoding` exists and that `is_utf8_charset(get_bloginfo('charset'))`
+is true. If either check fails, the plugin does not start. The loader defines
+no polyfill, constant or class map, the plugin registers none of its hooks,
+and no Haxe code runs, so the request is the same as without the plugin.
+The plugin says why, with one of these messages:
+
+- `<Name> (<slug>) cannot run: it needs the PHP mbstring extension.`
+- `<Name> (<slug>) cannot run: it needs UTF-8 as the site encoding (the blog_charset option).`
+
+It shows the message in three places:
+
+- **At activation.** The plugin stops its own activation with `wp_die()`.
+  The Plugins screen shows the message on a WordPress error page with a
+  Back link, and the plugin stays inactive.
+- **On admin screens.** If the plugin was activated before the site changed,
+  users who can activate plugins see the message in an error notice.
+- **In the PHP error log**, on each request, after the code `WPHX5207`.
+
+All WordPressHx plugins of a request check the same two things, so all of
+them start or none does. The checks use the site's own setting, so a plugin
+does not start on a site whose `blog_charset` is not UTF-8 even if its code
+handles only ASCII text.
+
+The generated adapters need neither check. They test values with
+`is_string`, `is_int`, `is_bool` and `is_array`, compare strings byte by
+byte, check REST path strings with `wp_is_valid_utf8()` (which WordPress
+provides without mbstring too), and escape output with `esc_html`,
+`esc_attr` and `esc_url`, which use `blog_charset`. A plugin's markup package
+(server HXX compiled by reflaxe.php) does not use mbstring or the internal
+encoding: its `String.length` counts UTF-8 characters with
+`preg_split('//u')`. So a plugin with only blocks and a markup package has no
+private runtime and no check.
+
+`scripts/scaffold/error_probe.py` (`check_requirements`) checks this in
+WordPress 7.0, in the private runtime lane of `test-plugin-production.py`,
+with two WordPressHx plugins active. It runs two sites: one whose
+`blog_charset` is ISO-8859-1, and one whose PHP has no
+`mb_internal_encoding`. On each site:
+
+- WordPress loads, and neither private runtime boots;
+- every step returns what it returns without the plugins, and an ordinary
+  must-use plugin reads the encoding that WordPress set (ISO-8859-1, or none)
+  after each step;
+- the error log has both `WPHX5207` messages, and an administrator's
+  `admin_notices` shows both notices;
+- activating a plugin stops with its message, and the plugin stays inactive;
+  activating it again on a UTF-8 site with mbstring succeeds.
+
+The same lane, and `test-plugin-settings.py`, require the encoding to stay
+UTF-8 in every step on a UTF-8 site.
+
+Limits:
+
+- The official PHP image builds mbstring into PHP, so the lane removes only
+  `mb_internal_encoding` with `disable_functions`. Removing every mbstring
+  function would stop WordPress 7.0 itself, which picks its UTF-8 functions
+  with `extension_loaded('mbstring')`. A run by hand on a PHP 8.4 built
+  without mbstring (Alpine `php84` and `php84-mysqli`) showed the same
+  result: WordPress loads, no runtime boots, and the notices and the
+  activation message appear. CI does not run that PHP.
+- The Plugins screen check was made by hand over HTTP; the lane calls
+  `activate_plugin()` directly.
+- If other code changes the internal encoding after WordPress sets it, the
+  first callback into a private runtime sets it back to UTF-8.
+- The messages are in English and not translated.
 
 ## Installable plugin ZIP
 

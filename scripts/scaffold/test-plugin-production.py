@@ -1156,6 +1156,7 @@ def exercise_private_runtime(
     wordpress_summary = json.loads(wordpress.stdout.splitlines()[-1])
     assert wordpress_summary["outcome"] == "passed"
     assert wordpress_summary["errorHandling"]["outcome"] == "passed"
+    assert wordpress_summary["errorHandling"]["runtimeRequirements"]["outcome"] == "passed"
     assert third_plan["kind"] == "plugin"
     return {
         "schema": "wordpress-hx.sdk024-private-runtime-result.v1",

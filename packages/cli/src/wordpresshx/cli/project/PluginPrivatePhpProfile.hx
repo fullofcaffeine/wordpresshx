@@ -167,7 +167,7 @@ class PluginPrivatePhpProfile {
 			])),
 			PhpReturn(PhpBool(false))
 		];
-		final statements:Array<PhpStmt> = [
+		final statements:Array<PhpStmt> = requireRuntimeEnvironment(plan).concat([
 			PhpLocal("polyfill_sha256", PhpString(runtime.polyfillSha256)),
 			PhpLocal("owned_polyfill", PhpBinop(".", PhpMagicConst("__DIR__"), PhpString("/../private/wordpresshx/runtime/" + requiredPolyfillPath(runtime)))),
 			PhpLocal("owned_polyfill_sha256",
@@ -220,13 +220,99 @@ class PluginPrivatePhpProfile {
 				])),
 				PhpReturn(PhpBool(false))
 			])
-		].concat(markupIncludes(markup)).concat([
+		]).concat(markupIncludes(markup)).concat([
 			includePublic("/Bootstrap.php"),
 			includePublic("/PrivateBridge.php"),
 			includePublic("/register-adapters.php"),
 			PhpReturn(PhpBool(true))
 		]);
 		return new WordPressPhpPrinter().print(new PhpFile("includes/autoload.php", null, true, [], statements)).source;
+	}
+
+	/**
+		Stops the loader, before it defines anything, when the private runtime
+		cannot run on this site, and says why.
+
+		The private runtime is stock Haxe 4.3.7 PHP. Its `String` methods call
+		mbstring functions without an encoding argument: `length` is
+		`mb_strlen`, `substr` and `charAt` are `mb_substr`, `toUpperCase` is
+		`mb_strtoupper`, `String.fromCharCode` is `mb_chr`. So when the first
+		private class loads, `Boot::__hx__init` calls
+		`mb_internal_encoding('UTF-8')`, for the whole request. The loader
+		starts the runtime only where that call is harmless:
+
+		- The mbstring functions exist. WordPress 7.0 requires only the json
+		  and hash extensions; without mbstring, the first callback into Haxe
+		  stopped with "Call to undefined function mb_internal_encoding()".
+		  The loader checks the function that `Boot` calls first, as
+		  WordPress's `wp_set_internal_encoding()` does.
+		- The site's charset is UTF-8. `wp_set_internal_encoding()` sets the
+		  internal encoding from the `blog_charset` option (UTF-8 when it is
+		  empty, as `get_bloginfo('charset')` reads it) just after the plugin
+		  files load, so on a UTF-8 site `Boot`'s call changes nothing. On
+		  another charset it changed the encoding for every later plugin,
+		  theme and core function. Setting the old encoding back after `Boot`
+		  is not an option: the runtime's strings would then count bytes, and
+		  `toUpperCase` and `charAt` would break UTF-8 characters.
+
+		Otherwise the plugin does not start: the loader defines no polyfill,
+		constant or class map, the plugin registers none of its hooks, and no
+		Haxe code runs. The loader logs WPHX5207 with the reason, stops the
+		plugin's activation with that reason through `wp_die()`, and shows it
+		in an error notice to users who can activate plugins. Every
+		WordPressHx plugin of the request checks the same two things, so all
+		of them start or none does.
+	**/
+	static function requireRuntimeEnvironment(plan:PluginPlan):Array<PhpStmt> {
+		final plugin = plan.name + " (" + plan.slug + ")";
+		final requirement = PhpVar("runtime_requirement");
+		final capture = [new PhpClosureCapture(id("runtime_requirement"))];
+		final message = PhpFunctionCall("esc_html", [requirement]);
+		return [
+			PhpIfElse(PhpNot(PhpFunctionCall("function_exists", [PhpString("mb_internal_encoding")])), [
+				PhpLocal("runtime_requirement", PhpString(plugin + " cannot run: it needs the PHP mbstring extension."))
+			], [
+				PhpLocal("runtime_requirement",
+					PhpTernary(PhpFunctionCall("is_utf8_charset", [PhpFunctionCall("get_bloginfo", [PhpString("charset")])]), PhpString(""),
+						PhpString(plugin + " cannot run: it needs UTF-8 as the site encoding (the blog_charset option).")))
+			]),
+			PhpIf(PhpBinop("!==", PhpString(""), requirement), [
+				PhpComment("Stock Haxe strings need mbstring, and Boot sets mb_internal_encoding('UTF-8') for the whole request."),
+				PhpExprStmt(PhpFunctionCall("error_log", [PhpBinop(".", PhpString("WPHX5207 "), requirement)])),
+				PhpExprStmt(PhpFunctionCall("register_activation_hook", [
+					PhpBinop(".", PhpFunctionCall("dirname", [PhpMagicConst("__DIR__")]), PhpString("/" + plan.slug + ".php")),
+					PhpClosure([], capture, [
+						PhpExprStmt(PhpFunctionCall("wp_die", [
+							message,
+							PhpString(""),
+							PhpLongArray([
+								{
+									key: PhpString("back_link"),
+									value: PhpBool(true)
+								}
+							])
+						]))
+					], true, PhpVoidType)
+				])),
+				PhpExprStmt(PhpFunctionCall("add_action", [
+					PhpString("admin_notices"),
+					PhpClosure([], capture, [
+						PhpIf(PhpFunctionCall("current_user_can", [PhpString("activate_plugins")]), [
+							PhpExprStmt(PhpFunctionCall("wp_admin_notice", [
+								message,
+								PhpLongArray([
+									{
+										key: PhpString("type"),
+										value: PhpString("error")
+									}
+								])
+							]))
+						])
+					], true, PhpVoidType)
+				])),
+				PhpReturn(PhpBool(false))
+			])
+		];
 	}
 
 	/**

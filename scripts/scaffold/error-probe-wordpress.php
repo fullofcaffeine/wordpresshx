@@ -17,15 +17,21 @@ declare(strict_types=1);
 //   {"entry": "option", "name": <name>, "value": <v>}  update_option, which runs the setting's
 //                                                      sanitize callback, then get_option
 //   {"entry": "blocks", "content": <html>}             do_blocks, which renders dynamic blocks
+//   {"entry": "notices"}                               the admin notices an administrator sees
+//   {"entry": "deactivate", "plugin": <file>}          deactivate_plugins
+//   {"entry": "activate", "plugin": <file>}            activate_plugin, which the Plugins screen and
+//                                                      WP-CLI call; the result says whether the plugin
+//                                                      stopped its activation with wp_die(), and why
 //
 // After the entry, the must-use plugin raises an E_USER_WARNING, an
 // E_USER_NOTICE and an undefined-array-key warning. For each step the driver
 // prints what happened: the entry's result, error_reporting(), the error
-// handler in place, whether each private runtime's Boot class was loaded,
-// whether each raised error let the code continue, and what PHP logged and
-// displayed in the step. PHP's standard handler writes each reported error
-// to error_log (a temporary file here) and, when display_errors is on, to
-// the output (captured here). The driver installs no error handler.
+// handler in place, the multibyte internal encoding (null without mbstring),
+// whether each private runtime's Boot class was loaded, whether each raised
+// error let the code continue, and what PHP logged and displayed in the step.
+// PHP's standard handler writes each reported error to error_log (a temporary
+// file here) and, when display_errors is on, to the output (captured here).
+// The driver installs no error handler.
 
 $_SERVER['HTTP_HOST'] = 'wordpresshx.test';
 $_SERVER['HTTPS'] = 'off';
@@ -42,7 +48,8 @@ $plan = json_decode($argv[1], true, 16, JSON_THROW_ON_ERROR);
 
 require_once '/var/www/html/wp-load.php';
 
-if (!function_exists('wordpresshx_error_probe_raise') || !isset($GLOBALS['wordpresshx_error_probe_level'])) {
+if (!function_exists('wordpresshx_error_probe_raise') || !isset($GLOBALS['wordpresshx_error_probe_level'])
+    || !array_key_exists('wordpresshx_error_probe_plugins_loaded_encoding', $GLOBALS)) {
     fwrite(STDERR, "the error probe must-use plugin is not loaded\n");
     exit(2);
 }
@@ -95,8 +102,70 @@ function wordpresshx_error_probe_entry(array $step)
             return get_option($step['name']);
         case 'blocks':
             return do_blocks($step['content']);
+        case 'notices':
+            return wordpresshx_error_probe_notices();
+        case 'deactivate':
+            deactivate_plugins($step['plugin'], true);
+            return is_plugin_active($step['plugin']);
+        case 'activate':
+            return wordpresshx_error_probe_activate($step['plugin']);
     }
     throw new InvalidArgumentException('unknown entry');
+}
+
+/** The multibyte internal encoding in place; null when PHP has no mbstring functions. */
+function wordpresshx_error_probe_encoding(): ?string
+{
+    return function_exists('mb_internal_encoding') ? mb_internal_encoding() : null;
+}
+
+/** What admin_notices prints for the installed administrator (user 1). */
+function wordpresshx_error_probe_notices(): string
+{
+    wp_set_current_user(1);
+    ob_start();
+    do_action('admin_notices');
+    $notices = (string) ob_get_clean();
+    wp_set_current_user(0);
+    return $notices;
+}
+
+/** Thrown by the wp_die() handler of an activation, so the driver can report the message and go on. */
+final class WordPressHxErrorProbeDied extends RuntimeException
+{
+}
+
+/**
+ * Activates a plugin with activate_plugin(), which includes its main file
+ * and runs its activation hooks. A plugin may stop its activation with
+ * wp_die(); the Plugins screen then shows the message and the plugin stays
+ * inactive. The driver replaces only the wp_die() handler, to record the
+ * message instead of ending the request.
+ */
+function wordpresshx_error_probe_activate(string $plugin): array
+{
+    $handler = static function (): callable {
+        return static function ($message): void {
+            throw new WordPressHxErrorProbeDied(is_string($message) ? $message : gettype($message));
+        };
+    };
+    $level = ob_get_level();
+    $died = null;
+    $error = null;
+    add_filter('wp_die_handler', $handler);
+    try {
+        $result = activate_plugin($plugin);
+        $error = is_wp_error($result) ? $result->get_error_code() : null;
+    } catch (WordPressHxErrorProbeDied $stopped) {
+        $died = $stopped->getMessage();
+    } finally {
+        remove_filter('wp_die_handler', $handler);
+        // activate_plugin() buffers the plugin's output; wp_die() left it open.
+        while (ob_get_level() > $level) {
+            ob_end_clean();
+        }
+    }
+    return array('active' => is_plugin_active($plugin), 'died' => $died, 'error' => $error);
 }
 
 $steps = array();
@@ -113,6 +182,7 @@ foreach ($plan['steps'] as $step) {
     }
     $level = error_reporting();
     $handler = wordpresshx_error_probe_handler();
+    $encoding = wordpresshx_error_probe_encoding();
     $raised = array();
     foreach (array('user-warning', 'user-notice', 'undefined-key') as $kind) {
         try {
@@ -133,6 +203,7 @@ foreach ($plan['steps'] as $step) {
     $steps[$step['label']] = array(
         'booted' => $booted,
         'displayed' => wordpresshx_error_probe_errors($displayed),
+        'encoding' => $encoding,
         'handler' => $handler,
         'level' => $level,
         'logged' => wordpresshx_error_probe_errors($logged),
@@ -145,6 +216,7 @@ foreach ($plan['steps'] as $step) {
 echo wp_json_encode(
     array(
         'activePlugins' => array_values((array) get_option('active_plugins', array())),
+        'encodingAtPluginsLoaded' => $GLOBALS['wordpresshx_error_probe_plugins_loaded_encoding'],
         'levelAtLoad' => $GLOBALS['wordpresshx_error_probe_level'],
         'steps' => $steps,
         'wordpressVersion' => get_bloginfo('version'),

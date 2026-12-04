@@ -177,9 +177,54 @@ The alternative was to save and restore the level and the handler around
 each plugin's first `Boot` load. It was rejected because it depends on the
 order of `Boot`'s internal `set_error_handler` calls.
 `scripts/scaffold/error_probe.py` checks the behavior in WordPress 7.0
-(`packages/cli/README.md`, "PHP error handling"). `Boot` still sets
-`mb_internal_encoding('UTF-8')`, which matters only on a site whose
-`blog_charset` is not UTF-8.
+(`packages/cli/README.md`, "PHP error handling"). `Boot` also sets
+`mb_internal_encoding('UTF-8')`; the next section covers it.
+
+### The private runtime starts only with mbstring on a UTF-8 site
+
+Added 2026-12-04 (`wordpresshx-khj.1.44`). Stock Haxe compiles `String`
+methods to mbstring calls without an encoding argument (`length` to
+`mb_strlen`, `substr` to `mb_substr`, `toUpperCase` to `mb_strtoupper`), and
+`Boot::__hx__init` calls `mb_internal_encoding('UTF-8')` for the whole
+request so that those calls count UTF-8 characters. WordPress sets the
+internal encoding from `blog_charset` (`wp_set_internal_encoding()`) after
+it loads the plugin files, and WordPress 7.0 requires only the json and hash
+extensions. So, before this fix, a generated plugin changed the encoding for
+every later plugin, theme and core function on a site whose `blog_charset`
+was not UTF-8. On a PHP without mbstring, its first callback into Haxe was a
+fatal error.
+
+The generated `includes/autoload.php` now checks, before it defines
+anything, that `mb_internal_encoding` exists and that
+`is_utf8_charset(get_bloginfo('charset'))` is true. On a UTF-8 site with
+mbstring, `Boot`'s call changes nothing. Otherwise the loader returns false:
+the plugin defines no polyfill, constant or class map, registers no hook of
+its own, and runs no Haxe code. It logs `WPHX5207` with the reason, stops
+its own activation with that reason through `wp_die()`, and shows it to
+users who can activate plugins in an error notice. Every WordPressHx plugin
+checks the same site state, so all of them start or none does.
+
+Two alternatives were rejected:
+
+- Set the previous encoding back after `Boot` loads. The runtime's strings
+  would then use the site's encoding: on ISO-8859-1, `"Café ☺".length` is 9,
+  and `toUpperCase` and `charAt` break UTF-8 characters. The stock Haxe
+  standard library cannot pass an explicit encoding without patching its
+  output, which the private lane does not do.
+- Keep the runtime working without mbstring with global `mb_*` polyfills.
+  Stock Haxe 4.3.7 PHP output calls twelve mbstring functions. Seven of
+  them (`mb_internal_encoding`, `mb_strtoupper`, `mb_strtolower`,
+  `mb_strpos`, `mb_strrpos`, `mb_convert_encoding` and `mb_check_encoding`)
+  have no fallback in WordPress's `compat.php` or in Haxe's
+  `_polyfills.php`. They would be new global functions, which other plugins
+  read as a sign that mbstring is installed.
+
+`scripts/scaffold/error_probe.py` (`check_requirements`) checks a site with
+`blog_charset` ISO-8859-1 and a PHP without `mb_internal_encoding` in
+WordPress 7.0 (`packages/cli/README.md`, "Site requirements: mbstring and
+UTF-8"). The markup package of a plugin is reflaxe.php output: it counts
+UTF-8 characters with `preg_split('//u')`, does not use mbstring, and loads
+no `Boot`, so it needs no check.
 
 ### Composer is conditional and absent from the MVP private lane
 

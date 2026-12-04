@@ -49,6 +49,18 @@ function add_action(string $hookName, array $callback, int $priority = 10, int $
     return true;
 }
 
+// The private runtime loader starts only on a UTF-8 site (WPHX5207); this
+// stub site is one, as wp_install() makes every new site.
+function get_bloginfo(string $show = '', string $filter = 'raw'): string
+{
+    return 'charset' === $show ? 'UTF-8' : '';
+}
+
+function is_utf8_charset(?string $blogCharset = null): bool
+{
+    return 'UTF-8' === $blogCharset;
+}
+
 // This stub is not WordPress: it ignores priorities and never fires init, so it
 // only calls the registered filterTitle adapters, in registration order.
 function apply_private_title_filters(string $title, int $postId): string

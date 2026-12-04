@@ -32,6 +32,18 @@ function add_action(string $hookName, array $callback, int $priority = 10, int $
     return true;
 }
 
+// The private runtime loader starts only on a UTF-8 site (WPHX5207); this
+// stub site is one, as wp_install() makes every new site.
+function get_bloginfo(string $show = '', string $filter = 'raw'): string
+{
+    return 'charset' === $show ? 'UTF-8' : '';
+}
+
+function is_utf8_charset(?string $blogCharset = null): bool
+{
+    return 'UTF-8' === $blogCharset;
+}
+
 $start = hrtime(true);
 require $argv[1];
 $result = (string) call_user_func(array($bridgeClass, 'filterTitle'), 'seed', 7);
