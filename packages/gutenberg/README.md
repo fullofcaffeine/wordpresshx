@@ -263,10 +263,11 @@ SDK-060 removes a common three-way drift problem: the Haxe attribute type, the
 browser registration, and WordPress' `block.json` can no longer describe
 different blocks. A public Haxe class is the attribute schema. Each public field
 is an attribute, and its initializer gives the attribute's type and default:
-`public final count = 6;` is an `integer` attribute whose default is `6`. Haxe
-generates the constructor, so the fields stay read-only without one. The
-initializer must be a literal: a string, number, `Bool`, enum constructor, or
-array of strings, numbers, or `Bool`s (`WPX6019`, reported at the initializer).
+`public final count = 6;` is an `integer` attribute whose default is `6`. No
+constructor is needed, the fields stay read-only, and user code cannot
+construct the class. The initializer must be a literal or an inline constant: a
+string, finite number, `Bool`, enum constructor, or array of strings, numbers,
+or `Bool`s (`WPX6019`, reported at the initializer).
 Where Haxe allows no initializer, in an extern class or for a final field that a
 hand-written constructor sets, `@:wpDefault(...)` gives the default instead; a
 field with both is `WPX6017`. Field metadata adds only the WordPress facts Haxe
@@ -342,11 +343,16 @@ the native partial-update capability, while `SaveProps<Attributes>` is a
 read-only serialization input. `EditAttributes.set(props, {message: next})`
 takes an object literal and checks it field by field at compile time: each
 field must be a public field of the attribute class (`WPX6102`), and each value
-must have that field's type (`WPX6103`). One call can set several fields. The
-literal itself becomes the native `props.setAttributes({message: next})` call
-Gutenberg expects. The selector form,
-`EditAttributes.set(props, selected -> selected.message, next)`, sets one field
-and emits the same call.
+must already have that field's type (`WPX6103`): `null`, a dynamically typed
+value such as the result of `haxe.Json.parse`, and an abstract that converts
+only through `@:to` are refused, because WordPress would store them as they
+are. An `Int` is accepted for a `Float` attribute. An enum attribute cannot be
+written yet (`WPX6106`): the editor would store the Haxe enum value rather than
+its `@:wpValue` string. One call can set several fields. Each value is emitted
+with its field's type, and the literal becomes the native
+`props.setAttributes({message: next})` call Gutenberg expects. The selector
+form, `EditAttributes.set(props, selected -> selected.message, next)`, sets one
+field with the same checks and emits the same call.
 
 This boundary prevents an edit setter from leaking into save code; it is not a
 general Haxe effect system. Application `save` and migration callbacks must

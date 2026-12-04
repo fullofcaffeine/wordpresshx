@@ -206,6 +206,15 @@ expect_compile_failure update_unknown_field "test-negative-static-block/update_u
 expect_compile_failure update_wrong_field_type "test-negative-static-block/update_wrong_field_type/Main.hx:14: characters 104-106 : WPX6103: attribute message expects String, found Int."
 expect_compile_failure update_without_value "test-negative-static-block/update_without_value/Main.hx:14: characters 79-107 : WPX6102: a selector update takes one value, as in EditAttributes.set(props, attributes -> attributes.message, value), or use an object literal: EditAttributes.set(props, {message: value})."
 expect_compile_failure update_extra_value "test-negative-static-block/update_extra_value/Main.hx:14: characters 96-102 : WPX6102: an object-literal attribute update takes no value argument; put each attribute in the object."
+expect_compile_failure update_not_literal "test-negative-static-block/update_not_literal/Main.hx:14: characters 113-119 : WPX6102: EditAttributes.set takes an object literal written in the call, as in EditAttributes.set(props, {count: 1}), or a field selector and a value, as in EditAttributes.set(props, attributes -> attributes.count, 1)."
+# Values that Haxe's loose unification would let through: null, a value of
+# the dynamic type (from haxe.Json.parse), and an abstract that converts only
+# through @:to. WordPress would store them as they are.
+expect_compile_failure update_null "test-negative-static-block/update_null/Main.hx:14: characters 104-108 : WPX6103: attribute message expects String, found null."
+expect_compile_failure update_dynamic_value "test-negative-static-block/update_dynamic_value/Main.hx:14: characters 89-110 : WPX6103: attribute message expects String, found Dynamic."
+expect_compile_failure update_abstract_conversion "test-negative-static-block/update_abstract_conversion/Main.hx:25: characters 89-101 : WPX6103: attribute message expects String, found Label."
+# The editor would store a Haxe enum value instead of its @:wpValue string.
+expect_compile_failure update_enum_attribute "test-negative-static-block/update_enum_attribute/Main.hx:22: characters 83-90 : WPX6106: EditAttributes.set cannot write the enum attribute tone yet: the editor would store the Haxe enum value, not its @:wpValue string."
 
 # DynamicBlock.register: the browser compile reads, but never types, the
 # server render function, so these checks are all it can do; the server
@@ -221,7 +230,8 @@ expect_compile_failure dynamic_second_block "WPX6119: this build bundles at most
 
 # A field initializer gives an attribute's type and default; it must be a
 # literal of a supported type, and @:wpDefault on the same field is an error.
-expect_compile_failure initializer_not_literal "test-negative-static-block/initializer_not_literal/Main.hx:8: characters 25-31 : WPX6019: the initializer of block attribute minutes must be a literal: a string, number, Bool, enum constructor, or array of strings, numbers or Bools" "${dynamic_arguments[@]}"
+expect_compile_failure initializer_not_literal "test-negative-static-block/initializer_not_literal/Main.hx:8: characters 25-31 : WPX6019: the initializer of block attribute minutes must be a literal or an inline constant: a string, number, Bool, enum constructor, or array of strings, numbers or Bools" "${dynamic_arguments[@]}"
+expect_compile_failure initializer_infinite "test-negative-static-block/initializer_infinite/Main.hx:8: characters 24-29 : WPX6019: the initializer of block attribute factor is 1e309, which is not a finite number" "${dynamic_arguments[@]}"
 expect_compile_failure initializer_unsupported_type "test-negative-static-block/initializer_unsupported_type/Main.hx:8: characters 2-37 : WPX6015: unsupported class block attribute type EReg" "${dynamic_arguments[@]}"
 expect_compile_failure initializer_and_default "test-negative-static-block/initializer_and_default/Main.hx:8: characters 2-13 : WPX6017: attribute title has an initializer and @:wpDefault; remove @:wpDefault, the initializer is the default" "${dynamic_arguments[@]}"
 
@@ -253,7 +263,9 @@ from pathlib import Path
 root = Path(sys.argv[1])
 expected = json.loads(Path(sys.argv[2]).read_text())
 plan = json.loads((root / "static-block-plan.json").read_text())
-assert [block["attributes"] for block in plan["blocks"]] == [expected["attributes"]], plan["blocks"]
+# Compared as canonical JSON text: Python's == takes False for 0 and 2.0 for 2.
+actual = json.dumps([block["attributes"] for block in plan["blocks"]], sort_keys=True)
+assert actual == json.dumps([expected["attributes"]], sort_keys=True), actual
 editor = (root / "initializers/Main.tsx").read_text()
 assert expected["editUpdate"] in editor, editor
 PY

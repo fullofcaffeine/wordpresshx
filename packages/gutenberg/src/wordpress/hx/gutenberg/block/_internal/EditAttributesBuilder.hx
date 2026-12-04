@@ -8,7 +8,10 @@ import haxe.macro.TypeTools;
 
 /**
 	Checks an attribute update, an object literal or a field selector with a
-	value, and emits one native partial attribute object.
+	value, and emits one native partial attribute object. Each value must
+	already have its field's type: no `null`, no dynamically typed value, and
+	no implicit abstract conversion, because WordPress stores exactly what the
+	editor passes.
 **/
 class EditAttributesBuilder {
 	public static function build(props:Expr, update:Expr, values:Array<Expr>):Expr {
@@ -27,10 +30,12 @@ class EditAttributesBuilder {
 		if (values.length > 0) {
 			Context.error("WPX6102: an object-literal attribute update takes no value argument; put each attribute in the object.", values[0].pos);
 		}
-		for (entry in fields) {
-			checkValue(classField(attributesType, entry.field, entry.expr.pos), entry.expr);
-		}
-		return macro @:pos(update.pos) wordpress.hx.gutenberg.block._internal.EditAttributesRuntime.apply($props, $update);
+		final checked:Array<ObjectField> = [
+			for (entry in fields)
+				{field: entry.field, expr: checkValue(classField(attributesType, entry.field, entry.expr.pos), entry.expr), quotes: entry.quotes}
+		];
+		final object:Expr = {expr: EObjectDecl(checked), pos: update.pos};
+		return macro @:pos(update.pos) wordpress.hx.gutenberg.block._internal.EditAttributesRuntime.apply($props, $object);
 	}
 
 	/** `attributes -> attributes.message` and one value. */
@@ -41,20 +46,77 @@ class EditAttributesBuilder {
 			Context.error('WPX6102: a selector update takes one value, as in EditAttributes.set(props, attributes -> attributes.${selected.name}, value), or use an object literal: EditAttributes.set(props, {${selected.name}: value}).',
 				values.length == 0 ? selector.pos : values[1].pos);
 		}
-		final value = values[0];
-		checkValue(field, value);
 		final update:Expr = {
-			expr: EObjectDecl([{field: selected.name, expr: value}]),
+			expr: EObjectDecl([{field: selected.name, expr: checkValue(field, values[0])}]),
 			pos: selector.pos
 		};
 		return macro @:pos(selector.pos) wordpress.hx.gutenberg.block._internal.EditAttributesRuntime.apply($props, $update);
 	}
 
-	static function checkValue(field:ClassField, value:Expr):Void {
-		final valueType = Context.typeof(value);
-		if (!Context.unify(valueType, field.type)) {
-			Context.error('WPX6103: attribute ${field.name} expects ${TypeTools.toString(field.type)}, found ${TypeTools.toString(valueType)}.', value.pos);
+	/**
+		Rejects a value that Haxe would let through only by unifying loosely,
+		and returns it as `(value : FieldType)`, so the emitted literal is typed
+		against the attribute class rather than against `{}`.
+	**/
+	static function checkValue(field:ClassField, value:Expr):Expr {
+		if (containsEnum(field.type)) {
+			Context.error('WPX6106: EditAttributes.set cannot write the enum attribute ${field.name} yet: the editor would store the Haxe enum value, not its @:wpValue string.',
+				value.pos);
 		}
+		final valueType = Context.typeof(value);
+		final found = switch value.expr {
+			case EConst(CIdent("null")): "null";
+			case _: TypeTools.toString(valueType);
+		};
+		final nullValue = isNullable(valueType) && !isNullable(field.type);
+		if (nullValue || !Context.unify(valueType, field.type) || !sameAttributeType(valueType, field.type)) {
+			Context.error('WPX6103: attribute ${field.name} expects ${TypeTools.toString(field.type)}, found ${found}.', value.pos);
+		}
+		return {expr: ECheckType(value, TypeTools.toComplexType(field.type)), pos: value.pos};
+	}
+
+	/** `Null<T>`, seen through typedefs, monomorphs, and lazy types but not through other abstracts. */
+	static function isNullable(type:Type):Bool {
+		return switch type {
+			case TAbstract(reference, [_]): final declaration = reference.get(); declaration.pack.length == 0 && declaration.name == "Null";
+			case TMono(reference): final bound = reference.get(); bound != null && isNullable(bound);
+			case TLazy(resolve): isNullable(resolve());
+			case TType(_, _): isNullable(Context.follow(type, true));
+			case _: false;
+		};
+	}
+
+	/**
+		The value's type is the attribute's type, apart from typedefs: no
+		dynamically typed value (also as an array item), and no abstract that
+		converts with `@:to`. An `Int` is accepted for a `Float` attribute;
+		both are JSON numbers.
+	**/
+	static function sameAttributeType(value:Type, expected:Type):Bool {
+		return switch [Context.follow(value), Context.follow(expected)] {
+			case [TAbstract(actual, []), TAbstract(wanted, [])]: final left = actual.get(); final right = wanted.get(); (left.module == right.module
+					&& left.name == right.name) || (left.module == "StdTypes" && left.name == "Int" && right.module == "StdTypes" && right.name == "Float");
+			case [TInst(actual, actualParameters), TInst(wanted, wantedParameters)]:
+				final left = actual.get();
+				final right = wanted.get();
+				left.module == right.module
+				&& left.name == right.name
+				&& actualParameters.length == wantedParameters.length
+				&& [
+					for (index in 0...actualParameters.length)
+						sameAttributeType(actualParameters[index], wantedParameters[index])
+				].indexOf(false) < 0;
+			case _: false;
+		};
+	}
+
+	/** Enum attributes travel as their `@:wpValue` strings, which the editor does not map yet. */
+	static function containsEnum(type:Type):Bool {
+		return switch Context.follow(type) {
+			case TEnum(_, _): true;
+			case TInst(_, parameters): Lambda.exists(parameters, containsEnum);
+			case _: false;
+		};
 	}
 
 	static function editAttributesType(type:Type, position:Position):ClassType {
@@ -88,7 +150,8 @@ class EditAttributesBuilder {
 						Context.error("WPX6102: attribute selector must directly select one field, for example `attributes -> attributes.message`.", body.pos);
 				}
 			case _:
-				Context.error("WPX6102: attribute selector must be a one-argument field-selection function.", selector.pos);
+				Context.error("WPX6102: EditAttributes.set takes an object literal written in the call, as in EditAttributes.set(props, {count: 1}), or a field selector and a value, as in EditAttributes.set(props, attributes -> attributes.count, 1).",
+					selector.pos);
 		};
 	}
 
@@ -107,7 +170,13 @@ class EditAttributesBuilder {
 				return field;
 			}
 		}
-		return Context.error('WPX6102: ${owner.pack.concat([owner.name]).join(".")} has no public attribute field ${name}.', position);
+		return Context.error('WPX6102: ${typePath(owner)} has no public attribute field ${name}.', position);
+	}
+
+	/** `pack.Module` for a module's main type, `pack.Module.Type` for another type in that module. */
+	static function typePath(owner:ClassType):String {
+		final moduleName = owner.module.substr(owner.module.lastIndexOf(".") + 1);
+		return moduleName == owner.name ? owner.module : owner.module + "." + owner.name;
 	}
 }
 #end

@@ -153,7 +153,8 @@ class BlockAttributeDeriver {
 
 	/**
 		The default is the field's initializer. Haxe has already typed it
-		against the field, so only its form is checked: it must be a literal.
+		against the field, so only its form is checked: it must be a literal or
+		an inline constant, which Haxe replaces with its literal value.
 		`@:wpDefault(...)` gives the default where Haxe allows no initializer:
 		in an extern class, or for a final field that a constructor sets.
 	**/
@@ -191,8 +192,7 @@ class BlockAttributeDeriver {
 			case TParenthesis(inner) | TMeta(_, inner): initializerValue(name, inner, attributeType);
 			case TConst(TString(value)): StringValue(value);
 			case TConst(TInt(value)): NumberValue(Std.string(value));
-			// Haxe keeps a float literal as written, such as `.5` or `1_000.5`, which JSON does not accept.
-			case TConst(TFloat(value)): NumberValue(Std.string(Std.parseFloat(value.split("_").join(""))));
+			case TConst(TFloat(value)): floatValue(name, value, expression.pos);
 			case TConst(TBool(value)): BoolValue(value);
 			case TArrayDecl(values): ArrayValue([for (value in values) initializerValue(name, value, attributeType)]);
 			case TField(_, FEnum(_, constructor)) if (attributeType.enumNames.exists(constructor.name)):
@@ -200,9 +200,22 @@ class BlockAttributeDeriver {
 			case _:
 				fail("WPX6019",
 					"the initializer of block attribute " + name +
-					" must be a literal: a string, number, Bool, enum constructor, or array of strings, numbers or Bools",
+					" must be a literal or an inline constant: a string, number, Bool, enum constructor, or array of strings, numbers or Bools",
 					expression.pos);
 		};
+	}
+
+	/**
+		Haxe keeps a float literal as written, such as `.5` or `1_000.5`, which
+		JSON does not accept, so the value is written again. A literal too large
+		for a double, such as `1e309`, is infinite and has no JSON form.
+	**/
+	static function floatValue(name:String, literal:String, position:Position):JsonValue {
+		final value = Std.parseFloat(literal.split("_").join(""));
+		if (!Math.isFinite(value)) {
+			return fail("WPX6019", "the initializer of block attribute " + name + " is " + literal + ", which is not a finite number", position);
+		}
+		return NumberValue(Std.string(value));
 	}
 
 	static function defaultValue(expression:Expr, attributeType:AttributeType):JsonValue {

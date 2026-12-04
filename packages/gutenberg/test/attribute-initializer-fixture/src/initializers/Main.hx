@@ -14,10 +14,15 @@ enum PanelTone {
 	@:wpValue("warning") Warning;
 }
 
+private final class PanelDefaults {
+	public static inline final LIMIT = 10;
+}
+
 /** One attribute of each kind that a field initializer can declare. */
 final class PanelAttributes {
 	public final title = "Untitled";
 	public final count = 3;
+	public final limit = PanelDefaults.LIMIT;
 	public final offset = -2;
 	public final ratio = .5;
 	public final scale:Float = 2;

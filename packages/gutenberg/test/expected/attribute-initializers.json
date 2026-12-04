@@ -1,6 +1,7 @@
 {
   "attributes": {
     "count": {"type": "integer", "default": 3},
+    "limit": {"type": "integer", "default": 10},
     "note": {"type": "string", "source": "text", "selector": ".panel__note", "default": ""},
     "offset": {"type": "integer", "default": -2},
     "open": {"type": "boolean", "default": false},

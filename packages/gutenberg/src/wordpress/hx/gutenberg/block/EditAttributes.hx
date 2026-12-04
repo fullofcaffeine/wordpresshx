@@ -12,9 +12,13 @@ class EditAttributes {
 	 *
 	 * - `EditAttributes.set(props, {minutes: props.attributes.minutes + 5})`
 	 *   sets every field of the object literal. Each field must be a public
-	 *   field of the attribute class, and each value must have its type.
+	 *   field of the attribute class.
 	 * - `EditAttributes.set(props, attributes -> attributes.message, next)`
 	 *   sets the one field that a direct selector names.
+	 *
+	 * Each value must already have its field's type: `null`, a dynamically
+	 * typed value, and an abstract that converts only through `@:to` are
+	 * compile errors. Enum attributes cannot be written yet.
 	 */
 	public static macro function set(props:Expr, update:Expr, ...value:Expr):Expr {
 		return wordpress.hx.gutenberg.block._internal.EditAttributesBuilder.build(props, update, value.toArray());
