@@ -19,45 +19,18 @@ final class Site {
 			Hook.filter(Hooks.theTitle, Kitchen.labelRecipe)
 		],
 		routes: [
-			Rest.get({
-				namespace: "recipe-cards/v1",
-				path: "/convert/(?P<grams>\\d+)",
-				permission: Permission.Public,
-				handler: Kitchen.convert
-			}),
-			Rest.get({
-				namespace: "recipe-cards/v1",
-				path: "/kitchen",
-				permission: Permission.Capability("edit_posts"),
-				handler: Kitchen.status
-			}),
-			Rest.get({
-				namespace: "recipe-cards/v1",
-				path: "/latest",
-				permission: Permission.Public,
-				handler: Kitchen.latest
-			}),
-			Rest.get({
-				namespace: "recipe-cards/v1",
-				path: "/drafts",
-				permission: Permission.Capability("edit_posts"),
-				handler: Kitchen.drafts
-			}),
-			Rest.get({
-				namespace: "recipe-cards/v1",
-				path: "/posts/(?P<id>\\d+)",
-				permission: Permission.Public,
-				handler: Kitchen.post
-			}),
-			Rest.get({
-				namespace: "recipe-cards/v1",
-				path: "/card",
-				permission: Permission.Public,
-				handler: Kitchen.card
-			})
+			Rest.get("/convert/{grams}", Public, Kitchen.convert),
+			Rest.get("/kitchen", UserCan(EditPosts), Kitchen.status),
+			Rest.get("/latest", Public, Kitchen.latest),
+			Rest.get("/drafts", UserCan(EditPosts), Kitchen.drafts),
+			Rest.get("/posts/{id}", Public, Kitchen.post),
+			Rest.get("/card", Public, Kitchen.card)
 		],
 		settings: [
-			SettingsPage.of(CardSettings, {sanitize: {footer: Kitchen.cleanFooter}, intro: SettingsIntro.render})
+			SettingsPage.of(CardSettings, {
+				sanitize: {footer: Kitchen.cleanFooter},
+				intro: SettingsIntro.render
+			})
 		]
 	});
 }

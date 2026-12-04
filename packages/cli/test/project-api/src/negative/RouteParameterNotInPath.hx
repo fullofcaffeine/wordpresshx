@@ -2,16 +2,9 @@ package negative;
 
 import wordpresshx.WordPress;
 
-final class RouteGroupMismatch {
+final class RouteParameterNotInPath {
 	public static final definition = WordPress.plugin({
-		routes: [
-			Rest.get({
-				namespace: "todo/v1",
-				path: "/todos/(?P<id>\\d+)",
-				permission: Public,
-				handler: show
-			})
-		]
+		routes: [Rest.get("/todos", Public, show)]
 	});
 
 	public static function show(todoId:Int):NegativeTodo {

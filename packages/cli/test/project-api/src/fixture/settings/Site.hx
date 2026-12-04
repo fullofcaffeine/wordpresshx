@@ -18,20 +18,14 @@ final class Site {
 			Hook.filter(Hooks.theTitle, fixture.markup.Card.title)
 		],
 		settings: [
-			SettingsPage.of(GreetingSettings, {
-				sanitize: {greeting: Greeting.cleanText},
-				intro: fixture.markup.GreetingIntro.render
-			}),
+			SettingsPage.of(GreetingSettings,
+				{
+					sanitize: {greeting: Greeting.cleanText},
+					intro: fixture.markup.GreetingIntro.render
+				}),
 			SettingsPage.of(AdvancedSettings, {title: "Advanced greeting", sanitize: {signature: Greeting.cleanText}})
 		],
-		routes: [
-			Rest.get({
-				namespace: "hook-tracer/v1",
-				path: "/greeting/(?P<name>[a-z]+)",
-				permission: Permission.Public,
-				handler: Greeting.greet
-			})
-		]
+		routes: [Rest.get("/greeting/{name:[a-z]+}", Public, Greeting.greet)]
 	});
 
 	static var adminInitCalls = 0;

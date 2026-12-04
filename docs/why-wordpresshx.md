@@ -101,18 +101,8 @@ WordPress.plugin({
 		Hook.filter(Hooks.theTitle, Kitchen.labelRecipe)
 	],
 	routes: [
-		Rest.get({
-			namespace: "recipe-cards/v1",
-			path: "/convert/(?P<grams>\\d+)",
-			permission: Permission.Public,
-			handler: Kitchen.convert
-		}),
-		Rest.get({
-			namespace: "recipe-cards/v1",
-			path: "/kitchen",
-			permission: Permission.Capability("edit_posts"),
-			handler: Kitchen.status
-		})
+		Rest.get("/convert/{grams}", Public, Kitchen.convert),
+		Rest.get("/kitchen", UserCan(EditPosts), Kitchen.status)
 	],
 	settings: [/* shown below */]
 });
@@ -158,11 +148,13 @@ public static function convert(grams:Int):Conversion {
 }
 ```
 
-The handler does not read a request array. Its parameter `grams` must match a named group of the path, so the `gram` mistake from section 1 does not compile. In the test's version of that mistake the path captures `id` and the handler takes `todoId`, and the compiler prints the file, the line and the columns of the handler reference:
+The handler does not read a request array. The route's path, `"/convert/{grams}"`, names the value `grams`, and it must name a parameter of the handler, so the `gram` mistake from section 1 does not compile. In the test's version of that mistake the path names `{slug}` and the handler takes only `id`, and the compiler prints the file, the line and the columns of the path:
 
 ```text
-src/negative/RouteGroupMismatch.hx:12: characters 14-18 : Rest.get handler negative.RouteGroupMismatch.show parameter todoId has no named group (?P<todoId>...) in the route path /todos/(?P<id>\d+)
+src/negative/RouteUnknownPathValue.hx:7: characters 21-41 : Rest.get path /todos/{id}/{slug} names {slug}, but Rest.get handler negative.NegativeTodos.show has no parameter slug; its path values are id
 ```
+
+A handler parameter that the path does not name fails the same way, at the handler. The parameter's type gives the pattern that WordPress matches, `\d+` for an `Int`, so no regular expression is written by hand; `{name:pattern}` gives another one where a path needs it. The namespace, `recipe-cards/v1`, is the plugin slug and `/v1` unless the plugin sets `restNamespace`.
 
 The return type `Conversion` is a record of typed fields, and the build refuses a field type it cannot encode as JSON.
 
@@ -171,10 +163,10 @@ The generated PHP declares `grams` to WordPress as an integer argument and check
 ### A route without a permission does not compile
 
 ```text
-Rest.get route GET todo/v1/todos/(?P<id>\d+) must declare `permission`: WordPress requires a permission_callback for every route. Use Permission.Public for a route anyone may call, or Permission.Capability("edit_posts") for users with that capability
+Rest.get route GET hook-tracer/v1/todos/{id} must declare a permission: WordPress requires a permission_callback for every route. Write Rest.get(path, permission, handler), with Public for a route anyone may call or UserCan(EditPosts) for users with that capability
 ```
 
-A public route is still possible. You have to write `Permission.Public`, so it is a decision that a reviewer can see. The build then writes the `permission_callback` itself: `__return_true` for `Permission.Public`, and a `current_user_can` check for `Permission.Capability`. The expected PHP lines are written by hand in `scripts/scaffold/test-plugin-rest.py`, which also calls the routes over HTTP. For Recipe Cards, `/kitchen` answers 401 to a visitor, 403 to a subscriber and `{"open":true}` to an administrator ([Recipe Cards README](../examples/first-vertical/README.md#what-is-checked-and-by-which-command), "What is checked", step 3).
+A public route is still possible. You have to write `Public`, so it is a decision that a reviewer can see. The build then writes the `permission_callback` itself: `__return_true` for `Public`, and a `current_user_can` check for `UserCan`. `Capability` is one closed type of reviewed capabilities, such as `EditPosts`, shared with settings pages, so a misspelt capability does not compile; `Capability.custom("manage_recipes")` names one that the type does not list. The expected PHP lines are written by hand in `scripts/scaffold/test-plugin-rest.py`, which also calls the routes over HTTP. For Recipe Cards, `/kitchen` answers 401 to a visitor, 403 to a subscriber and `{"open":true}` to an administrator ([Recipe Cards README](../examples/first-vertical/README.md#what-is-checked-and-by-which-command), "What is checked", step 3).
 
 ### Markup is escaped by where a value appears
 
@@ -270,7 +262,7 @@ It is not yet true for REST. A route's response record is typed on the server, b
 
 ### What about the size of the code?
 
-This page makes no claim that a WordPressHx plugin is shorter than its PHP and JavaScript equivalent, because it is not clearly shorter yet. The [density benchmark](../benchmarks/README.md) compares Recipe Cards with a twin in PHP and JavaScript that passes the same WordPress checks. The twin was written from the example's README and its WordPress checks, before its author opened the Haxe source; the later settings changes to the twin (`wordpresshx-khj.1.6`) were made by the author of the Haxe change ([density benchmark](../benchmarks/README.md#how-the-twin-was-kept-independent)). The Haxe code needs 0.89 to 0.97 times the twin's code tokens, depending on whether the twin's PHP is in six files or one, and 0.95 to 1.04 with the project configuration files; before block attributes came from field initializers, it was 0.92 to 1.01 and 1.00 to 1.09. Haxe needs less for the settings page (0.51 to 0.54) and the REST routes, and more for the block. The three routes that read posts through the typed WordPress API need 1.01 to 1.09 times the twin's tokens: `Posts` applies the read rules that the twin writes by hand, but the typed route answers add about as much back. REST answers that can be lists of records (`wordpresshx-khj.1.23`) would remove most of those answers. The epic `wordpresshx-khj.1` tracks the work to make it clearly shorter.
+This page makes no claim that a WordPressHx plugin is shorter than its PHP and JavaScript equivalent, because it is not clearly shorter yet. The [density benchmark](../benchmarks/README.md) compares Recipe Cards with a twin in PHP and JavaScript that passes the same WordPress checks. The twin was written from the example's README and its WordPress checks, before its author opened the Haxe source; the later settings changes to the twin (`wordpresshx-khj.1.6`) were made by the author of the Haxe change ([density benchmark](../benchmarks/README.md#how-the-twin-was-kept-independent)). The Haxe code needs 0.84 to 0.91 times the twin's code tokens, depending on whether the twin's PHP is in six files or one, and 0.91 to 0.98 with the project configuration files; before routes became one line each with a path template, it was 0.89 to 0.97 and 0.95 to 1.04. Haxe needs less for the settings page (0.51 to 0.54) and the REST routes (0.63 to 0.70), and more for the block. The three routes that read posts through the typed WordPress API need 0.90 to 0.97 times the twin's tokens: `Posts` applies the read rules that the twin writes by hand, but the typed route answers add most of that back. REST answers that can be lists of records (`wordpresshx-khj.1.23`) would remove most of those answers. The epic `wordpresshx-khj.1` tracks the work to make it clearly shorter.
 
 ## 3. Why Haxe
 
@@ -372,7 +364,6 @@ Everything in this section is planned work, not a current capability. The ids ar
 **Less to write for the same checks.**
 
 - Settings as a class whose fields are the options, with names, defaults and field types derived (`wordpresshx-khj.1.6`).
-- REST paths as templates such as `/convert/{grams}`, with the pattern taken from the parameter's type, and one namespace per plugin (`wordpresshx-khj.1.7`).
 - Blocks declared in `WordPress.plugin` beside hooks and routes, more than one per plugin, with a typed render reference (`wordpresshx-khj.1.8`).
 - A measured comparison with a hand-written PHP and JavaScript twin, published (`wordpresshx-khj.1.13`).
 

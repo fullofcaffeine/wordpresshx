@@ -13,8 +13,9 @@ import wordpresshx.plan.PluginPlan;
 
 /**
 	Prints the REST adapter methods for a capability route with an Int path
-	parameter, a public route without parameters, and a public route with a
-	String path parameter. The registration
+	parameter, a public route without parameters, a public route with a
+	String path parameter, and a public route whose handler returns
+	`Null<Record>`. The registration
 	(`registerRestRoutes`) is checked by the compiler profile's own test.
 **/
 final class PrintRestAdapters {
@@ -29,6 +30,7 @@ final class PrintRestAdapters {
 				{name: "title", type: HookString},
 				{name: "done", type: HookBool}
 			],
+			nullable: false,
 			location: range(3, 2, 5, 3)
 		};
 		final status:PluginRouteHandler = {
@@ -37,6 +39,7 @@ final class PrintRestAdapters {
 			parameters: [],
 			settings: [],
 			response: [{name: "ok", type: HookBool}],
+			nullable: false,
 			location: range(7, 2, 9, 3)
 		};
 		final greet:PluginRouteHandler = {
@@ -45,7 +48,17 @@ final class PrintRestAdapters {
 			parameters: [{name: "name", type: HookString}],
 			settings: [],
 			response: [{name: "message", type: HookString}],
+			nullable: false,
 			location: range(11, 2, 13, 3)
+		};
+		final find:PluginRouteHandler = {
+			className: "probe.Notes",
+			methodName: "find",
+			parameters: [{name: "id", type: HookInt}],
+			settings: [],
+			response: [{name: "id", type: HookInt}, {name: "title", type: HookString}],
+			nullable: true,
+			location: range(15, 2, 17, 3)
 		};
 		final routes:Array<PluginRoute> = [
 			{
@@ -65,6 +78,12 @@ final class PrintRestAdapters {
 				path: "/greetings/(?P<name>[^/]+)",
 				permission: RoutePublic,
 				handler: greet
+			},
+			{
+				namespace: "probe/v1",
+				path: "/found/(?P<id>\\d+)",
+				permission: RoutePublic,
+				handler: find
 			}
 		];
 		final plan:PluginPlan = {
@@ -97,6 +116,7 @@ final class PrintRestAdapters {
 			PluginRestAdapter.handlerMethod(plan, show, "Private\\Probe\\Notes", _ -> throw "no settings"),
 			PluginRestAdapter.handlerMethod(plan, status, "Private\\Probe\\Notes", _ -> throw "no settings"),
 			PluginRestAdapter.handlerMethod(plan, greet, "Private\\Probe\\Notes", _ -> throw "no settings"),
+			PluginRestAdapter.handlerMethod(plan, find, "Private\\Probe\\Notes", _ -> throw "no settings"),
 			PluginRestAdapter.permissionMethod("edit_posts", source)
 		];
 		for (route in routes) {

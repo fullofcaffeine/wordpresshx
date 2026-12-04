@@ -28,18 +28,18 @@ typedef DraftSummary = {
 	final newest:String;
 }
 
-/** The answer of the public card route: what the settings show under each card. */
-typedef CardInfo = {
-	final footer:String;
-	final showTime:Bool;
-}
-
 /** The answer of the public post route: whether a visitor may see the post, and if so its type, status and stored title. */
 typedef PostSummary = {
 	final found:Bool;
 	final type:String;
 	final status:String;
 	final title:String;
+}
+
+/** The answer of the public card route: what the settings show under each card. */
+typedef CardInfo = {
+	final footer:String;
+	final showTime:Bool;
 }
 
 /**

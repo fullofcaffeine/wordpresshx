@@ -6,14 +6,7 @@ import wordpresshx.WordPress;
 /** A route handler named like the generated page method. */
 final class SettingsRouteCollision {
 	public static final definition = WordPress.plugin({
-		routes: [
-			Rest.get({
-				namespace: "hook-tracer/v1",
-				path: "/greeting",
-				permission: Permission.Public,
-				handler: SettingsRouteCollision.render_hook_tracer
-			})
-		],
+		routes: [Rest.get("/greeting", Public, SettingsRouteCollision.render_hook_tracer)],
 		settings: [SettingsPage.of(GreetingSettings)]
 	});
 

@@ -312,111 +312,232 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "StringTools.trim",
         "Hook.filter callback StringTools.trim must be declared in a project source root (src)",
     ),
-    # REST routes. WordPress 5.5+ reports a route without permission_callback;
-    # named groups of the path reach the handler parameter of the same name.
+    # REST routes: Rest.get(path, permission, handler). WordPress 5.5+ reports a
+    # route without permission_callback; each {value} of the path template
+    # reaches the handler parameter of the same name.
     "RouteMissingPermission": (
-        8,
-        '{namespace: "todo/v1", path: "/todos/(?P<id>\\\\d+)", handler: NegativeTodos.show}',
-        "Rest.get route GET todo/v1/todos/(?P<id>\\d+) must declare `permission`: WordPress requires a "
-        "permission_callback for every route. Use Permission.Public for a route anyone may call, or "
-        'Permission.Capability("edit_posts") for users with that capability',
+        7,
+        'Rest.get("/todos/{id}", NegativeTodos.show)',
+        "Rest.get route GET hook-tracer/v1/todos/{id} must declare a permission: WordPress requires a "
+        "permission_callback for every route. Write Rest.get(path, permission, handler), with Public for a route "
+        "anyone may call or UserCan(EditPosts) for users with that capability",
+    ),
+    "RouteObjectForm": (
+        9,
+        "lines 9-13",
+        'Rest.get takes the path, the permission, and the handler, such as Rest.get("/todos/{id}", UserCan(EditPosts), '
+        "Todos.show); the namespace is the plugin's restNamespace",
     ),
     "RouteParameterType": (
-        12,
+        7,
         "show",
         "Rest.get handler negative.RouteParameterType.show parameter id has type Float, which a route path "
         "cannot carry in this profile; use Int or String",
     ),
-    "RouteGroupMismatch": (
-        12,
-        "show",
-        "Rest.get handler negative.RouteGroupMismatch.show parameter todoId has no named group "
-        "(?P<todoId>...) in the route path /todos/(?P<id>\\d+)",
+    # A template value without a handler parameter, and a handler parameter
+    # without a template value, fail at the side that has the extra name.
+    "RouteUnknownPathValue": (
+        7,
+        '"/todos/{id}/{slug}"',
+        "Rest.get path /todos/{id}/{slug} names {slug}, but Rest.get handler negative.NegativeTodos.show has no "
+        "parameter slug; its path values are id",
     ),
-    "RouteGroupWithoutParameter": (
-        12,
-        "NegativeTodos.show",
-        "Route path /todos/(?P<id>\\d+)/(?P<slug>[a-z-]+) captures slug, but Rest.get handler "
-        "negative.NegativeTodos.show has no parameter named slug",
+    "RouteParameterNotInPath": (
+        7,
+        "show",
+        "Rest.get handler negative.RouteParameterNotInPath.show parameter todoId is not in the path /todos; add "
+        "{todoId} to the path, or remove the parameter",
     ),
     "DuplicateRoute": (
-        14,
-        "lines 14-19",
-        "Duplicate REST route GET todo/v1/todos/(?P<id>\\d+): WordPress would call only the handler registered first",
+        9,
+        'Rest.get("/todos/{id}", UserCan(Read), NegativeTodos.show)',
+        "Duplicate REST route GET hook-tracer/v1/todos/{id}: GET hook-tracer/v1/todos/{id} above matches the same "
+        "requests, and WordPress would call only the handler registered first",
+    ),
+    # Two templates that differ only in the value's name match the same requests.
+    "DuplicateRouteRenamed": (
+        10,
+        'Rest.get("/todos/{key}", Public, byKey)',
+        "Duplicate REST route GET hook-tracer/v1/todos/{key}: GET hook-tracer/v1/todos/{id} above matches the same "
+        "requests, and WordPress would call only the handler registered first",
+    ),
+    # WordPress calls the first route that matches: a later route that an
+    # earlier template matches entirely never runs.
+    "RouteShadowed": (
+        10,
+        'Rest.get("/todos/latest", Public, latest)',
+        "Rest.get route GET hook-tracer/v1/todos/latest is unreachable: GET hook-tracer/v1/todos/{name} above matches every "
+        "request it matches, and WordPress calls the first route that matches; declare it first",
+    ),
+    "RouteShadowedNumber": (
+        10,
+        'Rest.get("/todos/7", Public, seven)',
+        "Rest.get route GET hook-tracer/v1/todos/7 is unreachable: GET hook-tracer/v1/todos/{id} above matches every "
+        "request it matches, and WordPress calls the first route that matches; declare it first",
     ),
     "RouteUnencodableReturn": (
-        12,
+        7,
         "score",
         "Rest.get handler negative.RouteUnencodableReturn.score returns Float, which has no JSON encoding in this "
         "profile; return a record (an anonymous structure, usually a typedef) whose fields are String, Int, or Bool",
     ),
     "RouteUnencodableField": (
-        17,
+        12,
         "score",
         "Rest.get handler negative.RouteUnencodableField.score response field value type Float has no native "
         "PHP type in this profile; use String, Int, or Bool",
     ),
-    "RouteOutsidePlugin": (7, "lines 7-12", "Rest.get must be listed in WordPress.plugin({routes: [...]})"),
-    "RouteInvalidNamespace": (
+    # Null<Record> answers 404 for null; a second Null has no meaning.
+    "RouteNullableTwice": (
         9,
-        '"Todo"',
-        'Rest.get namespace must be a lowercase plugin/version prefix without edge slashes, such as "todo/v1"; '
-        "WordPress prefixes every route with it",
+        "show",
+        "Rest.get handler negative.RouteNullableTwice.show return may be nullable only once, as Null<Record>; a null "
+        "result answers 404",
     ),
+    "RouteOutsidePlugin": (
+        7,
+        'Rest.get("/todos/{id}", Public, NegativeTodos.show)',
+        "Rest.get must be listed in WordPress.plugin({routes: [...]})",
+    ),
+    "RouteInvalidNamespace": (
+        7,
+        '"Todo"',
+        "WordPress.plugin restNamespace `Todo` must be lowercase words joined by hyphens, a /, and a version such as v1, "
+        'as in "recipe-cards/v1"; WordPress puts it before every route path',
+    ),
+    "RouteVersionlessNamespace": (
+        7,
+        '"recipes/latest"',
+        "WordPress.plugin restNamespace `recipes/latest` must be lowercase words joined by hyphens, a /, and a version "
+        'such as v1, as in "recipe-cards/v1"; WordPress puts it before every route path',
+    ),
+    "RouteCoreNamespace": (
+        7,
+        '"wp-site-health/v1"',
+        "WordPress.plugin restNamespace `wp-site-health/v1` is a namespace in which WordPress 7.0 registers its own "
+        "routes (wp, oembed, wp-site-health, wp-block-editor, wp-abilities, batch/v1); use one unique to the plugin, "
+        "such as its slug and /v1",
+    ),
+    # Compiled as the plugins wp and oembed (PROJECT_IDS): the default namespace,
+    # which the author did not write, is checked where the routes are.
+    "RouteDefaultNamespaceWp": (
+        8,
+        '[Rest.get("/todos/{id}", Public, NegativeTodos.show)]',
+        "WordPress.plugin routes would be in the REST namespace `wp/v1`, the plugin slug followed by /v1, but WordPress "
+        '7.0 registers its own routes there; set restNamespace to one unique to the plugin, such as "wp-plugin/v1"',
+    ),
+    "RouteDefaultNamespaceOembed": (
+        8,
+        '[Rest.get("/todos/{id}", Public, NegativeTodos.show)]',
+        "WordPress.plugin routes would be in the REST namespace `oembed/v1`, the plugin slug followed by /v1, but "
+        "WordPress 7.0 registers its own routes there; set restNamespace to one unique to the plugin, such as "
+        '"oembed-plugin/v1"',
+    ),
+    "RouteNamespaceWithoutRoutes": (
+        7,
+        '"todo/v1"',
+        "WordPress.plugin restNamespace is the namespace of the plugin's routes, but it declares none; remove it or add routes",
+    ),
+    # Text outside braces is literal: a raw PCRE group or an optional value is refused.
     "RouteNamedGroupSyntax": (
-        10,
-        '"/todos/(?<id>\\\\d+)"',
-        "Rest.get path may use only (?P<name>...), (...), (?:...), and lookaround groups",
+        8,
+        '"/todos/(?P<id>\\\\d+)"',
+        "Rest.get path /todos/(?P<id>\\d+) has `(` outside braces; text outside braces is literal and uses letters, "
+        "digits, /, -, _, . and ~, so write a pattern as {name:pattern}",
+    ),
+    "RouteOptionalGroup": (
+        8,
+        '"/todos/{id}?"',
+        "Rest.get path /todos/{id}? has `?` outside braces; text outside braces is literal and uses letters, digits, "
+        "/, -, _, . and ~, so write a pattern as {name:pattern}",
+    ),
+    "RoutePatternNamedGroup": (
+        7,
+        '"/todos/{id:(?P<digits>\\\\d+)}"',
+        "Rest.get path /todos/{id:(?P<digits>\\d+)} gives {id} a pattern that names a group; the value is the group, "
+        "so use (?:...) inside it",
+    ),
+    "RoutePatternUnbalanced": (
+        8,
+        '"/todos/{id:\\\\d+)(x}"',
+        "Rest.get path /todos/{id:\\d+)(x} gives {id} a pattern that closes a group that it did not open, which would "
+        "end the value early",
+    ),
+    "RouteDuplicateValue": (7, '"/todos/{id}/{id}"', "Rest.get path /todos/{id}/{id} names {id} twice"),
+    "RouteUnbalancedPath": (7, '"/todos/{id"', "Rest.get path /todos/{id leaves {id open; close it with }"),
+    "RoutePathTrailingSlash": (
+        7,
+        '"/todos/{id}/"',
+        "Rest.get path /todos/{id}/ must not start with // or end with /; WordPress removes those slashes when it "
+        "registers the route",
     ),
     "RouteReservedParameter": (
-        12,
+        7,
         "show",
         "Rest.get handler negative.RouteReservedParameter.show parameter request is a variable of the generated "
-        "PHP adapter; rename it and its route group",
+        "PHP adapter; rename it and its path value",
     ),
+    # A capability is a Capability constant or Capability.custom with a literal name.
     "RouteCapabilityNotLiteral": (
-        12,
+        8,
         "capability",
-        'Permission.Capability needs a literal capability name, such as "edit_posts"',
+        'UserCan needs a Capability written in place, such as UserCan(EditPosts) or UserCan(Capability.custom("manage_recipes"))',
+    ),
+    "RouteCustomCapabilityNotLiteral": (
+        8,
+        "name",
+        'Capability.custom needs a literal capability name, such as Capability.custom("manage_recipes")',
+    ),
+    # exist makes a route public; an object capability always fails without its object ID.
+    "RouteCapabilityExist": (
+        7,
+        'Capability.custom("exist")',
+        'Capability.custom("exist") is refused: every user has it, so the route would be public; use Public',
+    ),
+    "RouteCapabilityObject": (
+        9,
+        'Capability.custom("edit_post")',
+        'Capability.custom("edit_post") is refused: WordPress checks it for one object, whose ID a route\'s permission '
+        "check does not pass, so the check always fails",
+    ),
+    "RouteMissingHandler": (
+        7,
+        'Rest.get("/todos/{id}", Public)',
+        "Rest.get route GET hook-tracer/v1/todos/{id} needs a handler, a public static method that serves it: "
+        "Rest.get(path, permission, handler)",
+    ),
+    "RouteNullableScalar": (
+        7,
+        "show",
+        "Rest.get handler negative.RouteNullableScalar.show returns Null<Int>, which has no JSON encoding in this profile; "
+        "return a record (an anonymous structure, usually a typedef) whose fields are String, Int, or Bool",
+    ),
+    "RouteCapabilityAlphabet": (
+        8,
+        'Capability.custom("Edit Posts")',
+        "Capability.custom needs a WordPress capability name of lowercase letters, digits, and underscores, such as "
+        '"manage_recipes", not `Edit Posts`',
     ),
     "RouteHandlerCollision": (
-        13,
+        8,
         "NegativeTodos.show",
         "negative.RouteHandlerCollision.show and REST handler negative.NegativeTodos.show would share one PHP "
         "adapter method name; PHP method names are case-insensitive, so rename one of them",
     ),
-    "RouteOptionalGroup": (
-        10,
-        '"/todos(?:/(?P<id>\\\\d+))?"',
-        "Rest.get path makes a named group optional; every named group must capture whenever the route matches, "
-        "so do not put it after |, under ?, * or {0, or inside (?!...) or (?<!...)",
-    ),
-    "RoutePathTrailingSlash": (
-        10,
-        '"/todos/(?P<id>\\\\d+)/"',
-        "Rest.get path must not start with // or end with /; WordPress removes those slashes when it registers the route",
-    ),
-    "RouteUnbalancedPath": (10, '"/todos/(?P<id>\\\\d+"', "Rest.get path leaves a group open"),
-    "RouteCapabilityAlphabet": (
-        11,
-        '"Edit Posts"',
-        "Permission.Capability needs a WordPress capability name of lowercase letters, digits, and underscores, "
-        'such as "edit_posts"',
-    ),
     "RoutePermissionCollision": (
-        12,
+        7,
         "can_read",
         "negative.RoutePermissionCollision.can_read would share the PHP adapter method name can_read with the "
-        'generated check for Permission.Capability("read"); rename negative.RoutePermissionCollision.can_read',
+        "generated permission check for the capability read; rename negative.RoutePermissionCollision.can_read",
     ),
     "RouteEmptyRecord": (
-        12,
+        7,
         "show",
         "Rest.get handler negative.RouteEmptyRecord.show returns a record without fields; WordPress would send an "
         "empty PHP array as [] instead of an object",
     ),
     "RouteOptionalField": (
-        12,
+        7,
         "show",
         "Rest.get handler negative.RouteOptionalField.show response field note must not be optional",
     ),
@@ -442,7 +563,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "move other callbacks out of fixture.markup",
     ),
     "MarkupRouteHandler": (
-        12,
+        7,
         "fixture.markup.Badge.respond",
         "Rest.get handler fixture.markup.Badge.respond is in the markup package fixture.markup, which reflaxe.php compiles for "
         "server HXX; a REST handler returns a record, so declare it outside fixture.markup",
@@ -474,7 +595,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "the plugin's public PHP; only a hook registration in WordPress.plugin and code inside fixture.markup may use it",
     ),
     "RouteNullableParameter": (
-        12,
+        7,
         "show",
         "Rest.get handler negative.RouteNullableParameter.show parameter id must not be nullable in this profile",
     ),
@@ -742,7 +863,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "SettingsPage.of must be listed in WordPress.plugin({settings: [...]})",
     ),
     "SettingsRouteCollision": (
-        14,
+        9,
         "SettingsRouteCollision.render_hook_tracer",
         "negative.SettingsRouteCollision.render_hook_tracer has the name of the PHP adapter method "
         "render_hook_tracer that WordPressHx generates for a settings page; PHP method names are "
@@ -861,7 +982,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "after the values WordPress passes",
     ),
     "SettingsResponseField": (
-        14,
+        9,
         "SettingsResponseField.show",
         "Rest.get handler negative.SettingsResponseField.show response field settings is the settings class "
         "negative.settings.GreetingSettings, which the route would send as JSON to anyone it answers; return "
@@ -971,6 +1092,8 @@ NEGATIVE_HELPERS = {"NegativeTitles", "NegativeTodo", "NegativeTodos", "Negative
 # Negative fixtures compiled under another project identity (the default is hook-tracer).
 PROJECT_IDS = {
     "SettingsCoreGroup": "media",
+    "RouteDefaultNamespaceWp": "wp",
+    "RouteDefaultNamespaceOembed": "oembed",
     "SettingsCoreOption": "page",
     "SettingsCoreOptionNamed": "wp",
     "SettingsCoreOptionChildren": "category",
@@ -1014,6 +1137,54 @@ NEGATIVE_PATHS = {
     "SettingsUnknownMetadata": "src/negative/settings/LabelTypoSettings.hx",
 }
 
+# Negative fixtures that use cast, written by this script into a scratch
+# source root at run time: the repository's weak-type guard refuses cast in
+# every tracked Haxe file. (case: (line, token, message, source)).
+GENERATED_NEGATIVES = {
+    "RouteCapabilityCast": (
+        7,
+        'cast "edit_posts"',
+        "Rest.get permission may not convert a value to a Capability, which would admit any capability name; write a "
+        'Capability constant, such as UserCan(EditPosts), or UserCan(Capability.custom("manage_recipes"))',
+        """package negative;
+
+import wordpresshx.WordPress;
+
+final class RouteCapabilityCast {
+\tpublic static final definition = WordPress.plugin({
+\t\troutes: [Rest.get("/todos/{id}", UserCan(cast "edit_posts"), show)]
+\t});
+
+\tpublic static function show(id:Int):{final id:Int;} {
+\t\treturn {id: id};
+\t}
+}
+""",
+    ),
+    # An inline constant made with cast is not a Capability constant.
+    "RouteCapabilityInlineCast": (
+        8,
+        "Everyone",
+        'UserCan needs a Capability constant, such as UserCan(EditPosts), or Capability.custom("exist") for a capability '
+        "that the constants do not list",
+        """package negative;
+
+import wordpresshx.WordPress;
+
+final class RouteCapabilityInlineCast {
+\tstatic inline final Everyone:Capability = cast "exist";
+\tpublic static final definition = WordPress.plugin({
+\t\troutes: [Rest.get("/todos/{id}", UserCan(Everyone), show)]
+\t});
+
+\tpublic static function show(id:Int):{final id:Int;} {
+\t\treturn {id: id};
+\t}
+}
+""",
+    ),
+}
+
 # Render functions the editor entry would name: wphx passes them to the stock
 # compile as <block>=<class>.<method>(<attributes>), and the macro records the
 # settings each one takes after the attributes.
@@ -1055,7 +1226,9 @@ FIXTURE_DEFINES = {
 }
 
 
-def compile_fixture(module: str, plan: Path, project_id: str = "hook-tracer") -> subprocess.CompletedProcess[str]:
+def compile_fixture(
+    module: str, plan: Path, project_id: str = "hook-tracer", root: Path = FIXTURES
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [
             "haxe",
@@ -1083,16 +1256,16 @@ def compile_fixture(module: str, plan: Path, project_id: str = "hook-tracer") ->
             "--no-output",
             *FIXTURE_DEFINES.get(module, []),
         ],
-        cwd=FIXTURES,
+        cwd=root,
         text=True,
         capture_output=True,
         check=False,
     )
 
 
-def check_positive(scratch: Path, module: str, expected_name: str) -> None:
+def check_positive(scratch: Path, module: str, expected_name: str, project_id: str = "hook-tracer") -> None:
     plan = scratch / expected_name
-    result = compile_fixture(module, plan)
+    result = compile_fixture(module, plan, project_id)
     if result.returncode != 0:
         raise SystemExit(f"positive fixture {module} failed to compile:\n{result.stderr}")
     expected = json.loads((FIXTURES / "expected" / expected_name).read_text(encoding="utf-8"))
@@ -1104,7 +1277,7 @@ def check_positive(scratch: Path, module: str, expected_name: str) -> None:
         )
 
 
-POSITIVE_PLANS = ("hooks", "rest", "settings", "markup", "declared")
+POSITIVE_PLANS = ("hooks", "rest", "settings", "markup", "declared", "wpslug")
 
 
 def check_codec_round_trip(scratch: Path) -> None:
@@ -1390,6 +1563,13 @@ namespace Private\Probe {
             self::$calls[] = 'greet(' . var_export($name, true) . ')';
             return (object) array('message' => 'Hello, ' . $name . '!');
         }
+
+        /** @return mixed */
+        public static function find($id)
+        {
+            self::$calls[] = 'find(' . var_export($id, true) . ')';
+            return self::$next;
+        }
     }
 }
 
@@ -1420,6 +1600,14 @@ namespace {
     $results['noParameters'] = $describe(\Acme\Probe\PrivateBridge::status(new \WP_REST_Request(array())));
     $results['pathString'] = $describe(\Acme\Probe\PrivateBridge::greet(new \WP_REST_Request(array('name' => 'ada'), array('name' => 'mallory'))));
     $results['invalidUtf8'] = $describe(\Acme\Probe\PrivateBridge::greet(new \WP_REST_Request(array('name' => "\xFF"))));
+    // A handler that returns Null<Record>: null is 404, a record is 200, a wrong record is still 500.
+    \Private\Probe\Notes::$next = null;
+    $results['foundNull'] = $describe(\Acme\Probe\PrivateBridge::find(new \WP_REST_Request(array('id' => 11))));
+    \Private\Probe\Notes::$next = (object) array('id' => 12, 'title' => 'Note 12');
+    $results['foundRecord'] = $describe(\Acme\Probe\PrivateBridge::find(new \WP_REST_Request(array('id' => 12))));
+    \Private\Probe\Notes::$next = (object) array('id' => 13, 'title' => false);
+    $results['foundWrongField'] = $describe(\Acme\Probe\PrivateBridge::find(new \WP_REST_Request(array('id' => 13))));
+    $results['foundTextId'] = $describe(\Acme\Probe\PrivateBridge::find(new \WP_REST_Request(array('id' => '14'))));
     $results['permission'] = \Acme\Probe\PrivateBridge::can_edit_posts(new \WP_REST_Request(array()));
     echo json_encode(array('calls' => \Private\Probe\Notes::$calls, 'checked' => $checked, 'results' => $results)), "\n";
 }
@@ -1430,9 +1618,10 @@ namespace {
 # has the same name; a path value of another type or invalid UTF-8 answers 400
 # without calling Haxe (an int outside -2147483648..2147483647 is another type);
 # a result that is null or has a wrongly typed field, including such an int,
-# answers 500.
+# answers 500. A handler that returns Null<Record> answers 404 for null, and
+# 200 or 500 for a record as the others do.
 REST_ADAPTER_BEHAVIOR = {
-    "calls": ["show(7)", "show(8)", "show(9)", "show(10)", "status()", "greet('ada')"],
+    "calls": ["show(7)", "show(8)", "show(9)", "show(10)", "status()", "greet('ada')", "find(11)", "find(12)", "find(13)"],
     "checked": ["edit_posts"],
     "results": {
         "record": {"response": 200, "data": {"id": 7, "title": "Note 7", "done": False}},
@@ -1444,6 +1633,10 @@ REST_ADAPTER_BEHAVIOR = {
         "noParameters": {"response": 200, "data": {"ok": True}},
         "pathString": {"response": 200, "data": {"message": "Hello, ada!"}},
         "invalidUtf8": {"error": "rest_invalid_param", "data": {"status": 400}},
+        "foundNull": {"error": "wordpresshx_not_found", "data": {"status": 404}},
+        "foundRecord": {"response": 200, "data": {"id": 12, "title": "Note 12"}},
+        "foundWrongField": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
+        "foundTextId": {"error": "rest_invalid_param", "data": {"status": 400}},
         "permission": True,
     },
 }
@@ -1846,9 +2039,9 @@ def check_settings_adapter(scratch: Path) -> None:
             raise SystemExit(f"generated settings adapters behaved unexpectedly ({mode}):\n{executed.stdout}{executed.stderr}")
 
 
-def check_negative(scratch: Path, case: str, line: int, token: str, message: str) -> None:
+def check_negative(scratch: Path, case: str, line: int, token: str, message: str, root: Path = FIXTURES) -> None:
     plan = scratch / f"{case}.json"
-    result = compile_fixture(f"negative.{case}", plan, PROJECT_IDS.get(case, "hook-tracer"))
+    result = compile_fixture(f"negative.{case}", plan, PROJECT_IDS.get(case, "hook-tracer"), root)
     if result.returncode == 0:
         raise SystemExit(f"{case}: compiled, but a positioned error was expected")
     first = result.stderr.strip().splitlines()[0] if result.stderr.strip() else ""
@@ -1860,7 +2053,7 @@ def check_negative(scratch: Path, case: str, line: int, token: str, message: str
     if match["first"] is not None:
         covered = f"lines {match['first']}-{match['last']}"
     else:
-        source_line = (FIXTURES / match["path"]).read_text(encoding="utf-8").splitlines()[line - 1]
+        source_line = (root / match["path"]).read_text(encoding="utf-8").splitlines()[line - 1]
         covered = source_line[int(match["start"]) - 1 : int(match["end"]) - 1]
     if covered != token:
         raise SystemExit(f"{case}: error range covers {covered!r}, expected {token!r}:\n{first}")
@@ -1886,13 +2079,20 @@ def main() -> None:
         check_positive(scratch, "fixture.settings.Site", "settings-plan.json")
         check_positive(scratch, "fixture.lanes.Site", "markup-plan.json")
         check_positive(scratch, "fixture.declared.Site", "declared-plan.json")
+        check_positive(scratch, "fixture.wpslug.Site", "wpslug-plan.json", "wp-probe")
         check_codec_round_trip(scratch)
         for case, (line, token, message) in NEGATIVE_CASES.items():
             check_negative(scratch, case, line, token, message)
+        # The generated fixtures' root holds them and a copy of the API's source root layout.
+        generated = scratch / "generated"
+        (generated / "src/negative").mkdir(parents=True)
+        for case, (line, token, message, source) in GENERATED_NEGATIVES.items():
+            (generated / "src/negative" / f"{case}.hx").write_text(source, encoding="utf-8")
+            check_negative(scratch, case, line, token, message, generated)
     print(
         "WordPressHx project API hooks, routes, and settings passed: contract table, hook, REST, and settings adapter "
-        "shapes, 5 positive plans read and written alike on Node and the Haxe interpreter, "
-        f"{len(NEGATIVE_CASES)} positioned compile errors"
+        f"shapes, {len(POSITIVE_PLANS)} positive plans read and written alike on Node and the Haxe interpreter, "
+        f"{len(NEGATIVE_CASES) + len(GENERATED_NEGATIVES)} positioned compile errors"
     )
 
 

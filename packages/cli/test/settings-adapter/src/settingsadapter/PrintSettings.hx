@@ -145,6 +145,7 @@ final class PrintSettings {
 			parameters: [{name: "name", type: HookString}],
 			settings: [welcomeSettings],
 			response: reply,
+			nullable: false,
 			location: range("src/probe/Site.hx", 34, 2, 36, 3)
 		}, "Private\\probe\\Site", instance));
 		methods.push(PluginRestAdapter.handlerMethod(plan, {
@@ -153,6 +154,7 @@ final class PrintSettings {
 			parameters: [],
 			settings: [welcomeSettings, greetingSettings],
 			response: reply,
+			nullable: false,
 			location: range("src/probe/Site.hx", 38, 2, 40, 3)
 		}, "Private\\probe\\Site", instance));
 

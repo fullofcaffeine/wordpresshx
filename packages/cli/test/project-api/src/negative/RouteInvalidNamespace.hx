@@ -4,13 +4,7 @@ import wordpresshx.WordPress;
 
 final class RouteInvalidNamespace {
 	public static final definition = WordPress.plugin({
-		routes: [
-			Rest.get({
-				namespace: "Todo",
-				path: "/todos/(?P<id>\\d+)",
-				permission: Public,
-				handler: NegativeTodos.show
-			})
-		]
+		restNamespace: "Todo",
+		routes: [Rest.get("/todos/{id}", Public, NegativeTodos.show)]
 	});
 }

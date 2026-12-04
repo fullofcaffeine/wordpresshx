@@ -6,14 +6,7 @@ import wordpresshx.WordPress;
 /** A route would send a settings object as JSON to anyone it answers. */
 final class SettingsResponseField {
 	public static final definition = WordPress.plugin({
-		routes: [
-			Rest.get({
-				namespace: "hook-tracer/v1",
-				path: "/settings",
-				permission: Permission.Public,
-				handler: SettingsResponseField.show
-			})
-		],
+		routes: [Rest.get("/settings", Public, SettingsResponseField.show)],
 		settings: [SettingsPage.of(GreetingSettings)]
 	});
 

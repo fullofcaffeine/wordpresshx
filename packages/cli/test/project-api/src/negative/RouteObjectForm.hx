@@ -2,12 +2,12 @@ package negative;
 
 import wordpresshx.WordPress;
 
-final class RouteGroupWithoutParameter {
+/** The object form of earlier versions. */
+final class RouteObjectForm {
 	public static final definition = WordPress.plugin({
 		routes: [
 			Rest.get({
-				namespace: "todo/v1",
-				path: "/todos/(?P<id>\\d+)/(?P<slug>[a-z-]+)",
+				path: "/todos/{id}",
 				permission: Public,
 				handler: NegativeTodos.show
 			})
