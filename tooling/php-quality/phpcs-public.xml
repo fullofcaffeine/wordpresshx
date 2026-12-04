@@ -46,7 +46,7 @@
     <exclude-pattern>*/includes/markup/*.php</exclude-pattern>
   </rule>
 
-  <!-- Fail-closed WPHX5201/5202 diagnostics are fixed compiler-owned strings
+  <!-- Fail-closed WPHX5201/5202/5207 diagnostics are fixed compiler-owned strings
        in the generated loader only; every other public file retains the
        development-function diagnostic. -->
   <rule ref="WordPress.PHP.DevelopmentFunctions.error_log_error_log">
