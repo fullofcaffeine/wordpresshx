@@ -499,7 +499,10 @@ The editor overlay is selected explicitly with
 `-D wordpress_hx_browser_hxx_catalog=editor-plugin`. It composes with the
 unchanged SDK-032 base catalog, so adding this vertical does not rewrite or
 invalidate the earlier browser-HXX receipt. Its source and package checks run
-as `bash packages/gutenberg/scripts/test-editor-plugin.sh`.
+as `bash packages/gutenberg/scripts/test-editor-plugin.sh`. The Haxe source it
+compiles is the example in
+[`examples/editor-sidebar/src`](../../examples/editor-sidebar/README.md); this
+package keeps only the negative fixtures.
 
 ## Compile-time-validated WordPress data stores
 
@@ -549,5 +552,7 @@ SDK064_VISUAL_OUTPUT=packages/gutenberg/sdk064-preview \
   bash packages/gutenberg/scripts/test-data-store.sh
 ```
 
-The beginner-oriented walkthrough is
-[`examples/todo-data-store-lab`](../../examples/todo-data-store-lab/README.md).
+The Haxe source and the reducer unit test this lane compiles are the example in
+[`examples/todo-data-store-lab`](../../examples/todo-data-store-lab/README.md)
+(`src/` and `test/`), which is also the beginner-oriented walkthrough; this
+package keeps only the negative fixtures.

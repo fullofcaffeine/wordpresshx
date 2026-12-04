@@ -108,9 +108,9 @@ for (const [relativePath, content] of relativeTree(workRoot, ignoredGenerated)) 
 }
 const generatedTreeSha256 = treeDigest(workRoot, ignoredGenerated);
 
-const generatedMainPath = path.join(workRoot, "sdk064/fixture/Main.tsx");
-const generatedStorePath = path.join(workRoot, "sdk064/fixture/TodoStore.tsx");
-const generatedDomainPath = path.join(workRoot, "sdk064/fixture/TodoDomain.tsx");
+const generatedMainPath = path.join(workRoot, "todo/lab/Main.tsx");
+const generatedStorePath = path.join(workRoot, "todo/lab/TodoStore.tsx");
+const generatedDomainPath = path.join(workRoot, "todo/lab/TodoDomain.tsx");
 const generatedEntryPath = path.join(workRoot, "editor.tsx");
 const generatedMain = fs.readFileSync(generatedMainPath, "utf8");
 const generatedStore = fs.readFileSync(generatedStorePath, "utf8");
@@ -158,7 +158,7 @@ for (const forbidden of [
 }
 
 const ownedGeneratedFiles = walkFiles(workRoot).filter((file) =>
-  ["/sdk064/", "/wordpress/hx/gutenberg/data/"].some((segment) =>
+  ["/todo/lab/", "/wordpress/hx/gutenberg/data/"].some((segment) =>
     file.split(path.sep).join("/").includes(segment)
   )
 );
@@ -189,9 +189,9 @@ for (const file of ownedGeneratedFiles) {
 const mainMap = readJson(`${generatedMainPath}.map`);
 assert.ok(
   mainMap.sources.some((source) =>
-    source.endsWith("test/data-store-fixture/src/sdk064/fixture/Main.hx")
+    source.endsWith("examples/todo-data-store-lab/src/todo/lab/Main.hx")
   ),
-  "source map does not point to the Haxe data-store fixture"
+  "source map does not point to the example's Haxe source"
 );
 
 const sourceFiles = walkFiles(workRoot).filter((file) => file.endsWith(".tsx"));
@@ -395,7 +395,7 @@ const plan = {
   },
   source: {
     generatedTreeSha256,
-    haxeEntry: "test/data-store-fixture/src/sdk064/fixture/Main.hx",
+    haxeEntry: "examples/todo-data-store-lab/src/todo/lab/Main.hx",
     sourceImports: evidence.imports,
   },
   script: {

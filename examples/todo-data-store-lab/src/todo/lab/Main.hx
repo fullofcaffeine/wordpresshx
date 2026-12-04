@@ -1,7 +1,7 @@
-package sdk064.fixture;
+package todo.lab;
 
-import sdk064.fixture.TodoDomain.SyncStatus;
-import sdk064.fixture.TodoDomain.SyncResult;
+import todo.lab.TodoDomain.SyncStatus;
+import todo.lab.TodoDomain.SyncResult;
 import wordpress.hx.gutenberg.components.Button;
 import wordpress.hx.gutenberg.components.ButtonProps.ButtonVariant;
 import wordpress.hx.gutenberg.components.PanelBody;

@@ -1,11 +1,11 @@
-package sdk064.unit;
+package todo.lab;
 
-import sdk064.fixture.TodoDomain;
-import sdk064.fixture.TodoDomain.SyncStatus;
-import sdk064.fixture.TodoDomain.SyncResult;
-import sdk064.fixture.TodoDomain.TodoPriority;
+import todo.lab.TodoDomain;
+import todo.lab.TodoDomain.SyncStatus;
+import todo.lab.TodoDomain.SyncResult;
+import todo.lab.TodoDomain.TodoPriority;
 
-class Main {
+class TodoDomainTest {
 	public static function main():Void {
 		final initial = TodoDomain.initial();
 		equal(TodoDomain.remaining(initial), 2, "initial remaining count");

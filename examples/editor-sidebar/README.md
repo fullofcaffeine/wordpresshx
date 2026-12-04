@@ -1,100 +1,157 @@
 # Typed Gutenberg editor sidebar
 
-This is the smallest runnable WordPressHx editor extension. You author the
-plugin registration, post-type rule, state, Gutenberg controls, and markup in
-Haxe/HXX. The build produces an ordinary native WordPress plugin; there is no
-browser HXX parser and no handwritten JavaScript registration entry.
+A small WordPress editor extension written only in Haxe and HXX. It adds a
+"Todo Studio readiness" sidebar to the block editor for posts: an entry in the
+editor's Options menu opens it, a toggle turns "Require editorial review" on
+or off, and a button cycles the publishing pace through CALM, FOCUSED and
+URGENT. Pages do not get the sidebar. The plugin registration, the post-type
+rule, the state, the Gutenberg controls and the markup are Haxe; the build
+produces an ordinary WordPress plugin with no hand-written JavaScript and no
+browser HXX parser.
 
-**QA tier: Tier B — capability showcase.** The complete command below builds,
-packages, installs, activates, and exercises the advertised WordPress/editor
-boundary. The `--skip-wordpress` shortcut is useful while iterating but cannot
-support that runtime claim.
+It answers one practical question: **can a Haxe component take part in the
+real Gutenberg editor without recreating Gutenberg?** WordPress keeps owning
+the plugin registry, the editor store, the SlotFill menus, the components and
+focus handling.
 
-It answers one practical question: **can a Haxe component participate in the
-real Gutenberg editor without recreating Gutenberg?** The installed test opens
-the native SlotFill menu, enters the sidebar with the keyboard, changes state,
-closes with focus restored, checks that the extension stays out of the Page
-editor, unregisters it through the public API, and runs axe accessibility
-checks in Chromium.
+**QA tier: Tier B, capability showcase.** The check below builds the plugin,
+installs and activates it in WordPress 7.0, and uses the sidebar in Chromium.
+A package test script builds it, not `wphx build`; see
+[Why not `wphx build` yet](#why-not-wphx-build-yet).
 
-This is a focused SDK proof. It is not the persistent Todo Studio application:
-its controls use local React state and do not save todo records.
+This is not the Todo Studio application. The controls keep local React state
+and save nothing. For shared state through WordPress's own data registry, see
+the [Todo data-store lab](../todo-data-store-lab/README.md).
 
-## Prerequisites
+## The source
 
-- Docker Desktop or another working Docker daemon with Compose v2
-- Haxe 4.3.7 selected through Lix 15.12.4
-- Node 22.17.0 and npm 10.9.2
-- Python 3, Git, and the repository dependencies installed by `lix download`
+- [`src/todo/readiness/Main.hx`](src/todo/readiness/Main.hx): the whole
+  extension. `main` registers the plugin with `EditorPlugins.register`;
+  `render` shows the sidebar only when `CurrentPost.isType` matches `post`;
+  `ReadinessSidebar` returns the Options menu entry and the sidebar as HXX.
+- [`src/todo/readiness/EditorStyles.hx`](src/todo/readiness/EditorStyles.hx):
+  the sidebar's CSS, rendered in a `<style>` element inside the sidebar.
 
-The gate checks these versions before it builds. Run it from the repository
-root:
-
-~~~sh
-SDK063_VISUAL_OUTPUT=packages/gutenberg/sdk063-preview \
-  bash packages/gutenberg/scripts/test-editor-plugin.sh
-~~~
-
-Expect the final line:
-
-~~~text
-SDK-063 typed editor plugin gate passed
-~~~
-
-The command compiles twice, type-checks the emitted TSX, creates development
-and production bundles with the exact WordPress dependency extractor, emits an
-installable plugin, checks PHP 7.4 and 8.4, installs exact WordPress 7.0 with
-MySQL, and exercises the editor in real Chromium. The temporary WordPress site
-is removed automatically. Retained output is under
-`packages/gutenberg/sdk063-preview/`, including the generated plugin and the
-editor screenshot.
-
-To leave a local site running so you can click through the example:
-
-~~~sh
-bash packages/gutenberg/scripts/start-example-server.sh editor-sidebar
-~~~
-
-The script prints the exact editor URL and local test login. It reuses the
-retained plugin when present and otherwise builds it first. Stop and remove its
-isolated database with:
-
-~~~sh
-bash packages/gutenberg/scripts/start-example-server.sh editor-sidebar stop
-~~~
-
-For a faster compiler-and-package check without Docker WordPress or Chromium:
-
-~~~sh
-bash packages/gutenberg/scripts/test-editor-plugin.sh --skip-wordpress
-~~~
-
-## Read the Haxe source
-
-Start with
-[`Main.hx`](../../packages/gutenberg/test/editor-plugin-fixture/src/sdk063/fixture/Main.hx).
-The important flow is:
+The flow from source to editor:
 
 ~~~text
 typed Haxe identities + inline HXX
   -> Genes emits strict TSX
   -> the official WordPress build externalizes Gutenberg packages
-  -> generated PHP registers the native editor asset
+  -> generated PHP registers and enqueues the editor script
   -> Gutenberg owns rendering, focus, and SlotFill behavior
 ~~~
 
-`PluginName.literal`, `SidebarName.literal`, and `PostTypeName.literal` reject
-invalid literal identities at the Haxe source location. Component props and
-event handlers are checked before TSX exists. The generated PHP, JavaScript,
-asset metadata, translations, and screenshot are evidence to inspect—not files
-the application developer maintains.
+`PluginName.literal`, `SidebarName.literal` and `PostTypeName.literal` reject
+an invalid name at its Haxe source line. Component props and event handlers
+are checked before any TSX exists. If you write an invalid plugin name, leave
+out the sidebar's required title, use a Gutenberg component that is not
+public, or pass a sidebar name where a plugin name belongs, the build stops
+before WordPress starts and points at the Haxe line; step 3 of the check
+below tries each of these.
 
-## Make a small change
+## Build and check it
 
-Change visible copy or the HXX layout in `Main.hx`, then rerun the gate. If you
-give a Gutenberg component the wrong prop type, omit a required child, mix up
-the branded identities, or introduce a forbidden weak Haxe type, the build
-stops before WordPress starts and points back to the Haxe source.
+You need Docker with Compose v2, Haxe 4.3.7 through Lix 15.12.4, Node 22.17.0
+with npm 10.9.2, Python 3 and Git. From the repository root:
 
-For the next step—shared state through WordPress' native data registry—use the
-[`Todo data-store lab`](../todo-data-store-lab/README.md).
+~~~sh
+bash packages/gutenberg/scripts/test-editor-plugin.sh
+~~~
+
+Expect the last line `SDK-063 typed Gutenberg editor plugin gate passed`. CI
+runs the same command in the `wordpress-runtime` job on every pull request
+that changes more than documentation. The CI step takes about a minute; it
+took about 7 minutes locally on macOS.
+
+The script compiles this folder's `src/` through
+[`packages/gutenberg/profiles/editor-plugin-strict.hxml`](../../packages/gutenberg/profiles/editor-plugin-strict.hxml).
+In order, it:
+
+1. checks the Haxe formatting of `src/` and rejects `Dynamic`, `Any`, `cast`,
+   `Reflect` and `untyped` in it;
+2. compiles `src/` twice with Genes and requires identical output;
+3. checks that four broken programs in
+   `packages/gutenberg/test-negative-editor/` fail to compile for the expected
+   reason: an invalid plugin name (`WPX6301`), a sidebar without a title
+   (`WPX3216`), a component that is not public (`WPX3207`), and a sidebar name
+   passed as a plugin name;
+4. type-checks the generated TSX with strict TypeScript, with no `any` or
+   `unknown`, and bundles it twice with the pinned `@wordpress/scripts`
+   (`packages/gutenberg/scripts/verify-editor.mjs`); the bundle imports
+   exactly `@wordpress/components`, `data`, `editor`, `element`, `i18n` and
+   `plugins`, and has exactly the nine translatable strings listed in that
+   file;
+5. generates the plugin twice and compares the two folders
+   (`packages/gutenberg/scripts/emit-editor-plugin.py`), then checks its PHP
+   syntax on PHP 7.4 and 8.4; the plugin's main file registers
+   `build/editor.js` on `enqueue_block_editor_assets`, with its translations;
+6. starts WordPress 7.0 with MySQL, copies the plugin folder into
+   `wp-content/plugins/`, activates it, and creates a draft post and a draft
+   page (`packages/gutenberg/scripts/run-wordpress-editor-lane.sh`);
+7. in Chromium (`packages/gutenberg/scripts/run-editor-playwright.mjs`):
+   opens the post, opens the Options menu and its "Todo Studio readiness"
+   entry with the keyboard, and sees the sidebar with "TODOSTUDIO / EDITOR
+   CHECK"; tabs into it; turns "Require editorial review" on with Space and
+   off with a click; sees the pace change from CALM to FOCUSED after "Cycle
+   publishing priority"; finds no serious or critical axe (WCAG 2 A and AA)
+   problems; closes the sidebar with its toolbar button and finds the focus
+   back on that button; removes the plugin with
+   `wp.plugins.unregisterPlugin`; opens the page and finds no "Todo Studio
+   readiness" entry; and sees no console or page errors.
+
+Every expected value in those scripts is written by hand. The WordPress site
+is removed when the script ends.
+
+A faster check, without WordPress or Chromium (steps 1 to 5 only):
+
+~~~sh
+bash packages/gutenberg/scripts/test-editor-plugin.sh --skip-wordpress
+~~~
+
+To keep the generated plugin and the editor screenshot, set
+`SDK063_VISUAL_OUTPUT=packages/gutenberg/sdk063-preview` on either command.
+The plugin is written to `packages/gutenberg/sdk063-preview/wordpress-plugin/`
+(slug `wordpresshx-sdk063-editor`); Git ignores that directory.
+
+To leave a local site running so you can click through the sidebar:
+
+~~~sh
+bash packages/gutenberg/scripts/start-example-server.sh editor-sidebar
+~~~
+
+It prints the editor URL and the local test login, and builds the plugin first
+if `sdk063-preview` has none. Stop the site and remove its database with:
+
+~~~sh
+bash packages/gutenberg/scripts/start-example-server.sh editor-sidebar stop
+~~~
+
+## Why not `wphx build` yet
+
+This folder is not a `wphx` project yet, because `wphx build` cannot build an
+editor sidebar today. Its editor build (`PluginEditorBuild` in `packages/cli`)
+handles exactly one block:
+
+- it types the editor entry with the block component catalog only, so
+  `<PluginSidebar>`, `<PluginSidebarMoreMenuItem>`, `<PanelBody>` and
+  `<ToggleControl>` fail with `WPX3207`;
+- it requires exactly one `StaticBlock.register` or `DynamicBlock.register`
+  call, so an entry without a block fails with `WPHX3502`;
+- it admits only the script handles that blocks use, so a bundle that needs
+  `wp-plugins`, `wp-editor`, `wp-data` or `wp-i18n` fails with `WPHX3504`;
+- it publishes the bundle only as that block's editor script, and cannot
+  enqueue a plugin-wide editor script on `enqueue_block_editor_assets`.
+
+When `wphx` can do these things, this folder becomes a `wphx new plugin`
+project like [Recipe Cards](../first-vertical/README.md), built with `wphx
+build` and installed from its ZIP.
+
+## Not covered
+
+- `wphx build` does not build it, and the check does not install it from a ZIP
+  through WordPress's upload installer; it copies the plugin folder.
+- The plugin's slug, text domain and script handle still carry the old
+  milestone name (`wordpresshx-sdk063-...`).
+- Nothing is saved: the toggle and the pace reset when the editor reloads.
+- One WordPress version (7.0), one database (MySQL), and Chromium only.

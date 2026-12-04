@@ -120,7 +120,7 @@ def validate(plan: dict[str, object]) -> None:
     assert SEMVER.fullmatch(plugin["requiresWordPress"])
     assert SEMVER.fullmatch(plugin["requiresPhp"])
     assert source["haxeEntry"] == (
-        "test/editor-plugin-fixture/src/sdk063/fixture/Main.hx"
+        "examples/editor-sidebar/src/todo/readiness/Main.hx"
     )
     assert SHA256.fullmatch(source["generatedTreeSha256"])
     assert source["sourceImports"] == sorted(set(source["sourceImports"]))
