@@ -466,6 +466,139 @@ would: with matching arguments, with a text ID, without the ID, with an
 integer outside the `Int` range, and from a `doing_it_wrong_run` listener
 while the adapter reports.
 
+## REST routes
+
+A plugin lists its REST routes in `WordPress.plugin({routes: [...]})`. Each
+entry is one `Rest.get` call: the path, who may call the route, and a named
+public static method that serves it.
+
+```haxe
+WordPress.plugin({
+    routes: [
+        Rest.get("/convert/{grams}", Public, Kitchen.convert),
+        Rest.get("/kitchen", UserCan(EditPosts), Kitchen.status),
+        Rest.get("/recipes/{id}", Public, Recipes.find)
+    ]
+});
+
+public static function convert(grams:Int):Conversion { ... }  // {grams, ounces}
+public static function status():KitchenStatus { ... }        // {open}
+public static function find(id:Int):Null<Recipe> { ... }     // in Recipes; null answers 404
+```
+
+The generated plugin registers each route with `register_rest_route()` on
+`rest_api_init`, in this order, as a `GET` route
+(`WP_REST_Server::READABLE`).
+
+**Namespace.** Every route of the plugin is in one REST namespace, which
+WordPress puts before the path: `/wp-json/recipe-cards/v1/convert/250`. It
+is the plugin slug followed by `/v1`, as WordPress's REST handbook advises (a
+namespace unique to the plugin, with a version). Set another one with
+`restNamespace`, such as `WordPress.plugin({restNamespace: "recipes/v2",
+routes: [...]})`: lowercase words joined by hyphens, a `/` and a version
+`v<digits>`. The namespaces in which WordPress 7.0 registers its own routes
+are refused, whether written or derived from the slug: `wp/...`,
+`oembed/...`, `wp-site-health/...`, `wp-block-editor/...`,
+`wp-abilities/...` and `batch/v1`. A route there would sit beside core's
+routes, and WordPress calls the first route that matches. A plugin named
+`wp` or `oembed` therefore needs `restNamespace`. Other `wp-` names, such as
+the default `wp-mail-smtp/v1` of a plugin with that slug, are allowed;
+a later WordPress release could still register one of them.
+
+**Path.** Each `{name}` in the path is a path value. WordPress passes it to
+the handler parameter of the same name, which is `Int` or `String`, and every
+handler parameter before the settings must be in the path. The parameter's
+type gives the pattern that WordPress matches and the argument schema it
+checks before the permission and the handler run:
+
+| Parameter | Pattern | Schema |
+| --- | --- | --- |
+| `Int` | `\d+` | `integer` from -2147483648 to 2147483647, the range of a Haxe `Int`; WordPress answers 400 outside it |
+| `String` | `[^/]+`, one path segment | `string` |
+
+For another pattern, write it after a colon: `"/greetings/{name:[a-z-]+}"`
+or `"/items/{id:[^/]+}"`. It is a PCRE that WordPress matches without regard
+to case. It must close every group and character class it opens, so that it
+cannot end the value early, and it may not name a group of its own. Text outside the braces is
+literal: letters, digits, `/`, `-`, `_`, `.` (matched as a dot) and `~`. So
+`"/convert/{grams}"` becomes the route `/convert/(?P<grams>\d+)`, which is what
+the plugin plan and the generated PHP hold.
+
+**Permission.** A route does not compile without one. `Public` generates
+`'permission_callback' => '__return_true'`, which WordPress documents for
+routes meant to be public. `UserCan(capability)` generates one adapter method
+that returns `current_user_can()` for that capability; when it fails,
+WordPress answers 401 to visitors and 403 to logged-in users. `Capability`
+holds twelve primitive capabilities that need no object ID, each documented
+with the roles that WordPress 7.0's `populate_roles()` gives it: `Read`,
+`EditPosts`, `PublishPosts`, `UploadFiles`, `EditOthersPosts`, `EditPages`,
+`ModerateComments`, `ManageCategories`, `ManageOptions`, `ListUsers`,
+`EditThemeOptions` and `ActivatePlugins`. Settings pages use the same type
+(`SettingsCapability` is now another name for it) and admit only
+`ManageOptions`, which `options.php` checks. A capability that the site or
+another plugin adds is `Capability.custom("manage_recipes")`, with a literal
+name of lowercase letters, digits and underscores.
+
+**Answer.** The handler returns a record of `String`, `Int` and `Bool`
+fields, and WordPress sends it as a JSON object with status 200. A handler
+that returns `Null<Record>` may return null; the route then answers 404:
+
+```json
+{"code":"wordpresshx_not_found","message":"Not found.","data":{"status":404}}
+```
+
+The adapter reads each path value from the matched path only
+(`get_url_params()`), so a query string with the same name cannot override
+it, and checks its type again, since another plugin can call the adapter or
+change the request: a value of another type, or a string that is not valid
+UTF-8, answers 400. A result that does not match its record, such as null
+from a handler that does not return `Null<Record>`, answers 500.
+
+Compile errors, each at the line that causes it:
+
+- a route without a permission, or in the object form of earlier versions;
+- a path value without a handler parameter, or a handler parameter that the
+  path does not name;
+- a path whose literal text holds a pattern character, such as `(` or `?`, a
+  value named twice, an unclosed `{`, an empty or group-naming pattern, or a
+  trailing `/`;
+- a duplicate route, also when two paths differ only in the names of their
+  values (`/todos/{id}` and `/todos/{key}` match the same requests, and
+  WordPress calls only the first);
+- an unreachable route: one that an earlier route matches entirely, such as
+  `/todos/latest` after `/todos/{name}`, or `/todos/7` after `/todos/{id}`
+  with an `Int` id. WordPress calls the first route that matches, so declare
+  the literal route first. Routes with a `{name:pattern}` of their own, and
+  segments that mix literal text and values, are not compared;
+- an invalid `restNamespace` (a version `v<digits>` is required), a core
+  namespace written or derived from the slug, or `restNamespace` without
+  routes;
+- a route without a handler;
+- a capability that is not a `Capability` constant or `Capability.custom`
+  with a literal (a `cast` included), a custom name outside the alphabet, and
+  `Capability.custom` of `exist`, `do_not_allow`, or a meta capability that
+  WordPress 7.0 checks for one object, such as `edit_post`;
+- a parameter type other than `Int` and `String`, a nullable parameter, a
+  record field type with no JSON encoding, an optional field, an empty
+  record, and a handler whose PHP adapter method name collides with another
+  callback or a generated permission check.
+
+`packages/cli/scripts/test-project-api.py` compiles each mistake and checks
+the message and its position, checks the plan of a positive fixture against
+a hand-written one, and runs the generated adapters against stand-ins for
+WordPress, including the 404 for null. `scripts/scaffold/test-plugin-rest.py`
+builds a plugin with four routes, checks its generated PHP against hand-written
+lines, refuses rewritten plans (among them a core namespace and a malformed
+`nullable` flag), and calls the routes over HTTP in WordPress 7.0 as a
+visitor, a subscriber and an author: 200, 400, 401, 403 and 404 as WordPress
+decides them, and 404 from a handler that returns null.
+
+Limits: `GET` only; one namespace per plugin; path values only (no query or
+body parameters); answers are flat records, so no lists, nested records or
+enum abstracts yet (`wordpresshx-khj.1.23`); the only error a handler can
+choose is the 404 of a null result; no typed browser client
+(`wordpresshx-sdk-054`).
+
 ## Blocks and editor assets
 
 A plugin project declares its block once, in the browser module
@@ -893,7 +1026,7 @@ attributes. For the settings page above:
 ```haxe
 WordPress.plugin({
     hooks: [Hook.filter(Hooks.theTitle, Greeting.shoutTitle)],
-    routes: [Rest.get({namespace: "greeting-settings/v1", path: "/greeting", permission: Permission.Public, handler: Greeting.current})],
+    routes: [Rest.get("/greeting", Public, Greeting.current)],
     settingsPages: [/* the page above */]
 })
 ```
@@ -1171,7 +1304,7 @@ offset or order options; and `wphx dev` with the API is untested.
 ## The plugin plan
 
 `WordPress.plugin` runs in the stock Haxe typing compile and writes what it
-collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v8`).
+collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v9`).
 `wphx` reads the plan, checks it again, and emits the PHP from it. The
 packaged compile-time API holds the shared parts, so the macro and the reader
 cannot drift apart:

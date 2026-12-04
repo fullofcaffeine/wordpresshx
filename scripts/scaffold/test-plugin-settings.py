@@ -72,14 +72,7 @@ final class Site {
 \t\t\tHook.action(Hooks.adminMenu, Greeting.noteMenu),
 \t\t\tHook.action(Hooks.init, Greeting.noteSettings)
 \t\t],
-\t\troutes: [
-\t\t\tRest.get({
-\t\t\t\tnamespace: "greeting-settings/v1",
-\t\t\t\tpath: "/greeting",
-\t\t\t\tpermission: Permission.Public,
-\t\t\t\thandler: Greeting.current
-\t\t\t})
-\t\t],
+\t\troutes: [Rest.get("/greeting", Public, Greeting.current)],
 \t\tsettingsPages: [
 \t\t\tSettingsPage.options({
 \t\t\t\tslug: "greeting-settings",
@@ -453,8 +446,8 @@ PLAN_TAMPERING = (
         "plugin hook callback greeting.settings.Greeting.shoutTitle parameter greeting_settings_loud is not a setting of the plugin",
     ),
     (
-        '"methodName":"current","parameters":[{"name":"greeting_settings_text","type":"String"}',
-        '"methodName":"current","parameters":[{"name":"greeting_settings_text","type":"Bool"}',
+        '"methodName":"current","nullable":false,"parameters":[{"name":"greeting_settings_text","type":"String"}',
+        '"methodName":"current","nullable":false,"parameters":[{"name":"greeting_settings_text","type":"Bool"}',
         "plugin route handler greeting.settings.Greeting.current parameter greeting_settings_text does not have the type of "
         "the setting greeting_settings_text",
     ),

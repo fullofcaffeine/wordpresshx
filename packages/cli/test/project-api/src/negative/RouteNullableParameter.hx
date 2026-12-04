@@ -4,14 +4,7 @@ import wordpresshx.WordPress;
 
 final class RouteNullableParameter {
 	public static final definition = WordPress.plugin({
-		routes: [
-			Rest.get({
-				namespace: "todo/v1",
-				path: "/todos/(?P<id>\\d+)",
-				permission: Public,
-				handler: show
-			})
-		]
+		routes: [Rest.get("/todos/{id}", Public, show)]
 	});
 
 	public static function show(id:Null<Int>):NegativeTodo {

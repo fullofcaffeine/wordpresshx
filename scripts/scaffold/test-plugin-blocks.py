@@ -409,18 +409,8 @@ def run(shared_runtime: Path) -> dict[str, object]:
         combined = plugin_production.private_site_source(site.read_text(), "news").replace(
             "\t\thooks: [\n",
             "\t\troutes: [\n"
-            "\t\t\tRest.get({\n"
-            '\t\t\t\tnamespace: "typed-news/v1",\n'
-            '\t\t\t\tpath: "/greetings/(?P<name>[a-z-]+)",\n'
-            "\t\t\t\tpermission: Permission.Public,\n"
-            "\t\t\t\thandler: Greetings.greet\n"
-            "\t\t\t}),\n"
-            "\t\t\tRest.get({\n"
-            '\t\t\t\tnamespace: "typed-news/v1",\n'
-            '\t\t\t\tpath: "/private-greetings/(?P<name>[a-z-]+)",\n'
-            '\t\t\t\tpermission: Permission.Capability("manage_options"),\n'
-            "\t\t\t\thandler: Greetings.greet\n"
-            "\t\t\t})\n"
+            '\t\t\tRest.get("/greetings/{name:[a-z-]+}", Public, Greetings.greet),\n'
+            '\t\t\tRest.get("/private-greetings/{name:[a-z-]+}", UserCan(ManageOptions), Greetings.greet)\n'
             "\t\t],\n"
             "\t\tsettingsPages: [\n"
             "\t\t\tSettingsPage.options({\n"

@@ -4,7 +4,7 @@ import haxe.Exception;
 import wordpresshx.plan.PluginPlan;
 
 /**
-	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v8`, defined once
+	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v9`, defined once
 	for both directions. The `WordPress.plugin` macro writes a plan with
 	`write` (in the Haxe macro interpreter), and `wphx` reads it back with
 	`read` (in Node).
@@ -23,7 +23,7 @@ import wordpresshx.plan.PluginPlan;
 	`r.field(...)` line to its record here.
 **/
 class PluginPlanCodec {
-	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v8";
+	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v9";
 
 	/** The plan as one line of JSON, without the final line feed. */
 	public static function write(plan:PluginPlan):String {
@@ -116,6 +116,7 @@ class PluginPlanCodec {
 		methodName: r.field("methodName", PlanCodec.text, handler -> handler.methodName),
 		parameters: r.field("parameters", parameters("plugin route handler parameter"), handler -> handler.parameters),
 		response: r.field("response", parameters("plugin route handler response field"), handler -> handler.response),
+		nullable: r.field("nullable", PlanCodec.boolean, handler -> handler.nullable),
 		location: r.merged(RANGE, handler -> handler.location)
 	});
 
@@ -220,6 +221,11 @@ final class PlanCodec<T> {
 	public static final text:PlanCodec<String> = new PlanCodec(value -> PlanString(value), (json, field) -> switch json {
 		case PlanString(value): value;
 		case _: throw new PlanCodecError("plugin compiler plan " + field + " must be a string");
+	});
+
+	public static final boolean:PlanCodec<Bool> = new PlanCodec(value -> PlanBool(value), (json, field) -> switch json {
+		case PlanBool(value): value;
+		case _: throw new PlanCodecError("plugin compiler plan " + field + " must be a boolean");
 	});
 
 	/** A source line or column: an integer from 1 to the largest Haxe `Int`. */

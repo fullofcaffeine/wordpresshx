@@ -272,20 +272,13 @@ remain separate typed surfaces to add only as their runtime boundaries pass
 evidence.
 
 The second private behavior surface is typed REST routes. A route is one
-`GET` endpoint with a WordPress route pattern, an explicit permission, and a
-named public static handler:
+`GET` endpoint with a path template, an explicit permission, and a named public
+static handler:
 
 ```haxe
 final class Site {
     public static final definition = WordPress.plugin({
-        routes: [
-            Rest.get({
-                namespace: "todo/v1",
-                path: "/todos/(?P<id>\\d+)",
-                permission: Permission.Capability("edit_posts"),
-                handler: Todos.show
-            })
-        ]
+        routes: [Rest.get("/todos/{id}", UserCan(EditPosts), Todos.show)]
     });
 }
 
@@ -296,35 +289,59 @@ typedef Todo = {
 }
 
 final class Todos {
-    public static function show(id:Int):Todo {
-        return {id: id, title: "Todo " + id, done: false};
+    public static function show(id:Int):Null<Todo> {
+        return id > 100 ? null : {id: id, title: "Todo " + id, done: false};
     }
 }
 ```
 
-`permission` is required, because WordPress 5.5 and later report a route
-without a `permission_callback`. `Permission.Public` generates WordPress's
-documented `__return_true`; `Permission.Capability(name)` generates one adapter
-method that calls `current_user_can()`. When that check fails, WordPress
-answers 401 to visitors and 403 to logged-in users. Each named group of the
-path reaches the handler parameter of the same name, typed `Int` or `String`,
-and becomes a native `args` schema entry (`integer` bounded to the Haxe `Int`
-range, or `string`). WordPress validates and converts these arguments before
-the permission and the handler run, and answers 400 `rest_invalid_param` for a
-value outside the schema. The adapter reads each parameter from the matched
-path only (`get_url_params()`), because `get_param()` would prefer a
-query-string value with the same name; it also rejects a string that is not
-valid UTF-8. The path admits a subset of PCRE in which every named group
-captures whenever the route matches: plain, `(?:...)`, and lookaround groups,
-with no optional or alternated named group and no `\Q...\E`, comments, inline
-flags, or POSIX classes. The handler returns a record of `String`, `Int`, and
-`Bool` fields, which the adapter checks and returns as a `WP_REST_Response`;
-WordPress sends it as a JSON object. Haxe reports a positioned error for a
-missing permission, a parameter without a matching named group or a group
-without a parameter, another parameter type, a return type with no JSON
-encoding, a path outside the subset, or a duplicate route (compared the way
-WordPress stores and matches routes). The routes are registered with
-`register_rest_route()` from one removable
+The permission is required, because WordPress 5.5 and later report a route
+without a `permission_callback`. `Public` generates WordPress's documented
+`__return_true`; `UserCan(capability)` generates one adapter method that calls
+`current_user_can()`. `Capability` is a closed enum abstract of reviewed
+WordPress 7.0 capabilities that need no object ID, shared with settings pages;
+`Capability.custom("<name>")` names another one with a literal in the
+capability alphabet. When the check fails, WordPress answers 401 to visitors
+and 403 to logged-in users.
+
+Every route of a plugin is in one REST namespace: `restNamespace` in
+`WordPress.plugin`, or the plugin slug followed by `/v1`, as WordPress's REST
+handbook advises. The namespaces in which WordPress 7.0 registers its own
+routes (`wp`, `oembed`, `wp-site-health`, `wp-block-editor`, `wp-abilities`,
+and `batch/v1`, read from its `register_rest_route` calls) are refused,
+written or derived from the slug; other `wp-` names are allowed, at the risk
+that a later release takes one. A route that an earlier route matches
+entirely is refused, because WordPress calls the first route that matches;
+routes with a raw pattern are not compared. Each `{name}` of the path template reaches the handler parameter of
+the same name, typed `Int` or `String`, and every handler parameter before the
+settings needs one. The macro writes the WordPress route pattern from the
+template: literal text (letters, digits, `/`, `-`, `_`, `.`, `~`, with `.`
+escaped), and for each value a named group whose pattern is `\d+` for an
+`Int`, `[^/]+` for a `String`, or the PCRE the template gives as
+`{name:pattern}`. The plan records that pattern, so the reader and the emitter
+see the native route as before. Each value becomes a native `args` schema entry
+(`integer` bounded to the Haxe `Int` range, or `string`). WordPress validates
+and converts these arguments before the permission and the handler run, and
+answers 400 `rest_invalid_param` for a value outside the schema. The adapter
+reads each parameter from the matched path only (`get_url_params()`), because
+`get_param()` would prefer a query-string value with the same name; it also
+rejects a string that is not valid UTF-8. The resulting pattern must stay in a
+subset of PCRE in which every named group captures whenever the route matches:
+plain, `(?:...)`, and lookaround groups, with no optional or alternated named
+group and no `\Q...\E`, comments, inline flags, or POSIX classes.
+
+The handler returns a record of `String`, `Int`, and `Bool` fields, which the
+adapter checks and returns as a `WP_REST_Response`; WordPress sends it as a
+JSON object. A handler that returns `Null<Record>` may return null, and the
+adapter then answers 404 with the error code `wordpresshx_not_found`; the plan
+records this as the handler's `nullable` flag. Haxe reports a positioned error
+for a missing permission, a template value without a handler parameter or a
+handler parameter without a value, another parameter type, a template whose
+literal text holds a pattern character, a value pattern that names its own
+group, a return type with no JSON encoding, an invalid or core namespace, a
+capability that is not a constant, or a duplicate route (compared the way
+WordPress stores and matches routes, without the names of the groups). The
+routes are registered with `register_rest_route()` from one removable
 `array( PrivateBridge::class, 'registerRestRoutes' )` callback on the reviewed
 `rest_api_init` action contract. The wphx plan reader checks every route again
 with the same rules (`RestRules`, in the `wordpresshx.plan` rules module that
@@ -333,8 +350,8 @@ a project macro damaged cannot produce malformed PHP. The reader cannot see the
 source, so it does not stop a macro that deliberately swaps a permission or
 two parameters of the same type; project macros already run with full compiler
 authority. Other HTTP methods, query and body parameters, typed error
-responses, arrays and nested records, and a generated browser client remain
-separate surfaces.
+responses other than 404, arrays and nested records, more than one REST
+namespace per plugin, and a generated browser client remain separate surfaces.
 
 The third private behavior surface is an admin settings page. The author
 declares the page and its settings; the sanitize methods are the only code:

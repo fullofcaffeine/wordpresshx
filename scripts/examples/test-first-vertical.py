@@ -104,7 +104,7 @@ ROUTE_CASES = (
             },
         },
     ),
-    # Permission.Capability("edit_posts"): 401 for a visitor, 403 for a
+    # UserCan(EditPosts): 401 for a visitor, 403 for a
     # subscriber; an administrator gets Kitchen.status, whose open flag only
     # Kitchen.open, the init action, sets.
     (None, "/recipe-cards/v1/kitchen", 401, {**FORBIDDEN, "data": {"status": 401}}),
@@ -357,7 +357,7 @@ def check_wordpress_api(site: Site, sessions: dict[str | None, Session]) -> dict
         status, body = session.rest("GET", "/recipe-cards/v1/latest")
         require((status, body) == (200, latest), f"{who or 'visitor'} GET /latest: {status} {body!r}")
 
-    # Posts.query({status: Draft, limit: 2}) behind Permission.Capability("edit_posts").
+    # Posts.query({status: Draft, limit: 2}) behind UserCan(EditPosts).
     # WP_Query's perm=editable keeps others' drafts only for a user who can
     # edit others' posts, so the author gets a full page of their own two
     # drafts, not the two newer drafts by others that read_post would drop.

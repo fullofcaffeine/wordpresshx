@@ -24,8 +24,8 @@ final class PluginPlanRules {
 	static final BLOCK_NAME = ~/^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/;
 	static final UPDATE_URI = ~/^https:\/\/[A-Za-z0-9.-]+(?::[0-9]+)?(?:[\/?#][!-~]*)?$/;
 
-	/** The capabilities a settings page may require: the closed set of `wordpresshx.WordPress.SettingsCapability`. */
-	public static final SETTINGS_CAPABILITIES:Array<String> = [wordpresshx.WordPress.SettingsCapability.ManageOptions];
+	/** The capabilities a settings page may require, of `wordpresshx.WordPress.Capability`: options.php checks manage_options. */
+	public static final SETTINGS_CAPABILITIES:Array<String> = [wordpresshx.WordPress.Capability.ManageOptions];
 
 	/**
 		True when `pattern` matches all of `value`. In the macro interpreter
@@ -162,6 +162,24 @@ final class PluginPlanRules {
 	}
 }
 
+/** One part of a route path template, such as `/convert/{grams}`. */
+enum RestTemplatePart {
+	/** Literal text, matched as written (WordPress ignores case). */
+	Literal(text:String);
+
+	/** A path value, `{name}` or `{name:pattern}`; the pattern is null when the handler parameter's type gives it. */
+	Value(name:String, pattern:Null<String>);
+}
+
+/** The result of reading one route path template. */
+enum RestTemplateCheck {
+	/** The parts, in path order. */
+	ValidTemplate(parts:Array<RestTemplatePart>);
+
+	/** Why the template is not valid, written to follow the word "path". */
+	InvalidTemplate(reason:String);
+}
+
 /** The result of checking one route path against the rules of this profile. */
 enum RestPathCheck {
 	/** The named groups, in pattern order. */
@@ -173,14 +191,308 @@ enum RestPathCheck {
 
 /** WordPress REST route rules. */
 final class RestRules {
-	static final NAMESPACE = ~/^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z][a-z0-9.-]*)+$/;
+	static final NAMESPACE = ~/^[a-z0-9]+(?:-[a-z0-9]+)*\/v[0-9]+$/;
 	static final IDENTIFIER = ~/^[A-Za-z_][A-Za-z0-9_]*$/;
+	static final IDENTIFIER_CHARACTER = ~/^[A-Za-z0-9_]$/;
+	static final NAMED_GROUP = ~/^\(\?<[A-Za-z_]/;
 	static final CAPABILITY = ~/^[a-z][a-z0-9_]*$/;
 	static final OPTIONAL_GROUP = "makes a named group optional; every named group must capture whenever the route matches, so do not put it after |, under ?, * or {0, or inside (?!...) or (?<!...)";
 
-	/** A lowercase plugin/version prefix without edge slashes, such as `todo/v1`. */
+	static final LITERAL = ~/^[A-Za-z0-9\/_.~-]$/;
+
+	/** The pattern of an `Int` path value: digits. WordPress then checks the 32-bit range. */
+	public static inline final INT_PATTERN = "\\d+";
+
+	/** The pattern of a `String` path value: one path segment, any characters except `/`. */
+	public static inline final STRING_PATTERN = "[^/]+";
+
+	/**
+		The vendors under which WordPress 7.0 registers its own REST routes
+		(`wp/v2`, `oembed/1.0`, `wp-site-health/v1`, `wp-block-editor/v1`,
+		`wp-abilities/v1`), found by reading its `register_rest_route` calls.
+	**/
+	public static final CORE_VENDORS:Array<String> = ["wp", "oembed", "wp-site-health", "wp-block-editor", "wp-abilities"];
+
+	/** The batch route that WordPress 7.0 registers, `/batch/v1`. */
+	public static inline final CORE_BATCH = "batch/v1";
+
+	/**
+		The meta capabilities that `map_meta_cap` in WordPress 7.0 checks for
+		one object, whose ID it reads from the first argument. A REST
+		permission check passes none, so WordPress reports `_doing_it_wrong`
+		and refuses the request.
+	**/
+	public static final OBJECT_CAPABILITIES:Array<String> = [
+		"remove_user",
+		"promote_user",
+		"edit_user",
+		"delete_user",
+		"delete_post",
+		"delete_page",
+		"edit_post",
+		"edit_page",
+		"read_post",
+		"read_page",
+		"publish_post",
+		"edit_post_meta",
+		"delete_post_meta",
+		"add_post_meta",
+		"edit_comment_meta",
+		"delete_comment_meta",
+		"add_comment_meta",
+		"edit_term_meta",
+		"delete_term_meta",
+		"add_term_meta",
+		"edit_user_meta",
+		"delete_user_meta",
+		"add_user_meta",
+		"edit_comment",
+		"edit_term",
+		"delete_term",
+		"assign_term",
+		"activate_plugin",
+		"deactivate_plugin",
+		"resume_plugin",
+		"resume_theme",
+		"create_app_password",
+		"list_app_passwords",
+		"read_app_password",
+		"edit_app_password",
+		"delete_app_passwords",
+		"delete_app_password",
+		"edit_block_binding"
+	];
+
+	/** A plugin namespace: lowercase words joined by hyphens, a `/`, and a version such as `v1`, as in `todo/v1`. */
 	public static function validNamespace(namespace:String):Bool {
 		return PluginPlanRules.whole(NAMESPACE, namespace);
+	}
+
+	/** The namespace of a plugin that names none: its slug and the first version, as WordPress's REST handbook advises. */
+	public static function defaultNamespace(pluginSlug:String):String {
+		return pluginSlug + "/v1";
+	}
+
+	/**
+		A namespace in which WordPress 7.0 registers its own routes: one of
+		`CORE_VENDORS`, or `batch/v1`. A plugin route there would sit beside
+		core's routes, and WordPress calls the first route that matches a
+		request. Other `wp-` names, such as `wp-mail-smtp/v1`, are allowed: a
+		later WordPress release could still take one.
+	**/
+	public static function coreNamespace(namespace:String):Bool {
+		return CORE_VENDORS.indexOf(namespace.split("/")[0]) >= 0 || namespace == CORE_BATCH;
+	}
+
+	/**
+		Why a capability name may not guard a route, or null: one that every
+		user has, one that no user has, or one that needs an object ID.
+	**/
+	public static function refusedCapability(name:String):Null<String> {
+		if (name == "exist") {
+			return "every user has it, so the route would be public; use Public";
+		}
+		if (name == "do_not_allow") {
+			return "no user has it, so nobody could call the route";
+		}
+		if (OBJECT_CAPABILITIES.indexOf(name) >= 0) {
+			return "WordPress checks it for one object, whose ID a route's permission check does not pass, so the check always fails";
+		}
+		return null;
+	}
+
+	/**
+		Read a route path template such as `/todos/{id}` or
+		`/greetings/{name:[a-z-]+}`. Text outside braces is literal, in the
+		alphabet of letters, digits, `/`, `-`, `_`, `.`, and `~`. A value is
+		`{name}`, whose pattern the handler parameter's type gives, or
+		`{name:pattern}` with a PCRE pattern that may not name a group.
+	**/
+	public static function template(path:String):RestTemplateCheck {
+		if (!StringTools.startsWith(path, "/")) {
+			return InvalidTemplate("must start with /");
+		}
+		final parts:Array<RestTemplatePart> = [];
+		final names:Array<String> = [];
+		var literal = new StringBuf();
+		var index = 0;
+		while (index < path.length) {
+			final character = path.charAt(index);
+			if (character == "{") {
+				var end = index + 1;
+				while (end < path.length && IDENTIFIER_CHARACTER.match(path.charAt(end))) {
+					end++;
+				}
+				final name = path.substring(index + 1, end);
+				if (!PluginPlanRules.whole(IDENTIFIER, name)) {
+					return InvalidTemplate("has { without a value name; write {name} or {name:pattern}, with a Haxe identifier as the name");
+				}
+				if (end >= path.length) {
+					return InvalidTemplate("leaves {" + name + " open; close it with }");
+				}
+				if (path.charAt(end) != "}" && path.charAt(end) != ":") {
+					return InvalidTemplate("has `"
+						+ path.charAt(end)
+						+ "` in {"
+						+ name
+						+ "...}; write {name} or {name:pattern}, with a Haxe identifier as the name");
+				}
+				if (names.indexOf(name) >= 0) {
+					return InvalidTemplate("names {" + name + "} twice");
+				}
+				names.push(name);
+				var pattern:Null<String> = null;
+				if (path.charAt(end) == ":") {
+					final close = patternEnd(path, end + 1);
+					if (close < 0) {
+						return InvalidTemplate("leaves {" + name + ": open; close the pattern with }");
+					}
+					pattern = path.substring(end + 1, close);
+					if (pattern.length == 0) {
+						return InvalidTemplate("gives {" + name + ":} an empty pattern; write {" + name + "} for the pattern of its type");
+					}
+					final problem = patternProblem(pattern);
+					if (problem != null) {
+						return InvalidTemplate("gives {" + name + "} a pattern that " + problem);
+					}
+					end = close;
+				}
+				if (literal.length > 0) {
+					parts.push(Literal(literal.toString()));
+					literal = new StringBuf();
+				}
+				parts.push(Value(name, pattern));
+				index = end + 1;
+				continue;
+			}
+			if (character == "}") {
+				return InvalidTemplate("has } without {");
+			}
+			if (!LITERAL.match(character)) {
+				return InvalidTemplate("has `"
+					+ character
+					+ "` outside braces; text outside braces is literal and uses letters, digits, /, -, _, . and ~, so write a pattern as {name:pattern}");
+			}
+			literal.add(character);
+			index++;
+		}
+		if (literal.length > 0) {
+			parts.push(Literal(literal.toString()));
+		}
+		return ValidTemplate(parts);
+	}
+
+	/**
+		The route pattern WordPress receives for a template: literal text with
+		`.` escaped, and each value as a named group with its own pattern or
+		the one `typePattern` gives for its name.
+	**/
+	public static function pattern(parts:Array<RestTemplatePart>, typePattern:String->String):String {
+		final route = new StringBuf();
+		for (part in parts) {
+			switch part {
+				case Literal(text):
+					route.add(text.split(".").join("\\."));
+				case Value(name, own):
+					route.add("(?P<" + name + ">" + (own == null ? typePattern(name) : own) + ")");
+			}
+		}
+		return route.toString();
+	}
+
+	/**
+		Why a value's pattern cannot stand on its own as one group, or null:
+		it must close every group and character class it opens, so that it
+		cannot end the value's group early, and it may not name a group
+		(`(?P<x>`, `(?<x>`, `(?'x'`), because the value is the group.
+		Lookbehinds, `(?<=` and `(?<!`, are ordinary groups.
+	**/
+	static function patternProblem(pattern:String):Null<String> {
+		var depth = 0;
+		var inClass = false;
+		var index = 0;
+		while (index < pattern.length) {
+			final character = pattern.charAt(index);
+			if (character == "\\") {
+				index += 2;
+				continue;
+			}
+			if (inClass) {
+				if (character == "]") {
+					inClass = false;
+				}
+				index++;
+				continue;
+			}
+			switch character {
+				case "[":
+					inClass = true;
+					// A ] right after [ or [^ is a literal member of the class.
+					if (pattern.charAt(index + 1) == "^") {
+						index++;
+					}
+					if (pattern.charAt(index + 1) == "]") {
+						index++;
+					}
+				case "(":
+					final rest = pattern.substr(index);
+					if (StringTools.startsWith(rest, "(?P<") || StringTools.startsWith(rest, "(?'") || NAMED_GROUP.match(rest)) {
+						return "names a group; the value is the group, so use (?:...) inside it";
+					}
+					depth++;
+				case ")":
+					depth--;
+					if (depth < 0) {
+						return "closes a group that it did not open, which would end the value early";
+					}
+				case _:
+			}
+			index++;
+		}
+		if (inClass) {
+			return "leaves a character class open";
+		}
+		if (depth != 0) {
+			return "leaves a group open";
+		}
+		return null;
+	}
+
+	/** The index of the `}` that ends a value pattern starting at `start`, or -1; braces of quantifiers nest, and escapes and classes do not count. */
+	static function patternEnd(path:String, start:Int):Int {
+		var depth = 0;
+		var inClass = false;
+		var index = start;
+		while (index < path.length) {
+			final character = path.charAt(index);
+			if (character == "\\") {
+				index += 2;
+				continue;
+			}
+			if (inClass) {
+				if (character == "]") {
+					inClass = false;
+				}
+			} else if (character == "[") {
+				inClass = true;
+				// A ] right after [ or [^ is a literal member of the class.
+				if (path.charAt(index + 1) == "^") {
+					index++;
+				}
+				if (path.charAt(index + 1) == "]") {
+					index++;
+				}
+			} else if (character == "{") {
+				depth++;
+			} else if (character == "}") {
+				if (depth == 0) {
+					return index;
+				}
+				depth--;
+			}
+			index++;
+		}
+		return -1;
 	}
 
 	/** A capability name of lowercase letters, digits, and underscores, such as `edit_posts`. */
@@ -191,17 +503,28 @@ final class RestRules {
 	/**
 		The key under which WordPress stores and matches a checked route:
 		`'/' . $namespace . '/' . trim( $path, '/' )`, matched with the `i` flag.
-		Letters outside escapes are lowercased, so two routes that WordPress
-		cannot tell apart get the same key.
+		Letters outside escapes are lowercased, and the names of named groups
+		are left out, so two routes that match the same requests get the same
+		key: WordPress calls only the first.
 	**/
 	public static function routeKey(namespace:String, path:String):String {
 		final full = "/" + namespace + path;
 		final key = new StringBuf();
 		var escaped = false;
-		for (index in 0...full.length) {
+		var index = 0;
+		while (index < full.length) {
 			final character = full.charAt(index);
+			if (!escaped && StringTools.startsWith(full.substr(index), "(?P<")) {
+				final end = full.indexOf(">", index);
+				if (end > index) {
+					key.add("(?P<>");
+					index = end + 1;
+					continue;
+				}
+			}
 			key.add(escaped ? character : character.toLowerCase());
 			escaped = !escaped && character == "\\";
+			index++;
 		}
 		return key.toString();
 	}

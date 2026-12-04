@@ -405,6 +405,9 @@ class PluginPlanReader {
 			if (!RestRules.validNamespace(route.namespace)) {
 				invalid("plugin route namespace is not a lowercase plugin/version prefix");
 			}
+			if (RestRules.coreNamespace(route.namespace)) {
+				invalid("plugin route namespace " + route.namespace + " is one in which WordPress 7.0 registers its own routes");
+			}
 			final groups = switch RestRules.check(route.path) {
 				case ValidPath(names): names;
 				case InvalidPath(reason): invalid("plugin route path " + reason);
@@ -412,6 +415,8 @@ class PluginPlanReader {
 			switch route.permission {
 				case RouteCapability(capability) if (!RestRules.validCapability(capability)):
 					invalid("plugin route capability is outside the WordPress capability alphabet");
+				case RouteCapability(capability) if (RestRules.refusedCapability(capability) != null):
+					invalid("plugin route capability " + capability + " is refused: " + RestRules.refusedCapability(capability));
 				case RouteCapability(_) | RoutePublic:
 			}
 			for (group in groups) {
@@ -439,7 +444,9 @@ class PluginPlanReader {
 				}
 				adapterMethods.set(adapterMethod, handler.identity());
 				handlers.set(handler.identity(), handler);
-			} else if (!sameList(previous.parameters, handler.parameters) || !sameList(previous.response, handler.response)) {
+			} else if (!sameList(previous.parameters, handler.parameters)
+				|| !sameList(previous.response, handler.response)
+				|| previous.nullable != handler.nullable) {
 				invalid("one plugin route handler has two different signatures");
 			}
 			switch route.permission {

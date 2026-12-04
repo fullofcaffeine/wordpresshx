@@ -4,14 +4,7 @@ import wordpresshx.WordPress;
 
 final class RoutePermissionCollision {
 	public static final definition = WordPress.plugin({
-		routes: [
-			Rest.get({
-				namespace: "todo/v1",
-				path: "/todos/(?P<id>\\d+)",
-				permission: Capability("read"),
-				handler: can_read
-			})
-		]
+		routes: [Rest.get("/todos/{id}", UserCan(Read), can_read)]
 	});
 
 	public static function can_read(id:Int):NegativeTodo {

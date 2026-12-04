@@ -188,9 +188,9 @@ PARTS = {
         ("src/recipe/cards/Site.hx", "hooks", r"^\s*hooks:", "declaration"),
         ("src/recipe/cards/Site.hx", "rest", r"^\s*routes:", "declaration"),
         # The three routes that read WordPress, inside routes:, picked by handler.
-        ("src/recipe/cards/Site.hx", "data", r"Rest\.get\(\{[^}]*\bhandler: Kitchen\.latest\b", "call"),
-        ("src/recipe/cards/Site.hx", "data", r"Rest\.get\(\{[^}]*\bhandler: Kitchen\.drafts\b", "call"),
-        ("src/recipe/cards/Site.hx", "data", r"Rest\.get\(\{[^}]*\bhandler: Kitchen\.post\b", "call"),
+        ("src/recipe/cards/Site.hx", "data", r"Rest\.get\([^\n]*\bKitchen\.latest\)", "call"),
+        ("src/recipe/cards/Site.hx", "data", r"Rest\.get\([^\n]*\bKitchen\.drafts\)", "call"),
+        ("src/recipe/cards/Site.hx", "data", r"Rest\.get\([^\n]*\bKitchen\.post\)", "call"),
         ("src/recipe/cards/Site.hx", "settings", r"^\s*settingsPages:", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "data", r"^import wordpresshx\.api\.Posts;", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "data", r"^import wordpresshx\.api\.SiteInfo;", "declaration"),

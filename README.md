@@ -11,7 +11,7 @@ The language is [Haxe](https://haxe.org), with HXX, its inline HTML-like markup.
 **Why choose it:**
 
 - **Wiring mistakes are compile errors.** A hook is a typed reference, so its name is written once, where it is declared: in the five reviewed hooks, or in the plugin's own declaration of any other hook. A callback that does not take what WordPress passes and a route handler that reads a parameter the path does not have both fail at the line that causes them, before WordPress runs.
-- **A REST route cannot ship without a permission decision.** WordPress only warns about a missing `permission_callback`; here the route does not compile until it says `Permission.Public` or names a capability.
+- **A REST route cannot ship without a permission decision.** WordPress only warns about a missing `permission_callback`; here the route does not compile until it says `Public` or names a capability, such as `UserCan(EditPosts)`.
 - **Output is escaped by where a value appears.** In server HXX the compiler picks `esc_html`, `esc_attr` or `esc_url` from the value's position. A plain string in a URL attribute does not compile; URLs are literals for now.
 - **A block is declared once.** One Haxe class gives the block's attributes to `block.json`, to the editor script and to the PHP render function, and a render function that disagrees with it does not compile.
 - **The result is a normal plugin.** `wphx build` writes a ZIP that installs with WordPress's plugin upload installer. The server needs no Haxe or Node, and other plugins can inspect and unhook the generated callbacks.
@@ -26,7 +26,7 @@ Canonical source: [github.com/fullofcaffeine/wordpresshx](https://github.com/ful
 
 ## Why write a plugin in Haxe
 
-**Is it less code? Not clearly, yet.** We compared Recipe Cards with a twin in PHP and JavaScript that passes the same WordPress checks. The twin was written from the example's README and its WordPress checks, before its author opened the Haxe source. The Haxe code needs 0.89 to 0.97 times the twin's code tokens, depending on whether the twin's PHP is in six files or one, and 0.96 to 1.05 with the project configuration files; before block attributes came from field initializers, it was 0.92 to 1.01 and 1.00 to 1.09. It needs less for the settings page and the REST routes, about the same for the three routes that read posts through the typed WordPress API (1.01 to 1.08), and more for the block. The [density benchmark](benchmarks/README.md) has the numbers, the method, and how much the counting rule changes them. The epic `wordpresshx-khj.1` tracks the work to make Haxe clearly shorter. Today the advantage is the compile-time checks below, not less code.
+**Is it less code? Not clearly, yet.** We compared Recipe Cards with a twin in PHP and JavaScript that passes the same WordPress checks. The twin was written from the example's README and its WordPress checks, before its author opened the Haxe source. The Haxe code needs 0.84 to 0.92 times the twin's code tokens, depending on whether the twin's PHP is in six files or one, and 0.92 to 1.00 with the project configuration files; before routes became one line each with a path template, it was 0.89 to 0.97 and 0.96 to 1.05. It needs less for the settings page and the REST routes (0.56 to 0.64), a little less for the three routes that read posts through the typed WordPress API (0.90 to 0.97), and more for the block. The [density benchmark](benchmarks/README.md) has the numbers, the method, and how much the counting rule changes them. The epic `wordpresshx-khj.1` tracks the work to make Haxe clearly shorter. Today the advantage is the compile-time checks below, not less code.
 
 WordPress connects a plugin's PHP by strings and arrays, so many mistakes in a hand-written plugin raise no error. They show up later in a browser, or never. Here is one part of Recipe Cards written both ways. [Why WordPressHx](docs/why-wordpresshx.md) has a before and after for each problem, with the exact compile errors.
 
@@ -57,12 +57,7 @@ The plugin header, `block.json` and the settings registration are more code to w
 ```haxe
 WordPress.plugin({
 	hooks: [Hook.filter(Hooks.theTitle, Kitchen.labelRecipe)],
-	routes: [Rest.get({
-		namespace: "recipe-cards/v1",
-		path: "/convert/(?P<grams>\\d+)",
-		permission: Permission.Public,
-		handler: Kitchen.convert
-	})]
+	routes: [Rest.get("/convert/{grams}", Public, Kitchen.convert)]
 });
 
 public static function convert(grams:Int):Conversion {
@@ -73,8 +68,8 @@ public static function convert(grams:Int):Conversion {
 Here the same mistakes are compile errors at the line that causes them, before anything runs:
 
 - A hook is a typed reference such as `Hooks.theTitle`. A hook named by a string does not compile.
-- A route without `permission` does not compile: "must declare `permission`: WordPress requires a permission_callback for every route". (WordPress itself only warns.)
-- A handler parameter must match a named group of the path, so `gram` against `(?P<grams>...)` does not compile. Neither does a parameter type that a path cannot carry.
+- A route without a permission does not compile: "must declare a permission: WordPress requires a permission_callback for every route". (WordPress itself only warns.)
+- Each `{value}` of the path must name a handler parameter, and each handler parameter must be in the path, so `{gram}` against `convert(grams:Int)` does not compile. Neither does a parameter type that a path cannot carry. The parameter's type gives the pattern that WordPress matches (`\d+` for an `Int`), so there is no regular expression to write, and the namespace (`recipe-cards/v1`) comes from the plugin slug.
 - A hook callback must take what WordPress passes. A `the_title` filter whose second parameter is a `String` fails with "`the_title` passes postId:Int at position 2".
 - A dynamic block declares its attributes once, in Haxe. The editor script, `block.json` and the server render function all use that declaration, and a render function whose parameter types or order differ from the attributes does not compile.
 
@@ -84,7 +79,7 @@ From the one declaration, `wphx build` writes the rest:
 
 - the plugin header;
 - the `add_filter` and `add_action` calls;
-- `register_rest_route` with a `permission_callback` (`__return_true` for `Permission.Public`, a `current_user_can` check for `Permission.Capability`);
+- `register_rest_route` with the route pattern and a `permission_callback` (`__return_true` for `Public`, a `current_user_can` check for `UserCan`);
 - the block's `block.json`, editor script and render callback;
 - adapters that check each argument's PHP type before they call your Haxe code. For example, a `grams` value above Haxe's 32-bit `Int` range gets a 400 from WordPress and never reaches `convert`.
 
@@ -135,12 +130,20 @@ Each plugin capability below is on `main` and runtime-tested in WordPress 7.0 on
   public static final orderPaid:ActionHook<(orderId:Int) -> Void> = Hook.declareAction("woocommerce_payment_complete");
   ```
   `Hook.action(Shop.orderPaid, Shop.onPaid)` then registers a callback with the same compile-time checks as a reviewed hook. A hook name outside lowercase letters, digits and underscores, an argument that is not a named `String`, `Int` or `Bool`, a filter that does not return the type of its first argument, a reviewed hook declared again, `all` or a hook that `_doing_it_wrong()` fires, or one hook declared by two registered fields is a compile error at the declaration or the registration (`packages/cli/scripts/test-project-api.py`). The compiler cannot see the code that fires the hook, so the generated adapter checks every argument when WordPress calls it: an argument of another PHP type skips the callback, the filter value comes back unchanged, and `_doing_it_wrong()` reports it, once even when a listener of that report fires the hook again. `scripts/scaffold/test-plugin-rest.py` declares a custom filter and action, fires them in WordPress 7.0 with `apply_filters` and `do_action` as another plugin would, with matching and wrongly typed arguments, and refuses rewritten contracts in the plan. See [Declared hooks](packages/cli/README.md#declared-hooks).
-- **Typed REST routes.** `Rest.get({namespace, path, permission, handler})` takes:
-  - a required permission: `Permission.Public` or `Permission.Capability("edit_posts")`;
-  - typed path parameters;
-  - a typed record response.
+- **Typed REST routes.** Each route is one line: a path template, a required permission and a handler.
+  ```haxe
+  routes: [
+    Rest.get("/convert/{grams}", Public, Kitchen.convert),        // convert(grams:Int):Conversion
+    Rest.get("/todos/{id}", UserCan(EditPosts), Todos.find),      // find(id:Int):Null<Todo>
+    Rest.get("/greetings/{name:[a-z-]+}", Public, Greetings.greet) // greet(name:String):Greeting
+  ]
+  ```
+  - Each `{value}` in the path is a handler parameter of the same name. Its type gives the pattern WordPress matches: `\d+` for an `Int`, one path segment (`[^/]+`) for a `String`; `{name:pattern}` gives another. Text outside braces is literal.
+  - The namespace is the plugin slug and `/v1` (`recipe-cards/v1`), or `restNamespace` in `WordPress.plugin`. The namespaces in which WordPress 7.0 registers its own routes (`wp`, `oembed`, `wp-site-health`, `wp-block-editor`, `wp-abilities`, `batch/v1`) are refused, written or derived from the slug.
+  - The permission is `Public` or `UserCan(capability)`. `Capability` lists twelve reviewed WordPress 7.0 capabilities, such as `EditPosts` and `ManageOptions`, and settings pages use the same type; `Capability.custom("manage_recipes")` names another.
+  - The handler returns a record of `String`, `Int` and `Bool` fields. A handler that returns `Null<Record>` may return null, and the route answers 404 (`wordpresshx_not_found`).
 
-  Over HTTP the route returns 200 for an allowed user, 401 or 403 for others, 400 for bad input and 404 for a path that does not match. A query string cannot override a path value. Checked by `scripts/scaffold/test-plugin-rest.py`.
+  A value without a handler parameter, a handler parameter missing from the path, a duplicate route (also when only the value names differ), a route that an earlier route matches entirely (such as `/todos/latest` after `/todos/{name}`), an invalid or core namespace, a pattern that names its own group or closes the value early, a capability that is not a constant, and `Capability.custom("exist")` or an object capability such as `edit_post` are compile errors at the line that causes them (`packages/cli/scripts/test-project-api.py`). Over HTTP the route returns 200 for an allowed user, 401 or 403 for others, 400 for bad input, 404 for a path that does not match, and 404 when a `Null<Record>` handler returns null. A query string cannot override a path value. Checked in WordPress 7.0 by `scripts/scaffold/test-plugin-rest.py`.
 - **An admin settings page with a server HXX intro, whose settings the plugin's code reads.** A plugin declares a page under the Settings menu and its settings. A setting's type comes from its sanitize method: `(String) -> String` gives a text field and `(Bool) -> Bool` gives a checkbox. An optional `intro` names a server HXX function in the markup package; the page prints its markup between the heading and the form.
   ```haxe
   // src/greeting/settings/Site.hx
@@ -231,7 +234,7 @@ Each plugin capability below is on `main` and runtime-tested in WordPress 7.0 on
 - `wphx test` runs tests on the Haxe interpreter, not as PHP in WordPress. Tests cannot call the markup package or the editor package, a test class cannot be inside the markup package, and there is no assertion library: a test fails when it throws. `wordpresshx.api` has only a PHP backend, so a test that calls `Posts` or `SiteInfo` fails with `NotImplementedException`.
 - No published `wphx` package: build it from a clone (see the [quick start](#quick-start)). Node must be exactly 22.17.0 (`wordpresshx-sdk-plan.6.2`).
 - Five reviewed hooks: `init`, `the_title`, `rest_api_init`, `admin_menu` and `admin_init`. Any other hook needs a declared contract, and nothing checks a declared contract against the code that fires the hook; only the adapter's run-time check of each argument it receives protects the callback. A filter declared with `Hook.declareAction` compiles, and its action adapter returns nothing, so every `apply_filters` on that hook returns null. A declared contract takes only `String`, `Int` and `Bool` arguments (no objects such as `WC_Product` or `WP_Post`), and its hook name only lowercase letters, digits and underscores (not `acf/save_post`). Plugin code cannot fire its own hooks with `do_action` or `apply_filters` yet.
-- REST routes are `GET` only. Handler parameters come only from named groups of the path, as `Int` or `String`, and from the plugin's own settings; responses are flat records of `String`, `Int` and `Bool`.
+- REST routes are `GET` only, all in one REST namespace per plugin. Handler parameters come only from the path's values, as `Int` or `String`, and from the plugin's own settings; responses are flat records of `String`, `Int` and `Bool`, or null for a 404.
 - Plugin code can read only posts and pages (`Posts.query`, `Posts.get`) and the site's name and tagline (`SiteInfo`) from WordPress. It cannot write, and it cannot read users, post meta, taxonomies, comments, custom post types or other options. The markup package cannot call these functions yet (`wordpresshx-khj.1.17`), and a REST route cannot return a list of posts yet.
 - One block per plugin. A dynamic block's attributes must be `String`, `Int` or `Bool`. No block stylesheets or view scripts.
 - Settings: text fields and checkboxes only, on pages under the Settings menu. No admin pages whose whole body is server HXX, and no top-level admin menus.

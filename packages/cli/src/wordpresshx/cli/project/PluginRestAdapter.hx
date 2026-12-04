@@ -33,9 +33,11 @@ class PluginRestAdapter {
 		it before this method runs. The adapter checks each value again, because
 		another plugin can call the method directly or change the request. A
 		path value of another type, or a string that is not valid UTF-8,
-		answers 400, as WordPress does for an invalid parameter. A Haxe result
-		that does not match its record (for example null) answers 500. Only
-		exact values reach the typed Haxe method and the JSON response.
+		answers 400, as WordPress does for an invalid parameter. A handler
+		that returns `Null<Record>` answers 404 for null. A Haxe result that
+		does not match its record (for example null from a handler that does
+		not return `Null<Record>`) answers 500. Only exact values reach the
+		typed Haxe method and the JSON response.
 
 		The handler's setting parameters, after its path values, are not read
 		from the request: the adapter passes each setting's stored value
@@ -45,8 +47,14 @@ class PluginRestAdapter {
 		final source = PluginPhpTarget.source(handler.location);
 		final call = PhpStaticCall("\\" + privateClass, handler.methodName, PluginHookAdapter.callArguments(plan, handler.parameters));
 		final pathParameters = [for (parameter in handler.parameters) if (!plan.isSetting(parameter)) parameter];
-		final respond:Array<PhpStmt> = [
+		// The private runtime documents a Null<Record> method as returning an object, so a
+		// test for null would be always false to PHPStan; the (array) result is empty only for null.
+		final result:Array<PhpStmt> = handler.nullable ? [
 			PhpLocal("record", PhpCastArray(call)),
+			PhpComment(NULL_RECORD),
+			PhpIf(PhpBinop("===", PhpLongArray([]), PhpVar("record")), [PhpReturn(error("wordpresshx_not_found", "Not found.", 404))])
+		] : [PhpLocal("record", PhpCastArray(call))];
+		final respond:Array<PhpStmt> = result.concat([
 			PhpLocal("record", PhpLongArray([
 				for (field in handler.response)
 					entry(field.name, PhpNullCoalesce(PhpArrayRead(PhpVar("record"), PhpString(field.name)), PhpNull))
@@ -57,7 +65,7 @@ class PluginRestAdapter {
 			]),
 				[PhpReturn(PhpNew("\\WP_REST_Response", [PhpVar("record"), PhpInt(200)]))]),
 			PhpReturn(error("wordpresshx_invalid_response", "The route handler returned a value that does not match its declared record.", 500))
-		];
+		]);
 		final body:Array<PhpStmt> = if (pathParameters.length == 0) {
 			[PhpUnset(PhpVar("request"))].concat(respond);
 		} else {
@@ -84,9 +92,12 @@ class PluginRestAdapter {
 			new PhpDocParameter(id("request"), requestDocType(), "The matched REST request; WordPress has validated its route arguments.")
 		],
 			PhpDocType.union([named("\\WP_REST_Response"), named("\\WP_Error")]),
-			"The typed record, or an error when a value does not match its declared type.");
+			handler.nullable ? "The typed record, a 404 error when the handler returns null, or an error when a value does not match its declared type." : "The typed record, or an error when a value does not match its declared type.");
 		return new PhpMethod(PhpPublic, true, false, id(handler.methodName), [requestParameter()], source, null, body, null, documentation);
 	}
+
+	/** Why an empty array means that a `Null<Record>` handler returned null. */
+	static inline final NULL_RECORD = "(array) null is an empty array, and a record always has fields: the handler returned null.";
 
 	/** The `permission_callback` for one capability, shared by every route that requires it. */
 	public static function permissionMethod(capability:String, source:PhpSourceRange):PhpMethod {

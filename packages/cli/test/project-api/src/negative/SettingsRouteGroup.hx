@@ -5,14 +5,7 @@ import wordpresshx.WordPress;
 /** A path group with the option prefix would collide with a setting parameter. */
 final class SettingsRouteGroup {
 	public static final definition = WordPress.plugin({
-		routes: [
-			Rest.get({
-				namespace: "todo/v1",
-				path: "/todos/(?P<hook_tracer_id>\\d+)",
-				permission: Public,
-				handler: show
-			})
-		],
+		routes: [Rest.get("/todos/{hook_tracer_id}", Public, show)],
 		settingsPages: [
 			SettingsPage.options({
 				slug: "hook-tracer",
