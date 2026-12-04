@@ -509,6 +509,25 @@ final class RestRules {
 		return PluginPlanRules.whole(NAMESPACE, namespace);
 	}
 
+	/**
+		A route answer written as a Haxe type, with each record's fields in
+		name order, such as `Null<{id:Int,tags:Array<String>}>`: what the plan
+		says a handler returns. The private compile writes the real method's
+		type the same way and compares the two; name order keeps the
+		comparison free of the order in which a record's fields are listed.
+	**/
+	public static function responseSignature(response:PluginResponse, nullable:Bool):String {
+		final written = switch response {
+			case ResponseValue(type): (type : String);
+			case ResponseList(item): "Array<" + responseSignature(item, false) + ">";
+			case ResponseRecord(fields):
+				final entries = [for (field in fields) field.name + ":" + responseSignature(field.type, false)];
+				entries.sort((left, right) -> left < right ? -1 : left > right ? 1 : 0);
+				"{" + entries.join(",") + "}";
+		};
+		return nullable ? "Null<" + written + ">" : written;
+	}
+
 	/** The namespace of a plugin that names none: its slug and the first version, as WordPress's REST handbook advises. */
 	public static function defaultNamespace(pluginSlug:String):String {
 		return pluginSlug + "/v1";

@@ -1,5 +1,9 @@
 package fixture.rest;
 
+import wordpresshx.api.Post;
+import wordpresshx.api.PostStatus;
+import wordpresshx.api.PostType;
+
 typedef Todo = {
 	final id:Int;
 	final title:String;
@@ -13,6 +17,24 @@ typedef Greeting = {
 
 typedef Label = {
 	final text:String;
+}
+
+enum abstract Shade(String) {
+	final Light = "light";
+	final Dark = "dark";
+}
+
+enum abstract Rank(Int) {
+	final Low = 1;
+	final High = 2;
+}
+
+/** A nested record, arrays of records and of enum abstracts, and an enum abstract field. */
+typedef Board = {
+	final title:String;
+	final todos:Array<Todo>;
+	final shades:Array<Shade>;
+	final owner:{final name:String; final rank:Rank;};
 }
 
 final class Todos {
@@ -32,7 +54,60 @@ final class Todos {
 	public static function label(label:String):Label {
 		return {text: label};
 	}
+
+	public static function all():Array<Todo> {
+		return [show(1), show(2)];
+	}
+
+	public static function board():Board {
+		return {
+			title: "Kitchen",
+			todos: all(),
+			shades: [Light, Dark],
+			owner: {name: "Ada", rank: High}
+		};
+	}
+
+	/** A record that extends wordpresshx.api.Post, from another file. */
+	public static function scored():Array<Scored> {
+		return [
+			{
+				id: 1,
+				type: PostType.Post,
+				status: PostStatus.Publish,
+				title: "Pancakes",
+				slug: "pancakes",
+				score: 3
+			}
+		];
+	}
+
+	/** The same record as an intersection type. */
+	public static function ranked():Array<Post & {final score:Int;}> {
+		return scored();
+	}
+
+	/** A generic typedef that holds itself with another parameter is not a cycle. */
+	public static function box():Box<Box<Int>> {
+		return {value: {value: 1}};
+	}
+
+	public static function named():Named<Array<Named<Int>>> {
+		return {name: "outer", value: [{name: "inner", value: 1}]};
+	}
 }
 
 /** An alias of a record is still a record. */
 typedef GreetingAlias = Greeting;
+
+/** Its fields come from two files: Post's, then score here, ordered by each file's path in its class path. */
+typedef Scored = {> Post, final score:Int;}
+
+typedef Box<X> = {
+	final value:X;
+}
+
+typedef Named<X> = {
+	final name:String;
+	final value:X;
+}

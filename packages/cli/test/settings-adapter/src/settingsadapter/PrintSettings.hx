@@ -138,25 +138,28 @@ final class PrintSettings {
 		final methods = PluginSettingsAdapter.methods(plan, privateClass, className -> "Acme\\Probe\\Markup\\" + className.split(".").pop());
 		methods.push(PluginHookAdapter.method(plan, sign, "Private\\probe\\Site", instance));
 		methods.push(PluginHookAdapter.method(plan, announce, "Private\\probe\\Site", instance));
-		final reply:Array<PluginHookParameter> = [{name: "text", type: HookString}, {name: "loud", type: HookBool}];
+		final reply:Array<PluginResponseField> = [
+			{name: "text", type: ResponseValue(HookString)},
+			{name: "loud", type: ResponseValue(HookBool)}
+		];
 		methods.push(PluginRestAdapter.handlerMethod(plan, {
 			className: "probe.Site",
 			methodName: "greet",
 			parameters: [{name: "name", type: HookString}],
 			settings: [welcomeSettings],
-			response: reply,
+			response: ResponseRecord(reply),
 			nullable: false,
 			location: range("src/probe/Site.hx", 34, 2, 36, 3)
-		}, "Private\\probe\\Site", instance));
+		}, className -> "Private\\probe\\" + className.split(".").pop(), instance));
 		methods.push(PluginRestAdapter.handlerMethod(plan, {
 			className: "probe.Site",
 			methodName: "current",
 			parameters: [],
 			settings: [welcomeSettings, greetingSettings],
-			response: reply,
+			response: ResponseRecord(reply),
 			nullable: false,
 			location: range("src/probe/Site.hx", 38, 2, 40, 3)
-		}, "Private\\probe\\Site", instance));
+		}, className -> "Private\\probe\\" + className.split(".").pop(), instance));
 
 		final bridge = new PhpClass(PhpClassKindClass, PhpIdentifier.named("PrivateBridge"), PhpSourceRange.at("src/probe/Site.hx", 1, 1, 1, 2), null, [],
 			PluginHookAdapter.reportingProperties(plan), methods);

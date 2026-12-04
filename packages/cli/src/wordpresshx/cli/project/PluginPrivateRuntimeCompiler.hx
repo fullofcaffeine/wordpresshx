@@ -18,6 +18,7 @@ import wordpresshx.cli.closedjson.JsonValue;
 import wordpresshx.cli.scaffold.ScaffoldJson;
 import wordpresshx.plan.PluginPlan;
 import wordpresshx.plan.PluginPlanCodec;
+import wordpresshx.plan.PluginPlanRules;
 
 using wordpresshx.cli.project.PluginPlanTools;
 
@@ -143,6 +144,19 @@ class PluginPrivateRuntimeCompiler {
 		// planned settings class, so the real methods must take exactly those parameters.
 		arguments.push("-D");
 		arguments.push("wordpress-hx-private-callbacks=" + [for (callback in callbacks) plannedEntry(callback)].join(";"));
+		// The REST adapters check each answer against its planned type, so the real
+		// handlers must return exactly that type.
+		final handlers = plan.routeHandlers();
+		if (handlers.length > 0) {
+			arguments.push("-D");
+			arguments.push("wordpress-hx-private-responses=" + [
+				for (handler in handlers)
+					handler.className
+					+ "."
+					+ handler.methodName
+					+ "="
+					+ RestRules.responseSignature(handler.response, handler.nullable)].join(";"));
+		}
 		arguments.push("--macro");
 		arguments.push("wordpresshx.WordPress.checkPrivateCallbacks()");
 		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("haxe", arguments, {

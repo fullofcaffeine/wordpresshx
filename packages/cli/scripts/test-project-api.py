@@ -379,13 +379,72 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         7,
         "score",
         "Rest.get handler negative.RouteUnencodableReturn.score returns Float, which has no JSON encoding in this "
-        "profile; return a record (an anonymous structure, usually a typedef) whose fields are String, Int, or Bool",
+        "profile; return a record (an anonymous structure, usually a typedef) or an Array of String, Int, Bool, enum "
+        "abstracts over String or Int, records, and Arrays",
+    ),
+    # A response is a record or an Array, which WordPress sends as an object or an array.
+    "RouteScalarReturn": (
+        7,
+        "name",
+        "Rest.get handler negative.RouteScalarReturn.name returns String; return a record (an anonymous structure, "
+        "usually a typedef) or an Array, which WordPress sends as a JSON object or array",
+    ),
+    "RouteNullableArray": (
+        8,
+        "all",
+        "Rest.get handler negative.RouteNullableArray.all returns Null<Array<negative.NegativeTodo>>, but only a record "
+        "may be null, which answers 404; return the Array itself, which WordPress sends as [] when it is empty",
+    ),
+    "RouteNestedNullable": (
+        7,
+        "show",
+        "Rest.get handler negative.RouteNestedNullable.show response field note must not be nullable; only the whole "
+        "result may be null, as Null<Record>, which answers 404",
+    ),
+    "RouteNestedEmptyRecord": (
+        7,
+        "show",
+        "Rest.get handler negative.RouteNestedEmptyRecord.show response field meta is a record without fields; WordPress "
+        "would send an empty PHP array as [] instead of an object",
+    ),
+    "RouteArrayItemType": (
+        7,
+        "scores",
+        "Rest.get handler negative.RouteArrayItemType.scores response item type Float has no JSON encoding in this "
+        "profile; use String, Int, Bool, an enum abstract over String or Int, a record, or an Array of them",
+    ),
+    "RouteBoolEnumAbstract": (
+        13,
+        "show",
+        "Rest.get handler negative.RouteBoolEnumAbstract.show response field power type negative.Switch is an enum "
+        "abstract over Bool; a response sends an enum abstract over String or Int as its value",
+    ),
+    # A typedef that contains itself would expand without end.
+    "RouteRecursiveType": (
+        13,
+        "tree",
+        "Rest.get handler negative.RouteRecursiveType.tree answers negative.Node, which contains negative.Node at response "
+        "field children item; a REST answer may not contain its own type",
+    ),
+    # Enum abstracts are admitted in responses only: path values and hook
+    # arguments stay String, Int, and Bool.
+    "RouteEnumParameter": (
+        13,
+        "show",
+        "Rest.get handler negative.RouteEnumParameter.show parameter shade has type negative.Shade, which a route path "
+        "cannot carry in this profile; use Int or String",
+    ),
+    "DeclaredEnumArgument": (
+        12,
+        'Hook.declareAction("hook_tracer_shade_changed")',
+        "Hook.declareAction `hook_tracer_shade_changed` contract argument shade type negative.Shade has no native PHP "
+        "type in this profile; use String, Int, or Bool",
     ),
     "RouteUnencodableField": (
         12,
         "score",
-        "Rest.get handler negative.RouteUnencodableField.score response field value type Float has no native "
-        "PHP type in this profile; use String, Int, or Bool",
+        "Rest.get handler negative.RouteUnencodableField.score response field value type Float has no JSON encoding "
+        "in this profile; use String, Int, Bool, an enum abstract over String or Int, a record, or an Array of them",
     ),
     # Null<Record> answers 404 for null; a second Null has no meaning.
     "RouteNullableTwice": (
@@ -509,8 +568,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
     "RouteNullableScalar": (
         7,
         "show",
-        "Rest.get handler negative.RouteNullableScalar.show returns Null<Int>, which has no JSON encoding in this profile; "
-        "return a record (an anonymous structure, usually a typedef) whose fields are String, Int, or Bool",
+        "Rest.get handler negative.RouteNullableScalar.show returns Null<Int>; return a record (an anonymous structure, "
+        "usually a typedef) or an Array, which WordPress sends as a JSON object or array",
     ),
     "RouteCapabilityAlphabet": (
         8,
@@ -1062,6 +1121,14 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         '"namedOption":false}, but the source declares {"field":"greeting","kind":{"default":"Hello","type":"text"},'
         '"label":"Greeting","name":"hook_tracer_greeting","namedOption":false}' + PLANNED,
     ),
+    # A rewritten plan that changes a route's answer fails in the private compile, at the handler.
+    "PrivateResponseChanged": (
+        9,
+        "lines 9-11",
+        "The plugin plan has the REST adapter check negative.PrivateResponseChanged.all for the answer Array<String>, "
+        "but negative.PrivateResponseChanged.all returns Array<{id:Int,title:String}>; the adapter checks each answer "
+        "against the planned type, so it must be the type the method returns",
+    ),
     # The plan check compiles the configured entry point (FIXTURE_DEFINES), which
     # must hold the declaration.
     "EntryPointElsewhere": (
@@ -1220,6 +1287,12 @@ FIXTURE_DEFINES = {
     "negative.PrivateSettingsClass": [
         "-D",
         "wordpress-hx-private-callbacks=negative.PrivateSettingsClass.note(settings:negative.settings.AdvancedSettings)",
+        "--macro",
+        "wordpresshx.WordPress.checkPrivateCallbacks()",
+    ],
+    "negative.PrivateResponseChanged": [
+        "-D",
+        "wordpress-hx-private-responses=negative.PrivateResponseChanged.all=Array<String>",
         "--macro",
         "wordpresshx.WordPress.checkPrivateCallbacks()",
     ],
@@ -1536,6 +1609,19 @@ namespace {
 }
 
 namespace Private\Probe {
+    // Like the private runtime's Haxe Array: the items are in the public $arr list.
+    final class Array_hx
+    {
+        /** @var list<mixed> */
+        public $arr;
+
+        /** @param list<mixed> $arr */
+        public function __construct(array $arr)
+        {
+            $this->arr = $arr;
+        }
+    }
+
     final class Notes
     {
         /** @var list<string> */
@@ -1568,6 +1654,20 @@ namespace Private\Probe {
         public static function find($id)
         {
             self::$calls[] = 'find(' . var_export($id, true) . ')';
+            return self::$next;
+        }
+
+        /** @return mixed */
+        public static function recent()
+        {
+            self::$calls[] = 'recent()';
+            return self::$next;
+        }
+
+        /** @return mixed */
+        public static function summary()
+        {
+            self::$calls[] = 'summary()';
             return self::$next;
         }
     }
@@ -1608,6 +1708,45 @@ namespace {
     \Private\Probe\Notes::$next = (object) array('id' => 13, 'title' => false);
     $results['foundWrongField'] = $describe(\Acme\Probe\PrivateBridge::find(new \WP_REST_Request(array('id' => 13))));
     $results['foundTextId'] = $describe(\Acme\Probe\PrivateBridge::find(new \WP_REST_Request(array('id' => '14'))));
+    // Array<{id:Int, tags:Array<String>}>: each item and each tag is checked; undeclared fields are dropped.
+    $list = static function (array $items): \Private\Probe\Array_hx {
+        return new \Private\Probe\Array_hx($items);
+    };
+    \Private\Probe\Notes::$next = $list(array(
+        (object) array('id' => 1, 'tags' => $list(array('soup', 'quick')), 'secret' => 'not declared'),
+        (object) array('id' => 2, 'tags' => $list(array())),
+    ));
+    $results['recentRecords'] = $describe(\Acme\Probe\PrivateBridge::recent(new \WP_REST_Request(array())));
+    \Private\Probe\Notes::$next = $list(array());
+    $results['recentEmpty'] = $describe(\Acme\Probe\PrivateBridge::recent(new \WP_REST_Request(array())));
+    // The handler's own Array result is read through haxe_items too: null or a PHP array answers 500.
+    \Private\Probe\Notes::$next = null;
+    $results['recentNull'] = $describe(\Acme\Probe\PrivateBridge::recent(new \WP_REST_Request(array())));
+    \Private\Probe\Notes::$next = array((object) array('id' => 1, 'tags' => $list(array())));
+    $results['recentPhpArray'] = $describe(\Acme\Probe\PrivateBridge::recent(new \WP_REST_Request(array())));
+    \Private\Probe\Notes::$next = $list(array((object) array('id' => 3, 'tags' => $list(array(5)))));
+    $results['recentWrongTag'] = $describe(\Acme\Probe\PrivateBridge::recent(new \WP_REST_Request(array())));
+    \Private\Probe\Notes::$next = $list(array((object) array('id' => 4294967301, 'tags' => $list(array()))));
+    $results['recentWideId'] = $describe(\Acme\Probe\PrivateBridge::recent(new \WP_REST_Request(array())));
+    \Private\Probe\Notes::$next = $list(array((object) array('id' => 5, 'tags' => array('soup'))));
+    $results['recentTagsNotHaxe'] = $describe(\Acme\Probe\PrivateBridge::recent(new \WP_REST_Request(array())));
+    // {site:String, author:{name:String, posts:Int}, counts:Array<Int>}.
+    \Private\Probe\Notes::$next = (object) array(
+        'site' => 'Kitchen',
+        'author' => (object) array('name' => 'Ada', 'posts' => 3, 'secret' => 'not declared'),
+        'counts' => $list(array(1, 2)),
+    );
+    $results['summaryRecord'] = $describe(\Acme\Probe\PrivateBridge::summary(new \WP_REST_Request(array())));
+    \Private\Probe\Notes::$next = (object) array('site' => 'Kitchen', 'author' => null, 'counts' => $list(array()));
+    $results['summaryNoAuthor'] = $describe(\Acme\Probe\PrivateBridge::summary(new \WP_REST_Request(array())));
+    \Private\Probe\Notes::$next = (object) array('site' => 'Kitchen', 'author' => (object) array('name' => 'Ada', 'posts' => 3), 'counts' => null);
+    $results['summaryNoCounts'] = $describe(\Acme\Probe\PrivateBridge::summary(new \WP_REST_Request(array())));
+    \Private\Probe\Notes::$next = (object) array(
+        'site' => 'Kitchen',
+        'author' => (object) array('name' => 'Ada', 'posts' => 3),
+        'counts' => $list(array('1')),
+    );
+    $results['summaryTextCount'] = $describe(\Acme\Probe\PrivateBridge::summary(new \WP_REST_Request(array())));
     $results['permission'] = \Acme\Probe\PrivateBridge::can_edit_posts(new \WP_REST_Request(array()));
     echo json_encode(array('calls' => \Private\Probe\Notes::$calls, 'checked' => $checked, 'results' => $results)), "\n";
 }
@@ -1619,9 +1758,24 @@ namespace {
 # without calling Haxe (an int outside -2147483648..2147483647 is another type);
 # a result that is null or has a wrongly typed field, including such an int,
 # answers 500. A handler that returns Null<Record> answers 404 for null, and
-# 200 or 500 for a record as the others do.
+# 200 or 500 for a record as the others do. Arrays and nested records are
+# rebuilt as PHP lists and arrays with only their declared fields; an item, a
+# nested field, or a list that is not the runtime's Array_hx (a PHP array or
+# null), at the top or nested, answers 500.
 REST_ADAPTER_BEHAVIOR = {
-    "calls": ["show(7)", "show(8)", "show(9)", "show(10)", "status()", "greet('ada')", "find(11)", "find(12)", "find(13)"],
+    "calls": [
+        "show(7)",
+        "show(8)",
+        "show(9)",
+        "show(10)",
+        "status()",
+        "greet('ada')",
+        "find(11)",
+        "find(12)",
+        "find(13)",
+        *(["recent()"] * 7),
+        *(["summary()"] * 4),
+    ],
     "checked": ["edit_posts"],
     "results": {
         "record": {"response": 200, "data": {"id": 7, "title": "Note 7", "done": False}},
@@ -1637,6 +1791,17 @@ REST_ADAPTER_BEHAVIOR = {
         "foundRecord": {"response": 200, "data": {"id": 12, "title": "Note 12"}},
         "foundWrongField": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
         "foundTextId": {"error": "rest_invalid_param", "data": {"status": 400}},
+        "recentRecords": {"response": 200, "data": [{"id": 1, "tags": ["soup", "quick"]}, {"id": 2, "tags": []}]},
+        "recentEmpty": {"response": 200, "data": []},
+        "recentNull": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
+        "recentPhpArray": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
+        "recentWrongTag": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
+        "recentWideId": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
+        "recentTagsNotHaxe": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
+        "summaryRecord": {"response": 200, "data": {"site": "Kitchen", "author": {"name": "Ada", "posts": 3}, "counts": [1, 2]}},
+        "summaryNoAuthor": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
+        "summaryNoCounts": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
+        "summaryTextCount": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
         "permission": True,
     },
 }

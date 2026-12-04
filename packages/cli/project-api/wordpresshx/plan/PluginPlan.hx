@@ -100,7 +100,7 @@ typedef PluginHookCallback = {
 	final location:PluginSourceRange;
 }
 
-/** One required, natively typed parameter of a method that a generated adapter calls, or one field of a route's response record. */
+/** One required, natively typed parameter of a method that a generated adapter calls. */
 typedef PluginHookParameter = {
 	final name:String;
 	final type:PluginHookValue;
@@ -163,13 +163,39 @@ typedef PluginRouteHandler = {
 	/** The settings objects the handler takes after its path values, in order. */
 	final settings:Array<PluginSettingsParameter>;
 
-	/** Fields of the returned record, typed `HookString`, `HookInt`, or `HookBool`, in declaration order. */
-	final response:Array<PluginHookParameter>;
+	/** The JSON value the handler returns: a record or an array. */
+	final response:PluginResponse;
 
 	/** Whether the handler returns `Null<Record>`: the route answers 404 Not Found when it returns null. */
 	final nullable:Bool;
 
 	final location:PluginSourceRange;
+}
+
+/**
+	The JSON value that a route handler returns, which the generated adapter
+	checks before WordPress sends it. The handler's own result is a record or
+	an array; the values inside it may be any of these.
+**/
+enum PluginResponse {
+	/**
+		A string, an integer, or a boolean: `HookString`, `HookInt`, or
+		`HookBool`. An enum abstract over `String` or `Int` is sent as its
+		underlying value.
+	**/
+	ResponseValue(type:PluginHookValue);
+
+	/** An object with these fields, in declaration order; never empty, because PHP would send an empty array as `[]`. */
+	ResponseRecord(fields:Array<PluginResponseField>);
+
+	/** An array whose items all have this type. */
+	ResponseList(item:PluginResponse);
+}
+
+/** One field of a record in a route response. */
+typedef PluginResponseField = {
+	final name:String;
+	final type:PluginResponse;
 }
 
 /** One admin page under the WordPress Settings menu, saved through the Settings API. */

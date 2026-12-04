@@ -227,7 +227,7 @@ class PrivateBridge {
 	 * Serves REST requests with probe.Site.greet.
 	 *
 	 * @param \WP_REST_Request $request The matched REST request; WordPress has validated its route arguments.
-	 * @return \WP_Error|\WP_REST_Response The typed record, or an error when a value does not match its declared type.
+	 * @return \WP_Error|\WP_REST_Response The typed result, or an error when a value does not match its declared type.
 	 */
 	public static function greet(\WP_REST_Request $request) {
 		$name = $request->get_url_params()['name'] ?? null;
@@ -240,7 +240,7 @@ class PrivateBridge {
 			if ( \is_string( $record['text'] ) && \is_bool( $record['loud'] ) ) {
 				return new \WP_REST_Response( $record, 200 );
 			}
-			return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared record.', array(
+			return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared type.', array(
 				'status' => 500,
 			) );
 		}
@@ -253,7 +253,7 @@ class PrivateBridge {
 	 * Serves REST requests with probe.Site.current.
 	 *
 	 * @param \WP_REST_Request $request The matched REST request; WordPress has validated its route arguments.
-	 * @return \WP_Error|\WP_REST_Response The typed record, or an error when a value does not match its declared type.
+	 * @return \WP_Error|\WP_REST_Response The typed result, or an error when a value does not match its declared type.
 	 */
 	public static function current(\WP_REST_Request $request) {
 		unset( $request );
@@ -265,7 +265,7 @@ class PrivateBridge {
 		if ( \is_string( $record['text'] ) && \is_bool( $record['loud'] ) ) {
 			return new \WP_REST_Response( $record, 200 );
 		}
-		return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared record.', array(
+		return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared type.', array(
 			'status' => 500,
 		) );
 	}

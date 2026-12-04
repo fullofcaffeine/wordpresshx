@@ -127,7 +127,7 @@
       "permission": {"kind": "public"}
     }
   ],
-  "schema": "wordpress-hx.plugin-plan.v10",
+  "schema": "wordpress-hx.plugin-plan.v11",
   "settingsPages": [
     {
       "capability": "manage_options",

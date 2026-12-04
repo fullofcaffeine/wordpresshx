@@ -448,7 +448,7 @@ class PluginPlanReader {
 				handlers.set(handler.identity(), handler);
 			} else if (!sameList(previous.parameters, handler.parameters)
 				|| !sameSettings(previous.settings, handler.settings)
-				|| !sameList(previous.response, handler.response)
+				|| !sameResponse(previous.response, handler.response)
 				|| previous.nullable != handler.nullable) {
 				invalid("one plugin route handler has two different signatures");
 			}
@@ -485,19 +485,58 @@ class PluginPlanReader {
 				invalid("plugin route handler parameter must be Int or String");
 			}
 		}
-		uniqueNames(handler.response, "plugin route handler response field");
-		if (handler.response.length == 0) {
-			invalid("plugin route handler response record has no fields");
+		switch handler.response {
+			case ResponseRecord(_):
+			case ResponseList(_) if (!handler.nullable):
+			case ResponseList(_):
+				invalid("plugin route handler response may be null only when it is a record");
+			case ResponseValue(_):
+				invalid("plugin route handler response must be a record or an array");
 		}
-		for (responseField in handler.response) {
-			if (responseField.type == HookVoid || responseField.type == HookMarkup) {
-				invalid("plugin route handler response field cannot be Void or ServerMarkup");
-			}
-		}
+		checkResponse(handler.response);
 		if (StringTools.startsWith(handler.className, PluginMarkupCompiler.packageName(context) + ".")) {
 			invalid("plugin route handler " + handler.identity() + " is in the markup package, which reflaxe.php compiles");
 		}
 		sourceRange(handler.location, context, "plugin route handler");
+	}
+
+	/** Every record of a response has fields with unique Haxe identifiers as names; the codec admits only String, Int, and Bool values. */
+	static function checkResponse(response:PluginResponse):Void {
+		switch response {
+			case ResponseValue(_):
+			case ResponseRecord(fields):
+				if (fields.length == 0) {
+					invalid("plugin route handler response record has no fields");
+				}
+				final names = new Map<String, Bool>();
+				for (field in fields) {
+					if (!PluginPlanRules.haxeIdentifier(field.name) || names.exists(field.name)) {
+						invalid("plugin route handler response field name is not a unique Haxe identifier");
+					}
+					names.set(field.name, true);
+					checkResponse(field.type);
+				}
+			case ResponseList(item):
+				checkResponse(item);
+		}
+	}
+
+	static function sameResponse(left:PluginResponse, right:PluginResponse):Bool {
+		return switch [left, right] {
+			case [ResponseValue(a), ResponseValue(b)]: a == b;
+			case [ResponseList(a), ResponseList(b)]: sameResponse(a, b);
+			case [ResponseRecord(a), ResponseRecord(b)]:
+				if (a.length != b.length) {
+					return false;
+				}
+				for (index in 0...a.length) {
+					if (a[index].name != b[index].name || !sameResponse(a[index].type, b[index].type)) {
+						return false;
+					}
+				}
+				true;
+			case _: false;
+		};
 	}
 
 	static function uniqueNames(parameters:Array<PluginHookParameter>, label:String):Void {
