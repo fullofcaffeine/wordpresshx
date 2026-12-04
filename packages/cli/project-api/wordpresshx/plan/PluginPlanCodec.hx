@@ -398,24 +398,17 @@ final class PlanRecord<T> {
 
 	final build:PlanFields<T>->T;
 
-	/** A record written with its keys sorted, as canonical JSON is. */
+	/** A record written with its keys sorted, as canonical JSON is. Every record of the plan is one. */
 	public static function sorted<T>(label:String, build:PlanFields<T>->T):PlanRecord<T> {
-		return new PlanRecord(label, build, true);
+		return new PlanRecord(label, build);
 	}
 
-	/** A record written with its keys in the order its fields are listed. */
-	public static function listed<T>(label:String, build:PlanFields<T>->T):PlanRecord<T> {
-		return new PlanRecord(label, build, false);
-	}
-
-	function new(label:String, build:PlanFields<T>->T, sort:Bool) {
+	function new(label:String, build:PlanFields<T>->T) {
 		this.build = build;
 		codec = new PlanCodec(value -> {
 			final fields:Array<PlanJsonField> = [];
 			build(new PlanFields(Write(value), fields, []));
-			if (sort) {
-				fields.sort((left, right) -> left.name < right.name ? -1 : left.name > right.name ? 1 : 0);
-			}
+			fields.sort((left, right) -> left.name < right.name ? -1 : left.name > right.name ? 1 : 0);
 			PlanObject(fields);
 		}, (json, _) -> switch json {
 			case PlanObject(fields):
