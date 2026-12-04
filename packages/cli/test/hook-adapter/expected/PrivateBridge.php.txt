@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Acme\Probe;
 
 class PrivateBridge {
+	private static bool $reporting = false;
+
 	/**
 	 * Calls onSave when the hook passes (int $postId, bool $update); otherwise does nothing.
 	 *
@@ -16,7 +18,17 @@ class PrivateBridge {
 			\Private\Probe\Site::onSave( $postId, $update );
 			return;
 		}
-		\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::onSave', 'Probe Plugin (probe-plugin): test_save passed arguments that do not match (int $postId, bool $update); onSave was skipped.', '1.0.0' );
+		if ( self::$reporting ) {
+			return;
+		}
+		self::$reporting = true;
+		try {
+			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::onSave', 'Probe Plugin (probe-plugin): test_save passed arguments that do not match (int $postId, bool $update); onSave was skipped.', '1.0.0' );
+		} catch ( \Throwable $error ) {
+			self::$reporting = false;
+			throw $error;
+		}
+		self::$reporting = false;
 	}
 
 	/**
@@ -29,7 +41,17 @@ class PrivateBridge {
 		if ( \is_string( $title ) ) {
 			return (string) \Private\Probe\Site::shout( $title );
 		}
-		\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::shout', 'Probe Plugin (probe-plugin): the_title passed arguments that do not match (string $title); shout was skipped and the first argument was returned unchanged.', '1.0.0' );
+		if ( self::$reporting ) {
+			return $title;
+		}
+		self::$reporting = true;
+		try {
+			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::shout', 'Probe Plugin (probe-plugin): the_title passed arguments that do not match (string $title); shout was skipped and the first argument was returned unchanged.', '1.0.0' );
+		} catch ( \Throwable $error ) {
+			self::$reporting = false;
+			throw $error;
+		}
+		self::$reporting = false;
 		return $title;
 	}
 }

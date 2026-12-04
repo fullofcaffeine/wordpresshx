@@ -47,6 +47,7 @@ final class PrintAdapters {
 				namespace: "Acme\\Probe"
 			},
 			location: range(1, 1, 1, 2),
+			hookContracts: [],
 			hooks: [
 				{
 					kind: Action,
@@ -69,8 +70,8 @@ final class PrintAdapters {
 			for (callback in plan.callbacks())
 				PluginHookAdapter.method(plan, callback, "Private\\Probe\\Site")
 		];
-		final bridge = new PhpClass(PhpClassKindClass, PhpIdentifier.named("PrivateBridge"), PhpSourceRange.at("src/probe/Site.hx", 1, 1, 1, 2), null, [], [],
-			methods);
+		final bridge = new PhpClass(PhpClassKindClass, PhpIdentifier.named("PrivateBridge"), PhpSourceRange.at("src/probe/Site.hx", 1, 1, 1, 2), null, [],
+			PluginHookAdapter.reportingProperties(plan), methods);
 		final file = new PhpFile("includes/PrivateBridge.php", PluginPhpTarget.namespace(plan), true, [PhpClassDeclaration(bridge)]);
 		Sys.print(new WordPressPhpPrinter().print(file).source);
 	}

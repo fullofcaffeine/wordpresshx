@@ -7,9 +7,11 @@ declare(strict_types=1);
 //   users <bridge>    create an author and a subscriber with application passwords
 //   routes <bridge>   report the rest_api_init registration and the stored routes
 //   removal <bridge>  remove the registration before the REST server starts
+//   hooks <bridge>    fire the plugin's declared filter and action the way other
+//                     code does, with matching and with wrongly typed arguments
 
-if ($argc !== 3 || !in_array($argv[1], array('users', 'routes', 'removal'), true)) {
-    fwrite(STDERR, "usage: plugin-rest-wordpress.php users|routes|removal <bridge-class>\n");
+if ($argc !== 3 || !in_array($argv[1], array('users', 'routes', 'removal', 'hooks'), true)) {
+    fwrite(STDERR, "usage: plugin-rest-wordpress.php users|routes|removal|hooks <bridge-class>\n");
     exit(2);
 }
 
@@ -77,6 +79,76 @@ if ($mode === 'routes') {
         ),
         'routes' => $plugin_routes(),
         'wordpressVersion' => get_bloginfo('version'),
+    ), JSON_UNESCAPED_SLASHES), "\n";
+    exit(0);
+}
+
+if ($mode === 'hooks') {
+    global $wp_filter;
+    $registration_of = static function (string $hook, string $method) use ($bridge, &$wp_filter): array {
+        $priority = has_filter($hook, array($bridge, $method));
+        return array(
+            'priority' => $priority,
+            'acceptedArgs' => $priority === false ? null : ($wp_filter[$hook]->callbacks[$priority][$bridge . '::' . $method]['accepted_args'] ?? null),
+        );
+    };
+    $wrong = array();
+    add_action('doing_it_wrong_run', static function ($function, $message, $version) use (&$wrong): void {
+        $wrong[] = array('function' => $function, 'message' => $message, 'version' => $version);
+    }, 10, 3);
+    add_filter('doing_it_wrong_trigger_error', '__return_false');
+    $plugin_errors = array();
+    $nested = array();
+    set_error_handler(static function (int $level, string $message, string $file) use (&$plugin_errors): bool {
+        if (strpos($file, '/wp-content/plugins/') !== false) {
+            $plugin_errors[] = $message;
+        }
+        return false;
+    });
+    // Each step is what another plugin or a theme would write. A step that
+    // throws is reported instead of ending the request.
+    $steps = array(
+        'titleBeforeSaves' => static fn () => apply_filters('typed_rest_todo_title', 'Todo 7', 7),
+        'saveSeven' => static fn () => do_action('typed_rest_todo_saved', 7, true),
+        'saveEight' => static fn () => do_action('typed_rest_todo_saved', 8, false),
+        'titleAfterSaves' => static fn () => apply_filters('typed_rest_todo_title', 'Todo 7', 7),
+        'titleWithTextId' => static fn () => apply_filters('typed_rest_todo_title', 'Todo 7', '7'),
+        'titleWithoutId' => static fn () => apply_filters('typed_rest_todo_title', 'Todo 7'),
+        // Another plugin's doing_it_wrong_run listener fires the filter with a
+        // wrong value while the adapter reports one.
+        'titleReportedInsideReport' => static function () use (&$nested) {
+            $listener = static function () use (&$nested): void {
+                $nested[] = apply_filters('typed_rest_todo_title', 'Inside', 'x');
+            };
+            add_action('doing_it_wrong_run', $listener, 20, 0);
+            try {
+                return apply_filters('typed_rest_todo_title', 'Todo 7', 'y');
+            } finally {
+                remove_action('doing_it_wrong_run', $listener, 20);
+            }
+        },
+        'saveTextId' => static fn () => do_action('typed_rest_todo_saved', '9', true),
+        'saveWideId' => static fn () => do_action('typed_rest_todo_saved', 4294967301, true),
+        'titleAfterWrongSaves' => static fn () => apply_filters('typed_rest_todo_title', 'Todo 7', 7),
+    );
+    $results = array();
+    foreach ($steps as $name => $step) {
+        $wrong = array();
+        try {
+            $results[$name] = array('value' => $step(), 'doingItWrong' => $wrong);
+        } catch (\Throwable $error) {
+            $results[$name] = array('error' => get_class($error) . ': ' . $error->getMessage());
+        }
+    }
+    restore_error_handler();
+    echo wp_json_encode(array(
+        'registrations' => array(
+            'typed_rest_todo_title' => $registration_of('typed_rest_todo_title', 'titleWithSaves'),
+            'typed_rest_todo_saved' => $registration_of('typed_rest_todo_saved', 'countSave'),
+        ),
+        'steps' => $results,
+        'nested' => $nested,
+        'pluginErrors' => $plugin_errors,
     ), JSON_UNESCAPED_SLASHES), "\n";
     exit(0);
 }

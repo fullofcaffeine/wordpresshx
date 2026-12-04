@@ -102,10 +102,21 @@ final class PluginPlanRules {
 		return whole(HAXE_IDENTIFIER, value);
 	}
 
-	/** The alphabet of the reviewed WordPress hook names. */
+	/** The hook name alphabet: lowercase letters, digits, and underscores, for reviewed and declared hooks alike. */
 	public static function validHookName(value:String):Bool {
 		return whole(HOOK_NAME, value);
 	}
+
+	/**
+		Hooks that a contract may not declare. A generated adapter reports a
+		mismatched call with `_doing_it_wrong()`, which in WordPress 7.0 fires
+		`doing_it_wrong_run`, then `doing_it_wrong_trigger_error` when
+		`WP_DEBUG` is on, and `all` for both. A callback on one of them runs
+		inside the report it makes, so a mismatch repeats until PHP runs out of
+		memory. `all` also passes the hook name first and every argument,
+		whatever `accepted_args` says.
+	**/
+	public static final UNDECLARABLE_HOOKS:Array<String> = ["all", "doing_it_wrong_run", "doing_it_wrong_trigger_error"];
 
 	/**
 		The prefix of every option the plugin owns: its slug written with

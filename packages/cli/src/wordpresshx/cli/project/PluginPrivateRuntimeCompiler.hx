@@ -20,11 +20,14 @@ import wordpresshx.plan.PluginPlan;
 
 using wordpresshx.cli.project.PluginPlanTools;
 
-/** A Haxe static method that a generated public adapter calls: a hook callback or a route handler. */
+/** A Haxe static method that a generated public adapter calls: a hook or sanitize callback, or a route handler. */
 private typedef PrivateEntryMethod = {
 	final className:String;
 	final methodName:String;
 	final parameters:Array<PluginHookParameter>;
+
+	/** The planned return type of a hook or sanitize callback; null for a route handler, whose record the REST adapter checks. */
+	final result:Null<PluginHookValue>;
 }
 
 private typedef PluginStockPhpFile = {
@@ -46,9 +49,22 @@ class PluginPrivateRuntimeCompiler {
 	static final EXPECTED_POLYFILLS = ["mb_chr", "mb_ord", "mb_scrub", "str_starts_with"];
 
 	public static function compile(context:ProjectContext, plan:PluginPlan):PluginPrivateRuntime {
-		final callbacks:Array<PrivateEntryMethod> = [for (callback in plan.privateCallbacks()) callback];
+		final callbacks:Array<PrivateEntryMethod> = [
+			for (callback in plan.privateCallbacks())
+				{
+					className: callback.className,
+					methodName: callback.methodName,
+					parameters: callback.parameters,
+					result: callback.returnType
+				}
+		];
 		for (handler in plan.routeHandlers()) {
-			callbacks.push(handler);
+			callbacks.push({
+				className: handler.className,
+				methodName: handler.methodName,
+				parameters: handler.parameters,
+				result: null
+			});
 		}
 		if (callbacks.length == 0) {
 			invalid("private PHP compilation requires at least one compiler-resolved hook callback, route handler, or sanitize callback");
@@ -558,8 +574,13 @@ class PluginPrivateRuntimeCompiler {
 			+ "}\n";
 	}
 
-	/** `<class>.<method>(<name>:<type>,...)`, the plan's view of one method that WordPress.checkPrivateCallbacks verifies. */
+	/**
+		`<class>.<method>(<name>:<type>,...)`, then `:<result type>` for a
+		hook or sanitize callback: the plan's view of one method that
+		WordPress.checkPrivateCallbacks verifies.
+	**/
 	static function plannedEntry(callback:PrivateEntryMethod):String {
+		final result = callback.result;
 		return callback.className + "." + callback.methodName + "(" + [
 			for (parameter in callback.parameters)
 				parameter.name + ":" + switch parameter.type {
@@ -568,7 +589,13 @@ class PluginPrivateRuntimeCompiler {
 					case HookBool: "Bool";
 					case HookVoid | HookMarkup: invalid("a private callback parameter cannot be Void or ServerMarkup");
 				}
-		].join(",") + ")";
+		].join(",") + ")" + (result == null ? "" : ":" + switch result {
+			case HookString: "String";
+			case HookInt: "Int";
+			case HookBool: "Bool";
+			case HookVoid: "Void";
+			case HookMarkup: invalid("a private callback cannot return ServerMarkup; only the markup package does");
+		});
 	}
 
 	/** A typed argument that keeps the callback reachable; Entry is never executed. */

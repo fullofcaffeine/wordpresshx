@@ -118,7 +118,7 @@ class PrinterTest {
 	static function testStatements():Void {
 		assertEquals("if ( $ready ) {\n\treturn true;\n} else {\n\treturn false;\n}",
 			printer.printStatement(PhpIfElse(PhpVar("ready"), [PhpReturn(PhpBool(true))], [PhpReturn(PhpBool(false))])), "if/else");
-		assertEquals("try {\n\tthrow new RuntimeException( 'nope' );\n} catch (RuntimeException $error) {\n\treturn null;\n}",
+		assertEquals("try {\n\tthrow new RuntimeException( 'nope' );\n} catch ( RuntimeException $error ) {\n\treturn null;\n}",
 			printer.printStatement(PhpTryCatch([PhpThrow(PhpNew("RuntimeException", [PhpString("nope")]))], "RuntimeException", "error", [PhpReturn(PhpNull)])),
 			"try/catch");
 		assertEquals("list( $left, $right ) = $pair;", printer.printStatement(PhpListAssign(["left", "right"], PhpVar("pair"))), "list assignment");
@@ -737,7 +737,7 @@ class PrinterTest {
 			+ "$callback = array( Scaler::class, 'double' );\n"
 			+ "$result = mutate( $values, $callback );\n"
 			+ "$errorLabel = 'none';\n"
-			+ "try {\n\tthrow new \\RuntimeException( 'expected' );\n} catch (\\RuntimeException $error) {\n\t$errorLabel = get_class( $error );\n}\n"
+			+ "try {\n\tthrow new \\RuntimeException( 'expected' );\n} catch ( \\RuntimeException $error ) {\n\t$errorLabel = get_class( $error );\n}\n"
 			+ "$payload = array(\n\t'total' => array_sum( $result ),\n\t'count' => count( $values ),\n\t'error' => $errorLabel,\n\t'label' => 'generic',\n);\n"
 			+ "echo json_encode( $payload, JSON_UNESCAPED_SLASHES );\n"
 			+ "echo \"\\n\";\n";

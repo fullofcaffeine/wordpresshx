@@ -83,6 +83,7 @@ final class PrintRestAdapters {
 				endLine: 1,
 				endColumn: 2
 			},
+			hookContracts: [],
 			hooks: [],
 			routes: routes,
 			settingsPages: [],

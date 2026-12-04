@@ -69,8 +69,9 @@ typedef PluginDefinition = {
 }
 
 /**
-	A WordPress action. `Callback` is the complete native argument list that
-	WordPress passes to listeners, written as a Haxe function type.
+	A WordPress action. `Callback` is the native argument list that WordPress
+	passes to listeners, written as a Haxe function type. `Hooks` holds the
+	reviewed actions; `Hook.declareAction` declares any other.
 **/
 abstract ActionHook<Callback>(String) {
 	@:allow(wordpresshx.Hooks) function new(name:String) {
@@ -81,7 +82,8 @@ abstract ActionHook<Callback>(String) {
 /**
 	A WordPress filter. The first parameter of `Callback` is the filtered value,
 	the remaining parameters are the extra native arguments, and the return
-	type is the filtered value type.
+	type is the filtered value type. `Hooks` holds the reviewed filters;
+	`Hook.declareFilter` declares any other.
 **/
 abstract FilterHook<Callback>(String) {
 	@:allow(wordpresshx.Hooks) function new(name:String) {
@@ -187,6 +189,58 @@ final class Hook {
 
 	public static macro function filter(hook:Expr, callback:Expr, ?priority:Expr):ExprOf<HookRegistration> {
 		return WordPress.collectHook(true, hook, callback, priority);
+	}
+
+	/**
+		Declare the contract of an action that `Hooks` does not review: an
+		action of another plugin, such as WooCommerce, a WordPress action not
+		reviewed yet, or the plugin's own. The type of the static field it
+		initializes is the contract: the arguments that `do_action` passes.
+
+		```haxe
+		public static final orderPaid:ActionHook<(orderId:Int) -> Void> = Hook.declareAction("woocommerce_payment_complete");
+		```
+
+		Register callbacks on the field as on a reviewed action, with
+		`Hook.action(Shop.orderPaid, Shop.onPaid)`. The contract is the
+		author's word: nothing checks it against the code that fires the hook.
+		So the generated adapter checks each argument's PHP type, as it does
+		for every hook, and skips the callback when one differs.
+
+		Each argument is a named `String`, `Int`, or `Bool`. A callback may take
+		fewer arguments than the hook passes, so a contract may stop before an
+		argument of another type. The name uses lowercase letters, digits, and
+		underscores. A hook that `Hooks` reviews cannot be declared, nor `all`,
+		`doing_it_wrong_run`, or `doing_it_wrong_trigger_error`, which the
+		adapter's own mismatch report fires. Two fields that declare one hook
+		are refused where the second is registered in `WordPress.plugin`; a
+		declaration that no registration uses is not compared with others.
+
+		Declare a filter with `declareFilter`. WordPress runs actions and
+		filters alike, and an action adapter returns nothing, so a filter
+		declared here makes `apply_filters` return null.
+	**/
+	public static macro function declareAction(name:ExprOf<String>):Expr {
+		return WordPress.declareHook(false, name);
+	}
+
+	/**
+		Declare the contract of a filter that `Hooks` does not review, as
+		`declareAction` does for an action. The first argument is the filtered
+		value, which every callback returns, so the contract returns the type of
+		its first argument. WooCommerce passes the price HTML and then the
+		product object, which a callback cannot take in this profile, so this
+		contract stops after the HTML:
+
+		```haxe
+		public static final priceHtml:FilterHook<(html:String) -> String> = Hook.declareFilter("woocommerce_get_price_html");
+		```
+
+		When the arguments that `apply_filters` passes do not have the declared
+		types, the adapter returns the filtered value unchanged.
+	**/
+	public static macro function declareFilter(name:ExprOf<String>):Expr {
+		return WordPress.declareHook(true, name);
 	}
 }
 
@@ -420,6 +474,9 @@ private typedef PlannedMarkupFunction = {
 	final className:String;
 	final methodName:String;
 	final parameters:Array<PluginHookParameter>;
+
+	/** The planned result of a hook or sanitize callback in `wordpress-hx-private-callbacks`; null elsewhere. */
+	final result:Null<PluginHookValue>;
 }
 
 private typedef HookContract = {
@@ -427,6 +484,22 @@ private typedef HookContract = {
 	final isFilter:Bool;
 	final arguments:Array<{name:String, t:Type}>;
 	final result:Type;
+
+	/** `<class>.<field>` of a contract the project declared; null for a reviewed contract of `Hooks`. */
+	final declaration:Null<String>;
+}
+
+/** A hook reference: a static field of type `ActionHook` or `FilterHook`, initialized with a literal hook name. */
+private typedef HookReference = {
+	final name:String;
+	final isFilter:Bool;
+	final callbackType:Type;
+}
+
+/** A declared contract in the plan, and the `<class>.<field>` that declares it. */
+private typedef DeclaredContract = {
+	final contract:PluginHookContract;
+	final declaration:String;
 }
 
 /** A resolved public static project method, before hook- or route-specific checks. */
@@ -462,6 +535,9 @@ final class WordPress {
 
 	/** Non-null only while `WordPress.plugin` types its `hooks` entries; each position is the callback reference. */
 	static var hookCollection:Null<Array<Collected<PluginHook>>>;
+
+	/** The declared contracts of the registered hooks, one per hook name, in first-registration order. */
+	static var declaredContracts:Array<DeclaredContract> = [];
 
 	/** Non-null only while `WordPress.plugin` types its `routes` entries; each position is the handler reference. */
 	static var routeCollection:Null<Array<Collected<PluginRoute>>>;
@@ -508,6 +584,7 @@ final class WordPress {
 			"namespace" => PhpTargetRules.defaultNamespace(slug)
 		];
 		declaredSettings = [];
+		declaredContracts = [];
 		final declared:CollectedOptions = options == null ? {hooks: [], routes: [], settingsPages: []} : readOptions(options, values);
 		validate(values, position);
 		checkAdapterNames(declared);
@@ -525,6 +602,7 @@ final class WordPress {
 				namespace: required(values, "namespace", position)
 			},
 			location: sourceLocation(position),
+			hookContracts: [for (declaredContract in declaredContracts) declaredContract.contract],
 			hooks: [for (hook in declared.hooks) hook.value],
 			routes: [for (route in declared.routes) route.value],
 			settingsPages: declared.settingsPages,
@@ -672,7 +750,8 @@ final class WordPress {
 		};
 		for (field in hooks.statics.get()) {
 			if (field.name == "restApiInit") {
-				return fieldContract(field);
+				final reference = fieldReference(field);
+				return reference == null ? null : reviewedContract(reference, field);
 			}
 		}
 		return null;
@@ -1121,13 +1200,17 @@ final class WordPress {
 		if (hooks == null) {
 			Context.error(label + " must be listed in WordPress.plugin({hooks: [...]})", position);
 		}
-		final contract = hookContract(hook, label);
+		final contract = hookContract(hook, isFilter, label);
 		if (contract.isFilter != isFilter) {
 			Context.error("`"
 				+ contract.name
 				+ "` is "
 				+ (contract.isFilter ? "a filter; register it with Hook.filter" : "an action; register it with Hook.action"),
 				hook.pos);
+		}
+		final declaration = contract.declaration;
+		if (declaration != null) {
+			recordContract(contract, declaration, hook.pos);
 		}
 		final resolvedPriority = priority == null || isNullLiteral(priority) ? 10 : constantPriority(priority);
 		final registration:PluginHook = {
@@ -1477,23 +1560,35 @@ final class WordPress {
 		};
 	}
 
-	static function hookContract(expression:Expr, label:String):HookContract {
+	/**
+		The contract of a registration's hook reference: a field of `Hooks`,
+		whose contract is reviewed, or a static field that `Hook.declareAction`
+		or `Hook.declareFilter` initializes, whose contract is checked again
+		here, so a reference made another way gets the same checks.
+	**/
+	static function hookContract(expression:Expr, isFilter:Bool, label:String):HookContract {
 		final typed = Context.typeExpr(expression);
-		final field = switch unwrap(typed).expr {
-			case TField(_, FStatic(owner, field)) if (isApiType(owner.get().module, owner.get().name, "Hooks")):
-				field.get();
+		final source = switch unwrap(typed).expr {
+			case TField(_, FStatic(owner, field)): {owner: owner.get(), field: field.get()};
 			case _:
-				Context.error(label + " requires a reviewed hook reference from wordpresshx.WordPress.Hooks, such as Hooks.theTitle", expression.pos);
+				Context.error(label
+					+ " requires a hook reference: a field of wordpresshx.WordPress.Hooks, such as Hooks.theTitle, or a static field declared with "
+					+ (isFilter ? "Hook.declareFilter" : "Hook.declareAction"),
+					expression.pos);
 		};
-		final contract = fieldContract(field);
-		if (contract == null) {
-			Context.error("Hook reference " + field.name + " is not an ActionHook or FilterHook", expression.pos);
+		final reference = fieldReference(source.field);
+		if (reference == null) {
+			Context.error("Hook reference " + source.field.name + " is not an ActionHook or FilterHook", expression.pos);
 		}
-		return contract;
+		if (isApiType(source.owner.module, source.owner.name, "Hooks")) {
+			return reviewedContract(reference, source.field);
+		}
+		final declaration = source.owner.pack.concat([source.owner.name, source.field.name]).join(".");
+		return declaredContract(reference.isFilter, reference.name, reference.callbackType, declaration, expression.pos, expression.pos);
 	}
 
-	/** The contract one `Hooks` field declares, or null for a field that is not a hook reference. */
-	static function fieldContract(field:ClassField):Null<HookContract> {
+	/** The hook one static field refers to, or null for a field that is not a hook reference. */
+	static function fieldReference(field:ClassField):Null<HookReference> {
 		final reference = switch Context.follow(field.type) {
 			case TAbstract(abstractType, [callbackType]): {abstractType: abstractType.get(), callbackType: callbackType};
 			case _: return null;
@@ -1506,20 +1601,238 @@ final class WordPress {
 			return null;
 		};
 		final initializer = field.expr();
-		final name = switch initializer {
-			case null: Context.error("Hook reference " + field.name + " is not typed yet", field.pos);
-			case {expr: TCall(_, [{expr: TConst(TString(value))}])}: value;
-			case _: Context.error("Hook reference " + field.name + " has no literal WordPress hook name", field.pos);
+		if (initializer == null) {
+			Context.error("Hook reference " + field.name + " is not typed yet", field.pos);
+		}
+		// The hook name is the literal argument of the hook type's own
+		// constructor, which `Hooks` and `Hook.declareAction`/`declareFilter`
+		// call. A call to any other function could return a reference to
+		// another hook than the literal it was given.
+		final name = switch unwrap(initializer).expr {
+			case TCall({expr: TField(_, FStatic(owner, constructor))}, [{expr: TConst(TString(value))}])
+				if (constructor.get().name == "_new" && isHookConstructor(owner.get())):
+				value;
+			case _:
+				Context.error("Hook reference "
+					+ field.name
+					+ " must be initialized with "
+					+ (isFilter ? "Hook.declareFilter" : "Hook.declareAction")
+					+ " and a literal hook name, such as "
+					+ (isFilter ? "Hook.declareFilter(\"woocommerce_get_price_html\")" : "Hook.declareAction(\"woocommerce_payment_complete\")"),
+					field.pos);
 		};
+		return {name: name, isFilter: isFilter, callbackType: reference.callbackType};
+	}
+
+	/** Whether a class is the implementation of `ActionHook` or `FilterHook`, which holds their constructor. */
+	static function isHookConstructor(owner:ClassType):Bool {
+		return switch owner.kind {
+			case KAbstractImpl(reference): isApiType(reference.get().module, reference.get().name,
+					"ActionHook") || isApiType(reference.get().module, reference.get().name, "FilterHook");
+			case _: false;
+		};
+	}
+
+	/** The contract one field of `Hooks` declares; WordPressHx reviewed it against the WordPress source. */
+	static function reviewedContract(reference:HookReference, field:ClassField):HookContract {
 		return switch Context.follow(reference.callbackType) {
 			case TFun(arguments, result): {
-					name: name,
-					isFilter: isFilter,
+					name: reference.name,
+					isFilter: reference.isFilter,
 					arguments: [for (argument in arguments) {name: argument.name, t: argument.t}],
-					result: result
+					result: result,
+					declaration: null
 				};
 			case _: Context.error("Hook reference " + field.name + " has no function contract", field.pos);
 		};
+	}
+
+	/**
+		`Hook.declareAction` and `Hook.declareFilter`: check the contract that
+		the type of the initialized field gives, and make the hook reference.
+	**/
+	public static function declareHook(isFilter:Bool, name:Expr):Expr {
+		final label = isFilter ? "Hook.declareFilter" : "Hook.declareAction";
+		final position = Context.currentPos();
+		final example = isFilter ? "public static final priceHtml:FilterHook<(html:String) -> String> = Hook.declareFilter(\"woocommerce_get_price_html\")" : "public static final orderPaid:ActionHook<(orderId:Int) -> Void> = Hook.declareAction(\"woocommerce_payment_complete\")";
+		final hookName = switch name.expr {
+			case EConst(CString(value, _)): value;
+			case _: Context.fatalError(label + " needs the hook name as a literal string, as in " + example, name.pos);
+		};
+		final expected = Context.getExpectedType();
+		final callbackType = switch expected == null ? null : Context.follow(expected) {
+			case TAbstract(reference, [callback]) if (isApiType(reference.get().module, reference.get().name, isFilter ? "FilterHook" : "ActionHook")):
+				callback;
+			case TAbstract(reference, [_]) if (isApiType(reference.get().module, reference.get().name, isFilter ? "ActionHook" : "FilterHook")):
+				Context.fatalError(label
+					+ " makes "
+					+
+					(isFilter ? "a FilterHook, but the field is an ActionHook; use Hook.declareAction" : "an ActionHook, but the field is a FilterHook; use Hook.declareFilter"),
+					position);
+			case _:
+				Context.fatalError(label + " needs the hook's contract as the type of the field it initializes, as in " + example, position);
+		};
+		declaredContract(isFilter, hookName, callbackType, null, position, name.pos);
+		return isFilter ? macro @:privateAccess new wordpresshx.WordPress.FilterHook($name) : macro @:privateAccess new wordpresshx.WordPress.ActionHook($name);
+	}
+
+	/**
+		Check a contract that the project declares for a hook without a
+		reviewed contract. The name uses the hook name alphabet, is not one of
+		`PluginPlanRules.UNDECLARABLE_HOOKS`, and is not reviewed in `Hooks`;
+		each argument is a named, required String, Int, or Bool; a filter
+		passes its filtered value first and returns its type; an action returns
+		Void. `declaration` is the declaring field, when known. A broken rule
+		ends the compile (`Context.fatalError`): the unfinished field would
+		only add errors that point elsewhere.
+	**/
+	static function declaredContract(isFilter:Bool, name:String, callbackType:Type, declaration:Null<String>, position:Position,
+			namePosition:Position):HookContract {
+		final label = isFilter ? "Hook.declareFilter" : "Hook.declareAction";
+		if (!PluginPlanRules.validHookName(name)) {
+			Context.fatalError(label
+				+ " hook name `"
+				+ shown(name)
+				+ "` must use lowercase letters, digits, and underscores, such as \""
+				+ (isFilter ? "woocommerce_get_price_html" : "woocommerce_payment_complete")
+				+ "\"",
+				namePosition);
+		}
+		if (PluginPlanRules.UNDECLARABLE_HOOKS.indexOf(name) >= 0) {
+			Context.fatalError(label
+				+ " cannot declare `"
+				+ name
+				+
+				"`: a generated adapter reports a mismatched call with _doing_it_wrong(), which fires `all`, `doing_it_wrong_run` and `doing_it_wrong_trigger_error`, so a callback on one of them would run inside its own report without end",
+				namePosition);
+		}
+		final reviewed = reviewedField(name);
+		if (reviewed != null) {
+			Context.fatalError("`" + name + "` has a reviewed contract; register Hooks." + reviewed + " instead of declaring it", namePosition);
+		}
+		final role = label + " `" + name + "`";
+		final signature = switch Context.follow(callbackType) {
+			case TFun(arguments, result): {arguments: arguments, result: result};
+			case _: Context.fatalError(role + " contract must be a function type, such as (html:String) -> String", position);
+		};
+		final names = new Map<String, Bool>();
+		for (index in 0...signature.arguments.length) {
+			final argument = signature.arguments[index];
+			if (argument.name.length == 0) {
+				Context.fatalError(role
+					+ " contract argument "
+					+ (index + 1)
+					+ " has no name; name each argument, as in "
+					+ (isFilter ? "(label:String, count:Int) -> String" : "(orderId:Int, paid:Bool) -> Void"),
+					position);
+			}
+			if (names.exists(argument.name)) {
+				Context.fatalError(role + " contract names two arguments " + argument.name, position);
+			}
+			names.set(argument.name, true);
+			if (argument.opt) {
+				Context.fatalError(role
+					+ " contract argument "
+					+ argument.name
+					+ " must not be optional; declare the arguments that every caller passes and leave out the ones after them",
+					position);
+			}
+			declaredValueType(argument.t, role + " contract argument " + argument.name, position);
+		}
+		if (isFilter) {
+			if (signature.arguments.length == 0) {
+				Context.fatalError(role + " contract takes no arguments, but a filter passes the filtered value first, as in (html:String) -> String",
+					position);
+			}
+			final filtered = signature.arguments[0];
+			final filteredType = declaredValueType(filtered.t, role + " contract argument " + filtered.name, position);
+			if (!exactly(signature.result, type -> markupParameterType(type) == filteredType)) {
+				Context.fatalError(role
+					+ " contract returns "
+					+ TypeTools.toString(signature.result)
+					+ ", but a filter returns its filtered value, the first argument "
+					+ filtered.name
+					+ ":"
+					+ filteredType,
+					position);
+			}
+		} else if (!isVoid(signature.result)) {
+			Context.fatalError(role + " contract returns " + TypeTools.toString(signature.result) + ", but an action returns Void", position);
+		}
+		return {
+			name: name,
+			isFilter: isFilter,
+			arguments: [for (argument in signature.arguments) {name: argument.name, t: argument.t}],
+			result: signature.result,
+			declaration: declaration
+		};
+	}
+
+	/**
+		The adapter value type of a declared contract's argument or result:
+		`nativeType`, but ending the compile on a type it cannot pass.
+	**/
+	static function declaredValueType(type:Type, role:String, position:Position):PluginHookValue {
+		final value = exactly(type, candidate -> markupParameterType(candidate) != null) ? markupParameterType(type) : null;
+		if (value != null) {
+			return value;
+		}
+		if (isServerMarkup(type)) {
+			return Context.fatalError(role
+				+
+				" cannot be ServerMarkup: WordPress and other plugins can pass any string to a hook, so the callback would trust unescaped HTML; declare a String",
+				position);
+		}
+		return Context.fatalError(role + " type " + TypeTools.toString(type) + " has no native PHP type in this profile; use String, Int, or Bool", position);
+	}
+
+	/** The `Hooks` field that reviews this hook, or null. */
+	static function reviewedField(name:String):Null<String> {
+		final hooks = switch Context.getType("wordpresshx.WordPress.Hooks") {
+			case TInst(reference, _): reference.get();
+			case _: return null;
+		};
+		for (field in hooks.statics.get()) {
+			final reference = fieldReference(field);
+			if (reference != null && reference.name == name) {
+				return field.name;
+			}
+		}
+		return null;
+	}
+
+	/**
+		Add a declared contract to the plan once. Two fields that declare one
+		hook could give it two contracts, so the second is refused.
+	**/
+	static function recordContract(contract:HookContract, declaration:String, position:Position):Void {
+		for (existing in declaredContracts) {
+			if (existing.contract.hookName == contract.name) {
+				if (existing.declaration != declaration) {
+					Context.error("`"
+						+ contract.name
+						+ "` is declared twice, by "
+						+ existing.declaration
+						+ " and "
+						+ declaration
+						+ "; declare a hook once and register each callback on that field",
+						position);
+				}
+				return;
+			}
+		}
+		final role = "Hook contract " + contract.name;
+		declaredContracts.push({
+			declaration: declaration,
+			contract: {
+				kind: contract.isFilter ? Filter : Action,
+				hookName: contract.name,
+				parameters: [
+					for (argument in contract.arguments)
+						{name: argument.name, type: nativeType(argument.t, role + " argument " + argument.name, position)}
+				]
+			}
+		});
 	}
 
 	/** Expand every `Hooks` contract into a data row with native type names. */
@@ -1530,10 +1843,11 @@ final class WordPress {
 		};
 		final rows:Array<Expr> = [];
 		for (field in hooks.statics.get()) {
-			final contract = fieldContract(field);
-			if (contract == null) {
+			final reference = fieldReference(field);
+			if (reference == null) {
 				continue;
 			}
+			final contract = reviewedContract(reference, field);
 			final role = "Hook contract " + contract.name;
 			final parameters = [
 				for (argument in contract.arguments)
@@ -1652,9 +1966,9 @@ final class WordPress {
 		`;`.
 	**/
 	public static function checkMarkupCallbacks():Void {
-		final hooks = plannedMarkupFunctions("wordpress-hx-markup-callbacks", null, _ -> HookCaller);
-		final renders = plannedMarkupFunctions("wordpress-hx-block-renders", PluginPlanRules.validBlockName, block -> BlockCaller(block));
-		final intros = plannedMarkupFunctions("wordpress-hx-settings-intros", PluginPlanRules.validSlug, slug -> SettingsPageCaller(slug));
+		final hooks = plannedMarkupFunctions("wordpress-hx-markup-callbacks", null, _ -> HookCaller, false);
+		final renders = plannedMarkupFunctions("wordpress-hx-block-renders", PluginPlanRules.validBlockName, block -> BlockCaller(block), false);
+		final intros = plannedMarkupFunctions("wordpress-hx-settings-intros", PluginPlanRules.validSlug, slug -> SettingsPageCaller(slug), false);
 		final planned = hooks.concat(renders).concat(intros);
 		if (planned.length == 0) {
 			return;
@@ -1844,7 +2158,7 @@ final class WordPress {
 	**/
 	static function collectBlockRenders(position:Position):Array<PluginRenderSettings> {
 		final renders:Array<PluginRenderSettings> = [];
-		for (planned in plannedMarkupFunctions("wordpress-hx-block-renders", PluginPlanRules.validBlockName, block -> BlockCaller(block))) {
+		for (planned in plannedMarkupFunctions("wordpress-hx-block-renders", PluginPlanRules.validBlockName, block -> BlockCaller(block), false)) {
 			final block = switch planned.caller {
 				case BlockCaller(name): name;
 				case HookCaller | SettingsPageCaller(_): Context.error("wordpress-hx-block-renders lists a function that is not a render function", position);
@@ -1882,18 +2196,24 @@ final class WordPress {
 		};
 	}
 
-	/** The entries of one define; `key` accepts the `<key>=` prefix that the define's entries need, or is null when they have none. */
-	static function plannedMarkupFunctions(define:String, key:Null<String->Bool>, caller:String->MarkupCaller):Array<PlannedMarkupFunction> {
+	/**
+		The entries of one define; `key` accepts the `<key>=` prefix that the
+		define's entries need, or is null when they have none. An entry of
+		`wordpress-hx-private-callbacks` (`results`) may end with
+		`:<result type>`.
+	**/
+	static function plannedMarkupFunctions(define:String, key:Null<String->Bool>, caller:String->MarkupCaller, results:Bool):Array<PlannedMarkupFunction> {
 		final value = Context.definedValue(define);
 		if (value == null || value.length == 0) {
 			return [];
 		}
-		final pattern = ~/^(?:([a-z0-9][a-z0-9\/-]*)=)?([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)\.([A-Za-z_][A-Za-z0-9_]*)\(((?:[A-Za-z_][A-Za-z0-9_]*:(?:String|Int|Bool)(?:,[A-Za-z_][A-Za-z0-9_]*:(?:String|Int|Bool))*)?)\)$/;
+		final pattern = ~/^(?:([a-z0-9][a-z0-9\/-]*)=)?([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)\.([A-Za-z_][A-Za-z0-9_]*)\(((?:[A-Za-z_][A-Za-z0-9_]*:(?:String|Int|Bool)(?:,[A-Za-z_][A-Za-z0-9_]*:(?:String|Int|Bool))*)?)\)(?::(String|Int|Bool|Void))?$/;
 		return [
 			for (entry in value.split(";")) {
 				final matched = pattern.match(entry);
 				final prefix = matched ? pattern.matched(1) : null;
-				if (!matched || (prefix != null) != (key != null) || (key != null && !key(prefix))) {
+				final result = matched ? pattern.matched(5) : null;
+				if (!matched || (prefix != null) != (key != null) || (key != null && !key(prefix)) || (result != null && !results)) {
 					Context.fatalError(define + " has an invalid entry: " + entry, Context.currentPos());
 				}
 				final listed = pattern.matched(4);
@@ -1914,7 +2234,15 @@ final class WordPress {
 					caller: caller(prefix),
 					className: pattern.matched(2),
 					methodName: pattern.matched(3),
-					parameters: parameters
+					parameters: parameters,
+					result: switch result {
+						case null: null;
+						case "String": HookString;
+						case "Int": HookInt;
+						case "Bool": HookBool;
+						case "Void": HookVoid;
+						case other: Context.fatalError(define + " has an invalid result type " + other + " in " + entry, Context.currentPos());
+					}
 				};
 			}
 		];
@@ -2030,13 +2358,17 @@ final class WordPress {
 		plan names their parameters, and an adapter passes a setting for a
 		parameter named with the option prefix and a WordPress value
 		otherwise, so each method must take exactly the planned parameters,
-		by name and by type. A rewritten plan that renames a WordPress argument
-		to a setting, or swaps two settings of one type, fails here at the
-		method. `wordpress-hx-private-callbacks` lists them as
-		`<class>.<method>(<name>:<type>,...)`, separated by `;`.
+		by name and by type. A hook or sanitize callback must also return the
+		planned type: a filter adapter returns its callback's result, and an
+		action adapter drops it. A rewritten plan that renames a WordPress
+		argument to a setting, swaps two settings of one type, or turns a
+		filter into an action fails here at the method.
+		`wordpress-hx-private-callbacks` lists them as
+		`<class>.<method>(<name>:<type>,...)`, followed by `:<result type>` for
+		a hook or sanitize callback, separated by `;`.
 	**/
 	public static function checkPrivateCallbacks():Void {
-		final planned = plannedMarkupFunctions("wordpress-hx-private-callbacks", null, _ -> HookCaller);
+		final planned = plannedMarkupFunctions("wordpress-hx-private-callbacks", null, _ -> HookCaller, true);
 		if (planned.length == 0) {
 			return;
 		}
@@ -2093,6 +2425,25 @@ final class WordPress {
 				+ TypeTools.toString(field.type)
 				+
 				"; the adapter passes each value by the planned parameter's name (a setting for a name with the option prefix), so the parameters must match in name, type, and order",
+				field.pos);
+			return;
+		}
+		final result = planned.result;
+		final returns = switch Context.follow(field.type) {
+			case TFun(_, type): result == null || (result == HookVoid ? isVoid(type) : exactly(type, candidate -> markupParameterType(candidate) == result));
+			case _: false;
+		};
+		if (!returns) {
+			Context.error(subject
+				+ " for a "
+				+ result
+				+ " result, but "
+				+ planned.className
+				+ "."
+				+ planned.methodName
+				+ " is "
+				+ TypeTools.toString(field.type)
+				+ "; a filter adapter returns the callback's result and an action adapter drops it, so the return type must match the plan",
 				field.pos);
 		}
 	}
@@ -2268,8 +2619,17 @@ final class WordPress {
 		final role = label + " callback " + display;
 		final hookArguments = leadingArguments(arguments, role, "the hook's own arguments", position);
 		if (hookArguments > contract.arguments.length) {
-			Context.error(role + " accepts " + count(hookArguments, "argument") + ", but WordPress passes at most "
-				+ count(contract.arguments.length, "argument") + " to `" + contract.name + "` " + contractSignature(contract),
+			// A declared contract says what the code firing the hook passes; WordPressHx did not review it.
+			Context.error(role
+				+ " accepts "
+				+ count(hookArguments, "argument")
+				+ ", but "
+				+ (contract.declaration == null ? "WordPress passes at most " : "the contract declared by " + contract.declaration + " passes at most ")
+				+ count(contract.arguments.length, "argument")
+				+ " to `"
+				+ contract.name
+				+ "` "
+				+ contractSignature(contract),
 				position);
 		}
 		if (contract.isFilter && hookArguments == 0) {
@@ -2319,6 +2679,24 @@ final class WordPress {
 					position);
 			}
 			parameters.push({name: argument.name, type: type});
+		}
+		// A setting parameter takes the place of the hook argument at its
+		// position. When the contract gives that argument the same name, the
+		// callback reads the stored option where its author meant the argument.
+		for (index in hookArguments...arguments.length) {
+			if (index < contract.arguments.length && contract.arguments[index].name == arguments[index].name) {
+				Context.error(role
+					+ " parameter "
+					+ arguments[index].name + " receives the setting " + arguments[index].name
+						+ ", but `"
+						+ contract.name
+						+ "` passes an argument of that name at position "
+						+ (index + 1)
+						+ "; rename the parameter, or the argument in the contract: a parameter whose name starts with "
+						+ optionPrefix(position)
+						+ " always receives a setting",
+					position);
+			}
 		}
 		return parameters.concat(settingArguments(arguments.slice(hookArguments), role, position));
 	}

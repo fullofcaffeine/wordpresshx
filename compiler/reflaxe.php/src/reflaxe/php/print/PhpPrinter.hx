@@ -165,11 +165,11 @@ class PhpPrinter {
 				+ printStatements(tryBody, depth + 1)
 				+ "\n"
 				+ prefix
-				+ "} catch ("
+				+ "} catch ( "
 				+ qualifiedName(catchType, "catch type")
 				+ " $"
 				+ identifier(catchVar)
-				+ ") {\n"
+				+ " ) {\n"
 				+ printStatements(catchBody, depth + 1)
 				+ "\n"
 				+ prefix

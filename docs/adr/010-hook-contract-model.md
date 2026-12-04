@@ -159,6 +159,41 @@ and provenance. Arbitrary runtime concatenation produces no supported hook
 reference. A low-level native extern may remain available as an explicitly
 classified escape, but it cannot advance stable or runtime-tested hook claims.
 
+#### Implemented first step: declared contracts (2026-12-03)
+
+`wordpresshx-khj.1.2` implements a smaller form of project and third-party
+contracts than the paragraph above describes. A static field declares a
+contract with `Hook.declareAction` or `Hook.declareFilter`, and the field's
+type gives the ordered argument types and, for a filter, the filtered value
+type. The macro checks the declaration (hook name alphabet, named `String`,
+`Int` or `Bool` arguments, a filter returning its first argument's type, no
+reviewed hook declared again, not `all`, `doing_it_wrong_run` or
+`doing_it_wrong_trigger_error`, which the adapter's `_doing_it_wrong()` report
+fires). Two fields that declare one hook are refused only where both are
+registered. The plan records the contract of each registered declared hook
+(`hookContracts`, plan schema v8, in first-registration order), and the wphx
+plan reader checks it again. The private compile compares each callback's
+planned result type with its method, so a rewritten plan cannot turn a filter
+into an action. Hook adapters set a class flag while they report a mismatch,
+so a mismatched call made from inside `_doing_it_wrong()` returns without a
+second report.
+
+It records no version, digest, owner, or adoption-bundle provenance; the
+owner's 2026-12-01 directive against committed receipts and digest pins does
+not ask for them. A declared contract is the author's statement, not a
+reviewed contract, and it advances no claim about the code that fires the
+hook. That code is outside the compiler, so the generated adapter's run-time
+check of each argument is the guard against a wrong declaration, and it
+checks only the arguments that the callbacks take.
+
+A filter declared as an action compiles: `add_action` is `add_filter`, and an
+action adapter returns nothing, so `apply_filters` on that hook returns null.
+Action adapters do not return their first argument to soften this. It would
+not help a callback that takes no arguments, which WordPress calls without the
+value, and it would make every action adapter return a value that WordPress
+discards. Dynamic pattern constructors, object arguments, and firing hooks
+from Haxe remain open.
+
 ### Emission stays native and ordered
 
 The WordPress profile emits ordinary `add_action`, `add_filter`,
