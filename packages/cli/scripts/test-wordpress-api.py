@@ -18,8 +18,9 @@ script checks, with fixtures in test/wordpress-api/:
    line, the source text under the error and the message are written below
    by hand.
 4. The markup package cannot use the API: the check that the reflaxe.php
-   compile of the markup package runs (WordPress.checkMarkupCallbacks)
-   reports a positioned error.
+   compile of the markup package runs (WordPress.rejectApiInMarkup) reports a
+   positioned error. test-plugin-markup.py checks it in the real markup
+   compile, where it must come before reflaxe.php's own error.
 5. Narrowing. apitest.Driver is compiled by the stock Haxe PHP target with a
    php-prefix, as the private runtime is, and run against harness.php, whose
    stand-ins return values of every wrong type, posts of other types and
@@ -191,7 +192,7 @@ def check_markup_refusal() -> None:
         "-cp", str(API), "-cp", "markup", "--no-output",
         "-D", "reflaxe_php",
         "-D", f"reflaxe_php_source_root={FIXTURES / 'markup'}",
-        "--macro", "wordpresshx.WordPress.checkMarkupCallbacks()",
+        "--macro", "wordpresshx.WordPress.rejectApiInMarkup()",
         "acme.site.markup.LatestCard",
     )  # fmt: skip
     match = first_error(result, "markup use of wordpresshx.api")

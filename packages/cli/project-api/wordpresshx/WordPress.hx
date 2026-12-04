@@ -1642,11 +1642,8 @@ final class WordPress {
 		`<page slug>=<class>.<method>(...)`, where the parameters are the
 		page's settings in the order it lists them. Entries are separated by
 		`;`.
-
-		It also refuses `wordpresshx.api` in this compile (rejectApiInMarkupCompile).
 	**/
 	public static function checkMarkupCallbacks():Void {
-		rejectApiInMarkupCompile();
 		final hooks = plannedMarkupFunctions("wordpress-hx-markup-callbacks", null, _ -> HookCaller);
 		final renders = plannedMarkupFunctions("wordpress-hx-block-renders", PluginPlanRules.validBlockName, block -> BlockCaller(block));
 		final intros = plannedMarkupFunctions("wordpress-hx-settings-intros", PluginPlanRules.validSlug, slug -> SettingsPageCaller(slug));
@@ -1672,8 +1669,14 @@ final class WordPress {
 		A markup function gets WordPress data only as parameters (block
 		attributes and settings) for now; the error says where to call the API
 		instead. Project code is the code below `reflaxe_php_source_root`.
+
+		`wphx` passes this macro after `reflaxe.php.compiler.CompilerInit.Start()`.
+		Haxe 4.3.7 runs the after-typing callback registered last first
+		(observed), so this check runs before reflaxe.php lowers the same code
+		and reports the first error; it is fatal, so reflaxe.php's own error
+		about the value it cannot lower does not follow it.
 	**/
-	static function rejectApiInMarkupCompile():Void {
+	public static function rejectApiInMarkup():Void {
 		final sourceRoot = Context.definedValue("reflaxe_php_source_root");
 		if (sourceRoot == null || sourceRoot.length == 0) {
 			return;
@@ -1710,7 +1713,7 @@ final class WordPress {
 	static function rejectApiUse(ownerPath:String, expression:TypedExpr):Void {
 		final used = usedType(expression);
 		if (used != null && used.pack.length >= 2 && used.pack[0] == "wordpresshx" && used.pack[1] == "api") {
-			Context.error(ownerPath
+			Context.fatalError(ownerPath
 				+ " uses "
 				+ used.pack.concat([used.name]).join(".")
 				+ ", but reflaxe.php compiles "

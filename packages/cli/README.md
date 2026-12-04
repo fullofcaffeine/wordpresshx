@@ -900,6 +900,8 @@ Checked by `packages/cli/scripts/test-wordpress-api.py`:
   host's PHP and on PHP 7.4 and 8.4; the output and the calls are written by
   hand.
 
+`scripts/scaffold/test-plugin-markup.py` checks the refusal in the real
+reflaxe.php compile of a markup package: it is the first and only error.
 `scripts/examples/test-first-vertical.py` checks the Recipe Cards routes in
 WordPress 7.0. It stores published, draft, private and trashed posts, a page,
 an attachment, a revision and a post of a custom type, then checks the
