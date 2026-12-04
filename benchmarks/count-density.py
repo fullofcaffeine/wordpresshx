@@ -87,13 +87,18 @@ the same files under other rules, to show how much the rule moves the ratio:
 
 Parts
 -----
-A "declaration" part starts at the first line that its pattern matches and
-ends on the line where the declaration ends: the first `;` outside
-brackets, or the `}` or `]` that closes the brackets it opened. A "section"
-part starts at the line its pattern matches and ends before the next section
-of the same file, or at the end of the file. The lines of a part belong to
-the part's capability; the other lines of the file belong to the file's
-capability.
+A part starts on the line of the first non-blank character of the first text
+that its pattern matches. The pattern is searched in the whole file, so it
+may span lines, for example to pick one of several `Rest.get({` entries by
+its handler. A
+"declaration" part ends on the line where the declaration ends: the first
+`;` outside brackets, or the `}` or `]` that closes the brackets it opened.
+A "call" part ends on the line of the bracket, of any kind, that closes the
+brackets it opened, so `Rest.get({...})` ends at its `)`. A "section" part
+ends before the next section of the same file, or at the end of the file.
+The lines of a part belong to the part's capability; the other lines of the
+file belong to the file's capability. A part may lie inside another part, and
+then its lines belong to it; parts that overlap otherwise are an error.
 """
 
 from __future__ import annotations
@@ -109,11 +114,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-CAPABILITIES = ("hooks", "rest", "block", "settings", "plugin", "config")
+CAPABILITIES = ("hooks", "rest", "data", "block", "settings", "plugin", "config")
 CODE = CAPABILITIES[:-1]
 TITLES = {
     "hooks": "Action and filter",
     "rest": "REST routes",
+    "data": "WordPress data API",
     "block": "Dynamic block",
     "settings": "Settings page",
     "plugin": "Plugin declaration",
@@ -156,6 +162,7 @@ SIDES = {
             "recipe-cards.php": "plugin",
             "includes/hooks.php": "hooks",
             "includes/rest-api.php": "rest",
+            "includes/rest-posts.php": "data",
             "includes/block.php": "block",
             "includes/settings.php": "settings",
             **TWIN_BLOCK,
@@ -175,23 +182,37 @@ SIDES = {
 }
 TWINS = ("twin", "single")
 
-# (file, capability, pattern of the part's first line, kind); see "Parts".
+# (file, capability, pattern where the part starts, kind); see "Parts".
 PARTS = {
     "haxe": (
         ("src/recipe/cards/Site.hx", "settings", r"^import recipe\.cards\.markup\.SettingsIntro;", "declaration"),
         ("src/recipe/cards/Site.hx", "hooks", r"^\s*hooks:", "declaration"),
         ("src/recipe/cards/Site.hx", "rest", r"^\s*routes:", "declaration"),
+        # The three routes that read WordPress, inside routes:, picked by handler.
+        ("src/recipe/cards/Site.hx", "data", r"Rest\.get\(\{[^}]*\bhandler: Kitchen\.latest\b", "call"),
+        ("src/recipe/cards/Site.hx", "data", r"Rest\.get\(\{[^}]*\bhandler: Kitchen\.drafts\b", "call"),
+        ("src/recipe/cards/Site.hx", "data", r"Rest\.get\(\{[^}]*\bhandler: Kitchen\.post\b", "call"),
         ("src/recipe/cards/Site.hx", "settings", r"^\s*settings:", "declaration"),
+        ("src/recipe/cards/Kitchen.hx", "data", r"^import wordpresshx\.api\.Posts;", "declaration"),
+        ("src/recipe/cards/Kitchen.hx", "data", r"^import wordpresshx\.api\.SiteInfo;", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "rest", r"^typedef Conversion\b", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "rest", r"^typedef KitchenStatus\b", "declaration"),
+        ("src/recipe/cards/Kitchen.hx", "data", r"^typedef LatestPosts\b", "declaration"),
+        ("src/recipe/cards/Kitchen.hx", "data", r"^typedef DraftSummary\b", "declaration"),
+        ("src/recipe/cards/Kitchen.hx", "data", r"^typedef PostSummary\b", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "hooks", r"\bRECIPE_PREFIX =", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "rest", r"\bGRAMS_PER_OUNCE =", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "settings", r"\bFOOTER_LENGTH =", "declaration"),
+        ("src/recipe/cards/Kitchen.hx", "data", r"\bLATEST_COUNT =", "declaration"),
+        ("src/recipe/cards/Kitchen.hx", "data", r"\bDRAFT_COUNT =", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "hooks", r"\bstatic var opened\b", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "hooks", r"\bfunction open\(", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "hooks", r"\bfunction labelRecipe\(", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "rest", r"\bfunction convert\(", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "rest", r"\bfunction status\(", "declaration"),
+        ("src/recipe/cards/Kitchen.hx", "data", r"\bfunction latest\(", "declaration"),
+        ("src/recipe/cards/Kitchen.hx", "data", r"\bfunction drafts\(", "declaration"),
+        ("src/recipe/cards/Kitchen.hx", "data", r"\bfunction post\(", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "settings", r"\bfunction cleanFooter\(", "declaration"),
     ),
     "twin": (),
@@ -199,6 +220,7 @@ PARTS = {
     "single": (
         ("recipe-cards.php", "hooks", r"^ \* The init action and the the_title filter\.$", "section"),
         ("recipe-cards.php", "rest", r"^ \* REST API routes under recipe-cards/v1\.$", "section"),
+        ("recipe-cards.php", "data", r"^ \* REST routes under recipe-cards/v1 that read posts and the site name\.$", "section"),
         ("recipe-cards.php", "block", r"^ \* The Recipe card block\.$", "section"),
         ("recipe-cards.php", "settings", r"^ \* Settings > Recipe cards:", "section"),
     ),
@@ -227,7 +249,7 @@ EXCLUDED = {
 # side, file, what, pattern). The tokens of every match of the pattern
 # (re.DOTALL) are counted; when the pattern has groups, only the groups.
 SCOPE_GROUPS = {
-    "generated": "Hand-written in the twin, generated by wphx from the Haxe source",
+    "generated": "Hand-written in the twin, generated by wphx or done by the SDK on the Haxe side",
     "scope": "Only one side has it",
 }
 SCOPE = (
@@ -235,6 +257,8 @@ SCOPE = (
     ("generated", "twin", "includes/settings.php", "current_user_can check in the page callback",
      r"if \( ! current_user_can\( 'manage_options' \) \) \{.*?\}"),
     ("generated", "twin", "src/recipe/block.json", "$schema in block.json", r'"\$schema": "[^"]*",'),
+    ("generated", "twin", "includes/rest-posts.php", "post type and status allow-list, read_post check, perm=editable (wordpresshx.api)",
+     r"in_array\( \$post->post_type.*?'read_post', \$post->ID \) \)|'perm'\s*=> 'editable',"),
     ("scope", "twin", "includes/settings.php", "sanitize_text_field in the footer sanitizer",
      r"(sanitize_text_field\( \(string\)) \$value (\))"),
     ("scope", "twin", "includes/rest-api.php", "'required' => true on grams", r"'required' => true,"),
@@ -242,6 +266,10 @@ SCOPE = (
      r'variant="secondary"|isPressed=\{ vegetarian \}|__next40pxDefaultSize|__nextHasNoMarginBottom'),
     ("scope", "haxe", "src/recipe/cards/Kitchen.hx", "typed route answers Conversion and KitchenStatus",
      r"typedef Conversion.*?\n\}\n.*?typedef KitchenStatus.*?\n\}"),
+    ("scope", "haxe", "src/recipe/cards/Kitchen.hx", "typed route answers LatestPosts, DraftSummary and PostSummary",
+     r"typedef LatestPosts.*?\n\}\n.*?typedef DraftSummary.*?\n\}\n.*?typedef PostSummary.*?\n\}"),
+    ("scope", "haxe", "src/recipe/cards/Kitchen.hx", "named constants for the post counts (the twin writes 5 and 2)",
+     r"static inline final (?:LATEST|DRAFT)_COUNT = \d+;"),
     ("scope", "haxe", "src/recipe/cards/editor/RecipeEditor.hx", "edit view: CSS class names and a placeholder",
      r'className="[^"]*"|\{className: "[^"]*"\}|placeholder="[^"]*"'),
 )
@@ -535,8 +563,8 @@ def apply_rule(tokens: list[Token], lang: str, rule: str) -> list[tuple[int, int
     raise ValueError(f"unknown rule {rule}")
 
 
-def part_lines(tokens: list[Token], start_line: int) -> range:
-    """The lines of the declaration that starts on start_line; see "Parts"."""
+def part_lines(tokens: list[Token], start_line: int, kind: str = "declaration") -> range:
+    """The lines of the declaration or call that starts on start_line; see "Parts"."""
     depth = 0
     for line, token in tokens:
         if line < start_line:
@@ -545,7 +573,7 @@ def part_lines(tokens: list[Token], start_line: int) -> range:
             depth += 1
         elif token in (")", "]", "}"):
             depth -= 1
-            if depth == 0 and token in ("]", "}"):
+            if depth == 0 and (kind == "call" or token in ("]", "}")):
                 return range(start_line, line + 1)
         elif token == ";" and depth == 0:
             return range(start_line, line + 1)
@@ -586,27 +614,35 @@ def check_files(side: str) -> None:
 
 def owners(side: str, path: str, text: str, tokens: list[Token]) -> dict[int, str]:
     """The capability of each line that a part of the file claims."""
-    source_lines = text.split("\n")
+    line_count = text.count("\n") + 1
     parts = [part for part in PARTS[side] if part[0] == path]
     starts = {}
     for _, _, pattern, _ in parts:
-        start = next((number for number, value in enumerate(source_lines, 1) if re.search(pattern, value)), None)
-        if start is None:
-            raise ValueError(f"{repository_path(side, path)}: no line matches the part pattern {pattern!r}")
-        starts[pattern] = start
+        match = re.search(pattern, text, re.MULTILINE)
+        if match is None:
+            raise ValueError(f"{repository_path(side, path)}: nothing matches the part pattern {pattern!r}")
+        first = match.start() + len(match.group(0)) - len(match.group(0).lstrip())
+        starts[pattern] = text.count("\n", 0, first) + 1
     sections = sorted(starts[pattern] for _, _, pattern, kind in parts if kind == "section")
-    owner: dict[int, str] = {}
+    claimed = []
     for _, capability, pattern, kind in parts:
         start = starts[pattern]
         if kind == "section":
             following = [value for value in sections if value > start]
-            lines = range(start, following[0] if following else len(source_lines) + 1)
+            lines = range(start, following[0] if following else line_count + 1)
         else:
-            lines = part_lines(tokens, start)
+            lines = part_lines(tokens, start, kind)
+        claimed.append((lines, capability))
+    owner: dict[int, str] = {}
+    owner_lines: dict[int, range] = {}
+    # Longer parts first, so that a part inside another one takes its lines.
+    for lines, capability in sorted(claimed, key=lambda item: -len(item[0])):
         for line in lines:
-            if line in owner:
-                raise ValueError(f"{repository_path(side, path)}: line {line} is in two parts")
+            outer = owner_lines.get(line)
+            if outer is not None and not (outer.start <= lines.start and lines.stop <= outer.stop and len(lines) < len(outer)):
+                raise ValueError(f"{repository_path(side, path)}: line {line} is in two parts that overlap")
             owner[line] = capability
+            owner_lines[line] = lines
     return owner
 
 
@@ -811,7 +847,10 @@ def self_test() -> None:
     # A part ends at the closing brace, not at the first closing parenthesis.
     if part_lines(tokenize("x;\nfunction f(a) {\n  return a;\n}\ny;", "hx"), 2) != range(2, 5):
         raise SystemExit("tokenizer self-test: function part lines differ")
-    print(f"count-density self-test passed: {len(cases)} tokenizer cases, {len(rule_cases)} rule cases, 1 part case")
+    # A call part ends at the parenthesis that closes it, before the next entry of a list.
+    if part_lines(tokenize("[\nRest.get({\n  a: 1\n}),\nRest.get({b: 2})\n];", "hx"), 2, "call") != range(2, 5):
+        raise SystemExit("tokenizer self-test: call part lines differ")
+    print(f"count-density self-test passed: {len(cases)} tokenizer cases, {len(rule_cases)} rule cases, 2 part cases")
 
 
 def main() -> None:
