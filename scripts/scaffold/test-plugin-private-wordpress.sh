@@ -16,6 +16,8 @@ second_private="${10:-}"
 expected_title="${11:-}"
 expected_after_removal="${12:-}"
 expected_loose="${13:-}"
+first_boot="${14:-}"
+second_boot="${15:-}"
 project_name="wordpresshx-sdk024-plugin-$$"
 
 for plugin_dir in "${first_dir}" "${second_dir}"; do
@@ -29,7 +31,7 @@ second_dir="$(cd "${second_dir}" && pwd -P)"
 python3 - \
   "${first_slug}" "${first_bootstrap}" "${first_bridge}" "${first_private}" \
   "${second_slug}" "${second_bootstrap}" "${second_bridge}" "${second_private}" \
-  "${expected_title}" "${expected_after_removal}" <<'PY'
+  "${expected_title}" "${expected_after_removal}" "${first_boot}" "${second_boot}" <<'PY'
 import re
 import sys
 
@@ -37,12 +39,13 @@ values = sys.argv[1:]
 first_slug, first_bootstrap, first_bridge, first_private = values[:4]
 second_slug, second_bootstrap, second_bridge, second_private = values[4:8]
 expected, expected_after_removal = values[8:10]
+first_boot, second_boot = values[10:12]
 slug_pattern = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 class_pattern = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\\[A-Za-z_][A-Za-z0-9_]*)+")
 for slug in (first_slug, second_slug):
     if slug_pattern.fullmatch(slug) is None:
         raise SystemExit("invalid private plugin slug")
-for class_name in (first_bootstrap, first_bridge, first_private, second_bootstrap, second_bridge, second_private):
+for class_name in (first_bootstrap, first_bridge, first_private, second_bootstrap, second_bridge, second_private, first_boot, second_boot):
     if class_pattern.fullmatch(class_name) is None:
         raise SystemExit("invalid private plugin class")
 for title in (expected, expected_after_removal):
@@ -103,11 +106,63 @@ probe_json="$("${compose[@]}" exec --no-TTY wordpress-mariadb php \
   "${first_private}" "${second_private}")"
 health_json="$("${compose[@]}" exec --no-TTY wordpress-mariadb php /opt/wordpresshx/health.php)"
 
-result="$(python3 - "${expected_title}" "${expected_after_removal}" "${expected_loose}" "${install_json}" "${first_activation}" "${second_activation}" "${probe_json}" "${health_json}" <<'PY'
+# Both plugins must leave PHP error handling to WordPress: an ordinary
+# must-use plugin's warnings and notices behave as with no plugin active,
+# with WP_DEBUG off and on (scripts/scaffold/error_probe.py). init boots
+# both private runtimes during WordPress's load, through countInit.
+error_handling_json="$(python3 - "${repository_root}/scripts/scaffold" "${expected_title}" "${expected_loose}" \
+  "${first_slug}/${first_slug}.php" "${second_slug}/${second_slug}.php" "${first_boot}" "${second_boot}" \
+  "${compose[@]}" <<'PY'
 import json
 import sys
 
-expected, expected_after_removal, expected_loose_source, install_source, first_source, second_source, probe_source, health_source = sys.argv[1:]
+sys.path.insert(0, sys.argv[1])
+import error_probe  # noqa: E402
+
+expected_title, expected_loose_source, first_plugin, second_plugin, first_boot, second_boot = sys.argv[2:8]
+compose = sys.argv[8:]
+one_argument = json.loads(expected_loose_source)["oneArgument"]
+plan = {
+    "bootClasses": [first_boot, second_boot],
+    "steps": [
+        {"label": "load", "entry": "load"},
+        {"label": "title", "entry": "filter", "hook": "the_title", "args": ["seed", 7]},
+        # One argument: each filterTitle adapter skips its callback and reports through _doing_it_wrong().
+        {"label": "mismatch", "entry": "filter", "hook": "the_title", "args": ["seed"]},
+    ],
+}
+
+
+def doing_it_wrong(call: dict[str, str]) -> str:
+    """The E_USER_NOTICE that _doing_it_wrong() and wp_trigger_error() raise with WP_DEBUG (wp-includes/functions.php)."""
+    return (
+        f"Notice: Function {call['function']} was called <strong>incorrectly</strong>. {call['message']} Please see "
+        '<a href="https://developer.wordpress.org/advanced-administration/debug/debug-wordpress/">Debugging in WordPress</a> '
+        f"for more information. (This message was added in version {call['version']}.) (functions.php)"
+    )
+
+
+def expected(label: str, debug: bool, plugins: bool) -> tuple[object, list[str]]:
+    if label == "load":
+        return None, []
+    if not plugins:
+        return "seed", []
+    if label == "title":
+        return expected_title, []
+    return one_argument["title"], [doing_it_wrong(call) for call in one_argument["doingItWrong"]] if debug else []
+
+
+error_probe.install(compose, "wordpress-mariadb")
+results = error_probe.run(compose, "wordpress-mariadb", plan)
+print(json.dumps(error_probe.check(results, plan, [first_plugin, second_plugin], expected), sort_keys=True))
+PY
+)"
+
+result="$(python3 - "${expected_title}" "${expected_after_removal}" "${expected_loose}" "${install_json}" "${first_activation}" "${second_activation}" "${probe_json}" "${health_json}" "${error_handling_json}" <<'PY'
+import json
+import sys
+
+expected, expected_after_removal, expected_loose_source, install_source, first_source, second_source, probe_source, health_source, error_handling_source = sys.argv[1:]
 expected_loose = json.loads(expected_loose_source)
 install = json.loads(install_source)
 first = json.loads(first_source)
@@ -162,8 +217,12 @@ if probe.get("wordpressVersion") != "7.0" or health.get("wordpressVersion") != "
     raise SystemExit(f"unexpected WordPress runtime: {probe!r} {health!r}")
 if set(probe.get("active", {}).values()) != {True}:
     raise SystemExit(f"private plugins were not both active: {probe!r}")
+error_handling = json.loads(error_handling_source)
+if error_handling.get("outcome") != "passed":
+    raise SystemExit(f"error handling check did not pass: {error_handling!r}")
 print(json.dumps({
     "check": "wordpresshx-sdk024-private-wordpress-v1",
+    "errorHandling": error_handling,
     "filteredTitle": probe["filteredTitle"],
     "filteredTitleAfterRemoval": probe["removal"]["filteredTitle"],
     "hooks": probe["hooks"],

@@ -155,6 +155,32 @@ The class map and runtime manifest are data projections from the typed closure.
 They are not user-authored configuration. Their entries, order, file hashes,
 and package-relative paths are deterministic and covered by ownership.
 
+### PHP error handling stays with WordPress
+
+Added 2026-12-04 (`wordpresshx-khj.1.43`). Stock Haxe's `php\Boot` has a
+second process-wide effect. When the first private class loads, `Boot` sets
+`error_reporting(E_ALL & ~E_DEPRECATED)` and installs an error handler that
+throws `ErrorException` for every warning and notice, unless a handler is
+already installed. WordPress core installs none. So, until this fix, a
+generated plugin turned notices back on with `WP_DEBUG` off, and made every
+later warning or notice in the request a fatal error, from any plugin, theme
+or core.
+
+The generated `includes/autoload.php` now defines `HAXE_CUSTOM_ERROR_HANDLER`
+as true before it registers the class map, if the constant is not defined.
+This is Haxe 4.3.7's own switch for a host that owns error handling. The
+constant is process-wide, as the handler is. All generated plugins define the
+same value, and a value that the site defines is kept. Another stock Haxe PHP
+program that boots later in the request also leaves error handling to
+WordPress, as it already does when another plugin installed a handler first.
+The alternative was to save and restore the level and the handler around
+each plugin's first `Boot` load. It was rejected because it depends on the
+order of `Boot`'s internal `set_error_handler` calls.
+`scripts/scaffold/error_probe.py` checks the behavior in WordPress 7.0
+(`packages/cli/README.md`, "PHP error handling"). `Boot` still sets
+`mb_internal_encoding('UTF-8')`, which matters only on a site whose
+`blog_charset` is not UTF-8.
+
 ### Composer is conditional and absent from the MVP private lane
 
 Composer remains valid for build-time stubs, static-analysis tools, and future
