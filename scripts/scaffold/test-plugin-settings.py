@@ -583,6 +583,18 @@ PLAN_TAMPERING = (
     ),
 )
 
+SWAP_TEXT_AND_SHOUT = swap('"field":"text"', '"field":"shout"', '"name":"greeting_settings_text"', '"name":"greeting_settings_shout"')
+POINT_AT_GREETING = install('"sourcePath":"src/greeting/settings/Site.hx"', '"sourcePath":"src/greeting/settings/Greeting.hx"')
+
+# (tamper calls, expected WPHX3301 message): rewrites of where the plan says the
+# plugin is declared. The plan check compiles the configured entry point, never
+# the plan's path, and the reader requires the plan to name that file.
+SOURCE_PATH_TAMPERING = (
+    ((POINT_AT_GREETING,), "plugin source path is not the configured entry point"),
+    # Two fields swapped as well, which only the plan check would see.
+    ((SWAP_TEXT_AND_SHOUT, POINT_AT_GREETING), "plugin source path is not the configured entry point"),
+)
+
 # Rewrites of the render entry, which the plan has only while the editor entry
 # declares the dynamic block. The cases above run without the editor entry:
 # they do not need it, and each build would type it first.
@@ -660,7 +672,7 @@ COMPILE_TAMPERING = (
     # plan's fields in order, registers its defaults, and calls its sanitize
     # methods. Two fields swapped, with their options:
     (
-        swap('"field":"text"', '"field":"shout"', '"name":"greeting_settings_text"', '"name":"greeting_settings_shout"'),
+        SWAP_TEXT_AND_SHOUT,
         "WPHX5200",
         f"src/greeting/settings/GreetingSettings.hx:{source_line(GREETING_SETTINGS_SOURCE, TEXT_FIELD)}:",
         'The plugin plan records setting 1 of greeting.settings.GreetingSettings as {"field":"shout",',
@@ -797,11 +809,11 @@ def build_plugin(runtime_root: Path, parent: Path) -> Path:
     parked = project / "editor-parked"
     editor.rename(parked)
     try:
-        reject_tampered_plans(cli, project, PLAN_TAMPERING)
+        reject_tampered_plans(cli, project, literal(PLAN_TAMPERING) + SOURCE_PATH_TAMPERING)
         reject_compile_drift(cli, project, COMPILE_TAMPERING[1:])
     finally:
         parked.rename(editor)
-    reject_tampered_plans(cli, project, RENDER_TAMPERING)
+    reject_tampered_plans(cli, project, literal(RENDER_TAMPERING))
     reject_compile_drift(cli, project, COMPILE_TAMPERING[:1])
     reject_intro_drift(cli, project)
     build_settings_only(cli, parent)
@@ -849,24 +861,50 @@ def build_settings_only(cli: list[str], parent: Path) -> None:
     runtime = sorted(path.name for path in (plugin / "private/wordpresshx/runtime").rglob("*.php"))
     if any(name in ("NoteSettings.php", "Site.php") for name in runtime):
         raise SystemExit(f"the settings-only private runtime holds a project class: {runtime!r}")
+    # Its plan with the page removed: no private runtime would be compiled, and the
+    # plan check that every build runs refuses it at the page.
+    published = tree(project / "build")
+    (source_root / "Tamper.hx").write_text(TAMPER_MACRO.replace("package greeting.settings;", "package notes.page;"), encoding="utf-8")
+    removal = "notes.page.Tamper.pattern('" + r'"settingsPages":\\[.*\\],"slug":"notes-page"' + "', '\"settingsPages\":[],\"slug\":\"notes-page\"')"
+    tampered = SETTINGS_ONLY_SITE.replace("final class Site {", f"@:build({removal})\nfinal class Site {{")
+    (source_root / "Site.hx").write_text(tampered, encoding="utf-8")
+    result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
+    diagnostics = [event["payload"]["diagnostic"] for event in map(json.loads, result.stdout.splitlines()) if event.get("event") == "diagnostic"]
+    message = str(diagnostics[0]["message"]) if diagnostics else ""
+    position = f"src/notes/page/Site.hx:{source_line(tampered, chr(9) + 'public static final definition')}:"
+    if (
+        result.returncode != 6
+        or [item["code"] for item in diagnostics] != ["WPHX5200"]
+        or position not in message
+        or "The plugin plan records 0 settings pages, but the source lists notes.page.NoteSettings as page 1" not in message
+    ):
+        raise SystemExit(f"a plan without the settings page was not refused at {position}:\n{result.stdout}\n{result.stderr}")
+    if tree(project / "build") != published:
+        raise SystemExit("the refused plan without the settings page changed the published plugin")
 
 
 def tree(root: Path) -> dict[str, bytes]:
     return {str(path.relative_to(root)): path.read_bytes() for path in sorted(root.rglob("*")) if path.is_file()}
 
 
-def reject_tampered_plans(cli: list[str], project: Path, cases: tuple[tuple[str, str, str], ...]) -> None:
+def literal(cases: tuple[tuple[str, str, str], ...]) -> tuple[tuple[tuple[str, ...], str], ...]:
+    """Cases of (text in the plan, replacement, message) as (tamper calls, message)."""
+    return tuple(((install(original, replacement),), message) for original, replacement, message in cases)
+
+
+def builds(calls: tuple[str, ...]) -> str:
+    """The @:build lines that apply each tamper call to the plan, in order."""
+    return "".join(f"@:build({call})\n" for call in calls)
+
+
+def reject_tampered_plans(cli: list[str], project: Path, cases: tuple[tuple[tuple[str, ...], str], ...]) -> None:
     source_path = project / "src/greeting/settings/Site.hx"
     tamper_path = project / "src/greeting/settings/Tamper.hx"
     published = tree(project / "build")
     tamper_path.write_text(TAMPER_MACRO, encoding="utf-8")
     try:
-        for original, replacement, message in cases:
-            tampered = SITE_SOURCE.replace(
-                "final class Site {",
-                f"@:build(greeting.settings.Tamper.install('{original}', '{replacement}'))\nfinal class Site {{",
-            )
-            source_path.write_text(tampered, encoding="utf-8")
+        for calls, message in cases:
+            source_path.write_text(SITE_SOURCE.replace("final class Site {", builds(calls) + "final class Site {"), encoding="utf-8")
             result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
             diagnostics = [
                 event["payload"]["diagnostic"]
@@ -874,9 +912,9 @@ def reject_tampered_plans(cli: list[str], project: Path, cases: tuple[tuple[str,
                 if event.get("event") == "diagnostic"
             ]
             if result.returncode != 6 or [(item["code"], item["message"]) for item in diagnostics] != [("WPHX3301", message)]:
-                raise SystemExit(f"tampered plan {original!r} was not refused as expected:\n{result.stdout}\n{result.stderr}")
+                raise SystemExit(f"tampered plan {calls!r} was not refused as expected:\n{result.stdout}\n{result.stderr}")
             if tree(project / "build") != published:
-                raise SystemExit(f"tampered plan {original!r} changed the published plugin")
+                raise SystemExit(f"tampered plan {calls!r} changed the published plugin")
     finally:
         tamper_path.unlink()
         source_path.write_text(SITE_SOURCE, encoding="utf-8")
@@ -1311,7 +1349,7 @@ def exercise(site: WordPressSite, plugin: Path) -> dict[str, object]:
             "values-of-other-types-read-as-defaults",
         ],
         "outcome": "passed",
-        "tamperedPlansRefused": len(PLAN_TAMPERING) + len(RENDER_TAMPERING),
+        "tamperedPlansRefused": len(PLAN_TAMPERING) + len(SOURCE_PATH_TAMPERING) + len(RENDER_TAMPERING),
         "compileRewritesRefused": len(COMPILE_TAMPERING),
         "introDriftRefused": True,
     }

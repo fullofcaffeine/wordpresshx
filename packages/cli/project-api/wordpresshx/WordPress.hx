@@ -542,6 +542,15 @@ final class WordPress {
 		if (!PluginPlanRules.validSlug(slug)) {
 			Context.error("WordPress.plugin requires a lowercase portable project slug", position);
 		}
+		// wphx compiles the entry point again to check the plan against this declaration (checkPlannedPlugin).
+		final entryPoint = Context.definedValue("wordpress-hx-entry-point");
+		final local = Context.getLocalClass();
+		if (entryPoint != null && (local == null || local.get().pack.concat([local.get().name]).join(".") != entryPoint)) {
+			Context.error("WordPress.plugin must be declared in the project's entry point class "
+				+ entryPoint
+				+ " (`entryPoint` in wordpress-hx.json): wphx compiles that class again to check the plugin plan against this declaration",
+				position);
+		}
 
 		final displayName = display(slug);
 		final values = [
@@ -910,6 +919,37 @@ final class WordPress {
 	static inline final PLANNED_RULE = "; the generated PHP follows the plan, so wphx refuses a plan that does not describe the source";
 
 	/**
+		The plan check that wphx runs on every plugin build: a compile of the
+		configured entry point (`wordpress-hx-entry-point`, from
+		wordpress-hx.json, never from the plan) with the plan's settings in
+		`wordpress-hx-planned-settings`. `WordPress.plugin` compares them as it
+		collects each page (checkPlannedPage); this fails the compile when the
+		entry point declared no plugin, so the comparison cannot be skipped.
+	**/
+	public static function checkPlannedPlugin():Void {
+		final entryPoint = Context.definedValue("wordpress-hx-entry-point");
+		if (entryPoint == null || Context.definedValue("wordpress-hx-planned-settings") == null) {
+			Context.fatalError("the plan check needs wordpress-hx-entry-point and wordpress-hx-planned-settings", Context.currentPos());
+		}
+		Context.onAfterTyping(types -> {
+			if (collected != null) {
+				return;
+			}
+			var position = Context.currentPos();
+			for (type in types) {
+				switch type {
+					case TClassDecl(reference) if (reference.get().pack.concat([reference.get().name]).join(".") == entryPoint):
+						position = reference.get().pos;
+					case _:
+				}
+			}
+			Context.error("The entry point "
+				+ entryPoint
+				+ " declares no WordPress.plugin, so wphx cannot check the plugin plan against the source", position);
+		});
+	}
+
+	/**
 		The settings pages of the plan that wphx compiles, in the private
 		compile only: `wordpress-hx-planned-settings` names the text that
 		`PluginPlanCodec.settingsText` wrote from that plan. Elsewhere null.
@@ -1107,7 +1147,9 @@ final class WordPress {
 			final kind = switch [unwrap(initializer).expr, type] {
 				case [TConst(TString(text)), HookString] if (!PluginPlanRules.printableAscii(text)):
 					// The plan receipt that wphx publishes beside the plugin is canonical printable-ASCII JSON.
-					Context.error(role + "'s default must use printable ASCII in the current profile, without line breaks, tabs, or other control characters",
+					Context.error(role
+						+
+						"'s default must be printable ASCII in the current profile: the characters from space to ~, so no accented letters, line breaks, or tabs",
 						initializer.pos);
 				case [TConst(TString(text)), HookString]: TextSetting(text);
 				case [TConst(TBool(checked)), HookBool]: CheckboxSetting(checked);

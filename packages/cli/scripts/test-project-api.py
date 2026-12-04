@@ -567,14 +567,28 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
     "SettingsDefaultLineBreak": (
         4,
         '"Hello\\nthere"',
-        "Settings field BrokenDefaultSettings.greeting's default must use printable ASCII in the current profile, "
-        "without line breaks, tabs, or other control characters",
+        "Settings field BrokenDefaultSettings.greeting's default must be printable ASCII in the current profile: the "
+        "characters from space to ~, so no accented letters, line breaks, or tabs",
     ),
     "SettingsDefaultNonAscii": (
         4,
         '"Caf\u00e9"',
-        "Settings field AccentSettings.greeting's default must use printable ASCII in the current profile, without "
-        "line breaks, tabs, or other control characters",
+        "Settings field AccentSettings.greeting's default must be printable ASCII in the current profile: the "
+        "characters from space to ~, so no accented letters, line breaks, or tabs",
+    ),
+    # Names WordPress builds: <taxonomy>_children (wp-includes/taxonomy.php) and
+    # widget_<id base> (wp-includes/class-wp-widget.php).
+    "SettingsCoreOptionChildren": (
+        4,
+        'public final children = "";',
+        "Settings field ChildrenSettings.children stores the option category_children, which WordPress itself stores; "
+        'saving the page would overwrite it, so rename the field or name another option with @:option("...")',
+    ),
+    "SettingsCoreOptionWidget": (
+        4,
+        'public final title = "";',
+        "Settings field WidgetTitleSettings.title stores the option widget_title, which WordPress itself stores; saving "
+        'the page would overwrite it, so rename the field or name another option with @:option("...")',
     ),
     "SettingsNative": (
         4,
@@ -913,7 +927,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
     # settings with the plan's (FIXTURE_DEFINES: the planned text, written by
     # hand in test/project-api/planned/).
     "PlannedSanitizeDropped": (
-        13,
+        14,
         "NegativeSettings.cleanText",
         "The plugin plan records the sanitize method of GreetingSettings.greeting as null, but the source declares "
         '{"className":"negative.NegativeSettings","methodName":"cleanText","parameters":[{"name":"value","type":"String"}],'
@@ -926,6 +940,20 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         '{"field":"greeting","kind":{"default":"Howdy","type":"text"},"label":"Greeting","name":"hook_tracer_greeting",'
         '"namedOption":false}, but the source declares {"field":"greeting","kind":{"default":"Hello","type":"text"},'
         '"label":"Greeting","name":"hook_tracer_greeting","namedOption":false}' + PLANNED,
+    ),
+    # The plan check compiles the configured entry point (FIXTURE_DEFINES), which
+    # must hold the declaration.
+    "EntryPointElsewhere": (
+        8,
+        "lines 8-10",
+        "WordPress.plugin must be declared in the project's entry point class negative.Site (`entryPoint` in "
+        "wordpress-hx.json): wphx compiles that class again to check the plugin plan against this declaration",
+    ),
+    "PlannedNoPlugin": (
+        7,
+        "lines 7-9",
+        "The entry point negative.PlannedNoPlugin declares no WordPress.plugin, so wphx cannot check the plugin plan "
+        "against the source",
     ),
     "PrivateSettingsClass": (
         11,
@@ -941,7 +969,13 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
 NEGATIVE_HELPERS = {"NegativeTitles", "NegativeTodo", "NegativeTodos", "NegativeSettings"}
 
 # Negative fixtures compiled under another project identity (the default is hook-tracer).
-PROJECT_IDS = {"SettingsCoreGroup": "media", "SettingsCoreOption": "page", "SettingsCoreOptionNamed": "wp"}
+PROJECT_IDS = {
+    "SettingsCoreGroup": "media",
+    "SettingsCoreOption": "page",
+    "SettingsCoreOptionNamed": "wp",
+    "SettingsCoreOptionChildren": "category",
+    "SettingsCoreOptionWidget": "widget",
+}
 
 # Negative fixtures whose error is in another file: the settings class they list.
 NEGATIVE_PATHS = {
@@ -958,6 +992,8 @@ NEGATIVE_PATHS = {
     "PlannedDefaultChanged": "src/negative/settings/GreetingSettings.hx",
     "SettingsCoreOption": "src/negative/settings/FrontSettings.hx",
     "SettingsCoreOptionNamed": "src/negative/settings/RolesSettings.hx",
+    "SettingsCoreOptionChildren": "src/negative/settings/ChildrenSettings.hx",
+    "SettingsCoreOptionWidget": "src/negative/settings/WidgetTitleSettings.hx",
     "SettingsDefaultLineBreak": "src/negative/settings/BrokenDefaultSettings.hx",
     "SettingsDefaultNonAscii": "src/negative/settings/AccentSettings.hx",
     "SettingsNative": "src/negative/settings/NativeSettings.hx",
@@ -984,6 +1020,15 @@ NEGATIVE_PATHS = {
 FIXTURE_DEFINES = {
     "negative.PlannedSanitizeDropped": ["-D", "wordpress-hx-planned-settings=planned/sanitize-dropped.txt"],
     "negative.PlannedDefaultChanged": ["-D", "wordpress-hx-planned-settings=planned/default-changed.txt"],
+    "negative.EntryPointElsewhere": ["-D", "wordpress-hx-entry-point=negative.Site"],
+    "negative.PlannedNoPlugin": [
+        "-D",
+        "wordpress-hx-entry-point=negative.PlannedNoPlugin",
+        "-D",
+        "wordpress-hx-planned-settings=planned/default-changed.txt",
+        "--macro",
+        "wordpresshx.WordPress.checkPlannedPlugin()",
+    ],
     "fixture.settings.Site": ["-D", "wordpress-hx-block-renders=hook-tracer/card=fixture.markup.Card.render(title:String,count:Int)"],
     "negative.SettingsRenderUnlisted": [
         "-D",

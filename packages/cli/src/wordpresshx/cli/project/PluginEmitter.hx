@@ -43,6 +43,7 @@ class PluginEmitter {
 		final markup = PluginCompilationRegistry.markup(context.bootstrap.root);
 		final header = PluginPhpTarget.header(plan);
 		final bootstrap = new PluginBootstrapPlan(plan.slug, header, PluginPhpTarget.namespace(plan), PluginPhpTarget.source(plan.location));
+		PluginPrivateRuntimeCompiler.checkSettings(context, plan);
 		final privateRuntime = plan.hasPrivateRuntime() ? PluginPrivateRuntimeCompiler.compile(context, plan) : null;
 		final registrations = [
 			for (block in blocks)

@@ -84,6 +84,11 @@ class PluginPlanReader {
 		if (!PluginPlanRules.validSourcePath(plan.location.path)) {
 			invalid("plugin source path is not project-relative");
 		}
+		// WordPress.plugin is declared in the entry point class, which the plan check compiles.
+		final entryModule = PluginMacroRuntime.entryPoint(context).split(".").join("/") + ".hx";
+		if (!Lambda.exists(context.bootstrap.sourceRoots, root -> plan.location.path == root + "/" + entryModule)) {
+			invalid("plugin source path is not the configured entry point");
+		}
 		forward(plan.location, "plugin");
 		// Settings first: hook callbacks, route handlers, and render functions may take settings classes as parameters.
 		final signatures = new Map<String, PluginHookCallback>();

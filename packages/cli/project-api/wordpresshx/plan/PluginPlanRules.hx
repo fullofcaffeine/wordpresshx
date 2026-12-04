@@ -227,14 +227,51 @@ final class PluginPlanRules {
 		Whether WordPress 7.0 itself stores an option under this name, so a
 		setting with it would overwrite core data: each option that
 		`populate_options()` in `wp-admin/includes/schema.php` creates
-		(`CORE_OPTIONS`), and the roles, which `WP_Roles` stores as the
-		database table prefix followed by `user_roles`
-		(`wp-includes/class-wp-roles.php`). The table prefix is each site's own
-		configuration, so every name that ends in `user_roles` counts.
+		(`CORE_OPTIONS`), the other options core writes (`OTHER_CORE_OPTIONS`),
+		and the names core builds from a variable part (`CORE_OPTION_PREFIXES`
+		and `CORE_OPTION_SUFFIXES`).
 	**/
 	public static function coreOption(name:String):Bool {
-		return CORE_OPTIONS.indexOf(name) >= 0 || StringTools.endsWith(name, "user_roles");
+		return CORE_OPTIONS.indexOf(name) >= 0
+			|| OTHER_CORE_OPTIONS.indexOf(name) >= 0
+			|| Lambda.exists(CORE_OPTION_PREFIXES, prefix -> StringTools.startsWith(name, prefix))
+			|| Lambda.exists(CORE_OPTION_SUFFIXES, suffix -> StringTools.endsWith(name, suffix));
 	}
+
+	/** Options that WordPress 7.0 writes outside `populate_options()`, each with the file that writes or reads it. */
+	static final OTHER_CORE_OPTIONS = [
+		"widget_block", // wp-admin/includes/upgrade.php (wp_install_defaults)
+		"auto_update_plugins", // wp-admin/plugins.php, a site option, which a single site stores as an option
+		"auto_update_themes", // wp-admin/themes.php, wp-admin/includes/theme.php, a site option
+		"sidebars_widgets", // wp-includes/widgets.php
+		"recently_activated", // wp-admin/plugins.php
+		"nav_menu_options", // wp-includes/nav-menu.php
+		"theme_switched", // wp-includes/theme.php
+		"current_theme", // wp-includes/theme.php
+		"fresh_site", // wp-admin/includes/upgrade.php (wp_install)
+		"db_upgraded", // wp-admin/includes/upgrade.php
+		"can_compress_scripts", // wp-includes/script-loader.php
+		"stylesheet_root", // wp-includes/theme.php
+		"template_root", // wp-includes/theme.php
+		"site_logo", // wp-includes/blocks/site-logo.php
+		"recovery_keys" // wp-includes/class-wp-recovery-mode-key-service.php
+	];
+
+	/**
+		Starts of option names that WordPress 7.0 builds: `widget_` and a
+		widget's id base (`WP_Widget`, wp-includes/class-wp-widget.php), and
+		`theme_mods_` and a theme's stylesheet (wp-includes/theme.php).
+	**/
+	static final CORE_OPTION_PREFIXES = ["widget_", "theme_mods_"];
+
+	/**
+		Ends of option names that WordPress 7.0 builds: the database table
+		prefix and `user_roles`, where `WP_Roles` keeps the roles
+		(wp-includes/class-wp-roles.php; the table prefix is each site's own
+		configuration), and a taxonomy and `_children`, its term hierarchy
+		(`_get_term_hierarchy`, wp-includes/taxonomy.php).
+	**/
+	static final CORE_OPTION_SUFFIXES = ["user_roles", "_children"];
 
 	/**
 		The options `populate_options()` creates in WordPress 7.0, in its

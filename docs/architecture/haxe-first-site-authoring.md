@@ -397,7 +397,9 @@ other than `String` or `Bool`, a field name that would not read back from its
 option, two fields that store one option, an option that WordPress itself
 stores (one that `populate_options()` creates in WordPress 7.0, such as
 `page_on_front` for plugin `page` and field `onFront`, or one that ends in
-`user_roles`, where WordPress keeps the roles after the table prefix), a
+`user_roles`, where WordPress keeps the roles after the table prefix, or
+another option core writes or builds, such as `sidebars_widgets`,
+`widget_<id>`, `theme_mods_<theme>`, or `<taxonomy>_children`), a
 settings class with `@:native`, a page slug that collides or is one of
 WordPress's own settings groups (`general`, `discussion`, `media`, `reading`,
 `writing`, `misc`, `options`, `privacy`: saving the page would save every
@@ -407,11 +409,13 @@ does not have, a callback that takes a settings class the plugin does not
 list, and a hook callback or route handler whose name collides with a
 generated adapter method. The wphx plan reader checks the same rules again.
 The plan cannot record which class field a value comes from in a way the
-reader could verify, so the private stock compile also types the plugin
-declaration and compares the settings it derives with the plan's, page by
-page and field by field, including each sanitize method; a plan rewritten to
-swap fields, change a default, or drop a sanitize method fails there at the
-field or the `sanitize` entry.
+reader could verify, so every build also runs a plan check: a compile without
+output of the configured entry point class, which must declare the plugin,
+where `WordPress.plugin` compares the settings it derives with the plan's,
+page by page and field by field, including each sanitize method. A plan
+rewritten to swap fields, change a default, drop a sanitize method, or remove
+a page fails there at the field, the `sanitize` entry, or the page; a plan
+that names another file as the declaration fails in the reader.
 
 A page can also print author markup above that form: `intro` names a server
 HXX function in the plugin's markup package (`<entry package>.markup`, which
