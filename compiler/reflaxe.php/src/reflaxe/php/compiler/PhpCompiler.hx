@@ -80,7 +80,7 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 		PhpSemanticCapabilities.requireAdmitted(UnsupportedAstDiagnostic);
 		sources = new PhpSourceRegistry(config);
 		lowerer = new PhpTypedAstLowerer(sources, config.namespace);
-		PhpHaxeTypes.forgetRecordClasses();
+		PhpHaxeTypes.forgetRecordClasses(position -> sources.owns(position));
 		for (moduleType in moduleTypes) {
 			switch (moduleType) {
 				// Read every source-owned @:structInit class now, before Haxe's filters

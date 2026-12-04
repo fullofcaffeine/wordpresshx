@@ -168,7 +168,9 @@ class PhpHaxeTypes {
 		if (!classType.meta.has(":structInit")) {
 			return NotRecord;
 		}
-		final key = classType.module + ":" + classType.name;
+		// Keyed by the declaration, which @:native does not rename.
+		final declaration = Context.getPosInfos(classType.pos);
+		final key = declaration.file + ":" + declaration.min;
 		final known = recordClasses.get(key);
 		if (known != null) {
 			return known;
@@ -187,14 +189,28 @@ class PhpHaxeTypes {
 	**/
 	static var recordClasses:Map<String, PhpRecordType> = [];
 
-	/** Forgets what the previous compilation read; a compilation server keeps macro statics between builds. **/
-	public static function forgetRecordClasses():Void {
+	/** Whether a declaration is in the compilation's source root; every class counts until the compiler says. **/
+	static var inSourceRoot:Position->Bool = _ -> true;
+
+	/**
+		Forgets what the previous compilation read, since a compilation server
+		keeps macro statics between builds, and takes the source root of this
+		one: a compilation server types a module outside it only once, so its
+		constructor body is already filtered in later builds, and a record
+		class declared there could read differently warm and cold.
+	**/
+	public static function forgetRecordClasses(owns:Position->Bool):Void {
 		recordClasses = [];
+		inSourceRoot = owns;
 	}
 
 	static function readRecordClass(classType:ClassType):PhpRecordType {
 		final name = classType.name;
-		final problem = if (classType.isExtern || classType.isInterface) {
+		final problem = if (!inSourceRoot(classType.pos)) {
+			"class " + name + " is declared outside the source root; declare a record class in the source root, so every build reads it alike";
+		} else if (classType.meta.has(":native")) {
+			"class " + name + " is renamed with @:native, but a record class has no PHP class to rename";
+		} else if (classType.isExtern || classType.isInterface) {
 			"class " + name + " is extern";
 		} else if (!classType.isFinal) {
 			"class " + name + " is not final; declare it final, because a record class has no subclasses";
