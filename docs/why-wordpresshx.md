@@ -117,7 +117,7 @@ The hook, route and settings errors quoted below are the exact text `packages/cl
 `Hooks.theTitle` is a value whose type says what WordPress passes: `(title:String, postId:Int) -> String`. There is no hook name to misspell, and a string is refused:
 
 ```text
-Hook.filter requires a hook reference: a field of wordpresshx.WordPress.Hooks, such as Hooks.theTitle, or a static field declared with Hook.declareFilter
+Hook.filter requires a hook reference: a field of wordpresshx.CoreHooks, such as CoreHooks.theContent, or a static field declared with Hook.declareFilter
 ```
 
 A callback whose second parameter is a `String`:
@@ -130,6 +130,8 @@ A filter that returns the wrong type, an action that returns a value, a callback
 
 The five hook contracts were reviewed against WordPress 7.0's calls. Themes and other plugins can call the same hooks differently, so the generated callback also checks at run time. If a theme calls `apply_filters( 'the_title', $title )` without the post ID, a callback that takes `(title, postId)` is skipped: the adapter returns the title unchanged and reports through `_doing_it_wrong()`. `scripts/scaffold/test-plugin-private-wordpress.sh` checks this, and the report, in WordPress 7.0. Your Haxe method never receives a value of the wrong type.
 
+The other WordPress 7.0 core hooks have contracts in `CoreHooks`, generated from WordPress's own docblocks: `CoreHooks.theContent` is `(content:String) -> String`, and `CoreHooks.savePost` is `(postId:Int) -> Void`, because `save_post` passes a `WP_Post` after the ID, which a callback cannot take yet. A contract stops at the first argument whose documented type is not exactly `string`, `int` or `bool`, so it never claims more than the docblock says, and the run-time check above guards against a docblock that is wrong. `scripts/wordpress-hooks/test.sh` runs a plugin on five such contracts through WordPress 7.0's own `wp_insert_post()`, `the_content()`, `wp_trim_excerpt()`, `comments_open()` and `get_the_title()`.
+
 Any other hook, such as one of WooCommerce's or the plugin's own, is declared once with its contract as the field's type:
 
 ```haxe
@@ -138,7 +140,7 @@ public static final orderPaid:ActionHook<(orderId:Int) -> Void> = Hook.declareAc
 
 Callbacks registered on `orderPaid` get the same checks, against what the declaration says the hook passes rather than what WordPress was checked to pass. The compiler checks the declaration itself (the name's alphabet, `String`, `Int` or `Bool` arguments, a filter returning its first argument's type), but it cannot check the declaration against the PHP that fires the hook, so for these hooks the run-time check above is the only guard against a wrong contract. `scripts/scaffold/test-plugin-rest.py` fires a declared filter and action in WordPress 7.0 with matching and wrongly typed arguments.
 
-Limit today: five reviewed hooks (`init`, `the_title`, `rest_api_init`, `admin_menu`, `admin_init`); a declared contract cannot take an object argument, and plugin code cannot fire its own hooks yet. A filter declared by mistake with `Hook.declareAction` compiles, and because WordPress runs actions and filters alike, its action adapter makes `apply_filters` return null. See [Direction](#6-direction).
+Limit today: five hooks reviewed against every caller, the rest of the core hooks from docblocks; no contract can take an object argument, so 804 core filters have none, and plugin code cannot fire its own hooks yet. A filter of another plugin declared by mistake with `Hook.declareAction` compiles, and because WordPress runs actions and filters alike, its action adapter makes `apply_filters` return null; core hooks declared as the wrong kind are refused. See [Direction](#6-direction).
 
 ### A route handler takes typed parameters
 
@@ -285,7 +287,7 @@ Haxe is a statically typed, open-source language with a syntax close to TypeScri
 | **"Just be careful"** | review and run-time testing | review; a `WP_DEBUG` notice for a missing permission | review | review |
 | **PHP with PHPStan or Psalm** | PHP types are checked; PHPStan's WordPress extension also checks a callback's parameter count against `accepted_args`, action return values and missing filter returns. A misspelt hook name is still a valid string, and the types WordPress passes are not checked | handler body is checked; the link between the path's groups and what the handler reads is not | type checks do not; Psalm taint analysis and PHPCS sniffs can flag missing escaping, not a wrong escaper for the position | PHP side only |
 | **TypeScript plus PHP** | not applicable to PHP hooks | browser side only | JSX escapes text in the editor; PHP output is unchanged | editor side can be typed, sometimes from `block.json`; the PHP render is separate |
-| **WordPressHx today** | compile error, against the five reviewed contracts or a contract the plugin declares | compile error | chosen by the compiler from the value's position | one declaration; mismatch is a compile error |
+| **WordPressHx today** | compile error, against a WordPress 7.0 core contract (`CoreHooks`) or a contract the plugin declares | compile error | chosen by the compiler from the value's position | one declaration; mismatch is a compile error |
 
 This comparison is about what each approach can check, and it is honest in the other direction too. PHPStan, Psalm, PHPCS and TypeScript are mature, cover all of WordPress, need no new language and work on the plugin you already have. WordPressHx covers a narrow set of capabilities today. If your pain is general PHP type errors, PHPStan solves that now. WordPressHx is aimed at the mistakes between PHP, JavaScript, `block.json` and WordPress's string conventions, which those tools mostly do not see.
 
@@ -347,7 +349,7 @@ One precision about "readable". The adapters and the markup classes are compared
 - **An exact Node version.** `wphx` accepts only Node 22.17.0 for now. A tested range is planned (`wordpresshx-sdk-plan.6.2`).
 - **A slow first run.** The README quick start, from a fresh clone on a loaded macOS machine, took 706 seconds in one recorded measurement, including 364 s to build `wphx` and install its pinned tools, 133 s for `wphx build`, and 176 s for `wphx dev` to start WordPress. CI's quick-start step, which runs after the tools are installed, takes 73 seconds. Both numbers, and the plan to get a fresh clone under five minutes, are in `wordpresshx-sdk-plan.6.19`; they are recorded measurements, not a tested limit.
 - **Pre-release.** No package is published; you build `wphx` from a clone. Nothing is released, and the repository has no license grant yet.
-- **A narrow capability set.** Five reviewed hooks, and declared contracts with `String`, `Int` and `Bool` arguments for others. `GET` routes with `Int` and `String` path parameters and flat record answers. One block per plugin with `String`, `Int` and `Bool` attributes and no stylesheet. Text and checkbox settings. Reading posts, pages and two site options is the only access to WordPress data. No themes. The README's ["Not yet"](../README.md#not-yet) list is the complete and current one.
+- **A narrow capability set.** Hook contracts take `String`, `Int` and `Bool` arguments only: 1,504 WordPress 7.0 core hooks have one (five reviewed by hand, the rest from docblocks), and other hooks are declared. `GET` routes with `Int` and `String` path parameters and flat record answers. One block per plugin with `String`, `Int` and `Bool` attributes and no stylesheet. Text and checkbox settings. Reading posts, pages and two site options is the only access to WordPress data. No themes. The README's ["Not yet"](../README.md#not-yet) list is the complete and current one.
 - **Markup lives apart.** Server HXX goes in its own package, `<package>.markup`, which reflaxe.php compiles from a small subset of Haxe. Other plugin code cannot call into it: only a registration in `WordPress.plugin` and code inside the package may use it, and anything else is a compile error (`MarkupCrossLane` in `packages/cli/scripts/test-project-api.py`).
 - **A new language.** A PHP or TypeScript developer can read the examples on this page without training, but writing Haxe means learning its type system, its tools (Lix, the compiler) and, when something goes wrong in a declaration, a macro's error message instead of a stack trace. Editor support for a `wphx` project is not set up by the tool yet (`wordpresshx-khj.1.12`).
 - **A smaller community.** Haxe has far fewer users than PHP or TypeScript, so there are fewer answers to search for.

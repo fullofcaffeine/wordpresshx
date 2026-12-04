@@ -374,6 +374,45 @@ A superseding ADR is required to collapse actions and filters, admit arbitrary
 dynamic strings, change the removal key, make priority closed, permit implicit
 truncation, or broaden `all` without its own contract.
 
+## Amendment 2026-12-04: generated WordPress 7.0 core contracts
+
+Bead `wordpresshx-khj.1.14`. The decision above admits a built-in reference
+only after a reviewed typed contract. Five hooks (`Hooks`) meet that bar,
+which left every other core hook to a declaration that each plugin writes
+by hand. `wordpresshx.CoreHooks` adds a second, weaker evidence level: a
+contract generated from the docblocks of the pinned WordPress 7.0 source.
+
+- Source: the official WordPress 7.0 release tree in the pinned image, which
+  `scripts/wordpress/verify-distribution.py` checks against
+  `profiles/wp70-release/source.lock.json`. `scripts/wordpress-hooks/generate.sh`
+  reads it with the image's PHP tokenizer; the generated module is committed
+  and reviewed, and `--check` proves that it is the generator's output.
+- Mapping: a contract is the longest prefix of the documented parameters that
+  every core caller passes and whose types are exactly `string`, `int` or
+  `bool`. It never claims a type that the docblock does not state; it is
+  shortened instead. A filter whose value cannot be typed gets no contract.
+- Corrections: `scripts/wordpress-hooks/overrides.json` can only remove or
+  shorten a contract, with the source line that shows the docblock is wrong.
+  An entry that changes nothing fails generation.
+- The reviewed contracts keep precedence: their `CoreHooks` fields are
+  aliases of `Hooks`. A declaration of a core hook, or of a core hook as the
+  wrong kind, is a compile error.
+- Runtime guard: a generated contract goes through the declared-contract path,
+  so the adapter checks each argument's PHP type at run time and skips the
+  callback on a mismatch, as for a declared contract.
+- Evidence: `packages/cli/scripts/test-project-api.py` registers every
+  contract with the declared-contract checks and compares hand-written rows;
+  `scripts/wordpress-hooks/test.sh` runs the generator's rules on a
+  hand-written tree and a plugin on generated contracts in WordPress 7.0.
+  Independent cross-check at generation time (not committed): the WP-Parser
+  based `@wp-hooks/wordpress-core` 1.12.0 types each argument of 1,498 of the
+  1,499 generated contracts the same way; it does not list the 1,499th,
+  `enable_edit_any_user_configuration`, whose docblock is on an `if`.
+
+Not decided here: object and array arguments (`wordpresshx-khj.1.31`),
+contracts for dynamic hook names, and promotion of generated contracts to
+reviewed ones.
+
 ## Follow-up beads
 
 - `wordpresshx-sdk-050`: implement the typed public API, explicit registration

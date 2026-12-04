@@ -1,0 +1,70 @@
+{
+  "reviewed": ["admin_init", "admin_menu", "init", "rest_api_init", "the_title"],
+  "omit": [
+    {
+      "hook": "doing_it_wrong_run",
+      "reason": "a generated adapter reports a mismatched call with _doing_it_wrong(), which fires this action, so a callback on it would run inside its own report."
+    },
+    {
+      "hook": "doing_it_wrong_trigger_error",
+      "reason": "a generated adapter reports a mismatched call with _doing_it_wrong(), which applies this filter, so a callback on it would run inside its own report."
+    }
+  ],
+  "narrow": [
+    {
+      "hook": "comment_atom_entry",
+      "keep": 0,
+      "reason": "documented as int $comment_id, but wp-includes/feed-atom-comments.php line 141 passes $comment->comment_ID, which WP_Comment declares as a numeric string."
+    },
+    {
+      "hook": "commentrss2_item",
+      "keep": 0,
+      "reason": "documented as int $comment_id, but wp-includes/feed-rss2-comments.php line 119 passes $comment->comment_ID, which WP_Comment declares as a numeric string."
+    },
+    {
+      "hook": "dashboard_secondary_items",
+      "keep": 0,
+      "reason": "documented as string $items, but wp-admin/includes/dashboard.php line 1617 passes the integer 3."
+    },
+    {
+      "hook": "disable_captions",
+      "keep": 0,
+      "reason": "documented as bool $bool, but all eight callers pass the empty string '', such as wp-admin/includes/media.php line 216."
+    },
+    {
+      "hook": "manage_sites_custom_column",
+      "keep": 1,
+      "reason": "documented as int $blog_id, but wp-admin/includes/class-wp-ms-sites-list-table.php line 633 passes $blog['blog_id'] from WP_Site::to_array(), a numeric string."
+    },
+    {
+      "hook": "pre_user_id",
+      "keep": 0,
+      "reason": "documented as int $user_id, but wp_update_comment() in wp-includes/comment.php (lines 2614 and 2650) filters the stored comment row from get_comment( ..., ARRAY_A ), whose user_id is a numeric string."
+    },
+    {
+      "hook": "spam_comment",
+      "keep": 0,
+      "reason": "documented as int $comment_id, but wp-includes/comment.php line 1746 passes $comment->comment_ID, which WP_Comment declares as a numeric string."
+    },
+    {
+      "hook": "spammed_comment",
+      "keep": 0,
+      "reason": "documented as int $comment_id, but wp-includes/comment.php line 1763 passes $comment->comment_ID, which WP_Comment declares as a numeric string."
+    },
+    {
+      "hook": "wp_edit_nav_menu_walker",
+      "keep": 1,
+      "reason": "documented as int $menu_id, but wp-admin/includes/ajax-actions.php line 1591 passes $_POST['menu'], a string."
+    },
+    {
+      "hook": "wp_update_term_parent",
+      "keep": 0,
+      "reason": "documented as int $parent_term, but wp-admin/edit-tags.php line 183 and wp-admin/includes/ajax-actions.php line 2210 call wp_update_term() with $_POST, and wp-includes/taxonomy.php line 3321 passes $args['parent'] on unchanged, a string."
+    },
+    {
+      "hook": "wpmublogsaction",
+      "keep": 0,
+      "reason": "documented as int $blog_id, but wp-admin/includes/class-wp-ms-sites-list-table.php line 608 passes $blog['blog_id'] from WP_Site::to_array(), a numeric string."
+    }
+  ]
+}
