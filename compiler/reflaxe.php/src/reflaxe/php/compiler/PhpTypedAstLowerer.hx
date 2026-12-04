@@ -774,7 +774,7 @@ class PhpTypedAstLowerer {
 				} else if (PhpStringClosureShape.isFunctionType(variable.t)) {
 					Context.error("reflaxe.php supports only required unary String closures with read-only String captures", expression.pos);
 					[];
-				} else if (!PhpHaxeTypes.record(variable.t).match(NotRecord)) {
+				} else if (isRecordType(variable.t)) {
 					Context.error("reflaxe.php does not yet admit record locals; take the record as a parameter, or write the object literal where it is passed",
 						expression.pos);
 					[];
@@ -1952,6 +1952,19 @@ class PhpTypedAstLowerer {
 			case _:
 				Context.error("reflaxe.php supports only this, source-owned object locals, and source-owned construction", expression.pos);
 				PhpNull;
+		}
+	}
+
+	/**
+		A record, or an anonymous structure that is not one: a type whose
+		values reflaxe.php could only lower as records. A `@:structInit` class
+		that breaks the record class rules is an ordinary class instead.
+	**/
+	static function isRecordType(type:Type):Bool {
+		return switch (PhpHaxeTypes.record(type)) {
+			case NotRecord: false;
+			case RejectedRecord(_, _): !PhpHaxeTypes.isStructInitInstance(type);
+			case Record(_): true;
 		}
 	}
 

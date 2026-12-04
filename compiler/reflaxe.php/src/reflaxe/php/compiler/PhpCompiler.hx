@@ -6,6 +6,7 @@ import haxe.io.Path;
 import haxe.macro.Context;
 import haxe.macro.Expr.Position;
 import haxe.macro.Type;
+import haxe.macro.TypeTools;
 import haxe.macro.TypedExprTools;
 import reflaxe.GenericCompiler;
 import reflaxe.data.ClassFuncData;
@@ -79,29 +80,67 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 		PhpSemanticCapabilities.requireAdmitted(UnsupportedAstDiagnostic);
 		sources = new PhpSourceRegistry(config);
 		lowerer = new PhpTypedAstLowerer(sources, config.namespace);
+		PhpHaxeTypes.forgetRecordClasses();
+		for (moduleType in moduleTypes) {
+			switch (moduleType) {
+				// Read every source-owned @:structInit class now, before Haxe's filters
+				// rewrite constructor bodies (PhpHaxeTypes.recordClass).
+				case TClassDecl(classRef) if (sources.owns(classRef.get().pos)):
+					PhpHaxeTypes.recordClass(classRef.get());
+				case _:
+			}
+		}
+		rejectRecordParameterClasses(moduleTypes);
 		for (moduleType in moduleTypes) {
 			switch (moduleType) {
 				case TClassDecl(classRef):
 					final classType = classRef.get();
 					if (sources.owns(classType.pos)) {
-						switch (PhpHaxeTypes.recordClass(classType)) {
-							case Record(_):
-								// A record class has no PHP class: each use lowers its
-								// values to PHP arrays (PhpTypedAstLowerer.lowerRecordValue).
-							case RejectedRecord(reason, position):
-								Context.error("reflaxe.php cannot use " + classType.name + " as a record class: " + reason,
-									position == null ? classType.pos : position);
-							case NotRecord:
-								// Reflaxe later compiles exactly the classes for which
-								// shouldGenerateClass is true; extern classes are checked
-								// but never emitted.
-								lowerer.lowerClass(classType, shouldGenerateClass(classType));
+						if (!PhpHaxeTypes.isRecordClass(classType)) {
+							// A record class has no PHP class: each use lowers its values
+							// to PHP arrays (PhpTypedAstLowerer.lowerRecordValue). Reflaxe
+							// later compiles exactly the classes for which
+							// shouldGenerateClass is true; extern classes are checked but
+							// never emitted.
+							lowerer.lowerClass(classType, shouldGenerateClass(classType));
 						}
 					}
 				case TEnumDecl(enumRef):
 					final enumType = enumRef.get();
 					if (sources.owns(enumType.pos)) {
 						Context.error("reflaxe.php tracer does not yet support application enums", enumType.pos);
+					}
+				case _:
+			}
+		}
+	}
+
+	/**
+		Reports each `@:structInit` class that a method takes as a parameter
+		but that is not a record class, at the declaration that breaks the
+		record class rules, before any class is lowered: such a parameter can
+		only be a record, so the reason is more useful than the error an
+		ordinary class would get. Other `@:structInit` classes that break the
+		rules stay ordinary classes, lowered as before.
+	**/
+	function rejectRecordParameterClasses(moduleTypes:Array<ModuleType>):Void {
+		for (moduleType in moduleTypes) {
+			switch (moduleType) {
+				case TClassDecl(classRef) if (sources.owns(classRef.get().pos)):
+					final owner = classRef.get();
+					for (field in owner.fields.get().concat(owner.statics.get())) {
+						switch (TypeTools.follow(field.type)) {
+							case TFun(arguments, _):
+								for (argument in arguments) {
+									switch (PhpHaxeTypes.record(argument.t)) {
+										case RejectedRecord(reason, position) if (PhpHaxeTypes.isStructInitInstance(argument.t)):
+											Context.error("reflaxe.php cannot take " + argument.name + " as a record parameter: " + reason,
+												position == null ? field.pos : position);
+										case _:
+									}
+								}
+							case _:
+						}
 					}
 				case _:
 			}

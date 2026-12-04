@@ -16,9 +16,11 @@ has been authorized.
   shape, and no PHP class is emitted for it. A `@:structInit` literal becomes
   an array literal in field order, where a left-out field takes its
   initializer. A record class value is passed on only to its own class.
-  Every other `@:structInit` class, record class locals, and literals whose
-  values call code in another order than the fields are declared are
-  rejected.
+  The constructor must be the generated one in body as well as in tag.
+  Another `@:structInit` class taken as a parameter, record class locals and
+  return values, and literals whose values call code in another order than
+  the fields are declared are rejected; a `@:structInit` class that no method
+  takes as a parameter compiles as an ordinary class, as before.
 - Added read-only records as parameters of static `String`-returning
   methods: an anonymous structure type, also one that extends another with
   `>` or `&`, whose fields are all `final`, required, named without

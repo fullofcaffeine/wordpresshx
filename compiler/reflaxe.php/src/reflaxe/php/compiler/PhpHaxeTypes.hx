@@ -1,6 +1,8 @@
 package reflaxe.php.compiler;
 
 #if macro
+import haxe.macro.Context;
+import haxe.macro.Expr.Binop;
 import haxe.macro.Expr.Position;
 import haxe.macro.Expr.Unop;
 import haxe.macro.Type;
@@ -156,13 +158,41 @@ class PhpHaxeTypes {
 		and plain abstracts), and its initializer, when it has one, is a
 		constant: the value a literal that leaves the field out gives it.
 
-		NotRecord for any other class, so its instances keep their own
-		rules.
+		NotRecord for any other class, and a reason for a `@:structInit`
+		class that breaks these rules. Only a record class gets this lowering;
+		any other class, `@:structInit` or not, keeps the rules of ordinary
+		classes, and is refused with the reason only where a method takes it
+		as a parameter (PhpCompiler.rejectRecordParameterClasses).
 	**/
 	public static function recordClass(classType:ClassType):PhpRecordType {
 		if (!classType.meta.has(":structInit")) {
 			return NotRecord;
 		}
+		final key = classType.module + ":" + classType.name;
+		final known = recordClasses.get(key);
+		if (known != null) {
+			return known;
+		}
+		final read = readRecordClass(classType);
+		recordClasses.set(key, read);
+		return read;
+	}
+
+	/**
+		What each `@:structInit` class is as a record class, read once per
+		compilation. The constructor check reads the typed constructor body,
+		which Haxe's filters later rewrite (they add the field initializers),
+		so the classes are read while the program is lowered and the later
+		phases (shouldGenerateClass, dependencies) reuse that answer.
+	**/
+	static var recordClasses:Map<String, PhpRecordType> = [];
+
+	/** Forgets what the previous compilation read; a compilation server keeps macro statics between builds. **/
+	public static function forgetRecordClasses():Void {
+		recordClasses = [];
+	}
+
+	static function readRecordClass(classType:ClassType):PhpRecordType {
 		final name = classType.name;
 		final problem = if (classType.isExtern || classType.isInterface) {
 			"class " + name + " is extern";
@@ -172,7 +202,7 @@ class PhpHaxeTypes {
 			"class " + name + " extends or implements another type";
 		} else if (classType.params.length != 0) {
 			"class " + name + " has type parameters";
-		} else if (classType.constructor == null || !classType.constructor.get().meta.has(":compilerGenerated")) {
+		} else if (!keepsGeneratedConstructor(classType)) {
 			"class " + name + " declares its own constructor; a record class keeps the one @:structInit generates, which only sets its fields";
 		} else if (classType.statics.get().length != 0) {"class "
 			+ name
@@ -207,6 +237,78 @@ class PhpHaxeTypes {
 			fields.push({name: field.name, type: fieldType, initializer: initializer});
 		}
 		return Record(fields);
+	}
+
+	/**
+		Whether a `@:structInit` class keeps the constructor Haxe generates
+		for it: one parameter per field, named after it, in declaration
+		order, optional exactly for a field with an initializer, and a body
+		that only stores each parameter in its field, in that order (behind
+		`if (parameter != null)` for an optional one, so the initializer
+		stays). reflaxe.php lowers a literal without running the constructor,
+		so a body that does anything else, even one tagged
+		`@:compilerGenerated`, would be dropped.
+	**/
+	static function keepsGeneratedConstructor(classType:ClassType):Bool {
+		final constructor = classType.constructor;
+		if (constructor == null || !constructor.get().meta.has(":compilerGenerated")) {
+			return false;
+		}
+		// A method is no field the constructor sets; recordClass refuses it on its own.
+		final fields = classType.fields.get().filter(field -> !field.kind.match(FMethod(_)));
+		fields.sort((left, right) -> Context.getPosInfos(left.pos).min - Context.getPosInfos(right.pos).min);
+		final body = constructor.get().expr();
+		final generated = body == null ? null : switch (body.expr) {
+			case TFunction(value): value;
+			case _: null;
+		}
+		if (generated == null || generated.args.length != fields.length) {
+			return false;
+		}
+		final statements = switch (generated.expr.expr) {
+			case TBlock(values): values;
+			case _: [generated.expr];
+		}
+		if (statements.length != fields.length) {
+			return false;
+		}
+		for (index in 0...fields.length) {
+			final field = fields[index];
+			final argument = generated.args[index];
+			final optional = field.expr() != null;
+			if (argument.v.name != field.name || argument.value != null) {
+				return false;
+			}
+			final stored = switch (statements[index].expr) {
+				case TIf({expr: TBinop(OpNotEq, {expr: TLocal(checked)}, {expr: TConst(TNull)})}, assignment, null)
+					if (optional && checked.id == argument.v.id):
+					assignment;
+				case _ if (!optional): statements[index];
+				case _: return false;
+			}
+			if (!storesArgument(stored, field.name, argument.v.id)) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** `this.<field> = <argument>`, alone in a block or not. **/
+	static function storesArgument(expression:TypedExpr, field:String, argument:Int):Bool {
+		return switch (expression.expr) {
+			case TBinop(OpAssign, {expr: TField({expr: TConst(TThis)}, FInstance(_, _, target))}, {expr: TLocal(value)}): target.get()
+					.name == field && value.id == argument;
+			case TBlock([inner]) | TParenthesis(inner): storesArgument(inner, field, argument);
+			case _: false;
+		}
+	}
+
+	/** True for an instance of a `@:structInit` class, through typedefs and plain abstracts but not `Null`. **/
+	public static function isStructInitInstance(type:Type):Bool {
+		return switch (underlying(type)) {
+			case TInst(_.get() => classType, _): classType.meta.has(":structInit");
+			case _: false;
+		}
 	}
 
 	/** True for an instance of a record class that reflaxe.php admits. **/

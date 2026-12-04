@@ -27,6 +27,24 @@ abstract Label(String) from String to String {}
 	public final rank = 0;
 }
 
+/**
+	A @:structInit class that breaks the record class rules (it is not
+	final and declares its own constructor) and no method takes as a
+	parameter: it stays an ordinary class with a private String field and a
+	String method, compiled as it was before record classes.
+**/
+@:structInit class Greeter {
+	final greeting:String;
+
+	public function new(greeting:String) {
+		this.greeting = greeting;
+	}
+
+	public function greet(name:String):String {
+		return greeting + ", " + name;
+	}
+}
+
 typedef Note = {
 	final text:String;
 }
@@ -59,6 +77,8 @@ class Main {
 		Sys.println(Cards.badge({label: Cards.label("best"), rank: -2}));
 		Sys.println(Cards.badge({label: Cards.label("plain")}));
 		Sys.println(Cards.computed("Rice", 3));
+		final greeter = new Greeter("Hello");
+		Sys.println(greeter.greet("Ana"));
 		Sys.println(Cards.card({
 			dish: Trace.mark("Ordered"),
 			minutes: Trace.count(7),

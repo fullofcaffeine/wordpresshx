@@ -100,6 +100,8 @@ class Hx_12_differential_4_Main {
 			'rank'  => 0,
 		) ) . "\n";
 		echo Hx_12_differential_5_Cards::computed( 'Rice', 3 ) . "\n";
+		$greeter = new Hx_12_differential_7_Greeter( 'Hello' );
+		echo $greeter->greet( 'Ana' ) . "\n";
 		echo Hx_12_differential_5_Cards::card( array(
 			'dish'       => Hx_12_differential_5_Trace::mark( 'Ordered' ),
 			'minutes'    => Hx_12_differential_5_Trace::count( 7 ),

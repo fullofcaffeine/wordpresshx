@@ -147,13 +147,20 @@ The current admitted surface is deliberately bounded:
   declared is rejected. The differential fixture
   `test/differential/record-classes` runs the slice on the Haxe interpreter
   and on PHP with goldens reviewed by hand; the semantic-matrix negatives
-  `record-class-*` keep a mutable, method, private, `Float`, nested,
-  `Null<String>`, or `@:native` field, a computed initializer, a class that
-  is not final, implements an interface, declares its own constructor, has
-  type parameters or a static member, a record class local, a value passed
-  as a structure, a literal `null` for a field without an initializer, and
-  a reordered literal rejected. Every other `@:structInit` class is
-  rejected where it is declared;
+  `record-class-*` keep a mutable, method, private, optional, `Float`,
+  nested, `Null<String>`, or `@:native` field, a computed initializer, a
+  class without fields, one that is not final, extends a class, implements
+  an interface, declares its own constructor, has type parameters or a
+  static member, a record class local, a `Null<Card>` parameter, a record
+  class return value, a value passed as a structure, a literal `null` for a
+  field without an initializer, and
+  a reordered literal rejected. `@:compilerGenerated` alone does not make a
+  constructor the generated one: its body must only store each parameter in
+  its field, in declaration order (`record-class-forged-constructor`).
+  Another `@:structInit` class that a method takes as a parameter is
+  refused at the member that breaks the rules; one that no method takes
+  stays an ordinary class with the rules of other classes, as before (the
+  `Greeter` class of the same fixture);
 - every admitted type also when it is reached through a typedef
   (`typedef Count = Int`, including typedefs of typedefs) or a plain abstract.
   A plain abstract is one that is not a core type and declares nothing that
