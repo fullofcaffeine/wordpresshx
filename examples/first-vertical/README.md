@@ -57,6 +57,9 @@ The source you edit:
   to the editor script with Genes. `Editor.hx` declares it,
   `RecipeAttributes.hx` lists its attributes, each with its default as the
   field's initializer, and `RecipeEditor.hx` is the edit view.
+- [`test/recipe/cards/KitchenTest.hx`](test/recipe/cards/KitchenTest.hx):
+  tests of `Kitchen`'s route handler, filter and footer sanitizer, which
+  `npm test` (`wphx test`) runs on the Haxe interpreter.
 
 `wphx new plugin recipe-cards` created the project; the directory was then
 renamed to `first-vertical`. These files came from that command and stay as
@@ -96,13 +99,21 @@ ZIP to `dist/recipe-cards.zip`. Both directories are ignored by Git. `wphx
 check` runs the same checks without writing anything, and `wphx clean`
 removes the files the build wrote.
 
+`npm test` runs `wphx test`: it compiles `test/recipe/cards/KitchenTest.hx`
+and `SiteTest.hx` with the plugin source, runs each test on the Haxe
+interpreter, and prints `4 passed, 0 failed`. A test that throws makes it
+exit with status 5. It needs no WordPress and no PHP.
+
 `wphx dev`, run in the same directory, also needs Docker with Compose v2. It
 builds the plugin, starts a fresh WordPress 7.0/MariaDB site with the plugin
 active, and prints `✓ wordpress ready at http://127.0.0.1:8888/` (or the next
-free port). `/?rest_route=/recipe-cards/v1/convert/250` at that address
-answers `{"grams":250,"ounces":9}`. The site's admin password is not shown
-yet (`wordpresshx-sdk-plan.6.7`), so the block and the settings page cannot be
-tried there. Ctrl-C stops it and removes the site.
+free port), then the `wp-admin` address, the user `wordpresshx_admin` and a
+password made for this site. `/?rest_route=/recipe-cards/v1/convert/250` at
+that address answers `{"grams":250,"ounces":9}`. Log in to add the Recipe
+card block to a post and to open Settings > Recipe cards (see
+[Not covered](#not-covered) for what is checked there). Ctrl-C stops it and
+removes the site with its content; the next start makes a new site and a new
+password (`wordpresshx-sdk-plan.6.7`).
 
 ## What is checked, and by which command
 
@@ -161,10 +172,13 @@ from WordPress 7.0 behavior. In order, it:
 
 - The block, the filter and the routes do not read the settings yet
   (`wordpresshx-sdk-plan.5.19`).
-- `wphx dev` with this example is checked only up to its ready line, one
-  route answer, and a Ctrl-C exit that removes the site's Docker resources
-  (`scripts/examples/test-quick-start.sh`, in the same CI job). Rebuilds after a source change, the block and the
-  settings page under `wphx dev` are not checked.
+- `wphx dev` with this example is checked only up to its ready line and
+  login, one route answer, a login with the printed password, the settings
+  page as the administrator, and a Ctrl-C exit that removes the site's Docker
+  resources (`scripts/examples/test-quick-start.sh`, in the `haxe (cli)` CI
+  job, which also runs `npm test` here). Rebuilds after a source change, the block, and
+  saving the settings under `wphx dev` are not checked.
+- `npm test` runs the tests on the Haxe interpreter, not as PHP in WordPress.
 - The check uses one WordPress version (7.0), one database (MariaDB), the
   default theme, and Chromium. Installing over an older version of the plugin
   and PclZip extraction are not checked for this example.

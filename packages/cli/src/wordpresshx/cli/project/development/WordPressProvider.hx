@@ -17,6 +17,7 @@ import wordpresshx.cli.closedjson.JsonValue;
 import wordpresshx.cli.closedjson.JsonValue.JsonField;
 import wordpresshx.cli.project.development.DevelopmentPlan.DevelopmentService;
 import wordpresshx.cli.project.development.DevelopmentProcessLaunch.DevelopmentProcessOwnership;
+import wordpresshx.cli.project.development.DevelopmentProcessLaunch.WordPressAdminLogin;
 
 /** SDK-owned WordPress 7.0/MariaDB development process derived from Haxe intent. */
 class WordPressProvider {
@@ -66,8 +67,11 @@ class WordPressProvider {
 		environment.set(INTERNAL_RELOAD_CLIENT, reload.clientUrl);
 		environment.set(INTERNAL_RELOAD_EVENTS, reload.eventsUrl);
 		final deployablePlugin = project.deployablePlugin;
+		var adminLogin:Null<WordPressAdminLogin> = null;
 		if (deployablePlugin != null) {
-			environment.set(INTERNAL_ADMIN_PASSWORD, randomPassword());
+			// Each launch installs a new site, so each gets a new password; wphx dev prints it.
+			adminLogin = {user: WordPressBootstrapAdapter.ADMIN_USER, password: randomPassword()};
+			environment.set(INTERNAL_ADMIN_PASSWORD, adminLogin.password);
 			environment.set(INTERNAL_PLUGIN_ENTRY, deployablePlugin.entry);
 			environment.set(INTERNAL_SITE_TITLE, project.projectId);
 			environment.set(INTERNAL_SITE_URL, "http://127.0.0.1:" + Std.string(port));
@@ -124,7 +128,8 @@ class WordPressProvider {
 			workingDirectory: workingDirectory,
 			environment: environment,
 			ownership: DirectChild,
-			cleanup: done -> cleanup(commonArguments, workingDirectory, environment, composePath, pluginPath, bootstrapPath, pluginDirectory, done)
+			cleanup: done -> cleanup(commonArguments, workingDirectory, environment, composePath, pluginPath, bootstrapPath, pluginDirectory, done),
+			adminLogin: adminLogin
 		};
 	}
 

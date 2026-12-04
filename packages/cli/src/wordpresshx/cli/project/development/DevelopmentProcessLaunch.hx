@@ -10,6 +10,18 @@ typedef DevelopmentProcessLaunch = {
 	final environment:DynamicAccess<String>;
 	final ownership:DevelopmentProcessOwnership;
 	final cleanup:Null<(Void->Void)->Void>;
+
+	/** The admin account of a WordPress site that the provider installs, or null. */
+	final adminLogin:Null<WordPressAdminLogin>;
+}
+
+/**
+	The administrator of a development WordPress site. The password is new
+	for each site, and the site listens on 127.0.0.1 only.
+**/
+typedef WordPressAdminLogin = {
+	final user:String;
+	final password:String;
 }
 
 /**

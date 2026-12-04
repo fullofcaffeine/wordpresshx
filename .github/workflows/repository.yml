@@ -275,18 +275,20 @@ jobs:
           haxelib install reflaxe 4.0.0-beta --quiet
           "$(dirname "$(command -v lix)")/haxelib" install reflaxe 4.0.0-beta --quiet
 
-      # compiler lane, which is the shortest lane: the M1 example plugin,
+      # compiler lane: the M1 example plugin,
       # built with wphx and checked in WordPress 7.0 and Playwright.
       - name: Build the first-vertical example and check it in WordPress 7.0
         if: matrix.lane == 'compiler'
         run: bash scripts/examples/test-first-vertical.sh
-      # The README quick start as written: build and link wphx, then run
-      # wphx build and wphx dev in examples/first-vertical.
-      - name: Run the README quick start
-        if: matrix.lane == 'compiler'
-        run: bash scripts/examples/test-quick-start.sh
 
       # cli lane
+      # The README quick start as written: build and link wphx, then run
+      # wphx build, npm test and wphx dev in examples/first-vertical. It runs
+      # here rather than in the compiler lane, which already builds the CLI
+      # for the first-vertical check and is the longest lane.
+      - name: Run the README quick start
+        if: matrix.lane == 'cli'
+        run: bash scripts/examples/test-quick-start.sh
       - name: Test Haxe and Genes PHP trace CLI
         if: matrix.lane == 'cli'
         run: bash packages/cli/scripts/test.sh
