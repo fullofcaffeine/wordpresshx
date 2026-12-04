@@ -774,7 +774,7 @@ class PhpTypedAstLowerer {
 				} else if (PhpStringClosureShape.isFunctionType(variable.t)) {
 					Context.error("reflaxe.php supports only required unary String closures with read-only String captures", expression.pos);
 					[];
-				} else if (!PhpHaxeTypes.record(variable.t).match(NotRecord)) {
+				} else if (isRecordType(variable.t)) {
 					Context.error("reflaxe.php does not yet admit record locals; take the record as a parameter, or write the object literal where it is passed",
 						expression.pos);
 					[];
@@ -1084,6 +1084,9 @@ class PhpTypedAstLowerer {
 				&& fieldRef.get().name == "message"):
 				lowerCaughtExceptionMessage(receiver);
 			case TField(receiver, FInstance(classRef, _, fieldRef))
+				if (PhpHaxeTypes.isRecordClass(classRef.get()) && PhpHaxeTypes.classify(expression.t) == HaxeString):
+				lowerRecordFieldRead(expression, receiver, fieldRef.get().name, RecordString);
+			case TField(receiver, FInstance(classRef, _, fieldRef))
 				if (sources.owns(classRef.get().pos) && PhpHaxeTypes.classify(fieldRef.get().type) == HaxeString):
 				PhpSemanticCapabilities.requireAdmitted(InstanceStringFieldRead);
 				PhpObjectProperty(lowerObjectValue(receiver), memberName(fieldRef.get()));
@@ -1279,6 +1282,9 @@ class PhpTypedAstLowerer {
 			case TCall(target, arguments): lowerStaticApplicationBoolCall(expression, target, arguments);
 			case TField(receiver, FAnon(fieldRef)) if (PhpHaxeTypes.classify(expression.t) == HaxeBool):
 				lowerRecordFieldRead(expression, receiver, fieldRef.get().name, RecordBool);
+			case TField(receiver, FInstance(classRef, _, fieldRef))
+				if (PhpHaxeTypes.isRecordClass(classRef.get()) && PhpHaxeTypes.classify(expression.t) == HaxeBool):
+				lowerRecordFieldRead(expression, receiver, fieldRef.get().name, RecordBool);
 			case TMeta(_, inner) | TParenthesis(inner): lowerBoolValue(inner);
 			case _:
 				Context.error("reflaxe.php supports only Bool literals, Bool locals, logical negation, lazy Bool conjunction/disjunction, and source-owned static Bool calls",
@@ -1383,6 +1389,9 @@ class PhpTypedAstLowerer {
 			case TField(receiver, FInstance(classRef, _, fieldRef)) if (isArrayClass(classRef.get()) && fieldRef.get().name == "length"):
 				lowerProvenIntArrayLength(expression, receiver, intArrayLengths);
 			case TField(receiver, FAnon(fieldRef)) if (isIntType(expression.t)):
+				lowerRecordFieldRead(expression, receiver, fieldRef.get().name, RecordInt);
+			case TField(receiver, FInstance(classRef, _, fieldRef)) if (PhpHaxeTypes.isRecordClass(classRef.get())
+				&& isIntType(expression.t)):
 				lowerRecordFieldRead(expression, receiver, fieldRef.get().name, RecordInt);
 			case TCall(target, arguments):
 				if (isIntArrayPushTarget(target)) {
@@ -1663,7 +1672,8 @@ class PhpTypedAstLowerer {
 					case HaxeStringArray:
 						lowerStringArrayValue(arguments[index]);
 					case HaxeOtherType:
-						lowerRecordValue(arguments[index], requireRecordParameter(parameters[index].name, parameters[index].t, arguments[index].pos));
+						lowerRecordValue(arguments[index], requireRecordParameter(parameters[index].name, parameters[index].t, arguments[index].pos),
+							PhpHaxeTypes.recordClassOf(parameters[index].t));
 					case HaxeVoid | HaxeNullableString | HaxeIntArray:
 						Context.error(STATIC_STRING_PARAMETERS, arguments[index].pos);
 						PhpNull;
@@ -1673,24 +1683,45 @@ class PhpTypedAstLowerer {
 
 	/**
 		A record argument: an object literal, or a record parameter whose
-		type has exactly the parameter's fields.
+		type has exactly the parameter's fields. `recordClass` is the record
+		class the parameter is declared with, or null for a structure.
 
 		An object literal becomes a PHP array literal with its entries in the
 		literal's order, so PHP evaluates the values in the order Haxe does.
 		Each value is lowered by the type of its field, so a null or coerced
 		value is rejected as in any other position of that type.
 
+		A record class's `@:structInit` literal is a call of its generated
+		constructor, with one argument per field in declaration order and
+		null for each field the literal leaves out; it becomes a PHP array
+		literal with the entries in that order. The constructor gives a field
+		its initializer when the argument is null, so a null argument becomes
+		the initializer, a constant, and a field without one must be given.
+
 		Haxe also accepts a record with more fields, or a class instance with
 		the same public fields, where a record is expected. A class instance
-		is not a PHP array, so it is rejected. A record with more fields
-		would work in PHP (the reads find their keys, and PHPStan accepts
-		extra keys), but it is rejected as well, conservatively: nothing
-		needs it yet, and it keeps each record's PHP array to exactly the
-		keys its declared type names, for later code that passes records on
-		to PHP that iterates or stores them.
+		that is not a record class is not a PHP array, so it is rejected, and
+		a record class value goes only where its own class is expected: Haxe
+		types it by its class, and nothing needs it passed as a structure
+		yet. A record with more fields would work in PHP (the reads find
+		their keys, and PHPStan accepts extra keys), but it is rejected as
+		well, conservatively: nothing needs it yet, and it keeps each
+		record's PHP array to exactly the keys its declared type names, for
+		later code that passes records on to PHP that iterates or stores
+		them.
 	**/
-	function lowerRecordValue(expression:TypedExpr, fields:Array<PhpRecordField>):PhpExpr {
+	function lowerRecordValue(expression:TypedExpr, fields:Array<PhpRecordField>, recordClass:Null<ClassType>):PhpExpr {
 		return switch (expression.expr) {
+			case TNew(classRef, _, arguments) if (PhpHaxeTypes.isRecordClass(classRef.get())):
+				if (recordClass == null || classKey(classRef.get()) != classKey(recordClass)) {
+					Context.error("reflaxe.php passes a record class value only where that class is expected", expression.pos);
+					return PhpNull;
+				}
+				PhpSemanticCapabilities.requireAdmitted(ReadOnlyRecordClass);
+				lowerRecordClassLiteral(expression, classRef.get(), arguments, fields);
+			case TObjectDecl(_) if (recordClass != null):
+				Context.error("reflaxe.php builds a record class value only with its @:structInit literal", expression.pos);
+				PhpNull;
 			case TObjectDecl(values):
 				if (values.length != fields.length) {
 					Context.error("reflaxe.php record literals must give each field of the record exactly once", expression.pos);
@@ -1706,6 +1737,12 @@ class PhpTypedAstLowerer {
 				}
 				PhpLongArray(entries);
 			case TLocal(variable):
+				final localClass = PhpHaxeTypes.recordClassOf(variable.t);
+				if ((localClass == null) != (recordClass == null)
+					|| (localClass != null && recordClass != null && classKey(localClass) != classKey(recordClass))) {
+					Context.error("reflaxe.php passes a record class value only where that class is expected", expression.pos);
+					return PhpNull;
+				}
 				switch (PhpHaxeTypes.record(variable.t)) {
 					case Record(localFields) if (PhpHaxeTypes.sameRecordFields(localFields, fields)):
 						PhpVar(variable.name);
@@ -1716,10 +1753,157 @@ class PhpTypedAstLowerer {
 						Context.error("reflaxe.php supports only an object literal or a record parameter as a record value", expression.pos);
 						PhpNull;
 				}
-			case TMeta(_, inner) | TParenthesis(inner): lowerRecordValue(inner, fields);
+			// Haxe types a @:structInit literal as a block holding the constructor call.
+			case TMeta(_, inner) | TParenthesis(inner) | TBlock([inner]): lowerRecordValue(inner, fields, recordClass);
+			case TBlock(statements) if (statements.length > 1 && isRecordClassConstruction(statements[statements.length - 1])):
+				lowerRecordValue(withoutOrderLocals(expression, statements), fields, recordClass);
 			case _:
 				Context.error("reflaxe.php supports only an object literal or a record parameter as a record value", expression.pos);
 				PhpNull;
+		}
+	}
+
+	/**
+		The PHP array of a record class's `@:structInit` literal: one entry
+		per constructor argument, which Haxe names after the field it sets,
+		in that order. Haxe passes an optional argument as `Null<T>`, so a
+		given value may arrive wrapped in an unchecked conversion to
+		`Null<T>` that changes nothing at run time; the conversion is dropped
+		and the value lowered by the field's type.
+	**/
+	function lowerRecordClassLiteral(expression:TypedExpr, classType:ClassType, arguments:Array<TypedExpr>, fields:Array<PhpRecordField>):PhpExpr {
+		final parameters = switch (TypeTools.follow(classType.constructor.get().type)) {
+			case TFun(declared, _): declared;
+			case _: [];
+		};
+		if (parameters.length != arguments.length || parameters.length != fields.length) {
+			Context.error("reflaxe.php internal error: a @:structInit literal does not give one argument per field", expression.pos);
+			return PhpNull;
+		}
+		final entries:Array<PhpArrayEntry> = [];
+		for (index in 0...arguments.length) {
+			final matching = fields.filter(field -> field.name == parameters[index].name);
+			if (matching.length != 1) {
+				Context.error("reflaxe.php internal error: a @:structInit constructor argument names no field", expression.pos);
+				return PhpNull;
+			}
+			final field = matching[0];
+			final argument = withoutNullCast(arguments[index], field.type);
+			final value = switch (argument.expr) {
+				case TConst(TNull):
+					final initializer = field.initializer;
+					if (initializer == null) {
+						Context.error("reflaxe.php record class field " + field.name + " has no initializer, so its literal must give it a value",
+							argument.pos);
+						PhpNull;
+					} else {
+						lowerRecordFieldValue(initializer, field.type);
+					}
+				case _:
+					lowerRecordFieldValue(argument, field.type);
+			};
+			entries.push({key: PhpString(field.name), value: value});
+		}
+		return PhpLongArray(entries);
+	}
+
+	/**
+		A `@:structInit` literal whose values call code. Haxe keeps the order
+		the literal is written in by computing some values into locals
+		before the constructor call (`{var a = f(); new Card(a, g(), null)}`),
+		and passes each local as its argument. A PHP array literal evaluates
+		its entries in argument order, so each local's value is put back in
+		its argument when that keeps Haxe's order: the locals are used in the
+		order they are computed, once each, and every other argument that can
+		run code comes after the last of them. Otherwise the literal names
+		its fields in another order than the class declares them, which a PHP
+		array literal cannot evaluate in Haxe's order.
+	**/
+	static function withoutOrderLocals(expression:TypedExpr, statements:Array<TypedExpr>):TypedExpr {
+		final construction = statements[statements.length - 1];
+		final values = new Map<Int, TypedExpr>();
+		final order:Array<Int> = [];
+		for (index in 0...statements.length - 1) {
+			switch (statements[index].expr) {
+				case TVar(variable, initial) if (initial != null && !values.exists(variable.id)):
+					values.set(variable.id, initial);
+					order.push(variable.id);
+				case _:
+					Context.error("reflaxe.php supports only an object literal or a record parameter as a record value", expression.pos);
+					return construction;
+			}
+		}
+		return switch (construction.expr) {
+			case TNew(classRef, parameters, arguments):
+				var next = 0;
+				var lastLocal = -1;
+				final rewritten:Array<TypedExpr> = [];
+				for (index in 0...arguments.length) {
+					final local = orderLocal(arguments[index], values);
+					if (local != null) {
+						if (next >= order.length || order[next] != local) {
+							Context.error(REORDERED_LITERAL, expression.pos);
+						}
+						next++;
+						lastLocal = index;
+						rewritten.push(values.get(local));
+					} else {
+						rewritten.push(arguments[index]);
+					}
+				}
+				if (next != order.length) {
+					Context.error(REORDERED_LITERAL, expression.pos);
+				}
+				for (index in 0...arguments.length) {
+					if (index < lastLocal && orderLocal(arguments[index], values) == null && !isWithoutEffects(arguments[index])) {
+						Context.error(REORDERED_LITERAL, expression.pos);
+					}
+				}
+				{expr: TNew(classRef, parameters, rewritten), pos: construction.pos, t: construction.t};
+			case _:
+				construction;
+		}
+	}
+
+	static inline final REORDERED_LITERAL = "reflaxe.php lowers a record class literal whose values call code only when it names the fields in the class's declaration order";
+
+	/** The id of the order local an argument passes, or null when it passes another value. **/
+	static function orderLocal(argument:TypedExpr, values:Map<Int, TypedExpr>):Null<Int> {
+		return switch (argument.expr) {
+			case TLocal(variable) if (values.exists(variable.id)): variable.id;
+			case TCast(inner, null) | TParenthesis(inner) | TMeta(_, inner): orderLocal(inner, values);
+			case _: null;
+		}
+	}
+
+	/** A constant or a local: an argument whose evaluation runs no code, so its place in the evaluation order does not matter. **/
+	static function isWithoutEffects(argument:TypedExpr):Bool {
+		return switch (argument.expr) {
+			case TConst(_) | TLocal(_): true;
+			case TCast(inner, null) | TParenthesis(inner) | TMeta(_, inner): isWithoutEffects(inner);
+			case _: false;
+		}
+	}
+
+	static function isRecordClassConstruction(expression:TypedExpr):Bool {
+		return switch (expression.expr) {
+			case TNew(classRef, _, _): PhpHaxeTypes.isRecordClass(classRef.get());
+			case _: false;
+		}
+	}
+
+	/** An argument without the conversion to `Null<T>` that Haxe adds for an optional parameter, when the value inside has the field's type. **/
+	static function withoutNullCast(argument:TypedExpr, type:PhpRecordFieldType):TypedExpr {
+		return switch (argument.expr) {
+			case TCast(inner, null) if (sameRecordFieldType(inner.t, type)): inner;
+			case _: argument;
+		}
+	}
+
+	static function sameRecordFieldType(type:Type, expected:PhpRecordFieldType):Bool {
+		return switch [PhpHaxeTypes.classify(type), expected] {
+			case [HaxeString, RecordString] | [HaxeInt, RecordInt] | [HaxeBool, RecordBool]: true;
+			case _: false;
 		}
 	}
 
@@ -1758,6 +1942,9 @@ class PhpTypedAstLowerer {
 		return switch (expression.expr) {
 			case TConst(TThis): PhpVar("this");
 			case TLocal(variable) if (ownedClass(variable.t) != null): PhpVar(variable.name);
+			case TNew(classRef, _, _) if (PhpHaxeTypes.isRecordClass(classRef.get())):
+				Context.error("reflaxe.php builds a record class value only as the argument of a parameter of that class", expression.pos);
+				PhpNull;
 			case TNew(classRef, _, arguments) if (sources.owns(classRef.get().pos)):
 				PhpSemanticCapabilities.requireAdmitted(SourceOwnedConstructorCall);
 				PhpNew(className(classRef.get()), arguments.map(lowerStringValue));
@@ -1768,11 +1955,23 @@ class PhpTypedAstLowerer {
 		}
 	}
 
+	/**
+		A record, or an anonymous structure that is not one: a type whose
+		values reflaxe.php could only lower as records. A `@:structInit` class
+		that breaks the record class rules is an ordinary class instead.
+	**/
+	static function isRecordType(type:Type):Bool {
+		return switch (PhpHaxeTypes.record(type)) {
+			case NotRecord: false;
+			case RejectedRecord(_, _): !PhpHaxeTypes.isStructInitInstance(type);
+			case Record(_): true;
+		}
+	}
+
+	/** The source-owned class of an object type; null for any other type, a record class among them, whose values are PHP arrays. **/
 	function ownedClass(type:Type):Null<ClassType> {
 		return switch (TypeTools.follow(type)) {
-			case TInst(classRef, _):
-				final classType = classRef.get();
-				sources.owns(classType.pos) ? classType : null;
+			case TInst(classRef, _): final classType = classRef.get(); sources.owns(classType.pos) && !PhpHaxeTypes.isRecordClass(classType) ? classType : null;
 			case _: null;
 		}
 	}
