@@ -89,6 +89,10 @@ EXPECTED_BLOCK = {
 EXPECTED_DEPENDENCIES = ["react-jsx-runtime", "wp-block-editor", "wp-blocks", "wp-components"]
 
 
+def canonical(value: object) -> str:
+    return json.dumps(value, sort_keys=True)
+
+
 def copy_source(destination: Path) -> Path:
     """Copy the example's tracked and untracked-but-not-ignored files, as a fresh clone would have them."""
     listed = subprocess.run(
@@ -132,7 +136,8 @@ def build(cli: Path, scratch: Path) -> dict[str, object]:
     entries = plugin_blocks.assert_package_holds(project, SLUG, published)
 
     metadata = json.loads((plugin / "blocks/recipe/block.json").read_text())
-    assert metadata == EXPECTED_BLOCK, metadata
+    # Compared as canonical JSON text: Python's == takes False for 0 and 2.0 for 2.
+    assert canonical(metadata) == canonical(EXPECTED_BLOCK), metadata
     dependencies, version = plugin_blocks.parse_asset(plugin / "blocks/recipe/editor.asset.php")
     assert dependencies == EXPECTED_DEPENDENCIES, dependencies
     return {

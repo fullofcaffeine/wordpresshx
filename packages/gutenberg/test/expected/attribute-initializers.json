@@ -1,0 +1,15 @@
+{
+  "attributes": {
+    "count": {"type": "integer", "default": 3},
+    "limit": {"type": "integer", "default": 10},
+    "note": {"type": "string", "source": "text", "selector": ".panel__note", "default": ""},
+    "offset": {"type": "integer", "default": -2},
+    "open": {"type": "boolean", "default": false},
+    "ratio": {"type": "number", "default": 0.5},
+    "scale": {"type": "number", "default": 2},
+    "tags": {"type": "array", "default": ["news", "sport"]},
+    "title": {"type": "string", "default": "Untitled"},
+    "tone": {"type": "string", "enum": ["info", "warning"], "default": "warning"}
+  },
+  "editUpdate": "props.setAttributes({\"note\": next, \"count\": attributes.count + 1});"
+}
