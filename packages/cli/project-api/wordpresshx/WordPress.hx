@@ -87,10 +87,11 @@ typedef PluginDefinition = {
 /**
 	A WordPress action. `Callback` is the native argument list that WordPress
 	passes to listeners, written as a Haxe function type. `Hooks` holds the
-	reviewed actions; `Hook.declareAction` declares any other.
+	reviewed actions, `CoreHooks` the WordPress 7.0 actions generated from core
+	docblocks; `Hook.declareAction` declares any other.
 **/
 abstract ActionHook<Callback>(String) {
-	@:allow(wordpresshx.Hooks) function new(name:String) {
+	@:allow(wordpresshx.Hooks) @:allow(wordpresshx.CoreHooks) function new(name:String) {
 		this = name;
 	}
 }
@@ -98,11 +99,12 @@ abstract ActionHook<Callback>(String) {
 /**
 	A WordPress filter. The first parameter of `Callback` is the filtered value,
 	the remaining parameters are the extra native arguments, and the return
-	type is the filtered value type. `Hooks` holds the reviewed filters;
-	`Hook.declareFilter` declares any other.
+	type is the filtered value type. `Hooks` holds the reviewed filters,
+	`CoreHooks` the generated WordPress 7.0 filters; `Hook.declareFilter`
+	declares any other.
 **/
 abstract FilterHook<Callback>(String) {
-	@:allow(wordpresshx.Hooks) function new(name:String) {
+	@:allow(wordpresshx.Hooks) @:allow(wordpresshx.CoreHooks) function new(name:String) {
 		this = name;
 	}
 }
@@ -228,7 +230,9 @@ final class Hook {
 		argument of another type. The name uses lowercase letters, digits, and
 		underscores. A hook that `Hooks` reviews cannot be declared, nor `all`,
 		`doing_it_wrong_run`, or `doing_it_wrong_trigger_error`, which the
-		adapter's own mismatch report fires. Two fields that declare one hook
+		adapter's own mismatch report fires. A WordPress 7.0 core hook is
+		declared as its own kind; declaring one that `CoreHooks` covers
+		replaces its contract in this plugin, with a compile warning. Two fields that declare one hook
 		are refused where the second is registered in `WordPress.plugin`; a
 		declaration that no registration uses is not compared with others.
 
@@ -2428,10 +2432,10 @@ final class WordPress {
 	static function hookContract(expression:Expr, isFilter:Bool, label:String):HookContract {
 		final typed = Context.typeExpr(expression);
 		final source = switch unwrap(typed).expr {
-			case TField(_, FStatic(owner, field)): {owner: owner.get(), field: field.get()};
+			case TField(_, FStatic(owner, field)): reviewedAlias(owner.get(), field.get());
 			case _:
 				Context.error(label
-					+ " requires a hook reference: a field of wordpresshx.WordPress.Hooks, such as Hooks.theTitle, or a static field declared with "
+					+ " requires a hook reference: a field of wordpresshx.CoreHooks, such as CoreHooks.theContent, or a static field declared with "
 					+ (isFilter ? "Hook.declareFilter" : "Hook.declareAction"),
 					expression.pos);
 		};
@@ -2444,6 +2448,19 @@ final class WordPress {
 		}
 		final declaration = source.owner.pack.concat([source.owner.name, source.field.name]).join(".");
 		return declaredContract(reference.isFilter, reference.name, reference.callbackType, declaration, expression.pos, expression.pos);
+	}
+
+	/**
+		`CoreHooks.theTitle` is initialized with `Hooks.theTitle`: a field of
+		`CoreHooks` that names a field of `Hooks` stands for that reviewed field.
+	**/
+	static function reviewedAlias(owner:ClassType, field:ClassField):{owner:ClassType, field:ClassField} {
+		final initializer = owner.module == "wordpresshx.CoreHooks" ? field.expr() : null;
+		return switch initializer == null ? null : unwrap(initializer).expr {
+			case TField(_, FStatic(target, targetField)) if (isApiType(target.get().module, target.get().name, "Hooks")):
+				{owner: target.get(), field: targetField.get()};
+			case _: {owner: owner, field: field};
+		};
 	}
 
 	/** The hook one static field refers to, or null for a field that is not a hook reference. */
@@ -2569,6 +2586,39 @@ final class WordPress {
 		if (reviewed != null) {
 			Context.fatalError("`" + name + "` has a reviewed contract; register Hooks." + reviewed + " instead of declaring it", namePosition);
 		}
+		// A plugin may replace a generated contract with its own, with a warning;
+		// it may not declare a filter whose value is never a String, Int or Bool,
+		// nor a core hook as the other kind.
+		final core = coreHook(name);
+		final generatedField = core == null ? null : core.field;
+		if (core != null && (generatedField == null || declaration != "wordpresshx.CoreHooks." + generatedField)) {
+			final refusal = core.refusal;
+			if (refusal != null) {
+				Context.fatalError("`" + name + "` cannot be declared: " + refusal, namePosition);
+			}
+			if (core.isFilter != isFilter) {
+				Context.fatalError("`"
+					+ name
+					+ "` is a WordPress 7.0 "
+					+
+					(core.isFilter ? "filter, and an action adapter would make apply_filters return null; declare it with Hook.declareFilter" : "action; declare it with Hook.declareAction"),
+					namePosition);
+			}
+			final caution = core.caution;
+			// Warn where the hook is declared, not again where the field is registered.
+			if (declaration == null && generatedField != null) {
+				Context.warning("`" + name + "` has a generated WordPress 7.0 contract, CoreHooks." + generatedField + " " + core.signature
+					+ "; this declaration replaces it in this plugin",
+					namePosition);
+			} else if (declaration == null && caution != null) {
+				Context.warning("`"
+					+ name
+					+ "` has no generated WordPress 7.0 contract, because scripts/wordpress-hooks/overrides.json removes it: "
+					+ caution
+					+ " This declaration is the plugin's own contract",
+					namePosition);
+			}
+		}
 		final role = label + " `" + name + "`";
 		final signature = switch Context.follow(callbackType) {
 			case TFun(arguments, result): {arguments: arguments, result: result};
@@ -2643,6 +2693,135 @@ final class WordPress {
 				position);
 		}
 		return Context.fatalError(role + " type " + TypeTools.toString(type) + " has no native PHP type in this profile; use String, Int, or Bool", position);
+	}
+
+	/**
+		`CoreHooks` as read once: its fields by name, the kind of each hook
+		without a contract, the reasons of the filters it refuses or whose
+		contract an override removes, and the file it came from. A compile
+		server keeps this across compiles; wphx writes the API to a new
+		directory for each build, so another file means another `CoreHooks`.
+	**/
+	static var coreIndex:Null<{
+		source:String,
+		fields:Map<String, ClassField>,
+		withoutContract:Map<String, Bool>,
+		refused:Map<String, String>,
+		overridden:Map<String, String>
+	}>;
+
+	/**
+		What `CoreHooks` knows of a WordPress 7.0 hook: the field of its
+		generated contract and its signature, or, for a hook without one, its
+		kind and, for a filter, why: a value that is never a String, Int or Bool
+		(`refusedFilters`, `refusal`) or an override (`overriddenFilters`,
+		`caution`). Null for a name that WordPress 7.0 does not fire with a
+		literal name. The generator names each field after its hook in camel
+		case, and that field's initializer must name the hook itself.
+	**/
+	static function coreHook(name:String):Null<{
+		field:Null<String>,
+		signature:String,
+		isFilter:Bool,
+		refusal:Null<String>,
+		caution:Null<String>
+	}> {
+		final core = switch Context.getType("wordpresshx.CoreHooks") {
+			case TInst(reference, _): reference.get();
+			case _: return null;
+		};
+		final source = Context.getPosInfos(core.pos).file;
+		final cached = coreIndex;
+		final index = if (cached != null && cached.source == source) {
+			cached;
+		} else {
+			final fields = new Map<String, ClassField>();
+			final withoutContract = new Map<String, Bool>();
+			final refused = new Map<String, String>();
+			final overridden = new Map<String, String>();
+			for (field in core.statics.get()) {
+				fields.set(field.name, field);
+				final reasons = field.name == "refusedFilters" ? refused : field.name == "overriddenFilters" ? overridden : null;
+				final kinds = field.name == "filtersWithoutContract" || field.name == "actionsWithoutContract";
+				final initializer = reasons != null || kinds ? field.expr() : null;
+				switch initializer == null ? null : initializer.expr {
+					case TArrayDecl(names):
+						for (listed in names) {
+							switch listed.expr {
+								case TConst(TString(value)) if (reasons != null):
+									// "<hook>: <reason>"
+									final colon = value.indexOf(": ");
+									reasons.set(value.substr(0, colon), value.substr(colon + 2));
+								case TConst(TString(value)):
+									withoutContract.set(value, field.name == "filtersWithoutContract");
+								case _:
+							}
+						}
+					case _:
+				}
+			}
+			coreIndex = {
+				source: source,
+				fields: fields,
+				withoutContract: withoutContract,
+				refused: refused,
+				overridden: overridden
+			};
+		};
+		final refusal = index.refused.get(name);
+		final caution = index.overridden.get(name);
+		if (refusal != null || caution != null) {
+			return {
+				field: null,
+				signature: "",
+				isFilter: true,
+				refusal: refusal,
+				caution: caution
+			};
+		}
+		final withoutContract = index.withoutContract.get(name);
+		if (withoutContract != null) {
+			return {
+				field: null,
+				signature: "",
+				isFilter: withoutContract,
+				refusal: null,
+				caution: null
+			};
+		}
+		var lead = 0;
+		while (lead < name.length && name.charAt(lead) == "_") {
+			lead++;
+		}
+		final words = name.substr(lead).split("_");
+		final field = index.fields.get(name.substr(0, lead)
+			+ words[0]
+			+ [for (word in words.slice(1)) word.charAt(0).toUpperCase() + word.substr(1)].join(""));
+		final initializer = field == null ? null : field.expr();
+		return switch initializer == null ? null : unwrap(initializer).expr {
+			case TCall({expr: TField(_, FStatic(owner, constructor))}, [{expr: TConst(TString(value))}])
+				if (value == name && constructor.get().name == "_new" && isHookConstructor(owner.get())):
+				final callback = switch Context.follow(field.type) {
+					case TAbstract(hook, [callback]): {
+							isFilter: isApiType(hook.get().module, hook.get().name, "FilterHook"),
+							type: Context.follow(callback)
+						};
+					case _: return null;
+				};
+				{
+					field: field.name,
+					signature: switch callback.type {
+						case TFun(arguments, result):
+							"(" + [for (argument in arguments) argument.name + ":" + TypeTools.toString(argument.t)].join(", ") + ") -> " +
+								TypeTools.toString(result);
+						case _: "";
+					},
+					isFilter: callback.isFilter,
+					refusal: null,
+					caution: null
+				};
+			case _: null;
+		};
 	}
 
 	/** The `Hooks` field that reviews this hook, or null. */
@@ -3573,16 +3752,27 @@ final class WordPress {
 		final hookArguments = settingsSplit(arguments);
 		if (hookArguments > contract.arguments.length) {
 			// A declared contract says what the code firing the hook passes; WordPressHx did not review it.
+			final declaration = contract.declaration;
+			final generated = declaration != null && StringTools.startsWith(declaration, "wordpresshx.CoreHooks.");
+			final passer = if (declaration == null) {
+				"WordPress";
+			} else if (generated) {
+				"the generated contract " + declaration.substr("wordpresshx.".length);
+			} else {
+				"the contract declared by " + declaration;
+			};
 			Context.error(role
 				+ " accepts "
 				+ count(hookArguments, "argument")
 				+ ", but "
-				+ (contract.declaration == null ? "WordPress passes at most " : "the contract declared by " + contract.declaration + " passes at most ")
+				+ passer
+				+ " passes at most "
 				+ count(contract.arguments.length, "argument")
 				+ " to `"
 				+ contract.name
 				+ "` "
-				+ contractSignature(contract),
+				+ contractSignature(contract)
+				+ (generated ? "; its documentation names the arguments it leaves out" : ""),
 				position);
 		}
 		if (contract.isFilter && hookArguments == 0) {

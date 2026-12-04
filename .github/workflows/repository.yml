@@ -280,6 +280,13 @@ jobs:
       - name: Build the first-vertical example and check it in WordPress 7.0
         if: matrix.lane == 'compiler'
         run: bash scripts/examples/test-first-vertical.sh
+      # Uses the wphx build and the WordPress image of the step above. The
+      # step timeout names a hung WordPress or Docker call instead of letting
+      # it run into the lane timeout.
+      - name: Check generated WordPress 7.0 core hook contracts
+        if: matrix.lane == 'compiler'
+        timeout-minutes: 6
+        run: bash scripts/wordpress-hooks/test.sh packages/cli/build/wphx.js
 
       # cli lane
       # The README quick start as written: build and link wphx, then run
