@@ -86,13 +86,13 @@ class PrivateBridge {
 	public static function find(\WP_REST_Request $request) {
 		$id = $request->get_url_params()['id'] ?? null;
 		if ( \is_int( $id ) && $id >= -2147483648 && $id <= 2147483647 ) {
-			$record = \Private\Probe\Notes::find( $id );
-			if ( null === $record ) {
+			$record = (array) \Private\Probe\Notes::find( $id );
+			/* (array) null is an empty array, and a record always has fields: the handler returned null. */
+			if ( array() === $record ) {
 				return new \WP_Error( 'wordpresshx_not_found', 'Not found.', array(
 					'status' => 404,
 				) );
 			}
-			$record = (array) $record;
 			$record = array(
 				'id'    => $record['id'] ?? null,
 				'title' => $record['title'] ?? null,

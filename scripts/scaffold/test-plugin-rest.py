@@ -263,12 +263,12 @@ EXPECTED_ADAPTER_LINES = [
     "\t\treturn new \\WP_Error( 'rest_invalid_param', 'Invalid parameter(s): id', array(",
     "\tpublic static function greet(\\WP_REST_Request $request) {",
     "\t\tif ( \\is_string( $name ) && \\wp_is_valid_utf8( $name ) ) {",
-    # Null<Todo>: null answers 404 before the record is checked.
+    # Null<Todo>: null, which (array) turns into an empty array, answers 404
+    # before the record is checked.
     "\tpublic static function lookup(\\WP_REST_Request $request) {",
-    "\t\t\tif ( null === $record ) {",
+    "\t\t\tif ( array() === $record ) {",
     "\t\t\t\treturn new \\WP_Error( 'wordpresshx_not_found', 'Not found.', array(",
     "\t\t\t\t\t'status' => 404,",
-    "\t\t\t$record = (array) $record;",
     "\tpublic static function can_edit_posts(\\WP_REST_Request $request): bool {",
     "\t\tunset( $request );",
     "\t\treturn \\current_user_can( 'edit_posts' );",

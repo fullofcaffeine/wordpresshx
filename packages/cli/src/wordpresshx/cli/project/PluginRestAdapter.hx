@@ -47,10 +47,12 @@ class PluginRestAdapter {
 		final source = PluginPhpTarget.source(handler.location);
 		final call = PhpStaticCall("\\" + privateClass, handler.methodName, PluginHookAdapter.callArguments(plan, handler.parameters));
 		final pathParameters = [for (parameter in handler.parameters) if (!plan.isSetting(parameter)) parameter];
+		// The private runtime documents a Null<Record> method as returning an object, so a
+		// test for null would be always false to PHPStan; the (array) result is empty only for null.
 		final result:Array<PhpStmt> = handler.nullable ? [
-			PhpLocal("record", call),
-			PhpIf(PhpBinop("===", PhpNull, PhpVar("record")), [PhpReturn(error("wordpresshx_not_found", "Not found.", 404))]),
-			PhpLocal("record", PhpCastArray(PhpVar("record")))
+			PhpLocal("record", PhpCastArray(call)),
+			PhpComment(NULL_RECORD),
+			PhpIf(PhpBinop("===", PhpLongArray([]), PhpVar("record")), [PhpReturn(error("wordpresshx_not_found", "Not found.", 404))])
 		] : [PhpLocal("record", PhpCastArray(call))];
 		final respond:Array<PhpStmt> = result.concat([
 			PhpLocal("record", PhpLongArray([
@@ -93,6 +95,9 @@ class PluginRestAdapter {
 			handler.nullable ? "The typed record, a 404 error when the handler returns null, or an error when a value does not match its declared type." : "The typed record, or an error when a value does not match its declared type.");
 		return new PhpMethod(PhpPublic, true, false, id(handler.methodName), [requestParameter()], source, null, body, null, documentation);
 	}
+
+	/** Why an empty array means that a `Null<Record>` handler returned null. */
+	static inline final NULL_RECORD = "(array) null is an empty array, and a record always has fields: the handler returned null.";
 
 	/** The `permission_callback` for one capability, shared by every route that requires it. */
 	public static function permissionMethod(capability:String, source:PhpSourceRange):PhpMethod {
