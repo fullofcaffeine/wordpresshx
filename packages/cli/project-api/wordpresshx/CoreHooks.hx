@@ -219,12 +219,8 @@ final class CoreHooks {
 
 		`do_action( 'add_term_relationship', int $object_id, int $tt_id, string $taxonomy )` in
 		`wp-includes/taxonomy.php`, line 2889.
-		Left out: `$tt_id` (`int`) and the arguments after it. Narrowed by
-		scripts/wordpress-hooks/overrides.json: documented as int $tt_id, but wp_set_object_terms() passes
-		the term taxonomy ID from term_exists(), a numeric string, on every post save
-		(wp-includes/taxonomy.php line 2889; recorded by scripts/wordpress-hooks/type-recorder.php).
 	**/
-	public static final addTermRelationship:ActionHook<(objectId:Int) -> Void> = new ActionHook("add_term_relationship");
+	public static final addTermRelationship:ActionHook<(objectId:Int, ttId:Int, taxonomy:String) -> Void> = new ActionHook("add_term_relationship");
 
 	/**
 		Filters whether or not to add a `__trashed` suffix to the name of trashed posts that match the
@@ -277,12 +273,8 @@ final class CoreHooks {
 
 		`do_action( 'added_term_relationship', int $object_id, int $tt_id, string $taxonomy )` in
 		`wp-includes/taxonomy.php`, line 2909.
-		Left out: `$tt_id` (`int`) and the arguments after it. Narrowed by
-		scripts/wordpress-hooks/overrides.json: documented as int $tt_id, but wp_set_object_terms() passes
-		the term taxonomy ID from term_exists(), a numeric string, on every post save
-		(wp-includes/taxonomy.php line 2909; recorded by scripts/wordpress-hooks/type-recorder.php).
 	**/
-	public static final addedTermRelationship:ActionHook<(objectId:Int) -> Void> = new ActionHook("added_term_relationship");
+	public static final addedTermRelationship:ActionHook<(objectId:Int, ttId:Int, taxonomy:String) -> Void> = new ActionHook("added_term_relationship");
 
 	/**
 		Filters whether to display additional capabilities for the user.
@@ -1318,12 +1310,8 @@ final class CoreHooks {
 		Fires immediately after a comment has been removed from the object cache.
 
 		`do_action( 'clean_comment_cache', int $id )` in `wp-includes/comment.php`, line 3425.
-		Left out: `$id` (`int`). Narrowed by scripts/wordpress-hooks/overrides.json: documented as int
-		$id, but clean_comment_cache() passes the IDs it was given, such as a comment's comment_ID, a
-		numeric string (wp-includes/comment.php line 3425; recorded by
-		scripts/wordpress-hooks/type-recorder.php).
 	**/
-	public static final cleanCommentCache:ActionHook<() -> Void> = new ActionHook("clean_comment_cache");
+	public static final cleanCommentCache:ActionHook<(id:Int) -> Void> = new ActionHook("clean_comment_cache");
 
 	/**
 		Fires immediately after a network has been removed from the object cache.
@@ -1417,12 +1405,8 @@ final class CoreHooks {
 
 		`do_action( 'comment_atom_entry', int $comment_id, int $comment_post_id )` in
 		`wp-includes/feed-atom-comments.php`, line 141.
-		Left out: `$comment_id` (`int`) and the arguments after it. Narrowed by
-		scripts/wordpress-hooks/overrides.json: documented as int $comment_id, but
-		wp-includes/feed-atom-comments.php line 141 passes $comment->comment_ID, which WP_Comment declares
-		as a numeric string.
 	**/
-	public static final commentAtomEntry:ActionHook<() -> Void> = new ActionHook("comment_atom_entry");
+	public static final commentAtomEntry:ActionHook<(commentId:Int, commentPostId:Int) -> Void> = new ActionHook("comment_atom_entry");
 
 	/**
 		Filters the comment author's name for display.
@@ -1885,12 +1869,8 @@ final class CoreHooks {
 
 		`do_action( 'commentrss2_item', int $comment_id, int $comment_post_id )` in
 		`wp-includes/feed-rss2-comments.php`, line 119.
-		Left out: `$comment_id` (`int`) and the arguments after it. Narrowed by
-		scripts/wordpress-hooks/overrides.json: documented as int $comment_id, but
-		wp-includes/feed-rss2-comments.php line 119 passes $comment->comment_ID, which WP_Comment declares
-		as a numeric string.
 	**/
-	public static final commentrss2Item:ActionHook<() -> Void> = new ActionHook("commentrss2_item");
+	public static final commentrss2Item:ActionHook<(commentId:Int, commentPostId:Int) -> Void> = new ActionHook("commentrss2_item");
 
 	/**
 		Fires at the end of the Atom comment feed header.
@@ -2330,13 +2310,12 @@ final class CoreHooks {
 
 		`apply_filters( 'day_link', string $daylink, int $year, int $month, int $day )` in
 		`wp-includes/link-template.php`, line 655.
-		Left out: `$year` (`int`) and the arguments after it. Narrowed by
-		scripts/wordpress-hooks/overrides.json: documented as int $year, $month and $day, but
-		wp_get_archives() passes the fields of $wpdb->get_results() rows, numeric strings
-		(wp-includes/general-template.php line 2147), and redirect_canonical() passes substr() pieces of
-		?m= (wp-includes/canonical.php line 287; recorded by scripts/wordpress-hooks/type-recorder.php).
+		Left out: `$month` (`int`) and the arguments after it. Narrowed by
+		scripts/wordpress-hooks/overrides.json: documented as int $month and $day, but
+		redirect_canonical() passes substr() pieces of ?m=, such as '05', which is not the decimal form of
+		an Int (wp-includes/canonical.php line 287).
 	**/
-	public static final dayLink:FilterHook<(daylink:String) -> String> = new FilterHook("day_link");
+	public static final dayLink:FilterHook<(daylink:String, year:Int) -> String> = new FilterHook("day_link");
 
 	/**
 		Fires after all meta box sections have been output, before the closing #post-body div.
@@ -2447,11 +2426,8 @@ final class CoreHooks {
 		Fires before a link is deleted.
 
 		`do_action( 'delete_link', int $link_id )` in `wp-admin/includes/bookmark.php`, line 98.
-		Left out: `$link_id` (`int`). Narrowed by scripts/wordpress-hooks/overrides.json: documented as
-		int $link_id, but wp_delete_user() passes link IDs from $wpdb->get_col(), numeric strings
-		(wp-admin/includes/user.php line 414).
 	**/
-	public static final deleteLink:ActionHook<() -> Void> = new ActionHook("delete_link");
+	public static final deleteLink:ActionHook<(linkId:Int) -> Void> = new ActionHook("delete_link");
 
 	/**
 		Fires immediately before an option is deleted.
@@ -2507,12 +2483,11 @@ final class CoreHooks {
 
 		`do_action( 'delete_term', int $term, int $tt_id, string $taxonomy, WP_Term $deleted_term, array
 		$object_ids )` in `wp-includes/taxonomy.php`, line 2216.
-		Left out: `$tt_id` (`int`) and the arguments after it. Narrowed by
-		scripts/wordpress-hooks/overrides.json: documented as int $tt_id, but wp_delete_term() passes the
-		term taxonomy ID from the database, a numeric string (wp-includes/taxonomy.php line 2216; recorded
-		by scripts/wordpress-hooks/type-recorder.php).
+		Left out: `$deleted_term` (`WP_Term`) and the arguments after it. A callback takes only String,
+		Int and Bool arguments in this profile. This contract gains typed object arguments when they land
+		(wordpresshx-khj.1.31).
 	**/
-	public static final deleteTerm:ActionHook<(term:Int) -> Void> = new ActionHook("delete_term");
+	public static final deleteTerm:ActionHook<(term:Int, ttId:Int, taxonomy:String) -> Void> = new ActionHook("delete_term");
 
 	/**
 		Fires immediately before an object-term relationship is deleted.
@@ -2528,11 +2503,8 @@ final class CoreHooks {
 		Fires immediately before a term taxonomy ID is deleted.
 
 		`do_action( 'delete_term_taxonomy', int $tt_id )` in `wp-includes/taxonomy.php`, line 2181.
-		Left out: `$tt_id` (`int`). Narrowed by scripts/wordpress-hooks/overrides.json: documented as int
-		$tt_id, but wp_delete_term() passes the term taxonomy ID from the database, a numeric string
-		(wp-includes/taxonomy.php line 2181; recorded by scripts/wordpress-hooks/type-recorder.php).
 	**/
-	public static final deleteTermTaxonomy:ActionHook<() -> Void> = new ActionHook("delete_term_taxonomy");
+	public static final deleteTermTaxonomy:ActionHook<(ttId:Int) -> Void> = new ActionHook("delete_term_taxonomy");
 
 	/**
 		Fires immediately before a theme deletion attempt.
@@ -2584,11 +2556,8 @@ final class CoreHooks {
 		Fires after a link has been deleted.
 
 		`do_action( 'deleted_link', int $link_id )` in `wp-admin/includes/bookmark.php`, line 111.
-		Left out: `$link_id` (`int`). Narrowed by scripts/wordpress-hooks/overrides.json: documented as
-		int $link_id, but wp_delete_user() passes link IDs from $wpdb->get_col(), numeric strings
-		(wp-admin/includes/user.php line 414).
 	**/
-	public static final deletedLink:ActionHook<() -> Void> = new ActionHook("deleted_link");
+	public static final deletedLink:ActionHook<(linkId:Int) -> Void> = new ActionHook("deleted_link");
 
 	/**
 		Fires after an option has been deleted.
@@ -2644,11 +2613,8 @@ final class CoreHooks {
 		Fires immediately after a term taxonomy ID is deleted.
 
 		`do_action( 'deleted_term_taxonomy', int $tt_id )` in `wp-includes/taxonomy.php`, line 2192.
-		Left out: `$tt_id` (`int`). Narrowed by scripts/wordpress-hooks/overrides.json: documented as int
-		$tt_id, but wp_delete_term() passes the term taxonomy ID from the database, a numeric string
-		(wp-includes/taxonomy.php line 2192; recorded by scripts/wordpress-hooks/type-recorder.php).
 	**/
-	public static final deletedTermTaxonomy:ActionHook<() -> Void> = new ActionHook("deleted_term_taxonomy");
+	public static final deletedTermTaxonomy:ActionHook<(ttId:Int) -> Void> = new ActionHook("deleted_term_taxonomy");
 
 	/**
 		Fires immediately after a theme deletion attempt.
@@ -4274,12 +4240,10 @@ final class CoreHooks {
 
 		`apply_filters( 'get_usernumposts', string $count, int $userid, string|array $post_type, bool
 		$public_only )` in `wp-includes/user.php`, line 645.
-		Left out: `$userid` (`int`) and the arguments after it. Narrowed by
-		scripts/wordpress-hooks/overrides.json: documented as int $userid, but get_the_author_posts()
-		passes $post->post_author, a numeric string (wp-includes/author-template.php line 303; recorded by
-		scripts/wordpress-hooks/type-recorder.php).
+		Left out: `$post_type` (`string|array`) and the arguments after it. A callback takes only String,
+		Int and Bool arguments in this profile.
 	**/
-	public static final getUsernumposts:FilterHook<(count:String) -> String> = new FilterHook("get_usernumposts");
+	public static final getUsernumposts:FilterHook<(count:String, userid:Int) -> String> = new FilterHook("get_usernumposts");
 
 	/**
 		Filters the SQL query string for the user's drafts query.
@@ -5366,7 +5330,9 @@ final class CoreHooks {
 		`wp-admin/includes/class-wp-ms-sites-list-table.php`, line 633.
 		Left out: `$blog_id` (`int`). Narrowed by scripts/wordpress-hooks/overrides.json: documented as
 		int $blog_id, but wp-admin/includes/class-wp-ms-sites-list-table.php line 633 passes
-		$blog['blog_id'] from WP_Site::to_array(), a numeric string.
+		$blog['blog_id'] from WP_Site::to_array(), a numeric string. The adapter accepts the canonical
+		decimal string of an Int, but scripts/wordpress-hooks/type-recorder.php does not drive multisite,
+		so the argument stays out until a recording shows what core passes.
 	**/
 	public static final manageSitesCustomColumn:ActionHook<(columnName:String) -> Void> = new ActionHook("manage_sites_custom_column");
 
@@ -5530,14 +5496,12 @@ final class CoreHooks {
 
 		`apply_filters( 'month_link', string $monthlink, int $year, int $month )` in
 		`wp-includes/link-template.php`, line 608.
-		Left out: `$year` (`int`) and the arguments after it. Narrowed by
-		scripts/wordpress-hooks/overrides.json: documented as int $year and $month, but wp_get_archives()
-		and get_calendar() pass the fields of $wpdb->get_results() rows, numeric strings
-		(wp-includes/general-template.php lines 2098, 2564 and 2576), and redirect_canonical() passes
-		substr() pieces of ?m= (wp-includes/canonical.php line 284; recorded by
-		scripts/wordpress-hooks/type-recorder.php).
+		Left out: `$month` (`int`). Narrowed by scripts/wordpress-hooks/overrides.json: documented as int
+		$month, but redirect_canonical() and the Breadcrumbs block pass substr() pieces of ?m=, such as
+		'05' for May, which is not the decimal form of an Int (wp-includes/canonical.php line 284,
+		wp-includes/blocks/breadcrumbs.php line 395).
 	**/
-	public static final monthLink:FilterHook<(monthlink:String) -> String> = new FilterHook("month_link");
+	public static final monthLink:FilterHook<(monthlink:String, year:Int) -> String> = new FilterHook("month_link");
 
 	/**
 		Fires after the current site and network have been detected and loaded in multisite's bootstrap.
@@ -5864,7 +5828,7 @@ final class CoreHooks {
 		string $domain )` in `wp-includes/l10n.php`, line 498.
 		Left out: `$number` (`int`) and the arguments after it. Narrowed by
 		scripts/wordpress-hooks/overrides.json: documented as int $number, but _n() passes the count it
-		was given, such as a numeric string or a float (wp-includes/l10n.php line 498; recorded by
+		was given, such as a float (wp-includes/l10n.php line 498; recorded by
 		scripts/wordpress-hooks/type-recorder.php).
 	**/
 	public static final ngettext:FilterHook<(translation:String, single:String, plural:String) -> String> = new FilterHook("ngettext");
@@ -7116,6 +7080,13 @@ final class CoreHooks {
 	public static final preUserFirstName:FilterHook<(firstName:String) -> String> = new FilterHook("pre_user_first_name");
 
 	/**
+		Filters the comment author's user ID before it is set.
+
+		`apply_filters( 'pre_user_id', int $user_id )` in `wp-includes/comment.php`, line 2205.
+	**/
+	public static final preUserId:FilterHook<(userId:Int) -> Int> = new FilterHook("pre_user_id");
+
+	/**
 		Filters a user's last name before the user is created or updated.
 
 		`apply_filters( 'pre_user_last_name', string $last_name )` in `wp-includes/user.php`, line 2449.
@@ -7321,7 +7292,9 @@ final class CoreHooks {
 		`wp-admin/network/users.php`, line 104.
 		Left out: `$user_id` (`int`). Narrowed by scripts/wordpress-hooks/overrides.json: documented as
 		int $user_id, but wp-admin/network/users.php line 104 passes a user ID from $_POST['allusers'], a
-		string.
+		string. The adapter accepts the canonical decimal string of an Int, but
+		scripts/wordpress-hooks/type-recorder.php does not drive multisite, so the argument stays out
+		until a recording shows what core passes.
 	**/
 	public static final propagateNetworkUserSpamToBlogs:FilterHook<(propagate:Bool) -> Bool> = new FilterHook("propagate_network_user_spam_to_blogs");
 
@@ -8965,22 +8938,20 @@ final class CoreHooks {
 
 		`do_action( 'spam_comment', int $comment_id, WP_Comment $comment )` in `wp-includes/comment.php`,
 		line 1746.
-		Left out: `$comment_id` (`int`) and the arguments after it. Narrowed by
-		scripts/wordpress-hooks/overrides.json: documented as int $comment_id, but wp-includes/comment.php
-		line 1746 passes $comment->comment_ID, which WP_Comment declares as a numeric string.
+		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int and Bool arguments in this
+		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final spamComment:ActionHook<() -> Void> = new ActionHook("spam_comment");
+	public static final spamComment:ActionHook<(commentId:Int) -> Void> = new ActionHook("spam_comment");
 
 	/**
 		Fires immediately after a comment is marked as Spam.
 
 		`do_action( 'spammed_comment', int $comment_id, WP_Comment $comment )` in
 		`wp-includes/comment.php`, line 1763.
-		Left out: `$comment_id` (`int`) and the arguments after it. Narrowed by
-		scripts/wordpress-hooks/overrides.json: documented as int $comment_id, but wp-includes/comment.php
-		line 1763 passes $comment->comment_ID, which WP_Comment declares as a numeric string.
+		Left out: `$comment` (`WP_Comment`). A callback takes only String, Int and Bool arguments in this
+		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
-	public static final spammedComment:ActionHook<() -> Void> = new ActionHook("spammed_comment");
+	public static final spammedComment:ActionHook<(commentId:Int) -> Void> = new ActionHook("spammed_comment");
 
 	/**
 		Fires after a previously shared taxonomy term is split into two separate terms.
@@ -9131,7 +9102,9 @@ final class CoreHooks {
 		Left out: `$new_blog_id` (`int`) and the arguments after it. Narrowed by
 		scripts/wordpress-hooks/overrides.json: documented as int $new_blog_id, but WP_Site::get_details()
 		calls switch_to_blog( $this->blog_id ) with a numeric string (wp-includes/class-wp-site.php line
-		324), and wp-includes/ms-blogs.php line 541 passes it on.
+		324), and wp-includes/ms-blogs.php line 541 passes it on. The adapter accepts the canonical
+		decimal string of an Int, but scripts/wordpress-hooks/type-recorder.php does not drive multisite,
+		so the argument stays out until a recording shows what core passes.
 	**/
 	public static final switchBlog:ActionHook<() -> Void> = new ActionHook("switch_blog");
 
@@ -9953,13 +9926,10 @@ final class CoreHooks {
 
 		`do_action( 'update_postmeta', int $meta_id, int $object_id, string $meta_key, mixed $meta_value
 		)` in `wp-includes/meta.php`, line 320.
-		Left out: `$meta_id` (`int`) and the arguments after it. Narrowed by
-		scripts/wordpress-hooks/overrides.json: documented as int $meta_id and int $object_id, but
-		update_metadata() passes meta IDs from $wpdb->get_col(), numeric strings (wp-includes/meta.php
-		line 320), and update_metadata_by_mid() the stored object ID, a numeric string (line 974; recorded
-		by scripts/wordpress-hooks/type-recorder.php).
+		Left out: `$meta_value` (`mixed`). A callback takes only String, Int and Bool arguments in this
+		profile.
 	**/
-	public static final updatePostmeta:ActionHook<() -> Void> = new ActionHook("update_postmeta");
+	public static final updatePostmeta:ActionHook<(metaId:Int, objectId:Int, metaKey:String) -> Void> = new ActionHook("update_postmeta");
 
 	/**
 		Filters the text displayed in the 'At a Glance' dashboard widget.
@@ -9984,11 +9954,8 @@ final class CoreHooks {
 
 		`do_action( 'update_term_count', int $tt_id, string $taxonomy_name, int $count )` in
 		`wp-includes/taxonomy.php`, line 4207.
-		Left out: `$count` (`int`). Narrowed by scripts/wordpress-hooks/overrides.json: documented as int
-		$count, but _update_generic_term_count() passes $wpdb->get_var()'s numeric string
-		(wp-includes/taxonomy.php line 4237).
 	**/
-	public static final updateTermCount:ActionHook<(ttId:Int, taxonomyName:String) -> Void> = new ActionHook("update_term_count");
+	public static final updateTermCount:ActionHook<(ttId:Int, taxonomyName:String, count:Int) -> Void> = new ActionHook("update_term_count");
 
 	/**
 		Filters the content of the welcome email sent to the site administrator after site activation.
@@ -10048,13 +10015,10 @@ final class CoreHooks {
 
 		`do_action( 'updated_postmeta', int $meta_id, int $object_id, string $meta_key, mixed $meta_value
 		)` in `wp-includes/meta.php`, line 367.
-		Left out: `$meta_id` (`int`) and the arguments after it. Narrowed by
-		scripts/wordpress-hooks/overrides.json: documented as int $meta_id and int $object_id, but
-		update_metadata() passes meta IDs from $wpdb->get_col(), numeric strings (wp-includes/meta.php
-		line 367), and update_metadata_by_mid() the stored object ID, a numeric string (line 991; recorded
-		by scripts/wordpress-hooks/type-recorder.php).
+		Left out: `$meta_value` (`mixed`). A callback takes only String, Int and Bool arguments in this
+		profile.
 	**/
-	public static final updatedPostmeta:ActionHook<() -> Void> = new ActionHook("updated_postmeta");
+	public static final updatedPostmeta:ActionHook<(metaId:Int, objectId:Int, metaKey:String) -> Void> = new ActionHook("updated_postmeta");
 
 	/**
 		Fires when the upgrader has successfully overwritten a currently installed plugin or theme with an
@@ -11147,10 +11111,8 @@ final class CoreHooks {
 
 		`apply_filters( 'wp_edit_nav_menu_walker', string $class, int $menu_id )` in
 		`wp-admin/includes/nav-menu.php`, line 1284.
-		Left out: `$menu_id` (`int`). Narrowed by scripts/wordpress-hooks/overrides.json: documented as
-		int $menu_id, but wp-admin/includes/ajax-actions.php line 1591 passes $_POST['menu'], a string.
 	**/
-	public static final wpEditNavMenuWalker:FilterHook<(classValue:String) -> String> = new FilterHook("wp_edit_nav_menu_walker");
+	public static final wpEditNavMenuWalker:FilterHook<(classValue:String, menuId:Int) -> String> = new FilterHook("wp_edit_nav_menu_walker");
 
 	/**
 		Filters whether to enable the 'expand' functionality in the post editor.
@@ -11799,12 +11761,8 @@ final class CoreHooks {
 
 		`do_action( 'wp_media_attach_action', string $action, int $attachment_id, int $parent_id )` in
 		`wp-admin/includes/media.php`, line 3883.
-		Left out: `$parent_id` (`int`). Narrowed by scripts/wordpress-hooks/overrides.json: documented as
-		int $parent_id, but wp-admin/upload.php lines 284 and 288 pass $_REQUEST['found_post_id'] and
-		$_REQUEST['parent_post_id'], strings, to wp_media_attach_action() (recorded by
-		scripts/wordpress-hooks/type-recorder.php).
 	**/
-	public static final wpMediaAttachAction:ActionHook<(action:String, attachmentId:Int) -> Void> = new ActionHook("wp_media_attach_action");
+	public static final wpMediaAttachAction:ActionHook<(action:String, attachmentId:Int, parentId:Int) -> Void> = new ActionHook("wp_media_attach_action");
 
 	/**
 		Filters the MediaElement fallback output for no-JS.
@@ -12666,6 +12624,16 @@ final class CoreHooks {
 	public static final wpUpdateSite:ActionHook<() -> Void> = new ActionHook("wp_update_site");
 
 	/**
+		Filters the term parent.
+
+		`apply_filters( 'wp_update_term_parent', int $parent_term, int $term_id, string $taxonomy, array
+		$parsed_args, array $args )` in `wp-includes/taxonomy.php`, line 3321.
+		Left out: `$parsed_args` (`array`) and the arguments after it. A callback takes only String, Int
+		and Bool arguments in this profile.
+	**/
+	public static final wpUpdateTermParent:FilterHook<(parentTerm:Int, termId:Int, taxonomy:String) -> Int> = new FilterHook("wp_update_term_parent");
+
+	/**
 		Fires after the user has been updated and emails have been sent.
 
 		`do_action( 'wp_update_user', int $user_id, array $userdata, array $userdata_raw )` in
@@ -12942,7 +12910,9 @@ final class CoreHooks {
 		`wp-admin/includes/class-wp-ms-sites-list-table.php`, line 608.
 		Left out: `$blog_id` (`int`). Narrowed by scripts/wordpress-hooks/overrides.json: documented as
 		int $blog_id, but wp-admin/includes/class-wp-ms-sites-list-table.php line 608 passes
-		$blog['blog_id'] from WP_Site::to_array(), a numeric string.
+		$blog['blog_id'] from WP_Site::to_array(), a numeric string. The adapter accepts the canonical
+		decimal string of an Int, but scripts/wordpress-hooks/type-recorder.php does not drive multisite,
+		so the argument stays out until a recording shows what core passes.
 	**/
 	public static final wpmublogsaction:ActionHook<() -> Void> = new ActionHook("wpmublogsaction");
 
@@ -13055,12 +13025,8 @@ final class CoreHooks {
 
 		`apply_filters( 'year_link', string $yearlink, int $year )` in `wp-includes/link-template.php`,
 		line 568.
-		Left out: `$year` (`int`). Narrowed by scripts/wordpress-hooks/overrides.json: documented as int
-		$year, but wp_get_archives() passes the year field of a $wpdb->get_results() row, a numeric string
-		(wp-includes/general-template.php line 2123; recorded by
-		scripts/wordpress-hooks/type-recorder.php).
 	**/
-	public static final yearLink:FilterHook<(yearlink:String) -> String> = new FilterHook("year_link");
+	public static final yearLink:FilterHook<(yearlink:String, year:Int) -> String> = new FilterHook("year_link");
 
 	/**
 		WordPress 7.0 filters that cannot be declared, each with the reason: the
@@ -13726,19 +13692,17 @@ final class CoreHooks {
 		"allow_dev_auto_core_updates: documented as bool $upgrade_dev, but wp-admin/includes/class-wp-site-health-auto-updates.php line 433 passes $wp_version, a string.",
 		"dashboard_secondary_items: documented as string $items, but wp-admin/includes/dashboard.php line 1617 passes the integer 3.",
 		"disable_captions: documented as bool $bool, but all eight callers pass the empty string '', such as wp-admin/includes/media.php line 216.",
-		"duplicate_comment_id: documented as int $dupe_id, but wp_allow_comment() passes null when there is no duplicate and $wpdb->get_var()'s numeric string when there is one (wp-includes/comment.php line 730; recorded by scripts/wordpress-hooks/type-recorder.php on every new comment).",
+		"duplicate_comment_id: documented as int $dupe_id, but wp_allow_comment() passes null when there is no duplicate (wp-includes/comment.php line 730; recorded by scripts/wordpress-hooks/type-recorder.php on every new comment).",
 		"get_header_image: documented as string $url, but get_header_image() passes false when the theme sets no header image (wp-includes/theme.php line 1248; recorded by scripts/wordpress-hooks/type-recorder.php).",
-		"get_space_allowed: documented as int $space_allowed, but get_space_allowed() passes get_option( 'blog_upload_space' ), a numeric string (wp-includes/ms-functions.php line 2615).",
+		"get_space_allowed: documented as int $space_allowed, but get_space_allowed() passes get_option( 'blog_upload_space' ), a numeric string that is_numeric() checks, so it may also be one such as '1.5' (wp-includes/ms-functions.php line 2615). The adapter accepts the canonical decimal string of an Int, but scripts/wordpress-hooks/type-recorder.php does not drive multisite, so the argument stays out until a recording shows what core passes.",
 		"notify_moderator: documented as bool $maybe_notify, but wp_notify_moderator() passes get_option( 'moderation_notify' ), the string '1' (wp-includes/pluggable.php line 2018; recorded by scripts/wordpress-hooks/type-recorder.php).",
-		"notify_post_author: documented as bool $maybe_notify and int $comment_id, but wp_new_comment_notify_postauthor() passes get_option( 'comments_notify' ), the string '1', and a numeric string ID (wp-includes/comment.php line 2488; recorded by scripts/wordpress-hooks/type-recorder.php).",
+		"notify_post_author: documented as bool $maybe_notify, but wp_new_comment_notify_postauthor() passes get_option( 'comments_notify' ), the string '1' (wp-includes/comment.php line 2488; recorded by scripts/wordpress-hooks/type-recorder.php).",
 		"pre_term_link: documented as string $termlink, but get_term_link() passes false for a taxonomy without a permalink structure (wp-includes/taxonomy.php line 4701; recorded by scripts/wordpress-hooks/type-recorder.php).",
-		"pre_user_id: documented as int $user_id, but wp_update_comment() in wp-includes/comment.php (lines 2614 and 2650) filters the stored comment row from get_comment( ..., ARRAY_A ), whose user_id is a numeric string.",
 		"redirect_canonical: documented as string $redirect_url, but redirect_canonical() sets it to false for a post that is not publicly viewable and still applies the filter (wp-includes/canonical.php line 829).",
 		"script_loader_src: documented as string $src, but WP_Scripts passes false for a script handle without a source (wp-includes/class-wp-scripts.php line 378; recorded by scripts/wordpress-hooks/type-recorder.php).",
 		"submenu_file: documented as string $submenu_file, but wp-admin/menu-header.php line 53 passes null on screens without a submenu file (recorded by scripts/wordpress-hooks/type-recorder.php).",
 		"wp_image_maybe_exif_rotate: documented as int $orientation, but WP_Image_Editor passes null for an image without an EXIF orientation (wp-includes/class-wp-image-editor.php line 505; recorded by scripts/wordpress-hooks/type-recorder.php).",
 		"wp_unique_post_slug: documented as string $slug, but wp_insert_post() passes sanitize_title( $post_title, $post_id ), which returns the integer post ID for an empty title, as a menu item has (wp-includes/post.php lines 4955 and 5633; recorded by scripts/wordpress-hooks/type-recorder.php).",
-		"wp_update_term_parent: documented as int $parent_term, but wp-admin/edit-tags.php line 183 and wp-admin/includes/ajax-actions.php line 2210 call wp_update_term() with $_POST, and wp-includes/taxonomy.php line 3321 passes $args['parent'] on unchanged, a string.",
 	];
 
 	/**

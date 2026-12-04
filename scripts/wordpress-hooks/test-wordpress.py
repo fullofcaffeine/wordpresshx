@@ -12,16 +12,19 @@
    the calendar and an author box. Over HTTP, a visitor reads
    front-end pages and feeds, and an administrator logs in and opens the
    admin screens. The check fails when any contract received a missing
-   argument or one of another type than it declares. Multisite paths are not
-   driven; their contracts rest on the docblocks and the override list. A
-   hand-written list of hooks must each have been called.
+   argument or one of another type than it declares, by the adapter's rule
+   (a canonical decimal string is an Int). Multisite paths are not driven;
+   their contracts rest on the docblocks and the override list. Two
+   hand-written lists of hooks must each have been called: central ones, and
+   those whose override entries the recorder made unnecessary.
 
 2. Plugin. The wphx entry given as the first argument
    (packages/cli/build/wphx.js) builds the plugin typed-core, whose Haxe
    callbacks are registered on CoreHooks.theContent, savePost, excerptLength,
-   commentsOpen, theTitle (the reviewed alias), gettext and wpTriggerErrorRun,
-   and on the plugin's own contract for add_term_relationship, which core
-   passes a numeric string that the generated contract leaves out.
+   commentsOpen, theTitle (the reviewed alias), gettext, wpTriggerErrorRun
+   and addedTermRelationship, and on the plugin's own contract for
+   add_term_relationship. Core passes the term taxonomy ID of both term hooks
+   as a numeric string, which their Int argument accepts.
    The published plugin must carry no CoreHooks class. It is installed with
    WordPress's upload installer and activated, and core-hooks-wordpress.php
    runs WordPress's own wp_insert_post(), the_content(), wp_trim_excerpt(),
@@ -81,7 +84,8 @@ final class Site {
 \t\t\tHook.filter(CoreHooks.theTitle, Pages.markTitle),
 \t\t\tHook.filter(CoreHooks.gettext, Pages.keepTranslation),
 \t\t\tHook.action(CoreHooks.wpTriggerErrorRun, Pages.countError),
-\t\t\tHook.action(Pages.relationship, Pages.rememberTerm)
+\t\t\tHook.action(Pages.relationship, Pages.rememberTerm),
+\t\t\tHook.action(CoreHooks.addedTermRelationship, Pages.rememberAddedTerm)
 \t\t]
 \t});
 }
@@ -92,19 +96,24 @@ PAGES_SOURCE = """package typed.core;
 import wordpresshx.WordPress;
 
 final class Pages {
-\t/** The plugin's own contract: core passes the term taxonomy ID as a numeric string. */
-\tpublic static final relationship:ActionHook<(objectId:Int, ttId:String) -> Void> = Hook.declareAction("add_term_relationship");
+\t/** The plugin's own contract for a core hook, in place of the generated one. */
+\tpublic static final relationship:ActionHook<(objectId:Int, ttId:Int) -> Void> = Hook.declareAction("add_term_relationship");
 
 \tstatic var lastSaved = 0;
 \tstatic var errors = 0;
-\tstatic var lastTerm = "";
+\tstatic var lastTerm = 0;
+\tstatic var addedTerm = "";
 
 \tpublic static function addFooter(content:String):String {
-\t\treturn content + "<p>Last saved post: " + lastSaved + ", errors: " + errors + ", term: " + lastTerm + "</p>";
+\t\treturn content + "<p>Last saved post: " + lastSaved + ", errors: " + errors + ", term: " + lastTerm + ", added: " + addedTerm + "</p>";
 \t}
 
-\tpublic static function rememberTerm(objectId:Int, ttId:String):Void {
+\tpublic static function rememberTerm(objectId:Int, ttId:Int):Void {
 \t\tlastTerm = ttId;
+\t}
+
+\tpublic static function rememberAddedTerm(objectId:Int, ttId:Int, taxonomy:String):Void {
+\t\taddedTerm = taxonomy + " " + ttId;
 \t}
 
 \tpublic static function rememberSave(postId:Int):Void {
@@ -146,6 +155,7 @@ VISITOR_PAGES = (
     "/?p=999999",
     "/?feed=rss2",
     "/?feed=comments-rss2",
+    "/?feed=comments-atom",
     "/?rest_route=/wp/v2/posts",
     "/wp-login.php",
 )
@@ -201,6 +211,34 @@ REQUIRED_HOOKS = (
     "init",
     "admin_init",
     "month_link",
+)
+
+# Hand-written: hooks whose override entries were removed because the
+# recorder saw core pass only what their contracts accept, with a decimal
+# string for an Int (wordpresshx-khj.1.48). The recorder must keep calling
+# them, or that evidence is gone.
+WIDENED_HOOKS = (
+    "add_term_relationship",
+    "added_term_relationship",
+    "clean_comment_cache",
+    "comment_atom_entry",
+    "commentrss2_item",
+    "delete_link",
+    "delete_term",
+    "delete_term_taxonomy",
+    "deleted_link",
+    "deleted_term_taxonomy",
+    "get_usernumposts",
+    "pre_user_id",
+    "spam_comment",
+    "spammed_comment",
+    "update_postmeta",
+    "update_term_count",
+    "updated_postmeta",
+    "wp_edit_nav_menu_walker",
+    "wp_media_attach_action",
+    "wp_update_term_parent",
+    "year_link",
 )
 
 SCALARS = ("String", "Int", "Bool")
@@ -273,7 +311,7 @@ def record_types(site: object, contracts: dict[str, dict[str, object]], scratch:
             contract = contracts[hook]
             lines.append(f"{hook}: CoreHooks.{contract['field']} argument {position + 1} is {contract['types'][position]}, but got {example}")
         raise AssertionError("generated contracts received other types in WordPress 7.0:\n" + "\n".join(lines))
-    missing = [hook for hook in REQUIRED_HOOKS if calls.get(hook, 0) == 0]
+    missing = [hook for hook in REQUIRED_HOOKS + WIDENED_HOOKS if calls.get(hook, 0) == 0]
     assert not missing, f"the recorder saw no call of {missing}"
     typed = [hook for hook, contract in contracts.items() if any(kind in SCALARS for kind in contract["types"])]
     exercised = [hook for hook in typed if calls.get(hook, 0) > 0]
@@ -302,6 +340,7 @@ def expected_probe(first: int, second: int) -> dict[str, object]:
             "gettext": {"priority": 10, "acceptedArgs": 3},
             "wp_trigger_error_run": {"priority": 10, "acceptedArgs": 3},
             "add_term_relationship": {"priority": 10, "acceptedArgs": 2},
+            "added_term_relationship": {"priority": 10, "acceptedArgs": 3},
         },
         "first": first,
         "second": second,
@@ -309,9 +348,10 @@ def expected_probe(first: int, second: int) -> dict[str, object]:
         # plugin) wraps the text in <p>, then the callback appends the ID that
         # save_post last passed, the first post's, as wp_insert_post() fires it.
         # WP_DEBUG is off, so wp_trigger_error_run never ran. wp_insert_post()
-        # put the post in Uncategorized, whose term taxonomy ID add_term_relationship
-        # passed as the string '1' to the plugin's own String contract.
-        "content": f"<p>{WORDS}</p>\n<p>Last saved post: {first}, errors: 0, term: 1</p>",
+        # put the post in Uncategorized, whose term taxonomy ID
+        # add_term_relationship and added_term_relationship passed as the
+        # string '1' (from term_exists()); both callbacks got the Int 1.
+        "content": f"<p>{WORDS}</p>\n<p>Last saved post: {first}, errors: 0, term: 1, added: category 1</p>",
         # wp_trim_excerpt(): excerpt_length passes the default 55, the callback
         # returns 55 / 11 = 5, and wp_trim_words() keeps five words and adds
         # the default excerpt_more, " [&hellip;]".
@@ -337,7 +377,7 @@ EXPECTED_DEBUG = {
     # Each report calls wp_trigger_error(), whose wp_trigger_error_run passes
     # ('', message, E_USER_NOTICE): countError ran once per report, and the
     # number fired by the other plugin was skipped.
-    "footer": "<p>Last saved post: 0, errors: 2, term: </p>",
+    "footer": "<p>Last saved post: 0, errors: 2, term: 0, added: </p>",
     # trigger_error( $message, E_USER_NOTICE ) at the end of each report.
     "notices": 2,
 }

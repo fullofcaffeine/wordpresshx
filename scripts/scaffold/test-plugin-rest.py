@@ -182,8 +182,9 @@ EXPECTED_REGISTRATIONS = (
 
 # Hand-written adapter lines for the declared hooks, the same loose-argument
 # adapter as for a reviewed hook: no native parameter types, an exact check of
-# each argument (an Int within -2147483648..2147483647), then the typed call,
-# or _doing_it_wrong and the filtered value unchanged or the action skipped.
+# each argument (an Int, or its canonical decimal string, within
+# -2147483648..2147483647), then the typed call, or _doing_it_wrong and the
+# filtered value unchanged or the action skipped.
 EXPECTED_HOOK_ADAPTER_LINES = [
     # Set while an adapter reports a mismatch: a nested mismatch inside
     # _doing_it_wrong() returns without reporting again.
@@ -197,13 +198,15 @@ EXPECTED_HOOK_ADAPTER_LINES = [
     "\t\t\tself::$reporting = false;",
     "\t\t\tthrow $error;",
     "\tpublic static function titleWithSaves($title = null, $todoId = null) {",
-    "\t\tif ( \\is_string( $title ) && \\is_int( $todoId ) && $todoId >= -2147483648 && $todoId <= 2147483647 ) {",
+    "\t\tif ( \\is_string( $title ) && ( \\is_int( $todoId ) || ( \\is_string( $todoId ) && (string) (int) $todoId === $todoId ) ) "
+    "&& (int) $todoId >= -2147483648 && (int) $todoId <= 2147483647 ) {",
     "\t\t\t\\_doing_it_wrong( 'Typed\\\\Rest\\\\PrivateBridge::titleWithSaves', 'Typed Rest (typed-rest): typed_rest_todo_title passed "
     "arguments that do not match (string $title, int $todoId); titleWithSaves was skipped and the first argument was returned "
     "unchanged.', '0.0.0' );",
     "\t\treturn $title;",
     "\tpublic static function countSave($todoId = null): void {",
-    "\t\tif ( \\is_int( $todoId ) && $todoId >= -2147483648 && $todoId <= 2147483647 ) {",
+    "\t\tif ( ( \\is_int( $todoId ) || ( \\is_string( $todoId ) && (string) (int) $todoId === $todoId ) ) "
+    "&& (int) $todoId >= -2147483648 && (int) $todoId <= 2147483647 ) {",
     "\t\t\t\\_doing_it_wrong( 'Typed\\\\Rest\\\\PrivateBridge::countSave', 'Typed Rest (typed-rest): typed_rest_todo_saved passed "
     "arguments that do not match (int $todoId); countSave was skipped.', '0.0.0' );",
 ]
@@ -639,11 +642,13 @@ def save_mismatch() -> dict[str, str]:
 # doing_it_wrong_run with the adapter's own message. Each step is what another
 # plugin or a theme would write. The action takes the todo ID only and counts
 # saves; the filter shows the count, so it observes each action call that ran.
-# A text ID, a missing ID, and an int outside the Haxe Int range never reach
-# Haxe: the filter returns its value unchanged and the action is skipped, each
-# with one _doing_it_wrong report and no PHP error. A listener of
-# doing_it_wrong_run that fires the filter with a wrong value again gets that
-# value back without a second report, and the next mismatch reports again.
+# A decimal text ID, such as '7', reaches Haxe as that Int, as WordPress core
+# passes many IDs. A text ID with a leading zero, a missing ID, and an int
+# outside the Haxe Int range never reach Haxe: the filter returns its value
+# unchanged and the action is skipped, each with one _doing_it_wrong report
+# and no PHP error. A listener of doing_it_wrong_run that fires the filter
+# with a wrong value again gets that value back without a second report, and
+# the next mismatch reports again.
 EXPECTED_HOOKS = {
     "registrations": {
         "typed_rest_todo_title": {"priority": 10, "acceptedArgs": 2},
@@ -654,14 +659,17 @@ EXPECTED_HOOKS = {
         "saveSeven": {"value": None, "doingItWrong": []},
         "saveEight": {"value": None, "doingItWrong": []},
         "titleAfterSaves": {"value": "Todo 7 #7 (2 saves)", "doingItWrong": []},
-        "titleWithTextId": {"value": "Todo 7", "doingItWrong": [title_mismatch()]},
+        "titleWithTextId": {"value": "Todo 7 #7 (2 saves)", "doingItWrong": []},
+        "titleWithPaddedTextId": {"value": "Todo 7", "doingItWrong": [title_mismatch()]},
         "titleWithoutId": {"value": "Todo 7", "doingItWrong": [title_mismatch()]},
         # A doing_it_wrong_run listener fires the filter with a wrong value
         # again; the nested call returns its value without a second report.
         "titleReportedInsideReport": {"value": "Todo 7", "doingItWrong": [title_mismatch()]},
-        "saveTextId": {"value": None, "doingItWrong": [save_mismatch()]},
+        "saveTextId": {"value": None, "doingItWrong": []},
+        "savePaddedTextId": {"value": None, "doingItWrong": [save_mismatch()]},
         "saveWideId": {"value": None, "doingItWrong": [save_mismatch()]},
-        "titleAfterWrongSaves": {"value": "Todo 7 #7 (2 saves)", "doingItWrong": []},
+        # saveTextId counted a save; the wrong saves did not.
+        "titleAfterWrongSaves": {"value": "Todo 7 #7 (3 saves)", "doingItWrong": []},
     },
     "nested": ["Inside"],
     "pluginErrors": [],
