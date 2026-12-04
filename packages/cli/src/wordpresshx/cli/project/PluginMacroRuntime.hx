@@ -135,9 +135,17 @@ class PluginMacroRuntime {
 		removeTree(invocation.temporaryRoot);
 	}
 
+	/**
+		Refuse a project module in the SDK-owned package below any directory
+		that a compile of this project searches: each source and test root, and
+		the project root itself. The typing compile runs in the project root,
+		and Haxe searches its working directory as a class path too, so
+		`<project>/wordpresshx/api/_php/Std.hx` would shadow as well as a file
+		below `src/`.
+	**/
 	static function assertNoProjectShadow(context:ProjectContext):Void {
-		for (root in context.bootstrap.sourceRoots.concat(context.bootstrap.testRoots)) {
-			final relative = root + "/" + API_PACKAGE;
+		for (root in context.bootstrap.sourceRoots.concat(context.bootstrap.testRoots).concat(["."])) {
+			final relative = root == "." ? API_PACKAGE : root + "/" + API_PACKAGE;
 			final shadow = firstModule(Path.resolve(context.bootstrap.root, relative), relative);
 			if (shadow != null) {
 				throw new CliFailure("WPHX3302", "project source may not shadow the packaged WordPressHx compile-time API", 6, "haxe-typing-and-plan", shadow,

@@ -1,0 +1,35 @@
+package wordpresshx.api;
+
+/**
+	A post, as `Posts` reads it from WordPress.
+
+	`title` is the raw stored title (`post_title`). It has not passed through
+	the `the_title` filters, so no plugin's title filter, this plugin's own
+	included, changes it, and a `the_title` filter that reads posts cannot
+	call itself again.
+
+	The title is untrusted text that may contain tags and entities.
+	WordPress treats it as HTML: it filters it with KSES when a user without
+	the `unfiltered_html` capability saves it, and themes print the output of
+	`the_title` without escaping. Code that returns a title from a
+	String-returning filter such as `the_title` therefore hands WordPress
+	HTML. A REST route sends it as JSON text, which a browser must escape
+	before it shows it. (Server HXX would escape it for its position, but
+	the markup package cannot call `Posts` yet.)
+**/
+typedef Post = {
+	/** The post's id, from 1 to 2147483647, Haxe's largest `Int`. */
+	final id:Int;
+
+	/** The post type. `Posts` returns only the types `PostType` lists. */
+	final type:PostType;
+
+	/** The status. `Posts` returns only the statuses `PostStatus` lists. */
+	final status:PostStatus;
+
+	/** The raw stored title; `""` when WordPress holds something other than text there. */
+	final title:String;
+
+	/** The slug (`post_name`); `""` when WordPress holds something other than text there. */
+	final slug:String;
+}

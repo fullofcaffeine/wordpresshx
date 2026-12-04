@@ -96,8 +96,16 @@ class PluginPrivateRuntimeCompiler {
 		if (version != "4.3.7") {
 			invalid("private PHP compilation requires the authenticated Haxe 4.3.7 compiler");
 		}
+		// Every path is absolute, and the compile runs in an empty directory: Haxe
+		// searches its working directory as a class path, so in the project root a
+		// file such as wordpresshx/api/_php/Std.hx, or a standard-library name,
+		// would shadow the API's PHP code without being in a source root.
+		final sourceRoots = [
+			for (root in context.bootstrap.sourceRoots)
+				Path.resolve(context.bootstrap.root, root).split("\\").join("/")
+		];
 		final arguments = ["-cp", sourceRoot];
-		for (root in context.bootstrap.sourceRoots) {
+		for (root in sourceRoots) {
 			arguments.push("-cp");
 			arguments.push(root);
 		}
@@ -108,7 +116,7 @@ class PluginPrivateRuntimeCompiler {
 		for (define in [
 			"wordpress-hx-project-id=" + plan.slug,
 			"wordpress-hx-profile=" + plan.profile,
-			"wordpress-hx-source-roots=" + context.bootstrap.sourceRoots.join(","),
+			"wordpress-hx-source-roots=" + sourceRoots.join(","),
 			"wordpress-hx-plan-output=" + Path.join(temporaryRoot, "private-plugin-plan.json"),
 			"php-prefix=" + identity.prefix,
 			"php-front=stock-front.php",
@@ -130,7 +138,7 @@ class PluginPrivateRuntimeCompiler {
 		arguments.push("--macro");
 		arguments.push("wordpresshx.WordPress.checkPrivateCallbacks()");
 		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("haxe", arguments, {
-			cwd: context.bootstrap.root,
+			cwd: emptyWorkingDirectory(context, temporaryRoot),
 			encoding: "utf8",
 			timeout: 120000,
 			stdio: ["ignore", "pipe", "pipe"]
@@ -599,6 +607,21 @@ class PluginPrivateRuntimeCompiler {
 			case HookVoid: invalid("hook callback parameters cannot be Void");
 			case HookMarkup: invalid("hook callback parameters cannot be ServerMarkup");
 		};
+	}
+
+	/**
+		A new, empty working directory for the stock compile, holding only a
+		copy of the project's `.haxerc`, so that a Lix `haxe` shim picks the same
+		Haxe version as in the project root. `.haxerc` is not a Haxe module.
+	**/
+	static function emptyWorkingDirectory(context:ProjectContext, temporaryRoot:String):String {
+		final directory = Path.join(temporaryRoot, "work");
+		Fs.mkdirSync(directory, 0x1c0);
+		final haxerc = Path.join(context.bootstrap.root, ".haxerc");
+		if (Fs.existsSync(haxerc) && Fs.lstatSync(haxerc).isFile()) {
+			Fs.writeFileSync(Path.join(directory, ".haxerc"), Fs.readFileSync(haxerc), {flag: "wx", mode: 0x1a4});
+		}
+		return directory;
 	}
 
 	static function assertNoEntryShadow(context:ProjectContext):Void {

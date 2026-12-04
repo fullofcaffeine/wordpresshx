@@ -4,6 +4,7 @@ package wordpresshx;
 import haxe.macro.Compiler;
 import haxe.macro.Context;
 import haxe.macro.Expr;
+import haxe.macro.PositionTools;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
 import haxe.macro.TypedExprTools;
@@ -509,6 +510,13 @@ private typedef StaticMethod = {
 	final arguments:Array<{name:String, opt:Bool, t:Type}>;
 	final result:Type;
 	final location:PluginSourceRange;
+}
+
+/** The first `wordpresshx.api` class that a project class names, directly or through other project classes. */
+private typedef ApiUse = {
+	final api:String;
+	final owner:String;
+	final position:Position;
 }
 
 /** Hooks with the position of their callback reference, routes with the position of their handler. */
@@ -1973,6 +1981,172 @@ final class WordPress {
 	}
 
 	/**
+		Refuse `wordpresshx.api` in the reflaxe.php compile of the markup
+		package `markupPackage`. reflaxe.php compiles the package and the
+		project code it uses into the plugin's public PHP, and the API reads
+		WordPress through PHP code that only stock Haxe compiles; without this
+		check such code would type against the API's non-PHP bodies, which only
+		throw.
+
+		The error points at markup code. An expression in a markup-package class
+		that names an API class is refused there. So is one that names a
+		project class outside the package that uses the API, directly or
+		through other project classes: that class may be a route handler that
+		uses the API correctly, so the message names it and its API use instead
+		of blaming it. Project code is the code below `reflaxe_php_source_root`.
+		Only expressions that name an API class count: a type annotation alone,
+		or an inlined constant such as `Posts.MAX_LIMIT`, does not (reflaxe.php
+		refuses a record parameter on its own).
+
+		`wphx` passes this macro after `reflaxe.php.compiler.CompilerInit.Start()`.
+		Haxe 4.3.7 runs the after-typing callback registered last first
+		(observed), so this check runs before reflaxe.php lowers the same code;
+		it is fatal, so reflaxe.php's own error about the value it cannot lower
+		does not follow it.
+	**/
+	public static function rejectApiInMarkup(markupPackage:String):Void {
+		final sourceRoot = Context.definedValue("reflaxe_php_source_root");
+		if (sourceRoot == null || sourceRoot.length == 0) {
+			return;
+		}
+		final root = absolutePath(sourceRoot) + "/";
+		Context.onAfterTyping(types -> {
+			final project = new Map<String, Array<TypedExpr>>();
+			final markup:Array<String> = [];
+			for (type in types) {
+				switch type {
+					case TClassDecl(reference):
+						final owner = reference.get();
+						if (!StringTools.startsWith(absolutePath(Context.getPosInfos(owner.pos).file), root)) {
+							continue;
+						}
+						final ownerPath = owner.pack.concat([owner.name]).join(".");
+						project.set(ownerPath, classBodies(owner));
+						if (StringTools.startsWith(ownerPath, markupPackage + ".")) {
+							markup.push(ownerPath);
+						}
+					case _:
+				}
+			}
+			markup.sort((left, right) -> left < right ? -1 : left > right ? 1 : 0);
+			final reached = new Map<String, Null<ApiUse>>();
+			for (ownerPath in markup) {
+				for (body in requiredBodies(project, ownerPath)) {
+					rejectApiUse(markupPackage, ownerPath, body, project, reached);
+				}
+			}
+		});
+	}
+
+	static function classBodies(owner:ClassType):Array<TypedExpr> {
+		final fields = owner.fields.get().concat(owner.statics.get());
+		if (owner.constructor != null) {
+			fields.push(owner.constructor.get());
+		}
+		final bodies:Array<TypedExpr> = [];
+		for (field in fields) {
+			final body = field.expr();
+			if (body != null) {
+				bodies.push(body);
+			}
+		}
+		if (owner.init != null) {
+			bodies.push(owner.init);
+		}
+		return bodies;
+	}
+
+	static function requiredBodies(project:Map<String, Array<TypedExpr>>, path:String):Array<TypedExpr> {
+		final bodies = project.get(path);
+		return bodies == null ? [] : bodies;
+	}
+
+	static function isApiPath(path:String):Bool {
+		return StringTools.startsWith(path, "wordpresshx.api.");
+	}
+
+	/** In a markup-package class: refuse an expression that names the API or project code that uses it. */
+	static function rejectApiUse(markupPackage:String, ownerPath:String, expression:TypedExpr, project:Map<String, Array<TypedExpr>>,
+			reached:Map<String, Null<ApiUse>>):Void {
+		final used = usedType(expression);
+		if (used != null) {
+			final usedPath = used.pack.concat([used.name]).join(".");
+			if (isApiPath(usedPath)) {
+				Context.fatalError(ownerPath
+					+ " uses "
+					+ usedPath
+					+ ", but reflaxe.php compiles "
+					+ ownerPath
+					+ " into the plugin's public PHP, and wordpresshx.api runs only in code that stock Haxe compiles. "
+					+ "Call it from a hook callback, route handler or settings sanitizer; a markup function receives WordPress data "
+					+ "only as parameters (block attributes and settings) for now",
+					expression.pos);
+			}
+			if (project.exists(usedPath) && !StringTools.startsWith(usedPath, markupPackage + ".")) {
+				final use = apiUse(usedPath, project, reached);
+				if (use != null) {
+					final location = PositionTools.toLocation(use.position);
+					Context.fatalError(ownerPath
+						+ " uses "
+						+ usedPath
+						+ ", which uses "
+						+ use.api
+						+ " ("
+						+ use.owner
+						+ ", line "
+						+ location.range.start.line
+						+ "). reflaxe.php compiles everything a markup-package function uses into the plugin's public PHP, and "
+						+ "wordpresshx.api runs only in code that stock Haxe compiles. Do not call "
+						+ usedPath
+						+ " from the markup package; a markup function receives WordPress data only as parameters "
+						+ "(block attributes and settings) for now",
+						expression.pos);
+				}
+			}
+		}
+		TypedExprTools.iter(expression, inner -> rejectApiUse(markupPackage, ownerPath, inner, project, reached));
+	}
+
+	/**
+		The first API use of a project class outside the markup package,
+		directly or through the project classes it names, or null. A class on
+		the current path counts as not reaching the API, so a cycle ends.
+	**/
+	static function apiUse(path:String, project:Map<String, Array<TypedExpr>>, reached:Map<String, Null<ApiUse>>):Null<ApiUse> {
+		if (reached.exists(path)) {
+			return reached.get(path);
+		}
+		reached.set(path, null);
+		var found:Null<ApiUse> = null;
+		function visit(expression:TypedExpr):Void {
+			if (found != null) {
+				return;
+			}
+			final used = usedType(expression);
+			if (used != null) {
+				final usedPath = used.pack.concat([used.name]).join(".");
+				if (isApiPath(usedPath)) {
+					found = {api: usedPath, owner: path, position: expression.pos};
+					return;
+				}
+				if (usedPath != path && project.exists(usedPath)) {
+					final inner = apiUse(usedPath, project, reached);
+					if (inner != null) {
+						found = inner;
+						return;
+					}
+				}
+			}
+			TypedExprTools.iter(expression, visit);
+		}
+		for (body in requiredBodies(project, path)) {
+			visit(body);
+		}
+		reached.set(path, found);
+		return found;
+	}
+
+	/**
 		The settings each dynamic block's render function takes after the
 		block's attributes. `wphx` types the editor entry before this stock
 		compile and lists its render functions in `wordpress-hx-block-renders`,
@@ -2377,11 +2551,24 @@ final class WordPress {
 	}
 
 	static function rejectMarkupUse(pack:String, ownerPath:String, expression:TypedExpr):Void {
-		final used:Null<{pack:Array<String>, name:String}> = switch expression.expr {
+		final used = usedType(expression);
+		if (used != null && inMarkup(pack, used.pack, used.name)) {
+			rejectMarkup(pack, ownerPath, used.pack.concat([used.name]).join("."), expression.pos);
+		}
+		TypedExprTools.iter(expression, inner -> rejectMarkupUse(pack, ownerPath, inner));
+	}
+
+	/**
+		The class, enum or abstract that one typed expression names directly, or
+		null. A call of an abstract's method names the abstract, not the
+		implementation class that Haxe generates for it.
+	**/
+	static function usedType(expression:TypedExpr):Null<{pack:Array<String>, name:String}> {
+		return switch expression.expr {
 			case TField(_, FStatic(reference, _) | FInstance(reference, _, _)) | TNew(reference, _, _) | TTypeExpr(TClassDecl(reference)):
-				reference.get();
+				publicClass(reference.get());
 			case TField(_, FClosure(closure, _)) if (closure != null):
-				closure.c.get();
+				publicClass(closure.c.get());
 			case TField(_, FEnum(reference, _)) | TTypeExpr(TEnumDecl(reference)):
 				reference.get();
 			case TTypeExpr(TAbstract(reference)):
@@ -2389,10 +2576,13 @@ final class WordPress {
 			case _:
 				null;
 		};
-		if (used != null && inMarkup(pack, used.pack, used.name)) {
-			rejectMarkup(pack, ownerPath, used.pack.concat([used.name]).join("."), expression.pos);
-		}
-		TypedExprTools.iter(expression, inner -> rejectMarkupUse(pack, ownerPath, inner));
+	}
+
+	static function publicClass(classType:ClassType):{pack:Array<String>, name:String} {
+		return switch classType.kind {
+			case KAbstractImpl(reference): reference.get();
+			case _: classType;
+		};
 	}
 
 	static function inMarkup(pack:String, typePack:Array<String>, typeName:String):Bool {
@@ -2764,6 +2954,11 @@ final class WordPress {
 
 	static function portablePath(path:String):String {
 		return path.split("\\").join("/");
+	}
+
+	/** A file or directory path made absolute against the compiler's working directory, with forward slashes. */
+	static function absolutePath(path:String):String {
+		return haxe.io.Path.removeTrailingSlashes(portablePath(sys.FileSystem.absolutePath(path)));
 	}
 
 	static function sourceLocation(position:Position):PluginSourceRange {

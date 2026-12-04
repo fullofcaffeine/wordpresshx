@@ -95,6 +95,22 @@ final class Shout {
 """
 UNSUPPORTED_LINE = 5
 
+# wordpresshx.api runs only in stock Haxe code; the reflaxe.php compile of the
+# markup package refuses it (WordPress.rejectApiInMarkup), before reflaxe.php
+# reports the Null<Post> local it cannot lower.
+API_USE_SOURCE = """package typed.news.markup;
+
+import wordpresshx.api.Posts;
+
+final class Latest {
+\tpublic static function title(postId:Int):String {
+\t\tfinal post = Posts.get(postId);
+\t\treturn post == null ? "" : post.title;
+\t}
+}
+"""
+API_USE_LINE = 7
+
 # Stock Haxe code may not call the markup package (WordPress.markupLane).
 CROSS_LANE_SITE_SOURCE = SITE_SOURCE.format(package="typed.news").replace(
     "}\n",
@@ -381,6 +397,17 @@ def run(shared_runtime: Path) -> dict[str, object]:
             f"src/typed/news/markup/Shout.hx:{UNSUPPORTED_LINE}:",
             "reflaxe.php",
         )
+        api_use = expect_typing_failure(
+            runtime,
+            first,
+            first / "src/typed/news/markup/Latest.hx",
+            API_USE_SOURCE,
+            f"src/typed/news/markup/Latest.hx:{API_USE_LINE}:",
+            "typed.news.markup.Latest uses wordpresshx.api.Posts, but reflaxe.php compiles typed.news.markup.Latest into the plugin's public PHP",
+        )
+        # The refusal is the first error, and reflaxe.php reports nothing after it.
+        assert api_use.splitlines()[0].startswith(f"src/typed/news/markup/Latest.hx:{API_USE_LINE}: characters 16-25 : "), api_use
+        assert "reflaxe.php supports only" not in api_use, api_use
         cross_lane = expect_typing_failure(
             runtime,
             first,
@@ -444,6 +471,7 @@ def run(shared_runtime: Path) -> dict[str, object]:
             "buildReplay": "no-op-byte-identical",
             "unsupportedMarkup": unsupported.splitlines()[0],
             "crossLane": cross_lane.splitlines()[0],
+            "apiInMarkup": api_use.splitlines()[0],
             "signatureDrift": drift.splitlines()[0],
             "sdkShadow": shadow.splitlines()[0],
             "mixedPrivateClasses": private_classes,
