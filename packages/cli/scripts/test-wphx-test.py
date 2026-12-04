@@ -241,7 +241,7 @@ def main() -> None:
         runner.case(
             "markup-call-from-outside",
             example,
-            {"test/recipe/cards/IntroTest.hx": "package recipe.cards;\n\nfinal class IntroTest {\n\tpublic static function rendersIntro():Void {\n\t\trecipe.cards.markup.SettingsIntro.render(\"Serves four\", true);\n\t}\n}\n"},
+            {"test/recipe/cards/IntroTest.hx": "package recipe.cards;\n\nfinal class IntroTest {\n\tpublic static function rendersIntro():Void {\n\t\trecipe.cards.markup.SettingsIntro.render({footer: \"Serves four\", showTime: true});\n\t}\n}\n"},
             5,
             diagnostic="WPHX2002",
             message_parts=(
