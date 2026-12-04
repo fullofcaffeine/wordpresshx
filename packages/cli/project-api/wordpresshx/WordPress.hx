@@ -9,6 +9,7 @@ import haxe.macro.PositionTools;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
 import haxe.macro.TypedExprTools;
+import sys.FileSystem;
 import sys.io.File;
 import wordpresshx.plan.PhpTargetRules;
 import wordpresshx.plan.PluginPlan;
@@ -1620,6 +1621,32 @@ final class WordPress {
 		return name;
 	}
 
+	/** How many typedefs one answer may nest: a backstop against a generic typedef that grows without repeating. */
+	static inline final MAX_TYPEDEF_DEPTH = 32;
+
+	/**
+		A source file's path inside the class path that holds it, with `/`
+		separators, such as `wordpresshx/api/Post.hx`; the full path when no
+		class path holds it. Symbolic links are resolved on both sides.
+	**/
+	static function moduleKey(file:String):String {
+		final full = normalPath(file);
+		var best:Null<String> = null;
+		for (root in Context.getClassPath()) {
+			final base = normalPath(root == "" ? "." : root);
+			final prefix = StringTools.endsWith(base, "/") ? base : base + "/";
+			if (StringTools.startsWith(full, prefix) && (best == null || prefix.length > best.length)) {
+				best = prefix;
+			}
+		}
+		return best == null ? full : full.substr(best.length);
+	}
+
+	static function normalPath(path:String):String {
+		final full = FileSystem.exists(path) ? FileSystem.fullPath(path) : FileSystem.absolutePath(path);
+		return full.split("\\").join("/");
+	}
+
 	/** The values of the `Capability` constants, read from the enum abstract itself. */
 	static function capabilityConstants():Array<String> {
 		return switch Context.getType("wordpresshx.WordPress.Capability") {
@@ -1865,9 +1892,8 @@ final class WordPress {
 				routeResult(reference.get(), role, position, written, stack);
 			case TLazy(resolve):
 				routeResult(resolve(), role, position, written, stack);
-			case TType(reference, _):
-				routeResult(Context.follow(result, true), role, position, written,
-					stack.concat([reference.get().pack.concat([reference.get().name]).join(".")]));
+			case TType(_, _):
+				routeResult(Context.follow(result, true), role, position, written, stack.concat([TypeTools.toString(result)]));
 			case _:
 				{response: handlerResponse(result, role, position, written, stack), nullable: false};
 		};
@@ -1922,8 +1948,14 @@ final class WordPress {
 				responseType(reference.get(), role, place, position, written, stack);
 			case TLazy(resolve):
 				responseType(resolve(), role, place, position, written, stack);
-			case TType(reference, _):
-				final name = reference.get().pack.concat([reference.get().name]).join(".");
+			case TType(_, _):
+				// The applied type, such as Box<Box<Int>>: a generic typedef may hold itself with other parameters.
+				final name = TypeTools.toString(type);
+				if (stack.length >= MAX_TYPEDEF_DEPTH) {
+					Context.error(role + " answers typedefs nested more than " + MAX_TYPEDEF_DEPTH + " deep" + (place == null ? "" : " at " + place)
+						+ "; a REST answer may not grow without end",
+						position);
+				}
 				if (stack.indexOf(name) >= 0) {
 					Context.error(role
 						+ " answers "
@@ -1972,10 +2004,18 @@ final class WordPress {
 				+ " without fields; WordPress would send an empty PHP array as [] instead of an object",
 				position);
 		}
+		// Declaration order within a file. Fields from several files, as in
+		// {> Post, final score:Int;}, are ordered by the file's path inside its
+		// class path, such as wordpresshx/api/Post.hx, which does not depend on
+		// where the project or the SDK sits on the machine.
+		final keys = [
+			for (field in fields)
+				field.name => moduleKey(Context.getPosInfos(field.pos).file)
+		];
 		fields.sort((left, right) -> {
-			final leftInfo = Context.getPosInfos(left.pos);
-			final rightInfo = Context.getPosInfos(right.pos);
-			return leftInfo.file != rightInfo.file ? (leftInfo.file < rightInfo.file ? -1 : 1) : leftInfo.min - rightInfo.min;
+			final leftKey = keys.get(left.name);
+			final rightKey = keys.get(right.name);
+			return leftKey != rightKey ? (leftKey < rightKey ? -1 : 1) : Context.getPosInfos(left.pos).min - Context.getPosInfos(right.pos).min;
 		});
 		final response:Array<PluginResponseField> = [];
 		for (field in fields) {

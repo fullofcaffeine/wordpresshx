@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prove a Haxe-only plugin's typed REST routes, declared hooks, and plugin ZIP in real WordPress 7.0.
 
-The test scaffolds a plugin project, declares six routes in Haxe, and
+The test scaffolds a plugin project, declares seven routes in Haxe, and
 declares a custom filter and a custom action with Hook.declareFilter and
 Hook.declareAction, with one callback each. It builds the project with wphx
 and checks the generated registration and adapter PHP against hand-written
@@ -77,7 +77,7 @@ SITE_SOURCE = """package typed.rest;
 import wordpresshx.WordPress;
 
 /**
-\tSix GET routes in the default REST namespace, typed-rest/v1; /todos/{id}
+\tSeven GET routes in the default REST namespace, typed-rest/v1; /todos/{id}
 \tand /items share one handler. Two hooks the plugin declares for other code to fire.
 **/
 final class Site {
@@ -92,7 +92,8 @@ final class Site {
 \t\t\tRest.get("/greetings/{name:[a-z-]+}", Public, Todos.greet),
 \t\t\tRest.get("/lookup/{id}", Public, Todos.lookup),
 \t\t\tRest.get("/todos", Public, Todos.all),
-\t\t\tRest.get("/none", Public, Todos.none)
+\t\t\tRest.get("/none", Public, Todos.none),
+\t\t\tRest.get("/scored", Public, Todos.scored)
 \t\t]
 \t});
 }
@@ -101,6 +102,12 @@ final class Site {
 TODOS_SOURCE = """package typed.rest;
 
 import wordpresshx.WordPress;
+import wordpresshx.api.Post;
+import wordpresshx.api.PostStatus;
+import wordpresshx.api.PostType;
+
+/** A Post with one more field, declared here: its fields come from two files. */
+typedef Scored = {> Post, final score:Int;}
 
 typedef Todo = {
 \tfinal id:Int;
@@ -154,6 +161,10 @@ final class Todos {
 \t/** Haxe without null safety lets an Array<Todo> be null; the route answers 500. */
 \tpublic static function none():Array<Todo> {
 \t\treturn null;
+\t}
+
+\tpublic static function scored():Array<Scored> {
+\t\treturn [{id: 7, type: PostType.Post, status: PostStatus.Publish, title: "Pancakes", slug: "pancakes", score: 3}];
 \t}
 }
 """
@@ -270,6 +281,11 @@ EXPECTED_REGISTER_LINES = [
     "\t\t\\register_rest_route( 'typed-rest/v1', '/none', array(",
     "\t\t\t'methods'             => \\WP_REST_Server::READABLE,",
     "\t\t\t'callback'            => array( self::class, 'none' ),",
+    "\t\t\t'permission_callback' => '__return_true',",
+    "\t\t) );",
+    "\t\t\\register_rest_route( 'typed-rest/v1', '/scored', array(",
+    "\t\t\t'methods'             => \\WP_REST_Server::READABLE,",
+    "\t\t\t'callback'            => array( self::class, 'scored' ),",
     "\t\t\t'permission_callback' => '__return_true',",
     "\t\t) );",
 ]
@@ -544,6 +560,14 @@ HTTP_CASES = (
         200,
         [{"id": 1, "title": "Todo 1", "done": False}, {"id": 2, "title": "Todo 2", "done": True}],
     ),
+    # Todos.scored returns Array<Scored>, a Post with a score; the enum abstracts are their WordPress names.
+    (
+        None,
+        "/typed-rest/v1/scored",
+        "",
+        200,
+        [{"score": 3, "id": 7, "type": "post", "status": "publish", "title": "Pancakes", "slug": "pancakes"}],
+    ),
     # Todos.none returns null for its Array<Todo>; the adapter's own check answers 500.
     (
         None,
@@ -572,7 +596,7 @@ def route_entry(callback: str, permission: object, args: object) -> list[dict[st
 
 INT_ARGUMENT = {"id": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647}}
 
-# Hand-written: how WP_REST_Server::get_routes() reports the six registrations.
+# Hand-written: how WP_REST_Server::get_routes() reports the seven registrations.
 EXPECTED_ROUTES = {
     "registration": {"priority": 10, "acceptedArgs": 0},
     "routes": {
@@ -583,6 +607,7 @@ EXPECTED_ROUTES = {
         # register_rest_route gives a route without args an empty array, which JSON writes as [].
         "/typed-rest/v1/todos": route_entry("all", "__return_true", []),
         "/typed-rest/v1/none": route_entry("none", "__return_true", []),
+        "/typed-rest/v1/scored": route_entry("scored", "__return_true", []),
     },
     "wordpressVersion": "7.0",
 }
@@ -669,6 +694,7 @@ def check_generated(plugin: Path) -> None:
         "lookup(WP_REST_Request):WP_REST_Response|WP_Error",
         "all(WP_REST_Request):WP_REST_Response|WP_Error",
         "none(WP_REST_Request):WP_REST_Response|WP_Error",
+        "scored(WP_REST_Request):WP_REST_Response|WP_Error",
         "can_edit_posts(WP_REST_Request):bool",
     ], manifest["publicBoundary"]
 
@@ -823,7 +849,7 @@ COMPILE_TAMPERING = (
         "WPHX5200",
         f"src/typed/rest/Todos.hx:{ALL_LINE}:",
         "The plugin plan has the REST adapter check typed.rest.Todos.all for the answer Array<String>, but "
-        "typed.rest.Todos.all returns Array<{id:Int,title:String,done:Bool}>; ",
+        "typed.rest.Todos.all returns Array<{done:Bool,id:Int,title:String}>; ",
     ),
     # The callback parameter is renamed; its type still fits the contract.
     (
@@ -1044,6 +1070,20 @@ def request(base_url: str, path: str, query: str, credentials: dict[str, str] | 
     return status, content_type, json.loads(body)
 
 
+# Hand-written: the JSON keys of a Scored item in the order they are sent.
+# Fields declared in one file keep their order; fields from several files are
+# ordered by each file's path in its class path, so typed/rest/Todos.hx (score)
+# comes before wordpresshx/api/Post.hx (id, type, status, title, slug).
+SCORED_KEY_ORDER = [["score", "id", "type", "status", "title", "slug"]]
+
+
+def json_key_order(base_url: str, path: str) -> object:
+    """The answer with each JSON object replaced by its keys, in the order the server sent them."""
+    url = base_url + "/?rest_route=" + urllib.parse.quote(path, safe="/")
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"Accept": "application/json"}), timeout=30) as response:
+        return json.loads(response.read(), object_pairs_hook=lambda pairs: [key for key, _ in pairs])
+
+
 def exercise_wordpress(package: Path, files: dict[str, str], scratch: Path) -> dict[str, object]:
     lane = WordPressLane()
     try:
@@ -1072,6 +1112,8 @@ def exercise_wordpress(package: Path, files: dict[str, str], scratch: Path) -> d
             assert (status, body) == (expected_status, expected_body), (user, path, query, status, body)
             assert content_type.startswith("application/json"), (path, content_type)
             observed.append({"user": user or "anonymous", "path": path + ("?" + query if query else ""), "status": status})
+        key_order = json_key_order(base_url, "/typed-rest/v1/scored")
+        assert key_order == SCORED_KEY_ORDER, key_order
         # Deactivate and delete as the Plugins screen does; the routes go with the plugin.
         remove_plugin(lane, was_active=True)
         status, _, body = request(base_url, "/typed-rest/v1/greetings/ada-lovelace", "", None)

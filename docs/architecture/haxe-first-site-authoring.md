@@ -346,7 +346,12 @@ method, `haxe_items`, which returns the items of an `Array_hx` and null for
 any other value; a null `Array` result therefore answers 500 from the
 adapter's own check, not from Haxe's error handler. The private compile
 checks that each handler returns the answer type the plan records
-(`wordpress-hx-private-responses`). A type that contains itself is refused. A handler that
+(`wordpress-hx-private-responses`), with each record's fields in name order,
+so the comparison does not depend on how a record lists them. A record keeps
+its declaration order in JSON; fields from several files, as in an extended
+typedef, are ordered by each file's path inside its class path, never by the
+absolute path. A type that contains itself is refused; a generic typedef
+applied to other parameters, such as `Box<Box<Int>>`, is not a cycle. A handler that
 returns `Null<Record>` may return null, and the adapter then answers 404 with
 the error code `wordpresshx_not_found`; the plan records this as the
 handler's `nullable` flag, which only a record may have, because an empty

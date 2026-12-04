@@ -553,7 +553,13 @@ public static function post(id:Int):Null<Post> { ... }    // the post, or 404
 ```
 
 A record's fields are sent in the order they are declared, and only those
-fields. A record may not be empty, since PHP would send an empty array as
+fields. When they come from several files, as in
+`typedef Scored = {> Post, final score:Int;}`, each file's fields keep their
+order and the files are ordered by their path inside the class path:
+`typed/rest/Todos.hx` (`score`) comes before `wordpresshx/api/Post.hx` (`id`,
+`type`, ...). So the order does not depend on where the project sits on
+disk. A generic typedef may hold itself with other parameters, such as
+`Box<Box<Int>>`; a typedef that holds itself is refused. A record may not be empty, since PHP would send an empty array as
 `[]`, and no value inside may be null. A handler that returns
 `Null<Record>` may return null; the route then answers 404:
 
