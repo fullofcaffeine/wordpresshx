@@ -21,8 +21,9 @@ be the rows in CORE_CONTRACT_ROWS, written by hand from the WordPress 7.0
 docblocks. The positive fixture fixture.core.Site must produce
 test/project-api/expected/core-plan.json, and the negative fixtures must fail
 for a declared core hook of either kind, a hook without a contract declared
-as the other kind, a callback that takes an argument the contract leaves out,
-the wrong kind, and the wrong argument type.
+as the other kind, a filter whose value has no Haxe type or whose contract the
+override list removes, a callback that takes an argument the contract leaves
+out, the wrong kind, and the wrong argument type.
 
 Hooks without a reviewed contract are declared with Hook.declareAction and
 Hook.declareFilter. The positive fixture fixture.declared.Site must produce
@@ -332,12 +333,27 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "`save_post` has a generated WordPress 7.0 action contract; register CoreHooks.savePost with Hook.action "
         "instead of declaring it",
     ),
-    # body_class filters a string[], so it has no contract, but it is a filter.
+    # allowed_block_types is fired with apply_filters_deprecated, so it has no
+    # contract and may be declared, but only as the filter it is.
     "CoreUncontractedKind": (
         6,
+        '"allowed_block_types"',
+        "`allowed_block_types` is a WordPress 7.0 filter, and an action adapter would make apply_filters return null; "
+        "declare it with Hook.declareFilter",
+    ),
+    # A filter whose value the docblock types as string[], or whose contract the
+    # override list removes, cannot be declared with a String value either.
+    "CoreRefusedFilter": (
+        6,
         '"body_class"',
-        "`body_class` is a WordPress 7.0 filter, and an action adapter would make apply_filters return null; declare "
-        "it with Hook.declareFilter",
+        "`body_class` cannot be declared: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract "
+        "takes only String, Int and Bool",
+    ),
+    "CoreRefusedOverride": (
+        6,
+        '"dashboard_secondary_items"',
+        "`dashboard_secondary_items` cannot be declared: scripts/wordpress-hooks/overrides.json removes its contract: "
+        "documented as string $items, but wp-admin/includes/dashboard.php line 1617 passes the integer 3.",
     ),
     "CoreTooManyArguments": (
         7,

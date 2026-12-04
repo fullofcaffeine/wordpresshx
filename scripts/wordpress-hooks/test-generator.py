@@ -66,6 +66,8 @@ SAMPLE = "\n".join(
         "$value = apply_filters( 'sample_reviewed', $value );",
         doc("Fires to be narrowed.", "int    $first  First.", "string $second Second."),
         "do_action( 'sample_narrowed', $first, $second );",
+        doc("Filters a value to be removed.", "int $count The count."),
+        "$count = apply_filters( 'sample_filter_removed', $count );",
         doc("Fires to be removed."),
         "do_action( 'sample_removed' );",
         doc("Fires with a spread.", "int $a First."),
@@ -83,7 +85,10 @@ CONTENT = "<?php\n" + doc("Fires in a plugin.") + "\ndo_action( 'sample_in_conte
 OVERRIDES = {
     "reviewed": ["sample_reviewed"],
     "omit": [{"hook": "sample_removed", "reason": "a test removes it."}],
-    "narrow": [{"hook": "sample_narrowed", "keep": 1, "reason": "a test keeps one argument."}],
+    "narrow": [
+        {"hook": "sample_filter_removed", "keep": 0, "reason": "a test removes the filtered value."},
+        {"hook": "sample_narrowed", "keep": 1, "reason": "a test keeps one argument."},
+    ],
 }
 
 # Hand-written from the rules: one line per generated field.
@@ -109,10 +114,12 @@ EXPECTED_FILTERS_WITHOUT_CONTRACT = [
     '"sample_old",',
     "// no docblock with @since documents it:",
     '"sample_inner",',
-    "// the filtered value is documented as a union or nullable type, such as `string|false`:",
-    '"sample_union",',
-    "// the filtered value is documented as an array, such as `array` or `string[]`:",
-    '"sample_classes",',
+]
+# Hand-written: the filters that cannot be declared, with the reason.
+EXPECTED_REFUSED_FILTERS = [
+    '"sample_classes: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",',
+    '"sample_filter_removed: scripts/wordpress-hooks/overrides.json removes its contract: a test removes the filtered value.",',
+    '"sample_union: WordPress 7.0 documents its filtered value as `string|false`, and a hook contract takes only String, Int and Bool",',
 ]
 EXPECTED_ACTIONS_WITHOUT_CONTRACT = [
     "// its docblock says @access private:",
@@ -170,6 +177,9 @@ def check_positive(scratch: Path) -> None:
     fields = [line for line in lines if line.startswith("\tpublic static final ")]
     if fields != EXPECTED_FIELDS:
         raise SystemExit("generated fields differ:\n" + "\n".join(fields))
+    refused = section(lines, "\t@:noCompletion static final refusedFilters:Array<String> = [")
+    if refused != EXPECTED_REFUSED_FILTERS:
+        raise SystemExit("refused filters differ:\n" + "\n".join(refused))
     filters = section(lines, "\t@:noCompletion static final filtersWithoutContract:Array<String> = [")
     actions = section(lines, "\t@:noCompletion static final actionsWithoutContract:Array<String> = [")
     if filters != EXPECTED_FILTERS_WITHOUT_CONTRACT or actions != EXPECTED_ACTIONS_WITHOUT_CONTRACT:

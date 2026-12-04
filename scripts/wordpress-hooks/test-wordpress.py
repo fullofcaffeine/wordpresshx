@@ -1,28 +1,45 @@
 #!/usr/bin/env python3
-"""Build a plugin on generated core hook contracts and run it in WordPress 7.0.
+"""Check the generated core hook contracts against WordPress 7.0 at run time.
 
-The wphx entry given as the first argument (packages/cli/build/wphx.js)
-scaffolds the plugin typed-core and builds it with `wphx build`. Its Haxe
-source registers one callback each on CoreHooks.theContent (a String
-filter), CoreHooks.savePost (an action whose contract stops before the
-WP_Post argument), CoreHooks.excerptLength (an Int filter),
-CoreHooks.commentsOpen (a Bool filter with an Int argument) and
-CoreHooks.theTitle (the reviewed the_title contract through its alias).
+1. Type recorder. A fresh WordPress 7.0 site gets type-recorder.php as a
+   must-use plugin, with every CoreHooks contract (printed by
+   packages/cli/test/project-api/src/contracts/PrintCoreContracts.hx). The
+   recorder adds a callback to each contract's hook that notes the PHP type of
+   each argument, at the earliest priority and at priority 10.
+   type-driver.php then drives core as an administrator: posts, revisions,
+   meta, terms, comments, users, options, an attachment, a menu, links, cron,
+   REST, a sign-on and admin Ajax handlers. Over HTTP, a visitor reads
+   front-end pages and feeds, and an administrator logs in and opens the
+   admin screens. The check fails when any contract received a missing
+   argument or one of another type than it declares. Multisite paths are not
+   driven; their contracts rest on the docblocks and the override list.
 
-The test checks that the published plugin carries no CoreHooks class, then
-installs the ZIP in a fresh WordPress 7.0 site through WordPress's upload
-installer, activates it, and runs core-hooks-wordpress.php. That probe drives
-WordPress's own code: wp_insert_post(), the_content(), wp_trim_excerpt(),
-comments_open() and get_the_title(). Each expected value is written by hand
-from the plugin source and WordPress 7.0 behavior, named next to it. No
-_doing_it_wrong() report may appear: the generated adapter reports any call
-whose arguments do not have the contract's types.
+2. Plugin. The wphx entry given as the first argument
+   (packages/cli/build/wphx.js) builds the plugin typed-core, whose Haxe
+   callbacks are registered on CoreHooks.theContent, savePost, excerptLength,
+   commentsOpen, theTitle (the reviewed alias), gettext and wpTriggerErrorRun.
+   The published plugin must carry no CoreHooks class. It is installed with
+   WordPress's upload installer and activated, and core-hooks-wordpress.php
+   runs WordPress's own wp_insert_post(), the_content(), wp_trim_excerpt(),
+   comments_open() and get_the_title(); no _doing_it_wrong() report may
+   appear.
+
+3. Report re-entrancy. With WP_DEBUG on, _doing_it_wrong() translates its
+   message (gettext) and calls wp_trigger_error() (wp_trigger_error_run).
+   core-hooks-wordpress.php debug lets another plugin's gettext filter return
+   null and fires wp_trigger_error_run with a number as the function name.
+   Each mismatch must be reported exactly once and the request must end; the
+   matching wp_trigger_error_run calls inside the reports reach the callback.
+
+Each expected value is written by hand from the plugin source and WordPress
+7.0 behavior, named next to it.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
 import sys
 import tempfile
 import time
@@ -41,6 +58,9 @@ SLUG = "typed-core"
 PLUGIN = f"{SLUG}/{SLUG}.php"
 BOOTSTRAP = "Typed\\Core\\Bootstrap"
 BRIDGE = "Typed\\Core\\PrivateBridge"
+SERVICE = first_vertical.SERVICE
+RECORD = "/tmp/wordpresshx-type-record.jsonl"
+MU_PLUGIN = "/var/www/html/wp-content/mu-plugins/wordpresshx-type-recorder.php"
 
 SITE_SOURCE = """package typed.core;
 
@@ -54,7 +74,9 @@ final class Site {
 \t\t\tHook.action(CoreHooks.savePost, Pages.rememberSave, Priority.Late),
 \t\t\tHook.filter(CoreHooks.excerptLength, Pages.shorterExcerpt),
 \t\t\tHook.filter(CoreHooks.commentsOpen, Pages.closeComments),
-\t\t\tHook.filter(CoreHooks.theTitle, Pages.markTitle)
+\t\t\tHook.filter(CoreHooks.theTitle, Pages.markTitle),
+\t\t\tHook.filter(CoreHooks.gettext, Pages.keepTranslation),
+\t\t\tHook.action(CoreHooks.wpTriggerErrorRun, Pages.countError)
 \t\t]
 \t});
 }
@@ -64,9 +86,10 @@ PAGES_SOURCE = """package typed.core;
 
 final class Pages {
 \tstatic var lastSaved = 0;
+\tstatic var errors = 0;
 
 \tpublic static function addFooter(content:String):String {
-\t\treturn content + "<p>Last saved post: " + lastSaved + "</p>";
+\t\treturn content + "<p>Last saved post: " + lastSaved + ", errors: " + errors + "</p>";
 \t}
 
 \tpublic static function rememberSave(postId:Int):Void {
@@ -84,10 +107,148 @@ final class Pages {
 \tpublic static function markTitle(title:String, postId:Int):String {
 \t\treturn title + " #" + postId;
 \t}
+
+\tpublic static function keepTranslation(translation:String, text:String, domain:String):String {
+\t\treturn translation;
+\t}
+
+\tpublic static function countError(functionName:String, message:String, errorLevel:Int):Void {
+\t\terrors++;
+\t}
 }
 """
 
 WORDS = "One two three four five six seven eight nine ten eleven twelve"
+
+# Front-end requests of a visitor; {post}, {page} and {category} come from the driver.
+VISITOR_PAGES = (
+    "/",
+    "/?p={post}",
+    "/?page_id={page}",
+    "/?cat={category}",
+    "/?author=1",
+    "/?s=typed",
+    "/?p=999999",
+    "/?feed=rss2",
+    "/?feed=comments-rss2",
+    "/?rest_route=/wp/v2/posts",
+    "/wp-login.php",
+)
+
+# Admin screens an administrator opens after logging in through wp-login.php.
+# The menu and widget screens are left out: the default block theme has
+# neither, and WordPress answers them with wp_die().
+ADMIN_SCREENS = (
+    "/wp-admin/",
+    "/wp-admin/edit.php",
+    "/wp-admin/edit.php?post_type=page",
+    "/wp-admin/edit.php?post_status=trash&post_type=post",
+    "/wp-admin/post-new.php",
+    "/wp-admin/post.php?post={post}&action=edit",
+    "/wp-admin/edit-tags.php?taxonomy=category",
+    "/wp-admin/term.php?taxonomy=category&tag_ID={category}",
+    "/wp-admin/edit-tags.php?taxonomy=post_tag",
+    "/wp-admin/edit-comments.php",
+    "/wp-admin/comment.php?action=editcomment&c={comment}",
+    "/wp-admin/users.php",
+    "/wp-admin/user-new.php",
+    "/wp-admin/profile.php",
+    "/wp-admin/upload.php",
+    "/wp-admin/media-new.php",
+    "/wp-admin/themes.php",
+    "/wp-admin/plugins.php",
+    "/wp-admin/tools.php",
+    "/wp-admin/export.php",
+    "/wp-admin/site-health.php",
+    "/wp-admin/options-general.php",
+    "/wp-admin/options-writing.php",
+    "/wp-admin/options-reading.php",
+    "/wp-admin/options-discussion.php",
+    "/wp-admin/options-media.php",
+    "/wp-admin/options-permalink.php",
+    "/wp-admin/options-privacy.php",
+    "/wp-admin/update-core.php",
+    "/wp-admin/site-editor.php",
+)
+
+
+def core_contracts() -> dict[str, dict[str, object]]:
+    """Every CoreHooks contract, as PrintCoreContracts prints it after the registration checks."""
+    fixtures = ROOT / "packages/cli/test/project-api"
+    result = subprocess.run(
+        ["haxe", "-cp", str(ROOT / "packages/cli/project-api"), "-cp", "src", "-main", "contracts.PrintCoreContracts", "--interp"],
+        cwd=fixtures,
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    contracts: dict[str, dict[str, object]] = {}
+    for row in result.stdout.splitlines():
+        field, hook, kind, rest = row.split(" ", 3)
+        arguments = rest[1 : rest.index(") ")]
+        types = [argument.split(":", 1)[1] for argument in arguments.split(", ")] if arguments else []
+        contracts[hook] = {"field": field, "kind": kind, "types": types}
+    return contracts
+
+
+def record_types(site: object, contracts: dict[str, dict[str, object]], scratch: Path) -> dict[str, object]:
+    table = scratch / "core-contracts.json"
+    table.write_text(json.dumps(contracts))
+    site.copy(table, "/opt/wordpresshx/core-contracts.json")
+    site.copy(ROOT / "scripts/wordpress-hooks/type-driver.php", "/opt/wordpresshx/type-driver.php")
+    site.copy(ROOT / "scripts/examples/first-vertical-wordpress.php", "/opt/wordpresshx/first-vertical-wordpress.php")
+    site.run("exec", "--no-TTY", SERVICE, "mkdir", "-p", "/var/www/html/wp-content/mu-plugins")
+    site.copy(ROOT / "scripts/wordpress-hooks/type-recorder.php", MU_PLUGIN)
+    started = time.monotonic()
+    # The site answers as http://wordpress-mariadb, the host name of the HTTP sessions.
+    _, prepared = site.php("/opt/wordpresshx/first-vertical-wordpress.php", "prepare", *first_vertical.SUBSCRIBER, user="www-data")
+    assert prepared.get("home") == "http://wordpress-mariadb", prepared
+    _, driven = site.php("/opt/wordpresshx/type-driver.php", user="www-data")
+    assert all(outcome == "ok" for outcome in driven["steps"].values()), driven
+    # wp_allow_comment() refuses the same comment twice.
+    assert driven["duplicate"] == "comment_duplicate", driven
+    ids = {name: driven[name] for name in ("post", "page", "category", "comment")}
+    port = site.port()
+    visitor, admin = first_vertical.Session(port), first_vertical.Session(port)
+    admin.log_in(first_vertical.ADMIN)
+    statuses = {}
+    for session, paths in ((visitor, VISITOR_PAGES), (admin, ADMIN_SCREENS)):
+        for path in paths:
+            target = path.format(**ids)
+            status, _, _ = session.request("GET", target)
+            statuses[target] = status
+    errors = {target: status for target, status in statuses.items() if status >= 500}
+    assert not errors, errors
+    site.run("exec", "--no-TTY", SERVICE, "rm", "-f", MU_PLUGIN)
+    calls: dict[str, int] = {}
+    mismatches: dict[tuple[str, int, str, str], str] = {}
+    requests = 0
+    for line in site.run("exec", "--no-TTY", SERVICE, "cat", RECORD).splitlines():
+        record = json.loads(line)
+        requests += 1
+        for hook, entry in record["hooks"].items():
+            calls[hook] = calls.get(hook, 0) + entry.get("calls", 0)
+            for key, where in (entry.get("mismatches") or {}).items():
+                position, stage, observed = key.split("\t")
+                # One line per hook, argument and PHP type, with its first value and call site.
+                kind = observed.split("(", 1)[0]
+                mismatches.setdefault((hook, int(position), kind), f"{observed} ({stage}) at {where}")
+    if mismatches:
+        lines = []
+        for (hook, position, _), example in sorted(mismatches.items()):
+            contract = contracts[hook]
+            lines.append(f"{hook}: CoreHooks.{contract['field']} argument {position + 1} is {contract['types'][position]}, but got {example}")
+        raise AssertionError("generated contracts received other types in WordPress 7.0:\n" + "\n".join(lines))
+    exercised = sorted(hook for hook, count in calls.items() if count > 0)
+    return {
+        "requests": requests,
+        "contracts": len(contracts),
+        "exercisedContracts": len(exercised),
+        "checkedArguments": sum(len(contracts[hook]["types"]) for hook in exercised),
+        "hookCalls": sum(calls.values()),
+        "mismatches": 0,
+        "seconds": round(time.monotonic() - started),
+    }
 
 
 def expected_probe(first: int, second: int) -> dict[str, object]:
@@ -100,13 +261,16 @@ def expected_probe(first: int, second: int) -> dict[str, object]:
             "excerpt_length": {"priority": 10, "acceptedArgs": 1},
             "comments_open": {"priority": 10, "acceptedArgs": 2},
             "the_title": {"priority": 10, "acceptedArgs": 2},
+            "gettext": {"priority": 10, "acceptedArgs": 3},
+            "wp_trigger_error_run": {"priority": 10, "acceptedArgs": 3},
         },
         "first": first,
         "second": second,
         # the_content(): wpautop (priority 10, registered by core before the
         # plugin) wraps the text in <p>, then the callback appends the ID that
         # save_post last passed, the first post's, as wp_insert_post() fires it.
-        "content": f"<p>{WORDS}</p>\n<p>Last saved post: {first}</p>",
+        # WP_DEBUG is off, so wp_trigger_error_run never ran.
+        "content": f"<p>{WORDS}</p>\n<p>Last saved post: {first}, errors: 0</p>",
         # wp_trim_excerpt(): excerpt_length passes the default 55, the callback
         # returns 55 / 11 = 5, and wp_trim_words() keeps five words and adds
         # the default excerpt_more, " [&hellip;]".
@@ -119,6 +283,23 @@ def expected_probe(first: int, second: int) -> dict[str, object]:
         "secondOpen": False,
         "reports": [],
     }
+
+
+# Hand-written from _doing_it_wrong() and wp_trigger_error() in WordPress 7.0
+# and the adapter's guard: one report per mismatch, named after the adapter
+# method; the reports' own mismatched gettext calls are skipped silently.
+EXPECTED_DEBUG = {
+    # The other plugin's gettext filter returned null, so the adapter skipped
+    # keepTranslation and returned its first argument, null.
+    "translated": None,
+    "reports": [f"{BRIDGE}::keepTranslation", f"{BRIDGE}::countError"],
+    # Each report calls wp_trigger_error(), whose wp_trigger_error_run passes
+    # ('', message, E_USER_NOTICE): countError ran once per report, and the
+    # number fired by the other plugin was skipped.
+    "footer": "<p>Last saved post: 0, errors: 2</p>",
+    # trigger_error( $message, E_USER_NOTICE ) at the end of each report.
+    "notices": 2,
+}
 
 
 def build(runtime: object, parent: Path) -> tuple[Path, dict[str, str]]:
@@ -141,37 +322,32 @@ def build(runtime: object, parent: Path) -> tuple[Path, dict[str, str]]:
     return package, files
 
 
-def exercise(package: Path, files: dict[str, str]) -> dict[str, object]:
-    site = first_vertical.Site()
-    try:
-        site.start()
-        _, install = site.php("/opt/wordpresshx/install.php")
-        assert install == {"freshInstall": True, "installed": True, "seed": "sdk-090"}, install
-        for helper in (
-            "scripts/scaffold/plugin-zip-wordpress.php",
-            "compiler/wordpress/runtime/activate-plugin.php",
-            "scripts/wordpress-hooks/core-hooks-wordpress.php",
-        ):
-            site.copy(ROOT / helper, "/opt/wordpresshx/" + Path(helper).name)
-        site.copy(package, f"/opt/wordpresshx/{SLUG}.zip")
-        html, installed = site.php(
-            "/opt/wordpresshx/plugin-zip-wordpress.php", "install", f"/opt/wordpresshx/{SLUG}.zip", "ziparchive", user="www-data"
-        )
-        # Plugin_Upgrader::install_strings: the message after a successful upload.
-        assert "<p>Plugin installed successfully.</p>" in html, html
-        assert installed.get("result") is True and installed.get("files") == files, installed
-        _, activation = site.php("/opt/wordpresshx/activate-plugin.php", PLUGIN, BOOTSTRAP)
-        assert activation.get("active") is True and activation.get("booted") is True, activation
-        assert activation.get("error") is None and activation.get("outputBytes") == 0, activation
-        _, probe = site.php("/opt/wordpresshx/core-hooks-wordpress.php", BRIDGE)
-        first, second = probe.get("first"), probe.get("second")
-        assert isinstance(first, int) and isinstance(second, int) and first < second, probe
-        assert probe == expected_probe(first, second), json.dumps(probe, indent=2)
-        _, removed = site.php("/opt/wordpresshx/plugin-zip-wordpress.php", "remove", PLUGIN, user="www-data")
-        assert removed.get("deleted") is True and removed.get("error") is None, removed
-        return {"wordpress": "7.0", "hooks": sorted(probe["registrations"]), "doingItWrong": 0}
-    finally:
-        site.down()
+def exercise_plugin(site: object, package: Path, files: dict[str, str]) -> dict[str, object]:
+    for helper in (
+        "scripts/scaffold/plugin-zip-wordpress.php",
+        "compiler/wordpress/runtime/activate-plugin.php",
+        "scripts/wordpress-hooks/core-hooks-wordpress.php",
+    ):
+        site.copy(ROOT / helper, "/opt/wordpresshx/" + Path(helper).name)
+    site.copy(package, f"/opt/wordpresshx/{SLUG}.zip")
+    html, installed = site.php(
+        "/opt/wordpresshx/plugin-zip-wordpress.php", "install", f"/opt/wordpresshx/{SLUG}.zip", "ziparchive", user="www-data"
+    )
+    # Plugin_Upgrader::install_strings: the message after a successful upload.
+    assert "<p>Plugin installed successfully.</p>" in html, html
+    assert installed.get("result") is True and installed.get("files") == files, installed
+    _, activation = site.php("/opt/wordpresshx/activate-plugin.php", PLUGIN, BOOTSTRAP)
+    assert activation.get("active") is True and activation.get("booted") is True, activation
+    assert activation.get("error") is None and activation.get("outputBytes") == 0, activation
+    _, probe = site.php("/opt/wordpresshx/core-hooks-wordpress.php", BRIDGE)
+    first, second = probe.get("first"), probe.get("second")
+    assert isinstance(first, int) and isinstance(second, int) and first < second, probe
+    assert probe == expected_probe(first, second), json.dumps(probe, indent=2)
+    _, debug = site.php("/opt/wordpresshx/core-hooks-wordpress.php", BRIDGE, "debug")
+    assert debug == EXPECTED_DEBUG, json.dumps(debug, indent=2)
+    _, removed = site.php("/opt/wordpresshx/plugin-zip-wordpress.php", "remove", PLUGIN, user="www-data")
+    assert removed.get("deleted") is True and removed.get("error") is None, removed
+    return {"hooks": sorted(probe["registrations"]), "doingItWrong": 0, "debugReports": len(debug["reports"])}
 
 
 def main() -> None:
@@ -180,15 +356,27 @@ def main() -> None:
     cli = Path(sys.argv[1]).resolve()
     runtime = plugin_production.Runtime(cli.parent, plugin_production.exact_environment(), cli.name)
     started = time.monotonic()
+    contracts = core_contracts()
     with tempfile.TemporaryDirectory(prefix="wordpresshx-core-hooks-") as raw:
-        package, files = build(runtime, Path(raw))
+        scratch = Path(raw)
+        package, files = build(runtime, scratch)
         built = time.monotonic()
-        result = exercise(package, files)
+        site = first_vertical.Site()
+        try:
+            site.start()
+            _, install = site.php("/opt/wordpresshx/install.php")
+            assert install == {"freshInstall": True, "installed": True, "seed": "sdk-090"}, install
+            recorded = record_types(site, contracts, scratch)
+            plugin = exercise_plugin(site, package, files)
+        finally:
+            site.down()
     print(
         json.dumps(
             {
-                "check": "wordpresshx-core-hooks-wordpress-v1",
-                **result,
+                "check": "wordpresshx-core-hooks-wordpress-v2",
+                "wordpress": "7.0",
+                "typeRecorder": recorded,
+                "plugin": plugin,
                 "seconds": {"build": round(built - started), "wordpress": round(time.monotonic() - built)},
                 "outcome": "passed",
             },

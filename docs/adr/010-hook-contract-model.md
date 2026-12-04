@@ -393,7 +393,17 @@ contract generated from the docblocks of the pinned WordPress 7.0 source.
   shortened instead. A filter whose value cannot be typed gets no contract.
 - Corrections: `scripts/wordpress-hooks/overrides.json` can only remove or
   shorten a contract, with the source line that shows the docblock is wrong.
-  An entry that changes nothing fails generation.
+  An entry that changes nothing fails generation. Docblocks are most often
+  wrong about database IDs and option values, which core passes as strings.
+- Runtime oracle: `scripts/wordpress-hooks/type-recorder.php` records the PHP
+  type of every argument that WordPress 7.0 passes to each contract's hook
+  while a driver exercises posts, meta, terms, comments, users, options,
+  media, menus, links, cron, REST, sign-on, Ajax handlers, front-end pages
+  and admin screens. The check fails on any argument of another type. Its
+  first run found 30 wrong contracts; with the overrides it exercises 742 of
+  1,493 contracts without a mismatch. Multisite paths are not driven.
+- Declarations: a core filter that `CoreHooks` leaves out because of its
+  value's type or the override list cannot be declared either.
 - The reviewed contracts keep precedence: their `CoreHooks` fields are
   aliases of `Hooks`. A declaration of a core hook, or of a core hook as the
   wrong kind, is a compile error.
@@ -405,13 +415,14 @@ contract generated from the docblocks of the pinned WordPress 7.0 source.
   `scripts/wordpress-hooks/test.sh` runs the generator's rules on a
   hand-written tree and a plugin on generated contracts in WordPress 7.0.
   Independent cross-check at generation time (not committed): the WP-Parser
-  based `@wp-hooks/wordpress-core` 1.12.0 types each argument of 1,498 of the
-  1,499 generated contracts the same way; it does not list the 1,499th,
+  based `@wp-hooks/wordpress-core` 1.12.0 types the docblock arguments the
+  same way for every generated contract it lists; it does not list
   `enable_edit_any_user_configuration`, whose docblock is on an `if`.
 
 Not decided here: object and array arguments (`wordpresshx-khj.1.31`),
-contracts for dynamic hook names, and promotion of generated contracts to
-reviewed ones.
+contracts for dynamic hook names, lossless conversion of numeric strings to
+`Int` in the adapter, driving the recorder with core's PHPUnit suite or on
+multisite, and promotion of generated contracts to reviewed ones.
 
 ## Follow-up beads
 

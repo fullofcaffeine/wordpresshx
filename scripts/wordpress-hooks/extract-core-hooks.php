@@ -436,6 +436,8 @@ foreach (array_merge($overrides['reviewed'], array_keys($overrides['omit']), arr
 
 $fields = array();
 $withoutContract = array('filter' => array(), 'action' => array());
+// Filters that cannot be declared at all, by name, with the reason.
+$refusedFilters = array();
 $outsideAlphabet = array();
 $tally = array();
 $usedOverrides = array();
@@ -514,6 +516,7 @@ foreach ($byName as $name => $sites) {
 	// gets no contract when it stops at the filtered value.
 	$stop = null;
 	$filterReason = $canonical['params'] === array() ? 'its docblock documents no filtered value' : null;
+	$refusal = null;
 	$seen = array();
 	foreach ($canonical['params'] as $position => $param) {
 		$label = left_out($canonical['params'], $position);
@@ -536,6 +539,9 @@ foreach ($byName as $name => $sites) {
 				$stop .= ' This contract gains typed object arguments when they land (wordpresshx-khj.1.31).';
 			}
 			$filterReason = $param['variadic'] ? 'the filtered value is variadic' : 'the filtered value is documented as ' . type_group($param['type']);
+			if ($position === 0 && !$param['variadic'] && $param['type'] !== '') {
+				$refusal = "WordPress 7.0 documents its filtered value as `{$param['type']}`, and a hook contract takes only String, Int and Bool";
+			}
 			break;
 		}
 		$argument = $param['name'] === null ? null : argument_name($param['name']);
@@ -558,6 +564,13 @@ foreach ($byName as $name => $sites) {
 	}
 	if ($kind === 'filter' && $arguments === array()) {
 		$omit($override !== null ? 'scripts/wordpress-hooks/overrides.json removes the filtered value' : (string) $filterReason);
+		// A declaration could only claim the type that the docblock or the override list rules out.
+		if ($override !== null) {
+			$refusal = 'scripts/wordpress-hooks/overrides.json removes its contract: ' . $override['reason'];
+		}
+		if ($refusal !== null) {
+			$refusedFilters[$name] = $refusal;
+		}
 		continue;
 	}
 	if (isset($overrides['omit'][$name])) {
@@ -625,22 +638,25 @@ $out[] = '';
 $out[] = 'import wordpresshx.WordPress;';
 $out[] = '';
 $out[] = '/**';
-$out[] = "\tTyped contracts for WordPress 7.0 core actions and filters, generated from";
-$out[] = "\tthe docblocks in the WordPress 7.0 source. Register a callback as on any";
-$out[] = "\thook: `Hook.filter(CoreHooks.theContent, Site.addFooter)`.";
+$out[] = "\tTyped contracts for WordPress 7.0 core actions and filters. They come from";
+$out[] = "\tthe docblocks in the WordPress 7.0 source, narrowed by";
+$out[] = "\tscripts/wordpress-hooks/overrides.json wherever the source or a type";
+$out[] = "\trecorder run in WordPress 7.0 (scripts/wordpress-hooks/type-recorder.php)";
+$out[] = "\tshows core passing another type. Register a callback as on any hook:";
+$out[] = "\t`Hook.filter(CoreHooks.theContent, Site.addFooter)`.";
 $out[] = '';
 $out[] = "\tA contract lists the documented arguments that every core caller passes,";
 $out[] = "\tup to the first one whose documented type is not exactly `string`, `int` or";
 $out[] = "\t`bool`. So a contract may stop early, and an action may take no argument.";
-$out[] = "\tA filter whose filtered value has another type has no contract here.";
-$out[] = "\tscripts/wordpress-hooks/overrides.json shortens or removes the contracts";
-$out[] = "\twhose docblock disagrees with what core passes. Each field's documentation";
-$out[] = "\tnames the call, its source line, and the arguments left out.";
+$out[] = "\tA filter whose filtered value has another type has no contract here, and";
+$out[] = "\tcannot be declared either. Each field's documentation names the call, its";
+$out[] = "\tsource line, and the arguments left out.";
 $out[] = '';
-$out[] = "\tA docblock is WordPress's statement, not a check of every caller, and";
-$out[] = "\tthemes and plugins fire core hooks too. So the generated adapter checks";
-$out[] = "\teach argument's PHP type when the hook runs, as for every hook: on a";
-$out[] = "\tmismatch it skips the callback and reports it with `_doing_it_wrong()`.";
+$out[] = "\tA contract is checked at compile time against your callback, not against";
+$out[] = "\tevery caller: the recorder exercises about half of the contracts, and";
+$out[] = "\tthemes and plugins fire core hooks too. When a call still passes another";
+$out[] = "\ttype, the generated adapter skips your callback, returns a filter's value";
+$out[] = "\tunchanged, and reports the call with `_doing_it_wrong()`.";
 $out[] = '';
 $out[] = "\t`init`, `the_title`, `rest_api_init`, `admin_menu` and `admin_init` were";
 $out[] = "\treviewed by hand against every caller. Their fields here are the reviewed";
@@ -675,15 +691,31 @@ foreach ($fields as $field => $hook) {
 	$out[] = "\tpublic static final {$field}:{$type} = new {$constructor}(\"{$hook['name']}\");";
 	$out[] = '';
 }
+$out[] = "\t/**";
+$out[] = "\t\tWordPress 7.0 filters that cannot be declared, each with the reason: the";
+$out[] = "\t\tdocblock types their filtered value with no Haxe type in this profile, or";
+$out[] = "\t\tthe override list removes their contract. `Hook.declareAction` and";
+$out[] = "\t\t`Hook.declareFilter` refuse them.";
+$out[] = "\t**/";
+$out[] = "\t@:noCompletion static final refusedFilters:Array<String> = [";
+foreach ($refusedFilters as $name => $reason) {
+	$out[] = "\t\t\"{$name}: " . str_replace(array('\\', '"'), array('\\\\', '\\"'), $reason) . '",';
+}
+$out[] = "\t];";
+$out[] = '';
 foreach (array('filter' => 'filtersWithoutContract', 'action' => 'actionsWithoutContract') as $kind => $list) {
 	$out[] = "\t/**";
-	$out[] = "\t\tWordPress 7.0 {$kind}s without a contract here, grouped by the reason.";
-	$out[] = "\t\t`Hook.declare" . ucfirst($kind === 'filter' ? 'action' : 'filter') . '` refuses them.';
+	$out[] = "\t\tThe other WordPress 7.0 {$kind}s without a contract here, grouped by the";
+	$out[] = "\t\treason. They can be declared, as {$kind}s only: `Hook.declare" . ucfirst($kind === 'filter' ? 'action' : 'filter') . '` refuses them.';
 	$out[] = "\t**/";
 	$out[] = "\t@:noCompletion static final {$list}:Array<String> = [";
 	$groups = $withoutContract[$kind];
 	ksort($groups, SORT_STRING);
 	foreach ($groups as $reason => $names) {
+		$names = array_values(array_filter($names, static fn (string $name): bool => !isset($refusedFilters[$name])));
+		if ($names === array()) {
+			continue;
+		}
 		$out[] = "\t\t// {$reason}:";
 		foreach ($names as $name) {
 			$out[] = "\t\t\"{$name}\",";

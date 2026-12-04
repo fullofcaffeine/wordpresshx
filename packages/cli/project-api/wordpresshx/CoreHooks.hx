@@ -7,22 +7,25 @@ package wordpresshx;
 import wordpresshx.WordPress;
 
 /**
-	Typed contracts for WordPress 7.0 core actions and filters, generated from
-	the docblocks in the WordPress 7.0 source. Register a callback as on any
-	hook: `Hook.filter(CoreHooks.theContent, Site.addFooter)`.
+	Typed contracts for WordPress 7.0 core actions and filters. They come from
+	the docblocks in the WordPress 7.0 source, narrowed by
+	scripts/wordpress-hooks/overrides.json wherever the source or a type
+	recorder run in WordPress 7.0 (scripts/wordpress-hooks/type-recorder.php)
+	shows core passing another type. Register a callback as on any hook:
+	`Hook.filter(CoreHooks.theContent, Site.addFooter)`.
 
 	A contract lists the documented arguments that every core caller passes,
 	up to the first one whose documented type is not exactly `string`, `int` or
 	`bool`. So a contract may stop early, and an action may take no argument.
-	A filter whose filtered value has another type has no contract here.
-	scripts/wordpress-hooks/overrides.json shortens or removes the contracts
-	whose docblock disagrees with what core passes. Each field's documentation
-	names the call, its source line, and the arguments left out.
+	A filter whose filtered value has another type has no contract here, and
+	cannot be declared either. Each field's documentation names the call, its
+	source line, and the arguments left out.
 
-	A docblock is WordPress's statement, not a check of every caller, and
-	themes and plugins fire core hooks too. So the generated adapter checks
-	each argument's PHP type when the hook runs, as for every hook: on a
-	mismatch it skips the callback and reports it with `_doing_it_wrong()`.
+	A contract is checked at compile time against your callback, not against
+	every caller: the recorder exercises about half of the contracts, and
+	themes and plugins fire core hooks too. When a call still passes another
+	type, the generated adapter skips your callback, returns a filter's value
+	unchanged, and reports the call with `_doing_it_wrong()`.
 
 	`init`, `the_title`, `rest_api_init`, `admin_menu` and `admin_init` were
 	reviewed by hand against every caller. Their fields here are the reviewed
@@ -212,8 +215,12 @@ final class CoreHooks {
 
 		`do_action( 'add_term_relationship', int $object_id, int $tt_id, string $taxonomy )` in
 		`wp-includes/taxonomy.php`, line 2889.
+		Left out: `$tt_id` (`int`) and the arguments after it. Narrowed by
+		scripts/wordpress-hooks/overrides.json: documented as int $tt_id, but wp_set_object_terms() passes
+		the term taxonomy ID from term_exists(), a numeric string, on every post save
+		(wp-includes/taxonomy.php line 2889; recorded by scripts/wordpress-hooks/type-recorder.php).
 	**/
-	public static final addTermRelationship:ActionHook<(objectId:Int, ttId:Int, taxonomy:String) -> Void> = new ActionHook("add_term_relationship");
+	public static final addTermRelationship:ActionHook<(objectId:Int) -> Void> = new ActionHook("add_term_relationship");
 
 	/**
 		Filters whether or not to add a `__trashed` suffix to the name of trashed posts that match the
@@ -266,8 +273,12 @@ final class CoreHooks {
 
 		`do_action( 'added_term_relationship', int $object_id, int $tt_id, string $taxonomy )` in
 		`wp-includes/taxonomy.php`, line 2909.
+		Left out: `$tt_id` (`int`) and the arguments after it. Narrowed by
+		scripts/wordpress-hooks/overrides.json: documented as int $tt_id, but wp_set_object_terms() passes
+		the term taxonomy ID from term_exists(), a numeric string, on every post save
+		(wp-includes/taxonomy.php line 2909; recorded by scripts/wordpress-hooks/type-recorder.php).
 	**/
-	public static final addedTermRelationship:ActionHook<(objectId:Int, ttId:Int, taxonomy:String) -> Void> = new ActionHook("added_term_relationship");
+	public static final addedTermRelationship:ActionHook<(objectId:Int) -> Void> = new ActionHook("added_term_relationship");
 
 	/**
 		Filters whether to display additional capabilities for the user.
@@ -647,14 +658,6 @@ final class CoreHooks {
 	public static final allAdminNotices:ActionHook<() -> Void> = new ActionHook("all_admin_notices");
 
 	/**
-		Filters whether to enable automatic core updates for development versions.
-
-		`apply_filters( 'allow_dev_auto_core_updates', bool $upgrade_dev )` in
-		`wp-admin/includes/class-core-upgrader.php`, line 357.
-	**/
-	public static final allowDevAutoCoreUpdates:FilterHook<(upgradeDev:Bool) -> Bool> = new FilterHook("allow_dev_auto_core_updates");
-
-	/**
 		Filters whether an empty comment should be allowed.
 
 		`apply_filters( 'allow_empty_comment', bool $allow_empty_comment, array $commentdata )` in
@@ -826,8 +829,11 @@ final class CoreHooks {
 
 		`apply_filters( 'attribute_escape', string $safe_text, string $text )` in
 		`wp-includes/formatting.php`, line 4719.
+		Left out: `$text` (`string`). Narrowed by scripts/wordpress-hooks/overrides.json: documented as
+		string $text, but esc_attr() passes the raw value it was given, such as an integer or false
+		(wp-includes/formatting.php line 4719; recorded by scripts/wordpress-hooks/type-recorder.php).
 	**/
-	public static final attributeEscape:FilterHook<(safeText:String, text:String) -> String> = new FilterHook("attribute_escape");
+	public static final attributeEscape:FilterHook<(safeText:String) -> String> = new FilterHook("attribute_escape");
 
 	/**
 		Filters the authentication cookie.
@@ -891,8 +897,12 @@ final class CoreHooks {
 
 		`do_action( 'auth_cookie_malformed', string $cookie, string $scheme )` in
 		`wp-includes/pluggable.php`, line 794.
+		Left out: `$cookie` (`string`) and the arguments after it. Narrowed by
+		scripts/wordpress-hooks/overrides.json: documented as string $cookie, but
+		wp_validate_auth_cookie() passes false when the request has no cookie (wp-includes/pluggable.php
+		line 794; recorded by scripts/wordpress-hooks/type-recorder.php).
 	**/
-	public static final authCookieMalformed:ActionHook<(cookie:String, scheme:String) -> Void> = new ActionHook("auth_cookie_malformed");
+	public static final authCookieMalformed:ActionHook<() -> Void> = new ActionHook("auth_cookie_malformed");
 
 	/**
 		Fires once an authentication cookie has been validated.
@@ -1304,8 +1314,12 @@ final class CoreHooks {
 		Fires immediately after a comment has been removed from the object cache.
 
 		`do_action( 'clean_comment_cache', int $id )` in `wp-includes/comment.php`, line 3425.
+		Left out: `$id` (`int`). Narrowed by scripts/wordpress-hooks/overrides.json: documented as int
+		$id, but clean_comment_cache() passes the IDs it was given, such as a comment's comment_ID, a
+		numeric string (wp-includes/comment.php line 3425; recorded by
+		scripts/wordpress-hooks/type-recorder.php).
 	**/
-	public static final cleanCommentCache:ActionHook<(id:Int) -> Void> = new ActionHook("clean_comment_cache");
+	public static final cleanCommentCache:ActionHook<() -> Void> = new ActionHook("clean_comment_cache");
 
 	/**
 		Fires immediately after a network has been removed from the object cache.
@@ -2424,8 +2438,11 @@ final class CoreHooks {
 		Fires before a link is deleted.
 
 		`do_action( 'delete_link', int $link_id )` in `wp-admin/includes/bookmark.php`, line 98.
+		Left out: `$link_id` (`int`). Narrowed by scripts/wordpress-hooks/overrides.json: documented as
+		int $link_id, but wp_delete_user() passes link IDs from $wpdb->get_col(), numeric strings
+		(wp-admin/includes/user.php line 414).
 	**/
-	public static final deleteLink:ActionHook<(linkId:Int) -> Void> = new ActionHook("delete_link");
+	public static final deleteLink:ActionHook<() -> Void> = new ActionHook("delete_link");
 
 	/**
 		Fires immediately before an option is deleted.
@@ -2481,11 +2498,12 @@ final class CoreHooks {
 
 		`do_action( 'delete_term', int $term, int $tt_id, string $taxonomy, WP_Term $deleted_term, array
 		$object_ids )` in `wp-includes/taxonomy.php`, line 2216.
-		Left out: `$deleted_term` (`WP_Term`) and the arguments after it. A callback takes only String,
-		Int and Bool arguments in this profile. This contract gains typed object arguments when they land
-		(wordpresshx-khj.1.31).
+		Left out: `$tt_id` (`int`) and the arguments after it. Narrowed by
+		scripts/wordpress-hooks/overrides.json: documented as int $tt_id, but wp_delete_term() passes the
+		term taxonomy ID from the database, a numeric string (wp-includes/taxonomy.php line 2216; recorded
+		by scripts/wordpress-hooks/type-recorder.php).
 	**/
-	public static final deleteTerm:ActionHook<(term:Int, ttId:Int, taxonomy:String) -> Void> = new ActionHook("delete_term");
+	public static final deleteTerm:ActionHook<(term:Int) -> Void> = new ActionHook("delete_term");
 
 	/**
 		Fires immediately before an object-term relationship is deleted.
@@ -2501,8 +2519,11 @@ final class CoreHooks {
 		Fires immediately before a term taxonomy ID is deleted.
 
 		`do_action( 'delete_term_taxonomy', int $tt_id )` in `wp-includes/taxonomy.php`, line 2181.
+		Left out: `$tt_id` (`int`). Narrowed by scripts/wordpress-hooks/overrides.json: documented as int
+		$tt_id, but wp_delete_term() passes the term taxonomy ID from the database, a numeric string
+		(wp-includes/taxonomy.php line 2181; recorded by scripts/wordpress-hooks/type-recorder.php).
 	**/
-	public static final deleteTermTaxonomy:ActionHook<(ttId:Int) -> Void> = new ActionHook("delete_term_taxonomy");
+	public static final deleteTermTaxonomy:ActionHook<() -> Void> = new ActionHook("delete_term_taxonomy");
 
 	/**
 		Fires immediately before a theme deletion attempt.
@@ -2554,8 +2575,11 @@ final class CoreHooks {
 		Fires after a link has been deleted.
 
 		`do_action( 'deleted_link', int $link_id )` in `wp-admin/includes/bookmark.php`, line 111.
+		Left out: `$link_id` (`int`). Narrowed by scripts/wordpress-hooks/overrides.json: documented as
+		int $link_id, but wp_delete_user() passes link IDs from $wpdb->get_col(), numeric strings
+		(wp-admin/includes/user.php line 414).
 	**/
-	public static final deletedLink:ActionHook<(linkId:Int) -> Void> = new ActionHook("deleted_link");
+	public static final deletedLink:ActionHook<() -> Void> = new ActionHook("deleted_link");
 
 	/**
 		Fires after an option has been deleted.
@@ -2611,8 +2635,11 @@ final class CoreHooks {
 		Fires immediately after a term taxonomy ID is deleted.
 
 		`do_action( 'deleted_term_taxonomy', int $tt_id )` in `wp-includes/taxonomy.php`, line 2192.
+		Left out: `$tt_id` (`int`). Narrowed by scripts/wordpress-hooks/overrides.json: documented as int
+		$tt_id, but wp_delete_term() passes the term taxonomy ID from the database, a numeric string
+		(wp-includes/taxonomy.php line 2192; recorded by scripts/wordpress-hooks/type-recorder.php).
 	**/
-	public static final deletedTermTaxonomy:ActionHook<(ttId:Int) -> Void> = new ActionHook("deleted_term_taxonomy");
+	public static final deletedTermTaxonomy:ActionHook<() -> Void> = new ActionHook("deleted_term_taxonomy");
 
 	/**
 		Fires immediately after a theme deletion attempt.
@@ -2876,16 +2903,6 @@ final class CoreHooks {
 		line 1200.
 	**/
 	public static final downloadUrlErrorMaxBodySize:FilterHook<(size:Int) -> Int> = new FilterHook("download_url_error_max_body_size");
-
-	/**
-		Filters the ID, if any, of the duplicate comment found when creating a new comment.
-
-		`apply_filters( 'duplicate_comment_id', int $dupe_id, array $commentdata )` in
-		`wp-includes/comment.php`, line 730.
-		Left out: `$commentdata` (`array`). A callback takes only String, Int and Bool arguments in this
-		profile.
-	**/
-	public static final duplicateCommentId:FilterHook<(dupeId:Int) -> Int> = new FilterHook("duplicate_comment_id");
 
 	/**
 		Fires before a widget's display callback is called.
@@ -3460,8 +3477,11 @@ final class CoreHooks {
 
 		`apply_filters( 'esc_html', string $safe_text, string $text )` in `wp-includes/formatting.php`,
 		line 4694.
+		Left out: `$text` (`string`). Narrowed by scripts/wordpress-hooks/overrides.json: documented as
+		string $text, but esc_html() passes the raw value it was given, such as false or an integer
+		(wp-includes/formatting.php line 4694; recorded by scripts/wordpress-hooks/type-recorder.php).
 	**/
-	public static final escHtml:FilterHook<(safeText:String, text:String) -> String> = new FilterHook("esc_html");
+	public static final escHtml:FilterHook<(safeText:String) -> String> = new FilterHook("esc_html");
 
 	/**
 		Filters a string cleaned and escaped for output in a textarea element.
@@ -4038,13 +4058,6 @@ final class CoreHooks {
 		and Bool arguments in this profile.
 	**/
 	public static final getHeader:ActionHook<() -> Void> = new ActionHook("get_header");
-
-	/**
-		Filters the header image URL.
-
-		`apply_filters( 'get_header_image', string $url )` in `wp-includes/theme.php`, line 1248.
-	**/
-	public static final getHeaderImage:FilterHook<(url:String) -> String> = new FilterHook("get_header_image");
 
 	/**
 		Filters the markup of header images.
@@ -5840,9 +5853,12 @@ final class CoreHooks {
 
 		`apply_filters( 'ngettext', string $translation, string $single, string $plural, int $number,
 		string $domain )` in `wp-includes/l10n.php`, line 498.
+		Left out: `$number` (`int`) and the arguments after it. Narrowed by
+		scripts/wordpress-hooks/overrides.json: documented as int $number, but _n() passes the count it
+		was given, such as a numeric string or a float (wp-includes/l10n.php line 498; recorded by
+		scripts/wordpress-hooks/type-recorder.php).
 	**/
-	public static final ngettext:FilterHook<(translation:String, single:String, plural:String, number:Int,
-			domain:String) -> String> = new FilterHook("ngettext");
+	public static final ngettext:FilterHook<(translation:String, single:String, plural:String) -> String> = new FilterHook("ngettext");
 
 	/**
 		Filters the singular or plural form of a string with gettext context.
@@ -5872,23 +5888,6 @@ final class CoreHooks {
 		profile.
 	**/
 	public static final nonceUserLoggedOut:FilterHook<(uid:Int) -> Int> = new FilterHook("nonce_user_logged_out");
-
-	/**
-		Filters whether to send the site moderator email notifications, overriding the site setting.
-
-		`apply_filters( 'notify_moderator', bool $maybe_notify, int $comment_id )` in
-		`wp-includes/pluggable.php`, line 2018.
-	**/
-	public static final notifyModerator:FilterHook<(maybeNotify:Bool, commentId:Int) -> Bool> = new FilterHook("notify_moderator");
-
-	/**
-		Filters whether to send the post author new comment notification emails, overriding the site
-		setting.
-
-		`apply_filters( 'notify_post_author', bool $maybe_notify, int $comment_id )` in
-		`wp-includes/comment.php`, line 2488.
-	**/
-	public static final notifyPostAuthor:FilterHook<(maybeNotify:Bool, commentId:Int) -> Bool> = new FilterHook("notify_post_author");
 
 	/**
 		Filters the number formatted based on the locale.
@@ -7051,16 +7050,6 @@ final class CoreHooks {
 	public static final preRemoteSource:FilterHook<(remoteSource:String, pagelinkedto:String) -> String> = new FilterHook("pre_remote_source");
 
 	/**
-		Filters the permalink structure for a term before token replacement occurs.
-
-		`apply_filters( 'pre_term_link', string $termlink, WP_Term $term )` in `wp-includes/taxonomy.php`,
-		line 4701.
-		Left out: `$term` (`WP_Term`). A callback takes only String, Int and Bool arguments in this
-		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
-	**/
-	public static final preTermLink:FilterHook<(termlink:String) -> String> = new FilterHook("pre_term_link");
-
-	/**
 		Fires before the trackback is added to a post.
 
 		`do_action( 'pre_trackback_post', int $post_id, string $trackback_url, string $charset, string
@@ -7321,9 +7310,11 @@ final class CoreHooks {
 
 		`apply_filters( 'propagate_network_user_spam_to_blogs', bool $propagate, int $user_id )` in
 		`wp-admin/network/users.php`, line 104.
+		Left out: `$user_id` (`int`). Narrowed by scripts/wordpress-hooks/overrides.json: documented as
+		int $user_id, but wp-admin/network/users.php line 104 passes a user ID from $_POST['allusers'], a
+		string.
 	**/
-	public static final propagateNetworkUserSpamToBlogs:FilterHook<(propagate:Bool,
-			userId:Int) -> Bool> = new FilterHook("propagate_network_user_spam_to_blogs");
+	public static final propagateNetworkUserSpamToBlogs:FilterHook<(propagate:Bool) -> Bool> = new FilterHook("propagate_network_user_spam_to_blogs");
 
 	/**
 		Filters the text prepended to the post title for protected posts.
@@ -7451,14 +7442,6 @@ final class CoreHooks {
 		`wp-includes/class-wp-recovery-mode.php`, line 307.
 	**/
 	public static final recoveryModeEmailRateLimit:FilterHook<(rateLimit:Int) -> Int> = new FilterHook("recovery_mode_email_rate_limit");
-
-	/**
-		Filters the canonical redirect URL.
-
-		`apply_filters( 'redirect_canonical', string $redirect_url, string $requested_url )` in
-		`wp-includes/canonical.php`, line 829.
-	**/
-	public static final redirectCanonical:FilterHook<(redirectUrl:String, requestedUrl:String) -> String> = new FilterHook("redirect_canonical");
 
 	/**
 		Filters whether to redirect the request to the Network Admin.
@@ -8260,16 +8243,22 @@ final class CoreHooks {
 
 		`apply_filters( 'sanitize_html_class', string $sanitized, string $classname, string $fallback )`
 		in `wp-includes/formatting.php`, line 2456.
+		Left out: `$fallback` (`string`). Narrowed by scripts/wordpress-hooks/overrides.json: documented
+		as string $fallback, but sanitize_html_class() passes the fallback it was given, such as a term ID
+		(wp-includes/formatting.php line 2456; recorded by scripts/wordpress-hooks/type-recorder.php).
 	**/
-	public static final sanitizeHtmlClass:FilterHook<(sanitized:String, classname:String, fallback:String) -> String> = new FilterHook("sanitize_html_class");
+	public static final sanitizeHtmlClass:FilterHook<(sanitized:String, classname:String) -> String> = new FilterHook("sanitize_html_class");
 
 	/**
 		Filters a sanitized key string.
 
 		`apply_filters( 'sanitize_key', string $sanitized_key, string $key )` in
 		`wp-includes/formatting.php`, line 2206.
+		Left out: `$key` (`string`). Narrowed by scripts/wordpress-hooks/overrides.json: documented as
+		string $raw_key, but sanitize_key() passes the key it was given, such as an integer
+		(wp-includes/formatting.php line 2206; recorded by scripts/wordpress-hooks/type-recorder.php).
 	**/
-	public static final sanitizeKey:FilterHook<(sanitizedKey:String, key:String) -> String> = new FilterHook("sanitize_key");
+	public static final sanitizeKey:FilterHook<(sanitizedKey:String) -> String> = new FilterHook("sanitize_key");
 
 	/**
 		Filters a sanitized locale name string.
@@ -8376,14 +8365,6 @@ final class CoreHooks {
 		profile. This contract gains typed object arguments when they land (wordpresshx-khj.1.31).
 	**/
 	public static final screenSettings:FilterHook<(screenSettings:String) -> String> = new FilterHook("screen_settings");
-
-	/**
-		Filters the script loader source.
-
-		`apply_filters( 'script_loader_src', string $src, string $handle )` in
-		`wp-includes/class-wp-scripts.php`, line 378.
-	**/
-	public static final scriptLoaderSrc:FilterHook<(src:String, handle:String) -> String> = new FilterHook("script_loader_src");
 
 	/**
 		Filters the HTML script tag of an enqueued script.
@@ -9109,14 +9090,6 @@ final class CoreHooks {
 	public static final stylesheetUri:FilterHook<(stylesheetUri:String, stylesheetDirUri:String) -> String> = new FilterHook("stylesheet_uri");
 
 	/**
-		Filters the file of an admin menu sub-menu item.
-
-		`apply_filters( 'submenu_file', string $submenu_file, string $parent_file )` in
-		`wp-admin/menu-header.php`, line 53.
-	**/
-	public static final submenuFile:FilterHook<(submenuFile:String, parentFile:String) -> String> = new FilterHook("submenu_file");
-
-	/**
 		Fires at the end of the Publish box in the Link editing screen.
 
 		`do_action( 'submitlink_box' )` in `wp-admin/includes/meta-boxes.php`, line 1162.
@@ -9146,8 +9119,12 @@ final class CoreHooks {
 
 		`do_action( 'switch_blog', int $new_blog_id, int $prev_blog_id, string $context )` in
 		`wp-includes/ms-blogs.php`, line 527.
+		Left out: `$new_blog_id` (`int`) and the arguments after it. Narrowed by
+		scripts/wordpress-hooks/overrides.json: documented as int $new_blog_id, but WP_Site::get_details()
+		calls switch_to_blog( $this->blog_id ) with a numeric string (wp-includes/class-wp-site.php line
+		324), and wp-includes/ms-blogs.php line 541 passes it on.
 	**/
-	public static final switchBlog:ActionHook<(newBlogId:Int, prevBlogId:Int, context:String) -> Void> = new ActionHook("switch_blog");
+	public static final switchBlog:ActionHook<() -> Void> = new ActionHook("switch_blog");
 
 	/**
 		Fires when the locale is switched.
@@ -9967,10 +9944,13 @@ final class CoreHooks {
 
 		`do_action( 'update_postmeta', int $meta_id, int $object_id, string $meta_key, mixed $meta_value
 		)` in `wp-includes/meta.php`, line 320.
-		Left out: `$meta_value` (`mixed`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$meta_id` (`int`) and the arguments after it. Narrowed by
+		scripts/wordpress-hooks/overrides.json: documented as int $meta_id and int $object_id, but
+		update_metadata() passes meta IDs from $wpdb->get_col(), numeric strings (wp-includes/meta.php
+		line 320), and update_metadata_by_mid() the stored object ID, a numeric string (line 974; recorded
+		by scripts/wordpress-hooks/type-recorder.php).
 	**/
-	public static final updatePostmeta:ActionHook<(metaId:Int, objectId:Int, metaKey:String) -> Void> = new ActionHook("update_postmeta");
+	public static final updatePostmeta:ActionHook<() -> Void> = new ActionHook("update_postmeta");
 
 	/**
 		Filters the text displayed in the 'At a Glance' dashboard widget.
@@ -9995,8 +9975,11 @@ final class CoreHooks {
 
 		`do_action( 'update_term_count', int $tt_id, string $taxonomy_name, int $count )` in
 		`wp-includes/taxonomy.php`, line 4207.
+		Left out: `$count` (`int`). Narrowed by scripts/wordpress-hooks/overrides.json: documented as int
+		$count, but _update_generic_term_count() passes $wpdb->get_var()'s numeric string
+		(wp-includes/taxonomy.php line 4237).
 	**/
-	public static final updateTermCount:ActionHook<(ttId:Int, taxonomyName:String, count:Int) -> Void> = new ActionHook("update_term_count");
+	public static final updateTermCount:ActionHook<(ttId:Int, taxonomyName:String) -> Void> = new ActionHook("update_term_count");
 
 	/**
 		Filters the content of the welcome email sent to the site administrator after site activation.
@@ -10056,10 +10039,13 @@ final class CoreHooks {
 
 		`do_action( 'updated_postmeta', int $meta_id, int $object_id, string $meta_key, mixed $meta_value
 		)` in `wp-includes/meta.php`, line 367.
-		Left out: `$meta_value` (`mixed`). A callback takes only String, Int and Bool arguments in this
-		profile.
+		Left out: `$meta_id` (`int`) and the arguments after it. Narrowed by
+		scripts/wordpress-hooks/overrides.json: documented as int $meta_id and int $object_id, but
+		update_metadata() passes meta IDs from $wpdb->get_col(), numeric strings (wp-includes/meta.php
+		line 367), and update_metadata_by_mid() the stored object ID, a numeric string (line 991; recorded
+		by scripts/wordpress-hooks/type-recorder.php).
 	**/
-	public static final updatedPostmeta:ActionHook<(metaId:Int, objectId:Int, metaKey:String) -> Void> = new ActionHook("updated_postmeta");
+	public static final updatedPostmeta:ActionHook<() -> Void> = new ActionHook("updated_postmeta");
 
 	/**
 		Fires when the upgrader has successfully overwritten a currently installed plugin or theme with an
@@ -11425,14 +11411,6 @@ final class CoreHooks {
 	public static final wpImageFileMatchesImageMeta:FilterHook<(match:Bool, imageLocation:String) -> Bool> = new FilterHook("wp_image_file_matches_image_meta");
 
 	/**
-		Filters the `$orientation` value to correct it before rotating or to prevent rotating the image.
-
-		`apply_filters( 'wp_image_maybe_exif_rotate', int $orientation, string $file )` in
-		`wp-includes/class-wp-image-editor.php`, line 505.
-	**/
-	public static final wpImageMaybeExifRotate:FilterHook<(orientation:Int, file:String) -> Int> = new FilterHook("wp_image_maybe_exif_rotate");
-
-	/**
 		Filters whether to proceed with making an image sub-size with identical dimensions with the
 		original/source image. Differences of 1px may be due to rounding and are ignored.
 
@@ -12389,8 +12367,11 @@ final class CoreHooks {
 
 		`apply_filters( 'wp_sprintf', string $fragment, string $arg )` in `wp-includes/formatting.php`,
 		line 5294.
+		Left out: `$arg` (`string`). Narrowed by scripts/wordpress-hooks/overrides.json: documented as
+		string $arg, but wp_sprintf() passes each argument as given, such as the array of a %l placeholder
+		(wp-includes/formatting.php line 5294; recorded by scripts/wordpress-hooks/type-recorder.php).
 	**/
-	public static final wpSprintf:FilterHook<(fragment:String, arg:String) -> String> = new FilterHook("wp_sprintf");
+	public static final wpSprintf:FilterHook<(fragment:String) -> String> = new FilterHook("wp_sprintf");
 
 	/**
 		Filters whether the current request can use AI.
@@ -12530,15 +12511,6 @@ final class CoreHooks {
 	public static final wpUniqueFilename:FilterHook<(filename:String, ext:String, dir:String) -> String> = new FilterHook("wp_unique_filename");
 
 	/**
-		Filters the unique post slug.
-
-		`apply_filters( 'wp_unique_post_slug', string $slug, int $post_id, string $post_status, string
-		$post_type, int $post_parent, string $original_slug )` in `wp-includes/post.php`, line 5633.
-	**/
-	public static final wpUniquePostSlug:FilterHook<(slug:String, postId:Int, postStatus:String, postType:String, postParent:Int,
-			originalSlug:String) -> String> = new FilterHook("wp_unique_post_slug");
-
-	/**
 		Filters whether the post slug would make a bad attachment slug.
 
 		`apply_filters( 'wp_unique_post_slug_is_bad_attachment_slug', bool $bad_slug, string $slug )` in
@@ -12552,9 +12524,13 @@ final class CoreHooks {
 
 		`apply_filters( 'wp_unique_post_slug_is_bad_flat_slug', bool $bad_slug, string $slug, string
 		$post_type )` in `wp-includes/post.php`, line 5604.
+		Left out: `$slug` (`string`) and the arguments after it. Narrowed by
+		scripts/wordpress-hooks/overrides.json: documented as string $slug, but wp_insert_post() passes
+		sanitize_title( $post_title, $post_id ), which returns the integer post ID for an empty title, as
+		a menu item has (wp-includes/post.php lines 4955 and 5604; recorded by
+		scripts/wordpress-hooks/type-recorder.php).
 	**/
-	public static final wpUniquePostSlugIsBadFlatSlug:FilterHook<(badSlug:Bool, slug:String,
-			postType:String) -> Bool> = new FilterHook("wp_unique_post_slug_is_bad_flat_slug");
+	public static final wpUniquePostSlugIsBadFlatSlug:FilterHook<(badSlug:Bool) -> Bool> = new FilterHook("wp_unique_post_slug_is_bad_flat_slug");
 
 	/**
 		Filters whether the post slug would make a bad hierarchical post slug.
@@ -13070,8 +13046,836 @@ final class CoreHooks {
 	public static final yearLink:FilterHook<(yearlink:String, year:Int) -> String> = new FilterHook("year_link");
 
 	/**
-		WordPress 7.0 filters without a contract here, grouped by the reason.
-		`Hook.declareAction` refuses them.
+		WordPress 7.0 filters that cannot be declared, each with the reason: the
+		docblock types their filtered value with no Haxe type in this profile, or
+		the override list removes their contract. `Hook.declareAction` and
+		`Hook.declareFilter` refuse them.
+	**/
+	@:noCompletion static final refusedFilters:Array<String> = [
+		"_wp_post_revision_fields: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"add_menu_classes: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"add_signup_meta: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"admin_comment_types_dropdown: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"admin_memory_limit: WordPress 7.0 documents its filtered value as `int|string`, and a hook contract takes only String, Int and Bool",
+		"admin_post_thumbnail_size: WordPress 7.0 documents its filtered value as `string|int[]`, and a hook contract takes only String, Int and Bool",
+		"ajax_query_attachments_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"ajax_term_search_results: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"all_plugins: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"all_themes: WordPress 7.0 documents its filtered value as `WP_Theme[]`, and a hook contract takes only String, Int and Bool",
+		"alloptions: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"allow_dev_auto_core_updates: scripts/wordpress-hooks/overrides.json removes its contract: documented as bool $upgrade_dev, but wp-admin/includes/class-wp-site-health-auto-updates.php line 433 passes $wp_version, a string.",
+		"allowed_block_types_all: WordPress 7.0 documents its filtered value as `bool|string[]`, and a hook contract takes only String, Int and Bool",
+		"allowed_http_origins: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"allowed_options: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"allowed_redirect_hosts: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"allowed_themes: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"attach_session_information: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"attachment_fields_to_edit: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"attachment_fields_to_save: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"attachment_thumbnail_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"attachment_url_to_postid: WordPress 7.0 documents its filtered value as `int|null`, and a hook contract takes only String, Int and Bool",
+		"audio_submitbox_misc_sections: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"authenticate: WordPress 7.0 documents its filtered value as `null|WP_User|WP_Error`, and a hook contract takes only String, Int and Bool",
+		"author_rewrite_rules: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"auto_core_update_email: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"auto_plugin_theme_update_email: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"automatic_updates_debug_email: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"available_permalink_structure_tags: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"avatar_defaults: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"block_bindings_source_value: WordPress 7.0 documents its filtered value as `mixed`, and a hook contract takes only String, Int and Bool",
+		"block_bindings_supported_attributes: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"block_categories_all: WordPress 7.0 documents its filtered value as `array[]`, and a hook contract takes only String, Int and Bool",
+		"block_core_breadcrumbs_items: WordPress 7.0 documents its filtered value as `array[]`, and a hook contract takes only String, Int and Bool",
+		"block_core_breadcrumbs_post_type_settings: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"block_core_navigation_listable_blocks: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"block_core_navigation_render_fallback: WordPress 7.0 documents its filtered value as `array[]`, and a hook contract takes only String, Int and Bool",
+		"block_core_navigation_render_inner_blocks: WordPress 7.0 documents its filtered value as `\\WP_Block_List`, and a hook contract takes only String, Int and Bool",
+		"block_core_social_link_get_services: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"block_editor_rest_api_preload_paths: WordPress 7.0 documents its filtered value as `(string|string[])[]`, and a hook contract takes only String, Int and Bool",
+		"block_editor_settings_all: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"block_type_metadata: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"block_type_metadata_settings: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"bloginfo: WordPress 7.0 documents its filtered value as `mixed`, and a hook contract takes only String, Int and Bool",
+		"body_class: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"bulk_action_observer_ids: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"bulk_post_updated_messages: WordPress 7.0 documents its filtered value as `array[]`, and a hook contract takes only String, Int and Bool",
+		"can_add_user_to_blog: WordPress 7.0 documents its filtered value as `true|WP_Error`, and a hook contract takes only String, Int and Bool",
+		"category_css_class: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"category_list_link_attributes: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"close_comments_for_post_types: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"comment_author_link_rel: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"comment_class: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"comment_form_default_fields: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"comment_form_defaults: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"comment_form_fields: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"comment_moderation_recipients: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"comment_notification_recipients: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"comment_reply_link_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"comment_row_actions: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"comment_status_links: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"comments_array: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"comments_clauses: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"comments_list_table_query_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"comments_pre_query: WordPress 7.0 documents its filtered value as `array|int|null`, and a hook contract takes only String, Int and Bool",
+		"comments_rewrite_rules: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"comments_template_query_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"comments_template_top_level_query_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"content_pagination: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"core_version_check_query_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"cron_memory_limit: WordPress 7.0 documents its filtered value as `int|string`, and a hook contract takes only String, Int and Bool",
+		"cron_request: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"cron_schedules: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"customize_allowed_urls: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"customize_changeset_save_data: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"customize_dynamic_partial_args: WordPress 7.0 documents its filtered value as `false|array`, and a hook contract takes only String, Int and Bool",
+		"customize_dynamic_setting_args: WordPress 7.0 documents its filtered value as `false|array`, and a hook contract takes only String, Int and Bool",
+		"customize_load_themes: WordPress 7.0 documents its filtered value as `array|stdClass`, and a hook contract takes only String, Int and Bool",
+		"customize_loaded_components: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"customize_nav_menu_available_item_types: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"customize_nav_menu_available_items: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"customize_nav_menu_searched_items: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"customize_partial_render: WordPress 7.0 documents its filtered value as `string|array|false`, and a hook contract takes only String, Int and Bool",
+		"customize_previewable_devices: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"customize_refresh_nonces: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"customize_render_partials_response: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"customize_save_response: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"customizer_widgets_section_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"dashboard_glance_items: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"dashboard_recent_drafts_query_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"dashboard_recent_posts_query_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"dashboard_secondary_items: scripts/wordpress-hooks/overrides.json removes its contract: documented as string $items, but wp-admin/includes/dashboard.php line 1617 passes the integer 3.",
+		"date_formats: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"date_query_valid_columns: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"date_rewrite_rules: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"dbdelta_create_queries: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"dbdelta_insert_queries: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"dbdelta_queries: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"debug_information: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"default_category_post_types: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"default_hidden_columns: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"default_hidden_meta_boxes: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"default_role_dropdown_excluded_roles: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"default_template_types: WordPress 7.0 documents its filtered value as `array[]`, and a hook contract takes only String, Int and Bool",
+		"default_wp_template_part_areas: WordPress 7.0 documents its filtered value as `array[]`, and a hook contract takes only String, Int and Bool",
+		"determine_current_user: WordPress 7.0 documents its filtered value as `int|false`, and a hook contract takes only String, Int and Bool",
+		"disable_captions: scripts/wordpress-hooks/overrides.json removes its contract: documented as bool $bool, but all eight callers pass the empty string '', such as wp-admin/includes/media.php line 216.",
+		"display_media_states: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"display_post_states: WordPress 7.0 documents its filtered value as `array<string, string>`, and a hook contract takes only String, Int and Bool",
+		"display_site_states: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"document_title_parts: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"documentation_ignore_functions: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"domain_exists: WordPress 7.0 documents its filtered value as `int|null`, and a hook contract takes only String, Int and Bool",
+		"duplicate_comment_id: scripts/wordpress-hooks/overrides.json removes its contract: documented as int $dupe_id, but wp_allow_comment() passes null when there is no duplicate and $wpdb->get_var()'s numeric string when there is one (wp-includes/comment.php line 730; recorded by scripts/wordpress-hooks/type-recorder.php on every new comment).",
+		"dynamic_sidebar_params: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"editable_extensions: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"editable_roles: WordPress 7.0 documents its filtered value as `array[]`, and a hook contract takes only String, Int and Bool",
+		"editor_max_image_size: WordPress 7.0 documents its filtered value as `int[]`, and a hook contract takes only String, Int and Bool",
+		"editor_stylesheets: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"email_change_email: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"email_exists: WordPress 7.0 documents its filtered value as `int|false`, and a hook contract takes only String, Int and Bool",
+		"embed_cache_oembed_types: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"embed_defaults: WordPress 7.0 documents its filtered value as `int[]`, and a hook contract takes only String, Int and Bool",
+		"embed_thumbnail_id: WordPress 7.0 documents its filtered value as `int|false`, and a hook contract takes only String, Int and Bool",
+		"enclosure_links: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"excerpt_allowed_blocks: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"excerpt_allowed_wrapper_blocks: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"export_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"ext2type: WordPress 7.0 documents its filtered value as `array[]`, and a hook contract takes only String, Int and Bool",
+		"fallback_intermediate_image_sizes: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"feed_links_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"feed_links_extra_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"filter_block_editor_meta_boxes: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"font_dir: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"fs_ftp_connection_types: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"get_ancestors: WordPress 7.0 documents its filtered value as `int[]`, and a hook contract takes only String, Int and Bool",
+		"get_attached_file: WordPress 7.0 documents its filtered value as `string|false`, and a hook contract takes only String, Int and Bool",
+		"get_attached_media: WordPress 7.0 documents its filtered value as `WP_Post[]`, and a hook contract takes only String, Int and Bool",
+		"get_attached_media_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"get_available_languages: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"get_avatar_comment_types: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"get_avatar_data: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"get_block_file_template: WordPress 7.0 documents its filtered value as `WP_Block_Template|null`, and a hook contract takes only String, Int and Bool",
+		"get_block_template: WordPress 7.0 documents its filtered value as `WP_Block_Template|null`, and a hook contract takes only String, Int and Bool",
+		"get_block_templates: WordPress 7.0 documents its filtered value as `WP_Block_Template[]`, and a hook contract takes only String, Int and Bool",
+		"get_block_type_uses_context: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"get_block_type_variations: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"get_blogs_of_user: WordPress 7.0 documents its filtered value as `object[]`, and a hook contract takes only String, Int and Bool",
+		"get_bookmarks: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"get_calendar_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"get_comment: WordPress 7.0 documents its filtered value as `WP_Comment|null`, and a hook contract takes only String, Int and Bool",
+		"get_comment_date: WordPress 7.0 documents its filtered value as `string|int`, and a hook contract takes only String, Int and Bool",
+		"get_comment_time: WordPress 7.0 documents its filtered value as `string|int`, and a hook contract takes only String, Int and Bool",
+		"get_comments_number: WordPress 7.0 documents its filtered value as `string|int`, and a hook contract takes only String, Int and Bool",
+		"get_custom_logo_image_attributes: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"get_enclosed: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"get_feed_build_date: WordPress 7.0 documents its filtered value as `string|false`, and a hook contract takes only String, Int and Bool",
+		"get_header_image: scripts/wordpress-hooks/overrides.json removes its contract: documented as string $url, but get_header_image() passes false when the theme sets no header image (wp-includes/theme.php line 1248; recorded by scripts/wordpress-hooks/type-recorder.php).",
+		"get_header_image_tag_attributes: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"get_lastpostdate: WordPress 7.0 documents its filtered value as `string|false`, and a hook contract takes only String, Int and Bool",
+		"get_lastpostmodified: WordPress 7.0 documents its filtered value as `string|false`, and a hook contract takes only String, Int and Bool",
+		"get_media_item_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"get_meta_sql: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"get_network: WordPress 7.0 documents its filtered value as `WP_Network`, and a hook contract takes only String, Int and Bool",
+		"get_object_terms: WordPress 7.0 documents its filtered value as `WP_Term[]|int[]|string[]|string`, and a hook contract takes only String, Int and Bool",
+		"get_page_of_comment_query_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"get_pages: WordPress 7.0 documents its filtered value as `WP_Post[]`, and a hook contract takes only String, Int and Bool",
+		"get_pages_query_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"get_post_galleries: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"get_post_gallery: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"get_post_modified_time: WordPress 7.0 documents its filtered value as `string|int`, and a hook contract takes only String, Int and Bool",
+		"get_post_time: WordPress 7.0 documents its filtered value as `string|int`, and a hook contract takes only String, Int and Bool",
+		"get_pung: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"get_role_list: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"get_sample_permalink: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"get_schedule: WordPress 7.0 documents its filtered value as `string|false`, and a hook contract takes only String, Int and Bool",
+		"get_search_query: WordPress 7.0 documents its filtered value as `mixed`, and a hook contract takes only String, Int and Bool",
+		"get_site: WordPress 7.0 documents its filtered value as `WP_Site`, and a hook contract takes only String, Int and Bool",
+		"get_tags: WordPress 7.0 documents its filtered value as `WP_Term[]|int|WP_Error`, and a hook contract takes only String, Int and Bool",
+		"get_term: WordPress 7.0 documents its filtered value as `WP_Term`, and a hook contract takes only String, Int and Bool",
+		"get_terms: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"get_terms_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"get_terms_defaults: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"get_terms_fields: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"get_the_categories: WordPress 7.0 documents its filtered value as `WP_Term[]`, and a hook contract takes only String, Int and Bool",
+		"get_the_date: WordPress 7.0 documents its filtered value as `string|int`, and a hook contract takes only String, Int and Bool",
+		"get_the_modified_date: WordPress 7.0 documents its filtered value as `string|int|false`, and a hook contract takes only String, Int and Bool",
+		"get_the_modified_time: WordPress 7.0 documents its filtered value as `string|int|false`, and a hook contract takes only String, Int and Bool",
+		"get_the_tags: WordPress 7.0 documents its filtered value as `WP_Term[]|false|WP_Error`, and a hook contract takes only String, Int and Bool",
+		"get_the_terms: WordPress 7.0 documents its filtered value as `WP_Term[]|WP_Error`, and a hook contract takes only String, Int and Bool",
+		"get_the_time: WordPress 7.0 documents its filtered value as `string|int`, and a hook contract takes only String, Int and Bool",
+		"get_theme_starter_content: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"get_to_ping: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"getimagesize_mimes_to_exts: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"header_video_settings: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"heartbeat_nopriv_received: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"heartbeat_nopriv_send: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"heartbeat_received: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"heartbeat_send: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"heartbeat_settings: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"hidden_columns: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"hidden_meta_boxes: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"hooked_block: WordPress 7.0 documents its filtered value as `array|null`, and a hook contract takes only String, Int and Bool",
+		"hooked_block_types: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"http_allowed_safe_ports: WordPress 7.0 documents its filtered value as `int[]`, and a hook contract takes only String, Int and Bool",
+		"http_request_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"http_request_timeout: WordPress 7.0 documents its filtered value as `float`, and a hook contract takes only String, Int and Bool",
+		"http_response: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"https_local_ssl_verify: WordPress 7.0 documents its filtered value as `bool|string`, and a hook contract takes only String, Int and Bool",
+		"https_ssl_verify: WordPress 7.0 documents its filtered value as `bool|string`, and a hook contract takes only String, Int and Bool",
+		"icon_dirs: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"illegal_user_logins: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"image_downsize: WordPress 7.0 documents its filtered value as `bool|array`, and a hook contract takes only String, Int and Bool",
+		"image_editor_output_format: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"image_editor_save_pre: WordPress 7.0 documents its filtered value as `WP_Image_Editor`, and a hook contract takes only String, Int and Bool",
+		"image_get_intermediate_size: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"image_memory_limit: WordPress 7.0 documents its filtered value as `int|string`, and a hook contract takes only String, Int and Bool",
+		"image_resize_dimensions: WordPress 7.0 documents its filtered value as `null|mixed`, and a hook contract takes only String, Int and Bool",
+		"image_sideload_extensions: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"image_size_names_choose: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"incompatible_sql_modes: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"insert_custom_user_meta: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"insert_user_meta: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"insert_with_markers_inline_instructions: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"install_plugin_complete_actions: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"install_plugin_overwrite_actions: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"install_plugins_nonmenu_tabs: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"install_plugins_tabs: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"install_theme_complete_actions: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"install_theme_overwrite_actions: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"install_themes_nonmenu_tabs: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"install_themes_tabs: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"intermediate_image_sizes: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"intermediate_image_sizes_advanced: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"invited_user_email: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"is_email: WordPress 7.0 documents its filtered value as `string|false`, and a hook contract takes only String, Int and Bool",
+		"kses_allowed_protocols: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"lang_codes: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"lang_dir_for_domain: WordPress 7.0 documents its filtered value as `string|false`, and a hook contract takes only String, Int and Bool",
+		"load_image_to_edit: WordPress 7.0 documents its filtered value as `resource|GdImage`, and a hook contract takes only String, Int and Bool",
+		"load_image_to_edit_attachmenturl: WordPress 7.0 documents its filtered value as `string|false`, and a hook contract takes only String, Int and Bool",
+		"load_image_to_edit_path: WordPress 7.0 documents its filtered value as `string|false`, and a hook contract takes only String, Int and Bool",
+		"load_script_textdomain_relative_path: WordPress 7.0 documents its filtered value as `string|false`, and a hook contract takes only String, Int and Bool",
+		"load_script_translation_file: WordPress 7.0 documents its filtered value as `string|false`, and a hook contract takes only String, Int and Bool",
+		"log_query_custom_data: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"login_body_class: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"login_form_defaults: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"login_language_dropdown_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"lostpassword_errors: WordPress 7.0 documents its filtered value as `WP_Error`, and a hook contract takes only String, Int and Bool",
+		"lostpassword_user_data: WordPress 7.0 documents its filtered value as `WP_User|false`, and a hook contract takes only String, Int and Bool",
+		"manage_media_columns: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"manage_pages_columns: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"manage_posts_columns: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"manage_sites_action_links: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"manage_taxonomies_for_attachment_columns: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"map_meta_cap: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"mce_buttons: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"mce_buttons_2: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"mce_buttons_3: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"mce_buttons_4: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"mce_external_languages: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"mce_external_plugins: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"media_embedded_in_content_allowed_types: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"media_library_months_with_files: WordPress 7.0 documents its filtered value as `stdClass[]|null`, and a hook contract takes only String, Int and Bool",
+		"media_library_show_audio_playlist: WordPress 7.0 documents its filtered value as `bool|null`, and a hook contract takes only String, Int and Bool",
+		"media_library_show_video_playlist: WordPress 7.0 documents its filtered value as `bool|null`, and a hook contract takes only String, Int and Bool",
+		"media_row_actions: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"media_submitbox_misc_sections: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"media_upload_mime_type_links: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"media_upload_tabs: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"media_view_settings: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"media_view_strings: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"mejs_settings: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"menu_order: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"meta_query_find_compatible_table_alias: WordPress 7.0 documents its filtered value as `string|false`, and a hook contract takes only String, Int and Bool",
+		"mime_types: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"months_dropdown_results: WordPress 7.0 documents its filtered value as `object[]`, and a hook contract takes only String, Int and Bool",
+		"ms_site_check: WordPress 7.0 documents its filtered value as `bool|null`, and a hook contract takes only String, Int and Bool",
+		"ms_sites_list_table_query_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"ms_user_list_site_actions: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"ms_user_list_site_class: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"ms_user_row_actions: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"mu_dropdown_languages: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"mu_menu_items: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"nav_menu_css_class: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"nav_menu_item_args: WordPress 7.0 documents its filtered value as `stdClass`, and a hook contract takes only String, Int and Bool",
+		"nav_menu_item_attributes: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"nav_menu_link_attributes: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"nav_menu_meta_box_object: WordPress 7.0 documents its filtered value as `WP_Post_Type|false`, and a hook contract takes only String, Int and Bool",
+		"nav_menu_submenu_attributes: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"nav_menu_submenu_css_class: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"network_admin_email_change_email: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"network_admin_plugin_action_links: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"network_allowed_themes: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"network_by_path_segments_count: WordPress 7.0 documents its filtered value as `int|null`, and a hook contract takes only String, Int and Bool",
+		"network_edit_site_nav_links: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"networks_clauses: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"networks_pre_query: WordPress 7.0 documents its filtered value as `array|int|null`, and a hook contract takes only String, Int and Bool",
+		"new_site_email: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"no_texturize_shortcodes: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"no_texturize_tags: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"nocache_headers: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"notify_moderator: scripts/wordpress-hooks/overrides.json removes its contract: documented as bool $maybe_notify, but wp_notify_moderator() passes get_option( 'moderation_notify' ), the string '1' (wp-includes/pluggable.php line 2018; recorded by scripts/wordpress-hooks/type-recorder.php).",
+		"notify_post_author: scripts/wordpress-hooks/overrides.json removes its contract: documented as bool $maybe_notify and int $comment_id, but wp_new_comment_notify_postauthor() passes get_option( 'comments_notify' ), the string '1', and a numeric string ID (wp-includes/comment.php line 2488; recorded by scripts/wordpress-hooks/type-recorder.php).",
+		"oembed_dataparse: WordPress 7.0 documents its filtered value as `string|false`, and a hook contract takes only String, Int and Bool",
+		"oembed_linktypes: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"oembed_min_max_width: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"oembed_providers: WordPress 7.0 documents its filtered value as `array[]`, and a hook contract takes only String, Int and Bool",
+		"oembed_remote_get_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"oembed_response_data: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"oembed_result: WordPress 7.0 documents its filtered value as `string|false`, and a hook contract takes only String, Int and Bool",
+		"page_attributes_dropdown_pages_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"page_css_class: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"page_menu_link_attributes: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"page_rewrite_rules: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"page_row_actions: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"password_change_email: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"password_reset_key_expired: WordPress 7.0 documents its filtered value as `WP_Error`, and a hook contract takes only String, Int and Bool",
+		"plugin_action_links: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"plugin_files_exclusions: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"plugin_install_action_links: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"plugin_row_meta: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"plugins_api: WordPress 7.0 documents its filtered value as `false|object|array`, and a hook contract takes only String, Int and Bool",
+		"plugins_api_args: WordPress 7.0 documents its filtered value as `object`, and a hook contract takes only String, Int and Bool",
+		"plugins_api_result: WordPress 7.0 documents its filtered value as `object|WP_Error`, and a hook contract takes only String, Int and Bool",
+		"plugins_list: WordPress 7.0 documents its filtered value as `array[]`, and a hook contract takes only String, Int and Bool",
+		"plugins_update_check_locales: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"plupload_default_params: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"plupload_default_settings: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"plupload_init: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"populate_network_meta: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"populate_site_meta: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"post_class: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"post_class_taxonomies: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"post_column_taxonomy_links: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"post_edit_category_parent_dropdown_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"post_link_category: WordPress 7.0 documents its filtered value as `WP_Term`, and a hook contract takes only String, Int and Bool",
+		"post_mime_types: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"post_rewrite_rules: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"post_row_actions: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"post_search_columns: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"post_thumbnail_id: WordPress 7.0 documents its filtered value as `int|false`, and a hook contract takes only String, Int and Bool",
+		"post_thumbnail_size: WordPress 7.0 documents its filtered value as `string|int[]`, and a hook contract takes only String, Int and Bool",
+		"post_thumbnail_url: WordPress 7.0 documents its filtered value as `string|false`, and a hook contract takes only String, Int and Bool",
+		"post_types_to_delete_with_user: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"post_updated_messages: WordPress 7.0 documents its filtered value as `array[]`, and a hook contract takes only String, Int and Bool",
+		"postmeta_form_keys: WordPress 7.0 documents its filtered value as `array|null`, and a hook contract takes only String, Int and Bool",
+		"posts_clauses: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"posts_clauses_request: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"posts_pre_query: WordPress 7.0 documents its filtered value as `WP_Post[]|int[]|null`, and a hook contract takes only String, Int and Bool",
+		"posts_results: WordPress 7.0 documents its filtered value as `WP_Post[]`, and a hook contract takes only String, Int and Bool",
+		"pre_attachment_url_to_postid: WordPress 7.0 documents its filtered value as `int|null`, and a hook contract takes only String, Int and Bool",
+		"pre_cache_alloptions: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"pre_clear_scheduled_hook: WordPress 7.0 documents its filtered value as `null|int|false|WP_Error`, and a hook contract takes only String, Int and Bool",
+		"pre_comment_approved: WordPress 7.0 documents its filtered value as `int|string|WP_Error`, and a hook contract takes only String, Int and Bool",
+		"pre_count_many_users_posts: WordPress 7.0 documents its filtered value as `string[]|null`, and a hook contract takes only String, Int and Bool",
+		"pre_count_users: WordPress 7.0 documents its filtered value as `null|array`, and a hook contract takes only String, Int and Bool",
+		"pre_delete_attachment: WordPress 7.0 documents its filtered value as `WP_Post|false|null`, and a hook contract takes only String, Int and Bool",
+		"pre_delete_post: WordPress 7.0 documents its filtered value as `WP_Post|false|null`, and a hook contract takes only String, Int and Bool",
+		"pre_determine_locale: WordPress 7.0 documents its filtered value as `string|null`, and a hook contract takes only String, Int and Bool",
+		"pre_do_shortcode_tag: WordPress 7.0 documents its filtered value as `false|string`, and a hook contract takes only String, Int and Bool",
+		"pre_ent2ncr: WordPress 7.0 documents its filtered value as `string|null`, and a hook contract takes only String, Int and Bool",
+		"pre_get_available_post_mime_types: WordPress 7.0 documents its filtered value as `string[]|null`, and a hook contract takes only String, Int and Bool",
+		"pre_get_avatar: WordPress 7.0 documents its filtered value as `string|null`, and a hook contract takes only String, Int and Bool",
+		"pre_get_avatar_data: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"pre_get_block_file_template: WordPress 7.0 documents its filtered value as `WP_Block_Template|null`, and a hook contract takes only String, Int and Bool",
+		"pre_get_block_template: WordPress 7.0 documents its filtered value as `WP_Block_Template|null`, and a hook contract takes only String, Int and Bool",
+		"pre_get_block_templates: WordPress 7.0 documents its filtered value as `WP_Block_Template[]|null`, and a hook contract takes only String, Int and Bool",
+		"pre_get_blogs_of_user: WordPress 7.0 documents its filtered value as `null|object[]`, and a hook contract takes only String, Int and Bool",
+		"pre_get_col_charset: WordPress 7.0 documents its filtered value as `string|null|false|WP_Error`, and a hook contract takes only String, Int and Bool",
+		"pre_get_language_files_from_path: WordPress 7.0 documents its filtered value as `null|array`, and a hook contract takes only String, Int and Bool",
+		"pre_get_lastpostmodified: WordPress 7.0 documents its filtered value as `string|false`, and a hook contract takes only String, Int and Bool",
+		"pre_get_main_site_id: WordPress 7.0 documents its filtered value as `int|null`, and a hook contract takes only String, Int and Bool",
+		"pre_get_network_by_path: WordPress 7.0 documents its filtered value as `null|false|WP_Network`, and a hook contract takes only String, Int and Bool",
+		"pre_get_ready_cron_jobs: WordPress 7.0 documents its filtered value as `null|array[]`, and a hook contract takes only String, Int and Bool",
+		"pre_get_scheduled_event: WordPress 7.0 documents its filtered value as `null|false|object`, and a hook contract takes only String, Int and Bool",
+		"pre_get_shortlink: WordPress 7.0 documents its filtered value as `false|string`, and a hook contract takes only String, Int and Bool",
+		"pre_get_site_by_path: WordPress 7.0 documents its filtered value as `null|false|WP_Site`, and a hook contract takes only String, Int and Bool",
+		"pre_get_space_used: WordPress 7.0 documents its filtered value as `int|false`, and a hook contract takes only String, Int and Bool",
+		"pre_get_table_charset: WordPress 7.0 documents its filtered value as `string|WP_Error|null`, and a hook contract takes only String, Int and Bool",
+		"pre_http_request: WordPress 7.0 documents its filtered value as `false|array|WP_Error`, and a hook contract takes only String, Int and Bool",
+		"pre_http_send_through_proxy: WordPress 7.0 documents its filtered value as `bool|null`, and a hook contract takes only String, Int and Bool",
+		"pre_insert_term: WordPress 7.0 documents its filtered value as `string|WP_Error`, and a hook contract takes only String, Int and Bool",
+		"pre_load_script_translations: WordPress 7.0 documents its filtered value as `string|false|null`, and a hook contract takes only String, Int and Bool",
+		"pre_load_textdomain: WordPress 7.0 documents its filtered value as `bool|null`, and a hook contract takes only String, Int and Bool",
+		"pre_months_dropdown_query: WordPress 7.0 documents its filtered value as `object[]|false`, and a hook contract takes only String, Int and Bool",
+		"pre_move_uploaded_file: WordPress 7.0 documents its filtered value as `mixed`, and a hook contract takes only String, Int and Bool",
+		"pre_oembed_result: WordPress 7.0 documents its filtered value as `null|string`, and a hook contract takes only String, Int and Bool",
+		"pre_option: WordPress 7.0 documents its filtered value as `mixed`, and a hook contract takes only String, Int and Bool",
+		"pre_prepare_themes_for_js: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"pre_recurse_dirsize: WordPress 7.0 documents its filtered value as `int|false`, and a hook contract takes only String, Int and Bool",
+		"pre_redirect_guess_404_permalink: WordPress 7.0 documents its filtered value as `null|string|false`, and a hook contract takes only String, Int and Bool",
+		"pre_render_block: WordPress 7.0 documents its filtered value as `string|null`, and a hook contract takes only String, Int and Bool",
+		"pre_reschedule_event: WordPress 7.0 documents its filtered value as `null|bool|WP_Error`, and a hook contract takes only String, Int and Bool",
+		"pre_schedule_event: WordPress 7.0 documents its filtered value as `null|bool|WP_Error`, and a hook contract takes only String, Int and Bool",
+		"pre_site_option: WordPress 7.0 documents its filtered value as `mixed`, and a hook contract takes only String, Int and Bool",
+		"pre_term_link: scripts/wordpress-hooks/overrides.json removes its contract: documented as string $termlink, but get_term_link() passes false for a taxonomy without a permalink structure (wp-includes/taxonomy.php line 4701; recorded by scripts/wordpress-hooks/type-recorder.php).",
+		"pre_trash_post: WordPress 7.0 documents its filtered value as `bool|null`, and a hook contract takes only String, Int and Bool",
+		"pre_unschedule_event: WordPress 7.0 documents its filtered value as `null|bool|WP_Error`, and a hook contract takes only String, Int and Bool",
+		"pre_unschedule_hook: WordPress 7.0 documents its filtered value as `null|int|false|WP_Error`, and a hook contract takes only String, Int and Bool",
+		"pre_untrash_post: WordPress 7.0 documents its filtered value as `bool|null`, and a hook contract takes only String, Int and Bool",
+		"pre_unzip_file: WordPress 7.0 documents its filtered value as `null|true|WP_Error`, and a hook contract takes only String, Int and Bool",
+		"pre_update_option: WordPress 7.0 documents its filtered value as `mixed`, and a hook contract takes only String, Int and Bool",
+		"pre_user_id: scripts/wordpress-hooks/overrides.json removes its contract: documented as int $user_id, but wp_update_comment() in wp-includes/comment.php (lines 2614 and 2650) filters the stored comment row from get_comment( ..., ARRAY_A ), whose user_id is a numeric string.",
+		"pre_wp_filesize: WordPress 7.0 documents its filtered value as `null|int`, and a hook contract takes only String, Int and Bool",
+		"pre_wp_get_https_detection_errors: WordPress 7.0 documents its filtered value as `null|WP_Error`, and a hook contract takes only String, Int and Bool",
+		"pre_wp_get_loading_optimization_attributes: WordPress 7.0 documents its filtered value as `array|false`, and a hook contract takes only String, Int and Bool",
+		"pre_wp_is_site_initialized: WordPress 7.0 documents its filtered value as `bool|null`, and a hook contract takes only String, Int and Bool",
+		"pre_wp_list_authors_post_counts_query: WordPress 7.0 documents its filtered value as `int[]|false`, and a hook contract takes only String, Int and Bool",
+		"pre_wp_load_alloptions: WordPress 7.0 documents its filtered value as `array|null`, and a hook contract takes only String, Int and Bool",
+		"pre_wp_mail: WordPress 7.0 documents its filtered value as `null|bool`, and a hook contract takes only String, Int and Bool",
+		"pre_wp_nav_menu: WordPress 7.0 documents its filtered value as `string|null`, and a hook contract takes only String, Int and Bool",
+		"pre_wp_setup_nav_menu_item: WordPress 7.0 documents its filtered value as `object|null`, and a hook contract takes only String, Int and Bool",
+		"pre_wp_unique_filename_file_list: WordPress 7.0 documents its filtered value as `array|null`, and a hook contract takes only String, Int and Bool",
+		"pre_wp_unique_post_slug: WordPress 7.0 documents its filtered value as `string|null`, and a hook contract takes only String, Int and Bool",
+		"pre_wp_update_comment_count_now: WordPress 7.0 documents its filtered value as `int|null`, and a hook contract takes only String, Int and Bool",
+		"preprocess_comment: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"print_scripts_array: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"print_styles_array: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"query_loop_block_query_vars: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"query_vars: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"quick_edit_dropdown_authors_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"quick_edit_dropdown_pages_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"quick_edit_statuses: WordPress 7.0 documents its filtered value as `array<string,string>`, and a hook contract takes only String, Int and Bool",
+		"quicktags_settings: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"recovery_email_debug_info: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"recovery_mode_email: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"redirect_canonical: scripts/wordpress-hooks/overrides.json removes its contract: documented as string $redirect_url, but redirect_canonical() sets it to false for a post that is not publicly viewable and still applies the filter (wp-includes/canonical.php line 829).",
+		"register_block_type_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"register_meta_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"register_post_type_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"register_setting_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"register_sidebar_defaults: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"register_taxonomy_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"registration_errors: WordPress 7.0 documents its filtered value as `WP_Error`, and a hook contract takes only String, Int and Bool",
+		"removable_query_args: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"render_block_context: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"render_block_core_navigation_link_allowed_post_status: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"render_block_data: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"request: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"request_filesystem_credentials: WordPress 7.0 documents its filtered value as `mixed`, and a hook contract takes only String, Int and Bool",
+		"rest_allowed_cors_headers: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"rest_authentication_errors: WordPress 7.0 documents its filtered value as `WP_Error|null|true`, and a hook contract takes only String, Int and Bool",
+		"rest_avatar_sizes: WordPress 7.0 documents its filtered value as `int[]`, and a hook contract takes only String, Int and Bool",
+		"rest_block_directory_collection_params: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"rest_block_hooks_post_types: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"rest_comment_collection_params: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"rest_comment_query: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"rest_dispatch_request: WordPress 7.0 documents its filtered value as `mixed`, and a hook contract takes only String, Int and Bool",
+		"rest_endpoints: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"rest_endpoints_description: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"rest_envelope_response: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"rest_exposed_cors_headers: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"rest_font_collections_collection_params: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"rest_index: WordPress 7.0 documents its filtered value as `WP_REST_Response`, and a hook contract takes only String, Int and Bool",
+		"rest_namespace_index: WordPress 7.0 documents its filtered value as `WP_REST_Response`, and a hook contract takes only String, Int and Bool",
+		"rest_pattern_directory_collection_params: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"rest_post_dispatch: WordPress 7.0 documents its filtered value as `WP_HTTP_Response`, and a hook contract takes only String, Int and Bool",
+		"rest_post_format_search_query: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"rest_post_search_query: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"rest_pre_dispatch: WordPress 7.0 documents its filtered value as `mixed`, and a hook contract takes only String, Int and Bool",
+		"rest_pre_echo_response: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"rest_pre_get_setting: WordPress 7.0 documents its filtered value as `mixed`, and a hook contract takes only String, Int and Bool",
+		"rest_pre_insert_application_password: WordPress 7.0 documents its filtered value as `stdClass`, and a hook contract takes only String, Int and Bool",
+		"rest_pre_insert_comment: WordPress 7.0 documents its filtered value as `array|WP_Error`, and a hook contract takes only String, Int and Bool",
+		"rest_pre_insert_nav_menu_item: WordPress 7.0 documents its filtered value as `object`, and a hook contract takes only String, Int and Bool",
+		"rest_pre_insert_user: WordPress 7.0 documents its filtered value as `object`, and a hook contract takes only String, Int and Bool",
+		"rest_prepare_application_password: WordPress 7.0 documents its filtered value as `WP_REST_Response`, and a hook contract takes only String, Int and Bool",
+		"rest_prepare_attachment: WordPress 7.0 documents its filtered value as `WP_REST_Response`, and a hook contract takes only String, Int and Bool",
+		"rest_prepare_autosave: WordPress 7.0 documents its filtered value as `WP_REST_Response`, and a hook contract takes only String, Int and Bool",
+		"rest_prepare_block_pattern: WordPress 7.0 documents its filtered value as `WP_REST_Response`, and a hook contract takes only String, Int and Bool",
+		"rest_prepare_block_type: WordPress 7.0 documents its filtered value as `WP_REST_Response`, and a hook contract takes only String, Int and Bool",
+		"rest_prepare_comment: WordPress 7.0 documents its filtered value as `WP_REST_Response`, and a hook contract takes only String, Int and Bool",
+		"rest_prepare_font_collection: WordPress 7.0 documents its filtered value as `WP_REST_Response`, and a hook contract takes only String, Int and Bool",
+		"rest_prepare_menu_location: WordPress 7.0 documents its filtered value as `WP_REST_Response`, and a hook contract takes only String, Int and Bool",
+		"rest_prepare_nav_menu_item: WordPress 7.0 documents its filtered value as `WP_REST_Response`, and a hook contract takes only String, Int and Bool",
+		"rest_prepare_plugin: WordPress 7.0 documents its filtered value as `WP_REST_Response`, and a hook contract takes only String, Int and Bool",
+		"rest_prepare_post_type: WordPress 7.0 documents its filtered value as `WP_REST_Response`, and a hook contract takes only String, Int and Bool",
+		"rest_prepare_revision: WordPress 7.0 documents its filtered value as `WP_REST_Response`, and a hook contract takes only String, Int and Bool",
+		"rest_prepare_sidebar: WordPress 7.0 documents its filtered value as `WP_REST_Response`, and a hook contract takes only String, Int and Bool",
+		"rest_prepare_status: WordPress 7.0 documents its filtered value as `WP_REST_Response`, and a hook contract takes only String, Int and Bool",
+		"rest_prepare_taxonomy: WordPress 7.0 documents its filtered value as `WP_REST_Response`, and a hook contract takes only String, Int and Bool",
+		"rest_prepare_theme: WordPress 7.0 documents its filtered value as `WP_REST_Response`, and a hook contract takes only String, Int and Bool",
+		"rest_prepare_url_details: WordPress 7.0 documents its filtered value as `WP_REST_Response`, and a hook contract takes only String, Int and Bool",
+		"rest_prepare_user: WordPress 7.0 documents its filtered value as `WP_REST_Response`, and a hook contract takes only String, Int and Bool",
+		"rest_prepare_widget: WordPress 7.0 documents its filtered value as `WP_REST_Response|WP_Error`, and a hook contract takes only String, Int and Bool",
+		"rest_prepare_widget_type: WordPress 7.0 documents its filtered value as `WP_REST_Response`, and a hook contract takes only String, Int and Bool",
+		"rest_prepare_wp_font_face: WordPress 7.0 documents its filtered value as `WP_REST_Response`, and a hook contract takes only String, Int and Bool",
+		"rest_prepare_wp_font_family: WordPress 7.0 documents its filtered value as `WP_REST_Response`, and a hook contract takes only String, Int and Bool",
+		"rest_preprocess_comment: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"rest_request_after_callbacks: WordPress 7.0 documents its filtered value as `WP_REST_Response|WP_HTTP_Response|WP_Error|mixed`, and a hook contract takes only String, Int and Bool",
+		"rest_request_before_callbacks: WordPress 7.0 documents its filtered value as `WP_REST_Response|WP_HTTP_Response|WP_Error|mixed`, and a hook contract takes only String, Int and Bool",
+		"rest_request_from_url: WordPress 7.0 documents its filtered value as `WP_REST_Request|false`, and a hook contract takes only String, Int and Bool",
+		"rest_request_parameter_order: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"rest_response_link_curies: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"rest_revision_query: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"rest_route_data: WordPress 7.0 documents its filtered value as `array[]`, and a hook contract takes only String, Int and Bool",
+		"rest_term_search_query: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"rest_themes_collection_params: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"rest_url_details_http_request_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"rest_user_collection_params: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"rest_user_query: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"rest_wp_font_face_collection_params: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"rest_wp_font_family_collection_params: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"retrieve_password_notification_email: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"revision_text_diff_options: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"rewrite_rules_array: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"role_has_cap: WordPress 7.0 documents its filtered value as `bool[]`, and a hook contract takes only String, Int and Bool",
+		"root_rewrite_rules: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"rss_widget_feed_link: WordPress 7.0 documents its filtered value as `string|false`, and a hook contract takes only String, Int and Bool",
+		"safe_style_css: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"sanitize_file_name_chars: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"schedule_event: WordPress 7.0 documents its filtered value as `object|false`, and a hook contract takes only String, Int and Bool",
+		"screen_layout_columns: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"script_loader_src: scripts/wordpress-hooks/overrides.json removes its contract: documented as string $src, but WP_Scripts passes false for a script handle without a source (wp-includes/class-wp-scripts.php line 378; recorded by scripts/wordpress-hooks/type-recorder.php).",
+		"search_form_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"search_rewrite_rules: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"shake_error_codes: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"sidebars_widgets: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"signup_another_blog_init: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"signup_blog_init: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"signup_get_available_languages: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"signup_site_meta: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"signup_user_init: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"signup_user_meta: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"site_admin_email_change_email: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"site_allowed_themes: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"site_by_path_segments_count: WordPress 7.0 documents its filtered value as `int|null`, and a hook contract takes only String, Int and Bool",
+		"site_details: WordPress 7.0 documents its filtered value as `stdClass`, and a hook contract takes only String, Int and Bool",
+		"site_health_navigation_tabs: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"site_icon_attachment_metadata: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"site_icon_image_sizes: WordPress 7.0 documents its filtered value as `int[]`, and a hook contract takes only String, Int and Bool",
+		"site_icon_meta_tags: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"site_search_columns: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"site_status_available_object_cache_services: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"site_status_page_cache_supported_cache_headers: WordPress 7.0 documents its filtered value as `array<string, ?callable>`, and a hook contract takes only String, Int and Bool",
+		"site_status_persistent_object_cache_thresholds: WordPress 7.0 documents its filtered value as `int[]`, and a hook contract takes only String, Int and Bool",
+		"site_status_should_suggest_persistent_object_cache: WordPress 7.0 documents its filtered value as `bool|null`, and a hook contract takes only String, Int and Bool",
+		"site_status_test_php_modules: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"site_status_test_result: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"site_status_tests: WordPress 7.0 documents its filtered value as `array[]`, and a hook contract takes only String, Int and Bool",
+		"sites_clauses: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"sites_pre_query: WordPress 7.0 documents its filtered value as `WP_Site[]|int[]|int|null`, and a hook contract takes only String, Int and Bool",
+		"smilies: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"strip_shortcodes_tagnames: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"subdirectory_reserved_names: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"submenu_file: scripts/wordpress-hooks/overrides.json removes its contract: documented as string $submenu_file, but wp-admin/menu-header.php line 53 passes null on screens without a submenu file (recorded by scripts/wordpress-hooks/type-recorder.php).",
+		"tables_to_repair: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"tag_cloud_sort: WordPress 7.0 documents its filtered value as `WP_Term[]`, and a hook contract takes only String, Int and Bool",
+		"tag_row_actions: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"taxonomy_parent_dropdown_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"teeny_mce_before_init: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"teeny_mce_buttons: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"teeny_mce_plugins: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"term_exists_default_query_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"term_updated_messages: WordPress 7.0 documents its filtered value as `array[]`, and a hook contract takes only String, Int and Bool",
+		"terms_clauses: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"terms_pre_query: WordPress 7.0 documents its filtered value as `array|null`, and a hook contract takes only String, Int and Bool",
+		"the_category_list: WordPress 7.0 documents its filtered value as `WP_Term[]`, and a hook contract takes only String, Int and Bool",
+		"the_comments: WordPress 7.0 documents its filtered value as `WP_Comment[]`, and a hook contract takes only String, Int and Bool",
+		"the_modified_time: WordPress 7.0 documents its filtered value as `string|false`, and a hook contract takes only String, Int and Bool",
+		"the_networks: WordPress 7.0 documents its filtered value as `WP_Network[]`, and a hook contract takes only String, Int and Bool",
+		"the_posts: WordPress 7.0 documents its filtered value as `WP_Post[]`, and a hook contract takes only String, Int and Bool",
+		"the_posts_pagination_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"the_preview: WordPress 7.0 documents its filtered value as `WP_Post`, and a hook contract takes only String, Int and Bool",
+		"the_search_query: WordPress 7.0 documents its filtered value as `mixed`, and a hook contract takes only String, Int and Bool",
+		"the_sites: WordPress 7.0 documents its filtered value as `WP_Site[]`, and a hook contract takes only String, Int and Bool",
+		"theme_action_links: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"theme_block_pattern_files: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"theme_install_actions: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"theme_row_meta: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"theme_scandir_exclusions: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"theme_templates: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"themes_api: WordPress 7.0 documents its filtered value as `false|object|array`, and a hook contract takes only String, Int and Bool",
+		"themes_api_args: WordPress 7.0 documents its filtered value as `object`, and a hook contract takes only String, Int and Bool",
+		"themes_api_result: WordPress 7.0 documents its filtered value as `array|stdClass|WP_Error`, and a hook contract takes only String, Int and Bool",
+		"themes_update_check_locales: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"time_formats: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"tiny_mce_before_init: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"tiny_mce_plugins: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"translations_api: WordPress 7.0 documents its filtered value as `false|array`, and a hook contract takes only String, Int and Bool",
+		"translations_api_result: WordPress 7.0 documents its filtered value as `array|WP_Error`, and a hook contract takes only String, Int and Bool",
+		"unzip_file: WordPress 7.0 documents its filtered value as `true|WP_Error`, and a hook contract takes only String, Int and Bool",
+		"update_bulk_plugins_complete_actions: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"update_bulk_theme_complete_actions: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"update_custom_css_data: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"update_plugin_complete_actions: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"update_post_term_count_statuses: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"update_theme_complete_actions: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"update_translations_complete_actions: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"upgrader_clear_destination: WordPress 7.0 documents its filtered value as `true|WP_Error`, and a hook contract takes only String, Int and Bool",
+		"upgrader_install_package_result: WordPress 7.0 documents its filtered value as `array|WP_Error`, and a hook contract takes only String, Int and Bool",
+		"upgrader_package_options: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"upgrader_pre_download: WordPress 7.0 documents its filtered value as `false|string|WP_Error`, and a hook contract takes only String, Int and Bool",
+		"upgrader_pre_install: WordPress 7.0 documents its filtered value as `bool|WP_Error`, and a hook contract takes only String, Int and Bool",
+		"upgrader_source_selection: WordPress 7.0 documents its filtered value as `string|WP_Error`, and a hook contract takes only String, Int and Bool",
+		"upload_dir: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"upload_mimes: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"upload_post_params: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"user_contactmethods: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"user_erasure_fulfillment_email_headers: WordPress 7.0 documents its filtered value as `string|array`, and a hook contract takes only String, Int and Bool",
+		"user_has_cap: WordPress 7.0 documents its filtered value as `bool[]`, and a hook contract takes only String, Int and Bool",
+		"user_request_action_email_headers: WordPress 7.0 documents its filtered value as `string|array`, and a hook contract takes only String, Int and Bool",
+		"user_request_confirmed_email_headers: WordPress 7.0 documents its filtered value as `string|array`, and a hook contract takes only String, Int and Bool",
+		"user_row_actions: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"user_search_columns: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"username_exists: WordPress 7.0 documents its filtered value as `int|false`, and a hook contract takes only String, Int and Bool",
+		"users_list_table_query_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"users_pre_query: WordPress 7.0 documents its filtered value as `array|null`, and a hook contract takes only String, Int and Bool",
+		"validate_plugin_requirements: WordPress 7.0 documents its filtered value as `bool|WP_Error`, and a hook contract takes only String, Int and Bool",
+		"validate_theme_requirements: WordPress 7.0 documents its filtered value as `bool|WP_Error`, and a hook contract takes only String, Int and Bool",
+		"view_mode_post_types: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"widget_archives_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"widget_archives_dropdown_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"widget_categories_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"widget_categories_dropdown_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"widget_comments_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"widget_customizer_setting_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"widget_display_callback: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"widget_form_callback: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"widget_links_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"widget_nav_menu_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"widget_pages_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"widget_posts_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"widget_tag_cloud_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"widget_types_to_hide_from_legacy_widget_block: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"widget_update_callback: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_admin_notice_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_ai_client_default_request_timeout: WordPress 7.0 documents its filtered value as `float`, and a hook contract takes only String, Int and Bool",
+		"wp_ajax_cropped_attachment_metadata: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_ajax_menu_quick_search_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_allowed_block_metadata_collection_roots: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"wp_anonymize_comment: WordPress 7.0 documents its filtered value as `bool|string`, and a hook contract takes only String, Int and Bool",
+		"wp_audio_embed_handler: WordPress 7.0 documents its filtered value as `callable`, and a hook contract takes only String, Int and Bool",
+		"wp_audio_extensions: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"wp_authenticate_user: WordPress 7.0 documents its filtered value as `WP_User|WP_Error`, and a hook contract takes only String, Int and Bool",
+		"wp_authorize_application_redirect_url_invalid_protocols: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"wp_autoload_values_to_autoload: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"wp_calculate_image_srcset: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_calculate_image_srcset_meta: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_check_filetype_and_ext: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_code_editor_settings: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_constrain_dimensions: WordPress 7.0 documents its filtered value as `int[]`, and a hook contract takes only String, Int and Bool",
+		"wp_count_attachments: WordPress 7.0 documents its filtered value as `stdClass`, and a hook contract takes only String, Int and Bool",
+		"wp_count_comments: WordPress 7.0 documents its filtered value as `array|stdClass`, and a hook contract takes only String, Int and Bool",
+		"wp_count_posts: WordPress 7.0 documents its filtered value as `stdClass`, and a hook contract takes only String, Int and Bool",
+		"wp_dashboard_widgets: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"wp_default_autoload_value: WordPress 7.0 documents its filtered value as `bool|null`, and a hook contract takes only String, Int and Bool",
+		"wp_die_ajax_handler: WordPress 7.0 documents its filtered value as `callable`, and a hook contract takes only String, Int and Bool",
+		"wp_die_handler: WordPress 7.0 documents its filtered value as `callable`, and a hook contract takes only String, Int and Bool",
+		"wp_die_json_handler: WordPress 7.0 documents its filtered value as `callable`, and a hook contract takes only String, Int and Bool",
+		"wp_die_jsonp_handler: WordPress 7.0 documents its filtered value as `callable`, and a hook contract takes only String, Int and Bool",
+		"wp_die_xml_handler: WordPress 7.0 documents its filtered value as `callable`, and a hook contract takes only String, Int and Bool",
+		"wp_die_xmlrpc_handler: WordPress 7.0 documents its filtered value as `callable`, and a hook contract takes only String, Int and Bool",
+		"wp_dropdown_users_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_edited_image_metadata: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_editor_settings: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_generate_attachment_metadata: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_generate_tag_cloud: WordPress 7.0 documents its filtered value as `string[]|string`, and a hook contract takes only String, Int and Bool",
+		"wp_generate_tag_cloud_data: WordPress 7.0 documents its filtered value as `array[]`, and a hook contract takes only String, Int and Bool",
+		"wp_get_archives_args: WordPress 7.0 documents its filtered value as `array<string, string|int|bool>`, and a hook contract takes only String, Int and Bool",
+		"wp_get_attachment_id3_keys: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_get_attachment_image_attributes: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"wp_get_attachment_image_src: WordPress 7.0 documents its filtered value as `array|false`, and a hook contract takes only String, Int and Bool",
+		"wp_get_attachment_link_attributes: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_get_attachment_metadata: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_get_comment_fields_max_lengths: WordPress 7.0 documents its filtered value as `int[]`, and a hook contract takes only String, Int and Bool",
+		"wp_get_current_commenter: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_get_loading_optimization_attributes: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_get_missing_image_subsizes: WordPress 7.0 documents its filtered value as `array[]`, and a hook contract takes only String, Int and Bool",
+		"wp_get_nav_menu_items: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_get_nav_menu_object: WordPress 7.0 documents its filtered value as `WP_Term|false`, and a hook contract takes only String, Int and Bool",
+		"wp_get_nav_menus: WordPress 7.0 documents its filtered value as `WP_Term[]`, and a hook contract takes only String, Int and Bool",
+		"wp_get_object_terms: WordPress 7.0 documents its filtered value as `WP_Term[]|int[]|string[]|string`, and a hook contract takes only String, Int and Bool",
+		"wp_get_object_terms_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_get_revision_ui_diff: WordPress 7.0 documents its filtered value as `array[]`, and a hook contract takes only String, Int and Bool",
+		"wp_get_update_data: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_handle_upload: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_hash_password_options: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_header_image_attachment_metadata: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_headers: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"wp_http_accept_encoding: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"wp_http_ixr_client_headers: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"wp_iframe_tag_add_loading_attr: WordPress 7.0 documents its filtered value as `string|bool`, and a hook contract takes only String, Int and Bool",
+		"wp_image_editor_before_change: WordPress 7.0 documents its filtered value as `WP_Image_Editor`, and a hook contract takes only String, Int and Bool",
+		"wp_image_editors: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"wp_image_maybe_exif_rotate: scripts/wordpress-hooks/overrides.json removes its contract: documented as int $orientation, but WP_Image_Editor passes null for an image without an EXIF orientation (wp-includes/class-wp-image-editor.php line 505; recorded by scripts/wordpress-hooks/type-recorder.php).",
+		"wp_image_src_get_dimensions: WordPress 7.0 documents its filtered value as `array|false`, and a hook contract takes only String, Int and Bool",
+		"wp_img_tag_add_decoding_attr: WordPress 7.0 documents its filtered value as `string|false|null`, and a hook contract takes only String, Int and Bool",
+		"wp_img_tag_add_loading_attr: WordPress 7.0 documents its filtered value as `string|bool`, and a hook contract takes only String, Int and Bool",
+		"wp_initialize_site_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_inline_script_attributes: WordPress 7.0 documents its filtered value as `array<string, string|bool>`, and a hook contract takes only String, Int and Bool",
+		"wp_insert_attachment_data: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_insert_post_data: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_insert_term_data: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_insert_term_duplicate_term_check: WordPress 7.0 documents its filtered value as `object`, and a hook contract takes only String, Int and Bool",
+		"wp_installed_email: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_internal_hosts: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"wp_kses_allowed_html: WordPress 7.0 documents its filtered value as `array[]`, and a hook contract takes only String, Int and Bool",
+		"wp_kses_uri_attributes: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"wp_link_pages_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_link_query: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_link_query_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_list_authors_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_list_comments_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_list_pages_excludes: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"wp_list_users_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_loading_optimization_force_header_contexts: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_login_errors: WordPress 7.0 documents its filtered value as `WP_Error`, and a hook contract takes only String, Int and Bool",
+		"wp_mail: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_mail_embed_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_mce_translation: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_nav_menu_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_nav_menu_container_allowedtags: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"wp_nav_menu_objects: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_network_dashboard_widgets: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"wp_new_user_notification_email: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_new_user_notification_email_admin: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_normalize_site_data: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_page_menu_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_parse_str: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_password_change_notification_email: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_php_error_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_post_revision_meta_keys: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_pre_insert_user_data: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_preload_resources: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_prepare_attachment_for_js: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_prepare_revision_for_js: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_prepare_themes_for_js: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_privacy_additional_user_profile_data: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_privacy_personal_data_email_headers: WordPress 7.0 documents its filtered value as `string|array`, and a hook contract takes only String, Int and Bool",
+		"wp_privacy_personal_data_erasers: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_privacy_personal_data_erasure_page: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_privacy_personal_data_export_page: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_privacy_personal_data_exporters: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_protected_ajax_actions: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"wp_read_audio_metadata: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_read_image_metadata: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_read_image_metadata_types: WordPress 7.0 documents its filtered value as `int[]`, and a hook contract takes only String, Int and Bool",
+		"wp_read_video_metadata: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_refresh_nonces: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_register_ability_args: WordPress 7.0 documents its filtered value as `array<string, mixed>`, and a hook contract takes only String, Int and Bool",
+		"wp_register_ability_category_args: WordPress 7.0 documents its filtered value as `array<string, mixed>`, and a hook contract takes only String, Int and Bool",
+		"wp_resource_hints: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_rest_search_handlers: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_robots: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_save_image_editor_file: WordPress 7.0 documents its filtered value as `bool|null`, and a hook contract takes only String, Int and Bool",
+		"wp_save_post_revision_revisions_before_deletion: WordPress 7.0 documents its filtered value as `WP_Post[]`, and a hook contract takes only String, Int and Bool",
+		"wp_script_attributes: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_search_stopwords: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"wp_setup_nav_menu_item: WordPress 7.0 documents its filtered value as `object`, and a hook contract takes only String, Int and Bool",
+		"wp_signature_hosts: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"wp_signature_url: WordPress 7.0 documents its filtered value as `false|string`, and a hook contract takes only String, Int and Bool",
+		"wp_sitemaps_add_provider: WordPress 7.0 documents its filtered value as `WP_Sitemaps_Provider`, and a hook contract takes only String, Int and Bool",
+		"wp_sitemaps_index_entry: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_sitemaps_post_types: WordPress 7.0 documents its filtered value as `WP_Post_Type[]`, and a hook contract takes only String, Int and Bool",
+		"wp_sitemaps_posts_entry: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_sitemaps_posts_pre_max_num_pages: WordPress 7.0 documents its filtered value as `int|null`, and a hook contract takes only String, Int and Bool",
+		"wp_sitemaps_posts_pre_url_list: WordPress 7.0 documents its filtered value as `array[]|null`, and a hook contract takes only String, Int and Bool",
+		"wp_sitemaps_posts_query_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_sitemaps_posts_show_on_front_entry: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_sitemaps_taxonomies: WordPress 7.0 documents its filtered value as `WP_Taxonomy[]`, and a hook contract takes only String, Int and Bool",
+		"wp_sitemaps_taxonomies_entry: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_sitemaps_taxonomies_pre_max_num_pages: WordPress 7.0 documents its filtered value as `int|null`, and a hook contract takes only String, Int and Bool",
+		"wp_sitemaps_taxonomies_pre_url_list: WordPress 7.0 documents its filtered value as `array[]|null`, and a hook contract takes only String, Int and Bool",
+		"wp_sitemaps_taxonomies_query_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_sitemaps_users_entry: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_sitemaps_users_pre_max_num_pages: WordPress 7.0 documents its filtered value as `int|null`, and a hook contract takes only String, Int and Bool",
+		"wp_sitemaps_users_pre_url_list: WordPress 7.0 documents its filtered value as `array[]|null`, and a hook contract takes only String, Int and Bool",
+		"wp_sitemaps_users_query_args: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_speculation_rules_configuration: WordPress 7.0 documents its filtered value as `array<string, string>|null`, and a hook contract takes only String, Int and Bool",
+		"wp_speculation_rules_href_exclude_paths: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"wp_sprintf_l: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_tag_cloud: WordPress 7.0 documents its filtered value as `string|string[]`, and a hook contract takes only String, Int and Bool",
+		"wp_terms_checklist_args: WordPress 7.0 documents its filtered value as `array|string`, and a hook contract takes only String, Int and Bool",
+		"wp_theme_editor_filetypes: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"wp_theme_json_data_blocks: WordPress 7.0 documents its filtered value as `WP_Theme_JSON_Data`, and a hook contract takes only String, Int and Bool",
+		"wp_theme_json_data_default: WordPress 7.0 documents its filtered value as `WP_Theme_JSON_Data`, and a hook contract takes only String, Int and Bool",
+		"wp_theme_json_data_theme: WordPress 7.0 documents its filtered value as `WP_Theme_JSON_Data`, and a hook contract takes only String, Int and Bool",
+		"wp_theme_json_data_user: WordPress 7.0 documents its filtered value as `WP_Theme_JSON_Data`, and a hook contract takes only String, Int and Bool",
+		"wp_theme_json_get_style_nodes: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_title_parts: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"wp_trusted_keys: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"wp_unique_post_slug: scripts/wordpress-hooks/overrides.json removes its contract: documented as string $slug, but wp_insert_post() passes sanitize_title( $post_title, $post_id ), which returns the integer post ID for an empty title, as a menu item has (wp-includes/post.php lines 4955 and 5633; recorded by scripts/wordpress-hooks/type-recorder.php).",
+		"wp_update_attachment_metadata: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_update_comment_data: WordPress 7.0 documents its filtered value as `array|WP_Error`, and a hook contract takes only String, Int and Bool",
+		"wp_update_term_data: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wp_update_term_parent: scripts/wordpress-hooks/overrides.json removes its contract: documented as int $parent_term, but wp-admin/edit-tags.php line 183 and wp-admin/includes/ajax-actions.php line 2210 call wp_update_term() with $_POST, and wp-includes/taxonomy.php line 3321 passes $args['parent'] on unchanged, a string.",
+		"wp_upload_bits: WordPress 7.0 documents its filtered value as `array|string`, and a hook contract takes only String, Int and Bool",
+		"wp_user_dashboard_widgets: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"wp_video_embed_handler: WordPress 7.0 documents its filtered value as `callable`, and a hook contract takes only String, Int and Bool",
+		"wp_video_extensions: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"wpmu_blogs_columns: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"wpmu_drop_tables: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"wpmu_signup_blog_notification: WordPress 7.0 documents its filtered value as `string|false`, and a hook contract takes only String, Int and Bool",
+		"wpmu_users_columns: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"wpmu_validate_blog_signup: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wpmu_validate_user_signup: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"wpmu_welcome_notification: WordPress 7.0 documents its filtered value as `int|false`, and a hook contract takes only String, Int and Bool",
+		"x_redirect_by: WordPress 7.0 documents its filtered value as `string|false`, and a hook contract takes only String, Int and Bool",
+		"xmlrpc_blog_options: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"xmlrpc_default_post_fields: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"xmlrpc_default_posttype_fields: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"xmlrpc_default_revision_fields: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"xmlrpc_default_taxonomy_fields: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"xmlrpc_default_user_fields: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"xmlrpc_login_error: WordPress 7.0 documents its filtered value as `IXR_Error`, and a hook contract takes only String, Int and Bool",
+		"xmlrpc_methods: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",
+		"xmlrpc_pingback_error: WordPress 7.0 documents its filtered value as `IXR_Error`, and a hook contract takes only String, Int and Bool",
+		"xmlrpc_prepare_comment: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"xmlrpc_prepare_media_item: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"xmlrpc_prepare_page: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"xmlrpc_prepare_post: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"xmlrpc_prepare_post_type: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"xmlrpc_prepare_taxonomy: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"xmlrpc_prepare_term: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"xmlrpc_prepare_user: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"xmlrpc_text_filters: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+		"xmlrpc_wp_insert_post_data: WordPress 7.0 documents its filtered value as `array`, and a hook contract takes only String, Int and Bool",
+	];
+
+	/**
+		The other WordPress 7.0 filters without a contract here, grouped by the
+		reason. They can be declared, as filters only: `Hook.declareAction` refuses them.
 	**/
 	@:noCompletion static final filtersWithoutContract:Array<String> = [
 		// fired only from the deprecated functions in a deprecated.php file:
@@ -13127,828 +13931,13 @@ final class CoreHooks {
 		"page_template_hierarchy",
 		"pre_option_enable_xmlrpc",
 		"title_save_pre",
-		// scripts/wordpress-hooks/overrides.json removes the filtered value:
-		"dashboard_secondary_items",
-		"disable_captions",
-		"pre_user_id",
-		"wp_update_term_parent",
 		// scripts/wordpress-hooks/overrides.json: a generated adapter reports a mismatched call with _doing_it_wrong(), which applies this filter, so a callback on it would run inside its own report.:
 		"doing_it_wrong_trigger_error",
-		// the filtered value is documented as `callable`:
-		"wp_audio_embed_handler",
-		"wp_die_ajax_handler",
-		"wp_die_handler",
-		"wp_die_json_handler",
-		"wp_die_jsonp_handler",
-		"wp_die_xml_handler",
-		"wp_die_xmlrpc_handler",
-		"wp_video_embed_handler",
-		// the filtered value is documented as `float`:
-		"http_request_timeout",
-		"wp_ai_client_default_request_timeout",
-		// the filtered value is documented as `mixed`:
-		"block_bindings_source_value",
-		"bloginfo",
-		"get_search_query",
-		"pre_move_uploaded_file",
-		"pre_option",
-		"pre_site_option",
-		"pre_update_option",
-		"request_filesystem_credentials",
-		"rest_dispatch_request",
-		"rest_pre_dispatch",
-		"rest_pre_get_setting",
-		"the_search_query",
-		// the filtered value is documented as a union or nullable type, such as `string|false`:
-		"admin_memory_limit",
-		"admin_post_thumbnail_size",
-		"allowed_block_types_all",
-		"attachment_url_to_postid",
-		"authenticate",
-		"block_editor_rest_api_preload_paths",
-		"can_add_user_to_blog",
-		"comments_pre_query",
-		"cron_memory_limit",
-		"customize_dynamic_partial_args",
-		"customize_dynamic_setting_args",
-		"customize_load_themes",
-		"customize_partial_render",
-		"determine_current_user",
-		"domain_exists",
-		"email_exists",
-		"embed_thumbnail_id",
-		"get_attached_file",
-		"get_block_file_template",
-		"get_block_template",
-		"get_comment",
-		"get_comment_date",
-		"get_comment_time",
-		"get_comments_number",
-		"get_feed_build_date",
-		"get_lastpostdate",
-		"get_lastpostmodified",
-		"get_object_terms",
-		"get_post_modified_time",
-		"get_post_time",
-		"get_schedule",
-		"get_tags",
-		"get_the_date",
-		"get_the_modified_date",
-		"get_the_modified_time",
-		"get_the_tags",
-		"get_the_terms",
-		"get_the_time",
-		"hooked_block",
-		"https_local_ssl_verify",
-		"https_ssl_verify",
-		"image_downsize",
-		"image_memory_limit",
-		"image_resize_dimensions",
-		"is_email",
-		"lang_dir_for_domain",
-		"load_image_to_edit",
-		"load_image_to_edit_attachmenturl",
-		"load_image_to_edit_path",
-		"load_script_textdomain_relative_path",
-		"load_script_translation_file",
-		"lostpassword_user_data",
-		"media_library_months_with_files",
-		"media_library_show_audio_playlist",
-		"media_library_show_video_playlist",
-		"meta_query_find_compatible_table_alias",
-		"ms_site_check",
-		"nav_menu_meta_box_object",
-		"network_by_path_segments_count",
-		"networks_pre_query",
-		"oembed_dataparse",
-		"oembed_result",
-		"plugins_api",
-		"plugins_api_result",
-		"post_thumbnail_id",
-		"post_thumbnail_size",
-		"post_thumbnail_url",
-		"postmeta_form_keys",
-		"posts_pre_query",
-		"pre_attachment_url_to_postid",
-		"pre_clear_scheduled_hook",
-		"pre_comment_approved",
-		"pre_count_many_users_posts",
-		"pre_count_users",
-		"pre_delete_attachment",
-		"pre_delete_post",
-		"pre_determine_locale",
-		"pre_do_shortcode_tag",
-		"pre_ent2ncr",
-		"pre_get_available_post_mime_types",
-		"pre_get_avatar",
-		"pre_get_block_file_template",
-		"pre_get_block_template",
-		"pre_get_block_templates",
-		"pre_get_blogs_of_user",
-		"pre_get_col_charset",
-		"pre_get_language_files_from_path",
-		"pre_get_lastpostmodified",
-		"pre_get_main_site_id",
-		"pre_get_network_by_path",
-		"pre_get_ready_cron_jobs",
-		"pre_get_scheduled_event",
-		"pre_get_shortlink",
-		"pre_get_site_by_path",
-		"pre_get_space_used",
-		"pre_get_table_charset",
-		"pre_http_request",
-		"pre_http_send_through_proxy",
-		"pre_insert_term",
-		"pre_load_script_translations",
-		"pre_load_textdomain",
-		"pre_months_dropdown_query",
-		"pre_oembed_result",
-		"pre_recurse_dirsize",
-		"pre_redirect_guess_404_permalink",
-		"pre_render_block",
-		"pre_reschedule_event",
-		"pre_schedule_event",
-		"pre_trash_post",
-		"pre_unschedule_event",
-		"pre_unschedule_hook",
-		"pre_untrash_post",
-		"pre_unzip_file",
-		"pre_wp_filesize",
-		"pre_wp_get_https_detection_errors",
-		"pre_wp_get_loading_optimization_attributes",
-		"pre_wp_is_site_initialized",
-		"pre_wp_list_authors_post_counts_query",
-		"pre_wp_load_alloptions",
-		"pre_wp_mail",
-		"pre_wp_nav_menu",
-		"pre_wp_setup_nav_menu_item",
-		"pre_wp_unique_filename_file_list",
-		"pre_wp_unique_post_slug",
-		"pre_wp_update_comment_count_now",
-		"rest_authentication_errors",
-		"rest_pre_insert_comment",
-		"rest_prepare_widget",
-		"rest_request_after_callbacks",
-		"rest_request_before_callbacks",
-		"rest_request_from_url",
-		"rss_widget_feed_link",
-		"schedule_event",
-		"site_by_path_segments_count",
-		"site_status_page_cache_supported_cache_headers",
-		"site_status_should_suggest_persistent_object_cache",
-		"sites_pre_query",
-		"terms_pre_query",
-		"the_modified_time",
-		"themes_api",
-		"themes_api_result",
-		"translations_api",
-		"translations_api_result",
-		"unzip_file",
-		"upgrader_clear_destination",
-		"upgrader_install_package_result",
-		"upgrader_pre_download",
-		"upgrader_pre_install",
-		"upgrader_source_selection",
-		"user_erasure_fulfillment_email_headers",
-		"user_request_action_email_headers",
-		"user_request_confirmed_email_headers",
-		"username_exists",
-		"users_pre_query",
-		"validate_plugin_requirements",
-		"validate_theme_requirements",
-		"wp_anonymize_comment",
-		"wp_authenticate_user",
-		"wp_count_comments",
-		"wp_default_autoload_value",
-		"wp_generate_tag_cloud",
-		"wp_get_archives_args",
-		"wp_get_attachment_image_src",
-		"wp_get_nav_menu_object",
-		"wp_get_object_terms",
-		"wp_iframe_tag_add_loading_attr",
-		"wp_image_src_get_dimensions",
-		"wp_img_tag_add_decoding_attr",
-		"wp_img_tag_add_loading_attr",
-		"wp_inline_script_attributes",
-		"wp_privacy_personal_data_email_headers",
-		"wp_save_image_editor_file",
-		"wp_signature_url",
-		"wp_sitemaps_posts_pre_max_num_pages",
-		"wp_sitemaps_posts_pre_url_list",
-		"wp_sitemaps_taxonomies_pre_max_num_pages",
-		"wp_sitemaps_taxonomies_pre_url_list",
-		"wp_sitemaps_users_pre_max_num_pages",
-		"wp_sitemaps_users_pre_url_list",
-		"wp_speculation_rules_configuration",
-		"wp_tag_cloud",
-		"wp_terms_checklist_args",
-		"wp_update_comment_data",
-		"wp_upload_bits",
-		"wpmu_signup_blog_notification",
-		"wpmu_welcome_notification",
-		"x_redirect_by",
-		// the filtered value is documented as an array, such as `array` or `string[]`:
-		"_wp_post_revision_fields",
-		"add_menu_classes",
-		"add_signup_meta",
-		"admin_comment_types_dropdown",
-		"ajax_query_attachments_args",
-		"ajax_term_search_results",
-		"all_plugins",
-		"all_themes",
-		"alloptions",
-		"allowed_http_origins",
-		"allowed_options",
-		"allowed_redirect_hosts",
-		"allowed_themes",
-		"attach_session_information",
-		"attachment_fields_to_edit",
-		"attachment_fields_to_save",
-		"attachment_thumbnail_args",
-		"audio_submitbox_misc_sections",
-		"author_rewrite_rules",
-		"auto_core_update_email",
-		"auto_plugin_theme_update_email",
-		"automatic_updates_debug_email",
-		"available_permalink_structure_tags",
-		"avatar_defaults",
-		"block_bindings_supported_attributes",
-		"block_categories_all",
-		"block_core_breadcrumbs_items",
-		"block_core_breadcrumbs_post_type_settings",
-		"block_core_navigation_listable_blocks",
-		"block_core_navigation_render_fallback",
-		"block_core_social_link_get_services",
-		"block_editor_settings_all",
-		"block_type_metadata",
-		"block_type_metadata_settings",
-		"body_class",
-		"bulk_action_observer_ids",
-		"bulk_post_updated_messages",
-		"category_css_class",
-		"category_list_link_attributes",
-		"close_comments_for_post_types",
-		"comment_author_link_rel",
-		"comment_class",
-		"comment_form_default_fields",
-		"comment_form_defaults",
-		"comment_form_fields",
-		"comment_moderation_recipients",
-		"comment_notification_recipients",
-		"comment_reply_link_args",
-		"comment_row_actions",
-		"comment_status_links",
-		"comments_array",
-		"comments_clauses",
-		"comments_list_table_query_args",
-		"comments_rewrite_rules",
-		"comments_template_query_args",
-		"comments_template_top_level_query_args",
-		"content_pagination",
-		"core_version_check_query_args",
-		"cron_request",
-		"cron_schedules",
-		"customize_allowed_urls",
-		"customize_changeset_save_data",
-		"customize_loaded_components",
-		"customize_nav_menu_available_item_types",
-		"customize_nav_menu_available_items",
-		"customize_nav_menu_searched_items",
-		"customize_previewable_devices",
-		"customize_refresh_nonces",
-		"customize_render_partials_response",
-		"customize_save_response",
-		"customizer_widgets_section_args",
-		"dashboard_glance_items",
-		"dashboard_recent_drafts_query_args",
-		"dashboard_recent_posts_query_args",
-		"date_formats",
-		"date_query_valid_columns",
-		"date_rewrite_rules",
-		"dbdelta_create_queries",
-		"dbdelta_insert_queries",
-		"dbdelta_queries",
-		"debug_information",
-		"default_category_post_types",
-		"default_hidden_columns",
-		"default_hidden_meta_boxes",
-		"default_role_dropdown_excluded_roles",
-		"default_template_types",
-		"default_wp_template_part_areas",
-		"display_media_states",
-		"display_post_states",
-		"display_site_states",
-		"document_title_parts",
-		"documentation_ignore_functions",
-		"dynamic_sidebar_params",
-		"editable_extensions",
-		"editable_roles",
-		"editor_max_image_size",
-		"editor_stylesheets",
-		"email_change_email",
-		"embed_cache_oembed_types",
-		"embed_defaults",
-		"enclosure_links",
-		"excerpt_allowed_blocks",
-		"excerpt_allowed_wrapper_blocks",
-		"export_args",
-		"ext2type",
-		"fallback_intermediate_image_sizes",
-		"feed_links_args",
-		"feed_links_extra_args",
-		"filter_block_editor_meta_boxes",
-		"font_dir",
-		"fs_ftp_connection_types",
-		"get_ancestors",
-		"get_attached_media",
-		"get_attached_media_args",
-		"get_available_languages",
-		"get_avatar_comment_types",
-		"get_avatar_data",
-		"get_block_templates",
-		"get_block_type_uses_context",
-		"get_block_type_variations",
-		"get_blogs_of_user",
-		"get_bookmarks",
-		"get_calendar_args",
-		"get_custom_logo_image_attributes",
-		"get_enclosed",
-		"get_header_image_tag_attributes",
-		"get_media_item_args",
-		"get_meta_sql",
-		"get_page_of_comment_query_args",
-		"get_pages",
-		"get_pages_query_args",
-		"get_post_galleries",
-		"get_post_gallery",
-		"get_pung",
-		"get_role_list",
-		"get_sample_permalink",
-		"get_terms",
-		"get_terms_args",
-		"get_terms_defaults",
-		"get_terms_fields",
-		"get_the_categories",
-		"get_theme_starter_content",
-		"get_to_ping",
-		"getimagesize_mimes_to_exts",
-		"header_video_settings",
-		"heartbeat_nopriv_received",
-		"heartbeat_nopriv_send",
-		"heartbeat_received",
-		"heartbeat_send",
-		"heartbeat_settings",
-		"hidden_columns",
-		"hidden_meta_boxes",
-		"hooked_block_types",
-		"http_allowed_safe_ports",
-		"http_request_args",
-		"http_response",
-		"icon_dirs",
-		"illegal_user_logins",
-		"image_editor_output_format",
-		"image_get_intermediate_size",
-		"image_sideload_extensions",
-		"image_size_names_choose",
-		"incompatible_sql_modes",
-		"insert_custom_user_meta",
-		"insert_user_meta",
-		"insert_with_markers_inline_instructions",
-		"install_plugin_complete_actions",
-		"install_plugin_overwrite_actions",
-		"install_plugins_nonmenu_tabs",
-		"install_plugins_tabs",
-		"install_theme_complete_actions",
-		"install_theme_overwrite_actions",
-		"install_themes_nonmenu_tabs",
-		"install_themes_tabs",
-		"intermediate_image_sizes",
-		"intermediate_image_sizes_advanced",
-		"invited_user_email",
-		"kses_allowed_protocols",
-		"lang_codes",
-		"log_query_custom_data",
-		"login_body_class",
-		"login_form_defaults",
-		"login_language_dropdown_args",
-		"manage_media_columns",
-		"manage_pages_columns",
-		"manage_posts_columns",
-		"manage_sites_action_links",
-		"manage_taxonomies_for_attachment_columns",
-		"map_meta_cap",
-		"mce_buttons",
-		"mce_buttons_2",
-		"mce_buttons_3",
-		"mce_buttons_4",
-		"mce_external_languages",
-		"mce_external_plugins",
-		"media_embedded_in_content_allowed_types",
-		"media_row_actions",
-		"media_submitbox_misc_sections",
-		"media_upload_mime_type_links",
-		"media_upload_tabs",
-		"media_view_settings",
-		"media_view_strings",
-		"mejs_settings",
-		"menu_order",
-		"mime_types",
-		"months_dropdown_results",
-		"ms_sites_list_table_query_args",
-		"ms_user_list_site_actions",
-		"ms_user_list_site_class",
-		"ms_user_row_actions",
-		"mu_dropdown_languages",
-		"mu_menu_items",
-		"nav_menu_css_class",
-		"nav_menu_item_attributes",
-		"nav_menu_link_attributes",
-		"nav_menu_submenu_attributes",
-		"nav_menu_submenu_css_class",
-		"network_admin_email_change_email",
-		"network_admin_plugin_action_links",
-		"network_allowed_themes",
-		"network_edit_site_nav_links",
-		"networks_clauses",
-		"new_site_email",
-		"no_texturize_shortcodes",
-		"no_texturize_tags",
-		"nocache_headers",
-		"oembed_linktypes",
-		"oembed_min_max_width",
-		"oembed_providers",
-		"oembed_remote_get_args",
-		"oembed_response_data",
-		"page_attributes_dropdown_pages_args",
-		"page_css_class",
-		"page_menu_link_attributes",
-		"page_rewrite_rules",
-		"page_row_actions",
-		"password_change_email",
-		"plugin_action_links",
-		"plugin_files_exclusions",
-		"plugin_install_action_links",
-		"plugin_row_meta",
-		"plugins_list",
-		"plugins_update_check_locales",
-		"plupload_default_params",
-		"plupload_default_settings",
-		"plupload_init",
-		"populate_network_meta",
-		"populate_site_meta",
-		"post_class",
-		"post_class_taxonomies",
-		"post_column_taxonomy_links",
-		"post_edit_category_parent_dropdown_args",
-		"post_mime_types",
-		"post_rewrite_rules",
-		"post_row_actions",
-		"post_search_columns",
-		"post_types_to_delete_with_user",
-		"post_updated_messages",
-		"posts_clauses",
-		"posts_clauses_request",
-		"posts_results",
-		"pre_cache_alloptions",
-		"pre_get_avatar_data",
-		"pre_prepare_themes_for_js",
-		"preprocess_comment",
-		"print_scripts_array",
-		"print_styles_array",
-		"query_loop_block_query_vars",
-		"query_vars",
-		"quick_edit_dropdown_authors_args",
-		"quick_edit_dropdown_pages_args",
-		"quick_edit_statuses",
-		"quicktags_settings",
-		"recovery_email_debug_info",
-		"recovery_mode_email",
-		"register_block_type_args",
-		"register_meta_args",
-		"register_post_type_args",
-		"register_setting_args",
-		"register_sidebar_defaults",
-		"register_taxonomy_args",
-		"removable_query_args",
-		"render_block_context",
-		"render_block_core_navigation_link_allowed_post_status",
-		"render_block_data",
-		"request",
-		"rest_allowed_cors_headers",
-		"rest_avatar_sizes",
-		"rest_block_directory_collection_params",
-		"rest_block_hooks_post_types",
-		"rest_comment_collection_params",
-		"rest_comment_query",
-		"rest_endpoints",
-		"rest_endpoints_description",
-		"rest_envelope_response",
-		"rest_exposed_cors_headers",
-		"rest_font_collections_collection_params",
-		"rest_pattern_directory_collection_params",
-		"rest_post_format_search_query",
-		"rest_post_search_query",
-		"rest_pre_echo_response",
-		"rest_preprocess_comment",
-		"rest_request_parameter_order",
-		"rest_response_link_curies",
-		"rest_revision_query",
-		"rest_route_data",
-		"rest_term_search_query",
-		"rest_themes_collection_params",
-		"rest_url_details_http_request_args",
-		"rest_user_collection_params",
-		"rest_user_query",
-		"rest_wp_font_face_collection_params",
-		"rest_wp_font_family_collection_params",
-		"retrieve_password_notification_email",
-		"revision_text_diff_options",
-		"rewrite_rules_array",
-		"role_has_cap",
-		"root_rewrite_rules",
-		"safe_style_css",
-		"sanitize_file_name_chars",
-		"screen_layout_columns",
-		"search_form_args",
-		"search_rewrite_rules",
-		"shake_error_codes",
-		"sidebars_widgets",
-		"signup_another_blog_init",
-		"signup_blog_init",
-		"signup_get_available_languages",
-		"signup_site_meta",
-		"signup_user_init",
-		"signup_user_meta",
-		"site_admin_email_change_email",
-		"site_allowed_themes",
-		"site_health_navigation_tabs",
-		"site_icon_attachment_metadata",
-		"site_icon_image_sizes",
-		"site_icon_meta_tags",
-		"site_search_columns",
-		"site_status_available_object_cache_services",
-		"site_status_persistent_object_cache_thresholds",
-		"site_status_test_php_modules",
-		"site_status_test_result",
-		"site_status_tests",
-		"sites_clauses",
-		"smilies",
-		"strip_shortcodes_tagnames",
-		"subdirectory_reserved_names",
-		"tables_to_repair",
-		"tag_cloud_sort",
-		"tag_row_actions",
-		"taxonomy_parent_dropdown_args",
-		"teeny_mce_before_init",
-		"teeny_mce_buttons",
-		"teeny_mce_plugins",
-		"term_exists_default_query_args",
-		"term_updated_messages",
-		"terms_clauses",
-		"the_category_list",
-		"the_comments",
-		"the_networks",
-		"the_posts",
-		"the_posts_pagination_args",
-		"the_sites",
-		"theme_action_links",
-		"theme_block_pattern_files",
-		"theme_install_actions",
-		"theme_row_meta",
-		"theme_scandir_exclusions",
-		"theme_templates",
-		"themes_update_check_locales",
-		"time_formats",
-		"tiny_mce_before_init",
-		"tiny_mce_plugins",
-		"update_bulk_plugins_complete_actions",
-		"update_bulk_theme_complete_actions",
-		"update_custom_css_data",
-		"update_plugin_complete_actions",
-		"update_post_term_count_statuses",
-		"update_theme_complete_actions",
-		"update_translations_complete_actions",
-		"upgrader_package_options",
-		"upload_dir",
-		"upload_mimes",
-		"upload_post_params",
-		"user_contactmethods",
-		"user_has_cap",
-		"user_row_actions",
-		"user_search_columns",
-		"users_list_table_query_args",
-		"view_mode_post_types",
-		"widget_archives_args",
-		"widget_archives_dropdown_args",
-		"widget_categories_args",
-		"widget_categories_dropdown_args",
-		"widget_comments_args",
-		"widget_customizer_setting_args",
-		"widget_display_callback",
-		"widget_form_callback",
-		"widget_links_args",
-		"widget_nav_menu_args",
-		"widget_pages_args",
-		"widget_posts_args",
-		"widget_tag_cloud_args",
-		"widget_types_to_hide_from_legacy_widget_block",
-		"widget_update_callback",
-		"wp_admin_notice_args",
-		"wp_ajax_cropped_attachment_metadata",
-		"wp_ajax_menu_quick_search_args",
-		"wp_allowed_block_metadata_collection_roots",
-		"wp_audio_extensions",
-		"wp_authorize_application_redirect_url_invalid_protocols",
-		"wp_autoload_values_to_autoload",
-		"wp_calculate_image_srcset",
-		"wp_calculate_image_srcset_meta",
-		"wp_check_filetype_and_ext",
-		"wp_code_editor_settings",
-		"wp_constrain_dimensions",
-		"wp_dashboard_widgets",
-		"wp_dropdown_users_args",
-		"wp_edited_image_metadata",
-		"wp_editor_settings",
-		"wp_generate_attachment_metadata",
-		"wp_generate_tag_cloud_data",
-		"wp_get_attachment_id3_keys",
-		"wp_get_attachment_image_attributes",
-		"wp_get_attachment_link_attributes",
-		"wp_get_attachment_metadata",
-		"wp_get_comment_fields_max_lengths",
-		"wp_get_current_commenter",
-		"wp_get_loading_optimization_attributes",
-		"wp_get_missing_image_subsizes",
-		"wp_get_nav_menu_items",
-		"wp_get_nav_menus",
-		"wp_get_object_terms_args",
-		"wp_get_revision_ui_diff",
-		"wp_get_update_data",
-		"wp_handle_upload",
-		"wp_hash_password_options",
-		"wp_header_image_attachment_metadata",
-		"wp_headers",
-		"wp_http_accept_encoding",
-		"wp_http_ixr_client_headers",
-		"wp_image_editors",
-		"wp_initialize_site_args",
-		"wp_insert_attachment_data",
-		"wp_insert_post_data",
-		"wp_insert_term_data",
-		"wp_installed_email",
-		"wp_internal_hosts",
-		"wp_kses_allowed_html",
-		"wp_kses_uri_attributes",
-		"wp_link_pages_args",
-		"wp_link_query",
-		"wp_link_query_args",
-		"wp_list_authors_args",
-		"wp_list_comments_args",
-		"wp_list_pages_excludes",
-		"wp_list_users_args",
-		"wp_loading_optimization_force_header_contexts",
-		"wp_mail",
-		"wp_mail_embed_args",
-		"wp_mce_translation",
-		"wp_nav_menu_args",
-		"wp_nav_menu_container_allowedtags",
-		"wp_nav_menu_objects",
-		"wp_network_dashboard_widgets",
-		"wp_new_user_notification_email",
-		"wp_new_user_notification_email_admin",
-		"wp_normalize_site_data",
-		"wp_page_menu_args",
-		"wp_parse_str",
-		"wp_password_change_notification_email",
-		"wp_php_error_args",
-		"wp_post_revision_meta_keys",
-		"wp_pre_insert_user_data",
-		"wp_preload_resources",
-		"wp_prepare_attachment_for_js",
-		"wp_prepare_revision_for_js",
-		"wp_prepare_themes_for_js",
-		"wp_privacy_additional_user_profile_data",
-		"wp_privacy_personal_data_erasers",
-		"wp_privacy_personal_data_erasure_page",
-		"wp_privacy_personal_data_export_page",
-		"wp_privacy_personal_data_exporters",
-		"wp_protected_ajax_actions",
-		"wp_read_audio_metadata",
-		"wp_read_image_metadata",
-		"wp_read_image_metadata_types",
-		"wp_read_video_metadata",
-		"wp_refresh_nonces",
-		"wp_register_ability_args",
-		"wp_register_ability_category_args",
-		"wp_resource_hints",
-		"wp_rest_search_handlers",
-		"wp_robots",
-		"wp_save_post_revision_revisions_before_deletion",
-		"wp_script_attributes",
-		"wp_search_stopwords",
-		"wp_signature_hosts",
-		"wp_sitemaps_index_entry",
-		"wp_sitemaps_post_types",
-		"wp_sitemaps_posts_entry",
-		"wp_sitemaps_posts_query_args",
-		"wp_sitemaps_posts_show_on_front_entry",
-		"wp_sitemaps_taxonomies",
-		"wp_sitemaps_taxonomies_entry",
-		"wp_sitemaps_taxonomies_query_args",
-		"wp_sitemaps_users_entry",
-		"wp_sitemaps_users_query_args",
-		"wp_speculation_rules_href_exclude_paths",
-		"wp_sprintf_l",
-		"wp_theme_editor_filetypes",
-		"wp_theme_json_get_style_nodes",
-		"wp_title_parts",
-		"wp_trusted_keys",
-		"wp_update_attachment_metadata",
-		"wp_update_term_data",
-		"wp_user_dashboard_widgets",
-		"wp_video_extensions",
-		"wpmu_blogs_columns",
-		"wpmu_drop_tables",
-		"wpmu_users_columns",
-		"wpmu_validate_blog_signup",
-		"wpmu_validate_user_signup",
-		"xmlrpc_blog_options",
-		"xmlrpc_default_post_fields",
-		"xmlrpc_default_posttype_fields",
-		"xmlrpc_default_revision_fields",
-		"xmlrpc_default_taxonomy_fields",
-		"xmlrpc_default_user_fields",
-		"xmlrpc_methods",
-		"xmlrpc_prepare_comment",
-		"xmlrpc_prepare_media_item",
-		"xmlrpc_prepare_page",
-		"xmlrpc_prepare_post",
-		"xmlrpc_prepare_post_type",
-		"xmlrpc_prepare_taxonomy",
-		"xmlrpc_prepare_term",
-		"xmlrpc_prepare_user",
-		"xmlrpc_text_filters",
-		"xmlrpc_wp_insert_post_data",
-		// the filtered value is documented as an object, such as `WP_Post`:
-		"block_core_navigation_render_inner_blocks",
-		"get_network",
-		"get_site",
-		"get_term",
-		"image_editor_save_pre",
-		"lostpassword_errors",
-		"nav_menu_item_args",
-		"password_reset_key_expired",
-		"plugins_api_args",
-		"post_link_category",
-		"registration_errors",
-		"rest_index",
-		"rest_namespace_index",
-		"rest_post_dispatch",
-		"rest_pre_insert_application_password",
-		"rest_pre_insert_nav_menu_item",
-		"rest_pre_insert_user",
-		"rest_prepare_application_password",
-		"rest_prepare_attachment",
-		"rest_prepare_autosave",
-		"rest_prepare_block_pattern",
-		"rest_prepare_block_type",
-		"rest_prepare_comment",
-		"rest_prepare_font_collection",
-		"rest_prepare_menu_location",
-		"rest_prepare_nav_menu_item",
-		"rest_prepare_plugin",
-		"rest_prepare_post_type",
-		"rest_prepare_revision",
-		"rest_prepare_sidebar",
-		"rest_prepare_status",
-		"rest_prepare_taxonomy",
-		"rest_prepare_theme",
-		"rest_prepare_url_details",
-		"rest_prepare_user",
-		"rest_prepare_widget_type",
-		"rest_prepare_wp_font_face",
-		"rest_prepare_wp_font_family",
-		"site_details",
-		"the_preview",
-		"themes_api_args",
-		"wp_count_attachments",
-		"wp_count_posts",
-		"wp_image_editor_before_change",
-		"wp_insert_term_duplicate_term_check",
-		"wp_login_errors",
-		"wp_setup_nav_menu_item",
-		"wp_sitemaps_add_provider",
-		"wp_theme_json_data_blocks",
-		"wp_theme_json_data_default",
-		"wp_theme_json_data_theme",
-		"wp_theme_json_data_user",
-		"xmlrpc_login_error",
-		"xmlrpc_pingback_error",
 	];
 
 	/**
-		WordPress 7.0 actions without a contract here, grouped by the reason.
-		`Hook.declareFilter` refuses them.
+		The other WordPress 7.0 actions without a contract here, grouped by the
+		reason. They can be declared, as actions only: `Hook.declareFilter` refuses them.
 	**/
 	@:noCompletion static final actionsWithoutContract:Array<String> = [
 		// fired only from the deprecated functions in a deprecated.php file:
