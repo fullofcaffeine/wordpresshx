@@ -276,7 +276,7 @@ It is not yet true for REST. A route's response record is typed on the server, b
 
 ### What about the size of the code?
 
-This page makes no claim that a WordPressHx plugin is shorter than its PHP and JavaScript equivalent. A benchmark is under way (`wordpresshx-khj.1.13`): a separate author writes Recipe Cards in idiomatic PHP and JavaScript from its behavior description, that version must pass the same WordPress checks, and a script counts both. The project will publish the measured ratio, whichever way it falls.
+This page makes no claim that a WordPressHx plugin is shorter than its PHP and JavaScript equivalent, because it is not clearly shorter yet. The [density benchmark](../benchmarks/README.md) compares Recipe Cards with a twin in PHP and JavaScript that passes the same WordPress checks. The twin was written from the example's README and its WordPress checks, before its author opened the Haxe source. The Haxe code needs 0.90 to 0.99 times the twin's code tokens, depending on whether the twin's PHP is in five files or one, and 1.00 to 1.09 with the project configuration files. Haxe needs less for the settings page and the REST routes, and more for the block. The epic `wordpresshx-khj.1` tracks the work to make it clearly shorter.
 
 ## 3. Why Haxe
 
