@@ -34,38 +34,45 @@ class PluginRestAdapter {
 		another plugin can call the method directly or change the request. A
 		path value of another type, or a string that is not valid UTF-8,
 		answers 400, as WordPress does for an invalid parameter. A handler
-		that returns `Null<Record>` answers 404 for null. A Haxe result that
-		does not match its record (for example null from a handler that does
-		not return `Null<Record>`) answers 500. Only exact values reach the
-		typed Haxe method and the JSON response.
+		that returns `Null<Record>` answers 404 for null. The adapter rebuilds
+		the result as plain PHP arrays, field by field and item by item, from
+		the Haxe values that the private runtime returns (an anonymous
+		structure, read through `(array)`, and the runtime's `Array_hx`, read
+		through `->arr`). A result that does not match its declared type at
+		any depth (for example null from a handler that does not return
+		`Null<Record>`) answers 500. Only exact values reach the typed Haxe
+		method and the JSON response, and only the declared fields reach the
+		response.
 
 		The handler's setting parameters, after its path values, are not read
 		from the request: the adapter passes each setting's stored value
 		through its generated setting method.
 	**/
-	public static function handlerMethod(plan:PluginPlan, handler:PluginRouteHandler, privateClass:String):PhpMethod {
+	public static function handlerMethod(plan:PluginPlan, handler:PluginRouteHandler, privateClass:String->String):PhpMethod {
 		final source = PluginPhpTarget.source(handler.location);
-		final call = PhpStaticCall("\\" + privateClass, handler.methodName, PluginHookAdapter.callArguments(plan, handler.parameters));
+		final call = PhpStaticCall("\\" + privateClass(handler.className), handler.methodName, PluginHookAdapter.callArguments(plan, handler.parameters));
 		final pathParameters = [for (parameter in handler.parameters) if (!plan.isSetting(parameter)) parameter];
-		// The private runtime documents a Null<Record> method as returning an object, so a
-		// test for null would be always false to PHPStan; the (array) result is empty only for null.
-		final result:Array<PhpStmt> = handler.nullable ? [
-			PhpLocal("record", PhpCastArray(call)),
-			PhpComment(NULL_RECORD),
-			PhpIf(PhpBinop("===", PhpLongArray([]), PhpVar("record")), [PhpReturn(error("wordpresshx_not_found", "Not found.", 404))])
-		] : [PhpLocal("record", PhpCastArray(call))];
-		final respond:Array<PhpStmt> = result.concat([
-			PhpLocal("record", PhpLongArray([
-				for (field in handler.response)
-					entry(field.name, PhpNullCoalesce(PhpArrayRead(PhpVar("record"), PhpString(field.name)), PhpNull))
-			])),
-			PhpIf(allMatch([
-				for (field in handler.response)
-					{type: field.type, value: PhpArrayRead(PhpVar("record"), PhpString(field.name))}
-			]),
-				[PhpReturn(PhpNew("\\WP_REST_Response", [PhpVar("record"), PhpInt(200)]))]),
-			PhpReturn(error("wordpresshx_invalid_response", "The route handler returned a value that does not match its declared record.", 500))
-		]);
+		final isRecord = switch handler.response {
+			case ResponseRecord(_): true;
+			case ResponseValue(_) | ResponseList(_): false;
+		};
+		if (handler.nullable && !isRecord) {
+			throw new wordpresshx.cli.CliFailure("WPHX5200", "only a route handler that returns a record may return null", 6, "private-php-emission");
+		}
+		final top = PhpVar(isRecord ? "record" : "result");
+		final result:Array<PhpStmt> = [assign(top, isRecord ? PhpCastArray(call) : call)];
+		if (handler.nullable) {
+			// The private runtime documents a Null<Record> method as returning an object, so a
+			// test for null would be always false to PHPStan; the (array) result is empty only for null.
+			result.push(PhpComment(NULL_RECORD));
+			result.push(PhpIf(PhpBinop("===", PhpLongArray([]), top), [PhpReturn(error("wordpresshx_not_found", "Not found.", 404))]));
+		}
+		final converted = convert(handler.response, top, true, 1, "\\" + privateClass(ARRAY_CLASS), null);
+		final success = PhpReturn(PhpNew("\\WP_REST_Response", [top, PhpInt(200)]));
+		final respond:Array<PhpStmt> = result.concat(converted.prepare).concat(switch converted.check {
+			case null: [success];
+			case check: [PhpIf(check, [success]), PhpReturn(invalidResponse())];
+		});
 		final body:Array<PhpStmt> = if (pathParameters.length == 0) {
 			[PhpUnset(PhpVar("request"))].concat(respond);
 		} else {
@@ -92,7 +99,7 @@ class PluginRestAdapter {
 			new PhpDocParameter(id("request"), requestDocType(), "The matched REST request; WordPress has validated its route arguments.")
 		],
 			PhpDocType.union([named("\\WP_REST_Response"), named("\\WP_Error")]),
-			handler.nullable ? "The typed record, a 404 error when the handler returns null, or an error when a value does not match its declared type." : "The typed record, or an error when a value does not match its declared type.");
+			handler.nullable ? "The typed result, a 404 error when the handler returns null, or an error when a value does not match its declared type." : "The typed result, or an error when a value does not match its declared type.");
 		return new PhpMethod(PhpPublic, true, false, id(handler.methodName), [requestParameter()], source, null, body, null, documentation);
 	}
 
@@ -136,6 +143,74 @@ class PluginRestAdapter {
 	/** The signature the private runtime manifest records for one permission adapter. */
 	public static function permissionSignature(capability:String):String {
 		return PhpTargetRules.permissionMethod(capability) + "(WP_REST_Request):bool";
+	}
+
+	/** The class of a Haxe `Array` in the private runtime, relative to its prefix. */
+	static inline final ARRAY_CLASS = "Array_hx";
+
+	/**
+		Statements that turn the Haxe value in `target` into the JSON-ready PHP
+		value of `type` in place, returning 500 where a nested value does not
+		match, and the check that the remaining scalar values must pass,
+		appended to `chain` so that it prints as one flat `&&` list (null when
+		everything is checked already). A record is read with `(array)`
+		unless `read` says the caller already did; an array is the runtime's
+		`Array_hx`, whose items are converted into a new PHP list. `depth`
+		numbers the list variables of nested arrays.
+	**/
+	static function convert(type:PluginResponse, target:PhpExpr, read:Bool, depth:Int, arrayClass:String,
+			chain:Null<PhpExpr>):{prepare:Array<PhpStmt>, check:Null<PhpExpr>} {
+		return switch type {
+			case ResponseValue(value):
+				{prepare: [], check: PluginHookAdapter.typeCheck(chain, value, target)};
+			case ResponseRecord(fields):
+				final prepare:Array<PhpStmt> = read ? [] : [assign(target, PhpCastArray(target))];
+				prepare.push(assign(target, PhpLongArray([
+					for (field in fields)
+						entry(field.name, PhpNullCoalesce(PhpArrayRead(target, PhpString(field.name)), PhpNull))
+				])));
+				var check = chain;
+				for (field in fields) {
+					final converted = convert(field.type, PhpArrayRead(target, PhpString(field.name)), false, depth, arrayClass, check);
+					for (statement in converted.prepare) {
+						prepare.push(statement);
+					}
+					check = converted.check;
+				}
+				{prepare: prepare, check: check};
+			case ResponseList(item):
+				final suffix = depth == 1 ? "" : "_" + depth;
+				final list = PhpVar("list" + suffix);
+				final element = PhpVar("item" + suffix);
+				final converted = convert(item, element, false, depth + 1, arrayClass, null);
+				final loop:Array<PhpStmt> = converted.prepare.copy();
+				final itemCheck = converted.check;
+				if (itemCheck != null) {
+					loop.push(PhpIf(PhpNot(PhpParenthesized(itemCheck)), [PhpReturn(invalidResponse())]));
+				}
+				loop.push(PhpAssign(PhpArrayAppend(list), element));
+				{
+					prepare: [
+						PhpIf(PhpNot(PhpParenthesized(PhpInstanceOf(target, arrayClass))), [PhpReturn(invalidResponse())]),
+						PhpLocal("list" + suffix, PhpLongArray([])),
+						PhpForeach(PhpObjectProperty(target, "arr"), "item" + suffix, loop),
+						assign(target, list)
+					],
+					check: chain
+				};
+		};
+	}
+
+	/** `$name = value;` for a variable, `target = value;` for an array element. */
+	static function assign(target:PhpExpr, value:PhpExpr):PhpStmt {
+		return switch target {
+			case PhpVar(name): PhpLocal(name, value);
+			case _: PhpAssign(target, value);
+		};
+	}
+
+	static function invalidResponse():PhpExpr {
+		return error("wordpresshx_invalid_response", "The route handler returned a value that does not match its declared type.", 500);
 	}
 
 	static function allMatch(values:Array<{type:PluginHookValue, value:PhpExpr}>):PhpExpr {

@@ -33,8 +33,10 @@ JavaScript twin in benchmarks/recipe-cards-php, which
 benchmarks/test-recipe-cards-php.sh builds. It skips the wphx build and its
 check in test-first-vertical-build.py (file list, permissions, ZIP equal to
 the folder, block.json and editor dependencies), which test wphx output. Its
-one different expectation: the twin has no WordPressHx runtime, so activation
-boots no generated Bootstrap class.
+two different expectations: the twin has no WordPressHx runtime, so activation
+boots no generated Bootstrap class; and its posts/<id> route answers a post it
+does not show with the error code of the core REST posts endpoint instead of
+the generated adapter's.
 
 Every expected status, JSON body and HTML fragment is written by hand from the
 example's source and WordPress 7.0 behavior, named next to each value.
@@ -316,10 +318,30 @@ SEEDED_TITLES = [
     "Batter that rests",
     'Recipe: Lemon <em>pancakes</em> & "syrup"',
 ]
-NOT_FOUND = {"found": False, "type": "", "status": "", "title": ""}
+# The slugs WordPress gives those titles when it stores them published:
+# sanitize_title drops the tags and the punctuation and joins the words with
+# hyphens. wp_insert_post gives a draft no slug.
+SEEDED_SLUGS = [
+    "pancake-basics",
+    "waffles-for-two",
+    "crepes-without-a-pan",
+    "syrup-three-ways",
+    "batter-that-rests",
+    "recipe-lemon-pancakes-syrup",
+]
+# Kitchen.post returns null for a post that Posts.get does not return, and the
+# generated adapter answers 404 wordpresshx_not_found. The twin answers as the
+# core REST posts endpoint does for an id it does not show.
+NOT_FOUND = {"code": "wordpresshx_not_found", "message": "Not found.", "data": {"status": 404}}
+TWIN_NOT_FOUND = {"code": "rest_post_invalid_id", "message": "Invalid post ID.", "data": {"status": 404}}
 
 
-def check_wordpress_api(site: Site, sessions: dict[str | None, Session]) -> dict[str, object]:
+def post(post_id: int, post_type: str, status: str, title: str, slug: str) -> dict[str, object]:
+    """A wordpresshx.api.Post as a route answers it: the enum abstracts type and status are their WordPress names."""
+    return {"id": post_id, "type": post_type, "status": status, "title": title, "slug": slug}
+
+
+def check_wordpress_api(site: Site, sessions: dict[str | None, Session], not_found: dict[str, object]) -> dict[str, object]:
     """Kitchen.latest, Kitchen.drafts and Kitchen.post (Posts and SiteInfo) over HTTP, against stored posts.
 
     Besides the visitor, the subscriber and the administrator, it uses an
@@ -352,7 +374,10 @@ def check_wordpress_api(site: Site, sessions: dict[str | None, Session]) -> dict
     # Posts.query({limit: 5}): the five newest published blog posts, newest
     # first. The drafts and the private post are newer but not published, and
     # the trashed post is not published either; the page is another type.
-    latest = {"site": SITE_NAME, "count": 5, "newest": SEEDED_TITLES[5], "oldest": SEEDED_TITLES[1]}
+    latest = {
+        "site": SITE_NAME,
+        "posts": [post(ids["published"][index], "post", "publish", SEEDED_TITLES[index], SEEDED_SLUGS[index]) for index in (5, 4, 3, 2, 1)],
+    }
     for who, session in users.items():
         status, body = session.rest("GET", "/recipe-cards/v1/latest")
         require((status, body) == (200, latest), f"{who or 'visitor'} GET /latest: {status} {body!r}")
@@ -365,40 +390,50 @@ def check_wordpress_api(site: Site, sessions: dict[str | None, Session]) -> dict
         None: (401, {**FORBIDDEN, "data": {"status": 401}}),
         "admin-no-nonce": (401, {**FORBIDDEN, "data": {"status": 401}}),
         "subscriber": (403, {**FORBIDDEN, "data": {"status": 403}}),
-        "author": (200, {"count": 2, "newest": "Draft: author's bread"}),
-        "admin": (200, {"count": 2, "newest": "Draft: staff menu"}),
+        "author": (
+            200,
+            [
+                post(ids["authorDrafts"][1], "post", "draft", "Draft: author's bread", ""),
+                post(ids["authorDrafts"][0], "post", "draft", "Draft: author's soup", ""),
+            ],
+        ),
+        "admin": (
+            200,
+            [
+                post(ids["staffDraft"], "post", "draft", "Draft: staff menu", ""),
+                post(ids["draft"], "post", "draft", "Draft: tomorrow", ""),
+            ],
+        ),
     }
     for who, expected in drafts.items():
         answer = users[who].rest("GET", "/recipe-cards/v1/drafts")
         require(answer == expected, f"{who or 'visitor'} GET /drafts: {answer!r}")
 
-    def found(post_type: str, status: str, title: str) -> dict[str, object]:
-        return {"found": True, "type": post_type, "status": status, "title": title}
-
     # Posts.get(id): published posts and pages for everyone; a draft or a
     # private post only for a user that read_post allows: the administrator,
     # and the author for their own draft. Never a trashed post, an attachment,
-    # a revision, a custom type or a missing id, not even for the administrator.
+    # a revision, a custom type or a missing id, not even for the administrator:
+    # those answer 404.
     visible: list[tuple[int, dict[str, object], tuple[str | None, ...]]] = [
-        (ids["published"][5], found("post", "publish", SEEDED_TITLES[5]), tuple(users)),
-        (ids["published"][0], found("post", "publish", SEEDED_TITLES[0]), tuple(users)),
-        (ids["page"], found("page", "publish", "About the kitchen"), tuple(users)),
-        (ids["authorDrafts"][1], found("post", "draft", "Draft: author's bread"), ("author", "admin")),
-        (ids["draft"], found("post", "draft", "Draft: tomorrow"), ("admin",)),
-        (ids["staffDraft"], found("post", "draft", "Draft: staff menu"), ("admin",)),
-        (ids["private"], found("post", "private", "Private: family recipe"), ("admin",)),
+        (ids["published"][5], post(ids["published"][5], "post", "publish", SEEDED_TITLES[5], SEEDED_SLUGS[5]), tuple(users)),
+        (ids["published"][0], post(ids["published"][0], "post", "publish", SEEDED_TITLES[0], SEEDED_SLUGS[0]), tuple(users)),
+        (ids["page"], post(ids["page"], "page", "publish", "About the kitchen", "about-the-kitchen"), tuple(users)),
+        (ids["authorDrafts"][1], post(ids["authorDrafts"][1], "post", "draft", "Draft: author's bread", ""), ("author", "admin")),
+        (ids["draft"], post(ids["draft"], "post", "draft", "Draft: tomorrow", ""), ("admin",)),
+        (ids["staffDraft"], post(ids["staffDraft"], "post", "draft", "Draft: staff menu", ""), ("admin",)),
+        (ids["private"], post(ids["private"], "post", "private", "Private: family recipe", "private-family-recipe"), ("admin",)),
     ]
     nobody = [ids["trashed"], ids["attachment"], ids["revision"], ids["custom"], 999999]
     observed = 0
     for who, session in users.items():
-        expected = {post_id: (body if who in readers else NOT_FOUND) for post_id, body, readers in visible}
+        expected = {post_id: ((200, body) if who in readers else (404, not_found)) for post_id, body, readers in visible}
         for post_id in nobody:
-            expected[post_id] = NOT_FOUND
-        for post_id, expected_body in expected.items():
-            status, body = session.rest("GET", f"/recipe-cards/v1/posts/{post_id}")
-            require((status, body) == (200, expected_body), f"{who or 'visitor'} GET /posts/{post_id}: {status} {body!r}")
+            expected[post_id] = (404, not_found)
+        for post_id, expected_answer in expected.items():
+            answer = session.rest("GET", f"/recipe-cards/v1/posts/{post_id}")
+            require(answer == expected_answer, f"{who or 'visitor'} GET /posts/{post_id}: {answer!r}")
             observed += 1
-    return {"latest": latest["count"], "draftAnswers": len(drafts), "postLookups": observed}
+    return {"latest": len(latest["posts"]), "draftAnswers": len(drafts), "postLookups": observed}
 
 
 def public_page(session: Session, link: str) -> str:
@@ -571,7 +606,9 @@ def run(build: Callable[[Path], dict[str, object]], wordpresshx_runtime: bool) -
             admin.log_in(ADMIN)
             subscriber.log_in(SUBSCRIBER)
             routes = check_routes({None: visitor, "admin": admin, "subscriber": subscriber})
-            wordpress_api = check_wordpress_api(site, {None: visitor, "admin": admin, "subscriber": subscriber})
+            wordpress_api = check_wordpress_api(
+                site, {None: visitor, "admin": admin, "subscriber": subscriber}, NOT_FOUND if wordpresshx_runtime else TWIN_NOT_FOUND
+            )
             titles = check_title_filter(admin, visitor)
             settings = check_settings(site, admin, subscriber)
             lap("installAndHttp")

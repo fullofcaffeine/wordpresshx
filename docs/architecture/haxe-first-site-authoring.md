@@ -325,15 +325,27 @@ subset of PCRE in which every named group captures whenever the route matches:
 plain, `(?:...)`, and lookaround groups, with no optional or alternated named
 group and no `\Q...\E`, comments, inline flags, or POSIX classes.
 
-The handler returns a record of `String`, `Int`, and `Bool` fields, which the
-adapter checks and returns as a `WP_REST_Response`; WordPress sends it as a
-JSON object. A handler that returns `Null<Record>` may return null, and the
-adapter then answers 404 with the error code `wordpresshx_not_found`; the plan
-records this as the handler's `nullable` flag. Haxe reports a positioned error
+The handler returns a record or an `Array`. Inside it a value is a `String`,
+an `Int`, a `Bool`, an enum abstract over `String` or `Int`, a record, or an
+`Array` of these; the plan records this as a recursive response type
+(`PluginResponse`), in which an enum abstract is its underlying value type.
+Enum abstracts are admitted in responses only; hook arguments and path values
+stay `String`, `Int`, and `Bool`. The adapter rebuilds the Haxe result as
+plain PHP arrays, field by field and item by item, from what the private
+runtime returns (an anonymous structure read through `(array)`, and the
+runtime's `Array_hx` read through `->arr`), checks every value's PHP type, and
+returns it as a `WP_REST_Response`; WordPress sends it as a JSON object or
+array. A value that does not match at any depth answers 500. A handler that
+returns `Null<Record>` may return null, and the adapter then answers 404 with
+the error code `wordpresshx_not_found`; the plan records this as the
+handler's `nullable` flag, which only a record may have, because an empty
+array is already `[]`. Haxe reports a positioned error
 for a missing permission, a template value without a handler parameter or a
 handler parameter without a value, another parameter type, a template whose
 literal text holds a pattern character, a value pattern that names its own
-group, a return type with no JSON encoding, an invalid or core namespace, a
+group, a response type with no JSON encoding (a `Float`, a nullable or
+optional value inside the answer, an empty record, `Null<Array<T>>`), an
+invalid or core namespace, a
 capability that is not a constant, or a duplicate route (compared the way
 WordPress stores and matches routes, without the names of the groups). The
 routes are registered with `register_rest_route()` from one removable
@@ -345,7 +357,7 @@ a project macro damaged cannot produce malformed PHP. The reader cannot see the
 source, so it does not stop a macro that deliberately swaps a permission or
 two parameters of the same type; project macros already run with full compiler
 authority. Other HTTP methods, query and body parameters, typed error
-responses other than 404, arrays and nested records, more than one REST
+responses other than 404, `Float` and map values, more than one REST
 namespace per plugin, and a generated browser client remain separate surfaces.
 
 The third private behavior surface is an admin settings page. The author

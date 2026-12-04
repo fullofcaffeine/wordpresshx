@@ -25,9 +25,9 @@ in the block editor, and removes the plugin again. See
 | Filter `the_title` | `Kitchen.labelRecipe` | A post titled `Recipe: Lemon pancakes` shows as `Lemon pancakes (recipe)`. Other titles do not change. |
 | Public REST route | `Kitchen.convert` | `GET /wp-json/recipe-cards/v1/convert/250` answers `{"grams":250,"ounces":9}` to anyone. |
 | REST route for editors | `Kitchen.status` | `GET /wp-json/recipe-cards/v1/kitchen` answers `{"open":true}` to users who can `edit_posts`. WordPress answers 401 to visitors and 403 to other logged-in users. `open` is true because the `init` action ran first. |
-| Public REST route that reads posts | `Kitchen.latest` (`Posts.query`, `SiteInfo.name`) | `GET /wp-json/recipe-cards/v1/latest` answers the site title, how many of the five newest published blog posts exist, and the stored titles of the newest and the oldest of them. The titles are the raw stored ones, so the title filter does not label them. |
-| REST route for editors that reads drafts | `Kitchen.drafts` (`Posts.query`) | `GET /wp-json/recipe-cards/v1/drafts` answers, to users who can `edit_posts`, how many of the two newest drafts they may read it found and the newest one's stored title. An author gets their own drafts; an administrator gets everyone's. |
-| Public REST route that reads one post | `Kitchen.post` (`Posts.get`) | `GET /wp-json/recipe-cards/v1/posts/<id>` answers `found`, `type`, `status` and the stored `title` of a published post or page. A draft or a private post is found only for a user who may read it. A trashed post, an attachment, a revision, a post of another type and a missing id answer `found: false` to everyone. |
+| Public REST route that reads posts | `Kitchen.latest` (`Posts.query`, `SiteInfo.name`) | `GET /wp-json/recipe-cards/v1/latest` answers the site title and the five newest published blog posts, newest first, each as `{"id", "type", "status", "title", "slug"}`. The titles are the raw stored ones, so the title filter does not label them. |
+| REST route for editors that reads drafts | `Kitchen.drafts` (`Posts.query`) | `GET /wp-json/recipe-cards/v1/drafts` answers, to users who can `edit_posts`, the two newest drafts they may read, as a JSON array of posts. An author gets their own drafts; an administrator gets everyone's. |
+| Public REST route that reads one post | `Kitchen.post` (`Posts.get`) | `GET /wp-json/recipe-cards/v1/posts/<id>` answers a published post or page as one post object. A draft or a private post is found only for a user who may read it. `Kitchen.post` returns `Null<Post>`, so a trashed post, an attachment, a revision, a post of another type and a missing id answer 404 to everyone. |
 | Dynamic block "Recipe card" | `editor/Editor.hx`, `editor/RecipeEditor.hx`, `markup/RecipeCard.hx` | The editor shows the Haxe edit view: a dish name field, an "Add 5 minutes" button and a button that turns the vegetarian flag on or off. The post stores only the attributes. On each page view, WordPress calls the server HXX function `RecipeCard.render`, which writes the card with every value escaped. |
 | Settings > Recipe cards | `Site.hx` (`SettingsPage.options`), `Kitchen.cleanFooter`, `Kitchen.keepShowTime`, `markup/SettingsIntro.hx` | A WordPress Settings API page with a text field, "Card footer" (trimmed to 60 characters), and a checkbox, "Show cooking time". Above the native form, the server HXX intro `SettingsIntro.render` shows the saved values. Only administrators (`manage_options`) can open and save it. |
 
@@ -159,14 +159,15 @@ from WordPress 7.0 behavior. In order, it:
    of the custom type `wphx_cookbook`. The users are a visitor, a subscriber,
    the author, an administrator, and the administrator's cookies without a
    REST nonce, which WordPress treats as a visitor. For all of them, `latest`
-   answers the site title, a count of 5, and the newest and fifth-newest
-   titles as stored, with `Recipe: ` kept. `drafts` answers 401 to the
+   answers the site title and the five newest published posts, newest first,
+   with their ids, `post` and `publish`, the titles as stored (with `Recipe: `
+   kept) and the slugs WordPress gave them. `drafts` answers 401 to the
    visitors, 403 to the subscriber, the author's own two drafts to the author,
-   and the two newest drafts to the administrator. `posts/<id>` finds the
-   published posts and the page for everyone; the author's draft only for the
-   author and the administrator; the other drafts and the private post only
-   for the administrator; and none of the trashed post, the attachment, the
-   revision, the custom type and a missing id.
+   and the two newest drafts to the administrator, each with an empty slug.
+   `posts/<id>` answers the published posts and the page to everyone; the
+   author's draft only to the author and the administrator; the other drafts
+   and the private post only to the administrator; and 404 for the trashed
+   post, the attachment, the revision, the custom type and a missing id.
 4. **Checks the title filter:** a post titled `Recipe: Lemon pancakes` has
    the REST title `Lemon pancakes (recipe)` and shows it on its public page;
    a post titled `Pancake tips` does not change.

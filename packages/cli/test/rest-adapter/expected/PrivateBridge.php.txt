@@ -9,7 +9,7 @@ class PrivateBridge {
 	 * Serves REST requests with probe.Notes.show.
 	 *
 	 * @param \WP_REST_Request $request The matched REST request; WordPress has validated its route arguments.
-	 * @return \WP_Error|\WP_REST_Response The typed record, or an error when a value does not match its declared type.
+	 * @return \WP_Error|\WP_REST_Response The typed result, or an error when a value does not match its declared type.
 	 */
 	public static function show(\WP_REST_Request $request) {
 		$id = $request->get_url_params()['id'] ?? null;
@@ -23,7 +23,7 @@ class PrivateBridge {
 			if ( \is_int( $record['id'] ) && $record['id'] >= -2147483648 && $record['id'] <= 2147483647 && \is_string( $record['title'] ) && \is_bool( $record['done'] ) ) {
 				return new \WP_REST_Response( $record, 200 );
 			}
-			return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared record.', array(
+			return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared type.', array(
 				'status' => 500,
 			) );
 		}
@@ -36,7 +36,7 @@ class PrivateBridge {
 	 * Serves REST requests with probe.Notes.status.
 	 *
 	 * @param \WP_REST_Request $request The matched REST request; WordPress has validated its route arguments.
-	 * @return \WP_Error|\WP_REST_Response The typed record, or an error when a value does not match its declared type.
+	 * @return \WP_Error|\WP_REST_Response The typed result, or an error when a value does not match its declared type.
 	 */
 	public static function status(\WP_REST_Request $request) {
 		unset( $request );
@@ -47,7 +47,7 @@ class PrivateBridge {
 		if ( \is_bool( $record['ok'] ) ) {
 			return new \WP_REST_Response( $record, 200 );
 		}
-		return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared record.', array(
+		return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared type.', array(
 			'status' => 500,
 		) );
 	}
@@ -56,7 +56,7 @@ class PrivateBridge {
 	 * Serves REST requests with probe.Notes.greet.
 	 *
 	 * @param \WP_REST_Request $request The matched REST request; WordPress has validated its route arguments.
-	 * @return \WP_Error|\WP_REST_Response The typed record, or an error when a value does not match its declared type.
+	 * @return \WP_Error|\WP_REST_Response The typed result, or an error when a value does not match its declared type.
 	 */
 	public static function greet(\WP_REST_Request $request) {
 		$name = $request->get_url_params()['name'] ?? null;
@@ -68,7 +68,7 @@ class PrivateBridge {
 			if ( \is_string( $record['message'] ) ) {
 				return new \WP_REST_Response( $record, 200 );
 			}
-			return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared record.', array(
+			return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared type.', array(
 				'status' => 500,
 			) );
 		}
@@ -81,7 +81,7 @@ class PrivateBridge {
 	 * Serves REST requests with probe.Notes.find.
 	 *
 	 * @param \WP_REST_Request $request The matched REST request; WordPress has validated its route arguments.
-	 * @return \WP_Error|\WP_REST_Response The typed record, a 404 error when the handler returns null, or an error when a value does not match its declared type.
+	 * @return \WP_Error|\WP_REST_Response The typed result, a 404 error when the handler returns null, or an error when a value does not match its declared type.
 	 */
 	public static function find(\WP_REST_Request $request) {
 		$id = $request->get_url_params()['id'] ?? null;
@@ -100,12 +100,101 @@ class PrivateBridge {
 			if ( \is_int( $record['id'] ) && $record['id'] >= -2147483648 && $record['id'] <= 2147483647 && \is_string( $record['title'] ) ) {
 				return new \WP_REST_Response( $record, 200 );
 			}
-			return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared record.', array(
+			return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared type.', array(
 				'status' => 500,
 			) );
 		}
 		return new \WP_Error( 'rest_invalid_param', 'Invalid parameter(s): id', array(
 			'status' => 400,
+		) );
+	}
+
+	/**
+	 * Serves REST requests with probe.Notes.recent.
+	 *
+	 * @param \WP_REST_Request $request The matched REST request; WordPress has validated its route arguments.
+	 * @return \WP_Error|\WP_REST_Response The typed result, or an error when a value does not match its declared type.
+	 */
+	public static function recent(\WP_REST_Request $request) {
+		unset( $request );
+		$result = \Private\Probe\Notes::recent();
+		if ( ! ( $result instanceof \Private\Probe\Array_hx ) ) {
+			return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared type.', array(
+				'status' => 500,
+			) );
+		}
+		$list = array();
+		foreach ( $result->arr as $item ) {
+			$item = (array) $item;
+			$item = array(
+				'id'   => $item['id'] ?? null,
+				'tags' => $item['tags'] ?? null,
+			);
+			if ( ! ( $item['tags'] instanceof \Private\Probe\Array_hx ) ) {
+				return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared type.', array(
+					'status' => 500,
+				) );
+			}
+			$list_2 = array();
+			foreach ( $item['tags']->arr as $item_2 ) {
+				if ( ! ( \is_string( $item_2 ) ) ) {
+					return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared type.', array(
+						'status' => 500,
+					) );
+				}
+				$list_2[] = $item_2;
+			}
+			$item['tags'] = $list_2;
+			if ( ! ( \is_int( $item['id'] ) && $item['id'] >= -2147483648 && $item['id'] <= 2147483647 ) ) {
+				return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared type.', array(
+					'status' => 500,
+				) );
+			}
+			$list[] = $item;
+		}
+		$result = $list;
+		return new \WP_REST_Response( $result, 200 );
+	}
+
+	/**
+	 * Serves REST requests with probe.Notes.summary.
+	 *
+	 * @param \WP_REST_Request $request The matched REST request; WordPress has validated its route arguments.
+	 * @return \WP_Error|\WP_REST_Response The typed result, or an error when a value does not match its declared type.
+	 */
+	public static function summary(\WP_REST_Request $request) {
+		unset( $request );
+		$record = (array) \Private\Probe\Notes::summary();
+		$record = array(
+			'site'   => $record['site'] ?? null,
+			'author' => $record['author'] ?? null,
+			'counts' => $record['counts'] ?? null,
+		);
+		$record['author'] = (array) $record['author'];
+		$record['author'] = array(
+			'name'  => $record['author']['name'] ?? null,
+			'posts' => $record['author']['posts'] ?? null,
+		);
+		if ( ! ( $record['counts'] instanceof \Private\Probe\Array_hx ) ) {
+			return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared type.', array(
+				'status' => 500,
+			) );
+		}
+		$list = array();
+		foreach ( $record['counts']->arr as $item ) {
+			if ( ! ( \is_int( $item ) && $item >= -2147483648 && $item <= 2147483647 ) ) {
+				return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared type.', array(
+					'status' => 500,
+				) );
+			}
+			$list[] = $item;
+		}
+		$record['counts'] = $list;
+		if ( \is_string( $record['site'] ) && \is_string( $record['author']['name'] ) && \is_int( $record['author']['posts'] ) && $record['author']['posts'] >= -2147483648 && $record['author']['posts'] <= 2147483647 ) {
+			return new \WP_REST_Response( $record, 200 );
+		}
+		return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared type.', array(
+			'status' => 500,
 		) );
 	}
 

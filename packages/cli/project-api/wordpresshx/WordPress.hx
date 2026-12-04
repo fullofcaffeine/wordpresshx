@@ -1599,7 +1599,7 @@ final class WordPress {
 			className: method.className,
 			methodName: method.methodName,
 			parameters: parameters.concat(settingArguments(method.arguments.slice(pathArguments), role, expression.pos)),
-			response: result.fields,
+			response: result.response,
 			nullable: result.nullable,
 			location: method.location
 		};
@@ -1628,13 +1628,23 @@ final class WordPress {
 	}
 
 	/**
-		The record a route handler returns, and whether it may return null:
-		a handler that returns `Null<Record>` answers 404 for null.
+		What a route handler returns, and whether it may return null: a
+		handler that returns `Null<Record>` answers 404 for null.
 	**/
-	static function routeResult(result:Type, role:String, position:Position):{fields:Array<PluginHookParameter>, nullable:Bool} {
+	static function routeResult(result:Type, role:String, position:Position):{response:PluginResponse, nullable:Bool} {
 		return switch result {
 			case TAbstract(reference, [inner]) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
-				{fields: responseFields(inner, role, position), nullable: true};
+				final response = handlerResponse(inner, role, position);
+				switch response {
+					case ResponseRecord(_):
+					case ResponseValue(_) | ResponseList(_):
+						Context.error(role
+							+ " returns "
+							+ TypeTools.toString(result)
+							+ ", but only a record may be null, which answers 404; return the Array itself, which WordPress sends as [] when it is empty",
+							position);
+				}
+				{response: response, nullable: true};
 			case TMono(reference) if (reference.get() != null):
 				routeResult(reference.get(), role, position);
 			case TLazy(resolve):
@@ -1642,55 +1652,113 @@ final class WordPress {
 			case TType(_, _):
 				routeResult(Context.follow(result, true), role, position);
 			case _:
-				{fields: responseFields(result, role, position), nullable: false};
+				{response: handlerResponse(result, role, position), nullable: false};
+		};
+	}
+
+	/** What a route handler returns: a record or an Array, which WordPress sends as a JSON object or array. */
+	static function handlerResponse(result:Type, role:String, position:Position):PluginResponse {
+		final response = responseType(result, role, null, position);
+		return switch response {
+			case ResponseRecord(_) | ResponseList(_):
+				response;
+			case ResponseValue(_):
+				Context.error(role
+					+ " returns "
+					+ TypeTools.toString(result)
+					+ "; return a record (an anonymous structure, usually a typedef) or an Array, which WordPress sends as a JSON object or array",
+					position);
 		};
 	}
 
 	/**
-		The fields of the record a route handler returns, in declaration order.
-		WordPress encodes the generated PHP array as a JSON object.
+		The JSON value of one type in a route response. `place` names it in
+		messages, such as "response field posts item", and is null for the
+		handler's whole result. Records keep their fields in declaration
+		order; enum abstracts over `String` or `Int` are their underlying
+		value. Hook arguments and path values never take this route, so they
+		stay `String`, `Int`, and `Bool`.
 	**/
-	static function responseFields(result:Type, role:String, position:Position):Array<PluginHookParameter> {
-		final unencodable = role
-			+ " returns "
-			+ TypeTools.toString(result)
-			+ ", which has no JSON encoding in this profile; return a record (an anonymous structure, usually a typedef) whose fields are String, Int, or Bool";
-		final fields = switch result {
+	static function responseType(type:Type, role:String, place:Null<String>, position:Position):PluginResponse {
+		final subject = place == null ? role + " returns " + TypeTools.toString(type) + "," : role
+			+ " "
+			+ place
+			+ " type "
+			+ TypeTools.toString(type);
+		final unencodable = place == null ? subject
+			+
+			" which has no JSON encoding in this profile; return a record (an anonymous structure, usually a typedef) or an Array of String, Int, Bool, enum abstracts over String or Int, records, and Arrays" : subject
+			+ " has no JSON encoding in this profile; use String, Int, Bool, an enum abstract over String or Int, a record, or an Array of them";
+		return switch type {
 			case TAbstract(reference, _) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
-				Context.error(role + " return may be nullable only once, as Null<Record>; a null result answers 404", position);
+				Context.error(place == null ? role + " return may be nullable only once, as Null<Record>; a null result answers 404" : role
+					+ " "
+					+ place
+					+ " must not be nullable; only the whole result may be null, as Null<Record>, which answers 404",
+					position);
 			case TMono(reference) if (reference.get() == null):
 				Context.error(role + " return type is not known yet; annotate it", position);
 			case TMono(reference):
-				return responseFields(reference.get(), role, position);
+				responseType(reference.get(), role, place, position);
 			case TLazy(resolve):
-				return responseFields(resolve(), role, position);
+				responseType(resolve(), role, place, position);
 			case TType(_, _):
-				return responseFields(Context.follow(result, true), role, position);
+				responseType(Context.follow(type, true), role, place, position);
+			case TInst(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "String"):
+				ResponseValue(HookString);
+			case TAbstract(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "Int"):
+				ResponseValue(HookInt);
+			case TAbstract(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "Bool"):
+				ResponseValue(HookBool);
+			case TAbstract(reference, []) if (reference.get().meta.has(":enum")):
+				switch responseType(reference.get().type, role, place, position) {
+					case ResponseValue(HookString):
+						ResponseValue(HookString);
+					case ResponseValue(HookInt):
+						ResponseValue(HookInt);
+					case _:
+						Context.error(subject
+							+ " is an enum abstract over "
+							+ TypeTools.toString(reference.get().type)
+							+ "; a response sends an enum abstract over String or Int as its value",
+							position);
+				}
+			case TInst(reference, [item]) if (reference.get().pack.length == 0 && reference.get().name == "Array"):
+				ResponseList(responseType(item, role, place == null ? "response item" : place + " item", position));
 			case TAnonymous(anonymous):
-				anonymous.get().fields.copy();
+				ResponseRecord(responseFields(anonymous.get().fields.copy(), role, place, position));
 			case _:
 				Context.error(unencodable, position);
 		};
+	}
+
+	/**
+		The fields of one record of a route response, in declaration order.
+		WordPress encodes the generated PHP array as a JSON object.
+	**/
+	static function responseFields(fields:Array<ClassField>, role:String, place:Null<String>, position:Position):Array<PluginResponseField> {
 		if (fields.length == 0) {
-			Context.error(role + " returns a record without fields; WordPress would send an empty PHP array as [] instead of an object", position);
+			Context.error((place == null ? role + " returns a record" : role + " " + place + " is a record")
+				+ " without fields; WordPress would send an empty PHP array as [] instead of an object",
+				position);
 		}
 		fields.sort((left, right) -> {
 			final leftInfo = Context.getPosInfos(left.pos);
 			final rightInfo = Context.getPosInfos(right.pos);
 			return leftInfo.file != rightInfo.file ? (leftInfo.file < rightInfo.file ? -1 : 1) : leftInfo.min - rightInfo.min;
 		});
-		final response:Array<PluginHookParameter> = [];
+		final response:Array<PluginResponseField> = [];
 		for (field in fields) {
-			final fieldRole = role + " response field " + field.name;
+			final fieldPlace = (place == null ? "response field " : place + " field ") + field.name;
 			if (field.meta.has(":optional")) {
-				Context.error(fieldRole + " must not be optional", position);
+				Context.error(role + " " + fieldPlace + " must not be optional", position);
 			}
 			switch field.kind {
 				case FVar(AccNormal, _):
 				case _:
-					Context.error(fieldRole + " must be a plain field, not a property or method", position);
+					Context.error(role + " " + fieldPlace + " must be a plain field, not a property or method", position);
 			}
-			response.push({name: field.name, type: nativeType(field.type, fieldRole, position)});
+			response.push({name: field.name, type: responseType(field.type, role, fieldPlace, position)});
 		}
 		return response;
 	}

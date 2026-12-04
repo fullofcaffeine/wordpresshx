@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prove a Haxe-only plugin's typed REST routes, declared hooks, and plugin ZIP in real WordPress 7.0.
 
-The test scaffolds a plugin project, declares four routes in Haxe, and
+The test scaffolds a plugin project, declares five routes in Haxe, and
 declares a custom filter and a custom action with Hook.declareFilter and
 Hook.declareAction, with one callback each. It builds the project with wphx
 and checks the generated registration and adapter PHP against hand-written
@@ -77,8 +77,8 @@ SITE_SOURCE = """package typed.rest;
 import wordpresshx.WordPress;
 
 /**
-\tFour GET routes in the default REST namespace, typed-rest/v1; /todos and
-\t/items share one handler. Two hooks the plugin declares for other code to fire.
+\tFive GET routes in the default REST namespace, typed-rest/v1; /todos/{id}
+\tand /items share one handler. Two hooks the plugin declares for other code to fire.
 **/
 final class Site {
 \tpublic static final definition = WordPress.plugin({
@@ -90,7 +90,8 @@ final class Site {
 \t\t\tRest.get("/todos/{id}", UserCan(EditPosts), Todos.show),
 \t\t\tRest.get("/items/{id:[^/]+}", Public, Todos.show),
 \t\t\tRest.get("/greetings/{name:[a-z-]+}", Public, Todos.greet),
-\t\t\tRest.get("/lookup/{id}", Public, Todos.lookup)
+\t\t\tRest.get("/lookup/{id}", Public, Todos.lookup),
+\t\t\tRest.get("/todos", Public, Todos.all)
 \t\t]
 \t});
 }
@@ -142,6 +143,11 @@ final class Todos {
 \t/** Todos 1 to 10 exist; for any other id the route answers 404. */
 \tpublic static function lookup(id:Int):Null<Todo> {
 \t\treturn id >= 1 && id <= 10 ? show(id) : null;
+\t}
+
+\t/** An array of records, which WordPress sends as a JSON array. */
+\tpublic static function all():Array<Todo> {
+\t\treturn [show(1), show(2)];
 \t}
 }
 """
@@ -250,6 +256,11 @@ EXPECTED_REGISTER_LINES = [
     "\t\t\t\t),",
     "\t\t\t),",
     "\t\t) );",
+    "\t\t\\register_rest_route( 'typed-rest/v1', '/todos', array(",
+    "\t\t\t'methods'             => \\WP_REST_Server::READABLE,",
+    "\t\t\t'callback'            => array( self::class, 'all' ),",
+    "\t\t\t'permission_callback' => '__return_true',",
+    "\t\t) );",
 ]
 
 # Hand-written adapter lines: a native WP_REST_Request parameter, an exact type
@@ -269,6 +280,13 @@ EXPECTED_ADAPTER_LINES = [
     "\t\t\tif ( array() === $record ) {",
     "\t\t\t\treturn new \\WP_Error( 'wordpresshx_not_found', 'Not found.', array(",
     "\t\t\t\t\t'status' => 404,",
+    # Array<Todo>: each item of the runtime's Array_hx is rebuilt as a PHP array and checked.
+    "\tpublic static function all(\\WP_REST_Request $request) {",
+    "\t\tforeach ( $result->arr as $item ) {",
+    "\t\t\t$item = (array) $item;",
+    "\t\t\t$list[] = $item;",
+    "\t\t$result = $list;",
+    "\t\treturn new \\WP_REST_Response( $result, 200 );",
     "\tpublic static function can_edit_posts(\\WP_REST_Request $request): bool {",
     "\t\tunset( $request );",
     "\t\treturn \\current_user_can( 'edit_posts' );",
@@ -329,6 +347,22 @@ ROUTE_TAMPERING = (
         "plugin route handler is not a closed Haxe static method identity",
     ),
     ('"nullable":false', '"nullable":"no"', "plugin compiler plan nullable must be a boolean"),
+    # Only a record may be null; every record has fields; values are String, Int, Bool, records and arrays.
+    (
+        '"methodName":"all","nullable":false',
+        '"methodName":"all","nullable":true',
+        "plugin route handler response may be null only when it is a record",
+    ),
+    (
+        '"response":{"items":[{"name":"id","type":"Int"},{"name":"title","type":"String"},{"name":"done","type":"Bool"}]}',
+        '"response":{"items":[]}',
+        "plugin route handler response record has no fields",
+    ),
+    (
+        '"response":{"items":[{"name":"id","type":"Int"},{"name":"title","type":"String"},{"name":"done","type":"Bool"}]}',
+        '"response":{"items":"Float"}',
+        "plugin route response must be String, Int, Bool, an array of fields, or an object with items",
+    ),
     (
         '"namespace":"typed-rest/v1"',
         '"namespace":"wp/v2"',
@@ -481,10 +515,18 @@ HTTP_CASES = (
         404,
         {"code": "wordpresshx_not_found", "message": "Not found.", "data": {"status": 404}},
     ),
+    # Todos.all returns Array<Todo>, which WordPress sends as a JSON array.
+    (
+        None,
+        "/typed-rest/v1/todos",
+        "",
+        200,
+        [{"id": 1, "title": "Todo 1", "done": False}, {"id": 2, "title": "Todo 2", "done": True}],
+    ),
 )
 
 
-def route_entry(callback: str, permission: object, args: dict[str, object]) -> list[dict[str, object]]:
+def route_entry(callback: str, permission: object, args: object) -> list[dict[str, object]]:
     return [
         {
             "methods": {"GET": True},
@@ -497,7 +539,7 @@ def route_entry(callback: str, permission: object, args: dict[str, object]) -> l
 
 INT_ARGUMENT = {"id": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647}}
 
-# Hand-written: how WP_REST_Server::get_routes() reports the four registrations.
+# Hand-written: how WP_REST_Server::get_routes() reports the five registrations.
 EXPECTED_ROUTES = {
     "registration": {"priority": 10, "acceptedArgs": 0},
     "routes": {
@@ -505,6 +547,8 @@ EXPECTED_ROUTES = {
         "/typed-rest/v1/items/(?P<id>[^/]+)": route_entry("show", "__return_true", INT_ARGUMENT),
         "/typed-rest/v1/greetings/(?P<name>[a-z-]+)": route_entry("greet", "__return_true", {"name": {"type": "string"}}),
         "/typed-rest/v1/lookup/(?P<id>\\d+)": route_entry("lookup", "__return_true", INT_ARGUMENT),
+        # register_rest_route gives a route without args an empty array, which JSON writes as [].
+        "/typed-rest/v1/todos": route_entry("all", "__return_true", []),
     },
     "wordpressVersion": "7.0",
 }
@@ -589,6 +633,7 @@ def check_generated(plugin: Path) -> None:
         "show(WP_REST_Request):WP_REST_Response|WP_Error",
         "greet(WP_REST_Request):WP_REST_Response|WP_Error",
         "lookup(WP_REST_Request):WP_REST_Response|WP_Error",
+        "all(WP_REST_Request):WP_REST_Response|WP_Error",
         "can_edit_posts(WP_REST_Request):bool",
     ], manifest["publicBoundary"]
 

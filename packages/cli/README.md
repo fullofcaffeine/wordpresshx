@@ -532,9 +532,23 @@ with the roles that WordPress 7.0's `populate_roles()` gives it: `Read`,
 another plugin adds is `Capability.custom("manage_recipes")`, with a literal
 name of lowercase letters, digits and underscores.
 
-**Answer.** The handler returns a record of `String`, `Int` and `Bool`
-fields, and WordPress sends it as a JSON object with status 200. A handler
-that returns `Null<Record>` may return null; the route then answers 404:
+**Answer.** The handler returns a record or an `Array`, and WordPress sends
+it as a JSON object or array with status 200. Inside it, a value is a
+`String`, an `Int`, a `Bool`, an enum abstract over `String` or `Int` (sent
+as its underlying value, so `PostStatus.Publish` is `"publish"`), a record,
+or an `Array` of any of these. So a handler can return `wordpresshx.api.Post`,
+`Array<Post>`, or a record that holds them:
+
+```haxe
+public static function drafts():Array<Post> { ... }       // [{"id":7,"type":"post","status":"draft",...}, ...]
+public static function latest():LatestPosts { ... }       // {"site":"...","posts":[...]}
+public static function post(id:Int):Null<Post> { ... }    // the post, or 404
+```
+
+A record's fields are sent in the order they are declared, and only those
+fields. A record may not be empty, since PHP would send an empty array as
+`[]`, and no value inside may be null. A handler that returns
+`Null<Record>` may return null; the route then answers 404:
 
 ```json
 {"code":"wordpresshx_not_found","message":"Not found.","data":{"status":404}}
@@ -544,8 +558,15 @@ The adapter reads each path value from the matched path only
 (`get_url_params()`), so a query string with the same name cannot override
 it, and checks its type again, since another plugin can call the adapter or
 change the request: a value of another type, or a string that is not valid
-UTF-8, answers 400. A result that does not match its record, such as null
-from a handler that does not return `Null<Record>`, answers 500.
+UTF-8, answers 400. The adapter then rebuilds the result as plain PHP arrays,
+field by field and item by item, from the values that the private runtime
+returns (an anonymous structure, read through `(array)`, and the runtime's
+`Array_hx`, read through `->arr`), and checks every value's type. A result
+that does not match its declared type at any depth, such as null from a
+handler that does not return `Null<Record>`, answers 500. An enum abstract is
+checked as its underlying `string` or `int`, not against its constants.
+Enum abstracts are admitted in answers only: a path value and a hook argument
+are still a `String`, `Int` or `Bool`.
 
 Compile errors, each at the line that causes it:
 
@@ -562,26 +583,36 @@ Compile errors, each at the line that causes it:
   routes;
 - a capability that is not a `Capability` constant or `Capability.custom`
   with a literal, and a custom name outside the alphabet;
-- a parameter type other than `Int` and `String`, a nullable parameter, a
-  record field type with no JSON encoding, an optional field, an empty
-  record, and a handler whose PHP adapter method name collides with another
-  callback or a generated permission check.
+- a parameter type other than `Int` and `String` (an enum abstract
+  included), a nullable parameter, an answer that is neither a record nor an
+  `Array`, `Null<Array<T>>` (an empty array is `[]`), a value type with no
+  JSON encoding such as `Float`, an enum abstract over another type, a
+  nullable value inside the answer, an optional field, an empty record at
+  any depth, and a handler whose PHP adapter method name collides with
+  another callback or a generated permission check.
 
 `packages/cli/scripts/test-project-api.py` compiles each mistake and checks
 the message and its position, checks the plan of a positive fixture against
-a hand-written one, and runs the generated adapters against stand-ins for
-WordPress, including the 404 for null. `scripts/scaffold/test-plugin-rest.py`
-builds a plugin with four routes, checks its generated PHP against hand-written
-lines, refuses rewritten plans (among them a core namespace and a malformed
-`nullable` flag), and calls the routes over HTTP in WordPress 7.0 as a
-visitor, a subscriber and an author: 200, 400, 401, 403 and 404 as WordPress
-decides them, and 404 from a handler that returns null.
+a hand-written one (arrays of records and of enum abstracts, a nested record,
+an enum abstract over `Int`), and runs the generated adapters against
+stand-ins for WordPress and for the runtime's `Array_hx`: the 404 for null,
+undeclared fields dropped at every depth, and 500 for a wrong item, a wrong
+nested field, or a list that is not an `Array_hx`.
+`scripts/scaffold/test-plugin-rest.py` builds a plugin with five routes,
+checks its generated PHP against hand-written lines, refuses rewritten plans
+(among them a core namespace, a malformed `nullable` flag, a nullable array,
+an empty nested record and a `Float` item), and calls the routes over HTTP in
+WordPress 7.0 as a visitor, a subscriber and an author: 200, 400, 401, 403
+and 404 as WordPress decides them, 404 from a handler that returns null, and
+a JSON array of records. `scripts/examples/test-first-vertical.py` checks
+Recipe Cards' routes that return `Post`, `Array<Post>` and a record holding
+them, with hand-written JSON.
 
 Limits: `GET` only; one namespace per plugin; path values only (no query or
-body parameters); answers are flat records, so no lists, nested records or
-enum abstracts yet (`wordpresshx-khj.1.23`); the only error a handler can
-choose is the 404 of a null result; no typed browser client
-(`wordpresshx-sdk-054`).
+body parameters); no `Float`, maps, or optional and nullable values inside an
+answer; an enum abstract's value is not checked against its constants; the
+only error a handler can choose is the 404 of a null record; no typed
+browser client (`wordpresshx-sdk-054`).
 
 ## Blocks and editor assets
 
@@ -1133,21 +1164,30 @@ and the site's name from WordPress through `wordpresshx.api`. Its signatures
 use only Haxe types, so no PHP value reaches plugin code:
 
 ```haxe
+import wordpresshx.api.Post;
 import wordpresshx.api.Posts;
 import wordpresshx.api.SiteInfo;
 
-// GET /recipe-cards/v1/latest: the five newest published blog posts.
-public static function latest():LatestPosts {
-    final posts = Posts.query({limit: 5}); // type Post and status Publish by default, newest first
-    return {site: SiteInfo.name(), count: posts.length, newest: posts.length == 0 ? "" : posts[0].title, ...};
+typedef LatestPosts = {
+    final site:String;
+    final posts:Array<Post>;
 }
 
-// GET /recipe-cards/v1/posts/<id>
-public static function post(id:Int):PostSummary {
-    final post = Posts.get(id); // Null<Post>
-    ...
+// GET /recipe-cards/v1/latest: the site title and the five newest published blog posts.
+public static function latest():LatestPosts {
+    return {site: SiteInfo.name(), posts: Posts.query({limit: 5})}; // type Post and status Publish by default, newest first
+}
+
+// GET /recipe-cards/v1/posts/<id>: the post, or 404 when it is null.
+public static function post(id:Int):Null<Post> {
+    return Posts.get(id);
 }
 ```
+
+A route answers a `Post` as a JSON object with its `type` and `status` as
+their WordPress names, such as `{"id":12,"type":"post","status":"publish",
+"title":"Pancake basics","slug":"pancake-basics"}`; see
+[REST routes](#rest-routes).
 
 | Function | Returns |
 | --- | --- |
@@ -1161,7 +1201,8 @@ and `slug:String`. These are compile errors at the argument: a string where a
 such as `perPage`, and a `String` id. `PostType` and `PostStatus` do not
 convert to `String` by themselves, so `post.status == "publised"` is a compile
 error too; compare with `PostStatus.Publish`, and call `toString()` for the
-WordPress name, for example in a REST answer.
+WordPress name. A REST answer sends them as their WordPress names without
+`toString()`.
 
 What WordPress may return, and what plugin code gets:
 
@@ -1247,9 +1288,7 @@ parameter itself, because it admits no record parameters yet. A markup
 function gets WordPress data only as parameters (block attributes and
 settings). The planned route is a private-lane function whose typed result
 becomes the render function's parameters; it needs records in reflaxe.php
-(`wordpresshx-khj.1.17`). REST answers are still flat records, so a route
-cannot return the list of posts itself yet; arrays of records in REST answers
-are the next task.
+(`wordpresshx-khj.1.17`).
 
 Checked by `packages/cli/scripts/test-wordpress-api.py`:
 
@@ -1287,7 +1326,7 @@ offset or order options; and `wphx dev` with the API is untested.
 ## The plugin plan
 
 `WordPress.plugin` runs in the stock Haxe typing compile and writes what it
-collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v9`).
+collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v10`).
 `wphx` reads the plan, checks it again, and emits the PHP from it. The
 packaged compile-time API holds the shared parts, so the macro and the reader
 cannot drift apart:
