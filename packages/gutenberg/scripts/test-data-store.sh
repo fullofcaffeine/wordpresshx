@@ -85,16 +85,16 @@ fi
   cd "${repository_root}"
   haxelib run formatter --check \
     -s "${package_root}/src/wordpress/hx/gutenberg/data" \
-    -s "${package_root}/test/data-store-fixture/src" \
-    -s "${package_root}/test/data-store-unit/src" \
+    -s "${repository_root}/examples/todo-data-store-lab/src" \
+    -s "${repository_root}/examples/todo-data-store-lab/test" \
     -s "${package_root}/test-negative-data-store"
 )
 
 weak_type_pattern='(^|[^[:alnum:]_])(Dynamic|Any|cast|Reflect|untyped)([^[:alnum:]_]|$)'
 weak_type_roots=(
   "${package_root}/src/wordpress/hx/gutenberg/data"
-  "${package_root}/test/data-store-fixture/src"
-  "${package_root}/test/data-store-unit/src"
+  "${repository_root}/examples/todo-data-store-lab/src"
+  "${repository_root}/examples/todo-data-store-lab/test"
   "${package_root}/test-negative-data-store"
 )
 if command -v rg >/dev/null 2>&1; then

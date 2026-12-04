@@ -1,8 +1,8 @@
-package sdk064.fixture;
+package todo.lab;
 
-import sdk064.fixture.TodoDomain.TodoAction;
-import sdk064.fixture.TodoDomain.TodoState;
-import sdk064.fixture.TodoDomain.SyncResult;
+import todo.lab.TodoDomain.TodoAction;
+import todo.lab.TodoDomain.TodoState;
+import todo.lab.TodoDomain.SyncResult;
 import wordpress.hx.gutenberg.data.DataStore;
 import wordpress.hx.gutenberg.data.DataStores;
 import wordpress.hx.gutenberg.data.DataPromise;
