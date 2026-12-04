@@ -11,13 +11,14 @@ a TypeScript twin of its app and found that its Haxe needed 1.72 times the
 twin's code tokens.
 
 **Result: Haxe is not clearly shorter yet.** Recipe Cards' Haxe code needs
-**0.90 to 0.99 times** the twin's code tokens. The range comes from how the
-twin's PHP is laid out: 0.90 against the twin as written, in five PHP files,
-and 0.99 against the same PHP in one file. With the project configuration
+**0.92 to 1.01 times** the twin's code tokens. The range comes from how the
+twin's PHP is laid out: 0.92 against the twin as written, in six PHP files,
+and 1.01 against the same PHP in one file. With the project configuration
 files counted, it is 1.00 to 1.09. Haxe needs less for the settings page and
-the REST routes, and more for the block and for the action and filter. Other
-reasonable counting rules give Haxe 0.73 to 0.90 (see
-[How much the counting rule matters](#how-much-the-counting-rule-matters)).
+the REST routes, about the same for the three routes that read posts through
+the typed WordPress API (1.01 to 1.08), and more for the block and for the
+action and filter. Other reasonable counting rules give Haxe 0.76 to 0.94
+(see [How much the counting rule matters](#how-much-the-counting-rule-matters)).
 The epic `wordpresshx-khj.1` tracks the work to make Haxe clearly shorter.
 
 ## The twin
@@ -28,9 +29,10 @@ WordPress developer would write it today:
 
 | File | What it does |
 | --- | --- |
-| `recipe-cards.php` | The plugin header, and `require_once` of the four files below. |
+| `recipe-cards.php` | The plugin header, and `require_once` of the five files below. |
 | `includes/hooks.php` | The `init` action, which marks the kitchen open for the request, and the `the_title` filter. |
 | `includes/rest-api.php` | `register_rest_route` for the public `convert/<grams>` route (a JSON-schema `integer` argument, so WordPress validates and casts it) and the `kitchen` route (a `permission_callback` that checks `edit_posts`). |
+| `includes/rest-posts.php` | Three routes that read WordPress. `latest` (public): `get_posts` for the five newest published posts, and `get_bloginfo( 'name' )`. `drafts` (`edit_posts`): `get_posts` for two drafts with `perm => 'editable'`, so WP_Query keeps other authors' drafts only for users who can edit them. `posts/<id>` (public): `get_post`, then an allow-list of the types `post` and `page` and the five core statuses, and `'publish'` or `current_user_can( 'read_post', $id )`, as the core REST posts endpoint decides. Each answers with `rest_ensure_response`. |
 | `includes/block.php` | `register_block_type` from the built `block.json`. |
 | `src/recipe/block.json` | The block metadata, with `"render": "file:./render.php"`. |
 | `src/recipe/index.js` | The edit view in JSX, built with `@wordpress/scripts` 31.5.0 from the committed `package-lock.json`. |
@@ -40,16 +42,18 @@ WordPress developer would write it today:
 A separate review of the twin judged it idiomatic and safe: no escaping,
 nonce, permission check or sanitizing is missing. It found no golfing. The
 only padding it found was `'required' => true`, the `rest_ensure_response`
-wrappers, and the `type` and `default` of each `register_setting`.
+wrappers, and the `type` and `default` of each `register_setting`. That
+review came before `includes/rest-posts.php`, which no separate review has
+read yet.
 
 [`recipe-cards-php-single/recipe-cards.php`](recipe-cards-php-single/recipe-cards.php)
 is the same PHP in one file. The functions have a `recipe_cards_` prefix
 instead of a namespace, and the include files' header comments are now
 section comments. It has no `require_once`, no `use` lines and no
 `__NAMESPACE__ .` before each callback name, and it needs one `ABSPATH` guard
-instead of five. It uses the same block files, `package.json` and lock. Both
+instead of six. It uses the same block files, `package.json` and lock. Both
 layouts are ordinary WordPress style; the difference between them is
-103 tokens.
+136 tokens.
 
 The twin has no translations, because the Haxe side cannot have them yet.
 Adding them would make the twin larger.
@@ -73,9 +77,20 @@ counting script was written after that, in a later commit, and the twin was
 not changed after the Haxe source was read. The one-file layout came later,
 from the review. The order is in the Git history of this directory.
 
+The three routes that read posts (`latest`, `drafts` and `posts/<id>`) came
+later, after the Haxe example gained them. They were written the same way:
+from their assertions in `test-first-vertical.py`, the posts that the helper
+`first-vertical-wordpress.php` stores, the example's README, and the
+`wordpresshx.api` sections of the [root README](../README.md) and
+[`packages/cli/README.md`](../packages/cli/README.md). Their author did not
+open `examples/first-vertical/src/` until both layouts passed the WordPress
+check and the routes were committed. The Haxe parts of the count were mapped
+in the next commit.
+
 These inputs are not free of Haxe, though. The README names the Haxe
 declarations (`Kitchen.open`, `SettingsPage.options`), and the checks compare
-exact markup and messages that the Haxe build writes.
+exact markup and messages that the Haxe build writes. The CLI README shows
+part of the Haxe `latest` handler, with the names of its answer's fields.
 
 ### Where the twin copies the Haxe build's output
 
@@ -97,6 +112,12 @@ PHP developer might have written something a little different:
   "grams must be between -2147483648 (inclusive) and 2147483647 (inclusive)".
   That is the range of a Haxe `Int`. The twin sets the same `minimum` and
   `maximum` (9 tokens).
+- **Summaries instead of lists of posts.** `latest` and `drafts` answer a
+  count and one or two titles, because a WordPressHx REST answer cannot hold
+  a list yet. A PHP developer would probably return the posts themselves.
+- **`found: false` instead of 404.** `posts/<id>` answers 200 with
+  `found: false` and empty strings for a post that is missing or hidden. The
+  core REST posts endpoint answers 404 there.
 
 ### What the check does not compare
 
@@ -114,16 +135,18 @@ check on the twin's ZIP. It differs in two ways:
 
 `python3 benchmarks/count-density.py --scope` counts these.
 
-**Hand-written in the twin, generated by wphx from the Haxe source.** These
-are part of the cost that Haxe saves, not extra scope in the twin:
+**Hand-written in the twin, generated by wphx or done by the SDK on the Haxe
+side.** These are part of the cost that Haxe saves, not extra scope in the
+twin:
 
 | Code | Tokens |
 | --- | ---: |
 | `defined( 'ABSPATH' ) \|\| exit;` in the main file (wphx writes the same guard) | 7 |
 | A `current_user_can` check at the top of the settings page callback (wphx writes the same check) | 12 |
 | `$schema` in `block.json` (wphx writes it too) | 4 |
+| In `posts/<id>`, the allow-list of types and statuses and the `read_post` check; in `drafts`, `'perm' => 'editable'` (`Posts.get` and `Posts.query` in `wordpresshx.api` do these) | 58 |
 
-The other four `ABSPATH` guards (28 tokens) exist only because the twin has
+The other five `ABSPATH` guards (35 tokens) exist only because the twin has
 several files. The one-file layout shows that cost with the rest of the
 layout.
 
@@ -139,18 +162,21 @@ layout.
 | --- | ---: |
 | The constructor in `RecipeAttributes.hx` | 36 |
 | The typed route answers `Conversion` and `KitchenStatus` | 25 |
+| The typed route answers `LatestPosts`, `DraftSummary` and `PostSummary` | 65 |
 | CSS class names on the edit view's elements, and a placeholder | 20 |
+| The named constants `LATEST_COUNT` and `DRAFT_COUNT` (the twin writes `5` and `2`) | 14 |
 
 The attribute class needs its constructor only because its fields are
 `final`, a choice for read-only safety. The review found that with
 `public var` fields and no constructor, the editor entry compiles and the
 block plan is the same. Without the constructor, the Haxe code would need
-0.87 times the twin's code tokens, or 0.95 times against the one-file
-layout. This pull request does not change the example.
+0.90 times the twin's code tokens, or 0.99 times against the one-file
+layout. `wordpresshx-khj.1.5` removes it from the example.
 
 Removing the twin's 23 tokens of its own scope, or the 20 tokens of class
 names and placeholder in the Haxe edit view, moves the code ratio by about
-0.02 either way: 0.88 to 1.01 across both layouts.
+0.01 to 0.02 either way: 0.91 to 1.03 across both layouts. The typed route
+answers are part of what makes a route typed, so they stay in the count.
 
 ## Run it
 
@@ -171,6 +197,10 @@ the wphx build:
 
 - install through `Plugin_Upgrader`, and activation without output;
 - the routes for a visitor, a subscriber and an administrator;
+- the three routes that read posts, against stored published, draft, private
+  and trashed posts, a page, an attachment, a revision and a custom-type post,
+  also for an author and for the administrator's cookies without a REST
+  nonce;
 - the title filter in REST and on the public page;
 - the settings page: defaults, a valid save, a forged nonce and a subscriber;
 - the block in the editor with Playwright;
@@ -214,8 +244,13 @@ In short:
 - A line counts when a token is on it.
 - Each file belongs to one capability. `Site.hx` and `Kitchen.hx` declare
   several capabilities, so the script splits them by named declaration (for
-  example `hooks: [...]` or `function convert`). The one-file twin is split
-  by its section comments.
+  example `hooks: [...]` or `function convert`). The three `Rest.get({...})`
+  entries of the routes that read posts are picked out of `routes: [...]` by
+  their handler. The one-file twin is split by its section comments.
+- "WordPress data API" is the three routes that read posts, from the route
+  declaration to the answer: in Haxe, their `Rest.get` entries, handlers,
+  answer types, count constants and the `wordpresshx.api` imports; in the
+  twin, `includes/rest-posts.php` or its section in the one file.
 - Not counted: lock files, `.wphx/` (wphx writes it), the example's unit test
   (the twin has none), documentation, ignore files and build output. The
   script lists each exclusion with its reason.
@@ -230,22 +265,28 @@ layout.
 | Capability | Haxe tokens | Twin, files | Ratio | Twin, one file | Ratio |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Action and filter | 93 | 83 | 1.12 | 68 | 1.37 |
-| REST routes | 141 | 203 | 0.69 | 177 | 0.80 |
+| REST routes | 142 | 203 | 0.70 | 177 | 0.80 |
+| WordPress data API | 392 | 390 | 1.01 | 362 | 1.08 |
 | Dynamic block | 553 | 422 | 1.31 | 406 | 1.36 |
 | Settings page | 227 | 420 | 0.54 | 397 | 0.57 |
-| Plugin declaration | 42 | 46 | 0.91 | 23 | 1.83 |
+| Plugin declaration | 42 | 51 | 0.82 | 23 | 1.83 |
 | Project config | 165 | 53 | 3.11 | 53 | 3.11 |
-| **Code (all but config)** | **1056** | **1174** | **0.90** | **1071** | **0.99** |
-| Total (with config) | 1221 | 1227 | 1.00 | 1124 | 1.09 |
+| **Code (all but config)** | **1449** | **1569** | **0.92** | **1433** | **1.01** |
+| Total (with config) | 1614 | 1622 | 1.00 | 1486 | 1.09 |
 
 | Lines | Haxe | Twin, files | Ratio | Twin, one file | Ratio |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Code (all but config) | 149 | 237 | 0.63 | 217 | 0.69 |
-| Total (with config) | 210 | 255 | 0.82 | 235 | 0.89 |
+| WordPress data API | 68 | 82 | 0.83 | 76 | 0.89 |
+| Code (all but config) | 217 | 320 | 0.68 | 293 | 0.74 |
+| Total (with config) | 278 | 338 | 0.82 | 311 | 0.89 |
 
-Import lines are in the totals: 120 tokens on 12 lines in Haxe, 57 tokens on
-11 lines in the twin as written, and 28 tokens on 4 lines in the one-file
+Import lines are in the totals: 134 tokens on 14 lines in Haxe, 71 tokens on
+15 lines in the twin as written, and 28 tokens on 4 lines in the one-file
 layout.
+
+"REST routes" is the `convert` and `kitchen` routes, as before the routes
+that read posts were added; it gained one token, the comma after the
+`kitchen` entry.
 
 "Project config" is `wordpress-hx.json`, `package.json` and `.haxerc` on the
 Haxe side, and `package.json` in the twin. So "Total (with config)" compares
@@ -271,10 +312,14 @@ The same files under other rules (`count-density.py` prints this table):
 
 | Counting rule | Code: files | Code: one file | Total: files | Total: one file |
 | --- | ---: | ---: | ---: | ---: |
-| Tokens (the default rule) | 0.90 | 0.99 | 1.00 | 1.09 |
-| Non-whitespace characters | 0.77 | 0.80 | 0.85 | 0.88 |
-| Dotted names as one token | 0.73 | 0.80 | 0.83 | 0.91 |
-| Tokens without import lines | 0.84 | 0.90 | 0.94 | 1.00 |
+| Tokens (the default rule) | 0.92 | 1.01 | 1.00 | 1.09 |
+| Non-whitespace characters | 0.76 | 0.79 | 0.82 | 0.85 |
+| Dotted names as one token | 0.77 | 0.84 | 0.85 | 0.93 |
+| Tokens without import lines | 0.88 | 0.94 | 0.95 | 1.02 |
+
+The "WordPress data API" row under the same rules is 1.01 and 1.08 in tokens,
+0.73 and 0.76 in characters, 0.91 and 0.98 with dotted names as one token,
+and 0.99 and 1.04 without import lines (files, then one file).
 
 Of these rules, the default one is the least favorable to Haxe. We keep it so
 that the result can be compared with NextJsHx's 1.72, which used the same kind
@@ -286,21 +331,34 @@ of token count.
   settings page needs about half the tokens (0.54 to 0.57): one
   `SettingsPage.options` declaration replaces `register_setting`,
   `add_settings_section`, `add_settings_field`, the field callbacks and the
-  page callback. The routes need 0.69 to 0.80: the handler's typed parameter
+  page callback. The routes need 0.70 to 0.80: the handler's typed parameter
   replaces the argument schema.
+- **The typed WordPress API is about as long as raw WordPress PHP (1.01 to
+  1.08), and shorter in characters (0.73 to 0.76).** This is its first
+  measured comparison. The three `Rest.get` entries need 83 tokens against
+  101 for the twin's three `register_rest_route` calls. `Posts.get` and
+  `Posts.query` apply the type and status allow-list, the `read_post` check
+  and `perm` inside the SDK, where the twin writes them (58 tokens). The
+  Haxe side gives that back: 65 tokens for the typed answers `LatestPosts`,
+  `DraftSummary` and `PostSummary`, 14 for the named count constants and 14
+  for the imports. An empty-list test is also longer in Haxe:
+  `posts.length == 0 ? "" : posts[0].title` (12 tokens) against
+  `$posts ? $posts[0]->post_title : ''` (9 tokens). Characters favor Haxe
+  because the WordPress names are long: `$post->post_status`,
+  `'permission_callback'`, `rest_ensure_response`.
 - **The block costs more in Haxe (1.31 to 1.36).** Import lines are 69 of
   its 131 extra tokens. The attribute class with its constructor (81 tokens)
   is longer than the same attributes in `block.json`. And
   `EditAttributes.set(props, selected -> selected.dish, next)` (14 tokens) is
   longer than `setAttributes( { dish: value } )` (8 tokens).
-- **Fewer lines is not less code.** Haxe has 0.63 to 0.69 times the twin's
-  code lines but 0.90 to 0.99 times its tokens, because the WordPress PHP
+- **Fewer lines is not less code.** Haxe has 0.68 to 0.74 times the twin's
+  code lines but 0.92 to 1.01 times its tokens, because the WordPress PHP
   style puts each array member and argument on its own line.
 - **Layout and style move the result as much as the language.** Putting the
-  twin's PHP in one file moves the code ratio from 0.90 to 0.99. Removing the
-  edit-view and sanitizer differences moves it by about 0.02, and removing
-  the Haxe constructor by 0.03 to 0.04. Changing the counting rule moves it to
-  between 0.73 and 0.90.
+  twin's PHP in one file moves the code ratio from 0.92 to 1.01. Removing the
+  edit-view and sanitizer differences moves it by 0.01 to 0.02, and removing
+  the Haxe constructor by 0.02. Changing the counting rule moves it to
+  between 0.76 and 0.94.
 - **Tokens do not measure safety.** The same Haxe code also gets compile-time
   checks that the twin does not have: misspelt hooks, missing permissions,
   route parameters that do not match the path, and render functions that do
@@ -311,15 +369,18 @@ of token count.
 
 ## Not covered
 
-- **One small plugin.** Recipe Cards uses each capability once. A plugin with
-  many routes, settings or blocks could change the ratios in either direction.
+- **One small plugin.** Recipe Cards uses each capability once, and the data
+  API in three small routes. A plugin with many routes, settings or blocks
+  could change the ratios in either direction.
 - **One twin, by one author, in two layouts.** Another developer could write
-  a shorter or longer twin. No linter (PHPCS with WPCS, ESLint) was run on it.
+  a shorter or longer twin. No linter (PHPCS with WPCS, ESLint) was run on it,
+  and no separate review has read the routes that read posts.
 - **CI does not run the twin's WordPress check.** The `haxe (compiler)` lane
   took 679 s of its 900 s budget on a recent `main` run. The other lanes take
   265 to 420 s, and this check adds an `npm ci` of about 1,500 packages, a
-  WordPress site and a Playwright run. Both layouts were checked locally and
-  passed (exit code 0). CI runs only the count.
+  WordPress site and a Playwright run. Both layouts, with the routes that read
+  posts, were checked locally on 2026-12-03 and passed (exit code 0). CI runs
+  only the count.
 - **Only authored code is counted**, not reading time, compile time, how
   often a change breaks something, or the size of the generated plugin.
 - **Translations** are on neither side.
