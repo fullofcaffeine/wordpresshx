@@ -12,7 +12,7 @@ import wordpresshx.WordPress;
 **/
 final class Site {
 	public static final definition = WordPress.plugin({
-		description: "Recipe cards for a food blog: a block rendered on the server, two REST routes and a settings page, written in Haxe.",
+		description: "Recipe cards for a food blog: a block rendered on the server, REST routes and a settings page, written in Haxe.",
 		hooks: [
 			Hook.action(Hooks.init, Kitchen.open),
 			Hook.filter(Hooks.theTitle, Kitchen.labelRecipe)
@@ -29,6 +29,18 @@ final class Site {
 				path: "/kitchen",
 				permission: Permission.Capability("edit_posts"),
 				handler: Kitchen.status
+			}),
+			Rest.get({
+				namespace: "recipe-cards/v1",
+				path: "/latest",
+				permission: Permission.Public,
+				handler: Kitchen.latest
+			}),
+			Rest.get({
+				namespace: "recipe-cards/v1",
+				path: "/posts/(?P<id>\\d+)",
+				permission: Permission.Public,
+				handler: Kitchen.post
 			})
 		],
 		settingsPages: [

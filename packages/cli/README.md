@@ -791,6 +791,125 @@ swapped. On WordPress 7.0 it checks the route, the block on the public page,
 and the filtered title with the defaults, after a save, with a hostile value,
 and with an array and `"yes"` stored directly in the options.
 
+## Reading WordPress from plugin code: `wordpresshx.api`
+
+Hook callbacks, route handlers and settings sanitizers can read posts, pages
+and the site's name from WordPress through `wordpresshx.api`. Its signatures
+use only Haxe types, so no PHP value reaches plugin code:
+
+```haxe
+import wordpresshx.api.Posts;
+import wordpresshx.api.SiteInfo;
+
+// GET /recipe-cards/v1/latest: the five newest published blog posts.
+public static function latest():LatestPosts {
+    final posts = Posts.query({limit: 5}); // type Post and status Publish by default, newest first
+    return {site: SiteInfo.name(), count: posts.length, newest: posts.length == 0 ? "" : posts[0].title, ...};
+}
+
+// GET /recipe-cards/v1/posts/<id>
+public static function post(id:Int):PostSummary {
+    final post = Posts.get(id); // Null<Post>
+    ...
+}
+```
+
+| Function | Returns |
+| --- | --- |
+| `Posts.query(?query:PostQuery)` | `Array<Post>`, newest first. `PostQuery` has optional `type` (`PostType.Post` or `Page`; default `Post`), `status` (`PostStatus.Publish`, `Future`, `Draft`, `Pending` or `Private`; default `Publish`) and `limit` (1 to 100; default 10; a smaller value reads 1 and a larger one 100). |
+| `Posts.get(id:Int)` | `Null<Post>` |
+| `SiteInfo.name()`, `SiteInfo.description()` | `String`: the site title and the tagline (options `blogname` and `blogdescription`). |
+
+A `Post` has `id:Int`, `type:PostType`, `status:PostStatus`, `title:String`
+and `slug:String`. A string where a `PostType` is expected, a `limit` that is
+not an `Int`, an unknown query field such as `perPage`, or a `String` id is a
+compile error at that argument.
+
+What WordPress may return, and what plugin code gets:
+
+- **Only published posts reach every visitor.** A post whose status is not
+  `publish` is returned only when the current user may read it, by
+  `current_user_can('read_post', $id)`, the check the core REST posts
+  endpoint makes. So a public route cannot show a draft or a private post to
+  a visitor. In a cron job or a WP-CLI command the current user is usually
+  user 0, so only published posts are returned there.
+- **Only the types and statuses the API lists.** `get_post()` returns any
+  post: attachments, revisions, menu items, reusable blocks, templates,
+  custom post types, trashed and auto-draft posts. `Posts` returns null (or
+  skips the post) unless its type is in `PostType` and its status in
+  `PostStatus`, and only then applies the read check.
+- **The raw stored title.** `title` is `post_title` as stored, without the
+  `the_title` filters. So a `the_title` filter that reads posts cannot call
+  itself, and Recipe Cards' own title filter does not change what its route
+  returns. WordPress treats a stored title as HTML: it filters it with KSES
+  when a user without `unfiltered_html` saves it, and themes print the output
+  of `the_title` without escaping. So a title that plugin code returns from a
+  String-returning filter such as `the_title` is HTML to WordPress. A REST
+  route sends it as JSON text, which a browser must escape before it shows
+  it.
+- **`get_posts` defaults.** `Posts.query` calls `get_posts` with `post_type`,
+  `post_status`, `numberposts`, `orderby=date` and `order=DESC`, and keeps
+  its other defaults: sticky posts are not moved to the front, and the
+  `posts_*` SQL filters do not run. Multilingual plugins that narrow queries
+  by language through those filters therefore do not narrow these results.
+- **Values of the wrong type never pass.** A filter, the object cache or
+  another plugin can make WordPress return a value of another type. A result
+  of `get_posts` that is not an array reads as no posts. An item that is not a
+  `WP_Post`, an `ID` that is not a PHP int from 1 to 2147483647, and a type or
+  status outside the lists drop the post. A title, slug or option that is not
+  a string reads as `""`, the rule that a plugin's own text setting follows.
+
+How it is built. The public modules (`Posts`, `Post`, `PostQuery`,
+`PostType`, `PostStatus`, `SiteInfo`) name no PHP type, and each function has
+one signature in every compile; only its body differs by target. The PHP code
+lives in `wordpresshx.api._php`, which only the PHP target compiles. It calls
+`get_posts`, `get_post`, `get_option` and `current_user_can`. Each value they
+return is an opaque `NativeValue`, and it is narrowed only by a PHP check
+followed by a conversion whose PHP result has the target type: `is_string`
+then `strval`; `is_int` then `intval` and the 32-bit range;
+`Std.downcast(value, WpPost)`, which compiles to `instanceof \WP_Post`; and a
+`switch` over the closed set of `PostType` and `PostStatus` values. It is
+written in Haxe without `Dynamic` or casts. Stock Haxe compiles it into the
+plugin's private runtime, inside the plugin's private namespace, so two
+plugins never share it, and a plugin that does not call the API gets none of
+its classes. The `wordpresshx` package belongs to the SDK: a project module
+there is refused with `WPHX3302`.
+
+The markup package cannot call the API yet. reflaxe.php compiles the markup
+package, and the API's PHP code is stock Haxe code. So the markup compile
+refuses, with a positioned error, any use of `wordpresshx.api` in the project
+code it compiles. A markup function gets WordPress data only as parameters
+(block attributes and settings). The planned route is a private-lane function
+whose typed result becomes the render function's parameters; it needs records
+in reflaxe.php (`wordpresshx-khj.1.17`). REST answers are still flat records,
+so a route cannot return the list of posts itself yet; arrays of records in
+REST answers are the next task.
+
+Checked by `packages/cli/scripts/test-wordpress-api.py`:
+
+- It compiles the public modules for the Haxe interpreter, where the `php`
+  package is refused, and shows that a signature naming a PHP type fails
+  there.
+- It checks that its fixtures type in the target-less compile that `wphx`
+  runs, including an entry class named `Site` that imports `SiteInfo`.
+- It checks the compile errors above and the markup refusal by line, source
+  text and message.
+- It compiles a driver with the stock PHP target and a private prefix, as
+  the private runtime is compiled, and runs it against stand-ins for the four
+  WordPress functions that return values of every wrong type. It runs on the
+  host's PHP and on PHP 7.4 and 8.4; the output and the calls are written by
+  hand.
+
+`scripts/examples/test-first-vertical.py` checks the Recipe Cards routes in
+WordPress 7.0. It stores published, draft, private and trashed posts, a page,
+an attachment, a revision and a post of a custom type, then checks the
+answers for a visitor, a subscriber and an administrator.
+
+Limits: reading only; posts and pages only, with their id, type, status,
+title and slug (no content, excerpt, dates, author or link); two site
+options; no users, post meta, taxonomies, comments or custom post types; no
+offset or order options; and `wphx dev` with the API is untested.
+
 ## The plugin plan
 
 `WordPress.plugin` runs in the stock Haxe typing compile and writes what it

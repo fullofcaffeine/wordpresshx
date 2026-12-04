@@ -14,7 +14,10 @@ repository's pinned images and, in order:
    subscriber and an administrator, whose answer shows that the init action
    ran; the the_title filter on a post's REST title and public page; and the
    settings page for an administrator and a subscriber, including a save with
-   a valid nonce and a refused forged nonce;
+   a valid nonce and a refused forged nonce; and the two routes whose
+   handlers read WordPress through wordpresshx.api (Posts and SiteInfo),
+   after the helper has stored published, draft, private and trashed posts,
+   a page, an attachment, a revision and a post of a custom type;
 3. in Playwright (the pinned image of the blocks lane, with the Gutenberg
    build tooling's playwright package), inserts the block through the block
    inserter, fills it in through its Haxe edit view, publishes, reads the
@@ -286,6 +289,80 @@ def check_routes(sessions: dict[str | None, Session]) -> list[dict[str, object]]
     return observed
 
 
+# The site title that docker/wordpress/install.php gives wp_install.
+SITE_NAME = "WordPressHx SDK Harness"
+# The titles first-vertical-wordpress.php stores, oldest first, with KSES off,
+# so they are stored as written. Posts reads the raw stored title: the newest
+# one keeps "Recipe: " although Kitchen.labelRecipe, a the_title filter,
+# would show it as "Lemon <em>pancakes</em> & \"syrup\" (recipe)".
+SEEDED_TITLES = [
+    "Pancake basics",
+    "Waffles for two",
+    "Crepes without a pan",
+    "Syrup, three ways",
+    "Batter that rests",
+    'Recipe: Lemon <em>pancakes</em> & "syrup"',
+]
+NOT_FOUND = {"found": False, "type": "", "status": "", "title": ""}
+
+
+def check_wordpress_api(site: Site, sessions: dict[str | None, Session]) -> dict[str, object]:
+    """Kitchen.latest (Posts.query, SiteInfo.name) and Kitchen.post (Posts.get) over HTTP, against stored posts."""
+    _, ids = site.php("/opt/wordpresshx/first-vertical-wordpress.php", "posts")
+    require(ids["titles"] == SEEDED_TITLES, f"the helper stored other titles: {ids['titles']!r}")
+    # The kinds of post that Posts must never return, as WordPress stored them.
+    require(
+        ids["stored"]
+        == {
+            "draft": "post/draft",
+            "private": "post/private",
+            "trashed": "post/trash",
+            "page": "page/publish",
+            "attachment": "attachment/inherit",
+            "revision": "revision/inherit",
+            "custom": "wphx_cookbook/publish",
+        },
+        f"the helper stored other posts: {ids['stored']!r}",
+    )
+    # Posts.query({limit: 5}): the five newest published blog posts, newest
+    # first. The draft and the private post are newer but not published, and
+    # the trashed post is not published either; the page is another type.
+    latest = {"site": SITE_NAME, "count": 5, "newest": SEEDED_TITLES[5], "oldest": SEEDED_TITLES[1]}
+    for who in (None, "subscriber", "admin"):
+        status, body = sessions[who].rest("GET", "/recipe-cards/v1/latest")
+        require((status, body) == (200, latest), f"{who or 'visitor'} GET /latest: {status} {body!r}")
+
+    def published(index: int) -> dict[str, object]:
+        return {"found": True, "type": "post", "status": "publish", "title": SEEDED_TITLES[index]}
+
+    # Posts.get(id): published posts and pages for everyone; a draft or a
+    # private post only for a user that read_post allows (an administrator,
+    # not a visitor or a subscriber); never a trashed post, an attachment, a
+    # revision, a custom type or a missing id, not even for an administrator.
+    everyone_found = {
+        ids["published"][5]: published(5),
+        ids["published"][0]: published(0),
+        ids["page"]: {"found": True, "type": "page", "status": "publish", "title": "About the kitchen"},
+    }
+    administrator_only = {
+        ids["draft"]: {"found": True, "type": "post", "status": "draft", "title": "Draft: tomorrow"},
+        ids["private"]: {"found": True, "type": "post", "status": "private", "title": "Private: family recipe"},
+    }
+    nobody = [ids["trashed"], ids["attachment"], ids["revision"], ids["custom"], 999999]
+    observed = 0
+    for who in (None, "subscriber", "admin"):
+        expected = dict(everyone_found)
+        for post_id, body in administrator_only.items():
+            expected[post_id] = body if who == "admin" else NOT_FOUND
+        for post_id in nobody:
+            expected[post_id] = NOT_FOUND
+        for post_id, expected_body in expected.items():
+            status, body = sessions[who].rest("GET", f"/recipe-cards/v1/posts/{post_id}")
+            require((status, body) == (200, expected_body), f"{who or 'visitor'} GET /posts/{post_id}: {status} {body!r}")
+            observed += 1
+    return {"latest": latest["count"], "postLookups": observed}
+
+
 def public_page(session: Session, link: str) -> str:
     parsed = urllib.parse.urlsplit(link)
     require(parsed.netloc == HOST, f"unexpected post link {link}")
@@ -456,6 +533,7 @@ def run(cli: Path) -> dict[str, object]:
             admin.log_in(ADMIN)
             subscriber.log_in(SUBSCRIBER)
             routes = check_routes({None: visitor, "admin": admin, "subscriber": subscriber})
+            wordpress_api = check_wordpress_api(site, {None: visitor, "admin": admin, "subscriber": subscriber})
             titles = check_title_filter(admin, visitor)
             settings = check_settings(site, admin, subscriber)
             lap("installAndHttp")
@@ -470,6 +548,7 @@ def run(cli: Path) -> dict[str, object]:
         "build": built["summary"],
         "install": installed,
         "routes": routes,
+        "wordpressApi": wordpress_api,
         "titleFilter": "labelled-in-rest-and-page",
         "settings": settings,
         "editor": {"firstContent": editor["firstContent"], "secondContent": editor["secondContent"]},

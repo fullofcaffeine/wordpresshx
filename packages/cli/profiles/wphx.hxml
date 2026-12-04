@@ -9,6 +9,15 @@
 -resource project-api/wordpresshx/plan/PluginPlanCodec.hx@wordpresshx-project-api/wordpresshx/plan/PluginPlanCodec.hx
 -resource project-api/wordpresshx/plan/PluginPlanRules.hx@wordpresshx-project-api/wordpresshx/plan/PluginPlanRules.hx
 -resource project-api/wordpresshx/plan/PhpTargetRules.hx@wordpresshx-project-api/wordpresshx/plan/PhpTargetRules.hx
+-resource project-api/wordpresshx/api/Post.hx@wordpresshx-project-api/wordpresshx/api/Post.hx
+-resource project-api/wordpresshx/api/PostQuery.hx@wordpresshx-project-api/wordpresshx/api/PostQuery.hx
+-resource project-api/wordpresshx/api/PostStatus.hx@wordpresshx-project-api/wordpresshx/api/PostStatus.hx
+-resource project-api/wordpresshx/api/PostType.hx@wordpresshx-project-api/wordpresshx/api/PostType.hx
+-resource project-api/wordpresshx/api/Posts.hx@wordpresshx-project-api/wordpresshx/api/Posts.hx
+-resource project-api/wordpresshx/api/SiteInfo.hx@wordpresshx-project-api/wordpresshx/api/SiteInfo.hx
+-resource project-api/wordpresshx/api/_php/Native.hx@wordpresshx-project-api/wordpresshx/api/_php/Native.hx
+-resource project-api/wordpresshx/api/_php/PhpPosts.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpPosts.hx
+-resource project-api/wordpresshx/api/_php/PhpSiteInfo.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpSiteInfo.hx
 -resource ../../tooling/php-quality/composer.json@wordpresshx-php-quality-composer-json
 -resource ../../tooling/php-quality/composer.lock@wordpresshx-php-quality-composer-lock
 -resource ../../tooling/php-quality/phpcs-compat-private.xml@wordpresshx-php-quality-phpcs-compat-private
