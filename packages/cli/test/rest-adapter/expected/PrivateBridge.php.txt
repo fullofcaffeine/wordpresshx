@@ -118,20 +118,27 @@ class PrivateBridge {
 	public static function recent(\WP_REST_Request $request) {
 		unset( $request );
 		$result = \Private\Probe\Notes::recent();
+		$items = self::haxe_items( $result );
+		if ( null === $items ) {
+			return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared type.', array(
+				'status' => 500,
+			) );
+		}
 		$list = array();
-		foreach ( $result->arr as $item ) {
+		foreach ( $items as $item ) {
 			$item = (array) $item;
 			$item = array(
 				'id'   => $item['id'] ?? null,
 				'tags' => $item['tags'] ?? null,
 			);
-			if ( ! ( $item['tags'] instanceof \Private\Probe\Array_hx ) ) {
+			$items_2 = self::haxe_items( $item['tags'] );
+			if ( null === $items_2 ) {
 				return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared type.', array(
 					'status' => 500,
 				) );
 			}
 			$list_2 = array();
-			foreach ( $item['tags']->arr as $item_2 ) {
+			foreach ( $items_2 as $item_2 ) {
 				if ( ! ( \is_string( $item_2 ) ) ) {
 					return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared type.', array(
 						'status' => 500,
@@ -170,13 +177,14 @@ class PrivateBridge {
 			'name'  => $record['author']['name'] ?? null,
 			'posts' => $record['author']['posts'] ?? null,
 		);
-		if ( ! ( $record['counts'] instanceof \Private\Probe\Array_hx ) ) {
+		$items = self::haxe_items( $record['counts'] );
+		if ( null === $items ) {
 			return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared type.', array(
 				'status' => 500,
 			) );
 		}
 		$list = array();
-		foreach ( $record['counts']->arr as $item ) {
+		foreach ( $items as $item ) {
 			if ( ! ( \is_int( $item ) && $item >= -2147483648 && $item <= 2147483647 ) ) {
 				return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared type.', array(
 					'status' => 500,
@@ -191,6 +199,16 @@ class PrivateBridge {
 		return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared type.', array(
 			'status' => 500,
 		) );
+	}
+
+	/**
+	 * The items of a Haxe Array from the private runtime, or null for any other value.
+	 *
+	 * @param mixed $value A value that a route handler returned, or a part of it.
+	 * @return array<int, mixed>|null The items, or null when the value is not a Haxe Array.
+	 */
+	private static function haxe_items($value): ?array {
+		return $value instanceof \Private\Probe\Array_hx ? $value->arr : null;
 	}
 
 	/**

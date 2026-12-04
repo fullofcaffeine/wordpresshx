@@ -29,8 +29,11 @@ final class PhpTargetRules {
 	/** Route parameter names that the generated REST adapter uses for its own variables, or that PHP reserves. */
 	public static final REST_ADAPTER_VARIABLES = ["request", "record", "this"];
 
+	/** The private adapter method that reads the items of a Haxe `Array` that a route answers. */
+	public static inline final ITEMS_METHOD = "haxe_items";
+
 	/** Methods that the adapter class declares for itself, compared as `adapterMethodKey` compares names. */
-	static final ADAPTER_METHODS = ["registerrestroutes", "registerblocks"];
+	static final ADAPTER_METHODS = ["registerrestroutes", "registerblocks", ITEMS_METHOD];
 
 	/** A relative PHP namespace, such as `Recipe\Cards`. */
 	public static function validNamespace(namespace:String):Bool {

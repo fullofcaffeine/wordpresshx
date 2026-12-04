@@ -165,6 +165,7 @@ final class PrintRestAdapters {
 			PluginRestAdapter.handlerMethod(plan, find, privateClass),
 			PluginRestAdapter.handlerMethod(plan, recent, privateClass),
 			PluginRestAdapter.handlerMethod(plan, summary, privateClass),
+			PluginRestAdapter.itemsMethod("\\Private\\Probe\\Array_hx", source),
 			PluginRestAdapter.permissionMethod("edit_posts", source)
 		];
 		for (route in routes) {

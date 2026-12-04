@@ -62,6 +62,9 @@ class PluginPrivatePhpProfile {
 			for (handler in plan.routeHandlers()) {
 				methods.push(PluginRestAdapter.handlerMethod(plan, handler, runtime.identity.phpClass));
 			}
+			if (PluginRestAdapter.answersArrays(plan)) {
+				methods.push(PluginRestAdapter.itemsMethod("\\" + runtime.identity.phpClass(PluginRestAdapter.ARRAY_CLASS), pluginSource(plan)));
+			}
 			for (method in PluginSettingsAdapter.methods(plan, runtime.identity.phpClass, className -> markupClass(markup, className))) {
 				methods.push(method);
 			}

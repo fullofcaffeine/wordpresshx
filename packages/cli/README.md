@@ -570,12 +570,14 @@ field by field and item by item, from the values that the private runtime
 returns (an anonymous structure, read through `(array)`, and the runtime's
 `Array_hx`, read through `->arr`), and checks every value's type. A result
 that does not match its declared type at any depth, such as null from a
-handler that does not return `Null<Record>`, answers 500. One value is not
-checked: when the handler's own result is an `Array`, the adapter reads it
-as the `Array_hx` that the private runtime documents. The PHP quality gate
-(PHPStan level 6, which treats PHPDoc types as certain) refuses a check of it
-as always true. Its items are checked, and so is every array inside the
-answer. An enum abstract is
+handler that does not return `Null<Record>`, answers 500. Every array, the
+handler's own result included, is read through one private adapter method,
+`haxe_items`, which returns the items of an `Array_hx` and null for any other
+value. So a handler that returns null for an `Array<T>`, which Haxe allows
+without null safety, answers 500 from the adapter's own check. The private
+compile also checks that each handler returns the answer type the plan
+records, so a project macro that rewrites a planned answer fails the
+build. An enum abstract is
 checked as its underlying `string` or `int`, not against its constants.
 Enum abstracts are admitted in answers only: a path value and a hook argument
 are still a `String`, `Int` or `Bool`.
@@ -609,8 +611,9 @@ Compile errors, each at the line that causes it:
   `Array`, `Null<Array<T>>` (an empty array is `[]`), a value type with no
   JSON encoding such as `Float`, an enum abstract over another type, a
   nullable value inside the answer, an optional field, an empty record at
-  any depth, and a handler whose PHP adapter method name collides with
-  another callback or a generated permission check.
+  any depth, a type that contains itself (a typedef whose field holds it),
+  and a handler whose PHP adapter method name collides with another callback,
+  a generated permission check, or the adapter's `haxe_items`.
 
 `packages/cli/scripts/test-project-api.py` compiles each mistake and checks
 the message and its position, checks the plan of a positive fixture against
@@ -631,9 +634,8 @@ them, with hand-written JSON.
 
 Limits: `GET` only; one namespace per plugin; path values only (no query or
 body parameters); no `Float`, maps, or optional and nullable values inside an
-answer; an enum abstract's value is not checked against its constants; a
-handler whose `Array` result is null (Haxe allows it without null safety)
-makes PHP warn and the route answer `[]`, since that result is not checked; the
+answer; a type that contains itself, such as a tree of records, is refused
+for now; an enum abstract's value is not checked against its constants; the
 only error a handler can choose is the 404 of a null record; no typed
 browser client (`wordpresshx-sdk-054`).
 

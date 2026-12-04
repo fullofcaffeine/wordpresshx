@@ -421,6 +421,13 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "Rest.get handler negative.RouteBoolEnumAbstract.show response field power type negative.Switch is an enum "
         "abstract over Bool; a response sends an enum abstract over String or Int as its value",
     ),
+    # A typedef that contains itself would expand without end.
+    "RouteRecursiveType": (
+        13,
+        "tree",
+        "Rest.get handler negative.RouteRecursiveType.tree answers negative.Node, which contains negative.Node at response "
+        "field children item; a REST answer may not contain its own type",
+    ),
     # Enum abstracts are admitted in responses only: path values and hook
     # arguments stay String, Int, and Bool.
     "RouteEnumParameter": (
@@ -917,6 +924,14 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "negative.PrivateReturnChanged.decorate is (title : String) -> String; a filter adapter returns the callback's "
         "result and an action adapter drops it, so the return type must match the plan",
     ),
+    # A rewritten plan that changes a route's answer fails in the private compile, at the handler.
+    "PrivateResponseChanged": (
+        9,
+        "lines 9-11",
+        "The plugin plan has the REST adapter check negative.PrivateResponseChanged.all for the answer Array<String>, "
+        "but negative.PrivateResponseChanged.all returns Array<{id:Int,title:String}>; the adapter checks each answer "
+        "against the planned type, so it must be the type the method returns",
+    ),
     # Compiled with wordpress-hx-block-renders naming render (see FIXTURE_DEFINES).
     "SettingsRenderUnknown": (
         25,
@@ -1004,6 +1019,12 @@ FIXTURE_DEFINES = {
     "negative.PrivateSettingsSwap": [
         "-D",
         "wordpress-hx-private-callbacks=negative.PrivateSettingsSwap.note(hook_tracer_signature:String,hook_tracer_greeting:String)",
+        "--macro",
+        "wordpresshx.WordPress.checkPrivateCallbacks()",
+    ],
+    "negative.PrivateResponseChanged": [
+        "-D",
+        "wordpress-hx-private-responses=negative.PrivateResponseChanged.all=Array<String>",
         "--macro",
         "wordpresshx.WordPress.checkPrivateCallbacks()",
     ],
@@ -1430,6 +1451,11 @@ namespace {
     $results['recentRecords'] = $describe(\Acme\Probe\PrivateBridge::recent(new \WP_REST_Request(array())));
     \Private\Probe\Notes::$next = $list(array());
     $results['recentEmpty'] = $describe(\Acme\Probe\PrivateBridge::recent(new \WP_REST_Request(array())));
+    // The handler's own Array result is read through haxe_items too: null or a PHP array answers 500.
+    \Private\Probe\Notes::$next = null;
+    $results['recentNull'] = $describe(\Acme\Probe\PrivateBridge::recent(new \WP_REST_Request(array())));
+    \Private\Probe\Notes::$next = array((object) array('id' => 1, 'tags' => $list(array())));
+    $results['recentPhpArray'] = $describe(\Acme\Probe\PrivateBridge::recent(new \WP_REST_Request(array())));
     \Private\Probe\Notes::$next = $list(array((object) array('id' => 3, 'tags' => $list(array(5)))));
     $results['recentWrongTag'] = $describe(\Acme\Probe\PrivateBridge::recent(new \WP_REST_Request(array())));
     \Private\Probe\Notes::$next = $list(array((object) array('id' => 4294967301, 'tags' => $list(array()))));
@@ -1466,9 +1492,8 @@ namespace {
 # answers 500. A handler that returns Null<Record> answers 404 for null, and
 # 200 or 500 for a record as the others do. Arrays and nested records are
 # rebuilt as PHP lists and arrays with only their declared fields; an item, a
-# nested field, or a nested list that is not the runtime's Array_hx (a PHP
-# array or null) answers 500. The handler's own Array result is trusted to be
-# an Array_hx, as the private runtime documents it.
+# nested field, or a list that is not the runtime's Array_hx (a PHP array or
+# null), at the top or nested, answers 500.
 REST_ADAPTER_BEHAVIOR = {
     "calls": [
         "show(7)",
@@ -1480,7 +1505,7 @@ REST_ADAPTER_BEHAVIOR = {
         "find(11)",
         "find(12)",
         "find(13)",
-        *(["recent()"] * 5),
+        *(["recent()"] * 7),
         *(["summary()"] * 4),
     ],
     "checked": ["edit_posts"],
@@ -1500,6 +1525,8 @@ REST_ADAPTER_BEHAVIOR = {
         "foundTextId": {"error": "rest_invalid_param", "data": {"status": 400}},
         "recentRecords": {"response": 200, "data": [{"id": 1, "tags": ["soup", "quick"]}, {"id": 2, "tags": []}]},
         "recentEmpty": {"response": 200, "data": []},
+        "recentNull": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
+        "recentPhpArray": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
         "recentWrongTag": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
         "recentWideId": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
         "recentTagsNotHaxe": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prove a Haxe-only plugin's typed REST routes, declared hooks, and plugin ZIP in real WordPress 7.0.
 
-The test scaffolds a plugin project, declares five routes in Haxe, and
+The test scaffolds a plugin project, declares six routes in Haxe, and
 declares a custom filter and a custom action with Hook.declareFilter and
 Hook.declareAction, with one callback each. It builds the project with wphx
 and checks the generated registration and adapter PHP against hand-written
@@ -77,7 +77,7 @@ SITE_SOURCE = """package typed.rest;
 import wordpresshx.WordPress;
 
 /**
-\tFive GET routes in the default REST namespace, typed-rest/v1; /todos/{id}
+\tSix GET routes in the default REST namespace, typed-rest/v1; /todos/{id}
 \tand /items share one handler. Two hooks the plugin declares for other code to fire.
 **/
 final class Site {
@@ -91,7 +91,8 @@ final class Site {
 \t\t\tRest.get("/items/{id:[^/]+}", Public, Todos.show),
 \t\t\tRest.get("/greetings/{name:[a-z-]+}", Public, Todos.greet),
 \t\t\tRest.get("/lookup/{id}", Public, Todos.lookup),
-\t\t\tRest.get("/todos", Public, Todos.all)
+\t\t\tRest.get("/todos", Public, Todos.all),
+\t\t\tRest.get("/none", Public, Todos.none)
 \t\t]
 \t});
 }
@@ -148,6 +149,11 @@ final class Todos {
 \t/** An array of records, which WordPress sends as a JSON array. */
 \tpublic static function all():Array<Todo> {
 \t\treturn [show(1), show(2)];
+\t}
+
+\t/** Haxe without null safety lets an Array<Todo> be null; the route answers 500. */
+\tpublic static function none():Array<Todo> {
+\t\treturn null;
 \t}
 }
 """
@@ -261,6 +267,11 @@ EXPECTED_REGISTER_LINES = [
     "\t\t\t'callback'            => array( self::class, 'all' ),",
     "\t\t\t'permission_callback' => '__return_true',",
     "\t\t) );",
+    "\t\t\\register_rest_route( 'typed-rest/v1', '/none', array(",
+    "\t\t\t'methods'             => \\WP_REST_Server::READABLE,",
+    "\t\t\t'callback'            => array( self::class, 'none' ),",
+    "\t\t\t'permission_callback' => '__return_true',",
+    "\t\t) );",
 ]
 
 # Hand-written adapter lines: a native WP_REST_Request parameter, an exact type
@@ -280,9 +291,13 @@ EXPECTED_ADAPTER_LINES = [
     "\t\t\tif ( array() === $record ) {",
     "\t\t\t\treturn new \\WP_Error( 'wordpresshx_not_found', 'Not found.', array(",
     "\t\t\t\t\t'status' => 404,",
-    # Array<Todo>: each item of the runtime's Array_hx is rebuilt as a PHP array and checked.
+    # Array<Todo>: the result is read through haxe_items, which answers null for
+    # anything but the runtime's Array_hx; each item is rebuilt as a PHP array and checked.
     "\tpublic static function all(\\WP_REST_Request $request) {",
-    "\t\tforeach ( $result->arr as $item ) {",
+    "\t\t$items = self::haxe_items( $result );",
+    "\t\tif ( null === $items ) {",
+    "\t\tforeach ( $items as $item ) {",
+    "\tprivate static function haxe_items($value): ?array {",
     "\t\t\t$item = (array) $item;",
     "\t\t\t$list[] = $item;",
     "\t\t$result = $list;",
@@ -529,6 +544,18 @@ HTTP_CASES = (
         200,
         [{"id": 1, "title": "Todo 1", "done": False}, {"id": 2, "title": "Todo 2", "done": True}],
     ),
+    # Todos.none returns null for its Array<Todo>; the adapter's own check answers 500.
+    (
+        None,
+        "/typed-rest/v1/none",
+        "",
+        500,
+        {
+            "code": "wordpresshx_invalid_response",
+            "message": "The route handler returned a value that does not match its declared type.",
+            "data": {"status": 500},
+        },
+    ),
 )
 
 
@@ -545,7 +572,7 @@ def route_entry(callback: str, permission: object, args: object) -> list[dict[st
 
 INT_ARGUMENT = {"id": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647}}
 
-# Hand-written: how WP_REST_Server::get_routes() reports the five registrations.
+# Hand-written: how WP_REST_Server::get_routes() reports the six registrations.
 EXPECTED_ROUTES = {
     "registration": {"priority": 10, "acceptedArgs": 0},
     "routes": {
@@ -555,6 +582,7 @@ EXPECTED_ROUTES = {
         "/typed-rest/v1/lookup/(?P<id>\\d+)": route_entry("lookup", "__return_true", INT_ARGUMENT),
         # register_rest_route gives a route without args an empty array, which JSON writes as [].
         "/typed-rest/v1/todos": route_entry("all", "__return_true", []),
+        "/typed-rest/v1/none": route_entry("none", "__return_true", []),
     },
     "wordpressVersion": "7.0",
 }
@@ -640,6 +668,7 @@ def check_generated(plugin: Path) -> None:
         "greet(WP_REST_Request):WP_REST_Response|WP_Error",
         "lookup(WP_REST_Request):WP_REST_Response|WP_Error",
         "all(WP_REST_Request):WP_REST_Response|WP_Error",
+        "none(WP_REST_Request):WP_REST_Response|WP_Error",
         "can_edit_posts(WP_REST_Request):bool",
     ], manifest["publicBoundary"]
 
@@ -773,6 +802,7 @@ def source_line(source: str, text: str) -> int:
 
 
 TITLE_LINE = source_line(TODOS_SOURCE, chr(9) + "public static function titleWithSaves(")
+ALL_LINE = source_line(TODOS_SOURCE, chr(9) + "public static function all(")
 
 # Rewrites that the plan reader accepts, each a list of (text in the
 # SDK-written plan, replacement) applied in order, then the expected code,
@@ -781,6 +811,20 @@ TITLE_LINE = source_line(TODOS_SOURCE, chr(9) + "public static function titleWit
 # (WordPress.checkPrivateCallbacks), so a declared hook's callback is refused
 # at the method as any other.
 COMPILE_TAMPERING = (
+    # A route's planned answer changes; the reader accepts an array of strings,
+    # and the private compile compares it with the handler's real return type.
+    (
+        [
+            (
+                '"response":{"items":[{"name":"id","type":"Int"},{"name":"title","type":"String"},{"name":"done","type":"Bool"}]}',
+                '"response":{"items":"String"}',
+            )
+        ],
+        "WPHX5200",
+        f"src/typed/rest/Todos.hx:{ALL_LINE}:",
+        "The plugin plan has the REST adapter check typed.rest.Todos.all for the answer Array<String>, but "
+        "typed.rest.Todos.all returns Array<{id:Int,title:String,done:Bool}>; ",
+    ),
     # The callback parameter is renamed; its type still fits the contract.
     (
         [

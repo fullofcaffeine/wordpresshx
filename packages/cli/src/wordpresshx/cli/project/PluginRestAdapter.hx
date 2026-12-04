@@ -40,9 +40,7 @@ class PluginRestAdapter {
 		structure, read through `(array)`, and the runtime's `Array_hx`, read
 		through `->arr`). A result that does not match its declared type at
 		any depth (for example null from a handler that does not return
-		`Null<Record>`) answers 500. The one value not checked is the
-		handler's own result when it is an `Array`: it is read as the
-		`Array_hx` the private runtime documents (see `convert`). Only exact values reach the typed Haxe
+		`Null<Record>`, or null for an `Array`) answers 500. Only exact values reach the typed Haxe
 		method and the JSON response, and only the declared fields reach the
 		response.
 
@@ -69,7 +67,7 @@ class PluginRestAdapter {
 			result.push(PhpComment(NULL_RECORD));
 			result.push(PhpIf(PhpBinop("===", PhpLongArray([]), top), [PhpReturn(error("wordpresshx_not_found", "Not found.", 404))]));
 		}
-		final converted = convert(handler.response, top, true, 1, "\\" + privateClass(ARRAY_CLASS), null);
+		final converted = convert(handler.response, top, true, 1, null);
 		final success = PhpReturn(PhpNew("\\WP_REST_Response", [top, PhpInt(200)]));
 		final respond:Array<PhpStmt> = result.concat(converted.prepare).concat(switch converted.check {
 			case null: [success];
@@ -148,25 +146,22 @@ class PluginRestAdapter {
 	}
 
 	/** The class of a Haxe `Array` in the private runtime, relative to its prefix. */
-	static inline final ARRAY_CLASS = "Array_hx";
+	public static inline final ARRAY_CLASS = "Array_hx";
 
 	/**
 		Statements that turn the Haxe value in `target` into the JSON-ready PHP
 		value of `type` in place, returning 500 where a nested value does not
 		match, and the check that the remaining scalar values must pass,
 		appended to `chain` so that it prints as one flat `&&` list (null when
-		everything is checked already). `read` is true for the handler's own
-		result: the caller has already read a record with `(array)`, and an
-		array is trusted to be the runtime's `Array_hx`, because the private
-		runtime documents the method as returning one and the PHP quality gate
-		(PHPStan with PHPDoc types treated as certain) refuses a check that it
-		considers always true. A nested record is read with `(array)`, and a
-		nested array must be an `Array_hx`, since a value read from a record
-		can be anything. The items of an array are converted into a new PHP
-		list. `depth` numbers the list variables of nested arrays.
+		everything is checked already). A record is read with `(array)`
+		unless `read` says the caller already did. An array, at the top or
+		nested, is read through `haxe_items`, which returns the items of the
+		runtime's `Array_hx` and null for any other value, such as null from a
+		handler that returns `Array<T>` without null safety; the items are
+		converted into a new PHP list. `depth` numbers the variables of nested
+		arrays.
 	**/
-	static function convert(type:PluginResponse, target:PhpExpr, read:Bool, depth:Int, arrayClass:String,
-			chain:Null<PhpExpr>):{prepare:Array<PhpStmt>, check:Null<PhpExpr>} {
+	static function convert(type:PluginResponse, target:PhpExpr, read:Bool, depth:Int, chain:Null<PhpExpr>):{prepare:Array<PhpStmt>, check:Null<PhpExpr>} {
 		return switch type {
 			case ResponseValue(value):
 				{prepare: [], check: PluginHookAdapter.typeCheck(chain, value, target)};
@@ -178,7 +173,7 @@ class PluginRestAdapter {
 				])));
 				var check = chain;
 				for (field in fields) {
-					final converted = convert(field.type, PhpArrayRead(target, PhpString(field.name)), false, depth, arrayClass, check);
+					final converted = convert(field.type, PhpArrayRead(target, PhpString(field.name)), false, depth, check);
 					for (statement in converted.prepare) {
 						prepare.push(statement);
 					}
@@ -187,27 +182,64 @@ class PluginRestAdapter {
 				{prepare: prepare, check: check};
 			case ResponseList(item):
 				final suffix = depth == 1 ? "" : "_" + depth;
+				final items = PhpVar("items" + suffix);
 				final list = PhpVar("list" + suffix);
 				final element = PhpVar("item" + suffix);
-				final converted = convert(item, element, false, depth + 1, arrayClass, null);
+				final converted = convert(item, element, false, depth + 1, null);
 				final loop:Array<PhpStmt> = converted.prepare.copy();
 				final itemCheck = converted.check;
 				if (itemCheck != null) {
 					loop.push(PhpIf(PhpNot(PhpParenthesized(itemCheck)), [PhpReturn(invalidResponse())]));
 				}
 				loop.push(PhpAssign(PhpArrayAppend(list), element));
-				final guard:Array<PhpStmt> = read ? [] : [
-					PhpIf(PhpNot(PhpParenthesized(PhpInstanceOf(target, arrayClass))), [PhpReturn(invalidResponse())])
-				];
 				{
-					prepare: guard.concat([
+					prepare: [
+						PhpLocal("items" + suffix, PhpStaticCall("self", PhpTargetRules.ITEMS_METHOD, [target])),
+						PhpIf(PhpBinop("===", PhpNull, items), [PhpReturn(invalidResponse())]),
 						PhpLocal("list" + suffix, PhpLongArray([])),
-						PhpForeach(PhpObjectProperty(target, "arr"), "item" + suffix, loop),
+						PhpForeach(items, "item" + suffix, loop),
 						assign(target, list)
-					]),
+					],
 					check: chain
 				};
 		};
+	}
+
+	/** Whether a route of the plan answers an array somewhere, so the adapter needs `haxe_items`. */
+	public static function answersArrays(plan:PluginPlan):Bool {
+		for (handler in plan.routeHandlers()) {
+			if (containsList(handler.response)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	static function containsList(response:PluginResponse):Bool {
+		return switch response {
+			case ResponseValue(_): false;
+			case ResponseList(_): true;
+			case ResponseRecord(fields): Lambda.exists(fields, field -> containsList(field.type));
+		};
+	}
+
+	/**
+		`haxe_items`: the items of a Haxe `Array` from the private runtime,
+		or null for any other value. Every array that a route answers is read
+		through it, so a value that is not an `Array_hx`, such as null,
+		answers 500 instead of reaching `->arr`.
+	**/
+	public static function itemsMethod(arrayClass:String, source:PhpSourceRange):PhpMethod {
+		final value = PhpVar("value");
+		final documentation = new PhpMethodDoc("The items of a Haxe Array from the private runtime, or null for any other value.", [
+			new PhpDocParameter(id("value"), PhpDocType.mixed(), "A value that a route handler returned, or a part of it.")
+		],
+			PhpDocType.union([PhpDocType.array(PhpDocType.integer(), PhpDocType.mixed()), named("null")]),
+			"The items, or null when the value is not a Haxe Array.");
+		return new PhpMethod(PhpPrivate, true, false, id(PhpTargetRules.ITEMS_METHOD), [PhpParameter.named(id("value"))], source,
+			PhpNullableType(PhpArrayType), [
+				PhpReturn(PhpTernary(PhpInstanceOf(value, arrayClass), PhpObjectProperty(value, "arr"), PhpNull))
+			], null, documentation);
 	}
 
 	/** `$name = value;` for a variable, `target = value;` for an array element. */
