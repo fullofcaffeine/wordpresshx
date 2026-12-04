@@ -100,6 +100,7 @@ class WphxMain {
 				+ '  init [name]        Initialize the current existing directory\n'
 				+ '  build [--dry-run]  Type, validate, and atomically publish\n'
 				+ '  check              Run the complete no-publication gate\n'
+				+ '  test               Run the Haxe tests of the test roots\n'
 				+ '  inspect            Explain project, inputs, build, or provenance\n'
 				+ '  clean              Remove only exact manifest-owned files\n'
 				+ '  doctor             Diagnose exact pins without mutation\n'

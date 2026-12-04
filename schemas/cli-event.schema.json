@@ -91,7 +91,8 @@
         "service-start",
         "service-readiness",
         "watching",
-        "shutdown"
+        "shutdown",
+        "test"
       ]
     },
     "status": {
@@ -271,6 +272,28 @@
         },
         "url": {
           "$ref": "#/$defs/loopbackUrl"
+        },
+        "adminLogin": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "url",
+            "user",
+            "password"
+          ],
+          "properties": {
+            "url": {
+              "$ref": "#/$defs/loopbackUrl"
+            },
+            "user": {
+              "type": "string",
+              "minLength": 1
+            },
+            "password": {
+              "type": "string",
+              "minLength": 32
+            }
+          }
         },
         "readiness": {
           "enum": [

@@ -1338,6 +1338,11 @@ def real_wordpress_dev_cycle(
         assert isinstance(ready_url, str)
         assert ready["payload"]["reload"] == "full-page"
         assert ready["payload"]["readiness"] == "http"
+        # The admin login of the site that wphx dev installed, for the developer.
+        admin_login = ready["payload"]["adminLogin"]
+        assert admin_login["url"] == ready_url.rstrip("/") + "/wp-admin/", admin_login
+        assert admin_login["user"] == "wordpresshx_admin", admin_login
+        assert re.fullmatch(r"[0-9a-f]{64}", admin_login["password"]) is not None
 
         request = urllib.request.Request(ready_url, headers={"Cache-Control": "no-cache"})
         with urllib.request.urlopen(request, timeout=20) as response:

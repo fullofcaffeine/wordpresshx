@@ -3,6 +3,7 @@
 The repository is still establishing its durable documentation structure.
 
 - [Why WordPressHx: the case against hand-written PHP plus JavaScript, with evidence and tradeoffs](why-wordpresshx.md)
+- [Research: a TypeScript edition via genes-ts, and a Haxe port of WordPress (2026-12-03, research only)](research/typescript-edition-and-wordpress-port.md)
 - [Product authority](product/README.md)
 - [ADR process and template](adr/README.md)
 - [Semantic plan and emitter contract](adr/006-semantic-plan-and-emitter-contract.md)

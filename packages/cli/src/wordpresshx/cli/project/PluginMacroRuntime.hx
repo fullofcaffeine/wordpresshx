@@ -19,20 +19,44 @@ class PluginMacroRuntime {
 	/** The package that the compile-time API owns; no project module may live in it. */
 	static inline final API_PACKAGE = "wordpresshx";
 
+	/** The runner that `wphx test` compiles, packaged outside the API prefix so that builds do not write it. */
+	static inline final TEST_RUNNER_RESOURCE_ID = "wordpresshx-test-runner";
+
+	static inline final TEST_RUNNER_MODULE = "wordpresshx/TestRunner.hx";
+
 	static inline final TEMPORARY_PREFIX = "wordpresshx-plugin-plan-";
 
 	public static function prepare(context:ProjectContext):PluginMacroInvocation {
+		return materialize(context, false, context.bootstrap.sourceRoots.copy());
+	}
+
+	/**
+		The invocation of `wphx test`. It adds the test runner, the entry point
+		of that compile, and counts the test roots as source roots, so that test
+		code keeps the markup package boundary of source code. The shadow check
+		already refuses a project module at `wordpresshx/TestRunner.hx`.
+	**/
+	public static function prepareTests(context:ProjectContext):PluginMacroInvocation {
+		return materialize(context, true, context.bootstrap.sourceRoots.concat(context.bootstrap.testRoots));
+	}
+
+	static function materialize(context:ProjectContext, withTestRunner:Bool, sourceRoots:Array<String>):PluginMacroInvocation {
 		assertNoProjectShadow(context);
 		final temporaryRoot = Fs.mkdtempSync(Path.join(Os.tmpdir(), TEMPORARY_PREFIX));
 		final sourceRoot = Path.join(temporaryRoot, "source");
 		writeProjectApi(sourceRoot);
+		if (withTestRunner) {
+			final runnerPath = Path.join(sourceRoot, TEST_RUNNER_MODULE);
+			ensureDirectory(Path.dirname(runnerPath));
+			Fs.writeFileSync(runnerPath, testRunnerSource(), {flag: "wx", mode: 0x1a4});
+		}
 		return {
 			temporaryRoot: temporaryRoot,
 			sourceRoot: sourceRoot,
 			planPath: Path.join(temporaryRoot, "plugin-plan.json"),
 			projectId: PluginPlanReader.configuredProjectId(context),
 			profileId: context.profileId(),
-			sourceRoots: context.bootstrap.sourceRoots.copy()
+			sourceRoots: sourceRoots
 		};
 	}
 
@@ -56,6 +80,14 @@ class PluginMacroRuntime {
 			throw new CliFailure("WPHX3300", "packaged Haxe project API resource is missing", 70, "haxe-typing-and-plan");
 		}
 		return modules;
+	}
+
+	static function testRunnerSource():String {
+		final source = Resource.getString(TEST_RUNNER_RESOURCE_ID);
+		if (source == null || source.length == 0) {
+			throw new CliFailure("WPHX3300", "packaged Haxe test runner resource is missing", 70, "haxe-typing-and-plan");
+		}
+		return source;
 	}
 
 	static function projectApiSource(module:String):String {

@@ -16,6 +16,7 @@ import wordpresshx.cli.project.development.DevelopmentPlan.DevelopmentCommand;
 import wordpresshx.cli.project.development.DevelopmentPlan.DevelopmentService;
 import wordpresshx.cli.project.development.DevelopmentPlan.DevelopmentServiceKind;
 import wordpresshx.cli.project.development.DevelopmentProcessLaunch.DevelopmentProcessOwnership;
+import wordpresshx.cli.project.development.DevelopmentProcessLaunch.WordPressAdminLogin;
 
 private typedef OwnedSpawnOptions = {
 	> js.node.ChildProcessSpawnOptions,
@@ -32,6 +33,7 @@ class RunningService {
 	public final port:Int;
 	public final url:String;
 	public final wordpressPluginEntry:Null<String>;
+	public final adminLogin:Null<WordPressAdminLogin>;
 	public var alive(default, null) = true;
 	public var stopping(default, null) = false;
 
@@ -87,7 +89,8 @@ class RunningService {
 		final child = ChildProcess.spawn(executable, arguments, spawnOptions);
 		try {
 			final plugin = project.deployablePlugin;
-			return new RunningService(service, port, child, treeOwned, windowsOwned, events, onFailure, launch.cleanup, plugin == null ? null : plugin.entry);
+			return new RunningService(service, port, child, treeOwned, windowsOwned, events, onFailure, launch.cleanup, plugin == null ? null : plugin.entry,
+				launch.adminLogin);
 		} catch (error:Exception) {
 			child.kill("SIGKILL");
 			throw error;
@@ -95,7 +98,8 @@ class RunningService {
 	}
 
 	function new(service:DevelopmentService, port:Int, child:NodeChildProcess, treeOwned:Bool, windowsOwned:Bool, events:DevelopmentEvents,
-			onFailure:RunningService->CliFailure->Void, cleanup:Null<(Void->Void)->Void>, wordpressPluginEntry:Null<String>) {
+			onFailure:RunningService->CliFailure->Void, cleanup:Null<(Void->Void)->Void>, wordpressPluginEntry:Null<String>,
+			adminLogin:Null<WordPressAdminLogin>) {
 		this.service = service;
 		this.port = port;
 		this.child = child;
@@ -105,6 +109,7 @@ class RunningService {
 		this.onFailure = onFailure;
 		this.cleanup = cleanup;
 		this.wordpressPluginEntry = wordpressPluginEntry;
+		this.adminLogin = adminLogin;
 		this.url = service.url.scheme + "://127.0.0.1:" + port + service.url.path;
 		capture(child.stdout);
 		capture(child.stderr);
@@ -288,7 +293,8 @@ class RunningService {
 			workingDirectory: workingDirectory,
 			environment: environment,
 			ownership: OwnedProcessTree,
-			cleanup: null
+			cleanup: null,
+			adminLogin: null
 		};
 	}
 
