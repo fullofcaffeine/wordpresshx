@@ -392,18 +392,26 @@ reflaxe.php compiles, receives a record (a PHP array). The two lanes never pass
 a settings value to each other.
 
 The compiler reports a positioned error for unknown field metadata, a field
-without a constant default, a type other than `String` or `Bool`, a field
-name that would not read back from its option, two fields that store one
-option, a page slug that collides or is one of WordPress's own settings groups
-(`general`, `discussion`, `media`, `reading`, `writing`, `misc`, `options`,
-`privacy`: saving the page would save every core option in the group), a title
-or label with characters WordPress would print as markup, a sanitize method
-of another type or for a field the class does not have, a callback that takes
-a settings class the plugin does not list, and a hook callback or route
-handler whose name collides with a generated adapter method. The wphx plan
-reader checks the same rules again. The prefix rule does not reject a core
-option name that happens to start with the plugin slug (plugin `blog` and an
-option `blog_public` that `@:option` names).
+without a constant default, a text default outside printable ASCII, a type
+other than `String` or `Bool`, a field name that would not read back from its
+option, two fields that store one option, an option that WordPress itself
+stores (one that `populate_options()` creates in WordPress 7.0, such as
+`page_on_front` for plugin `page` and field `onFront`, or one that ends in
+`user_roles`, where WordPress keeps the roles after the table prefix), a
+settings class with `@:native`, a page slug that collides or is one of
+WordPress's own settings groups (`general`, `discussion`, `media`, `reading`,
+`writing`, `misc`, `options`, `privacy`: saving the page would save every
+core option in the group), a title or label with characters WordPress would
+print as markup, a sanitize method of another type or for a field the class
+does not have, a callback that takes a settings class the plugin does not
+list, and a hook callback or route handler whose name collides with a
+generated adapter method. The wphx plan reader checks the same rules again.
+The plan cannot record which class field a value comes from in a way the
+reader could verify, so the private stock compile also types the plugin
+declaration and compares the settings it derives with the plan's, page by
+page and field by field, including each sanitize method; a plan rewritten to
+swap fields, change a default, or drop a sanitize method fails there at the
+field or the `sanitize` entry.
 
 A page can also print author markup above that form: `intro` names a server
 HXX function in the plugin's markup package (`<entry package>.markup`, which

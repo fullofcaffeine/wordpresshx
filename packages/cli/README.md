@@ -869,11 +869,18 @@ call for:
   type other than `String` or `Bool` (also `Null<String>`), a field that is
   not `public final`, a method, a static member, or a constructor of its own;
 - a class that is not `@:structInit`, not final, generic, extends or
-  implements another type, has no fields, shares its module, or is in the
-  markup or editor package;
+  implements another type, has `@:native`, has no fields, shares its module,
+  or is in the markup or editor package;
+- a text default outside printable ASCII, such as one with a line break (the
+  plan receipt that wphx publishes beside the plugin is printable-ASCII JSON);
 - a field name with a digit or two capitals in a row (`showURL`: the message
   says to write `showUrl`), or an option name over WordPress's 191
   characters; an `@:option` without the plugin's prefix;
+- an option that WordPress itself stores, derived or named with `@:option`:
+  one that `populate_options()` creates in WordPress 7.0 (plugin `page` with
+  the field `onFront` would store `page_on_front`), or one that ends in
+  `user_roles`, where WordPress keeps the roles after the site's table prefix
+  (plugin `wp` with `@:option("wp_user_roles")`);
 - two fields, in one class or two, that store one option;
 - a class listed twice, two classes that give one page slug (one class name
   in two packages, or a later class named only `Settings`), a slug that is a
@@ -886,8 +893,17 @@ call for:
 The plugin plan records each page's class, and for each setting its field,
 option, kind and default, and its sanitize method. The plan reader checks a
 rewritten plan again: the slug the class and position give, the option the
-field gives (unless `@:option` named it), one page per class, a default of
-the setting's kind, and the sanitize signature.
+field gives (unless `@:option` named it), no core option, one page per class,
+a printable-ASCII default of the setting's kind, and the sanitize signature.
+The private stock compile then also types the plugin declaration, and
+`WordPress.plugin` compares what it derives there with the plan, page by page
+and field by field: the adapter builds settings objects from the plan's
+fields in order, registers the plan's defaults, and calls the plan's sanitize
+methods, so a plan rewritten to swap two fields, change a default or a kind,
+or drop or replace a sanitize method fails at the field or the `sanitize`
+entry (`WPHX5200`). The declaration is not referenced, so `-dce full` emits
+none of it. A plugin whose only Haxe-owned behavior is a settings page builds
+too; its private runtime is then only the Haxe PHP runtime.
 
 ### Settings page intro
 
@@ -1032,9 +1048,12 @@ without a default of its own gets the default with its PHP type. Saving a
 value equal to the default stores no row (`update_option` compares the value
 with what `get_option` returns), so such a site keeps following the declared
 default, and changing the default in a later version changes what it reads.
-A settings object reads every option of its page on each call; WordPress
-loads registered options with the others, so this costs no query, but a hook
-that fires very often should take only the settings it needs.
+A settings object reads every option of its page on each call. An option
+with a stored row is autoloaded with the others, so reading it costs no
+query. An option without a row (never saved, or saved equal to its default)
+costs one query the first time a request reads it; WordPress then caches its
+absence for the rest of the request. A hook that fires very often should
+take only the settings it needs.
 
 The filter is registered with `accepted_args` 1, because only the title is a
 hook argument. An action that takes only settings is registered with
@@ -1069,16 +1088,18 @@ initializers have no adapter and cannot read them. Only text and checkbox
 settings exist, with no description, sections, custom slug, menu title, or
 capability. Settings cannot be written from Haxe, and markup code reads them
 only as a parameter. `wphx dev` with settings is untested.
-`packages/cli/scripts/test-project-api.py` checks the recorded plan, 60
+`packages/cli/scripts/test-project-api.py` checks the recorded plan, 67
 positioned compile errors about settings (also the private compile's
-check), and, against stand-ins for the WordPress functions, the generated
+checks), and, against stand-ins for the WordPress functions, the generated
 page, sanitize callbacks with and without a Haxe method, readers that give the
 default for values of another PHP type, a filter and an action that take a
 settings object, and an intro that takes the record.
 `scripts/scaffold/test-plugin-settings.py` builds a plugin with two settings
 pages, a filter, a route, a block, an `admin_menu` action and an `init` action
 that takes only settings, checks the generated PHP, and refuses rewritten
-plans (18 in the plan reader, 3 in the compiles that see the methods). On
+plans (20 in the plan reader, 7 in the compiles that see the source: a
+render function, two hook callbacks, two fields swapped, a sanitize method
+dropped, a changed default, and a text setting turned into a checkbox). On
 WordPress 7.0 it checks the readers with the defaults (also `get_option`
 called by other code), that saving the defaults stores no row, that a cleared
 text and an unticked default-on box read back as saved, a valid save, an

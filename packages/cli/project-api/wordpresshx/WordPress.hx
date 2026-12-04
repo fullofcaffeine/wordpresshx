@@ -556,6 +556,12 @@ final class WordPress {
 		declaredPages = [];
 		declaredContracts = [];
 		final declared:CollectedOptions = options == null ? {hooks: [], routes: [], settingsPages: []} : readOptions(options, values);
+		final planned = plannedSettings(position);
+		if (planned != null && planned.length > declared.settingsPages.length) {
+			Context.error("The plugin plan records " + count(planned.length, "settings page") + ", but the source lists " + declared.settingsPages.length
+				+ PLANNED_RULE,
+				position);
+		}
 		validate(values, position);
 		checkAdapterNames(declared);
 		final blockRenders = collectBlockRenders(position);
@@ -883,20 +889,96 @@ final class WordPress {
 			}
 		}
 		final introExpr = values.get("intro");
-		pages.push({
-			value: {
-				className: className,
-				slug: slug,
-				title: title,
-				menuTitle: title,
-				capability: SettingsCapability.ManageOptions,
-				settings: settings,
-				intro: introExpr == null ? null : settingsIntro(introExpr, className),
-				location: sourceLocation(position)
-			},
-			position: settingsExpr.pos
-		});
+		final page:PluginSettingsPage = {
+			className: className,
+			slug: slug,
+			title: title,
+			menuTitle: title,
+			capability: SettingsCapability.ManageOptions,
+			settings: settings,
+			intro: introExpr == null ? null : settingsIntro(introExpr, className),
+			location: sourceLocation(position)
+		};
+		checkPlannedPage(page, pages.length, position, [for (entry in collected) entry.position], [
+			for (setting in settings)
+				sanitizers.exists(setting.field) ? sanitizers.get(setting.field).pos : position
+		]);
+		pages.push({value: page, position: settingsExpr.pos});
 		return macro wordpresshx.WordPress.SettingsPageRegistration.collected;
+	}
+
+	static inline final PLANNED_RULE = "; the generated PHP follows the plan, so wphx refuses a plan that does not describe the source";
+
+	/**
+		The settings pages of the plan that wphx compiles, in the private
+		compile only: `wordpress-hx-planned-settings` names the text that
+		`PluginPlanCodec.settingsText` wrote from that plan. Elsewhere null.
+	**/
+	static function plannedSettings(position:Position):Null<Array<SettingsPageLines>> {
+		final path = Context.definedValue("wordpress-hx-planned-settings");
+		if (path == null) {
+			return null;
+		}
+		final pages = PluginPlanCodec.readSettingsText(File.getContent(path));
+		if (pages == null) {
+			Context.fatalError("wordpress-hx-planned-settings does not hold settings pages as PluginPlanCodec.settingsText writes them", position);
+		}
+		return pages;
+	}
+
+	/**
+		In the private compile, which also types the plugin declaration, check
+		that the plan describes this page exactly as the source declares it:
+		the page, then each field of its class in order (option, label, kind,
+		and default), then each field's sanitize method or its absence. The
+		adapter builds the settings object from the plan's fields in order,
+		registers the plan's defaults, and calls the plan's sanitize methods,
+		so a rewritten plan that swaps fields, changes a default, or drops a
+		sanitize method fails here, at the field or the sanitize entry.
+	**/
+	static function checkPlannedPage(page:PluginSettingsPage, index:Int, position:Position, fieldPositions:Array<Position>,
+			sanitizePositions:Array<Position>):Void {
+		final planned = plannedSettings(position);
+		if (planned == null) {
+			return;
+		}
+		final declared = PluginPlanCodec.settingsLines([page])[0];
+		if (index >= planned.length) {
+			Context.error("The plugin plan records " + count(planned.length, "settings page") + ", but the source lists " + page.className + " as page "
+				+ (index + 1) + PLANNED_RULE,
+				position);
+		}
+		final expected = planned[index];
+		if (expected.page != declared.page) {
+			Context.error("The plugin plan records settings page " + (index + 1) + " as " + expected.page + ", but the source declares " + declared.page
+				+ PLANNED_RULE,
+				position);
+		}
+		final owner = simpleName(page.className);
+		for (settingIndex in 0...declared.settings.length) {
+			final field = owner + "." + page.settings[settingIndex].field;
+			if (settingIndex >= expected.settings.length) {
+				Context.error("The plugin plan records " + count(expected.settings.length, "setting") + " for " + page.className
+					+ ", but the source declares the field " + field + " after them" + PLANNED_RULE,
+					fieldPositions[settingIndex]);
+			}
+			final setting = expected.settings[settingIndex];
+			if (setting.setting != declared.settings[settingIndex].setting) {
+				Context.error("The plugin plan records setting " + (settingIndex + 1) + " of " + page.className + " as " + setting.setting
+					+ ", but the source declares " + declared.settings[settingIndex].setting + PLANNED_RULE,
+					fieldPositions[settingIndex]);
+			}
+			if (setting.sanitize != declared.settings[settingIndex].sanitize) {
+				Context.error("The plugin plan records the sanitize method of " + field + " as " + setting.sanitize + ", but the source declares "
+					+ declared.settings[settingIndex].sanitize + PLANNED_RULE,
+					sanitizePositions[settingIndex]);
+			}
+		}
+		if (expected.settings.length > declared.settings.length) {
+			Context.error("The plugin plan records " + count(expected.settings.length, "setting") + " for " + page.className + ", but the class declares "
+				+ count(declared.settings.length, "field") + PLANNED_RULE,
+				position);
+		}
 	}
 
 	/**
@@ -921,6 +1003,12 @@ final class WordPress {
 		}
 		if (owner.module != className || owner.isPrivate) {
 			Context.error(subject + " must be the primary type of its module, " + className.split(".").join("/") + ".hx", owner.pos);
+		}
+		if (owner.meta.has(":native")) {
+			Context.error(subject
+				+
+				" must not have @:native: the generated adapter names its PHP class after the Haxe path, and reflaxe.php reads it as a record only without one",
+				owner.pos);
 		}
 		if (Context.getModule(owner.module).length != 1) {
 			Context.error(subject + " must be the only type of its module: its module holds the settings and nothing else", owner.pos);
@@ -1017,6 +1105,10 @@ final class WordPress {
 					field.pos);
 			}
 			final kind = switch [unwrap(initializer).expr, type] {
+				case [TConst(TString(text)), HookString] if (!PluginPlanRules.printableAscii(text)):
+					// The plan receipt that wphx publishes beside the plugin is canonical printable-ASCII JSON.
+					Context.error(role + "'s default must use printable ASCII in the current profile, without line breaks, tabs, or other control characters",
+						initializer.pos);
 				case [TConst(TString(text)), HookString]: TextSetting(text);
 				case [TConst(TBool(checked)), HookBool]: CheckboxSetting(checked);
 				case _: Context.error(role
@@ -1036,6 +1128,16 @@ final class WordPress {
 					+ prefix
 					+
 					"` (the plugin slug), use lowercase letters, digits, and underscores, and have at most 191 characters: WordPress asks plugins to prefix the options they own",
+					optionText == null ? field.pos : metaPosition(field, ":option"));
+			}
+			if (PluginPlanRules.coreOption(name)) {
+				Context.error(role
+					+ " stores the option "
+					+ name
+					+ ", which WordPress itself stores"
+					+ (StringTools.endsWith(name, "user_roles") ? " for the user roles of a site whose table prefix is "
+						+ name.substr(0, name.length - "user_roles".length) : "")
+					+ "; saving the page would overwrite it, so rename the field or name another option with @:option(\"...\")",
 					optionText == null ? field.pos : metaPosition(field, ":option"));
 			}
 			for (existing in settings) {

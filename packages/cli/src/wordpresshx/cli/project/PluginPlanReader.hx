@@ -158,6 +158,14 @@ class PluginPlanReader {
 				if (options.exists(setting.name)) {
 					invalid("plugin setting name is duplicated");
 				}
+				if (PluginPlanRules.coreOption(setting.name)) {
+					invalid("plugin setting name " + setting.name + " is an option WordPress itself stores");
+				}
+				switch setting.kind {
+					case TextSetting(text) if (!PluginPlanRules.printableAscii(text)):
+						invalid("plugin setting default must use printable ASCII in the current profile");
+					case _:
+				}
 				options.set(setting.name, true);
 				displayText(setting.label, "setting label");
 				final sanitize = setting.sanitize;

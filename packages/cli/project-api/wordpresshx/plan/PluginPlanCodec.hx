@@ -35,6 +35,89 @@ class PluginPlanCodec {
 		return PLAN.codec.read(json, "");
 	}
 
+	/**
+		The settings pages as text that wphx gives the private compile, which
+		derives the same text from the source and compares it line by line
+		(`WordPress.collectSettingsPage`): for each page a `page` line without
+		its settings, then for each setting a `setting` line without its
+		sanitize method and a `sanitize` line with it. Each line is canonical
+		JSON without source locations, which each compile names differently.
+	**/
+	public static function settingsText(pages:Array<PluginSettingsPage>):String {
+		final lines:Array<String> = [];
+		for (page in settingsLines(pages)) {
+			lines.push("page " + page.page);
+			for (setting in page.settings) {
+				lines.push("setting " + setting.setting);
+				lines.push("sanitize " + setting.sanitize);
+			}
+		}
+		return lines.join("\n");
+	}
+
+	/** The pages of `settingsText`, or null when the text is not what it writes. */
+	public static function readSettingsText(text:String):Null<Array<SettingsPageLines>> {
+		final pages:Array<SettingsPageLines> = [];
+		final lines = text.length == 0 ? [] : text.split("\n");
+		var index = 0;
+		while (index < lines.length) {
+			final line = lines[index];
+			if (!StringTools.startsWith(line, "page ")) {
+				return null;
+			}
+			final settings:Array<SettingLines> = [];
+			index++;
+			while (index < lines.length && StringTools.startsWith(lines[index], "setting ")) {
+				if (index + 1 >= lines.length || !StringTools.startsWith(lines[index + 1], "sanitize ")) {
+					return null;
+				}
+				settings.push({setting: lines[index].substr("setting ".length), sanitize: lines[index + 1].substr("sanitize ".length)});
+				index += 2;
+			}
+			pages.push({page: line.substr("page ".length), settings: settings});
+		}
+		return pages;
+	}
+
+	/** Each page of `settingsText` as its lines without their prefixes. */
+	public static function settingsLines(pages:Array<PluginSettingsPage>):Array<SettingsPageLines> {
+		return [
+			for (page in pages)
+				{
+					page: line(SETTINGS_PAGE.codec.write(page), ["settings"]),
+					settings: [
+						for (setting in page.settings)
+							{
+								setting: line(SETTING.codec.write(setting), ["sanitize"]),
+								sanitize: line(PlanCodec.nullable(CALLBACK.codec).write(setting.sanitize), [])
+							}
+					]
+				}
+		];
+	}
+
+	/** The keys of a merged source range. */
+	static final RANGE_KEYS = ["endColumn", "endLine", "sourcePath", "startColumn", "startLine"];
+
+	/** One line of `settingsText`: the JSON without `left` and without source ranges, also in the objects it holds. */
+	static function line(json:PlanJson, left:Array<String>):String {
+		return PlanCodec.print(withoutRanges(switch json {
+			case PlanObject(fields): PlanObject([for (field in fields) if (left.indexOf(field.name) < 0) field]);
+			case _: json;
+		}));
+	}
+
+	static function withoutRanges(json:PlanJson):PlanJson {
+		return switch json {
+			case PlanObject(fields): PlanObject([
+					for (field in fields)
+						if (RANGE_KEYS.indexOf(field.name) < 0) {name: field.name, value: withoutRanges(field.value)}
+				]);
+			case PlanArray(values): PlanArray([for (value in values) withoutRanges(value)]);
+			case _: json;
+		};
+	}
+
 	static inline final PERMISSION_KIND = "plugin route permission must be public or capability";
 
 	static final VALUE:PlanCodec<PluginHookValue> = PlanCodec.closed(PluginHookValue.ALL, value -> value,
@@ -387,6 +470,18 @@ final class PlanCodec<T> {
 		}
 		output.add("\"");
 	}
+}
+
+/** One settings page of `PluginPlanCodec.settingsText`: its `page` line and the lines of each setting. */
+typedef SettingsPageLines = {
+	final page:String;
+	final settings:Array<SettingLines>;
+}
+
+/** One setting of `PluginPlanCodec.settingsText`: the setting without its sanitize method, and the sanitize method or `null`. */
+typedef SettingLines = {
+	final setting:String;
+	final sanitize:String;
 }
 
 /**

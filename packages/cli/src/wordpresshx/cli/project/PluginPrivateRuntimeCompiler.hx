@@ -17,6 +17,7 @@ import wordpresshx.cli.Content;
 import wordpresshx.cli.closedjson.JsonValue;
 import wordpresshx.cli.scaffold.ScaffoldJson;
 import wordpresshx.plan.PluginPlan;
+import wordpresshx.plan.PluginPlanCodec;
 
 using wordpresshx.cli.project.PluginPlanTools;
 
@@ -49,6 +50,7 @@ class PluginPrivateRuntimeCompiler {
 	static inline final POLYFILL_CONSTANT = "WORDPRESSHX_PRIVATE_POLYFILLS_V1_SHA256";
 	static inline final PRIVATE_REVIEW_MAX_BYTES = 163840;
 	static final PHP_CLASS = ~/^[A-Za-z_][A-Za-z0-9_]*(?:\\[A-Za-z_][A-Za-z0-9_]*)*$/;
+	static final MODULE_PATH = ~/^(?:[a-z_][A-Za-z0-9_]*\.)*[A-Z][A-Za-z0-9_]*$/;
 	static final EXPECTED_POLYFILLS = ["mb_chr", "mb_ord", "mb_scrub", "str_starts_with"];
 
 	public static function compile(context:ProjectContext, plan:PluginPlan):PluginPrivateRuntime {
@@ -71,8 +73,11 @@ class PluginPrivateRuntimeCompiler {
 				result: null
 			});
 		}
-		if (callbacks.length == 0) {
-			invalid("private PHP compilation requires at least one compiler-resolved hook callback, route handler, or sanitize callback");
+		// A plugin whose only Haxe-owned behavior is a settings page still compiles: the
+		// adapter's settings methods ship with the private runtime, and this compile
+		// checks the plan's settings against the source.
+		if (callbacks.length == 0 && plan.settingsPages.length == 0) {
+			invalid("private PHP compilation requires at least one compiler-resolved hook callback, route handler, sanitize callback, or settings page");
 		}
 		assertNoEntryShadow(context);
 		final identity = PluginPrivateRuntimeIdentity.derive(plan);
@@ -142,6 +147,15 @@ class PluginPrivateRuntimeCompiler {
 		arguments.push("wordpress-hx-private-callbacks=" + [for (callback in callbacks) plannedEntry(callback)].join(";"));
 		arguments.push("--macro");
 		arguments.push("wordpresshx.WordPress.checkPrivateCallbacks()");
+		// The adapters build settings objects from the plan's fields in order, register the
+		// plan's defaults, and call the plan's sanitize methods. This compile also types the
+		// plugin declaration, unreferenced so that -dce full emits nothing of it, and
+		// WordPress.plugin compares what it derives from the source with the plan.
+		final plannedSettings = Path.join(temporaryRoot, "planned-settings.txt");
+		Fs.writeFileSync(plannedSettings, PluginPlanCodec.settingsText(plan.settingsPages), {flag: "wx", mode: 0x180});
+		arguments.push("-D");
+		arguments.push("wordpress-hx-planned-settings=" + plannedSettings);
+		arguments.push(declarationModule(context, plan));
 		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("haxe", arguments, {
 			cwd: emptyWorkingDirectory(context, temporaryRoot),
 			encoding: "utf8",
@@ -588,6 +602,21 @@ class PluginPrivateRuntimeCompiler {
 			+ calls.join("")
 			+ "\t}\n"
 			+ "}\n";
+	}
+
+	/** The Haxe module that holds the plugin declaration, from its project-relative path in the plan. */
+	static function declarationModule(context:ProjectContext, plan:PluginPlan):String {
+		final path = plan.location.path;
+		for (root in context.bootstrap.sourceRoots) {
+			final prefix = root + "/";
+			if (StringTools.startsWith(path, prefix) && StringTools.endsWith(path, ".hx")) {
+				final module = path.substring(prefix.length, path.length - 3).split("/").join(".");
+				if (MODULE_PATH.match(module) && MODULE_PATH.matched(0) == module) {
+					return module;
+				}
+			}
+		}
+		return invalid("the plugin declaration " + path + " is not a Haxe module in a project source root");
 	}
 
 	/**

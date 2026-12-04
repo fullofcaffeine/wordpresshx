@@ -15,8 +15,10 @@ argument builds it; this script checks the generated registrations, page
 method, sanitize callbacks (also for settings without a Haxe sanitize
 method) and readers, refuses rewritten plans (including a render entry that
 names another settings class, an action argument turned into a settings
-object, and two settings classes swapped) and an intro whose reflaxe.php
-signature differs from its stock one, installs the plugin on a fresh
+object, two settings classes swapped, and, in the private compile that also
+types the plugin declaration, two fields swapped, a sanitize method dropped,
+a changed default, and a text setting turned into a checkbox) and an intro
+whose reflaxe.php signature differs from its stock one, installs the plugin on a fresh
 checksum-pinned WordPress 7.0/MySQL site, and then drives the pages over HTTP
 as an administrator and as a subscriber. The readers get the declared
 defaults before any save, also get_option called by other code after init;
@@ -434,9 +436,56 @@ final class Tamper {
 \t\t});
 \t\treturn Context.getBuildFields();
 \t}
+
+\t/** Swap each text of `pairs` with the one after it. */
+\tpublic static function swap(pairs:Array<String>):Array<Field> {
+\t\tContext.onGenerate(_ -> {
+\t\t\tfinal path = Context.definedValue("wordpress-hx-plan-output");
+\t\t\tvar plan = File.getContent(path);
+\t\t\tvar index = 0;
+\t\t\twhile (index < pairs.length) {
+\t\t\t\tif (plan.indexOf(pairs[index]) < 0 || plan.indexOf(pairs[index + 1]) < 0) {
+\t\t\t\t\tContext.error("tamper target is missing from the plan", Context.currentPos());
+\t\t\t\t}
+\t\t\t\tplan = plan.split(pairs[index]).join("\\u0001").split(pairs[index + 1]).join(pairs[index]).split("\\u0001").join(pairs[index + 1]);
+\t\t\t\tindex += 2;
+\t\t\t}
+\t\t\tFile.saveContent(path, plan);
+\t\t});
+\t\treturn Context.getBuildFields();
+\t}
+
+\t/** Replace each match of a regular expression, for a target whose source position the plan records. */
+\tpublic static function pattern(expression:String, to:String):Array<Field> {
+\t\tContext.onGenerate(_ -> {
+\t\t\tfinal path = Context.definedValue("wordpress-hx-plan-output");
+\t\t\tfinal plan = File.getContent(path);
+\t\t\tfinal rewritten = new EReg(expression, "g").replace(plan, to);
+\t\t\tif (rewritten == plan) {
+\t\t\t\tContext.error("tamper target is missing from the plan", Context.currentPos());
+\t\t\t}
+\t\t\tFile.saveContent(path, rewritten);
+\t\t});
+\t\treturn Context.getBuildFields();
+\t}
 \t#end
 }
 """
+
+
+def install(original: str, replacement: str) -> str:
+    """The tamper call that replaces each `original` in the plan with `replacement`."""
+    return f"greeting.settings.Tamper.install('{original}', '{replacement}')"
+
+
+def swap(*texts: str) -> str:
+    """The tamper call that swaps each pair of texts in the plan."""
+    return "greeting.settings.Tamper.swap([" + ", ".join(f"'{text}'" for text in texts) + "])"
+
+
+def pattern(expression: str, replacement: str) -> str:
+    """The tamper call that replaces each match of a regular expression (backslashes doubled for the Haxe string)."""
+    return f"greeting.settings.Tamper.pattern('{expression.replace(chr(92), chr(92) * 2)}', '{replacement}')"
 
 # (text in the SDK-written plan, replacement, expected WPHX3301 message). A
 # project macro can rewrite the plan after Haxe typing succeeded; the plan
@@ -479,6 +528,20 @@ PLAN_TAMPERING = (
         '"label":"Greeting text"',
         '"label":"<b>Greeting</b>"',
         "plugin settings setting label is outside the plain-text alphabet WordPress prints as HTML",
+    ),
+    # A text default is printable ASCII, also in a rewritten plan (the JSON escape \n is a line break;
+    # its backslash is doubled once for the Haxe string the tamper macro receives).
+    (
+        '"kind":{"default":"Hello","type":"text"}',
+        '"kind":{"default":"Hel\\\\nlo","type":"text"}',
+        "plugin setting default must use printable ASCII in the current profile",
+    ),
+    # WordPress keeps the roles in <table prefix>user_roles; on a site whose table
+    # prefix is greeting_settings_, saving this setting would overwrite them.
+    (
+        '"name":"greeting_settings_text","namedOption":false',
+        '"name":"greeting_settings_user_roles","namedOption":true',
+        "plugin setting name greeting_settings_user_roles is an option WordPress itself stores",
     ),
     # The default's type is the kind's: a checkbox default is a boolean.
     ('"kind":{"default":true,"type":"checkbox"}', '"kind":{"default":"yes","type":"checkbox"}', "plugin compiler plan default must be a boolean"),
@@ -539,6 +602,11 @@ RENDER_TAMPERING = (
 )
 
 
+TEXT_FIELD = '\t@:label("Greeting text") public final text'
+SIGNATURE_FIELD = "\tpublic final signature"
+GREETING_PAGE_ENTRY = "\t\t\tSettingsPage.of(GreetingSettings"
+
+
 def source_line(source: str, text: str) -> int:
     """The line of the authored source where `text` starts."""
     assert source.count(text) == 1, text
@@ -552,8 +620,7 @@ COMPILE_TAMPERING = (
     # A rewritten render entry that names another settings class of the plugin:
     # the reflaxe.php compile checks the whole signature.
     (
-        RENDER_SETTINGS,
-        RENDER_SETTINGS.replace("GreetingSettings", "SignatureSettings"),
+        install(RENDER_SETTINGS, RENDER_SETTINGS.replace("GreetingSettings", "SignatureSettings")),
         "WPHX2002",
         f"src/greeting/settings/markup/GreetingBlock.hx:{source_line(GREETING_BLOCK_SOURCE, '\tpublic static function render(')}:",
         "The dynamic block greeting-settings/greeting renders with greeting.settings.markup.GreetingBlock.render("
@@ -564,9 +631,11 @@ COMPILE_TAMPERING = (
     # reader sees an action that takes only settings. The private compile checks
     # the planned signature against the real method.
     (
-        '"methodName":"noteMenu","parameters":[{"name":"context","type":"String"}],"returnType":"Void","settings":[]',
-        '"methodName":"noteMenu","parameters":[],"returnType":"Void","settings":[{"className":"greeting.settings.GreetingSettings",'
-        '"name":"context"}]',
+        install(
+            '"methodName":"noteMenu","parameters":[{"name":"context","type":"String"}],"returnType":"Void","settings":[]',
+            '"methodName":"noteMenu","parameters":[],"returnType":"Void","settings":[{"className":"greeting.settings.GreetingSettings",'
+            '"name":"context"}]',
+        ),
         "WPHX5200",
         f"src/greeting/settings/Greeting.hx:{source_line(GREETING_SOURCE, '\tpublic static function noteMenu(')}:",
         "The plugin plan has the adapter call greeting.settings.Greeting.noteMenu(context:greeting.settings.GreetingSettings), "
@@ -574,15 +643,49 @@ COMPILE_TAMPERING = (
     ),
     # The two settings classes of noteSettings swapped: both belong to the plugin.
     (
-        '"settings":[{"className":"greeting.settings.GreetingSettings","name":"greeting"},'
-        '{"className":"greeting.settings.SignatureSettings","name":"signature"}]',
-        '"settings":[{"className":"greeting.settings.SignatureSettings","name":"greeting"},'
-        '{"className":"greeting.settings.GreetingSettings","name":"signature"}]',
+        install(
+            '"settings":[{"className":"greeting.settings.GreetingSettings","name":"greeting"},'
+            '{"className":"greeting.settings.SignatureSettings","name":"signature"}]',
+            '"settings":[{"className":"greeting.settings.SignatureSettings","name":"greeting"},'
+            '{"className":"greeting.settings.GreetingSettings","name":"signature"}]',
+        ),
         "WPHX5200",
         f"src/greeting/settings/Greeting.hx:{source_line(GREETING_SOURCE, '\tpublic static function noteSettings(')}:",
         "The plugin plan has the adapter call greeting.settings.Greeting.noteSettings(greeting:greeting.settings.SignatureSettings, "
         "signature:greeting.settings.GreetingSettings), but greeting.settings.Greeting.noteSettings is (greeting : "
         "greeting.settings.GreetingSettings, signature : greeting.settings.SignatureSettings) -> Void; ",
+    ),
+    # The private compile also types the plugin declaration and compares the
+    # plan's settings with it: the adapter builds settings objects from the
+    # plan's fields in order, registers its defaults, and calls its sanitize
+    # methods. Two fields swapped, with their options:
+    (
+        swap('"field":"text"', '"field":"shout"', '"name":"greeting_settings_text"', '"name":"greeting_settings_shout"'),
+        "WPHX5200",
+        f"src/greeting/settings/GreetingSettings.hx:{source_line(GREETING_SETTINGS_SOURCE, TEXT_FIELD)}:",
+        'The plugin plan records setting 1 of greeting.settings.GreetingSettings as {"field":"shout",',
+    ),
+    # The text's sanitize method dropped. The @:build line moves Site.hx down one line.
+    (
+        pattern(r'"sanitize":\{"className":"greeting\.settings\.Greeting",[^\]]*\][^\]]*\][^}]*\}', '"sanitize":null'),
+        "WPHX5200",
+        f"src/greeting/settings/Site.hx:{source_line(SITE_SOURCE, GREETING_PAGE_ENTRY) + 1}:",
+        "The plugin plan records the sanitize method of GreetingSettings.text as null, but the source declares "
+        '{"className":"greeting.settings.Greeting","methodName":"cleanText",',
+    ),
+    # A changed default.
+    (
+        install('"kind":{"default":"Hello","type":"text"}', '"kind":{"default":"Howdy","type":"text"}'),
+        "WPHX5200",
+        f"src/greeting/settings/GreetingSettings.hx:{source_line(GREETING_SETTINGS_SOURCE, TEXT_FIELD)}:",
+        'The plugin plan records setting 1 of greeting.settings.GreetingSettings as {"field":"text","kind":{"default":"Howdy",',
+    ),
+    # A text setting without a sanitize method turned into a checkbox.
+    (
+        install('"field":"signature","kind":{"default":"","type":"text"}', '"field":"signature","kind":{"default":false,"type":"checkbox"}'),
+        "WPHX5200",
+        f"src/greeting/settings/SignatureSettings.hx:{source_line(SIGNATURE_SETTINGS_SOURCE, SIGNATURE_FIELD)}:",
+        'The plugin plan records setting 1 of greeting.settings.SignatureSettings as {"field":"signature","kind":{"default":false,',
     ),
 )
 
@@ -701,7 +804,51 @@ def build_plugin(runtime_root: Path, parent: Path) -> Path:
     reject_tampered_plans(cli, project, RENDER_TAMPERING)
     reject_compile_drift(cli, project, COMPILE_TAMPERING[:1])
     reject_intro_drift(cli, project)
+    build_settings_only(cli, parent)
     return plugin
+
+
+# A plugin whose only Haxe-owned behavior is one settings page, without a
+# sanitize method or a reader: the private runtime holds no project class.
+SETTINGS_ONLY_SITE = """package notes.page;
+
+import wordpresshx.WordPress;
+
+final class Site {
+\tpublic static final definition = WordPress.plugin({settings: [SettingsPage.of(NoteSettings)]});
+}
+"""
+
+SETTINGS_ONLY_CLASS = """package notes.page;
+
+@:structInit final class NoteSettings {
+\tpublic final note = "Remember the milk";
+}
+"""
+
+
+def build_settings_only(cli: list[str], parent: Path) -> None:
+    """A settings page alone builds: its adapter ships with a private runtime of only the Haxe PHP runtime."""
+    run([*cli, "new", "plugin", "notes-page", "--project", str(parent), "--json"])
+    project = parent / "notes-page"
+    source_root = project / "src/notes/page"
+    (source_root / "Site.hx").write_text(SETTINGS_ONLY_SITE, encoding="utf-8")
+    (source_root / "NoteSettings.hx").write_text(SETTINGS_ONLY_CLASS, encoding="utf-8")
+    result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
+    if result.returncode != 0:
+        raise SystemExit(f"a plugin with only a settings page did not build ({result.returncode}):\n{result.stdout}\n{result.stderr}")
+    plugin = project / "build/wordpress/notes-page"
+    bridge = (plugin / "includes/PrivateBridge.php").read_text(encoding="utf-8")
+    for expected in (
+        "\\register_setting(",
+        "'sanitize_callback' => array( self::class, 'sanitize_notes_page_note' )",
+        "\\get_option( 'notes_page_note', 'Remember the milk' )",
+    ):
+        if expected not in bridge:
+            raise SystemExit(f"the settings-only bridge lacks {expected!r}:\n{bridge}")
+    runtime = sorted(path.name for path in (plugin / "private/wordpresshx/runtime").rglob("*.php"))
+    if any(name in ("NoteSettings.php", "Site.php") for name in runtime):
+        raise SystemExit(f"the settings-only private runtime holds a project class: {runtime!r}")
 
 
 def tree(root: Path) -> dict[str, bytes]:
@@ -735,20 +882,15 @@ def reject_tampered_plans(cli: list[str], project: Path, cases: tuple[tuple[str,
         source_path.write_text(SITE_SOURCE, encoding="utf-8")
 
 
-def reject_compile_drift(cli: list[str], project: Path, cases: tuple[tuple[str, str, str, str, str], ...]) -> None:
-    """Each rewrite passes the plan reader and fails in a compile that sees the real methods, at the method."""
+def reject_compile_drift(cli: list[str], project: Path, cases: tuple[tuple[str, str, str, str], ...]) -> None:
+    """Each rewrite passes the plan reader and fails in a compile that sees the source, at the method or declaration."""
     source_path = project / "src/greeting/settings/Site.hx"
     tamper_path = project / "src/greeting/settings/Tamper.hx"
     published = tree(project / "build")
     tamper_path.write_text(TAMPER_MACRO, encoding="utf-8")
     try:
-        for original, replacement, code, position, message in cases:
-            source_path.write_text(
-                SITE_SOURCE.replace(
-                    "final class Site {", f"@:build(greeting.settings.Tamper.install('{original}', '{replacement}'))\nfinal class Site {{"
-                ),
-                encoding="utf-8",
-            )
+        for rewrite, code, position, message in cases:
+            source_path.write_text(SITE_SOURCE.replace("final class Site {", f"@:build({rewrite})\nfinal class Site {{"), encoding="utf-8")
             result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
             diagnostics = [
                 event["payload"]["diagnostic"]
@@ -757,9 +899,9 @@ def reject_compile_drift(cli: list[str], project: Path, cases: tuple[tuple[str, 
             ]
             text = str(diagnostics[0]["message"]) if diagnostics else ""
             if result.returncode != 6 or [item["code"] for item in diagnostics] != [code] or position not in text or message not in text:
-                raise SystemExit(f"the rewrite {original!r} was not refused at {position}:\n{result.stdout}\n{result.stderr}")
+                raise SystemExit(f"the rewrite {rewrite} was not refused at {position}:\n{result.stdout}\n{result.stderr}")
             if tree(project / "build") != published:
-                raise SystemExit(f"the rewrite {original!r} changed the published plugin")
+                raise SystemExit(f"the rewrite {rewrite} changed the published plugin")
     finally:
         tamper_path.unlink()
         source_path.write_text(SITE_SOURCE, encoding="utf-8")

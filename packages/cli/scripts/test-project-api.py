@@ -98,6 +98,9 @@ CONSTANT_PRIORITY = (
 )
 
 # case: (line, source text under the error range or "lines A-B", message)
+# The end of every message about a plan that differs from the source it was written from.
+PLANNED = "; the generated PHP follows the plan, so wphx refuses a plan that does not describe the source"
+
 NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
     # The Update URI header names the plugin's own update server. WordPress 5.8+
     # sends every installed plugin to the WordPress.org update check, and
@@ -544,6 +547,41 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "Settings class negative.settings.InterfaceSettings must not extend or implement another type: a "
         "settings class holds exactly its settings",
     ),
+    # Options that WordPress itself stores (populate_options in WordPress 7.0's
+    # wp-admin/includes/schema.php, and WP_Roles's <table prefix>user_roles).
+    "SettingsCoreOption": (
+        4,
+        'public final onFront = "";',
+        "Settings field FrontSettings.onFront stores the option page_on_front, which WordPress itself stores; saving the "
+        'page would overwrite it, so rename the field or name another option with @:option("...")',
+    ),
+    "SettingsCoreOptionNamed": (
+        4,
+        "@:option",
+        "Settings field RolesSettings.roles stores the option wp_user_roles, which WordPress itself stores for the user "
+        "roles of a site whose table prefix is wp_; saving the page would overwrite it, so rename the field or name "
+        'another option with @:option("...")',
+    ),
+    # A text default is printable ASCII: the plan receipt beside the plugin is
+    # canonical printable-ASCII JSON.
+    "SettingsDefaultLineBreak": (
+        4,
+        '"Hello\\nthere"',
+        "Settings field BrokenDefaultSettings.greeting's default must use printable ASCII in the current profile, "
+        "without line breaks, tabs, or other control characters",
+    ),
+    "SettingsDefaultNonAscii": (
+        4,
+        '"Caf\u00e9"',
+        "Settings field AccentSettings.greeting's default must use printable ASCII in the current profile, without "
+        "line breaks, tabs, or other control characters",
+    ),
+    "SettingsNative": (
+        4,
+        "lines 4-6",
+        "Settings class negative.settings.NativeSettings must not have @:native: the generated adapter names its PHP "
+        "class after the Haxe path, and reflaxe.php reads it as a record only without one",
+    ),
     "SettingsLongOption": (
         4,
         'public final ' + "a" * 185 + ' = "";',
@@ -871,6 +909,24 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "WordPress value and then each settings object in the planned order, so the parameters must match in "
         "name, type, and order",
     ),
+    # The private compile also types the plugin declaration and compares its
+    # settings with the plan's (FIXTURE_DEFINES: the planned text, written by
+    # hand in test/project-api/planned/).
+    "PlannedSanitizeDropped": (
+        13,
+        "NegativeSettings.cleanText",
+        "The plugin plan records the sanitize method of GreetingSettings.greeting as null, but the source declares "
+        '{"className":"negative.NegativeSettings","methodName":"cleanText","parameters":[{"name":"value","type":"String"}],'
+        '"returnType":"String","settings":[]}' + PLANNED,
+    ),
+    "PlannedDefaultChanged": (
+        5,
+        'public final greeting = "Hello";',
+        "The plugin plan records setting 1 of negative.settings.GreetingSettings as "
+        '{"field":"greeting","kind":{"default":"Howdy","type":"text"},"label":"Greeting","name":"hook_tracer_greeting",'
+        '"namedOption":false}, but the source declares {"field":"greeting","kind":{"default":"Hello","type":"text"},'
+        '"label":"Greeting","name":"hook_tracer_greeting","namedOption":false}' + PLANNED,
+    ),
     "PrivateSettingsClass": (
         11,
         "lines 11-13",
@@ -885,7 +941,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
 NEGATIVE_HELPERS = {"NegativeTitles", "NegativeTodo", "NegativeTodos", "NegativeSettings"}
 
 # Negative fixtures compiled under another project identity (the default is hook-tracer).
-PROJECT_IDS = {"SettingsCoreGroup": "media"}
+PROJECT_IDS = {"SettingsCoreGroup": "media", "SettingsCoreOption": "page", "SettingsCoreOptionNamed": "wp"}
 
 # Negative fixtures whose error is in another file: the settings class they list.
 NEGATIVE_PATHS = {
@@ -899,6 +955,12 @@ NEGATIVE_PATHS = {
     "SettingsIntField": "src/negative/settings/CountSettings.hx",
     "SettingsInterface": "src/negative/settings/InterfaceSettings.hx",
     "SettingsLongOption": "src/negative/settings/LongSettings.hx",
+    "PlannedDefaultChanged": "src/negative/settings/GreetingSettings.hx",
+    "SettingsCoreOption": "src/negative/settings/FrontSettings.hx",
+    "SettingsCoreOptionNamed": "src/negative/settings/RolesSettings.hx",
+    "SettingsDefaultLineBreak": "src/negative/settings/BrokenDefaultSettings.hx",
+    "SettingsDefaultNonAscii": "src/negative/settings/AccentSettings.hx",
+    "SettingsNative": "src/negative/settings/NativeSettings.hx",
     "SettingsMarkupLabel": "src/negative/settings/MarkupLabelSettings.hx",
     "SettingsMethod": "src/negative/settings/MethodSettings.hx",
     "SettingsMissingDefault": "src/negative/settings/MissingDefaultSettings.hx",
@@ -920,6 +982,8 @@ NEGATIVE_PATHS = {
 # compile as <block>=<class>.<method>(<attributes>), and the macro records the
 # settings each one takes after the attributes.
 FIXTURE_DEFINES = {
+    "negative.PlannedSanitizeDropped": ["-D", "wordpress-hx-planned-settings=planned/sanitize-dropped.txt"],
+    "negative.PlannedDefaultChanged": ["-D", "wordpress-hx-planned-settings=planned/default-changed.txt"],
     "fixture.settings.Site": ["-D", "wordpress-hx-block-renders=hook-tracer/card=fixture.markup.Card.render(title:String,count:Int)"],
     "negative.SettingsRenderUnlisted": [
         "-D",
