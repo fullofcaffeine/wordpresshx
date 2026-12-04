@@ -781,7 +781,8 @@ a markup function
 with an `Array<String>` parameter (what `<for>` iterates) fails the PHPStan
 level 6 gate as `WPHX3400`, because reflaxe.php declares it as a plain
 `array` with no element type; reflaxe.php admits a read-only record (a
-`typedef` of `final` `String`, `Int`, and `Bool` fields) as a markup
+`typedef` of `final` `String`, `Int`, and `Bool` fields, or a `final`
+`@:structInit` class of `public final` ones) as a markup
 function parameter, with a PHPDoc array shape that passes that gate, but
 no plugin lane passes one yet: a dynamic block's render function still
 takes one parameter per attribute and a settings page intro one per

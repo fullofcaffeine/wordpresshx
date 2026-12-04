@@ -6,6 +6,7 @@ import haxe.io.Path;
 import haxe.macro.Context;
 import haxe.macro.Expr.Position;
 import haxe.macro.Type;
+import haxe.macro.TypeTools;
 import haxe.macro.TypedExprTools;
 import reflaxe.GenericCompiler;
 import reflaxe.data.ClassFuncData;
@@ -17,6 +18,7 @@ import reflaxe.php.compiler.PhpArtifactManifestWriter.PhpCompilationArtifactKind
 import reflaxe.php.compiler.PhpArtifactManifestWriter.PhpCompilationArtifactRecord;
 import reflaxe.php.compiler.PhpGeneratedOutputOwner.PhpOwnedGeneratedFile;
 import reflaxe.php.compiler.PhpHaxeTypes.PhpHaxeType;
+import reflaxe.php.compiler.PhpHaxeTypes.PhpRecordType;
 import reflaxe.php.compiler.PhpModulePlan.PhpModuleNode;
 import reflaxe.php.ir.PhpClass;
 import reflaxe.php.ir.PhpDeclaration;
@@ -78,20 +80,67 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 		PhpSemanticCapabilities.requireAdmitted(UnsupportedAstDiagnostic);
 		sources = new PhpSourceRegistry(config);
 		lowerer = new PhpTypedAstLowerer(sources, config.namespace);
+		PhpHaxeTypes.forgetRecordClasses(position -> sources.owns(position));
+		for (moduleType in moduleTypes) {
+			switch (moduleType) {
+				// Read every source-owned @:structInit class now, before Haxe's filters
+				// rewrite constructor bodies (PhpHaxeTypes.recordClass).
+				case TClassDecl(classRef) if (sources.owns(classRef.get().pos)):
+					PhpHaxeTypes.recordClass(classRef.get());
+				case _:
+			}
+		}
+		rejectRecordParameterClasses(moduleTypes);
 		for (moduleType in moduleTypes) {
 			switch (moduleType) {
 				case TClassDecl(classRef):
 					final classType = classRef.get();
 					if (sources.owns(classType.pos)) {
-						// Reflaxe later compiles exactly the classes for which
-						// shouldGenerateClass is true; extern classes are checked
-						// but never emitted.
-						lowerer.lowerClass(classType, shouldGenerateClass(classType));
+						if (!PhpHaxeTypes.isRecordClass(classType)) {
+							// A record class has no PHP class: each use lowers its values
+							// to PHP arrays (PhpTypedAstLowerer.lowerRecordValue). Reflaxe
+							// later compiles exactly the classes for which
+							// shouldGenerateClass is true; extern classes are checked but
+							// never emitted.
+							lowerer.lowerClass(classType, shouldGenerateClass(classType));
+						}
 					}
 				case TEnumDecl(enumRef):
 					final enumType = enumRef.get();
 					if (sources.owns(enumType.pos)) {
 						Context.error("reflaxe.php tracer does not yet support application enums", enumType.pos);
+					}
+				case _:
+			}
+		}
+	}
+
+	/**
+		Reports each `@:structInit` class that a method takes as a parameter
+		but that is not a record class, at the declaration that breaks the
+		record class rules, before any class is lowered: such a parameter can
+		only be a record, so the reason is more useful than the error an
+		ordinary class would get. Other `@:structInit` classes that break the
+		rules stay ordinary classes, lowered as before.
+	**/
+	function rejectRecordParameterClasses(moduleTypes:Array<ModuleType>):Void {
+		for (moduleType in moduleTypes) {
+			switch (moduleType) {
+				case TClassDecl(classRef) if (sources.owns(classRef.get().pos)):
+					final owner = classRef.get();
+					for (field in owner.fields.get().concat(owner.statics.get())) {
+						switch (TypeTools.follow(field.type)) {
+							case TFun(arguments, _):
+								for (argument in arguments) {
+									switch (PhpHaxeTypes.record(argument.t)) {
+										case RejectedRecord(reason, position) if (PhpHaxeTypes.isStructInitInstance(argument.t)):
+											Context.error("reflaxe.php cannot take " + argument.name + " as a record parameter: " + reason,
+												position == null ? field.pos : position);
+										case _:
+									}
+								}
+							case _:
+						}
 					}
 				case _:
 			}
@@ -104,7 +153,7 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 	}
 
 	override public function shouldGenerateClass(classType:ClassType):Bool {
-		return sources.owns(classType.pos) && super.shouldGenerateClass(classType);
+		return sources.owns(classType.pos) && !PhpHaxeTypes.isRecordClass(classType) && super.shouldGenerateClass(classType);
 	}
 
 	override public function shouldGenerateEnum(enumType:EnumType):Bool {
@@ -263,7 +312,7 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 					dependencies.set(PhpRuntimeLibrary.INT32_IDENTITY, true);
 				case TField(_, FInstance(classRef, _, _)) | TNew(classRef, _, _):
 					final dependencyClass = classRef.get();
-					if (sources.owns(dependencyClass.pos)) {
+					if (sources.owns(dependencyClass.pos) && !PhpHaxeTypes.isRecordClass(dependencyClass)) {
 						final identity = PhpArtifactLayout.typeIdentity(dependencyClass.module, dependencyClass.name);
 						if (identity != self) {
 							dependencies.set(identity, true);

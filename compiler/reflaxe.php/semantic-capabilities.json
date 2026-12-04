@@ -710,6 +710,13 @@
     {
       "category": "values-collections",
       "evidence": "bash compiler/reflaxe.php/scripts/test-differential.sh",
+      "id": "value.read-only-record-class",
+      "owner": "reflaxe.php-runtime-semantics",
+      "state": "admitted"
+    },
+    {
+      "category": "values-collections",
+      "evidence": "bash compiler/reflaxe.php/scripts/test-differential.sh",
       "id": "value.read-only-record-parameter",
       "owner": "reflaxe.php-runtime-semantics",
       "state": "admitted"
@@ -743,10 +750,10 @@
   },
   "status": "incremental-runtime-semantics-hosted-pending",
   "summary": {
-    "capabilityCount": 103,
+    "capabilityCount": 104,
     "categoryCount": 13,
     "stateCounts": {
-      "admitted": 89,
+      "admitted": 90,
       "unsupported-owned": 7,
       "unverified-owned": 7
     }

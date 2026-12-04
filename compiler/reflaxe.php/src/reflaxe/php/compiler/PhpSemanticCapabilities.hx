@@ -44,6 +44,7 @@ enum abstract PhpSemanticCapabilityId(String) to String {
 	var RequiredStringInstanceMethod = "declaration.required-string-instance-method";
 	var InitializedObjectLocal = "value.initialized-source-owned-object-local";
 	var ReadOnlyRecordParameter = "value.read-only-record-parameter";
+	var ReadOnlyRecordClass = "value.read-only-record-class";
 	var AnonymousStructure = "value.anonymous-structure";
 	var SourceOwnedConstructorCall = "call.source-owned-constructor";
 	var SourceOwnedStringInstanceCall = "call.source-owned-string-instance-call";
@@ -182,6 +183,7 @@ class PhpSemanticCapabilities {
 			record(InitializedStringClosureLocal, ValuesCollections, Admitted, semantic, owner),
 			record(InitializedObjectLocal, ValuesCollections, Admitted, semantic, owner),
 			record(ReadOnlyRecordParameter, ValuesCollections, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
+			record(ReadOnlyRecordClass, ValuesCollections, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
 			record(InstanceStringFieldRead, ValuesCollections, Admitted, semantic, owner),
 			record(IntEquality, ControlFlow, Admitted, semantic, owner),
 			record(IntInequality, ControlFlow, Admitted, semantic, owner),
