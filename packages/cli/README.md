@@ -581,7 +581,7 @@ cannot construct the class.
 Every attribute is a `String`, `Int`, or `Bool` with a default and no
 `@:wpSource`; the render function takes one parameter per attribute, with the
 same name and type, in the order the class declares them, and then any of the
-plugin's settings (see
+plugin's settings classes (see
 [Settings in hooks, routes, and render functions](#settings-in-hooks-routes-and-render-functions)).
 The editor entry names the render function by its full path and must not
 import it: it is server HXX, which the Genes compile cannot type. The Genes

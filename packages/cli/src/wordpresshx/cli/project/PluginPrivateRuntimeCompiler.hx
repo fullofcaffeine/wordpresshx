@@ -136,8 +136,8 @@ class PluginPrivateRuntimeCompiler {
 		for (argument in PluginMarkupCompiler.stockArguments(context)) {
 			arguments.push(argument);
 		}
-		// The adapters pass values by the planned parameter names, a setting for a name
-		// with the option prefix, so the real methods must take exactly those names.
+		// The adapters pass the planned WordPress values and then a settings object for each
+		// planned settings class, so the real methods must take exactly those parameters.
 		arguments.push("-D");
 		arguments.push("wordpress-hx-private-callbacks=" + [for (callback in callbacks) plannedEntry(callback)].join(";"));
 		arguments.push("--macro");
