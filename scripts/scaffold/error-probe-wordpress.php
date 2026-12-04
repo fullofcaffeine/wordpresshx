@@ -16,8 +16,10 @@ declare(strict_types=1);
 //   {"entry": "rest", "route": <route>}                rest_do_request with GET
 //   {"entry": "option", "name": <name>, "value": <v>}  update_option, which runs the setting's
 //                                                      sanitize callback, then get_option
+//   {"entry": "delete-option", "name": <name>}         delete_option, then get_option
 //   {"entry": "blocks", "content": <html>}             do_blocks, which renders dynamic blocks
-//   {"entry": "notices"}                               the admin notices an administrator sees
+//   {"entry": "notices"}                               the admin notices an administrator sees on a
+//                                                      site, a network and a user admin screen
 //   {"entry": "deactivate", "plugin": <file>}          deactivate_plugins
 //   {"entry": "activate", "plugin": <file>}            activate_plugin, which the Plugins screen and
 //                                                      WP-CLI call; the result says whether the plugin
@@ -28,10 +30,16 @@ declare(strict_types=1);
 // prints what happened: the entry's result, error_reporting(), the error
 // handler in place, the multibyte internal encoding (null without mbstring),
 // whether each private runtime's Boot class was loaded, whether each raised
-// error let the code continue, and what PHP logged and displayed in the step.
-// PHP's standard handler writes each reported error to error_log (a temporary
-// file here) and, when display_errors is on, to the output (captured here).
-// The driver installs no error handler.
+// error let the code continue, what PHP logged and displayed in the step, and
+// the WordPressHx diagnostics (WPHX<code> lines) that plugin code wrote to the
+// error log in the step. PHP's standard handler writes each reported error to
+// error_log (a temporary file here) and, when display_errors is on, to the
+// output (captured here). The driver installs no error handler.
+//
+// After the steps it also prints the constants the private runtime loader
+// defines and the autoloaders in place. With WORDPRESSHX_ERROR_PROBE_ADMIN=1
+// the request is an admin request: WP_ADMIN is defined before WordPress
+// loads, as wp-admin/admin.php does, so is_admin() is true.
 
 $_SERVER['HTTP_HOST'] = 'wordpresshx.test';
 $_SERVER['HTTPS'] = 'off';
@@ -46,6 +54,10 @@ if ($argc !== 2 || '1' !== getenv('WORDPRESSHX_ERROR_PROBE')) {
 }
 $plan = json_decode($argv[1], true, 16, JSON_THROW_ON_ERROR);
 
+if ('1' === getenv('WORDPRESSHX_ERROR_PROBE_ADMIN')) {
+    define('WP_ADMIN', true);
+}
+
 require_once '/var/www/html/wp-load.php';
 
 if (!function_exists('wordpresshx_error_probe_raise') || !isset($GLOBALS['wordpresshx_error_probe_level'])
@@ -54,21 +66,39 @@ if (!function_exists('wordpresshx_error_probe_raise') || !isset($GLOBALS['wordpr
     exit(2);
 }
 
-/** The error handler in place, described by where it is declared; null when PHP's standard handler is in place. */
+/** A callable described by where it is declared: a closure by its file, below wp-content when it is there. */
+function wordpresshx_error_probe_callable($callable): string
+{
+    if ($callable instanceof Closure) {
+        $file = (string) (new ReflectionFunction($callable))->getFileName();
+        return 'closure in ' . str_replace(WP_CONTENT_DIR . '/', '', $file);
+    }
+    if (is_array($callable) && 2 === count($callable)) {
+        return (is_object($callable[0]) ? get_class($callable[0]) : (string) $callable[0]) . '::' . (string) $callable[1];
+    }
+    return is_string($callable) ? $callable : gettype($callable);
+}
+
+/** The error handler in place; null when PHP's standard handler is in place. */
 function wordpresshx_error_probe_handler(): ?string
 {
     $current = set_error_handler(static function (): bool {
         return false;
     });
     restore_error_handler();
-    if (null === $current) {
-        return null;
+    return null === $current ? null : wordpresshx_error_probe_callable($current);
+}
+
+/** The WordPressHx diagnostics in an error log: the text from "WPHX<code> " on, one per line. */
+function wordpresshx_error_probe_diagnostics(string $text): array
+{
+    $diagnostics = array();
+    foreach (preg_split('/\R/', $text) as $line) {
+        if (1 === preg_match('/\b(WPHX\d{4} .*)$/', $line, $match)) {
+            $diagnostics[] = $match[1];
+        }
     }
-    if ($current instanceof Closure) {
-        $file = (string) (new ReflectionFunction($current))->getFileName();
-        return 'closure in ' . str_replace(WP_CONTENT_DIR . '/', '', $file);
-    }
-    return is_string($current) ? $current : gettype($current);
+    return $diagnostics;
 }
 
 /**
@@ -100,6 +130,9 @@ function wordpresshx_error_probe_entry(array $step)
         case 'option':
             update_option($step['name'], $step['value']);
             return get_option($step['name']);
+        case 'delete-option':
+            delete_option($step['name']);
+            return get_option($step['name']);
         case 'blocks':
             return do_blocks($step['content']);
         case 'notices':
@@ -119,13 +152,22 @@ function wordpresshx_error_probe_encoding(): ?string
     return function_exists('mb_internal_encoding') ? mb_internal_encoding() : null;
 }
 
-/** What admin_notices prints for the installed administrator (user 1). */
-function wordpresshx_error_probe_notices(): string
+/**
+ * What the notices of each kind of admin screen print for the installed
+ * administrator (user 1). wp-admin/admin-header.php fires admin_notices on a
+ * site admin screen, network_admin_notices on a Network Admin screen and
+ * user_admin_notices on a user admin screen, then all_admin_notices on each.
+ */
+function wordpresshx_error_probe_notices(): array
 {
     wp_set_current_user(1);
-    ob_start();
-    do_action('admin_notices');
-    $notices = (string) ob_get_clean();
+    $notices = array();
+    foreach (array('site' => 'admin_notices', 'network' => 'network_admin_notices', 'user' => 'user_admin_notices') as $screen => $hook) {
+        ob_start();
+        do_action($hook);
+        do_action('all_admin_notices');
+        $notices[$screen] = (string) ob_get_clean();
+    }
     wp_set_current_user(0);
     return $notices;
 }
@@ -202,6 +244,7 @@ foreach ($plan['steps'] as $step) {
     }
     $steps[$step['label']] = array(
         'booted' => $booted,
+        'diagnostics' => wordpresshx_error_probe_diagnostics($logged),
         'displayed' => wordpresshx_error_probe_errors($displayed),
         'encoding' => $encoding,
         'handler' => $handler,
@@ -216,6 +259,11 @@ foreach ($plan['steps'] as $step) {
 echo wp_json_encode(
     array(
         'activePlugins' => array_values((array) get_option('active_plugins', array())),
+        'autoloaders' => array_map('wordpresshx_error_probe_callable', spl_autoload_functions()),
+        'defined' => array(
+            'HAXE_CUSTOM_ERROR_HANDLER' => defined('HAXE_CUSTOM_ERROR_HANDLER'),
+            'WORDPRESSHX_PRIVATE_POLYFILLS_V1_SHA256' => defined('WORDPRESSHX_PRIVATE_POLYFILLS_V1_SHA256'),
+        ),
         'encodingAtPluginsLoaded' => $GLOBALS['wordpresshx_error_probe_plugins_loaded_encoding'],
         'levelAtLoad' => $GLOBALS['wordpresshx_error_probe_level'],
         'steps' => $steps,

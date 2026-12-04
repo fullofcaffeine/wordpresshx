@@ -72,9 +72,18 @@ def install(compose: list[str], service: str) -> None:
 
 
 def run_case(
-    compose: list[str], service: str, plan: dict[str, object], debug: bool, plugins: bool, php_options: tuple[str, ...] = ()
+    compose: list[str],
+    service: str,
+    plan: dict[str, object],
+    debug: bool,
+    plugins: bool,
+    php_options: tuple[str, ...] = (),
+    admin: bool = False,
 ) -> tuple[dict[str, object], str]:
-    """The driver's report and standard error for one request. WP_DEBUG follows WORDPRESS_DEBUG, which the image's wp-config.php reads."""
+    """The driver's report and standard error for one request, a front-end request unless `admin`.
+
+    WP_DEBUG follows WORDPRESS_DEBUG, which the image's wp-config.php reads.
+    """
     completed = subprocess.run(
         [
             *compose,
@@ -84,6 +93,8 @@ def run_case(
             "WORDPRESSHX_ERROR_PROBE=1",
             "--env",
             f"WORDPRESSHX_ERROR_PROBE_NO_PLUGINS={'' if plugins else '1'}",
+            "--env",
+            f"WORDPRESSHX_ERROR_PROBE_ADMIN={'1' if admin else ''}",
             "--env",
             f"WORDPRESS_DEBUG={'1' if debug else ''}",
             service,
@@ -147,12 +158,18 @@ def check(
             raise SystemExit(f"WordPress set error_reporting {report.get('levelAtLoad')!r}, not {LEVEL[debug]} ({case})")
         if report.get("encodingAtPluginsLoaded") != "UTF-8":
             raise SystemExit(f"WordPress set the multibyte encoding {report.get('encodingAtPluginsLoaded')!r}, not UTF-8 ({case})")
+        # Each active plugin's loader defines both constants and registers its class map.
+        if report.get("defined") != {constant: plugins for constant in LOADER_CONSTANTS}:
+            raise SystemExit(f"the private runtime loader constants differ ({case}): {report.get('defined')!r}")
+        if len(plugin_autoloaders(report)) != (len(active_plugins) if plugins else 0):
+            raise SystemExit(f"the private runtime class maps differ ({case}): {report.get('autoloaders')!r}")
         for step in plan["steps"]:
             label = step["label"]
             result, step_errors = expected(label, debug, plugins)
             errors = [*step_errors, *probe_errors(label, debug)]
             want = {
                 "booted": {boot_class: plugins for boot_class in boot_classes},
+                "diagnostics": [],
                 "displayed": errors if debug else [],
                 "encoding": "UTF-8",
                 "handler": None,
@@ -189,6 +206,18 @@ def check(
 NOT_UTF8 = "{name} ({slug}) cannot run: it needs UTF-8 as the site encoding (the blog_charset option)."
 NO_MBSTRING = "{name} ({slug}) cannot run: it needs the PHP mbstring extension."
 OTHER_CHARSET = "ISO-8859-1"
+# The process-wide constants that the private runtime loader defines.
+LOADER_CONSTANTS = ("HAXE_CUSTOM_ERROR_HANDLER", "WORDPRESSHX_PRIVATE_POLYFILLS_V1_SHA256")
+
+
+def plugin_autoloaders(report: dict[str, object]) -> list[str]:
+    """The class map autoloaders in `report` that a plugin's includes/autoload.php registered."""
+    return [name for name in report["autoloaders"] if name.startswith("closure in plugins/") and name.endswith("/includes/autoload.php")]
+
+
+def wphx_lines(stderr: str, code: str) -> list[str]:
+    """The messages after `code` in the PHP error log written to standard error."""
+    return [line.split(code + " ", 1)[1] for line in stderr.splitlines() if code + " " in line]
 
 
 def without_mbstring() -> tuple[str, ...]:
@@ -231,28 +260,34 @@ def check_requirements(
     - Every step gives the same result and the same errors as with no plugin
       active, and the multibyte encoding stays the one WordPress set from
       blog_charset: ISO-8859-1, or none without mbstring.
-    - Each plugin logs WPHX5207 with its message, and an administrator sees
-      the message in an error notice (wp_admin_notice() markup,
-      wp-includes/functions.php).
+    - The plugins define nothing: neither loader constant, and the same
+      autoloaders as the same request without the plugins.
+    - An administrator sees each plugin's message in an error notice
+      (wp_admin_notice() markup, wp-includes/functions.php), once, on a site,
+      a network and a user admin screen.
+    - A front-end request logs nothing; an admin request logs WPHX5207 with
+      each plugin's message.
     - Activating the first plugin stops with its message through wp_die(),
-      and the plugin stays inactive.
+      logs it once, and the plugin stays inactive.
 
     Then the site is set back: blog_charset UTF-8 and the first plugin
-    active again, which now succeeds.
+    active again, which now succeeds. Last, with blog_charset deleted, the
+    plugins start and `check` passes: wp_set_internal_encoding() sets UTF-8
+    for a missing blog_charset too.
     """
     boot_classes = plan["bootClasses"]
     files = [plugin["file"] for plugin in plugins]
     first = files[0]
-    inert = {
-        "bootClasses": boot_classes,
-        "steps": [*plan["steps"], {"label": "notices", "entry": "notices"}, {"label": "deactivate", "entry": "deactivate", "plugin": first}],
-    }
+    load = {"label": "load", "entry": "load"}
+    inert = {"bootClasses": boot_classes, "steps": [*plan["steps"], {"label": "notices", "entry": "notices"}]}
+    admin = {"bootClasses": boot_classes, "steps": [load, {"label": "deactivate", "entry": "deactivate", "plugin": first}]}
     activate = {"label": "activate", "entry": "activate", "plugin": first}
     utf8 = {"label": "charset", "entry": "option", "name": "blog_charset", "value": "UTF-8"}
     sites = {
         "charset": (OTHER_CHARSET, NOT_UTF8, ()),
         "mbstring": (None, NO_MBSTRING, without_mbstring()),
     }
+    not_booted = {boot_class: False for boot_class in boot_classes}
     failures: list[str] = []
     first_difference = ""
 
@@ -269,6 +304,7 @@ def check_requirements(
             other = {"label": "charset", "entry": "option", "name": "blog_charset", "value": OTHER_CHARSET}
             report, _ = run_case(compose, service, {"bootClasses": boot_classes, "steps": [other]}, False, True)
             compare(f"{site}: blog_charset", report["steps"]["charset"]["result"], OTHER_CHARSET)
+        baseline, _ = run_case(compose, service, {"bootClasses": boot_classes, "steps": [load]}, False, False, php_options)
         try:
             report, stderr = run_case(compose, service, inert, False, True, php_options)
         except SystemExit as stopped:
@@ -279,21 +315,23 @@ def check_requirements(
         if report.get("wordpressVersion") != "7.0" or report.get("wpDebug") is not False:
             raise SystemExit(f"requirement probe ran in an unexpected WordPress ({site}): {report!r}")
         compare(f"{site}: encoding WordPress set", report.get("encodingAtPluginsLoaded"), encoding)
-        compare(f"{site}: active plugins after deactivating {first}", report.get("activePlugins"), files[1:])
+        compare(f"{site}: active plugins", report.get("activePlugins"), files)
+        compare(f"{site}: loader constants", report.get("defined"), {constant: False for constant in LOADER_CONSTANTS})
+        compare(f"{site}: autoloaders, against the request without the plugins", report.get("autoloaders"), baseline.get("autoloaders"))
         for step in inert["steps"]:
             label = step["label"]
             if label == "notices":
-                result = "".join(f'<div class="notice notice-error"><p>{message}</p></div>' for message in messages)
+                notices = "".join(f'<div class="notice notice-error"><p>{message}</p></div>' for message in messages)
+                result = {"network": notices, "site": notices, "user": notices}
                 step_errors: list[str] = []
-            elif label == "deactivate":
-                result, step_errors = False, []
             else:
                 result, step_errors = expected(label, False, False)
             compare(
                 f"{site}: step {label}",
                 report["steps"][label],
                 {
-                    "booted": {boot_class: False for boot_class in boot_classes},
+                    "booted": not_booted,
+                    "diagnostics": [],
                     "displayed": [],
                     "encoding": encoding,
                     "handler": None,
@@ -304,17 +342,41 @@ def check_requirements(
                     "threw": None,
                 },
             )
-        logged = [line.split("WPHX5207 ", 1)[1] for line in stderr.splitlines() if "WPHX5207 " in line]
-        compare(f"{site}: WPHX5207 lines on standard error", logged, messages)
+        compare(f"{site}: WPHX5207 lines of a front-end request", wphx_lines(stderr, "WPHX5207"), [])
 
-        report, _ = run_case(compose, service, {"bootClasses": boot_classes, "steps": [activate]}, False, True, php_options)
-        compare(f"{site}: activating {first}", report["steps"]["activate"]["result"], {"active": False, "died": messages[0], "error": None})
-        compare(f"{site}: private runtimes after the activation", report["steps"]["activate"]["booted"], {boot_class: False for boot_class in boot_classes})
+        report, stderr = run_case(compose, service, admin, False, True, php_options, admin=True)
+        compare(f"{site}: WPHX5207 lines of an admin request", wphx_lines(stderr, "WPHX5207"), messages)
+        compare(f"{site}: private runtimes in an admin request", report["steps"]["load"]["booted"], not_booted)
+        compare(f"{site}: active plugins after deactivating {first}", report.get("activePlugins"), files[1:])
+
+        report, stderr = run_case(compose, service, {"bootClasses": boot_classes, "steps": [activate]}, False, True, php_options)
+        step = report["steps"]["activate"]
+        compare(f"{site}: activating {first}", step["result"], {"active": False, "died": messages[0], "error": None})
+        compare(f"{site}: WPHX5207 lines of the front-end request that activates {first}", wphx_lines(stderr, "WPHX5207"), [])
+        compare(f"{site}: WPHX5207 lines of the activation", step["diagnostics"], [f"WPHX5207 {messages[0]}"])
+        compare(f"{site}: private runtimes after the activation", step["booted"], not_booted)
 
         restore = [utf8, activate] if site == "charset" else [activate]
         report, _ = run_case(compose, service, {"bootClasses": boot_classes, "steps": restore}, False, True)
         compare(f"{site}: activating {first} again on a site that meets both requirements", report["steps"]["activate"]["result"], {"active": True, "died": None, "error": None})
         compare(f"{site}: active plugins after the restore", report.get("activePlugins"), files)
+
+    deleted = {"label": "charset", "entry": "delete-option", "name": "blog_charset"}
+    report, _ = run_case(compose, service, {"bootClasses": boot_classes, "steps": [deleted]}, False, True)
+    compare("missing blog_charset: get_option after delete_option", report["steps"]["charset"]["result"], False)
+    try:
+        check({(False, True): run_case(compose, service, plan, False, True)[0]}, plan, files, expected)
+    except SystemExit as stopped:
+        failures.append("missing blog_charset: the plugins did not start as on a UTF-8 site")
+        first_difference = first_difference or f"missing blog_charset: {stopped}"
+    report, _ = run_case(compose, service, {"bootClasses": boot_classes, "steps": [utf8]}, False, True)
+    compare("missing blog_charset: restored blog_charset", report["steps"]["charset"]["result"], "UTF-8")
+
     if failures:
         raise SystemExit("a plugin whose private runtime cannot run did not stay out of the request:\n" + "\n".join(failures) + "\nFirst difference, " + first_difference)
-    return {"encodings": {site: values[0] for site, values in sites.items()}, "outcome": "passed", "sites": list(sites)}
+    return {
+        "encodings": {site: values[0] for site, values in sites.items()},
+        "missingCharset": "started",
+        "outcome": "passed",
+        "sites": list(sites),
+    }

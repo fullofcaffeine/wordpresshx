@@ -576,8 +576,8 @@ function write_autoload_probe(string $temporary_root, string $stage_root, string
 		. "\treturn true;\n"
 		. "}\n"
 		// The private runtime loader starts only on a UTF-8 site (WPHX5207).
-		. "function get_bloginfo( \$show = '', \$filter = 'raw' ) {\n"
-		. "\treturn 'charset' === \$show ? 'UTF-8' : '';\n"
+		. "function get_option( \$option, \$default_value = false ) {\n"
+		. "\treturn 'blog_charset' === \$option ? 'UTF-8' : \$default_value;\n"
 		. "}\n"
 		. "function is_utf8_charset( \$blog_charset = null ) {\n"
 		. "\treturn 'UTF-8' === \$blog_charset;\n"

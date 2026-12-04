@@ -247,21 +247,28 @@ class PluginPrivatePhpProfile {
 		  The loader checks the function that `Boot` calls first, as
 		  WordPress's `wp_set_internal_encoding()` does.
 		- The site's charset is UTF-8. `wp_set_internal_encoding()` sets the
-		  internal encoding from the `blog_charset` option (UTF-8 when it is
-		  empty, as `get_bloginfo('charset')` reads it) just after the plugin
-		  files load, so on a UTF-8 site `Boot`'s call changes nothing. On
-		  another charset it changed the encoding for every later plugin,
-		  theme and core function. Setting the old encoding back after `Boot`
-		  is not an option: the runtime's strings would then count bytes, and
-		  `toUpperCase` and `charAt` would break UTF-8 characters.
+		  internal encoding from the `blog_charset` option just after the
+		  plugin files load, and sets UTF-8 when the option is empty or
+		  missing. The loader applies the same rule, so on such a site
+		  `Boot`'s call changes nothing. On another charset it changed the
+		  encoding for every later plugin, theme and core function. Setting
+		  the old encoding back after `Boot` is not an option: the runtime's
+		  strings would then count bytes, and `toUpperCase` and `charAt` would
+		  break UTF-8 characters.
 
 		Otherwise the plugin does not start: the loader defines no polyfill,
 		constant or class map, the plugin registers none of its hooks, and no
-		Haxe code runs. The loader logs WPHX5207 with the reason, stops the
-		plugin's activation with that reason through `wp_die()`, and shows it
-		in an error notice to users who can activate plugins. Every
-		WordPressHx plugin of the request checks the same two things, so all
-		of them start or none does.
+		Haxe code runs. It stops the plugin's activation with the reason
+		through `wp_die()`, and shows the reason in an error notice on every
+		admin screen (`all_admin_notices`, which site, network and user admin
+		screens all fire) to users who can activate plugins. It logs WPHX5207
+		with the reason only where someone can act on it: on admin requests,
+		while WordPress activates the plugin (`WP_SANDBOX_SCRAPING`) and under
+		WP-CLI. A front-end, REST or cron request logs nothing, so a plugin
+		that does not start does not add a line per plugin to the error log on
+		every page view. Every plugin built with this check tests the same
+		site state, so all of them start or none does; a plugin without a
+		private runtime, or one built before this check, does not test it.
 	**/
 	static function requireRuntimeEnvironment(plan:PluginPlan):Array<PhpStmt> {
 		final plugin = plan.name + " (" + plan.slug + ")";
@@ -272,13 +279,20 @@ class PluginPrivatePhpProfile {
 			PhpIfElse(PhpNot(PhpFunctionCall("function_exists", [PhpString("mb_internal_encoding")])), [
 				PhpLocal("runtime_requirement", PhpString(plugin + " cannot run: it needs the PHP mbstring extension."))
 			], [
+				// wp_set_internal_encoding() sets UTF-8 for an empty or missing blog_charset too.
+				PhpLocal("site_charset", PhpFunctionCall("get_option", [PhpString("blog_charset")])),
 				PhpLocal("runtime_requirement",
-					PhpTernary(PhpFunctionCall("is_utf8_charset", [PhpFunctionCall("get_bloginfo", [PhpString("charset")])]), PhpString(""),
-						PhpString(plugin + " cannot run: it needs UTF-8 as the site encoding (the blog_charset option).")))
+					PhpTernary(PhpParenthesized(PhpBinop("||", PhpNot(PhpVar("site_charset")), PhpFunctionCall("is_utf8_charset", [PhpVar("site_charset")]))),
+						PhpString(""), PhpString(plugin + " cannot run: it needs UTF-8 as the site encoding (the blog_charset option).")))
 			]),
 			PhpIf(PhpBinop("!==", PhpString(""), requirement), [
 				PhpComment("Stock Haxe strings need mbstring, and Boot sets mb_internal_encoding('UTF-8') for the whole request."),
-				PhpExprStmt(PhpFunctionCall("error_log", [PhpBinop(".", PhpString("WPHX5207 "), requirement)])),
+				PhpIf(PhpBinop("||", PhpBinop("||", PhpFunctionCall("is_admin", []), PhpFunctionCall("defined", [PhpString("WP_SANDBOX_SCRAPING")])),
+					PhpParenthesized(PhpBinop("&&", PhpFunctionCall("defined", [PhpString("WP_CLI")]), PhpFunctionCall("constant", [PhpString("WP_CLI")])))),
+					[
+						PhpComment("Log only where someone can act on it, not on every front-end, REST or cron request."),
+						PhpExprStmt(PhpFunctionCall("error_log", [PhpBinop(".", PhpString("WPHX5207 "), requirement)]))
+					]),
 				PhpExprStmt(PhpFunctionCall("register_activation_hook", [
 					PhpBinop(".", PhpFunctionCall("dirname", [PhpMagicConst("__DIR__")]), PhpString("/" + plan.slug + ".php")),
 					PhpClosure([], capture, [
@@ -295,7 +309,7 @@ class PluginPrivatePhpProfile {
 					], true, PhpVoidType)
 				])),
 				PhpExprStmt(PhpFunctionCall("add_action", [
-					PhpString("admin_notices"),
+					PhpString("all_admin_notices"),
 					PhpClosure([], capture, [
 						PhpIf(PhpFunctionCall("current_user_can", [PhpString("activate_plugins")]), [
 							PhpExprStmt(PhpFunctionCall("wp_admin_notice", [

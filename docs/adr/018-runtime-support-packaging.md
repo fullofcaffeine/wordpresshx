@@ -195,14 +195,23 @@ was not UTF-8. On a PHP without mbstring, its first callback into Haxe was a
 fatal error.
 
 The generated `includes/autoload.php` now checks, before it defines
-anything, that `mb_internal_encoding` exists and that
-`is_utf8_charset(get_bloginfo('charset'))` is true. On a UTF-8 site with
-mbstring, `Boot`'s call changes nothing. Otherwise the loader returns false:
-the plugin defines no polyfill, constant or class map, registers no hook of
-its own, and runs no Haxe code. It logs `WPHX5207` with the reason, stops
-its own activation with that reason through `wp_die()`, and shows it to
-users who can activate plugins in an error notice. Every WordPressHx plugin
-checks the same site state, so all of them start or none does.
+anything, that `mb_internal_encoding` exists and that the site encoding is
+UTF-8 by WordPress's own rule: an empty or missing `blog_charset` counts as
+UTF-8, as in `wp_set_internal_encoding()`, and otherwise `is_utf8_charset()`
+must accept it. On such a site with mbstring, `Boot`'s call changes nothing.
+Otherwise the loader returns false: the plugin defines no polyfill, constant
+or class map, registers no hook of its own, and runs no Haxe code. It stops
+its own activation with the reason through `wp_die()` and shows the reason
+in an error notice on every kind of admin screen (`all_admin_notices`) to
+users who can activate plugins. It logs `WPHX5207` with the reason only on
+admin requests, during its activation (`WP_SANDBOX_SCRAPING`) and under
+WP-CLI, so that front-end, REST and cron requests do not fill the error log.
+
+Every plugin with a private runtime that is built with this check tests the
+same site state, so those plugins all start or none does. A plugin without a
+private runtime (blocks and a markup package only) and a plugin built before
+this check test nothing. An older build still changes the encoding, or stops
+without mbstring, as described above.
 
 Two alternatives were rejected:
 
@@ -220,8 +229,8 @@ Two alternatives were rejected:
   read as a sign that mbstring is installed.
 
 `scripts/scaffold/error_probe.py` (`check_requirements`) checks a site with
-`blog_charset` ISO-8859-1 and a PHP without `mb_internal_encoding` in
-WordPress 7.0 (`packages/cli/README.md`, "Site requirements: mbstring and
+`blog_charset` ISO-8859-1, a PHP without `mb_internal_encoding`, and a site
+without `blog_charset` in WordPress 7.0 (`packages/cli/README.md`, "Site requirements: mbstring and
 UTF-8"). The markup package of a plugin is reflaxe.php output: it counts
 UTF-8 characters with `preg_split('//u')`, does not use mbstring, and loads
 no `Boot`, so it needs no check.

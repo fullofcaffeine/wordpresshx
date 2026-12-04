@@ -1495,8 +1495,11 @@ strings would then use the site's encoding: `"Café ☺".length` is 9 and not
 6, and `toUpperCase` and `charAt` break UTF-8 characters.
 
 So the generated loader, `includes/autoload.php`, first checks that
-`mb_internal_encoding` exists and that `is_utf8_charset(get_bloginfo('charset'))`
-is true. If either check fails, the plugin does not start. The loader defines
+`mb_internal_encoding` exists and that the site encoding is UTF-8. For the
+encoding it uses WordPress's own rule from `wp_set_internal_encoding()`: an
+empty or missing `blog_charset` counts as UTF-8, and otherwise
+`is_utf8_charset()` must accept it (it accepts `UTF-8` and `UTF8` in any
+case). If either check fails, the plugin does not start. The loader defines
 no polyfill, constant or class map, the plugin registers none of its hooks,
 and no Haxe code runs, so the request is the same as without the plugin.
 The plugin says why, with one of these messages:
@@ -1510,13 +1513,20 @@ It shows the message in three places:
   The Plugins screen shows the message on a WordPress error page with a
   Back link, and the plugin stays inactive.
 - **On admin screens.** If the plugin was activated before the site changed,
-  users who can activate plugins see the message in an error notice.
-- **In the PHP error log**, on each request, after the code `WPHX5207`.
+  users who can activate plugins see the message in an error notice. The
+  notice uses `all_admin_notices`, so it appears on site, Network Admin and
+  user admin screens.
+- **In the PHP error log**, after the code `WPHX5207`: on admin requests,
+  while WordPress activates the plugin, and under WP-CLI. Front-end, REST and
+  cron requests log nothing. Otherwise a plugin that does not start would add
+  one line per plugin to the error log on every page view, where nobody can
+  act on it.
 
-All WordPressHx plugins of a request check the same two things, so all of
-them start or none does. The checks use the site's own setting, so a plugin
-does not start on a site whose `blog_charset` is not UTF-8 even if its code
-handles only ASCII text.
+Every plugin with a private runtime that is built with this check tests the
+same site state, so all of them start or none does. A plugin without a
+private runtime, or one built before this check, does not test anything. The
+checks use the site's own setting, so a plugin does not start on a site whose
+`blog_charset` is not UTF-8 even if its code handles only ASCII text.
 
 The generated adapters need neither check. They test values with
 `is_string`, `is_int`, `is_bool` and `is_array`, compare strings byte by
@@ -1538,13 +1548,20 @@ with two WordPressHx plugins active. It runs two sites: one whose
 - every step returns what it returns without the plugins, and an ordinary
   must-use plugin reads the encoding that WordPress set (ISO-8859-1, or none)
   after each step;
-- the error log has both `WPHX5207` messages, and an administrator's
-  `admin_notices` shows both notices;
-- activating a plugin stops with its message, and the plugin stays inactive;
-  activating it again on a UTF-8 site with mbstring succeeds.
+- neither loader constant (`HAXE_CUSTOM_ERROR_HANDLER`,
+  `WORDPRESSHX_PRIVATE_POLYFILLS_V1_SHA256`) is defined, and
+  `spl_autoload_functions()` is the same as without the plugins;
+- an administrator sees both notices, once each, on a site, a network and a
+  user admin screen;
+- a front-end request logs nothing, and an admin request logs both
+  `WPHX5207` messages;
+- activating a plugin stops with its message, logs it once, and the plugin
+  stays inactive; activating it again on a UTF-8 site with mbstring succeeds.
 
-The same lane, and `test-plugin-settings.py`, require the encoding to stay
-UTF-8 in every step on a UTF-8 site.
+Then it deletes `blog_charset`, and both plugins must start and pass the
+error-handling check as on a UTF-8 site. The same lane, and
+`test-plugin-settings.py`, require the encoding to stay UTF-8 in every step
+on a UTF-8 site, and the loader constants and class maps to be in place.
 
 Limits:
 
@@ -1556,7 +1573,9 @@ Limits:
   result: WordPress loads, no runtime boots, and the notices and the
   activation message appear. CI does not run that PHP.
 - The Plugins screen check was made by hand over HTTP; the lane calls
-  `activate_plugin()` directly.
+  `activate_plugin()` directly, and makes a request an admin request by
+  defining `WP_ADMIN` before WordPress loads, as `wp-admin/admin.php` does.
+  No check runs WP-CLI.
 - If other code changes the internal encoding after WordPress sets it, the
   first callback into a private runtime sets it back to UTF-8.
 - The messages are in English and not translated.
