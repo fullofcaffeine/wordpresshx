@@ -4,6 +4,7 @@ package wordpresshx;
 import haxe.macro.Compiler;
 import haxe.macro.Context;
 import haxe.macro.Expr;
+import haxe.macro.ExprTools;
 import haxe.macro.PositionTools;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
@@ -55,11 +56,14 @@ typedef PluginOptions = {
 	/**
 		The REST namespace of every route, which WordPress puts before each
 		route path: `/wp-json/<restNamespace>/<path>`. It is lowercase words
-		joined by hyphens, a `/`, and a version, such as `"recipe-cards/v1"`.
-		Leave it out to use the plugin slug followed by `/v1`, as WordPress's
-		REST handbook advises: a namespace unique to the plugin, with a
-		version. WordPress's own namespaces (`wp`, `wp-` and `oembed`) are
-		refused.
+		joined by hyphens, a `/`, and a version such as `v1`, as in
+		`"recipe-cards/v1"`. Leave it out to use the plugin slug followed by
+		`/v1`, as WordPress's REST handbook advises: a namespace unique to the
+		plugin, with a version. The namespaces in which WordPress 7.0
+		registers its own routes are refused, written or derived: `wp`,
+		`oembed`, `wp-site-health`, `wp-block-editor`, `wp-abilities`, and
+		`batch/v1`. Other `wp-` names, such as `wp-mail-smtp/v1`, are allowed,
+		although a later WordPress release could take one.
 	**/
 	@:optional final restNamespace:String;
 
@@ -313,8 +317,10 @@ enum abstract Capability(String) to String {
 		`Capability.custom("manage_recipes")` for a capability that the site
 		or another plugin adds. The name is a literal of lowercase letters,
 		digits, and underscores, which the macro that reads the capability
-		checks. It must need no object ID, and a capability that every user
-		holds, such as `"exist"`, makes a route public.
+		checks. It refuses `exist`, which every user has, `do_not_allow`,
+		which nobody has, and the meta capabilities that WordPress 7.0 checks
+		for one object, such as `edit_post`, whose ID a route's permission
+		check does not pass.
 	**/
 	public static function custom(name:String):Capability {
 		return new Capability(name);
@@ -378,8 +384,14 @@ final class Rest {
 		before the permission and the handler run, and answers 400 when it
 		does not fit. For another pattern, write it after a colon, as a PCRE
 		that WordPress matches without regard to case, such as
-		`"/greetings/{name:[a-z-]+}"`. Text outside the braces is literal: it
-		may use letters, digits, `/`, `-`, `_`, `.`, and `~`.
+		`"/greetings/{name:[a-z-]+}"`; it must close every group it opens and
+		may not name one. Text outside the braces is literal: it may use
+		letters, digits, `/`, `-`, `_`, `.`, and `~`.
+
+		WordPress calls the first route that matches a request, so a route
+		that an earlier route matches entirely is a compile error, such as
+		`"/todos/latest"` after `"/todos/{name}"`; declare it first. Routes
+		with a pattern of their own are not compared.
 
 		The handler returns a record of `String`, `Int`, and `Bool` fields,
 		which WordPress sends as a JSON object with status 200. A handler that
@@ -606,6 +618,30 @@ private typedef CollectedOptions = {
 	final routes:Array<Collected<PluginRoute>>;
 	final settingsPages:Array<PluginSettingsPage>;
 }
+
+/** A collected route as its template shows it, for the duplicate and unreachable-route checks. */
+private typedef RouteShape = {
+	/** The method, namespace, and template, such as `GET recipe-cards/v1/posts/{id}`. */
+	final display:String;
+
+	/** The path's segments between slashes, or null when a value has a pattern of its own, which the macro does not compare. */
+	final segments:Null<Array<RouteSegment>>;
+}
+
+/** One segment of a route path made only of literal text and values with the pattern of their type. */
+private enum RouteSegment {
+	/** Literal text, lowercased: WordPress matches routes without regard to case. */
+	SegmentText(lower:String);
+
+	/** One `Int` value: digits. */
+	SegmentDigits;
+
+	/** One `String` value: any characters except `/`. */
+	SegmentAny;
+
+	/** Literal text and values together, written canonically; it matches only what an identical segment matches, as far as this check knows. */
+	SegmentMixed(canonical:String);
+}
 #end
 
 /** Haxe-first WordPress declarations collected at compile time. */
@@ -625,6 +661,9 @@ final class WordPress {
 
 	/** The REST namespace of every route of the plugin, read before its routes. */
 	static var restNamespace = "";
+
+	/** The shapes of the routes collected so far, in registration order. */
+	static var routeShapes:Array<RouteShape> = [];
 
 	/** Non-null only while `WordPress.plugin` types its `settingsPages` entries. */
 	static var settingsPageCollection:Null<Array<PluginSettingsPage>>;
@@ -670,6 +709,7 @@ final class WordPress {
 		declaredSettings = [];
 		declaredContracts = [];
 		restNamespace = RestRules.defaultNamespace(slug);
+		routeShapes = [];
 		final declared:CollectedOptions = options == null ? {hooks: [], routes: [], settingsPages: []} : readOptions(options, values);
 		validate(values, position);
 		checkAdapterNames(declared);
@@ -738,6 +778,15 @@ final class WordPress {
 					if (field.field == "routes") {
 						if (routes != null) {
 							Context.error("WordPress.plugin routes may be declared once", field.expr.pos);
+						}
+						if (namespaceExpr == null && RestRules.coreNamespace(restNamespace)) {
+							Context.error("WordPress.plugin routes would be in the REST namespace `"
+								+ restNamespace
+								+
+								"`, the plugin slug followed by /v1, but WordPress 7.0 registers its own routes there; set restNamespace to one unique to the plugin, such as \""
+								+ restNamespace.split("/")[0]
+								+ "-plugin/v1\"",
+								field.expr.pos);
 						}
 						routes = collectRoutes(field.expr);
 						continue;
@@ -1411,13 +1460,23 @@ final class WordPress {
 			case InvalidTemplate(reason): Context.error(label + " path " + template + " " + reason, pathExpr.pos);
 		};
 		final display = method + " " + restNamespace + template;
-		if (permissionExpr == null || isNullLiteral(permissionExpr) || handlerExpr == null || isNullLiteral(handlerExpr)) {
+		final noHandler = handlerExpr == null || isNullLiteral(handlerExpr);
+		if (permissionExpr == null || isNullLiteral(permissionExpr) || (noHandler && !isPermissionExpr(permissionExpr))) {
 			Context.error(label
 				+ " route "
 				+ display
 				+ " must declare a permission: WordPress requires a permission_callback for every route. Write "
 				+ label
 				+ "(path, permission, handler), with Public for a route anyone may call or UserCan(EditPosts) for users with that capability",
+				position);
+		}
+		if (noHandler) {
+			Context.error(label
+				+ " route "
+				+ display
+				+ " needs a handler, a public static method that serves it: "
+				+ label
+				+ "(path, permission, handler)",
 				position);
 		}
 		final permission = routePermission(permissionExpr, label);
@@ -1443,17 +1502,29 @@ final class WordPress {
 			Context.error(label + " path " + template + " has a pattern with a named group; the value is the group, so use (?:...) inside it", pathExpr.pos);
 		}
 		final key = RestRules.routeKey(restNamespace, path);
-		for (existing in routes) {
+		final shape:RouteShape = {display: display, segments: routeSegments(parts, handler.parameters)};
+		for (index in 0...routes.length) {
+			final existing = routes[index];
+			final existingShape = routeShapes[index];
 			if (RestRules.routeKey(existing.value.namespace, existing.value.path) == key) {
 				Context.error("Duplicate REST route "
 					+ display
-					+ ": it matches the same requests as GET "
-					+ existing.value.namespace
-					+ existing.value.path
-					+ ", and WordPress would call only the handler registered first",
+					+ ": "
+					+ existingShape.display
+					+ " above matches the same requests, and WordPress would call only the handler registered first",
+					position);
+			}
+			if (covers(existingShape.segments, shape.segments)) {
+				Context.error(label
+					+ " route "
+					+ display
+					+ " is unreachable: "
+					+ existingShape.display
+					+ " above matches every request it matches, and WordPress calls the first route that matches; declare it first",
 					position);
 			}
 		}
+		routeShapes.push(shape);
 		routes.push({
 			value: {
 				namespace: restNamespace,
@@ -1476,13 +1547,14 @@ final class WordPress {
 			Context.error("WordPress.plugin restNamespace `"
 				+ shown(namespace)
 				+
-				"` must be lowercase words joined by hyphens, a /, and a version, without edge slashes, such as \"recipe-cards/v1\"; WordPress puts it before every route path",
+				"` must be lowercase words joined by hyphens, a /, and a version such as v1, as in \"recipe-cards/v1\"; WordPress puts it before every route path",
 				expression.pos);
 		}
 		if (RestRules.coreNamespace(namespace)) {
 			Context.error("WordPress.plugin restNamespace `"
 				+ namespace
-				+ "` is in a namespace that WordPress uses for its own routes (wp, wp-..., oembed); use one unique to the plugin, such as its slug and /v1",
+				+
+				"` is a namespace in which WordPress 7.0 registers its own routes (wp, oembed, wp-site-health, wp-block-editor, wp-abilities, batch/v1); use one unique to the plugin, such as its slug and /v1",
 				expression.pos);
 		}
 		return namespace;
@@ -1490,6 +1562,13 @@ final class WordPress {
 
 	static function routePermission(expression:Expr, label:String):PluginRoutePermission {
 		final message = label + " permission must be written in place as Public or UserCan(<capability>), such as UserCan(EditPosts)";
+		final castAt = castPosition(expression);
+		if (castAt != null) {
+			Context.error(label
+				+
+				" permission may not convert a value to a Capability, which would admit any capability name; write a Capability constant, such as UserCan(EditPosts), or UserCan(Capability.custom(\"manage_recipes\"))",
+				castAt);
+		}
 		final typed = Context.typeExpr({expr: ECheckType(expression, macro :wordpresshx.WordPress.Permission), pos: expression.pos});
 		return switch unwrap(typed).expr {
 			case TField(_, FEnum(owner, field)) if (isApiType(owner.get().module, owner.get().name, "Permission")
@@ -1503,10 +1582,16 @@ final class WordPress {
 		};
 	}
 
-	/** The name of a `Capability` constant, or of a `Capability.custom` call with a literal name. */
+	/** The name of a `Capability` constant, or of a `Capability.custom` call with a literal name outside the refused names. */
 	static function routeCapability(argument:TypedExpr):String {
 		final constant = constantString(argument);
 		final name = if (constant != null) {
+			if (capabilityConstants().indexOf(constant) < 0) {
+				Context.error("UserCan needs a Capability constant, such as UserCan(EditPosts), or Capability.custom(\""
+					+ shown(constant)
+					+ "\") for a capability that the constants do not list",
+					argument.pos);
+			}
 			constant;
 		} else {
 			switch unwrap(argument).expr {
@@ -1528,7 +1613,133 @@ final class WordPress {
 				+ "`",
 				argument.pos);
 		}
+		final refused = RestRules.refusedCapability(name);
+		if (refused != null) {
+			Context.error("Capability.custom(\"" + name + "\") is refused: " + refused, argument.pos);
+		}
 		return name;
+	}
+
+	/** The values of the `Capability` constants, read from the enum abstract itself. */
+	static function capabilityConstants():Array<String> {
+		return switch Context.getType("wordpresshx.WordPress.Capability") {
+			case TAbstract(reference, _):
+				final impl = reference.get().impl;
+				impl == null ? [] : [
+					for (field in impl.get().statics.get())
+						if (field.meta.has(":enum")) {
+							final value = field.expr();
+							final name = value == null ? null : constantString(value);
+							if (name == null) {
+								continue;
+							}
+							name;
+						}
+				];
+			case _:
+				[];
+		};
+	}
+
+	/** The position of the first type conversion (an `ECast` node) in an expression, or null. */
+	static function castPosition(expression:Expr):Null<Position> {
+		var found:Null<Position> = null;
+		function visit(node:Expr):Void {
+			if (found != null) {
+				return;
+			}
+			switch node.expr {
+				case ECast(_, _):
+					found = node.pos;
+				case _:
+					ExprTools.iter(node, visit);
+			}
+		}
+		visit(expression);
+		return found;
+	}
+
+	/** Whether an expression is written as a permission: `Public` or `UserCan(...)`, qualified or not. */
+	static function isPermissionExpr(expression:Expr):Bool {
+		return switch expression.expr {
+			case EParenthesis(inner): isPermissionExpr(inner);
+			case EConst(CIdent("Public")) | EField(_, "Public"): true;
+			case ECall({expr: EConst(CIdent("UserCan")) | EField(_, "UserCan")}, _): true;
+			case _: false;
+		};
+	}
+
+	/**
+		The segments of a route path between slashes, or null when a value
+		has a pattern of its own: a raw pattern can match anything, so the
+		unreachable-route check does not compare it.
+	**/
+	static function routeSegments(parts:Array<RestTemplatePart>, parameters:Array<PluginHookParameter>):Null<Array<RouteSegment>> {
+		final segments:Array<Array<String>> = [];
+		var current:Null<Array<String>> = null;
+		for (part in parts) {
+			switch part {
+				case Literal(text):
+					for (index in 0...text.length) {
+						final character = text.charAt(index);
+						if (character == "/") {
+							current = [];
+							segments.push(current);
+						} else if (current != null) {
+							current.push(character.toLowerCase());
+						}
+					}
+				case Value(_, pattern) if (pattern != null):
+					return null;
+				case Value(name, _):
+					final parameter = Lambda.find(parameters, candidate -> candidate.name == name);
+					if (current == null || parameter == null) {
+						return null;
+					}
+					// A value is never a single character, so it cannot be mistaken for literal text.
+					current.push(parameter.type == HookInt ? "{d}" : "{s}");
+			}
+		}
+		return [
+			for (atoms in segments)
+				if (atoms.length == 1 && atoms[0] == "{d}") {
+					SegmentDigits;
+				} else if (atoms.length == 1 && atoms[0] == "{s}") {
+					SegmentAny;
+				} else if (atoms.indexOf("{d}") < 0 && atoms.indexOf("{s}") < 0) {
+					SegmentText(atoms.join(""));
+				} else {
+					SegmentMixed(atoms.join(""));
+				}
+		];
+	}
+
+	/**
+		Whether every path that the second route matches also matches the
+		first. Values match no `/`, so the paths must have the same number of
+		segments; each segment of the first must match all of the second's.
+		False whenever either route has a raw pattern or a segment this check
+		cannot decide.
+	**/
+	static function covers(first:Null<Array<RouteSegment>>, second:Null<Array<RouteSegment>>):Bool {
+		if (first == null || second == null || first.length != second.length) {
+			return false;
+		}
+		for (index in 0...first.length) {
+			final covered = switch [first[index], second[index]] {
+				case [SegmentAny, SegmentText(text)]: text.length > 0;
+				case [SegmentAny, _]: true;
+				case [SegmentDigits, SegmentDigits]: true;
+				case [SegmentDigits, SegmentText(text)]: text.length > 0 && ~/^[0-9]+$/.match(text);
+				case [SegmentText(left), SegmentText(right)]: left == right;
+				case [SegmentMixed(left), SegmentMixed(right)]: left == right;
+				case _: false;
+			};
+			if (!covered) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	static function routeHandler(expression:Expr, label:String, template:String, parts:Array<RestTemplatePart>, pathPosition:Position):PluginRouteHandler {
@@ -1631,41 +1842,43 @@ final class WordPress {
 		What a route handler returns, and whether it may return null: a
 		handler that returns `Null<Record>` answers 404 for null.
 	**/
-	static function routeResult(result:Type, role:String, position:Position):{response:PluginResponse, nullable:Bool} {
+	static function routeResult(result:Type, role:String, position:Position, ?shownResult:String):{response:PluginResponse, nullable:Bool} {
+		// Messages show the return type as written, such as Null<Int>.
+		final written = shownResult == null ? TypeTools.toString(result) : shownResult;
 		return switch result {
 			case TAbstract(reference, [inner]) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
-				final response = handlerResponse(inner, role, position);
+				final response = handlerResponse(inner, role, position, written);
 				switch response {
 					case ResponseRecord(_):
 					case ResponseValue(_) | ResponseList(_):
 						Context.error(role
 							+ " returns "
-							+ TypeTools.toString(result)
+							+ written
 							+ ", but only a record may be null, which answers 404; return the Array itself, which WordPress sends as [] when it is empty",
 							position);
 				}
 				{response: response, nullable: true};
 			case TMono(reference) if (reference.get() != null):
-				routeResult(reference.get(), role, position);
+				routeResult(reference.get(), role, position, written);
 			case TLazy(resolve):
-				routeResult(resolve(), role, position);
+				routeResult(resolve(), role, position, written);
 			case TType(_, _):
-				routeResult(Context.follow(result, true), role, position);
+				routeResult(Context.follow(result, true), role, position, written);
 			case _:
-				{response: handlerResponse(result, role, position), nullable: false};
+				{response: handlerResponse(result, role, position, written), nullable: false};
 		};
 	}
 
-	/** What a route handler returns: a record or an Array, which WordPress sends as a JSON object or array. */
-	static function handlerResponse(result:Type, role:String, position:Position):PluginResponse {
-		final response = responseType(result, role, null, position);
+	/** What a route handler returns: a record or an Array, which WordPress sends as a JSON object or array. `written` is its type as written. */
+	static function handlerResponse(result:Type, role:String, position:Position, written:String):PluginResponse {
+		final response = responseType(result, role, null, position, written);
 		return switch response {
 			case ResponseRecord(_) | ResponseList(_):
 				response;
 			case ResponseValue(_):
 				Context.error(role
 					+ " returns "
-					+ TypeTools.toString(result)
+					+ written
 					+ "; return a record (an anonymous structure, usually a typedef) or an Array, which WordPress sends as a JSON object or array",
 					position);
 		};
@@ -1679,8 +1892,8 @@ final class WordPress {
 		value. Hook arguments and path values never take this route, so they
 		stay `String`, `Int`, and `Bool`.
 	**/
-	static function responseType(type:Type, role:String, place:Null<String>, position:Position):PluginResponse {
-		final subject = place == null ? role + " returns " + TypeTools.toString(type) + "," : role
+	static function responseType(type:Type, role:String, place:Null<String>, position:Position, ?written:String):PluginResponse {
+		final subject = place == null ? role + " returns " + (written == null ? TypeTools.toString(type) : written) + "," : role
 			+ " "
 			+ place
 			+ " type "
@@ -1699,11 +1912,11 @@ final class WordPress {
 			case TMono(reference) if (reference.get() == null):
 				Context.error(role + " return type is not known yet; annotate it", position);
 			case TMono(reference):
-				responseType(reference.get(), role, place, position);
+				responseType(reference.get(), role, place, position, written);
 			case TLazy(resolve):
-				responseType(resolve(), role, place, position);
+				responseType(resolve(), role, place, position, written);
 			case TType(_, _):
-				responseType(Context.follow(type, true), role, place, position);
+				responseType(Context.follow(type, true), role, place, position, written);
 			case TInst(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "String"):
 				ResponseValue(HookString);
 			case TAbstract(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "Int"):

@@ -191,9 +191,10 @@ enum RestPathCheck {
 
 /** WordPress REST route rules. */
 final class RestRules {
-	static final NAMESPACE = ~/^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z][a-z0-9.-]*)+$/;
+	static final NAMESPACE = ~/^[a-z0-9]+(?:-[a-z0-9]+)*\/v[0-9]+$/;
 	static final IDENTIFIER = ~/^[A-Za-z_][A-Za-z0-9_]*$/;
 	static final IDENTIFIER_CHARACTER = ~/^[A-Za-z0-9_]$/;
+	static final NAMED_GROUP = ~/^\(\?<[A-Za-z_]/;
 	static final CAPABILITY = ~/^[a-z][a-z0-9_]*$/;
 	static final OPTIONAL_GROUP = "makes a named group optional; every named group must capture whenever the route matches, so do not put it after |, under ?, * or {0, or inside (?!...) or (?<!...)";
 
@@ -205,7 +206,64 @@ final class RestRules {
 	/** The pattern of a `String` path value: one path segment, any characters except `/`. */
 	public static inline final STRING_PATTERN = "[^/]+";
 
-	/** A lowercase plugin/version prefix without edge slashes, such as `todo/v1`. */
+	/**
+		The vendors under which WordPress 7.0 registers its own REST routes
+		(`wp/v2`, `oembed/1.0`, `wp-site-health/v1`, `wp-block-editor/v1`,
+		`wp-abilities/v1`), found by reading its `register_rest_route` calls.
+	**/
+	public static final CORE_VENDORS:Array<String> = ["wp", "oembed", "wp-site-health", "wp-block-editor", "wp-abilities"];
+
+	/** The batch route that WordPress 7.0 registers, `/batch/v1`. */
+	public static inline final CORE_BATCH = "batch/v1";
+
+	/**
+		The meta capabilities that `map_meta_cap` in WordPress 7.0 checks for
+		one object, whose ID it reads from the first argument. A REST
+		permission check passes none, so WordPress reports `_doing_it_wrong`
+		and refuses the request.
+	**/
+	public static final OBJECT_CAPABILITIES:Array<String> = [
+		"remove_user",
+		"promote_user",
+		"edit_user",
+		"delete_user",
+		"delete_post",
+		"delete_page",
+		"edit_post",
+		"edit_page",
+		"read_post",
+		"read_page",
+		"publish_post",
+		"edit_post_meta",
+		"delete_post_meta",
+		"add_post_meta",
+		"edit_comment_meta",
+		"delete_comment_meta",
+		"add_comment_meta",
+		"edit_term_meta",
+		"delete_term_meta",
+		"add_term_meta",
+		"edit_user_meta",
+		"delete_user_meta",
+		"add_user_meta",
+		"edit_comment",
+		"edit_term",
+		"delete_term",
+		"assign_term",
+		"activate_plugin",
+		"deactivate_plugin",
+		"resume_plugin",
+		"resume_theme",
+		"create_app_password",
+		"list_app_passwords",
+		"read_app_password",
+		"edit_app_password",
+		"delete_app_passwords",
+		"delete_app_password",
+		"edit_block_binding"
+	];
+
+	/** A plugin namespace: lowercase words joined by hyphens, a `/`, and a version such as `v1`, as in `todo/v1`. */
 	public static function validNamespace(namespace:String):Bool {
 		return PluginPlanRules.whole(NAMESPACE, namespace);
 	}
@@ -216,14 +274,31 @@ final class RestRules {
 	}
 
 	/**
-		A namespace that WordPress uses for its own routes: `wp/v2`,
-		`wp-site-health/v1`, `oembed/1.0`, and others. A plugin route there
-		would sit beside core's routes, and WordPress calls the first route
-		that matches a request.
+		A namespace in which WordPress 7.0 registers its own routes: one of
+		`CORE_VENDORS`, or `batch/v1`. A plugin route there would sit beside
+		core's routes, and WordPress calls the first route that matches a
+		request. Other `wp-` names, such as `wp-mail-smtp/v1`, are allowed: a
+		later WordPress release could still take one.
 	**/
 	public static function coreNamespace(namespace:String):Bool {
-		final vendor = namespace.split("/")[0];
-		return vendor == "wp" || StringTools.startsWith(vendor, "wp-") || vendor == "oembed";
+		return CORE_VENDORS.indexOf(namespace.split("/")[0]) >= 0 || namespace == CORE_BATCH;
+	}
+
+	/**
+		Why a capability name may not guard a route, or null: one that every
+		user has, one that no user has, or one that needs an object ID.
+	**/
+	public static function refusedCapability(name:String):Null<String> {
+		if (name == "exist") {
+			return "every user has it, so the route would be public; use Public";
+		}
+		if (name == "do_not_allow") {
+			return "no user has it, so nobody could call the route";
+		}
+		if (OBJECT_CAPABILITIES.indexOf(name) >= 0) {
+			return "WordPress checks it for one object, whose ID a route's permission check does not pass, so the check always fails";
+		}
+		return null;
 	}
 
 	/**
@@ -276,8 +351,9 @@ final class RestRules {
 					if (pattern.length == 0) {
 						return InvalidTemplate("gives {" + name + ":} an empty pattern; write {" + name + "} for the pattern of its type");
 					}
-					if (pattern.indexOf("(?P<") >= 0 || pattern.indexOf("(?<") >= 0 || pattern.indexOf("(?'") >= 0) {
-						return InvalidTemplate("names a group in the pattern of {" + name + "}; the value is the group, so use (?:...) inside it");
+					final problem = patternProblem(pattern);
+					if (problem != null) {
+						return InvalidTemplate("gives {" + name + "} a pattern that " + problem);
 					}
 					end = close;
 				}
@@ -322,6 +398,64 @@ final class RestRules {
 			}
 		}
 		return route.toString();
+	}
+
+	/**
+		Why a value's pattern cannot stand on its own as one group, or null:
+		it must close every group and character class it opens, so that it
+		cannot end the value's group early, and it may not name a group
+		(`(?P<x>`, `(?<x>`, `(?'x'`), because the value is the group.
+		Lookbehinds, `(?<=` and `(?<!`, are ordinary groups.
+	**/
+	static function patternProblem(pattern:String):Null<String> {
+		var depth = 0;
+		var inClass = false;
+		var index = 0;
+		while (index < pattern.length) {
+			final character = pattern.charAt(index);
+			if (character == "\\") {
+				index += 2;
+				continue;
+			}
+			if (inClass) {
+				if (character == "]") {
+					inClass = false;
+				}
+				index++;
+				continue;
+			}
+			switch character {
+				case "[":
+					inClass = true;
+					// A ] right after [ or [^ is a literal member of the class.
+					if (pattern.charAt(index + 1) == "^") {
+						index++;
+					}
+					if (pattern.charAt(index + 1) == "]") {
+						index++;
+					}
+				case "(":
+					final rest = pattern.substr(index);
+					if (StringTools.startsWith(rest, "(?P<") || StringTools.startsWith(rest, "(?'") || NAMED_GROUP.match(rest)) {
+						return "names a group; the value is the group, so use (?:...) inside it";
+					}
+					depth++;
+				case ")":
+					depth--;
+					if (depth < 0) {
+						return "closes a group that it did not open, which would end the value early";
+					}
+				case _:
+			}
+			index++;
+		}
+		if (inClass) {
+			return "leaves a character class open";
+		}
+		if (depth != 0) {
+			return "leaves a group open";
+		}
+		return null;
 	}
 
 	/** The index of the `}` that ends a value pattern starting at `start`, or -1; braces of quantifiers nest, and escapes and classes do not count. */

@@ -366,7 +366,12 @@ ROUTE_TAMPERING = (
     (
         '"namespace":"typed-rest/v1"',
         '"namespace":"wp/v2"',
-        "plugin route namespace wp/v2 is one that WordPress uses for its own routes",
+        "plugin route namespace wp/v2 is one in which WordPress 7.0 registers its own routes",
+    ),
+    (
+        '"capability":"edit_posts"',
+        '"capability":"exist"',
+        "plugin route capability exist is refused: every user has it, so the route would be public; use Public",
     ),
 )
 
