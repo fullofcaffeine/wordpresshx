@@ -19,14 +19,16 @@ import wordpresshx.plan.PluginPlan;
 using wordpresshx.cli.project.PluginPlanTools;
 
 /**
-	Prints the Settings API methods for two pages, each with a text setting
-	and a checkbox, the second with a server HXX intro, then the native
+	Prints the Settings API methods for two pages, each from a settings class
+	with a text setting and a checkbox: the first sanitizes both, the second
+	sanitizes neither and has a server HXX intro. Then the native
 	registrations, as the CLI's generator writes them into PrivateBridge.php
 	and register-adapters.php. Then the adapters of a filter callback, an
-	action that takes only a setting, and two route handlers, which take
-	settings as parameters after their WordPress values, and the hook
-	registrations, whose accepted_args counts only the hook arguments. (The dynamic block lanes check a render adapter
-	that takes settings; its block type needs the Node-only editor build.)
+	action that takes only a settings object, and two route handlers, which
+	take settings classes after their WordPress values, and the hook
+	registrations, whose accepted_args counts only the hook arguments. (The
+	dynamic block lanes check a render adapter that takes settings; its block
+	type needs the Node-only editor build.)
 **/
 final class PrintSettings {
 	static function main():Void {
@@ -34,6 +36,7 @@ final class PrintSettings {
 			className: "probe.Greeting",
 			methodName: "cleanText",
 			parameters: [{name: "value", type: HookString}],
+			settings: [],
 			returnType: HookString,
 			location: range("src/probe/Greeting.hx", 4, 2, 6, 3)
 		};
@@ -41,58 +44,60 @@ final class PrintSettings {
 			className: "probe.Greeting",
 			methodName: "keepShout",
 			parameters: [{name: "value", type: HookBool}],
+			settings: [],
 			returnType: HookBool,
 			location: range("src/probe/Greeting.hx", 8, 2, 10, 3)
 		};
 		final page:PluginSettingsPage = {
+			className: "probe.GreetingSettings",
 			slug: "probe-plugin",
 			title: "Greeting settings",
-			menuTitle: "Greeting",
+			menuTitle: "Greeting settings",
 			capability: "manage_options",
 			settings: [
-				setting("probe_plugin_greeting", "Greeting text", cleanText, range("src/probe/Site.hx", 12, 6, 12, 80)),
-				setting("probe_plugin_shout", "Shout it", keepShout, range("src/probe/Site.hx", 13, 6, 13, 72))
+				setting("greeting", "probe_plugin_greeting", "Greeting text", TextSetting("Hello"), cleanText,
+					range("src/probe/GreetingSettings.hx", 4, 25, 4, 51)),
+				setting("shout", "probe_plugin_shout", "Shout it", CheckboxSetting(false), keepShout, range("src/probe/GreetingSettings.hx", 5, 20, 5, 43))
 			],
 			intro: null,
-			location: range("src/probe/Site.hx", 6, 4, 15, 6)
+			location: range("src/probe/Site.hx", 6, 4, 6, 90)
 		};
 		final intro:PluginHookCallback = {
 			className: "probe.markup.WelcomeIntro",
 			methodName: "render",
-			parameters: [
-				{name: "probe_plugin_welcome", type: HookString},
-				{name: "probe_plugin_loud", type: HookBool}
-			],
+			parameters: [],
+			settings: [{name: "settings", className: "probe.WelcomeSettings"}],
 			returnType: HookMarkup,
 			location: range("src/probe/markup/WelcomeIntro.hx", 6, 2, 8, 3)
 		};
 		final welcome:PluginSettingsPage = {
+			className: "probe.WelcomeSettings",
 			slug: "probe-plugin-welcome",
 			title: "Welcome",
 			menuTitle: "Welcome",
 			capability: "manage_options",
 			settings: [
-				setting("probe_plugin_welcome", "Welcome text", cleanText, range("src/probe/Site.hx", 22, 6, 22, 78)),
-				setting("probe_plugin_loud", "Loud", keepShout, range("src/probe/Site.hx", 23, 6, 23, 66))
+				setting("welcome", "probe_plugin_welcome", "Welcome", TextSetting("Welcome!"), null, range("src/probe/WelcomeSettings.hx", 4, 2, 4, 33)),
+				setting("loud", "probe_plugin_loud", "Loud", CheckboxSetting(true), null, range("src/probe/WelcomeSettings.hx", 5, 2, 5, 26))
 			],
 			intro: intro,
-			location: range("src/probe/Site.hx", 16, 4, 26, 6)
+			location: range("src/probe/Site.hx", 7, 4, 7, 74)
 		};
+		final greetingSettings:PluginSettingsParameter = {name: "settings", className: "probe.GreetingSettings"};
+		final welcomeSettings:PluginSettingsParameter = {name: "welcome", className: "probe.WelcomeSettings"};
 		final sign:PluginHookCallback = {
 			className: "probe.Site",
 			methodName: "sign",
-			parameters: [
-				{name: "title", type: HookString},
-				{name: "probe_plugin_greeting", type: HookString},
-				{name: "probe_plugin_shout", type: HookBool}
-			],
+			parameters: [{name: "title", type: HookString}],
+			settings: [greetingSettings],
 			returnType: HookString,
 			location: range("src/probe/Site.hx", 30, 2, 32, 3)
 		};
 		final announce:PluginHookCallback = {
 			className: "probe.Site",
 			methodName: "announce",
-			parameters: [{name: "probe_plugin_shout", type: HookBool}],
+			parameters: [],
+			settings: [greetingSettings],
 			returnType: HookVoid,
 			location: range("src/probe/Site.hx", 42, 2, 44, 3)
 		};
@@ -128,31 +133,28 @@ final class PrintSettings {
 			settingsPages: [page, welcome],
 			blockRenders: []
 		};
-		final methods = PluginSettingsAdapter.methods(plan, className -> "Private\\" + className.split(".").join("\\"),
-			className -> "Acme\\Probe\\Markup\\" + className.split(".").pop());
-		methods.push(PluginHookAdapter.method(plan, sign, "Private\\probe\\Site"));
-		methods.push(PluginHookAdapter.method(plan, announce, "Private\\probe\\Site"));
+		final privateClass = (className:String) -> "Private\\" + className.split(".").join("\\");
+		final instance = (parameter:PluginSettingsParameter) -> PluginSettingsAdapter.instance(plan, parameter, privateClass);
+		final methods = PluginSettingsAdapter.methods(plan, privateClass, className -> "Acme\\Probe\\Markup\\" + className.split(".").pop());
+		methods.push(PluginHookAdapter.method(plan, sign, "Private\\probe\\Site", instance));
+		methods.push(PluginHookAdapter.method(plan, announce, "Private\\probe\\Site", instance));
 		final reply:Array<PluginHookParameter> = [{name: "text", type: HookString}, {name: "loud", type: HookBool}];
 		methods.push(PluginRestAdapter.handlerMethod(plan, {
 			className: "probe.Site",
 			methodName: "greet",
-			parameters: [
-				{name: "name", type: HookString},
-				{name: "probe_plugin_welcome", type: HookString}
-			],
+			parameters: [{name: "name", type: HookString}],
+			settings: [welcomeSettings],
 			response: reply,
 			location: range("src/probe/Site.hx", 34, 2, 36, 3)
-		}, "Private\\probe\\Site"));
+		}, "Private\\probe\\Site", instance));
 		methods.push(PluginRestAdapter.handlerMethod(plan, {
 			className: "probe.Site",
 			methodName: "current",
-			parameters: [
-				{name: "probe_plugin_welcome", type: HookString},
-				{name: "probe_plugin_loud", type: HookBool}
-			],
+			parameters: [],
+			settings: [welcomeSettings, greetingSettings],
 			response: reply,
 			location: range("src/probe/Site.hx", 38, 2, 40, 3)
-		}, "Private\\probe\\Site"));
+		}, "Private\\probe\\Site", instance));
 
 		final bridge = new PhpClass(PhpClassKindClass, PhpIdentifier.named("PrivateBridge"), PhpSourceRange.at("src/probe/Site.hx", 1, 1, 1, 2), null, [],
 			PluginHookAdapter.reportingProperties(plan), methods);
@@ -160,8 +162,8 @@ final class PrintSettings {
 		Sys.print(printer.print(new PhpFile("includes/PrivateBridge.php", PluginPhpTarget.namespace(plan), true, [PhpClassDeclaration(bridge)])).source);
 		final registrations:Array<PhpStmt> = [
 			for (registration in PluginSettingsAdapter.registrations(plan).concat([
-				new WordPressHookRegistration(WordPressHookKind.Filter, "the_title", PhpIdentifier.named("sign"), 10, plan.acceptedArgs(plan.hooks[0])),
-				new WordPressHookRegistration(WordPressHookKind.Action, "admin_menu", PhpIdentifier.named("announce"), 10, plan.acceptedArgs(plan.hooks[1]))
+				new WordPressHookRegistration(WordPressHookKind.Filter, "the_title", PhpIdentifier.named("sign"), 10, plan.hooks[0].acceptedArgs()),
+				new WordPressHookRegistration(WordPressHookKind.Action, "admin_menu", PhpIdentifier.named("announce"), 10, plan.hooks[1].acceptedArgs())
 			]))
 				PhpExprStmt(PhpFunctionCall(registration.kind == WordPressHookKind.Filter ? "\\add_filter" : "\\add_action", [
 					PhpString(registration.hookName),
@@ -173,12 +175,14 @@ final class PrintSettings {
 		Sys.print(printer.print(new PhpFile("includes/register-adapters.php", null, true, [], registrations)).source);
 	}
 
-	/** A setting whose type is its sanitize callback's. */
-	static function setting(name:String, label:String, sanitize:PluginHookCallback, location:PluginSourceRange):PluginSetting {
+	static function setting(field:String, name:String, label:String, kind:PluginSettingKind, sanitize:Null<PluginHookCallback>,
+			location:PluginSourceRange):PluginSetting {
 		return {
+			field: field,
 			name: name,
+			namedOption: false,
 			label: label,
-			type: sanitize.returnType,
+			kind: kind,
 			sanitize: sanitize,
 			location: location
 		};

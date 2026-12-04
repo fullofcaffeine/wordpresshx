@@ -90,7 +90,7 @@ class PluginEmitter {
 		final privateRuntime = php.privateRuntime;
 		validate(files, plan, privateRuntime, php.markup, php.blocks, blockFiles.length > 0);
 		final planBytes = Buffer.from(ScaffoldJson.document(ScaffoldJson.object([
-			ScaffoldJson.field("schema", ScaffoldJson.text("wordpress-hx.plugin-plan.v8")),
+			ScaffoldJson.field("schema", ScaffoldJson.text("wordpress-hx.plugin-plan.v9")),
 			ScaffoldJson.field("kind", ScaffoldJson.text("plugin")),
 			ScaffoldJson.field("slug", ScaffoldJson.text(plan.slug)),
 			ScaffoldJson.field("profile", ScaffoldJson.text(plan.profile)),
@@ -126,7 +126,7 @@ class PluginEmitter {
 						ScaffoldJson.field("block", ScaffoldJson.text(render.block)),
 						ScaffoldJson.field("className", ScaffoldJson.text(render.className)),
 						ScaffoldJson.field("methodName", ScaffoldJson.text(render.methodName)),
-						ScaffoldJson.field("settings", ScaffoldJson.array([for (setting in render.settings) ScaffoldJson.text(setting.name)]))
+						ScaffoldJson.field("settings", ScaffoldJson.array([for (setting in render.settings) ScaffoldJson.text(setting.className)]))
 					])
 			])),
 			ScaffoldJson.field("source", sourceValue(plan.location))
@@ -174,7 +174,7 @@ class PluginEmitter {
 			ScaffoldJson.field("kind", ScaffoldJson.text(hook.kind)),
 			ScaffoldJson.field("hook", ScaffoldJson.text(hook.hookName)),
 			ScaffoldJson.field("priority", ScaffoldJson.number(hook.priority)),
-			ScaffoldJson.field("acceptedArgs", ScaffoldJson.number(plan.acceptedArgs(hook))),
+			ScaffoldJson.field("acceptedArgs", ScaffoldJson.number(hook.acceptedArgs())),
 			ScaffoldJson.field("callback", ScaffoldJson.object([
 				ScaffoldJson.field("className", ScaffoldJson.text(callback.className)),
 				ScaffoldJson.field("methodName", ScaffoldJson.text(callback.methodName)),
@@ -206,6 +206,7 @@ class PluginEmitter {
 
 	static function settingsPageValue(page:PluginSettingsPage):JsonValue {
 		return ScaffoldJson.object([
+			ScaffoldJson.field("className", ScaffoldJson.text(page.className)),
 			ScaffoldJson.field("slug", ScaffoldJson.text(page.slug)),
 			ScaffoldJson.field("title", ScaffoldJson.text(page.title)),
 			ScaffoldJson.field("menuTitle", ScaffoldJson.text(page.menuTitle)),
@@ -214,16 +215,30 @@ class PluginEmitter {
 			ScaffoldJson.field("settings", ScaffoldJson.array([
 				for (setting in page.settings)
 					ScaffoldJson.object([
+						ScaffoldJson.field("field", ScaffoldJson.text(setting.field)),
 						ScaffoldJson.field("name", ScaffoldJson.text(setting.name)),
 						ScaffoldJson.field("label", ScaffoldJson.text(setting.label)),
-						ScaffoldJson.field("type", ScaffoldJson.text(setting.type == HookBool ? "Bool" : "String")),
-						ScaffoldJson.field("sanitize", ScaffoldJson.object([
-							ScaffoldJson.field("className", ScaffoldJson.text(setting.sanitize.className)),
-							ScaffoldJson.field("methodName", ScaffoldJson.text(setting.sanitize.methodName))
-						]))
+						ScaffoldJson.field("kind", switch setting.kind {
+							case TextSetting(value): ScaffoldJson.object([
+									ScaffoldJson.field("type", ScaffoldJson.text("text")),
+									ScaffoldJson.field("default", ScaffoldJson.text(value))
+								]);
+							case CheckboxSetting(value): ScaffoldJson.object([
+									ScaffoldJson.field("type", ScaffoldJson.text("checkbox")),
+									ScaffoldJson.field("default", ScaffoldJson.boolean(value))
+								]);
+						}),
+						ScaffoldJson.field("sanitize", sanitizeValue(setting.sanitize))
 					])
 			])),
 			ScaffoldJson.field("source", sourceValue(page.location))
+		]);
+	}
+
+	static function sanitizeValue(callback:Null<PluginHookCallback>):JsonValue {
+		return callback == null ? NullValue : ScaffoldJson.object([
+			ScaffoldJson.field("className", ScaffoldJson.text(callback.className)),
+			ScaffoldJson.field("methodName", ScaffoldJson.text(callback.methodName))
 		]);
 	}
 

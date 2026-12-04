@@ -17,6 +17,7 @@
           {"name": "postId", "type": "Int"}
         ],
         "returnType": "ServerMarkup",
+        "settings": [],
         "sourcePath": "src/fixture/markup/Badge.hx",
         "startColumn": 2,
         "startLine": 10
@@ -35,6 +36,7 @@
           {"name": "title", "type": "String"}
         ],
         "returnType": "String",
+        "settings": [],
         "sourcePath": "src/fixture/lanes/Site.hx",
         "startColumn": 2,
         "startLine": 15
@@ -50,7 +52,7 @@
   "namespace": "Hook\\Tracer",
   "profile": "wp70-release",
   "routes": [],
-  "schema": "wordpress-hx.plugin-plan.v8",
+  "schema": "wordpress-hx.plugin-plan.v9",
   "settingsPages": [],
   "slug": "hook-tracer",
   "sourcePath": "src/fixture/lanes/Site.hx",

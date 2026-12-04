@@ -1,5 +1,7 @@
 package wordpresshx.plan;
 
+import wordpresshx.plan.PluginPlan;
+
 /**
 	The WordPress rules for the values of a plugin plan, shared by the
 	`WordPress.plugin` macro, which reports a broken rule at the source, and
@@ -20,6 +22,7 @@ final class PluginPlanRules {
 	static final HAXE_IDENTIFIER = ~/^[A-Za-z_][A-Za-z0-9_]*$/;
 	static final HOOK_NAME = ~/^[a-z0-9_]+$/;
 	static final OPTION_NAME = ~/^[a-z][a-z0-9_]*$/;
+	static final SETTING_FIELD = ~/^[a-z]+(?:[A-Z][a-z]+)*[A-Z]?$/;
 	static final DISPLAY_TEXT = ~/^[A-Za-z0-9 .,:;!?()'_\/-]+$/;
 	static final BLOCK_NAME = ~/^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/;
 	static final UPDATE_URI = ~/^https:\/\/[A-Za-z0-9.-]+(?::[0-9]+)?(?:[\/?#][!-~]*)?$/;
@@ -118,11 +121,7 @@ final class PluginPlanRules {
 	**/
 	public static final UNDECLARABLE_HOOKS:Array<String> = ["all", "doing_it_wrong_run", "doing_it_wrong_trigger_error"];
 
-	/**
-		The prefix of every option the plugin owns: its slug written with
-		underscores, followed by `_`. A hook callback, route handler, or render
-		function parameter whose name starts with it receives that setting.
-	**/
+	/** The prefix of every option the plugin owns: its slug written with underscores, followed by `_`. */
 	public static function optionPrefix(pluginSlug:String):String {
 		return pluginSlug.split("-").join("_") + "_";
 	}
@@ -130,6 +129,88 @@ final class PluginPlanRules {
 	/** An option the plugin owns: lowercase letters, digits, and underscores after its prefix, at most 191 characters. */
 	public static function validOptionName(name:String, prefix:String):Bool {
 		return whole(OPTION_NAME, name) && StringTools.startsWith(name, prefix) && name.length > prefix.length && name.length <= 191;
+	}
+
+	/**
+		A field of a settings class: letters only, starting with a lowercase
+		one, and never two capitals in a row, so `settingOptionName`, which
+		writes each capital as `_` and its lowercase letter, maps two fields
+		to two options and reads back as the field.
+	**/
+	public static function validSettingField(field:String):Bool {
+		return whole(SETTING_FIELD, field);
+	}
+
+	/** The adapter value type of a setting's kind: `HookString` for a text field, `HookBool` for a checkbox. */
+	public static function settingValue(kind:PluginSettingKind):PluginHookValue {
+		return switch kind {
+			case TextSetting(_): HookString;
+			case CheckboxSetting(_): HookBool;
+		};
+	}
+
+	/**
+		The option that stores a settings field: the option prefix, then the
+		field in snake case, so `showTime` of the plugin `recipe-cards` is
+		`recipe_cards_show_time`. Renaming the field renames the option.
+	**/
+	public static function settingOptionName(pluginSlug:String, field:String):String {
+		final snake = new StringBuf();
+		for (index in 0...field.length) {
+			final character = field.charAt(index);
+			final lower = character.toLowerCase();
+			if (character != lower) {
+				snake.add("_");
+			}
+			snake.add(lower);
+		}
+		return optionPrefix(pluginSlug) + snake.toString();
+	}
+
+	/** The label of a settings field without `@:label`: its words, the first capitalized, so `showTime` reads "Show time". */
+	public static function settingLabel(field:String):String {
+		final words = new StringBuf();
+		for (index in 0...field.length) {
+			final character = field.charAt(index);
+			final lower = character.toLowerCase();
+			if (index == 0) {
+				words.add(character.toUpperCase());
+			} else if (character != lower) {
+				words.add(" ");
+				words.add(lower);
+			} else {
+				words.add(character);
+			}
+		}
+		return words.toString();
+	}
+
+	/**
+		The slug of a settings page. The first page listed takes the plugin
+		slug; a further one adds the class name without a final `Settings`,
+		in lowercase words joined by hyphens, so `AdvancedSettings` of the
+		plugin `recipe-cards` is `recipe-cards-advanced`. Null when that
+		name is empty.
+	**/
+	public static function settingsPageSlug(pluginSlug:String, className:String, first:Bool):Null<String> {
+		if (first) {
+			return pluginSlug;
+		}
+		final simple = className.substr(className.lastIndexOf(".") + 1);
+		final stem = StringTools.endsWith(simple, "Settings") ? simple.substr(0, simple.length - "Settings".length) : simple;
+		if (stem.length == 0) {
+			return null;
+		}
+		final kebab = new StringBuf();
+		for (index in 0...stem.length) {
+			final character = stem.charAt(index);
+			final lower = character.toLowerCase();
+			if (index > 0 && character != lower) {
+				kebab.add("-");
+			}
+			kebab.add(lower);
+		}
+		return pluginSlug + "-" + kebab.toString();
 	}
 
 	/** Text that WordPress prints as HTML (page titles, menu titles, field labels): 1 to 100 characters of a plain-text alphabet. */

@@ -14,6 +14,7 @@
         "methodName": "countInit",
         "parameters": [],
         "returnType": "Void",
+        "settings": [],
         "sourcePath": "src/fixture/hooks/Site.hx",
         "startColumn": 2,
         "startLine": 19
@@ -33,6 +34,7 @@
           {"name": "postId", "type": "Int"}
         ],
         "returnType": "String",
+        "settings": [],
         "sourcePath": "src/fixture/hooks/Site.hx",
         "startColumn": 2,
         "startLine": 23
@@ -51,6 +53,7 @@
           {"name": "title", "type": "String"}
         ],
         "returnType": "String",
+        "settings": [],
         "sourcePath": "src/fixture/hooks/Titles.hx",
         "startColumn": 2,
         "startLine": 4
@@ -69,6 +72,7 @@
           {"name": "title", "type": "String"}
         ],
         "returnType": "String",
+        "settings": [],
         "sourcePath": "src/fixture/hooks/Titles.hx",
         "startColumn": 2,
         "startLine": 4
@@ -88,6 +92,7 @@
           {"name": "postId", "type": "Int"}
         ],
         "returnType": "String",
+        "settings": [],
         "sourcePath": "src/fixture/hooks/Site.hx",
         "startColumn": 2,
         "startLine": 23
@@ -103,7 +108,7 @@
   "namespace": "Hook\\Tracer",
   "profile": "wp70-release",
   "routes": [],
-  "schema": "wordpress-hx.plugin-plan.v8",
+  "schema": "wordpress-hx.plugin-plan.v9",
   "settingsPages": [],
   "slug": "hook-tracer",
   "sourcePath": "src/fixture/hooks/Site.hx",

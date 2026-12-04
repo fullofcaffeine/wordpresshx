@@ -28,6 +28,12 @@ typedef DraftSummary = {
 	final newest:String;
 }
 
+/** The answer of the public card route: what the settings show under each card. */
+typedef CardInfo = {
+	final footer:String;
+	final showTime:Bool;
+}
+
 /** The answer of the public post route: whether a visitor may see the post, and if so its type, status and stored title. */
 typedef PostSummary = {
 	final found:Bool;
@@ -37,7 +43,7 @@ typedef PostSummary = {
 }
 
 /**
-	The plugin's hook callbacks, route handlers and setting sanitizers. wphx
+	The plugin's hook callbacks, route handlers and setting sanitizer. wphx
 	compiles this class to PHP and calls each method from generated WordPress
 	adapters that check the argument types first.
 **/
@@ -120,13 +126,13 @@ final class Kitchen {
 		};
 	}
 
+	/** `GET /recipe-cards/v1/card`, public: the footer and whether cards show the cooking time, as the settings say. */
+	public static function card(settings:CardSettings):CardInfo {
+		return {footer: settings.footer, showTime: settings.showTime};
+	}
+
 	/** The card footer setting: at most 60 characters, without edge spaces. Applying it twice gives the same text. */
 	public static function cleanFooter(value:String):String {
 		return StringTools.trim(value.substr(0, FOOTER_LENGTH));
-	}
-
-	/** The cooking-time checkbox stores what the editor chose. */
-	public static function keepShowTime(value:Bool):Bool {
-		return value;
 	}
 }

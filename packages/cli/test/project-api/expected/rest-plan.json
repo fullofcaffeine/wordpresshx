@@ -14,6 +14,7 @@
         "methodName": "onRestApiInit",
         "parameters": [],
         "returnType": "Void",
+        "settings": [],
         "sourcePath": "src/fixture/rest/Site.hx",
         "startColumn": 2,
         "startLine": 26
@@ -43,6 +44,7 @@
           {"name": "title", "type": "String"},
           {"name": "done", "type": "Bool"}
         ],
+        "settings": [],
         "sourcePath": "src/fixture/rest/Todos.hx",
         "startColumn": 2,
         "startLine": 15
@@ -66,6 +68,7 @@
           {"name": "text", "type": "String"},
           {"name": "times", "type": "Int"}
         ],
+        "settings": [],
         "sourcePath": "src/fixture/rest/Todos.hx",
         "startColumn": 2,
         "startLine": 19
@@ -76,7 +79,7 @@
       "permission": {"kind": "public"}
     }
   ],
-  "schema": "wordpress-hx.plugin-plan.v8",
+  "schema": "wordpress-hx.plugin-plan.v9",
   "settingsPages": [],
   "slug": "hook-tracer",
   "sourcePath": "src/fixture/rest/Site.hx",

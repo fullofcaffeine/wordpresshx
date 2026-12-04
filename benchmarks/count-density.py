@@ -137,6 +137,7 @@ SIDES = {
         "files": {
             "src/recipe/cards/Site.hx": "plugin",
             "src/recipe/cards/Kitchen.hx": "plugin",
+            "src/recipe/cards/CardSettings.hx": "settings",
             "src/recipe/cards/editor/Editor.hx": "block",
             "src/recipe/cards/editor/RecipeAttributes.hx": "block",
             "src/recipe/cards/editor/RecipeEditor.hx": "block",
@@ -180,7 +181,7 @@ PARTS = {
         ("src/recipe/cards/Site.hx", "settings", r"^import recipe\.cards\.markup\.SettingsIntro;", "declaration"),
         ("src/recipe/cards/Site.hx", "hooks", r"^\s*hooks:", "declaration"),
         ("src/recipe/cards/Site.hx", "rest", r"^\s*routes:", "declaration"),
-        ("src/recipe/cards/Site.hx", "settings", r"^\s*settingsPages:", "declaration"),
+        ("src/recipe/cards/Site.hx", "settings", r"^\s*settings:", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "rest", r"^typedef Conversion\b", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "rest", r"^typedef KitchenStatus\b", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "hooks", r"\bRECIPE_PREFIX =", "declaration"),
@@ -192,7 +193,6 @@ PARTS = {
         ("src/recipe/cards/Kitchen.hx", "rest", r"\bfunction convert\(", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "rest", r"\bfunction status\(", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "settings", r"\bfunction cleanFooter\(", "declaration"),
-        ("src/recipe/cards/Kitchen.hx", "settings", r"\bfunction keepShowTime\(", "declaration"),
     ),
     "twin": (),
     # The one-file twin keeps each include file's header comment as a section comment.

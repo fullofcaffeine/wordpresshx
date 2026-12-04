@@ -8,7 +8,7 @@ class PrivateBridge {
 	private static bool $reporting = false;
 
 	public static function register_settings_pages(): void {
-		\add_options_page( 'Greeting settings', 'Greeting', 'manage_options', 'probe-plugin', array( self::class, 'render_probe_plugin' ) );
+		\add_options_page( 'Greeting settings', 'Greeting settings', 'manage_options', 'probe-plugin', array( self::class, 'render_probe_plugin' ) );
 		\add_options_page( 'Welcome', 'Welcome', 'manage_options', 'probe-plugin-welcome', array( self::class, 'render_probe_plugin_welcome' ) );
 	}
 
@@ -16,7 +16,7 @@ class PrivateBridge {
 		\register_setting( 'probe-plugin', 'probe_plugin_greeting', array(
 			'type'              => 'string',
 			'sanitize_callback' => array( self::class, 'sanitize_probe_plugin_greeting' ),
-			'default'           => '',
+			'default'           => 'Hello',
 		) );
 		\register_setting( 'probe-plugin', 'probe_plugin_shout', array(
 			'type'              => 'boolean',
@@ -26,12 +26,12 @@ class PrivateBridge {
 		\register_setting( 'probe-plugin-welcome', 'probe_plugin_welcome', array(
 			'type'              => 'string',
 			'sanitize_callback' => array( self::class, 'sanitize_probe_plugin_welcome' ),
-			'default'           => '',
+			'default'           => 'Welcome!',
 		) );
 		\register_setting( 'probe-plugin-welcome', 'probe_plugin_loud', array(
 			'type'              => 'boolean',
 			'sanitize_callback' => array( self::class, 'sanitize_probe_plugin_loud' ),
-			'default'           => false,
+			'default'           => true,
 		) );
 	}
 
@@ -44,7 +44,7 @@ class PrivateBridge {
 			'label_for' => 'probe_plugin_shout',
 		) );
 		\add_settings_section( 'probe-plugin-welcome', '', '__return_false', 'probe-plugin-welcome' );
-		\add_settings_field( 'probe_plugin_welcome', 'Welcome text', array( self::class, 'field_probe_plugin_welcome' ), 'probe-plugin-welcome', 'probe-plugin-welcome', array(
+		\add_settings_field( 'probe_plugin_welcome', 'Welcome', array( self::class, 'field_probe_plugin_welcome' ), 'probe-plugin-welcome', 'probe-plugin-welcome', array(
 			'label_for' => 'probe_plugin_welcome',
 		) );
 		\add_settings_field( 'probe_plugin_loud', 'Loud', array( self::class, 'field_probe_plugin_loud' ), 'probe-plugin-welcome', 'probe-plugin-welcome', array(
@@ -83,11 +83,11 @@ class PrivateBridge {
 	}
 
 	/**
-	 * The stored value of probe_plugin_greeting as its field shows it: the stored string, or '' when the stored value is not a string.
+	 * The stored value of probe_plugin_greeting as its field shows it: the stored string, or the default when it is missing or not a string.
 	 */
 	private static function setting_probe_plugin_greeting(): string {
-		$value = \get_option( 'probe_plugin_greeting', '' );
-		return \is_string( $value ) ? $value : '';
+		$value = \get_option( 'probe_plugin_greeting', 'Hello' );
+		return \is_string( $value ) ? $value : 'Hello';
 	}
 
 	public static function field_probe_plugin_shout(): void {
@@ -113,7 +113,7 @@ class PrivateBridge {
 	}
 
 	/**
-	 * The stored value of probe_plugin_shout as its field shows it: true only when WordPress stored true or '1'.
+	 * The stored value of probe_plugin_shout as its field shows it: true for a checked box (true or '1'), false for an unchecked one (false, '' or '0'), and the default otherwise.
 	 */
 	private static function setting_probe_plugin_shout(): bool {
 		$value = \get_option( 'probe_plugin_shout', false );
@@ -125,8 +125,12 @@ class PrivateBridge {
 			return;
 		}
 		echo '<div class="wrap"><h1>' . \esc_html( \get_admin_page_title() ) . '</h1>';
+		$settings = array(
+			'welcome' => self::setting_probe_plugin_welcome(),
+			'loud'    => self::setting_probe_plugin_loud(),
+		);
 		/* phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- server HXX escaped every value in this markup */
-		echo \Acme\Probe\Markup\WelcomeIntro::render( self::setting_probe_plugin_welcome(), self::setting_probe_plugin_loud() );
+		echo \Acme\Probe\Markup\WelcomeIntro::render( $settings );
 		echo '<form action="options.php" method="post">';
 		\settings_fields( 'probe-plugin-welcome' );
 		\do_settings_sections( 'probe-plugin-welcome' );
@@ -139,26 +143,26 @@ class PrivateBridge {
 	}
 
 	/**
-	 * Calls cleanText when probe_plugin_welcome receives text; otherwise keeps the stored value.
+	 * Stores text given to probe_plugin_welcome; otherwise keeps the stored value.
 	 *
 	 * @param mixed $value Value submitted for the option.
 	 */
 	public static function sanitize_probe_plugin_welcome($value = null): string {
 		if ( \is_string( $value ) ) {
-			return (string) \Private\probe\Greeting::cleanText( $value );
+			return $value;
 		}
 		if ( \function_exists( 'add_settings_error' ) ) {
-			\add_settings_error( 'probe_plugin_welcome', 'probe_plugin_welcome', 'Welcome text: the submitted value is not text; the saved value was kept.' );
+			\add_settings_error( 'probe_plugin_welcome', 'probe_plugin_welcome', 'Welcome: the submitted value is not text; the saved value was kept.' );
 		}
 		return self::setting_probe_plugin_welcome();
 	}
 
 	/**
-	 * The stored value of probe_plugin_welcome as its field shows it: the stored string, or '' when the stored value is not a string.
+	 * The stored value of probe_plugin_welcome as its field shows it: the stored string, or the default when it is missing or not a string.
 	 */
 	private static function setting_probe_plugin_welcome(): string {
-		$value = \get_option( 'probe_plugin_welcome', '' );
-		return \is_string( $value ) ? $value : '';
+		$value = \get_option( 'probe_plugin_welcome', 'Welcome!' );
+		return \is_string( $value ) ? $value : 'Welcome!';
 	}
 
 	public static function field_probe_plugin_loud(): void {
@@ -166,16 +170,16 @@ class PrivateBridge {
 	}
 
 	/**
-	 * Calls keepShout when probe_plugin_loud receives a checkbox value; otherwise keeps the stored value.
+	 * Stores a checkbox value given to probe_plugin_loud; otherwise keeps the stored value.
 	 *
 	 * @param mixed $value Value submitted for the option.
 	 */
 	public static function sanitize_probe_plugin_loud($value = null): bool {
 		if ( null === $value || false === $value || '' === $value || '0' === $value ) {
-			return (bool) \Private\probe\Greeting::keepShout( false );
+			return false;
 		}
 		if ( true === $value || '1' === $value ) {
-			return (bool) \Private\probe\Greeting::keepShout( true );
+			return true;
 		}
 		if ( \function_exists( 'add_settings_error' ) ) {
 			\add_settings_error( 'probe_plugin_loud', 'probe_plugin_loud', 'Loud: the submitted value is not a checkbox value; the saved value was kept.' );
@@ -184,11 +188,11 @@ class PrivateBridge {
 	}
 
 	/**
-	 * The stored value of probe_plugin_loud as its field shows it: true only when WordPress stored true or '1'.
+	 * The stored value of probe_plugin_loud as its field shows it: true for a checked box (true or '1'), false for an unchecked one (false, '' or '0'), and the default otherwise.
 	 */
 	private static function setting_probe_plugin_loud(): bool {
-		$value = \get_option( 'probe_plugin_loud', false );
-		return true === $value || '1' === $value;
+		$value = \get_option( 'probe_plugin_loud', true );
+		return false !== $value && '' !== $value && '0' !== $value;
 	}
 
 	/**
@@ -199,7 +203,7 @@ class PrivateBridge {
 	 */
 	public static function sign($title = null) {
 		if ( \is_string( $title ) ) {
-			return (string) \Private\probe\Site::sign( $title, self::setting_probe_plugin_greeting(), self::setting_probe_plugin_shout() );
+			return (string) \Private\probe\Site::sign( $title, new \Private\probe\GreetingSettings( self::setting_probe_plugin_greeting(), self::setting_probe_plugin_shout() ) );
 		}
 		if ( self::$reporting ) {
 			return $title;
@@ -216,7 +220,7 @@ class PrivateBridge {
 	}
 
 	public static function announce(): void {
-		\Private\probe\Site::announce( self::setting_probe_plugin_shout() );
+		\Private\probe\Site::announce( new \Private\probe\GreetingSettings( self::setting_probe_plugin_greeting(), self::setting_probe_plugin_shout() ) );
 	}
 
 	/**
@@ -228,7 +232,7 @@ class PrivateBridge {
 	public static function greet(\WP_REST_Request $request) {
 		$name = $request->get_url_params()['name'] ?? null;
 		if ( \is_string( $name ) && \wp_is_valid_utf8( $name ) ) {
-			$record = (array) \Private\probe\Site::greet( $name, self::setting_probe_plugin_welcome() );
+			$record = (array) \Private\probe\Site::greet( $name, new \Private\probe\WelcomeSettings( self::setting_probe_plugin_welcome(), self::setting_probe_plugin_loud() ) );
 			$record = array(
 				'text' => $record['text'] ?? null,
 				'loud' => $record['loud'] ?? null,
@@ -253,7 +257,7 @@ class PrivateBridge {
 	 */
 	public static function current(\WP_REST_Request $request) {
 		unset( $request );
-		$record = (array) \Private\probe\Site::current( self::setting_probe_plugin_welcome(), self::setting_probe_plugin_loud() );
+		$record = (array) \Private\probe\Site::current( new \Private\probe\WelcomeSettings( self::setting_probe_plugin_welcome(), self::setting_probe_plugin_loud() ), new \Private\probe\GreetingSettings( self::setting_probe_plugin_greeting(), self::setting_probe_plugin_shout() ) );
 		$record = array(
 			'text' => $record['text'] ?? null,
 			'loud' => $record['loud'] ?? null,

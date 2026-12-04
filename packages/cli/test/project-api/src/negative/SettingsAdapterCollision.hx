@@ -1,19 +1,13 @@
 package negative;
 
+import negative.settings.GreetingSettings;
 import wordpresshx.WordPress;
 
+/** A hook callback named like a generated settings method. */
 final class SettingsAdapterCollision {
 	public static final definition = WordPress.plugin({
-		hooks: [Hook.action(Hooks.adminInit, Register_Settings)],
-		settingsPages: [
-			SettingsPage.options({
-				slug: "hook-tracer",
-				title: "Greeting",
-				menuTitle: "Greeting",
-				capability: ManageOptions,
-				settings: [Setting.field("hook_tracer_greeting", "Greeting", NegativeSettings.cleanText)]
-			})
-		]
+		hooks: [Hook.action(Hooks.init, Register_Settings)],
+		settings: [SettingsPage.of(GreetingSettings)]
 	});
 
 	public static function Register_Settings():Void {}

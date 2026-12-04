@@ -89,23 +89,31 @@ typedef PluginHook = {
 typedef PluginHookCallback = {
 	final className:String;
 	final methodName:String;
+
+	/** The values WordPress passes: the leading hook arguments the callback takes, or a sanitize callback's submitted value. */
 	final parameters:Array<PluginHookParameter>;
+
+	/** The settings objects the callback takes after `parameters`, in order; empty for a sanitize callback. */
+	final settings:Array<PluginSettingsParameter>;
+
 	final returnType:PluginHookValue;
 	final location:PluginSourceRange;
 }
 
-/**
-	One required, natively typed parameter of a method that a generated
-	adapter calls, or one field of a route's response record.
-
-	A parameter of a hook callback, route handler, or render function whose
-	name starts with the plugin's option prefix is a setting parameter: the
-	adapter passes that setting's stored value instead of a WordPress
-	argument.
-**/
+/** One required, natively typed parameter of a method that a generated adapter calls, or one field of a route's response record. */
 typedef PluginHookParameter = {
 	final name:String;
 	final type:PluginHookValue;
+}
+
+/**
+	A parameter that receives a settings object: an instance of one settings
+	class of the plugin (`PluginSettingsPage.className`), which the generated
+	adapter builds from the stored value of each of its settings.
+**/
+typedef PluginSettingsParameter = {
+	final name:String;
+	final className:String;
 }
 
 /** The closed Haxe value types that a generated adapter can declare, named as Haxe writes them. */
@@ -149,8 +157,11 @@ typedef PluginRouteHandler = {
 	final className:String;
 	final methodName:String;
 
-	/** The route's path values, typed `HookInt` or `HookString`, then the setting parameters, in handler order. */
+	/** The route's path values, typed `HookInt` or `HookString`, in handler order. */
 	final parameters:Array<PluginHookParameter>;
+
+	/** The settings objects the handler takes after its path values, in order. */
+	final settings:Array<PluginSettingsParameter>;
 
 	/** Fields of the returned record, typed `HookString`, `HookInt`, or `HookBool`, in declaration order. */
 	final response:Array<PluginHookParameter>;
@@ -160,6 +171,9 @@ typedef PluginRouteHandler = {
 
 /** One admin page under the WordPress Settings menu, saved through the Settings API. */
 typedef PluginSettingsPage = {
+	/** The settings class whose fields are the page's settings, such as `recipe.cards.CardSettings`. */
+	final className:String;
+
 	/** The menu slug, which is also the settings group. */
 	final slug:String;
 
@@ -173,8 +187,8 @@ typedef PluginSettingsPage = {
 
 	/**
 		The markup-package function the page prints between its heading and
-		its form, or null. It takes one parameter per setting, named after the
-		option, in the order of `settings`, and returns ServerMarkup.
+		its form, or null. It takes the page's settings object and returns
+		ServerMarkup.
 	**/
 	final intro:Null<PluginHookCallback>;
 
@@ -183,25 +197,44 @@ typedef PluginSettingsPage = {
 
 /** One WordPress option registered with register_setting and shown as a field on its settings page. */
 typedef PluginSetting = {
+	/** The field of the settings class that holds the setting. */
+	final field:String;
+
 	/** The option name for get_option and the form field name. */
 	final name:String;
+
+	/** True when `@:option` gives `name`; otherwise it is the option prefix and `field` in snake case. */
+	final namedOption:Bool;
 
 	/** The field label. */
 	final label:String;
 
-	/** `HookString` (a text field) or `HookBool` (a checkbox). */
-	final type:PluginHookValue;
+	/** A text field or a checkbox, with the value of an option that was never saved: the field's initializer. */
+	final kind:PluginSettingKind;
 
-	/** The typed Haxe method WordPress calls through sanitize_option before it stores a value: `(value:T) -> T`. */
-	final sanitize:PluginHookCallback;
+	/**
+		The typed Haxe method WordPress calls through sanitize_option before
+		it stores a value of the setting's type, `(value:T) -> T`, or null to
+		store that value as it is.
+	**/
+	final sanitize:Null<PluginHookCallback>;
 
 	final location:PluginSourceRange;
 }
 
-/** The plugin settings that one dynamic block's render function takes after the block's attributes, in order. */
+/** What a setting holds and shows, with its default. */
+enum PluginSettingKind {
+	/** A `String` field, shown as a text input. */
+	TextSetting(defaultText:String);
+
+	/** A `Bool` field, shown as a checkbox. */
+	CheckboxSetting(defaultChecked:Bool);
+}
+
+/** The settings objects that one dynamic block's render function takes after the block's attributes, in order. */
 typedef PluginRenderSettings = {
 	final block:String;
 	final className:String;
 	final methodName:String;
-	final settings:Array<PluginHookParameter>;
+	final settings:Array<PluginSettingsParameter>;
 }

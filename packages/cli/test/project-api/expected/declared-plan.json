@@ -40,6 +40,7 @@
           {"name": "html", "type": "String"}
         ],
         "returnType": "String",
+        "settings": [],
         "sourcePath": "src/fixture/declared/Shop.hx",
         "startColumn": 2,
         "startLine": 18
@@ -58,6 +59,7 @@
           {"name": "orderId", "type": "Int"}
         ],
         "returnType": "Void",
+        "settings": [],
         "sourcePath": "src/fixture/declared/Shop.hx",
         "startColumn": 2,
         "startLine": 22
@@ -78,6 +80,7 @@
           {"name": "featured", "type": "Bool"}
         ],
         "returnType": "String",
+        "settings": [],
         "sourcePath": "src/fixture/declared/Shop.hx",
         "startColumn": 2,
         "startLine": 28
@@ -96,6 +99,7 @@
           {"name": "label", "type": "String"}
         ],
         "returnType": "String",
+        "settings": [],
         "sourcePath": "src/fixture/declared/Shop.hx",
         "startColumn": 2,
         "startLine": 32
@@ -115,6 +119,7 @@
           {"name": "postId", "type": "Int"}
         ],
         "returnType": "ServerMarkup",
+        "settings": [],
         "sourcePath": "src/fixture/markup/Badge.hx",
         "startColumn": 2,
         "startLine": 10
@@ -133,6 +138,7 @@
           {"name": "label", "type": "String"}
         ],
         "returnType": "String",
+        "settings": [],
         "sourcePath": "src/fixture/declared/Shop.hx",
         "startColumn": 2,
         "startLine": 32
@@ -148,7 +154,7 @@
   "namespace": "Hook\\Tracer",
   "profile": "wp70-release",
   "routes": [],
-  "schema": "wordpress-hx.plugin-plan.v8",
+  "schema": "wordpress-hx.plugin-plan.v9",
   "settingsPages": [],
   "slug": "hook-tracer",
   "sourcePath": "src/fixture/declared/Site.hx",

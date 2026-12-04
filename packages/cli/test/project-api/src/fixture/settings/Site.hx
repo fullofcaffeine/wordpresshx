@@ -3,10 +3,11 @@ package fixture.settings;
 import wordpresshx.WordPress;
 
 /**
-	Positive tracer: two settings pages, a text setting and a checkbox, beside
-	an admin_init hook; the first page has a server HXX intro. A filter, an
-	action that takes only a setting, a markup-package filter, a route, and a
-	render function take settings as parameters.
+	Positive tracer: two settings pages, one per settings class, beside an
+	admin_init hook; the first page has a server HXX intro and a sanitize
+	method. A filter, an action that takes only settings, a markup-package
+	filter, a route, and a render function take settings classes as
+	parameters.
 **/
 final class Site {
 	public static final definition = WordPress.plugin({
@@ -16,25 +17,12 @@ final class Site {
 			Hook.action(Hooks.adminMenu, Greeting.noteMenu),
 			Hook.filter(Hooks.theTitle, fixture.markup.Card.title)
 		],
-		settingsPages: [
-			SettingsPage.options({
-				slug: "hook-tracer",
-				title: "Greeting settings",
-				menuTitle: "Greeting",
-				capability: SettingsCapability.ManageOptions,
-				settings: [
-					Setting.field("hook_tracer_greeting", "Greeting text", Greeting.cleanText),
-					Setting.field("hook_tracer_shout", "Shout it", Greeting.keepShout)
-				],
+		settings: [
+			SettingsPage.of(GreetingSettings, {
+				sanitize: {greeting: Greeting.cleanText},
 				intro: fixture.markup.GreetingIntro.render
 			}),
-			SettingsPage.options({
-				slug: "hook-tracer-advanced",
-				title: "Advanced greeting",
-				menuTitle: "Greeting (advanced)",
-				capability: ManageOptions,
-				settings: [Setting.field("hook_tracer_signature", "Signature", Greeting.cleanText)]
-			})
+			SettingsPage.of(AdvancedSettings, {title: "Advanced greeting", sanitize: {signature: Greeting.cleanText}})
 		],
 		routes: [
 			Rest.get({

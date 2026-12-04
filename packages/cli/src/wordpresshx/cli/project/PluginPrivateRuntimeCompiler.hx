@@ -26,6 +26,9 @@ private typedef PrivateEntryMethod = {
 	final methodName:String;
 	final parameters:Array<PluginHookParameter>;
 
+	/** The settings objects the method takes after `parameters`; the adapter builds each from the stored settings. */
+	final settings:Array<PluginSettingsParameter>;
+
 	/** The planned return type of a hook or sanitize callback; null for a route handler, whose record the REST adapter checks. */
 	final result:Null<PluginHookValue>;
 }
@@ -55,6 +58,7 @@ class PluginPrivateRuntimeCompiler {
 					className: callback.className,
 					methodName: callback.methodName,
 					parameters: callback.parameters,
+					settings: callback.settings,
 					result: callback.returnType
 				}
 		];
@@ -63,6 +67,7 @@ class PluginPrivateRuntimeCompiler {
 				className: handler.className,
 				methodName: handler.methodName,
 				parameters: handler.parameters,
+				settings: handler.settings,
 				result: null
 			});
 		}
@@ -234,6 +239,14 @@ class PluginPrivateRuntimeCompiler {
 		for (privateClass in privateClasses) {
 			if (!classmap.exists(privateClass)) {
 				invalid("compiler-resolved private callback class is absent from the authoritative class map: " + privateClass);
+			}
+		}
+		// The adapter builds each settings object a private method takes with `new`.
+		for (callback in callbacks) {
+			for (setting in callback.settings) {
+				if (!classmap.exists(identity.phpClass(setting.className))) {
+					invalid("settings class is absent from the authoritative class map: " + identity.phpClass(setting.className));
+				}
 			}
 		}
 		final classmapSource = classmapSource(classmap);
@@ -412,12 +425,11 @@ class PluginPrivateRuntimeCompiler {
 		return signatures.concat(PluginSettingsAdapter.signatures(plan));
 	}
 
-	/** The adapter method takes only the hook's arguments; setting parameters come from the options. */
+	/** The adapter method takes only the hook's arguments; settings objects come from the options. */
 	static function adapterSignature(plan:PluginPlan, callback:PluginHookCallback):String {
-		return callback.methodName + "(" + [
-			for (parameter in callback.parameters)
-				if (!plan.isSetting(parameter)) phpTypeName(parameter.type)
-		].join(",") + "):" + phpTypeName(callback.returnType);
+		return callback.methodName
+			+ "("
+			+ [for (parameter in callback.parameters) phpTypeName(parameter.type)].join(",") + "):" + phpTypeName(callback.returnType);
 	}
 
 	static function phpTypeName(type:PluginHookValue):String {
@@ -564,7 +576,11 @@ class PluginPrivateRuntimeCompiler {
 				+ "."
 				+ callback.methodName
 				+ "("
-				+ [for (parameter in callback.parameters) placeholder(parameter.type)].join(", ") + ");\n"];
+				+ [for (parameter in callback.parameters) placeholder(parameter.type)].concat([
+					// A settings class is a @:structInit class whose fields all have defaults.
+					for (_ in callback.settings)
+						"{}"
+				]).join(", ") + ");\n"];
 		return "package wordpresshx.privateentry;\n\n"
 			+ "/** Compiler-owned reachability root; the generated PHP file is discarded. */\n"
 			+ "final class Entry {\n"
@@ -589,7 +605,7 @@ class PluginPrivateRuntimeCompiler {
 					case HookBool: "Bool";
 					case HookVoid | HookMarkup: invalid("a private callback parameter cannot be Void or ServerMarkup");
 				}
-		].join(",") + ")" + (result == null ? "" : ":" + switch result {
+		].concat([for (setting in callback.settings) setting.name + ":" + setting.className]).join(",") + ")" + (result == null ? "" : ":" + switch result {
 			case HookString: "String";
 			case HookInt: "Int";
 			case HookBool: "Bool";

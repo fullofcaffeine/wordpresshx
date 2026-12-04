@@ -4,7 +4,7 @@ import haxe.Exception;
 import wordpresshx.plan.PluginPlan;
 
 /**
-	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v8`, defined once
+	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v9`, defined once
 	for both directions. The `WordPress.plugin` macro writes a plan with
 	`write` (in the Haxe macro interpreter), and `wphx` reads it back with
 	`read` (in Node).
@@ -23,7 +23,7 @@ import wordpresshx.plan.PluginPlan;
 	`r.field(...)` line to its record here.
 **/
 class PluginPlanCodec {
-	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v8";
+	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v9";
 
 	/** The plan as one line of JSON, without the final line feed. */
 	public static function write(plan:PluginPlan):String {
@@ -63,10 +63,19 @@ class PluginPlanCodec {
 		}).codec, label + "s must be an array");
 	}
 
+	/** The settings objects a callback, route handler, or render function takes, each a parameter name and a settings class. */
+	static function settingsParameters(label:String):PlanCodec<Array<PluginSettingsParameter>> {
+		return PlanCodec.list(PlanRecord.sorted(label, (r:PlanFields<PluginSettingsParameter>) -> {
+			className: r.field("className", PlanCodec.text, parameter -> parameter.className),
+			name: r.field("name", PlanCodec.text, parameter -> parameter.name)
+		}).codec, label + "s must be an array");
+	}
+
 	static final CALLBACK:PlanRecord<PluginHookCallback> = PlanRecord.sorted("plugin hook callback", (r:PlanFields<PluginHookCallback>) -> {
 		className: r.field("className", PlanCodec.text, callback -> callback.className),
 		methodName: r.field("methodName", PlanCodec.text, callback -> callback.methodName),
 		parameters: r.field("parameters", parameters("plugin hook callback parameter"), callback -> callback.parameters),
+		settings: r.field("settings", settingsParameters("plugin hook callback settings parameter"), callback -> callback.settings),
 		returnType: r.field("returnType", VALUE, callback -> callback.returnType),
 		location: r.merged(RANGE, callback -> callback.location)
 	});
@@ -115,6 +124,7 @@ class PluginPlanCodec {
 		className: r.field("className", PlanCodec.text, handler -> handler.className),
 		methodName: r.field("methodName", PlanCodec.text, handler -> handler.methodName),
 		parameters: r.field("parameters", parameters("plugin route handler parameter"), handler -> handler.parameters),
+		settings: r.field("settings", settingsParameters("plugin route handler settings parameter"), handler -> handler.settings),
 		response: r.field("response", parameters("plugin route handler response field"), handler -> handler.response),
 		location: r.merged(RANGE, handler -> handler.location)
 	});
@@ -129,18 +139,46 @@ class PluginPlanCodec {
 		};
 	});
 
-	// v7 writes a setting and a settings page with the source range after
-	// their first field, so these two records keep the order they list.
-	static final SETTING:PlanRecord<PluginSetting> = PlanRecord.listed("plugin setting", (r:PlanFields<PluginSetting>) -> {
+	static inline final SETTING_KIND = "plugin setting kind must be text or checkbox";
+
+	static final TEXT_SETTING:PlanRecord<String> = PlanRecord.sorted("plugin setting kind", (r:PlanFields<String>) -> {
+		r.constant("type", "text", SETTING_KIND);
+		return r.field("default", PlanCodec.text, value -> value);
+	});
+
+	static final CHECKBOX_SETTING:PlanRecord<Bool> = PlanRecord.sorted("plugin setting kind", (r:PlanFields<Bool>) -> {
+		r.constant("type", "checkbox", SETTING_KIND);
+		return r.field("default", PlanCodec.boolean, value -> value);
+	});
+
+	/** A setting's kind and default, `{"default": "", "type": "text"}` or `{"default": true, "type": "checkbox"}`. */
+	static final KIND:PlanCodec<PluginSettingKind> = new PlanCodec((kind:PluginSettingKind) -> switch kind {
+		case TextSetting(value): TEXT_SETTING.codec.write(value);
+		case CheckboxSetting(value): CHECKBOX_SETTING.codec.write(value);
+	}, (json:PlanJson, field:String) -> switch json {
+		case PlanObject(fields):
+			switch Lambda.find(fields, candidate -> candidate.name == "type") {
+				case {value: PlanString("text")}: TextSetting(TEXT_SETTING.codec.read(json, field));
+				case {value: PlanString("checkbox")}: CheckboxSetting(CHECKBOX_SETTING.codec.read(json, field));
+				case _: throw new PlanCodecError(SETTING_KIND);
+			}
+		case _:
+			throw new PlanCodecError("plugin setting kind must be an object");
+	});
+
+	static final SETTING:PlanRecord<PluginSetting> = PlanRecord.sorted("plugin setting", (r:PlanFields<PluginSetting>) -> {
+		field: r.field("field", PlanCodec.text, setting -> setting.field),
+		kind: r.field("kind", KIND, setting -> setting.kind),
 		label: r.field("label", PlanCodec.text, setting -> setting.label),
 		location: r.merged(RANGE, setting -> setting.location),
 		name: r.field("name", PlanCodec.text, setting -> setting.name),
-		sanitize: r.field("sanitize", CALLBACK.codec, setting -> setting.sanitize),
-		type: r.field("type", VALUE, setting -> setting.type)
+		namedOption: r.field("namedOption", PlanCodec.boolean, setting -> setting.namedOption),
+		sanitize: r.field("sanitize", PlanCodec.nullable(CALLBACK.codec), setting -> setting.sanitize)
 	});
 
-	static final SETTINGS_PAGE:PlanRecord<PluginSettingsPage> = PlanRecord.listed("plugin settings page", (r:PlanFields<PluginSettingsPage>) -> {
+	static final SETTINGS_PAGE:PlanRecord<PluginSettingsPage> = PlanRecord.sorted("plugin settings page", (r:PlanFields<PluginSettingsPage>) -> {
 		capability: r.field("capability", PlanCodec.text, page -> page.capability),
+		className: r.field("className", PlanCodec.text, page -> page.className),
 		location: r.merged(RANGE, page -> page.location),
 		intro: r.field("intro", PlanCodec.nullable(CALLBACK.codec), page -> page.intro),
 		menuTitle: r.field("menuTitle", PlanCodec.text, page -> page.menuTitle),
@@ -153,7 +191,7 @@ class PluginPlanCodec {
 		block: r.field("block", PlanCodec.text, render -> render.block),
 		className: r.field("className", PlanCodec.text, render -> render.className),
 		methodName: r.field("methodName", PlanCodec.text, render -> render.methodName),
-		settings: r.field("settings", parameters("plugin block render setting"), render -> render.settings)
+		settings: r.field("settings", settingsParameters("plugin block render settings parameter"), render -> render.settings)
 	});
 
 	static final PLAN:PlanRecord<PluginPlan> = PlanRecord.sorted("plugin compiler plan", (r:PlanFields<PluginPlan>) -> {
@@ -249,6 +287,11 @@ final class PlanCodec<T> {
 			}
 			value;
 		case _: throw new PlanCodecError("plugin compiler plan " + field + " must be an integer");
+	});
+
+	public static final boolean:PlanCodec<Bool> = new PlanCodec(value -> PlanBool(value), (json, field) -> switch json {
+		case PlanBool(value): value;
+		case _: throw new PlanCodecError("plugin compiler plan " + field + " must be a boolean");
 	});
 
 	/** A JSON array; `message` replaces the default message for a value that is not one. */

@@ -23,6 +23,7 @@ final class PrintRestAdapters {
 			className: "probe.Notes",
 			methodName: "show",
 			parameters: [{name: "id", type: HookInt}],
+			settings: [],
 			response: [
 				{name: "id", type: HookInt},
 				{name: "title", type: HookString},
@@ -34,6 +35,7 @@ final class PrintRestAdapters {
 			className: "probe.Notes",
 			methodName: "status",
 			parameters: [],
+			settings: [],
 			response: [{name: "ok", type: HookBool}],
 			location: range(7, 2, 9, 3)
 		};
@@ -41,6 +43,7 @@ final class PrintRestAdapters {
 			className: "probe.Notes",
 			methodName: "greet",
 			parameters: [{name: "name", type: HookString}],
+			settings: [],
 			response: [{name: "message", type: HookString}],
 			location: range(11, 2, 13, 3)
 		};
@@ -91,9 +94,9 @@ final class PrintRestAdapters {
 		};
 		final source = PhpSourceRange.at("src/probe/Site.hx", 1, 1, 1, 2);
 		final methods = [
-			PluginRestAdapter.handlerMethod(plan, show, "Private\\Probe\\Notes"),
-			PluginRestAdapter.handlerMethod(plan, status, "Private\\Probe\\Notes"),
-			PluginRestAdapter.handlerMethod(plan, greet, "Private\\Probe\\Notes"),
+			PluginRestAdapter.handlerMethod(plan, show, "Private\\Probe\\Notes", _ -> throw "no settings"),
+			PluginRestAdapter.handlerMethod(plan, status, "Private\\Probe\\Notes", _ -> throw "no settings"),
+			PluginRestAdapter.handlerMethod(plan, greet, "Private\\Probe\\Notes", _ -> throw "no settings"),
 			PluginRestAdapter.permissionMethod("edit_posts", source)
 		];
 		for (route in routes) {
