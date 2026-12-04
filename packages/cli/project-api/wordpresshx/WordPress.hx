@@ -230,7 +230,9 @@ final class Hook {
 		argument of another type. The name uses lowercase letters, digits, and
 		underscores. A hook that `Hooks` reviews cannot be declared, nor `all`,
 		`doing_it_wrong_run`, or `doing_it_wrong_trigger_error`, which the
-		adapter's own mismatch report fires. Two fields that declare one hook
+		adapter's own mismatch report fires. A WordPress 7.0 core hook is
+		declared as its own kind; declaring one that `CoreHooks` covers
+		replaces its contract in this plugin, with a compile warning. Two fields that declare one hook
 		are refused where the second is registered in `WordPress.plugin`; a
 		declaration that no registration uses is not compared with others.
 
@@ -2242,24 +2244,38 @@ final class WordPress {
 		if (reviewed != null) {
 			Context.fatalError("`" + name + "` has a reviewed contract; register Hooks." + reviewed + " instead of declaring it", namePosition);
 		}
+		// A plugin may replace a generated contract with its own, with a warning;
+		// it may not declare a filter whose value is never a String, Int or Bool,
+		// nor a core hook as the other kind.
 		final core = coreHook(name);
-		if (core != null && core.field != null && declaration != "wordpresshx.CoreHooks." + core.field) {
-			final kind = core.isFilter ? "filter" : "action";
-			Context.fatalError("`" + name + "` has a generated WordPress 7.0 " + kind + " contract; register CoreHooks." + core.field + " with Hook." + kind
-				+ " instead of declaring it",
-				namePosition);
-		}
-		final refusal = core == null ? null : core.refusal;
-		if (refusal != null) {
-			Context.fatalError("`" + name + "` cannot be declared: " + refusal, namePosition);
-		}
-		if (core != null && core.isFilter != isFilter) {
-			Context.fatalError("`"
-				+ name
-				+ "` is a WordPress 7.0 "
-				+
-				(core.isFilter ? "filter, and an action adapter would make apply_filters return null; declare it with Hook.declareFilter" : "action; declare it with Hook.declareAction"),
-				namePosition);
+		final generatedField = core == null ? null : core.field;
+		if (core != null && (generatedField == null || declaration != "wordpresshx.CoreHooks." + generatedField)) {
+			final refusal = core.refusal;
+			if (refusal != null) {
+				Context.fatalError("`" + name + "` cannot be declared: " + refusal, namePosition);
+			}
+			if (core.isFilter != isFilter) {
+				Context.fatalError("`"
+					+ name
+					+ "` is a WordPress 7.0 "
+					+
+					(core.isFilter ? "filter, and an action adapter would make apply_filters return null; declare it with Hook.declareFilter" : "action; declare it with Hook.declareAction"),
+					namePosition);
+			}
+			final caution = core.caution;
+			// Warn where the hook is declared, not again where the field is registered.
+			if (declaration == null && generatedField != null) {
+				Context.warning("`" + name + "` has a generated WordPress 7.0 contract, CoreHooks." + generatedField + " " + core.signature
+					+ "; this declaration replaces it in this plugin",
+					namePosition);
+			} else if (declaration == null && caution != null) {
+				Context.warning("`"
+					+ name
+					+ "` has no generated WordPress 7.0 contract, because scripts/wordpress-hooks/overrides.json removes it: "
+					+ caution
+					+ " This declaration is the plugin's own contract",
+					namePosition);
+			}
 		}
 		final role = label + " `" + name + "`";
 		final signature = switch Context.follow(callbackType) {
@@ -2339,26 +2355,35 @@ final class WordPress {
 
 	/**
 		`CoreHooks` as read once: its fields by name, the kind of each hook
-		without a contract, and the file it came from. A compile server keeps
-		this across compiles; wphx writes the API to a new directory for each
-		build, so another file means another `CoreHooks`.
+		without a contract, the reasons of the filters it refuses or whose
+		contract an override removes, and the file it came from. A compile
+		server keeps this across compiles; wphx writes the API to a new
+		directory for each build, so another file means another `CoreHooks`.
 	**/
 	static var coreIndex:Null<{
 		source:String,
 		fields:Map<String, ClassField>,
 		withoutContract:Map<String, Bool>,
-		refused:Map<String, String>
+		refused:Map<String, String>,
+		overridden:Map<String, String>
 	}>;
 
 	/**
 		What `CoreHooks` knows of a WordPress 7.0 hook: the field of its
-		generated contract, or, for a hook without one, its kind and, for a
-		filter that may not be declared, the reason (`refusedFilters`). Null for
-		a name that WordPress 7.0 does not fire with a literal name. The
-		generator names each field after its hook in camel case, and that
-		field's initializer must name the hook itself.
+		generated contract and its signature, or, for a hook without one, its
+		kind and, for a filter, why: a value that is never a String, Int or Bool
+		(`refusedFilters`, `refusal`) or an override (`overriddenFilters`,
+		`caution`). Null for a name that WordPress 7.0 does not fire with a
+		literal name. The generator names each field after its hook in camel
+		case, and that field's initializer must name the hook itself.
 	**/
-	static function coreHook(name:String):Null<{field:Null<String>, isFilter:Bool, refusal:Null<String>}> {
+	static function coreHook(name:String):Null<{
+		field:Null<String>,
+		signature:String,
+		isFilter:Bool,
+		refusal:Null<String>,
+		caution:Null<String>
+	}> {
 		final core = switch Context.getType("wordpresshx.CoreHooks") {
 			case TInst(reference, _): reference.get();
 			case _: return null;
@@ -2371,20 +2396,20 @@ final class WordPress {
 			final fields = new Map<String, ClassField>();
 			final withoutContract = new Map<String, Bool>();
 			final refused = new Map<String, String>();
+			final overridden = new Map<String, String>();
 			for (field in core.statics.get()) {
 				fields.set(field.name, field);
-				final list = field.name == "filtersWithoutContract"
-					|| field.name == "actionsWithoutContract"
-					|| field.name == "refusedFilters";
-				final initializer = list ? field.expr() : null;
+				final reasons = field.name == "refusedFilters" ? refused : field.name == "overriddenFilters" ? overridden : null;
+				final kinds = field.name == "filtersWithoutContract" || field.name == "actionsWithoutContract";
+				final initializer = reasons != null || kinds ? field.expr() : null;
 				switch initializer == null ? null : initializer.expr {
 					case TArrayDecl(names):
 						for (listed in names) {
 							switch listed.expr {
-								case TConst(TString(value)) if (field.name == "refusedFilters"):
+								case TConst(TString(value)) if (reasons != null):
 									// "<hook>: <reason>"
 									final colon = value.indexOf(": ");
-									refused.set(value.substr(0, colon), value.substr(colon + 2));
+									reasons.set(value.substr(0, colon), value.substr(colon + 2));
 								case TConst(TString(value)):
 									withoutContract.set(value, field.name == "filtersWithoutContract");
 								case _:
@@ -2397,16 +2422,30 @@ final class WordPress {
 				source: source,
 				fields: fields,
 				withoutContract: withoutContract,
-				refused: refused
+				refused: refused,
+				overridden: overridden
 			};
 		};
 		final refusal = index.refused.get(name);
-		if (refusal != null) {
-			return {field: null, isFilter: true, refusal: refusal};
+		final caution = index.overridden.get(name);
+		if (refusal != null || caution != null) {
+			return {
+				field: null,
+				signature: "",
+				isFilter: true,
+				refusal: refusal,
+				caution: caution
+			};
 		}
 		final withoutContract = index.withoutContract.get(name);
 		if (withoutContract != null) {
-			return {field: null, isFilter: withoutContract, refusal: null};
+			return {
+				field: null,
+				signature: "",
+				isFilter: withoutContract,
+				refusal: null,
+				caution: null
+			};
 		}
 		var lead = 0;
 		while (lead < name.length && name.charAt(lead) == "_") {
@@ -2420,13 +2459,24 @@ final class WordPress {
 		return switch initializer == null ? null : unwrap(initializer).expr {
 			case TCall({expr: TField(_, FStatic(owner, constructor))}, [{expr: TConst(TString(value))}])
 				if (value == name && constructor.get().name == "_new" && isHookConstructor(owner.get())):
+				final callback = switch Context.follow(field.type) {
+					case TAbstract(hook, [callback]): {
+							isFilter: isApiType(hook.get().module, hook.get().name, "FilterHook"),
+							type: Context.follow(callback)
+						};
+					case _: return null;
+				};
 				{
 					field: field.name,
-					isFilter: switch Context.follow(field.type) {
-						case TAbstract(hook, _): isApiType(hook.get().module, hook.get().name, "FilterHook");
-						case _: false;
+					signature: switch callback.type {
+						case TFun(arguments, result):
+							"(" + [for (argument in arguments) argument.name + ":" + TypeTools.toString(argument.t)].join(", ") + ") -> " +
+								TypeTools.toString(result);
+						case _: "";
 					},
-					refusal: null
+					isFilter: callback.isFilter,
+					refusal: null,
+					caution: null
 				};
 			case _: null;
 		};

@@ -20,10 +20,11 @@ pass the checks of a registration, and the contracts of hand-picked hooks must
 be the rows in CORE_CONTRACT_ROWS, written by hand from the WordPress 7.0
 docblocks. The positive fixture fixture.core.Site must produce
 test/project-api/expected/core-plan.json, and the negative fixtures must fail
-for a declared core hook of either kind, a hook without a contract declared
-as the other kind, a filter whose value has no Haxe type or whose contract the
-override list removes, a callback that takes an argument the contract leaves
-out, the wrong kind, and the wrong argument type.
+for a core hook declared as the other kind, a filter whose value is never a
+String, Int or Bool, a callback that takes an argument the contract leaves
+out, the wrong kind, and the wrong argument type. fixture.redeclared.Site
+declares two core hooks with its own contracts; it must compile with the two
+hand-written warnings and record its contracts.
 
 Hooks without a reviewed contract are declared with Hook.declareAction and
 Hook.declareFilter. The positive fixture fixture.declared.Site must produce
@@ -319,19 +320,13 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "`hook_tracer_badge` is declared twice, by negative.DeclaredTwice.badge and negative.DeclaredTwice.sameBadge; "
         "declare a hook once and register each callback on that field",
     ),
-    # Generated core contracts (wordpresshx.CoreHooks): a hook that has one
-    # is registered through it, whatever kind the declaration says.
-    "CoreDeclared": (
-        6,
-        '"the_content"',
-        "`the_content` has a generated WordPress 7.0 filter contract; register CoreHooks.theContent with Hook.filter "
-        "instead of declaring it",
-    ),
+    # Generated core contracts (wordpresshx.CoreHooks): a plugin may replace
+    # one with its own declaration (fixture.redeclared.Site), but only as the
+    # hook's own kind.
     "CoreDeclaredOtherKind": (
         6,
         '"save_post"',
-        "`save_post` has a generated WordPress 7.0 action contract; register CoreHooks.savePost with Hook.action "
-        "instead of declaring it",
+        "`save_post` is a WordPress 7.0 action; declare it with Hook.declareAction",
     ),
     # allowed_block_types is fired with apply_filters_deprecated, so it has no
     # contract and may be declared, but only as the filter it is.
@@ -341,19 +336,13 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "`allowed_block_types` is a WordPress 7.0 filter, and an action adapter would make apply_filters return null; "
         "declare it with Hook.declareFilter",
     ),
-    # A filter whose value the docblock types as string[], or whose contract the
-    # override list removes, cannot be declared with a String value either.
+    # A filter whose value the docblock types as string[] is never a String,
+    # Int or Bool, so no declaration of it can match.
     "CoreRefusedFilter": (
         6,
         '"body_class"',
-        "`body_class` cannot be declared: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract "
-        "takes only String, Int and Bool",
-    ),
-    "CoreRefusedOverride": (
-        6,
-        '"dashboard_secondary_items"',
-        "`dashboard_secondary_items` cannot be declared: scripts/wordpress-hooks/overrides.json removes its contract: "
-        "documented as string $items, but wp-admin/includes/dashboard.php line 1617 passes the integer 3.",
+        "`body_class` cannot be declared: WordPress 7.0 documents its filtered value as `string[]`, which is never a "
+        "String, Int or Bool",
     ),
     "CoreTooManyArguments": (
         7,
@@ -1251,6 +1240,52 @@ def check_core_contracts() -> None:
         raise SystemExit(f"CoreHooks has fields for hooks that must have none: {unexpected}")
 
 
+# Hand-written: fixture.redeclared.Site declares two core hooks with its own
+# contracts. Each declaration compiles with one warning at the hook name, and
+# the plan records the plugin's contracts.
+REDECLARED_WARNINGS = [
+    (
+        7,
+        '"add_term_relationship"',
+        "Warning : `add_term_relationship` has a generated WordPress 7.0 contract, CoreHooks.addTermRelationship "
+        "(objectId:Int) -> Void; this declaration replaces it in this plugin",
+    ),
+    (
+        8,
+        '"dashboard_secondary_items"',
+        "Warning : `dashboard_secondary_items` has no generated WordPress 7.0 contract, because "
+        "scripts/wordpress-hooks/overrides.json removes it: documented as string $items, but "
+        "wp-admin/includes/dashboard.php line 1617 passes the integer 3. This declaration is the plugin's own contract",
+    ),
+]
+REDECLARED_CONTRACTS = [
+    {"hook": "add_term_relationship", "kind": "action", "parameters": [{"name": "objectId", "type": "Int"}, {"name": "ttId", "type": "String"}]},
+    {"hook": "dashboard_secondary_items", "kind": "filter", "parameters": [{"name": "items", "type": "Int"}]},
+]
+
+
+def check_redeclared(scratch: Path) -> None:
+    """A plugin's own contract for a core hook compiles, warns at the declaration, and is the one the plan records."""
+    plan = scratch / "redeclared-plan.json"
+    result = compile_fixture("fixture.redeclared.Site", plan)
+    if result.returncode != 0:
+        raise SystemExit(f"fixture.redeclared.Site failed to compile:\n{result.stderr}")
+    lines = [line for line in result.stderr.splitlines() if line.strip()]
+    if len(lines) != len(REDECLARED_WARNINGS):
+        raise SystemExit(f"fixture.redeclared.Site printed other diagnostics than the expected warnings:\n{result.stderr}")
+    source = (FIXTURES / "src/fixture/redeclared/Site.hx").read_text(encoding="utf-8").splitlines()
+    for line, (expected_line, token, message) in zip(lines, REDECLARED_WARNINGS):
+        match = ERROR.match(line)
+        if match is None or match["path"] != "src/fixture/redeclared/Site.hx" or int(match["line"]) != expected_line:
+            raise SystemExit(f"redeclared warning is not at line {expected_line}:\n{line}")
+        covered = source[expected_line - 1][int(match["start"]) - 1 : int(match["end"]) - 1]
+        if covered != token or match["message"] != message:
+            raise SystemExit(f"redeclared warning differs:\n  actual:   {covered} {match['message']}\n  expected: {token} {message}")
+    contracts = json.loads(plan.read_text(encoding="utf-8"))["hookContracts"]
+    if contracts != REDECLARED_CONTRACTS:
+        raise SystemExit(f"redeclared plan records other contracts: {contracts}")
+
+
 def check_contract_table() -> None:
     result = subprocess.run(
         ["haxe", "-cp", str(API), "-cp", "src", "-main", "contracts.PrintContracts", "--interp"],
@@ -2081,6 +2116,7 @@ def main() -> None:
         check_positive(scratch, "fixture.declared.Site", "declared-plan.json")
         check_positive(scratch, "fixture.wpslug.Site", "wpslug-plan.json", "wp-probe")
         check_positive(scratch, "fixture.core.Site", "core-plan.json")
+        check_redeclared(scratch)
         check_codec_round_trip(scratch)
         for case, (line, token, message) in NEGATIVE_CASES.items():
             check_negative(scratch, case, line, token, message)
@@ -2093,7 +2129,8 @@ def main() -> None:
     print(
         "WordPressHx project API hooks, routes, and settings passed: contract table, hook, REST, and settings adapter "
         f"shapes, {len(POSITIVE_PLANS)} positive plans read and written alike on Node and the Haxe interpreter, "
-        f"{len(NEGATIVE_CASES) + len(GENERATED_NEGATIVES)} positioned compile errors"
+        f"{len(NEGATIVE_CASES) + len(GENERATED_NEGATIVES)} positioned compile errors, "
+        f"{len(REDECLARED_WARNINGS)} positioned warnings of re-declared core hooks"
     )
 
 

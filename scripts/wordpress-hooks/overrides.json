@@ -63,6 +63,11 @@
       "reason": "documented as string $items, but wp-admin/includes/dashboard.php line 1617 passes the integer 3."
     },
     {
+      "hook": "day_link",
+      "keep": 1,
+      "reason": "documented as int $year, $month and $day, but wp_get_archives() passes the fields of $wpdb->get_results() rows, numeric strings (wp-includes/general-template.php line 2147), and redirect_canonical() passes substr() pieces of ?m= (wp-includes/canonical.php line 287; recorded by scripts/wordpress-hooks/type-recorder.php)."
+    },
+    {
       "hook": "delete_link",
       "keep": 0,
       "reason": "documented as int $link_id, but wp_delete_user() passes link IDs from $wpdb->get_col(), numeric strings (wp-admin/includes/user.php line 414)."
@@ -108,9 +113,24 @@
       "reason": "documented as string $url, but get_header_image() passes false when the theme sets no header image (wp-includes/theme.php line 1248; recorded by scripts/wordpress-hooks/type-recorder.php)."
     },
     {
+      "hook": "get_space_allowed",
+      "keep": 0,
+      "reason": "documented as int $space_allowed, but get_space_allowed() passes get_option( 'blog_upload_space' ), a numeric string (wp-includes/ms-functions.php line 2615)."
+    },
+    {
+      "hook": "get_usernumposts",
+      "keep": 1,
+      "reason": "documented as int $userid, but get_the_author_posts() passes $post->post_author, a numeric string (wp-includes/author-template.php line 303; recorded by scripts/wordpress-hooks/type-recorder.php)."
+    },
+    {
       "hook": "manage_sites_custom_column",
       "keep": 1,
       "reason": "documented as int $blog_id, but wp-admin/includes/class-wp-ms-sites-list-table.php line 633 passes $blog['blog_id'] from WP_Site::to_array(), a numeric string."
+    },
+    {
+      "hook": "month_link",
+      "keep": 1,
+      "reason": "documented as int $year and $month, but wp_get_archives() and get_calendar() pass the fields of $wpdb->get_results() rows, numeric strings (wp-includes/general-template.php lines 2098, 2564 and 2576), and redirect_canonical() passes substr() pieces of ?m= (wp-includes/canonical.php line 284; recorded by scripts/wordpress-hooks/type-recorder.php)."
     },
     {
       "hook": "ngettext",
@@ -208,6 +228,11 @@
       "reason": "documented as int $orientation, but WP_Image_Editor passes null for an image without an EXIF orientation (wp-includes/class-wp-image-editor.php line 505; recorded by scripts/wordpress-hooks/type-recorder.php)."
     },
     {
+      "hook": "wp_media_attach_action",
+      "keep": 2,
+      "reason": "documented as int $parent_id, but wp-admin/upload.php lines 284 and 288 pass $_REQUEST['found_post_id'] and $_REQUEST['parent_post_id'], strings, to wp_media_attach_action() (recorded by scripts/wordpress-hooks/type-recorder.php)."
+    },
+    {
       "hook": "wp_sprintf",
       "keep": 1,
       "reason": "documented as string $arg, but wp_sprintf() passes each argument as given, such as the array of a %l placeholder (wp-includes/formatting.php line 5294; recorded by scripts/wordpress-hooks/type-recorder.php)."
@@ -231,6 +256,11 @@
       "hook": "wpmublogsaction",
       "keep": 0,
       "reason": "documented as int $blog_id, but wp-admin/includes/class-wp-ms-sites-list-table.php line 608 passes $blog['blog_id'] from WP_Site::to_array(), a numeric string."
+    },
+    {
+      "hook": "year_link",
+      "keep": 1,
+      "reason": "documented as int $year, but wp_get_archives() passes the year field of a $wpdb->get_results() row, a numeric string (wp-includes/general-template.php line 2123; recorded by scripts/wordpress-hooks/type-recorder.php)."
     }
   ]
 }

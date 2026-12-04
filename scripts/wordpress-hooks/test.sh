@@ -16,8 +16,8 @@ set -euo pipefail
 #    it there, with WP_DEBUG off and on.
 #
 # The compile-time checks of every contract run in
-# packages/cli/scripts/test-project-api.py. scripts/examples/test-first-vertical.sh
-# runs this script after the first-vertical check, which has already built
+# packages/cli/scripts/test-project-api.py. CI runs this script as its own
+# compiler-lane step, after scripts/examples/test-first-vertical.sh has built
 # wphx and pulled the WordPress image.
 
 if [[ $# -ne 1 ]]; then

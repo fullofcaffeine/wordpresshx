@@ -112,6 +112,7 @@ echo wp_json_encode(
             'the_title' => $registration_of('the_title', 'markTitle'),
             'gettext' => $registration_of('gettext', 'keepTranslation'),
             'wp_trigger_error_run' => $registration_of('wp_trigger_error_run', 'countError'),
+            'add_term_relationship' => $registration_of('add_term_relationship', 'rememberTerm'),
         ),
         'first' => $first,
         'second' => $second,

@@ -5,10 +5,11 @@
  * A must-use plugin for the WordPress 7.0 test site of
  * scripts/wordpress-hooks/test-wordpress.py. It reads the generated
  * CoreHooks contracts from /opt/wordpresshx/core-contracts.json and adds one
- * recording callback to each contract's hook, twice: at the earliest priority,
- * where it sees what the caller passed, and at priority 10 after core's own
- * callbacks, where a plugin callback at the default priority would see the
- * filtered value. Each callback takes every argument the hook passes and
+ * recording callback to each contract's hook three times: at the earliest
+ * priority, where it sees what the caller passed; at priority 10 after core's
+ * own callbacks, where a plugin callback at the default priority would see
+ * the filtered value; and at priority 100 (Priority.Late), after the core
+ * callbacks between them. Each callback takes every argument the hook passes and
  * returns a filter's value unchanged. At the end of the request it appends
  * one JSON line to /tmp/wordpresshx-type-record.jsonl: per hook, the number
  * of calls, and every contract position where an argument was missing or had
@@ -44,7 +45,7 @@ function wordpresshx_type_recorder_site(): string
 }
 
 foreach ($wordpresshx_contracts as $hook => $contract) {
-    foreach (array(PHP_INT_MIN => 'caller', 10 => 'priority 10') as $priority => $stage) {
+    foreach (array(PHP_INT_MIN => 'caller', 10 => 'priority 10', 100 => 'priority 100') as $priority => $stage) {
         add_filter(
             $hook,
             static function (...$arguments) use ($hook, $contract, $stage, &$wordpresshx_record) {

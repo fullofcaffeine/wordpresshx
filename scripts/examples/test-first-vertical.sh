@@ -33,9 +33,3 @@ fi
 
 python3 "${repository_root}/scripts/examples/test-first-vertical.py" "${package_root}/build/wphx.js"
 echo "first-vertical WordPress check passed"
-
-# The generated WordPress 7.0 core hook contracts: generator rules, the
-# committed CoreHooks.hx against the pinned image, and a plugin on generated
-# contracts in WordPress 7.0. They run here, where wphx is built and the
-# WordPress image is pulled.
-bash "${repository_root}/scripts/wordpress-hooks/test.sh" "${package_root}/build/wphx.js"

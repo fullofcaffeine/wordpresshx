@@ -11,8 +11,9 @@ declare(strict_types=1);
 // Posts, revisions, meta (with update_metadata_by_mid), terms and their
 // relationships and counts, comments (new, duplicate, moderation, spam and
 // notifications), users and user meta, options and transients, an
-// attachment, a menu, links, cron, REST reads and writes, a sign-on, and the
-// admin Ajax handlers that read $_POST. Each step is ordinary API use; a
+// attachment, a menu, links, cron, REST reads and writes, a sign-on, the
+// admin Ajax handlers that read $_POST, archives and the calendar, an author
+// box, and the Media Library's Attach action with $_REQUEST strings. Each step is ordinary API use; a
 // step that throws is reported instead of ending the run. Mail is not sent.
 
 $_SERVER['HTTP_HOST'] = 'wordpress-mariadb';
@@ -226,6 +227,39 @@ $steps = array(
             wp_logout();
         }
         wp_set_current_user(get_user_by('login', 'wordpresshx_admin')->ID);
+    },
+    'archives' => static function () use (&$state, $run): void {
+        // An older post gives the archives and the calendar another month and year.
+        wp_insert_post(array('post_title' => 'Older ' . $run, 'post_status' => 'publish', 'post_date' => '2025-03-04 10:00:00'));
+        wp_get_archives(array('type' => 'monthly', 'echo' => 0));
+        wp_get_archives(array('type' => 'yearly', 'echo' => 0));
+        wp_get_archives(array('type' => 'daily', 'echo' => 0));
+        get_calendar(array('display' => false));
+        // A theme's author box: get_the_author_posts() in the loop.
+        $GLOBALS['post'] = get_post($state['post']);
+        setup_postdata($GLOBALS['post']);
+        get_the_author_posts();
+        wp_reset_postdata();
+    },
+    'attach' => static function () use (&$state): void {
+        // Media Library > Attach: upload.php passes $_REQUEST['found_post_id'] on.
+        $upload = wp_upload_dir();
+        $path = $upload['path'] . '/typed-attach.png';
+        imagepng(imagecreatetruecolor(8, 8), $path);
+        $id = wp_insert_attachment(array('post_mime_type' => 'image/png', 'post_title' => 'Typed attach', 'post_status' => 'inherit'), $path, 0);
+        $_REQUEST = array('media' => array((string) $id), 'found_post_id' => (string) $state['post']);
+        // wp_media_attach_action() ends with wp_redirect() and exit.
+        $stop = static function (): void {
+            throw new RuntimeException('redirect');
+        };
+        add_filter('wp_redirect', $stop);
+        try {
+            wp_media_attach_action($_REQUEST['found_post_id']);
+        } catch (RuntimeException $redirect) {
+        } finally {
+            remove_filter('wp_redirect', $stop);
+            $_REQUEST = array();
+        }
     },
     'trash-and-delete' => static function () use (&$state, $run): void {
         wp_trash_post($state['post']);

@@ -399,14 +399,23 @@ contract generated from the docblocks of the pinned WordPress 7.0 source.
   type of every argument that WordPress 7.0 passes to each contract's hook
   while a driver exercises posts, meta, terms, comments, users, options,
   media, menus, links, cron, REST, sign-on, Ajax handlers, front-end pages
-  and admin screens. The check fails on any argument of another type. Its
-  first run found 30 wrong contracts; with the overrides it exercises 742 of
-  1,493 contracts without a mismatch. Multisite paths are not driven.
-- Declarations: a core filter that `CoreHooks` leaves out because of its
-  value's type or the override list cannot be declared either.
+  and admin screens, at three priorities. The check fails on any argument of
+  another type, or when one of ten hand-picked hooks was never called. Its
+  first run found 30 wrong contracts and a second review six more. Multisite
+  paths are not driven.
+- Evidence, stated once for the whole set (no per-field levels): contracts
+  are core's docblocks, narrowed where core was seen or read to pass another
+  type. The runtime recorder checked 620 of the 1,167 contracts with typed
+  arguments on one single-site install; the rest are unverified. If core
+  passes another type, the callback is skipped with a `_doing_it_wrong`
+  report.
+- Escape: a plugin may declare a covered hook itself, with a compile warning
+  that names the contract it replaces. Declaring one of the five reviewed
+  hooks, a hook as the other kind, or a filter whose documented value is
+  never a String, Int or Bool (an array, an object or a callable) stays a
+  compile error.
 - The reviewed contracts keep precedence: their `CoreHooks` fields are
-  aliases of `Hooks`. A declaration of a core hook, or of a core hook as the
-  wrong kind, is a compile error.
+  aliases of `Hooks`.
 - Runtime guard: a generated contract goes through the declared-contract path,
   so the adapter checks each argument's PHP type at run time and skips the
   callback on a mismatch, as for a declared contract.
@@ -420,9 +429,10 @@ contract generated from the docblocks of the pinned WordPress 7.0 source.
   `enable_edit_any_user_configuration`, whose docblock is on an `if`.
 
 Not decided here: object and array arguments (`wordpresshx-khj.1.31`),
-contracts for dynamic hook names, lossless conversion of numeric strings to
-`Int` in the adapter, driving the recorder with core's PHPUnit suite or on
-multisite, and promotion of generated contracts to reviewed ones.
+contracts for dynamic hook names, driving the recorder with core's PHPUnit
+suite or on multisite, and promotion of generated contracts to reviewed ones.
+Lossless conversion of canonical decimal strings to `Int` in the adapter
+(`wordpresshx-khj.1.48`) follows as its own change.
 
 ## Follow-up beads
 

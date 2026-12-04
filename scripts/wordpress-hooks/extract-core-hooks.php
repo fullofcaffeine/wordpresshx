@@ -398,6 +398,41 @@ function left_out(array $params, int $position): string
 	return 'Left out: `$' . ($param['name'] ?? '?') . "` ({$type}){$after}.";
 }
 
+/**
+ * Whether a value of this documented type is never a String, Int or Bool: an
+ * array, an object, a callable, a resource or null, alone or in a union of
+ * such types. A union with string, int, bool, true, false, float or mixed may
+ * match, and so may an undocumented type.
+ */
+function never_matches(string $type): bool
+{
+	if ($type === '') {
+		return false;
+	}
+	$members = array();
+	$depth = 0;
+	$current = '';
+	foreach (str_split(ltrim($type, '?')) as $character) {
+		if (strpos('<{(', $character) !== false) {
+			$depth++;
+		} elseif (strpos('>})', $character) !== false) {
+			$depth--;
+		} elseif ($character === '|' && $depth === 0) {
+			$members[] = $current;
+			$current = '';
+			continue;
+		}
+		$current .= $character;
+	}
+	$members[] = $current;
+	foreach ($members as $member) {
+		if (in_array(strtolower(trim($member)), array('string', 'int', 'integer', 'bool', 'boolean', 'true', 'false', 'float', 'mixed', 'numeric', 'scalar'), true)) {
+			return false;
+		}
+	}
+	return true;
+}
+
 /** The group of a documented type that has no Haxe type here, for the list of filters without a contract. */
 function type_group(string $type): string
 {
@@ -438,6 +473,8 @@ $fields = array();
 $withoutContract = array('filter' => array(), 'action' => array());
 // Filters that cannot be declared at all, by name, with the reason.
 $refusedFilters = array();
+// Filters whose contract the override list removes, by name, with its reason.
+$overriddenFilters = array();
 $outsideAlphabet = array();
 $tally = array();
 $usedOverrides = array();
@@ -539,8 +576,8 @@ foreach ($byName as $name => $sites) {
 				$stop .= ' This contract gains typed object arguments when they land (wordpresshx-khj.1.31).';
 			}
 			$filterReason = $param['variadic'] ? 'the filtered value is variadic' : 'the filtered value is documented as ' . type_group($param['type']);
-			if ($position === 0 && !$param['variadic'] && $param['type'] !== '') {
-				$refusal = "WordPress 7.0 documents its filtered value as `{$param['type']}`, and a hook contract takes only String, Int and Bool";
+			if ($position === 0 && !$param['variadic'] && never_matches($param['type'])) {
+				$refusal = "WordPress 7.0 documents its filtered value as `{$param['type']}`, which is never a String, Int or Bool";
 			}
 			break;
 		}
@@ -564,11 +601,11 @@ foreach ($byName as $name => $sites) {
 	}
 	if ($kind === 'filter' && $arguments === array()) {
 		$omit($override !== null ? 'scripts/wordpress-hooks/overrides.json removes the filtered value' : (string) $filterReason);
-		// A declaration could only claim the type that the docblock or the override list rules out.
+		// A value that is never a String, Int or Bool leaves nothing to declare.
+		// A plugin may declare the others with its own contract.
 		if ($override !== null) {
-			$refusal = 'scripts/wordpress-hooks/overrides.json removes its contract: ' . $override['reason'];
-		}
-		if ($refusal !== null) {
+			$overriddenFilters[$name] = $override['reason'];
+		} elseif ($refusal !== null) {
 			$refusedFilters[$name] = $refusal;
 		}
 		continue;
@@ -648,15 +685,19 @@ $out[] = '';
 $out[] = "\tA contract lists the documented arguments that every core caller passes,";
 $out[] = "\tup to the first one whose documented type is not exactly `string`, `int` or";
 $out[] = "\t`bool`. So a contract may stop early, and an action may take no argument.";
-$out[] = "\tA filter whose filtered value has another type has no contract here, and";
-$out[] = "\tcannot be declared either. Each field's documentation names the call, its";
-$out[] = "\tsource line, and the arguments left out.";
+$out[] = "\tA filter whose filtered value has another type has no contract here; one";
+$out[] = "\twhose value is an array, an object or a callable cannot be declared";
+$out[] = "\teither. Each field's documentation names the call, its source line, and";
+$out[] = "\tthe arguments left out.";
 $out[] = '';
 $out[] = "\tA contract is checked at compile time against your callback, not against";
-$out[] = "\tevery caller: the recorder exercises about half of the contracts, and";
-$out[] = "\tthemes and plugins fire core hooks too. When a call still passes another";
-$out[] = "\ttype, the generated adapter skips your callback, returns a filter's value";
-$out[] = "\tunchanged, and reports the call with `_doing_it_wrong()`.";
+$out[] = "\tevery caller: the recorder checks about half of the typed contracts on one";
+$out[] = "\tsingle-site install, the rest are unverified, and themes and plugins fire";
+$out[] = "\tcore hooks too. When a call passes another type, the generated adapter";
+$out[] = "\tskips your callback, returns a filter's value unchanged, and reports the";
+$out[] = "\tcall with `_doing_it_wrong()`. Declare the hook yourself to replace the";
+$out[] = "\tcontract: `Hook.declareAction` and `Hook.declareFilter` accept a covered";
+$out[] = "\thook with a warning that names the contract they replace.";
 $out[] = '';
 $out[] = "\t`init`, `the_title`, `rest_api_init`, `admin_menu` and `admin_init` were";
 $out[] = "\treviewed by hand against every caller. Their fields here are the reviewed";
@@ -691,15 +732,27 @@ foreach ($fields as $field => $hook) {
 	$out[] = "\tpublic static final {$field}:{$type} = new {$constructor}(\"{$hook['name']}\");";
 	$out[] = '';
 }
+$quoted = static fn (string $text): string => str_replace(array('\\', '"'), array('\\\\', '\\"'), $text);
 $out[] = "\t/**";
 $out[] = "\t\tWordPress 7.0 filters that cannot be declared, each with the reason: the";
-$out[] = "\t\tdocblock types their filtered value with no Haxe type in this profile, or";
-$out[] = "\t\tthe override list removes their contract. `Hook.declareAction` and";
+$out[] = "\t\tdocblock types their filtered value as an array, an object or a callable,";
+$out[] = "\t\twhich is never a String, Int or Bool. `Hook.declareAction` and";
 $out[] = "\t\t`Hook.declareFilter` refuse them.";
 $out[] = "\t**/";
 $out[] = "\t@:noCompletion static final refusedFilters:Array<String> = [";
 foreach ($refusedFilters as $name => $reason) {
-	$out[] = "\t\t\"{$name}: " . str_replace(array('\\', '"'), array('\\\\', '\\"'), $reason) . '",';
+	$out[] = "\t\t\"{$name}: " . $quoted($reason) . '",';
+}
+$out[] = "\t];";
+$out[] = '';
+$out[] = "\t/**";
+$out[] = "\t\tWordPress 7.0 filters whose contract the override list removes, each with";
+$out[] = "\t\tthe override's reason. `Hook.declareFilter` accepts them and warns with";
+$out[] = "\t\tthe reason; `Hook.declareAction` refuses them.";
+$out[] = "\t**/";
+$out[] = "\t@:noCompletion static final overriddenFilters:Array<String> = [";
+foreach ($overriddenFilters as $name => $reason) {
+	$out[] = "\t\t\"{$name}: " . $quoted($reason) . '",';
 }
 $out[] = "\t];";
 $out[] = '';
@@ -712,7 +765,7 @@ foreach (array('filter' => 'filtersWithoutContract', 'action' => 'actionsWithout
 	$groups = $withoutContract[$kind];
 	ksort($groups, SORT_STRING);
 	foreach ($groups as $reason => $names) {
-		$names = array_values(array_filter($names, static fn (string $name): bool => !isset($refusedFilters[$name])));
+		$names = array_values(array_filter($names, static fn (string $name): bool => !isset($refusedFilters[$name]) && !isset($overriddenFilters[$name])));
 		if ($names === array()) {
 			continue;
 		}

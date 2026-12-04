@@ -42,6 +42,9 @@ SAMPLE = "\n".join(
         "$value = apply_filters( 'sample_union', $value );",
         doc("Filters the classes.", "string[] $classes The classes."),
         "$classes = apply_filters( 'sample_classes', $classes );",
+        # A union in which no member is ever a String, Int or Bool; the | inside <> is not a member.
+        doc("Filters a map.", "array<string, string|bool>|null $map The map."),
+        "$map = apply_filters( 'sample_map', $map );",
         doc("Filters an old value.", "string $old The value."),
         "$old = apply_filters_deprecated( 'sample_old', array( $old ), '2.0.0' );",
         doc("Fires for a type.", "string $type The type."),
@@ -114,12 +117,18 @@ EXPECTED_FILTERS_WITHOUT_CONTRACT = [
     '"sample_old",',
     "// no docblock with @since documents it:",
     '"sample_inner",',
+    "// the filtered value is documented as a union or nullable type, such as `string|false`:",
+    '"sample_union",',
 ]
-# Hand-written: the filters that cannot be declared, with the reason.
+# Hand-written: the filters that cannot be declared, with the reason (a value
+# that is never a String, Int or Bool), and those whose contract the override
+# list removes, with its reason.
 EXPECTED_REFUSED_FILTERS = [
-    '"sample_classes: WordPress 7.0 documents its filtered value as `string[]`, and a hook contract takes only String, Int and Bool",',
-    '"sample_filter_removed: scripts/wordpress-hooks/overrides.json removes its contract: a test removes the filtered value.",',
-    '"sample_union: WordPress 7.0 documents its filtered value as `string|false`, and a hook contract takes only String, Int and Bool",',
+    '"sample_classes: WordPress 7.0 documents its filtered value as `string[]`, which is never a String, Int or Bool",',
+    '"sample_map: WordPress 7.0 documents its filtered value as `array<string, string|bool>|null`, which is never a String, Int or Bool",',
+]
+EXPECTED_OVERRIDDEN_FILTERS = [
+    '"sample_filter_removed: a test removes the filtered value.",',
 ]
 EXPECTED_ACTIONS_WITHOUT_CONTRACT = [
     "// its docblock says @access private:",
@@ -180,6 +189,9 @@ def check_positive(scratch: Path) -> None:
     refused = section(lines, "\t@:noCompletion static final refusedFilters:Array<String> = [")
     if refused != EXPECTED_REFUSED_FILTERS:
         raise SystemExit("refused filters differ:\n" + "\n".join(refused))
+    overridden = section(lines, "\t@:noCompletion static final overriddenFilters:Array<String> = [")
+    if overridden != EXPECTED_OVERRIDDEN_FILTERS:
+        raise SystemExit("overridden filters differ:\n" + "\n".join(overridden))
     filters = section(lines, "\t@:noCompletion static final filtersWithoutContract:Array<String> = [")
     actions = section(lines, "\t@:noCompletion static final actionsWithoutContract:Array<String> = [")
     if filters != EXPECTED_FILTERS_WITHOUT_CONTRACT or actions != EXPECTED_ACTIONS_WITHOUT_CONTRACT:

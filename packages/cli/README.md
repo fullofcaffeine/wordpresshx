@@ -357,17 +357,15 @@ plugin registers each method with `add_action` or `add_filter`, with
 `wordpresshx.WordPress.Hooks` holds the reviewed contracts: `init`,
 `the_title`, `rest_api_init`, `admin_menu` and `admin_init`. Each one was
 checked by hand against every WordPress 7.0 caller. `wordpresshx.CoreHooks`
-has contracts for 1,488 more WordPress 7.0 core hooks, generated from their
+has contracts for 1,487 more WordPress 7.0 core hooks, generated from their
 docblocks.
 
 ### WordPress core hooks: `CoreHooks`
 
-`wordpresshx.CoreHooks` has a typed contract for 1,493 WordPress 7.0 core
-hooks: 1,488 generated from the docblocks in the WordPress 7.0 source, and the
-five reviewed ones, whose `CoreHooks` fields stand for the `Hooks` fields. The
-generated contracts are the docblocks narrowed by an override list wherever
-the source, or a type recorder run in WordPress 7.0, shows core passing
-another type. A field is named after its hook in camel case:
+`wordpresshx.CoreHooks` has a typed contract for 1,492 WordPress 7.0 core
+hooks: 1,487 generated from the docblocks in the WordPress 7.0 source, and the
+five reviewed ones, whose `CoreHooks` fields stand for the `Hooks` fields. A
+field is named after its hook in camel case:
 
 ```haxe
 import wordpresshx.CoreHooks;
@@ -391,20 +389,27 @@ Each field's documentation, which an editor shows during completion, gives
 the docblock's summary, the call with its documented types and source line,
 and the arguments that the contract leaves out and why.
 
+**What the contracts are worth.** Contracts are core's docblocks, narrowed
+where core was seen or read to pass another type. A runtime recorder checked
+620 of the 1,167 contracts that have typed arguments, on one single-site
+install; the rest are unverified. If core passes another type, your callback
+is skipped with a `_doing_it_wrong()` report; declare the hook yourself to
+replace the contract.
+
 `scripts/wordpress-hooks/extract-core-hooks.php` makes the contracts:
 
 - A contract lists the documented arguments in order, up to the first one
   whose documented type is not exactly `string`, `int` or `bool`. An object,
-  an array, a union such as `string|false`, or a nullable type stops it, so a
-  contract never claims more than the docblock says. `save_post` documents
-  `int $post_id, WP_Post $post, bool $update`, so its contract is
-  `(postId:Int) -> Void`.
+  an array, a union such as `string|false`, or a nullable type stops it.
+  `save_post` documents `int $post_id, WP_Post $post, bool $update`, so its
+  contract is `(postId:Int) -> Void`.
 - A contract lists only the arguments that every core caller passes:
   `edit_terms` documents three arguments, but one caller passes two.
-- An action whose first argument is an object gets a contract without
-  arguments: `CoreHooks.preGetPosts` is `() -> Void`, because `pre_get_posts`
-  passes only the `WP_Query`. These contracts gain typed object arguments
-  when those land (wordpresshx-khj.1.31); their callbacks will then change.
+- An action whose first argument has no Haxe type gets a contract without
+  arguments: `CoreHooks.preGetPosts` is `() -> Void`, because
+  `pre_get_posts` passes only the `WP_Query`. These `() -> Void` contracts
+  gain typed object arguments when object arguments land
+  (wordpresshx-khj.1.31), and that changes their callbacks.
 - A filter whose filtered value cannot be typed has no contract, as
   `body_class` (`string[]`) and `upload_mimes` (`array`) have none.
 - Hooks with a dynamic name, such as `save_post_{$post->post_type}`, names
@@ -412,38 +417,41 @@ and the arguments that the contract leaves out and why.
   `@access private` hooks have no contract. Nor do `doing_it_wrong_run` and
   `doing_it_wrong_trigger_error`, which the adapter's own report fires.
 - `scripts/wordpress-hooks/overrides.json` shortens or removes the contract
-  of a hook whose docblock disagrees with what core passes, with the source
-  line as evidence. It can only take arguments away, never change a type.
+  of a hook whose docblock disagrees with what core passes, with the call
+  site as evidence. It can only take arguments away, never change a type.
   Database IDs and option values are where docblocks are most often wrong:
   `add_term_relationship` documents `int $tt_id`, but `wp_set_object_terms()`
   passes the ID that `term_exists()` read, a numeric string, on every post
   save, so `CoreHooks.addTermRelationship` stops after the object ID; and
   `notify_post_author` documents `bool`, but core passes
   `get_option( 'comments_notify' )`, the string `'1'`, so it has no
-  contract. The list has 43 such entries.
+  contract. The list has 49 such entries.
 
 | WordPress 7.0 hooks with a literal name | Count |
 | --- | ---: |
-| Contract with every documented argument | 888 |
-| Contract that stops early, with at least one argument | 420 |
+| Contract with every documented argument | 883 |
+| Contract that stops early, with at least one argument | 424 |
 | Action contract without arguments (the first argument has another type) | 180 |
 | Reviewed hook, through its alias of `Hooks` | 5 |
-| Filter without a contract: its value is an array, object, union, `mixed`, `callable` or `float` | 804 |
-| Filter whose contract the override list removes | 15 |
+| Filter without a contract: its value is an array, object or callable (cannot be declared) | 646 |
+| Filter without a contract: its value is a union, nullable, `mixed` or `float` | 158 |
+| Filter whose contract the override list removes | 16 |
 | Other hooks without a contract (deprecated, private, undocumented, fired by the adapter's report) | 87 |
 | Name outside lowercase letters, digits and `_` | 44 |
 
 WordPress 7.0 also has 326 hook calls with a dynamic name, which have no contract.
 
-The compiler checks your callback against the contract. It cannot check the
-contract against every caller: the type recorder exercises about half of the
-contracts, and themes and plugins fire core hooks too. So the generated
-adapter checks each argument when the hook runs, as for every hook. When a
-call passes another PHP type than the contract says, the adapter skips your
-callback, returns a filter's value unchanged, and reports the call with
-`_doing_it_wrong()` (see [Declared hooks](#declared-hooks)). Your callback
-never receives a value of the wrong type, but it can miss a call; WordPress
-shows the report when `WP_DEBUG` is on.
+**At run time.** The compiler checks your callback against the contract;
+it cannot check the contract against every caller, and themes and plugins
+fire core hooks too. So the generated adapter checks each argument when the
+hook runs, as for every hook. When a call passes another PHP type than the
+contract says, the adapter skips your callback, returns a filter's value
+unchanged, and reports the call with `_doing_it_wrong()` (see
+[Declared hooks](#declared-hooks)). Your callback never receives a value of
+the wrong type, but it misses that call. WordPress shows the report when
+`WP_DEBUG` is on. A wrong contract on a hook that runs often reports on every
+call, so with `WP_DEBUG_LOG` it can flood the debug log; declare the hook
+with the right contract to fix it.
 
 That report runs WordPress code that fires hooks of its own: with `WP_DEBUG`
 on, `_doing_it_wrong()` translates its message (`gettext`) and calls
@@ -453,15 +461,32 @@ mismatched call to another of its adapters returns without a second report,
 so the report cannot repeat without end, and calls with the right types still
 reach the callbacks.
 
-A core hook cannot be declared again. `Hook.declareFilter("the_content")`
-fails and names `CoreHooks.theContent` and `Hook.filter`, and so does
-`Hook.declareAction("the_content")`. Nor can a core filter that `CoreHooks`
-leaves out on purpose: `Hook.declareFilter("body_class")` fails because
-WordPress documents its value as `string[]`, and
-`Hook.declareFilter("dashboard_secondary_items")` fails with the override
-list's reason. Other core hooks without a contract, such as deprecated or
-undocumented ones, may be declared, but only as their own kind:
-`Hook.declareAction("allowed_block_types")` fails, because it is a filter.
+**Declaring a core hook yourself.** A plugin may replace a generated
+contract with its own declaration, as for any hook. Core passes the term
+taxonomy ID of `add_term_relationship` as a numeric string, so:
+
+```haxe
+public static final relationship:ActionHook<(objectId:Int, ttId:String) -> Void> = Hook.declareAction("add_term_relationship");
+```
+
+compiles with a warning that names the contract it replaces:
+
+```text
+Warning : `add_term_relationship` has a generated WordPress 7.0 contract, CoreHooks.addTermRelationship (objectId:Int) -> Void; this declaration replaces it in this plugin
+```
+
+A filter whose contract the override list removes may be declared too, with
+the override's reason as the warning: `dashboard_secondary_items` really
+passes the integer 3, so `(items:Int) -> Int` compiles. Three declarations
+fail instead:
+
+- One of the five reviewed hooks: register its `Hooks` field.
+- A core hook as the other kind: `Hook.declareFilter("save_post")` fails,
+  because `save_post` is an action, and `Hook.declareAction` of a filter
+  fails, because an action adapter would make `apply_filters` return null.
+- A filter whose documented value is never a `String`, `Int` or `Bool`: an
+  array, an object or a callable. `Hook.declareFilter("body_class")` fails,
+  because its value is a `string[]`.
 
 The plugin plan records each registered generated contract in
 `hookContracts`, as it does a declared one, and `wphx` checks it again with
@@ -485,33 +510,38 @@ image's own PHP, without network, and formats the result with Haxe Formatter
 
 Checks: `packages/cli/scripts/test-project-api.py` registers every
 `CoreHooks` field with the same checks as a declared contract, compares
-hand-picked contracts with rows written by hand from the docblocks, and
-checks the compile errors above. `scripts/wordpress-hooks/test.sh`, which
-`scripts/examples/test-first-vertical.sh` runs, does three things:
+hand-picked contracts with rows written by hand from the docblocks, checks
+the compile errors above, and compiles two re-declared core hooks with their
+warnings. `scripts/wordpress-hooks/test.sh`, its own step of the compiler
+lane with a six-minute limit, does three things:
 
 - It checks the generator's rules on a small hand-written source tree and
   runs `generate.sh --check`.
 - It runs the type recorder (`scripts/wordpress-hooks/type-recorder.php`) in
   a fresh WordPress 7.0 site. The recorder notes the PHP type of every
-  argument that WordPress passes to each contract's hook.
-  `type-driver.php` drives posts, revisions, meta (with
-  `update_metadata_by_mid()`), terms, comments, users, options, an
-  attachment, a menu, links, cron, REST, a sign-on and admin Ajax handlers.
+  argument that WordPress passes to each contract's hook, at the earliest
+  priority, at 10 and at 100. `type-driver.php` drives:
+  - posts, revisions and meta (with `update_metadata_by_mid()`);
+  - terms, comments, users and options;
+  - an attachment and the Media Library's Attach action with `$_REQUEST`
+    strings, a menu and links;
+  - cron, REST, a sign-on, and admin Ajax handlers;
+  - archives, the calendar and an author box.
+
   A visitor then reads front-end pages and feeds over HTTP, and an
   administrator logs in and opens 31 admin screens. The check fails when a
-  contract receives a missing argument or another type. The run exercises
-  742 of the 1,493 contracts and checks 932 arguments. Multisite paths are
-  not driven: their contracts rest on the docblocks and the override list,
-  which narrows `switch_blog` and `propagate_network_user_spam_to_blogs`
-  from the source.
+  contract receives a missing argument or another type, or when one of ten
+  hand-picked hooks, such as `save_post`, `wp_head` and `month_link`, was
+  never called. Multisite paths are not driven.
 - It installs a plugin on `theContent`, `savePost`, `excerptLength`,
-  `commentsOpen`, `theTitle`, `gettext` and `wpTriggerErrorRun`. There,
-  `wp_insert_post()`, `the_content()`, `wp_trim_excerpt()`,
-  `comments_open()` and `get_the_title()` call the Haxe callbacks with the
-  documented types, and no `_doing_it_wrong()` report appears. With
-  `WP_DEBUG` on, another plugin's `gettext` filter returns null and another
-  plugin fires `wp_trigger_error_run` with a number. Each mismatch is
-  reported once, and the request ends.
+  `commentsOpen`, `theTitle`, `gettext` and `wpTriggerErrorRun`, and on its
+  own declaration of `add_term_relationship`. There, `wp_insert_post()`,
+  `the_content()`, `wp_trim_excerpt()`, `comments_open()` and
+  `get_the_title()` call the Haxe callbacks with the documented types, and
+  no `_doing_it_wrong()` report appears. With `WP_DEBUG` on, another
+  plugin's `gettext` filter returns null and another plugin fires
+  `wp_trigger_error_run` with a number; each mismatch is reported once, and
+  the request ends.
 
 ### Declared hooks
 
@@ -557,12 +587,11 @@ compile:
   underscores.
 - The hook has no reviewed contract. Declaring `the_title` fails and names
   `Hooks.theTitle`.
-- The hook has no generated contract. Declaring `the_content`, as a filter or
-  as an action, fails and names `CoreHooks.theContent`. A core filter that
-  `CoreHooks` leaves out because of its value's type or the override list,
-  such as `body_class`, cannot be declared. Another WordPress 7.0 core hook
-  without a contract is declared as its own kind: declaring the filter
-  `allowed_block_types` with `Hook.declareAction` fails.
+- A WordPress 7.0 core hook is declared as its own kind, and never a filter
+  whose value is an array, an object or a callable, such as `body_class`.
+  Declaring a hook that `CoreHooks` covers compiles with a warning that
+  names the contract it replaces (see
+  [Declaring a core hook yourself](#wordpress-core-hooks-corehooks)).
 - The hook is not `all`, `doing_it_wrong_run` or
   `doing_it_wrong_trigger_error`. The adapter reports a mismatched call with
   `_doing_it_wrong()`, which fires those hooks, so a callback on one of them
