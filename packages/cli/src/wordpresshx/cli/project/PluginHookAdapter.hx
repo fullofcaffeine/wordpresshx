@@ -62,6 +62,12 @@ class PluginHookAdapter {
 		in a test run, does not silence later reports. Haxe callbacks keep their
 		exact types.
 
+		An `Int` hook argument may also arrive as its canonical decimal string
+		(`hookIntCheck`): WordPress core passes many documented int arguments,
+		such as database IDs and option values, as numeric strings. The callback
+		gets `(int) $value`, so an `Int` filter's value that arrives as `'5'`
+		leaves the adapter as the int 5.
+
 		The callback's setting parameters, after the hook's arguments, are not
 		hook arguments: the adapter passes each setting's stored value through
 		its generated setting method, and WordPress passes only the hook's
@@ -69,8 +75,11 @@ class PluginHookAdapter {
 	**/
 	public static function method(plan:PluginPlan, callback:PluginHookCallback, privateClass:String):PhpMethod {
 		final source = PluginPhpTarget.source(callback.location);
-		final call = PhpStaticCall("\\" + privateClass, callback.methodName, callArguments(plan, callback.parameters));
 		final hookParameters = [for (parameter in callback.parameters) if (!plan.isSetting(parameter)) parameter];
+		final call = PhpStaticCall("\\" + privateClass, callback.methodName, [
+			for (argument in callArguments(plan, callback.parameters))
+				intArgument(hookParameters, argument)
+		]);
 		final typedCall:PhpStmt = switch callback.returnType {
 			case HookVoid: PhpExprStmt(call);
 			case HookString: PhpReturn(PhpCastString(call));
@@ -90,7 +99,7 @@ class PluginHookAdapter {
 		];
 		var matches:Null<PhpExpr> = null;
 		for (parameter in hookParameters) {
-			matches = typeCheck(matches, parameter.type, PhpVar(parameter.name));
+			matches = parameter.type == HookInt ? hookIntCheck(matches, PhpVar(parameter.name)) : typeCheck(matches, parameter.type, PhpVar(parameter.name));
 		}
 		final adapterName = plan.php.namespace + "\\PrivateBridge::" + callback.methodName;
 		final arguments = "(" + [
@@ -151,12 +160,53 @@ class PluginHookAdapter {
 	}
 
 	/**
+		`chain` (when not null) and a PHP condition that holds when a hook
+		argument `value` is an `Int`: an int, or a string that is the canonical
+		decimal form of one, which `(string) (int) $value === $value` proves.
+		That accepts `'5'`, `'0'` and `'-7'` and refuses `'007'`, `'-0'`, `'+5'`,
+		`' 5'`, `"5\n"`, `'1e3'`, `'5.0'`, `''`, `'0x1A'` and digits from other
+		scripts, because PHP's `(int)` reads them as another number or as 0.
+		`(int) $value` must then be within -2147483648..2147483647, as for an
+		int in `typeCheck`; `(int)` turns a decimal string beyond PHP's own int
+		range into another number, so it fails the comparison first.
+		`intArgument` passes `(int) $value` to the callback. Only hook arguments
+		get this rule, because WordPress core passes documented int hook
+		arguments as numeric strings; the REST and block render adapters keep
+		`typeCheck`'s exact `Int`.
+	**/
+	static function hookIntCheck(chain:Null<PhpExpr>, value:PhpExpr):PhpExpr {
+		final canonical = PhpParenthesized(PhpBinop("&&", PhpFunctionCall("\\is_string", [value]), PhpBinop("===", PhpCastString(PhpCastInt(value)), value)));
+		final checks = [
+			PhpParenthesized(PhpBinop("||", PhpFunctionCall("\\is_int", [value]), canonical)),
+			PhpBinop(">=", PhpCastInt(value), PhpInt(WordPressRestArgument.INT32_MINIMUM)),
+			PhpBinop("<=", PhpCastInt(value), PhpInt(WordPressRestArgument.INT32_MAXIMUM))
+		];
+		var result = chain;
+		for (check in checks) {
+			result = result == null ? check : PhpBinop("&&", result, check);
+		}
+		return result;
+	}
+
+	/**
+		`argument`, one of `callArguments`, as the hook adapter passes it: the
+		variable of an `Int` hook parameter as `(int) $name`, because
+		`hookIntCheck` also accepts its decimal string; anything else unchanged.
+	**/
+	static function intArgument(hookParameters:Array<PluginHookParameter>, argument:PhpExpr):PhpExpr {
+		return switch argument {
+			case PhpVar(name) if (Lambda.exists(hookParameters, parameter -> parameter.name == name && parameter.type == HookInt)): PhpCastInt(argument);
+			case _: argument;
+		};
+	}
+
+	/**
 		`chain` (when not null) and a PHP condition that holds when `value` is
 		exactly this Haxe type, as one flat `&&` chain. A Haxe `Int` is 32-bit,
 		but a PHP int is 64-bit on the hosts WordPress runs on, so an int must
 		also be within -2147483648..2147483647; a wider one is another type, as
-		`"5"` is. The hook, REST, and block render adapters all check values
-		with this.
+		`"5"` is. The REST and block render adapters check values with this; the
+		hook adapter too, except that it checks an `Int` with `hookIntCheck`.
 	**/
 	public static function typeCheck(chain:Null<PhpExpr>, type:PluginHookValue, value:PhpExpr):PhpExpr {
 		final checks = switch type {

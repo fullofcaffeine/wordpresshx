@@ -14,8 +14,8 @@ class PrivateBridge {
 	 * @param mixed $update Value passed by the hook caller.
 	 */
 	public static function onSave($postId = null, $update = null): void {
-		if ( \is_int( $postId ) && $postId >= -2147483648 && $postId <= 2147483647 && \is_bool( $update ) ) {
-			\Private\Probe\Site::onSave( $postId, $update );
+		if ( ( \is_int( $postId ) || ( \is_string( $postId ) && (string) (int) $postId === $postId ) ) && (int) $postId >= -2147483648 && (int) $postId <= 2147483647 && \is_bool( $update ) ) {
+			\Acme\Probe\Runtime\Site::onSave( (int) $postId, $update );
 			return;
 		}
 		if ( self::$reporting ) {
@@ -39,7 +39,7 @@ class PrivateBridge {
 	 */
 	public static function shout($title = null) {
 		if ( \is_string( $title ) ) {
-			return (string) \Private\Probe\Site::shout( $title );
+			return (string) \Acme\Probe\Runtime\Site::shout( $title );
 		}
 		if ( self::$reporting ) {
 			return $title;
@@ -53,5 +53,29 @@ class PrivateBridge {
 		}
 		self::$reporting = false;
 		return $title;
+	}
+
+	/**
+	 * Calls keepCount when the hook passes (int $count); otherwise returns the first argument unchanged.
+	 *
+	 * @param mixed $count Value passed by the hook caller.
+	 * @return mixed The typed callback result, or the first argument unchanged.
+	 */
+	public static function keepCount($count = null) {
+		if ( ( \is_int( $count ) || ( \is_string( $count ) && (string) (int) $count === $count ) ) && (int) $count >= -2147483648 && (int) $count <= 2147483647 ) {
+			return (int) \Acme\Probe\Runtime\Site::keepCount( (int) $count );
+		}
+		if ( self::$reporting ) {
+			return $count;
+		}
+		self::$reporting = true;
+		try {
+			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::keepCount', 'Probe Plugin (probe-plugin): test_count passed arguments that do not match (int $count); keepCount was skipped and the first argument was returned unchanged.', '1.0.0' );
+		} catch ( \Throwable $error ) {
+			self::$reporting = false;
+			throw $error;
+		}
+		self::$reporting = false;
+		return $count;
 	}
 }

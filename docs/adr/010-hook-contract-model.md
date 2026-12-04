@@ -432,7 +432,67 @@ Not decided here: object and array arguments (`wordpresshx-khj.1.31`),
 contracts for dynamic hook names, driving the recorder with core's PHPUnit
 suite or on multisite, and promotion of generated contracts to reviewed ones.
 Lossless conversion of canonical decimal strings to `Int` in the adapter
-(`wordpresshx-khj.1.48`) follows as its own change.
+(`wordpresshx-khj.1.48`) follows as its own change: see the next amendment.
+
+## Amendment 2026-12-04: canonical decimal strings for `Int` hook arguments
+
+Bead `wordpresshx-khj.1.48`. WordPress core passes many documented `int`
+hook arguments as strings: IDs from `$wpdb->get_col()`, `get_var()` and
+`term_exists()`, `get_option()` values, and `$_POST` fields.
+`add_term_relationship` gets the term taxonomy ID as `'1'` on every post
+save. The adapter's exact `is_int` check skipped those callbacks with a
+`_doing_it_wrong()` report, so the previous amendment narrowed such
+contracts instead and lost arguments that core documents and passes
+correctly.
+
+- Rule: a hook's `Int` argument `$v` matches when
+  `is_int($v) || (is_string($v) && (string) (int) $v === $v)`, and
+  `(int) $v` is within -2147483648..2147483647. The callback gets `(int) $v`.
+  PHP's int cast followed by its string cast gives back exactly the
+  canonical decimal form: no sign other than a leading `-`, no leading zero,
+  no whitespace, no exponent or decimal point, and only ASCII digits. So
+  `'5'`, `'0'`, `'-7'` and the 32-bit bounds match; `'007'`, `'-0'`, `'+5'`,
+  `' 5'`, `"5\n"`, `'1e3'`, `'5.0'`, `''`, `'0x1A'`, `'2147483648'`, a value
+  beyond PHP's own int range and full-width digits do not. The conversion
+  loses nothing: the int is the number the string writes.
+- Scope: hook arguments only, for reviewed, generated and declared contracts
+  alike. `Bool` and `String` arguments are never converted (`'1'` is not a
+  `Bool`, `5` is not a `String`). The REST and block-render adapters keep the
+  exact check of `PluginHookAdapter.typeCheck`; their generated PHP is
+  byte-identical.
+- Filter values: an `Int` filter whose value arrives as `'5'` returns the int
+  5, its documented type, when the callback runs. A skipped call returns the
+  value unchanged.
+- Recorder: `type-recorder.php` applies the same rule. With it the recorder
+  passed without 21 narrowing entries, which were removed; the driver now
+  also reads the Atom comments feed and runs the Add to Menu Ajax handler,
+  so all 21 hooks were called. `month_link` and `day_link` keep the year now
+  and still leave out the month, which `redirect_canonical()` and the
+  Breadcrumbs block pass as a piece of `?m=` such as `'05'`. Five multisite
+  entries stay, with their reasons rewritten: core passes numeric strings
+  there too, but the recorder does not run multisite. Removing the entries
+  for `duplicate_comment_id` (null), `ngettext` (a float),
+  `notify_moderator`, `notify_post_author` (`'1'` for a `bool`) and
+  `wp_image_maybe_exif_rotate` (null) still fails the recorder. The list has
+  28 entries, and the recorder checked 635 of the 1,180 contracts with typed
+  arguments.
+
+Alternatives considered: keeping the narrowing, which hides arguments that
+core documents and passes correctly; accepting any `is_numeric()` string,
+which would turn `'1e3'`, `' 5'` and `'5.0'` into numbers the caller did not
+write; and converting in the REST and block-render adapters too, which this
+change leaves out: WordPress's schema check already converts REST path
+values, and block attributes come from stored post content, not from core's
+hook calls.
+
+Evidence: `packages/cli/scripts/test-project-api.py` runs the generated
+adapter on every edge value above against hand-written outcomes, on the
+host's PHP and on the pinned PHP 7.4 and 8.4 images;
+`scripts/wordpress-hooks/test.sh` runs the recorder, and its plugin's
+`add_term_relationship` and `CoreHooks.addedTermRelationship` callbacks get
+the ID 1 as an `Int` on post save without a report;
+`scripts/scaffold/test-plugin-rest.py` fires a declared filter and action
+with `'7'` (accepted) and `'07'` (reported) in WordPress 7.0.
 
 ## Follow-up beads
 

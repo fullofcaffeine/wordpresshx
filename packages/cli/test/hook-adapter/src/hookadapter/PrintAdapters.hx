@@ -14,9 +14,12 @@ import wordpresshx.plan.PluginPlan;
 using wordpresshx.cli.project.PluginPlanTools;
 
 /**
-	Prints the adapter class for a test-only action with parameters and a
-	filter. `test_save` is not a reviewed contract; the generator does not
-	read contracts, so the public `Hooks` list stays unchanged.
+	Prints the adapter class for a test-only action with parameters, a
+	String filter and an Int filter. `test_save` and `test_count` are not
+	reviewed contracts; the generator does not read contracts, so the public
+	`Hooks` list stays unchanged. The typed methods are in
+	`Acme\Probe\Runtime`: PHP 7.4, on which the adapters also run, reads
+	`Private` in a namespace name as the keyword.
 **/
 final class PrintAdapters {
 	static function main():Void {
@@ -33,6 +36,13 @@ final class PrintAdapters {
 			parameters: [{name: "title", type: HookString}],
 			returnType: HookString,
 			location: range(7, 2, 9, 3)
+		};
+		final keepCount:PluginHookCallback = {
+			className: "probe.Site",
+			methodName: "keepCount",
+			parameters: [{name: "count", type: HookInt}],
+			returnType: HookInt,
+			location: range(11, 2, 13, 3)
 		};
 		final plan:PluginPlan = {
 			slug: "probe-plugin",
@@ -60,6 +70,12 @@ final class PrintAdapters {
 					hookName: "the_title",
 					priority: 10,
 					callback: shout
+				},
+				{
+					kind: Filter,
+					hookName: "test_count",
+					priority: 10,
+					callback: keepCount
 				}
 			],
 			routes: [],
@@ -68,7 +84,7 @@ final class PrintAdapters {
 		};
 		final methods = [
 			for (callback in plan.callbacks())
-				PluginHookAdapter.method(plan, callback, "Private\\Probe\\Site")
+				PluginHookAdapter.method(plan, callback, "Acme\\Probe\\Runtime\\Site")
 		];
 		final bridge = new PhpClass(PhpClassKindClass, PhpIdentifier.named("PrivateBridge"), PhpSourceRange.at("src/probe/Site.hx", 1, 1, 1, 2), null, [],
 			PluginHookAdapter.reportingProperties(plan), methods);
