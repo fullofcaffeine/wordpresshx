@@ -22,7 +22,12 @@ class PrivateBridge {
 			return;
 		}
 		self::$reporting = true;
-		\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::onSave', 'Probe Plugin (probe-plugin): test_save passed arguments that do not match (int $postId, bool $update); onSave was skipped.', '1.0.0' );
+		try {
+			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::onSave', 'Probe Plugin (probe-plugin): test_save passed arguments that do not match (int $postId, bool $update); onSave was skipped.', '1.0.0' );
+		} catch ( \Throwable $error ) {
+			self::$reporting = false;
+			throw $error;
+		}
 		self::$reporting = false;
 	}
 
@@ -40,7 +45,12 @@ class PrivateBridge {
 			return $title;
 		}
 		self::$reporting = true;
-		\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::shout', 'Probe Plugin (probe-plugin): the_title passed arguments that do not match (string $title); shout was skipped and the first argument was returned unchanged.', '1.0.0' );
+		try {
+			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::shout', 'Probe Plugin (probe-plugin): the_title passed arguments that do not match (string $title); shout was skipped and the first argument was returned unchanged.', '1.0.0' );
+		} catch ( \Throwable $error ) {
+			self::$reporting = false;
+			throw $error;
+		}
 		self::$reporting = false;
 		return $title;
 	}

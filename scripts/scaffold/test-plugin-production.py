@@ -632,12 +632,12 @@ def expected_adapter_lines(namespace: str) -> list[str]:
         "\tpublic static function countInit(): void {",
         "\tpublic static function filterTitle($title = null, $postId = null) {",
         "\t\tif ( \\is_string( $title ) && \\is_int( $postId ) && $postId >= -2147483648 && $postId <= 2147483647 ) {",
-        f"\t\t\\_doing_it_wrong( '{escaped}\\\\PrivateBridge::filterTitle', '{name} ({slug}): the_title passed arguments "
+        f"\t\t\t\\_doing_it_wrong( '{escaped}\\\\PrivateBridge::filterTitle', '{name} ({slug}): the_title passed arguments "
         f"that do not match {title_args}; filterTitle was skipped and the first argument was returned unchanged.', '0.0.0' );",
         "\t\treturn $title;",
         "\tpublic static function bracketTitle($title = null) {",
         "\t\tif ( \\is_string( $title ) ) {",
-        f"\t\t\\_doing_it_wrong( '{escaped}\\\\PrivateBridge::bracketTitle', '{name} ({slug}): the_title passed arguments "
+        f"\t\t\t\\_doing_it_wrong( '{escaped}\\\\PrivateBridge::bracketTitle', '{name} ({slug}): the_title passed arguments "
         "that do not match (string $title); bracketTitle was skipped and the first argument was returned unchanged.', '0.0.0' );",
     ]
 
@@ -960,6 +960,30 @@ def private_php_matrix(
     return results
 
 
+def build_init_only(runtime: Runtime, parent: Path) -> None:
+    """A plugin whose only hook callback takes no hook argument passes the PHP quality gate.
+
+    Such an adapter never reports a mismatch, so the adapter class declares no
+    reporting flag: PHPStan level 6 refuses a static property that is written
+    but never read.
+    """
+    runtime.scaffold(["new", "plugin", "typed-init", "--project", str(parent)])
+    project = parent / "typed-init"
+    site = project / "src/typed/init/Site.hx"
+    source = site.read_text()
+    hooked = source.replace(
+        "WordPress.plugin();",
+        "WordPress.plugin({hooks: [Hook.action(Hooks.init, countInit)]});\n\n"
+        "\tpublic static function countInit():Void {}",
+    )
+    assert hooked != source
+    site.write_text(hooked)
+    runtime.command(project, "build")
+    bridge = (project / "build/wordpress/typed-init/includes/PrivateBridge.php").read_text()
+    assert "\tpublic static function countInit(): void {" in bridge, bridge
+    assert "$reporting" not in bridge, bridge
+
+
 def exercise_private_runtime(
     runtime: Runtime,
     first: Path,
@@ -967,6 +991,7 @@ def exercise_private_runtime(
     source: str,
     third_parent: Path,
 ) -> dict[str, object]:
+    build_init_only(runtime, third_parent)
     first_source = first / "src/typed/news/Site.hx"
     second_source = second / "src/typed/news/Site.hx"
     private_site = private_site_source(source, "news")

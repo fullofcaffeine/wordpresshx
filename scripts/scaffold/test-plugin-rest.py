@@ -174,15 +174,20 @@ EXPECTED_HOOK_ADAPTER_LINES = [
     "\t\tif ( self::$reporting ) {",
     "\t\tself::$reporting = true;",
     "\t\tself::$reporting = false;",
+    # The flag is cleared when _doing_it_wrong() throws, too.
+    "\t\ttry {",
+    "\t\t} catch ( \\Throwable $error ) {",
+    "\t\t\tself::$reporting = false;",
+    "\t\t\tthrow $error;",
     "\tpublic static function titleWithSaves($title = null, $todoId = null) {",
     "\t\tif ( \\is_string( $title ) && \\is_int( $todoId ) && $todoId >= -2147483648 && $todoId <= 2147483647 ) {",
-    "\t\t\\_doing_it_wrong( 'Typed\\\\Rest\\\\PrivateBridge::titleWithSaves', 'Typed Rest (typed-rest): typed_rest_todo_title passed "
+    "\t\t\t\\_doing_it_wrong( 'Typed\\\\Rest\\\\PrivateBridge::titleWithSaves', 'Typed Rest (typed-rest): typed_rest_todo_title passed "
     "arguments that do not match (string $title, int $todoId); titleWithSaves was skipped and the first argument was returned "
     "unchanged.', '0.0.0' );",
     "\t\treturn $title;",
     "\tpublic static function countSave($todoId = null): void {",
     "\t\tif ( \\is_int( $todoId ) && $todoId >= -2147483648 && $todoId <= 2147483647 ) {",
-    "\t\t\\_doing_it_wrong( 'Typed\\\\Rest\\\\PrivateBridge::countSave', 'Typed Rest (typed-rest): typed_rest_todo_saved passed "
+    "\t\t\t\\_doing_it_wrong( 'Typed\\\\Rest\\\\PrivateBridge::countSave', 'Typed Rest (typed-rest): typed_rest_todo_saved passed "
     "arguments that do not match (int $todoId); countSave was skipped.', '0.0.0' );",
 ]
 

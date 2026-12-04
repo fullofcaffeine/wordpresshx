@@ -63,7 +63,7 @@ class Hx_9_semantics_4_Main {
 		echo $render( 'pass' ) . "\n";
 		try {
 			throw new \RuntimeException( 'expected-exception' );
-		} catch (\RuntimeException $error) {
+		} catch ( \RuntimeException $error ) {
 			$message = $error->getMessage();
 			if ( $message === 'expected-exception' ) {
 				echo 'exception-catch:pass' . "\n";

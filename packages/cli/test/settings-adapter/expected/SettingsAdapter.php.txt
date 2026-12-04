@@ -205,7 +205,12 @@ class PrivateBridge {
 			return $title;
 		}
 		self::$reporting = true;
-		\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::sign', 'Probe Plugin (probe-plugin): the_title passed arguments that do not match (string $title); sign was skipped and the first argument was returned unchanged.', '1.0.0' );
+		try {
+			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::sign', 'Probe Plugin (probe-plugin): the_title passed arguments that do not match (string $title); sign was skipped and the first argument was returned unchanged.', '1.0.0' );
+		} catch ( \Throwable $error ) {
+			self::$reporting = false;
+			throw $error;
+		}
 		self::$reporting = false;
 		return $title;
 	}

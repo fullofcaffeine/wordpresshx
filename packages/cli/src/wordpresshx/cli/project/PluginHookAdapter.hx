@@ -23,16 +23,24 @@ class PluginHookAdapter {
 	static inline final REPORTING = "reporting";
 
 	/**
-		`private static bool $reporting = false;`, which an adapter class with
-		hook adapters declares. `_doing_it_wrong()` fires hooks of its own
-		(`doing_it_wrong_run`, and with `WP_DEBUG` translation, error and
-		KSES filters), and other plugins listen to them. When one of those
-		calls a hook adapter of this class with mismatched arguments again, the
-		nested adapter skips its callback without a second report, so the
-		report cannot repeat until PHP runs out of memory.
+		`private static bool $reporting = false;`, which the adapter class
+		declares when one of its hook adapters can report a mismatch: when a
+		callback takes at least one hook argument. `_doing_it_wrong()` fires
+		hooks of its own (`doing_it_wrong_run`, and with `WP_DEBUG` translation,
+		error and KSES filters), and other plugins listen to them. When one of
+		those calls a hook adapter of this class with mismatched arguments
+		again, the nested adapter skips its callback without a second report,
+		so the report cannot repeat until PHP runs out of memory. A class
+		without such an adapter declares nothing: PHPStan refuses a property
+		that is never read.
 	**/
-	public static function reportingProperty():PhpProperty {
-		return new PhpProperty(PhpPrivate, true, id(REPORTING), PhpBool(false), PhpBoolType);
+	public static function reportingProperties(plan:PluginPlan):Array<PhpProperty> {
+		for (callback in plan.callbacks()) {
+			if (Lambda.exists(callback.parameters, parameter -> !plan.isSetting(parameter))) {
+				return [new PhpProperty(PhpPrivate, true, id(REPORTING), PhpBool(false), PhpBoolType)];
+			}
+		}
+		return [];
 	}
 
 	/**
@@ -49,10 +57,10 @@ class PluginHookAdapter {
 		without this filter, and an action does nothing. Either way it reports
 		the mismatch through `_doing_it_wrong()`, which WordPress shows only
 		when WP_DEBUG is on, unless the class is already reporting one
-		(`reportingProperty`). Haxe callbacks keep their exact types. A
-		`_doing_it_wrong()` that throws leaves the flag set, so the class makes
-		no further reports in that request; its adapters still skip
-		mismatched calls.
+		(`reportingProperties`). The flag is cleared again when
+		`_doing_it_wrong()` returns or throws, so a throwing error handler, as
+		in a test run, does not silence later reports. Haxe callbacks keep their
+		exact types.
 
 		The callback's setting parameters, after the hook's arguments, are not
 		hook arguments: the adapter passes each setting's stored value through
@@ -105,11 +113,12 @@ class PluginHookAdapter {
 		final reportMismatch = PhpExprStmt(PhpFunctionCall("\\_doing_it_wrong", [PhpString(adapterName), PhpString(message), PhpString(plan.version)]));
 		final reporting = PhpStaticProperty("self", REPORTING);
 		final skip:PhpStmt = isFilter ? PhpReturn(PhpVar(hookParameters[0].name)) : PhpReturnVoid;
+		// PHP's finally, written as a catch that clears the flag and rethrows.
 		final body:Array<PhpStmt> = [
 			PhpIf(matches, matched),
 			PhpIf(reporting, [skip]),
 			PhpAssign(reporting, PhpBool(true)),
-			reportMismatch,
+			PhpTryCatch([reportMismatch], "\\Throwable", "error", [PhpAssign(reporting, PhpBool(false)), PhpThrow(PhpVar("error"))]),
 			PhpAssign(reporting, PhpBool(false))
 		];
 		if (isFilter) {

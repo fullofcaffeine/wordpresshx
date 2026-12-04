@@ -22,7 +22,12 @@ class PrivateBridge {
 			return $title;
 		}
 		self::$reporting = true;
-		\_doing_it_wrong( 'Typed\\News\\PrivateBridge::decorate', 'Typed News (typed-news): the_title passed arguments that do not match (string $title, int $postId); decorate was skipped and the first argument was returned unchanged.', '0.0.0' );
+		try {
+			\_doing_it_wrong( 'Typed\\News\\PrivateBridge::decorate', 'Typed News (typed-news): the_title passed arguments that do not match (string $title, int $postId); decorate was skipped and the first argument was returned unchanged.', '0.0.0' );
+		} catch ( \Throwable $error ) {
+			self::$reporting = false;
+			throw $error;
+		}
 		self::$reporting = false;
 		return $title;
 	}

@@ -896,16 +896,21 @@ namespace {
     $wrong = array();
 
     $reenter = false;
+    $throwing = false;
     $nested = array();
 
     function _doing_it_wrong(string $function, string $message, string $version): void
     {
-        global $wrong, $reenter, $nested;
+        global $wrong, $reenter, $throwing, $nested;
         $wrong[] = $function;
         if ($reenter) {
             // Like a doing_it_wrong_run listener that fires the same filter
             // with a wrong value: the report must not repeat.
             $nested[] = \Acme\Probe\PrivateBridge::shout(42);
+        }
+        if ($throwing) {
+            // Like an error handler that turns the WP_DEBUG notice into an exception.
+            throw new \RuntimeException('report failed');
         }
     }
 
@@ -923,6 +928,15 @@ namespace {
     $reenter = false;
     // The guard is reset after the report, so the next mismatch reports again.
     $results['actionAfterNestedReport'] = \Acme\Probe\PrivateBridge::onSave(1, 'no');
+    $throwing = true;
+    try {
+        $results['filterReportThrew'] = \Acme\Probe\PrivateBridge::shout(null);
+    } catch (\RuntimeException $error) {
+        $results['filterReportThrew'] = get_class($error);
+    }
+    $throwing = false;
+    // The throw cleared the guard, so the next mismatch still reports.
+    $results['filterAfterThrow'] = \Acme\Probe\PrivateBridge::shout(false);
     echo json_encode(array('calls' => \Private\Probe\Site::$calls, 'results' => $results, 'wrong' => $wrong, 'nested' => $nested)), "\n";
 }
 """
@@ -931,7 +945,8 @@ namespace {
 # mismatched call, including an int outside -2147483648..2147483647, reports
 # once and never reaches its typed method. A mismatched call made while the
 # class reports another one (from inside _doing_it_wrong) returns its value
-# unchanged without a second report, and the next mismatch reports again.
+# unchanged without a second report, and the next mismatch reports again,
+# also after a _doing_it_wrong that throws.
 ADAPTER_BEHAVIOR = {
     "calls": ["onSave(7,true)", "shout(seed)"],
     "results": {
@@ -942,6 +957,8 @@ ADAPTER_BEHAVIOR = {
         "filterMismatch": None,
         "filterReportedInsideReport": None,
         "actionAfterNestedReport": None,
+        "filterReportThrew": "RuntimeException",
+        "filterAfterThrow": False,
     },
     "wrong": [
         "Acme\\Probe\\PrivateBridge::onSave",
@@ -949,6 +966,8 @@ ADAPTER_BEHAVIOR = {
         "Acme\\Probe\\PrivateBridge::shout",
         "Acme\\Probe\\PrivateBridge::shout",
         "Acme\\Probe\\PrivateBridge::onSave",
+        "Acme\\Probe\\PrivateBridge::shout",
+        "Acme\\Probe\\PrivateBridge::shout",
     ],
     "nested": [42],
 }
