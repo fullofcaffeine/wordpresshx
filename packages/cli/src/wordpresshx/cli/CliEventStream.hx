@@ -54,6 +54,12 @@ class CliEventStream {
 				final service = Contract.string(payload, "serviceId", "service-ready payload");
 				final url = Contract.string(payload, "url", "service-ready payload");
 				NodeGlobals.process().stdout.write("✓ " + service + " ready at " + url + "\n");
+				if (Contract.has(payload, "adminLogin", "service-ready payload")) {
+					final login = Contract.fieldValue(payload, "adminLogin", "service-ready payload");
+					NodeGlobals.process().stdout.write("  log in at " + Contract.string(login, "url", "adminLogin") + "\n");
+					NodeGlobals.process().stdout.write("  user: " + Contract.string(login, "user", "adminLogin") + "\n");
+					NodeGlobals.process().stdout.write("  password: " + Contract.string(login, "password", "adminLogin") + "\n");
+				}
 			case "watch-ready":
 				NodeGlobals.process().stdout.write("✓ watching effective inputs\n");
 			case "shutdown-started":

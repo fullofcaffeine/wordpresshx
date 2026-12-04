@@ -163,7 +163,7 @@ class ServiceSupervisor {
 						abortTransition(token, readinessFailure);
 						return;
 					}
-					events.ready(service, started.url);
+					events.ready(service, started.url, started.adminLogin);
 					startAt(token, currentProject, currentPlan, ordered, index + 1);
 				});
 			});
