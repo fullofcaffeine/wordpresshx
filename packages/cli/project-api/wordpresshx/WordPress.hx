@@ -9,6 +9,7 @@ import haxe.macro.PositionTools;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
 import haxe.macro.TypedExprTools;
+import sys.FileSystem;
 import sys.io.File;
 import wordpresshx.plan.PhpTargetRules;
 import wordpresshx.plan.PluginPlan;
@@ -1620,6 +1621,32 @@ final class WordPress {
 		return name;
 	}
 
+	/** How many typedefs one answer may nest: a backstop against a generic typedef that grows without repeating. */
+	static inline final MAX_TYPEDEF_DEPTH = 32;
+
+	/**
+		A source file's path inside the class path that holds it, with `/`
+		separators, such as `wordpresshx/api/Post.hx`; the full path when no
+		class path holds it. Symbolic links are resolved on both sides.
+	**/
+	static function moduleKey(file:String):String {
+		final full = normalPath(file);
+		var best:Null<String> = null;
+		for (root in Context.getClassPath()) {
+			final base = normalPath(root == "" ? "." : root);
+			final prefix = StringTools.endsWith(base, "/") ? base : base + "/";
+			if (StringTools.startsWith(full, prefix) && (best == null || prefix.length > best.length)) {
+				best = prefix;
+			}
+		}
+		return best == null ? full : full.substr(best.length);
+	}
+
+	static function normalPath(path:String):String {
+		final full = FileSystem.exists(path) ? FileSystem.fullPath(path) : FileSystem.absolutePath(path);
+		return full.split("\\").join("/");
+	}
+
 	/** The values of the `Capability` constants, read from the enum abstract itself. */
 	static function capabilityConstants():Array<String> {
 		return switch Context.getType("wordpresshx.WordPress.Capability") {
@@ -1810,7 +1837,7 @@ final class WordPress {
 			className: method.className,
 			methodName: method.methodName,
 			parameters: parameters.concat(settingArguments(method.arguments.slice(pathArguments), role, expression.pos)),
-			response: result.fields,
+			response: result.response,
 			nullable: result.nullable,
 			location: method.location
 		};
@@ -1839,72 +1866,169 @@ final class WordPress {
 	}
 
 	/**
-		The record a route handler returns, and whether it may return null:
-		a handler that returns `Null<Record>` answers 404 for null.
+		What a route handler returns, and whether it may return null: a
+		handler that returns `Null<Record>` answers 404 for null.
 	**/
-	static function routeResult(result:Type, role:String, position:Position, ?shownResult:String):{fields:Array<PluginHookParameter>, nullable:Bool} {
+	static function routeResult(result:Type, role:String, position:Position, ?shownResult:String,
+			?visiting:Array<String>):{response:PluginResponse, nullable:Bool} {
 		// Messages show the return type as written, such as Null<Int>.
 		final written = shownResult == null ? TypeTools.toString(result) : shownResult;
+		// The typedefs followed so far, for the recursive-type check of responseType.
+		final stack = visiting == null ? [] : visiting;
 		return switch result {
 			case TAbstract(reference, [inner]) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
-				{fields: responseFields(inner, role, position, written), nullable: true};
+				final response = handlerResponse(inner, role, position, written, stack);
+				switch response {
+					case ResponseRecord(_):
+					case ResponseValue(_) | ResponseList(_):
+						Context.error(role
+							+ " returns "
+							+ written
+							+ ", but only a record may be null, which answers 404; return the Array itself, which WordPress sends as [] when it is empty",
+							position);
+				}
+				{response: response, nullable: true};
 			case TMono(reference) if (reference.get() != null):
-				routeResult(reference.get(), role, position, written);
+				routeResult(reference.get(), role, position, written, stack);
 			case TLazy(resolve):
-				routeResult(resolve(), role, position, written);
+				routeResult(resolve(), role, position, written, stack);
 			case TType(_, _):
-				routeResult(Context.follow(result, true), role, position, written);
+				routeResult(Context.follow(result, true), role, position, written, stack.concat([TypeTools.toString(result)]));
 			case _:
-				{fields: responseFields(result, role, position, written), nullable: false};
+				{response: handlerResponse(result, role, position, written, stack), nullable: false};
+		};
+	}
+
+	/** What a route handler returns: a record or an Array, which WordPress sends as a JSON object or array. `written` is its type as written. */
+	static function handlerResponse(result:Type, role:String, position:Position, written:String, stack:Array<String>):PluginResponse {
+		final response = responseType(result, role, null, position, written, stack);
+		return switch response {
+			case ResponseRecord(_) | ResponseList(_):
+				response;
+			case ResponseValue(_):
+				Context.error(role
+					+ " returns "
+					+ written
+					+ "; return a record (an anonymous structure, usually a typedef) or an Array, which WordPress sends as a JSON object or array",
+					position);
 		};
 	}
 
 	/**
-		The fields of the record a route handler returns, in declaration order.
-		WordPress encodes the generated PHP array as a JSON object.
+		The JSON value of one type in a route response. `place` names it in
+		messages, such as "response field posts item", and is null for the
+		handler's whole result. Records keep their fields in declaration
+		order; enum abstracts over `String` or `Int` are their underlying
+		value. Hook arguments and path values never take this route, so they
+		stay `String`, `Int`, and `Bool`.
 	**/
-	static function responseFields(result:Type, role:String, position:Position, ?shownResult:String):Array<PluginHookParameter> {
-		final written = shownResult == null ? TypeTools.toString(result) : shownResult;
-		final unencodable = role
-			+ " returns "
-			+ written
-			+ ", which has no JSON encoding in this profile; return a record (an anonymous structure, usually a typedef) whose fields are String, Int, or Bool";
-		final fields = switch result {
+	static function responseType(type:Type, role:String, place:Null<String>, position:Position, ?written:String, ?visiting:Array<String>):PluginResponse {
+		// The typedefs being expanded, outermost first: a typedef that contains
+		// itself would expand without end.
+		final stack = visiting == null ? [] : visiting;
+		final subject = place == null ? role + " returns " + (written == null ? TypeTools.toString(type) : written) + "," : role
+			+ " "
+			+ place
+			+ " type "
+			+ TypeTools.toString(type);
+		final unencodable = place == null ? subject
+			+
+			" which has no JSON encoding in this profile; return a record (an anonymous structure, usually a typedef) or an Array of String, Int, Bool, enum abstracts over String or Int, records, and Arrays" : subject
+			+ " has no JSON encoding in this profile; use String, Int, Bool, an enum abstract over String or Int, a record, or an Array of them";
+		return switch type {
 			case TAbstract(reference, _) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
-				Context.error(role + " return may be nullable only once, as Null<Record>; a null result answers 404", position);
+				Context.error(place == null ? role + " return may be nullable only once, as Null<Record>; a null result answers 404" : role
+					+ " "
+					+ place
+					+ " must not be nullable; only the whole result may be null, as Null<Record>, which answers 404",
+					position);
 			case TMono(reference) if (reference.get() == null):
 				Context.error(role + " return type is not known yet; annotate it", position);
 			case TMono(reference):
-				return responseFields(reference.get(), role, position, written);
+				responseType(reference.get(), role, place, position, written, stack);
 			case TLazy(resolve):
-				return responseFields(resolve(), role, position, written);
+				responseType(resolve(), role, place, position, written, stack);
 			case TType(_, _):
-				return responseFields(Context.follow(result, true), role, position, written);
+				// The applied type, such as Box<Box<Int>>: a generic typedef may hold itself with other parameters.
+				final name = TypeTools.toString(type);
+				if (stack.length >= MAX_TYPEDEF_DEPTH) {
+					Context.error(role + " answers typedefs nested more than " + MAX_TYPEDEF_DEPTH + " deep" + (place == null ? "" : " at " + place)
+						+ "; a REST answer may not grow without end",
+						position);
+				}
+				if (stack.indexOf(name) >= 0) {
+					Context.error(role
+						+ " answers "
+						+ stack.slice(stack.indexOf(name)).concat([name]).join(", which contains ")
+						+ (place == null ? "" : " at " + place)
+						+ "; a REST answer may not contain its own type",
+						position);
+				}
+				responseType(Context.follow(type, true), role, place, position, written, stack.concat([name]));
+			case TInst(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "String"):
+				ResponseValue(HookString);
+			case TAbstract(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "Int"):
+				ResponseValue(HookInt);
+			case TAbstract(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "Bool"):
+				ResponseValue(HookBool);
+			case TAbstract(reference, []) if (reference.get().meta.has(":enum")):
+				switch responseType(reference.get().type, role, place, position, null, stack) {
+					case ResponseValue(HookString):
+						ResponseValue(HookString);
+					case ResponseValue(HookInt):
+						ResponseValue(HookInt);
+					case _:
+						Context.error(subject
+							+ " is an enum abstract over "
+							+ TypeTools.toString(reference.get().type)
+							+ "; a response sends an enum abstract over String or Int as its value",
+							position);
+				}
+			case TInst(reference, [item]) if (reference.get().pack.length == 0 && reference.get().name == "Array"):
+				ResponseList(responseType(item, role, place == null ? "response item" : place + " item", position, null, stack));
 			case TAnonymous(anonymous):
-				anonymous.get().fields.copy();
+				ResponseRecord(responseFields(anonymous.get().fields.copy(), role, place, position, stack));
 			case _:
 				Context.error(unencodable, position);
 		};
+	}
+
+	/**
+		The fields of one record of a route response, in declaration order.
+		WordPress encodes the generated PHP array as a JSON object.
+	**/
+	static function responseFields(fields:Array<ClassField>, role:String, place:Null<String>, position:Position,
+			stack:Array<String>):Array<PluginResponseField> {
 		if (fields.length == 0) {
-			Context.error(role + " returns a record without fields; WordPress would send an empty PHP array as [] instead of an object", position);
+			Context.error((place == null ? role + " returns a record" : role + " " + place + " is a record")
+				+ " without fields; WordPress would send an empty PHP array as [] instead of an object",
+				position);
 		}
+		// Declaration order within a file. Fields from several files, as in
+		// {> Post, final score:Int;}, are ordered by the file's path inside its
+		// class path, such as wordpresshx/api/Post.hx, which does not depend on
+		// where the project or the SDK sits on the machine.
+		final keys = [
+			for (field in fields)
+				field.name => moduleKey(Context.getPosInfos(field.pos).file)
+		];
 		fields.sort((left, right) -> {
-			final leftInfo = Context.getPosInfos(left.pos);
-			final rightInfo = Context.getPosInfos(right.pos);
-			return leftInfo.file != rightInfo.file ? (leftInfo.file < rightInfo.file ? -1 : 1) : leftInfo.min - rightInfo.min;
+			final leftKey = keys.get(left.name);
+			final rightKey = keys.get(right.name);
+			return leftKey != rightKey ? (leftKey < rightKey ? -1 : 1) : Context.getPosInfos(left.pos).min - Context.getPosInfos(right.pos).min;
 		});
-		final response:Array<PluginHookParameter> = [];
+		final response:Array<PluginResponseField> = [];
 		for (field in fields) {
-			final fieldRole = role + " response field " + field.name;
+			final fieldPlace = (place == null ? "response field " : place + " field ") + field.name;
 			if (field.meta.has(":optional")) {
-				Context.error(fieldRole + " must not be optional", position);
+				Context.error(role + " " + fieldPlace + " must not be optional", position);
 			}
 			switch field.kind {
 				case FVar(AccNormal, _):
 				case _:
-					Context.error(fieldRole + " must be a plain field, not a property or method", position);
+					Context.error(role + " " + fieldPlace + " must be a plain field, not a property or method", position);
 			}
-			response.push({name: field.name, type: nativeType(field.type, fieldRole, position)});
+			response.push({name: field.name, type: responseType(field.type, role, fieldPlace, position, null, stack)});
 		}
 		return response;
 	}
@@ -2762,14 +2886,86 @@ final class WordPress {
 	**/
 	public static function checkPrivateCallbacks():Void {
 		final planned = plannedMarkupFunctions("wordpress-hx-private-callbacks", null, _ -> HookCaller, true);
-		if (planned.length == 0) {
+		final responses = plannedResponses();
+		if (planned.length == 0 && responses.length == 0) {
 			return;
 		}
 		Context.onAfterTyping(types -> {
 			for (entry in planned) {
 				checkPrivateCallback(entry, types);
 			}
+			for (entry in responses) {
+				checkPrivateResponse(entry.handler, entry.answer, types);
+			}
 		});
+	}
+
+	/**
+		The entries of `wordpress-hx-private-responses`, each
+		`<class>.<method>=<answer>`, separated by `;`: the answer the plan
+		records for a route handler, written by `RestRules.responseSignature`.
+	**/
+	static function plannedResponses():Array<{handler:String, answer:String}> {
+		final value = Context.definedValue("wordpress-hx-private-responses");
+		if (value == null || value.length == 0) {
+			return [];
+		}
+		return [
+			for (entry in value.split(";")) {
+				final split = entry.indexOf("=");
+				if (split < 1 || !PluginPlanRules.haxeTypePath(entry.substring(0, split))) {
+					Context.fatalError("wordpress-hx-private-responses has an invalid entry: " + entry, Context.currentPos());
+				}
+				{handler: entry.substring(0, split), answer: entry.substring(split + 1)};
+			}
+		];
+	}
+
+	/**
+		Check, inside the private stock compile, that a route handler returns
+		the answer the plan records. The REST adapter checks the answer
+		against the planned type, so a rewritten plan that plans another type
+		would answer 500 for every correct result, or let a wrong one through.
+	**/
+	static function checkPrivateResponse(handler:String, answer:String, types:Array<ModuleType>):Void {
+		final split = handler.lastIndexOf(".");
+		final className = handler.substring(0, split);
+		final methodName = handler.substring(split + 1);
+		final subject = "The plugin plan has the REST adapter check " + handler + " for the answer " + answer;
+		var owner:Null<ClassType> = null;
+		for (type in types) {
+			switch type {
+				case TClassDecl(reference) if (reference.get().pack.concat([reference.get().name]).join(".") == className):
+					owner = reference.get();
+				case _:
+			}
+		}
+		if (owner == null) {
+			Context.error(subject + ", but the private compile has no class " + className, Context.currentPos());
+			return;
+		}
+		final field = Lambda.find(owner.statics.get(), candidate -> candidate.name == methodName);
+		if (field == null) {
+			Context.error(subject + ", but " + className + " has no static method " + methodName, owner.pos);
+			return;
+		}
+		final result = switch Context.follow(field.type) {
+			case TFun(_, returned): returned;
+			case _:
+				Context.error(subject + ", but " + handler + " is not a function", field.pos);
+				return;
+		};
+		final real = routeResult(result, "Rest.get handler " + handler, field.pos);
+		final actual = RestRules.responseSignature(real.response, real.nullable);
+		if (actual != answer) {
+			Context.error(subject
+				+ ", but "
+				+ handler
+				+ " returns "
+				+ actual
+				+ "; the adapter checks each answer against the planned type, so it must be the type the method returns",
+				field.pos);
+		}
 	}
 
 	static function checkPrivateCallback(planned:PlannedMarkupFunction, types:Array<ModuleType>):Void {

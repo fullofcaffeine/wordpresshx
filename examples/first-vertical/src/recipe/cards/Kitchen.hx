@@ -1,5 +1,6 @@
 package recipe.cards;
 
+import wordpresshx.api.Post;
 import wordpresshx.api.Posts;
 import wordpresshx.api.SiteInfo;
 
@@ -14,26 +15,10 @@ typedef KitchenStatus = {
 	final open:Bool;
 }
 
-/** The answer of the public latest-posts route: the site's name and a summary of its newest published posts. */
+/** The answer of the public latest-posts route: the site's name and its newest published posts. */
 typedef LatestPosts = {
 	final site:String;
-	final count:Int;
-	final newest:String;
-	final oldest:String;
-}
-
-/** The answer of the drafts route: how many of the newest drafts the user may read it returned, and the newest one's stored title. */
-typedef DraftSummary = {
-	final count:Int;
-	final newest:String;
-}
-
-/** The answer of the public post route: whether a visitor may see the post, and if so its type, status and stored title. */
-typedef PostSummary = {
-	final found:Bool;
-	final type:String;
-	final status:String;
-	final title:String;
+	final posts:Array<Post>;
 }
 
 /**
@@ -72,52 +57,29 @@ final class Kitchen {
 
 	/**
 		`GET /recipe-cards/v1/latest`, public: the site title and the five
-		newest published blog posts, by their count and the stored titles of
-		the newest and the oldest of them. The titles are as stored, without
-		`labelRecipe`, because `Posts` reads the raw title.
+		newest published blog posts, newest first. The titles are as stored,
+		without `labelRecipe`, because `Posts` reads the raw title.
 	**/
 	public static function latest():LatestPosts {
-		final posts = Posts.query({limit: LATEST_COUNT});
-		return {
-			site: SiteInfo.name(),
-			count: posts.length,
-			newest: posts.length == 0 ? "" : posts[0].title,
-			oldest: posts.length == 0 ? "" : posts[posts.length - 1].title
-		};
+		return {site: SiteInfo.name(), posts: Posts.query({limit: LATEST_COUNT})};
 	}
 
 	/**
 		`GET /recipe-cards/v1/drafts`, for users who can edit posts: the two
-		newest drafts that the current user may read, by their count and the
-		stored title of the newest. An author gets their own drafts, an editor
-		or administrator everyone's.
+		newest drafts that the current user may read. An author gets their
+		own drafts, an editor or administrator everyone's.
 	**/
-	public static function drafts():DraftSummary {
-		final drafts = Posts.query({status: Draft, limit: DRAFT_COUNT});
-		return {count: drafts.length, newest: drafts.length == 0 ? "" : drafts[0].title};
+	public static function drafts():Array<Post> {
+		return Posts.query({status: Draft, limit: DRAFT_COUNT});
 	}
 
 	/**
 		`GET /recipe-cards/v1/posts/<id>`, public: a published post or page,
 		or a draft or private one that the current user may read. Other
-		posts, and ids that are not a post or a page, answer `found: false`.
+		posts, and ids that are not a post or a page, answer 404.
 	**/
-	public static function post(id:Int):PostSummary {
-		final post = Posts.get(id);
-		if (post == null) {
-			return {
-				found: false,
-				type: "",
-				status: "",
-				title: ""
-			};
-		}
-		return {
-			found: true,
-			type: post.type.toString(),
-			status: post.status.toString(),
-			title: post.title
-		};
+	public static function post(id:Int):Null<Post> {
+		return Posts.get(id);
 	}
 
 	/** The card footer setting: at most 60 characters, without edge spaces. Applying it twice gives the same text. */

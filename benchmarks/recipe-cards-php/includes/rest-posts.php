@@ -7,6 +7,8 @@
 
 namespace RecipeCards;
 
+use WP_Error;
+use WP_Post;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
@@ -46,7 +48,7 @@ function register_post_routes(): void {
 		'/posts/(?P<id>\d+)',
 		array(
 			'methods'             => WP_REST_Server::READABLE,
-			'callback'            => __NAMESPACE__ . '\rest_post_summary',
+			'callback'            => __NAMESPACE__ . '\rest_post',
 			'permission_callback' => '__return_true',
 			'args'                => array(
 				'id' => array( 'type' => 'integer' ),
@@ -56,24 +58,21 @@ function register_post_routes(): void {
 }
 
 /**
- * GET /recipe-cards/v1/latest: the site title, and the five newest published posts' count and newest and oldest stored titles.
+ * GET /recipe-cards/v1/latest: the site title and the five newest published posts.
  *
  * @return WP_REST_Response
  */
 function rest_latest_posts(): WP_REST_Response {
-	$posts = get_posts( array( 'numberposts' => 5 ) );
 	return rest_ensure_response(
 		array(
-			'site'   => get_bloginfo( 'name' ),
-			'count'  => count( $posts ),
-			'newest' => $posts ? $posts[0]->post_title : '',
-			'oldest' => $posts ? end( $posts )->post_title : '',
+			'site'  => get_bloginfo( 'name' ),
+			'posts' => array_map( __NAMESPACE__ . '\post_data', get_posts( array( 'numberposts' => 5 ) ) ),
 		)
 	);
 }
 
 /**
- * GET /recipe-cards/v1/drafts: how many of the two newest drafts the user may edit it found, and the newest one's stored title.
+ * GET /recipe-cards/v1/drafts: the two newest drafts that the user may edit.
  *
  * With perm=editable, WP_Query keeps other authors' drafts only for users who can edit others' posts.
  *
@@ -87,35 +86,42 @@ function rest_drafts(): WP_REST_Response {
 			'perm'        => 'editable',
 		)
 	);
-	return rest_ensure_response(
-		array(
-			'count'  => count( $drafts ),
-			'newest' => $drafts ? $drafts[0]->post_title : '',
-		)
-	);
+	return rest_ensure_response( array_map( __NAMESPACE__ . '\post_data', $drafts ) );
 }
 
 /**
- * GET /recipe-cards/v1/posts/<id>: the type, status and stored title of a post or page that the user may read.
+ * GET /recipe-cards/v1/posts/<id>: a post or page that the user may read, or 404.
  *
  * Published posts are public, as in the core REST posts endpoint; other statuses need read_post. Attachments,
  * revisions, other post types, trashed posts and auto-drafts are never found.
  *
  * @param WP_REST_Request $request The request, with id already validated as an integer.
- * @return WP_REST_Response
+ * @return WP_REST_Response|WP_Error
  */
-function rest_post_summary( WP_REST_Request $request ): WP_REST_Response {
+function rest_post( WP_REST_Request $request ) {
 	$post  = get_post( $request['id'] );
 	$found = $post
 		&& in_array( $post->post_type, array( 'post', 'page' ), true )
 		&& in_array( $post->post_status, array( 'publish', 'future', 'draft', 'pending', 'private' ), true )
 		&& ( 'publish' === $post->post_status || current_user_can( 'read_post', $post->ID ) );
-	return rest_ensure_response(
-		array(
-			'found'  => $found,
-			'type'   => $found ? $post->post_type : '',
-			'status' => $found ? $post->post_status : '',
-			'title'  => $found ? $post->post_title : '',
-		)
+	if ( ! $found ) {
+		return new WP_Error( 'rest_post_invalid_id', 'Invalid post ID.', array( 'status' => 404 ) );
+	}
+	return rest_ensure_response( post_data( $post ) );
+}
+
+/**
+ * The fields a route answers for one post: its id, type, status, stored title and slug.
+ *
+ * @param WP_Post $post The post.
+ * @return array<string, int|string>
+ */
+function post_data( WP_Post $post ): array {
+	return array(
+		'id'     => $post->ID,
+		'type'   => $post->post_type,
+		'status' => $post->post_status,
+		'title'  => $post->post_title,
+		'slug'   => $post->post_name,
 	);
 }
