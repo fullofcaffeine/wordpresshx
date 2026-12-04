@@ -43,6 +43,8 @@ enum abstract PhpSemanticCapabilityId(String) to String {
 	var RequiredStringConstructor = "declaration.required-string-constructor";
 	var RequiredStringInstanceMethod = "declaration.required-string-instance-method";
 	var InitializedObjectLocal = "value.initialized-source-owned-object-local";
+	var ReadOnlyRecordParameter = "value.read-only-record-parameter";
+	var AnonymousStructure = "value.anonymous-structure";
 	var SourceOwnedConstructorCall = "call.source-owned-constructor";
 	var SourceOwnedStringInstanceCall = "call.source-owned-string-instance-call";
 	var RequiredStringClosureParameter = "call.required-non-null-string-closure-parameter";
@@ -179,6 +181,7 @@ class PhpSemanticCapabilities {
 			record(InitializedBoolLocal, ValuesCollections, Admitted, semantic, owner),
 			record(InitializedStringClosureLocal, ValuesCollections, Admitted, semantic, owner),
 			record(InitializedObjectLocal, ValuesCollections, Admitted, semantic, owner),
+			record(ReadOnlyRecordParameter, ValuesCollections, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
 			record(InstanceStringFieldRead, ValuesCollections, Admitted, semantic, owner),
 			record(IntEquality, ControlFlow, Admitted, semantic, owner),
 			record(IntInequality, ControlFlow, Admitted, semantic, owner),
@@ -241,6 +244,9 @@ class PhpSemanticCapabilities {
 			record(StringRuntimeHelper, RuntimeStdlib, Admitted, semantic, owner),
 			record(Int32RuntimeHelper, RuntimeStdlib, Admitted, semantic, owner),
 			record(UnicodeScalarLength, StringUnicode, Admitted, semantic, owner),
+			record(AnonymousStructure, ValuesCollections, UnsupportedOwned,
+				"only read-only record parameters of static String-returning methods (final, required String, Int, and Bool fields), their field reads, object-literal arguments, and forwarding to a record with the same fields are admitted; record locals, returns, nested or optional fields, equality, wider records, and other structures are rejected",
+				owner),
 			record(InstanceLayout, ModuleTypeLayout, UnsupportedOwned,
 				"only a non-inherited private-String-field constructor and String instance-method slice is admitted", owner),
 			record(ArrayCollection, ValuesCollections, UnsupportedOwned,

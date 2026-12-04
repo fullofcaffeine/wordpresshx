@@ -1,6 +1,7 @@
 package reflaxe.php.compiler;
 
 #if macro
+import haxe.macro.Expr.Position;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
 
@@ -14,6 +15,34 @@ enum PhpHaxeType {
 	HaxeIntArray;
 	HaxeStringArray;
 	HaxeOtherType;
+}
+
+/** The type of a record field. **/
+enum PhpRecordFieldType {
+	RecordString;
+	RecordInt;
+	RecordBool;
+}
+
+/** One field of a record: its name and its type. **/
+typedef PhpRecordField = {
+	final name:String;
+	final type:PhpRecordFieldType;
+}
+
+/** What a type is as a record (see PhpHaxeTypes.record). **/
+enum PhpRecordType {
+	/** Not an anonymous structure. **/
+	NotRecord;
+
+	/** A record, with its fields in name order. **/
+	Record(fields:Array<PhpRecordField>);
+
+	/**
+		An anonymous structure that is not a record reflaxe.php admits, why,
+		and the declaration of the field at fault (null when no one field is).
+	**/
+	RejectedRecord(reason:String, field:Null<Position>);
 }
 #end
 
@@ -64,6 +93,115 @@ class PhpHaxeTypes {
 				case _: HaxeOtherType;
 			}
 		}
+	}
+
+	/**
+		Reads a type as a record: an anonymous structure, reached directly or
+		through typedefs and plain abstracts, whose fields are all `final`,
+		required, and `String`, `Int`, or `Bool` (each also through typedefs
+		and plain abstracts), such as
+		`typedef Card = {final title:String; final count:Int;}`. A structure
+		that extends another (`{> Base, final count:Int;}` or
+		`Base & {final count:Int;}`) is a record too: Haxe has already merged
+		the fields, and each keeps the declaration it came from, so every
+		field is checked the same way.
+
+		Fields are checked and returned in name order, so the first problem
+		reported does not depend on the order Haxe keeps them in. A record is
+		never `Null<T>`: like `Null<Int>`, `Null<Card>` is not followed, so it
+		is not a record.
+	**/
+	public static function record(type:Type):PhpRecordType {
+		final anonymous = switch (underlying(type)) {
+			case TAnonymous(_.get() => value) if (isRecordStatus(value.status)): value;
+			case _: return NotRecord;
+		}
+		if (anonymous.fields.length == 0) {
+			return RejectedRecord("it has no fields", null);
+		}
+		final declared = anonymous.fields.copy();
+		declared.sort((left, right) -> compareText(left.name, right.name));
+		final fields:Array<PhpRecordField> = [];
+		for (field in declared) {
+			final problem = recordFieldProblem(field);
+			final fieldType = recordFieldType(field.type);
+			if (problem != null || fieldType == null) {
+				return RejectedRecord(problem == null ? "field " + field.name + " has an unsupported type" : problem, field.pos);
+			}
+			fields.push({name: field.name, type: fieldType});
+		}
+		return Record(fields);
+	}
+
+	/** The record field type of an admitted scalar, or null for any other type. **/
+	static function recordFieldType(type:Type):Null<PhpRecordFieldType> {
+		return switch (classify(type)) {
+			case HaxeString: RecordString;
+			case HaxeInt: RecordInt;
+			case HaxeBool: RecordBool;
+			case HaxeVoid | HaxeNullableString | HaxeIntArray | HaxeStringArray | HaxeOtherType: null;
+		}
+	}
+
+	/**
+		A structure written as a type: closed, an object literal's type, or
+		one extending others. Not the statics of a class, enum, or abstract,
+		and not an open structure still being inferred.
+	**/
+	static function isRecordStatus(status:AnonStatus):Bool {
+		return switch (status) {
+			case AClosed | AConst | AExtend(_): true;
+			case _: false;
+		}
+	}
+
+	/** True when two records have the same field names with the same types. **/
+	public static function sameRecordFields(left:Array<PhpRecordField>, right:Array<PhpRecordField>):Bool {
+		if (left.length != right.length) {
+			return false;
+		}
+		for (index in 0...left.length) {
+			if (left[index].name != right[index].name || left[index].type != right[index].type) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	static final RECORD_FIELD_NAME = ~/^[A-Za-z_][A-Za-z0-9_]*$/;
+
+	/** Why a field cannot be a record field, or null when it can. **/
+	static function recordFieldProblem(field:ClassField):Null<String> {
+		final name = field.name;
+		if (!RECORD_FIELD_NAME.match(name)) {
+			return "field " + name + " is not named by a plain identifier";
+		}
+		if (field.meta.has(":optional")) {
+			return "field " + name + " is optional, and a record field must always be present";
+		}
+		if (field.meta.has(":native")) {
+			return "field " + name + " is renamed with @:native, and a record field's name is its key in the PHP array";
+		}
+		return switch (field.kind) {
+			case FMethod(_):
+				"field " + name + " is a method, and a record holds only final fields";
+			case FVar(AccNormal, AccNever) if (field.isFinal):
+				if (recordFieldType(field.type) != null) {
+					null;
+				} else if (classify(field.type) == HaxeNullableString) {
+					"field " + name + " is Null<String>, and a record field cannot hold null";
+				} else {
+					"field " + name + " has type " + TypeTools.toString(field.type) + ", and a record field must be String, Int, or Bool";
+				}
+			case FVar(AccNormal, _):
+				"field " + name + " is not final; declare it final, because a record is read-only";
+			case FVar(_, _):
+				"field " + name + " has accessors, and a record holds only final fields";
+		}
+	}
+
+	static function compareText(left:String, right:String):Int {
+		return left < right ? -1 : left > right ? 1 : 0;
 	}
 
 	/**

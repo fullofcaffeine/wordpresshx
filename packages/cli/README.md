@@ -644,8 +644,12 @@ function also returns `ServerMarkup` (see [Dynamic blocks](#dynamic-blocks));
 a markup function
 with an `Array<String>` parameter (what `<for>` iterates) fails the PHPStan
 level 6 gate as `WPHX3400`, because reflaxe.php declares it as a plain
-`array` with no element type; and `wphx dev` with a markup package is
-untested. `scripts/scaffold/test-plugin-markup.py` checks
+`array` with no element type; reflaxe.php admits a read-only record (a
+`typedef` of `final` `String`, `Int`, and `Bool` fields) as a markup
+function parameter, with a PHPDoc array shape that passes that gate, but
+no plugin lane passes one yet: a dynamic block's render function still
+takes one parameter per attribute and a settings page intro one per
+setting; and `wphx dev` with a markup package is untested. `scripts/scaffold/test-plugin-markup.py` checks
 byte-identical builds, the hand-reviewed goldens in `test/plugin-markup`, the
 compile-negative cases (unsupported markup code, stock code that uses the
 package, a callback signature that differs between the two compiles, and a

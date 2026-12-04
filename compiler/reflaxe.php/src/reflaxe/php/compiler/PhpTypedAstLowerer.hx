@@ -7,14 +7,19 @@ import haxe.macro.Type;
 import haxe.macro.TypeTools;
 import reflaxe.data.ClassFuncData;
 import reflaxe.php.compiler.PhpHaxeTypes.PhpHaxeType;
+import reflaxe.php.compiler.PhpHaxeTypes.PhpRecordField;
+import reflaxe.php.compiler.PhpHaxeTypes.PhpRecordFieldType;
 import reflaxe.php.compiler.PhpSemanticCapabilities.PhpSemanticCapabilityId;
 import reflaxe.php.ir.PhpArrayEntry;
 import reflaxe.php.ir.PhpClass;
 import reflaxe.php.ir.PhpClassKind;
 import reflaxe.php.ir.PhpClosureCapture;
+import reflaxe.php.ir.PhpDocParameter;
+import reflaxe.php.ir.PhpDocType;
 import reflaxe.php.ir.PhpExpr;
 import reflaxe.php.ir.PhpIdentifier;
 import reflaxe.php.ir.PhpMethod;
+import reflaxe.php.ir.PhpMethodDoc;
 import reflaxe.php.ir.PhpParameter;
 import reflaxe.php.ir.PhpProperty;
 import reflaxe.php.ir.PhpQualifiedName;
@@ -40,6 +45,13 @@ private typedef PhpIntDivisionOperands = {
 private enum PhpLoweredDeclaration {
 	LoweredProperty(property:PhpProperty);
 	LoweredMethod(method:PhpMethod);
+}
+
+/** A method's PHP parameters and return type, and the PHPDoc its record parameters need. **/
+private typedef PhpLoweredSignature = {
+	final parameters:Array<PhpParameter>;
+	final returnType:Null<PhpType>;
+	final documentation:Null<PhpMethodDoc>;
 }
 
 private typedef PhpLoweredMember = {
@@ -424,29 +436,29 @@ class PhpTypedAstLowerer {
 			signature.returnType, body, "method:"
 			+ functionData.classType.module
 			+ ":"
-			+ memberName(functionData.field));
+			+ memberName(functionData.field), signature.documentation);
 	}
 
-	function lowerConstructorSignature(functionData:ClassFuncData):{parameters:Array<PhpParameter>, returnType:Null<PhpType>} {
+	function lowerConstructorSignature(functionData:ClassFuncData):PhpLoweredSignature {
 		if (functionData.isStatic || PhpHaxeTypes.classify(functionData.ret) != HaxeVoid || functionData.args.length == 0) {
 			Context.error("reflaxe.php constructors require at least one required String parameter", functionData.field.pos);
 		}
 		PhpSemanticCapabilities.requireAdmitted(RequiredStringConstructor);
-		return {parameters: lowerRequiredParameters(functionData, HaxeString, PhpStringType), returnType: null};
+		return {parameters: lowerRequiredParameters(functionData, HaxeString, PhpStringType), returnType: null, documentation: null};
 	}
 
-	function lowerMethodSignature(functionData:ClassFuncData):{parameters:Array<PhpParameter>, returnType:PhpType} {
+	function lowerMethodSignature(functionData:ClassFuncData):PhpLoweredSignature {
 		return switch (PhpHaxeTypes.classify(functionData.ret)) {
 			case HaxeVoid:
 				PhpSemanticCapabilities.requireAdmitted(StaticVoidNoArgMethod);
 				if (functionData.args.length != 0) {
 					Context.error("reflaxe.php Void methods do not yet support parameters", functionData.field.pos);
 				}
-				{parameters: [], returnType: PhpVoidType};
+				{parameters: [], returnType: PhpVoidType, documentation: null};
 			case HaxeInt:
 				PhpSemanticCapabilities.requireAdmitted(RequiredIntParameters);
 				PhpSemanticCapabilities.requireAdmitted(IntReturn);
-				{parameters: lowerRequiredParameters(functionData, HaxeInt, PhpIntType), returnType: PhpIntType};
+				{parameters: lowerRequiredParameters(functionData, HaxeInt, PhpIntType), returnType: PhpIntType, documentation: null};
 			case HaxeBool:
 				PhpSemanticCapabilities.requireAdmitted(BoolReturn);
 				final parameters = if (hasRequiredNullableStringParameter(functionData)) {
@@ -462,14 +474,14 @@ class PhpTypedAstLowerer {
 					PhpSemanticCapabilities.requireAdmitted(RequiredBoolParameters);
 					lowerRequiredParameters(functionData, HaxeBool, PhpBoolType);
 				};
-				{parameters: parameters, returnType: PhpBoolType};
+				{parameters: parameters, returnType: PhpBoolType, documentation: null};
 			case HaxeString if (functionData.isStatic):
 				PhpSemanticCapabilities.requireAdmitted(StringReturn);
-				{parameters: lowerStaticStringMethodParameters(functionData), returnType: PhpStringType};
+				lowerStaticStringMethodSignature(functionData);
 			case HaxeString:
 				PhpSemanticCapabilities.requireAdmitted(RequiredStringParameters);
 				PhpSemanticCapabilities.requireAdmitted(StringReturn);
-				{parameters: lowerRequiredParameters(functionData, HaxeString, PhpStringType), returnType: PhpStringType};
+				{parameters: lowerRequiredParameters(functionData, HaxeString, PhpStringType), returnType: PhpStringType, documentation: null};
 			case HaxeNullableString:
 				if (!hasRequiredNullableStringParameter(functionData)) {
 					Context.error("reflaxe.php nullable String returns require exactly one required Null<String> parameter", functionData.field.pos);
@@ -477,32 +489,45 @@ class PhpTypedAstLowerer {
 				PhpSemanticCapabilities.requireAdmitted(RequiredNullableStringParameter);
 				PhpSemanticCapabilities.requireAdmitted(NullableStringReturn);
 				final parameters = lowerRequiredParameters(functionData, HaxeNullableString, PhpNullableType(PhpStringType));
-				{parameters: parameters, returnType: PhpNullableType(PhpStringType)};
+				{parameters: parameters, returnType: PhpNullableType(PhpStringType), documentation: null};
 			case HaxeIntArray | HaxeStringArray | HaxeOtherType:
 				Context.error("reflaxe.php supports only Void, Int, Bool, String, and Null<String> method returns in the admitted semantic slice",
 					functionData.field.pos);
-				{parameters: [], returnType: PhpVoidType};
+				{parameters: [], returnType: PhpVoidType, documentation: null};
 		}
 	}
 
-	static inline final STATIC_STRING_PARAMETERS = "reflaxe.php supports only String, Int, Bool, and Array<String> parameters for static String-returning methods in the admitted semantic slice";
+	static inline final STATIC_STRING_PARAMETERS = "reflaxe.php supports only String, Int, Bool, Array<String>, and record parameters for static String-returning methods in the admitted semantic slice";
+
+	static inline final RECORD_SUMMARY = "Takes each record parameter as an array of its fields.";
+	static inline final RECORD_PARAMETER_DESCRIPTION = "Read-only record.";
 
 	/**
-		The parameters of a static method that returns String. Each one is a
-		required String, Int, Bool, or Array<String>, declared with the
-		matching native PHP type, so a function that builds text can take the
-		values, flags, counts, and lists it writes. A call lowers each
-		argument by its parameter's type (see lowerStaticStringCallArguments).
+		The signature of a static method that returns String. Each parameter
+		is a required String, Int, Bool, Array<String>, or record, declared
+		with the matching native PHP type, so a function that builds text can
+		take the values, flags, counts, lists, and records it writes. A call
+		lowers each argument by its parameter's type (see
+		lowerStaticStringCallArguments).
 
 		Admitted code never changes an Array<String>: no push, pop, index
 		write, or other mutation of one is lowered. PHP passing the array by
 		value therefore behaves like Haxe sharing it.
+
+		A record (PhpHaxeTypes.record) is a PHP array with one entry per
+		field, keyed by the field's name. Its fields are final, and admitted
+		code neither assigns a field nor compares records, so PHP copying the
+		array is unobservable, as for Array<String>. PHP checks only `array`;
+		the method's PHPDoc gives each record parameter its array shape, such
+		as `array{count: int, title: string}`, so a static analyzer knows the
+		keys and their types.
 	**/
-	function lowerStaticStringMethodParameters(functionData:ClassFuncData):Array<PhpParameter> {
+	function lowerStaticStringMethodSignature(functionData:ClassFuncData):PhpLoweredSignature {
 		if (functionData.args.length == 0) {
 			Context.error("reflaxe.php static String-returning methods currently require at least one parameter", functionData.field.pos);
 		}
-		return functionData.args.map(argument -> {
+		final recordDocs:Array<PhpDocParameter> = [];
+		final parameters = functionData.args.map(argument -> {
 			if (argument.opt || argument.expr != null) {
 				Context.error("reflaxe.php supports only required parameters without defaults", functionData.field.pos);
 			}
@@ -518,12 +543,56 @@ class PhpTypedAstLowerer {
 					PhpBoolType;
 				case HaxeStringArray:
 					PhpArrayType;
-				case HaxeVoid | HaxeNullableString | HaxeIntArray | HaxeOtherType:
+				case HaxeOtherType:
+					final fields = requireRecordParameter(argument.getName(), argument.type, functionData.field.pos);
+					recordDocs.push(new PhpDocParameter(PhpIdentifier.named(argument.getName()), recordDocType(fields), RECORD_PARAMETER_DESCRIPTION));
+					PhpArrayType;
+				case HaxeVoid | HaxeNullableString | HaxeIntArray:
 					Context.error(STATIC_STRING_PARAMETERS, functionData.field.pos);
 					PhpStringType;
 			};
 			return PhpParameter.named(PhpIdentifier.named(argument.getName()), phpType);
 		});
+		return {
+			parameters: parameters,
+			returnType: PhpStringType,
+			documentation: recordDocs.length == 0 ? null : new PhpMethodDoc(RECORD_SUMMARY, recordDocs)
+		};
+	}
+
+	/**
+		The fields of a record parameter; any other type is a positioned
+		error. A field that a record cannot have is reported at that field's
+		declaration, whether a call or the function's own declaration is
+		checked first.
+	**/
+	static function requireRecordParameter(name:String, type:Type, position:Position):Array<PhpRecordField> {
+		return switch (PhpHaxeTypes.record(type)) {
+			case Record(fields):
+				PhpSemanticCapabilities.requireAdmitted(ReadOnlyRecordParameter);
+				fields;
+			case RejectedRecord(reason, field):
+				Context.error("reflaxe.php cannot take " + name + " as a record parameter: " + reason, field == null ? position : field);
+				[];
+			case NotRecord:
+				Context.error(STATIC_STRING_PARAMETERS, position);
+				[];
+		}
+	}
+
+	/** The PHPDoc array shape of a record: its field names as keys, with their scalar types. **/
+	static function recordDocType(fields:Array<PhpRecordField>):PhpDocType {
+		return PhpDocType.shape([
+			for (field in fields)
+				{
+					key: PhpIdentifier.named(field.name),
+					type: switch (field.type) {
+						case RecordString: PhpDocType.string();
+						case RecordInt: PhpDocType.integer();
+						case RecordBool: PhpDocType.boolean();
+					}
+				}
+		]);
 	}
 
 	function lowerRequiredParameters(functionData:ClassFuncData, haxeType:PhpHaxeType, phpType:PhpType):Array<PhpParameter> {
@@ -704,6 +773,10 @@ class PhpTypedAstLowerer {
 					];
 				} else if (PhpStringClosureShape.isFunctionType(variable.t)) {
 					Context.error("reflaxe.php supports only required unary String closures with read-only String captures", expression.pos);
+					[];
+				} else if (!PhpHaxeTypes.record(variable.t).match(NotRecord)) {
+					Context.error("reflaxe.php does not yet admit record locals; take the record as a parameter, or write the object literal where it is passed",
+						expression.pos);
 					[];
 				} else if (ownedClass(variable.t) == null) {
 					Context.error("reflaxe.php supports only admitted scalar, Array<Int>, and source-owned object local bindings", expression.pos);
@@ -1014,6 +1087,8 @@ class PhpTypedAstLowerer {
 				if (sources.owns(classRef.get().pos) && PhpHaxeTypes.classify(fieldRef.get().type) == HaxeString):
 				PhpSemanticCapabilities.requireAdmitted(InstanceStringFieldRead);
 				PhpObjectProperty(lowerObjectValue(receiver), memberName(fieldRef.get()));
+			case TField(receiver, FAnon(fieldRef)) if (PhpHaxeTypes.classify(expression.t) == HaxeString):
+				lowerRecordFieldRead(expression, receiver, fieldRef.get().name, RecordString);
 			case TMeta(_, inner) | TParenthesis(inner): lowerStringValue(inner);
 			case _:
 				Context.error("reflaxe.php supports only String literals, String locals, exact String concatenation, and source-owned static String calls without coercion",
@@ -1111,7 +1186,7 @@ class PhpTypedAstLowerer {
 	function lowerStringComprehension(expression:TypedExpr):PhpExpr {
 		final plan = PhpStringComprehensionShape.analyze(expression);
 		if (plan == null) {
-			Context.error("reflaxe.php supports only an array comprehension [for (name in values) text] over an Array<String> value, whose String text reads only String, Bool, Int, and Array<String> locals",
+			Context.error("reflaxe.php supports only an array comprehension [for (name in values) text] over an Array<String> value, whose String text reads only String, Bool, Int, Array<String>, and record locals",
 				expression.pos);
 			return PhpLongArray([]);
 		}
@@ -1202,6 +1277,8 @@ class PhpTypedAstLowerer {
 			case TBinop(OpEq, left, right): lowerBoolEquality(expression, left, right, true);
 			case TBinop(OpNotEq, left, right): lowerBoolEquality(expression, left, right, false);
 			case TCall(target, arguments): lowerStaticApplicationBoolCall(expression, target, arguments);
+			case TField(receiver, FAnon(fieldRef)) if (PhpHaxeTypes.classify(expression.t) == HaxeBool):
+				lowerRecordFieldRead(expression, receiver, fieldRef.get().name, RecordBool);
 			case TMeta(_, inner) | TParenthesis(inner): lowerBoolValue(inner);
 			case _:
 				Context.error("reflaxe.php supports only Bool literals, Bool locals, logical negation, lazy Bool conjunction/disjunction, and source-owned static Bool calls",
@@ -1305,6 +1382,8 @@ class PhpTypedAstLowerer {
 				PhpStaticCall(runtimeClass(PhpRuntimeLibrary.STRING_CLASS), "length", [lowerStringValue(receiver)]);
 			case TField(receiver, FInstance(classRef, _, fieldRef)) if (isArrayClass(classRef.get()) && fieldRef.get().name == "length"):
 				lowerProvenIntArrayLength(expression, receiver, intArrayLengths);
+			case TField(receiver, FAnon(fieldRef)) if (isIntType(expression.t)):
+				lowerRecordFieldRead(expression, receiver, fieldRef.get().name, RecordInt);
 			case TCall(target, arguments):
 				if (isIntArrayPushTarget(target)) {
 					Context.error("reflaxe.php Array<Int>.push return values are not yet admitted", expression.pos);
@@ -1583,11 +1662,96 @@ class PhpTypedAstLowerer {
 						lowerBoolValue(arguments[index]);
 					case HaxeStringArray:
 						lowerStringArrayValue(arguments[index]);
-					case HaxeVoid | HaxeNullableString | HaxeIntArray | HaxeOtherType:
+					case HaxeOtherType:
+						lowerRecordValue(arguments[index], requireRecordParameter(parameters[index].name, parameters[index].t, arguments[index].pos));
+					case HaxeVoid | HaxeNullableString | HaxeIntArray:
 						Context.error(STATIC_STRING_PARAMETERS, arguments[index].pos);
 						PhpNull;
 				}
 		];
+	}
+
+	/**
+		A record argument: an object literal, or a record parameter whose
+		type has exactly the parameter's fields.
+
+		An object literal becomes a PHP array literal with its entries in the
+		literal's order, so PHP evaluates the values in the order Haxe does.
+		Each value is lowered by the type of its field, so a null or coerced
+		value is rejected as in any other position of that type.
+
+		Haxe also accepts a record with more fields, or a class instance with
+		the same public fields, where a record is expected. A class instance
+		is not a PHP array, so it is rejected. A record with more fields
+		would work in PHP (the reads find their keys, and PHPStan accepts
+		extra keys), but it is rejected as well, conservatively: nothing
+		needs it yet, and it keeps each record's PHP array to exactly the
+		keys its declared type names, for later code that passes records on
+		to PHP that iterates or stores them.
+	**/
+	function lowerRecordValue(expression:TypedExpr, fields:Array<PhpRecordField>):PhpExpr {
+		return switch (expression.expr) {
+			case TObjectDecl(values):
+				if (values.length != fields.length) {
+					Context.error("reflaxe.php record literals must give each field of the record exactly once", expression.pos);
+				}
+				final entries:Array<PhpArrayEntry> = [];
+				for (value in values) {
+					final matching = fields.filter(field -> field.name == value.name);
+					if (matching.length != 1) {
+						Context.error("reflaxe.php record literals must give each field of the record exactly once", expression.pos);
+						return PhpLongArray([]);
+					}
+					entries.push({key: PhpString(value.name), value: lowerRecordFieldValue(value.expr, matching[0].type)});
+				}
+				PhpLongArray(entries);
+			case TLocal(variable):
+				switch (PhpHaxeTypes.record(variable.t)) {
+					case Record(localFields) if (PhpHaxeTypes.sameRecordFields(localFields, fields)):
+						PhpVar(variable.name);
+					case Record(_):
+						Context.error("reflaxe.php passes a record parameter only where a record with exactly the same fields is expected", expression.pos);
+						PhpNull;
+					case NotRecord | RejectedRecord(_, _):
+						Context.error("reflaxe.php supports only an object literal or a record parameter as a record value", expression.pos);
+						PhpNull;
+				}
+			case TMeta(_, inner) | TParenthesis(inner): lowerRecordValue(inner, fields);
+			case _:
+				Context.error("reflaxe.php supports only an object literal or a record parameter as a record value", expression.pos);
+				PhpNull;
+		}
+	}
+
+	function lowerRecordFieldValue(expression:TypedExpr, type:PhpRecordFieldType):PhpExpr {
+		return switch (type) {
+			case RecordString: lowerStringValue(expression);
+			case RecordInt: lowerIntValue(expression, new Map<Int, Int>());
+			case RecordBool: lowerBoolValue(expression);
+		}
+	}
+
+	/**
+		`record.field`, read from a record parameter (or a comprehension's
+		copy of one): the PHP array entry under the field's name. Every
+		record value has every field (PhpHaxeTypes.record admits no optional
+		field), so the entry exists.
+	**/
+	function lowerRecordFieldRead(read:TypedExpr, receiver:TypedExpr, name:String, type:PhpRecordFieldType):PhpExpr {
+		return switch (receiver.expr) {
+			case TLocal(variable):
+				switch (PhpHaxeTypes.record(variable.t)) {
+					case Record(fields) if (fields.filter(field -> field.name == name && field.type == type).length == 1):
+						PhpArrayRead(PhpVar(variable.name), PhpString(name));
+					case _:
+						Context.error("reflaxe.php reads record fields only from a record parameter", read.pos);
+						PhpNull;
+				}
+			case TMeta(_, inner) | TParenthesis(inner): lowerRecordFieldRead(read, inner, name, type);
+			case _:
+				Context.error("reflaxe.php reads record fields only from a record parameter", read.pos);
+				PhpNull;
+		}
 	}
 
 	function lowerObjectValue(expression:TypedExpr):PhpExpr {

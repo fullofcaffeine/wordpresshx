@@ -20,6 +20,11 @@
 #
 # A fixture may list reflaxe.php defines (name=value, one per line) in a
 # defines file, such as reflaxe_php_namespace. Only the PHP build gets them.
+#
+# A fixture may keep generated PHP reviewed by hand in expected/, each file
+# at the path of the generated file it must equal. Use it when the shape of
+# the PHP matters beyond what the program prints, such as a PHPDoc type that
+# static analysis reads.
 set -euo pipefail
 
 package_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -85,8 +90,21 @@ for fixture in test/differential/*/; do
   php_status=$?
   set -e
 
+  golden_problem=""
+  if [[ -d "${fixture}expected" ]]; then
+    while IFS= read -r golden; do
+      relative="${golden#"${fixture}expected/"}"
+      if ! cmp -s "${golden}" "${output}/${relative}"; then
+        golden_problem="${relative} differs from its reviewed golden"
+        /usr/bin/diff -u "${golden}" "${output}/${relative}" >&2 || true
+      fi
+    done < <(find "${fixture}expected" -type f | sort)
+  fi
+
   problem=""
-  if ! cmp -s "${output}.haxe.out" "${output}.php.out"; then
+  if [[ -n "${golden_problem}" ]]; then
+    problem="${golden_problem}"
+  elif ! cmp -s "${output}.haxe.out" "${output}.php.out"; then
     problem="output differs (left: Haxe interpreter, right: PHP)"
   elif (( (haxe_status == 0) != (php_status == 0) )); then
     problem="exit status differs: Haxe ${haxe_status}, PHP ${php_status}"

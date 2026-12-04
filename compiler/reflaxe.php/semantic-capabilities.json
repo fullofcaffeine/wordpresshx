@@ -653,6 +653,13 @@
     },
     {
       "category": "values-collections",
+      "evidence": "only read-only record parameters of static String-returning methods (final, required String, Int, and Bool fields), their field reads, object-literal arguments, and forwarding to a record with the same fields are admitted; record locals, returns, nested or optional fields, equality, wider records, and other structures are rejected",
+      "id": "value.anonymous-structure",
+      "owner": "reflaxe.php-runtime-semantics",
+      "state": "unsupported-owned"
+    },
+    {
+      "category": "values-collections",
       "evidence": "bash compiler/reflaxe.php/scripts/test-semantic-matrix.sh",
       "id": "value.bool-literal",
       "owner": "reflaxe.php-runtime-semantics",
@@ -702,6 +709,13 @@
     },
     {
       "category": "values-collections",
+      "evidence": "bash compiler/reflaxe.php/scripts/test-differential.sh",
+      "id": "value.read-only-record-parameter",
+      "owner": "reflaxe.php-runtime-semantics",
+      "state": "admitted"
+    },
+    {
+      "category": "values-collections",
       "evidence": "bash compiler/reflaxe.php/scripts/test-semantic-matrix.sh",
       "id": "value.string-literal",
       "owner": "reflaxe.php-runtime-semantics",
@@ -729,11 +743,11 @@
   },
   "status": "incremental-runtime-semantics-hosted-pending",
   "summary": {
-    "capabilityCount": 101,
+    "capabilityCount": 103,
     "categoryCount": 13,
     "stateCounts": {
-      "admitted": 88,
-      "unsupported-owned": 6,
+      "admitted": 89,
+      "unsupported-owned": 7,
       "unverified-owned": 7
     }
   }

@@ -8,6 +8,14 @@ has been authorized.
 
 ## Unreleased
 
+- Added read-only records as parameters of static `String`-returning
+  methods: an anonymous structure type, also one that extends another with
+  `>` or `&`, whose fields are all `final`, required, named without
+  `@:native`, and `String`, `Int`, or `Bool`. A record is a PHP associative
+  array with a PHPDoc array shape; an argument is an object literal or a
+  record parameter with exactly the same fields. Mutable, method, optional,
+  nullable, and other field types, record locals, and records with extra
+  fields remain rejected.
 - Added an output-folder lock (`.reflaxe.php-lock`) so two builds can no
   longer publish into one folder at the same time. The second build waits up
   to 30 seconds, then fails before it writes anything. A lock left by a killed

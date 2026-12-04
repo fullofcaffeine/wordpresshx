@@ -121,10 +121,11 @@ components, `{import "file"}`, `$` in a quoted attribute value (HXX does
 not interpolate it; use `{...}`), dynamic boolean attributes, and values
 other than those in the table, such as `Int` in an attribute or `Float`
 text. reflaxe.php also requires every parameter of a static `ServerMarkup`
-function to be a `String`-represented type, `Int`, `Bool`, or
-`Array<String>` (and of an instance method, a `String`); a loop body may
-read only `String`, `Bool`, `Int`, and `Array<String>` values from outside
-it. It rejects an extern declared to
+function to be a `String`-represented type, `Int`, `Bool`,
+`Array<String>`, or a read-only record, a `typedef` of `final` `String`,
+`Int`, and `Bool` fields read as `{card.title}` (and of an instance
+method, a `String`); a loop body may read only `String`, `Bool`, `Int`,
+`Array<String>`, and record values from outside it. It rejects an extern declared to
 return `ServerMarkup` (or any abstract) when its call is used as a value.
 
 Known gaps: tink_hxx 0.25.1 decodes only named character references in
