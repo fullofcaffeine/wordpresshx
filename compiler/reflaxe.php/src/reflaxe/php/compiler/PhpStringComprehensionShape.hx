@@ -50,9 +50,11 @@ typedef PhpStringComprehensionPlan = {
 	changes an array. Each local the body reads therefore keeps one value for
 	the whole loop, so a PHP closure may copy it, and reading `copy.length`
 	and `copy[index]` on each step sees the same elements as one pass over
-	the array. Only String, Bool, Int, and Array<String> locals may be read
-	(an Array<String> by a comprehension inside the text); `this` and
-	function expressions are rejected.
+	the array. Only String, Bool, Int, Array<String>, and record locals may
+	be read (an Array<String> by a comprehension inside the text, a record
+	by reading its fields); `this` and function expressions are rejected.
+	A record, like an Array<String>, is a PHP array that admitted code never
+	changes, so the closure's copy is exact.
 **/
 class PhpStringComprehensionShape {
 	#if macro
@@ -181,6 +183,9 @@ class PhpStringComprehensionShape {
 				} else {
 					switch (PhpHaxeTypes.classify(local.t)) {
 						case HaxeString | HaxeBool | HaxeInt | HaxeStringArray:
+							captures.set(local.id, local);
+							true;
+						case HaxeOtherType if (PhpHaxeTypes.record(local.t).match(Record(_))):
 							captures.set(local.id, local);
 							true;
 						case _: false;

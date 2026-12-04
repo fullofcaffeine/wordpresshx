@@ -260,7 +260,23 @@ assert_compile_negative "join-call-separator" "Main.hx:11: characters 10-37 : re
 assert_compile_negative "int-array-join" "Main.hx:6: characters 15-31 : reflaxe.php joins only Array<String> values"
 # A conditional's branches are checked like any String position.
 assert_compile_negative "nullable-conditional-branch" "Main.hx:7: characters 37-44 : reflaxe.php supports only String literals, String locals"
-assert_compile_negative "float-string-parameter" "reflaxe.php supports only String, Int, Bool, and Array<String> parameters for static String-returning methods"
+assert_compile_negative "float-string-parameter" "reflaxe.php supports only String, Int, Bool, Array<String>, and record parameters for static String-returning methods"
+# Records (test/differential/records) are read-only: each field is final,
+# required, and String, Int, or Bool, whether the call or the declaration is
+# checked first (record-optional-field and record-nullable-field declare the
+# function before main).
+assert_compile_negative "record-mutable-field" "Main.hx:10: characters 27-52 : reflaxe.php cannot take card as a record parameter: field title is not final"
+assert_compile_negative "record-method-field" "Main.hx:10: characters 27-63 : reflaxe.php cannot take card as a record parameter: field label is a method"
+assert_compile_negative "record-unsupported-field-type" "Main.hx:10: characters 27-54 : reflaxe.php cannot take card as a record parameter: field ratio has type Float"
+assert_compile_negative "record-nested-field" "Main.hx:14: characters 27-65 : reflaxe.php cannot take card as a record parameter: field author has type semantics.Author"
+assert_compile_negative "record-optional-field" "Main.hx:10: lines 10-12 : reflaxe.php cannot take card as a record parameter: field note is optional"
+assert_compile_negative "record-nullable-field" "Main.hx:10: lines 10-12 : reflaxe.php cannot take card as a record parameter: field note is Null<String>"
+# A record value is an object literal or a record parameter with exactly the
+# parameter's fields: Haxe also accepts a record with more fields, whose PHP
+# array would carry a key the PHPDoc shape does not name, and null.
+assert_compile_negative "record-wider-argument" "Main.hx:21: characters 23-27 : reflaxe.php passes a record parameter only where a record with exactly the same fields is expected"
+assert_compile_negative "record-null-argument" "Main.hx:9: characters 27-31 : reflaxe.php supports only an object literal or a record parameter as a record value"
+assert_compile_negative "record-local" "Main.hx:9: characters 3-37 : reflaxe.php does not yet admit record locals"
 python3 "${repository_root}/scripts/lint/haxe-weak-type-guard.py" "${fixture_root}"
 
 echo "reflaxe.php numeric/local/control-flow/function-call/while/array/string/bool/instance-layout/closure/exception/null/runtime semantic slices passed"

@@ -178,6 +178,16 @@ class PrinterTest {
 				.join("\n"),
 			"typed PHPDoc method");
 		assertThrows(() -> PhpDocType.union([PhpDocType.string(), PhpDocType.string()]), "duplicate PHPDoc union type");
+		assertEquals("array{count: int, done: bool, title: string}", PhpDocType.shape([
+			{key: id("title"), type: PhpDocType.string()},
+			{key: id("count"), type: PhpDocType.integer()},
+			{key: id("done"), type: PhpDocType.boolean()}
+		]).render(), "PHPDoc array shape keys in name order");
+		assertThrows(() -> PhpDocType.shape([]), "empty PHPDoc array shape");
+		assertThrows(() -> PhpDocType.shape([
+			{key: id("title"), type: PhpDocType.string()},
+			{key: id("title"), type: PhpDocType.integer()}
+		]), "duplicate PHPDoc array shape key");
 		assertThrows(() -> new PhpMethodDoc("bad\nsummary", []), "multiline PHPDoc summary");
 		assertThrows(() -> new PhpMethod(PhpPublic, true, false, id("invalidDoc"), [], source, null, [], null,
 			new PhpMethodDoc("Invalid parameter.", [new PhpDocParameter(id("missing"), PhpDocType.string(), "Missing value.")])),
