@@ -15,12 +15,12 @@ final class Card {
 			<PlainText
 				ariaLabel="Card title"
 				className="typed-card-editor__title"
-				onChange={next -> EditAttributes.set(props, selected -> selected.title, next)}
+				onChange={next -> EditAttributes.set(props, {title: next})}
 				placeholder="Card title"
 				value={attributes.title}
 			/>
-			<Button className="typed-card-editor__more" onClick={_ -> EditAttributes.set(props, selected -> selected.count, attributes.count + 1)}>Add item</Button>
-			<Button className="typed-card-editor__highlight" onClick={_ -> EditAttributes.set(props, selected -> selected.highlighted, !attributes.highlighted)}>Toggle highlight</Button>
+			<Button className="typed-card-editor__more" onClick={_ -> EditAttributes.set(props, {count: attributes.count + 1})}>Add item</Button>
+			<Button className="typed-card-editor__highlight" onClick={_ -> EditAttributes.set(props, {highlighted: !attributes.highlighted})}>Toggle highlight</Button>
 		</div>;
 	}
 }

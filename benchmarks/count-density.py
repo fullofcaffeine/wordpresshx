@@ -240,8 +240,6 @@ SCOPE = (
     ("scope", "twin", "includes/rest-api.php", "'required' => true on grams", r"'required' => true,"),
     ("scope", "twin", "src/recipe/index.js", "edit view: button variants, pressed state, size flags",
      r'variant="secondary"|isPressed=\{ vegetarian \}|__next40pxDefaultSize|__nextHasNoMarginBottom'),
-    ("scope", "haxe", "src/recipe/cards/editor/RecipeAttributes.hx", "constructor that sets the final fields",
-     r"private function new\(.*?\n\t\}"),
     ("scope", "haxe", "src/recipe/cards/Kitchen.hx", "typed route answers Conversion and KitchenStatus",
      r"typedef Conversion.*?\n\}\n.*?typedef KitchenStatus.*?\n\}"),
     ("scope", "haxe", "src/recipe/cards/editor/RecipeEditor.hx", "edit view: CSS class names and a placeholder",

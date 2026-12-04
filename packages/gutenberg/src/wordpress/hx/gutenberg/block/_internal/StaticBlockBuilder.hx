@@ -73,7 +73,7 @@ class StaticBlockBuilder {
 	public static function register(attributeShape:Expr, options:Expr):Expr {
 		final currentOwner = shapeOwner(attributeShape);
 		final currentAttributes = BlockAttributeDeriver.derive(attributeShape);
-		requireExplicitDefaults(currentAttributes, "current static", options.pos);
+		requireExplicitDefaults(currentOwner, currentAttributes, "static block");
 		final fields = objectFields(options, "WPX6110", "StaticBlock.register options");
 		requireAllowedAndRequired(fields, REGISTER_FIELDS, REGISTER_REQUIRED, "WPX6110", options.pos);
 		final name = literalString(fields.get("name"), "WPX6111", "static block name");
@@ -106,7 +106,7 @@ class StaticBlockBuilder {
 	public static function registerDynamic(attributeShape:Expr, options:Expr):Expr {
 		final owner = shapeOwner(attributeShape);
 		final attributes = BlockAttributeDeriver.derive(attributeShape);
-		requireExplicitDefaults(attributes, "dynamic block", options.pos);
+		requireExplicitDefaults(owner, attributes, "dynamic block");
 		requireServerAttributes(owner, attributes);
 		final fields = objectFields(options, "WPX6120", "DynamicBlock.register options");
 		requireAllowedAndRequired(fields, DYNAMIC_FIELDS, DYNAMIC_REQUIRED, "WPX6120", options.pos);
@@ -248,7 +248,7 @@ class StaticBlockBuilder {
 			final marker = markerCall(entry);
 			final oldOwner = shapeOwner(marker.shape);
 			final oldAttributes = BlockAttributeDeriver.derive(marker.shape);
-			requireExplicitDefaults(oldAttributes, "deprecated static", marker.options.pos);
+			requireExplicitDefaults(oldOwner, oldAttributes, "deprecated static block");
 			final fields = objectFields(marker.options, "WPX6114", "StaticBlock.deprecated options");
 			requireAllowedAndRequired(fields, DEPRECATION_FIELDS, ["version", "save", "migrate"], "WPX6114", marker.options.pos);
 			final version = literalString(fields.get("version"), "WPX6114", "deprecation version");
@@ -482,10 +482,13 @@ class StaticBlockBuilder {
 		};
 	}
 
-	static function requireExplicitDefaults(attributes:Array<BlockAttribute>, label:String, position:Position):Void {
+	/** Every attribute has a default, so a missing value has one meaning. Reported at the field. */
+	static function requireExplicitDefaults(owner:ClassType, attributes:Array<BlockAttribute>, label:String):Void {
 		for (attribute in attributes) {
 			if (attribute.defaultValue == null) {
-				Context.error('WPX6105: ${label} attribute ${attribute.name} needs @:wpDefault so missing values have explicit semantics.', position);
+				final name = attribute.name;
+				Context.error('WPX6105: ${label} attribute ${name} has no default; initialize the field, as in `public final ${name} = ...;`, or, where Haxe allows no initializer, add @:wpDefault(...).',
+					fieldPosition(owner, name));
 			}
 		}
 	}

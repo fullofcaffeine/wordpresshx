@@ -60,8 +60,8 @@ The source you edit:
   setting, named after the option.
 - [`src/recipe/cards/editor/`](src/recipe/cards/editor): the block, compiled
   to the editor script with Genes. `Editor.hx` declares it,
-  `RecipeAttributes.hx` lists its attributes and defaults, and
-  `RecipeEditor.hx` is the edit view.
+  `RecipeAttributes.hx` lists its attributes, each with its default as the
+  field's initializer, and `RecipeEditor.hx` is the edit view.
 - [`test/recipe/cards/KitchenTest.hx`](test/recipe/cards/KitchenTest.hx):
   tests of `Kitchen`'s route handler, filter and footer sanitizer, which
   `npm test` (`wphx test`) runs on the Haxe interpreter.

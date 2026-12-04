@@ -111,6 +111,7 @@ haxelib run formatter --check \
   -s "${package_root}/src/wordpress/hx/gutenberg/block" \
   -s "${package_root}/test/static-block-fixture/src" \
   -s "${package_root}/test/dynamic-block-fixture/src" \
+  -s "${package_root}/test/attribute-initializer-fixture/src" \
   -s "${package_root}/test-negative-static-block"
 
 weak_type_guard="${repository_root}/scripts/lint/haxe-weak-type-guard.py"
@@ -121,6 +122,7 @@ python3 "${weak_type_guard}" \
   "${package_root}/src" \
   "${package_root}/test/static-block-fixture/src" \
   "${package_root}/test/dynamic-block-fixture/src" \
+  "${package_root}/test/attribute-initializer-fixture/src" \
   "${package_root}/test-negative-static-block"
 
 temporary_parent="${package_root}/.sdk061-tmp"
@@ -192,11 +194,27 @@ expect_compile_failure wrong_edit WPX6112
 expect_compile_failure wrong_update_type WPX6103
 expect_compile_failure save_update WPX6101
 expect_compile_failure wrong_migrate WPX6116
-expect_compile_failure missing_default WPX6105
+expect_compile_failure missing_default "test-negative-static-block/missing_default/Main.hx:5: characters 2-30 : WPX6105: static block attribute message has no default; initialize the field, as in \`public final message = ...;\`, or, where Haxe allows no initializer, add @:wpDefault(...)."
 expect_compile_failure spoof_deprecation WPX6114
 expect_compile_failure missing_title WPX6110
 expect_compile_failure string_category WPX6027
 expect_compile_failure leading_digit_name WPX6111
+
+# EditAttributes.set with an object literal checks each field like the
+# selector form; each diagnostic is pinned to the line and columns it names.
+expect_compile_failure update_unknown_field "test-negative-static-block/update_unknown_field/Main.hx:14: characters 103-107 : WPX6102: sdk061.fixture.CalloutAttributes has no public attribute field mesage."
+expect_compile_failure update_wrong_field_type "test-negative-static-block/update_wrong_field_type/Main.hx:14: characters 104-106 : WPX6103: attribute message expects String, found Int."
+expect_compile_failure update_without_value "test-negative-static-block/update_without_value/Main.hx:14: characters 79-107 : WPX6102: a selector update takes one value, as in EditAttributes.set(props, attributes -> attributes.message, value), or use an object literal: EditAttributes.set(props, {message: value})."
+expect_compile_failure update_extra_value "test-negative-static-block/update_extra_value/Main.hx:14: characters 96-102 : WPX6102: an object-literal attribute update takes no value argument; put each attribute in the object."
+expect_compile_failure update_not_literal "test-negative-static-block/update_not_literal/Main.hx:14: characters 113-119 : WPX6102: EditAttributes.set takes an object literal written in the call, as in EditAttributes.set(props, {count: 1}), or a field selector and a value, as in EditAttributes.set(props, attributes -> attributes.count, 1)."
+# Values that Haxe's loose unification would let through: null, a value of
+# the dynamic type (from haxe.Json.parse), and an abstract that converts only
+# through @:to. WordPress would store them as they are.
+expect_compile_failure update_null "test-negative-static-block/update_null/Main.hx:14: characters 104-108 : WPX6103: attribute message expects String, found null."
+expect_compile_failure update_dynamic_value "test-negative-static-block/update_dynamic_value/Main.hx:14: characters 89-110 : WPX6103: attribute message expects String, found Dynamic."
+expect_compile_failure update_abstract_conversion "test-negative-static-block/update_abstract_conversion/Main.hx:25: characters 89-101 : WPX6103: attribute message expects String, found Label."
+# The editor would store a Haxe enum value instead of its @:wpValue string.
+expect_compile_failure update_enum_attribute "test-negative-static-block/update_enum_attribute/Main.hx:22: characters 83-90 : WPX6106: EditAttributes.set cannot write the enum attribute tone yet: the editor would store the Haxe enum value, not its @:wpValue string."
 
 # DynamicBlock.register: the browser compile reads, but never types, the
 # server render function, so these checks are all it can do; the server
@@ -209,6 +227,48 @@ expect_compile_failure dynamic_source_attribute "WPX6121: dynamic block attribut
 expect_compile_failure dynamic_float_attribute "WPX6121: dynamic block attribute ratio must be String, Int, or Bool" "${dynamic_arguments[@]}"
 expect_compile_failure dynamic_with_save "WPX6120: unknown field save." "${dynamic_arguments[@]}"
 expect_compile_failure dynamic_second_block "WPX6119: this build bundles at most 1 block(s) per editor entry; wordpresshx/second is one too many." "${dynamic_arguments[@]}" -D wordpress_hx_static_block_limit=1
+
+# A field initializer gives an attribute's type and default; it must be a
+# literal of a supported type, and @:wpDefault on the same field is an error.
+expect_compile_failure initializer_not_literal "test-negative-static-block/initializer_not_literal/Main.hx:8: characters 25-31 : WPX6019: the initializer of block attribute minutes must be a literal or an inline constant: a string, number, Bool, enum constructor, or array of strings, numbers or Bools" "${dynamic_arguments[@]}"
+expect_compile_failure initializer_infinite "test-negative-static-block/initializer_infinite/Main.hx:8: characters 24-29 : WPX6019: the initializer of block attribute factor is 1e309, which is not a finite number" "${dynamic_arguments[@]}"
+expect_compile_failure initializer_unsupported_type "test-negative-static-block/initializer_unsupported_type/Main.hx:8: characters 2-37 : WPX6015: unsupported class block attribute type EReg" "${dynamic_arguments[@]}"
+expect_compile_failure initializer_and_default "test-negative-static-block/initializer_and_default/Main.hx:8: characters 2-13 : WPX6017: attribute title has an initializer and @:wpDefault; remove @:wpDefault, the initializer is the default" "${dynamic_arguments[@]}"
+
+# Every kind of attribute an initializer can declare, and a two-field
+# object-literal update, against test/expected/attribute-initializers.json,
+# which is written by hand from test/attribute-initializer-fixture.
+initializer_root="${negative_root}/initializers"
+mkdir -p "${initializer_root}"
+(
+  cd "${package_root}"
+  "${lix_haxe}" \
+    profiles/hxx-common.hxml \
+    -cp ../build/src \
+    -D wordpress_hx_browser_hxx_catalog=static-block \
+    -cp test/attribute-initializer-fixture/src \
+    -main initializers.Main \
+    -D "wordpress_hx_static_block_plan=${initializer_root}/static-block-plan.json" \
+    -js "${initializer_root}/editor.tsx"
+) >"${initializer_root}.txt" 2>&1 || {
+  echo "the attribute initializer fixture did not compile" >&2
+  sed -n '1,140p' "${initializer_root}.txt" >&2
+  exit 1
+}
+python3 - "${initializer_root}" "${package_root}/test/expected/attribute-initializers.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+expected = json.loads(Path(sys.argv[2]).read_text())
+plan = json.loads((root / "static-block-plan.json").read_text())
+# Compared as canonical JSON text: Python's == takes False for 0 and 2.0 for 2.
+actual = json.dumps([block["attributes"] for block in plan["blocks"]], sort_keys=True)
+assert actual == json.dumps([expected["attributes"]], sort_keys=True), actual
+editor = (root / "initializers/Main.tsx").read_text()
+assert expected["editUpdate"] in editor, editor
+PY
 
 cp -f "${package_root}/editor-tooling/package.json" "${tooling_root}/package.json"
 cp -f "${package_root}/editor-tooling/package-lock.json" "${tooling_root}/package-lock.json"

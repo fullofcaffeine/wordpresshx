@@ -4,13 +4,23 @@ package wordpress.hx.gutenberg.block;
 import haxe.macro.Expr;
 #end
 
-/** Typed, single-field updates for native Gutenberg edit props. */
+/** Typed attribute updates for native Gutenberg edit props. */
 class EditAttributes {
 	/**
-	 * Updates the field selected by a direct expression such as
-	 * `attributes -> attributes.message`.
+	 * Updates block attributes with WordPress' native
+	 * `props.setAttributes({...})` call, in one of two forms:
+	 *
+	 * - `EditAttributes.set(props, {minutes: props.attributes.minutes + 5})`
+	 *   sets every field of the object literal. Each field must be a public
+	 *   field of the attribute class.
+	 * - `EditAttributes.set(props, attributes -> attributes.message, next)`
+	 *   sets the one field that a direct selector names.
+	 *
+	 * Each value must already have its field's type: `null`, a dynamically
+	 * typed value, and an abstract that converts only through `@:to` are
+	 * compile errors. Enum attributes cannot be written yet.
 	 */
-	public static macro function set(props:Expr, selector:Expr, value:Expr):Expr {
-		return wordpress.hx.gutenberg.block._internal.EditAttributesBuilder.build(props, selector, value);
+	public static macro function set(props:Expr, update:Expr, ...value:Expr):Expr {
+		return wordpress.hx.gutenberg.block._internal.EditAttributesBuilder.build(props, update, value.toArray());
 	}
 }

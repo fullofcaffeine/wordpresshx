@@ -16,7 +16,12 @@ private typedef AttributeType = {
 	final enumNames:Map<String, String>;
 }
 
-/** Derives native Gutenberg attributes from one closed Haxe class. */
+/**
+	Derives native Gutenberg attributes from one closed Haxe class: each
+	public field is an attribute, and its initializer, such as
+	`public final dish = "Untitled dish";`, gives the attribute's type and
+	default.
+**/
 class BlockAttributeDeriver {
 	static final ATTRIBUTE_NAME = ~/^[A-Za-z][A-Za-z0-9]*$/;
 	static final SELECTOR = ~/^[^\x00\r\n]+$/;
@@ -46,6 +51,7 @@ class BlockAttributeDeriver {
 				fail("WPX6011", "invalid block attribute name " + field.name, field.pos);
 			}
 			validateMetadata(field);
+			final initializer = field.expr();
 			final attributeType = deriveType(field.type, field.pos);
 			final source = metadataChoice(field, ":wpSource", ["attribute", "text", "rich-text", "html", "raw"], "WPX6012");
 			final selector = metadataString(field, ":wpSelector", "WPX6013");
@@ -70,7 +76,7 @@ class BlockAttributeDeriver {
 				selector: selector,
 				htmlAttribute: htmlAttribute,
 				role: role,
-				defaultValue: deriveDefault(field, attributeType)
+				defaultValue: deriveDefault(field, initializer, attributeType)
 			});
 		}
 		if (attributes.length == 0) {
@@ -145,8 +151,22 @@ class BlockAttributeDeriver {
 		return {typeName: typeName, enumValues: [], enumNames: []};
 	}
 
-	static function deriveDefault(field:ClassField, attributeType:AttributeType):Null<AttributeDefault> {
+	/**
+		The default is the field's initializer. Haxe has already typed it
+		against the field, so only its form is checked: it must be a literal or
+		an inline constant, which Haxe replaces with its literal value.
+		`@:wpDefault(...)` gives the default where Haxe allows no initializer:
+		in an extern class, or for a final field that a constructor sets.
+	**/
+	static function deriveDefault(field:ClassField, initializer:Null<TypedExpr>, attributeType:AttributeType):Null<AttributeDefault> {
 		final entries = field.meta.extract(":wpDefault");
+		if (initializer != null) {
+			if (entries.length > 0) {
+				return fail("WPX6017", "attribute " + field.name + " has an initializer and @:wpDefault; remove @:wpDefault, the initializer is the default",
+					entries[0].pos);
+			}
+			return {value: initializerValue(field.name, initializer, attributeType), position: initializer.pos};
+		}
 		if (entries.length == 0) {
 			return null;
 		}
@@ -165,6 +185,37 @@ class BlockAttributeDeriver {
 				+ TypeTools.toString(defaultType), expression.pos);
 		}
 		return {value: defaultValue(expression, attributeType), position: expression.pos};
+	}
+
+	static function initializerValue(name:String, expression:TypedExpr, attributeType:AttributeType):JsonValue {
+		return switch expression.expr {
+			case TParenthesis(inner) | TMeta(_, inner): initializerValue(name, inner, attributeType);
+			case TConst(TString(value)): StringValue(value);
+			case TConst(TInt(value)): NumberValue(Std.string(value));
+			case TConst(TFloat(value)): floatValue(name, value, expression.pos);
+			case TConst(TBool(value)): BoolValue(value);
+			case TArrayDecl(values): ArrayValue([for (value in values) initializerValue(name, value, attributeType)]);
+			case TField(_, FEnum(_, constructor)) if (attributeType.enumNames.exists(constructor.name)):
+				StringValue(attributeType.enumNames.get(constructor.name));
+			case _:
+				fail("WPX6019",
+					"the initializer of block attribute " + name +
+					" must be a literal or an inline constant: a string, number, Bool, enum constructor, or array of strings, numbers or Bools",
+					expression.pos);
+		};
+	}
+
+	/**
+		Haxe keeps a float literal as written, such as `.5` or `1_000.5`, which
+		JSON does not accept, so the value is written again. A literal too large
+		for a double, such as `1e309`, is infinite and has no JSON form.
+	**/
+	static function floatValue(name:String, literal:String, position:Position):JsonValue {
+		final value = Std.parseFloat(literal.split("_").join(""));
+		if (!Math.isFinite(value)) {
+			return fail("WPX6019", "the initializer of block attribute " + name + " is " + literal + ", which is not a finite number", position);
+		}
+		return NumberValue(Std.string(value));
 	}
 
 	static function defaultValue(expression:Expr, attributeType:AttributeType):JsonValue {

@@ -208,27 +208,21 @@ The guarantee has a stated boundary: it holds for code the WordPressHx compiler 
 
 ```haxe
 final class RecipeAttributes {
-	@:wpDefault("Untitled dish")
-	public final dish:String;
-
-	@:wpDefault(30)
-	public final minutes:Int;
-
-	@:wpDefault(false)
-	public final vegetarian:Bool;
-	// plus a private constructor today
+	public final dish = "Untitled dish";
+	public final minutes = 30;
+	public final vegetarian = false;
 }
 ```
+
+Each initializer gives the attribute's type and its default: `minutes` is an `Int` with default `30`. The fields are `final`, so the edit view cannot change an attribute by assigning to it. An initializer that is neither a literal nor an inline constant, such as `10 * 3`, is compile error `WPX6019` at the initializer, and a field with no default is `WPX6105` at the field.
 
 Three things use it:
 
 - **`block.json`** is generated from it. The Recipe Cards build test compares the generated file with a hand-written copy (`scripts/examples/test-first-vertical-build.py`).
-- **The editor view** receives `EditProps<RecipeAttributes>`, so `attributes.minutes` is an `Int`, and `EditAttributes.set(props, selected -> selected.minutes, attributes.minutes + 5)` is checked against the field's type. A value of the wrong type is compile error `WPX6103`; `packages/gutenberg/scripts/test-static-block.sh` checks for that code with a static block's fixture.
+- **The editor view** receives `EditProps<RecipeAttributes>`, so `attributes.minutes` is an `Int`, and `EditAttributes.set(props, {minutes: attributes.minutes + 5})` is checked field by field against the class. It compiles to WordPress's own `props.setAttributes({minutes: ...})`. A field the class does not have is compile error `WPX6102`, and a value of the wrong type, including `null`, is `WPX6103`; `packages/gutenberg/scripts/test-static-block.sh` checks both errors and the line and columns they report, with a static block's fixture.
 - **The server render function** must take these attributes first, with these names and types, in this order. In the test fixture, whose block has a `count:Int` attribute, changing the render parameter to `count:String` stops the build with an error that starts "The dynamic block typed-cards/card renders with typed.cards.markup.CardView.render(title:String, count:Int, highlighted:Bool):ServerMarkup, but reflaxe.php compiles typed.cards.markup.CardView.render as" (`scripts/scaffold/test-plugin-dynamic-block.py`).
 
 Posts are not checked at compile time, so the generated `render_callback` checks each stored attribute's type. WordPress first replaces a value that fails the `block.json` schema with its default. For a value WordPress's own schema check lets through but that is not the declared type, the callback renders nothing and calls `_doing_it_wrong()`. `scripts/scaffold/test-plugin-blocks.py` checks in WordPress 7.0 that hostile attributes render escaped and mistyped ones render nothing.
-
-The attribute class is wordier than it should be. A shorter form is planned (`wordpresshx-khj.1.5`).
 
 ### A settings page is one declaration
 
@@ -268,7 +262,7 @@ It is not yet true for REST. A route's response record is typed on the server, b
 
 ### What about the size of the code?
 
-This page makes no claim that a WordPressHx plugin is shorter than its PHP and JavaScript equivalent, because it is not clearly shorter yet. The [density benchmark](../benchmarks/README.md) compares Recipe Cards with a twin in PHP and JavaScript that passes the same WordPress checks. The twin was written from the example's README and its WordPress checks, before its author opened the Haxe source. The Haxe code needs 0.90 to 0.99 times the twin's code tokens, depending on whether the twin's PHP is in five files or one, and 1.00 to 1.09 with the project configuration files. Haxe needs less for the settings page and the REST routes, and more for the block. The epic `wordpresshx-khj.1` tracks the work to make it clearly shorter.
+This page makes no claim that a WordPressHx plugin is shorter than its PHP and JavaScript equivalent, because it is not clearly shorter yet. The [density benchmark](../benchmarks/README.md) compares Recipe Cards with a twin in PHP and JavaScript that passes the same WordPress checks. The twin was written from the example's README and its WordPress checks, before its author opened the Haxe source. The Haxe code needs 0.85 to 0.93 times the twin's code tokens, depending on whether the twin's PHP is in five files or one, and 0.95 to 1.04 with the project configuration files; before block attributes came from field initializers, it was 0.90 to 0.99 and 1.00 to 1.09. Haxe needs less for the settings page and the REST routes, and more for the block. The epic `wordpresshx-khj.1` tracks the work to make it clearly shorter.
 
 ## 3. Why Haxe
 
@@ -371,7 +365,6 @@ Everything in this section is planned work, not a current capability. The ids ar
 
 - Settings as a class whose fields are the options, with names, defaults and field types derived (`wordpresshx-khj.1.6`).
 - REST paths as templates such as `/convert/{grams}`, with the pattern taken from the parameter's type, and one namespace per plugin (`wordpresshx-khj.1.7`).
-- Block attributes from field initializers, without the constructor (`wordpresshx-khj.1.5`).
 - Blocks declared in `WordPress.plugin` beside hooks and routes, more than one per plugin, with a typed render reference (`wordpresshx-khj.1.8`).
 - A measured comparison with a hand-written PHP and JavaScript twin, published (`wordpresshx-khj.1.13`).
 
