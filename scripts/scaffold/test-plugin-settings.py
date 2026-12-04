@@ -446,8 +446,8 @@ PLAN_TAMPERING = (
         "plugin hook callback greeting.settings.Greeting.shoutTitle parameter greeting_settings_loud is not a setting of the plugin",
     ),
     (
-        '"methodName":"current","parameters":[{"name":"greeting_settings_text","type":"String"}',
-        '"methodName":"current","parameters":[{"name":"greeting_settings_text","type":"Bool"}',
+        '"methodName":"current","nullable":false,"parameters":[{"name":"greeting_settings_text","type":"String"}',
+        '"methodName":"current","nullable":false,"parameters":[{"name":"greeting_settings_text","type":"Bool"}',
         "plugin route handler greeting.settings.Greeting.current parameter greeting_settings_text does not have the type of "
         "the setting greeting_settings_text",
     ),
