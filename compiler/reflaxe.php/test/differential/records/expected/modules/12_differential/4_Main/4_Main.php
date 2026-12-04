@@ -72,6 +72,14 @@ class Hx_12_differential_4_Main {
 			'minutes' => 4,
 			'dish'    => 'Toast',
 		) ) . "\n";
+		echo Hx_12_differential_5_Cards::ranked( array(
+			'rank' => 1,
+			'dish' => 'Soup',
+		) ) . "\n";
+		echo Hx_12_differential_5_Cards::joined( array(
+			'dish' => 'Tea',
+			'rank' => -2,
+		) ) . "\n";
 		echo Hx_12_differential_5_Cards::rebuilt( array(
 			'dish'       => 'Pie',
 			'minutes'    => 2147483647,

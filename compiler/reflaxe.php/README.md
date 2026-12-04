@@ -95,31 +95,37 @@ The current admitted surface is deliberately bounded:
   and `float-string-parameter` keep the nearby shapes rejected;
 - read-only records as parameters of those static String-returning
   methods. A record is an anonymous structure type, written as a `typedef`
-  or in place, whose fields are all `final`, required, and `String`,
-  `Int`, or `Bool` (also through typedefs and plain abstracts), such as
-  `typedef RecipeCard = {final dish:String; final minutes:Int; final
-  vegetarian:Bool;}`. In PHP a record is an associative array keyed by
-  field name: the parameter is declared `array`, and the method's PHPDoc
-  gives it an array shape, `@param array{dish: string, minutes: int,
-  vegetarian: bool} $card`, which PHPStan level 6 requires and reads;
-  `card.dish` reads `$card['dish']`. An argument is an object literal,
-  lowered to `array( 'dish' => ..., )` with its values in the order
-  written, so PHP evaluates them in Haxe's order, or a record parameter
-  whose type has exactly the same fields. The fields are final and no
-  admitted code assigns, compares, or returns a record, so PHP copying
-  the array is unobservable. An associative array was chosen over a
-  generated class because Haxe types records by their fields: two record
-  types with the same fields are one type, so a record passes between
-  them as the same array, where two PHP classes would not be
-  interchangeable. The differential fixture `test/differential/records`
-  runs the slice on the Haxe interpreter and on PHP and keeps goldens of
-  the generated PHP reviewed by hand; the semantic-matrix negatives
-  `record-*` keep a mutable, method, optional, `Null<String>`, `Float`, or
-  record field, a record with more fields than the parameter, a null
-  argument, and a record local rejected. A record is not yet a local, a
-  return value, a field of another record, or a parameter of other
-  methods, and a String written directly in an object literal for a field
-  typed as a plain abstract is rejected, because Haxe types that
+  or in place, whose fields are all `final`, required, named without
+  `@:native`, and `String`, `Int`, or `Bool` (also through typedefs and
+  plain abstracts), such as `typedef RecipeCard = {final dish:String;
+  final minutes:Int; final vegetarian:Bool;}`. A structure that extends
+  another, `{> Base, final rank:Int;}` or `Base & {final rank:Int;}`, is a
+  record when all of its merged fields are. In PHP a record is an
+  associative array keyed by field name: the parameter is declared
+  `array`, and the method's PHPDoc gives it an array shape, `@param
+  array{dish: string, minutes: int, vegetarian: bool} $card`, which
+  PHPStan level 6 requires and reads; `card.dish` reads `$card['dish']`.
+  An argument is an object literal, lowered to `array( 'dish' => ..., )`
+  with its values in the order written, so PHP evaluates them in Haxe's
+  order, or a record parameter whose type has exactly the same fields.
+  Haxe also accepts a record with more fields; PHP and PHPStan would too,
+  but it is rejected conservatively, so each record's PHP array holds
+  exactly the keys its type declares. The fields are final and no admitted
+  code assigns, compares, or returns a record, so PHP copying the array is
+  unobservable. An associative array was chosen over a generated class
+  because Haxe types records by their fields: two record types with the
+  same fields are one type, so a record passes between them as the same
+  array, where two PHP classes would not be interchangeable. The
+  differential fixture `test/differential/records` runs the slice on the
+  Haxe interpreter and on PHP and keeps goldens of the generated PHP
+  reviewed by hand; the semantic-matrix negatives `record-*` keep a
+  mutable (also an inherited one), method, optional, `Null<String>`,
+  `Float`, record, or `@:native` field, a record with more fields than the
+  parameter, a null argument, and a record local rejected, each field
+  problem reported at that field's declaration. A record is not yet a
+  local, a return value, a field of another record, or a parameter of
+  other methods, and a String written directly in an object literal for a
+  field typed as a plain abstract is rejected, because Haxe types that
   conversion as a cast;
 - every admitted type also when it is reached through a typedef
   (`typedef Count = Int`, including typedefs of typedefs) or a plain abstract.

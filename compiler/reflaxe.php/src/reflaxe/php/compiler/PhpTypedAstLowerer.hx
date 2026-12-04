@@ -8,6 +8,7 @@ import haxe.macro.TypeTools;
 import reflaxe.data.ClassFuncData;
 import reflaxe.php.compiler.PhpHaxeTypes.PhpHaxeType;
 import reflaxe.php.compiler.PhpHaxeTypes.PhpRecordField;
+import reflaxe.php.compiler.PhpHaxeTypes.PhpRecordFieldType;
 import reflaxe.php.compiler.PhpSemanticCapabilities.PhpSemanticCapabilityId;
 import reflaxe.php.ir.PhpArrayEntry;
 import reflaxe.php.ir.PhpClass;
@@ -559,13 +560,19 @@ class PhpTypedAstLowerer {
 		};
 	}
 
-	/** The fields of a record parameter; any other type is a positioned error. **/
+	/**
+		The fields of a record parameter; any other type is a positioned
+		error. A field that a record cannot have is reported at that field's
+		declaration, whether a call or the function's own declaration is
+		checked first.
+	**/
 	static function requireRecordParameter(name:String, type:Type, position:Position):Array<PhpRecordField> {
 		return switch (PhpHaxeTypes.record(type)) {
 			case Record(fields):
+				PhpSemanticCapabilities.requireAdmitted(ReadOnlyRecordParameter);
 				fields;
-			case RejectedRecord(reason):
-				Context.error("reflaxe.php cannot take " + name + " as a record parameter: " + reason, position);
+			case RejectedRecord(reason, field):
+				Context.error("reflaxe.php cannot take " + name + " as a record parameter: " + reason, field == null ? position : field);
 				[];
 			case NotRecord:
 				Context.error(STATIC_STRING_PARAMETERS, position);
@@ -580,9 +587,9 @@ class PhpTypedAstLowerer {
 				{
 					key: PhpIdentifier.named(field.name),
 					type: switch (field.type) {
-						case HaxeInt: PhpDocType.integer();
-						case HaxeBool: PhpDocType.boolean();
-						case _: PhpDocType.string();
+						case RecordString: PhpDocType.string();
+						case RecordInt: PhpDocType.integer();
+						case RecordBool: PhpDocType.boolean();
 					}
 				}
 		]);
@@ -1081,7 +1088,7 @@ class PhpTypedAstLowerer {
 				PhpSemanticCapabilities.requireAdmitted(InstanceStringFieldRead);
 				PhpObjectProperty(lowerObjectValue(receiver), memberName(fieldRef.get()));
 			case TField(receiver, FAnon(fieldRef)) if (PhpHaxeTypes.classify(expression.t) == HaxeString):
-				lowerRecordFieldRead(expression, receiver, fieldRef.get().name, HaxeString);
+				lowerRecordFieldRead(expression, receiver, fieldRef.get().name, RecordString);
 			case TMeta(_, inner) | TParenthesis(inner): lowerStringValue(inner);
 			case _:
 				Context.error("reflaxe.php supports only String literals, String locals, exact String concatenation, and source-owned static String calls without coercion",
@@ -1271,7 +1278,7 @@ class PhpTypedAstLowerer {
 			case TBinop(OpNotEq, left, right): lowerBoolEquality(expression, left, right, false);
 			case TCall(target, arguments): lowerStaticApplicationBoolCall(expression, target, arguments);
 			case TField(receiver, FAnon(fieldRef)) if (PhpHaxeTypes.classify(expression.t) == HaxeBool):
-				lowerRecordFieldRead(expression, receiver, fieldRef.get().name, HaxeBool);
+				lowerRecordFieldRead(expression, receiver, fieldRef.get().name, RecordBool);
 			case TMeta(_, inner) | TParenthesis(inner): lowerBoolValue(inner);
 			case _:
 				Context.error("reflaxe.php supports only Bool literals, Bool locals, logical negation, lazy Bool conjunction/disjunction, and source-owned static Bool calls",
@@ -1376,7 +1383,7 @@ class PhpTypedAstLowerer {
 			case TField(receiver, FInstance(classRef, _, fieldRef)) if (isArrayClass(classRef.get()) && fieldRef.get().name == "length"):
 				lowerProvenIntArrayLength(expression, receiver, intArrayLengths);
 			case TField(receiver, FAnon(fieldRef)) if (isIntType(expression.t)):
-				lowerRecordFieldRead(expression, receiver, fieldRef.get().name, HaxeInt);
+				lowerRecordFieldRead(expression, receiver, fieldRef.get().name, RecordInt);
 			case TCall(target, arguments):
 				if (isIntArrayPushTarget(target)) {
 					Context.error("reflaxe.php Array<Int>.push return values are not yet admitted", expression.pos);
@@ -1674,9 +1681,13 @@ class PhpTypedAstLowerer {
 		value is rejected as in any other position of that type.
 
 		Haxe also accepts a record with more fields, or a class instance with
-		the same public fields, where a record is expected. Neither is
-		admitted: the PHPDoc shape names exactly the parameter's keys, and a
-		class instance is not a PHP array.
+		the same public fields, where a record is expected. A class instance
+		is not a PHP array, so it is rejected. A record with more fields
+		would work in PHP (the reads find their keys, and PHPStan accepts
+		extra keys), but it is rejected as well, conservatively: nothing
+		needs it yet, and it keeps each record's PHP array to exactly the
+		keys its declared type names, for later code that passes records on
+		to PHP that iterates or stores them.
 	**/
 	function lowerRecordValue(expression:TypedExpr, fields:Array<PhpRecordField>):PhpExpr {
 		return switch (expression.expr) {
@@ -1701,7 +1712,7 @@ class PhpTypedAstLowerer {
 					case Record(_):
 						Context.error("reflaxe.php passes a record parameter only where a record with exactly the same fields is expected", expression.pos);
 						PhpNull;
-					case NotRecord | RejectedRecord(_):
+					case NotRecord | RejectedRecord(_, _):
 						Context.error("reflaxe.php supports only an object literal or a record parameter as a record value", expression.pos);
 						PhpNull;
 				}
@@ -1712,11 +1723,11 @@ class PhpTypedAstLowerer {
 		}
 	}
 
-	function lowerRecordFieldValue(expression:TypedExpr, type:PhpHaxeType):PhpExpr {
+	function lowerRecordFieldValue(expression:TypedExpr, type:PhpRecordFieldType):PhpExpr {
 		return switch (type) {
-			case HaxeInt: lowerIntValue(expression, new Map<Int, Int>());
-			case HaxeBool: lowerBoolValue(expression);
-			case _: lowerStringValue(expression);
+			case RecordString: lowerStringValue(expression);
+			case RecordInt: lowerIntValue(expression, new Map<Int, Int>());
+			case RecordBool: lowerBoolValue(expression);
 		}
 	}
 
@@ -1726,7 +1737,7 @@ class PhpTypedAstLowerer {
 		record value has every field (PhpHaxeTypes.record admits no optional
 		field), so the entry exists.
 	**/
-	function lowerRecordFieldRead(read:TypedExpr, receiver:TypedExpr, name:String, type:PhpHaxeType):PhpExpr {
+	function lowerRecordFieldRead(read:TypedExpr, receiver:TypedExpr, name:String, type:PhpRecordFieldType):PhpExpr {
 		return switch (receiver.expr) {
 			case TLocal(variable):
 				switch (PhpHaxeTypes.record(variable.t)) {

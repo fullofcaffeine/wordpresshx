@@ -9,8 +9,9 @@ has been authorized.
 ## Unreleased
 
 - Added read-only records as parameters of static `String`-returning
-  methods: an anonymous structure type whose fields are all `final`,
-  required, and `String`, `Int`, or `Bool`. A record is a PHP associative
+  methods: an anonymous structure type, also one that extends another with
+  `>` or `&`, whose fields are all `final`, required, named without
+  `@:native`, and `String`, `Int`, or `Bool`. A record is a PHP associative
   array with a PHPDoc array shape; an argument is an object literal or a
   record parameter with exactly the same fields. Mutable, method, optional,
   nullable, and other field types, record locals, and records with extra

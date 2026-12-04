@@ -47,6 +47,15 @@ class Hx_12_differential_5_Cards {
 		return 'forwarded ' . Hx_12_differential_5_Cards::card( $card ) . ' / ' . Hx_12_differential_5_Cards::fields( $card );
 	}
 
+	/**
+	 * Takes each record parameter as an array of its fields.
+	 *
+	 * @param array{dish: string, rank: int} $dish Read-only record.
+	 */
+	public static function joined(array $dish): string {
+		return $dish['dish'] . ' ranked ' . (string) $dish['rank'];
+	}
+
 	public static function label(string $name): string {
 		return $name;
 	}
@@ -59,6 +68,15 @@ class Hx_12_differential_5_Cards {
 	 */
 	public static function pair(array $first, array $second): string {
 		return $first['dish'] . '+' . $second['dish'] . ' = ' . (string) \ReflaxePhpInt32Runtime::add( $first['minutes'], $second['minutes'] ) . ( ( $first['vegetarian'] && ! $second['vegetarian'] ) ? ' mixed' : '' );
+	}
+
+	/**
+	 * Takes each record parameter as an array of its fields.
+	 *
+	 * @param array{dish: string, rank: int} $dish Read-only record.
+	 */
+	public static function ranked(array $dish): string {
+		return '#' . (string) $dish['rank'] . ' ' . $dish['dish'] . ' / ' . Hx_12_differential_5_Cards::joined( $dish );
 	}
 
 	/**

@@ -26,6 +26,21 @@ typedef Timer = {
 	final minutes:Minutes;
 }
 
+typedef Dish = {
+	final dish:String;
+}
+
+/** A record type that extends another with `>`; Haxe merges the fields. **/
+typedef RankedDish = {
+	> Dish,
+	final rank:Int;
+}
+
+/** The same fields joined with `&`. **/
+typedef JoinedDish = Dish & {
+	final rank:Int;
+}
+
 /**
 	Builds text from records the way a server template does: each function
 	takes one typed record and reads its String, Int, and Bool fields.
@@ -47,6 +62,8 @@ class Main {
 		Sys.println(Cards.tagged([], {dish: "Nothing", minutes: 0, vegetarian: false}));
 		Sys.println(Cards.timer({label: Cards.label("Bake"), minutes: 45}));
 		Sys.println(Cards.brief({minutes: 4, dish: "Toast"}));
+		Sys.println(Cards.ranked({rank: 1, dish: "Soup"}));
+		Sys.println(Cards.joined({dish: "Tea", rank: -2}));
 		Sys.println(Cards.rebuilt({dish: "Pie", minutes: 2147483647, vegetarian: false}));
 		Sys.println(Cards.computed("Rice", 3));
 		Sys.println(Cards.computed("Beans", 4));
@@ -114,6 +131,15 @@ class Cards {
 	}
 
 	/** An anonymous record type written in place, without a typedef. **/
+	/** A record extended with `>`, passed on where the same fields are joined with `&`. **/
+	public static function ranked(dish:RankedDish):String {
+		return "#" + Std.string(dish.rank) + " " + dish.dish + " / " + Cards.joined(dish);
+	}
+
+	public static function joined(dish:JoinedDish):String {
+		return dish.dish + " ranked " + Std.string(dish.rank);
+	}
+
 	public static function brief(card:{final dish:String; final minutes:Int;}):String {
 		return card.dish + " in " + Std.string(card.minutes);
 	}

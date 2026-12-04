@@ -15,7 +15,7 @@ class Main {
 	}
 }
 
-/** Haxe accepts a Card where a Title is expected; the PHP array would carry a key the PHPDoc shape does not name. **/
+/** Haxe accepts a Card where a Title is expected; reflaxe.php rejects it conservatively, so a record's PHP array has exactly its type's keys. **/
 class Render {
 	public static function card(card:Card):String {
 		return Render.title(card);
