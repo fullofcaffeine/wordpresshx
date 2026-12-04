@@ -214,6 +214,7 @@ EXCLUDED = {
         ".wphx/project.lock.json": "lock file that wphx writes",
         ".wphx/bootstrap/project.hxml": "compiler arguments that wphx writes and keeps",
         "test/recipe/cards/SiteTest.hx": "unit test from wphx new; the twin has no unit tests",
+        "test/recipe/cards/KitchenTest.hx": "unit tests that wphx test runs; the twin has no unit tests",
     },
     "twin": {
         ".gitignore": "ignore list, not code",
