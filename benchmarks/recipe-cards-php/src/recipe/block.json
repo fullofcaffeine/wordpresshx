@@ -1,0 +1,29 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "recipe-cards/recipe",
+	"title": "Recipe card",
+	"category": "widgets",
+	"icon": "food",
+	"description": "A recipe card with the dish, its cooking time and a vegetarian tag.",
+	"attributes": {
+		"dish": {
+			"type": "string",
+			"default": "Untitled dish"
+		},
+		"minutes": {
+			"type": "integer",
+			"default": 30
+		},
+		"vegetarian": {
+			"type": "boolean",
+			"default": false
+		}
+	},
+	"supports": {
+		"className": false,
+		"html": false
+	},
+	"editorScript": "file:./index.js",
+	"render": "file:./render.php"
+}
