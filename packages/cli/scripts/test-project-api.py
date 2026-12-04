@@ -1314,10 +1314,6 @@ namespace {
     $results['recentRecords'] = $describe(\Acme\Probe\PrivateBridge::recent(new \WP_REST_Request(array())));
     \Private\Probe\Notes::$next = $list(array());
     $results['recentEmpty'] = $describe(\Acme\Probe\PrivateBridge::recent(new \WP_REST_Request(array())));
-    \Private\Probe\Notes::$next = array((object) array('id' => 1, 'tags' => $list(array())));
-    $results['recentPhpArray'] = $describe(\Acme\Probe\PrivateBridge::recent(new \WP_REST_Request(array())));
-    \Private\Probe\Notes::$next = null;
-    $results['recentNull'] = $describe(\Acme\Probe\PrivateBridge::recent(new \WP_REST_Request(array())));
     \Private\Probe\Notes::$next = $list(array((object) array('id' => 3, 'tags' => $list(array(5)))));
     $results['recentWrongTag'] = $describe(\Acme\Probe\PrivateBridge::recent(new \WP_REST_Request(array())));
     \Private\Probe\Notes::$next = $list(array((object) array('id' => 4294967301, 'tags' => $list(array()))));
@@ -1333,6 +1329,8 @@ namespace {
     $results['summaryRecord'] = $describe(\Acme\Probe\PrivateBridge::summary(new \WP_REST_Request(array())));
     \Private\Probe\Notes::$next = (object) array('site' => 'Kitchen', 'author' => null, 'counts' => $list(array()));
     $results['summaryNoAuthor'] = $describe(\Acme\Probe\PrivateBridge::summary(new \WP_REST_Request(array())));
+    \Private\Probe\Notes::$next = (object) array('site' => 'Kitchen', 'author' => (object) array('name' => 'Ada', 'posts' => 3), 'counts' => null);
+    $results['summaryNoCounts'] = $describe(\Acme\Probe\PrivateBridge::summary(new \WP_REST_Request(array())));
     \Private\Probe\Notes::$next = (object) array(
         'site' => 'Kitchen',
         'author' => (object) array('name' => 'Ada', 'posts' => 3),
@@ -1352,8 +1350,9 @@ namespace {
 # answers 500. A handler that returns Null<Record> answers 404 for null, and
 # 200 or 500 for a record as the others do. Arrays and nested records are
 # rebuilt as PHP lists and arrays with only their declared fields; an item, a
-# nested field, or a list that is not the runtime's Array_hx (a PHP array or
-# null) answers 500.
+# nested field, or a nested list that is not the runtime's Array_hx (a PHP
+# array or null) answers 500. The handler's own Array result is trusted to be
+# an Array_hx, as the private runtime documents it.
 REST_ADAPTER_BEHAVIOR = {
     "calls": [
         "show(7)",
@@ -1365,8 +1364,8 @@ REST_ADAPTER_BEHAVIOR = {
         "find(11)",
         "find(12)",
         "find(13)",
-        *(["recent()"] * 7),
-        *(["summary()"] * 3),
+        *(["recent()"] * 5),
+        *(["summary()"] * 4),
     ],
     "checked": ["edit_posts"],
     "results": {
@@ -1385,13 +1384,12 @@ REST_ADAPTER_BEHAVIOR = {
         "foundTextId": {"error": "rest_invalid_param", "data": {"status": 400}},
         "recentRecords": {"response": 200, "data": [{"id": 1, "tags": ["soup", "quick"]}, {"id": 2, "tags": []}]},
         "recentEmpty": {"response": 200, "data": []},
-        "recentPhpArray": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
-        "recentNull": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
         "recentWrongTag": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
         "recentWideId": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
         "recentTagsNotHaxe": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
         "summaryRecord": {"response": 200, "data": {"site": "Kitchen", "author": {"name": "Ada", "posts": 3}, "counts": [1, 2]}},
         "summaryNoAuthor": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
+        "summaryNoCounts": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
         "summaryTextCount": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
         "permission": True,
     },

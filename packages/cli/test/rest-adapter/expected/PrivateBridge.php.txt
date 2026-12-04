@@ -118,11 +118,6 @@ class PrivateBridge {
 	public static function recent(\WP_REST_Request $request) {
 		unset( $request );
 		$result = \Private\Probe\Notes::recent();
-		if ( ! ( $result instanceof \Private\Probe\Array_hx ) ) {
-			return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared type.', array(
-				'status' => 500,
-			) );
-		}
 		$list = array();
 		foreach ( $result->arr as $item ) {
 			$item = (array) $item;

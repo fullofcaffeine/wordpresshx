@@ -335,7 +335,10 @@ plain PHP arrays, field by field and item by item, from what the private
 runtime returns (an anonymous structure read through `(array)`, and the
 runtime's `Array_hx` read through `->arr`), checks every value's PHP type, and
 returns it as a `WP_REST_Response`; WordPress sends it as a JSON object or
-array. A value that does not match at any depth answers 500. A handler that
+array. A value that does not match at any depth answers 500, except the
+handler's own `Array` result, which the adapter reads as the `Array_hx` the
+private runtime documents, because PHPStan in the PHP quality gate refuses
+that check as always true; its items are checked. A handler that
 returns `Null<Record>` may return null, and the adapter then answers 404 with
 the error code `wordpresshx_not_found`; the plan records this as the
 handler's `nullable` flag, which only a record may have, because an empty

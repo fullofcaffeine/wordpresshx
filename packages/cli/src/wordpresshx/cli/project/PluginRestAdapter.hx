@@ -40,7 +40,9 @@ class PluginRestAdapter {
 		structure, read through `(array)`, and the runtime's `Array_hx`, read
 		through `->arr`). A result that does not match its declared type at
 		any depth (for example null from a handler that does not return
-		`Null<Record>`) answers 500. Only exact values reach the typed Haxe
+		`Null<Record>`) answers 500. The one value not checked is the
+		handler's own result when it is an `Array`: it is read as the
+		`Array_hx` the private runtime documents (see `convert`). Only exact values reach the typed Haxe
 		method and the JSON response, and only the declared fields reach the
 		response.
 
@@ -153,10 +155,15 @@ class PluginRestAdapter {
 		value of `type` in place, returning 500 where a nested value does not
 		match, and the check that the remaining scalar values must pass,
 		appended to `chain` so that it prints as one flat `&&` list (null when
-		everything is checked already). A record is read with `(array)`
-		unless `read` says the caller already did; an array is the runtime's
-		`Array_hx`, whose items are converted into a new PHP list. `depth`
-		numbers the list variables of nested arrays.
+		everything is checked already). `read` is true for the handler's own
+		result: the caller has already read a record with `(array)`, and an
+		array is trusted to be the runtime's `Array_hx`, because the private
+		runtime documents the method as returning one and the PHP quality gate
+		(PHPStan with PHPDoc types treated as certain) refuses a check that it
+		considers always true. A nested record is read with `(array)`, and a
+		nested array must be an `Array_hx`, since a value read from a record
+		can be anything. The items of an array are converted into a new PHP
+		list. `depth` numbers the list variables of nested arrays.
 	**/
 	static function convert(type:PluginResponse, target:PhpExpr, read:Bool, depth:Int, arrayClass:String,
 			chain:Null<PhpExpr>):{prepare:Array<PhpStmt>, check:Null<PhpExpr>} {
@@ -189,13 +196,15 @@ class PluginRestAdapter {
 					loop.push(PhpIf(PhpNot(PhpParenthesized(itemCheck)), [PhpReturn(invalidResponse())]));
 				}
 				loop.push(PhpAssign(PhpArrayAppend(list), element));
+				final guard:Array<PhpStmt> = read ? [] : [
+					PhpIf(PhpNot(PhpParenthesized(PhpInstanceOf(target, arrayClass))), [PhpReturn(invalidResponse())])
+				];
 				{
-					prepare: [
-						PhpIf(PhpNot(PhpParenthesized(PhpInstanceOf(target, arrayClass))), [PhpReturn(invalidResponse())]),
+					prepare: guard.concat([
 						PhpLocal("list" + suffix, PhpLongArray([])),
 						PhpForeach(PhpObjectProperty(target, "arr"), "item" + suffix, loop),
 						assign(target, list)
-					],
+					]),
 					check: chain
 				};
 		};

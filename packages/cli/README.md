@@ -563,7 +563,12 @@ field by field and item by item, from the values that the private runtime
 returns (an anonymous structure, read through `(array)`, and the runtime's
 `Array_hx`, read through `->arr`), and checks every value's type. A result
 that does not match its declared type at any depth, such as null from a
-handler that does not return `Null<Record>`, answers 500. An enum abstract is
+handler that does not return `Null<Record>`, answers 500. One value is not
+checked: when the handler's own result is an `Array`, the adapter reads it
+as the `Array_hx` that the private runtime documents. The PHP quality gate
+(PHPStan level 6, which treats PHPDoc types as certain) refuses a check of it
+as always true. Its items are checked, and so is every array inside the
+answer. An enum abstract is
 checked as its underlying `string` or `int`, not against its constants.
 Enum abstracts are admitted in answers only: a path value and a hook argument
 are still a `String`, `Int` or `Bool`.
@@ -597,7 +602,7 @@ a hand-written one (arrays of records and of enum abstracts, a nested record,
 an enum abstract over `Int`), and runs the generated adapters against
 stand-ins for WordPress and for the runtime's `Array_hx`: the 404 for null,
 undeclared fields dropped at every depth, and 500 for a wrong item, a wrong
-nested field, or a list that is not an `Array_hx`.
+nested field, or a nested list that is null or not an `Array_hx`.
 `scripts/scaffold/test-plugin-rest.py` builds a plugin with five routes,
 checks its generated PHP against hand-written lines, refuses rewritten plans
 (among them a core namespace, a malformed `nullable` flag, a nullable array,
@@ -610,7 +615,9 @@ them, with hand-written JSON.
 
 Limits: `GET` only; one namespace per plugin; path values only (no query or
 body parameters); no `Float`, maps, or optional and nullable values inside an
-answer; an enum abstract's value is not checked against its constants; the
+answer; an enum abstract's value is not checked against its constants; a
+handler whose `Array` result is null (Haxe allows it without null safety)
+makes PHP warn and the route answer `[]`, since that result is not checked; the
 only error a handler can choose is the 404 of a null record; no typed
 browser client (`wordpresshx-sdk-054`).
 

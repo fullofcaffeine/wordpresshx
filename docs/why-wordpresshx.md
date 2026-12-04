@@ -156,7 +156,7 @@ src/negative/RouteUnknownPathValue.hx:7: characters 21-41 : Rest.get path /todos
 
 A handler parameter that the path does not name fails the same way, at the handler. The parameter's type gives the pattern that WordPress matches, `\d+` for an `Int`, so no regular expression is written by hand; `{name:pattern}` gives another one where a path needs it. The namespace, `recipe-cards/v1`, is the plugin slug and `/v1` unless the plugin sets `restNamespace`.
 
-The return type `Conversion` is a record of typed fields. An answer may also be an `Array`, hold nested records and arrays, and use enum abstracts over `String` or `Int`, so a route returns a `wordpresshx.api.Post` or an `Array<Post>` directly. The build refuses a value type it cannot encode as JSON, and the generated adapter checks every value at every depth before WordPress sends it.
+The return type `Conversion` is a record of typed fields. An answer may also be an `Array`, hold nested records and arrays, and use enum abstracts over `String` or `Int`, so a route returns a `wordpresshx.api.Post` or an `Array<Post>` directly. The build refuses a value type it cannot encode as JSON, and the generated adapter checks every value inside the answer, at every depth, before WordPress sends it.
 
 The generated PHP declares `grams` to WordPress as an integer argument and checks it again before it calls `convert`. In WordPress 7.0, `convert/250` answers `{"grams":250,"ounces":9}`, `convert/flour` is a 404, and a number above Haxe's 32-bit `Int` range is a 400 ([Recipe Cards README](../examples/first-vertical/README.md#what-is-checked-and-by-which-command), "What is checked", step 3).
 
