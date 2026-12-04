@@ -507,7 +507,7 @@ def check_generated(plugin: Path) -> None:
     assert lines[start + 1 + len(EXPECTED_REGISTER_LINES)] == "\t}", bridge
     for line in EXPECTED_ADAPTER_LINES + EXPECTED_HOOK_ADAPTER_LINES:
         assert line in lines, line
-    plan = json.loads((plugin / ".wphx/plugin-plan.json").read_text())
+    plan = json.loads((plugin.parent / ".wphx/plugin-plan.json").read_text())
     assert plan["hookContracts"] == EXPECTED_HOOK_CONTRACTS, plan["hookContracts"]
     manifest = json.loads((plugin / "private/wordpresshx/runtime-manifest.v2.json").read_text())
     assert manifest["publicBoundary"]["adapterMethods"] == [
