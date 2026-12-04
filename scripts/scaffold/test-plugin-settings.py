@@ -80,27 +80,33 @@ final class Site {
 \t\t\t\thandler: Greeting.current
 \t\t\t})
 \t\t],
-\t\tsettingsPages: [
-\t\t\tSettingsPage.options({
-\t\t\t\tslug: "greeting-settings",
-\t\t\t\ttitle: "Greeting settings",
-\t\t\t\tmenuTitle: "Greeting",
-\t\t\t\tcapability: SettingsCapability.ManageOptions,
-\t\t\t\tsettings: [
-\t\t\t\t\tSetting.field("greeting_settings_text", "Greeting text", Greeting.cleanText),
-\t\t\t\t\tSetting.field("greeting_settings_shout", "Shout the greeting", Greeting.keepShout)
-\t\t\t\t],
-\t\t\t\tintro: GreetingPage.intro
-\t\t\t}),
-\t\t\tSettingsPage.options({
-\t\t\t\tslug: "greeting-settings-signature",
-\t\t\t\ttitle: "Greeting signature",
-\t\t\t\tmenuTitle: "Signature",
-\t\t\t\tcapability: SettingsCapability.ManageOptions,
-\t\t\t\tsettings: [Setting.field("greeting_settings_signature", "Signature", Greeting.cleanText)]
-\t\t\t})
+\t\tsettings: [
+\t\t\tSettingsPage.of(GreetingSettings, {title: "Greeting settings", sanitize: {text: Greeting.cleanText}, intro: GreetingPage.intro}),
+\t\t\tSettingsPage.of(SignatureSettings, {title: "Greeting signature"})
 \t\t]
 \t});
+}
+"""
+
+# The greeting page's settings: a text with a non-empty default and a
+# checkbox checked by default, so a save that clears or unticks them shows
+# that a saved value, not the default, is read back. The checkbox has no
+# sanitize method; the generated callback still checks its type.
+GREETING_SETTINGS_SOURCE = """package greeting.settings;
+
+/** Settings > Greeting settings: greeting_settings_text and greeting_settings_shout. */
+@:structInit final class GreetingSettings {
+\t@:label("Greeting text") public final text = "Hello";
+\t@:label("Shout the greeting") public final shout = true;
+}
+"""
+
+# The second page's one text setting, without a sanitize method.
+SIGNATURE_SETTINGS_SOURCE = """package greeting.settings;
+
+/** Settings > Greeting signature: greeting_settings_signature. */
+@:structInit final class SignatureSettings {
+\tpublic final signature = "";
 }
 """
 
@@ -111,53 +117,50 @@ typedef GreetingReply = {
 \tfinal shout:Bool;
 }
 
-/** Typed sanitizers and readers of the greeting settings. */
+/** Typed sanitizer and readers of the greeting settings. */
 final class Greeting {
 \t/** Keeps at most the first 40 characters of the submitted text. */
 \tpublic static function cleanText(value:String):String {
 \t\treturn value.length > 40 ? value.substr(0, 40) : value;
 \t}
 
-\tpublic static function keepShout(value:Bool):Bool {
-\t\treturn value;
+\t/** WordPress passes the title; the adapter passes the greeting settings. */
+\tpublic static function shoutTitle(title:String, settings:GreetingSettings):String {
+\t\treturn settings.shout ? title + "!" : title;
 \t}
 
-\t/** WordPress passes the title; the adapter passes the checkbox setting. */
-\tpublic static function shoutTitle(title:String, greeting_settings_shout:Bool):String {
-\t\treturn greeting_settings_shout ? title + "!" : title;
-\t}
-
-\t/** The route has no path values; the adapter passes both settings. */
-\tpublic static function current(greeting_settings_text:String, greeting_settings_shout:Bool):GreetingReply {
-\t\treturn {text: greeting_settings_text, shout: greeting_settings_shout};
+\t/** The route has no path values; the adapter passes the greeting settings. */
+\tpublic static function current(settings:GreetingSettings):GreetingReply {
+\t\treturn {text: settings.text, shout: settings.shout};
 \t}
 
 \t/** admin_menu passes its context string; this action reads no setting. */
 \tpublic static function noteMenu(context:String):Void {}
 
 \t/** init passes nothing: an action that takes only settings, registered with accepted_args 0. */
-\tpublic static function noteSettings(greeting_settings_text:String, greeting_settings_signature:String):Void {}
+\tpublic static function noteSettings(greeting:GreetingSettings, signature:SignatureSettings):Void {}
 }
 """
 
-# The page's intro: server HXX in the markup package, which takes the value of
-# each setting, named after its option, in the order the page lists them.
+# The page's intro: server HXX in the markup package, which takes the page's
+# settings class and reads its fields.
 GREETING_PAGE_SOURCE = """package greeting.settings.markup;
 
+import greeting.settings.GreetingSettings;
 import wordpress.hx.hxx.ServerMarkup;
 
 /** Server HXX that the greeting settings page prints above its form. */
 final class GreetingPage {
 \t/** The stored greeting as an attribute and as element text, and whether it is shouted. */
-\tpublic static function intro(greeting_settings_text:String, greeting_settings_shout:Bool):ServerMarkup {
-\t\treturn <section class="greeting-intro" data-greeting={greeting_settings_text}>
-\t\t\t<p>Visitors see this greeting: <strong>{greeting_settings_text}</strong></p>
-\t\t\t<if {greeting_settings_shout}><p>It is shouted.</p></if>
+\tpublic static function intro(settings:GreetingSettings):ServerMarkup {
+\t\treturn <section class="greeting-intro" data-greeting={settings.text}>
+\t\t\t<p>Visitors see this greeting: <strong>{settings.text}</strong></p>
+\t\t\t<if {settings.shout}><p>It is shouted.</p></if>
 \t\t</section>;
 \t}
 }
 """
-INTRO_LINE = 8
+INTRO_LINE = 9
 
 # A dynamic block: the editor entry declares it and names its render function,
 # which takes the block's attribute and then both settings.
@@ -224,12 +227,13 @@ final class GreetingCard {
 
 GREETING_BLOCK_SOURCE = """package greeting.settings.markup;
 
+import greeting.settings.GreetingSettings;
 import wordpress.hx.hxx.ServerMarkup;
 
 /** Server HXX for the greeting block: the stored greeting, the visitor's name, and "!" while it is shouted. */
 final class GreetingBlock {
-\tpublic static function render(name:String, greeting_settings_text:String, greeting_settings_shout:Bool):ServerMarkup {
-\t\treturn <p class="greeting-block" data-name={name}>{greeting_settings_text}, {name}<if {greeting_settings_shout}>!</if></p>;
+\tpublic static function render(name:String, settings:GreetingSettings):ServerMarkup {
+\t\treturn <p class="greeting-block" data-name={name}>{settings.text}, {name}<if {settings.shout}>!</if></p>;
 \t}
 }
 """
@@ -240,29 +244,33 @@ BLOCK_CONTENT = '<!-- wp:greeting-settings/greeting {"name":"Ada"} /-->'
 # compile returns String would print raw text; the reflaxe.php compile checks
 # the planned intro again (WordPress.checkMarkupCallbacks).
 INTRO_DRIFT = (
-    "greeting_settings_shout:Bool):ServerMarkup {",
-    "greeting_settings_shout:Bool):#if reflaxe_php_library String #else ServerMarkup #end {\n"
-    "\t\treturn greeting_settings_text;\n\t}\n\n"
-    "\tpublic static function unused(greeting_settings_text:String, greeting_settings_shout:Bool):ServerMarkup {",
+    "settings:GreetingSettings):ServerMarkup {",
+    "settings:GreetingSettings):#if reflaxe_php_library String #else ServerMarkup #end {\n"
+    "\t\treturn settings.text;\n\t}\n\n"
+    "\tpublic static function unused(settings:GreetingSettings):ServerMarkup {",
 )
 INTRO_DRIFT_MESSAGE = (
     "The settings page greeting-settings prints its intro with greeting.settings.markup.GreetingPage.intro("
-    "greeting_settings_text:String, greeting_settings_shout:Bool):ServerMarkup, but reflaxe.php compiles "
+    "settings:greeting.settings.GreetingSettings):ServerMarkup, but reflaxe.php compiles "
     "greeting.settings.markup.GreetingPage.intro as "
 )
 
-# The page method, written by hand: the capability check, each setting's value
-# as its field shows it, the heading, the intro's markup printed as is (server
-# HXX escaped it), and the native Settings API form.
+# The page method, written by hand: the capability check, the heading, the
+# page's settings record built from each setting's value as its field shows
+# it, the intro's markup printed as is (server HXX escaped it), and the native
+# Settings API form.
 EXPECTED_PAGE_METHOD = (
     "\tpublic static function render_greeting_settings(): void {\n"
     "\t\tif ( ! \\current_user_can( 'manage_options' ) ) {\n"
     "\t\t\treturn;\n"
     "\t\t}\n"
     "\t\techo '<div class=\"wrap\"><h1>' . \\esc_html( \\get_admin_page_title() ) . '</h1>';\n"
+    "\t\t$settings = array(\n"
+    "\t\t\t'text'  => self::setting_greeting_settings_text(),\n"
+    "\t\t\t'shout' => self::setting_greeting_settings_shout(),\n"
+    "\t\t);\n"
     "\t\t/* phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- server HXX escaped every value in this markup */\n"
-    "\t\techo \\Greeting\\Settings\\Markup\\Hx_8_greeting_8_settings_6_markup_12_GreetingPage::intro( "
-    "self::setting_greeting_settings_text(), self::setting_greeting_settings_shout() );\n"
+    "\t\techo \\Greeting\\Settings\\Markup\\Hx_8_greeting_8_settings_6_markup_12_GreetingPage::intro( $settings );\n"
     "\t\techo '<form action=\"options.php\" method=\"post\">';\n"
     "\t\t\\settings_fields( 'greeting-settings' );\n"
     "\t\t\\do_settings_sections( 'greeting-settings' );\n"
@@ -273,46 +281,77 @@ EXPECTED_PAGE_METHOD = (
 GREETING_PAGE_PATH = "includes/markup/modules/8_greeting/8_settings/6_markup/12_GreetingPage/12_GreetingPage.php"
 GREETING_BLOCK_PATH = "includes/markup/modules/8_greeting/8_settings/6_markup/13_GreetingBlock/13_GreetingBlock.php"
 
-# The one rule that reads a setting back: a text that is not a PHP string is
-# '', and a checkbox is checked only for true (in the request that saved it)
-# or "1" (read back). Every reader below calls these methods.
+# The one rule that reads a setting back, with the setting's default passed to
+# get_option as well as registered: a text reads a stored string, and the
+# default for anything else; a checkbox checked by default reads false only
+# for the ways WordPress stores an unchecked box (false, '', '0'). Every
+# reader below calls these methods.
 EXPECTED_SETTING_METHODS = (
     "\t/**\n"
-    "\t * The stored value of greeting_settings_text as its field shows it: the stored string, or '' when the stored value is not a string.\n"
+    "\t * The stored value of greeting_settings_text as its field shows it: the stored string, or the default when it is missing or not a string.\n"
     "\t */\n"
     "\tprivate static function setting_greeting_settings_text(): string {\n"
-    "\t\t$value = \\get_option( 'greeting_settings_text', '' );\n"
-    "\t\treturn \\is_string( $value ) ? $value : '';\n"
+    "\t\t$value = \\get_option( 'greeting_settings_text', 'Hello' );\n"
+    "\t\treturn \\is_string( $value ) ? $value : 'Hello';\n"
     "\t}\n",
     "\t/**\n"
-    "\t * The stored value of greeting_settings_shout as its field shows it: true only when WordPress stored true or '1'.\n"
+    "\t * The stored value of greeting_settings_shout as its field shows it: true for a checked box (true or '1'), false for an "
+    "unchecked one (false, '' or '0'), and the default otherwise.\n"
     "\t */\n"
     "\tprivate static function setting_greeting_settings_shout(): bool {\n"
-    "\t\t$value = \\get_option( 'greeting_settings_shout', false );\n"
-    "\t\treturn true === $value || '1' === $value;\n"
+    "\t\t$value = \\get_option( 'greeting_settings_shout', true );\n"
+    "\t\treturn false !== $value && '' !== $value && '0' !== $value;\n"
     "\t}\n",
 )
 
+# Every setting is registered with the adapter's sanitize callback, also the
+# two without a Haxe sanitize method, which store a value of their type as it
+# is and keep the stored value for any other.
+EXPECTED_SANITIZE_REGISTRATIONS = (
+    "'sanitize_callback' => array( self::class, 'sanitize_greeting_settings_text' ),",
+    "'sanitize_callback' => array( self::class, 'sanitize_greeting_settings_shout' ),",
+    "'sanitize_callback' => array( self::class, 'sanitize_greeting_settings_signature' ),",
+)
+EXPECTED_PLAIN_SANITIZE = (
+    "\tpublic static function sanitize_greeting_settings_signature($value = null): string {\n"
+    "\t\tif ( \\is_string( $value ) ) {\n"
+    "\t\t\treturn $value;\n"
+    "\t\t}\n"
+    "\t\tif ( \\function_exists( 'add_settings_error' ) ) {\n"
+    "\t\t\t\\add_settings_error( 'greeting_settings_signature', 'greeting_settings_signature', 'Signature: the submitted value "
+    "is not text; the saved value was kept.' );\n"
+    "\t\t}\n"
+    "\t\treturn self::setting_greeting_settings_signature();\n"
+    "\t}\n"
+)
+
 # The readers, written by hand. The filter takes only the title from WordPress
-# and the route reads nothing from the request; the private runtime's class
-# prefix is derived from the project, so their calls are matched up to it.
+# and the route reads nothing from the request; each gets a GreetingSettings
+# object built from the setting methods, and the init action also a
+# SignatureSettings object. The private runtime's class prefix is
+# derived from the project, so their calls are matched up to it.
+SETTINGS_OBJECT = "\\greeting\\settings\\GreetingSettings( self::setting_greeting_settings_text(), self::setting_greeting_settings_shout() )"
 EXPECTED_READER_LINES = (
     "\tpublic static function shoutTitle($title = null) {\n"
     "\t\tif ( \\is_string( $title ) ) {\n"
     "\t\t\treturn (string) \\",
-    "\\greeting\\settings\\Greeting::shoutTitle( $title, self::setting_greeting_settings_shout() );\n",
+    "\\greeting\\settings\\Greeting::shoutTitle( $title, new \\",
+    SETTINGS_OBJECT + " );\n",
     "\tpublic static function current(\\WP_REST_Request $request) {\n"
     "\t\tunset( $request );\n"
     "\t\t$record = (array) \\",
-    "\\greeting\\settings\\Greeting::current( self::setting_greeting_settings_text(), self::setting_greeting_settings_shout() );\n",
+    "\\greeting\\settings\\Greeting::current( new \\",
+    "\\greeting\\settings\\SignatureSettings( self::setting_greeting_settings_signature() ) );\n",
 )
 EXPECTED_RENDER_METHOD = (
     "\tpublic static function renderGreeting($block_attributes = null): string {\n"
     "\t\tif ( \\is_array( $block_attributes ) ) {\n"
     "\t\t\t$name = $block_attributes['name'] ?? 'visitor';\n"
     "\t\t\tif ( \\is_string( $name ) ) {\n"
-    "\t\t\t\treturn \\Greeting\\Settings\\Markup\\Hx_8_greeting_8_settings_6_markup_13_GreetingBlock::render( "
-    "$name, self::setting_greeting_settings_text(), self::setting_greeting_settings_shout() );\n"
+    "\t\t\t\treturn \\Greeting\\Settings\\Markup\\Hx_8_greeting_8_settings_6_markup_13_GreetingBlock::render( $name, array(\n"
+    "\t\t\t\t\t'text'  => self::setting_greeting_settings_text(),\n"
+    "\t\t\t\t\t'shout' => self::setting_greeting_settings_shout(),\n"
+    "\t\t\t\t) );\n"
     "\t\t\t}\n"
     "\t\t}\n"
     "\t\t\\_doing_it_wrong( 'Greeting\\\\Settings\\\\PrivateBridge::renderGreeting', 'Greeting Settings (greeting-settings): block "
@@ -322,12 +361,11 @@ EXPECTED_RENDER_METHOD = (
 )
 
 # Hand-written native registrations: the filter with accepted_args 1 (only the
-# title; its setting parameter is not a hook argument), the admin_menu action
+# title; its settings object is not a hook argument), the admin_menu action
 # with its context, the init action that takes only settings with
-# accepted_args 0, then the page on
-# admin_menu, the settings on init (as core registers its own), and the
-# section and fields on admin_init, each with no arguments, then the route and
-# the block.
+# accepted_args 0, then the pages on admin_menu, the settings on init (as core
+# registers its own), and the sections and fields on admin_init, each with no
+# arguments, then the route and the block.
 EXPECTED_REGISTRATIONS = (
     "<?php\n\n"
     "declare(strict_types=1);\n\n"
@@ -359,15 +397,13 @@ EXPECTED_ADAPTER_METHODS = [
     "sanitize_greeting_settings_signature(string):string",
 ]
 
-# The plan's record of the settings the render function takes after the
-# block's attribute, as the SDK writes it.
-RENDER_SETTINGS = (
-    '"methodName":"render","settings":[{"name":"greeting_settings_text","type":"String"},'
-    '{"name":"greeting_settings_shout","type":"Bool"}]'
-)
+# The SDK-written plan's record of the settings class the render function
+# takes after the block's attribute.
+RENDER_SETTINGS = '"methodName":"render","settings":[{"className":"greeting.settings.GreetingSettings","name":"settings"}]'
 RENDER_ENTRY = (
     '{"block":"greeting-settings/greeting","className":"greeting.settings.markup.GreetingBlock",' + RENDER_SETTINGS + "}"
 )
+GREETING_CLASS = '{"className":"greeting.settings.GreetingSettings","name":"settings"}'
 
 TAMPER_MACRO = """package greeting.settings;
 
@@ -401,21 +437,32 @@ final class Tamper {
 PLAN_TAMPERING = (
     ('"capability":"manage_options"', '"capability":"read"', "plugin settings page capability is not a reviewed WordPress capability"),
     (
-        '"slug":"greeting-settings","title"',
-        '"slug":"general","title"',
-        "plugin settings page slug must be the plugin slug or start with it",
+        '"slug":"greeting-settings","sourcePath"',
+        '"slug":"general","sourcePath"',
+        "plugin settings page slug general is not the one its position and settings class give it",
     ),
     (
         '"name":"greeting_settings_text"',
         '"name":"blogname"',
         "plugin setting name must be a lowercase option name that starts with the plugin slug",
     ),
+    # An option that the field does not give, unless @:option named it.
     (
-        '"menuTitle":"Greeting"',
-        '"menuTitle":"Greeting & more"',
-        "plugin settings menu title is outside the plain-text alphabet WordPress prints as HTML",
+        '"name":"greeting_settings_text","namedOption":false',
+        '"name":"greeting_settings_greeting","namedOption":false',
+        "plugin setting greeting_settings_greeting is not the option its field text gives",
     ),
-    ('"name":"greeting_settings_shout"', '"name":"greeting_settings_text"', "plugin setting name is duplicated"),
+    ('"field":"text"', '"field":"Text"', "plugin setting field Text is not a unique camelCase name of letters"),
+    (
+        '"menuTitle":"Greeting settings"',
+        '"menuTitle":"Greeting & more"',
+        "plugin settings page menu title must be its title, and titles must differ",
+    ),
+    (
+        '"name":"greeting_settings_shout","namedOption":false',
+        '"name":"greeting_settings_text","namedOption":true',
+        "plugin setting name is duplicated",
+    ),
     (
         '"name":"greeting_settings_text"',
         '"name":"greeting_settings_' + "x" * 175 + '"',
@@ -426,14 +473,19 @@ PLAN_TAMPERING = (
         '"label":"<b>Greeting</b>"',
         "plugin settings setting label is outside the plain-text alphabet WordPress prints as HTML",
     ),
-    ('"type":"Bool"}', '"type":"Int"}', "plugin setting type must be String or Bool"),
+    # The default's type is the kind's: a checkbox default is a boolean.
+    ('"kind":{"default":true,"type":"checkbox"}', '"kind":{"default":"yes","type":"checkbox"}', "plugin compiler plan default must be a boolean"),
+    # One page per settings class.
     (
-        '"methodName":"intro","parameters":[{"name":"greeting_settings_text","type":"String"},'
-        '{"name":"greeting_settings_shout","type":"Bool"}]',
-        '"methodName":"intro","parameters":[{"name":"greeting_settings_shout","type":"Bool"},'
-        '{"name":"greeting_settings_text","type":"String"}]',
-        "plugin settings page intro greeting.settings.markup.GreetingPage.intro must return ServerMarkup and take the value "
-        "of each setting of the page, named after its option, in order",
+        '"className":"greeting.settings.SignatureSettings"',
+        '"className":"greeting.settings.GreetingSettings"',
+        "plugin settings page class greeting.settings.GreetingSettings is not a unique Haxe type path",
+    ),
+    (
+        '"methodName":"intro","parameters":[],"returnType":"ServerMarkup","settings":[' + GREETING_CLASS + "]",
+        '"methodName":"intro","parameters":[],"returnType":"ServerMarkup","settings":[]',
+        "plugin settings page intro greeting.settings.markup.GreetingPage.intro must return ServerMarkup and take exactly "
+        "the page's settings class",
     ),
     (
         '"className":"greeting.settings.markup.GreetingPage"',
@@ -445,18 +497,19 @@ PLAN_TAMPERING = (
         '"methodName":"cleanText","parameters":[{"name":"value","type":"String"}],"returnType":"Bool"',
         "plugin setting sanitize callback greeting.settings.Greeting.cleanText must accept and return the setting type",
     ),
-    # Setting parameters: each must name a declared setting with its type, and
-    # the plan's render entry must name declared settings of the right type.
+    # Settings parameters: each names a settings class of the plugin, once.
     (
-        '"methodName":"shoutTitle","parameters":[{"name":"title","type":"String"},{"name":"greeting_settings_shout"',
-        '"methodName":"shoutTitle","parameters":[{"name":"title","type":"String"},{"name":"greeting_settings_loud"',
-        "plugin hook callback greeting.settings.Greeting.shoutTitle parameter greeting_settings_loud is not a setting of the plugin",
+        '"methodName":"shoutTitle","parameters":[{"name":"title","type":"String"}],"returnType":"String","settings":['
+        '{"className":"greeting.settings.GreetingSettings"',
+        '"methodName":"shoutTitle","parameters":[{"name":"title","type":"String"}],"returnType":"String","settings":['
+        '{"className":"greeting.settings.LoudSettings"',
+        "plugin hook callback greeting.settings.Greeting.shoutTitle parameter settings takes greeting.settings.LoudSettings, "
+        "which is not a settings class of the plugin",
     ),
     (
-        '"methodName":"current","parameters":[{"name":"greeting_settings_text","type":"String"}',
-        '"methodName":"current","parameters":[{"name":"greeting_settings_text","type":"Bool"}',
-        "plugin route handler greeting.settings.Greeting.current parameter greeting_settings_text does not have the type of "
-        "the setting greeting_settings_text",
+        '{"name":"shout","type":"Bool"}],"settings":[' + GREETING_CLASS + "]",
+        '{"name":"shout","type":"Bool"}],"settings":[' + GREETING_CLASS + "," + GREETING_CLASS.replace('"settings"', '"again"') + "]",
+        "plugin route handler greeting.settings.Greeting.current takes the settings class greeting.settings.GreetingSettings twice",
     ),
 )
 
@@ -466,9 +519,9 @@ PLAN_TAMPERING = (
 RENDER_TAMPERING = (
     (
         RENDER_SETTINGS,
-        RENDER_SETTINGS.replace('"name":"greeting_settings_shout","type":"Bool"', '"name":"greeting_settings_shout","type":"String"'),
-        "plugin block render of greeting-settings/greeting takes greeting_settings_shout, which is not a setting of the "
-        "plugin with that type",
+        RENDER_SETTINGS.replace("GreetingSettings", "LoudSettings"),
+        "plugin block render of greeting-settings/greeting parameter settings takes greeting.settings.LoudSettings, which is "
+        "not a settings class of the plugin",
     ),
     # A stale plan without the render entry: the editor entry still declares the block.
     (
@@ -478,10 +531,7 @@ RENDER_TAMPERING = (
     ),
 )
 
-# A rewritten render entry that names declared settings of the right types,
-# but not the ones the render function takes (here in the other order), passes
-# the plan reader; the reflaxe.php compile of the markup package checks the
-# whole signature and refuses it at the render function.
+
 def source_line(source: str, text: str) -> int:
     """The line of the authored source where `text` starts."""
     assert source.count(text) == 1, text
@@ -492,46 +542,47 @@ def source_line(source: str, text: str) -> int:
 # start of the message). Each rewrite passes the plan reader, so a compile that
 # sees the real methods refuses it at the method and publishes nothing.
 COMPILE_TAMPERING = (
-    # A rewritten render entry that names declared settings of the right types,
-    # but not the ones the render function takes (here in the other order): the
-    # reflaxe.php compile checks the whole signature.
+    # A rewritten render entry that names another settings class of the plugin:
+    # the reflaxe.php compile checks the whole signature.
     (
         RENDER_SETTINGS,
-        '"methodName":"render","settings":[{"name":"greeting_settings_shout","type":"Bool"},'
-        '{"name":"greeting_settings_text","type":"String"}]',
+        RENDER_SETTINGS.replace("GreetingSettings", "SignatureSettings"),
         "WPHX2002",
         f"src/greeting/settings/markup/GreetingBlock.hx:{source_line(GREETING_BLOCK_SOURCE, '\tpublic static function render(')}:",
         "The dynamic block greeting-settings/greeting renders with greeting.settings.markup.GreetingBlock.render("
-        "name:String, greeting_settings_shout:Bool, greeting_settings_text:String):ServerMarkup, but reflaxe.php compiles "
+        "name:String, settings:greeting.settings.SignatureSettings):ServerMarkup, but reflaxe.php compiles "
         "greeting.settings.markup.GreetingBlock.render as ",
     ),
-    # admin_menu's WordPress argument renamed to a declared text setting: the
-    # plan reader sees an action that takes only that setting. The private
-    # compile checks the planned names against the real method.
+    # admin_menu's WordPress argument turned into a settings object: the plan
+    # reader sees an action that takes only settings. The private compile checks
+    # the planned signature against the real method.
     (
-        '"methodName":"noteMenu","parameters":[{"name":"context"',
-        '"methodName":"noteMenu","parameters":[{"name":"greeting_settings_text"',
+        '"methodName":"noteMenu","parameters":[{"name":"context","type":"String"}],"returnType":"Void","settings":[]',
+        '"methodName":"noteMenu","parameters":[],"returnType":"Void","settings":[{"className":"greeting.settings.GreetingSettings",'
+        '"name":"context"}]',
         "WPHX5200",
         f"src/greeting/settings/Greeting.hx:{source_line(GREETING_SOURCE, '\tpublic static function noteMenu(')}:",
-        "The plugin plan has the adapter call greeting.settings.Greeting.noteMenu(greeting_settings_text:String), but "
-        "greeting.settings.Greeting.noteMenu is (context : String) -> Void; ",
+        "The plugin plan has the adapter call greeting.settings.Greeting.noteMenu(context:greeting.settings.GreetingSettings), "
+        "but greeting.settings.Greeting.noteMenu is (context : String) -> Void; ",
     ),
-    # Two text settings swapped: both are declared with that type.
+    # The two settings classes of noteSettings swapped: both belong to the plugin.
     (
-        '"methodName":"noteSettings","parameters":[{"name":"greeting_settings_text","type":"String"},'
-        '{"name":"greeting_settings_signature","type":"String"}]',
-        '"methodName":"noteSettings","parameters":[{"name":"greeting_settings_signature","type":"String"},'
-        '{"name":"greeting_settings_text","type":"String"}]',
+        '"settings":[{"className":"greeting.settings.GreetingSettings","name":"greeting"},'
+        '{"className":"greeting.settings.SignatureSettings","name":"signature"}]',
+        '"settings":[{"className":"greeting.settings.SignatureSettings","name":"greeting"},'
+        '{"className":"greeting.settings.GreetingSettings","name":"signature"}]',
         "WPHX5200",
         f"src/greeting/settings/Greeting.hx:{source_line(GREETING_SOURCE, '\tpublic static function noteSettings(')}:",
-        "The plugin plan has the adapter call greeting.settings.Greeting.noteSettings(greeting_settings_signature:String, "
-        "greeting_settings_text:String), but greeting.settings.Greeting.noteSettings is (greeting_settings_text : String, "
-        "greeting_settings_signature : String) -> Void; ",
+        "The plugin plan has the adapter call greeting.settings.Greeting.noteSettings(greeting:greeting.settings.SignatureSettings, "
+        "signature:greeting.settings.GreetingSettings), but greeting.settings.Greeting.noteSettings is (greeting : "
+        "greeting.settings.GreetingSettings, signature : greeting.settings.SignatureSettings) -> Void; ",
     ),
 )
 
 SAVED_NOTICE = "<p><strong>Settings saved.</strong></p>"
 TEXT_ERROR = "<p><strong>Greeting text: the submitted value is not text; the saved value was kept.</strong></p>"
+SIGNATURE_PAGE = f"/wp-admin/options-general.php?page={SLUG}-signature"
+SIGNATURE_ERROR = "<p><strong>Signature: the submitted value is not text; the saved value was kept.</strong></p>"
 
 
 def intro(text: str, shouted: bool) -> str:
@@ -577,6 +628,8 @@ def build_plugin(runtime_root: Path, parent: Path) -> Path:
     source_root = project / "src/greeting/settings"
     (source_root / "Site.hx").write_text(SITE_SOURCE, encoding="utf-8")
     (source_root / "Greeting.hx").write_text(GREETING_SOURCE, encoding="utf-8")
+    (source_root / "GreetingSettings.hx").write_text(GREETING_SETTINGS_SOURCE, encoding="utf-8")
+    (source_root / "SignatureSettings.hx").write_text(SIGNATURE_SETTINGS_SOURCE, encoding="utf-8")
     (source_root / "markup").mkdir()
     (source_root / "markup/GreetingPage.hx").write_text(GREETING_PAGE_SOURCE, encoding="utf-8")
     (source_root / "markup/GreetingBlock.hx").write_text(GREETING_BLOCK_SOURCE, encoding="utf-8")
@@ -601,12 +654,16 @@ def build_plugin(runtime_root: Path, parent: Path) -> Path:
     bridge = (plugin / "includes/PrivateBridge.php").read_text(encoding="utf-8")
     if EXPECTED_PAGE_METHOD not in bridge:
         raise SystemExit(f"unexpected settings page method:\n{bridge}")
-    for expected in (*EXPECTED_SETTING_METHODS, *EXPECTED_READER_LINES, EXPECTED_RENDER_METHOD):
+    for expected in (*EXPECTED_SETTING_METHODS, *EXPECTED_SANITIZE_REGISTRATIONS, EXPECTED_PLAIN_SANITIZE, *EXPECTED_READER_LINES,
+                     EXPECTED_RENDER_METHOD):
         if expected not in bridge:
             raise SystemExit(f"the bridge lacks {expected!r}:\n{bridge}")
     # Every reader goes through the setting methods: get_option appears only there.
     if bridge.count("\\get_option(") != 3:
         raise SystemExit(f"a reader calls get_option outside the setting methods:\n{bridge}")
+    # One register_setting per setting, each with the adapter's sanitize callback.
+    if bridge.count("\\register_setting(") != 3 or bridge.count("'sanitize_callback' =>") != 3:
+        raise SystemExit(f"a setting is registered without its sanitize callback:\n{bridge}")
     loader = (plugin / "includes/autoload.php").read_text(encoding="utf-8")
     bootstrap = loader.index("require_once __DIR__ . '/Bootstrap.php';")
     for markup_path in (GREETING_PAGE_PATH, GREETING_BLOCK_PATH):
@@ -619,7 +676,7 @@ def build_plugin(runtime_root: Path, parent: Path) -> Path:
             "block": BLOCK,
             "className": "greeting.settings.markup.GreetingBlock",
             "methodName": "render",
-            "settings": ["greeting_settings_text", "greeting_settings_shout"],
+            "settings": ["greeting.settings.GreetingSettings"],
         }
     ]
     if plan["blockRenders"] != expected_renders:
@@ -826,15 +883,15 @@ def nonce(page: str) -> str:
     return match.group(1)
 
 
-def save(browser: Browser, page_nonce: str, fields: list[tuple[str, str]]) -> tuple[int, str, str]:
+def save(browser: Browser, page_nonce: str, fields: list[tuple[str, str]], group: str = SLUG, page: str = PAGE) -> tuple[int, str, str]:
     return browser.request(
         "POST",
         "/wp-admin/options.php",
         [
-            ("option_page", SLUG),
+            ("option_page", group),
             ("action", "update"),
             ("_wpnonce", page_nonce),
-            ("_wp_http_referer", PAGE),
+            ("_wp_http_referer", page),
             *fields,
             ("submit", "Save Changes"),
         ],
@@ -860,12 +917,13 @@ def exercise(site: WordPressSite, plugin: Path) -> dict[str, object]:
     )
     subscriber = site.php("/opt/wordpresshx/plugin-settings-wordpress.php", "subscriber", *SUBSCRIBER)
     require(subscriber == {"roles": ["subscriber"], "manageOptions": False}, f"unexpected subscriber: {subscriber!r}")
+    probe = "/opt/wordpresshx/plugin-settings-wordpress.php"
 
     def stored() -> object:
-        return site.php("/opt/wordpresshx/plugin-settings-wordpress.php", "options", "greeting_settings_text", "greeting_settings_shout")
+        return site.php(probe, "options", "greeting_settings_text", "greeting_settings_shout")
 
     # A published post with the greeting block for the visitor Ada.
-    post = site.php("/opt/wordpresshx/plugin-settings-wordpress.php", "post", "Hello", BLOCK_CONTENT)
+    post = site.php(probe, "post", "Hello", BLOCK_CONTENT)
     post_id = post["id"]
     visitor = Browser(site.port())
 
@@ -875,35 +933,74 @@ def exercise(site: WordPressSite, plugin: Path) -> dict[str, object]:
         require(status == 200, f"the greeting route answered {status}: {body}")
         status, _location, page = visitor.request("GET", f"/?p={post_id}")
         require(status == 200, f"the public post page answered {status}")
-        title = site.php("/opt/wordpresshx/plugin-settings-wordpress.php", "title", str(post_id))
+        title = site.php(probe, "title", str(post_id))
         return json.loads(body), page, title
 
-    # Before anything is saved, each reader gets the registered defaults.
+    # Before anything is saved, each reader gets the declared defaults: the
+    # text "Hello" and a checked box, so the filter shouts the title.
     route, public, title = readers()
-    require(route == {"text": "", "shout": False}, f"the route answered {route!r} before saving")
-    require(block("", False) in public, "the block does not render the default settings on the public page")
-    require(title == {"title": "Hello"}, f"the filtered title before saving is {title!r}")
+    require(route == {"text": "Hello", "shout": True}, f"the route answered {route!r} before saving")
+    require(block("Hello", True) in public, "the block does not render the default settings on the public page")
+    require(title == {"title": "Hello!"}, f"the filtered title before saving is {title!r}")
+    # Other PHP that calls get_option after init, without a default of its own,
+    # gets the registered default with its PHP type.
+    defaults = site.php(probe, "read", "greeting_settings_text", "greeting_settings_shout", "greeting_settings_signature")
+    require(
+        defaults == {
+            "greeting_settings_text": {"type": "string", "value": "Hello"},
+            "greeting_settings_shout": {"type": "boolean", "value": True},
+            "greeting_settings_signature": {"type": "string", "value": ""},
+        },
+        f"get_option after init gave {defaults!r}",
+    )
 
     admin = Browser(site.port())
     admin.log_in(ADMIN)
 
     # The administrator sees the page under Settings, with the title, the HXX
-    # intro, the Settings API form, and both fields at their registered defaults.
+    # intro, the Settings API form, and both fields at their declared defaults.
     status, _location, page = admin.request("GET", PAGE)
     require(status == 200, f"administrator got {status} for the settings page")
     require("<title>Greeting settings &lsaquo; WordPressHx SDK Harness &#8212; WordPress</title>" in page, "page title differs")
-    require("<a href='options-general.php?page=greeting-settings'" in page and ">Greeting</a>" in page, "Settings menu entry is missing")
     require(
-        '<div class="wrap"><h1>Greeting settings</h1>' + intro("", False) + '<form action="options.php" method="post">' in page,
+        "<a href='options-general.php?page=greeting-settings'" in page and ">Greeting settings</a>" in page,
+        "Settings menu entry is missing",
+    )
+    require(
+        '<div class="wrap"><h1>Greeting settings</h1>' + intro("Hello", True) + '<form action="options.php" method="post">' in page,
         "page heading, HXX intro, or form differs",
     )
     require("<input type='hidden' name='option_page' value='greeting-settings' />" in page, "settings group field is missing")
     require('<input type="hidden" name="action" value="update" />' in page, "update action field is missing")
-    require(text_field("") in page and checkbox_field(False) in page, "default fields differ")
+    require(text_field("Hello") in page and checkbox_field(True) in page, "default fields differ")
     require(stored() == {"greeting_settings_text": None, "greeting_settings_shout": None}, "options exist before saving")
+
+    # Saving the page with the defaults stores no row: update_option compares
+    # the value with what get_option returns, the default, and stops when they
+    # are equal. Such a site keeps following the declared default, so changing
+    # the default in a later version changes what it reads.
+    status, location, _content = save(admin, nonce(page), [("greeting_settings_text", "Hello"), ("greeting_settings_shout", "1")])
+    require(status == 302 and location.endswith(PAGE + "&settings-updated=true"), f"saving the defaults returned {status} {location}")
+    require(stored() == {"greeting_settings_text": None, "greeting_settings_shout": None}, f"saving the defaults stored {stored()!r}")
+
+    # The first save that changes them clears the text and unticks the box.
+    # update_option sees the default as the old value, so it calls add_option,
+    # which stores the empty text and '' for false. Each reader then gets the
+    # saved values, not the defaults.
+    status, _location, page = admin.request("GET", PAGE)
+    status, location, _content = save(admin, nonce(page), [("greeting_settings_text", "")])
+    require(status == 302 and location.endswith(PAGE + "&settings-updated=true"), f"clearing save returned {status} {location}")
+    require(stored() == {"greeting_settings_text": "", "greeting_settings_shout": ""}, f"clearing save stored {stored()!r}")
+    status, _location, page = admin.request("GET", PAGE + "&settings-updated=true")
+    require(text_field("") in page and checkbox_field(False) in page and intro("", False) in page, "the page shows defaults after clearing")
+    route, public, title = readers()
+    require(route == {"text": "", "shout": False}, f"the route answered {route!r} after clearing")
+    require(block("", False) in public, "the block does not render the cleared settings")
+    require(title == {"title": "Hello"}, f"the filtered title after unticking is {title!r}")
 
     # A valid save: options.php trims the text, the typed sanitizer keeps 40
     # characters, and the checked box is stored as "1".
+    status, _location, page = admin.request("GET", PAGE)
     status, location, _content = save(
         admin,
         nonce(page),
@@ -944,7 +1041,33 @@ def exercise(site: WordPressSite, plugin: Path) -> dict[str, object]:
     require(TEXT_ERROR in page and SAVED_NOTICE not in page, "settings error notice differs")
     require(checkbox_field(False) in page, "unchecked box still renders checked")
 
+    # A setting without a sanitize method still has the generated callback: an
+    # array is refused the same way, and text is stored as it is.
+    status, _location, signature_page = admin.request("GET", SIGNATURE_PAGE)
+    require(status == 200, f"administrator got {status} for the signature page")
+    signature_save = {"group": f"{SLUG}-signature", "page": SIGNATURE_PAGE}
+    status, _location, _content = save(admin, nonce(signature_page), [("greeting_settings_signature[]", "array")], **signature_save)
+    require(status == 302, f"array save of the signature returned {status}")
+    signature = site.php(probe, "options", "greeting_settings_signature")
+    require(signature == {"greeting_settings_signature": None}, f"array save of the signature stored {signature!r}")
+    status, _location, signature_page = admin.request("GET", SIGNATURE_PAGE + "&settings-updated=true")
+    require(SIGNATURE_ERROR in signature_page and SAVED_NOTICE not in signature_page, "signature error notice differs")
+    status, _location, _content = save(admin, nonce(signature_page), [("greeting_settings_signature", "  <em>Best wishes</em>  ")],
+                                       **signature_save)
+    signature = site.php(probe, "options", "greeting_settings_signature")
+    require(status == 302 and signature == {"greeting_settings_signature": "<em>Best wishes</em>"}, f"signature save stored {signature!r}")
+    status, _location, signature_page = admin.request("GET", SIGNATURE_PAGE)
+    status, _location, _content = save(admin, nonce(signature_page), [("greeting_settings_signature[]", "array")], **signature_save)
+    signature = site.php(probe, "options", "greeting_settings_signature")
+    require(signature == {"greeting_settings_signature": "<em>Best wishes</em>"}, f"array save kept {signature!r}")
+    require(
+        '<input type="text" id="greeting_settings_signature" name="greeting_settings_signature" '
+        'value="&lt;em&gt;Best wishes&lt;/em&gt;" class="regular-text">' in admin.request("GET", SIGNATURE_PAGE)[2],
+        "the stored signature is not escaped in its field",
+    )
+
     # A hostile stored value renders escaped.
+    status, _location, page = admin.request("GET", PAGE)
     status, location, _content = save(admin, nonce(page), [("greeting_settings_text", HOSTILE)])
     require(status == 302, f"hostile save returned {status}")
     require(stored()["greeting_settings_text"] == HOSTILE, f"hostile save stored {stored()!r}")
@@ -959,6 +1082,17 @@ def exercise(site: WordPressSite, plugin: Path) -> dict[str, object]:
     require(route == {"text": HOSTILE, "shout": False}, f"the route answered {route!r} for the hostile value")
     require(block("&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;", False) in public, "the block does not escape the hostile value")
     require("<script>alert(1)</script>" not in public, "hostile value reached the public page unescaped")
+    # The route sends the value as JSON data, with the quote escaped, as
+    # application/json that browsers must not read as HTML.
+    connection = http.client.HTTPConnection("127.0.0.1", site.port(), timeout=30)
+    connection.request("GET", "/?rest_route=/greeting-settings/v1/greeting", headers={"Host": "wordpresshx.test"})
+    response = connection.getresponse()
+    raw_route = response.read().decode("utf-8")
+    content_type = response.getheader("Content-Type") or ""
+    no_sniff = response.getheader("X-Content-Type-Options") or ""
+    connection.close()
+    require(content_type.startswith("application/json") and no_sniff == "nosniff", f"the route answered as {content_type!r} ({no_sniff!r})")
+    require('"text":"\\"><script>alert(1)<\\/script>"' in raw_route, f"the route's JSON does not escape the hostile value: {raw_route}")
 
     # A subscriber is refused the page and refused options.php.
     reader = Browser(site.port())
@@ -977,14 +1111,9 @@ def exercise(site: WordPressSite, plugin: Path) -> dict[str, object]:
     # setting is registered on init, so update_option still runs the typed
     # sanitizer. A non-text value keeps the stored value without calling
     # add_settings_error, which WordPress loads only in the admin.
-    outside = site.php("/opt/wordpresshx/plugin-settings-wordpress.php", "update", "greeting_settings_text", '["array"]')
+    outside = site.php(probe, "update", "greeting_settings_text", '["array"]')
     require(outside == {"updated": False, "stored": HOSTILE, "settingsErrorsLoaded": False}, f"non-text update outside the admin: {outside!r}")
-    outside = site.php(
-        "/opt/wordpresshx/plugin-settings-wordpress.php",
-        "update",
-        "greeting_settings_text",
-        json.dumps("Saved outside the admin by a scheduled task"),
-    )
+    outside = site.php(probe, "update", "greeting_settings_text", json.dumps("Saved outside the admin by a scheduled task"))
     require(
         outside == {"updated": True, "stored": "Saved outside the admin by a scheduled t", "settingsErrorsLoaded": False},
         f"text update outside the admin: {outside!r}",
@@ -992,38 +1121,45 @@ def exercise(site: WordPressSite, plugin: Path) -> dict[str, object]:
 
     # Values of another PHP type, stored without the sanitize callbacks: an
     # array for the text and "yes" for the checkbox. Each reader gets the
-    # coerced value, '' and false, and no strictly typed Haxe method sees an
-    # array or a string where it takes a String or a Bool.
+    # declared default, "Hello" and a checked box, and no strictly typed Haxe
+    # method sees an array or a string where it takes a String or a Bool.
     for name, value, raw in (
         ("greeting_settings_text", ["not", "text"], 'a:2:{i:0;s:3:"not";i:1;s:4:"text";}'),
         ("greeting_settings_shout", "yes", "yes"),
     ):
-        written = site.php("/opt/wordpresshx/plugin-settings-wordpress.php", "store", name, json.dumps(value))
+        written = site.php(probe, "store", name, json.dumps(value))
         require(written == {"updated": True, "stored": raw}, f"storing {value!r} in {name} gave {written!r}")
     route, public, title = readers()
-    require(route == {"text": "", "shout": False}, f"the route answered {route!r} for values of other types")
-    require(block("", False) in public, "the block does not render values of other types as their fields show them")
-    require(title == {"title": "Hello"}, f"the filtered title for values of other types is {title!r}")
+    require(route == {"text": "Hello", "shout": True}, f"the route answered {route!r} for values of other types")
+    require(block("Hello", True) in public, "the block does not render values of other types as the defaults")
+    require(title == {"title": "Hello!"}, f"the filtered title for values of other types is {title!r}")
     status, _location, page = admin.request("GET", PAGE)
     require(status == 200, f"the settings page answered {status} for values of other types")
-    require(text_field("") in page and checkbox_field(False) in page and intro("", False) in page, "the page shows values of other types")
+    require(
+        text_field("Hello") in page and checkbox_field(True) in page and intro("Hello", True) in page,
+        "the page does not show the defaults for values of other types",
+    )
 
     return {
-        "check": "wordpresshx-settings-page-wordpress-v3",
+        "check": "wordpresshx-settings-page-wordpress-v4",
         "cases": [
+            "readers-get-declared-defaults-before-saving",
+            "get-option-after-init-gets-typed-default",
             "administrator-sees-page-with-hxx-intro",
+            "saving-defaults-stores-no-row",
+            "cleared-text-and-unticked-default-read-back",
             "hxx-intro-shows-saved-values",
             "valid-nonce-saves-sanitized-values",
             "invalid-nonce-refused",
             "non-text-value-kept-with-error",
+            "setting-without-sanitizer-refuses-array",
             "hostile-value-escaped-in-field-and-hxx-intro",
+            "hostile-value-escaped-in-block-and-rest-json",
             "subscriber-refused-page",
             "subscriber-refused-options-php",
             "sanitizer-runs-outside-admin",
-            "route-block-and-filter-read-defaults",
             "saving-changes-route-block-and-filter",
-            "hostile-value-escaped-in-block",
-            "values-of-other-types-read-coerced",
+            "values-of-other-types-read-as-defaults",
         ],
         "outcome": "passed",
         "tamperedPlansRefused": len(PLAN_TAMPERING) + len(RENDER_TAMPERING),

@@ -199,6 +199,7 @@ PARTS = {
         ("src/recipe/cards/Kitchen.hx", "rest", r"^typedef KitchenStatus\b", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "data", r"^typedef LatestPosts\b", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "data", r"^typedef DraftSummary\b", "declaration"),
+        ("src/recipe/cards/Kitchen.hx", "rest", r"^typedef CardInfo\b", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "data", r"^typedef PostSummary\b", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "hooks", r"\bRECIPE_PREFIX =", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "rest", r"\bGRAMS_PER_OUNCE =", "declaration"),
@@ -213,6 +214,7 @@ PARTS = {
         ("src/recipe/cards/Kitchen.hx", "data", r"\bfunction latest\(", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "data", r"\bfunction drafts\(", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "data", r"\bfunction post\(", "declaration"),
+        ("src/recipe/cards/Kitchen.hx", "rest", r"\bfunction card\(", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "settings", r"\bfunction cleanFooter\(", "declaration"),
     ),
     "twin": (),
@@ -222,7 +224,7 @@ PARTS = {
         ("recipe-cards.php", "rest", r"^ \* REST API routes under recipe-cards/v1\.$", "section"),
         ("recipe-cards.php", "data", r"^ \* REST routes under recipe-cards/v1 that read posts and the site name\.$", "section"),
         ("recipe-cards.php", "block", r"^ \* The Recipe card block\.$", "section"),
-        ("recipe-cards.php", "settings", r"^ \* Settings > Recipe cards:", "section"),
+        ("recipe-cards.php", "settings", r"^ \* Settings > Recipe Cards:", "section"),
     ),
 }
 

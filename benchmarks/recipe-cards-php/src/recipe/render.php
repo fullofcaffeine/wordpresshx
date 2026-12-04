@@ -8,9 +8,12 @@
  */
 
 $dish = (string) $attributes['dish'];
+// The settings are registered only in the admin, so the defaults are passed here too.
+$footer    = (string) get_option( 'recipe_cards_footer', 'Cooked with Recipe Cards' );
+$show_time = (bool) get_option( 'recipe_cards_show_time', true );
 
 printf(
-	'<article %1$s><h3 class="recipe-card__dish">%2$s</h3><p class="recipe-card__time">Ready in %3$d minutes</p>%4$s</article>',
+	'<article %1$s><h3 class="recipe-card__dish">%2$s</h3>%3$s%4$s%5$s</article>',
 	get_block_wrapper_attributes(
 		array(
 			'class'     => 'recipe-card',
@@ -18,6 +21,7 @@ printf(
 		)
 	),
 	esc_html( $dish ),
-	(int) $attributes['minutes'],
-	$attributes['vegetarian'] ? '<p class="recipe-card__tag">Vegetarian</p>' : ''
+	$show_time ? sprintf( '<p class="recipe-card__time">Ready in %d minutes</p>', (int) $attributes['minutes'] ) : '',
+	$attributes['vegetarian'] ? '<p class="recipe-card__tag">Vegetarian</p>' : '',
+	'' !== $footer ? '<p class="recipe-card__footer">' . esc_html( $footer ) . '</p>' : ''
 );

@@ -48,7 +48,7 @@ const RECIPE_CARDS_GRAMS_PER_OUNCE = 28.349523125;
 add_action( 'rest_api_init', 'recipe_cards_register_rest_routes' );
 
 /**
- * Registers the public convert route and the editors-only kitchen route.
+ * Registers the public convert and card routes and the editors-only kitchen route.
  */
 function recipe_cards_register_rest_routes(): void {
 	register_rest_route(
@@ -67,6 +67,16 @@ function recipe_cards_register_rest_routes(): void {
 					'maximum'  => 2147483647,
 				),
 			),
+		)
+	);
+
+	register_rest_route(
+		'recipe-cards/v1',
+		'/card',
+		array(
+			'methods'             => WP_REST_Server::READABLE,
+			'callback'            => 'recipe_cards_rest_card',
+			'permission_callback' => '__return_true',
 		)
 	);
 
@@ -106,6 +116,20 @@ function recipe_cards_rest_convert( WP_REST_Request $request ): WP_REST_Response
  */
 function recipe_cards_rest_kitchen_status(): WP_REST_Response {
 	return rest_ensure_response( array( 'open' => ! empty( $GLOBALS['recipe_cards_kitchen_open'] ) ) );
+}
+
+/**
+ * GET /recipe-cards/v1/card: the card footer and whether cards show the cooking time.
+ *
+ * @return WP_REST_Response
+ */
+function recipe_cards_rest_card(): WP_REST_Response {
+	return rest_ensure_response(
+		array(
+			'footer'   => (string) get_option( 'recipe_cards_footer', 'Cooked with Recipe Cards' ),
+			'showTime' => (bool) get_option( 'recipe_cards_show_time', true ),
+		)
+	);
 }
 
 /*
@@ -233,7 +257,7 @@ function recipe_cards_register_recipe_block(): void {
 }
 
 /*
- * Settings > Recipe cards: a Settings API page with the card footer and the cooking-time switch.
+ * Settings > Recipe Cards: a Settings API page with the card footer and the cooking-time switch.
  */
 
 const RECIPE_CARDS_SETTINGS_PAGE = 'recipe-cards';
@@ -252,7 +276,7 @@ function recipe_cards_register_settings(): void {
 		'recipe_cards_footer',
 		array(
 			'type'              => 'string',
-			'default'           => '',
+			'default'           => 'Cooked with Recipe Cards',
 			'sanitize_callback' => 'recipe_cards_sanitize_footer',
 		)
 	);
@@ -261,7 +285,7 @@ function recipe_cards_register_settings(): void {
 		'recipe_cards_show_time',
 		array(
 			'type'              => 'boolean',
-			'default'           => false,
+			'default'           => true,
 			'sanitize_callback' => 'rest_sanitize_boolean',
 		)
 	);
@@ -296,10 +320,10 @@ function recipe_cards_sanitize_footer( $value ): string {
 }
 
 /**
- * Adds Settings > Recipe cards for administrators.
+ * Adds Settings > Recipe Cards for administrators.
  */
 function recipe_cards_add_settings_page(): void {
-	add_options_page( 'Recipe cards', 'Recipe cards', 'manage_options', RECIPE_CARDS_SETTINGS_PAGE, 'recipe_cards_render_settings_page' );
+	add_options_page( 'Recipe Cards', 'Recipe Cards', 'manage_options', RECIPE_CARDS_SETTINGS_PAGE, 'recipe_cards_render_settings_page' );
 }
 
 /**
