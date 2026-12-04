@@ -1,4 +1,4 @@
-package sdk063.fixture;
+package todo.readiness;
 
 class EditorStyles {
 	public static final css = '

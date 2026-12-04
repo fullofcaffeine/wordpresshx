@@ -90,7 +90,7 @@ fi
     -s "${package_root}/src/wordpress/hx/gutenberg/components/ToggleControl.hx" \
     -s "${package_root}/src/wordpress/hx/gutenberg/components/ToggleControlProps.hx" \
     -s "${package_root}/src/wordpress/hx/gutenberg/hxx/_internal/BrowserHxxProfile.hx" \
-    -s "${package_root}/test/editor-plugin-fixture/src" \
+    -s "${repository_root}/examples/editor-sidebar/src" \
     -s "${package_root}/test-negative-editor"
 )
 
@@ -99,7 +99,7 @@ python3 "${weak_type_guard}" --self-test
 python3 "${weak_type_guard}" \
   "${repository_root}/packages/hxx/src" \
   "${package_root}/src" \
-  "${package_root}/test/editor-plugin-fixture/src" \
+  "${repository_root}/examples/editor-sidebar/src" \
   "${package_root}/test-negative-editor"
 
 temporary_parent="${package_root}/.sdk063-tmp"
