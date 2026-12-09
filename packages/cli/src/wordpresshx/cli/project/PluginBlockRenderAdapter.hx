@@ -18,14 +18,15 @@ import wordpresshx.plan.PluginPlan;
 /** Native `render_callback` adapter for one dynamic block. */
 class PluginBlockRenderAdapter {
 	/**
-		The adapter's own parameter. Attribute names have no underscore, so no
-		attribute local can take this name; settings objects are passed as
-		expressions, not locals.
+		The adapter's own parameter. Each attribute gets a local of its own
+		name, so neither the macro nor the plan reader admits an attribute of
+		this name or LOADED's (PhpTargetRules.BLOCK_RENDER_VARIABLES); settings
+		objects are passed as expressions, not locals.
 	**/
-	static inline final ATTRIBUTES = "block_attributes";
+	static inline final ATTRIBUTES = PhpTargetRules.BLOCK_ATTRIBUTES_VARIABLE;
 
-	/** The variable that holds the loader's rebuilt result; it has an underscore, which no attribute name has. */
-	static inline final LOADED = "loaded_data";
+	/** The variable that holds the loader's rebuilt result. */
+	static inline final LOADED = PhpTargetRules.BLOCK_LOADED_VARIABLE;
 
 	/** `render` and the block's slug in PascalCase: `typed-cards/card` gets `renderCard`. */
 	public static function methodName(blockName:String):String {

@@ -1682,6 +1682,21 @@ final class WordPress {
 			if (!field.isPublic) {
 				Context.error(subject + " must be public: every field is one attribute that WordPress stores and render reads", field.pos);
 			}
+			// The render adapter stores each attribute in a PHP variable of its name.
+			if (PhpTargetRules.isSuperglobal(field.name)) {
+				Context.error(subject
+					+ " is named like the PHP superglobal $"
+					+ field.name
+					+ ", and the render adapter stores each attribute in a PHP variable of its name; rename it",
+					field.pos);
+			}
+			if (PhpTargetRules.BLOCK_RENDER_VARIABLES.indexOf(field.name) >= 0) {
+				Context.error(subject
+					+ " is named like the render adapter's own variable $"
+					+ field.name
+					+ ", and the adapter stores each attribute in a PHP variable of its name; rename it",
+					field.pos);
+			}
 			final type = markupParameterType(field.type);
 			if (type == null || !exactly(field.type, candidate -> markupParameterType(candidate) == type)) {
 				Context.error(subject
@@ -4480,10 +4495,9 @@ final class WordPress {
 					|| field.params.length != 0 || owner.meta.has(":native") || field.meta.has(":native")) {
 					Context.error(label + " must be a public static method on a primary project class", expression.pos);
 				}
-				switch field.kind {
-					case FMethod(MethNormal):
-					case _:
-						Context.error(label + " must be a normal static method, not inline, dynamic, or macro", expression.pos);
+				final modifier = methodModifier(field);
+				if (modifier != null) {
+					Context.error(label + " " + className + "." + field.name + " " + normalMethodRule(modifier), expression.pos);
 				}
 				final location = sourceLocation(field.pos);
 				requireProjectSource(location.path, label + " " + className + "." + field.name, expression.pos);
@@ -5533,12 +5547,13 @@ final class WordPress {
 				case _:
 			}
 		}
-		final normal = switch field.kind {
-			case FMethod(MethNormal): true;
-			case _: false;
-		};
+		final modifier = methodModifier(field);
+		if (modifier != null) {
+			Context.error(subject + ", but " + className + "." + methodName + " " + normalMethodRule(modifier), field.pos);
+			return;
+		}
 		final matches = switch Context.follow(field.type) {
-			case TFun(arguments, result) if (normal && field.isPublic && exactly(result, isServerMarkup)):
+			case TFun(arguments, result) if (field.isPublic && exactly(result, isServerMarkup)):
 				takesPlanned(arguments, planned);
 			case _: false;
 		};
@@ -5801,12 +5816,47 @@ final class WordPress {
 		for (field in fields) {
 			switch field.kind {
 				case FFun(fn) if (fn.expr != null && !Lambda.has(field.access, AMacro)):
-					field.access.remove(AInline);
+					if (field.access.remove(AInline)) {
+						// The callback checks still refuse it (methodModifier).
+						field.meta = (field.meta == null ? [] : field.meta).concat([{name: INLINE_META, pos: field.pos}]);
+					}
 					fn.expr = {expr: EThrow(macro "compiled by reflaxe.php"), pos: field.pos};
 				case _:
 			}
 		}
 		return fields;
+	}
+
+	/** Marks a markup function that markupSignatures made non-inline. */
+	static inline final INLINE_META = ":wordpressHxInline";
+
+	/**
+		The modifier that keeps a callback from being a normal static method
+		(`inline`, `dynamic`, `macro`, or `var` for a variable), or null for a
+		normal method. The generated PHP calls each callback by its name.
+	**/
+	static function methodModifier(field:ClassField):Null<String> {
+		if (field.meta.has(INLINE_META)) {
+			return "inline";
+		}
+		return switch field.kind {
+			case FMethod(MethNormal): null;
+			case FMethod(MethInline): "inline";
+			case FMethod(MethDynamic): "dynamic";
+			case FMethod(MethMacro): "macro";
+			case FVar(_, _): "var";
+		};
+	}
+
+	static function normalMethodRule(modifier:String):String {
+		if (modifier == "var") {
+			return "must be a normal static method, not a variable: the generated PHP calls it by name; declare it as a static function";
+		}
+		return "must be a normal static method, not "
+			+ modifier
+			+ ": the generated PHP calls it by name; remove "
+			+ modifier
+			+ " from its declaration";
 	}
 
 	static function checkMarkupBoundary(pack:String, types:Array<ModuleType>):Void {
