@@ -41,6 +41,10 @@ class DevelopmentPlugin {
 			expected.set(relativeDirectory + "/" + PluginEditorBuild.EDITOR_SCRIPT, null);
 			expected.set(relativeDirectory + "/" + PluginEditorBuild.EDITOR_ASSET, null);
 		}
+		if (plan.editor.length > 0) {
+			expected.set(relativeDirectory + "/" + PluginEditorBuild.EXTENSIONS_SCRIPT, null);
+			expected.set(relativeDirectory + "/" + PluginEditorBuild.EXTENSIONS_ASSET, null);
+		}
 		final expectedFiles = [for (path in expected.keys()) path];
 		expectedFiles.sort((left, right) -> left < right ? -1 : left > right ? 1 : 0);
 		final actualFiles = ProjectFiles.discover(context.bootstrap.root, relativeDirectory, null, "generated development plugin");

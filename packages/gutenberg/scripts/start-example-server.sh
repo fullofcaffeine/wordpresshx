@@ -9,16 +9,14 @@ operation="${2:-start}"
 
 case "${example}" in
   editor-sidebar)
-    sdk="063"
+    plugin_slug="todo-readiness"
     project_name="wordpresshx-example-editor-sidebar"
-    preview_root="${package_root}/sdk063-preview"
     setup_source="${package_root}/test/editor-plugin-runtime/setup.php"
     setup_check="wordpresshx-sdk063-editor-setup-v1"
     ;;
   todo-data-store-lab)
-    sdk="064"
+    plugin_slug="todo-lab"
     project_name="wordpresshx-example-todo-data-store-lab"
-    preview_root="${package_root}/sdk064-preview"
     setup_source="${package_root}/test/data-store-runtime/setup.php"
     setup_check="wordpresshx-sdk064-data-store-setup-v1"
     ;;
@@ -32,7 +30,7 @@ if [[ "${operation}" != "start" && "${operation}" != "stop" ]]; then
   echo "usage: $0 <editor-sidebar|todo-data-store-lab> [start|stop]" >&2
   exit 2
 fi
-for command_name in docker git python3; do
+for command_name in docker git node python3; do
   if ! command -v "${command_name}" >/dev/null 2>&1; then
     echo "example server requires ${command_name}" >&2
     exit 1
@@ -55,34 +53,23 @@ if [[ "${operation}" == "stop" ]]; then
   exit 0
 fi
 
-if [[ ! -f "${preview_root}/asset-plan.json" || ! -d "${preview_root}/wordpress-plugin" ]]; then
-  echo "Building the ${example} plugin from Haxe for the first time..."
-  if [[ "${sdk}" == "063" ]]; then
-    SDK063_VISUAL_OUTPUT="${preview_root}" \
-      bash "${package_root}/scripts/test-editor-plugin.sh" --skip-wordpress
-  else
-    SDK064_VISUAL_OUTPUT="${preview_root}" \
-      bash "${package_root}/scripts/test-data-store.sh" --skip-wordpress
+# The example is a wphx project: build it with `wphx build` unless its
+# build/wordpress/<slug> folder exists already.
+example_root="${repository_root}/examples/${example}"
+plugin_root="${example_root}/build/wordpress/${plugin_slug}"
+if [[ ! -f "${plugin_root}/${plugin_slug}.php" ]]; then
+  wphx_entry="${repository_root}/packages/cli/build/wphx.js"
+  if [[ ! -f "${wphx_entry}" ]]; then
+    echo "build wphx first: npm --prefix packages/cli run build" >&2
+    exit 1
   fi
+  echo "Building the ${example} plugin with wphx build..."
+  (
+    cd "${example_root}"
+    node "${wphx_entry}" build
+  )
 fi
-
-IFS='|' read -r plugin_slug plugin_file < <(
-  python3 - "${preview_root}/asset-plan.json" <<'PY'
-import json
-import pathlib
-import re
-import sys
-
-plan = json.load(open(sys.argv[1], encoding="utf-8"))
-slug = plan["plugin"]["slug"]
-if re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug) is None:
-    raise SystemExit("unsafe plugin slug")
-plugin_file = pathlib.Path(sys.argv[1]).parent / "wordpress-plugin" / f"{slug}.php"
-if not plugin_file.is_file():
-    raise SystemExit("generated plugin entry is absent")
-print(f"{slug}|{plugin_file}")
-PY
-)
+plugin_file="${plugin_root}/${plugin_slug}.php"
 if [[ ! -f "${plugin_file}" ]]; then
   echo "generated plugin entry is absent: ${plugin_file}" >&2
   exit 1
@@ -114,7 +101,7 @@ if payload != {"freshInstall": True, "installed": True, "seed": "sdk-090"}:
     raise SystemExit(f"unexpected install result: {payload!r}")
 ' <<<"${install_json}"
 
-"${compose[@]}" cp "${preview_root}/wordpress-plugin" "${wordpress_service}:/var/www/html/wp-content/plugins/${plugin_slug}"
+"${compose[@]}" cp "${plugin_root}" "${wordpress_service}:/var/www/html/wp-content/plugins/${plugin_slug}"
 "${compose[@]}" cp "${setup_source}" "${wordpress_service}:/opt/wordpresshx/setup-example.php"
 setup_json="$("${compose[@]}" exec --no-TTY "${wordpress_service}" php /opt/wordpresshx/setup-example.php "${plugin_slug}")"
 post_id="$(python3 - "${setup_json}" "${setup_check}" <<'PY'

@@ -1,5 +1,5 @@
--cp ../../examples/todo-data-store-lab/src
--cp ../../examples/todo-data-store-lab/test
+-cp test/data-store-fixture/src
+-cp test/data-store-fixture/test
 -main todo.lab.TodoDomainTest
 -D js-es=6
 -dce full

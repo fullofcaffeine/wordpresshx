@@ -198,9 +198,9 @@ for (const file of ownedGeneratedFiles) {
 const mainMap = readJson(`${generatedMainPath}.map`);
 assert.ok(
   mainMap.sources.some((source) =>
-    source.endsWith("examples/editor-sidebar/src/todo/readiness/Main.hx")
+    source.endsWith("packages/gutenberg/test/editor-plugin-fixture/src/todo/readiness/Main.hx")
   ),
-  "generated source map does not point to the example's Haxe source"
+  "generated source map does not point to the fixture's Haxe source"
 );
 
 const sourceFiles = walkFiles(workRoot).filter((file) => file.endsWith(".tsx"));
@@ -400,7 +400,7 @@ const plan = {
   },
   source: {
     generatedTreeSha256,
-    haxeEntry: "examples/editor-sidebar/src/todo/readiness/Main.hx",
+    haxeEntry: "packages/gutenberg/test/editor-plugin-fixture/src/todo/readiness/Main.hx",
     sourceImports: evidence.imports,
   },
   script: {

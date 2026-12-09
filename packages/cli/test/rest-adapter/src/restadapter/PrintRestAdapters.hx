@@ -188,6 +188,7 @@ final class PrintRestAdapters {
 			routes: routes,
 			settingsPages: [],
 			blocks: [],
+			editor: [],
 			lifecycle: {
 				activate: null,
 				deactivate: null,

@@ -1,14 +1,16 @@
 package shop;
 
 import shop.editor.BannerEditor;
+import shop.editor.Counter;
 import shop.editor.Note;
 import shop.editor.NoteViews;
+import shop.editor.Panel;
 import shop.markup.BannerView;
 import shop.server.Orders;
 import wordpresshx.WordPress;
 
 /**
-	The editor compile reads only `blocks`: the hook, which names a server
+	The editor compile reads only `blocks` and `editor`: the hook, which names a server
 	class of a sub-package that uses wordpresshx.api and PHP-only code, is
 	never typed here, and the markup package is stubs.
 **/
@@ -28,6 +30,11 @@ final class Site {
 				edit: NoteViews.edit,
 				save: NoteViews.save
 			})
+		],
+		editor: [
+			Editor.store(Counter.store),
+			Editor.onLoad(Counter.watch),
+			Editor.sidebar(Panel.render, {title: "Shop panel", postTypes: ["post", "product"]})
 		]
 	});
 }

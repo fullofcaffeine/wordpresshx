@@ -129,9 +129,20 @@ const twoBlockScripts = await page.evaluate(() =>
     .map((script) => script.getAttribute("src"))
     .filter((src) => src.includes("/plugins/typed-cards/")),
 );
-// One script, registered once under the asset file's handle, serves both blocks.
-assert.equal(twoBlockScripts.length, 1, `the editor loaded the plugin's scripts ${JSON.stringify(twoBlockScripts)}`);
+// Two scripts, each loaded once: the block script, registered once under its asset file's
+// handle, serves both blocks; the editor extensions script runs the plugin's editor
+// entries, which mark the editor page and register the sidebar.
+assert.equal(twoBlockScripts.length, 2, `the editor loaded the plugin's scripts ${JSON.stringify(twoBlockScripts)}`);
 assert.match(twoBlockScripts[0], /\/wp-content\/plugins\/typed-cards\/editor\/editor\.js\?ver=[0-9a-f]{20}$/);
+assert.match(twoBlockScripts[1], /\/wp-content\/plugins\/typed-cards\/editor\/extensions\.js\?ver=[0-9a-f]{20}$/);
+assert.deepEqual(
+  await page.evaluate(() => ({
+    marker: document.documentElement.getAttribute("data-typed-cards"),
+    sidebar: window.wp.plugins.getPlugin("typed-cards-card-editor") !== undefined,
+  })),
+  { marker: "loaded", sidebar: true },
+  "the editor extensions script did not run the plugin's editor entries",
+);
 const twoBlockId = await page.evaluate(() => {
   window.wp.data.dispatch("core/editor").editPost({ status: "publish" });
   return window.wp.data.select("core/editor").getCurrentPostId();
@@ -225,6 +236,28 @@ const secondPage = await frontEnd(second.link);
 assert.ok(secondPage.includes(secondMarkup), `the public page did not change with the edited attributes: ${JSON.stringify(cards(secondPage))}`);
 assert.ok(!secondPage.includes(escapedTitle), "the public page still shows the first title");
 
+// Appearance > Widgets, the block widgets editor, which the lane's must-use plugin opens
+// by registering a widget area. WordPress loads every block's editor script there, so the
+// card is registered; the editor extensions script, whose sidebar needs wp-editor, is not
+// loaded. The lane checks afterwards that no request called _doing_it_wrong().
+await page.goto(`${baseUrl}/wp-admin/widgets.php`, { waitUntil: "domcontentloaded" });
+await page.waitForFunction(
+  (name) => window.wp?.blocks?.getBlockType(name) !== undefined && document.querySelector(".edit-widgets-header, .edit-widgets-block-editor") !== null,
+  blockName,
+  { timeout: 120_000 },
+);
+const widgetsScripts = await page.evaluate(() =>
+  [...document.querySelectorAll("script[src]")]
+    .map((script) => new URL(script.src).pathname)
+    .filter((path) => path.startsWith("/wp-content/plugins/typed-cards/")),
+);
+assert.deepEqual(widgetsScripts, ["/wp-content/plugins/typed-cards/editor/editor.js"], "the widgets editor loaded other scripts of the plugin");
+assert.equal(
+  await page.evaluate(() => window.wp.plugins === undefined || window.wp.plugins.getPlugin("typed-cards-card-editor") === undefined),
+  true,
+  "the plugin's sidebar was registered in the widgets editor",
+);
+
 assert.deepEqual(pageErrors, [], "editor raised page errors");
 assert.deepEqual(consoleErrors, [], "editor logged console errors");
 await browser.close();
@@ -239,6 +272,7 @@ fs.writeFileSync(
     firstContent: first.content,
     secondContent: second.content,
     frontEndFollowsAttributes: true,
+    widgetsEditorScripts: widgetsScripts,
     outcome: "passed",
   })}\n`,
 );

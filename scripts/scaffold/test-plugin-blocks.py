@@ -26,16 +26,22 @@ register the block from the plugin's generated PHP. The test checks:
   bundle;
 - a bundle with a file the build does not publish (a split chunk) fails
   instead of shipping without it;
+- a block view that pulls in wp-editor (a PluginSidebar), which WordPress
+  refuses in the widgets editor where it loads every block's editor script,
+  and one that imports @wordpress/core-data, whose handle no catalog admits,
+  fail as WPHX3504 with hand-written messages and change no output;
 - the edge-case name typed-edge/my--note- (a double hyphen and a trailing
   hyphen, which WordPress and Gutenberg accept) builds and registers;
 - hooks, a REST route, and a block generate one coherent PrivateBridge;
 - WordPress 7.0 registers the block with the bundle's script, and the editor
   and public page show the saved markup (test-plugin-blocks-wordpress.sh);
-- a plugin with a dynamic and a static block builds and checks as
-  test-plugin-dynamic-block.py describes, and the same WordPress site
-  registers both from one editor script, renders the dynamic one on the
-  server, and inserts, saves and renders both in the editor
-  (test-plugin-blocks-wordpress.sh --dynamic).
+- a plugin with a dynamic and a static block and two editor entries builds
+  and checks as test-plugin-dynamic-block.py describes, and the same
+  WordPress site registers both blocks from one block script, renders the
+  dynamic one on the server, inserts, saves and renders both in the editor
+  while the editor loads the block script and the editor extensions script
+  once each, and loads only the block script in Appearance > Widgets, with
+  no _doing_it_wrong() call (test-plugin-blocks-wordpress.sh --dynamic).
 """
 
 from __future__ import annotations
@@ -237,6 +243,68 @@ def check_split_chunk(runtime: Runtime, project: Path, views: Path) -> str:
     return failure["code"]
 
 
+def expect_asset_refusal(runtime: Runtime, project: Path, views: Path, probe: str, message: str) -> str:
+    """A bundle that the asset check refuses fails the build as WPHX3504 in asset-build and writes nothing."""
+    good = views.read_text()
+    views.write_text(probe)
+    before = output_snapshot(project)
+    event = next(value for value in runtime.command(project, "build", expected=6) if value.get("event") == "diagnostic")
+    failure = event["payload"]["diagnostic"]
+    assert failure["code"] == "WPHX3504" and event["stage"] == "asset-build", event
+    assert message in failure["message"], failure
+    assert output_snapshot(project) == before
+    runtime.no_write += 1
+    views.write_text(good)
+    return failure["message"]
+
+
+def check_refused_handles(runtime: Runtime, project: Path, views: Path) -> dict[str, str]:
+    """A block view may not pull in wp-editor, which the widgets editor refuses, or a handle no catalog admits."""
+    good = views.read_text()
+    imports = "import wordpress.hx.gutenberg.browser.BrowserNode;\n"
+    assert imports in good and "\t\t\t<PlainText\n" in good
+    # A PluginSidebar in a block's edit view: its bundle would depend on wp-editor.
+    sidebar = good.replace(
+        imports,
+        imports + "import wordpress.hx.gutenberg.editor.PluginSidebar;\nimport wordpress.hx.gutenberg.editor.SidebarName;\n",
+        1,
+    ).replace(
+        "\t\t\t<PlainText\n",
+        '\t\t\t<PluginSidebar name={SidebarName.literal("probe")} title="Probe"><span>Probe</span></PluginSidebar>\n\t\t\t<PlainText\n',
+        1,
+    )
+    refused = {
+        "wp-editor": expect_asset_refusal(
+            runtime,
+            project,
+            views,
+            sidebar,
+            "the block editor script depends on script handle wp-editor, but block editor scripts also load in the widgets "
+            "editor, where wp-editor is not allowed; move this to an editor entry",
+        )
+    }
+    # @wordpress/core-data, which @wordpress/scripts maps to wp-core-data, a handle no catalog admits.
+    store = views.parent / "CoreDataStore.hx"
+    shutil.copyfile(FIXTURE / "refused/CoreDataStore.hx", store)
+    core_data = good.replace(
+        "\t\treturn <aside {...BlockProps.edit(",
+        "\t\tmentionCoreData();\n\t\treturn <aside {...BlockProps.edit(",
+        1,
+    )
+    core_data = core_data.rstrip().removesuffix("}") + (
+        "\n\tstatic function mentionCoreData():Void {\n\t\tjs.Browser.console.log(CoreDataStore);\n\t}\n}\n"
+    )
+    refused["wp-core-data"] = expect_asset_refusal(
+        runtime,
+        project,
+        views,
+        core_data,
+        "the editor bundle depends on script handle wp-core-data, which the wp70-release browser catalogs do not admit",
+    )
+    store.unlink()
+    return refused
+
+
 def assert_package_holds(project: Path, slug: str, files: list[str]) -> int:
     """dist/<slug>.zip holds exactly these plugin files below one <slug>/ folder, with the published bytes."""
     plugin = project / "build/wordpress" / slug
@@ -395,6 +463,7 @@ def run(shared_runtime: Path) -> dict[str, object]:
             expect_typing_failure(runtime, first, first_entry, good, case)
 
         split_code = check_split_chunk(runtime, first, first / "src/typed/news/editor/NoteViews.hx")
+        refused_handles = check_refused_handles(runtime, first, first / "src/typed/news/editor/NoteViews.hx")
         edge_plugin = check_edge_name(runtime, evidence)
         edge_version = parse_asset(edge_plugin / "editor/editor.asset.php", "wphx-typed-edge-editor")[1]
         dynamic = import_module("test-plugin-dynamic-block").build(runtime, evidence)
@@ -492,6 +561,7 @@ def run(shared_runtime: Path) -> dict[str, object]:
             "negativeCases": len(NEGATIVE_CASES) + 1,
             "environment": environment,
             "splitChunk": split_code,
+            "refusedHandles": sorted(refused_handles),
             "edgeName": "typed-edge/my--note-",
             "hooksRoutesBlocksAndSettings": "one-adapter",
             "combinedPackageFiles": combined_package_files,

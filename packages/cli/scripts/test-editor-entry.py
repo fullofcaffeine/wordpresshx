@@ -13,16 +13,25 @@ views and a markup function by name, and a server class of a sub-package
 that reads WordPress through wordpresshx.api and has a PHP-only body. The
 test checks, with expected values written by hand:
 
-- the entry point compiles; the editor script's main registers the two
-  blocks in declaration order and nothing else; neither the entry point, the
-  server class, nor the markup class is emitted; each block's block.json
-  names the plugin's editor script;
+- the entry point compiles for each of the plugin's two scripts: the block
+  script's main registers the two blocks in declaration order and nothing
+  else, and emits no editor entry module; the editor extensions script's
+  compile (-D wordpress-hx-editor-extensions) runs the three editor entries
+  in declaration order (the store, the onLoad call, the sidebar with its
+  derived name, its title translated with the slug as the text domain, and
+  its post types) and nothing else, writes the same entries to its editor
+  plan, and emits no block view;
+  neither the entry point, the server class, nor the markup class is emitted;
+  each block's block.json names the plugin's editor script;
 - an edit view outside the editor package, an edit view that is a markup
   function, an attributes class in the markup package, an edit view that
   calls a markup function, a block.json field the Gutenberg builder does
   not know, and a migration that reads a local of the code around
   `WordPress.plugin` fail with one positioned error each, in the file and
-  line written below.
+  line written below; so do a sidebar view that takes an argument, a sidebar
+  view that is a markup function, a sidebar view outside the editor package,
+  an onLoad function that takes an argument, a private onLoad function, and
+  a store entry that names an Int.
 
 The compiles share one Haxe compile server, as `wphx dev` does.
 """
@@ -75,6 +84,31 @@ NEGATIVE_CASES = {
         "point class shop.SiteLeaky",
     ),
     "shop.SiteUnknownField": ("shop/SiteUnknownField.hx", 14, "WPX6110: unknown field viewScript."),
+    # Editor entries: the replay types each against the Gutenberg SDK, at the member it names.
+    "shop.SiteSidebarViewType": (
+        "shop/SiteSidebarViewType.hx",
+        11,
+        "(label : String) -> wordpress.hx.gutenberg.react.ReactNode should be () -> wordpress.hx.gutenberg.react.ReactNode",
+    ),
+    "shop.SiteSidebarMarkup": (
+        "shop/SiteSidebarMarkup.hx",
+        11,
+        f"Editor.sidebar names shop.markup.BannerView, {SERVER_CODE}; its view must be a public static function () -> "
+        "ReactNode of a class in the editor package shop.editor",
+    ),
+    "shop.SiteSidebarOutside": (
+        "shop/SiteSidebarOutside.hx",
+        11,
+        "Editor.sidebar names browser code: its view must be a public static function () -> ReactNode of a class in "
+        "the editor package shop.editor, which only the editor compile types",
+    ),
+    "shop.SiteOnLoadArgument": ("shop/SiteOnLoadArgument.hx", 11, "(label : String) -> Void should be () -> Void"),
+    "shop.SiteOnLoadPrivate": ("shop/SiteOnLoadPrivate.hx", 11, "Cannot access private field hidden"),
+    "shop.SiteStoreType": (
+        "shop/SiteStoreType.hx",
+        11,
+        "Int should be wordpress.hx.gutenberg.data.TypedDataStore<Unknown<0>, Unknown<1>>",
+    ),
     # The editor entry's main replays the registration, where the local does not exist.
     "shop.SiteCapturedLocal": (
         "shop/SiteCapturedLocal.hx",
@@ -83,6 +117,16 @@ NEGATIVE_CASES = {
         "registers the block from its own entry, where that variable does not exist, so use a static field or a "
         "literal instead",
     ),
+}
+
+
+EXTENSIONS_CASES = {
+    "shop.SiteSidebarViewType",
+    "shop.SiteSidebarMarkup",
+    "shop.SiteSidebarOutside",
+    "shop.SiteOnLoadArgument",
+    "shop.SiteOnLoadPrivate",
+    "shop.SiteStoreType",
 }
 
 
@@ -101,14 +145,32 @@ def free_port() -> int:
         return probe.getsockname()[1]
 
 
-def arguments(entry_point: str, api: Path, output: Path) -> list[str]:
-    """PluginEditorBuild.compile's arguments for the fixture, with this compile's private output directory."""
+def catalogs() -> str:
+    """Every wp70-release browser HXX catalog of the SDK, in name order, as wphx selects them."""
+    names = sorted(path.name for path in (GUTENBERG / "src/wordpress/hx/gutenberg/profile").glob("wp70-release.*.browser-hxx.json"))
+    return ",".join(name.removeprefix("wp70-release.").removesuffix(".browser-hxx.json") for name in names)
+
+
+def arguments(entry_point: str, api: Path, output: Path, extensions: bool) -> list[str]:
+    """PluginEditorBuild.compile's arguments for one of the fixture's scripts, with this compile's private output directory."""
+    part = (
+        ["-D", "wordpress-hx-editor-extensions", "-D", f"wordpress-hx-editor-plan={output / 'editor-plan.txt'}"]
+        if extensions
+        else [
+            "-D",
+            "wordpress_hx_block_editor_script=editor/editor.js",
+            "-D",
+            f"wordpress_hx_static_block_plan={output / 'static-block-plan.json'}",
+            "-D",
+            f"wordpress_hx_static_block_output={output / 'metadata'}",
+        ]
+    )
     return [
         "profiles/hxx-common.hxml",
         "-cp",
         "../build/src",
         "-D",
-        "wordpress_hx_browser_hxx_catalog=data-store,editor-plugin,static-block",
+        f"wordpress_hx_browser_hxx_catalog={catalogs()}",
         "-cp",
         str(api),
         "-cp",
@@ -125,22 +187,19 @@ def arguments(entry_point: str, api: Path, output: Path) -> list[str]:
         f"wordpress-hx-source-roots={SOURCE}",
         "--macro",
         "wordpresshx.WordPress.stubPackage('shop.markup')",
-        "-D",
-        "wordpress_hx_block_editor_script=editor/editor.js",
-        "-D",
-        f"wordpress_hx_static_block_plan={output / 'static-block-plan.json'}",
-        "-D",
-        f"wordpress_hx_static_block_output={output / 'metadata'}",
+        *part,
         "-js",
-        str(output / "tsx/editor.tsx"),
+        str(output / ("tsx/extensions.tsx" if extensions else "tsx/editor.tsx")),
     ]
 
 
-def compile_entry(haxe: str, port: int, entry_point: str, api: Path, output: Path) -> subprocess.CompletedProcess[str]:
+def compile_entry(
+    haxe: str, port: int, entry_point: str, api: Path, output: Path, extensions: bool = False
+) -> subprocess.CompletedProcess[str]:
     (output / "tsx").mkdir(parents=True)
     (output / "metadata").mkdir()
     return subprocess.run(
-        [haxe, "--connect", str(port), *arguments(entry_point, api, output)],
+        [haxe, "--connect", str(port), *arguments(entry_point, api, output, extensions)],
         cwd=GUTENBERG,
         text=True,
         capture_output=True,
@@ -158,10 +217,23 @@ def check_positive(haxe: str, port: int, api: Path, scratch: Path) -> dict[str, 
     registrations = re.findall(r'registerBlockType\("([a-z0-9/-]+)"', main)
     if registrations != ["shop/banner", "shop/note"]:
         raise SystemExit(f"the editor script registers {registrations}, expected shop/banner then shop/note:\n{main}")
+    # Hand-written from Site.hx: the block script registers only the blocks, in declaration order.
+    statements = [line.strip() for line in main.splitlines()[1:] if line.strip() not in ("", "}")]
+    expected_statements = [
+        'registerBlockType("shop/banner", {"edit": BannerEditor.edit});',
+        'registerBlockType("shop/note", {"edit": NoteViews.edit, "save": NoteViews.save, "deprecated": []});',
+    ]
+    if statements != expected_statements:
+        raise SystemExit(f"the block script's main differs:\n" + "\n".join(statements))
+    if (output / "editor-plan.txt").exists():
+        raise SystemExit("the block script's compile wrote an editor plan")
     emitted = sorted(path.relative_to(output / "tsx").as_posix() for path in (output / "tsx").rglob("*.tsx"))
     for absent in ("shop/Site.tsx", "shop/server/Orders.tsx", "shop/markup/BannerView.tsx", "wordpresshx/WordPress.tsx"):
         if absent in emitted:
             raise SystemExit(f"the editor compile emitted {absent}: {emitted}")
+    for absent in ("shop/editor/Counter.tsx", "shop/editor/Panel.tsx"):
+        if absent in emitted:
+            raise SystemExit(f"the block script's compile emitted the editor entry module {absent}: {emitted}")
     for present in ("shop/editor/BannerEditor.tsx", "shop/editor/NoteViews.tsx"):
         if present not in emitted:
             raise SystemExit(f"the editor compile did not emit {present}: {emitted}")
@@ -173,12 +245,46 @@ def check_positive(haxe: str, port: int, api: Path, scratch: Path) -> dict[str, 
     kinds = [(block["name"], block["kind"], block["attributesClass"]) for block in plan["blocks"]]
     if kinds != [("shop/banner", "dynamic", "shop.Banner"), ("shop/note", "static", "shop.editor.Note")]:
         raise SystemExit(f"the editor compile's block plan differs: {kinds}")
-    return {"registrations": registrations, "emittedModules": len(emitted)}
+    return {"registrations": registrations, "emittedModules": len(emitted), "extensions": check_extensions(haxe, port, api, scratch)}
+
+
+def check_extensions(haxe: str, port: int, api: Path, scratch: Path) -> int:
+    """The editor extensions script's compile of the same Site.hx runs only the editor entries."""
+    output = scratch / "positive-extensions"
+    result = compile_entry(haxe, port, "shop.Site", api, output, extensions=True)
+    if result.returncode != 0:
+        raise SystemExit(f"the fixture's editor extensions compile failed:\n{result.stderr}")
+    entry = (output / "tsx/wordpresshx/EditorEntry.tsx").read_text(encoding="utf-8")
+    main = entry[entry.index("static main(): void {") : entry.index("static get __name__()")]
+    # Hand-written from Site.hx: the editor entries in declaration order. The sidebar is named after the
+    # slug and its view's class, and its title is translated with the slug as the text domain.
+    statements = [line.strip() for line in main.splitlines()[1:] if line.strip() not in ("", "}")]
+    expected_statements = [
+        "register(Counter.store);",
+        "Counter.watch();",
+        'EditorSidebar.register(PluginName.parse("shop-panel"), __("Shop panel", "shop"), '
+        '[PostTypeName.parse("post"), PostTypeName.parse("product")], Panel.render);',
+    ]
+    if statements != expected_statements:
+        raise SystemExit(f"the editor extensions script's main differs:\n" + "\n".join(statements))
+    editor_plan = (output / "editor-plan.txt").read_text(encoding="utf-8")
+    if editor_plan != "store shop.editor.Counter.store\nonLoad shop.editor.Counter.watch\nsidebar shop-panel\n":
+        raise SystemExit(f"the editor extensions compile's editor plan differs: {editor_plan!r}")
+    emitted = sorted(path.relative_to(output / "tsx").as_posix() for path in (output / "tsx").rglob("*.tsx"))
+    # Neither the block views nor the block builder reach the extensions script.
+    for absent in ("shop/editor/BannerEditor.tsx", "shop/editor/NoteViews.tsx", "shop/Site.tsx"):
+        if absent in emitted:
+            raise SystemExit(f"the editor extensions compile emitted {absent}: {emitted}")
+    if (output / "static-block-plan.json").exists():
+        raise SystemExit("the editor extensions compile wrote a block plan")
+    return len(expected_statements)
 
 
 def check_negative(haxe: str, port: int, api: Path, scratch: Path, entry_point: str) -> None:
     path, line, message = NEGATIVE_CASES[entry_point]
-    result = compile_entry(haxe, port, entry_point, api, scratch / entry_point)
+    # Editor entries are typed by the editor extensions script's compile.
+    extensions = entry_point in EXTENSIONS_CASES
+    result = compile_entry(haxe, port, entry_point, api, scratch / entry_point, extensions)
     lines = [line for line in result.stderr.splitlines() if " : Warning : " not in line]
     errors = [match for match in map(ERROR.match, lines) if match is not None]
     if result.returncode == 0 or not errors:

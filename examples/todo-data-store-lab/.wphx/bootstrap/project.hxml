@@ -1,0 +1,5 @@
+-cp src
+-cp test
+--macro include('todo.lab', true, ['todo.lab.editor'])
+-D wordpress-hx
+--no-output

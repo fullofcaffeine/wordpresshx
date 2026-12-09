@@ -5,12 +5,16 @@ The project declares both blocks in `typed.cards.Site`, in
 `WordPress.plugin({blocks: [...]})`: the dynamic block typed-cards/card,
 whose render function `typed.cards.markup.CardView.render` takes the
 attributes as one `Card`, and the static block typed-cards/note, whose views
-are the static block lane's (test-plugin-blocks.py). One `wphx build` must
-type the plan, type the editor views with Genes from the packaged editor
-entry, compile the markup package through reflaxe.php, write each block's
-`block.json`, bundle one editor script, and register both blocks from the
-plugin's generated PHP, the card with a render adapter as its
-`render_callback`. The test checks:
+are the static block lane's (test-plugin-blocks.py), and two editor
+entries in `editor: [...]`: an `Editor.onLoad` function and an
+`Editor.sidebar`. One `wphx build` must type the plan, type the editor views
+and the editor entries with Genes from the packaged editor entry, in one
+compile each, compile the markup package through reflaxe.php, write each
+block's `block.json`, bundle the block script and the editor extensions
+script, register both blocks from the plugin's generated PHP, the card with
+a render adapter as its `render_callback`, and enqueue the editor extensions
+script on `enqueue_block_editor_assets` except in the widgets editors. The
+test checks:
 
 - the plugin file inventory, that `dist/typed-cards.zip` holds exactly
   those files with the published bytes, both `block.json` files against the
@@ -19,8 +23,9 @@ plugin's generated PHP, the card with a render adapter as its
   wphx-typed-cards-editor), that the editor script registers both blocks,
   and that no server code reached it;
 - the render adapter, which passes the checked attributes as one record,
-  the loader, and the markup class against the goldens reviewed by hand in
-  packages/cli/test/plugin-dynamic-block/expected;
+  and the method that enqueues the editor extensions script, the hook
+  registrations, the loader, and the markup class against the goldens
+  reviewed by hand in packages/cli/test/plugin-dynamic-block/expected;
 - a render function that does not return ServerMarkup, one that takes an
   attribute instead of the record, one renamed with @:native, one in the
   editor package, a hook callback named like the render adapter, and an edit
@@ -33,7 +38,9 @@ plugin's generated PHP, the card with a render adapter as its
 `test-plugin-blocks.py` calls `build` and installs the plugin in the same
 WordPress 7.0 site as the static block plugins
 (test-plugin-blocks-wordpress.sh --dynamic), where both blocks register,
-share one editor script, and are inserted, saved and rendered.
+share one block script, and are inserted, saved and rendered, the editor
+extensions script loads once in the post editor and not in Appearance >
+Widgets, and no request calls _doing_it_wrong().
 """
 
 from __future__ import annotations
@@ -275,6 +282,9 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
         "blocks/note/block.json",
         "editor/editor.js",
         "editor/editor.asset.php",
+        # The editor entries' script, separate from the blocks' script.
+        "editor/extensions.js",
+        "editor/extensions.asset.php",
     ]
     assert sorted(path.relative_to(plugin).as_posix() for path in plugin.rglob("*") if path.is_file()) == sorted(plugin_files)
     assert_public_plugin_permissions(plugin)
@@ -304,6 +314,8 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
         assert actual == (FIXTURE / "expected" / name).read_text(), f"{relative} differs from the reviewed golden {name}:\n{actual}"
     assert (plugin / "includes/register-adapters.php").read_text() == (
         "<?php\n\ndeclare(strict_types=1);\n\n"
+        # The editor extensions script is enqueued in the block editor; block.json registers the block script.
+        "\\add_action( 'enqueue_block_editor_assets', array( \\Typed\\Cards\\PrivateBridge::class, 'enqueueEditorExtensions' ), 10, 0 );\n"
         "\\add_action( 'init', array( \\Typed\\Cards\\PrivateBridge::class, 'registerBlocks' ), 10, 0 );\n"
     )
     assert (plugin / "includes/autoload.php").read_text() == (
@@ -330,8 +342,12 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
         for value in documents
         if value.get("event") == "stage-completed" and value.get("stage") == "browser-emission"
     )
-    # The build names each block it registers: posts store these names.
-    assert browser_emission["payload"]["reason"].endswith("of the blocks typed-cards/card, typed-cards/note"), browser_emission
+    # The build names each block it registers, which posts store, and each editor entry, whose
+    # sidebar name WordPress stores in each user's editor preferences.
+    assert browser_emission["payload"]["reason"] == (
+        "Genes typed the editor views and block.json of the blocks typed-cards/card, typed-cards/note, and the editor "
+        "entries onLoad typed.cards.editor.CardEditor.announce, sidebar typed-cards-card-editor"
+    ), browser_emission
     return {
         "plugin": plugin,
         "slug": SLUG,

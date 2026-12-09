@@ -1333,6 +1333,95 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         '{title: "Card", category: Widgets, edit: NoteViews.edit}',
         "Blocks.dynamicBlock needs render, the markup function that writes the block's HTML on the server",
     ),
+    # Editor entries (Editor.sidebar, Editor.store, Editor.onLoad) in the
+    # server compile, which sees the editor package fixture.editor as stubs.
+    "EditorEntryNotCall": (
+        10,
+        "Board.watch",
+        "Each WordPress.plugin editor entry must be exactly one Editor.sidebar, Editor.store or Editor.onLoad call",
+    ),
+    "EditorNotArray": (
+        10,
+        "Board.entries",
+        "WordPress.plugin editor must be an inline array of Editor.sidebar, Editor.store and Editor.onLoad calls",
+    ),
+    "EditorOutsidePlugin": (9, "Editor.onLoad(Board.watch)", "Editor.onLoad must be listed in WordPress.plugin({editor: [...]})"),
+    "EditorMemberOutsideEditor": (
+        10,
+        "NegativeTitles.decorate",
+        "Editor.onLoad names browser code: the function must be a public static function () -> Void of a class in the "
+        "editor package, which only the editor compile types",
+    ),
+    "EditorSidebarViewNotMember": (
+        10,
+        "() -> null",
+        "Editor.sidebar names browser code: its view must be a public static function () -> ReactNode of a class in "
+        "the editor package, which only the editor compile types",
+    ),
+    "EditorStoreTwice": (
+        10,
+        "Board.store",
+        "Editor.store lists fixture.editor.Board.store twice; WordPress's data registry registers a store once",
+    ),
+    "EditorOnLoadTwice": (
+        10,
+        "Board.watch",
+        "Editor.onLoad lists fixture.editor.Board.watch twice; the editor script would call it twice",
+    ),
+    "EditorSidebarDuplicateName": (
+        12,
+        "Readiness.compact",
+        "Two sidebars are named hook-tracer-readiness; WordPress registers one editor plugin per name, so give one of "
+        'them another name with name: "..."',
+    ),
+    "EditorSidebarNoTitle": (
+        10,
+        '{postTypes: ["post"]}',
+        "Editor.sidebar needs title, the literal text that heads the sidebar and labels its entry in the editor's "
+        "Options menu",
+    ),
+    "EditorSidebarTitleNotLiteral": (
+        10,
+        "Board.title",
+        "Editor.sidebar title must be a literal string; the editor script translates it with the plugin's text domain",
+    ),
+    "EditorSidebarTitleSpaces": (
+        10,
+        '"Readiness "',
+        "Editor.sidebar title must be 1 to 100 characters, without line breaks, other control characters, or spaces "
+        "at either end",
+    ),
+    "EditorSidebarUnknownOption": (10, '"yes"', "Editor.sidebar has no option icon; its options are title, postTypes and name"),
+    "EditorSidebarNameOneWord": (
+        10,
+        '"readiness"',
+        "Editor.sidebar name readiness must be two or more words of lowercase letters and digits joined by hyphens, "
+        'starting with a letter, such as "hook-tracer-readiness"',
+    ),
+    "EditorSidebarNameNotLiteral": (
+        10,
+        "Board.title",
+        'Editor.sidebar name must be a literal string, such as "hook-tracer-readiness"',
+    ),
+    "EditorSidebarDerivedNameInvalid": (
+        10,
+        "Readiness.render",
+        "Editor.sidebar would name the sidebar 2fa-tools-readiness from the plugin slug and the class name Readiness, "
+        "but a sidebar name is two or more words of lowercase letters and digits joined by hyphens, starting with a "
+        'letter; give the sidebar a name, such as name: "my-2fa-tools-readiness"',
+    ),
+    "EditorSidebarPostTypesEmpty": (
+        10,
+        "[]",
+        "Editor.sidebar postTypes lists no post type; leave it out to show the sidebar in every block editor",
+    ),
+    "EditorSidebarPostTypeInvalid": (
+        11,
+        '"Page"',
+        "Editor.sidebar post type Page is not a post type name: a lowercase letter, then up to 19 lowercase letters, "
+        "digits or underscores",
+    ),
+    "EditorSidebarPostTypeTwice": (11, '"post"', "Editor.sidebar postTypes lists post twice"),
     "BlocksEntryNotCall": (
         9,
         "banner",
@@ -1691,6 +1780,7 @@ PROJECT_IDS = {
     "SettingsCoreOptionWidget": "widget",
     "SettingsCoreOptionFtp": "ftp",
     "BlocksDerivedNameInvalid": "2fa-tools",
+    "EditorSidebarDerivedNameInvalid": "2fa-tools",
     "BlocksDerivedNameCore": "core",
 }
 
@@ -1891,7 +1981,7 @@ def check_positive(scratch: Path, module: str, expected_name: str, project_id: s
         )
 
 
-POSITIVE_PLANS = ("hooks", "rest", "settings", "markup", "declared", "wpslug", "core", "lifecycle", "blocks")
+POSITIVE_PLANS = ("hooks", "rest", "settings", "markup", "declared", "wpslug", "core", "lifecycle", "blocks", "extensions")
 
 
 def check_codec_round_trip(scratch: Path) -> None:
@@ -3438,6 +3528,7 @@ def main() -> None:
         check_positive(scratch, "fixture.core.Site", "core-plan.json")
         check_positive(scratch, "fixture.lifecycle.Site", "lifecycle-plan.json")
         check_positive(scratch, "fixture.blocks.Site", "blocks-plan.json")
+        check_positive(scratch, "fixture.extensions.Site", "extensions-plan.json")
         check_redeclared(scratch)
         check_stub_scan(scratch)
         check_codec_round_trip(scratch)

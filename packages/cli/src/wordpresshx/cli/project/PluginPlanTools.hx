@@ -40,6 +40,11 @@ class PluginPlanTools {
 		sanitize callbacks are compiled by stock Haxe, so they are what require
 		the private runtime.
 	**/
+	/** Whether the plugin has an editor script: it declares blocks or `editor` entries. */
+	public static function hasEditorScript(plan:PluginPlan):Bool {
+		return plan.blocks.length > 0 || plan.editor.length > 0;
+	}
+
 	public static function hasPrivateRuntime(plan:PluginPlan):Bool {
 		return privateCallbacks(plan).length > 0 || plan.routes.length > 0 || plan.settingsPages.length > 0;
 	}

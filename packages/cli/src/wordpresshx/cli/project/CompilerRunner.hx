@@ -55,9 +55,9 @@ class CompilerRunner {
 			return;
 		}
 		PluginCompilationRegistry.put(context.bootstrap.root, plan);
-		// The blocks are browser Haxe: Genes types the plan's blocks, which the entry
-		// point declares, in the same stage.
-		if (plan.blocks.length > 0) {
+		// The blocks and editor entries are browser Haxe: Genes types them, as the entry
+		// point declares them, in the same stage.
+		if (plan.blocks.length > 0 || plan.editor.length > 0) {
 			PluginCompilationRegistry.putEditor(context.bootstrap.root, PluginEditorBuild.compile(context, plan));
 		}
 		try {

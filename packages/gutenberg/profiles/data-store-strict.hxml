@@ -1,8 +1,8 @@
 profiles/hxx-common.hxml
 -D wordpress_hx_browser_hxx_catalog=data-store
 -D js-source-map
-# The source is the example in examples/todo-data-store-lab/src. Genes names files outside
-# this root haxe://classpath/...; the repository root keeps it a relative path.
+# The fixture is the raw-SDK form of the todo-data-store-lab example, which `wphx build`
+# builds from examples/todo-data-store-lab. Source map paths stay relative to the repository root.
 -D genes.source_map_root=../..
--cp ../../examples/todo-data-store-lab/src
+-cp test/data-store-fixture/src
 -main todo.lab.Main

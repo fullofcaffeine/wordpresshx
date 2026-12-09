@@ -453,7 +453,14 @@ parsers. The public surface wraps native `registerPlugin`, `unregisterPlugin`,
 `ToggleControl` APIs. WordPress still owns the registry, editor store, SlotFill
 runtime, components, and focus model.
 
-The normal application source is dense Haxe/HXX:
+A wphx plugin declares a sidebar in one line,
+`Editor.sidebar(Runway.render, {title: "Todo Studio readiness", postTypes: ["post"]})`
+(see [`examples/editor-sidebar`](../../examples/editor-sidebar/README.md)),
+and `wphx build` replays it as a call to `EditorSidebar.register` in this
+package, which renders the Options-menu entry and the `PluginSidebar` around
+the view, as its own component, for the listed post types. Without wphx, the
+same surface is ordinary Haxe/HXX, as in the raw-SDK fixture
+`test/editor-plugin-fixture`:
 
 ```haxe
 private static final pluginName =
@@ -492,21 +499,16 @@ nested `<>...</>` fragments remain supported. There is no authored JS/TS
 registration file, browser HXX parser, private Gutenberg import, or recreated
 SlotFill implementation.
 
-Run the deterministic build and real editor proof while retaining an
-inspectable plugin and screenshot:
-
-```sh
-SDK063_VISUAL_OUTPUT=packages/gutenberg/sdk063-preview \
-  bash packages/gutenberg/scripts/test-editor-plugin.sh
-```
-
-Use `--skip-wordpress` for the compile, strict-TypeScript, official bundle,
-replay, generated-plugin, and PHP-matrix checks only. The complete lane also
-installs the generated plugin on exact WordPress 7.0/MySQL and uses real
-Chromium to prove keyboard opening through the `menuitemcheckbox` SlotFill,
-bounded keyboard focus entry, keyboard and mouse state changes, focus-preserving
-close through the pinned toolbar control, zero serious/critical axe findings,
-post-only visibility, public unregister behavior, and zero console/page errors.
+`bash packages/gutenberg/scripts/test-editor-plugin.sh` checks this surface on
+that fixture without WordPress: formatting and the weak-type scan, two
+identical Genes compiles, the negative fixtures, strict TypeScript, and two
+official bundles. The plugin built from the example with `wphx build` is
+installed and used in WordPress 7.0 and Chromium by
+`bash scripts/examples/test-editor-examples.sh` (keyboard opening through the
+`menuitemcheckbox` SlotFill, bounded keyboard focus entry, keyboard and mouse
+state changes, focus-preserving close through the pinned toolbar control, zero
+serious/critical axe findings, post-only visibility, public unregister
+behavior, a German title, and zero console/page errors).
 
 The editor overlay is selected explicitly with
 `-D wordpress_hx_browser_hxx_catalog=editor-plugin`. It composes with the
@@ -519,12 +521,7 @@ same component, as `editor-plugin` and `data-store` both admit `PanelBody`,
 identical entries (Haxe type, props type, children rule, request and export);
 otherwise the compile fails with `WPX3202` naming both catalogs, and an
 unknown catalog fails with `WPX3201`. `scripts/test-hxx.sh` compiles
-`test/catalog-fixture` with every catalog and checks both failures. The
-editor overlay's source and package checks run as
-`bash packages/gutenberg/scripts/test-editor-plugin.sh`. The Haxe source it
-compiles is the example in
-[`examples/editor-sidebar/src`](../../examples/editor-sidebar/README.md); this
-package keeps only the negative fixtures.
+`test/catalog-fixture` with every catalog and checks both failures.
 
 ## Compile-time-validated WordPress data stores
 
@@ -560,21 +557,19 @@ in ordinary Haxe. WordPress remains runtime owner of Redux registration,
 dispatch, selection, subscriptions, and React updates; WordPressHx adds the
 compile-time contract and Haxe/HXX authoring surface.
 
-Run the deterministic compiler and packaging lane:
+A wphx plugin registers a store with `Editor.store(TodoStore.store)` in
+`WordPress.plugin({editor: [...]})`, as
+[`examples/todo-data-store-lab`](../../examples/todo-data-store-lab/README.md),
+the beginner-oriented walkthrough, does; `wphx build` replays it as
+`DataStores.register`.
 
 ```sh
-bash packages/gutenberg/scripts/test-data-store.sh --skip-wordpress
+bash packages/gutenberg/scripts/test-data-store.sh
 ```
 
-Run the full exact-WordPress and Chromium proof while retaining its generated
-plugin, plan, screenshot, and browser evidence:
-
-```sh
-SDK064_VISUAL_OUTPUT=packages/gutenberg/sdk064-preview \
-  bash packages/gutenberg/scripts/test-data-store.sh
-```
-
-The Haxe source and the reducer unit test this lane compiles are the example in
-[`examples/todo-data-store-lab`](../../examples/todo-data-store-lab/README.md)
-(`src/` and `test/`), which is also the beginner-oriented walkthrough; this
-package keeps only the negative fixtures.
+checks this surface without WordPress on the raw-SDK fixture
+`test/data-store-fixture` (`src/` and its reducer unit test in `test/`):
+formatting and the weak-type scan, two identical Genes compiles, two runs of
+the unit test, the negative fixtures, strict TypeScript, and two official
+bundles. The example's plugin, built with `wphx build`, is installed and used
+in WordPress 7.0 and Chromium by `bash scripts/examples/test-editor-examples.sh`.

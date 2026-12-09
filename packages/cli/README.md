@@ -982,7 +982,7 @@ Plain `wphx build` (and `check` and `build --dry-run`) then:
 5. registers each block from the plugin's generated PHP:
    `register_block_type( __DIR__ . '/../blocks/<name>' )` on `init`.
 
-Every `block.json` names the plugin's one script, as
+Every `block.json` names the plugin's block script, as
 `"editorScript": "file:../../editor/editor.js"`, and `editor/editor.asset.php`
 is the official dependency file of `@wordpress/scripts` with one key added:
 `'handle' => 'wphx-<slug>-editor'`. WordPress 7.0 registers a `block.json`
@@ -993,12 +993,25 @@ the editor loads it once. Without the handle, each block would register the
 same file under its own handle, and the editor would load the script, and
 register every block, once per block. The `wphx-` prefix keeps the handle
 apart from WordPress's own (`code-editor`, `media-editor`) and from other
-plugins'. Two consequences of the shared script: unregistering one block on
-the server leaves its editor registration in place while another block of the
-plugin keeps the script loaded, and `wp_set_script_translations` would run once
-for the script, with the text domain of the first block (translations are not
-supported yet). No hand-written JavaScript, `block.json`, or asset manifest is
-involved. Two builds of the same project are byte-identical.
+plugins'. Every `block.json` also names the plugin slug as its `textdomain`,
+so when the script depends on `wp-i18n` (a view uses `__`), WordPress attaches
+the script's translations once, with that text domain, and loads a language
+pack's file for it,
+`wp-content/languages/plugins/<slug>-<locale>-<md5 of editor/editor.js>.json`;
+the plugin ships no translation files yet (`wordpresshx-khj.1.59`). One
+consequence of the shared script: unregistering one block on the server
+leaves its editor registration in place while another block of the plugin
+keeps the script loaded. No hand-written JavaScript, `block.json`, or asset
+manifest is involved. Two builds of the same project are byte-identical.
+
+WordPress 7.0 also loads every block's editor script in the widgets editors
+(Appearance > Widgets and the Customizer's widgets), where it does not allow
+`wp-editor` (`wp_check_widget_editor_deps` in `wp-includes/widgets.php` calls
+`_doing_it_wrong()`). So the block script may not depend on `wp-editor`: a
+block view that uses `PluginSidebar`, for example, fails as `WPHX3504` with
+"block editor scripts also load in the widgets editor, where wp-editor is not
+allowed; move this to an editor entry". Editor entries have a script of their
+own (see [Editor entries](#editor-entries-sidebars-stores-and-code-that-runs-when-the-editor-loads)).
 
 The bundler gets only `PATH`, `TMPDIR`, `NODE_ENV=production`, and private
 browserslist and Babel cache settings, so variables such as `BROWSERSLIST` or
@@ -1078,8 +1091,139 @@ types from an init macro, as `stubPackage` does, is deprecated in Haxe 5, so
 the move to Haxe 5 will need another way to stand in for these modules.
 
 A project whose editor package has Haxe modules but whose `WordPress.plugin`
-declares no blocks gets the warning `WPHX3507`: nothing builds that code until
-wphx builds editor extensions without blocks.
+declares no blocks and no editor entries gets the warning `WPHX3507`: no
+editor script is built from that code.
+
+### Editor entries: sidebars, stores, and code that runs when the editor loads
+
+`editor` lists what the plugin adds to the block editor besides blocks. Each
+entry is one call that names a public static member of a class in the editor
+package:
+
+```haxe
+final class Site {
+    public static final definition = WordPress.plugin({
+        editor: [
+            Editor.store(TodoStore.store),
+            Editor.onLoad(TodoStore.watch),
+            Editor.sidebar(TodoPanel.render, {title: "Todo data-store lab", postTypes: ["post"]})
+        ]
+    });
+}
+```
+
+- **`Editor.sidebar(view, {title, postTypes, name})`** adds a sidebar with its
+  entry in the editor's Options menu. `view` is a function `() -> ReactNode`,
+  the sidebar's content; the editor renders it as its own component, so it
+  may call hooks. `title` is a literal string, translated with `__` and the
+  plugin slug as the text domain, that heads the sidebar and labels its menu
+  entry. `postTypes` lists the post types whose editor shows the sidebar;
+  without it, every block editor that loads the script shows it. The sidebar
+  is registered with WordPress's editor plugin registry (`registerPlugin`
+  from `@wordpress/plugins`) under the plugin slug and the view's class name
+  in lowercase words joined by hyphens, which also names the sidebar:
+  `Runway` in `todo-readiness` is `todo-readiness-runway`. WordPress stores
+  which sidebar is open and pinned under that name, so
+  `name: "todo-readiness-runway"` keeps it when the class is renamed, and
+  gives a name when the derived one is not valid (a slug that starts with a
+  digit). `wphx build` reports the names in the `browser-emission` stage. The
+  Gutenberg SDK function that renders it is
+  `wordpress.hx.gutenberg.editor.EditorSidebar.register`.
+- **`Editor.store(field)`** registers a typed store with WordPress's
+  `@wordpress/data` registry: a public static field of type
+  `TypedDataStore<State, Action>`, made with `DataStore.define`.
+- **`Editor.onLoad(function)`** calls a public static function `() -> Void`
+  once when the script loads, for what the other entries do not declare: a
+  subscription, a `@wordpress/hooks` filter, another registration.
+
+The entries run in a second script, the editor extensions script
+`editor/extensions.js`, in the order listed. wphx compiles it from the same
+packaged entry module, with Genes, in a compile of its own that reads only
+`editor`, and bundles it with `@wordpress/scripts`; its dependency file,
+`editor/extensions.asset.php`, is published as `@wordpress/scripts` wrote it.
+The generated PHP enqueues it on `enqueue_block_editor_assets`, under the
+handle `wphx-<slug>-editor-extensions`, in the footer, with the plugin's
+translations (its slug as the text domain) when it depends on `wp-i18n`:
+
+```php
+public static function enqueueEditorExtensions(): void {
+	if ( \wp_script_is( 'wp-edit-widgets', 'enqueued' ) || \wp_script_is( 'wp-customize-widgets', 'enqueued' ) ) {
+		return;
+	}
+	$asset = require __DIR__ . '/../editor/extensions.asset.php';
+	\wp_enqueue_script( 'wphx-todo-readiness-editor-extensions', \plugins_url( 'editor/extensions.js', \dirname( __DIR__ ) . '/todo-readiness.php' ), $asset['dependencies'], $asset['version'], array(
+		'in_footer' => true,
+	) );
+	if ( \in_array( 'wp-i18n', $asset['dependencies'], true ) ) {
+		\wp_set_script_translations( 'wphx-todo-readiness-editor-extensions', 'todo-readiness' );
+	}
+}
+```
+
+WordPress fires `enqueue_block_editor_assets` in every block editor: the post
+editor, the site editor, and the widgets editors of Appearance > Widgets and
+the Customizer. The widgets editors enqueue `wp-edit-widgets` or
+`wp-customize-widgets` first, and WordPress does not allow `wp-editor` beside
+them, which a sidebar needs; so the method skips them, on the same test
+WordPress uses for its warning. The script therefore loads in the post editor
+and the site editor. `postTypes` is compared with `core/editor`'s current post
+type, which in the site editor is the type of the edited entity, such as
+`wp_template`; no test covers the site editor yet.
+
+The two scripts are bundled separately, so code that both reach, such as a
+class that a block view and a sidebar both use, is in each of them. A store
+that `Editor.store` registers is registered only where the editor extensions
+script loads; a block view can read it with the same `TypedDataStore` value
+(WordPress's data registry finds a store by its key), but not in the widgets
+editors, where it is not registered. Keep a block's views independent of the
+editor entries' stores, or register the store from code that the block views
+run.
+
+Both server and editor compiles read `editor`. The server compile records each
+entry in the plugin plan (a sidebar by its name, a store or onLoad function by
+its Haxe path); the editor extensions compile types each registration where it
+is written, so a view that is not `() -> ReactNode`, an onLoad function that
+is not `() -> Void`, and a store field that is not a `TypedDataStore` fail at
+the member, as `WPHX2002`. The plan and that compile must list the same
+entries in the same order, or the build fails as `WPHX3301`. Compile errors in
+`Site.hx` include: an entry that is not one of the three calls, a call outside
+`WordPress.plugin({editor: [...]})`, a member outside the editor package (a
+markup function, a server class, a lambda), a sidebar without `title`, a
+title that is not a literal or has spaces at either end, an unknown option, a
+`name` that is not two or more lowercase words, two sidebars with one name, an
+empty, repeated or invalid post type, and one store or onLoad function listed
+twice.
+
+Limits: `PluginSidebar` and `PluginSidebarMoreMenuItem` are the only editor
+SlotFills, and the sidebar has no icon option (the catalogs admit no other
+SlotFill and no icon prop yet); body strings are translated with `__` and the
+text domain written by hand (the editor half of `tr` is part of
+`wordpresshx-khj.1.9`); stores are checked for their type, not for their key;
+editor stylesheets are not published (`WPHX3505`); and the store caveat
+above.
+
+What checks it: `packages/cli/scripts/test-project-api.py` compiles a plugin
+with a store, an onLoad function and two sidebars to a hand-written plan, and
+each compile error above to its hand-written message and position;
+`packages/cli/scripts/test-editor-entry.py` checks that the block script's
+compile registers only the blocks and the editor extensions compile runs only
+the three entries, in order, with the sidebar's derived name, its translated
+title and its post types, and refuses the wrong types at the member;
+`scripts/scaffold/test-plugin-blocks.py` refuses a `PluginSidebar` in a block
+view and a block view that imports `@wordpress/core-data` (`WPHX3504`);
+`scripts/scaffold/test-plugin-dynamic-block.py` gives the blocks lane's plugin
+an `Editor.onLoad` entry and a sidebar beside its two blocks and checks, in
+WordPress 7.0, that the post editor loads the block script and the editor
+extensions script once each and runs the entries, and that Appearance >
+Widgets loads only the block script, with no `_doing_it_wrong()` call; and
+`scripts/examples/test-editor-examples.sh` builds
+[`examples/editor-sidebar`](../../examples/editor-sidebar/README.md) and
+[`examples/todo-data-store-lab`](../../examples/todo-data-store-lab/README.md)
+with `wphx build`, installs their ZIPs in WordPress 7.0, checks how the
+adapter enqueues their script in the post editor and skips it beside
+`wp-edit-widgets`, and uses their sidebars in the block editor with
+Playwright, including the sidebar's title in German for a German-speaking
+user.
 
 ### Dynamic blocks
 
@@ -1222,9 +1366,8 @@ receive `$content`, the `WP_Block`, or block context, and does not call
 only through that function (an extra CSS class, the generated `wp-block-*`
 class, colors, spacing, typography) do not reach the front end, while the ones
 it applies by filtering the rendered HTML's first tag on `render_block` (custom
-CSS, block visibility) do. Stylesheets, view scripts, editor scripts without a
-block, and other editor surfaces are not wired into `wphx build` yet, and no
-test covers `wphx dev` with blocks.
+CSS, block visibility) do. Stylesheets and view scripts are not wired into
+`wphx build` yet, and no test covers `wphx dev` with blocks or editor entries.
 
 What checks it:
 
@@ -2032,14 +2175,14 @@ offset or order options; and `wphx dev` with the API is untested.
 ## The plugin plan
 
 `WordPress.plugin` runs in the stock Haxe typing compile and writes what it
-collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v14`).
+collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v15`).
 `wphx` reads the plan, checks it again, and emits the PHP from it. The
 packaged compile-time API holds the shared parts, so the macro and the reader
 cannot drift apart:
 
 - `project-api/wordpresshx/plan/PluginPlan.hx` holds the plan types. They
-  describe WordPress semantics (hooks, routes, settings, blocks, the
-  lifecycle callbacks) and
+  describe WordPress semantics (hooks, routes, settings, blocks, editor
+  entries, the lifecycle callbacks) and
   import nothing from the PHP compiler; the `php` options are the only
   target-specific values. The macro collects into these types, and the CLI
   emitters read them (`src/wordpresshx/cli/project/PluginPlanTools.hx` adds
