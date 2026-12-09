@@ -783,6 +783,13 @@ private typedef PlannedMarkupFunction = {
 
 	/** The planned result of a hook or sanitize callback in `wordpress-hx-private-callbacks`; null elsewhere. */
 	final result:Null<PluginHookValue>;
+
+	/**
+		The parameter that takes a loader's result, second after the
+		attributes record or the settings object, with the result's
+		`RestRules.responseSignature`; null when the function has no loader.
+	**/
+	final loaded:Null<{name:String, signature:String}>;
 }
 
 private typedef HookContract = {
@@ -806,6 +813,17 @@ private typedef HookReference = {
 private typedef DeclaredContract = {
 	final contract:PluginHookContract;
 	final declaration:String;
+}
+
+/** A loader as `WordPress.loaderCall` read it, before the markup function names the parameter that takes its result. */
+private typedef LoadedCall = {
+	final display:String;
+
+	/** Its return type as written. */
+	final shown:String;
+
+	final result:PluginResponse;
+	final loader:String->PluginLoader;
 }
 
 /** A resolved public static project method, before hook- or route-specific checks. */
@@ -1453,6 +1471,13 @@ final class WordPress {
 			Context.error(label + " must be listed in WordPress.plugin({blocks: [...]})", Context.currentPos());
 		}
 		final fields = blockOptionFields(optionsExpr, label);
+		final staticLoad = isDynamic ? null : fields.get("load");
+		if (staticLoad != null) {
+			Context.error(label
+				+
+				" has no load: a static block shows the HTML its save view stored in the post, so the server reads no data for it; use Blocks.dynamicBlock with load and render",
+				staticLoad.pos);
+		}
 		for (name in (isDynamic ? ["save", "deprecations"] : ["render"])) {
 			final misplaced = fields.get(name);
 			if (misplaced != null) {
@@ -1494,7 +1519,7 @@ final class WordPress {
 			editorBlocks.push(editorRegistration(isDynamic, name, attributesExpr, nameExpr, fields, optionsExpr));
 		} else if (isDynamic) {
 			attributes = recordFields(owner);
-			render = renderCall(fields.get("render"), owner, name);
+			render = renderCall(fields.get("render"), owner, name, fields.get("load"));
 			final method = PhpTargetRules.adapterMethodKey(PhpTargetRules.renderMethod(name));
 			for (existing in blocks) {
 				if (existing.value.render != null
@@ -1691,10 +1716,11 @@ final class WordPress {
 
 	/**
 		A dynamic block's render function: a public static function of the
-		markup package that takes the attributes record, then settings
+		markup package that takes the attributes record, then the result of
+		the block's loader when it has one (`loadExpr`), then settings
 		classes, and returns `ServerMarkup`.
 	**/
-	static function renderCall(expression:Expr, owner:ClassType, block:String):PluginRenderCall {
+	static function renderCall(expression:Expr, owner:ClassType, block:String, loadExpr:Null<Expr>):PluginRenderCall {
 		final label = "The render function of " + block;
 		final method = staticMethod(expression, label);
 		final pack = markupPackage();
@@ -1721,12 +1747,140 @@ final class WordPress {
 		if (!isServerMarkup(method.result)) {
 			Context.error(label + " must return ServerMarkup, the escaped HTML of server HXX; " + shown + " does not", expression.pos);
 		}
+		final second = method.arguments[1];
+		if (loadExpr == null) {
+			if (second != null && !isObjectType(second.t)) {
+				Context.error(label
+					+ " takes "
+					+ second.name
+					+ ":"
+					+ TypeTools.toString(second.t)
+					+ " after the attributes, but the block has no load: only a loader's result or a settings class may follow the attributes. "
+					+ "Add load: with a function of the private runtime that returns it, or remove the parameter",
+					expression.pos);
+			}
+			return {
+				className: method.className,
+				methodName: method.methodName,
+				attributesName: first.name,
+				settings: settingsParameters(method.arguments.slice(1), label, "the block's attributes", expression.pos),
+				loader: null,
+				location: method.location
+			};
+		}
+		final loaded = loaderCall(loadExpr, owner, "The loader of " + block);
+		final expected = "render(" + lowerFirst(owner.name) + ":" + owner.name + ", " + "data:" + loaded.shown + ", ...settings):ServerMarkup";
+		takesLoaded(second, loaded, label, shown, expected, expression.pos);
 		return {
 			className: method.className,
 			methodName: method.methodName,
 			attributesName: first.name,
-			settings: settingsParameters(method.arguments.slice(1), label, "the block's attributes", expression.pos),
+			settings: settingsParameters(method.arguments.slice(2), label, "the block's attributes and the loader's result", expression.pos),
+			loader: loaded.loader(second.name),
 			location: method.location
+		};
+	}
+
+	/**
+		Check that a markup function's parameter `parameter` takes a loader's
+		result: required, and of the type the loader returns, compared as the
+		adapter rebuilds it (`loaderValue`), field by field.
+	**/
+	static function takesLoaded(parameter:Null<{name:String, opt:Bool, t:Type}>, loaded:LoadedCall, label:String, shown:String, expected:String,
+			position:Position):Void {
+		if (parameter == null || isObjectType(parameter.t)) {
+			Context.error(label + " must take the result of its loader " + loaded.display + " next, as " + expected + "; " + shown + " does not", position);
+		}
+		if (parameter.opt) {
+			Context.error(label + " parameter " + parameter.name + " must be required: the adapter always passes the loader's result", position);
+		}
+		final actual = loaderValue(parameter.t, label + " parameter " + parameter.name, null, position, true);
+		if (RestRules.responseSignature(actual, false) != RestRules.responseSignature(loaded.result, false)) {
+			Context.error(label + " parameter " + parameter.name + " has type " + TypeTools.toString(parameter.t) + ", but its loader " + loaded.display
+				+ " returns " + loaded.shown + "; they must be the same type, as in " + expected,
+				position);
+		}
+	}
+
+	/**
+		A loader: a public static function of the private runtime, outside the
+		markup and editor packages, that may read WordPress through
+		`wordpresshx.api`. A block's loader may take its attributes record
+		(`owner`) first, an intro's loader (`owner` null) takes the page's
+		settings class (`pageClass`) or nothing; then a block's loader takes
+		settings classes. It returns a record or an Array that markup can
+		take (`loaderValue`, `PluginPlanRules.markupValue`).
+	**/
+	static function loaderCall(expression:Expr, owner:Null<ClassType>, label:String, ?pageClass:String):LoadedCall {
+		final method = staticMethod(expression, label,
+			"an inline loader (an anonymous function) is not supported yet, so declare the loader as a public static function outside the markup package and name it here");
+		final role = label + " " + method.display;
+		final pack = markupPackage();
+		if (inMarkupPackage(method.className)) {
+			Context.error(role
+				+ " is in the markup package "
+				+ pack
+				+
+				", which reflaxe.php compiles into the plugin's public PHP and which cannot read WordPress. A loader runs in the private runtime, where it may use wordpresshx.api, so declare it outside "
+				+ pack,
+				expression.pos);
+		}
+		final arguments = method.arguments;
+		var attributesName:Null<String> = null;
+		var rest = arguments;
+		final ownerPath = owner == null ? null : owner.pack.concat([owner.name]).join(".");
+		if (ownerPath != null && arguments.length > 0 && classPath(arguments[0].t) == ownerPath) {
+			if (arguments[0].opt || !exactly(arguments[0].t, type -> classPath(type) == ownerPath)) {
+				Context.error(role + " parameter " + arguments[0].name + " must be required and not nullable: the adapter always passes the attributes",
+					expression.pos);
+			}
+			attributesName = arguments[0].name;
+			rest = arguments.slice(1);
+		}
+		final takes = owner == null ? "an intro's loader takes nothing, or the page's settings class "
+			+ pageClass : "a block's loader takes the attributes record "
+			+ owner.name
+			+ " first, if it needs it, and then settings classes of the plugin";
+		for (index in 0...rest.length) {
+			final argument = rest[index];
+			final path = classPath(argument.t);
+			if (!isObjectType(argument.t) || (ownerPath != null && path == ownerPath)) {
+				Context.error(role + " parameter " + argument.name + " has type " + TypeTools.toString(argument.t) + "; " + takes, expression.pos);
+			}
+			if (owner == null && (path != pageClass || index > 0)) {
+				Context.error(role + " parameter " + argument.name + " has type " + TypeTools.toString(argument.t) + "; " + takes, expression.pos);
+			}
+		}
+		final settings:Array<PluginSettingsParameter> = owner == null ? [
+			for (argument in rest) {
+				if (argument.opt || !exactly(argument.t, type -> classPath(type) == pageClass)) {
+					Context.error(role + " parameter " + argument.name + " must be required and not nullable: the adapter always passes the settings",
+						expression.pos);
+				}
+				{name: argument.name, className: pageClass};
+			}
+		] : settingsParameters(rest, role, "the attributes record", expression.pos);
+		if (isVoid(method.result)) {
+			Context.error(role + " returns Void; it returns the data the markup function takes: " + LOADER_SHAPES, expression.pos);
+		}
+		final result = loaderValue(method.result, role, null, expression.pos, false);
+		final refused = PluginPlanRules.markupValue(result);
+		if (refused != null) {
+			Context.error(role + " returns " + TypeTools.toString(method.result) + ", but " + refused + "; " + LOADER_SHAPES, expression.pos);
+		}
+		return {
+			display: method.display,
+			shown: TypeTools.toString(method.result),
+			result: result,
+			loader: parameter -> {
+				className: method.className,
+				methodName: method.methodName,
+				attributesName: attributesName,
+				settings: settings,
+				result: result,
+				parameter: parameter,
+				location: method.location
+			}
 		};
 	}
 
@@ -1774,7 +1928,7 @@ final class WordPress {
 		};
 		for (entry in written) {
 			switch entry.field {
-				case "name" | "render":
+				case "name" | "render" | "load":
 				case "deprecations":
 					options.push({field: entry.field, expr: deprecationsForBuilder(entry.expr)});
 				case _:
@@ -2455,7 +2609,8 @@ final class WordPress {
 		if (options.settingsPages.length > 0) {
 			var generated = PhpTargetRules.settingsRegistrationMethods();
 			for (page in options.settingsPages) {
-				generated = generated.concat(PhpTargetRules.settingsPageMethods(page.slug, [for (setting in page.settings) setting.name]));
+				generated = generated.concat(PhpTargetRules.settingsPageMethods(page.slug, [for (setting in page.settings) setting.name],
+					page.introLoader != null));
 			}
 			for (method in generated) {
 				final owner = owners.get(method);
@@ -2479,6 +2634,17 @@ final class WordPress {
 				Context.error(owner + " would share the PHP adapter method name " + method + " with the render adapter of the block " + block.value.name
 					+ "; PHP method names are case-insensitive, so rename " + owner + " or give the block another name",
 					block.position);
+			}
+			final render = block.value.render;
+			if (render != null && render.loader != null) {
+				final loadMethod = PhpTargetRules.loadMethod(block.value.name);
+				final loadOwner = owners.get(PhpTargetRules.adapterMethodKey(loadMethod));
+				if (loadOwner != null) {
+					Context.error(loadOwner + " would share the PHP adapter method name " + loadMethod
+						+ " with the method that calls the loader of the block " + block.value.name + "; PHP method names are case-insensitive, so rename "
+						+ loadOwner + " or give the block another name",
+						block.position);
+				}
 			}
 		}
 		if (options.routes.length > 0) {
@@ -2585,8 +2751,8 @@ final class WordPress {
 			switch options.expr {
 				case EObjectDecl(fields):
 					for (field in fields) {
-						if (["title", "sanitize", "intro"].indexOf(field.field) < 0) {
-							Context.error("Unknown SettingsPage.of option " + field.field + "; a settings page takes title, sanitize, and intro",
+						if (["title", "sanitize", "intro", "load"].indexOf(field.field) < 0) {
+							Context.error("Unknown SettingsPage.of option " + field.field + "; a settings page takes title, sanitize, intro, and load",
 								field.expr.pos);
 						}
 						if (values.exists(field.field)) {
@@ -2595,7 +2761,7 @@ final class WordPress {
 						values.set(field.field, field.expr);
 					}
 				case _:
-					Context.error("SettingsPage.of options must be an inline object with title, sanitize, or intro", options.pos);
+					Context.error("SettingsPage.of options must be an inline object with title, sanitize, intro, or load", options.pos);
 			}
 		}
 		final collected = settingsFields(owner, className, pluginSlug);
@@ -2659,6 +2825,13 @@ final class WordPress {
 			}
 		}
 		final introExpr = values.get("intro");
+		final loadExpr = values.get("load");
+		if (loadExpr != null && introExpr == null) {
+			Context.error("SettingsPage.of load gives the intro its data, but this page has no intro; add intro: with a function of the markup package, or remove load",
+				loadExpr.pos);
+		}
+		final loaded = loadExpr == null ? null : loaderCall(loadExpr, null, "SettingsPage.of load", className);
+		final intro = introExpr == null ? null : settingsIntro(introExpr, className, loaded);
 		final page:PluginSettingsPage = {
 			className: className,
 			slug: slug,
@@ -2666,7 +2839,8 @@ final class WordPress {
 			menuTitle: title,
 			capability: SettingsCapability.ManageOptions,
 			settings: settings,
-			intro: introExpr == null ? null : settingsIntro(introExpr, className),
+			intro: intro,
+			introLoader: loaded == null || intro == null ? null : loaded.loader(introLoadedName(introExpr)),
 			location: sourceLocation(position)
 		};
 		checkPlannedPage(page, pages.length, position, [for (entry in collected) entry.position], [
@@ -3068,11 +3242,12 @@ final class WordPress {
 		settings object and prints its result between the heading and the
 		form without escaping it again. So it must be server HXX: a function
 		of the markup package that returns exactly `ServerMarkup` and takes
-		exactly the page's settings class. This stock compile sees only its
+		exactly the page's settings class, then the result of the page's
+		loader when it has one (`loaded`). This stock compile sees only its
 		signature; the reflaxe.php compile of the package checks it again
 		(checkMarkupCallbacks).
 	**/
-	static function settingsIntro(expression:Expr, className:String):PluginHookCallback {
+	static function settingsIntro(expression:Expr, className:String, loaded:Null<LoadedCall>):PluginHookCallback {
 		final label = "SettingsPage.of intro";
 		final method = staticMethod(expression, label);
 		if (!inMarkupPackage(method.className)) {
@@ -3085,7 +3260,7 @@ final class WordPress {
 				+ ": only that package compiles server HXX, which escapes every value the page prints",
 				expression.pos);
 		}
-		final expected = "(settings:" + simpleName(className) + "):ServerMarkup";
+		final expected = "(settings:" + simpleName(className) + (loaded == null ? "" : ", data:" + loaded.shown) + "):ServerMarkup";
 		if (!exactly(method.result, isServerMarkup)) {
 			Context.error(label
 				+ " "
@@ -3098,7 +3273,8 @@ final class WordPress {
 				expression.pos);
 		}
 		final arguments = method.arguments;
-		if (arguments.length != 1 || arguments[0].opt || !exactly(arguments[0].t, type -> classPath(type) == className)) {
+		final count = loaded == null ? 1 : 2;
+		if (arguments.length != count || arguments[0].opt || !exactly(arguments[0].t, type -> classPath(type) == className)) {
 			final actual = "(" + [
 				for (argument in arguments)
 					(argument.opt ? "?" : "") + argument.name + ":" + TypeTools.toString(argument.t)
@@ -3108,10 +3284,15 @@ final class WordPress {
 				+ method.display
 				+ " takes "
 				+ actual
-				+ ", but the page passes its settings object: "
+				+ ", but the page passes its settings object"
+				+ (loaded == null ? "" : " and then the result of its loader " + loaded.display)
+				+ ": "
 				+ method.display
 				+ expected,
 				expression.pos);
+		}
+		if (loaded != null) {
+			takesLoaded(arguments[1], loaded, label + " " + method.display, method.display, method.display + expected, expression.pos);
 		}
 		return {
 			className: method.className,
@@ -3121,6 +3302,11 @@ final class WordPress {
 			returnType: HookMarkup,
 			location: method.location
 		};
+	}
+
+	/** The name of an intro's second parameter, which takes its loader's result; settingsIntro checked that it has one. */
+	static function introLoadedName(expression:Expr):String {
+		return staticMethod(expression, "SettingsPage.of intro").arguments[1].name;
 	}
 
 	/** A sanitize callback has the shape `(value:T) -> T`, with T the settings field's type. */
@@ -4076,6 +4262,155 @@ final class WordPress {
 	}
 
 	/**
+		A loader's result, or a part of it, as the adapter rebuilds it for a
+		markup function: the shapes of a REST answer (`responseType`), with
+		messages about markup. The result comes from the private runtime,
+		which stock Haxe compiles, where an unchecked conversion can turn any
+		String into any abstract over String. So no abstract other than an
+		enum abstract may be in it: markup trusts `ServerMarkup` as escaped
+		HTML and `ValidatedUrl` as a checked URL, and would trust a loader's
+		value just as much. Untrusted text, such as a post title, reaches
+		markup as String, which server HXX escapes where it is written.
+		`parameter` is true for the markup function's parameter that takes
+		the result, whose messages say what it takes rather than returns.
+	**/
+	static function loaderValue(type:Type, role:String, place:Null<String>, position:Position, parameter:Bool, ?written:String,
+			?visiting:Array<String>):PluginResponse {
+		final stack = visiting == null ? [] : visiting;
+		final shown = written == null ? TypeTools.toString(type) : written;
+		final subject = place == null ? role + (parameter ? " has type " : " returns ") + shown : role
+			+ " "
+			+ place
+			+ " has type "
+			+ TypeTools.toString(type);
+		// A markup function's parameter is fixed by taking what the loader returns; a loader by returning something else.
+		final verb = parameter ? "take" : "return";
+		return switch type {
+			case TAbstract(reference, _) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
+				Context.error(subject
+					+ ", but a markup function takes no null; "
+					+
+					(parameter ? "take exactly the type the loader returns, which holds no null" : place == null ? "return an empty Array, or a record with a Bool field that says whether there is a value" : "give the field a value"),
+					position);
+			case TMono(reference) if (reference.get() == null):
+				Context.error(role + (parameter ? " type" : " return type") + " is not known yet; annotate it", position);
+			case TMono(reference):
+				loaderValue(reference.get(), role, place, position, parameter, written, stack);
+			case TLazy(resolve):
+				loaderValue(resolve(), role, place, position, parameter, written, stack);
+			case TType(_, _):
+				final name = TypeTools.toString(type);
+				if (stack.length >= MAX_TYPEDEF_DEPTH || stack.indexOf(name) >= 0) {
+					Context.error(role + (parameter ? " has a type" : " returns a type") + " that contains itself"
+						+ (place == null ? "" : " at " + shortPlace(place)) + "; a loader's result may not grow without end",
+						position);
+				}
+				loaderValue(Context.follow(type, true), role, place, position, parameter, written, stack.concat([name]));
+			case TInst(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "String"):
+				ResponseValue(HookString);
+			case TAbstract(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "Int"):
+				ResponseValue(HookInt);
+			case TAbstract(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "Bool"):
+				ResponseValue(HookBool);
+			case TAbstract(reference, []) if (reference.get().meta.has(":enum")):
+				final enumType = reference.get();
+				final over = TypeTools.toString(enumType.type);
+				final value = loaderValue(enumType.type, role, place, position, parameter, null, stack);
+				switch value {
+					case ResponseValue(HookString) | ResponseValue(HookInt):
+					case _:
+						Context.error(subject + ", an enum abstract over " + over + "; markup takes an enum abstract over String or Int", position);
+				}
+				for (conversion in enumType.from) {
+					Context.error(subject
+						+ ", an enum abstract that converts from "
+						+ TypeTools.toString(conversion.t)
+						+ ", so it can hold a value that is none of its constants; remove the conversion, or "
+						+ verb
+						+ " "
+						+ over,
+						position);
+				}
+				switch value {
+					case ResponseValue(HookString):
+						ResponseStringEnum(enumConstants(enumType, constantString, subject, position));
+					case _:
+						ResponseIntEnum(enumConstants(enumType, constantInt, subject, position));
+				}
+			case TAbstract(reference, _) if (!reference.get().meta.has(":coreType")):
+				Context.error(subject + ", " + brandReason(reference.get(), verb), position);
+			case TInst(reference, [item]) if (reference.get().pack.length == 0 && reference.get().name == "Array"):
+				ResponseList(loaderValue(item, role, place == null ? "item" : place + " item", position, parameter, null, stack));
+			case TAnonymous(anonymous):
+				ResponseRecord(loaderFields(anonymous.get().fields.copy(), role, place, position, parameter, stack));
+			case _:
+				Context.error(subject + ", which cannot reach markup; " + LOADER_SHAPES, position);
+		};
+	}
+
+	static inline final LOADER_SHAPES = "a loader returns a record (an anonymous structure, usually a typedef) whose fields are String, Int, Bool, or enum abstracts over String or Int, or an Array of such records";
+
+	/** Why a loader's result cannot hold this abstract, and what to `verb` (return, or take as a parameter) instead. */
+	static function brandReason(abstractType:AbstractType, verb:String):String {
+		final path = abstractType.pack.concat([abstractType.name]).join(".");
+		final trusted = "which a loader's result cannot hold: the result comes from the private runtime, where stock Haxe can turn any String into "
+			+ abstractType.name
+			+ " with an unchecked conversion, and ";
+		return switch path {
+			case "wordpress.hx.hxx.ServerMarkup":
+				trusted
+				+ "markup would print it without escaping it again; "
+				+ verb
+				+ " the text as String, which server HXX escapes where markup writes it";
+			case "wordpress.hx.output.ValidatedUrl":
+				trusted
+				+ "markup would write it in a URL position without the check Url.literal makes; "
+				+ verb
+				+ " the URL as String";
+			case "wordpress.hx.output.KsesHtml":
+				trusted
+				+ "markup would trust it as HTML for its KSES policy; "
+				+ verb
+				+ " the text as String";
+			case _:
+				trusted + "markup would trust it as that type; " + verb + " its underlying value, or use an enum abstract";
+		};
+	}
+
+	/** The fields of one record of a loader's result, in the order `responseFields` gives a REST answer's. */
+	static function loaderFields(fields:Array<ClassField>, role:String, place:Null<String>, position:Position, parameter:Bool,
+			stack:Array<String>):Array<PluginResponseField> {
+		if (fields.length == 0) {
+			Context.error((place == null ? role + (parameter ? " takes a record" : " returns a record") : role + " " + place + " is a record")
+				+ " without fields, which markup cannot take",
+				position);
+		}
+		final keys = [
+			for (field in fields)
+				field.name => moduleKey(Context.getPosInfos(field.pos).file)
+		];
+		fields.sort((left, right) -> {
+			final leftKey = keys.get(left.name);
+			final rightKey = keys.get(right.name);
+			return leftKey != rightKey ? (leftKey < rightKey ? -1 : 1) : Context.getPosInfos(left.pos).min - Context.getPosInfos(right.pos).min;
+		});
+		final result:Array<PluginResponseField> = [];
+		for (field in fields) {
+			final fieldPlace = (place == null ? "field " : place + " field ") + field.name;
+			if (field.meta.has(":optional")) {
+				Context.error(role + " " + fieldPlace + " must not be optional: markup reads every field", position);
+			}
+			switch field.kind {
+				case FVar(AccNormal, _):
+				case _:
+					Context.error(role + " " + fieldPlace + " must be a plain field, not a property or method", position);
+			}
+			result.push({name: field.name, type: loaderValue(field.type, role, fieldPlace, position, parameter, null, stack)});
+		}
+		return result;
+	}
+
+	/**
 		The fields of one record of a route response, in declaration order.
 		WordPress encodes the generated PHP array as a JSON object.
 	**/
@@ -4126,7 +4461,11 @@ final class WordPress {
 	}
 
 	/** Resolve a named public static method on a primary class in a project source root. */
-	static function staticMethod(expression:Expr, label:String):StaticMethod {
+	/**
+		`anonymous` says why an anonymous function is refused; by default,
+		that WordPress removes a callback by its identity.
+	**/
+	static function staticMethod(expression:Expr, label:String, ?anonymous:String):StaticMethod {
 		final typed = Context.typeExpr(expression);
 		return switch unwrap(typed).expr {
 			case TField(_, FStatic(ownerReference, fieldReference)):
@@ -4166,7 +4505,8 @@ final class WordPress {
 				};
 			case TFunction(_):
 				Context.error(label
-					+ " must be a named public static method: WordPress removes a callback by its exact identity, which an anonymous function does not have",
+					+ " must be a named public static method: "
+					+ (anonymous == null ? "WordPress removes a callback by its exact identity, which an anonymous function does not have" : anonymous),
 					expression.pos);
 			case _:
 				Context.error(label + " must be a public static method reference", expression.pos);
@@ -4758,7 +5098,13 @@ final class WordPress {
 		final hooks = plannedMarkupFunctions("wordpress-hx-markup-callbacks", null, _ -> HookCaller, false);
 		final renders = plannedMarkupFunctions("wordpress-hx-block-renders", PluginPlanRules.validBlockName, block -> BlockCaller(block), false);
 		final intros = plannedMarkupFunctions("wordpress-hx-settings-intros", PluginPlanRules.validSlug, slug -> SettingsPageCaller(slug), false);
-		final planned = hooks.concat(renders).concat(intros);
+		final loaded = plannedLoaded();
+		final planned = hooks.concat([for (entry in renders.concat(intros)) withLoaded(entry, loaded)]);
+		for (key in loaded.keys()) {
+			if (!Lambda.exists(planned, entry -> entry.loaded != null && loadedKey(entry.caller) == key)) {
+				Context.fatalError("wordpress-hx-markup-loaded names " + key + ", which renders or prints no markup function", Context.currentPos());
+			}
+		}
 		if (planned.length == 0) {
 			return;
 		}
@@ -4767,6 +5113,56 @@ final class WordPress {
 				checkMarkupCallback(entry, types);
 			}
 		});
+	}
+
+	/**
+		The entries of `wordpress-hx-markup-loaded`, each
+		`block:<block name>=<parameter>:<signature>` or
+		`intro:<page slug>=<parameter>:<signature>`, separated by `;`: the
+		markup function's parameter that takes a loader's result, and that
+		result as `RestRules.responseSignature` writes it (which writes `;`
+		in a string as `\u003b`).
+	**/
+	static function plannedLoaded():Map<String, {name:String, signature:String}> {
+		final result = new Map<String, {name:String, signature:String}>();
+		final value = Context.definedValue("wordpress-hx-markup-loaded");
+		if (value == null || value.length == 0) {
+			return result;
+		}
+		for (entry in value.split(";")) {
+			final equals = entry.indexOf("=");
+			final key = equals < 0 ? "" : entry.substring(0, equals);
+			final rest = equals < 0 ? "" : entry.substring(equals + 1);
+			final colon = rest.indexOf(":");
+			final name = colon < 0 ? "" : rest.substring(0, colon);
+			final valid = (StringTools.startsWith(key, "block:") && PluginPlanRules.validBlockName(key.substr("block:".length)))
+				|| (StringTools.startsWith(key, "intro:") && PluginPlanRules.validSlug(key.substr("intro:".length)));
+			if (!valid || !PluginPlanRules.haxeIdentifier(name) || colon == rest.length - 1 || result.exists(key)) {
+				Context.fatalError("wordpress-hx-markup-loaded has an invalid entry: " + entry, Context.currentPos());
+			}
+			result.set(key, {name: name, signature: rest.substr(colon + 1)});
+		}
+		return result;
+	}
+
+	static function loadedKey(caller:MarkupCaller):String {
+		return switch caller {
+			case HookCaller: "";
+			case BlockCaller(block): "block:" + block;
+			case SettingsPageCaller(slug): "intro:" + slug;
+		};
+	}
+
+	static function withLoaded(planned:PlannedMarkupFunction, loaded:Map<String, {name:String, signature:String}>):PlannedMarkupFunction {
+		return {
+			caller: planned.caller,
+			className: planned.className,
+			methodName: planned.methodName,
+			parameters: planned.parameters,
+			settings: planned.settings,
+			result: planned.result,
+			loaded: loaded.get(loadedKey(planned.caller))
+		};
 	}
 
 	/**
@@ -4867,8 +5263,8 @@ final class WordPress {
 					+ ", but reflaxe.php compiles "
 					+ ownerPath
 					+ " into the plugin's public PHP, and wordpresshx.api runs only in code that stock Haxe compiles. "
-					+ "Call it from a hook callback, route handler or settings sanitizer; a markup function receives WordPress data "
-					+ "only as parameters (block attributes and settings) for now",
+					+ "Call it from a loader, hook callback, route handler or settings sanitizer; a markup function receives WordPress data "
+					+ "as parameters: block attributes, settings, and the result of a block's or intro's loader (load:)",
 					expression.pos);
 			}
 			if (project.exists(usedPath) && !StringTools.startsWith(usedPath, markupPackage + ".")) {
@@ -4887,8 +5283,8 @@ final class WordPress {
 						+ "). reflaxe.php compiles everything a markup-package function uses into the plugin's public PHP, and "
 						+ "wordpresshx.api runs only in code that stock Haxe compiles. Do not call "
 						+ usedPath
-						+ " from the markup package; a markup function receives WordPress data only as parameters "
-						+ "(block attributes and settings) for now",
+						+ " from the markup package; call it from a loader (load:), whose result a render function or intro "
+						+ "takes as a parameter, as it takes block attributes and settings",
 						expression.pos);
 				}
 			}
@@ -5005,7 +5401,8 @@ final class WordPress {
 						case "Bool": HookBool;
 						case "Void": HookVoid;
 						case other: Context.fatalError(define + " has an invalid result type " + other + " in " + entry, Context.currentPos());
-					}
+					},
+					loaded: null
 				};
 			}
 		];
@@ -5016,7 +5413,16 @@ final class WordPress {
 		WordPress values by name and native type, then the settings objects
 		by name and settings class, each required and not `Null`.
 	**/
-	static function takesPlanned(arguments:Array<{name:String, opt:Bool, t:Type}>, planned:PlannedMarkupFunction):Bool {
+	static function takesPlanned(given:Array<{name:String, opt:Bool, t:Type}>, planned:PlannedMarkupFunction):Bool {
+		final loaded = planned.loaded;
+		final arguments = given.copy();
+		if (loaded != null) {
+			// The loader's result, second, is checked by checkLoadedParameter.
+			if (arguments.length < 2 || arguments[1].name != loaded.name) {
+				return false;
+			}
+			arguments.splice(1, 1);
+		}
 		final parameters = planned.parameters;
 		final settings = planned.settings;
 		if (arguments.length != parameters.length + settings.length) {
@@ -5040,10 +5446,15 @@ final class WordPress {
 
 	/** A planned signature as `(<name>:<type>, ...)`, the WordPress values and then the settings objects. */
 	static function plannedSignature(planned:PlannedMarkupFunction):String {
-		return "(" + [for (parameter in planned.parameters) parameter.name + ":" + parameter.type].concat([
+		final listed = [for (parameter in planned.parameters) parameter.name + ":" + parameter.type].concat([
 			for (setting in planned.settings)
 				setting.name + ":" + setting.className
-		]).join(", ") + ")";
+		]);
+		final loaded = planned.loaded;
+		if (loaded != null) {
+			listed.insert(1, loaded.name + ":" + loaded.signature);
+		}
+		return "(" + listed.join(", ") + ")";
 	}
 
 	static function checkMarkupCallback(planned:PlannedMarkupFunction, types:Array<ModuleType>):Void {
@@ -5124,6 +5535,24 @@ final class WordPress {
 			Context.error(subject + ", but reflaxe.php compiles " + className + "." + methodName + " as " + TypeTools.toString(field.type) + rule, field.pos);
 			return;
 		}
+		final loaded = planned.loaded;
+		if (loaded != null) {
+			switch Context.follow(field.type) {
+				case TFun(arguments, _):
+					final actual = RestRules.responseSignature(loaderValue(arguments[1].t, subject + ", but parameter " + loaded.name, null, field.pos, true),
+						false);
+					if (actual != loaded.signature) {
+						Context.error(subject
+							+ ", but reflaxe.php types parameter "
+							+ loaded.name
+							+ " as "
+							+ actual
+							+ "; the adapter passes the loader's result rebuilt as the planned type, so the parameter must have that type",
+							field.pos);
+					}
+				case _:
+			}
+		}
 		for (parameter in parameters) {
 			if (PhpTargetRules.isSuperglobal(parameter.name)) {
 				Context.error(subject
@@ -5153,8 +5582,9 @@ final class WordPress {
 	**/
 	public static function checkPrivateCallbacks():Void {
 		final planned = plannedMarkupFunctions("wordpress-hx-private-callbacks", null, _ -> HookCaller, true);
-		final responses = plannedResponses();
-		if (planned.length == 0 && responses.length == 0) {
+		final responses = plannedResponses("wordpress-hx-private-responses");
+		final loaderResults = plannedResponses("wordpress-hx-private-loader-results");
+		if (planned.length == 0 && responses.length == 0 && loaderResults.length == 0) {
 			return;
 		}
 		Context.onAfterTyping(types -> {
@@ -5162,7 +5592,10 @@ final class WordPress {
 				checkPrivateCallback(entry, types);
 			}
 			for (entry in responses) {
-				checkPrivateResponse(entry.handler, entry.answer, types);
+				checkPrivateResponse(entry.handler, entry.answer, types, false);
+			}
+			for (entry in loaderResults) {
+				checkPrivateResponse(entry.handler, entry.answer, types, true);
 			}
 		});
 	}
@@ -5172,8 +5605,8 @@ final class WordPress {
 		`<class>.<method>=<answer>`, separated by `;`: the answer the plan
 		records for a route handler, written by `RestRules.responseSignature`.
 	**/
-	static function plannedResponses():Array<{handler:String, answer:String}> {
-		final value = Context.definedValue("wordpress-hx-private-responses");
+	static function plannedResponses(define:String):Array<{handler:String, answer:String}> {
+		final value = Context.definedValue(define);
 		if (value == null || value.length == 0) {
 			return [];
 		}
@@ -5181,7 +5614,7 @@ final class WordPress {
 			for (entry in value.split(";")) {
 				final split = entry.indexOf("=");
 				if (split < 1 || !PluginPlanRules.haxeTypePath(entry.substring(0, split))) {
-					Context.fatalError("wordpress-hx-private-responses has an invalid entry: " + entry, Context.currentPos());
+					Context.fatalError(define + " has an invalid entry: " + entry, Context.currentPos());
 				}
 				{handler: entry.substring(0, split), answer: entry.substring(split + 1)};
 			}
@@ -5194,11 +5627,17 @@ final class WordPress {
 		against the planned type, so a rewritten plan that plans another type
 		would answer 500 for every correct result, or let a wrong one through.
 	**/
-	static function checkPrivateResponse(handler:String, answer:String, types:Array<ModuleType>):Void {
+	static function checkPrivateResponse(handler:String, answer:String, types:Array<ModuleType>, loader:Bool):Void {
 		final split = handler.lastIndexOf(".");
 		final className = handler.substring(0, split);
 		final methodName = handler.substring(split + 1);
-		final subject = "The plugin plan has the REST adapter check " + handler + " for the answer " + answer;
+		final subject = loader ? "The plugin plan has the markup adapter check the loader "
+			+ handler
+			+ " for the result "
+			+ answer : "The plugin plan has the REST adapter check "
+			+ handler
+			+ " for the answer "
+			+ answer;
 		var owner:Null<ClassType> = null;
 		for (type in types) {
 			switch type {
@@ -5222,8 +5661,12 @@ final class WordPress {
 				Context.error(subject + ", but " + handler + " is not a function", field.pos);
 				return;
 		};
-		final real = routeResult(result, "Rest.get handler " + handler, field.pos);
-		final actual = RestRules.responseSignature(real.response, real.nullable);
+		final actual = if (loader) {
+			RestRules.responseSignature(loaderValue(result, "The loader " + handler, null, field.pos, false), false);
+		} else {
+			final real = routeResult(result, "Rest.get handler " + handler, field.pos);
+			RestRules.responseSignature(real.response, real.nullable);
+		};
 		if (actual != answer) {
 			Context.error(subject
 				+ ", but "
@@ -5569,15 +6012,16 @@ final class WordPress {
 	static function settingsParameters(arguments:Array<{name:String, opt:Bool, t:Type}>, role:String, leading:String,
 			position:Position):Array<PluginSettingsParameter> {
 		final settings:Array<PluginSettingsParameter> = [];
-		for (argument in arguments) {
+		for (index in 0...arguments.length) {
+			final argument = arguments[index];
 			final subject = role + " parameter " + argument.name;
 			if (!isObjectType(argument.t)) {
 				Context.error(subject
-					+ " follows the settings parameter "
-					+ arguments[0].name
-						+ "; "
-						+ leading
-						+ " come first and the settings classes after them",
+					+ (index == 0 ? " has type " + TypeTools.toString(argument.t) + ", which is not a settings class" : " follows the settings parameter "
+						+ arguments[0].name)
+					+ "; "
+					+ leading
+					+ " come first and the settings classes after them",
 					position);
 			}
 			final className = classPath(argument.t);

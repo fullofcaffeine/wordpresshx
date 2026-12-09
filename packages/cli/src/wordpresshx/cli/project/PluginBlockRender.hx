@@ -16,7 +16,8 @@ typedef PluginBlockAttribute = {
 /**
 	The markup-package function that renders a dynamic block on the server:
 	it takes the block's attributes as one record, whose fields are
-	`parameters` in declaration order, and then the settings objects.
+	`parameters` in declaration order, then the result of `loader` when the
+	block has one, and then the settings objects.
 **/
 typedef PluginBlockRender = {
 	final className:String;
@@ -25,6 +26,10 @@ typedef PluginBlockRender = {
 	/** The name of the parameter that receives the attributes record. */
 	final attributesName:String;
 
+	/** The attributes class, such as `recipe.cards.Recipe`, which the loader takes in the private runtime. */
+	final attributesClass:String;
+
 	final parameters:Array<PluginBlockAttribute>;
 	final settings:Array<wordpresshx.plan.PluginPlan.PluginSettingsParameter>;
+	final loader:Null<wordpresshx.plan.PluginPlan.PluginLoader>;
 }

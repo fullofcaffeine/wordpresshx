@@ -14,8 +14,8 @@ package wordpresshx.api;
 	`the_title` without escaping. Code that returns a title from a
 	String-returning filter such as `the_title` therefore hands WordPress
 	HTML. A REST route sends it as JSON text, which a browser must escape
-	before it shows it. (Server HXX would escape it for its position, but
-	the markup package cannot call `Posts` yet.)
+	before it shows it. A markup function that takes a loader's posts
+	(`load:`) gets it as String, and server HXX escapes it for its position.
 **/
 typedef Post = {
 	/** The post's id, from 1 to 2147483647, Haxe's largest `Int`. */

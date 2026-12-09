@@ -19,9 +19,12 @@ import wordpresshx.plan.PluginPlan;
 using wordpresshx.cli.project.PluginPlanTools;
 
 /**
-	Prints the Settings API methods for two pages, each from a settings class
-	with a text setting and a checkbox: the first sanitizes both, the second
-	sanitizes neither and has a server HXX intro. Then the native
+	Prints the Settings API methods for three pages: two from a settings
+	class with a text setting and a checkbox, the first sanitizing both, the
+	second sanitizing neither and having a server HXX intro; and a third
+	whose intro also takes the result of a loader, which takes the page's
+	settings object and returns a list of records with an enum field. Then
+	the native
 	registrations, as the CLI's generator writes them into PrivateBridge.php
 	and register-adapters.php. Then the adapters of a filter callback, an
 	action that takes only a settings object, and two route handlers, which
@@ -60,6 +63,7 @@ final class PrintSettings {
 				setting("shout", "probe_plugin_shout", "Shout it", CheckboxSetting(false), keepShout, range("src/probe/GreetingSettings.hx", 5, 20, 5, 43))
 			],
 			intro: null,
+			introLoader: null,
 			location: range("src/probe/Site.hx", 6, 4, 6, 90)
 		};
 		final intro:PluginHookCallback = {
@@ -81,7 +85,40 @@ final class PrintSettings {
 				setting("loud", "probe_plugin_loud", "Loud", CheckboxSetting(true), null, range("src/probe/WelcomeSettings.hx", 5, 2, 5, 26))
 			],
 			intro: intro,
+			introLoader: null,
 			location: range("src/probe/Site.hx", 7, 4, 7, 74)
+		};
+		final recentSettings:PluginSettingsParameter = {name: "settings", className: "probe.RecentSettings"};
+		final recent:PluginSettingsPage = {
+			className: "probe.RecentSettings",
+			slug: "probe-plugin-recent",
+			title: "Recent notes",
+			menuTitle: "Recent notes",
+			capability: "manage_options",
+			settings: [
+				setting("heading", "probe_plugin_heading", "Heading", TextSetting("Recent"), null, range("src/probe/RecentSettings.hx", 4, 2, 4, 32))
+			],
+			intro: {
+				className: "probe.markup.RecentIntro",
+				methodName: "render",
+				parameters: [],
+				settings: [recentSettings],
+				returnType: HookMarkup,
+				location: range("src/probe/markup/RecentIntro.hx", 6, 2, 8, 3)
+			},
+			introLoader: {
+				className: "probe.Notes",
+				methodName: "recent",
+				attributesName: null,
+				settings: [recentSettings],
+				result: ResponseList(ResponseRecord([
+					{name: "title", type: ResponseValue(HookString)},
+					{name: "status", type: ResponseStringEnum(["publish", "draft"])}
+				])),
+				parameter: "notes",
+				location: range("src/probe/Notes.hx", 5, 2, 7, 3)
+			},
+			location: range("src/probe/Site.hx", 8, 4, 8, 96)
 		};
 		final greetingSettings:PluginSettingsParameter = {name: "settings", className: "probe.GreetingSettings"};
 		final welcomeSettings:PluginSettingsParameter = {name: "welcome", className: "probe.WelcomeSettings"};
@@ -130,7 +167,7 @@ final class PrintSettings {
 				}
 			],
 			routes: [],
-			settingsPages: [page, welcome],
+			settingsPages: [page, welcome, recent],
 			blocks: [],
 			editor: [],
 			lifecycle: {
@@ -167,6 +204,10 @@ final class PrintSettings {
 			nullable: false,
 			location: range("src/probe/Site.hx", 38, 2, 40, 3)
 		}, className -> "Private\\probe\\" + className.split(".").pop(), instance));
+		// The intro loader's list arrives as the private runtime's Array, read through haxe_items.
+		if (PluginRestAdapter.answersArrays(plan)) {
+			methods.push(PluginRestAdapter.itemsMethod("\\Private\\" + PluginRestAdapter.ARRAY_CLASS, PluginPhpTarget.source(plan.location)));
+		}
 
 		final bridge = new PhpClass(PhpClassKindClass, PhpIdentifier.named("PrivateBridge"), PhpSourceRange.at("src/probe/Site.hx", 1, 1, 1, 2), null, [],
 			PluginHookAdapter.reportingProperties(plan), methods);

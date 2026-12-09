@@ -114,13 +114,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-CAPABILITIES = ("hooks", "rest", "data", "block", "settings", "plugin", "config")
+CAPABILITIES = ("hooks", "rest", "data", "block", "loaded", "settings", "plugin", "config")
 CODE = CAPABILITIES[:-1]
 TITLES = {
     "hooks": "Action and filter",
     "rest": "REST routes",
     "data": "WordPress data API",
     "block": "Dynamic block",
+    "loaded": "Block with loaded data",
     "settings": "Settings page",
     "plugin": "Plugin declaration",
     "config": "Project config",
@@ -130,6 +131,9 @@ TWIN_BLOCK = {
     "src/recipe/block.json": "block",
     "src/recipe/index.js": "block",
     "src/recipe/render.php": "block",
+    "src/latest-recipes/block.json": "loaded",
+    "src/latest-recipes/index.js": "loaded",
+    "src/latest-recipes/render.php": "loaded",
 }
 
 # Each side's authored files, relative to its root, with their capability.
@@ -148,6 +152,9 @@ SIDES = {
             "src/recipe/cards/editor/RecipeEditor.hx": "block",
             "src/recipe/cards/markup/RecipeCard.hx": "block",
             "src/recipe/cards/markup/SettingsIntro.hx": "settings",
+            "src/recipe/cards/LatestRecipes.hx": "loaded",
+            "src/recipe/cards/editor/LatestRecipesEditor.hx": "loaded",
+            "src/recipe/cards/markup/LatestRecipesList.hx": "loaded",
             "wordpress-hx.json": "config",
             "package.json": "config",
             ".haxerc": "config",
@@ -197,6 +204,10 @@ PARTS = {
         # The block's entry in WordPress.plugin and the imports of its edit view and render function.
         ("src/recipe/cards/Site.hx", "block", r"^\s*blocks:", "declaration"),
         ("src/recipe/cards/Site.hx", "block", r"^import recipe\.cards\.editor\.RecipeEditor;", "declaration"),
+        # The latest recipes block's entry, inside blocks:, with its loader, and the imports of its views.
+        ("src/recipe/cards/Site.hx", "loaded", r"Blocks\.dynamicBlock\(LatestRecipes,", "call"),
+        ("src/recipe/cards/Site.hx", "loaded", r"^import recipe\.cards\.editor\.LatestRecipesEditor;", "declaration"),
+        ("src/recipe/cards/Site.hx", "loaded", r"^import recipe\.cards\.markup\.LatestRecipesList;", "declaration"),
         ("src/recipe/cards/Site.hx", "block", r"^import recipe\.cards\.markup\.RecipeCard;", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "data", r"^import wordpresshx\.api\.Post;", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "data", r"^import wordpresshx\.api\.Posts;", "declaration"),
@@ -216,6 +227,7 @@ PARTS = {
         ("src/recipe/cards/Kitchen.hx", "rest", r"\bfunction convert\(", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "rest", r"\bfunction status\(", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "data", r"\bfunction latest\(", "declaration"),
+        ("src/recipe/cards/Kitchen.hx", "loaded", r"\bfunction newest\(", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "data", r"\bfunction drafts\(", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "data", r"\bfunction post\(", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "rest", r"\bfunction card\(", "declaration"),
@@ -227,7 +239,7 @@ PARTS = {
         ("recipe-cards.php", "hooks", r"^ \* The init action and the the_title filter\.$", "section"),
         ("recipe-cards.php", "rest", r"^ \* REST API routes under recipe-cards/v1\.$", "section"),
         ("recipe-cards.php", "data", r"^ \* REST routes under recipe-cards/v1 that read posts and the site name\.$", "section"),
-        ("recipe-cards.php", "block", r"^ \* The Recipe card block\.$", "section"),
+        ("recipe-cards.php", "block", r"^ \* The Recipe card and Latest recipes blocks\.$", "section"),
         ("recipe-cards.php", "settings", r"^ \* Settings > Recipe Cards:", "section"),
     ),
 }
@@ -274,6 +286,7 @@ SCOPE = (
     ("scope", "twin", "includes/rest-api.php", "'required' => true on grams", r"'required' => true,"),
     ("scope", "twin", "src/recipe/index.js", "edit view: button variants, pressed state, size flags",
      r'variant="secondary"|isPressed=\{ vegetarian \}|__next40pxDefaultSize|__nextHasNoMarginBottom'),
+    ("scope", "twin", "src/latest-recipes/index.js", "latest recipes edit view: button variant", r'variant="secondary"'),
     ("scope", "haxe", "src/recipe/cards/Kitchen.hx", "typed route answers Conversion and KitchenStatus",
      r"typedef Conversion.*?\n\}\n.*?typedef KitchenStatus.*?\n\}"),
     ("scope", "haxe", "src/recipe/cards/Kitchen.hx", "typed route answer CardInfo", r"typedef CardInfo.*?\n\}"),

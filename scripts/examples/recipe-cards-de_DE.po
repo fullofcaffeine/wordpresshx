@@ -27,6 +27,12 @@ msgstr "Kochzeit zeigen:"
 msgid "yes"
 msgstr "ja"
 
+msgid "Latest recipes"
+msgstr "Neueste Rezepte"
+
+msgid "No recipes yet."
+msgstr "Noch keine Rezepte."
+
 msgid "no"
 msgstr "nein"
 

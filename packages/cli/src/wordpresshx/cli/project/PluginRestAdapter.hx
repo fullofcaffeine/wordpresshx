@@ -70,7 +70,7 @@ class PluginRestAdapter {
 			result.push(PhpComment(NULL_RECORD));
 			result.push(PhpIf(PhpBinop("===", PhpLongArray([]), top), [PhpReturn(error("wordpresshx_not_found", "Not found.", 404))]));
 		}
-		final converted = convert(handler.response, top, true, 1, null);
+		final converted = convert(handler.response, top, true, 1, null, invalidResponse());
 		final success = PhpReturn(PhpNew("\\WP_REST_Response", [top, PhpInt(200)]));
 		final respond:Array<PhpStmt> = result.concat(converted.prepare).concat(switch converted.check {
 			case null: [success];
@@ -153,8 +153,9 @@ class PluginRestAdapter {
 
 	/**
 		Statements that turn the Haxe value in `target` into the JSON-ready PHP
-		value of `type` in place, returning 500 where a nested value does not
-		match, and the check that the remaining scalar values must pass,
+		value of `type` in place, returning `failure` (an answer of 500 for a
+		route) where a nested value does not match, and the check that the
+		remaining scalar values must pass,
 		appended to `chain` so that it prints as one flat `&&` list (null when
 		everything is checked already). A record is read with `(array)`
 		unless `read` says the caller already did. An array, at the top or
@@ -164,7 +165,8 @@ class PluginRestAdapter {
 		converted into a new PHP list. `depth` numbers the variables of nested
 		arrays.
 	**/
-	static function convert(type:PluginResponse, target:PhpExpr, read:Bool, depth:Int, chain:Null<PhpExpr>):{prepare:Array<PhpStmt>, check:Null<PhpExpr>} {
+	public static function convert(type:PluginResponse, target:PhpExpr, read:Bool, depth:Int, chain:Null<PhpExpr>,
+			failure:PhpExpr):{prepare:Array<PhpStmt>, check:Null<PhpExpr>} {
 		return switch type {
 			case ResponseValue(value):
 				{prepare: [], check: PluginHookAdapter.typeCheck(chain, value, target)};
@@ -180,7 +182,7 @@ class PluginRestAdapter {
 				])));
 				var check = chain;
 				for (field in fields) {
-					final converted = convert(field.type, PhpArrayRead(target, PhpString(field.name)), false, depth, check);
+					final converted = convert(field.type, PhpArrayRead(target, PhpString(field.name)), false, depth, check, failure);
 					for (statement in converted.prepare) {
 						prepare.push(statement);
 					}
@@ -192,7 +194,7 @@ class PluginRestAdapter {
 				final items = PhpVar("items" + suffix);
 				final list = PhpVar("list" + suffix);
 				final element = PhpVar("item" + suffix);
-				final converted = convert(item, element, false, depth + 1, null);
+				final converted = convert(item, element, false, depth + 1, null, failure);
 				final loop:Array<PhpStmt> = converted.prepare.copy();
 				final itemCheck = converted.check;
 				if (itemCheck != null) {
@@ -200,13 +202,13 @@ class PluginRestAdapter {
 						case PhpParenthesized(_): itemCheck;
 						case _: PhpParenthesized(itemCheck);
 					};
-					loop.push(PhpIf(PhpNot(grouped), [PhpReturn(invalidResponse())]));
+					loop.push(PhpIf(PhpNot(grouped), [PhpReturn(failure)]));
 				}
 				loop.push(PhpAssign(PhpArrayAppend(list), element));
 				{
 					prepare: [
 						PhpLocal("items" + suffix, PhpStaticCall("self", PhpTargetRules.ITEMS_METHOD, [target])),
-						PhpIf(PhpBinop("===", PhpNull, items), [PhpReturn(invalidResponse())]),
+						PhpIf(PhpBinop("===", PhpNull, items), [PhpReturn(failure)]),
 						PhpLocal("list" + suffix, PhpLongArray([])),
 						PhpForeach(items, "item" + suffix, loop),
 						assign(target, list)
@@ -216,17 +218,22 @@ class PluginRestAdapter {
 		};
 	}
 
-	/** Whether a route of the plan answers an array somewhere, so the adapter needs `haxe_items`. */
+	/** Whether a route of the plan answers an array somewhere, or a loader returns one, so the adapter needs `haxe_items`. */
 	public static function answersArrays(plan:PluginPlan):Bool {
 		for (handler in plan.routeHandlers()) {
 			if (containsList(handler.response)) {
 				return true;
 			}
 		}
+		for (loader in plan.loaders()) {
+			if (containsList(loader.result)) {
+				return true;
+			}
+		}
 		return false;
 	}
 
-	static function containsList(response:PluginResponse):Bool {
+	public static function containsList(response:PluginResponse):Bool {
 		return switch response {
 			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_): false;
 			case ResponseList(_): true;
@@ -243,7 +250,7 @@ class PluginRestAdapter {
 	public static function itemsMethod(arrayClass:String, source:PhpSourceRange):PhpMethod {
 		final value = PhpVar("value");
 		final documentation = new PhpMethodDoc("The items of a Haxe Array from the private runtime, or null for any other value.", [
-			new PhpDocParameter(id("value"), PhpDocType.mixed(), "A value that a route handler returned, or a part of it.")
+			new PhpDocParameter(id("value"), PhpDocType.mixed(), "A value that a route handler or a loader returned, or a part of it.")
 		],
 			PhpDocType.union([PhpDocType.array(PhpDocType.integer(), PhpDocType.mixed()), named("null")]),
 			"The items, or null when the value is not a Haxe Array.");

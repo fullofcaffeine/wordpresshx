@@ -47,7 +47,7 @@ class PluginEmitter {
 		final privateRuntime = plan.hasPrivateRuntime() ? PluginPrivateRuntimeCompiler.compile(context, plan) : null;
 		final registrations = [
 			for (block in blocks)
-				new WordPressBlockRegistration(block.name, block.render == null ? null : PhpIdentifier.named(PluginBlockRenderAdapter.methodName(block)),
+				new WordPressBlockRegistration(block.name, block.render == null ? null : PhpIdentifier.named(PluginBlockRenderAdapter.methodName(block.name)),
 					"blocks/" + block.slug)
 		];
 		final renderMethods:Array<PhpMethod> = [];
@@ -57,7 +57,13 @@ class PluginEmitter {
 				if (markup == null) {
 					invalid("dynamic block " + block.name + " has no compiled markup package for its render function");
 				} else {
-					renderMethods.push(PluginBlockRenderAdapter.method(plan, block, render, PluginMarkupCompiler.phpClass(markup, render.className)));
+					final privateClass = privateRuntime == null ? null : privateRuntime.identity.phpClass;
+					renderMethods.push(PluginBlockRenderAdapter.method(plan, block.name, render, PluginMarkupCompiler.phpClass(markup, render.className),
+						privateClass));
+					final loaderMethod = privateClass == null ? null : PluginBlockRenderAdapter.loaderMethod(plan, block.name, render, privateClass);
+					if (loaderMethod != null) {
+						renderMethods.push(loaderMethod);
+					}
 				}
 			}
 		}

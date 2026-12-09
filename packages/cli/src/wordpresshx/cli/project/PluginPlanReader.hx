@@ -195,7 +195,59 @@ class PluginPlanReader {
 					invalid("plugin settings page intro " + intro.identity() + " must return ServerMarkup and take exactly the page's settings class");
 				}
 			}
+			final loader = page.introLoader;
+			if (loader != null) {
+				if (intro == null) {
+					invalid("plugin settings page " + page.slug + " has a loader but no intro");
+				}
+				if (loader.attributesName != null || Lambda.exists(loader.settings, setting -> setting.className != page.className)) {
+					invalid("plugin settings page " + page.slug + " intro loader " + loader.identity()
+						+ " takes something other than the page's settings class");
+				}
+				checkLoader(loader, context, [intro.settings[0].name], "plugin settings page " + page.slug + " intro loader");
+			}
 		}
+	}
+
+	/**
+		Recheck a loader as the macro checked it: a closed Haxe method
+		identity outside the markup package, parameter names PHP accepts, a
+		result that markup can take (`PluginPlanRules.markupValue`), with
+		records the shared response rules admit, and the name of the markup
+		function's parameter that takes it, which differs from the names in
+		`taken` (the attributes record or the page's settings object). The
+		private compile checks the loader's real signature and result, and
+		the reflaxe.php compile checks the markup function's parameter.
+	**/
+	static function checkLoader(loader:PluginLoader, context:ProjectContext, taken:Array<String>, label:String):Void {
+		if (!PluginPlanRules.haxeTypePath(loader.className)
+			|| !PluginPlanRules.haxeIdentifier(loader.methodName)
+			|| PhpTargetRules.reservedAdapterMethod(loader.methodName)
+			|| StringTools.startsWith(loader.className, PluginMarkupCompiler.packageName(context) + ".")) {
+			invalid(label + " is not a closed Haxe static method identity outside the markup package");
+		}
+		final attributesName = loader.attributesName;
+		final names = attributesName == null ? [] : [attributesName];
+		for (name in names.concat([for (setting in loader.settings) setting.name])) {
+			if (!PluginPlanRules.haxeIdentifier(name) || !PhpTargetRules.acceptsParameter(name)) {
+				invalid(label + " parameter name is not a Haxe identifier PHP accepts");
+			}
+		}
+		checkSettingsParameters([for (name in names) {name: name, type: HookString}], loader.settings, [
+			for (setting in loader.settings)
+				setting.className => true
+		], label);
+		checkResponse(loader.result);
+		final refused = PluginPlanRules.markupValue(loader.result);
+		if (refused != null) {
+			invalid(label + " result cannot reach markup: " + refused);
+		}
+		if (!PluginPlanRules.haxeIdentifier(loader.parameter)
+			|| !PhpTargetRules.acceptsParameter(loader.parameter)
+			|| taken.indexOf(loader.parameter) >= 0) {
+			invalid(label + " result parameter name is not a unique Haxe identifier PHP accepts");
+		}
+		sourceRange(loader.location, context, label);
 	}
 
 	/**
@@ -425,7 +477,22 @@ class PluginPlanReader {
 				invalid(label + " render attributes parameter name is not a Haxe identifier PHP accepts");
 			}
 			sourceRange(render.location, context, label + " render function");
-			checkSettingsParameters([{name: render.attributesName, type: HookString}], render.settings, classes, label + " render function");
+			final loader = render.loader;
+			final loaded = loader == null ? [] : [{name: loader.parameter, type: HookString}];
+			checkSettingsParameters([{name: render.attributesName, type: HookString}].concat(loaded), render.settings, classes, label + " render function");
+			if (loader != null) {
+				for (setting in loader.settings) {
+					if (!classes.exists(setting.className)) {
+						invalid(label
+							+ " loader parameter "
+							+ setting.name
+							+ " takes "
+							+ setting.className
+							+ ", which is not a settings class of the plugin");
+					}
+				}
+				checkLoader(loader, context, [render.attributesName], label + " loader");
+			}
 			final method = PhpTargetRules.adapterMethodKey(PhpTargetRules.renderMethod(block.name));
 			if (renders.exists(method)) {
 				invalid(label + " render adapter has the PHP name of another block's render adapter");
@@ -465,7 +532,8 @@ class PluginPlanReader {
 	static function checkAdapterNames(plan:PluginPlan):Void {
 		var generated = plan.settingsPages.length == 0 ? [] : PhpTargetRules.settingsRegistrationMethods();
 		for (page in plan.settingsPages) {
-			generated = generated.concat(PhpTargetRules.settingsPageMethods(page.slug, [for (setting in page.settings) setting.name]));
+			generated = generated.concat(PhpTargetRules.settingsPageMethods(page.slug, [for (setting in page.settings) setting.name],
+				page.introLoader != null));
 		}
 		final taken = new Map<String, String>();
 		for (hook in plan.hooks) {
@@ -490,9 +558,15 @@ class PluginPlanReader {
 			}
 		}
 		for (block in plan.blocks) {
-			final owner = block.render == null ? null : taken.get(PhpTargetRules.adapterMethodKey(PhpTargetRules.renderMethod(block.name)));
+			final render = block.render;
+			final owner = render == null ? null : taken.get(PhpTargetRules.adapterMethodKey(PhpTargetRules.renderMethod(block.name)));
 			if (owner != null) {
 				invalid(owner + " has the name of the render adapter of block " + block.name);
+			}
+			final loaderOwner = render == null
+				|| render.loader == null ? null : taken.get(PhpTargetRules.adapterMethodKey(PhpTargetRules.loadMethod(block.name)));
+			if (loaderOwner != null) {
+				invalid(loaderOwner + " has the name of the loader method of block " + block.name);
 			}
 		}
 	}

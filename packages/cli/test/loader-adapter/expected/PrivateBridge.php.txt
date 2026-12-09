@@ -1,0 +1,110 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Acme\Probe;
+
+class PrivateBridge {
+	/**
+	 * Renders the block probe-plugin/shelf with probe.markup.ShelfView.render when its attributes match (int $size, string $label); otherwise renders nothing.
+	 *
+	 * @param mixed $block_attributes Block attributes passed by WordPress.
+	 */
+	public static function renderShelf($block_attributes = null): string {
+		if ( \is_array( $block_attributes ) ) {
+			$size = $block_attributes['size'] ?? 3;
+			$label = $block_attributes['label'] ?? 'Shelf';
+			if ( \is_int( $size ) && $size >= -2147483648 && $size <= 2147483647 && \is_string( $label ) ) {
+				$loaded_data = self::loadShelf( $size, $label );
+				if ( null !== $loaded_data ) {
+					return \Acme\Probe\Markup\ShelfView::render( array(
+						'size'  => $size,
+						'label' => $label,
+					), $loaded_data );
+				}
+				\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::renderShelf', 'Probe Plugin (probe-plugin): block probe-plugin/shelf received a value from its loader probe.Shelves.newest that does not match a list of {id:Int,status:String in ["publish","draft"],title:String}; it rendered nothing.', '1.0.0' );
+				return '';
+			}
+		}
+		\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::renderShelf', 'Probe Plugin (probe-plugin): block probe-plugin/shelf received attributes that do not match (int $size, string $label); it rendered nothing.', '1.0.0' );
+		return '';
+	}
+
+	/**
+	 * Calls probe.Shelves.newest and rebuilds its result, Array<{id:Int,status:String in ["publish","draft"],title:String}>, as plain PHP; null when a value does not match its declared type.
+	 *
+	 * @return array<int, array{id: int, status: string, title: string}>|null The rebuilt result, or null.
+	 */
+	private static function loadShelf(int $attribute_size, string $attribute_label): ?array {
+		$result = \Acme\Probe\Runtime\Shelves::newest( new \Acme\Probe\Runtime\Shelf( $attribute_size, $attribute_label ) );
+		$items = self::haxe_items( $result );
+		if ( null === $items ) {
+			return null;
+		}
+		$list = array();
+		foreach ( $items as $item ) {
+			$item = (array) $item;
+			$item = array(
+				'id'     => $item['id'] ?? null,
+				'title'  => $item['title'] ?? null,
+				'status' => $item['status'] ?? null,
+			);
+			if ( ! ( \is_int( $item['id'] ) && $item['id'] >= -2147483648 && $item['id'] <= 2147483647 && \is_string( $item['title'] ) && ( 'publish' === $item['status'] || 'draft' === $item['status'] ) ) ) {
+				return null;
+			}
+			$list[] = $item;
+		}
+		$result = $list;
+		return $result;
+	}
+
+	/**
+	 * Renders the block probe-plugin/note with probe.markup.NoteView.render when its attributes match (bool $shown); otherwise renders nothing.
+	 *
+	 * @param mixed $block_attributes Block attributes passed by WordPress.
+	 */
+	public static function renderNote($block_attributes = null): string {
+		if ( \is_array( $block_attributes ) ) {
+			$shown = $block_attributes['shown'] ?? true;
+			if ( \is_bool( $shown ) ) {
+				$loaded_data = self::loadNote();
+				if ( null !== $loaded_data ) {
+					return \Acme\Probe\Markup\NoteView::render( array(
+						'shown' => $shown,
+					), $loaded_data );
+				}
+				\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::renderNote', 'Probe Plugin (probe-plugin): block probe-plugin/note received a value from its loader probe.Shelves.note that does not match {done:Bool,title:String}; it rendered nothing.', '1.0.0' );
+				return '';
+			}
+		}
+		\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::renderNote', 'Probe Plugin (probe-plugin): block probe-plugin/note received attributes that do not match (bool $shown); it rendered nothing.', '1.0.0' );
+		return '';
+	}
+
+	/**
+	 * Calls probe.Shelves.note and rebuilds its result, {done:Bool,title:String}, as plain PHP; null when a value does not match its declared type.
+	 *
+	 * @return array{done: bool, title: string}|null The rebuilt result, or null.
+	 */
+	private static function loadNote(): ?array {
+		$record = (array) \Acme\Probe\Runtime\Shelves::note();
+		$record = array(
+			'title' => $record['title'] ?? null,
+			'done'  => $record['done'] ?? null,
+		);
+		if ( \is_string( $record['title'] ) && \is_bool( $record['done'] ) ) {
+			return $record;
+		}
+		return null;
+	}
+
+	/**
+	 * The items of a Haxe Array from the private runtime, or null for any other value.
+	 *
+	 * @param mixed $value A value that a route handler or a loader returned, or a part of it.
+	 * @return array<int, mixed>|null The items, or null when the value is not a Haxe Array.
+	 */
+	private static function haxe_items($value): ?array {
+		return $value instanceof \Acme\Probe\Runtime\Array_hx ? $value->arr : null;
+	}
+}

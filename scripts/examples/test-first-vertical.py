@@ -20,9 +20,10 @@ repository's pinned images and, in order:
    settings page for an administrator and a subscriber, including a save with
    a valid nonce and a refused forged nonce; and the three routes whose
    handlers read WordPress through wordpresshx.api (Posts and SiteInfo),
-   after the helper has stored published, draft, private and trashed posts,
-   a page, an attachment, a revision and a post of a custom type, also for
-   an author and for the administrator's cookies without a REST nonce;
+   after the helper has stored published (one with a password), draft,
+   pending, scheduled, private and trashed posts, a page, an attachment, a
+   revision and a post of a custom type, also for an author and for the
+   administrator's cookies without a REST nonce;
 3. in Playwright (the pinned image of the blocks lane, with the Gutenberg
    build tooling's playwright package), inserts the block through the block
    inserter, fills it in through its Haxe edit view, publishes, reads the
@@ -376,21 +377,26 @@ def check_wordpress_api(site: Site, sessions: dict[str | None, Session], not_fou
     """
     _, ids = site.php("/opt/wordpresshx/first-vertical-wordpress.php", "posts", *AUTHOR)
     require(ids["titles"] == SEEDED_TITLES, f"the helper stored other titles: {ids['titles']!r}")
+    require(ids["hostileTitle"] == HOSTILE_TITLE, f"the helper stored another hostile title: {ids['hostileTitle']!r}")
     require(ids["author"] == {"roles": ["author"], "editPosts": True, "editOthersPosts": False}, f"unexpected author: {ids['author']!r}")
     # The kinds of post that Posts must never return, as WordPress stored them.
     require(
         ids["stored"]
         == {
             "draft": "post/draft",
+            "pending": "post/pending",
+            "future": "post/future",
             "private": "post/private",
             "trashed": "post/trash",
             "page": "page/publish",
             "attachment": "attachment/inherit",
             "revision": "revision/inherit",
             "custom": "wphx_cookbook/publish",
+            "protected": "post/publish",
         },
         f"the helper stored other posts: {ids['stored']!r}",
     )
+    require(ids["protectedPassword"] == "lemon", f"the helper stored no password: {ids['protectedPassword']!r}")
     author = Session(sessions[None].port)
     author.log_in(AUTHOR)
     no_nonce = Session(sessions[None].port)
@@ -459,7 +465,77 @@ def check_wordpress_api(site: Site, sessions: dict[str | None, Session], not_fou
             answer = session.rest("GET", f"/recipe-cards/v1/posts/{post_id}")
             require(answer == expected_answer, f"{who or 'visitor'} GET /posts/{post_id}: {answer!r}")
             observed += 1
-    return {"latest": len(latest["posts"]), "draftAnswers": len(drafts), "postLookups": observed}
+    latest_recipes = check_latest_recipes(users, ids["protected"])
+    return {"latest": len(latest["posts"]), "draftAnswers": len(drafts), "postLookups": observed, "latestRecipes": latest_recipes}
+
+
+# The oldest published post that the posts helper stores, as a user with
+# unfiltered_html may: markup and an event handler in a title.
+HOSTILE_TITLE = '<script>alert("latest")</script> & <img src=x onerror=alert(1)>'
+# The eight published blog posts as the latest recipes block lists them,
+# newest first: each stored title through esc_html, written by hand. The last
+# is password-protected; its title is listed as core REST lists it, which
+# check_latest_recipes compares.
+LATEST_ITEMS = [
+    "Recipe: Lemon &lt;em&gt;pancakes&lt;/em&gt; &amp; &quot;syrup&quot;",
+    "Batter that rests",
+    "Syrup, three ways",
+    "Crepes without a pan",
+    "Waffles for two",
+    "Pancake basics",
+    "&lt;script&gt;alert(&quot;latest&quot;)&lt;/script&gt; &amp; &lt;img src=x onerror=alert(1)&gt;",
+    "Secret soup",
+]
+
+
+def latest_recipes(items: list[str]) -> str:
+    """The latest recipes block (markup/LatestRecipesList.hx) for these already-escaped titles."""
+    listed = "".join(f'<li class="latest-recipes__item">{item}</li>' for item in items)
+    return (
+        '<section class="latest-recipes"><h3 class="latest-recipes__title">Latest recipes</h3>'
+        f'<ul class="latest-recipes__list">{listed}</ul></section>'
+    )
+
+
+def check_latest_recipes(users: dict[str | None, Session], protected: int) -> dict[str, object]:
+    """The latest recipes block on public pages: Kitchen.newest reads Posts.query({limit: count}).
+
+    Pages hold the blocks, so the block's own pages are not blog posts it
+    could list. Every user gets the same list: only published blog posts,
+    with the password-protected one, never the drafts (not even the author's
+    own, or the administrator's), the pending or scheduled post, the private
+    post, the trashed post, the page or the custom type. The titles are the
+    raw stored ones, escaped as text.
+    """
+    admin = users["admin"]
+    # Core REST lists the password-protected post with its title, without the
+    # "Protected:" label of the_title (Posts.hx says Posts does the same).
+    status, listed = users[None].rest("GET", f"/wp/v2/posts/{protected}")
+    require(status == 200 and listed["title"]["rendered"] == LATEST_ITEMS[-1], f"core REST lists the protected post as {status} {listed!r}")
+    pages = {
+        # The default count, 3.
+        "default": ("<!-- wp:recipe-cards/latest-recipes /-->", LATEST_ITEMS[:3]),
+        # More than there are: all eight, the hostile and the protected title last.
+        "ten": ('<!-- wp:recipe-cards/latest-recipes {"count":10} /-->', LATEST_ITEMS),
+        # Posts.query reads at least one post.
+        "zero": ('<!-- wp:recipe-cards/latest-recipes {"count":0} /-->', LATEST_ITEMS[:1]),
+    }
+    links: dict[str, str] = {}
+    for name, (content, _) in pages.items():
+        status, created = admin.rest("POST", "/wp/v2/pages", {"title": f"Latest recipes {name}", "status": "publish", "content": content})
+        require(status == 201, f"creating the latest recipes page {name}: {status} {created!r}")
+        links[name] = created["link"]
+    for who, session in users.items():
+        for name, (_, items) in pages.items():
+            page = public_page(session, links[name])
+            sections = re.findall(r'<section class="latest-recipes">.*?</section>', page, re.S)
+            require(sections == [latest_recipes(items)], f"{who or 'visitor'} latest recipes page {name}: {sections!r}")
+            require("<script>alert(" not in page and "<img src=x" not in page, f"{who or 'visitor'} page {name} shows the hostile title as markup")
+            require(
+                "Pending: chef review" not in page and "Scheduled: spring menu" not in page,
+                f"{who or 'visitor'} latest recipes page {name} lists a pending or scheduled post",
+            )
+    return {"pages": len(pages), "users": len(users), "link": links["ten"]}
 
 
 def public_page(session: Session, link: str) -> str:
@@ -604,6 +680,8 @@ SHARED_MESSAGES = {
     (None, "Recipe Cards", None),
     (None, "Card footer", None),
     (None, "Show cooking time", None),
+    (None, "Latest recipes", None),
+    (None, "No recipes yet.", None),
 }
 # The generated sanitize callbacks report a value of the wrong type; the twin has no such report.
 GENERATED_MESSAGES = {
@@ -739,7 +817,7 @@ def doing_it_wrong(site: Site) -> list[str]:
     return site.run("exec", "--no-TTY", SERVICE, "sh", "-c", f"cat {OBSERVER_LOG} 2>/dev/null; rm -f {OBSERVER_LOG}").splitlines()
 
 
-def check_german(site: Site, admin: Session, visitor: Session, mo: dict[str, Path]) -> list[str]:
+def check_german(site: Site, admin: Session, visitor: Session, mo: dict[str, Path], latest_link: str) -> list[str]:
     """In German, every translated text shows, and < > and & in a translation show as text where server HXX or the settings code prints it."""
     site.run("exec", "--no-TTY", SERVICE, "mkdir", "-p", "/var/www/html/wp-content/languages/plugins")
     site.copy(mo["core"], "/var/www/html/wp-content/languages/de_DE.mo")
@@ -782,6 +860,8 @@ def check_german(site: Site, admin: Session, visitor: Session, mo: dict[str, Pat
             "<p>Kochzeit zeigen: <strong>ja</strong></p>",
         ):
             require(expected in settings, f"the German settings page lacks {expected!r}")
+        latest = public_page(visitor, latest_link)
+        require('<h3 class="latest-recipes__title">Neueste Rezepte</h3>' in latest, "the German latest recipes page lacks its heading")
         for name, content in (("card page", page), ("settings page", settings)):
             require("<b>" not in content, f"a translation's <b> reached the {name} as markup")
         # Creating the post, the card page and the settings page: no translations loaded too early, nothing else done wrong.
@@ -790,7 +870,7 @@ def check_german(site: Site, admin: Session, visitor: Session, mo: dict[str, Pat
     finally:
         site.run("exec", "--no-TTY", SERVICE, "rm", "-f", OBSERVER_PLUGIN, OBSERVER_LOG)
         site.php("/opt/wordpresshx/first-vertical-wordpress.php", "language", "default")
-    return ["card-singular-and-tag-escaped", "title-filter", "settings-title-menu-labels-intro-escaped", "no-doing-it-wrong-reports"]
+    return ["card-singular-and-tag-escaped", "title-filter", "settings-title-menu-labels-intro-escaped", "latest-recipes-heading", "no-doing-it-wrong-reports"]
 
 
 def run_editor(site: Site, scratch: Path) -> dict[str, object]:
@@ -910,7 +990,7 @@ def run(build: Callable[[Path], dict[str, object]], wordpresshx_runtime: bool) -
             lap("installAndHttp")
             editor = run_editor(site, scratch)
             lap("editor")
-            german = check_german(site, admin, visitor, mo)
+            german = check_german(site, admin, visitor, mo, wordpress_api["latestRecipes"]["link"])
             lap("german")
             removal = remove_and_check(site, visitor, titles["recipePost"], editor["link"])
             lap("removal")
@@ -924,7 +1004,7 @@ def run(build: Callable[[Path], dict[str, object]], wordpresshx_runtime: bool) -
         "wordpressApi": wordpress_api,
         "titleFilter": "labelled-in-rest-and-page",
         "settings": settings,
-        "editor": {"firstContent": editor["firstContent"], "secondContent": editor["secondContent"]},
+        "editor": {"firstContent": editor["firstContent"], "secondContent": editor["secondContent"], "latestContent": editor["latestContent"]},
         "extraction": extraction,
         "german": german,
         "removal": removal,

@@ -258,10 +258,14 @@ typedef PluginSettingsPage = {
 
 	/**
 		The markup-package function the page prints between its heading and
-		its form, or null. It takes the page's settings object and returns
+		its form, or null. It takes the page's settings object, then the
+		result of `introLoader` when the page has one, and returns
 		ServerMarkup.
 	**/
 	final intro:Null<PluginHookCallback>;
+
+	/** The private-runtime function whose result the intro takes after the settings object, or null. */
+	final introLoader:Null<PluginLoader>;
 
 	final location:PluginSourceRange;
 }
@@ -362,7 +366,8 @@ typedef PluginEditorExtension = {
 /**
 	The markup-package function that renders a dynamic block: it takes the
 	block's attributes as one record of the attributes class, then the
-	settings objects, and returns ServerMarkup.
+	result of `loader` when the block has one, then the settings objects,
+	and returns ServerMarkup.
 **/
 typedef PluginRenderCall = {
 	final className:String;
@@ -372,5 +377,41 @@ typedef PluginRenderCall = {
 	final attributesName:String;
 
 	final settings:Array<PluginSettingsParameter>;
+
+	/** The private-runtime function whose result render takes after the attributes record, or null. */
+	final loader:Null<PluginLoader>;
+
+	final location:PluginSourceRange;
+}
+
+/**
+	A public static function of the private runtime, which stock Haxe
+	compiles and which may read WordPress through `wordpresshx.api`, whose
+	result a markup function takes: a dynamic block's render function or a
+	settings page intro. The generated adapter calls it first, then rebuilds
+	its result from the private runtime's values and checks it, as the REST
+	adapter checks an answer, and passes it on only when every value has its
+	declared type.
+**/
+typedef PluginLoader = {
+	final className:String;
+	final methodName:String;
+
+	/** The name of its parameter that takes the block's attributes record first, or null when it takes none; always null for an intro's loader. */
+	final attributesName:Null<String>;
+
+	/** The settings objects it takes after the attributes record, in order. */
+	final settings:Array<PluginSettingsParameter>;
+
+	/**
+		What it returns, which `PluginPlanRules.markupValue` admits: a
+		record of String, Int, Bool, and enum fields, or an Array of such
+		records.
+	**/
+	final result:PluginResponse;
+
+	/** The name of the markup function's parameter that receives the result. */
+	final parameter:String;
+
 	final location:PluginSourceRange;
 }

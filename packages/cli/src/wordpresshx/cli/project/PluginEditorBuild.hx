@@ -664,8 +664,10 @@ class PluginEditorBuild {
 			className: render.className,
 			methodName: render.methodName,
 			attributesName: render.attributesName,
+			attributesClass: block.attributes,
 			parameters: fields,
-			settings: render.settings
+			settings: render.settings,
+			loader: render.loader
 		};
 	}
 

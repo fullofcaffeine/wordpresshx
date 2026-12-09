@@ -10,6 +10,7 @@ class PrivateBridge {
 	public static function register_settings_pages(): void {
 		\add_options_page( \__( 'Greeting settings', 'probe-plugin' ), \esc_html__( 'Greeting settings', 'probe-plugin' ), 'manage_options', 'probe-plugin', array( self::class, 'render_probe_plugin' ) );
 		\add_options_page( \__( 'Welcome', 'probe-plugin' ), \esc_html__( 'Welcome', 'probe-plugin' ), 'manage_options', 'probe-plugin-welcome', array( self::class, 'render_probe_plugin_welcome' ) );
+		\add_options_page( \__( 'Recent notes', 'probe-plugin' ), \esc_html__( 'Recent notes', 'probe-plugin' ), 'manage_options', 'probe-plugin-recent', array( self::class, 'render_probe_plugin_recent' ) );
 	}
 
 	public static function register_settings(): void {
@@ -33,6 +34,11 @@ class PrivateBridge {
 			'sanitize_callback' => array( self::class, 'sanitize_probe_plugin_loud' ),
 			'default'           => true,
 		) );
+		\register_setting( 'probe-plugin-recent', 'probe_plugin_heading', array(
+			'type'              => 'string',
+			'sanitize_callback' => array( self::class, 'sanitize_probe_plugin_heading' ),
+			'default'           => 'Recent',
+		) );
 	}
 
 	public static function register_settings_fields(): void {
@@ -49,6 +55,10 @@ class PrivateBridge {
 		) );
 		\add_settings_field( 'probe_plugin_loud', \esc_html__( 'Loud', 'probe-plugin' ), array( self::class, 'field_probe_plugin_loud' ), 'probe-plugin-welcome', 'probe-plugin-welcome', array(
 			'label_for' => 'probe_plugin_loud',
+		) );
+		\add_settings_section( 'probe-plugin-recent', '', '__return_false', 'probe-plugin-recent' );
+		\add_settings_field( 'probe_plugin_heading', \esc_html__( 'Heading', 'probe-plugin' ), array( self::class, 'field_probe_plugin_heading' ), 'probe-plugin-recent', 'probe-plugin-recent', array(
+			'label_for' => 'probe_plugin_heading',
 		) );
 	}
 
@@ -235,6 +245,92 @@ class PrivateBridge {
 		return false !== $value && '' !== $value && '0' !== $value;
 	}
 
+	public static function render_probe_plugin_recent(): void {
+		if ( ! \current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		echo '<div class="wrap"><h1>' . \esc_html( \get_admin_page_title() ) . '</h1>';
+		$intro_data = self::load_probe_plugin_recent();
+		if ( null !== $intro_data ) {
+			$settings = array(
+				'heading' => self::setting_probe_plugin_heading(),
+			);
+			/* phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- server HXX escaped every value in this markup */
+			echo \Acme\Probe\Markup\RecentIntro::render( $settings, $intro_data );
+		} else {
+			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::render_probe_plugin_recent', 'Probe Plugin (probe-plugin): the intro of the settings page probe-plugin-recent received a value from its loader probe.Notes.recent that does not match a list of {status:String in ["publish","draft"],title:String}; the page shows no intro.', '1.0.0' );
+		}
+		echo '<form action="options.php" method="post">';
+		\settings_fields( 'probe-plugin-recent' );
+		\do_settings_sections( 'probe-plugin-recent' );
+		\submit_button();
+		echo '</form></div>';
+	}
+
+	/**
+	 * Calls probe.Notes.recent and rebuilds its result, Array<{status:String in ["publish","draft"],title:String}>, as plain PHP; null when a value does not match its declared type.
+	 *
+	 * @return array<int, array{status: string, title: string}>|null The rebuilt result, or null.
+	 */
+	private static function load_probe_plugin_recent(): ?array {
+		$result = \Private\probe\Notes::recent( new \Private\probe\RecentSettings( self::setting_probe_plugin_heading() ) );
+		$items = self::haxe_items( $result );
+		if ( null === $items ) {
+			return null;
+		}
+		$list = array();
+		foreach ( $items as $item ) {
+			$item = (array) $item;
+			$item = array(
+				'title'  => $item['title'] ?? null,
+				'status' => $item['status'] ?? null,
+			);
+			if ( ! ( \is_string( $item['title'] ) && ( 'publish' === $item['status'] || 'draft' === $item['status'] ) ) ) {
+				return null;
+			}
+			$list[] = $item;
+		}
+		$result = $list;
+		return $result;
+	}
+
+	public static function field_probe_plugin_heading(): void {
+		echo '<input type="text" id="probe_plugin_heading" name="probe_plugin_heading" value="' . \esc_attr( self::setting_probe_plugin_heading() ) . '" class="regular-text">';
+	}
+
+	/**
+	 * Stores text given to probe_plugin_heading; otherwise keeps the stored value.
+	 *
+	 * @param mixed $value Value submitted for the option.
+	 */
+	public static function sanitize_probe_plugin_heading($value = null): string {
+		if ( \is_string( $value ) ) {
+			return $value;
+		}
+		if ( \function_exists( 'add_settings_error' ) ) {
+			\add_settings_error(
+				'probe_plugin_heading',
+				'probe_plugin_heading',
+				\esc_html(
+					\sprintf(
+						/* translators: %1$s: the label of a settings field */
+						\__( '%1$s: the submitted value is not text; the saved value was kept.', 'probe-plugin' ),
+						\__( 'Heading', 'probe-plugin' )
+					)
+				)
+			);
+		}
+		return self::setting_probe_plugin_heading();
+	}
+
+	/**
+	 * The stored value of probe_plugin_heading as its field shows it: the stored string, or the default when it is missing or not a string.
+	 */
+	private static function setting_probe_plugin_heading(): string {
+		$value = \get_option( 'probe_plugin_heading', 'Recent' );
+		return \is_string( $value ) ? $value : 'Recent';
+	}
+
 	/**
 	 * Calls sign when the hook passes (string $title); otherwise returns the first argument unchanged.
 	 *
@@ -308,6 +404,16 @@ class PrivateBridge {
 		return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared type.', array(
 			'status' => 500,
 		) );
+	}
+
+	/**
+	 * The items of a Haxe Array from the private runtime, or null for any other value.
+	 *
+	 * @param mixed $value A value that a route handler or a loader returned, or a part of it.
+	 * @return array<int, mixed>|null The items, or null when the value is not a Haxe Array.
+	 */
+	private static function haxe_items($value): ?array {
+		return $value instanceof \Private\Array_hx ? $value->arr : null;
 	}
 }
 <?php

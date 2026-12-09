@@ -88,6 +88,9 @@ class PluginSettingsAdapter {
 	/** The page method's local that holds the settings record its intro takes. */
 	static inline final INTRO_SETTINGS = "settings";
 
+	/** The local that holds the rebuilt result of the intro's loader. */
+	static inline final INTRO_DATA = "intro_data";
+
 	/** The native registrations for the generated methods; empty when the plugin has no settings page. */
 	public static function registrations(plan:PluginPlan):Array<WordPressHookRegistration> {
 		if (plan.settingsPages.length == 0) {
@@ -108,7 +111,7 @@ class PluginSettingsAdapter {
 		}
 		final result = [for (name in PhpTargetRules.settingsRegistrationMethods()) name + "():void"];
 		for (page in plan.settingsPages) {
-			final generated = PhpTargetRules.settingsPageMethods(page.slug, [for (setting in page.settings) setting.name]);
+			final generated = PhpTargetRules.settingsPageMethods(page.slug, [for (setting in page.settings) setting.name], page.introLoader != null);
 			result.push(generated[0] + "():void");
 			for (setting in page.settings) {
 				final type = isCheckbox(setting) ? "bool" : "string";
@@ -135,7 +138,7 @@ class PluginSettingsAdapter {
 		final fields:Array<PhpStmt> = [];
 		final methods:Array<PhpMethod> = [];
 		for (page in plan.settingsPages) {
-			final generated = PhpTargetRules.settingsPageMethods(page.slug, [for (setting in page.settings) setting.name]);
+			final generated = PhpTargetRules.settingsPageMethods(page.slug, [for (setting in page.settings) setting.name], page.introLoader != null);
 			final renderMethod = generated[0];
 			// The page title reaches HTML through esc_html( get_admin_page_title() ) in the page;
 			// WordPress prints the menu title as it is, so it is escaped here.
@@ -153,6 +156,11 @@ class PluginSettingsAdapter {
 				PhpString(page.slug)
 			])));
 			methods.push(renderPage(plan, page, renderMethod, markupClass));
+			final introLoader = page.introLoader;
+			if (introLoader != null) {
+				methods.push(PluginLoaderAdapter.method(introLoader, PhpTargetRules.introLoadMethod(page.slug), null, privateClass,
+					parameter -> instance(plan, parameter, privateClass)));
+			}
 			for (setting in page.settings) {
 				final fieldMethod = "field_" + setting.name;
 				final sanitizeMethod = "sanitize_" + setting.name;
@@ -197,6 +205,11 @@ class PluginSettingsAdapter {
 		value is already escaped, so it is printed as is. The escaping sniff
 		cannot see that a markup class returns escaped HTML, so that one
 		statement carries a fixed `phpcs:ignore` for it.
+
+		An intro with a loader also gets the loader's result, rebuilt and
+		checked by the page's loader method (PluginLoaderAdapter). When the
+		result does not match its declared type, the page prints no intro,
+		still prints the form, and reports it through `_doing_it_wrong()`.
 	**/
 	static function renderPage(plan:PluginPlan, page:PluginSettingsPage, name:String, markupClass:String->String):PhpMethod {
 		final source = PluginPhpTarget.source(page.location);
@@ -211,9 +224,27 @@ class PluginSettingsAdapter {
 		} else {
 			body.push(PhpEcho(concat([PhpString("<div class=\"wrap\"><h1>"), heading, PhpString("</h1>")])));
 			// The record goes into a local first, so the escaping exception covers the one line that echoes.
-			body.push(PhpLocal(INTRO_SETTINGS, record(plan, intro.settings[0])));
-			body.push(PhpComment(INTRO_OUTPUT_ANNOTATION));
-			body.push(PhpEcho(PhpStaticCall("\\" + markupClass(intro.className), intro.methodName, [PhpVar(INTRO_SETTINGS)])));
+			final printed:Array<PhpStmt> = [
+				PhpLocal(INTRO_SETTINGS, record(plan, intro.settings[0])),
+				PhpComment(INTRO_OUTPUT_ANNOTATION)
+			];
+			final loader = page.introLoader;
+			if (loader == null) {
+				printed.push(PhpEcho(PhpStaticCall("\\" + markupClass(intro.className), intro.methodName, [PhpVar(INTRO_SETTINGS)])));
+				for (statement in printed) {
+					body.push(statement);
+				}
+			} else {
+				printed.push(PhpEcho(PhpStaticCall("\\" + markupClass(intro.className), intro.methodName, [PhpVar(INTRO_SETTINGS), PhpVar(INTRO_DATA)])));
+				body.push(PhpLocal(INTRO_DATA, PhpStaticCall("self", PhpTargetRules.introLoadMethod(page.slug), [])));
+				body.push(PhpIfElse(PhpBinop("!==", PhpNull, PhpVar(INTRO_DATA)), printed, [
+					PhpExprStmt(PhpFunctionCall("\\_doing_it_wrong", [
+						PhpString(plan.php.namespace + "\\PrivateBridge::" + name),
+						PhpString(PluginLoaderAdapter.mismatch(plan, loader, "the intro of the settings page " + page.slug, "the page shows no intro.")),
+						PhpString(plan.version)
+					]))
+				]));
+			}
 			body.push(PhpEcho(PhpString(form)));
 		}
 		return new PhpMethod(PhpPublic, true, false, id(name), [], source, PhpVoidType, body.concat([

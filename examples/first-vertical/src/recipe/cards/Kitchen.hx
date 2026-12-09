@@ -95,6 +95,15 @@ final class Kitchen {
 		return {footer: settings.footer, showTime: settings.showTime};
 	}
 
+	/**
+		The latest recipes block's loader: the newest published blog posts,
+		as many as the block shows. `Posts.query` reads at least one and at
+		most 100, and returns only published posts here, for every user.
+	**/
+	public static function newest(block:LatestRecipes):Array<Post> {
+		return Posts.query({limit: block.count});
+	}
+
 	/** The card footer setting: at most 60 characters, without edge spaces. Applying it twice gives the same text. */
 	public static function cleanFooter(value:String):String {
 		return StringTools.trim(value.substr(0, FOOTER_LENGTH));
