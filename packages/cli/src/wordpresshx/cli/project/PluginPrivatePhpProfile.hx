@@ -106,13 +106,19 @@ class PluginPrivatePhpProfile {
 						file.path, markupLoader != null && file.path == bootstrap.autoloadPath ? markupLoader : file.source)
 			];
 		}
-		final loader = loaderSource(plan, runtime, markup);
-		final root = rootSource(bootstrap);
-		return [
+		final loader = loaderSource(markup);
+		final root = rootSource(plan, bootstrap, adapter.absoluteAdapterClass);
+		final files = [
 			for (file in artifact.files)
 				new PluginEmittedFile(PublicNative, file.role, file.path,
 					file.path == bootstrap.rootPath ? root : file.path == bootstrap.autoloadPath ? loader : file.source)
 		];
+		files.push(new PluginEmittedFile(PublicNative, "runtime", PluginPhpTarget.RUNTIME_PATH, runtimeSource(plan, runtime)));
+		final uninstall = PluginUninstallAdapter.source(plan, adapter.absoluteAdapterClass);
+		if (uninstall != null) {
+			files.push(new PluginEmittedFile(PublicNative, "uninstall", PluginUninstallAdapter.PATH, uninstall));
+		}
+		return files;
 	}
 
 	/** The private runtime's PHP class of a Haxe class; a plugin with settings always has a private runtime. */
@@ -131,16 +137,36 @@ class PluginPrivatePhpProfile {
 		return PluginMarkupCompiler.phpClass(markup, className);
 	}
 
-	static function rootSource(plan:PluginBootstrapPlan):String {
+	/**
+		The main plugin file: it loads the plugin through its loader, and when
+		the loader started the private runtime, registers the plugin's
+		activation and deactivation callbacks against this file, as
+		`register_activation_hook` requires, and boots. When the runtime
+		cannot start, the loader registered an activation callback that
+		refuses the activation with the reason instead.
+	**/
+	static function rootSource(plan:PluginPlan, bootstrap:PluginBootstrapPlan, adapterClass:String):String {
 		final statements:Array<PhpStmt> = [
 			PhpIf(PhpNot(PhpFunctionCall("defined", [PhpString("ABSPATH")])), [PhpReturnVoid]),
-			PhpLocal("autoload_status", PhpRequire(PhpBinop(".", PhpMagicConst("__DIR__"), PhpString("/" + plan.autoloadPath)), true)),
+			PhpLocal("autoload_status", PhpRequire(PhpBinop(".", PhpMagicConst("__DIR__"), PhpString("/" + bootstrap.autoloadPath)), true)),
 			PhpIf(PhpBinop("||", PhpBinop("!==", PhpBool(true), PhpVar("autoload_status")),
-				PhpNot(PhpFunctionCall("class_exists", [PhpString(plan.absoluteBootstrapClass), PhpBool(false)]))),
-				[PhpReturnVoid]),
-			PhpExprStmt(PhpStaticCall(plan.absoluteBootstrapClass, "boot", []))
+				PhpNot(PhpFunctionCall("class_exists", [PhpString(bootstrap.absoluteBootstrapClass), PhpBool(false)]))),
+				[PhpReturnVoid])
 		];
-		return new WordPressPhpPrinter().printPluginRoot(plan.header, new PhpFile(plan.rootPath, null, false, [], statements)).source;
+		for (registration in [
+			{callback: plan.lifecycle.activate, register: "register_activation_hook"},
+			{callback: plan.lifecycle.deactivate, register: "register_deactivation_hook"}
+		]) {
+			final callback = registration.callback;
+			if (callback != null) {
+				statements.push(PhpExprStmt(PhpFunctionCall(registration.register, [
+					PhpMagicConst("__FILE__"),
+					PhpCallableArray(PhpClassConst(adapterClass, "class"), id(callback.methodName))
+				])));
+			}
+		}
+		statements.push(PhpExprStmt(PhpStaticCall(bootstrap.absoluteBootstrapClass, "boot", [])));
+		return new WordPressPhpPrinter().printPluginRoot(bootstrap.header, new PhpFile(bootstrap.rootPath, null, false, [], statements)).source;
 	}
 
 	/** The loader of a plugin without a private runtime: the markup classes, then the public adapter files. */
@@ -161,7 +187,35 @@ class PluginPrivatePhpProfile {
 		];
 	}
 
-	static function loaderSource(plan:PluginPlan, runtime:PluginPrivateRuntime, markup:Null<PluginMarkupCompilation>):String {
+	/**
+		The loader of a plugin with a private runtime: it starts the runtime
+		(`includes/runtime.php`), then loads the markup classes and the public
+		adapter files, which register the plugin's hooks. It returns false,
+		having registered nothing, when the runtime cannot start.
+	**/
+	static function loaderSource(markup:Null<PluginMarkupCompilation>):String {
+		final statements:Array<PhpStmt> = [
+			PhpLocal("runtime_status", PhpRequire(PhpBinop(".", PhpMagicConst("__DIR__"), PhpString("/runtime.php")), false)),
+			PhpIf(PhpBinop("!==", PhpBool(true), PhpVar("runtime_status")), [PhpReturn(PhpBool(false))])
+		].concat(markupIncludes(markup)).concat([
+			includePublic("/Bootstrap.php"),
+			includePublic("/PrivateBridge.php"),
+			includePublic("/register-adapters.php"),
+			PhpReturn(PhpBool(true))
+		]);
+		return new WordPressPhpPrinter().print(new PhpFile("includes/autoload.php", null, true, [], statements)).source;
+	}
+
+	/**
+		`includes/runtime.php`, which both the loader and `uninstall.php`
+		require: it checks that the private runtime can run on this site,
+		then defines the polyfills, keeps WordPress's error handling, and
+		registers the class map, and returns true. It defines and registers
+		nothing, and returns false, when the runtime cannot start. It
+		registers no hook of the plugin, so `uninstall.php` can call the
+		plugin's uninstall callback without loading the rest of the plugin.
+	**/
+	static function runtimeSource(plan:PluginPlan, runtime:PluginPrivateRuntime):String {
 		final polyfillFunctions:Array<PhpArrayEntry> = [
 			for (name in ["mb_chr", "mb_ord", "mb_scrub", "str_starts_with"])
 				{key: null, value: PhpString(name)}
@@ -230,45 +284,44 @@ class PluginPrivatePhpProfile {
 					PhpString("WPHX5202 WordPressHx private runtime could not register its class map.")
 				])),
 				PhpReturn(PhpBool(false))
-			])
-		]).concat(markupIncludes(markup)).concat([
-			includePublic("/Bootstrap.php"),
-			includePublic("/PrivateBridge.php"),
-			includePublic("/register-adapters.php"),
+			]),
 			PhpReturn(PhpBool(true))
 		]);
-		return new WordPressPhpPrinter().print(new PhpFile("includes/autoload.php", null, true, [], statements)).source;
+		return new WordPressPhpPrinter().print(new PhpFile(PluginPhpTarget.RUNTIME_PATH, null, true, [], statements)).source;
 	}
 
 	/**
-		Stops the loader, before it defines anything, when the private runtime
-		cannot run on this site, and says why.
+		Stops `includes/runtime.php`, before it defines anything, when the
+		private runtime cannot run on this site, and says why. The loader and
+		`uninstall.php` both start the runtime through that file, so both get
+		this check.
 
 		The private runtime is stock Haxe 4.3.7 PHP. Its `String` methods call
 		mbstring functions without an encoding argument: `length` is
 		`mb_strlen`, `substr` and `charAt` are `mb_substr`, `toUpperCase` is
 		`mb_strtoupper`, `String.fromCharCode` is `mb_chr`. So when the first
 		private class loads, `Boot::__hx__init` calls
-		`mb_internal_encoding('UTF-8')`, for the whole request. The loader
-		starts the runtime only where that call is harmless:
+		`mb_internal_encoding('UTF-8')`, for the whole request. The runtime
+		starts only where that call is harmless:
 
 		- The mbstring functions exist. WordPress 7.0 requires only the json
 		  and hash extensions; without mbstring, the first callback into Haxe
 		  stopped with "Call to undefined function mb_internal_encoding()".
-		  The loader checks the function that `Boot` calls first, as
+		  The check tests the function that `Boot` calls first, as
 		  WordPress's `wp_set_internal_encoding()` does.
 		- The site's charset is UTF-8. `wp_set_internal_encoding()` sets the
 		  internal encoding from the `blog_charset` option just after the
 		  plugin files load, and sets UTF-8 when the option is empty or
-		  missing. The loader applies the same rule, so on such a site
+		  missing. The check applies the same rule, so on such a site
 		  `Boot`'s call changes nothing. On another charset it changed the
 		  encoding for every later plugin, theme and core function. Setting
 		  the old encoding back after `Boot` is not an option: the runtime's
 		  strings would then count bytes, and `toUpperCase` and `charAt` would
 		  break UTF-8 characters.
 
-		Otherwise the plugin does not start: the loader defines no polyfill,
-		constant or class map, the plugin registers none of its hooks, and no
+		Otherwise the plugin does not start: the runtime file defines no
+		polyfill, constant or class map, the loader registers none of the
+		plugin's hooks, `uninstall.php` skips the uninstall callback, and no
 		Haxe code runs. It stops the plugin's activation with the reason
 		through `wp_die()`, and shows the reason in an error notice on every
 		admin screen (`all_admin_notices`, which site, network and user admin

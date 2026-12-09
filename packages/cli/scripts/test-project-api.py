@@ -73,6 +73,18 @@ WordPress argument into a settings object or names another settings class.
 A fixture whose error is in the settings class it lists names that file in
 NEGATIVE_PATHS.
 
+Lifecycle callbacks are checked the same way: the positive fixture
+fixture.lifecycle.Site must produce test/project-api/expected/lifecycle-plan.json
+(an activation callback that takes the network-wide flag and a settings class,
+a deactivation callback that is also an init callback, an uninstall callback,
+and settings whose options uninstalling keeps), and the negative fixtures must
+fail for an argument that is not the Bool WordPress passes, too many arguments,
+a return value, an uninstall callback that takes a parameter, a callback in the
+markup or editor package, an adapter name shared with a hook callback, and
+keepDataOnUninstall without settings or as a non-literal. The generated
+uninstall.php must be the hand-written test/uninstall-adapter/expected text and
+behave as UNINSTALL_BEHAVIOR says against recording WordPress stand-ins.
+
 The plan's JSON comes from one definition, wordpresshx.plan.PluginPlanCodec,
 which the macro runs in the Haxe interpreter to write a plan and wphx runs in
 Node to read it. test/project-api/codec/PlanRoundTrip.hx reads each
@@ -848,19 +860,30 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "Settings class negative.settings.InterfaceSettings must not extend or implement another type: a "
         "settings class holds exactly its settings",
     ),
-    # Options that WordPress itself stores (populate_options in WordPress 7.0's
+    # Options that WordPress itself uses (populate_options in WordPress 7.0's
     # wp-admin/includes/schema.php, and WP_Roles's <table prefix>user_roles).
     "SettingsCoreOption": (
         4,
         'public final onFront = "";',
-        "Settings field FrontSettings.onFront stores the option page_on_front, which WordPress itself stores; saving the "
-        'page would overwrite it, so rename the field or name another option with @:option("...")',
+        "Settings field FrontSettings.onFront stores the option page_on_front, which WordPress itself uses; saving the "
+        "page would overwrite it and deleting the plugin would delete it, so rename the field or name another option "
+        'with @:option("...")',
     ),
     "SettingsCoreOptionNamed": (
         4,
         "@:option",
-        "Settings field RolesSettings.roles stores the option wp_user_roles, which WordPress itself stores for the user "
-        "roles of a site whose table prefix is wp_; saving the page would overwrite it, so rename the field or name "
+        "Settings field RolesSettings.roles stores the option wp_user_roles, which WordPress itself uses for the user "
+        "roles of a site whose table prefix is wp_; saving the page would overwrite it and deleting the plugin would "
+        'delete it, so rename the field or name another option with @:option("...")',
+    ),
+    # update_option( 'ftp_credentials', ... ) in WordPress 7.0's
+    # wp-admin/includes/file.php (request_filesystem_credentials), outside
+    # populate_options: plugin ftp with the field credentials.
+    "SettingsCoreOptionFtp": (
+        4,
+        'public final credentials = "";',
+        "Settings field CredentialsSettings.credentials stores the option ftp_credentials, which WordPress itself uses; "
+        "saving the page would overwrite it and deleting the plugin would delete it, so rename the field or name "
         'another option with @:option("...")',
     ),
     # A text default is printable ASCII: the plan receipt beside the plugin is
@@ -882,14 +905,16 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
     "SettingsCoreOptionChildren": (
         4,
         'public final children = "";',
-        "Settings field ChildrenSettings.children stores the option category_children, which WordPress itself stores; "
-        'saving the page would overwrite it, so rename the field or name another option with @:option("...")',
+        "Settings field ChildrenSettings.children stores the option category_children, which WordPress itself uses; "
+        "saving the page would overwrite it and deleting the plugin would delete it, so rename the field or name "
+        'another option with @:option("...")',
     ),
     "SettingsCoreOptionWidget": (
         4,
         'public final title = "";',
-        "Settings field WidgetTitleSettings.title stores the option widget_title, which WordPress itself stores; saving "
-        'the page would overwrite it, so rename the field or name another option with @:option("...")',
+        "Settings field WidgetTitleSettings.title stores the option widget_title, which WordPress itself uses; saving "
+        "the page would overwrite it and deleting the plugin would delete it, so rename the field or name another "
+        'option with @:option("...")',
     ),
     "SettingsNative": (
         4,
@@ -1273,6 +1298,60 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "adapter passes each WordPress value and then each settings object in the planned order, so the "
         "parameters must match in name, type, and order",
     ),
+    # Lifecycle callbacks. WordPress 7.0 activate_plugin() fires do_action( "activate_{$plugin}", $network_wide )
+    # and deactivate_plugins() do_action( "deactivate_{$plugin}", $network_deactivating ), both bool;
+    # uninstall_plugin() includes uninstall.php, which calls the uninstall callback with nothing.
+    "LifecycleWrongArgument": (
+        6,
+        "activate",
+        "WordPress.plugin onActivate callback negative.LifecycleWrongArgument.activate parameter siteId has type Int, "
+        "but `activate_hook-tracer/hook-tracer.php` passes networkWide:Bool at position 1",
+    ),
+    "LifecycleTooManyArguments": (
+        6,
+        "deactivate",
+        "WordPress.plugin onDeactivate callback negative.LifecycleTooManyArguments.deactivate accepts 2 arguments, "
+        "but WordPress passes at most 1 argument to `deactivate_hook-tracer/hook-tracer.php` (networkDeactivating:Bool)",
+    ),
+    "LifecycleReturnsValue": (
+        6,
+        "activate",
+        "WordPress.plugin onActivate callback negative.LifecycleReturnsValue.activate must return Void: "
+        "WordPress ignores what a lifecycle callback returns",
+    ),
+    "LifecycleUninstallArgument": (
+        6,
+        "cleanup",
+        "WordPress.plugin onUninstall callback negative.LifecycleUninstallArgument.cleanup takes 1 parameter, but "
+        "uninstall.php calls it with none: it runs once on each site, before the plugin's options are deleted",
+    ),
+    "LifecycleMarkupPackage": (
+        6,
+        "fixture.markup.GreetingIntro.render",
+        "WordPress.plugin onUninstall callback fixture.markup.GreetingIntro.render is in the markup package "
+        "fixture.markup, which reflaxe.php compiles for server HXX; a lifecycle callback runs in the plugin's Haxe "
+        "runtime and prints nothing, so move it out of fixture.markup",
+    ),
+    "LifecycleEditorPackage": (
+        6,
+        "negative.editor.EditorCleanup.cleanup",
+        "WordPress.plugin onUninstall callback negative.editor.EditorCleanup.cleanup is in the editor package "
+        "negative.editor, which compiles to the browser; WordPress runs a lifecycle callback on the server, so move it "
+        "out of negative.editor",
+    ),
+    "LifecycleAdapterCollision": (
+        8,
+        "decorate",
+        "negative.NegativeTitles.decorate and lifecycle callback negative.LifecycleAdapterCollision.decorate would "
+        "share one PHP adapter method name; PHP method names are case-insensitive, so rename one of them",
+    ),
+    "KeepDataWithoutSettings": (
+        6,
+        "true",
+        "WordPress.plugin keepDataOnUninstall keeps the options of the plugin's settings when the plugin is deleted, "
+        "but it declares no settings; remove it",
+    ),
+    "KeepDataNotLiteral": (9, "KEEP", "WordPress.plugin keepDataOnUninstall must be the literal true or false"),
 }
 
 NEGATIVE_HELPERS = {"NegativeTitles", "NegativeTodo", "NegativeTodos", "NegativeSettings"}
@@ -1286,6 +1365,7 @@ PROJECT_IDS = {
     "SettingsCoreOptionNamed": "wp",
     "SettingsCoreOptionChildren": "category",
     "SettingsCoreOptionWidget": "widget",
+    "SettingsCoreOptionFtp": "ftp",
 }
 
 # Negative fixtures whose error is in another file: the settings class they list.
@@ -1305,6 +1385,7 @@ NEGATIVE_PATHS = {
     "SettingsCoreOptionNamed": "src/negative/settings/RolesSettings.hx",
     "SettingsCoreOptionChildren": "src/negative/settings/ChildrenSettings.hx",
     "SettingsCoreOptionWidget": "src/negative/settings/WidgetTitleSettings.hx",
+    "SettingsCoreOptionFtp": "src/negative/settings/CredentialsSettings.hx",
     "SettingsDefaultLineBreak": "src/negative/settings/BrokenDefaultSettings.hx",
     "SettingsDefaultNonAscii": "src/negative/settings/AccentSettings.hx",
     "SettingsNative": "src/negative/settings/NativeSettings.hx",
@@ -1471,7 +1552,7 @@ def check_positive(scratch: Path, module: str, expected_name: str, project_id: s
         )
 
 
-POSITIVE_PLANS = ("hooks", "rest", "settings", "markup", "declared", "wpslug", "core")
+POSITIVE_PLANS = ("hooks", "rest", "settings", "markup", "declared", "wpslug", "core", "lifecycle")
 
 
 def check_codec_round_trip(scratch: Path) -> None:
@@ -2562,6 +2643,265 @@ def check_settings_adapter(scratch: Path) -> None:
             raise SystemExit(f"generated settings adapters behaved unexpectedly ({mode}):\n{executed.stdout}{executed.stderr}")
 
 
+# Runs one generated uninstall.php against recording stand-ins for the
+# WordPress functions it calls, as WordPress 7.0 uninstall_plugin() does:
+# it defines WP_UNINSTALL_PLUGIN and includes the file inside a function.
+# argv: the plugin directory, then the scenario. The stand-in runtime.php
+# returns whether the private runtime starts; PrivateBridge::cleanup records
+# the site it runs on and throws on site 3 in the "throws" scenario.
+UNINSTALL_RUNNER = r"""<?php
+declare(strict_types=1);
+
+$plugin = $argv[1];
+$scenario = $argv[2];
+$GLOBALS['wphx_events'] = array();
+$GLOBALS['wphx_site'] = 1;
+$GLOBALS['wphx_depth'] = 0;
+$GLOBALS['wphx_max_depth'] = 0;
+$GLOBALS['wphx_page_requests'] = array();
+$GLOBALS['wphx_runtime_starts'] = $scenario !== 'no-runtime';
+$GLOBALS['wphx_throw_on'] = $scenario === 'throws' ? 3 : 0;
+$network = array('single' => array(), 'no-runtime' => array(), 'outside' => array(), 'network' => range(1, 201), 'throws' => range(1, 5));
+$GLOBALS['wphx_sites'] = $network[$scenario];
+$log = tempnam(sys_get_temp_dir(), 'wphx-uninstall-log');
+ini_set('error_log', $log);
+
+function is_multisite(): bool
+{
+    return $GLOBALS['wphx_sites'] !== array();
+}
+
+/** @param array<string, mixed> $args */
+function get_sites(array $args): array
+{
+    $GLOBALS['wphx_page_requests'][] = $args;
+    return array_slice($GLOBALS['wphx_sites'], $args['offset'], $args['number']);
+}
+
+function switch_to_blog(int $site): bool
+{
+    $GLOBALS['wphx_events'][] = 'switch ' . $site;
+    $GLOBALS['wphx_site'] = $site;
+    $GLOBALS['wphx_depth']++;
+    $GLOBALS['wphx_max_depth'] = max($GLOBALS['wphx_max_depth'], $GLOBALS['wphx_depth']);
+    return true;
+}
+
+function restore_current_blog(): bool
+{
+    $GLOBALS['wphx_events'][] = 'restore';
+    $GLOBALS['wphx_site'] = 1;
+    $GLOBALS['wphx_depth']--;
+    return true;
+}
+
+function delete_option(string $option): bool
+{
+    $GLOBALS['wphx_events'][] = 'delete ' . $option . '@' . $GLOBALS['wphx_site'];
+    return true;
+}
+
+function wphx_uninstall(string $file): void
+{
+    include $file;
+}
+
+if ($scenario !== 'outside') {
+    define('WP_UNINSTALL_PLUGIN', 'probe-plugin/probe-plugin.php');
+}
+$exception = null;
+try {
+    wphx_uninstall($plugin . '/uninstall.php');
+} catch (\Throwable $error) {
+    $exception = $error->getMessage();
+}
+$events = $GLOBALS['wphx_events'];
+$sites = array();
+foreach ($events as $event) {
+    if (strpos($event, 'switch ') === 0) {
+        $sites[] = (int) substr($event, 7);
+    }
+}
+echo json_encode(array(
+    // Sites visited in order; on a network, the events of the first and last visited site.
+    'visited' => $sites,
+    'events' => count($sites) > 5 ? array_merge(array_slice($events, 0, 6), array('...'), array_slice($events, -5)) : $events,
+    'pageRequests' => $GLOBALS['wphx_page_requests'],
+    'maxDepth' => $GLOBALS['wphx_max_depth'],
+    'depthAfter' => $GLOBALS['wphx_depth'],
+    'bridgeLoaded' => class_exists('Acme\\Probe\\PrivateBridge', false),
+    'exception' => $exception,
+    'log' => preg_replace('/^\[[^\]]*\] /m', '', trim((string) file_get_contents($log))),
+), JSON_UNESCAPED_SLASHES), "\n";
+"""
+
+UNINSTALL_RUNTIME = "<?php\n$GLOBALS['wphx_events'][] = 'runtime';\nreturn $GLOBALS['wphx_runtime_starts'];\n"
+
+UNINSTALL_BRIDGE = r"""<?php
+declare(strict_types=1);
+
+namespace Acme\Probe;
+
+final class PrivateBridge
+{
+    public static function cleanup(): void
+    {
+        $GLOBALS['wphx_events'][] = 'cleanup@' . $GLOBALS['wphx_site'];
+        if ($GLOBALS['wphx_site'] === $GLOBALS['wphx_throw_on']) {
+            throw new \RuntimeException('cleanup failed on site 3');
+        }
+    }
+}
+"""
+
+# get_sites() arguments of one page: every network, IDs only, 100 at a time.
+def site_page(offset: int) -> dict[str, object]:
+    return {"fields": "ids", "number": 100, "offset": offset, "network_id": 0, "update_site_meta_cache": False}
+
+
+def site_events(site: int, cleanup: bool) -> list[str]:
+    deletes = [f"delete probe_plugin_footer@{site}", f"delete probe_plugin_show_time@{site}"]
+    return [f"switch {site}", *([f"cleanup@{site}"] if cleanup else []), *deletes, "restore"]
+
+
+NO_RUNTIME_LOG = (
+    "WPHX5207 Probe Plugin (probe-plugin) did not run its uninstall callback probe.Setup.cleanup: its Haxe runtime "
+    "cannot start on this site. Its settings options are deleted all the same."
+)
+
+# (file printed first, second or third by PrintUninstall, scenario) -> hand-written behavior.
+UNINSTALL_BEHAVIOR: dict[tuple[int, str], dict[str, object]] = {
+    # A single site: the callback, then each option of the settings, on the current site.
+    (0, "single"): {
+        "visited": [],
+        "events": ["runtime", "cleanup@1", "delete probe_plugin_footer@1", "delete probe_plugin_show_time@1"],
+        "pageRequests": [],
+        "maxDepth": 0,
+        "depthAfter": 0,
+        "bridgeLoaded": True,
+        "exception": None,
+        "log": "",
+    },
+    # 201 sites: three pages of IDs and an empty fourth; each site switched to and back.
+    (0, "network"): {
+        "visited": list(range(1, 202)),
+        "events": ["runtime", *site_events(1, True), "...", *site_events(201, True)],
+        "pageRequests": [site_page(0), site_page(100), site_page(200), site_page(300)],
+        "maxDepth": 1,
+        "depthAfter": 0,
+        "bridgeLoaded": True,
+        "exception": None,
+        "log": "",
+    },
+    # The callback throws on site 3: the file switches back, and the exception stops the uninstall.
+    (0, "throws"): {
+        "visited": [1, 2, 3],
+        "events": ["runtime", *site_events(1, True), *site_events(2, True), "switch 3", "cleanup@3", "restore"],
+        "pageRequests": [site_page(0)],
+        "maxDepth": 1,
+        "depthAfter": 0,
+        "bridgeLoaded": True,
+        "exception": "cleanup failed on site 3",
+        "log": "",
+    },
+    # The runtime cannot start: the options are deleted, the callback is skipped and logged.
+    (0, "no-runtime"): {
+        "visited": [],
+        "events": ["runtime", "delete probe_plugin_footer@1", "delete probe_plugin_show_time@1"],
+        "pageRequests": [],
+        "maxDepth": 0,
+        "depthAfter": 0,
+        "bridgeLoaded": False,
+        "exception": None,
+        "log": NO_RUNTIME_LOG,
+    },
+    # Included outside uninstall_plugin(): nothing happens.
+    (0, "outside"): {
+        "visited": [],
+        "events": [],
+        "pageRequests": [],
+        "maxDepth": 0,
+        "depthAfter": 0,
+        "bridgeLoaded": False,
+        "exception": None,
+        "log": "",
+    },
+    # Without an uninstall callback, the file never starts the runtime.
+    (1, "single"): {
+        "visited": [],
+        "events": ["delete probe_plugin_footer@1", "delete probe_plugin_show_time@1"],
+        "pageRequests": [],
+        "maxDepth": 0,
+        "depthAfter": 0,
+        "bridgeLoaded": False,
+        "exception": None,
+        "log": "",
+    },
+    # Keeping the data: only the callback runs, on each site.
+    (2, "throws"): {
+        "visited": [1, 2, 3],
+        "events": ["runtime", "switch 1", "cleanup@1", "restore", "switch 2", "cleanup@2", "restore", "switch 3", "cleanup@3", "restore"],
+        "pageRequests": [site_page(0)],
+        "maxDepth": 1,
+        "depthAfter": 0,
+        "bridgeLoaded": True,
+        "exception": "cleanup failed on site 3",
+        "log": "",
+    },
+    (2, "no-runtime"): {
+        "visited": [],
+        "events": ["runtime"],
+        "pageRequests": [],
+        "maxDepth": 0,
+        "depthAfter": 0,
+        "bridgeLoaded": False,
+        "exception": None,
+        "log": "WPHX5207 Probe Plugin (probe-plugin) did not run its uninstall callback probe.Setup.cleanup: its Haxe "
+        "runtime cannot start on this site.",
+    },
+}
+
+
+def check_uninstall_adapter(scratch: Path) -> None:
+    """The generated uninstall.php files are the hand-written ones and clean up as UNINSTALL_BEHAVIOR says."""
+    printed = subprocess.run(
+        [
+            "haxe",
+            "-cp",
+            str(PACKAGE / "src"),
+            "-cp",
+            str(API),
+            "-cp",
+            str(REPOSITORY / "compiler/reflaxe.php/src"),
+            "-cp",
+            str(REPOSITORY / "compiler/wordpress/src"),
+            "-cp",
+            str(PACKAGE / "test/uninstall-adapter/src"),
+            "-main",
+            "uninstalladapter.PrintUninstall",
+            "--interp",
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    expected = (PACKAGE / "test/uninstall-adapter/expected/uninstall.php.txt").read_text(encoding="utf-8")
+    if printed.returncode != 0 or printed.stdout != expected:
+        raise SystemExit(f"generated uninstall.php differs from the hand-written PHP:\n{printed.stdout}{printed.stderr}")
+    files = ["<?php" + part.split("// no settings", 1)[0] for part in printed.stdout.split("<?php")[1:]]
+    runner = scratch / "run-uninstall.php"
+    runner.write_text(UNINSTALL_RUNNER, encoding="utf-8")
+    for (index, scenario), behavior in UNINSTALL_BEHAVIOR.items():
+        plugin = scratch / f"uninstall-{index}-{scenario}"
+        (plugin / "includes").mkdir(parents=True)
+        (plugin / "uninstall.php").write_text(files[index], encoding="utf-8")
+        (plugin / "includes/runtime.php").write_text(UNINSTALL_RUNTIME, encoding="utf-8")
+        (plugin / "includes/PrivateBridge.php").write_text(UNINSTALL_BRIDGE, encoding="utf-8")
+        executed = subprocess.run(["php", str(runner), str(plugin), scenario], text=True, capture_output=True, check=False)
+        if executed.returncode != 0 or executed.stderr or json.loads(executed.stdout) != behavior:
+            raise SystemExit(f"uninstall.php {index} behaved unexpectedly ({scenario}):\n{executed.stdout}{executed.stderr}")
+
+
 def check_negative(scratch: Path, case: str, line: int, token: str, message: str, root: Path = FIXTURES) -> None:
     plan = scratch / f"{case}.json"
     result = compile_fixture(f"negative.{case}", plan, PROJECT_IDS.get(case, "hook-tracer"), root)
@@ -2598,6 +2938,7 @@ def main() -> None:
         check_adapter_shapes(scratch)
         check_rest_adapter_shapes(scratch)
         check_settings_adapter(scratch)
+        check_uninstall_adapter(scratch)
         check_positive(scratch, "fixture.hooks.Site", "hooks-plan.json")
         check_positive(scratch, "fixture.rest.Site", "rest-plan.json")
         check_positive(scratch, "fixture.settings.Site", "settings-plan.json")
@@ -2605,6 +2946,7 @@ def main() -> None:
         check_positive(scratch, "fixture.declared.Site", "declared-plan.json")
         check_positive(scratch, "fixture.wpslug.Site", "wpslug-plan.json", "wp-probe")
         check_positive(scratch, "fixture.core.Site", "core-plan.json")
+        check_positive(scratch, "fixture.lifecycle.Site", "lifecycle-plan.json")
         check_redeclared(scratch)
         check_codec_round_trip(scratch)
         for case, (line, token, message) in NEGATIVE_CASES.items():

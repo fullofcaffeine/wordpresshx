@@ -131,7 +131,13 @@ final class PrintSettings {
 			],
 			routes: [],
 			settingsPages: [page, welcome],
-			blockRenders: []
+			blockRenders: [],
+			lifecycle: {
+				activate: null,
+				deactivate: null,
+				uninstall: null,
+				keepDataOnUninstall: false
+			}
 		};
 		final privateClass = (className:String) -> "Private\\" + className.split(".").join("\\");
 		final instance = (parameter:PluginSettingsParameter) -> PluginSettingsAdapter.instance(plan, parameter, privateClass);

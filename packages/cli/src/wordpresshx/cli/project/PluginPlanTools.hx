@@ -84,17 +84,41 @@ class PluginPlanTools {
 		return [for (page in plan.settingsPages) if (page.intro != null) page];
 	}
 
-	/** Distinct hook callbacks in first-registration order; one native adapter method each. */
+	/**
+		Distinct hook callbacks in first-registration order, then the
+		lifecycle callbacks (activation, deactivation, uninstall) that are not
+		hook callbacks too; one native adapter method each.
+	**/
 	public static function callbacks(plan:PluginPlan):Array<PluginHookCallback> {
 		final seen = new Map<String, Bool>();
 		final result:Array<PluginHookCallback> = [];
-		for (hook in plan.hooks) {
-			if (!seen.exists(identity(hook.callback))) {
-				seen.set(identity(hook.callback), true);
-				result.push(hook.callback);
+		for (callback in [for (hook in plan.hooks) hook.callback].concat(lifecycleCallbacks(plan))) {
+			if (!seen.exists(identity(callback))) {
+				seen.set(identity(callback), true);
+				result.push(callback);
 			}
 		}
 		return result;
+	}
+
+	/** The plugin's activation, deactivation, and uninstall callbacks that it declares, in that order. */
+	public static function lifecycleCallbacks(plan:PluginPlan):Array<PluginHookCallback> {
+		final lifecycle = plan.lifecycle;
+		return [
+			for (callback in [lifecycle.activate, lifecycle.deactivate, lifecycle.uninstall])
+				if (callback != null) callback
+		];
+	}
+
+	/**
+		The options that uninstalling the plugin deletes on each site: every
+		option of its settings, in declaration order, unless the plugin keeps
+		its data. The plan reader checked that each one starts with the
+		plugin's option prefix and is not an option that
+		`PluginPlanRules.coreOption` knows WordPress to use.
+	**/
+	public static function uninstallOptions(plan:PluginPlan):Array<String> {
+		return plan.lifecycle.keepDataOnUninstall ? [] : [for (setting in settings(plan)) setting.name];
 	}
 
 	/** Distinct route handlers in first-registration order; one native adapter method each. */

@@ -1291,14 +1291,18 @@ call for:
 - a field name with a digit or two capitals in a row (`showURL`: the message
   says to write `showUrl`), or an option name over WordPress's 191
   characters; an `@:option` without the plugin's prefix;
-- an option that WordPress itself stores, derived or named with `@:option`:
-  one that `populate_options()` creates in WordPress 7.0 (plugin `page` with
-  the field `onFront` would store `page_on_front`), another option core
-  writes (such as `sidebars_widgets`, `recently_activated`, or
-  `auto_update_plugins`), one that starts with `widget_` or `theme_mods_`, or
-  one that ends in `_children` (a taxonomy's hierarchy) or `user_roles`, where
-  WordPress keeps the roles after the site's table prefix (plugin `wp` with
-  `@:option("wp_user_roles")`);
+- an option that WordPress itself uses, derived or named with `@:option`,
+  in any case: one that the WordPress 7.0 source names literally in an option
+  function or `populate_options()` (`CoreOptions.hx`, 256 names generated
+  from the pinned image; plugin `page` with the field `onFront` would store
+  `page_on_front`, and plugin `ftp` with the field `credentials` core's
+  `ftp_credentials`), `recovery_keys`, which core reads through a property,
+  one that starts with `widget_` or `theme_mods_`, or one that ends in
+  `_children` (a taxonomy's hierarchy) or `user_roles`, where WordPress keeps
+  the roles after the site's table prefix (plugin `wp` with
+  `@:option("wp_user_roles")`). Saving the page would overwrite such an
+  option, and deleting the plugin would delete it. A name that core builds
+  another way is not covered;
 - two fields, in one class or two, that store one option;
 - a class listed twice, two classes that give one page slug (one class name
   in two packages, or a later class named only `Settings`), a slug that is a
@@ -1536,6 +1540,166 @@ method, a hostile value escaped in the field, the intro, the block and the
 route's JSON, a subscriber refused, and values of another PHP type stored
 directly reading as the defaults.
 
+## Activation, deactivation and uninstall
+
+A plugin names what WordPress calls when a site owner activates, deactivates
+or deletes it, with method references in `WordPress.plugin`. A plugin with
+settings also cleans up after itself without any of them:
+
+```haxe
+WordPress.plugin({
+    settings: [SettingsPage.of(CardSettings)],
+    onActivate: Setup.activate,
+    onDeactivate: Setup.deactivate,
+    onUninstall: Setup.cleanup
+});
+
+final class Setup {
+    public static function activate(networkWide:Bool, settings:CardSettings):Void { /* ... */ }
+    public static function deactivate():Void { /* ... */ }
+    public static function cleanup():Void { /* ... */ }
+}
+```
+
+### Uninstall
+
+When a site owner deletes a plugin with settings (the Delete link of the
+Plugins screen, which calls `delete_plugins()`), WordPress includes the
+plugin's generated `uninstall.php` before it deletes the files. That file
+deletes every option of the plugin's settings with `delete_option`:
+
+- **Exactly the plugin's options.** It deletes the option names of the
+  plan. Each starts with the plugin's option prefix and is none of the
+  options WordPress 7.0 uses as far as the check knows them: a name that its
+  source names literally (`project-api/wordpresshx/plan/CoreOptions.hx`,
+  generated from the pinned image by `scripts/wordpress-options/generate.sh`,
+  which `scripts/lifecycle/test-wordpress.sh` runs with `--check`), one it
+  reads through a property, or one it builds with a known prefix or suffix
+  (`PluginPlanRules.coreOption`; case does not matter). A name that core
+  builds another way, or that a later WordPress adds, is not covered. The
+  macro and the plan reader both check every name, the private compile
+  compares the plan's settings with the source (`WPHX5200`), so a rewritten
+  plan cannot add a name, and the emitter checks again before it writes the
+  file. It never deletes every option that starts with the prefix: a plugin
+  whose slug extends this one's, such as `recipe-cards-pro` for
+  `recipe-cards`, stores options with the same `recipe_cards_` prefix. Such
+  a name gets into the list only from the source, through a field such as
+  `proLicense` or an explicit `@:option`; WordPress cannot tell two plugins'
+  options of one name apart.
+- **On every site of a network.** WordPress runs the file once, from the
+  network admin, and the plugin's files serve every site of every network.
+  The file reads the site IDs of all networks 100 at a time, switches to each
+  site, cleans up, and switches back with `restore_current_blog()`, also when
+  a callback throws.
+- **Not as one transaction.** An exception from `onUninstall` on site 2 of 3
+  stops the uninstall: site 1 is clean, sites 2 and 3 keep their data, the
+  current site is restored, and WordPress keeps the plugin's files and shows
+  the error. Deleting the plugin again runs `onUninstall` on site 1 again. A
+  very large network can stop the same way at PHP's `max_execution_time`. So
+  `onUninstall` must be idempotent: running it again on a site it already
+  cleaned must succeed.
+- **`keepDataOnUninstall: true`** keeps the options, for example so that a
+  site owner who reinstalls the plugin finds the settings again.
+
+The file is `uninstall.php`, not a callback registered with
+`register_uninstall_hook`. WordPress recommends the file
+(`wp-includes/plugin.php`): it includes it without loading the plugin, it
+works for a plugin that was never activated, and it stores nothing in the
+`uninstall_plugins` option. An uninstall hook would make WordPress include
+the main plugin file, which registers every hook of a plugin whose files are
+about to be deleted.
+
+`onUninstall` names a public static `() -> Void` method for the plugin's
+other data, such as the options its own code stores. `uninstall.php` calls
+it once on each site, before that site's settings options are deleted. It
+runs in the plugin's Haxe runtime: `uninstall.php` starts the runtime with
+`includes/runtime.php`, the same file the loader uses, which registers none
+of the plugin's hooks and keeps the [site requirements](#site-requirements-mbstring-and-utf-8)
+check and the [error handling](#php-error-handling) of the loader. That
+check runs once per request, when `uninstall.php` starts, on the site
+WordPress runs it from: on a network, the main site, whose `blog_charset`
+decides for every site. Where the runtime cannot start, the options are
+still deleted on every site, the method is skipped on every site, and PHP's
+error log gets a `WPHX5207` line that names it. Where it can start, the
+method runs on every site, also on a site whose own charset is not UTF-8.
+An exception it throws stops the uninstall (see above).
+
+### Activation and deactivation
+
+`onActivate` and `onDeactivate` name public static methods that return
+`Void`. Each takes nothing, or the one `Bool` that WordPress passes
+(`networkWide` for activation, `networkDeactivating` for deactivation), then
+optionally settings classes of the plugin, as a
+[hook callback](#settings-in-hooks-routes-and-render-functions) does. They
+run in the plugin's Haxe runtime. The generated main plugin file registers
+them with `register_activation_hook` and `register_deactivation_hook` after
+the loader has started the runtime; when it cannot start, the loader's own
+activation callback refuses the activation with the reason.
+
+WordPress decides when they run:
+
+- **After `init`.** WordPress activates a plugin in a request that has
+  already fired `init` and the other early hooks, so the plugin's own
+  callbacks on them do not run in that request.
+- **No output.** Anything the method prints makes WordPress report "The
+  plugin generated unexpected output". An exception it throws is a fatal
+  error, and the plugin stays inactive.
+- **Not always.** WordPress skips both callbacks for a silent activation or
+  deactivation, and a plugin that another plugin or a script adds to the
+  active plugins option directly is never activated. Code that every site
+  needs must not rely on the activation callback alone.
+- **Once per network.** Activated or deactivated for a whole network, the
+  method gets `true` and runs once, on the main site, not on each site; a
+  site created later never gets it.
+
+### What is checked
+
+The stock typing compile fails at the method reference when a lifecycle
+callback:
+
+- is not a public static method of a project class, or is in the markup
+  package (which prints server HXX) or the editor package (which compiles to
+  the browser);
+- returns a value;
+- takes an argument that is not the `Bool` WordPress passes, or more than
+  one before its settings classes; or, for `onUninstall`, takes any
+  parameter;
+- would share a PHP adapter method name with another callback.
+
+`keepDataOnUninstall` must be the literal `true` or `false`, and `true`
+needs settings to keep. The plan reader checks the lifecycle again; the
+private stock compile checks each callback's signature against the plan,
+and the plan's settings, whose options `uninstall.php` deletes, against the
+source (`WPHX5200`).
+
+`packages/cli/scripts/test-project-api.py` checks the recorded plan, nine
+compile errors, and the generated `uninstall.php` against a hand-written copy
+and recording stand-ins for WordPress: one site, a network of 201 sites
+(three pages of site IDs), a callback that throws on the third site, a site
+where the runtime cannot start, and a plugin that keeps its data.
+`scripts/lifecycle/test-wordpress.sh` builds a probe plugin and checks it in
+WordPress 7.0: activation and deactivation run once each with what WordPress
+passes and the stored settings; deleting the plugin removes its settings
+options and, through `onUninstall`, its own option, and keeps an option of a
+plugin with the same prefix and the site title; on a site whose charset is
+not UTF-8 the options are deleted and the callback is skipped with its log
+lines; and on a subdirectory network of three sites, network activation runs
+once on the main site and deleting the plugin cleans every site in order.
+`scripts/examples/test-first-vertical.sh` checks that deleting Recipe Cards
+removes its two options and keeps the other plugin's.
+
+Limits: no versioned upgrade routines (`wordpresshx-khj.1.55`); plugin code
+cannot write options, schedule cron events or add roles through a typed API,
+so lifecycle callbacks call their own externs for that, and options that
+plugin code stores outside its settings are deleted only by `onUninstall`
+(`wordpresshx-khj.1.56`); the site owner cannot choose whether deleting the
+plugin keeps its data (`wordpresshx-khj.1.57`); must-use plugins are not
+built; and the private compile checks the callbacks' signatures, not which
+option each one is for, so a plan rewritten to swap `onActivate` and
+`onDeactivate` or to flip `keepDataOnUninstall` is not refused. A failed
+`onUninstall` leaves the later sites of a network uncleaned until the
+plugin is deleted again.
+
 ## Reading WordPress from plugin code: `wordpresshx.api`
 
 Hook callbacks, route handlers and settings sanitizers can read posts, pages
@@ -1705,13 +1869,14 @@ offset or order options; and `wphx dev` with the API is untested.
 ## The plugin plan
 
 `WordPress.plugin` runs in the stock Haxe typing compile and writes what it
-collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v11`).
+collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v12`).
 `wphx` reads the plan, checks it again, and emits the PHP from it. The
 packaged compile-time API holds the shared parts, so the macro and the reader
 cannot drift apart:
 
 - `project-api/wordpresshx/plan/PluginPlan.hx` holds the plan types. They
-  describe WordPress semantics (hooks, routes, settings, block renders) and
+  describe WordPress semantics (hooks, routes, settings, block renders, the
+  lifecycle callbacks) and
   import nothing from the PHP compiler; the `php` options are the only
   target-specific values. The macro collects into these types, and the CLI
   emitters read them (`src/wordpresshx/cli/project/PluginPlanTools.hx` adds
@@ -1774,8 +1939,9 @@ was fixed (`wordpresshx-khj.1.43`), on a site without such a handler:
   core, was a fatal error. This included the `_doing_it_wrong()` notices that
   the generated adapters raise with `WP_DEBUG` on.
 
-So the generated loader, `includes/autoload.php`, defines
-`HAXE_CUSTOM_ERROR_HANDLER` as true before it registers the class map. It does
+So the generated file that starts the runtime, `includes/runtime.php`,
+defines `HAXE_CUSTOM_ERROR_HANDLER` as true before it registers the class map;
+the loader and `uninstall.php` both go through it. It does
 this only when the constant is not defined yet. Stock Haxe's `Boot` reads this
 constant and then leaves error handling to the host. A PHP constant applies to
 the whole request:
@@ -1841,14 +2007,18 @@ Setting the old encoding back after `Boot` does not help. The runtime's
 strings would then use the site's encoding: `"Café ☺".length` is 9 and not
 6, and `toUpperCase` and `charAt` break UTF-8 characters.
 
-So the generated loader, `includes/autoload.php`, first checks that
-`mb_internal_encoding` exists and that the site encoding is UTF-8. For the
+So the generated file that starts the runtime, `includes/runtime.php`,
+first checks that `mb_internal_encoding` exists and that the site encoding is
+UTF-8. The loader, `includes/autoload.php`, and `uninstall.php` both start
+the runtime through that file. For the
 encoding it uses WordPress's own rule from `wp_set_internal_encoding()`: an
 empty or missing `blog_charset` counts as UTF-8, and otherwise
 `is_utf8_charset()` must accept it (it accepts `UTF-8` and `UTF8` in any
-case). If either check fails, the plugin does not start. The loader defines
-no polyfill, constant or class map, the plugin registers none of its hooks,
-and no Haxe code runs, so the request is the same as without the plugin.
+case). If either check fails, the plugin does not start. The runtime file
+defines no polyfill, constant or class map, the plugin registers none of its
+hooks, and no Haxe code runs, so the request is the same as without the
+plugin. Deleting the plugin then still deletes its settings options, but
+skips its `onUninstall` callback (see [Uninstall](#uninstall)).
 The plugin says why, with one of these messages:
 
 - `<Name> (<slug>) cannot run: it needs the PHP mbstring extension.`
@@ -1939,8 +2109,11 @@ The ZIP has one top-level folder, `<slug>/`, which WordPress uses as the plugin
 folder name. It holds exactly the files of the published plugin folder:
 
 - `<slug>.php`, the main file with the plugin header;
-- `includes/`, the public PHP: bootstrap, autoloader, and the hook, REST,
-  settings, and markup adapters and classes;
+- `uninstall.php`, when the plugin has settings or an uninstall callback
+  (see [Uninstall](#uninstall));
+- `includes/`, the public PHP: bootstrap, autoloader, the file that starts
+  the private runtime (`runtime.php`), and the hook, REST, settings, and
+  markup adapters and classes;
 - `private/wordpresshx/`, the compiled Haxe classes of the private runtime, its
   class map, and `runtime-manifest.v2.json`, the inventory that ADR-018 puts in
   every plugin; and

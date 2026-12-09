@@ -25,7 +25,9 @@ repository's pinned images and, in order:
    public page, edits the block and reads the page again
    (first-vertical-playwright.mjs);
 4. deactivates and deletes the plugin as the Plugins screen does, and checks
-   that its files, its route, its block output and its title filter are gone.
+   that its files, its two settings options, its route, its block output and
+   its title filter are gone, while an option of a plugin with the same option
+   prefix (recipe_cards_pro_license) and the site title are kept.
 
 With `--twin <recipe-cards.zip>` instead of the wphx entry, it runs the
 WordPress checks (steps 1 to 4) on that ZIP: the hand-written PHP and
@@ -597,7 +599,21 @@ def run_editor(site: Site, scratch: Path) -> dict[str, object]:
     return evidence
 
 
+# An option of a plugin whose slug extends recipe-cards: it has the plugin's
+# option prefix, recipe_cards_, but the plugin does not own it.
+DECOY_OPTION = ("recipe_cards_pro_license", "pro-license-key")
+
+
 def remove_and_check(site: Site, visitor: Session, recipe_post: int, editor_link: str) -> str:
+    _, decoy = site.php("/opt/wordpresshx/first-vertical-wordpress.php", "decoy", *DECOY_OPTION)
+    require(decoy == dict([DECOY_OPTION]), f"unexpected decoy option: {decoy!r}")
+    watched = (*OPTIONS, DECOY_OPTION[0], "blogname")
+    # check_settings restored the defaults through options.php, which stored both options.
+    _, before = site.php("/opt/wordpresshx/first-vertical-wordpress.php", "options", *watched)
+    require(
+        before == {OPTIONS[0]: DEFAULT_FOOTER, OPTIONS[1]: "1", DECOY_OPTION[0]: DECOY_OPTION[1], "blogname": SITE_NAME},
+        f"unexpected options before removal: {before!r}",
+    )
     _, removed = site.php("/opt/wordpresshx/plugin-zip-wordpress.php", "remove", PLUGIN, user="www-data")
     # deactivate_plugins and delete_plugins, as the Plugins screen's links do.
     require(
@@ -614,6 +630,14 @@ def remove_and_check(site: Site, visitor: Session, recipe_post: int, editor_link
         },
         f"unexpected removal: {removed!r}",
     )
+    # delete_plugins() runs uninstall_plugin(), which includes the plugin's
+    # uninstall.php: both options of its settings are gone, and the option of
+    # another plugin with the same prefix and WordPress's own are kept.
+    _, after = site.php("/opt/wordpresshx/first-vertical-wordpress.php", "options", *watched)
+    require(
+        after == {OPTIONS[0]: None, OPTIONS[1]: None, DECOY_OPTION[0]: DECOY_OPTION[1], "blogname": SITE_NAME},
+        f"deleting the plugin left or removed the wrong options: {after!r}",
+    )
     # With the plugin gone, its route no longer exists, the title shows as
     # stored, and the block comment renders nothing (WordPress renders an
     # unregistered self-closing block as its empty inner HTML).
@@ -623,7 +647,7 @@ def remove_and_check(site: Site, visitor: Session, recipe_post: int, editor_link
     require(status == 200 and post["title"]["rendered"] == RECIPE_TITLE, f"the title filter survived removal: {post.get('title')!r}")
     page = public_page(visitor, editor_link)
     require('class="recipe-card"' not in page, "the block still renders after removal")
-    return "deactivated-deleted-route-filter-block-gone"
+    return "deactivated-deleted-options-route-filter-block-gone"
 
 
 def run(build: Callable[[Path], dict[str, object]], wordpresshx_runtime: bool) -> dict[str, object]:

@@ -91,7 +91,7 @@ class PluginEmitter {
 		final privateRuntime = php.privateRuntime;
 		validate(files, plan, privateRuntime, php.markup, php.blocks, blockFiles.length > 0);
 		final planBytes = Buffer.from(ScaffoldJson.document(ScaffoldJson.object([
-			ScaffoldJson.field("schema", ScaffoldJson.text("wordpress-hx.plugin-plan.v11")),
+			ScaffoldJson.field("schema", ScaffoldJson.text("wordpress-hx.plugin-plan.v12")),
 			ScaffoldJson.field("kind", ScaffoldJson.text("plugin")),
 			ScaffoldJson.field("slug", ScaffoldJson.text(plan.slug)),
 			ScaffoldJson.field("profile", ScaffoldJson.text(plan.profile)),
@@ -129,6 +129,12 @@ class PluginEmitter {
 						ScaffoldJson.field("methodName", ScaffoldJson.text(render.methodName)),
 						ScaffoldJson.field("settings", ScaffoldJson.array([for (setting in render.settings) ScaffoldJson.text(setting.className)]))
 					])
+			])),
+			ScaffoldJson.field("lifecycle", ScaffoldJson.object([
+				ScaffoldJson.field("activate", lifecycleValue(plan.lifecycle.activate)),
+				ScaffoldJson.field("deactivate", lifecycleValue(plan.lifecycle.deactivate)),
+				ScaffoldJson.field("uninstall", lifecycleValue(plan.lifecycle.uninstall)),
+				ScaffoldJson.field("keepDataOnUninstall", ScaffoldJson.boolean(plan.lifecycle.keepDataOnUninstall))
 			])),
 			ScaffoldJson.field("source", sourceValue(plan.location))
 		]), false), "utf8");
@@ -255,6 +261,14 @@ class PluginEmitter {
 		]);
 	}
 
+	static function lifecycleValue(callback:Null<PluginHookCallback>):JsonValue {
+		return callback == null ? NullValue : ScaffoldJson.object([
+			ScaffoldJson.field("className", ScaffoldJson.text(callback.className)),
+			ScaffoldJson.field("methodName", ScaffoldJson.text(callback.methodName)),
+			ScaffoldJson.field("source", sourceValue(callback.location))
+		]);
+	}
+
 	static function introValue(intro:Null<PluginHookCallback>):JsonValue {
 		if (intro == null) {
 			return NullValue;
@@ -292,7 +306,9 @@ class PluginEmitter {
 				"includes/PrivateBridge.php",
 				"includes/autoload.php",
 				"includes/register-adapters.php"
-			];
+			].concat(runtime == null ? [] : [PluginPhpTarget.RUNTIME_PATH])
+				.concat(runtime == null
+					|| (plan.uninstallOptions().length == 0 && plan.lifecycle.uninstall == null) ? [] : [PluginUninstallAdapter.PATH]);
 		final actual = [for (file in files) if (file.lane == PublicNative) file.relativePath];
 		actual.sort(compareText);
 		expected.sort(compareText);

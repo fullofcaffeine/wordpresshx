@@ -424,6 +424,59 @@ This ADR does not claim that SDK-022, server HXX lowering, hook contracts,
 WordPress activation, source maps, static analysis, or production packaging are
 implemented. Licensing and publication remain blocked by ADR-020 and SDK-002.
 
+## Note: plugin lifecycle in the project API (2026-12, `wordpresshx-khj.1.9`)
+
+This note records how activation, deactivation, and uninstall reached the
+project API, and how that relates to the earlier SDK-051 model. It changes no
+decision above.
+
+What `WordPress.plugin` now emits, all in the public native lane, as the
+inventory above requires:
+
+- `register_activation_hook` and `register_deactivation_hook` calls in the
+  main plugin file, naming adapter methods of the plugin's `PrivateBridge`
+  class. Those methods are ordinary hook adapters: they check the one `bool`
+  that WordPress passes and call the typed Haxe method in the private lane.
+- `uninstall.php`, which deletes the options of the plugin's settings on
+  every site, after calling an optional uninstall callback in the private
+  lane. It starts the private runtime through `includes/runtime.php`, the
+  part of the loader that checks the site, keeps WordPress's error handling,
+  and registers the class map, without registering the plugin's hooks.
+
+The file is `uninstall.php` rather than `register_uninstall_hook`, because
+WordPress recommends it, it works for a plugin that was never activated, it
+writes no `uninstall_plugins` option, and WordPress includes it without the
+main plugin file.
+
+Relation to SDK-051. `compiler/wordpress` already had
+`WordPressPluginLifecyclePlan`, `WordPressUninstallPolicy`,
+`WordPressPluginUpgradeStep`, `Wp70LifecycleProfile`, and
+`WordPressLifecycleArtifact`, proven in WordPress 7.0 by
+`compiler/wordpress/scripts/test-lifecycle-wordpress.sh`. The project API does
+not build on them:
+
+- the profile emits a complete package of its own (root file, loader,
+  bootstrap, `Lifecycle` class, `uninstall.php`), which cannot be combined
+  with the adapter package that the plugin path emits;
+- its upgrade steps are reflaxe.php IR statements, which author Haxe cannot
+  produce;
+- it always needs a schema option, deletes options only on the current site,
+  checks option names against a pattern but not against the plugin's prefix
+  or WordPress's own options, and throws on every request when the stored
+  schema is newer than the code.
+
+The project path keeps the shapes that SDK-051 proved (registration against
+the root file, the `WP_UNINSTALL_PLUGIN` guard, deleting a closed list of
+option names) and derives the list from the plan's settings, which the macro
+and the plan reader check against the plugin's prefix. The SDK-051 classes and
+`WordPressPublicAdapterPlan.activationCallback` stay as they are until their
+removal is decided (`wordpresshx-khj.1.58`); upgrade routines have their own
+task (`wordpresshx-khj.1.55`).
+
+Evidence: `packages/cli/scripts/test-project-api.py` (plan, compile errors,
+`uninstall.php` against stand-ins) and `scripts/lifecycle/test-wordpress.sh`
+(WordPress 7.0, single site and subdirectory multisite).
+
 ## Evidence and commands
 
 Reviewed authorities:

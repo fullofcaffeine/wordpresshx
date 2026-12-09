@@ -4,7 +4,7 @@ import haxe.Exception;
 import wordpresshx.plan.PluginPlan;
 
 /**
-	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v11`, defined once
+	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v12`, defined once
 	for both directions. The `WordPress.plugin` macro writes a plan with
 	`write` (in the Haxe macro interpreter), and `wphx` reads it back with
 	`read` (in Node).
@@ -23,7 +23,7 @@ import wordpresshx.plan.PluginPlan;
 	`r.field(...)` line to its record here.
 **/
 class PluginPlanCodec {
-	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v11";
+	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v12";
 
 	/** The plan as one line of JSON, without the final line feed. */
 	public static function write(plan:PluginPlan):String {
@@ -309,6 +309,13 @@ class PluginPlanCodec {
 		settings: r.field("settings", settingsParameters("plugin block render settings parameter"), render -> render.settings)
 	});
 
+	static final LIFECYCLE:PlanRecord<PluginLifecycle> = PlanRecord.sorted("plugin lifecycle", (r:PlanFields<PluginLifecycle>) -> {
+		activate: r.field("activate", PlanCodec.nullable(CALLBACK.codec), lifecycle -> lifecycle.activate),
+		deactivate: r.field("deactivate", PlanCodec.nullable(CALLBACK.codec), lifecycle -> lifecycle.deactivate),
+		keepDataOnUninstall: r.field("keepDataOnUninstall", PlanCodec.boolean, lifecycle -> lifecycle.keepDataOnUninstall),
+		uninstall: r.field("uninstall", PlanCodec.nullable(CALLBACK.codec), lifecycle -> lifecycle.uninstall)
+	});
+
 	static final PLAN:PlanRecord<PluginPlan> = PlanRecord.sorted("plugin compiler plan", (r:PlanFields<PluginPlan>) -> {
 		r.constant("schema", SCHEMA, "plugin plan schema differs from the authenticated project");
 		r.constant("kind", "plugin", "plugin plan kind differs from the authenticated project");
@@ -327,7 +334,8 @@ class PluginPlanCodec {
 			hooks: r.field("hooks", PlanCodec.list(HOOK.codec), plan -> plan.hooks),
 			routes: r.field("routes", PlanCodec.list(ROUTE.codec), plan -> plan.routes),
 			settingsPages: r.field("settingsPages", PlanCodec.list(SETTINGS_PAGE.codec), plan -> plan.settingsPages),
-			blockRenders: r.field("blockRenders", PlanCodec.list(RENDER.codec), plan -> plan.blockRenders)
+			blockRenders: r.field("blockRenders", PlanCodec.list(RENDER.codec), plan -> plan.blockRenders),
+			lifecycle: r.field("lifecycle", LIFECYCLE.codec, plan -> plan.lifecycle)
 		};
 	});
 }

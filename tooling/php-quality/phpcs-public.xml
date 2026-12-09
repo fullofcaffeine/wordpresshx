@@ -47,9 +47,10 @@
   </rule>
 
   <!-- Fail-closed WPHX5201/5202/5207 diagnostics are fixed compiler-owned strings
-       in the generated loader only; every other public file retains the
-       development-function diagnostic. -->
+       in the generated runtime start file and uninstall file only; every other
+       public file retains the development-function diagnostic. -->
   <rule ref="WordPress.PHP.DevelopmentFunctions.error_log_error_log">
-    <exclude-pattern>*/includes/autoload.php</exclude-pattern>
+    <exclude-pattern>*/includes/runtime.php</exclude-pattern>
+    <exclude-pattern>*/uninstall.php</exclude-pattern>
   </rule>
 </ruleset>

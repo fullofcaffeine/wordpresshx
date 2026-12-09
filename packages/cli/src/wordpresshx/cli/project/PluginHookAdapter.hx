@@ -72,9 +72,19 @@ class PluginHookAdapter {
 		hook arguments: the adapter passes each one the settings object that
 		`settingsObject` builds from the stored settings, and WordPress passes
 		only the hook's arguments (accepted_args counts only those).
+
+		An activation or deactivation callback that is not also a hook
+		callback treats a missing argument as `false`, the default of
+		`activate_plugin()` and `deactivate_plugins()`; `do_action()` passes a
+		missing argument as `''`. After a failed activation, the Plugins
+		screen fires `activate_<plugin>` again without the argument
+		(`error_scrape` in wp-admin/plugins.php) to show the failure; the
+		callback then runs and fails the same way, where a report of the
+		missing argument would hide the original error.
 	**/
 	public static function method(plan:PluginPlan, callback:PluginHookCallback, privateClass:String,
 			settingsObject:PluginSettingsParameter->PhpExpr):PhpMethod {
+		final missingIsFalse = lifecycleOnly(plan, callback);
 		final source = PluginPhpTarget.source(callback.location);
 		final hookParameters = callback.parameters;
 		// callArguments lists the hook arguments first, in the order of
@@ -100,7 +110,14 @@ class PluginHookAdapter {
 		}
 		final parameters = [
 			for (parameter in hookParameters)
-				PhpParameter.named(id(parameter.name), null, false, false, PhpNull)
+				PhpParameter.named(id(parameter.name), null, false, false, missingIsFalse
+					&& parameter.type == HookBool ? PhpBool(false) : PhpNull)
+		];
+		// do_action() without arguments passes '': for a lifecycle-only adapter that is the missing flag, false.
+		final missing:Array<PhpStmt> = [
+			for (parameter in hookParameters)
+				if (missingIsFalse && parameter.type == HookBool) PhpIf(PhpBinop("===", PhpString(""), PhpVar(parameter.name)),
+					[PhpAssign(PhpVar(parameter.name), PhpBool(false))])
 		];
 		var matches:Null<PhpExpr> = null;
 		for (parameter in hookParameters) {
@@ -128,13 +145,13 @@ class PluginHookAdapter {
 		final reporting = PhpStaticProperty("self", REPORTING);
 		final skip:PhpStmt = isFilter ? PhpReturn(PhpVar(hookParameters[0].name)) : PhpReturnVoid;
 		// PHP's finally, written as a catch that clears the flag and rethrows.
-		final body:Array<PhpStmt> = [
+		final body:Array<PhpStmt> = missing.concat([
 			PhpIf(matches, matched),
 			PhpIf(reporting, [skip]),
 			PhpAssign(reporting, PhpBool(true)),
 			PhpTryCatch([reportMismatch], "\\Throwable", "error", [PhpAssign(reporting, PhpBool(false)), PhpThrow(PhpVar("error"))]),
 			PhpAssign(reporting, PhpBool(false))
-		];
+		]);
 		if (isFilter) {
 			body.push(PhpReturn(PhpVar(hookParameters[0].name)));
 		}
@@ -229,6 +246,13 @@ class PluginHookAdapter {
 	}
 
 	/** The hook names this callback is registered on, in first-registration order. */
+	/**
+		The hooks that call this adapter, as its mismatch report names them:
+		each hook it is registered on, then `activate_<slug>/<slug>.php` or
+		`deactivate_<slug>/<slug>.php` for the plugin's activation or
+		deactivation callback (WordPress names the action after the plugin's
+		folder and main file, which is the slug in a plugin built by wphx).
+	**/
 	static function hookNames(plan:PluginPlan, callback:PluginHookCallback):String {
 		final names:Array<String> = [];
 		for (hook in plan.hooks) {
@@ -236,7 +260,28 @@ class PluginHookAdapter {
 				names.push(hook.hookName);
 			}
 		}
+		final basename = plan.slug + "/" + plan.slug + ".php";
+		for (lifecycle in [
+			{callback: plan.lifecycle.activate, action: "activate_"},
+			{callback: plan.lifecycle.deactivate, action: "deactivate_"}
+		]) {
+			final registered = lifecycle.callback;
+			if (registered != null && registered.identity() == callback.identity()) {
+				names.push(lifecycle.action + basename);
+			}
+		}
 		return names.join(", ");
+	}
+
+	/** Whether the callback is the plugin's activation or deactivation callback and no hook callback. */
+	static function lifecycleOnly(plan:PluginPlan, callback:PluginHookCallback):Bool {
+		final identity = callback.identity();
+		if (Lambda.exists(plan.hooks, hook -> hook.callback.identity() == identity)) {
+			return false;
+		}
+		final activate = plan.lifecycle.activate;
+		final deactivate = plan.lifecycle.deactivate;
+		return (activate != null && activate.identity() == identity) || (deactivate != null && deactivate.identity() == identity);
 	}
 
 	static function nativeType(type:PluginHookValue):PhpType {
