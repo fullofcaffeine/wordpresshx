@@ -57,11 +57,11 @@ Python 3 and curl, and it does three things:
    `composer audit` and so needs the network).
 2. It compiles `profiles/wphx.hxml` with Genes into `build/wphx.js`, the file
    `package.json` names as the `wphx` bin, and makes it executable. The
-   compile needs only the Haxe libraries, so `npm ci` and the PHP quality
-   install run in the background from the start, while Lix downloads the
-   libraries and Haxe compiles. The output of each install is printed when
-   the compile ends, under the install's name, and a failed install fails the
-   build.
+   compile needs only the Haxe libraries of `packages/cli`, so the other
+   installs (`npm ci`, the PHP quality tools, and the libraries of
+   `packages/gutenberg` and `packages/hxx` with reflaxe) run in the background
+   while it runs. The output of each install is printed when the compile ends,
+   under the install's name, and a failed install fails the build.
 3. It links two directories next to `build/wphx.js`, where wphx looks for
    them: `build/php-quality` to `tooling/php-quality`, the PHP quality gate
    that `check` and `build` run (without it they fail with `WPHX3400`), and
