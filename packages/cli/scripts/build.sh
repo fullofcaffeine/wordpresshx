@@ -51,9 +51,12 @@ temporary_parent="$(cd "${TMPDIR:-/tmp}" && pwd -P)"
 job_root="$(mktemp -d "${temporary_parent}/wordpresshx-cli-build.XXXXXX")"
 job_names=()
 job_pids=()
+# On an early exit, let running installs finish: a killed npm ci or Composer
+# install could leave a partial node_modules or vendor directory that the next
+# build takes for a complete one.
 cleanup_jobs() {
   if ((${#job_pids[@]} > 0)); then
-    kill "${job_pids[@]}" 2>/dev/null || true
+    echo "waiting for the background installs to finish" >&2
     wait "${job_pids[@]}" 2>/dev/null || true
   fi
   case "${job_root}" in

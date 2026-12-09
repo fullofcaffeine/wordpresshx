@@ -11,25 +11,36 @@ builds and links.
 
 After a build publishes, wphx stores the passing PHP quality receipt in
 .wphx/runtime/php-quality-reuse.json with a key: the staged files, the policy
-and Composer lock digests, the installed Composer tools, `php --version` and
-the running wphx. A later build with the same key reuses the receipt and says
-so; anything else runs the PHP tools. Each case runs `wphx build` in one
-plugin that `wphx new plugin` creates and reads which of the two happened from
-the line wphx prints for the format-and-static-check stage. The expected lines
-and reasons are written here by hand from PluginProjectBuild.hx.
+and Composer lock digests, the installed Composer tools, what the `php` on the
+PATH reports about itself, and the running wphx's JavaScript. A later build
+with the same key reuses the receipt and says so; anything else runs the PHP
+tools. Each case runs `wphx build` in one plugin that `wphx new plugin`
+creates and reads which of the two happened from the line wphx prints for the
+format-and-static-check stage. The expected line and reason are written here
+by hand from PluginProjectBuild.hx.
 
-Cases: the first build runs the tools and stores the result; the second build
-reuses it (human and JSON output); one changed byte in an emitted PHP file
-runs the tools; a record stored under another policy digest runs the tools; a
-corrupt record runs the tools; a failing run stores nothing. The failing run
-uses a `php` first on PATH that fails only for the gate's run.php and passes
-every other call to the real `php`.
+Each case changes one input against a record that the build before it would
+reuse, then puts that record back, so the case's result comes from that one
+input:
+
+- the first build runs the tools and stores the record; the second reuses it;
+- one changed byte in an emitted PHP file runs the tools;
+- a different PHP configuration (an extra ini file) runs the tools;
+- a wphx whose JavaScript differs by one appended comment runs the tools;
+- a tool bundle whose vendor/composer/installed.json differs runs the tools;
+- a record stored under another policy digest runs the tools (the real policy
+  is embedded in wphx, so a real policy change is also a wphx change);
+- a record whose key matches but whose receipt contradicts the emission, and
+  a corrupt record, run the tools and are replaced;
+- a failing gate run leaves the stored record as it was. It uses a `php`
+  first on PATH that fails only for the gate's run.php.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import shutil
 import stat
@@ -42,18 +53,12 @@ PACKAGE = Path(__file__).resolve().parents[1]
 SLUG = "reuse-check"
 RECORD = Path(".wphx/runtime/php-quality-reuse.json")
 RAN_LINE = "✓ format-and-static-check"
-REUSED_LINE = (
-    "✓ format-and-static-check: reused the last passing PHP quality result "
-    "(same generated PHP, policy, tools, PHP and wphx)"
-)
-REUSED_REASON = (
-    "reused the passing result of the pinned PHP quality gates for the same "
-    "generated PHP, policy, tools, PHP and wphx"
-)
+REUSED_REASON = "reused the last passing PHP quality result (same generated PHP, policy, tools, PHP and wphx)"
+REUSED_LINE = f"{RAN_LINE}: {REUSED_REASON}"
 KEY_FIELDS = [
     "composerLockSha256",
     "installedToolsSha256",
-    "phpVersionSha256",
+    "phpRuntimeSha256",
     "policySha256",
     "stageSha256",
     "wphxSha256",
@@ -85,15 +90,20 @@ class Checks:
         self.record = self.project / RECORD
         self.site = self.project / "src/reuse/check/Site.hx"
         self.root_php = self.project / "build/wordpress" / SLUG / f"{SLUG}.php"
+        # The compiled wphx: the directory of its entry file, with the
+        # php-quality and browser-sdk links beside it.
+        self.runtime = Path(executable[-1]).resolve().parent
 
-    def build(self, json_mode: bool = False, path: str | None = None) -> subprocess.CompletedProcess[str]:
-        environment = dict(os.environ)
-        if path is not None:
-            environment["PATH"] = path
+    def build(
+        self,
+        json_mode: bool = False,
+        executable: list[str] | None = None,
+        environment: dict[str, str] | None = None,
+    ) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            self.executable + ["build"] + (["--json"] if json_mode else []),
+            (executable or self.executable) + ["build"] + (["--json"] if json_mode else []),
             cwd=self.project,
-            env=environment,
+            env={**os.environ, **(environment or {})},
             text=True,
             capture_output=True,
             check=False,
@@ -107,21 +117,27 @@ class Checks:
         else:
             print(f"✓ {name}")
 
-    def expect_build(self, name: str, line: str, extra: list[str] | None = None) -> subprocess.CompletedProcess[str]:
-        result = self.build()
-        problems = list(extra or [])
+    def expect_build(
+        self,
+        name: str,
+        line: str,
+        executable: list[str] | None = None,
+        environment: dict[str, str] | None = None,
+    ) -> None:
+        result = self.build(executable=executable, environment=environment)
+        problems = []
         if result.returncode != 0:
             problems.append(f"wphx build exited {result.returncode}: {result.stderr.strip()}")
-        lines = result.stdout.splitlines()
-        stage_lines = [value for value in lines if value.startswith(RAN_LINE)]
+        stage_lines = [value for value in result.stdout.splitlines() if value.startswith(RAN_LINE)]
         if stage_lines != [line]:
             problems.append(f"format-and-static-check printed {stage_lines!r}, expected {[line]!r}")
         self.check(name, problems)
-        return result
 
-    def stored_key(self) -> dict[str, str]:
-        record = json.loads(self.record.read_bytes())
-        return record["key"]
+    def load_record(self) -> dict:
+        return json.loads(self.record.read_bytes())
+
+    def write_record(self, record: dict) -> None:
+        self.record.write_bytes(canonical(record))
 
     def record_problems(self) -> list[str]:
         if not self.record.is_file():
@@ -147,6 +163,12 @@ class Checks:
         start = source.index("WordPress.plugin(")
         end = source.index(");", start) + 2
         self.site.write_text(source[:start] + f'WordPress.plugin({{version: "{version}"}});' + source[end:])
+
+    def runtime_copy(self, name: str) -> Path:
+        """A copy of the compiled wphx whose links still point at the real bundles."""
+        copy = self.scratch / name
+        shutil.copytree(self.runtime, copy, symlinks=True)
+        return copy
 
     def run(self) -> None:
         self.expect_build("first build runs the PHP tools and stores the result", RAN_LINE)
@@ -178,40 +200,81 @@ class Checks:
 
         # The plugin header's version: 0.0.0 becomes 0.0.1, one byte of the root PHP file.
         before = self.root_php.read_bytes()
-        key_before = self.stored_key()
+        stage_before = self.load_record()["key"]["stageSha256"]
         self.set_version("0.0.1")
         self.expect_build("one changed byte in emitted PHP runs the PHP tools", RAN_LINE)
         after = self.root_php.read_bytes()
         problems = []
         if len(before) != len(after) or sum(1 for a, b in zip(before, after) if a != b) != 1:
             problems.append("the emitted root PHP file did not change by exactly one byte")
-        if self.stored_key()["stageSha256"] == key_before["stageSha256"]:
+        if self.load_record()["key"]["stageSha256"] == stage_before:
             problems.append("the stored stage digest did not change")
         self.check("the record now names the changed stage", problems + self.record_problems())
         self.expect_build("the next build reuses the new result", REUSED_LINE)
+        reusable = self.record.read_bytes()
 
-        # A record stored under another policy: the same canonical record with
-        # only the key's policy digest changed.
-        data = self.record.read_bytes()
-        policy = self.stored_key()["policySha256"]
-        other = ("0" if policy[0] != "0" else "1") + policy[1:]
-        changed = data.replace(f'"policySha256":"{policy}"'.encode(), f'"policySha256":"{other}"'.encode())
-        problems = []
-        if changed.count(other.encode()) != 1 or canonical(json.loads(changed)) != changed:
-            problems.append("could not write the record with another policy digest")
-        self.record.write_bytes(changed)
-        self.expect_build("a record of another policy runs the PHP tools", RAN_LINE, problems)
+        # PHP_INI_SCAN_DIR with an empty first entry keeps PHP's own scan
+        # directory and adds one more ini file, which holds only a comment.
+        ini_root = self.scratch / "extra-ini"
+        ini_root.mkdir()
+        (ini_root / "zz-wordpresshx-reuse-check.ini").write_text("; added by test-php-quality-reuse.py\n")
+        self.expect_build(
+            "a different PHP configuration runs the PHP tools",
+            RAN_LINE,
+            environment={"PHP_INI_SCAN_DIR": os.pathsep + str(ini_root)},
+        )
+        self.record.write_bytes(reusable)
+
+        changed_wphx = self.runtime_copy("changed-wphx")
+        with (changed_wphx / "wphx.js").open("a") as entry:
+            entry.write("// appended by test-php-quality-reuse.py\n")
+        self.expect_build(
+            "a wphx with different JavaScript runs the PHP tools",
+            RAN_LINE,
+            executable=["node", str(changed_wphx / "wphx.js")],
+        )
+        self.record.write_bytes(reusable)
+
+        changed_tools = self.runtime_copy("changed-tools")
+        bundle = changed_tools / "php-quality"
+        real_bundle = bundle.resolve(strict=True)
+        bundle.unlink()
+        shutil.copytree(real_bundle, bundle, symlinks=True, ignore=shutil.ignore_patterns(".cache"))
+        with (bundle / "vendor/composer/installed.json").open("a") as installed:
+            installed.write("\n")
+        self.expect_build(
+            "a tool bundle with a different installed.json runs the PHP tools",
+            RAN_LINE,
+            executable=["node", str(changed_tools / "wphx.js")],
+        )
+        self.record.write_bytes(reusable)
+        self.expect_build("the restored record is reused again", REUSED_LINE)
+
+        record = self.load_record()
+        policy = record["key"]["policySha256"]
+        record["key"]["policySha256"] = ("0" if policy[0] != "0" else "1") + policy[1:]
+        self.write_record(record)
+        self.expect_build("a record of another policy digest runs the PHP tools", RAN_LINE)
         self.check(
             "the record names the current policy again",
-            [] if self.stored_key()["policySha256"] == policy else ["the stored policy digest was not replaced"],
+            [] if self.load_record()["key"]["policySha256"] == policy else ["the stored policy digest was not replaced"],
         )
+
+        record = self.load_record()
+        count = re.search(r"^phpFileCount=(\d+)$", record["receipt"], re.MULTILINE)
+        if count is None:
+            raise SystemExit("the stored receipt has no phpFileCount line")
+        record["receipt"] = record["receipt"].replace(count.group(0), f"phpFileCount={int(count.group(1)) + 1}")
+        self.write_record(record)
+        self.expect_build("a receipt that contradicts the emission runs the PHP tools", RAN_LINE)
+        self.check("the contradicting receipt is replaced", self.record_problems())
 
         self.record.write_bytes(b"{not json\n")
         self.expect_build("a corrupt record runs the PHP tools", RAN_LINE)
         self.check("the corrupt record is replaced", self.record_problems())
 
         # A failing run stores nothing: a php wrapper fails the gate's run.php.
-        self.record.unlink()
+        stored = self.record.read_bytes()
         self.set_version("0.0.2")
         real_php = shutil.which("php")
         if real_php is None:
@@ -227,15 +290,15 @@ class Checks:
             f'exec {shlex.quote(real_php)} "$@"\n'
         )
         wrapper.chmod(0o755)
-        failed = self.build(path=str(wrapper_root) + os.pathsep + os.environ.get("PATH", ""))
+        failed = self.build(environment={"PATH": str(wrapper_root) + os.pathsep + os.environ.get("PATH", "")})
         problems = []
         if failed.returncode != 6:
             problems.append(f"wphx build exited {failed.returncode}, expected 6")
         if not failed.stderr.startswith("wphx WPHX3400 [format-and-static-check]: ") or "deliberate PHP quality failure" not in failed.stderr:
             problems.append(f"unexpected diagnostic: {failed.stderr.strip()!r}")
-        if self.record.exists():
-            problems.append("a failing run stored a reuse record")
-        self.check("a failing run stores nothing", problems)
+        if self.record.read_bytes() != stored:
+            problems.append("a failing run changed the stored record")
+        self.check("a failing run leaves the stored record as it was", problems)
         self.expect_build("the build after a failing run runs the PHP tools", RAN_LINE)
 
 

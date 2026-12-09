@@ -29,6 +29,9 @@ class PluginPhpQuality {
 	static inline final REUSE_FILE = "php-quality-reuse.json";
 	static inline final REUSE_MAX_BYTES = 65536;
 
+	/** What the PHP that runs the gate reports about itself: binary, version, ini files and extensions. */
+	static inline final PHP_PROBE = 'echo PHP_BINARY, "\\n", PHP_VERSION, "\\n", php_ini_loaded_file(), "\\n", php_ini_scanned_files(), "\\n", implode(",", get_loaded_extensions()), "\\n";';
+
 	/** The digest of the running wphx's JavaScript, computed once per process (see wphxDigest). */
 	static var runningWphxSha256:Null<String> = null;
 
@@ -38,13 +41,18 @@ class PluginPhpQuality {
 
 		After a build publishes, `remember` stores the passing receipt with a key
 		made of the staged files' paths and SHA-256s, the policy and Composer lock
-		digests, the installed Composer tool graph, `php --version` and the
-		running wphx's JavaScript. A later build, check or `wphx dev` generation
-		whose key is identical decodes and validates that receipt again instead
-		of running the tools. Anything else (a changed key, a missing, unreadable
-		or malformed record, or a receipt that no longer fits the emission) runs
-		the gate. Failing runs are never stored. The record lives in the
-		project's state root, which only the project's owner writes.
+		digests, the installed Composer tool graph, what the `php` on the PATH
+		reports about itself (PHP_PROBE) and the running wphx's JavaScript. A
+		later build, check or `wphx dev` generation whose key is identical
+		decodes and validates that receipt again instead of running the tools.
+		Anything else (a changed key, a missing, unreadable or malformed record,
+		or a receipt that no longer fits the emission) runs the gate. Failing
+		runs are never stored.
+
+		The record lives in the project's state root and is trusted like the
+		project's other files: whoever can write it can also change the Haxe
+		code, macros included, that the build runs. It is not part of the
+		plugin, and the managed .gitignore keeps it out of Git.
 	**/
 	public static function validate(context:ProjectContext, emission:PluginEmission):PluginPhpQualityResult {
 		final policy = loadPolicy();
@@ -155,18 +163,20 @@ class PluginPhpQuality {
 				for (file in staged)
 					OwnershipJson.object(["path" => file.relativePath, "sha256" => file.sha256])
 			]);
-			final php:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("php", ["--version"], {
+			// The same `php`, run from the same directory, as the gate below.
+			final php:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("php", ["-r", PHP_PROBE], {
+				cwd: toolRoot,
 				encoding: "utf8",
 				timeout: 30000,
 				stdio: ["ignore", "pipe", "pipe"]
 			});
-			if (php.error != null || php.status != 0) {
+			if (php.error != null || php.status != 0 || StringTools.trim(Std.string(php.stderr)).length != 0) {
 				return null;
 			}
 			return OwnershipJson.object([
 				"composerLockSha256" => composerLockSha256,
 				"installedToolsSha256" => OwnershipJson.digest(Fs.readFileSync(Path.join(toolRoot, "vendor/composer/installed.json"))),
-				"phpVersionSha256" => Content.digest(Std.string(php.stdout)),
+				"phpRuntimeSha256" => Content.digest(Std.string(php.stdout)),
 				"policySha256" => policySha256,
 				"stageSha256" => OwnershipJson.digestValue(stage),
 				"wphxSha256" => wphxDigest()
@@ -184,9 +194,14 @@ class PluginPhpQuality {
 
 	/** The stored passing receipt when the record's key equals `key`; null for anything else. */
 	static function storedReceipt(context:ProjectContext, key:JsonValue):Null<String> {
-		final path = Path.join(context.bootstrap.root, context.bootstrap.stateRoot, "runtime", REUSE_FILE);
+		final runtime = Path.join(context.bootstrap.root, context.bootstrap.stateRoot, "runtime");
+		final path = Path.join(runtime, REUSE_FILE);
 		try {
 			if (!Fs.existsSync(path)) {
+				return null;
+			}
+			final directory = Fs.lstatSync(runtime);
+			if (directory.isSymbolicLink() || !directory.isDirectory()) {
 				return null;
 			}
 			final stats = Fs.lstatSync(path);

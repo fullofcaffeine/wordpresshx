@@ -1597,7 +1597,10 @@ def real_wordpress_dev_cycle(
     assert compose_project
     assert_docker_cleanup(compose_project, volume_names)
     runtime_directory = project / ".wphx/runtime"
-    assert not runtime_directory.exists() or list(runtime_directory.iterdir()) == []
+    # wphx dev leaves nothing behind there except the passing PHP quality
+    # result that its published builds store for the next build to reuse.
+    leftovers = sorted(path.name for path in runtime_directory.iterdir()) if runtime_directory.exists() else []
+    assert leftovers in ([], ["php-quality-reuse.json"]), leftovers
     positive_before_restore = runtime.positive
     runtime.command(project, "build")
     runtime.positive = positive_before_restore

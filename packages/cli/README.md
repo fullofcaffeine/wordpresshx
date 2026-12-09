@@ -61,7 +61,9 @@ Python 3 and curl, and it does three things:
    installs (`npm ci`, the PHP quality tools, and the libraries of
    `packages/gutenberg` and `packages/hxx` with reflaxe) run in the background
    while it runs. The output of each install is printed when the compile ends,
-   under the install's name, and a failed install fails the build.
+   under the install's name, and a failed install fails the build. When the
+   build stops early, it waits for the running installs to finish, so that it
+   never leaves a half-written `node_modules` or `vendor` directory behind.
 3. It links two directories next to `build/wphx.js`, where wphx looks for
    them: `build/php-quality` to `tooling/php-quality`, the PHP quality gate
    that `check` and `build` run (without it they fail with `WPHX3400`), and
@@ -254,12 +256,17 @@ before live bytes change.
 
 When a build or a `wphx dev` generation publishes, wphx keeps the passing
 result in `.wphx/runtime/php-quality-reuse.json`, which the managed
-`.gitignore` already excludes. The record's key is the SHA-256 of each file
-the gate checks, the policy and Composer lock digests, the installed Composer
-tool graph (`vendor/composer/installed.json`), the output of `php --version`
-and the running wphx's JavaScript. A later `build`, `check`, dry run or
-development generation with the same key validates the stored receipt again
-and prints
+`.gitignore` already excludes. The record's key is made of:
+
+- the path and SHA-256 of each file the gate checks;
+- the policy and Composer lock digests;
+- the installed Composer tool graph (`vendor/composer/installed.json`);
+- what the `php` on the `PATH` reports about itself: its binary, version, ini
+  files and extensions;
+- the running wphx's JavaScript.
+
+A later `build`, `check`, dry run or development generation with the same key
+validates the stored receipt again and prints
 `✓ format-and-static-check: reused the last passing PHP quality result (same generated PHP, policy, tools, PHP and wphx)`
 instead of running the PHP tools; with `--json`, the stage's `reason` says the
 same. Any other key, or a missing, unreadable or malformed record, runs the
@@ -268,6 +275,13 @@ record. So the first build of `wphx dev` after `wphx build` does not run the
 PHP tools again (for Recipe Cards they took 13 to 23 s on a loaded macOS
 host), and neither does any rebuild whose generated PHP is unchanged.
 `packages/cli/scripts/test-php-quality-reuse.py` checks these cases.
+
+wphx trusts the record as it trusts the project's other files: whoever can
+write it can also change the Haxe code, macros included, that the build runs.
+The key records the tools' versions, not the contents of `vendor/`, so an edit
+inside `vendor/` that keeps `installed.json` is not noticed. To run the PHP
+tools again anyway, delete `.wphx/runtime/php-quality-reuse.json`;
+`wphx clean` keeps it.
 
 The generic site lane still emits only effective-input metadata, a canonical
 reproducibility report, and a deterministic unsigned evidence ZIP; missing
