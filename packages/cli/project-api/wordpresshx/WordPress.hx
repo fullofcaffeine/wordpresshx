@@ -2287,7 +2287,6 @@ final class WordPress {
 		File.saveContent(path, [for (entry in editorPlan) entry + "\n"].join(""));
 	}
 
-	/** `Blocks.deprecated(Old, {...})` entries as the Gutenberg builder's `StaticBlock.deprecated` markers, at the same positions. */
 	/**
 		Refuses a translation in a static block's save view, and in the save of
 		each `Blocks.deprecated` entry.
@@ -2299,10 +2298,13 @@ final class WordPress {
 		sees the block as invalid.
 
 		What/How: after typing, the body of each save function, with the
-		functions written inside it, must not call `@wordpress/i18n`'s `__`,
-		`_x`, `_n` or `_nx`, which `tr` and `trn` write in the editor package and
-		which an author may also call directly. Functions that a save view
-		calls are not checked.
+		functions written inside it and the initializers of the static fields
+		it reads (such as `static final LABEL = tr("Label")`), must not call
+		`@wordpress/i18n`'s `__`, `_x`, `_n` or `_nx`, which `tr` and `trn`
+		write in the editor package and which an author may also call
+		directly. An inline static field needs no extra step: Haxe puts its
+		value in the save body. Functions that a save view calls are not
+		checked.
 	**/
 	static function refuseTranslatedSaves(name:String, save:Null<Expr>, deprecations:Null<Expr>):Void {
 		final views:Array<{view:Expr, label:String}> = [];
@@ -2338,13 +2340,13 @@ final class WordPress {
 			Context.onAfterTyping(_ -> {
 				final body = field.get().expr();
 				if (body != null) {
-					refuseTranslation(body, label);
+					refuseTranslation(body, label, []);
 				}
 			});
 		}
 	}
 
-	static function refuseTranslation(expression:TypedExpr, label:String):Void {
+	static function refuseTranslation(expression:TypedExpr, label:String, read:Array<String>):Void {
 		switch expression.expr {
 			case TCall({expr: TField(_, FStatic(owner, member))}, _)
 				if (GETTEXT.indexOf(member.toString()) >= 0 && owner.get().module == "wordpress.hx.gutenberg.i18n.I18n"):
@@ -2352,14 +2354,26 @@ final class WordPress {
 					+
 					" translates its text (tr, trn or __): the editor would store its language in the post's HTML, and a reader with another language, or a later language pack, would see the block as invalid; store the text in an attribute, or use Blocks.dynamicBlock, which translates on the server",
 					expression.pos);
+			case TField(_, FStatic(owner, member)) if (read.indexOf(owner.toString() + "." + member.toString()) < 0):
+				// A static field the save view reads: its initializer runs once, but its value lands in the saved HTML.
+				read.push(owner.toString() + "." + member.toString());
+				final field = member.get();
+				final initializer = switch field.kind {
+					case FVar(_, _): field.expr();
+					case FMethod(_): null;
+				};
+				if (initializer != null) {
+					refuseTranslation(initializer, label + " reads " + owner.get().name + "." + field.name + ", whose initializer", read);
+				}
 			case _:
 		}
-		TypedExprTools.iter(expression, child -> refuseTranslation(child, label));
+		TypedExprTools.iter(expression, child -> refuseTranslation(child, label, read));
 	}
 
 	/** `@wordpress/i18n`'s translation functions, as `wordpress.hx.gutenberg.i18n.I18n` declares them. */
 	static final GETTEXT = ["__", "_x", "_n", "_nx"];
 
+	/** `Blocks.deprecated(Old, {...})` entries as the Gutenberg builder's `StaticBlock.deprecated` markers, at the same positions. */
 	static function deprecationsForBuilder(expression:Expr):Expr {
 		return switch expression.expr {
 			case EArrayDecl(values): {

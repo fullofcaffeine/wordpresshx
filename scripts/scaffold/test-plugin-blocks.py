@@ -222,28 +222,77 @@ def check_edge_name(runtime: Runtime, evidence: Path) -> Path:
     return plugin
 
 
-def check_translated_save(runtime: Runtime, project: Path, views: Path) -> str:
-    """tr in a static block's save view fails the build: the saved HTML would hold the editor's language."""
-    good = views.read_text()
-    probe = good.replace(
-        "import wordpress.hx.gutenberg.browser.BrowserNode;\n",
-        "import wordpress.hx.gutenberg.browser.BrowserNode;\nimport wordpresshx.I18n.tr;\n",
-        1,
-    ).replace('<p class="typed-note__message">{props.attributes.message}</p>', '<p class="typed-note__message">{tr("Note")}</p>', 1)
-    assert probe.count('{tr("Note")}') == 1 and "import wordpresshx.I18n.tr;" in probe
-    line = next(number for number, text in enumerate(probe.splitlines(), start=1) if '{tr("Note")}' in text)
-    views.write_text(probe)
-    before = output_snapshot(project)
-    event = next(value for value in runtime.command(project, "build", expected=6) if value.get("event") == "diagnostic")
-    failure = event["payload"]["diagnostic"]
-    message = failure["message"]
-    assert "The save view of the block typed-news/note translates its text (tr, trn or __)" in message, failure
-    assert "store the text in an attribute, or use Blocks.dynamicBlock" in message, failure
-    assert f"src/typed/news/editor/NoteViews.hx:{line}:" in message, failure
-    assert output_snapshot(project) == before
-    runtime.no_write += 1
-    views.write_text(good)
-    return failure["code"]
+TR_IMPORT = ("import wordpress.hx.gutenberg.browser.BrowserNode;\n", "import wordpress.hx.gutenberg.browser.BrowserNode;\nimport wordpresshx.I18n.tr;\n")
+SAVED_MESSAGE = '<p class="typed-note__message">{props.attributes.message}</p>'
+# An earlier saved form of the note, for Blocks.deprecated: the same markup with a translated text.
+OLD_SAVE = """
+\tpublic static function oldSave(props:SaveProps<Note>):BrowserNode {
+\t\treturn <aside {...BlockProps.save({className: "typed-note"})}>
+\t\t\t<p class="typed-note__message">{tr("Old note")}</p>
+\t\t</aside>;
+\t}
+"""
+# case: (edits of NoteViews.hx, edits of Site.hx, start of the message, the text on the line the error names)
+TRANSLATED_SAVES: dict[str, tuple[list[tuple[str, str]], list[tuple[str, str]], str, str]] = {
+    "save view": (
+        [TR_IMPORT, (SAVED_MESSAGE, '<p class="typed-note__message">{tr("Note")}</p>')],
+        [],
+        "The save view of the block typed-news/note translates its text (tr, trn or __)",
+        '{tr("Note")}',
+    ),
+    "deprecated save": (
+        [TR_IMPORT, ("\n\tpublic static function save(", OLD_SAVE + "\n\tpublic static function save(")],
+        [(
+            "\t\t\t\tsave: NoteViews.save\n",
+            "\t\t\t\tsave: NoteViews.save,\n\t\t\t\tdeprecations: [\n\t\t\t\t\tBlocks.deprecated(Note, {version: \"0.9.0\", "
+            "save: NoteViews.oldSave, migrate: (old:Note) -> old})\n\t\t\t\t]\n",
+        )],
+        "A deprecated save view of the block typed-news/note translates its text (tr, trn or __)",
+        '{tr("Old note")}',
+    ),
+    # Editor code may call tr in an initializer, but the value would land in the saved HTML.
+    "static field": (
+        [
+            TR_IMPORT,
+            ("final class NoteViews {\n", 'final class NoteViews {\n\tstatic final LABEL = tr("Static label");\n\n'),
+            (SAVED_MESSAGE, '<p class="typed-note__message">{LABEL}</p>'),
+        ],
+        [],
+        "The save view of the block typed-news/note reads NoteViews.LABEL, whose initializer translates its text (tr, trn or __)",
+        'tr("Static label")',
+    ),
+}
+
+
+def check_translated_saves(runtime: Runtime, project: Path) -> list[str]:
+    """tr in a static block's save view, in a deprecated save, or in a static field a save view reads fails the build."""
+    views = project / "src/typed/news/editor/NoteViews.hx"
+    site = project / "src/typed/news/Site.hx"
+    good_views, good_site = views.read_text(), site.read_text()
+    codes = []
+    for case, (view_edits, site_edits, message, marked) in TRANSLATED_SAVES.items():
+        probe_views, probe_site = good_views, good_site
+        for old, new in view_edits:
+            assert probe_views.count(old) == 1, (case, old)
+            probe_views = probe_views.replace(old, new, 1)
+        for old, new in site_edits:
+            assert probe_site.count(old) == 1, (case, old)
+            probe_site = probe_site.replace(old, new, 1)
+        line = next(number for number, text in enumerate(probe_views.splitlines(), start=1) if marked in text)
+        views.write_text(probe_views)
+        site.write_text(probe_site)
+        before = output_snapshot(project)
+        event = next(value for value in runtime.command(project, "build", expected=6) if value.get("event") == "diagnostic")
+        failure = event["payload"]["diagnostic"]
+        assert message in failure["message"], (case, failure)
+        assert "store the text in an attribute, or use Blocks.dynamicBlock" in failure["message"], (case, failure)
+        assert f"src/typed/news/editor/NoteViews.hx:{line}:" in failure["message"], (case, failure)
+        assert output_snapshot(project) == before, f"{case} changed the generated output"
+        runtime.no_write += 1
+        views.write_text(good_views)
+        site.write_text(good_site)
+        codes.append(failure["code"])
+    return codes
 
 
 def check_split_chunk(runtime: Runtime, project: Path, views: Path) -> str:
@@ -493,7 +542,7 @@ def run(shared_runtime: Path) -> dict[str, object]:
         for case in NEGATIVE_CASES:
             expect_typing_failure(runtime, first, first_entry, good, case)
 
-        translated_save = check_translated_save(runtime, first, first / "src/typed/news/editor/NoteViews.hx")
+        translated_save = check_translated_saves(runtime, first)
         split_code = check_split_chunk(runtime, first, first / "src/typed/news/editor/NoteViews.hx")
         refused_handles = check_refused_handles(runtime, first, first / "src/typed/news/editor/NoteViews.hx")
         edge_plugin = check_edge_name(runtime, evidence)

@@ -2304,7 +2304,8 @@ the built editor script keeps them, as webpack writes an imported function:
   block by saving it again, so another language, or a later language pack,
   would make the block invalid; store the text in an attribute, or use a
   dynamic block, which translates on the server. The check covers the save
-  function's own body and the functions written inside it, not the
+  function's own body, the functions written inside it and the initializers
+  of the static fields it reads (`static final LABEL = tr("…")`), not the
   functions it calls.
 - **Escaping depends on where the text is printed.** The result is a
   `String`. Server HXX escapes every value it prints, so a translation that
