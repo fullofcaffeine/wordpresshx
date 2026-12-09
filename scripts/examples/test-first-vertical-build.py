@@ -45,11 +45,11 @@ SLUG = "recipe-cards"
 # file carries the plugin header; uninstall.php deletes the two settings
 # options when the plugin is deleted; includes/ holds the loader, the file
 # that starts the private runtime (runtime.php), the generated adapters and
-# the markup classes that reflaxe.php compiles from markup/RecipeCard.hx and
-# markup/SettingsIntro.hx (each path spells every package segment and the
+# the markup classes that reflaxe.php compiles from markup/RecipeCard.hx,
+# markup/SettingsIntro.hx and markup/LatestRecipesList.hx (each path spells every package segment and the
 # class name with its length), and reflaxe.php's String runtime, whose UTF-8
 # length the footer test in RecipeCard.render calls;
-# blocks/recipe/ holds the block's block.json; editor/ holds the plugin's one
+# blocks/recipe/ and blocks/latest-recipes/ hold the blocks' block.json; editor/ holds the plugin's one
 # editor script and its dependency file; private/wordpresshx/ holds the
 # private runtime's class map and inventory.
 EXPECTED_FILES = (
@@ -62,8 +62,10 @@ EXPECTED_FILES = (
     "includes/runtime.php",
     "includes/markup/modules/6_recipe/5_cards/6_markup/10_RecipeCard/10_RecipeCard.php",
     "includes/markup/modules/6_recipe/5_cards/6_markup/13_SettingsIntro/13_SettingsIntro.php",
+    "includes/markup/modules/6_recipe/5_cards/6_markup/17_LatestRecipesList/17_LatestRecipesList.php",
     "includes/markup/runtime/ReflaxePhpStringRuntime.php",
     "blocks/recipe/block.json",
+    "blocks/latest-recipes/block.json",
     "editor/editor.asset.php",
     "editor/editor.js",
     "private/wordpresshx/classmap.php",
@@ -86,6 +88,21 @@ EXPECTED_BLOCK = {
         "minutes": {"type": "integer", "default": 30},
         "vegetarian": {"type": "boolean", "default": False},
     },
+    "supports": {"html": False},
+    "editorScript": "file:../../editor/editor.js",
+}
+
+# Hand-written from the second block in Site.hx and LatestRecipes.hx.
+EXPECTED_LATEST_BLOCK = {
+    "$schema": "https://schemas.wp.org/trunk/block.json",
+    "apiVersion": 3,
+    "name": "recipe-cards/latest-recipes",
+    "title": "Latest recipes",
+    "category": "widgets",
+    "description": "The newest published recipes, newest first.",
+    "icon": "list-view",
+    "textdomain": SLUG,
+    "attributes": {"count": {"type": "integer", "default": 3}},
     "supports": {"html": False},
     "editorScript": "file:../../editor/editor.js",
 }
@@ -148,6 +165,10 @@ def build(cli: Path, scratch: Path) -> dict[str, object]:
     metadata = json.loads((plugin / "blocks/recipe/block.json").read_text())
     # Compared as canonical JSON text: Python's == takes False for 0 and 2.0 for 2.
     assert canonical(metadata) == canonical(EXPECTED_BLOCK), metadata
+    latest = json.loads((plugin / "blocks/latest-recipes/block.json").read_text())
+    assert canonical(latest) == canonical(EXPECTED_LATEST_BLOCK), latest
+    # The loader takes a LatestRecipes object, which the adapter builds with new.
+    assert runtime_directory + "recipe/cards/LatestRecipes.php" in runtime_classes, published
     dependencies, version = plugin_blocks.parse_asset(plugin / "editor/editor.asset.php", "wphx-recipe-cards-editor")
     assert dependencies == EXPECTED_DEPENDENCIES, dependencies
     return {

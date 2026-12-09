@@ -1413,6 +1413,123 @@ What checks it:
 `packages/gutenberg/scripts/test-static-block.sh` checks the Gutenberg block
 builder's own errors.
 
+### Data from WordPress: loaders
+
+Markup cannot call WordPress: reflaxe.php compiles it into public PHP, and
+`wordpresshx.api` runs only in the plugin's private runtime, which stock
+Haxe compiles. A dynamic block or a settings page intro that shows WordPress
+data names a *loader* with `load`: a public static function of the private
+runtime, outside the markup and editor packages, that may use
+`wordpresshx.api`. Its result is the next parameter of the markup function,
+after the attributes record (or the intro's settings object):
+
+```haxe
+Blocks.dynamicBlock(LatestRecipes, {
+    title: "Latest recipes",
+    category: Widgets,
+    edit: LatestRecipesEditor.edit,
+    load: Kitchen.newest,
+    render: LatestRecipesList.render
+})
+```
+
+```haxe
+@:structInit final class LatestRecipes {
+    public final count = 3;
+}
+
+final class Kitchen {
+    public static function newest(block:LatestRecipes):Array<Post> {
+        return Posts.query({limit: block.count});
+    }
+}
+```
+
+```haxe
+package recipe.cards.markup;
+
+final class LatestRecipesList {
+    public static function render(block:LatestRecipes, posts:Array<Post>):ServerMarkup {
+        return <section class="latest-recipes">
+            <h3 class="latest-recipes__title">{tr("Latest recipes")}</h3>
+            <if {posts.length == 0}>
+                <p class="latest-recipes__empty">{tr("No recipes yet.")}</p>
+            <else>
+                <ul class="latest-recipes__list"><for {post in posts}><li class="latest-recipes__item">{post.title}</li></for></ul>
+            </if>
+        </section>;
+    }
+}
+```
+
+A settings page takes `load` beside `intro`, and the intro then takes the
+page's settings object and the loader's result:
+`SettingsPage.of(CardSettings, {intro: SettingsIntro.render, load: Kitchen.introData})`
+with `render(settings:CardSettings, data:IntroData)`.
+
+The rules, each a compile error at `load:`, `render:` or `intro:` when it
+is broken:
+
+- A block's loader takes the attributes record first, if it needs it, then
+  any settings classes of the plugin; an intro's loader takes nothing or the
+  page's settings class. Each parameter is required and not nullable.
+- It returns a record (an anonymous structure, usually a typedef) whose
+  fields are `String`, `Int`, `Bool` or enum abstracts over `String` or
+  `Int`, or an `Array` of such records or of `String`. `wordpresshx.api.Post`
+  and `Array<Post>` are such types. A nested record, an `Array` inside a
+  record, `Null<T>`, a scalar on its own and `Float` are refused, as
+  reflaxe.php refuses them as parameters.
+- It returns no abstract other than an enum abstract: not `ServerMarkup`,
+  `ValidatedUrl`, `KsesHtml`, a typedef of one, or an abstract over
+  `String` of the plugin's own. Markup trusts `ServerMarkup` as escaped HTML
+  and `ValidatedUrl` as a checked URL, and stock Haxe in the private runtime
+  can turn any `String` into either with an unchecked conversion. So text
+  that a loader read from WordPress, such as a post title, reaches markup
+  as `String`, which server HXX escapes where markup writes it.
+- The markup function takes the result next, with exactly the type the
+  loader returns; a render function that takes a second value that is not a
+  settings class needs a `load`.
+
+At run time the generated render adapter checks the attributes as before,
+then calls the loader through a private method of the adapter class
+(`loadLatestRecipes`, or `load_<page slug>` for an intro). The method
+rebuilds the private runtime's value as plain PHP, field by field and item
+by item, as the REST adapter rebuilds an answer: only the declared fields are
+copied, and every value must be a string, an int in Haxe's 32-bit range, a
+bool, or one of an enum abstract's constants. When a value does not match,
+for example `null` from a loader that returns an `Array` without null
+safety, the block renders nothing (the page prints no intro and still prints
+its form), and the adapter reports it through `_doing_it_wrong()`, which
+WordPress shows when `WP_DEBUG` is on. It prints no HTML comment. An
+exception that a loader throws is not caught, as for hook callbacks and
+route handlers. A plugin with a loader needs the private runtime, so its
+blocks register only where the runtime starts (see
+[Site requirements](#site-requirements-mbstring-and-utf-8)).
+
+The private compile checks each loader's real signature and result against
+the plan, and the reflaxe.php compile checks the markup function's parameter
+that takes it, so a rewritten plan fails the build.
+
+Checked by `scripts/test-project-api.py`: the compile errors, a block loader
+and an intro loader in the recorded plans, and the generated render adapter
+and loader methods (`test/loader-adapter`, a golden reviewed by hand) run on
+the host PHP and on PHP 7.4 and 8.4 against stand-ins for the private
+runtime. These return a valid list, an empty one, `null`, a plain PHP array,
+a `null` item, an `Int` outside 32 bits, a numeric string, a missing field,
+and statuses outside the enum or with markup; every mismatch renders `""` and
+reports once, and attributes that do not match skip the loader. In WordPress
+7.0, the first-vertical example's `recipe-cards/latest-recipes` block lists
+the newest published posts on public pages for a visitor, a subscriber, an
+author with drafts and an administrator, never a draft, a private, trashed
+or page post, with a `<script>` title escaped as text, and in the editor and
+in German (`scripts/examples/test-first-vertical.py`). An intro loader is
+checked by the plan and compile tests, not in WordPress.
+
+Not yet: a loader cannot read the block's context (such as the current post
+id) or inner blocks, its results are not cached, a block or intro has one
+loader, and a result cannot hold a link (`ValidatedUrl`) or rich HTML
+(`KsesHtml`), which would need run-time checks in the adapter.
+
 ## Server HXX in the markup package
 
 A plugin project keeps its server HXX in the package `<entry package>.markup`
@@ -1716,6 +1833,15 @@ return a `String` there fails as `WPHX2002` at the function. Limits: the
 intro is the only server HXX on the page; the fields still render through the
 Settings API, so a page whose whole body is HXX is not available; and `wphx
 dev` with an intro is untested.
+
+With `load` beside `intro`, the intro also takes the result of a loader, a
+function of the private runtime that may read WordPress, after the settings
+object: `SettingsPage.of(GreetingSettings, {intro: GreetingPage.intro, load: Greeting.recent})`
+with `intro(settings:GreetingSettings, recent:Array<Post>)`. The loader takes
+nothing or the page's settings class. When its result does not match its
+declared type, the page prints no intro, still prints its form, and reports
+it through `_doing_it_wrong()`. See
+[Data from WordPress: loaders](#data-from-wordpress-loaders).
 
 ### Settings in hooks, routes, and render functions
 
@@ -2269,18 +2395,16 @@ root. The private PHP compile runs in an empty directory with absolute class
 paths, so nothing in the project root reaches it. Other class paths that a
 project adds itself, for example through a library, are not checked.
 
-The markup package cannot call the API yet. reflaxe.php compiles the markup
+The markup package cannot call the API. reflaxe.php compiles the markup
 package, and the API's PHP code is stock Haxe code. So the markup compile
 refuses, with a positioned error at the markup code, an expression that
 names a `wordpresshx.api` class, or that names a project class outside the
 package that uses the API; that error names the class and its API use
 instead of blaming it. A type annotation alone, or an inlined constant such
-as `Posts.MAX_LIMIT`, passes this check; reflaxe.php then refuses a `Post`
-parameter itself, because it admits no record parameters yet. A markup
-function gets WordPress data only as parameters (block attributes and
-settings). The planned route is a private-lane function whose typed result
-becomes the render function's parameters; it needs records in reflaxe.php
-(`wordpresshx-khj.1.17`).
+as `Posts.MAX_LIMIT`, passes this check, so a markup function may take a
+`Post` or an `Array<Post>` as a parameter: a dynamic block's render function
+or a settings intro gets one from a loader, a private-runtime function that
+calls the API (see [Data from WordPress: loaders](#data-from-wordpress-loaders)).
 
 Checked by `packages/cli/scripts/test-wordpress-api.py`:
 

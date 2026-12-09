@@ -6,7 +6,7 @@ package wordpresshx.api;
 	Each value is the stored text, or `""` when WordPress holds something
 	other than text there; a plugin's own text setting follows the same
 	rule. Like `Posts`, plugin code that stock Haxe compiles can call these
-	functions, and the markup package cannot yet.
+	functions, and the markup package gets their values from a loader.
 **/
 final class SiteInfo {
 	/** The site title (WordPress option `blogname`). */

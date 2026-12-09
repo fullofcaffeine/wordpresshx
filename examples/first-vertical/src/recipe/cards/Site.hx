@@ -1,6 +1,8 @@
 package recipe.cards;
 
+import recipe.cards.editor.LatestRecipesEditor;
 import recipe.cards.editor.RecipeEditor;
+import recipe.cards.markup.LatestRecipesList;
 import recipe.cards.markup.RecipeCard;
 import recipe.cards.markup.SettingsIntro;
 import wordpresshx.WordPress;
@@ -9,9 +11,11 @@ import wordpresshx.WordPress;
 	Recipe Cards, declared in Haxe. wphx derives the plugin header, the PHP
 	that registers every hook, route, setting and block, the block's
 	`block.json` and editor script, from this declaration, the methods it
-	names, the settings class `CardSettings`, and the attributes class
-	`Recipe`. The block is `recipe-cards/recipe`: the plugin slug and the
-	attributes class name.
+	names, the settings class `CardSettings`, and the attributes classes
+	`Recipe` and `LatestRecipes`. The blocks are `recipe-cards/recipe` and
+	`recipe-cards/latest-recipes`: the plugin slug and the attributes class
+	name. The second block's loader, `Kitchen.newest`, reads posts for its
+	render function.
 **/
 final class Site {
 	public static final definition = WordPress.plugin({
@@ -45,6 +49,18 @@ final class Site {
 				},
 				edit: RecipeEditor.edit,
 				render: RecipeCard.render
+			}),
+			Blocks.dynamicBlock(LatestRecipes, {
+				title: "Latest recipes",
+				category: Widgets,
+				description: "The newest published recipes, newest first.",
+				icon: "list-view",
+				supports: {
+					html: false
+				},
+				edit: LatestRecipesEditor.edit,
+				load: Kitchen.newest,
+				render: LatestRecipesList.render
 			})
 		]
 	});
