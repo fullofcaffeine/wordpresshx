@@ -16,9 +16,9 @@ set -euo pipefail
 # Haxe libraries of packages/cli, packages/gutenberg and packages/hxx through
 # Lix, reflaxe 4.0.0-beta, the Gutenberg build tooling, and the exact PHP
 # quality tools. The Gutenberg build tooling (npm ci) and the PHP quality tools
-# (Composer) install in the background while Haxe compiles wphx, because the
-# compile needs neither; each install's output is printed when the compile
-# ends, and a failed install fails the build. The result runs only from this
+# (Composer) install in the background while Lix downloads the Haxe libraries
+# and Haxe compiles wphx, because neither needs them; each install's output is
+# printed when the compile ends, and a failed install fails the build. The result runs only from this
 # checkout; it is not a package to publish. `npm link` in packages/cli puts
 # `wphx` on PATH.
 
@@ -47,17 +47,6 @@ if [[ ! -x "${lix_haxe}" ]] || [[ "$(cd "${package_root}" && "${lix_haxe}" --ver
   exit 1
 fi
 
-for library_root in packages/cli packages/gutenberg packages/hxx; do
-  (
-    cd "${repository_root}/${library_root}"
-    lix --silent download
-  )
-done
-# wphx looks reflaxe up with the haxelib next to the Lix shim.
-if [[ ! -f "$("${lix_haxelib}" libpath reflaxe:4.0.0-beta 2>/dev/null)haxelib.json" ]]; then
-  "${lix_haxelib}" install reflaxe 4.0.0-beta --always --quiet
-fi
-
 # Background installs: each writes its output to its own log under job_root.
 temporary_parent="$(cd "${TMPDIR:-/tmp}" && pwd -P)"
 job_root="$(mktemp -d "${temporary_parent}/wordpresshx-cli-build.XXXXXX")"
@@ -79,7 +68,7 @@ trap cleanup_jobs EXIT
 start_job() {
   local name="$1"
   shift
-  echo "${name}: installing in the background while Haxe compiles wphx"
+  echo "${name}: installing in the background"
   "$@" >"${job_root}/${name}.log" 2>&1 &
   job_names+=("${name}")
   job_pids+=("$!")
@@ -109,6 +98,17 @@ if [[ ! -f "${repository_root}/packages/gutenberg/build-tooling/node_modules/@wo
     npm --prefix "${repository_root}/packages/gutenberg/build-tooling" ci --ignore-scripts --no-audit --no-fund
 fi
 start_job "PHP quality tools (Composer)" bash "${repository_root}/scripts/php-quality/install.sh"
+
+for library_root in packages/cli packages/gutenberg packages/hxx; do
+  (
+    cd "${repository_root}/${library_root}"
+    lix --silent download
+  )
+done
+# wphx looks reflaxe up with the haxelib next to the Lix shim.
+if [[ ! -f "$("${lix_haxelib}" libpath reflaxe:4.0.0-beta 2>/dev/null)haxelib.json" ]]; then
+  "${lix_haxelib}" install reflaxe 4.0.0-beta --always --quiet
+fi
 
 rm -rf -- "${build_root}"
 mkdir -p "${build_root}"
