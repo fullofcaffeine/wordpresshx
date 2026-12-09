@@ -1,19 +1,43 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Which part of the gate to run after the shared setup: "core" (site and
-# plugin production checks, generated-output integration), "plugins" (the
-# REST, blocks, settings and markup WordPress lanes), or "all" (default).
-# CI runs core and plugins in separate parallel jobs so neither nears its
-# timeout; every check still runs exactly once.
-part="${1:-all}"
-case "${part}" in
-  all | core | plugins) ;;
-  *)
-    echo "usage: test-production.sh [all|core|plugins]" >&2
-    exit 2
-    ;;
-esac
+# Which lanes to run after the shared setup (tools, downloads and one wphx
+# build). The lanes always run in this order:
+#   checks    formatting, the strict-type scan, the project API and
+#             wordpresshx.api tests, a second wphx build that must be
+#             byte-identical, a new site typed by Haxe, the pinned Node image
+#   core      site and plugin production checks, generated-output integration
+#   rest, blocks, settings, markup
+#             the plugin WordPress lanes ("plugins" names all four)
+# With no argument every lane runs. CI runs "checks core", "rest settings" and
+# "blocks markup" in three parallel jobs, so each check runs exactly once and
+# no job nears its timeout. Each lane prints its start and its time.
+usage="usage: test-production.sh [all|checks|core|plugins|rest|blocks|settings|markup]..."
+selected=" "
+for lane in "${@:-all}"; do
+  case "${lane}" in
+    all) selected+="checks core rest blocks settings markup " ;;
+    plugins) selected+="rest blocks settings markup " ;;
+    checks | core | rest | blocks | settings | markup) selected+="${lane} " ;;
+    *)
+      echo "${usage}" >&2
+      exit 2
+      ;;
+  esac
+done
+selected_lane() {
+  [[ "${selected}" == *" $1 "* ]]
+}
+lane_name=""
+lane_started=0
+start_lane() {
+  lane_name="$1"
+  lane_started="${SECONDS}"
+  echo "scaffold gate: ${lane_name} started"
+}
+finish_lane() {
+  echo "scaffold gate: ${lane_name} passed in $((SECONDS - lane_started)) s"
+}
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 package_root="${repository_root}/packages/cli"
@@ -71,11 +95,22 @@ fi
 if [[ ! -f "${repository_root}/packages/gutenberg/build-tooling/node_modules/@wordpress/scripts/bin/wp-scripts.js" ]]; then
   npm --prefix "${repository_root}/packages/gutenberg/build-tooling" ci --ignore-scripts --no-audit --no-fund
 fi
-haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter" -s "${package_root}/test/rest-adapter" -s "${package_root}/test/plugin-blocks" -s "${package_root}/test/settings-adapter" -s "${package_root}/test/plugin-markup" -s "${package_root}/test/plugin-dynamic-block" -s "${package_root}/test/wordpress-api"
-python3 "${package_root}/scripts/test-project-api.py"
-python3 "${package_root}/scripts/test-wordpress-api.py"
+# Every lane runs this wphx build.
+mkdir -p "${test_root}/runtime-a"
+(
+  cd "${package_root}"
+  "${lix_haxe}" profiles/wphx.hxml -js "${test_root}/runtime-a/index.js"
+)
+python3 "${package_root}/scripts/add-node-shebang.py" "${test_root}/runtime-a/index.js"
+echo "scaffold gate: setup took ${SECONDS} s"
 
-if ! python3 - \
+if selected_lane checks; then
+  start_lane checks
+  haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter" -s "${package_root}/test/rest-adapter" -s "${package_root}/test/plugin-blocks" -s "${package_root}/test/settings-adapter" -s "${package_root}/test/plugin-markup" -s "${package_root}/test/plugin-dynamic-block" -s "${package_root}/test/wordpress-api"
+  python3 "${package_root}/scripts/test-project-api.py"
+  python3 "${package_root}/scripts/test-wordpress-api.py"
+
+  if ! python3 - \
 	"${package_root}/project-api" \
 	"${package_root}/src/wordpresshx/cli/closedjson/JsonDocument.hx" \
 	"${package_root}/src/wordpresshx/cli/generatedoutput" \
@@ -145,44 +180,62 @@ if violations:
     print("\n".join(violations))
     raise SystemExit(1)
 PY
-then
-  echo "SDK-045 scaffold boundary must remain strictly typed" >&2
-  exit 1
-fi
+  then
+    echo "SDK-045 scaffold boundary must remain strictly typed" >&2
+    exit 1
+  fi
 
-mkdir -p "${test_root}/runtime-a" "${test_root}/runtime-b" "${test_root}/actual-parent"
-(
-  cd "${package_root}"
-  "${lix_haxe}" profiles/wphx.hxml -js "${test_root}/runtime-a/index.js"
-  "${lix_haxe}" profiles/wphx.hxml -js "${test_root}/runtime-b/index.js"
-)
-python3 "${package_root}/scripts/add-node-shebang.py" "${test_root}/runtime-a/index.js"
-python3 "${package_root}/scripts/add-node-shebang.py" "${test_root}/runtime-b/index.js"
-diff -ru "${test_root}/runtime-a" "${test_root}/runtime-b"
+  mkdir -p "${test_root}/runtime-b"
+  (
+    cd "${package_root}"
+    "${lix_haxe}" profiles/wphx.hxml -js "${test_root}/runtime-b/index.js"
+  )
+  python3 "${package_root}/scripts/add-node-shebang.py" "${test_root}/runtime-b/index.js"
+  diff -ru "${test_root}/runtime-a" "${test_root}/runtime-b"
+fi
+# After the diff, which compares the two builds without this link.
 bash "${repository_root}/scripts/php-quality/expose-runtime.sh" "${test_root}/runtime-a"
 
-node "${test_root}/runtime-a/index.js" new site actual-site \
-  --project "${test_root}/actual-parent" --json >/dev/null
-(
-  cd "${test_root}/actual-parent/actual-site"
-  haxe .wphx/bootstrap/project.hxml
-)
+if selected_lane checks; then
+  mkdir -p "${test_root}/actual-parent"
+  node "${test_root}/runtime-a/index.js" new site actual-site \
+    --project "${test_root}/actual-parent" --json >/dev/null
+  (
+    cd "${test_root}/actual-parent/actual-site"
+    haxe .wphx/bootstrap/project.hxml
+  )
 
-docker run --rm --network none \
-  docker.io/library/node@sha256:b04ce4ae4e95b522112c2e5c52f781471a5cbc3b594527bcddedee9bc48c03a0 \
-  node --version | grep -Fx 'v22.17.0' >/dev/null
+  docker run --rm --network none \
+    docker.io/library/node@sha256:b04ce4ae4e95b522112c2e5c52f781471a5cbc3b594527bcddedee9bc48c03a0 \
+    node --version | grep -Fx 'v22.17.0' >/dev/null
+  finish_lane
+fi
 
-if [[ "${part}" == all || "${part}" == core ]]; then
+if selected_lane core; then
+  start_lane core
   python3 "${repository_root}/scripts/scaffold/test-production.py" "${test_root}/runtime-a"
   python3 "${repository_root}/scripts/scaffold/test-plugin-production.py" "${test_root}/runtime-a"
-fi
-if [[ "${part}" == all || "${part}" == plugins ]]; then
-  python3 "${repository_root}/scripts/scaffold/test-plugin-rest.py" "${test_root}/runtime-a"
-  python3 "${repository_root}/scripts/scaffold/test-plugin-blocks.py" "${test_root}/runtime-a"
-  python3 "${repository_root}/scripts/scaffold/test-plugin-settings.py" "${test_root}/runtime-a"
-  python3 "${repository_root}/scripts/scaffold/test-plugin-markup.py" "${test_root}/runtime-a"
-fi
-if [[ "${part}" == all || "${part}" == core ]]; then
   python3 "${repository_root}/scripts/generated-output-vcs/test-production-integration.py" "${test_root}/runtime-a"
+  finish_lane
 fi
-echo "SDK-045 Haxe-first scaffold gate passed (${part})"
+if selected_lane rest; then
+  start_lane rest
+  python3 "${repository_root}/scripts/scaffold/test-plugin-rest.py" "${test_root}/runtime-a"
+  finish_lane
+fi
+if selected_lane blocks; then
+  start_lane blocks
+  python3 "${repository_root}/scripts/scaffold/test-plugin-blocks.py" "${test_root}/runtime-a"
+  finish_lane
+fi
+if selected_lane settings; then
+  start_lane settings
+  python3 "${repository_root}/scripts/scaffold/test-plugin-settings.py" "${test_root}/runtime-a"
+  finish_lane
+fi
+if selected_lane markup; then
+  start_lane markup
+  python3 "${repository_root}/scripts/scaffold/test-plugin-markup.py" "${test_root}/runtime-a"
+  finish_lane
+fi
+echo "SDK-045 Haxe-first scaffold gate passed (lanes:${selected% })"
