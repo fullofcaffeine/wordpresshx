@@ -150,6 +150,11 @@ done
 "${compose[@]}" exec --no-TTY "${wordpress_service}" mkdir -p /var/www/html/wp-content/mu-plugins >&2
 "${compose[@]}" cp "${repository_root}/scripts/scaffold/widgets-probe-mu-plugin.php" \
   "${wordpress_service}:/var/www/html/wp-content/mu-plugins/widgets-probe-mu-plugin.php" >&2
+# The hand-written oracle/card block that the dynamic card's wrapper attributes are compared with.
+"${compose[@]}" cp "${repository_root}/scripts/scaffold/block-wrapper-oracle.php" \
+  "${wordpress_service}:/var/www/html/wp-content/mu-plugins/block-wrapper-oracle.php" >&2
+"${compose[@]}" cp "${repository_root}/scripts/scaffold/block-wrapper-oracle" \
+  "${wordpress_service}:/var/www/html/wp-content/mu-plugins/block-wrapper-oracle" >&2
 cp -f "${repository_root}/scripts/scaffold/plugin-blocks-playwright.mjs" "${tooling_root}/plugin-blocks-playwright.mjs"
 cp -f "${repository_root}/scripts/scaffold/plugin-dynamic-block-playwright.mjs" "${tooling_root}/plugin-dynamic-block-playwright.mjs"
 dynamic_block=""
@@ -189,8 +194,35 @@ python3 - "${expected_dependencies}" "${install_json}" "${records}" "${tooling_r
   "${dynamic_dependencies}" "${tooling_root}/dynamic-editor-evidence.json" <<'PY'
 import json
 import sys
+from html.parser import HTMLParser
 
 dependencies_source, install_source, records_path, editor_path, dynamic_dependencies_source, dynamic_editor_path = sys.argv[1:]
+
+
+class RootTag(HTMLParser):
+    """The first start tag of some markup: its name and its attributes, decoded."""
+
+    def __init__(self, markup: str) -> None:
+        super().__init__(convert_charrefs=True)
+        self.root: tuple[str, dict[str, str | None]] | None = None
+        self.feed(markup)
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if self.root is None:
+            self.root = (tag, dict(attrs))
+
+
+def compared_root(markup: str, generated_class: str) -> tuple[str, dict[str, str | None], str]:
+    """The root tag with the generated class named for the card, and the markup after the root's start tag."""
+    root = RootTag(markup).root
+    if root is None:
+        raise SystemExit(f"no root element in {markup!r}")
+    tag, attributes = root
+    if attributes.get("class") is not None:
+        attributes["class"] = " ".join(
+            "wp-block-typed-cards-card" if token == generated_class else token for token in str(attributes["class"]).split(" ")
+        )
+    return tag, attributes, markup[markup.index(">") + 1 :]
 install = json.loads(install_source)
 with open(editor_path, encoding="utf-8") as handle:
     editor = json.load(handle)
@@ -240,9 +272,14 @@ def check_dynamic(slug: str, block_name: str, version: str, document: dict[str, 
         raise SystemExit(f"WordPress registered other blocks for {slug}: {document.get('pluginBlocks')!r}")
 
     def card(title: str, count: int, highlighted: bool) -> str:
-        """CardView.render, as written in the fixture, with an already-escaped title."""
+        """CardView.render, as written in the fixture, with an already-escaped title, and the root's
+        class merged with the generated class wp-block-typed-cards-card, as get_block_wrapper_attributes()
+        merges a render.php's class with the supports of a block that sets none."""
         featured = "<strong>Featured</strong>" if highlighted else ""
-        return f'<section class="typed-card" data-title="{title}"><h2>{title}</h2><p>{count} items</p>{featured}</section>'
+        return (
+            f'<section class="typed-card wp-block-typed-cards-card" data-title="{title}"><h2>{title}</h2>'
+            f"<p>{count} items</p>{featured}</section>"
+        )
 
     adapter = "Typed\\Cards\\PrivateBridge::renderCard"
     expected_renders = {
@@ -265,15 +302,52 @@ def check_dynamic(slug: str, block_name: str, version: str, document: dict[str, 
         "floatCount": {"html": "", "doingItWrong": [adapter]},
         "wideCount": {"html": "", "doingItWrong": [adapter]},
         "directNonArray": {"html": "", "doingItWrong": [adapter]},
+        # ServerMarkup.empty(): nothing, not even a wrapper element, and no report.
+        "emptyTitle": {"html": "", "doingItWrong": []},
     }
-    if document.get("renders") != expected_renders:
+    renders = dict(document.get("renders") or {})
+    supports = renders.pop("supports", None)
+    # The supports case against the oracle: the same root attributes as core's own render.php
+    # gives a block with the same block.json, apart from the generated class's name, and the
+    # same markup inside. Core decides what applies: the facts below are what WordPress 7.0's
+    # block supports write (align, custom-classname, generated-classname, colors, spacing).
+    oracle = document.get("oracle")
+    if not isinstance(oracle, dict) or not isinstance(supports, dict) or supports.get("doingItWrong") != []:
+        raise SystemExit(f"no oracle or supports render: {oracle!r} {supports!r}")
+    for name in ("defaults", "hostile", "emptyTitle", "supports"):
+        ours = supports["html"] if name == "supports" else renders[name]["html"]
+        if ours == "" or oracle[name] == "":
+            if ours != oracle[name]:
+                raise SystemExit(f"{name}: the card rendered {ours!r}, the oracle {oracle[name]!r}")
+            continue
+        if compared_root(ours, "wp-block-typed-cards-card") != compared_root(oracle[name], "wp-block-oracle-card"):
+            raise SystemExit(f"{name}: the card's wrapper differs from the oracle's:\n  card:   {ours}\n  oracle: {oracle[name]}")
+    _, styled, _ = compared_root(supports["html"], "wp-block-typed-cards-card")
+    classes = str(styled.get("class")).split(" ")
+    style = str(styled.get("style"))
+    for expected_class in ("typed-card", "wp-block-typed-cards-card", "extra-one", "alignwide", "has-background", "has-vivid-red-background-color", "has-text-color"):
+        if expected_class not in classes:
+            raise SystemExit(f"the styled card's root lacks the class {expected_class}: {supports['html']}")
+    for declaration in ("color:#123456", "padding-top:10px", "padding-left:2em"):
+        if declaration not in style:
+            raise SystemExit(f"the styled card's root lacks {declaration}: {supports['html']}")
+    # Whether core writes the anchor as an id on the server is core's decision: the oracle
+    # comparison covers it, and the evidence records what WordPress 7.0 did.
+    anchor = styled.get("id")
+    if renders != expected_renders:
         raise SystemExit(
             f"WordPress rendered {block_name} differently:\n"
-            + json.dumps(document.get("renders"), indent=2, sort_keys=True)
+            + json.dumps(renders, indent=2, sort_keys=True)
             + "\nexpected:\n"
             + json.dumps(expected_renders, indent=2, sort_keys=True)
         )
-    return {"block": block_name, "editorScript": handle, "renderCallback": "PrivateBridge::renderCard", "renders": sorted(expected_renders)}
+    return {
+        "block": block_name,
+        "editorScript": handle,
+        "renderCallback": "PrivateBridge::renderCard",
+        "renders": sorted(expected_renders) + ["supports"],
+        "wrapper": {"oracleCases": 4, "styledClasses": classes, "anchorId": anchor},
+    }
 
 
 if install != {"freshInstall": True, "installed": True, "seed": "sdk-090"}:

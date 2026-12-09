@@ -358,12 +358,12 @@ EXPECTED_RENDER_METHOD = (
     "\t\tif ( \\is_array( $block_attributes ) ) {\n"
     "\t\t\t$name = $block_attributes['name'] ?? 'visitor';\n"
     "\t\t\tif ( \\is_string( $name ) ) {\n"
-    "\t\t\t\treturn \\Greeting\\Settings\\Markup\\Hx_8_greeting_8_settings_6_markup_13_GreetingBlock::render( array(\n"
+    "\t\t\t\treturn self::block_wrapper( \\Greeting\\Settings\\Markup\\Hx_8_greeting_8_settings_6_markup_13_GreetingBlock::render( array(\n"
     "\t\t\t\t\t'name' => $name,\n"
     "\t\t\t\t), array(\n"
     "\t\t\t\t\t'text'  => self::setting_greeting_settings_text(),\n"
     "\t\t\t\t\t'shout' => self::setting_greeting_settings_shout(),\n"
-    "\t\t\t\t) );\n"
+    "\t\t\t\t) ), 'greeting-settings/greeting' );\n"
     "\t\t\t}\n"
     "\t\t}\n"
     "\t\t\\_doing_it_wrong( 'Greeting\\\\Settings\\\\PrivateBridge::renderGreeting', 'Greeting Settings (greeting-settings): block "
@@ -747,8 +747,12 @@ def intro(text: str, shouted: bool) -> str:
 
 
 def block(text: str, shouted: bool) -> str:
-    """The greeting block's HTML for the visitor Ada; `text` is already escaped, as server HXX writes it."""
-    return f'<p class="greeting-block" data-name="Ada">{text}, Ada' + ("!" if shouted else "") + "</p>"
+    """The greeting block's HTML for the visitor Ada; `text` is already escaped, as server HXX writes it.
+
+    The root's class is merged with the generated class, as get_block_wrapper_attributes() merges a
+    render.php's own class for a block that sets no other supports.
+    """
+    return f'<p class="greeting-block wp-block-greeting-settings-greeting" data-name="Ada">{text}, Ada' + ("!" if shouted else "") + "</p>"
 
 
 def text_field(value: str) -> str:

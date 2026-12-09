@@ -97,6 +97,7 @@ targets the result must be the macro's exact bytes.
 
 from __future__ import annotations
 
+import html
 import json
 import re
 import subprocess
@@ -2303,6 +2304,120 @@ def compile_fixture(
     )
 
 
+# The block wrapper rule (wordpresshx._internal.BlockWrapperRoot) reads HXX
+# syntax, so it runs where the HXX parser is: here, as in the compile of the
+# markup package, with tink_hxx through the Lix shim from packages/hxx. Each
+# fixture is planned as the render function of probe/card. The positive ones
+# compile; each negative one fails at the return that breaks the rule, with
+# this message (written by hand).
+BLOCK_ROOTS = PACKAGE / "test/block-roots/src"
+BLOCK_ROOT_POSITIVE = ("OneRoot", "EmptyOrRoot")
+BLOCK_ROOT_MESSAGE = (
+    "The dynamic block probe/card renders with blockroots.markup.{name}.render, which returns here something other than "
+    "one element: the generated adapter adds core's block wrapper attributes (get_block_wrapper_attributes()) to the root "
+    "element of the markup, as a render.php does, so each return gives one element at the top of its markup, or "
+    "ServerMarkup.empty() to render nothing; put text, several elements, <if>, <for>, and calls of other markup functions inside that element"
+)
+# (line, text the error range covers)
+BLOCK_ROOT_NEGATIVE = {
+    "ConditionalRoot": (9, "<if {card.title.length > 0}><h2>{card.title}</h2></if>"),
+    "HelperRoot": (9, "heading(card.title)"),
+}
+# Markup with a fragment at the top cannot be committed: Haxe Formatter 1.18,
+# which checks every committed module, breaks a fragment that follows
+# `return`. These fixtures are written to a scratch class path instead.
+BLOCK_ROOT_GENERATED_SOURCE = """package blockroots.markup;
+
+import blockroots.Card;
+import wordpress.hx.hxx.ServerMarkup;
+
+final class {name} {{
+\tpublic static function render(card:Card):ServerMarkup {{
+{body}
+\t}}
+}}
+"""
+BLOCK_ROOT_GENERATED = {
+    # Two elements at the top: neither is the block's wrapper.
+    "TwoRoots": ("\t\treturn <><h2>{card.title}</h2><p>Second</p></>;", 8, "<><h2>{card.title}</h2><p>Second</p></>"),
+    # Text at the top has no element to receive the wrapper attributes.
+    "TextRoot": ("\t\treturn <>Title: {card.title}</>;", 8, "<>Title: {card.title}</>"),
+    # The first return gives one element; the second gives two and is the one reported.
+    "LaterReturn": (
+        '\t\tif (card.title == "Card") {\n\t\t\treturn <section class="card"></section>;\n\t\t}\n'
+        '\t\treturn <><section class="card"></section><hr/></>;',
+        11,
+        '<><section class="card"></section><hr/></>',
+    ),
+}
+
+
+def compile_block_root(haxe: str, name: str, generated: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [
+            haxe,
+            "-lib",
+            "tink_hxx",
+            "-cp",
+            "src",
+            "-cp",
+            str(API),
+            "-cp",
+            str(BLOCK_ROOTS),
+            "-cp",
+            str(generated),
+            f"blockroots.markup.{name}",
+            "-D",
+            f"wordpress-hx-block-renders=probe/card=blockroots.markup.{name}.render(card:blockroots.Card)",
+            "--macro",
+            "wordpresshx.WordPress.checkMarkupCallbacks()",
+            "--macro",
+            "wordpress.hx.hxx.ServerHxx.enable()",
+            "--no-output",
+        ],
+        cwd=REPOSITORY / "packages/hxx",
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+
+def check_block_wrapper_roots(scratch: Path) -> int:
+    lix = subprocess.run(["bash", "-c", "command -v lix"], text=True, capture_output=True, check=True).stdout.strip()
+    haxe = str(Path(lix).parent / "haxe")
+    fixtures = sorted(path.stem for path in (BLOCK_ROOTS / "blockroots/markup").glob("*.hx"))
+    if fixtures != sorted(BLOCK_ROOT_POSITIVE + tuple(BLOCK_ROOT_NEGATIVE)):
+        raise SystemExit(f"block root fixtures and expectations differ: {fixtures}")
+    generated = scratch / "block-roots"
+    (generated / "blockroots/markup").mkdir(parents=True)
+    cases: dict[str, tuple[Path, int, str]] = {
+        name: (BLOCK_ROOTS / f"blockroots/markup/{name}.hx", line, token) for name, (line, token) in BLOCK_ROOT_NEGATIVE.items()
+    }
+    for name, (body, line, token) in BLOCK_ROOT_GENERATED.items():
+        path = generated / f"blockroots/markup/{name}.hx"
+        path.write_text(BLOCK_ROOT_GENERATED_SOURCE.format(name=name, body=body), encoding="utf-8")
+        cases[name] = (path, line, token)
+    for name in BLOCK_ROOT_POSITIVE:
+        result = compile_block_root(haxe, name, generated)
+        if result.returncode != 0:
+            raise SystemExit(f"block root fixture {name} should compile:\n{result.stderr}")
+    for name, (path, line, token) in cases.items():
+        result = compile_block_root(haxe, name, generated)
+        errors = [ERROR.match(text) for text in result.stderr.splitlines() if "Warning :" not in text]
+        first = next((match for match in errors if match is not None), None)
+        if result.returncode == 0 or first is None:
+            raise SystemExit(f"block root fixture {name}: a positioned error was expected:\n{result.stderr}")
+        covered = path.read_text(encoding="utf-8").splitlines()[line - 1][int(first["start"] or 1) - 1 : int(first["end"] or 1) - 1]
+        if (Path(first["path"]).resolve(), int(first["line"]), covered, first["message"]) != (
+            path.resolve(),
+            line,
+            token,
+            BLOCK_ROOT_MESSAGE.format(name=name),
+        ):
+            raise SystemExit(f"block root fixture {name}: unexpected error:\n{first.group(0)}")
+    return len(cases)
+
+
 def check_markup_loaded_control(scratch: Path) -> None:
     """The markup tamper cases fail because of the rewrite: the plan's own entries compile."""
     defines = [
@@ -3205,7 +3320,10 @@ namespace Acme\Probe\Runtime {
 }
 
 namespace Acme\Probe\Markup {
-    // Stand in for the reflaxe.php markup classes: they report what they received.
+    // Stand in for the reflaxe.php markup classes: one root element whose text
+    // reports what they received. A shelf labelled "Text" returns text without a
+    // tag, which only a changed build could produce; a note that is not shown
+    // returns ServerMarkup.empty(), the empty markup.
     final class ShelfView
     {
         /**
@@ -3214,7 +3332,8 @@ namespace Acme\Probe\Markup {
          */
         public static function render(array $shelf, array $posts): string
         {
-            return (string) json_encode(array('shelf' => $shelf, 'posts' => $posts), JSON_UNESCAPED_SLASHES);
+            $text = htmlspecialchars((string) json_encode(array('shelf' => $shelf, 'posts' => $posts), JSON_UNESCAPED_SLASHES), ENT_QUOTES);
+            return 'Text' === $shelf['label'] ? $text : '<ul class="shelf" data-kind="posts">' . $text . '</ul>';
         }
     }
 
@@ -3226,7 +3345,8 @@ namespace Acme\Probe\Markup {
          */
         public static function render(array $noted, array $note): string
         {
-            return (string) json_encode(array('noted' => $noted, 'note' => $note), JSON_UNESCAPED_SLASHES);
+            $text = htmlspecialchars((string) json_encode(array('noted' => $noted, 'note' => $note), JSON_UNESCAPED_SLASHES), ENT_QUOTES);
+            return $noted['shown'] ? '<p style="color:red;">' . $text . '</p>' : '';
         }
     }
 }
@@ -3234,6 +3354,93 @@ namespace Acme\Probe\Markup {
 namespace {
     /** @var list<string> $reports */
     $reports = array();
+    /** @var list<array<string, string>> $wrapperExtras */
+    $wrapperExtras = array();
+
+    // A stand-in for WordPress's HTML API, only as much as the wrapper helper
+    // uses, for simple markup: it finds the first tag (double-quoted values),
+    // reads and sets its attributes, and writes that tag back. The lanes run
+    // the helper with WordPress's own WP_HTML_Tag_Processor.
+    final class WP_HTML_Tag_Processor
+    {
+        /** @var string */
+        private $html;
+        /** @var int */
+        private $start = -1;
+        /** @var int */
+        private $end = -1;
+        /** @var string */
+        private $name = '';
+        /** @var array<string, string|true> */
+        private $attributes = array();
+
+        public function __construct(string $html)
+        {
+            $this->html = $html;
+        }
+
+        public function next_tag(): bool
+        {
+            if (1 !== preg_match('/<([a-z][a-z0-9-]*)((?:\s+[a-z-]+(?:="[^"]*")?)*)\s*>/i', $this->html, $match, PREG_OFFSET_CAPTURE)) {
+                return false;
+            }
+            $this->start = $match[0][1];
+            $this->end = $match[0][1] + strlen($match[0][0]);
+            $this->name = $match[1][0];
+            preg_match_all('/([a-z-]+)(?:="([^"]*)")?/i', $match[2][0], $pairs, PREG_SET_ORDER);
+            foreach ($pairs as $pair) {
+                $this->attributes[strtolower($pair[1])] = isset($pair[2]) ? html_entity_decode($pair[2], ENT_QUOTES) : true;
+            }
+            return true;
+        }
+
+        /** @return string|true|null */
+        public function get_attribute(string $name)
+        {
+            return $this->attributes[strtolower($name)] ?? null;
+        }
+
+        /** @return list<string>|null */
+        public function get_attribute_names_with_prefix(string $prefix): ?array
+        {
+            return $this->start < 0 ? null : array_keys($this->attributes);
+        }
+
+        // A new attribute goes right after the tag name, as WordPress writes it.
+        public function set_attribute(string $name, string $value): bool
+        {
+            $key = strtolower($name);
+            if (array_key_exists($key, $this->attributes)) {
+                $this->attributes[$key] = $value;
+            } else {
+                $this->attributes = array($key => $value) + $this->attributes;
+            }
+            return true;
+        }
+
+        public function get_updated_html(): string
+        {
+            if ($this->start < 0) {
+                return $this->html;
+            }
+            $tag = '<' . $this->name;
+            foreach ($this->attributes as $name => $value) {
+                $tag .= true === $value ? ' ' . $name : ' ' . $name . '="' . htmlspecialchars($value, ENT_QUOTES) . '"';
+            }
+            return substr($this->html, 0, $this->start) . $tag . '>' . substr($this->html, $this->end);
+        }
+    }
+
+    // As core merges them for a block with a generated class, an additional CSS
+    // class and a padding: the root's value, a space, then the supports' value.
+    /** @param array<string, string> $extra */
+    function get_block_wrapper_attributes(array $extra = array()): string
+    {
+        $GLOBALS['wrapperExtras'][] = $extra;
+        $style = isset($extra['style']) ? $extra['style'] . ' padding:1px;' : 'padding:1px;';
+        $class = isset($extra['class']) ? $extra['class'] . ' wp-block-probe is-picked' : 'wp-block-probe is-picked';
+        return 'style="' . htmlspecialchars($style, ENT_QUOTES) . '" class="' . htmlspecialchars($class, ENT_QUOTES) . '"';
+    }
 
     function _doing_it_wrong(string $function, string $message, string $version): void
     {
@@ -3270,6 +3477,20 @@ namespace {
     $result['note'] = \Acme\Probe\PrivateBridge::renderNote(array());
     \Acme\Probe\Runtime\Shelves::$mode = 'bad';
     $result['noteMismatch'] = \Acme\Probe\PrivateBridge::renderNote(array('shown' => false));
+    // The wrapper helper: the root's own class and style go to core, an empty
+    // render stays empty without calling core, and markup without a tag is
+    // printed as it is and reported once.
+    \Acme\Probe\Runtime\Shelves::$mode = 'ok';
+    $GLOBALS['wrapperExtras'] = array();
+    $GLOBALS['reports'] = array();
+    $result['noteEmpty'] = \Acme\Probe\PrivateBridge::renderNote(array('shown' => false));
+    $result['noteEmptyCore'] = array('extras' => $GLOBALS['wrapperExtras'], 'reports' => $GLOBALS['reports']);
+    \Acme\Probe\PrivateBridge::renderNote(array());
+    \Acme\Probe\PrivateBridge::renderShelf(array('size' => 1, 'label' => 'Top'));
+    $result['wrapperExtras'] = $GLOBALS['wrapperExtras'];
+    $GLOBALS['wrapperExtras'] = array();
+    $result['noRoot'] = \Acme\Probe\PrivateBridge::renderShelf(array('size' => 1, 'label' => 'Text'));
+    $result['noRootCore'] = array('extras' => $GLOBALS['wrapperExtras'], 'reports' => $GLOBALS['reports']);
     echo json_encode($result, JSON_UNESCAPED_SLASHES), "\n";
 }
 """
@@ -3282,14 +3503,21 @@ namespace {
 # the block renders "" and reports once. The markup stand-in shows that the
 # render function gets the attributes array and the rebuilt list; it would
 # escape the title itself (server HXX), so the title arrives as stored.
+def wrapped_shelf(text: str) -> str:
+    """The shelf stand-in's root after the wrapper helper: core's style first, then the merged class, then its own attribute."""
+    return '<ul style="padding:1px;" class="shelf wp-block-probe is-picked" data-kind="posts">' + html.escape(text) + "</ul>"
+
+
 LOADER_ADAPTER_BEHAVIOR = {
     "ok": {
-        "html": '{"shelf":{"size":2,"label":"Top"},"posts":[{"id":7,"title":"<script>alert(1)</script> & \\"x\\"","status":"publish"},'
-        '{"id":2147483647,"title":"","status":"draft"}]}',
+        "html": wrapped_shelf(
+            '{"shelf":{"size":2,"label":"Top"},"posts":[{"id":7,"title":"<script>alert(1)</script> & \\"x\\"","status":"publish"},'
+            '{"id":2147483647,"title":"","status":"draft"}]}'
+        ),
         "calls": ["newest(2,Top)"],
         "reports": 0,
     },
-    "empty": {"html": '{"shelf":{"size":2,"label":"Top"},"posts":[]}', "calls": ["newest(2,Top)"], "reports": 0},
+    "empty": {"html": wrapped_shelf('{"shelf":{"size":2,"label":"Top"},"posts":[]}'), "calls": ["newest(2,Top)"], "reports": 0},
     "null": {"html": "", "calls": ["newest(2,Top)"], "reports": 1},
     "plain-array": {"html": "", "calls": ["newest(2,Top)"], "reports": 1},
     "null-item": {"html": "", "calls": ["newest(2,Top)"], "reports": 1},
@@ -3312,9 +3540,24 @@ LOADER_ADAPTER_BEHAVIOR = {
         # No angle brackets: WordPress passes the message through wp_kses.
         'loader probe.Shelves.newest that does not match a list of {id:Int,status:String in ["publish","draft"],title:String}; it rendered nothing.'
     ],
-    # Only the declared fields, in declaration order; "yes" is no bool.
-    "note": '{"noted":{"shown":true},"note":{"title":"<b>Note</b>","done":true}}',
+    # Only the declared fields, in declaration order; "yes" is no bool. The
+    # root's own style comes before core's, with a space.
+    "note": '<p class="wp-block-probe is-picked" style="color:red; padding:1px;">'
+    + html.escape('{"noted":{"shown":true},"note":{"title":"<b>Note</b>","done":true}}')
+    + "</p>",
     "noteMismatch": "",
+    "noteEmpty": "",
+    "noteEmptyCore": {"extras": [], "reports": []},
+    "wrapperExtras": [{"style": "color:red;"}, {"class": "shelf"}],
+    "noRoot": html.escape('{"shelf":{"size":1,"label":"Text"},"posts":[{"id":7,"title":"<script>alert(1)</script> & \\"x\\"","status":"publish"},'
+    '{"id":2147483647,"title":"","status":"draft"}]}'),
+    "noRootCore": {
+        "extras": [],
+        "reports": [
+            "Acme\\Probe\\PrivateBridge::block_wrapper 1.0.0: Probe Plugin (probe-plugin): block probe-plugin/shelf rendered markup "
+            "without a root element, so it has no block wrapper attributes; it was printed as it is."
+        ],
+    },
 }
 
 
@@ -4275,6 +4518,7 @@ def main() -> None:
         check_loader_adapter_shapes(scratch)
         check_settings_adapter(scratch)
         check_markup_loaded_control(scratch)
+        block_root_errors = check_block_wrapper_roots(scratch)
         check_uninstall_adapter(scratch)
         check_i18n_fallback()
         check_positive(scratch, "fixture.hooks.Site", "hooks-plan.json")
@@ -4303,7 +4547,8 @@ def main() -> None:
         f"shapes, {len(POSITIVE_PLANS)} positive plans read and written alike on Node and the Haxe interpreter, "
         f"{len(NEGATIVE_CASES) + len(GENERATED_NEGATIVES)} positioned compile errors, "
         f"{len(STUB_SCAN_CASES) + len(STUB_ORDER_CASES)} stub scan cases, "
-        f"{len(REDECLARED_WARNINGS)} positioned warnings of re-declared core hooks"
+        f"{len(REDECLARED_WARNINGS)} positioned warnings of re-declared core hooks, "
+        f"{len(BLOCK_ROOT_POSITIVE)} render functions with a block wrapper root and {block_root_errors} without"
     )
 
 

@@ -5093,10 +5093,26 @@ final class WordPress {
 		`wordpress-hx-settings-intros` lists
 		intros as `<page slug>=<class>.<method>(<name>:<settings class>)`.
 		Entries are separated by `;`.
+
+		Each render function also gets the block wrapper rule
+		(`wordpresshx._internal.BlockWrapperRoot`): every return gives one
+		element at the top of its markup, which the generated adapter gives
+		core's block wrapper attributes, or `ServerMarkup.empty()`.
 	**/
 	public static function checkMarkupCallbacks():Void {
 		final hooks = plannedMarkupFunctions("wordpress-hx-markup-callbacks", null, _ -> HookCaller, false);
 		final renders = plannedMarkupFunctions("wordpress-hx-block-renders", PluginPlanRules.validBlockName, block -> BlockCaller(block), false);
+		// A stock compile with markupLane (which defines the markup package) types only
+		// placeholder bodies, and has no HXX parser; the rule needs the markup's syntax.
+		for (render in (markupPackage() == null ? renders : [])) {
+			switch render.caller {
+				case BlockCaller(block):
+					// The block name and the method are checked identifiers, so they need no escaping in the metadata.
+					Compiler.addMetadata("@:build(wordpresshx._internal.BlockWrapperRoot.check(\"" + render.methodName + "\", \"" + block + "\"))",
+						render.className);
+				case HookCaller | SettingsPageCaller(_):
+			}
+		}
 		final intros = plannedMarkupFunctions("wordpress-hx-settings-intros", PluginPlanRules.validSlug, slug -> SettingsPageCaller(slug), false);
 		final loaded = plannedLoaded();
 		final planned = hooks.concat([for (entry in renders.concat(intros)) withLoaded(entry, loaded)]);

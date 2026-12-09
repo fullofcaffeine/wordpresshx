@@ -32,8 +32,17 @@ final class PhpTargetRules {
 	/** The private adapter method that reads the items of a Haxe `Array` that a route answers. */
 	public static inline final ITEMS_METHOD = "haxe_items";
 
+	/** The adapter's helper that gives a dynamic block's root element core's block wrapper attributes. */
+	public static inline final BLOCK_WRAPPER_METHOD = "block_wrapper";
+
 	/** Methods that the adapter class declares for itself, compared as `adapterMethodKey` compares names. */
-	static final ADAPTER_METHODS = ["registerrestroutes", "registerblocks", "enqueueeditorextensions", ITEMS_METHOD];
+	static final ADAPTER_METHODS = [
+		"registerrestroutes",
+		"registerblocks",
+		"enqueueeditorextensions",
+		ITEMS_METHOD,
+		BLOCK_WRAPPER_METHOD
+	];
 
 	/** A relative PHP namespace, such as `Recipe\Cards`. */
 	public static function validNamespace(namespace:String):Bool {

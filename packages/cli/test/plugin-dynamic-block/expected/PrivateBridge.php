@@ -32,15 +32,55 @@ class PrivateBridge {
 			$count = $block_attributes['count'] ?? 3;
 			$highlighted = $block_attributes['highlighted'] ?? false;
 			if ( \is_string( $title ) && \is_int( $count ) && $count >= -2147483648 && $count <= 2147483647 && \is_bool( $highlighted ) ) {
-				return \Typed\Cards\Markup\Hx_5_typed_5_cards_6_markup_8_CardView::render( array(
+				return self::block_wrapper( \Typed\Cards\Markup\Hx_5_typed_5_cards_6_markup_8_CardView::render( array(
 					'title'       => $title,
 					'count'       => $count,
 					'highlighted' => $highlighted,
-				) );
+				) ), 'typed-cards/card' );
 			}
 		}
 		\_doing_it_wrong( 'Typed\\Cards\\PrivateBridge::renderCard', 'Typed Cards (typed-cards): block typed-cards/card received attributes that do not match (string $title, int $count, bool $highlighted); it rendered nothing.', '0.0.0' );
 		return '';
+	}
+
+	/**
+	 * Gives the root element of a block's server markup core's block wrapper attributes, merged with its own class, style, id and aria-label as get_block_wrapper_attributes() merges a render.php's.
+	 *
+	 * @param string $html The markup that the block's render function returned.
+	 * @param string $block_name The block's name, for the report.
+	 * @return string The markup with the wrapper attributes on its root element.
+	 */
+	private static function block_wrapper(string $html, string $block_name): string {
+		if ( '' === $html ) {
+			return $html;
+		}
+		$root = new \WP_HTML_Tag_Processor( $html );
+		if ( ! $root->next_tag() ) {
+			\_doing_it_wrong( 'Typed\\Cards\\PrivateBridge::block_wrapper', 'Typed Cards (typed-cards): block ' . $block_name . ' rendered markup without a root element, so it has no block wrapper attributes; it was printed as it is.', '0.0.0' );
+			return $html;
+		}
+		$extra = array();
+		foreach ( array(
+			'class',
+			'style',
+			'id',
+			'aria-label',
+		) as $name ) {
+			$value = $root->get_attribute( $name );
+			if ( \is_string( $value ) ) {
+				$extra[ $name ] = $value;
+			}
+		}
+		$wrapper = new \WP_HTML_Tag_Processor( '<div ' . \get_block_wrapper_attributes( $extra ) . '>' );
+		if ( $wrapper->next_tag() ) {
+			foreach ( (array) $wrapper->get_attribute_names_with_prefix( '' ) as $name ) {
+				$value = $wrapper->get_attribute( $name );
+				if ( \is_string( $value ) ) {
+					$root->set_attribute( $name, $value );
+				}
+			}
+		}
+		return $root->get_updated_html();
 	}
 
 	public static function registerBlocks(): void {

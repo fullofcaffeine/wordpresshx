@@ -100,7 +100,28 @@ if ($mode === 'dynamic') {
         'floatCount' => array('title' => 'Floats', 'count' => 2.0),
         // An integer outside Haxe's 32-bit Int range, which the schema also accepts.
         'wideCount' => array('title' => 'Wide', 'count' => 4294967301),
+        // The render function returns ServerMarkup.empty() for an empty title: no markup, no wrapper.
+        'emptyTitle' => array('title' => ''),
+        // Block supports as the editor stores them: an alignment, an additional CSS
+        // class, an anchor, a preset background, a custom text color and padding.
+        'supports' => array(
+            'title' => 'Styled',
+            'count' => 1,
+            'align' => 'wide',
+            'className' => 'extra-one',
+            'anchor' => 'card-anchor',
+            'backgroundColor' => 'vivid-red',
+            'style' => array(
+                'color' => array('text' => '#123456'),
+                'spacing' => array('padding' => array('top' => '10px', 'left' => '2em')),
+            ),
+        ),
     );
+    // The oracle: block-wrapper-oracle registers oracle/card from a hand-written
+    // block.json with the card's supports and a render.php that writes CardView's
+    // markup inside get_block_wrapper_attributes(), as core documents for a
+    // dynamic block. It renders the same cases.
+    $oracleCases = array('defaults', 'hostile', 'emptyTitle', 'supports');
     $wrongCalls = array();
     // WP_DEBUG is on in this site, so _doing_it_wrong() would also print a
     // notice into this script's JSON; WordPress's own filter turns that off,
@@ -126,6 +147,18 @@ if ($mode === 'dynamic') {
         );
         $renders[$name] = array('html' => $output, 'doingItWrong' => $wrongCalls);
     }
+    $oracle = array();
+    foreach ($oracleCases as $name) {
+        $oracle[$name] = render_block(
+            array(
+                'blockName' => 'oracle/card',
+                'attrs' => $cases[$name],
+                'innerBlocks' => array(),
+                'innerHTML' => '',
+                'innerContent' => array(),
+            )
+        );
+    }
     // A caller that is not WordPress can pass anything to the callback.
     $wrongCalls = array();
     $direct = $block === null ? null : call_user_func($block->render_callback, 'not attributes');
@@ -142,6 +175,7 @@ if ($mode === 'dynamic') {
                 'title' => $block->title,
             ),
             'pluginActive' => is_plugin_active($pluginFile),
+            'oracle' => WP_Block_Type_Registry::get_instance()->is_registered('oracle/card') ? $oracle : null,
             'pluginBlocks' => $pluginBlocks,
             'renders' => $renders,
             'scripts' => $registeredScripts,
