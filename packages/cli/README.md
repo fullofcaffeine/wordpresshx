@@ -354,6 +354,16 @@ callback that does not fit is a compile error at the callback. The generated
 plugin registers each method with `add_action` or `add_filter`, with
 `accepted_args` set to the number of hook arguments the callback takes.
 
+The generated PHP calls every method that `WordPress.plugin` names by its
+name: hook callbacks, route handlers, render functions, loaders, intros,
+sanitize methods and lifecycle callbacks. Each must therefore be a normal
+static method; an `inline`, `dynamic` or `macro` one is a compile error at the
+place that names it, such as `Hook.filter callback
+fixture.markup.InlineViews.title must be a normal static method, not inline:
+the generated PHP calls it by name; remove inline from its declaration`. The
+reflaxe.php compile of the markup package checks its functions again and
+reports the same rule at the function.
+
 `wordpresshx.WordPress.Hooks` holds the reviewed contracts: `init`,
 `the_title`, `rest_api_init`, `admin_menu` and `admin_init`. Each one was
 checked by hand against every WordPress 7.0 caller. `wordpresshx.CoreHooks`

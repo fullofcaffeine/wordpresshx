@@ -1918,6 +1918,42 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "must be a public static method that returns ServerMarkup and takes that record and then each settings class "
         "the plugin plan records for it",
     ),
+    # Generated PHP calls every callback by name, so none may be inline. The stock
+    # compile removes inline from markup functions (WordPress.markupSignatures) but
+    # marks them, so a markup hook callback, render function or intro is refused
+    # at its registration with the same message as a loader ...
+    "MarkupInlineHookCallback": (
+        9,
+        "InlineViews.title",
+        "Hook.filter callback fixture.markup.InlineViews.title must be a normal static method, not inline: the "
+        "generated PHP calls it by name; remove inline from its declaration",
+    ),
+    "MarkupInlineRender": (
+        16,
+        "InlineViews.card",
+        "The render function of hook-tracer/card fixture.markup.InlineViews.card must be a normal static method, not "
+        "inline: the generated PHP calls it by name; remove inline from its declaration",
+    ),
+    "MarkupInlineIntro": (
+        10,
+        "InlineViews.intro",
+        "SettingsPage.of intro fixture.markup.InlineViews.intro must be a normal static method, not inline: the "
+        "generated PHP calls it by name; remove inline from its declaration",
+    ),
+    "LoaderInline": (
+        17,
+        "LoaderInline.posts",
+        "The loader of hook-tracer/card negative.LoaderInline.posts must be a normal static method, not inline: the "
+        "generated PHP calls it by name; remove inline from its declaration",
+    ),
+    # ... and the reflaxe.php compile, which keeps inline, says the same at the function.
+    "MarkupInlinePlanned": (
+        13,
+        "lines 13-15",
+        "The dynamic block hook-tracer/card renders with fixture.markup.InlineViews.card(card:negative.blocks.Card):"
+        "ServerMarkup, but fixture.markup.InlineViews.card must be a normal static method, not inline: the generated "
+        "PHP calls it by name; remove inline from its declaration",
+    ),
     # A loader's planned result is checked the same way (wordpress-hx-private-loader-results).
     "PrivateLoaderResultChanged": (
         9,
@@ -2100,6 +2136,7 @@ PROJECT_IDS = {
 NEGATIVE_PATHS = {
     "MarkupLoadedNarrowed": "src/fixture/markup/NegativeViews.hx",
     "MarkupLoaderDropped": "src/fixture/markup/NegativeViews.hx",
+    "MarkupInlinePlanned": "src/fixture/markup/InlineViews.hx",
     "SettingsAcronymField": "src/negative/settings/AcronymSettings.hx",
     "SettingsBadOption": "src/negative/settings/BadOptionSettings.hx",
     "SettingsComputedDefault": "src/negative/settings/ComputedDefaultSettings.hx",
@@ -2248,6 +2285,12 @@ FIXTURE_DEFINES = {
         "--macro",
         "wordpresshx.WordPress.checkMarkupCallbacks()",
     ],
+    "negative.MarkupInlinePlanned": [
+        "-D",
+        "wordpress-hx-block-renders=hook-tracer/card=fixture.markup.InlineViews.card(card:negative.blocks.Card)",
+        "--macro",
+        "wordpresshx.WordPress.checkMarkupCallbacks()",
+    ],
     "negative.PrivateLoaderResultChanged": [
         "-D",
         "wordpress-hx-private-loader-results=negative.PrivateLoaderResultChanged.newest=Array<String>",
@@ -2313,6 +2356,15 @@ def check_markup_loaded_control(scratch: Path) -> None:
     result = compile_fixture("negative.MarkupLoadedNarrowed", scratch / "markup-loaded-control.json", defines=defines)
     if result.returncode != 0:
         raise SystemExit(f"the markup check refused the planned loaded entry it should accept:\n{result.stderr}")
+
+
+def check_markup_inline_control(scratch: Path) -> None:
+    """MarkupInlinePlanned fails because the planned function is inline: the normal one it registers compiles."""
+    defines = [value.replace("InlineViews.card(", "InlineViews.plainCard(") for value in FIXTURE_DEFINES["negative.MarkupInlinePlanned"]]
+    assert defines != FIXTURE_DEFINES["negative.MarkupInlinePlanned"]
+    result = compile_fixture("negative.MarkupInlinePlanned", scratch / "markup-inline-control.json", defines=defines)
+    if result.returncode != 0:
+        raise SystemExit(f"the markup check refused the normal render function it should accept:\n{result.stderr}")
 
 
 def check_positive(scratch: Path, module: str, expected_name: str, project_id: str = "hook-tracer") -> None:
@@ -4275,6 +4327,7 @@ def main() -> None:
         check_loader_adapter_shapes(scratch)
         check_settings_adapter(scratch)
         check_markup_loaded_control(scratch)
+        check_markup_inline_control(scratch)
         check_uninstall_adapter(scratch)
         check_i18n_fallback()
         check_positive(scratch, "fixture.hooks.Site", "hooks-plan.json")
