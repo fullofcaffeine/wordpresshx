@@ -10,11 +10,6 @@ declare(strict_types=1);
 //       container reaches it by; store a draft post and a draft page; and
 //       create an administrator whose language is German (de_DE), with a
 //       draft post of their own, which no other user's editor locks.
-//   translate <domain> <msgid> <translation>
-//       Store a German script translation of one message for the plugin
-//       whose text domain is <domain>, for its script editor/extensions.js,
-//       where WordPress looks for a language pack's file:
-//       wp-content/languages/plugins/<domain>-de_DE-<md5 of editor/extensions.js>.json.
 //   script <slug> <adapter-class> post|widgets
 //       Call the generated adapter's enqueueEditorExtensions, which WordPress
 //       calls on enqueue_block_editor_assets, as in the post editor or, with
@@ -27,7 +22,7 @@ declare(strict_types=1);
 // and compiler/wordpress/runtime/activate-plugin.php).
 
 if ($argc < 2) {
-    fwrite(STDERR, "usage: editor-examples-wordpress.php prepare <login> <password> | translate <domain> <msgid> <translation> | script <slug> <adapter-class> post|widgets\n");
+    fwrite(STDERR, "usage: editor-examples-wordpress.php prepare <login> <password> | script <slug> <adapter-class> post|widgets\n");
     exit(2);
 }
 
@@ -99,38 +94,6 @@ if ('prepare' === $command && 4 === $argc) {
         ),
         JSON_UNESCAPED_SLASHES
     ), "\n";
-    exit(0);
-}
-
-if ('translate' === $command && 5 === $argc) {
-    $domain = $argv[2];
-    if (1 !== preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $domain)) {
-        fwrite(STDERR, "invalid text domain\n");
-        exit(2);
-    }
-    // load_script_textdomain() names a plugin script's file after the md5 of
-    // its path inside the plugin folder.
-    $directory = WP_LANG_DIR . '/plugins';
-    $path = $directory . '/' . $domain . '-de_DE-' . md5('editor/extensions.js') . '.json';
-    if (!wp_mkdir_p($directory)) {
-        fwrite(STDERR, "unable to create the language directory\n");
-        exit(1);
-    }
-    $document = array(
-        'domain' => 'messages',
-        'locale_data' => array(
-            'messages' => array(
-                '' => array(
-                    'domain' => 'messages',
-                    'lang' => 'de_DE',
-                    'plural-forms' => 'nplurals=2; plural=(n != 1);',
-                ),
-                $argv[3] => array($argv[4]),
-            ),
-        ),
-    );
-    file_put_contents($path, wp_json_encode($document, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
-    echo wp_json_encode(array('file' => substr($path, strlen(WP_LANG_DIR) + 1)), JSON_UNESCAPED_SLASHES), "\n";
     exit(0);
 }
 

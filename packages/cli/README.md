@@ -1120,7 +1120,9 @@ same file under its own handle, and the editor would load the script, and
 register every block, once per block. The `wphx-` prefix keeps the handle
 apart from WordPress's own (`code-editor`, `media-editor`) and from other
 plugins'. Every `block.json` also names the plugin slug as its `textdomain`,
-so when the script depends on `wp-i18n` (a view uses `__`), WordPress attaches
+whatever the block's namespace (a `textdomain` option other than the slug is
+a compile error: `tr` and `trn` translate with the slug), so when the script
+depends on `wp-i18n` (a view uses `tr`), WordPress attaches
 the script's translations once, with that text domain, and loads a language
 pack's file for it,
 `wp-content/languages/plugins/<slug>-<locale>-<md5 of editor/editor.js>.json`;
@@ -2303,6 +2305,9 @@ import wordpresshx.I18n.trn;
 
 // Kitchen.hx, compiled by stock Haxe
 return tr('$dish (recipe)', {context: "post title"});
+
+// editor/RecipeEditor.hx, the block's edit view, compiled to JavaScript by Genes
+<Button onClick={...}>{tr("Add 5 minutes")}</Button>
 ```
 
 The generated PHP is the ordinary WordPress call, with the literal English
@@ -2323,6 +2328,14 @@ string:
 	\__( 'yes', 'recipe-cards' )
 ) : \esc_html( \__( 'no', 'recipe-cards' ) ) )
 \sprintf(\_x("%1\$s (recipe)", "post title", "recipe-cards"), $dish)
+```
+
+In the editor package `tr` and `trn` write `@wordpress/i18n`'s functions, and
+the built editor script keeps them, as webpack writes an imported function:
+
+```js
+(0,e.__)("Add 5 minutes","recipe-cards")
+(0,e._n)("Ready in %1$d minute","Ready in %1$d minutes",i.minutes,"recipe-cards")
 ```
 
 - **Text.** The text is a string literal. In a single-quoted string, `$name`
@@ -2347,10 +2360,37 @@ string:
   commented value puts one argument on each line. Stock Haxe cannot print a
   comment, so in other plugin code the `comment` is not in the PHP, and
   `make-pot` warns about each text with values (`wordpresshx-khj.1.54`).
+  The editor package prints no comment yet: that needs Genes' typed leading
+  comment, which is under review upstream (`wordpresshx-khj.1.70`). Until
+  then `make-pot` warns about
+  each editor text with values whose message has no comment elsewhere (a
+  message that PHP also uses, such as the cooking time, takes PHP's
+  comment).
+- **The editor package.** `tr` and `trn` write `__`, `_x`, `_n` or `_nx`
+  from `@wordpress/i18n`, and its `sprintf` for a text with values, so the
+  editor script depends on `wp-i18n`. WordPress gives the script its
+  translations from the plugin's JSON files: a block's script through
+  block.json's `textdomain` (always the slug, whatever the block's
+  namespace), and the editor entries' script
+  (sidebars, stores, `onLoad`) through the generated
+  `wp_set_script_translations`. `wp i18n make-json` writes one JSON file for
+  each script, named after the md5 of its path in the plugin
+  (`editor/editor.js`, `editor/extensions.js`). In the editor package a field
+  initializer may call `tr`: WordPress prints the script's translations
+  (`setLocaleData`) before the script, so they are there when it runs, unlike
+  PHP's translations, which load on first use. A static block's save view, and the
+  save of a `Blocks.deprecated` entry, must not translate (`tr`, `trn` or
+  `__`): the editor stores the saved HTML in the post, and WordPress checks a
+  block by saving it again, so another language, or a later language pack,
+  would make the block invalid; store the text in an attribute, or use a
+  dynamic block, which translates on the server. The check covers the save
+  function's own body, the functions written inside it and the initializers
+  of the static fields it reads (`static final LABEL = tr("…")`), not the
+  functions it calls.
 - **Escaping depends on where the text is printed.** The result is a
   `String`. Server HXX escapes every value it prints, so a translation that
   holds `<b>` or `&` shows them as text there, and so does the generated
-  settings page. A filter callback's result is printed the way WordPress
+  settings page; in the editor, React prints it as text. A filter callback's result is printed the way WordPress
   prints that filter's value: core prints `the_title` as it is, so a
   translation's HTML in `Kitchen.labelRecipe`'s suffix would be HTML, as it
   would be in core's own "Private: %s". A REST answer sends the text as
@@ -2364,10 +2404,16 @@ string:
   `tr` and `trn` give the English text with its values, and the English
   plural (the singular for a count of 1).
 - **Translations** come from translators: `wp i18n make-pot` on the built
-  plugin gives the template, and WordPress loads a plugin's `.mo` from
-  `wp-content/languages/plugins/`, where WordPress.org language packs put it,
-  without `load_plugin_textdomain`. The plugin header names the slug as its
-  `Text Domain`.
+  plugin gives the template, and WordPress loads a plugin's `.mo` and JSON
+  files from `wp-content/languages/plugins/`, where WordPress.org language
+  packs put them, without `load_plugin_textdomain`. The plugin header names
+  the slug as its `Text Domain`.
+- **Two `make-pot` warnings to expect.** `make-pot` warns that a `_n`
+  singular without the count's placeholder is "needed for some languages";
+  `trn` allows that singular, so the warning names a real choice the author
+  made. And it warns about a text with values without a `translators:`
+  comment: in plugin code that stock Haxe compiles, and for now in the
+  editor package.
 
 These are compile errors at the call: a text that is not a literal, is
 empty, holds only values, or holds a control character; a `printf`
@@ -2381,34 +2427,47 @@ that would end the PHP comment; a `trn` count that is not an `Int`, or may
 be null; a call in a field initializer (static, instance, or a function
 written in one) or in `__init__`, which can run when its class loads,
 before WordPress may load translations (WordPress 7.0 reports that loading
-them "was triggered too early"); and a call in code compiled to
-JavaScript, such as the editor package. A call reachable from a hook that
-fires before `after_setup_theme`, such as `plugins_loaded`, is not refused
-(`wordpresshx-khj.1.61`).
+them "was triggered too early"), in PHP only; and, in the editor package, a
+translation in a static block's save view or a `Blocks.deprecated` save. A
+call reachable from a hook that fires before `after_setup_theme`, such as
+`plugins_loaded`, is not refused (`wordpresshx-khj.1.61`).
 
 `packages/cli/scripts/test-project-api.py` checks those errors, runs `tr`
 and `trn` on the Haxe interpreter against a hand-written output, and
-compiles a `tr` call to JavaScript, which stops with its error.
-`scripts/examples/test-first-vertical.sh` builds Recipe Cards, whose card,
-settings intro and title filter use `tr` and `trn`, and runs `wp i18n
-make-pot` (WP-CLI 2.12.0, pinned in `docker/images.lock.json`) on the
-plugin: it must find exactly the hand-written list of messages, in both
-lanes and the generated settings adapter, the expected `translators:`
-comments, and none on "Vegetarian" and "no", which follow a commented text
-in the same template. It then compiles a hand-written
-German translation (`scripts/examples/recipe-cards-de_DE.po`, compiled with
-WP-CLI's `make-mo`), sets the site language to German, and checks the card
+compiles a `tr` call to JavaScript, which writes `__` with the text and the
+slug. `scripts/examples/test-first-vertical.sh` builds Recipe Cards, whose
+card, settings intro, title filter and block edit view use `tr` and `trn`,
+and runs `wp i18n make-pot` (WP-CLI 2.12.0, pinned in
+`docker/images.lock.json`) on the plugin: it must find exactly the
+hand-written list of messages, in both PHP lanes, the generated settings
+adapter and the editor script, the expected `translators:` comments, and
+none on "Vegetarian" and "no", which follow a commented text in the same
+template. It then gives a hand-written German translation
+(`scripts/examples/recipe-cards-de_DE.po`) the plugin's references with
+`wp i18n update-po`, compiles it with `make-mo` and, for the editor script,
+`make-json`, installs both where language packs go, sets the site language
+to German, and checks the card
 (the singular "Fertig in 1 Minute"), the title filter, the settings page's
 title, menu entry, labels and intro, that `<b>` and `&` in the translations
 show as text, and that WordPress reports no translation loaded too early: a
 must-use plugin records each `_doing_it_wrong` report, which WordPress makes
 whether `WP_DEBUG` is on or not, and the check first sees it record a
-too-early load it causes on purpose. The hand-written PHP twin in
+too-early load it causes on purpose. In Playwright it then opens a card in
+the block editor: the edit view reads "Fertig in 1 Minute", "Vegetarisch:
+ja" and "Gericht", and its "Add 5 minutes" button shows the translation's
+`<b>5</b> Minuten & mehr` as text. The hand-written PHP twin in
 `benchmarks/recipe-cards-php` passes the same checks, without the two
-settings error texts, which it does not have.
+settings error texts and the edit view's placeholder, which it does not
+have. `scripts/examples/test-editor-examples.sh` does the same for the
+editor-sidebar example's script, `editor/extensions.js`: `make-pot` finds
+the sidebar's title and `Runway`'s texts, and a German administrator sees
+the sidebar's panel in German, with `<b>` and `&` shown as text.
 
-Limits: the editor package (browser code) cannot call `tr` yet; there is no
-`.pot` written by `wphx` (use `wp i18n make-pot`, `wordpresshx-khj.1.53`);
+Limits: the editor package writes no `translators:` comment yet (it needs
+Genes' typed leading comment, under review upstream; `wordpresshx-khj.1.70`); there is no `.pot` or
+JSON file written by `wphx` (use `wp i18n make-pot` and `make-json`,
+`wordpresshx-khj.1.53`); markup inside a translation
+(`createInterpolateElement`) is not supported;
 the check skips block.json's title and description, because `make-pot`
 needs the network for them (`wordpresshx-khj.1.67`);
 translations bundled in the plugin are not loaded (`wordpresshx-khj.1.59`);

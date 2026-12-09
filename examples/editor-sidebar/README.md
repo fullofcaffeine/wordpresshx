@@ -46,6 +46,8 @@ wrote itself: the editor plugin name and the sidebar name (both
 `todo-readiness-runway`, from the plugin slug and the view's class), the
 Options-menu entry, the title in both places, translated with `__` and the
 plugin slug as the text domain, and the rule that only posts show it.
+`Runway`'s texts go through `tr` (`wordpresshx.I18n`), which writes
+`@wordpress/i18n`'s `__` with the plugin slug.
 
 From source to editor:
 
@@ -106,9 +108,14 @@ lists every check. For this example it:
    and finds the focus back on that button; removes the sidebar with
    `wp.plugins.unregisterPlugin`; opens a draft page and finds no "Todo Studio
    readiness" entry; logs in as an administrator whose language is German and
-   finds the entry as "Todo-Studio-Bereitschaft", from a translation file the
-   test puts where WordPress looks for a language pack's; and sees no console
-   or page errors;
+   finds the entry as "Todo-Studio-Bereitschaft" and the panel in German
+   ("Bevor das live geht", "Redaktionelle Prüfung verlangen"), with the
+   `<b>` and `&` of the "Change pace" translation shown as text; and sees no
+   console or page errors. The translation file is WP-CLI's: `make-pot` on
+   the built plugin must find exactly the title and `Runway`'s texts, and the
+   hand-written `scripts/examples/todo-readiness-de_DE.po` becomes the
+   script's JSON file through `update-po` and `make-json`, put where
+   WordPress looks for a language pack's;
 5. deactivates and deletes the plugin as the Plugins screen does.
 
 Every expected value in those scripts is written by hand. The WordPress site
@@ -137,8 +144,8 @@ bash packages/gutenberg/scripts/start-example-server.sh editor-sidebar stop
 - Nothing is saved: the toggle and the pace reset when the editor reloads.
 - The sidebar has no icon option, and no other editor SlotFill (a document
   settings panel, a pre-publish panel) is available yet.
-- The sidebar's body text is translated with `__` and the text domain
-  written by hand; the German check covers the title only, and the plugin
-  ships no translation files.
+- The plugin ships no translation files, and its texts have no
+  `translators:` comment yet (they need Genes' typed leading comment,
+  `wordpresshx-khj.1.70`).
 - No test covers the site editor.
 - One WordPress version (7.0), one database (MySQL), and Chromium only.

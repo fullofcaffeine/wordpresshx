@@ -38,6 +38,11 @@ repository's pinned images and, in order:
    that its files, its two settings options, its route, its block output and
    its title filter are gone, while an option of a plugin with the same option
    prefix (recipe_cards_pro_license) and the site title are kept.
+5. for the wphx build only: installs a second build whose block is named
+   acme-kitchen/recipe (test-first-vertical-build.build_namespace_variant,
+   which checks that its block.json still names the slug recipe-cards as its
+   textdomain) and reads its edit view in German in Playwright: WordPress
+   gives the block's editor script the translations of that textdomain.
 
 With `--twin <recipe-cards.zip>` instead of the wphx entry, it runs the
 WordPress checks (steps 0 to 4) on that ZIP: the hand-written PHP and
@@ -661,7 +666,7 @@ def check_settings(site: Site, admin: Session, subscriber: Session, visitor: Ses
 
 
 # WP-CLI from the repository's image lock, for `wp i18n make-pot` and `make-mo`.
-WP_CLI_IMAGE = json.loads((ROOT / "docker/images.lock.json").read_text())["images"]["wpCli212Php84"]["reference"]
+wp_i18n = import_module("wp_i18n")
 GERMAN_PO = ROOT / "scripts/examples/recipe-cards-de_DE.po"
 
 # Hand-written from the example's source and the twin: each translatable
@@ -688,61 +693,27 @@ GENERATED_MESSAGES = {
     (None, "%1$s: the submitted value is not text; the saved value was kept.", None),
     (None, "%1$s: the submitted value is not a checkbox value; the saved value was kept.", None),
 }
-
-
-Message = tuple[str | None, str, str | None]
-
-
-def pot_entries(text: str) -> dict[Message, list[str]]:
-    """The messages of a POT file that code names, with their translator comments, leaving out the plugin header's."""
-    entries: dict[Message, list[str]] = {}
-    for block in text.split("\n\n"):
-        fields: dict[str, list[str]] = {}
-        references: list[str] = []
-        comments: list[str] = []
-        current = None
-        for line in block.splitlines():
-            if line.startswith("#: "):
-                references += line[3:].split()
-                continue
-            if line.startswith("#. "):
-                comments.append(line[3:])
-                continue
-            if line.startswith("#"):
-                continue
-            match = re.match(r'^(msgctxt|msgid_plural|msgid|msgstr(?:\[\d+\])?) (".*")$', line)
-            if match:
-                current = match.group(1)
-                fields[current] = [match.group(2)]
-            elif line.startswith('"') and current:
-                fields[current].append(line)
-        text_of = lambda name: "".join(json.loads(part) for part in fields[name]) if name in fields else None
-        msgid = text_of("msgid")
-        code_references = [reference for reference in references if ":" in reference and not reference.startswith("blocks/")]
-        if msgid and code_references:
-            entries[(text_of("msgctxt"), msgid, text_of("msgid_plural"))] = comments
-    return entries
+# The block's edit view, in the editor script: RecipeEditor.edit (tr and trn,
+# compiled by Genes) and the twin's index.js (__ and _n). Its cooking time is
+# the card's "Ready in" message, so make-pot merges the two.
+EDITOR_MESSAGES = {
+    (None, "Dish", None),
+    (None, "Add 5 minutes", None),
+    (None, "Vegetarian: yes", None),
+    (None, "Vegetarian: no", None),
+}
+# Only RecipeEditor's PlainText has a placeholder; the twin's TextControl has a label.
+GENERATED_EDITOR_MESSAGES = {(None, "Dish name", None)}
 
 
 def check_extraction(package: Path, scratch: Path, wordpresshx_runtime: bool) -> dict[str, object]:
-    """WP-CLI's `wp i18n make-pot` on the plugin's folder finds exactly the hand-written messages."""
+    """WP-CLI's `wp i18n make-pot` on the plugin's folder finds exactly the hand-written messages, in PHP and the editor script."""
     work = scratch / "extraction"
     with zipfile.ZipFile(package) as archive:
         archive.extractall(work)
-    subprocess.run(["chmod", "-R", "a+rwX", str(work)], check=True)
-    result = subprocess.run(
-        ["docker", "run", "--rm", "--network", "none", "--user", "33:33", "-v", f"{work}:/work", WP_CLI_IMAGE,
-         # block.json's title and description are the plugin's own strings (textdomain recipe-cards), but make-pot
-         # needs the network to fetch block-i18n.json for them, and the check runs without one (wordpresshx-khj.1.67).
-         "wp", "i18n", "make-pot", f"/work/{SLUG}", f"/work/{SLUG}.pot", f"--domain={SLUG}", "--skip-block-json", "--skip-theme-json"],
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-    require(result.returncode == 0, f"wp i18n make-pot failed:\n{result.stdout}{result.stderr}")
-    entries = pot_entries((work / f"{SLUG}.pot").read_text())
+    entries, warnings_text, pot = wp_i18n.make_pot(work, SLUG)
     found = set(entries)
-    expected = SHARED_MESSAGES | (GENERATED_MESSAGES if wordpresshx_runtime else set())
+    expected = SHARED_MESSAGES | EDITOR_MESSAGES | (GENERATED_MESSAGES | GENERATED_EDITOR_MESSAGES if wordpresshx_runtime else set())
     require(found == expected, f"make-pot found other messages:\n  missing {sorted(expected - found, key=str)}\n  extra {sorted(found - expected, key=str)}")
     # make-pot gives a translators: comment to every call on the comment's line and the next.
     commented = {message[1] for message, comments in entries.items() if any(comment.startswith("translators: ") for comment in comments)}
@@ -768,40 +739,27 @@ def check_extraction(package: Path, scratch: Path, wordpresshx_runtime: bool) ->
     # make-pot warns about a text with placeholders and no translators: comment
     # before it. Stock Haxe cannot write one for the title filter's text in the
     # private runtime (wordpresshx-khj.1.54); every other text has one.
-    warnings = [line for line in result.stderr.splitlines() if "translators:" in line]
+    warnings = [line for line in warnings_text.splitlines() if "translators:" in line]
     expected_warnings = 1 if wordpresshx_runtime else 0
     require(
         len(warnings) == expected_warnings and all('"%1$s (recipe)"' in line for line in warnings),
-        f"make-pot translators: warnings differ from the expected {expected_warnings}:\n{result.stderr}",
+        f"make-pot translators: warnings differ from the expected {expected_warnings}:\n{warnings_text}",
     )
-    return {"messages": len(found), "missingTranslatorsComments": len(warnings)}
+    return {"messages": len(found), "missingTranslatorsComments": len(warnings), "pot": pot}
 
 
-# A German core translation without messages: WordPress lets a site use a
-# language only when WP_LANG_DIR holds its core translation (sanitize_option
-# of WPLANG checks get_available_languages()).
-GERMAN_CORE_PO = (
-    'msgid ""\nmsgstr ""\n"Content-Type: text/plain; charset=UTF-8\\n"\n"Language: de_DE\\n"\n'
-    '"Plural-Forms: nplurals=2; plural=(n != 1);\\n"\n'
-)
-
-
-def make_german_mo(scratch: Path) -> dict[str, Path]:
-    """Compile the hand-written German .po files with WP-CLI's `wp i18n make-mo`, not with WordPressHx."""
+def make_german(scratch: Path, pot: Path, wordpresshx_runtime: bool) -> dict[str, object]:
+    """The hand-written German translation, with the built plugin's references, compiled by WP-CLI, not by WordPressHx."""
     work = scratch / "languages"
     work.mkdir()
-    (work / f"{SLUG}-de_DE.po").write_bytes(GERMAN_PO.read_bytes())
-    (work / "de_DE.po").write_text(GERMAN_CORE_PO)
-    subprocess.run(["chmod", "-R", "a+rwX", str(work)], check=True)
-    result = subprocess.run(
-        ["docker", "run", "--rm", "--network", "none", "--user", "33:33", "-v", f"{work}:/work", WP_CLI_IMAGE,
-         "wp", "i18n", "make-mo", "/work", "/work"],
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-    require(result.returncode == 0, f"wp i18n make-mo failed:\n{result.stdout}{result.stderr}")
-    return {"plugin": work / f"{SLUG}-de_DE.mo", "core": work / "de_DE.mo"}
+    (work / pot.name).write_bytes(pot.read_bytes())
+    compiled = wp_i18n.translate(work, work / pot.name, GERMAN_PO, SLUG)
+    # make-json writes one file for each script, named after the md5 of its path in the plugin, where
+    # load_script_textdomain() looks: the generated editor/editor.js, or the twin's build/recipe/index.js.
+    script = "editor/editor.js" if wordpresshx_runtime else "build/recipe/index.js"
+    expected = [work / "compiled" / f"{SLUG}-de_DE-{hashlib.md5(script.encode()).hexdigest()}.json"]
+    require(compiled["json"] == expected, f"make-json wrote {compiled['json']}, not {expected}")
+    return {"plugin": compiled["mo"], "json": compiled["json"], "core": wp_i18n.core_mo(scratch / "core-language")}
 
 
 # WordPress 7.0's _load_textdomain_just_in_time() reports a domain whose
@@ -817,12 +775,9 @@ def doing_it_wrong(site: Site) -> list[str]:
     return site.run("exec", "--no-TTY", SERVICE, "sh", "-c", f"cat {OBSERVER_LOG} 2>/dev/null; rm -f {OBSERVER_LOG}").splitlines()
 
 
-def check_german(site: Site, admin: Session, visitor: Session, mo: dict[str, Path], latest_link: str) -> list[str]:
+def check_german(site: Site, scratch: Path, admin: Session, visitor: Session, mo: dict[str, object], latest_link: str) -> list[str]:
     """In German, every translated text shows, and < > and & in a translation show as text where server HXX or the settings code prints it."""
-    site.run("exec", "--no-TTY", SERVICE, "mkdir", "-p", "/var/www/html/wp-content/languages/plugins")
-    site.copy(mo["core"], "/var/www/html/wp-content/languages/de_DE.mo")
-    # Where WordPress.org language packs put a plugin's translations; no load_plugin_textdomain is needed.
-    site.copy(mo["plugin"], f"/var/www/html/wp-content/languages/plugins/{SLUG}-de_DE.mo")
+    install_german(site, mo)
     _, language = site.php("/opt/wordpresshx/first-vertical-wordpress.php", "language", "de_DE")
     require(language == {"WPLANG": "de_DE"}, f"setting the site language failed: {language!r}")
     site.run("exec", "--no-TTY", SERVICE, "mkdir", "-p", "/var/www/html/wp-content/mu-plugins")
@@ -864,19 +819,67 @@ def check_german(site: Site, admin: Session, visitor: Session, mo: dict[str, Pat
         require('<h3 class="latest-recipes__title">Neueste Rezepte</h3>' in latest, "the German latest recipes page lacks its heading")
         for name, content in (("card page", page), ("settings page", settings)):
             require("<b>" not in content, f"a translation's <b> reached the {name} as markup")
+        # The block's edit view in the editor, from the editor script's JSON translation.
+        editor = run_playwright(site, scratch, "first-vertical-german-playwright.mjs", "german-editor", [str(post["id"]), "recipe-cards/recipe"])
         # Creating the post, the card page and the settings page: no translations loaded too early, nothing else done wrong.
         reports = doing_it_wrong(site)
         require(reports == [], f"WordPress reported _doing_it_wrong with the plugin active: {reports!r}")
     finally:
         site.run("exec", "--no-TTY", SERVICE, "rm", "-f", OBSERVER_PLUGIN, OBSERVER_LOG)
         site.php("/opt/wordpresshx/first-vertical-wordpress.php", "language", "default")
-    return ["card-singular-and-tag-escaped", "title-filter", "settings-title-menu-labels-intro-escaped", "latest-recipes-heading", "no-doing-it-wrong-reports"]
+    require(editor.get("editView") == "german-escaped", f"German edit view: {editor!r}")
+    return [
+        "card-singular-and-tag-escaped",
+        "title-filter",
+        "settings-title-menu-labels-intro-escaped",
+        "latest-recipes-heading",
+        "edit-view-german-escaped",
+        "no-doing-it-wrong-reports",
+    ]
 
 
-def run_editor(site: Site, scratch: Path) -> dict[str, object]:
-    tooling = scratch / "playwright"
+def install_german(site: Site, mo: dict[str, object]) -> None:
+    """The German core translation, and the plugin's .mo and JSON files where WordPress.org language packs put them."""
+    site.run("exec", "--no-TTY", SERVICE, "mkdir", "-p", "/var/www/html/wp-content/languages/plugins")
+    site.copy(mo["core"], "/var/www/html/wp-content/languages/de_DE.mo")
+    # No load_plugin_textdomain is needed.
+    site.copy(mo["plugin"], f"/var/www/html/wp-content/languages/plugins/{SLUG}-de_DE.mo")
+    for json_file in mo["json"]:
+        site.copy(json_file, f"/var/www/html/wp-content/languages/plugins/{json_file.name}")
+
+
+def check_namespace_variant(site: Site, scratch: Path, admin: Session, package: Path, mo: dict[str, object]) -> str:
+    """Recipe Cards with its block named acme-kitchen/recipe: its edit view is German, because block.json names the slug.
+
+    WordPress gives the block's editor script the translations of block.json's
+    textdomain; with the namespace there instead of the slug, the edit view
+    would stay English. Deleting the main plugin removed its language files,
+    so they are installed again.
+    """
+    install_and_activate(site, package, True)
+    install_german(site, mo)
+    _, language = site.php("/opt/wordpresshx/first-vertical-wordpress.php", "language", "de_DE")
+    require(language == {"WPLANG": "de_DE"}, f"setting the site language failed: {language!r}")
+    try:
+        status, post = admin.rest(
+            "POST",
+            "/wp/v2/posts",
+            {"title": "Tofu", "status": "draft", "content": '<!-- wp:acme-kitchen/recipe {"dish":"Tofu","minutes":1,"vegetarian":true} /-->'},
+        )
+        require(status == 201, f"creating the namespace variant's post: {status} {post!r}")
+        evidence = run_playwright(site, scratch, "first-vertical-german-playwright.mjs", "namespace-editor", [str(post["id"]), "acme-kitchen/recipe"])
+        require(evidence.get("editView") == "german-escaped", f"German edit view of acme-kitchen/recipe: {evidence!r}")
+    finally:
+        site.php("/opt/wordpresshx/first-vertical-wordpress.php", "language", "default")
+        site.php("/opt/wordpresshx/plugin-zip-wordpress.php", "remove", PLUGIN, user="www-data")
+    return "acme-kitchen-recipe-edit-view-german"
+
+
+def run_playwright(site: Site, scratch: Path, script: str, name: str, arguments: list[str]) -> dict[str, object]:
+    """Run one Playwright script of scripts/examples against the site; it writes its evidence as JSON."""
+    tooling = scratch / name
     tooling.mkdir()
-    (tooling / "first-vertical-playwright.mjs").write_bytes((ROOT / "scripts/examples/first-vertical-playwright.mjs").read_bytes())
+    (tooling / script).write_bytes((ROOT / "scripts/examples" / script).read_bytes())
     result = subprocess.run(
         [
             "docker", "run", "--rm", "--network", f"{site.project}_default", "--ipc=host",
@@ -886,16 +889,20 @@ def run_editor(site: Site, scratch: Path) -> dict[str, object]:
             "--mount", f"type=bind,src={tooling},dst=/work/tooling",
             "--mount", f"type=bind,src={NODE_MODULES},dst=/work/node_modules,readonly",
             "-w", "/work/tooling", PLAYWRIGHT_IMAGE,
-            "node", "first-vertical-playwright.mjs", f"http://{HOST}", "/work/tooling/editor-evidence.json",
+            "node", script, f"http://{HOST}", *arguments, "/work/tooling/evidence.json",
         ],
         stdout=sys.stderr,
         stderr=sys.stderr,
         check=False,
     )
-    require(result.returncode == 0, f"the Playwright editor check exited {result.returncode} (137 means the container was killed)")
-    evidence = json.loads((tooling / "editor-evidence.json").read_text())
-    require(evidence.get("outcome") == "passed", f"editor check failed: {evidence!r}")
+    require(result.returncode == 0, f"the Playwright check {script} exited {result.returncode} (137 means the container was killed)")
+    evidence = json.loads((tooling / "evidence.json").read_text())
+    require(evidence.get("outcome") == "passed", f"{script} failed: {evidence!r}")
     return evidence
+
+
+def run_editor(site: Site, scratch: Path) -> dict[str, object]:
+    return run_playwright(site, scratch, "first-vertical-playwright.mjs", "playwright", [])
 
 
 # An option of a plugin whose slug extends recipe-cards: it has the plugin's
@@ -961,7 +968,7 @@ def run(build: Callable[[Path], dict[str, object]], wordpresshx_runtime: bool) -
         built = build(scratch)
         lap("build")
         extraction = check_extraction(built["package"], scratch, wordpresshx_runtime)
-        mo = make_german_mo(scratch)
+        mo = make_german(scratch, extraction.pop("pot"), wordpresshx_runtime)
         lap("extraction")
         site = Site()
         try:
@@ -990,10 +997,12 @@ def run(build: Callable[[Path], dict[str, object]], wordpresshx_runtime: bool) -
             lap("installAndHttp")
             editor = run_editor(site, scratch)
             lap("editor")
-            german = check_german(site, admin, visitor, mo, wordpress_api["latestRecipes"]["link"])
+            german = check_german(site, scratch, admin, visitor, mo, wordpress_api["latestRecipes"]["link"])
             lap("german")
             removal = remove_and_check(site, visitor, titles["recipePost"], editor["link"])
             lap("removal")
+            namespace = check_namespace_variant(site, scratch, admin, built["namespaceVariant"], mo) if "namespaceVariant" in built else None
+            lap("namespace")
         finally:
             site.down()
     return {
@@ -1008,6 +1017,7 @@ def run(build: Callable[[Path], dict[str, object]], wordpresshx_runtime: bool) -
         "extraction": extraction,
         "german": german,
         "removal": removal,
+        **({"namespaceVariant": namespace} if namespace else {}),
         "seconds": {**seconds, "total": round(time.monotonic() - started)},
         "outcome": "passed",
     }
@@ -1023,7 +1033,13 @@ def twin_package(package: Path) -> dict[str, object]:
 def main() -> None:
     if len(sys.argv) == 2:
         cli = Path(sys.argv[1])
-        result = run(lambda scratch: first_vertical_build.build(cli, scratch / "build"), wordpresshx_runtime=True)
+        result = run(
+            lambda scratch: {
+                **first_vertical_build.build(cli, scratch / "build"),
+                "namespaceVariant": first_vertical_build.build_namespace_variant(cli, scratch / "variant"),
+            },
+            wordpresshx_runtime=True,
+        )
     elif len(sys.argv) == 3 and sys.argv[1] == "--twin":
         package = Path(sys.argv[2]).resolve()
         result = run(lambda scratch: twin_package(package), wordpresshx_runtime=False)

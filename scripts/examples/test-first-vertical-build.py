@@ -112,10 +112,11 @@ EXPECTED_LATEST_BLOCK = {
 }
 
 # Hand-written: the editor script calls registerBlockType (wp-blocks);
-# RecipeEditor uses BlockProps and PlainText (wp-block-editor) and Button
-# (wp-components); @wordpress/scripts compiles the TSX with the automatic
-# React JSX runtime (react-jsx-runtime).
-EXPECTED_DEPENDENCIES = ["react-jsx-runtime", "wp-block-editor", "wp-blocks", "wp-components"]
+# RecipeEditor uses BlockProps and PlainText (wp-block-editor), Button
+# (wp-components), and tr and trn (__, _n and sprintf of wp-i18n);
+# @wordpress/scripts compiles the TSX with the automatic React JSX runtime
+# (react-jsx-runtime).
+EXPECTED_DEPENDENCIES = ["react-jsx-runtime", "wp-block-editor", "wp-blocks", "wp-components", "wp-i18n"]
 
 
 def canonical(value: object) -> str:
@@ -281,6 +282,37 @@ def build(cli: Path, scratch: Path) -> dict[str, object]:
         "version": version,
         "summary": {"zipEntries": entries, "privateRuntimeClasses": len(runtime_classes)},
     }
+
+
+# A block in another namespace than the plugin slug, as a plugin may name its
+# blocks; block.json must still name the slug as its textdomain.
+VARIANT_BLOCK = "acme-kitchen/recipe"
+
+
+def build_namespace_variant(cli: Path, scratch: Path) -> Path:
+    """Recipe Cards with its block named acme-kitchen/recipe: block.json names the slug, recipe-cards, as its textdomain.
+
+    WordPress gives a block's editor script the translations of block.json's
+    textdomain (register_block_script_handle), and tr and trn translate with
+    the slug, so the two must agree whatever the block's namespace. Returns
+    the ZIP, which test-first-vertical.py installs to read the edit view in
+    German.
+    """
+    runtime = plugin_production.Runtime(cli.parent, plugin_production.exact_environment(), cli.name)
+    project = copy_source(scratch)
+    site = project / "src/recipe/cards/Site.hx"
+    source = site.read_text()
+    marker = "\t\t\tBlocks.dynamicBlock(Recipe, {\n"
+    assert source.count(marker) == 1, source
+    site.write_text(source.replace(marker, marker + f'\t\t\t\tname: "{VARIANT_BLOCK}",\n'))
+    documents = runtime.command(project, "build")
+    assert any(value.get("event") == "build-published" for value in documents), documents
+    plugin = project / "build/wordpress" / SLUG
+    metadata = json.loads((plugin / "blocks/recipe/block.json").read_text())
+    assert (metadata["name"], metadata["textdomain"]) == (VARIANT_BLOCK, SLUG), metadata
+    script = (plugin / "editor/editor.js").read_text()
+    assert f'"Dish","{SLUG}")' in script, "the edit view does not translate with the plugin slug"
+    return project / "dist" / f"{SLUG}.zip"
 
 
 def main() -> None:
