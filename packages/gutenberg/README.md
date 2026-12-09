@@ -521,8 +521,17 @@ post-only visibility, public unregister behavior, and zero console/page errors.
 The editor overlay is selected explicitly with
 `-D wordpress_hx_browser_hxx_catalog=editor-plugin`. It composes with the
 unchanged SDK-032 base catalog, so adding this vertical does not rewrite or
-invalidate the earlier browser-HXX receipt. Its source and package checks run
-as `bash packages/gutenberg/scripts/test-editor-plugin.sh`. The Haxe source it
+invalidate the earlier browser-HXX receipt. The define takes a comma-separated
+list of catalogs, merged in order; `wphx build` selects every catalog of the
+profile (`data-store,editor-plugin,static-block`). Two catalogs may admit the
+same component, as `editor-plugin` and `data-store` both admit `PanelBody`,
+`ToggleControl`, `PluginSidebar` and `PluginSidebarMoreMenuItem`, only with
+identical entries (Haxe type, props type, children rule, request and export);
+otherwise the compile fails with `WPX3202` naming both catalogs, and an
+unknown catalog fails with `WPX3201`. `scripts/test-hxx.sh` compiles
+`test/catalog-fixture` with every catalog and checks both failures. The
+editor overlay's source and package checks run as
+`bash packages/gutenberg/scripts/test-editor-plugin.sh`. The Haxe source it
 compiles is the example in
 [`examples/editor-sidebar/src`](../../examples/editor-sidebar/README.md); this
 package keeps only the negative fixtures.

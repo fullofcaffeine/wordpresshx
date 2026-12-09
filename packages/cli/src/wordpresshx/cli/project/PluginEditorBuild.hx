@@ -54,7 +54,12 @@ typedef PluginEditorCompilation = {
 class PluginEditorBuild {
 	static inline final TEMPORARY_PREFIX = "wordpresshx-editor-";
 	static inline final SDK_DIRECTORY = "browser-sdk";
-	static inline final CATALOG = "static-block";
+
+	/** The exact profile's browser HXX data in the SDK: the base catalog and the catalogs layered on it. */
+	static inline final PROFILE_DIRECTORY = "packages/gutenberg/src/wordpress/hx/gutenberg/profile";
+
+	static inline final BASE_CATALOG = "wp70-release.browser-hxx.json";
+	static final CATALOG_FILE = ~/^wp70-release\.([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\.browser-hxx\.json$/;
 
 	/** The plugin's one editor script, from the plugin root; each `block.json` names it as `file:../../editor/editor.js`. */
 	public static inline final EDITOR_SCRIPT = "editor/editor.js";
@@ -134,7 +139,7 @@ class PluginEditorBuild {
 				"-cp",
 				"../build/src",
 				"-D",
-				"wordpress_hx_browser_hxx_catalog=" + CATALOG,
+				"wordpress_hx_browser_hxx_catalog=" + catalogIds(sdk).join(","),
 				"-cp",
 				apiRoot
 			];
@@ -582,19 +587,49 @@ class PluginEditorBuild {
 		}
 	}
 
-	/** Script handles of the base browser HXX catalog (packages and the JSX runtime) and the static block catalog. */
+	/**
+		The ids of every browser HXX catalog that the exact profile layers on
+		its base catalog, in name order: each `wp70-release.<id>.browser-hxx.json`
+		of the SDK's profile directory. The editor compile selects all of them,
+		so editor code may use every component the profile admits; the catalogs
+		agree on each component they share (BrowserHxxProfile).
+	**/
+	static function catalogIds(sdk:String):Array<String> {
+		final directory = Path.join(sdk, PROFILE_DIRECTORY);
+		final names = Fs.existsSync(directory) ? Fs.readdirSync(directory) : [];
+		names.sort((left, right) -> left < right ? -1 : left > right ? 1 : 0);
+		final ids = [for (name in names) if (CATALOG_FILE.match(name)) CATALOG_FILE.matched(1)];
+		if (ids.length == 0) {
+			throw missingSdk("the browser SDK has no wp70-release browser HXX catalogs in " + PROFILE_DIRECTORY);
+		}
+		return ids;
+	}
+
+	/**
+		The script handles an editor bundle may depend on: the base catalog's
+		packages and its JSX runtime, and every handle that a catalog maps a
+		WordPress package request to (its `mappings`, which the profile checks
+		pin to WordPress 7.0's script-loader-packages.php). For wp70-release
+		these are react-jsx-runtime, wp-block-editor, wp-blocks, wp-components,
+		wp-data, wp-editor, wp-element, wp-i18n and wp-plugins.
+	**/
 	static function admittedHandles(sdk:String):Array<String> {
 		final handles:Array<String> = [];
-		for (catalog in ["wp70-release.browser-hxx.json", "wp70-release.static-block.browser-hxx.json"]) {
-			final path = Path.join(sdk, "packages/gutenberg/src/wordpress/hx/gutenberg/profile", catalog);
+		final admit = (handle:String) -> if (handles.indexOf(handle) < 0) handles.push(handle);
+		for (catalog in [BASE_CATALOG].concat([for (id in catalogIds(sdk)) "wp70-release." + id + ".browser-hxx.json"])) {
+			final path = Path.join(sdk, PROFILE_DIRECTORY, catalog);
 			try {
 				final document = JsonReader.from(JsonParser.parse(readText(path, "browser catalog", "asset-build")), catalog, "WPHX3500");
-				for (entry in document.array("packages", "WPHX3500")) {
-					handles.push(JsonReader.from(entry, catalog + " package", "WPHX3500").string("wordpressHandle", "WPHX3500"));
-				}
-				// The base catalog admits the automatic JSX runtime's handle separately from packages.
-				if (document.has("react")) {
-					handles.push(document.object("react", "WPHX3500").string("wordpressHandle", "WPHX3500"));
+				if (catalog == BASE_CATALOG) {
+					for (entry in document.array("packages", "WPHX3500")) {
+						admit(JsonReader.from(entry, catalog + " package", "WPHX3500").string("wordpressHandle", "WPHX3500"));
+					}
+					// The base catalog admits the automatic JSX runtime's handle separately from packages.
+					admit(document.object("react", "WPHX3500").string("wordpressHandle", "WPHX3500"));
+				} else {
+					for (entry in document.array("mappings", "WPHX3500")) {
+						admit(JsonReader.from(entry, catalog + " mapping", "WPHX3500").string("handle", "WPHX3500"));
+					}
 				}
 			} catch (failure:CliFailure) {
 				throw failure;
@@ -602,6 +637,7 @@ class PluginEditorBuild {
 				throw missingSdk("the browser SDK catalog " + catalog + " is invalid: " + failure.message);
 			}
 		}
+		handles.sort((left, right) -> left < right ? -1 : left > right ? 1 : 0);
 		return handles;
 	}
 
