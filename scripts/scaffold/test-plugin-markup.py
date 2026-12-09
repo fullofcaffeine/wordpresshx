@@ -261,7 +261,7 @@ def check_mixed(runtime: Runtime, project: Path) -> list[str]:
         "require_once __DIR__ . '/register-adapters.php';",
     ], requires
     bridge = (plugin / "includes/PrivateBridge.php").read_text()
-    assert "return \\Typed\\News\\Markup\\Hx_5_typed_4_news_6_markup_10_TitleBadge::decorate( $title, $postId );" in bridge, bridge
+    assert "return \\Typed\\News\\Markup\\Hx_5_typed_4_news_6_markup_10_TitleBadge::decorate( $title, (int) $postId );" in bridge, bridge
     prefix = plugin_production.expected_private_prefix("typed-news")[0].replace(".", "\\")
     assert f"return (string) \\{prefix}\\typed\\news\\Site::bracketTitle( $title );" in bridge, bridge
     emission = json.loads((project / "build/wordpress/.wphx/plugin-emission.json").read_text())

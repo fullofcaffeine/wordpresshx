@@ -15,8 +15,8 @@ class PrivateBridge {
 	 * @return mixed The typed callback result, or the first argument unchanged.
 	 */
 	public static function decorate($title = null, $postId = null) {
-		if ( \is_string( $title ) && \is_int( $postId ) && $postId >= -2147483648 && $postId <= 2147483647 ) {
-			return \Typed\News\Markup\Hx_5_typed_4_news_6_markup_10_TitleBadge::decorate( $title, $postId );
+		if ( \is_string( $title ) && ( \is_int( $postId ) || ( \is_string( $postId ) && (string) (int) $postId === $postId ) ) && (int) $postId >= -2147483648 && (int) $postId <= 2147483647 ) {
+			return \Typed\News\Markup\Hx_5_typed_4_news_6_markup_10_TitleBadge::decorate( $title, (int) $postId );
 		}
 		if ( self::$reporting ) {
 			return $title;

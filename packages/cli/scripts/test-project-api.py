@@ -11,8 +11,15 @@ plan reader uses must expand to the hand-written rows in CONTRACT_ROWS.
 The generated adapter methods are checked at their own level: the CLI's
 adapter generator, run on the Haxe interpreter, must print the hand-written
 test/hook-adapter/expected/PrivateBridge.php.txt for a test-only action with
-parameters and a filter, and that PHP must call the typed method on matching
-arguments and report _doing_it_wrong only on mismatched ones.
+parameters, a String filter, an Int filter, and a filter whose Int
+argument comes before a settings object, and that PHP must call the
+typed method on matching arguments and report _doing_it_wrong only on
+mismatched ones. An Int argument may be an int or the canonical decimal
+string of one; the Int filter gets every edge value from a hand-written
+table, which must give the hand-written outcome on the host's PHP and in the
+pinned PHP 7.4 and 8.4 images (docker/images.lock.json). The core hook type
+recorder's rule (scripts/wordpress-hooks/type-matches.php) must accept
+exactly the values the adapter passes on, in the same runs.
 
 WordPress 7.0 core hooks have generated contracts in wordpresshx.CoreHooks
 (scripts/wordpress-hooks/generate.sh). Every public field of CoreHooks must
@@ -128,8 +135,15 @@ CORE_CONTRACT_ROWS = (
     "_coreUpdatedSuccessfully _core_updated_successfully action (wpVersion:String) Void",
     # adminmenu, fired after the admin menu, differs from admin_menu only by an underscore.
     "adminmenu adminmenu action () Void",
-    # Documented as int $comment_id but passed $comment->comment_ID; overrides.json keeps 0.
-    "spamComment spam_comment action () Void",
+    # @param int $comment_id, WP_Comment $comment in wp-includes/comment.php: core passes
+    # $comment->comment_ID, a numeric string, which the adapter accepts for an Int.
+    "spamComment spam_comment action (commentId:Int) Void",
+    # @param int $object_id, int $tt_id, string $taxonomy in wp-includes/taxonomy.php: tt_id
+    # comes from term_exists(), a numeric string, which the adapter accepts for an Int.
+    "addTermRelationship add_term_relationship action (objectId:Int, ttId:Int, taxonomy:String) Void",
+    # @param string $monthlink, int $year, int $month: overrides.json keeps 2, because
+    # redirect_canonical() passes the month as a piece of ?m= such as '05'.
+    "monthLink month_link filter (monthlink:String, year:Int) String",
     # Documented as int $blog_id but passed $blog['blog_id']; overrides.json keeps 1.
     "manageSitesCustomColumn manage_sites_custom_column action (columnName:String) Void",
     # Two docblocks: wp-admin/admin-footer.php documents string $data, the build pages none.
@@ -143,16 +157,16 @@ CORE_CONTRACT_ROWS = (
 )
 
 # Hand-written: hooks that must have no field. body_class and upload_mimes
-# filter arrays, disable_captions, pre_user_id and wp_update_term_parent are
-# removed by overrides.json, doing_it_wrong_run is fired by the adapter's own
-# report, _admin_menu is @access private, and allowed_block_types is fired
+# filter arrays, disable_captions, duplicate_comment_id and get_space_allowed
+# are removed by overrides.json, doing_it_wrong_run is fired by the adapter's
+# own report, _admin_menu is @access private, and allowed_block_types is fired
 # with apply_filters_deprecated.
 CORE_ABSENT_HOOKS = (
     "body_class",
     "upload_mimes",
     "disable_captions",
-    "pre_user_id",
-    "wp_update_term_parent",
+    "duplicate_comment_id",
+    "get_space_allowed",
     "doing_it_wrong_run",
     "doing_it_wrong_trigger_error",
     "_admin_menu",
@@ -1516,7 +1530,7 @@ REDECLARED_WARNINGS = [
         7,
         '"add_term_relationship"',
         "Warning : `add_term_relationship` has a generated WordPress 7.0 contract, CoreHooks.addTermRelationship "
-        "(objectId:Int) -> Void; this declaration replaces it in this plugin",
+        "(objectId:Int, ttId:Int, taxonomy:String) -> Void; this declaration replaces it in this plugin",
     ),
     (
         8,
@@ -1569,7 +1583,11 @@ def check_contract_table() -> None:
 ADAPTER_RUNNER = r"""<?php
 declare(strict_types=1);
 
-namespace Private\Probe {
+namespace Acme\Probe\Runtime {
+    final class Settings
+    {
+    }
+
     final class Site
     {
         /** @var list<string> */
@@ -1584,6 +1602,18 @@ namespace Private\Probe {
         {
             self::$calls[] = 'shout(' . $title . ')';
             return strtoupper($title);
+        }
+
+        public static function keepCount(int $count): int
+        {
+            self::$calls[] = 'keepCount(' . $count . ')';
+            return $count;
+        }
+
+        public static function stamp(string $title, int $postId, Settings $settings): string
+        {
+            self::$calls[] = 'stamp(' . $title . ',' . $postId . ',' . get_class($settings) . ')';
+            return $title . ' #' . $postId;
         }
     }
 }
@@ -1611,13 +1641,23 @@ namespace {
     }
 
     require $argv[1];
+    require $argv[2];
     $results = array(
         'actionMatch' => \Acme\Probe\PrivateBridge::onSave(7, true),
+        // WordPress core passes many int IDs as numeric strings.
+        'actionNumericString' => \Acme\Probe\PrivateBridge::onSave('7', true),
         'actionMismatch' => \Acme\Probe\PrivateBridge::onSave('7'),
         // A PHP int outside Haxe's 32-bit Int range is not an Int.
         'actionOutOfRange' => \Acme\Probe\PrivateBridge::onSave(4294967301, true),
+        // A Bool is never converted.
+        'actionTextBool' => \Acme\Probe\PrivateBridge::onSave(7, '1'),
+        'actionIntBool' => \Acme\Probe\PrivateBridge::onSave(7, 1),
         'filterMatch' => \Acme\Probe\PrivateBridge::shout('seed'),
         'filterMismatch' => \Acme\Probe\PrivateBridge::shout(null),
+        // Nor is an int converted to a String.
+        'filterIntForString' => \Acme\Probe\PrivateBridge::shout(5),
+        // The Int argument is converted; the settings object after it is not.
+        'filterWithSettings' => \Acme\Probe\PrivateBridge::stamp('Title', '12'),
     );
     $reenter = true;
     $results['filterReportedInsideReport'] = \Acme\Probe\PrivateBridge::shout(null);
@@ -1633,24 +1673,81 @@ namespace {
     $throwing = false;
     // The throw cleared the guard, so the next mismatch still reports.
     $results['filterAfterThrow'] = \Acme\Probe\PrivateBridge::shout(false);
-    echo json_encode(array('calls' => \Private\Probe\Site::$calls, 'results' => $results, 'wrong' => $wrong, 'nested' => $nested)), "\n";
+    $observed = array('calls' => \Acme\Probe\Runtime\Site::$calls, 'results' => $results, 'wrong' => $wrong, 'nested' => $nested);
+
+    // Each edge value through the Int filter: its PHP type and JSON value
+    // after the filter, and how many _doing_it_wrong reports it caused.
+    $edges = array(
+        'decimal' => '5',
+        'zero' => '0',
+        'negative' => '-7',
+        'int32Max' => '2147483647',
+        'int32Min' => '-2147483648',
+        'int' => 5,
+        'leadingZeros' => '007',
+        'negativeZero' => '-0',
+        'plusSign' => '+5',
+        'leadingSpace' => ' 5',
+        'trailingNewline' => "5\n",
+        'exponent' => '1e3',
+        'decimalPoint' => '5.0',
+        'empty' => '',
+        'hexadecimal' => '0x1A',
+        'aboveInt32' => '2147483648',
+        'belowInt32' => '-2147483649',
+        'int64Max' => '9223372036854775807',
+        'aboveInt64' => '9223372036854775808',
+        'fullWidthDigit' => "\u{FF15}",
+        'float' => 5.0,
+        'bool' => true,
+        'false' => false,
+        'null' => null,
+        'array' => array('5'),
+        'object' => new \stdClass(),
+    );
+    \Acme\Probe\Runtime\Site::$calls = array();
+    $observed['edges'] = array();
+    $observed['recorderAccepts'] = array();
+    foreach ($edges as $label => $value) {
+        $reports = count($wrong);
+        $filtered = \Acme\Probe\PrivateBridge::keepCount($value);
+        $observed['edges'][$label] = array(gettype($filtered) . ' ' . json_encode($filtered), count($wrong) - $reports);
+        // The type recorder's copy of the rule, on the same value.
+        $observed['recorderAccepts'][$label] = wordpresshx_type_recorder_matches('Int', $value);
+    }
+    $observed['edgeCalls'] = \Acme\Probe\Runtime\Site::$calls;
+    // No conversion for the other types in the recorder either.
+    $observed['recorderOther'] = array(
+        wordpresshx_type_recorder_matches('Bool', true),
+        wordpresshx_type_recorder_matches('Bool', '1'),
+        wordpresshx_type_recorder_matches('String', '5'),
+        wordpresshx_type_recorder_matches('String', 5),
+    );
+    echo json_encode($observed), "\n";
 }
 """
 
 # Hand-written: matching calls reach the typed methods and report nothing; each
 # mismatched call, including an int outside -2147483648..2147483647, reports
-# once and never reaches its typed method. A mismatched call made while the
+# once and never reaches its typed method. An Int argument may also be the
+# canonical decimal string of an int, which reaches the method as that int;
+# a Bool or a String is never converted. A mismatched call made while the
 # class reports another one (from inside _doing_it_wrong) returns its value
 # unchanged without a second report, and the next mismatch reports again,
 # also after a _doing_it_wrong that throws.
 ADAPTER_BEHAVIOR = {
-    "calls": ["onSave(7,true)", "shout(seed)"],
+    "calls": ["onSave(7,true)", "onSave(7,true)", "shout(seed)", "stamp(Title,12,Acme\\Probe\\Runtime\\Settings)"],
     "results": {
         "actionMatch": None,
+        "actionNumericString": None,
         "actionMismatch": None,
         "actionOutOfRange": None,
+        "actionTextBool": None,
+        "actionIntBool": None,
         "filterMatch": "SEED",
         "filterMismatch": None,
+        "filterIntForString": 5,
+        "filterWithSettings": "Title #12",
         "filterReportedInsideReport": None,
         "actionAfterNestedReport": None,
         "filterReportThrew": "RuntimeException",
@@ -1659,6 +1756,9 @@ ADAPTER_BEHAVIOR = {
     "wrong": [
         "Acme\\Probe\\PrivateBridge::onSave",
         "Acme\\Probe\\PrivateBridge::onSave",
+        "Acme\\Probe\\PrivateBridge::onSave",
+        "Acme\\Probe\\PrivateBridge::onSave",
+        "Acme\\Probe\\PrivateBridge::shout",
         "Acme\\Probe\\PrivateBridge::shout",
         "Acme\\Probe\\PrivateBridge::shout",
         "Acme\\Probe\\PrivateBridge::onSave",
@@ -1666,7 +1766,53 @@ ADAPTER_BEHAVIOR = {
         "Acme\\Probe\\PrivateBridge::shout",
     ],
     "nested": [42],
+    # Hand-written: an int, or a string that PHP's (string) (int) gives back
+    # unchanged (no sign but a leading '-', no leading zero, no space, no
+    # exponent or point, ASCII digits only), within the 32-bit range, leaves
+    # the Int filter as an int without a report. Every other value is
+    # returned unchanged, with one report.
+    "edges": {
+        "decimal": ["integer 5", 0],
+        "zero": ["integer 0", 0],
+        "negative": ["integer -7", 0],
+        "int32Max": ["integer 2147483647", 0],
+        "int32Min": ["integer -2147483648", 0],
+        "int": ["integer 5", 0],
+        "leadingZeros": ['string "007"', 1],
+        "negativeZero": ['string "-0"', 1],
+        "plusSign": ['string "+5"', 1],
+        "leadingSpace": ['string " 5"', 1],
+        "trailingNewline": ['string "5\\n"', 1],
+        "exponent": ['string "1e3"', 1],
+        "decimalPoint": ['string "5.0"', 1],
+        "empty": ['string ""', 1],
+        "hexadecimal": ['string "0x1A"', 1],
+        "aboveInt32": ['string "2147483648"', 1],
+        "belowInt32": ['string "-2147483649"', 1],
+        "int64Max": ['string "9223372036854775807"', 1],
+        "aboveInt64": ['string "9223372036854775808"', 1],
+        "fullWidthDigit": ['string "\\uff15"', 1],
+        # json_encode() writes the float 5.0 as 5 without JSON_PRESERVE_ZERO_FRACTION.
+        "float": ["double 5", 1],
+        "bool": ["boolean true", 1],
+        "false": ["boolean false", 1],
+        "null": ["NULL null", 1],
+        # The type checks come before (int), so neither reaches it, and
+        # PHP's notice or warning for an object converted to int never appears.
+        "array": ['array ["5"]', 1],
+        "object": ["object {}", 1],
+    },
+    "edgeCalls": ["keepCount(5)", "keepCount(0)", "keepCount(-7)", "keepCount(2147483647)", "keepCount(-2147483648)", "keepCount(5)"],
+    "recorderOther": [True, False, True, False],
 }
+# The recorder accepts exactly the edge values that leave the filter without
+# a report, from the hand-written outcomes above.
+ADAPTER_BEHAVIOR["recorderAccepts"] = {label: reports == 0 for label, (_, reports) in ADAPTER_BEHAVIOR["edges"].items()}
+
+
+def php_images() -> list[str]:
+    images = json.loads((REPOSITORY / "docker/images.lock.json").read_text(encoding="utf-8"))["images"]
+    return [images["php74Floor"]["reference"], images["php84Cli"]["reference"]]
 
 
 def check_adapter_shapes(scratch: Path) -> None:
@@ -1694,13 +1840,48 @@ def check_adapter_shapes(scratch: Path) -> None:
     expected = (PACKAGE / "test/hook-adapter/expected/PrivateBridge.php.txt").read_text(encoding="utf-8")
     if printed.returncode != 0 or printed.stdout != expected:
         raise SystemExit(f"generated hook adapters differ from the hand-written PHP:\n{printed.stdout}{printed.stderr}")
-    bridge = scratch / "PrivateBridge.php"
+    adapters = scratch / "hook-adapters"
+    adapters.mkdir()
+    bridge = adapters / "PrivateBridge.php"
     bridge.write_text(printed.stdout, encoding="utf-8")
-    runner = scratch / "run-adapters.php"
+    runner = adapters / "run-adapters.php"
     runner.write_text(ADAPTER_RUNNER, encoding="utf-8")
-    executed = subprocess.run(["php", str(runner), str(bridge)], text=True, capture_output=True, check=False)
-    if executed.returncode != 0 or executed.stderr or json.loads(executed.stdout) != ADAPTER_BEHAVIOR:
-        raise SystemExit(f"generated hook adapters behaved unexpectedly:\n{executed.stdout}{executed.stderr}")
+    matches = adapters / "type-matches.php"
+    matches.write_bytes((REPOSITORY / "scripts/wordpress-hooks/type-matches.php").read_bytes())
+    # Every PHP notice, warning or error goes to stderr, which must stay empty.
+    php = ["php", "-d", "error_reporting=-1", "-d", "display_errors=stderr"]
+    runs = [("host php", [*php, str(runner), str(bridge), str(matches)])]
+    for image in php_images():
+        # docker run writes its own pull progress to stderr when the image is
+        # not cached yet. Pull it here and refuse to pull below, so the run's
+        # stderr holds only what PHP wrote.
+        if subprocess.run(["docker", "image", "inspect", image], capture_output=True, check=False).returncode != 0:
+            subprocess.run(["docker", "pull", "--quiet", image], capture_output=True, check=True)
+        runs.append(
+            (
+                image,
+                [
+                    "docker", "run", "--rm", "--network", "none", "--pull", "never",
+                    "--mount", f"type=bind,src={adapters},dst=/work,readonly",
+                    image, *php, "/work/run-adapters.php", "/work/PrivateBridge.php", "/work/type-matches.php",
+                ],
+            )
+        )  # fmt: skip
+    for label, command in runs:
+        executed = subprocess.run(command, text=True, capture_output=True, check=False)
+        try:
+            observed = json.loads(executed.stdout)
+        except json.JSONDecodeError:
+            observed = None
+        if executed.returncode != 0 or executed.stderr or observed != ADAPTER_BEHAVIOR:
+            differing = sorted(key for key in ADAPTER_BEHAVIOR if observed is None or observed.get(key) != ADAPTER_BEHAVIOR[key])
+            raise SystemExit(
+                f"{label}: generated hook adapters behaved unexpectedly\n"
+                f"exit code: {executed.returncode}\n"
+                f"differing keys: {differing if observed is not None else 'stdout is not JSON'}\n"
+                f"stderr:\n{executed.stderr}\n"
+                f"stdout:\n{executed.stdout}"
+            )
 
 
 REST_ADAPTER_RUNNER = r"""<?php
