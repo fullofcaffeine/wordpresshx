@@ -8,6 +8,10 @@ import wordpresshx.plan.PluginPlan;
 
 /** Complete stages after Haxe has collected one typed plugin definition. */
 class PluginProjectBuild {
+	static inline final QUALITY_PASSED = "pinned lint, formatter, WPCS, compatibility, PHPStan, symbol, and autoload gates passed";
+	static inline final QUALITY_REUSED = "reused the passing result of the pinned PHP quality gates for the same generated PHP, policy, tools, PHP and wphx";
+	static inline final QUALITY_REUSED_NOTE = "reused the last passing PHP quality result (same generated PHP, policy, tools, PHP and wphx)";
+
 	public static function finish(context:ProjectContext, plan:PluginPlan, events:CliEventStream, mode:String, buildId:String, publish:Bool, dryRun:Bool,
 			generation:Int):Null<ProjectBuildResult> {
 		final editor = PluginCompilationRegistry.editor(context.bootstrap.root);
@@ -61,10 +65,10 @@ class PluginProjectBuild {
 		events.stageCompleted(ProjectBuild.STAGES[4], CliJson.object([
 			"mode" => CliJson.text(mode),
 			"buildId" => CliJson.text(buildId),
-			"reason" => CliJson.text("pinned lint, formatter, WPCS, compatibility, PHPStan, symbol, and autoload gates passed"),
+			"reason" => CliJson.text(quality.reused ? QUALITY_REUSED : QUALITY_PASSED),
 			"policySha256" => CliJson.text(quality.policySha256),
 			"reportSha256" => CliJson.text(quality.reportSha256)
-		]));
+		]), quality.reused ? QUALITY_REUSED_NOTE : null);
 		final emission = if (editor == null) {
 			events.stageSkipped(ProjectBuild.STAGES[5], "plugin declares no blocks and no editor entries", mode);
 			phpEmission;
@@ -101,6 +105,7 @@ class PluginProjectBuild {
 		}
 		events.stageStarted(ProjectBuild.STAGES[7], payload());
 		final publication = PluginBuildPublisher.publish(context, emission, quality);
+		PluginPhpQuality.remember(context, quality);
 		events.stageCompleted(ProjectBuild.STAGES[7], reason(publication.outcome));
 		events.emit("build-published", ProjectBuild.STAGES[7], "passed", CliJson.object([
 			"mode" => CliJson.text(mode),

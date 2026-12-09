@@ -19,10 +19,14 @@ set -euo pipefail
 # `wphx new plugin`, whose `npm test` must pass too, then adds a test that
 # throws: `wphx test` must then exit with status 5 and name that test.
 # packages/cli/scripts/test-wphx-test.py then checks the other results of
-# `wphx test` with the same wphx.
+# `wphx test` with the same wphx, and
+# packages/cli/scripts/test-php-quality-reuse.py checks when `wphx build`
+# reuses the last passing PHP quality result.
 #
 # `wphx dev` runs until it prints `✓ wordpress ready at <url>` and the admin
-# login under it; the test then asks that site for the plugin's public REST
+# login under it. Its first build must say that it reused the PHP quality
+# result `wphx build` stored, because the generated PHP has not changed. The
+# test then asks that site for the plugin's public REST
 # route and expects the answer Kitchen.convert gives for 250 grams. It logs
 # in to wp-admin over HTTP with the printed user and password, the way the
 # login form does, and loads Settings > Recipe Cards as that administrator.
@@ -30,6 +34,13 @@ set -euo pipefail
 # with status 130 and leave none of the site's Docker containers, networks or
 # volumes (found by the Compose project of its .wphx/runtime file). Expected
 # values are written here by hand from the example's source.
+#
+# The README says the quick start takes under five minutes. The test prints
+# how long each README command took (for `wphx dev`, until the ready line)
+# and fails when they add up to more than 300 s. The checks the README does
+# not ask the reader to run (the new plugin, the two Python checks, the HTTP
+# checks and the cleanup) are not counted. The check runs once; it has no
+# retries.
 #
 # The build and dev outputs stay in examples/first-vertical, in the paths its
 # .gitignore lists, as they do for a reader who follows the quick start.
@@ -60,11 +71,36 @@ done
 docker info >/dev/null
 docker compose version >/dev/null
 
+# timed <name> <command>...: run one README command and record its time.
+budget_seconds=300
+step_names=()
+step_seconds=()
+timed() {
+  local name="$1"
+  shift
+  local started="${SECONDS}"
+  "$@"
+  step_names+=("${name}")
+  step_seconds+=("$((SECONDS - started))")
+}
+step_report() {
+  local index total=0 report=""
+  for ((index = 0; index < ${#step_names[@]}; index++)); do
+    total=$((total + step_seconds[index]))
+    report="${report}${report:+, }${step_names[index]} ${step_seconds[index]} s"
+  done
+  echo "quick start step times: ${report}; total ${total} s (budget ${budget_seconds} s)"
+  quick_start_seconds="${total}"
+}
+link_wphx() {
+  (cd packages/cli && npm link --no-audit --no-fund)
+}
+
 cd "${repository_root}"
-npm --prefix packages/cli run build
+timed "CLI build" npm --prefix packages/cli run build
 unset NPM_CONFIG_PREFIX
 export npm_config_prefix="${test_root}/npm-global"
-(cd packages/cli && npm link --no-audit --no-fund)
+timed "npm link" link_wphx
 export PATH="${npm_config_prefix}/bin:${PATH}"
 if [[ "$(command -v wphx)" != "${npm_config_prefix}/bin/wphx" ]]; then
   echo "npm link did not put wphx on PATH" >&2
@@ -72,7 +108,7 @@ if [[ "$(command -v wphx)" != "${npm_config_prefix}/bin/wphx" ]]; then
 fi
 
 cd "${example_root}"
-wphx build
+timed "wphx build" wphx build
 if [[ ! -f dist/recipe-cards.zip ]]; then
   echo "wphx build did not write dist/recipe-cards.zip" >&2
   exit 1
@@ -93,11 +129,14 @@ expect_lines() {
 }
 
 test_output="${test_root}/test-output.txt"
-if ! npm test >"${test_output}" 2>&1; then
-  echo "npm test failed in examples/first-vertical" >&2
-  cat "${test_output}" >&2
-  exit 1
-fi
+example_test() {
+  if ! npm test >"${test_output}" 2>&1; then
+    echo "npm test failed in examples/first-vertical" >&2
+    cat "${test_output}" >&2
+    exit 1
+  fi
+}
+timed "npm test" example_test
 expect_lines "${test_output}" \
   "✓ recipe.cards.KitchenTest.convertRoundsToWholeOunces" \
   "✓ recipe.cards.KitchenTest.labelRecipeChangesOnlyRecipeTitles" \
@@ -142,9 +181,11 @@ HAXE
     "1 passed, 1 failed"
 )
 python3 "${repository_root}/packages/cli/scripts/test-wphx-test.py" "$(command -v wphx)"
+python3 "${repository_root}/packages/cli/scripts/test-php-quality-reuse.py" "$(command -v wphx)"
 
 output="${test_root}/dev-output.txt"
 errors="${test_root}/dev-errors.txt"
+dev_started="${SECONDS}"
 wphx dev >"${output}" 2>"${errors}" &
 dev_pid=$!
 show_dev_output() {
@@ -170,6 +211,13 @@ until grep -q "^${ready_prefix}" "${output}"; do
   fi
   sleep 1
 done
+step_names+=("wphx dev to ready")
+step_seconds+=("$((SECONDS - dev_started))")
+step_report
+# The generated PHP is the one `wphx build` checked, so the first build of
+# wphx dev reuses that result instead of running the PHP tools again.
+expect_lines "${output}" \
+  "✓ format-and-static-check: reused the last passing PHP quality result (same generated PHP, policy, tools, PHP and wphx)"
 site_url="$(grep -m 1 "^${ready_prefix}" "${output}")"
 site_url="${site_url#"${ready_prefix}"}"
 if [[ ! "${site_url}" =~ ^http://127\.0\.0\.1:[0-9]+/?$ ]]; then
@@ -263,4 +311,8 @@ if [[ -n "${leftover}" ]]; then
   echo "${leftover}" >&2
   exit 1
 fi
-echo "quick start passed: wphx built and linked; Recipe Cards built and tested; a new plugin's tests run and fail when a test throws; Recipe Cards served by wphx dev at ${site_url}, its settings page loaded as the printed admin, and the site removed on Ctrl-C"
+if ((quick_start_seconds > budget_seconds)); then
+  echo "the README commands took ${quick_start_seconds} s, more than the ${budget_seconds} s the README promises" >&2
+  exit 1
+fi
+echo "quick start passed in ${quick_start_seconds} s of README commands: wphx built and linked; Recipe Cards built and tested; a new plugin's tests run and fail when a test throws; Recipe Cards served by wphx dev at ${site_url}, its settings page loaded as the printed admin, and the site removed on Ctrl-C"

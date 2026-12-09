@@ -15,8 +15,12 @@ set -euo pipefail
 # The script first installs the pinned inputs that a plugin build needs: the
 # Haxe libraries of packages/cli, packages/gutenberg and packages/hxx through
 # Lix, reflaxe 4.0.0-beta, the Gutenberg build tooling, and the exact PHP
-# quality tools. The result runs only from this checkout; it is not a package
-# to publish. `npm link` in packages/cli puts `wphx` on PATH.
+# quality tools. The Gutenberg build tooling (npm ci) and the PHP quality tools
+# (Composer) install in the background while Haxe compiles wphx, because the
+# compile needs neither; each install's output is printed when the compile
+# ends, and a failed install fails the build. The result runs only from this
+# checkout; it is not a package to publish. `npm link` in packages/cli puts
+# `wphx` on PATH.
 
 package_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 repository_root="$(cd "${package_root}/../.." && pwd -P)"
@@ -53,17 +57,75 @@ done
 if [[ ! -f "$("${lix_haxelib}" libpath reflaxe:4.0.0-beta 2>/dev/null)haxelib.json" ]]; then
   "${lix_haxelib}" install reflaxe 4.0.0-beta --always --quiet
 fi
+
+# Background installs: each writes its output to its own log under job_root.
+temporary_parent="$(cd "${TMPDIR:-/tmp}" && pwd -P)"
+job_root="$(mktemp -d "${temporary_parent}/wordpresshx-cli-build.XXXXXX")"
+job_names=()
+job_pids=()
+cleanup_jobs() {
+  if ((${#job_pids[@]} > 0)); then
+    kill "${job_pids[@]}" 2>/dev/null || true
+    wait "${job_pids[@]}" 2>/dev/null || true
+  fi
+  case "${job_root}" in
+    "${temporary_parent}"/wordpresshx-cli-build.*) rm -rf -- "${job_root}" ;;
+    *) echo "refusing to remove unexpected build log path" >&2 ;;
+  esac
+}
+trap cleanup_jobs EXIT
+
+# start_job <name> <command>...: run the command in the background.
+start_job() {
+  local name="$1"
+  shift
+  echo "${name}: installing in the background while Haxe compiles wphx"
+  "$@" >"${job_root}/${name}.log" 2>&1 &
+  job_names+=("${name}")
+  job_pids+=("$!")
+}
+
+# finish_jobs: wait for every job, print its output under its name, and fail
+# if any job failed.
+finish_jobs() {
+  local index status failed=0
+  for ((index = 0; index < ${#job_pids[@]}; index++)); do
+    status=0
+    wait "${job_pids[index]}" || status=$?
+    echo "--- ${job_names[index]}"
+    cat "${job_root}/${job_names[index]}.log"
+    if ((status != 0)); then
+      echo "${job_names[index]} failed with exit status ${status}" >&2
+      failed=1
+    fi
+  done
+  job_names=()
+  job_pids=()
+  return "${failed}"
+}
+
 if [[ ! -f "${repository_root}/packages/gutenberg/build-tooling/node_modules/@wordpress/scripts/bin/wp-scripts.js" ]]; then
-  npm --prefix "${repository_root}/packages/gutenberg/build-tooling" ci --ignore-scripts --no-audit --no-fund
+  start_job "Gutenberg build tooling (npm ci)" \
+    npm --prefix "${repository_root}/packages/gutenberg/build-tooling" ci --ignore-scripts --no-audit --no-fund
 fi
-bash "${repository_root}/scripts/php-quality/install.sh"
+start_job "PHP quality tools (Composer)" bash "${repository_root}/scripts/php-quality/install.sh"
 
 rm -rf -- "${build_root}"
 mkdir -p "${build_root}"
+compile_status=0
 (
   cd "${package_root}"
   "${lix_haxe}" profiles/wphx.hxml -js build/wphx.js
-)
+) || compile_status=$?
+jobs_status=0
+finish_jobs || jobs_status=$?
+if ((compile_status != 0)); then
+  echo "compiling wphx failed with exit status ${compile_status}" >&2
+  exit "${compile_status}"
+fi
+if ((jobs_status != 0)); then
+  exit 1
+fi
 python3 "${package_root}/scripts/add-node-shebang.py" "${build_root}/wphx.js"
 bash "${repository_root}/scripts/php-quality/expose-runtime.sh" "${build_root}"
 bash "${repository_root}/scripts/scaffold/expose-browser-sdk.sh" "${build_root}"

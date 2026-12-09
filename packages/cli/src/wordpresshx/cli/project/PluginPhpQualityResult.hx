@@ -15,8 +15,14 @@ class PluginPhpQualityResult {
 	public final reportBytes:Buffer;
 	public final reportSha256:String;
 
+	/** True when this build reused the stored passing result instead of running the PHP tools. */
+	public final reused:Bool;
+
+	/** The record `PluginPhpQuality.remember` stores after publication, or null when there is nothing new to store. */
+	public final reuseRecord:Null<Buffer>;
+
 	public function new(policyId:String, policySha256:String, composerLockSha256:String, wordpressStubsSha256:String, phpFileCount:Int,
-			publicPhpFileCount:Int, privatePhpFileCount:Int, classmapEntries:Int, reportBytes:Buffer) {
+			publicPhpFileCount:Int, privatePhpFileCount:Int, classmapEntries:Int, reportBytes:Buffer, reused:Bool, reuseRecord:Null<Buffer>) {
 		this.policyId = policyId;
 		this.policySha256 = policySha256;
 		this.composerLockSha256 = composerLockSha256;
@@ -27,5 +33,7 @@ class PluginPhpQualityResult {
 		this.classmapEntries = classmapEntries;
 		this.reportBytes = reportBytes;
 		this.reportSha256 = wordpresshx.cli.ownership.OwnershipJson.digest(reportBytes);
+		this.reused = reused;
+		this.reuseRecord = reuseRecord;
 	}
 }
