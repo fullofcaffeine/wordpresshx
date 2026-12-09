@@ -371,6 +371,7 @@ final class RestRules {
 	static final OPTIONAL_GROUP = "makes a named group optional; every named group must capture whenever the route matches, so do not put it after |, under ?, * or {0, or inside (?!...) or (?<!...)";
 
 	static final LITERAL = ~/^[A-Za-z0-9\/_.~-]$/;
+	static final CONTROL_ESCAPE = "\\c, which PCRE reads together with the next character as one control character, so the ( of \\c( opens no group; write the character as \\xHH";
 
 	/** The pattern of an `Int` path value: digits. WordPress then checks the 32-bit range. */
 	public static inline final INT_PATTERN = "\\d+";
@@ -389,16 +390,19 @@ final class RestRules {
 	public static inline final CORE_BATCH = "batch/v1";
 
 	/**
-		The meta capabilities that `map_meta_cap` in WordPress 7.0 checks for
-		one object, whose ID it reads from the first argument. A REST
-		permission check passes none, so WordPress reports `_doing_it_wrong`
-		and refuses the request.
+		The meta capabilities that `map_meta_cap` in WordPress 7.0
+		(wp-includes/capabilities.php) checks for one object, whose ID it
+		reads from the first argument, and that always fail without one. A
+		REST permission check passes none, so WordPress refuses the request,
+		for most of them with `_doing_it_wrong`. The last six are the meta
+		capabilities of the `wp_block` and `wp_template` post types
+		(`capability_type` `block` and `template`, `map_meta_cap` true, in
+		wp-includes/post.php), which `get_post_type_capabilities` records for
+		`map_meta_cap` to read as `edit_post`, `read_post`, and `delete_post`.
+		The core post types not named here have the `post` capability type,
+		or capabilities of their own that are primitive.
 	**/
 	public static final OBJECT_CAPABILITIES:Array<String> = [
-		"remove_user",
-		"promote_user",
-		"edit_user",
-		"delete_user",
 		"delete_post",
 		"delete_page",
 		"edit_post",
@@ -422,17 +426,42 @@ final class RestRules {
 		"edit_term",
 		"delete_term",
 		"assign_term",
-		"activate_plugin",
-		"deactivate_plugin",
-		"resume_plugin",
-		"resume_theme",
-		"create_app_password",
-		"list_app_passwords",
-		"read_app_password",
-		"edit_app_password",
-		"delete_app_passwords",
-		"delete_app_password",
-		"edit_block_binding"
+		"edit_block_binding",
+		"edit_block",
+		"read_block",
+		"delete_block",
+		"edit_template",
+		"read_template",
+		"delete_template"
+	];
+
+	/**
+		The meta capabilities that `map_meta_cap` in WordPress 7.0 checks for
+		one object, but maps to a primitive capability when it gets no object
+		ID: each to the primitive capability that a route should check
+		instead. Without an ID, `remove_user`, `promote_user`, `edit_user`,
+		and `delete_user` become the plural primitive, `activate_plugin` and
+		`deactivate_plugin` `activate_plugins`, and `resume_plugin` and
+		`resume_theme` the plural primitive. The six application password
+		capabilities check `edit_user` for the user in the first argument,
+		which they read without testing that it exists (a PHP warning), and
+		`edit_user` without one is `edit_users`.
+	**/
+	public static final PRIMITIVE_CAPABILITIES:Map<String, String> = [
+		"remove_user" => "remove_users",
+		"promote_user" => "promote_users",
+		"edit_user" => "edit_users",
+		"delete_user" => "delete_users",
+		"activate_plugin" => "activate_plugins",
+		"deactivate_plugin" => "activate_plugins",
+		"resume_plugin" => "resume_plugins",
+		"resume_theme" => "resume_themes",
+		"create_app_password" => "edit_users",
+		"list_app_passwords" => "edit_users",
+		"read_app_password" => "edit_users",
+		"edit_app_password" => "edit_users",
+		"delete_app_passwords" => "edit_users",
+		"delete_app_password" => "edit_users"
 	];
 
 	/** A plugin namespace: lowercase words joined by hyphens, a `/`, and a version such as `v1`, as in `todo/v1`. */
@@ -495,6 +524,14 @@ final class RestRules {
 		}
 		if (OBJECT_CAPABILITIES.indexOf(name) >= 0) {
 			return "WordPress checks it for one object, whose ID a route's permission check does not pass, so the check always fails";
+		}
+		final primitive = PRIMITIVE_CAPABILITIES.get(name);
+		if (primitive != null) {
+			return "WordPress checks it for one object, whose ID a route's permission check does not pass; without one it checks the primitive capability "
+				+ primitive
+				+ ", so require "
+				+ primitive
+				+ " instead";
 		}
 		return null;
 	}
@@ -603,7 +640,9 @@ final class RestRules {
 		it must close every group and character class it opens, so that it
 		cannot end the value's group early, and it may not name a group
 		(`(?P<x>`, `(?<x>`, `(?'x'`), because the value is the group.
-		Lookbehinds, `(?<=` and `(?<!`, are ordinary groups.
+		Lookbehinds, `(?<=` and `(?<!`, are ordinary groups. It may not use
+		`\c`, which PCRE reads with the character after it as one control
+		character, so `\c(` would hide a `(` from this check.
 	**/
 	static function patternProblem(pattern:String):Null<String> {
 		var depth = 0;
@@ -612,6 +651,9 @@ final class RestRules {
 		while (index < pattern.length) {
 			final character = pattern.charAt(index);
 			if (character == "\\") {
+				if (pattern.charAt(index + 1) == "c") {
+					return "uses " + CONTROL_ESCAPE;
+				}
 				index += 2;
 				continue;
 			}
@@ -734,7 +776,7 @@ final class RestRules {
 		a subset of PCRE in which the groups found here are exactly the groups
 		PCRE captures on every match: plain, `(?:...)`, and lookaround groups,
 		character classes without POSIX names, and no `\Q...\E`, comments, inline
-		flags, or verbs.
+		flags, `\c` control escapes, or verbs.
 	**/
 	public static function check(path:String):RestPathCheck {
 		if (path.length < 2 || path.length > 240 || !StringTools.startsWith(path, "/")) {
@@ -766,6 +808,9 @@ final class RestRules {
 				}
 				if (rest.charAt(1) == "Q" || rest.charAt(1) == "E") {
 					return InvalidPath("must not quote text with \\Q...\\E; escape each character instead");
+				}
+				if (rest.charAt(1) == "c") {
+					return InvalidPath("must not use " + CONTROL_ESCAPE);
 				}
 				index += 2;
 				continue;
