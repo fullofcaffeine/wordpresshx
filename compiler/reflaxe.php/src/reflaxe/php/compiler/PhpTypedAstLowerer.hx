@@ -692,7 +692,7 @@ class PhpTypedAstLowerer {
 				statements;
 			case TCall(target, arguments):
 				if (isRecordListMethod(target)) {
-					Context.error("reflaxe.php does not change a list of records: it is read-only, as Array<String> values are", expression.pos);
+					Context.error(RECORD_LIST_READ_ONLY, expression.pos);
 					[];
 				} else if (isIntArrayPushTarget(target)) {
 					[
@@ -1542,7 +1542,10 @@ class PhpTypedAstLowerer {
 			case TCast(_, null) if (isEnumToUnderlying(expression, HaxeInt) != null):
 				lowerEnumValue(isEnumToUnderlying(expression, HaxeInt));
 			case TCall(target, arguments):
-				if (isIntArrayPushTarget(target)) {
+				if (isRecordListMethod(target)) {
+					Context.error(RECORD_LIST_READ_ONLY, expression.pos);
+					PhpInt(0);
+				} else if (isIntArrayPushTarget(target)) {
 					Context.error("reflaxe.php Array<Int>.push return values are not yet admitted", expression.pos);
 					PhpInt(0);
 				} else if (isStdIntDivisionCall(target, arguments)) {
@@ -1634,6 +1637,10 @@ class PhpTypedAstLowerer {
 				}
 				PhpSemanticCapabilities.requireAdmitted(capability);
 				PhpArrayRead(PhpVar(variable.name), PhpInt(value));
+			case [TLocal(variable), _] if (isRecordListLocal(variable)):
+				Context.error(capability == ProvenIntArrayWrite ? RECORD_LIST_READ_ONLY : "reflaxe.php reads a list of records only with a comprehension or length",
+					access.pos);
+				PhpInt(0);
 			case _:
 				Context.error("reflaxe.php Array<Int> index must be a compiler-proven in-bounds constant", access.pos);
 				PhpInt(0);
@@ -1873,6 +1880,8 @@ class PhpTypedAstLowerer {
 				PhpNull;
 		}
 	}
+
+	static inline final RECORD_LIST_READ_ONLY = "reflaxe.php does not change a list of records: it is read-only, as Array<String> values are";
 
 	/** A method call on a list of records, such as `cards.push(card)`. **/
 	static function isRecordListMethod(target:TypedExpr):Bool {
@@ -2188,7 +2197,8 @@ class PhpTypedAstLowerer {
 	**/
 	static function isEnumToUnderlying(expression:TypedExpr, underlying:PhpHaxeType):Null<TypedExpr> {
 		return switch (expression.expr) {
-			case TCast(inner, null) if (PhpHaxeTypes.classify(expression.t) == underlying):
+			// The target is String or Int itself, never an abstract over it such as ServerMarkup.
+			case TCast(inner, null) if (PhpHaxeTypes.exactCoreType(expression.t) == underlying):
 				switch (PhpHaxeTypes.enumAbstract(inner.t)) {
 					case ClosedEnumAbstract(RecordStringEnum(_, _)) if (underlying == HaxeString): inner;
 					case ClosedEnumAbstract(RecordIntEnum(_, _)) if (underlying == HaxeInt): inner;

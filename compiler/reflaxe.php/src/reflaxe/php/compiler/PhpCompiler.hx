@@ -17,6 +17,7 @@ import reflaxe.output.StringOrBytes;
 import reflaxe.php.compiler.PhpArtifactManifestWriter.PhpCompilationArtifactKind;
 import reflaxe.php.compiler.PhpArtifactManifestWriter.PhpCompilationArtifactRecord;
 import reflaxe.php.compiler.PhpGeneratedOutputOwner.PhpOwnedGeneratedFile;
+import reflaxe.php.compiler.PhpHaxeTypes.PhpEnumAbstract;
 import reflaxe.php.compiler.PhpHaxeTypes.PhpHaxeType;
 import reflaxe.php.compiler.PhpHaxeTypes.PhpRecordType;
 import reflaxe.php.compiler.PhpModulePlan.PhpModuleNode;
@@ -84,9 +85,22 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 		for (moduleType in moduleTypes) {
 			switch (moduleType) {
 				// Read every source-owned @:structInit class now, before Haxe's filters
-				// rewrite constructor bodies (PhpHaxeTypes.recordClass).
+				// rewrite constructor bodies (PhpHaxeTypes.recordClass), and every
+				// enum abstract, before dead-code removal deletes the constants that
+				// Haxe inlined (PhpHaxeTypes.enumAbstract).
 				case TClassDecl(classRef) if (sources.owns(classRef.get().pos)):
 					PhpHaxeTypes.recordClass(classRef.get());
+					switch (PhpHaxeTypes.enumImplementation(classRef.get())) {
+						case OpenEnumAbstract(reason):
+							final owner = switch (classRef.get().kind) {
+								case KAbstractImpl(abstractRef): abstractRef.get().pos;
+								case _: classRef.get().pos;
+							};
+							Context.error("reflaxe.php compiles an enum abstract only when it is closed (over String or Int, converting from nothing, with literal constants and inline methods): "
+								+ reason,
+								owner);
+						case NotEnumAbstract | ClosedEnumAbstract(_):
+					}
 				case _:
 			}
 		}
@@ -96,11 +110,12 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 				case TClassDecl(classRef):
 					final classType = classRef.get();
 					if (sources.owns(classType.pos)) {
-						if (!PhpHaxeTypes.isRecordClass(classType) && !PhpHaxeTypes.isClosedEnumImplementation(classType)) {
+						if (!PhpHaxeTypes.isRecordClass(classType) && PhpHaxeTypes.enumImplementation(classType).match(NotEnumAbstract)) {
 							// A record class has no PHP class: each use lowers its values
 							// to PHP arrays (PhpTypedAstLowerer.lowerRecordValue). Nor has a
 							// closed enum abstract, whose constants and inline methods Haxe
-							// has inlined (PhpTypedAstLowerer.lowerEnumValue). Reflaxe
+							// has inlined (PhpTypedAstLowerer.lowerEnumValue); an open one
+							// was refused above. Reflaxe
 							// later compiles exactly the classes for which
 							// shouldGenerateClass is true; extern classes are checked but
 							// never emitted.

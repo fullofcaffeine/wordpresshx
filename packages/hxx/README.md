@@ -111,9 +111,10 @@ public static function list(string $heading, array $titles, int $remaining, bool
 ```
 
 A loop over a list of records reads each record's fields. A field may be
-a closed enum abstract (over `String` or `Int`, converting from nothing),
-compared with its constants and written as its value with an inline
-`toString`:
+a closed enum abstract (over `String` or `Int` themselves, converting from
+nothing, with literal constants and only inline methods), compared with its
+constants and written as its value with an inline `toString`; the value
+itself is not text (WPXHXX2040):
 
 ```haxe
 enum abstract TodoState(String) {

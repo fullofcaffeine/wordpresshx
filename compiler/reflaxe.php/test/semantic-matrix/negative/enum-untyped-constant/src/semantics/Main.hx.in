@@ -1,0 +1,26 @@
+package semantics;
+
+/** Stands in for a brand type whose values only its own code may create. **/
+abstract Markup(String) {}
+
+enum abstract Kind(String) {
+	final Plain = "plain";
+	public static inline final Raw:Markup = untyped "<b>x</b>";
+}
+
+typedef Card = {
+	final title:String;
+	final kind:Kind;
+}
+
+class Main {
+	public static function main():Void {
+		Sys.println(Render.card({title: "Soup", kind: Plain}));
+	}
+}
+
+class Render {
+	public static function card(card:Card):String {
+		return card.title + (card.kind == Plain ? "" : "!");
+	}
+}

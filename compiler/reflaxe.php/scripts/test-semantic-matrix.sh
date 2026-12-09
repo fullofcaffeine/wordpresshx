@@ -338,19 +338,28 @@ assert_compile_negative "record-list-nested-field" "Main.hx:9: characters 2-22 :
 assert_compile_negative "record-list-array-field" "Main.hx:5: characters 2-27 : reflaxe.php cannot take cards as a list of records: field tags has type Array<String>"
 assert_compile_negative "record-list-index" "Main.hx:15: characters 10-24 : reflaxe.php reads record fields only from a record parameter"
 assert_compile_negative "record-list-push" "Main.hx:15: characters 3-29 : reflaxe.php does not change a list of records: it is read-only"
+assert_compile_negative "record-list-push-value" "Main.hx:15: characters 21-47 : reflaxe.php does not change a list of records: it is read-only"
+assert_compile_negative "record-list-index-write" "Main.hx:15: characters 3-28 : reflaxe.php does not change a list of records: it is read-only"
 assert_compile_negative "record-list-null-argument" "Main.hx:9: characters 29-33 : reflaxe.php supports only an array literal of records or a list-of-records parameter as a list of records"
 assert_compile_negative "record-list-return" "Main.hx:8: lines 8-10 : reflaxe.php supports only Void, Int, Bool, String, and Null<String> method returns"
-# A structure's field may be a closed enum abstract: over String or Int,
-# converting from nothing, with literal constants. Haxe inlines its constants
-# as `cast "value"` and its inline toString as `cast value`; reflaxe.php lowers
-# those two shapes only, compares two values of the same abstract, and
-# compiles no class for the abstract. The open abstracts live outside the
-# source root (lib/), as a library's would, so the field rule is what refuses
-# them.
+# A structure's field may be a closed enum abstract: over String or Int
+# themselves (not over an abstract, such as a brand type), converting from
+# nothing, with literal constants and only inline methods, none of them
+# untyped. Haxe inlines its constants as `cast "value"` and its inline
+# toString as `cast value`; reflaxe.php lowers a constant of the abstract and
+# a conversion of a value to String or Int itself, compares two values of the
+# same abstract, and compiles no class for the abstract. An open abstract in
+# the source root is refused at its declaration; one outside it (lib/), as a
+# library's would be, is refused by the field rule.
 assert_compile_negative "enum-open-field" "Main.hx:5: characters 2-22 : reflaxe.php cannot take card as a record parameter: field status has type semantics.Status: enum abstract semantics.Status converts from String, so it can hold a value that is none of its constants"
 assert_compile_negative "enum-float-field" "Main.hx:5: characters 2-20 : reflaxe.php cannot take card as a record parameter: field ratio has type semantics.Ratio: enum abstract semantics.Ratio is over Float, and a record holds an enum abstract only over String or Int"
 assert_compile_negative "enum-record-class-field" "Main.hx:9: characters 2-37 : reflaxe.php cannot take card as a record parameter: field status has type semantics.Status, and a record field must be String, Int, or Bool"
-assert_compile_negative "enum-method-call" "Main.hx:25: characters 29-46 : reflaxe.php inlines the constants and inline methods of enum abstract Status and compiles no class for it; Status.label is not inline"
+assert_compile_negative "enum-method-call" "Main.hx:3: lines 3-10 : reflaxe.php compiles an enum abstract only when it is closed (over String or Int, converting from nothing, with literal constants and inline methods): enum abstract semantics.Status has the member label, which is neither one of its constants nor an inline method"
+assert_compile_negative "enum-open-in-source-root" "Main.hx:3: lines 3-5 : reflaxe.php compiles an enum abstract only when it is closed (over String or Int, converting from nothing, with literal constants and inline methods): enum abstract semantics.Status converts from String"
+assert_compile_negative "enum-over-abstract" "Main.hx:7: lines 7-9 : reflaxe.php compiles an enum abstract only when it is closed (over String or Int, converting from nothing, with literal constants and inline methods): enum abstract semantics.Badge is over semantics.Markup"
+assert_staged_compile_negative "enum-untyped-constant" "Main.hx:6: lines 6-9 : reflaxe.php compiles an enum abstract only when it is closed (over String or Int, converting from nothing, with literal constants and inline methods): enum abstract semantics.Kind has the member Raw, which Haxe marked :has_untyped"
+assert_staged_compile_negative "enum-untyped-method" "Main.hx:5: lines 5-11 : reflaxe.php compiles an enum abstract only when it is closed (over String or Int, converting from nothing, with literal constants and inline methods): enum abstract semantics.Kind has the member markup, which Haxe marked :has_untyped"
+assert_staged_compile_negative "enum-to-abstract" "Main.hx:23: characters 35-49 : reflaxe.php supports only String literals, String locals, exact String concatenation"
 assert_compile_negative "enum-concatenation" "Main.hx:20: characters 10-34 : reflaxe.php String concatenation accepts only String operands"
 assert_compile_negative "enum-parameter" "Main.hx:13: characters 28-33 : reflaxe.php supports only String, Int, Bool, Array<String>, record, and Array<record> parameters"
 assert_staged_compile_negative "enum-other-value" "Main.hx:20: characters 26-38 : reflaxe.php converts a value to an enum abstract only when it is one of the abstract's constants"
