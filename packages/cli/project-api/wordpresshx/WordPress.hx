@@ -11,6 +11,7 @@ import haxe.macro.TypeTools;
 import haxe.macro.TypedExprTools;
 import sys.FileSystem;
 import sys.io.File;
+import sys.io.Process;
 import wordpresshx.plan.PhpTargetRules;
 import wordpresshx.plan.PluginPlan;
 import wordpresshx.plan.PluginPlanCodec;
@@ -3040,6 +3041,12 @@ final class WordPress {
 			case ValidPath(groups): groups;
 			case InvalidPath(reason): Context.error(label + " path " + template + " " + reason, pathExpr.pos);
 		};
+		if (Lambda.exists(parts, part -> switch part {
+			case Value(_, own): own != null;
+			case Literal(_): false;
+		})) {
+			checkRoutePattern(label + " path " + template, "/" + restNamespace + path, pathExpr.pos);
+		}
 		final names = [
 			for (part in parts)
 				switch part {
@@ -3087,6 +3094,64 @@ final class WordPress {
 		});
 		return macro wordpresshx.WordPress.RestRoute.collected;
 	}
+
+	/**
+		Compile a route that has a pattern of its own as WordPress 7.0 matches
+		it, `preg_match( '@^' . $route . '$@i', $path )` in
+		`WP_REST_Server::match_request_to_handler`
+		(wp-includes/rest-api/class-wp-rest-server.php), with the `php` on the
+		PATH, which the build's PHP quality gate also runs. `RestRules.check`
+		reads the pattern's groups but not every PCRE rule: with `[z-a]` or
+		`x{2,1}` preg_match fails on every request, so the route would never
+		match. Skipped while an editor asks for completion.
+	**/
+	static function checkRoutePattern(subject:String, route:String, position:Position):Void {
+		if (Context.defined("display")) {
+			return;
+		}
+		final process = try {
+			new Process("php", ["-n", "-r", PREG_CHECK, "--", route]);
+		} catch (failure:haxe.Exception) {
+			Context.error(subject
+				+ " has a pattern of its own, which the build compiles with PHP's preg_match as WordPress does, but php did not start ("
+				+ failure.message
+				+ "); put php on the PATH",
+				position);
+		}
+		final output = process.stdout.readAll().toString();
+		final errors = process.stderr.readAll().toString();
+		final code = process.exitCode();
+		process.close();
+		if (code == 0 && output == PREG_VALID) {
+			return;
+		}
+		if (code == 0 && StringTools.startsWith(output, PREG_REFUSED)) {
+			Context.error(subject
+				+ " gives WordPress the route pattern ^"
+				+ route
+				+ "$, which PHP's PCRE refuses: "
+				+ output.substr(PREG_REFUSED.length),
+				position);
+		}
+		Context.error(subject
+			+ " has a pattern of its own, which the build compiles with PHP's preg_match as WordPress does, but php exited with code "
+			+ code
+			+ (StringTools.trim(errors + output).length == 0 ? "" : ": " + StringTools.trim(errors + output))
+			+ "; put php on the PATH",
+			position);
+	}
+
+	/**
+		PHP that compiles the route in its first argument as WordPress
+		matches it and prints `valid`, or `refused: ` and the reason from
+		PHP's warning.
+	**/
+	static inline final PREG_CHECK = "set_error_handler(static function (int $severity, string $message): bool {"
+		+ " echo 'refused: ', str_replace('preg_match(): Compilation failed: ', '', $message); return true; });"
+		+ " if (false !== preg_match('@^' . $argv[1] . '$@i', '')) { echo 'valid'; }";
+
+	static inline final PREG_VALID = "valid";
+	static inline final PREG_REFUSED = "refused: ";
 
 	/** The `restNamespace` option: a literal plugin/version prefix outside WordPress's own namespaces. */
 	static function checkedRestNamespace(expression:Expr):String {
@@ -3138,9 +3203,14 @@ final class WordPress {
 		final constant = constantString(argument);
 		final name = if (constant != null) {
 			if (capabilityConstants().indexOf(constant) < 0) {
-				Context.error("UserCan needs a Capability constant, such as UserCan(EditPosts), or Capability.custom(\""
-					+ shown(constant)
-					+ "\") for a capability that the constants do not list",
+				// A value converted to Capability elsewhere, such as an inline constant that a
+				// conversion made. Suggest Capability.custom only for a name that it would accept.
+				final refused = RestRules.validCapability(constant) ? RestRules.refusedCapability(constant) : "it is not a WordPress capability name of lowercase letters, digits, and underscores";
+				Context.error("UserCan needs a Capability constant, such as UserCan(EditPosts), "
+					+ (refused == null ? "or Capability.custom(\"" + shown(constant) + "\") for a capability that the constants do not list" : "and `"
+						+ shown(constant)
+						+ "` is none; nor can Capability.custom name it: "
+						+ refused),
 					argument.pos);
 			}
 			constant;
@@ -3173,6 +3243,18 @@ final class WordPress {
 
 	/** How many typedefs one answer may nest: a backstop against a generic typedef that grows without repeating. */
 	static inline final MAX_TYPEDEF_DEPTH = 32;
+
+	/**
+		The start of a place in an answer, such as `response field next item
+		field next ...`: at the depth limit the place repeats one step per
+		typedef, so it is cut after `PLACE_LENGTH` characters, at a space.
+	**/
+	static function shortPlace(place:String):String {
+		final cut = place.lastIndexOf(" ", PLACE_LENGTH);
+		return place.length <= PLACE_LENGTH || cut < 0 ? place : place.substr(0, cut) + " ...";
+	}
+
+	static inline final PLACE_LENGTH = 60;
 
 	/**
 		A source file's path inside the class path that holds it, with `/`
@@ -3295,8 +3377,12 @@ final class WordPress {
 		Whether every path that the second route matches also matches the
 		first. Values match no `/`, so the paths must have the same number of
 		segments; each segment of the first must match all of the second's.
+		A `{name}` String value matches every segment, one that mixes text
+		and values included; a mixed segment matches only an identical one.
 		False whenever either route has a raw pattern or a segment this check
-		cannot decide.
+		cannot decide. Methods are not compared, because this profile
+		registers `GET` routes only; once it admits other methods, a route
+		hides another only when it also serves the other's method.
 	**/
 	static function covers(first:Null<Array<RouteSegment>>, second:Null<Array<RouteSegment>>):Bool {
 		if (first == null || second == null || first.length != second.length) {
@@ -3497,8 +3583,8 @@ final class WordPress {
 				// The applied type, such as Box<Box<Int>>: a generic typedef may hold itself with other parameters.
 				final name = TypeTools.toString(type);
 				if (stack.length >= MAX_TYPEDEF_DEPTH) {
-					Context.error(role + " answers typedefs nested more than " + MAX_TYPEDEF_DEPTH + " deep" + (place == null ? "" : " at " + place)
-						+ "; a REST answer may not grow without end",
+					Context.error(role + " answers typedefs nested more than " + MAX_TYPEDEF_DEPTH + " deep"
+						+ (place == null ? "" : " at " + shortPlace(place)) + "; a REST answer may not grow without end",
 						position);
 				}
 				if (stack.indexOf(name) >= 0) {

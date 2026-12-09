@@ -457,6 +457,28 @@ ROUTE_TAMPERING = (
         '"capability":"exist"',
         "plugin route capability exist is refused: every user has it, so the route would be public; use Public",
     ),
+    # Without an object ID, map_meta_cap checks edit_users for edit_user, and
+    # refuses read_block, the wp_block post type's read_post (WordPress 7.0
+    # wp-includes/capabilities.php and post.php).
+    (
+        '"capability":"edit_posts"',
+        '"capability":"edit_user"',
+        "plugin route capability edit_user is refused: WordPress checks it for one object, whose ID a route's permission "
+        "check does not pass; without one it checks the primitive capability edit_users, so require edit_users instead",
+    ),
+    (
+        '"capability":"edit_posts"',
+        '"capability":"read_block"',
+        "plugin route capability read_block is refused: WordPress checks it for one object, whose ID a route's permission "
+        "check does not pass, so the check always fails",
+    ),
+    # PCRE reads \c( as one control character, so the group would end early.
+    (
+        '"path":"/items/(?P<id>[^/]+)"',
+        '"path":"/items/(?P<id>\\\\c([^/]+)(x\\\\c))"',
+        "plugin route path must not use \\c, which PCRE reads together with the next character as one control "
+        "character, so the ( of \\c( opens no group; write the character as \\xHH",
+    ),
 )
 
 # (text in the SDK-written plan, replacement, expected WPHX3301 message) for
