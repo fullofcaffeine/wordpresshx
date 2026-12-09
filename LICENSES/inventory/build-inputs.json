@@ -29,12 +29,32 @@
       "componentObservationCount": 8
     },
     {
+      "path": "examples/editor-sidebar/.wphx/project.lock.json",
+      "parser": "wordpresshx-project-lock",
+      "componentObservationCount": 8
+    },
+    {
+      "path": "examples/editor-sidebar/package-lock.json",
+      "parser": "npm-package-lock",
+      "componentObservationCount": 1
+    },
+    {
       "path": "examples/first-vertical/.wphx/project.lock.json",
       "parser": "wordpresshx-project-lock",
       "componentObservationCount": 8
     },
     {
       "path": "examples/first-vertical/package-lock.json",
+      "parser": "npm-package-lock",
+      "componentObservationCount": 1
+    },
+    {
+      "path": "examples/todo-data-store-lab/.wphx/project.lock.json",
+      "parser": "wordpresshx-project-lock",
+      "componentObservationCount": 8
+    },
+    {
+      "path": "examples/todo-data-store-lab/package-lock.json",
       "parser": "npm-package-lock",
       "componentObservationCount": 1
     },
@@ -23628,6 +23648,29 @@
       ]
     },
     {
+      "id": "npm:@wordpress-hx/cli@0.0.0#1919fef3d63f8309",
+      "ecosystem": "npm",
+      "name": "@wordpress-hx/cli",
+      "version": "0.0.0",
+      "resolution": "lock-local:examples/editor-sidebar/package-lock.json#node_modules/@wordpress-hx/cli",
+      "declaredLicenses": [
+        "NOASSERTION"
+      ],
+      "licenseEvidenceStatus": "fixture-only-no-publication-conclusion",
+      "distributionClass": "fixture-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
+        {
+          "source": "examples/editor-sidebar/package-lock.json",
+          "locator": "/packages/node_modules/@wordpress-hx/cli",
+          "scope": "development",
+          "declaredLicenses": []
+        }
+      ]
+    },
+    {
       "id": "npm:@wordpress-hx/cli@0.0.0#f87dd0a72c96a3b1",
       "ecosystem": "npm",
       "name": "@wordpress-hx/cli",
@@ -23644,6 +23687,29 @@
       "observedIn": [
         {
           "source": "examples/first-vertical/package-lock.json",
+          "locator": "/packages/node_modules/@wordpress-hx/cli",
+          "scope": "development",
+          "declaredLicenses": []
+        }
+      ]
+    },
+    {
+      "id": "npm:@wordpress-hx/cli@0.0.0#c205d3efbf31b5ff",
+      "ecosystem": "npm",
+      "name": "@wordpress-hx/cli",
+      "version": "0.0.0",
+      "resolution": "lock-local:examples/todo-data-store-lab/package-lock.json#node_modules/@wordpress-hx/cli",
+      "declaredLicenses": [
+        "NOASSERTION"
+      ],
+      "licenseEvidenceStatus": "fixture-only-no-publication-conclusion",
+      "distributionClass": "fixture-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
+        {
+          "source": "examples/todo-data-store-lab/package-lock.json",
           "locator": "/packages/node_modules/@wordpress-hx/cli",
           "scope": "development",
           "declaredLicenses": []
@@ -79222,7 +79288,19 @@
       "exactLicenseEvidenceIds": [],
       "observedIn": [
         {
+          "source": "examples/editor-sidebar/.wphx/project.lock.json",
+          "locator": "/components/0",
+          "scope": "compiler",
+          "declaredLicenses": []
+        },
+        {
           "source": "examples/first-vertical/.wphx/project.lock.json",
+          "locator": "/components/0",
+          "scope": "compiler",
+          "declaredLicenses": []
+        },
+        {
+          "source": "examples/todo-data-store-lab/.wphx/project.lock.json",
           "locator": "/components/0",
           "scope": "compiler",
           "declaredLicenses": []
@@ -79251,7 +79329,19 @@
       "exactLicenseEvidenceIds": [],
       "observedIn": [
         {
+          "source": "examples/editor-sidebar/.wphx/project.lock.json",
+          "locator": "/components/1",
+          "scope": "compiler",
+          "declaredLicenses": []
+        },
+        {
           "source": "examples/first-vertical/.wphx/project.lock.json",
+          "locator": "/components/1",
+          "scope": "compiler",
+          "declaredLicenses": []
+        },
+        {
+          "source": "examples/todo-data-store-lab/.wphx/project.lock.json",
           "locator": "/components/1",
           "scope": "compiler",
           "declaredLicenses": []
@@ -79280,7 +79370,19 @@
       "exactLicenseEvidenceIds": [],
       "observedIn": [
         {
+          "source": "examples/editor-sidebar/.wphx/project.lock.json",
+          "locator": "/components/2",
+          "scope": "compiler",
+          "declaredLicenses": []
+        },
+        {
           "source": "examples/first-vertical/.wphx/project.lock.json",
+          "locator": "/components/2",
+          "scope": "compiler",
+          "declaredLicenses": []
+        },
+        {
+          "source": "examples/todo-data-store-lab/.wphx/project.lock.json",
           "locator": "/components/2",
           "scope": "compiler",
           "declaredLicenses": []
@@ -79309,7 +79411,19 @@
       "exactLicenseEvidenceIds": [],
       "observedIn": [
         {
+          "source": "examples/editor-sidebar/.wphx/project.lock.json",
+          "locator": "/components/3",
+          "scope": "runtime",
+          "declaredLicenses": []
+        },
+        {
           "source": "examples/first-vertical/.wphx/project.lock.json",
+          "locator": "/components/3",
+          "scope": "runtime",
+          "declaredLicenses": []
+        },
+        {
+          "source": "examples/todo-data-store-lab/.wphx/project.lock.json",
           "locator": "/components/3",
           "scope": "runtime",
           "declaredLicenses": []
@@ -79338,7 +79452,19 @@
       "exactLicenseEvidenceIds": [],
       "observedIn": [
         {
+          "source": "examples/editor-sidebar/.wphx/project.lock.json",
+          "locator": "/components/4",
+          "scope": "sdk",
+          "declaredLicenses": []
+        },
+        {
           "source": "examples/first-vertical/.wphx/project.lock.json",
+          "locator": "/components/4",
+          "scope": "sdk",
+          "declaredLicenses": []
+        },
+        {
+          "source": "examples/todo-data-store-lab/.wphx/project.lock.json",
           "locator": "/components/4",
           "scope": "sdk",
           "declaredLicenses": []
@@ -79367,7 +79493,19 @@
       "exactLicenseEvidenceIds": [],
       "observedIn": [
         {
+          "source": "examples/editor-sidebar/.wphx/project.lock.json",
+          "locator": "/components/5",
+          "scope": "dependency-manager",
+          "declaredLicenses": []
+        },
+        {
           "source": "examples/first-vertical/.wphx/project.lock.json",
+          "locator": "/components/5",
+          "scope": "dependency-manager",
+          "declaredLicenses": []
+        },
+        {
+          "source": "examples/todo-data-store-lab/.wphx/project.lock.json",
           "locator": "/components/5",
           "scope": "dependency-manager",
           "declaredLicenses": []
@@ -79396,7 +79534,19 @@
       "exactLicenseEvidenceIds": [],
       "observedIn": [
         {
+          "source": "examples/editor-sidebar/.wphx/project.lock.json",
+          "locator": "/components/6",
+          "scope": "package-manager",
+          "declaredLicenses": []
+        },
+        {
           "source": "examples/first-vertical/.wphx/project.lock.json",
+          "locator": "/components/6",
+          "scope": "package-manager",
+          "declaredLicenses": []
+        },
+        {
+          "source": "examples/todo-data-store-lab/.wphx/project.lock.json",
           "locator": "/components/6",
           "scope": "package-manager",
           "declaredLicenses": []
@@ -79425,7 +79575,19 @@
       "exactLicenseEvidenceIds": [],
       "observedIn": [
         {
+          "source": "examples/editor-sidebar/.wphx/project.lock.json",
+          "locator": "/components/7",
+          "scope": "build-tool",
+          "declaredLicenses": []
+        },
+        {
           "source": "examples/first-vertical/.wphx/project.lock.json",
+          "locator": "/components/7",
+          "scope": "build-tool",
+          "declaredLicenses": []
+        },
+        {
+          "source": "examples/todo-data-store-lab/.wphx/project.lock.json",
           "locator": "/components/7",
           "scope": "build-tool",
           "declaredLicenses": []
@@ -79441,9 +79603,9 @@
   ],
   "unresolvedLicenseEvidence": [],
   "summary": {
-    "sourceCount": 24,
-    "componentObservationCount": 5419,
-    "uniqueComponentCount": 2115,
+    "sourceCount": 28,
+    "componentObservationCount": 5437,
+    "uniqueComponentCount": 2117,
     "unresolvedLicenseEvidenceCount": 0
   }
 }
