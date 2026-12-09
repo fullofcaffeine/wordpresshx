@@ -234,13 +234,19 @@ not enter durable machine output. A compiler or native-tool message without an
 exact source mapping remains attached as native context; it is never guessed
 into a Haxe span.
 
-Amended 2026-12-09 (`wordpresshx-sdk-plan.6.5`): a diagnostic's `source` gives
-the reported file, line and column, with an `origin`. A project file has a
-project-relative path. A file outside the project (`external`, such as a Haxe
-library) or in a temporary build stage (`generated`) is named by its absolute
-path in the command's own JSONL events, so that an editor or agent can open it;
-manifests, reports and other durable artifacts still carry no absolute path. A
-diagnostic without a position has no `source` instead of line 1.
+Amended 2026-12-09 (`wordpresshx-sdk-plan.6.5`): the rule above holds for
+compiler positions, and the command's own JSONL events count as machine
+output. A diagnostic's `source` gives the reported file, line and column, with
+an `origin` (`project`, `generated` or `external`). A project file has its
+project-relative path. A file outside the project is named below a named root
+instead of by its absolute path: a build stage (`<wphx-api>/`,
+`<editor-build>/`, `<markup-build>/`), the SDK checkout (`<browser-sdk>/`,
+`<reflaxe>/`), Haxe's standard library (`<haxe-std>/`), a Haxe library
+(`<haxelib:NAME>/`), or `<external>/` and the file name for any other file.
+Only the terminal rendering shows the absolute path, so that an editor can open
+it. Each `... ` note that Haxe attaches to an error keeps its own position by
+the same rule. A diagnostic without a position has no `source` instead of
+line 1.
 
 Exit-code families are stable:
 

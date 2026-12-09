@@ -372,46 +372,79 @@ Content does not survive a restart yet (`wordpresshx-sdk-plan.6.7`).
 
 When a Haxe compile fails (the project's typing, the editor compile through
 Genes, the markup compile through reflaxe.php, the private PHP compile, or
-`wphx test`), wphx reads Haxe's report and points the diagnostic at the first
-error's file, line and column. In a terminal each error is one line that starts
-with `path:line:column:`, so terminals and editors can link it; the first line
-also carries the code and the stage, and Haxe's notes follow as `... ` lines:
+`wphx test`), wphx reads what Haxe printed on stderr and points the diagnostic
+at the error's file, line and column. In a terminal each error is one line that
+starts with `path:line:column:`, so terminals and editors can link it; the
+first line also carries the code and the stage. Haxe's notes follow as `... `
+lines, and a note at another place keeps its own position:
 
 ```text
-src/pos/check/Site.hx:9:23: wphx WPHX2002 [haxe-typing-and-plan]: Int should be String
-  ... For function argument 'x'
+src/pos/check/Site.hx:10:27: wphx WPHX2002 [haxe-typing-and-plan]: Field get overrides parent class with different or incomplete type
+  ... $HAXE_STD/haxe/ds/StringMap.hx:46:11: Base field is defined here
+  ... error: Null<String> should be Null<Int>
   fix: Fix the reported Haxe source error and rerun the command.
 ```
 
-With `--json`, the diagnostic's `source` holds the same position:
+(`$HAXE_STD` stands for the absolute path of Haxe's `std` directory, which the
+terminal prints in full.)
+
+With `--json`, the diagnostic's `source` holds the position, and `notes` holds
+each note with its own `source`:
 
 ```json
-{"path": "src/pos/check/Site.hx", "origin": "project", "line": 9, "column": 23, "endLine": 9, "endColumn": 25}
+{"source": {"path": "src/pos/check/Site.hx", "origin": "project", "line": 10, "column": 27, "endLine": 10, "endColumn": 30},
+ "notes": [{"message": "Base field is defined here",
+            "source": {"path": "<haxe-std>/haxe/ds/StringMap.hx", "origin": "external", "line": 46, "column": 11, "endLine": 46, "endColumn": 14}},
+           {"message": "error: Null<String> should be Null<Int>", "source": {"path": "src/pos/check/Site.hx", "origin": "project", "line": 10, "column": 27, "endLine": 10, "endColumn": 30}}]}
 ```
 
-- Lines and columns count from 1, and a tab is one column. `endColumn` is the
-  column after the range, as Haxe's `characters 23-25` gives it. For Haxe's
-  `lines 13-15` form, `source` has `line` and `endLine` and no columns.
+- Lines and columns count from 1. A column counts Unicode code points, as Haxe
+  does, and a tab is one column. Editors that speak the Language Server
+  Protocol count UTF-16 units, so a character outside the Basic Multilingual
+  Plane (such as an emoji) earlier on the line moves their column by one; wphx
+  does not convert. `endColumn` is the column after the range, as Haxe's
+  `characters 23-25` gives it. For Haxe's `lines 13-15` form, `source` has
+  `line` and `endLine` and no columns.
 - `origin` says where the file is. `project`: a project file, with a path
   relative to the project root. `generated`: a file that wphx wrote, below the
-  state root (`.wphx/…`, relative) or in a temporary build stage (an absolute
-  path, which may be gone when the command ends). `external`: a file outside
-  the project, such as a Haxe library, with its absolute path.
+  state root (`paths.stateRoot`, relative) or in a temporary build stage.
+  `external`: a file outside the project, such as a Haxe library.
+- JSON never carries an absolute path ([ADR-016](../../docs/adr/016-project-and-cli-configuration.md)).
+  A file outside the project is named below a root: `<wphx-api>/` (the
+  compile-time API that wphx stages for a compile), `<editor-build>/` and
+  `<markup-build>/` (the editor and markup compiles' stages), `<browser-sdk>/`
+  (the SDK checkout), `<reflaxe>/`, `<haxe-std>/` (Haxe's standard library),
+  `<haxelib:NAME>/` (the Haxe library NAME, from the directory that holds its
+  `haxelib.json`), or `<external>/` with the file name alone for any other
+  file. The terminal shows the absolute path instead, where an editor opens it.
+- The diagnostic points at the first error in a project file, or else at the
+  first error with a position. Warnings, and the `... ` lines that continue a
+  warning, are not errors. Lines that Haxe prints on stdout, such as `trace`
+  output, are not read.
 - A failure that names a file but no place in it, such as a missing
   `.wphx/bootstrap/project.hxml`, has `source` with `path` and `origin` only.
   A failure with no file, such as a Haxe error without a position
   (`Type not found : a.Nope`), has no `source`: wphx never points at an
   invented line.
-- The JSON `message` is Haxe's report as Haxe printed it, every error and note,
-  with the project root removed from paths; `source` is its first error's
-  position. Codes that the Gutenberg profile puts in its messages, such as
-  `WPX3207`, stay in the message.
+- The JSON `message` is still Haxe's report as Haxe printed it, every error
+  and note, with the project root removed from paths; `source` and `notes` are
+  its structured form. Codes that the Gutenberg profile puts in its messages,
+  such as `WPX3207`, stay in the message.
+- Compatibility: this changed `wordpress-hx.cli-event.v1` incompatibly while
+  wphx is still 0.0.0 and unpublished. Before, every diagnostic had a
+  `source`, with `line` 1 and `column` 0. Now `source` is optional, `column`
+  and `endColumn` are 1 or more, `origin` is required, and `notes` is new.
 
 `packages/cli/scripts/test-diagnostic-positions.py` checks this: Haxe output
-written by hand, read by the parser on the Haxe interpreter, and five real
-compiles (a type error, a `WordPress.plugin` macro error, a parse error, an
-error in the editor package and code that reflaxe.php refuses), each with a
-hand-written position in `source` and on the terminal line.
+written by hand, read by the parser on the Haxe interpreter, and eight real
+compiles (a type error, a `WordPress.plugin` macro error, a parse error, a
+macro's two-line warning before its error, an override whose note is in the
+standard library, code that only the private PHP compile sees, an error in the
+editor package and code that reflaxe.php refuses), each with a hand-written
+position in `source`, in the notes and on the terminal lines.
+`packages/cli/scripts/test-wphx-test.py` checks the `source` of `wphx test`
+failures, including a static initializer that prints a `trace` before it
+throws.
 
 ## Hooks
 

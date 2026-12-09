@@ -2,11 +2,22 @@ package wordpresshx.cli;
 
 import wordpresshx.cli.SourcePosition.SourceOrigin;
 
+/** A `... ` line that Haxe adds to an error, with the position Haxe gave it (often another place, such as `Base field is defined here`). **/
+class HaxeNote {
+	public final position:Null<SourcePosition>;
+	public final message:String;
+
+	public function new(position:Null<SourcePosition>, message:String) {
+		this.position = position;
+		this.message = message;
+	}
+}
+
 /** One error of a Haxe compiler's report: its position, if Haxe gave one, its message, and the `... ` lines that follow it. **/
 class HaxeError {
 	public final position:Null<SourcePosition>;
 	public final message:String;
-	public final notes:Array<String>;
+	public final notes:Array<HaxeNote>;
 
 	public function new(position:Null<SourcePosition>, message:String) {
 		this.position = position;
@@ -15,54 +26,60 @@ class HaxeError {
 	}
 }
 
-/** Where a file that Haxe named is, for the diagnostic: the path to show and its origin. **/
+/** Where a file that Haxe named is: the path for machine output, the path for a terminal, and its origin (SourcePosition). **/
 typedef HaxeLocation = {
 	final path:String;
+	final display:String;
 	final origin:SourceOrigin;
 }
 
 /**
-	Reads the errors out of what a Haxe 4.3 compile printed.
+	Reads the errors out of what a Haxe 4.3 compile printed on stderr.
 
-	Haxe prints a positioned error as `file:line: characters a-b : message`,
+	Haxe prints a positioned report as `file:line: characters a-b : message`,
 	or `file:line: lines a-b : message` when the range spans lines, and a
-	positionless one as the message alone. A message of several lines, and
-	the notes Haxe adds to an error (`For function argument 'x'`), come on
-	their own lines, with the same position and the message starting with
-	`... `. Warnings (` : Warning : `) are not errors.
+	positionless one as the message alone or after `(unknown) : `. A message
+	of several lines, and the notes Haxe adds to an error (`For function
+	argument 'x'`, `Base field is defined here`), come on their own lines,
+	each with its own position, the message starting with `... `. A warning
+	(`Warning : ...`) is not an error, and neither are the `... ` lines that
+	continue it.
 
-	`locate` turns the file as Haxe printed it into the path to show and its
-	origin; it is a parameter so that this class has no file system access.
+	`locate` turns the file as Haxe printed it into a location; it is a
+	parameter so that this class has no file system access.
 **/
 class HaxeReport {
 	static final POSITIONED = ~/^(.+?):([0-9]+): (characters?|lines) ([0-9]+)(?:-([0-9]+))? : (.*)$/;
 	static inline final CONTINUATION = "... ";
+	static inline final UNKNOWN = "(unknown) : ";
+	static inline final WARNING = "Warning : ";
 
 	public static function read(output:String, locate:String->HaxeLocation):Array<HaxeError> {
 		final errors:Array<HaxeError> = [];
+		var inWarning = false;
 		for (raw in output.split("\n")) {
 			final line = StringTools.rtrim(raw);
-			if (StringTools.trim(line).length == 0 || line.indexOf(" : Warning : ") >= 0) {
+			if (StringTools.trim(line).length == 0) {
 				continue;
 			}
-			final previous = errors.length == 0 ? null : errors[errors.length - 1];
-			if (POSITIONED.match(line)) {
-				final message = POSITIONED.matched(6);
-				if (previous != null && StringTools.startsWith(message, CONTINUATION)) {
-					previous.notes.push(message.substr(CONTINUATION.length));
-					continue;
+			final positioned = !StringTools.startsWith(line, UNKNOWN)
+				&& POSITIONED.match(line)
+				&& POSITIONED.matched(1).indexOf(" : ") < 0;
+			final position = positioned ? position(POSITIONED.matched(1), POSITIONED.matched(2), POSITIONED.matched(3), POSITIONED.matched(4),
+				POSITIONED.matched(5), locate) : null;
+			final text = positioned ? POSITIONED.matched(6) : StringTools.startsWith(line, UNKNOWN) ? line.substr(UNKNOWN.length) : StringTools.trim(line);
+			final continuation = StringTools.startsWith(text, CONTINUATION) || (!positioned && StringTools.isSpace(line, 0));
+			if (continuation && (inWarning || errors.length > 0)) {
+				if (!inWarning) {
+					errors[errors.length - 1].notes.push(new HaxeNote(position,
+						StringTools.startsWith(text, CONTINUATION) ? text.substr(CONTINUATION.length) : text));
 				}
-				errors.push(new HaxeError(position(POSITIONED.matched(1), POSITIONED.matched(2), POSITIONED.matched(3), POSITIONED.matched(4),
-					POSITIONED.matched(5), locate),
-					message));
 				continue;
 			}
-			final text = StringTools.trim(line);
-			if (previous != null && (StringTools.startsWith(text, CONTINUATION) || StringTools.isSpace(line, 0))) {
-				previous.notes.push(StringTools.startsWith(text, CONTINUATION) ? text.substr(CONTINUATION.length) : text);
-				continue;
+			inWarning = StringTools.startsWith(text, WARNING);
+			if (!inWarning) {
+				errors.push(new HaxeError(position, text));
 			}
-			errors.push(new HaxeError(null, text));
 		}
 		return errors;
 	}
@@ -72,8 +89,8 @@ class HaxeReport {
 		final line = number(lineText);
 		final start = number(startText);
 		final end = endText == null ? null : number(endText);
-		return kind == "lines" ? new SourcePosition(location.path, location.origin, start, null, end == null ? start : end,
-			null) : new SourcePosition(location.path, location.origin, line, start, line, end);
+		return kind == "lines" ? new SourcePosition(location.path, location.display, location.origin, start, null, end == null ? start : end,
+			null) : new SourcePosition(location.path, location.display, location.origin, line, start, line, end);
 	}
 
 	static function number(text:String):Int {

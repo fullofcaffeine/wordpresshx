@@ -5,6 +5,7 @@ import js.node.ChildProcess.ChildProcessSpawnSyncResult;
 import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.scaffold.ScaffoldProjection;
 import wordpresshx.plan.PluginPlan;
+import wordpresshx.cli.SourcePosition.SourceOrigin;
 
 /** Direct, bounded Haxe typing for build/check; SDK-044 alone owns --wait. **/
 class CompilerRunner {
@@ -105,7 +106,8 @@ class CompilerRunner {
 		}
 		if (result.status != 0) {
 			final raw = Std.string(result.stderr);
-			final errors = CompilerOutput.errors(context, raw, context.bootstrap.root, [invocation.temporaryRoot]);
+			final errors = CompilerOutput.errors(context, raw, context.bootstrap.root,
+				[CompilerOutput.root(invocation.sourceRoot, "<wphx-api>", SourceOrigin.Generated)]);
 			PluginMacroRuntime.discard(invocation);
 			final redacted = StringTools.replace(raw, context.bootstrap.root + "/", "");
 			final message = StringTools.trim(redacted).length == 0 ? "Haxe typing failed" : StringTools.trim(redacted);

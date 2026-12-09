@@ -1339,18 +1339,34 @@ def write_jsonl(path: Path, events: list[dict[str, object]]) -> None:
     path.write_bytes(b"".join(canonical(item, newline=True) for item in events))
 
 
+# The roots below which a diagnostic names a file outside the project
+# (ADR-016): a build stage, the SDK checkout, a Haxe library, or another file.
+NAMED_SOURCE_ROOT_RE = re.compile(
+    r"<(?:haxe-std|haxelib:[A-Za-z0-9_.-]+|wphx-api|browser-sdk|editor-build|markup-build|reflaxe|external)>"
+)
+
+
 def validate_diagnostic_source(source: dict[str, object]) -> None:
-    """A project file's path is relative to the project root; a library's or a build stage's is absolute."""
+    """A project file's path is relative to the project root; any other file is below a named root; no path is absolute."""
     path = str(source["path"])
-    if source["origin"] == "external" or (source["origin"] == "generated" and path.startswith("/")):
-        if not path.startswith("/") or "\x00" in path:
-            raise ContractError("an external diagnostic source path must be absolute")
-    else:
-        validate_path(path, "diagnostic source path")
+    if path.startswith(("/", "\\")) or re.match(r"[A-Za-z]:", path):
+        raise ContractError("a diagnostic source path must not be absolute")
+    root, _, rest = path.partition("/")
+    named = NAMED_SOURCE_ROOT_RE.fullmatch(root) is not None
+    if source["origin"] == "external" and not named:
+        raise ContractError("an external diagnostic source must be below a named root")
+    if source["origin"] == "project" and named:
+        raise ContractError("a project diagnostic source must be relative to the project root")
+    validate_path(rest if named else path, "diagnostic source path")
     if "line" not in source and any(field in source for field in ("column", "endLine", "endColumn")):
         raise ContractError("a diagnostic source column or end needs a line")
-    if "endLine" in source and int(source["endLine"]) < int(source["line"]):
+    if "endColumn" in source and "column" not in source:
+        raise ContractError("a diagnostic source end column needs a column")
+    line, end_line = int(source.get("line", 0)), int(source.get("endLine", source.get("line", 0)))
+    if end_line < line:
         raise ContractError("a diagnostic source ends before its line")
+    if "endColumn" in source and end_line == line and int(source["endColumn"]) < int(source["column"]):
+        raise ContractError("a diagnostic source ends before its column")
 
 
 def validate_events(events: list[dict[str, object]], validator: ClosedSchemaValidator) -> None:
@@ -1361,8 +1377,11 @@ def validate_events(events: list[dict[str, object]], validator: ClosedSchemaVali
         payload = item["payload"]
         assert isinstance(payload, dict)
         diagnostic = payload.get("diagnostic")
-        if isinstance(diagnostic, dict) and isinstance(diagnostic.get("source"), dict):
-            validate_diagnostic_source(diagnostic["source"])
+        if isinstance(diagnostic, dict):
+            sources = [diagnostic.get("source")] + [note.get("source") for note in diagnostic.get("notes", [])]
+            for source in sources:
+                if isinstance(source, dict):
+                    validate_diagnostic_source(source)
         required = EVENT_REQUIREMENTS[str(item["event"])]
         missing = sorted(required - set(payload))
         if missing:
@@ -1840,6 +1859,51 @@ def run_negative_matrix(
                         clone_and_mutate(
                             item,
                             lambda value: value["payload"]["diagnostic"]["source"].update({"origin": "external"})
+                            if value["event"] == "diagnostic"
+                            else None,
+                        )
+                        for item in dev_events
+                    ],
+                    validators["event"],
+                ),
+            ),
+            (
+                "Windows absolute diagnostic path",
+                lambda: validate_events(
+                    [
+                        clone_and_mutate(
+                            item,
+                            lambda value: value["payload"]["diagnostic"]["source"].update({"path": "C:\\work\\Site.hx", "origin": "external"})
+                            if value["event"] == "diagnostic"
+                            else None,
+                        )
+                        for item in dev_events
+                    ],
+                    validators["event"],
+                ),
+            ),
+            (
+                "diagnostic source ending before its column",
+                lambda: validate_events(
+                    [
+                        clone_and_mutate(
+                            item,
+                            lambda value: value["payload"]["diagnostic"]["source"].update({"endLine": 31, "endColumn": 17})
+                            if value["event"] == "diagnostic"
+                            else None,
+                        )
+                        for item in dev_events
+                    ],
+                    validators["event"],
+                ),
+            ),
+            (
+                "absolute diagnostic note path",
+                lambda: validate_events(
+                    [
+                        clone_and_mutate(
+                            item,
+                            lambda value: value["payload"]["diagnostic"].update({"notes": [{"message": "Base field is defined here", "source": {"path": "/opt/haxe/std/haxe/ds/StringMap.hx", "origin": "external", "line": 46}}]})
                             if value["event"] == "diagnostic"
                             else None,
                         )

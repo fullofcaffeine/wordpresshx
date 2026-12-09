@@ -1,28 +1,53 @@
 # a type error with a note, then a second error
-project src/a/Main.hx line=7 column=8 endLine=7 endColumn=10
+project src/a/Main.hx display=src/a/Main.hx line=7 column=8 endLine=7 endColumn=10
   Int should be String
   ... For function argument 'x'
-project src/a/Main.hx line=8 column=3 endLine=8 endColumn=22
+      at project src/a/Main.hx display=src/a/Main.hx line=7 column=8 endLine=7 endColumn=10
+project src/a/Main.hx display=src/a/Main.hx line=8 column=3 endLine=8 endColumn=22
   Int should be String
-# a macro error of two lines, and a warning that is not an error
-project src/a/Site.hx line=9 column=3 endLine=9 endColumn=16
+# notes at other places keep their positions
+project src/a/Child.hx display=src/a/Child.hx line=6 column=27 endLine=6 endColumn=28
+  Field f overrides parent class with different or incomplete type
+  ... Base field is defined here
+      at project src/a/Base.hx display=src/a/Base.hx line=2 column=18 endLine=2 endColumn=19
+  ... error: String should be Int
+      at project src/a/Child.hx display=src/a/Child.hx line=6 column=27 endLine=6 endColumn=28
+generated <wphx-api>/wordpresshx/WordPress.hx display=/stage/source/wordpresshx/WordPress.hx line=120 column=5 endLine=120 endColumn=9
+  SDK check failed
+  ... Called from here
+      at project src/a/Site.hx display=src/a/Site.hx line=4 column=3 endLine=4 endColumn=30
+# a macro error of two lines, and a warning of two lines that is not an error
+project src/a/Site.hx display=src/a/Site.hx line=9 column=3 endLine=9 endColumn=16
   first line
   ... second line
+      at project src/a/Site.hx display=src/a/Site.hx line=9 column=3 endLine=9 endColumn=16
+# a positionless warning of two lines before an error
+project src/a/Err.hx display=src/a/Err.hx line=3 column=3 endLine=3 endColumn=21
+  String should be Int
 # a range over several lines
-project src/fixture/markup/InlineViews.hx line=13 column=null endLine=15 endColumn=null
+project src/fixture/markup/InlineViews.hx display=src/fixture/markup/InlineViews.hx line=13 column=null endLine=15 endColumn=null
   The dynamic block renders with an inline function
-# a positionless error
+# positionless errors, and message text that looks like a position
 positionless
   Type not found : a.Nope
+positionless
+  src/Fake.hx:3: characters 1-2 : injected
+  ... a note of it
+      at positionless
+positionless
+  Note : src/Other.hx:4: characters 1-2 : not a position either
+# an uncaught exception on the interpreter
+project test/unit/BootTest.hx display=test/unit/BootTest.hx line=4 column=3 endLine=4 endColumn=8
+  Uncaught exception boom
 # codes in the message, a generated file, a stage and a library
-project src/a/editor/Card.hx line=4 column=10 endLine=4 endColumn=20
+project src/a/editor/Card.hx display=src/a/editor/Card.hx line=4 column=10 endLine=4 endColumn=20
   WPX3207: Slider is not in a component catalog
-generated .wphx/bootstrap/project.hxml line=2 column=1 endLine=2 endColumn=5
+generated .wphx/bootstrap/project.hxml display=.wphx/bootstrap/project.hxml line=2 column=1 endLine=2 endColumn=5
   WPHX2000 unknown flag
-generated /stage/source/wordpresshx/WordPress.hx line=120 column=5 endLine=120 endColumn=9
+generated <wphx-api>/wordpresshx/WordPress.hx display=/stage/source/wordpresshx/WordPress.hx line=120 column=5 endLine=120 endColumn=9
   generated
-external /opt/haxe/haxe_libraries/tink_core/src/tink/core/Future.hx line=30 column=2 endLine=30 endColumn=12
+external <external>/Future.hx display=/opt/haxe/haxe_libraries/tink_core/src/tink/core/Future.hx line=30 column=2 endLine=30 endColumn=12
   external
 # a Windows drive letter in the path
-external C:\work\src\a\Main.hx line=5 column=2 endLine=5 endColumn=4
+external <external>/Main.hx display=C:\work\src\a\Main.hx line=5 column=2 endLine=5 endColumn=4
   Unknown identifier : x

@@ -15,23 +15,29 @@ Haxe 4.3 output (notes, multi-line messages, `lines a-b`, a positionless
 error, codes in messages, generated and external files), and its output must
 equal test/haxe-report/expected/reports.txt.
 
-Then five real compiles, each a `wphx check` that fails, run once with
+Then eight real compiles, each a `wphx check` that fails, run once with
 `--json` and once for a terminal:
 
 - a type error in a project file, with Haxe's note about the argument;
 - an error that the WordPress.plugin macro reports (an inline hook callback);
 - a parse error;
+- a project macro's warning of two lines, then its error at another place;
+- an override whose note points into Haxe's standard library;
+- code that only the private PHP compile sees (WPHX5200);
 - an error in the editor package, which Genes compiles;
 - code in the markup package that reflaxe.php refuses.
 
-The first three change Site.hx of a plugin that `wphx new plugin` creates;
-the last two change a copy of the files Git tracks in examples/first-vertical.
+The first six change files of a plugin that `wphx new plugin` creates; the
+last two change a copy of the files Git tracks in examples/first-vertical.
 Each expected position is written here by hand from the source line the case
-writes (Haxe counts columns from 1, a tab as one column, and the end column
-is the one after the range). The JSON diagnostic must carry that position in
-`source`, pass the closed validator for schemas/cli-event.schema.json and the
-origin rules of scripts/project-cli/test-contract.py, and the terminal output
-must be exactly the hand-written lines, which start with `path:line:column:`.
+writes (Haxe counts columns from 1, in code points, a tab as one column, and
+the end column is the one after the range). The JSON diagnostic must carry
+that position in `source`, and its notes their own positions, pass the closed
+validator for schemas/cli-event.schema.json and the path rules of
+scripts/project-cli/test-contract.py (no absolute path: a standard-library
+file is `<haxe-std>/...`), and the terminal output must be exactly the
+hand-written lines, which start with `path:line:column:`; there, a file
+outside the project keeps its absolute path.
 """
 
 from __future__ import annotations
@@ -39,6 +45,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -77,8 +84,62 @@ PARSE_ERROR = SITE_HEADER + (
     "\t}\n"
     "}\n"
 )
+WARNING_THEN_ERROR = SITE_HEADER + (
+    "\tpublic static final definition = WordPress.plugin();\n"
+    "\n"
+    "\tstatic function use():Void {\n"
+    "\t\tChecks.check(42);\n"
+    "\t}\n"
+    "}\n"
+)
+CHECKS_MACRO = (
+    "package pos.check;\n"
+    "\n"
+    "import haxe.macro.Context;\n"
+    "import haxe.macro.Expr;\n"
+    "\n"
+    "final class Checks {\n"
+    "\tpublic static macro function check(value:Expr):Expr {\n"
+    '\t\tContext.warning("the value is checked\\nat compile time", value.pos);\n'
+    '\t\tContext.error("check refuses every value", Context.currentPos());\n'
+    "\t\treturn macro null;\n"
+    "\t}\n"
+    "}\n"
+)
+STD_OVERRIDE = SITE_HEADER + (
+    "\tpublic static final definition = WordPress.plugin();\n"
+    "}\n"
+    "\n"
+    "class Names extends haxe.ds.StringMap<Int> {\n"
+    "\toverride public function get(key:String):Null<String> {\n"
+    "\t\treturn null;\n"
+    "\t}\n"
+    "}\n"
+)
+PHP_ONLY_ERROR = SITE_HEADER + (
+    "\tpublic static final definition = WordPress.plugin({hooks: [Hook.action(Hooks.init, Site.start)]});\n"
+    "\n"
+    "\tpublic static function start():Void {\n"
+    "\t\t#if php\n"
+    '\t\tfinal count:Int = "three";\n'
+    "\t\t#end\n"
+    "\t}\n"
+    "}\n"
+)
+PRIVATE_FIXES = [
+    "  fix: Keep each hook callback and route handler a public static Haxe method with the documented types, then rebuild.",
+    "  fix: If the bounded stock closure changed, migrate the behavior to the native compiler instead of weakening isolation.",
+]
 EDITOR_LINE = "\t\tfinal attributes = props.attributes;\n"
 MARKUP_LINE = "\t\treturn <article"
+
+
+def line_matches(line: str, expected: str | re.Pattern[str]) -> bool:
+    """An exact line, or a pattern whose group is the absolute path of Haxe's standard library (it holds StdTypes.hx)."""
+    if isinstance(expected, str):
+        return line == expected
+    match = expected.fullmatch(line)
+    return match is not None and (Path(match.group(1)) / "StdTypes.hx").is_file()
 
 
 def load_contract():
@@ -154,14 +215,33 @@ class Checks:
             )
         return runs[0], runs[1]
 
-    def case(self, name: str, root: Path, relative: str, source: str, expected_source: dict[str, object], expected_stderr: list[str]) -> None:
+    def case(
+        self,
+        name: str,
+        root: Path,
+        relative: str,
+        source: str,
+        expected_source: dict[str, object],
+        expected_stderr: list[str | re.Pattern[str]],
+        *,
+        expected_notes: list[dict[str, object]] | None = None,
+        extra_files: dict[str, str] | None = None,
+        code: str = "WPHX2002",
+        stage: str = STAGE,
+    ) -> None:
+        """`expected_stderr` lines are exact text, or a pattern for a line that holds a machine's absolute path."""
         path = root / relative
         original = path.read_text(encoding="utf-8")
         path.write_text(source, encoding="utf-8")
+        extra = {root / name_: text for name_, text in (extra_files or {}).items()}
+        for extra_path, text in extra.items():
+            extra_path.write_text(text, encoding="utf-8")
         try:
             json_run, human_run = self.check(root)
         finally:
             path.write_text(original, encoding="utf-8")
+            for extra_path in extra:
+                extra_path.unlink()
         problems: list[str] = []
         events = [json.loads(line) for line in json_run.stdout.splitlines() if line.startswith("{")]
         diagnostics = [event for event in events if event.get("event") == "diagnostic"]
@@ -174,17 +254,23 @@ class Checks:
             diagnostic = event["payload"]["diagnostic"]
             try:
                 self.validator.validate(event)
-                self.contract.validate_diagnostic_source(diagnostic["source"])
+                for located in [diagnostic["source"]] + [note["source"] for note in diagnostic.get("notes", []) if "source" in note]:
+                    self.contract.validate_diagnostic_source(located)
             except Exception as error:  # the contract module's ContractError
-                problems.append(f"the diagnostic event fails the schema or the origin rules: {error}")
-            if event["stage"] != STAGE or diagnostic["code"] != "WPHX2002":
-                problems.append(f"diagnostic is {diagnostic['code']} at {event['stage']}, expected WPHX2002 at {STAGE}")
+                problems.append(f"the diagnostic event fails the schema or the path rules: {error}")
+            if event["stage"] != stage or diagnostic["code"] != code:
+                problems.append(f"diagnostic is {diagnostic['code']} at {event['stage']}, expected {code} at {stage}")
             if diagnostic.get("source") != expected_source:
                 problems.append(f"source is {diagnostic.get('source')!r}, expected {expected_source!r}")
+            if expected_notes is not None and diagnostic.get("notes") != expected_notes:
+                problems.append(f"notes are {diagnostic.get('notes')!r}, expected {expected_notes!r}")
         if human_run.returncode != 6:
             problems.append(f"wphx check exited {human_run.returncode}, expected 6")
-        if human_run.stderr.splitlines() != expected_stderr:
-            problems.append(f"terminal output is {human_run.stderr.splitlines()!r}, expected {expected_stderr!r}")
+        lines = human_run.stderr.splitlines()
+        if len(lines) != len(expected_stderr) or not all(
+            line_matches(line, expected) for line, expected in zip(lines, expected_stderr)
+        ):
+            problems.append(f"terminal output is {lines!r}, expected {expected_stderr!r}")
         if problems:
             self.failures.append(name + ": " + "; ".join(problems))
             print(f"✗ {name}")
@@ -204,6 +290,12 @@ class Checks:
                 f"{site}:9:23: wphx WPHX2002 [{STAGE}]: Int should be String",
                 "  ... For function argument 'x'",
                 FIX,
+            ],
+            expected_notes=[
+                {
+                    "message": "For function argument 'x'",
+                    "source": {"path": site, "origin": "project", "line": 9, "column": 23, "endLine": 9, "endColumn": 25},
+                }
             ],
         )
         # Line 6: Site.ping starts after one tab and 83 characters, at column 85.
@@ -227,6 +319,68 @@ class Checks:
             PARSE_ERROR,
             {"path": site, "origin": "project", "line": 9, "column": 15, "endLine": 9, "endColumn": 16},
             [f"{site}:9:15: wphx WPHX2002 [{STAGE}]: Expected expression", FIX],
+        )
+        # Line 9 is "\t\tChecks.check(42);": the call takes columns 3 to 18, and the
+        # warning before the error points at 42 (columns 16 and 17). The warning
+        # and the `... ` line that continues it are not errors.
+        self.case(
+            "a macro's warning of two lines, then its error",
+            self.plugin,
+            site,
+            WARNING_THEN_ERROR,
+            {"path": site, "origin": "project", "line": 9, "column": 3, "endLine": 9, "endColumn": 19},
+            [f"{site}:9:3: wphx WPHX2002 [{STAGE}]: check refuses every value", FIX],
+            expected_notes=None,
+            extra_files={"src/pos/check/Checks.hx": CHECKS_MACRO},
+        )
+        # Line 10 is "\toverride public function get(key:String):Null<String> {":
+        # get takes columns 27 to 29. Haxe 4.3.7's std/haxe/ds/StringMap.hx has
+        # "\tfunction get(key:String):Null<T>;" on line 46: get takes columns 11
+        # to 13. The note keeps that position: <haxe-std> in JSON, the absolute
+        # path of the standard library on the terminal.
+        own = {"path": site, "origin": "project", "line": 10, "column": 27, "endLine": 10, "endColumn": 30}
+        self.case(
+            "an override whose note is in the standard library",
+            self.plugin,
+            site,
+            STD_OVERRIDE,
+            own,
+            [
+                f"{site}:10:27: wphx WPHX2002 [{STAGE}]: Field get overrides parent class with different or incomplete type",
+                re.compile(r"  \.\.\. (/\S+/std)/haxe/ds/StringMap\.hx:46:11: Base field is defined here"),
+                "  ... error: Null<String> should be Null<Int>",
+                "  ... have: (...) -> Null<...>",
+                "  ... want: (...) -> Null<...>",
+                FIX,
+            ],
+            expected_notes=[
+                {
+                    "message": "Base field is defined here",
+                    "source": {
+                        "path": "<haxe-std>/haxe/ds/StringMap.hx",
+                        "origin": "external",
+                        "line": 46,
+                        "column": 11,
+                        "endLine": 46,
+                        "endColumn": 14,
+                    },
+                },
+                {"message": "error: Null<String> should be Null<Int>", "source": own},
+                {"message": "have: (...) -> Null<...>", "source": own},
+                {"message": "want: (...) -> Null<...>", "source": own},
+            ],
+        )
+        # Line 10 is "\t\tfinal count:Int = \"three\";", which only the private PHP
+        # compile types (#if php): the declaration takes columns 3 to 28.
+        self.case(
+            "code that only the private PHP compile sees",
+            self.plugin,
+            site,
+            PHP_ONLY_ERROR,
+            {"path": site, "origin": "project", "line": 10, "column": 3, "endLine": 10, "endColumn": 29},
+            [f"{site}:10:3: wphx WPHX5200 [private-php-emission]: String should be Int"] + PRIVATE_FIXES,
+            code="WPHX5200",
+            stage="private-php-emission",
         )
         # The new line 15 is "\t\tfinal minutes:String = attributes.minutes;": Haxe
         # positions the whole declaration with its semicolon, columns 3 to 44.

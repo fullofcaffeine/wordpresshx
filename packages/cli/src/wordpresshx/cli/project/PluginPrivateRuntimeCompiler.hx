@@ -20,6 +20,7 @@ import wordpresshx.cli.scaffold.ScaffoldJson;
 import wordpresshx.plan.PluginPlan;
 import wordpresshx.plan.PluginPlanCodec;
 import wordpresshx.plan.PluginPlanRules;
+import wordpresshx.cli.SourcePosition.SourceOrigin;
 
 using wordpresshx.cli.project.PluginPlanTools;
 
@@ -872,6 +873,8 @@ class PluginPrivateRuntimeCompiler {
 			fallback:String):T {
 		final transcript = StringTools.trim(Std.string(result.stdout) + Std.string(result.stderr));
 		final redacted = StringTools.replace(transcript, context.bootstrap.root + "/", "");
-		return invalid(redacted.length == 0 ? fallback : redacted, CompilerOutput.errors(context, transcript, workingDirectory, [temporaryRoot]));
+		return invalid(redacted.length == 0 ? fallback : redacted, CompilerOutput.errors(context, Std.string(result.stderr), workingDirectory, [
+			CompilerOutput.root(Path.join(temporaryRoot, "source"), "<wphx-api>", SourceOrigin.Generated)
+		]));
 	}
 }

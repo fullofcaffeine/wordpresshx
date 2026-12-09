@@ -15,6 +15,7 @@ import wordpresshx.cli.closedjson.JsonReader;
 import wordpresshx.cli.closedjson.JsonValue;
 import wordpresshx.plan.PluginPlan;
 import wordpresshx.plan.PluginPlanRules.RestRules;
+import wordpresshx.cli.SourcePosition.SourceOrigin;
 
 using wordpresshx.cli.project.PluginPlanTools;
 
@@ -275,7 +276,11 @@ class PluginMarkupCompiler {
 						if (StringTools.trim(line).length > 0 && line.indexOf(" : Warning : ") < 0) line
 				];
 				final transcript = redact(context, sdk, reflaxe, temporaryRoot, errors.join("\n"));
-				final positioned = CompilerOutput.errors(context, errors.join("\n"), Path.join(sdk, "packages/hxx"), [temporaryRoot]);
+				final positioned = CompilerOutput.errors(context, Std.string(result.stderr), Path.join(sdk, "packages/hxx"), [
+					CompilerOutput.root(temporaryRoot, "<markup-build>", SourceOrigin.Generated),
+					CompilerOutput.root(sdk, "<browser-sdk>", SourceOrigin.External),
+					CompilerOutput.root(reflaxe, "<reflaxe>", SourceOrigin.External)
+				]);
 				throw new CliFailure("WPHX2002", transcript.length == 0 ? "markup package typing failed" : transcript, 6, "haxe-typing-and-plan",
 					markupDirectory, [
 						"Fix the reported Haxe source error; code in the markup package must be code reflaxe.php compiles."
