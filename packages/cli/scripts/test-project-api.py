@@ -2383,6 +2383,8 @@ BLOCK_ROOT_MESSAGE = (
 BLOCK_ROOT_NEGATIVE = {
     "ConditionalRoot": (9, "<if {card.title.length > 0}><h2>{card.title}</h2></if>"),
     "HelperRoot": (9, "heading(card.title)"),
+    # The rule resolves Markup as Haxe does at the call: a project class of that name imported after the SDK's is not it.
+    "ShadowedEmpty": (11, "Markup.empty()"),
 }
 # Markup with a fragment at the top cannot be committed: Haxe Formatter 1.18,
 # which checks every committed module, breaks a fragment that follows
@@ -3432,6 +3434,13 @@ namespace {
         return htmlspecialchars($text, ENT_QUOTES);
     }
 
+    // Core's record of the block it renders, which WP_Block::render() sets.
+    final class WP_Block_Supports
+    {
+        /** @var array<string, mixed>|null */
+        public static $block_to_render = array('blockName' => 'probe-plugin/shelf');
+    }
+
     // A stand-in for WordPress's HTML API, only as much as the wrapper helper
     // uses, for simple markup: it finds the first tag (double-quoted values),
     // reads and sets its attributes, and writes that tag back. The lanes run
@@ -3506,8 +3515,11 @@ namespace {
         }
     }
 
-    // As core merges them for a block with a generated class, an additional CSS
-    // class and a padding: the root's value, a space, then the supports' value.
+    // Stands in for core only to test the wiring: which of the root's values
+    // reach core, and that core's attributes land on the root. It does not merge
+    // as core does (WordPress 7.0 puts the supports' style first, joins with ";"
+    // and lets the root's id replace the anchor); the blocks lane compares the
+    // merge with core's own in WordPress.
     /** @param array<string, string> $extra */
     function get_block_wrapper_attributes(array $extra = array()): string
     {
@@ -3566,6 +3578,12 @@ namespace {
     $GLOBALS['wrapperExtras'] = array();
     $result['noRoot'] = \Acme\Probe\PrivateBridge::renderShelf(array('size' => 1, 'label' => 'Text'));
     $result['noRootCore'] = array('extras' => $GLOBALS['wrapperExtras'], 'reports' => $GLOBALS['reports']);
+    // Outside a block render core names no block: the markup is returned as it is, without calling core.
+    \WP_Block_Supports::$block_to_render = null;
+    $GLOBALS['wrapperExtras'] = array();
+    $GLOBALS['reports'] = array();
+    $result['outsideRender'] = \Acme\Probe\PrivateBridge::renderNote(array());
+    $result['outsideRenderCore'] = array('extras' => $GLOBALS['wrapperExtras'], 'reports' => $GLOBALS['reports']);
     echo json_encode($result, JSON_UNESCAPED_SLASHES), "\n";
 }
 """
@@ -3579,7 +3597,7 @@ namespace {
 # render function gets the attributes array and the rebuilt list; it would
 # escape the title itself (server HXX), so the title arrives as stored.
 def wrapped_shelf(text: str) -> str:
-    """The shelf stand-in's root after the wrapper helper: core's style first, then the merged class, then its own attribute."""
+    """The shelf stand-in's root after the wrapper helper: the stand-in core's style, inserted after the tag name, then the class it returned, then the root's own attribute."""
     return '<ul style="padding:1px;" class="shelf wp-block-probe is-picked" data-kind="posts">' + html.escape(text) + "</ul>"
 
 
@@ -3616,7 +3634,7 @@ LOADER_ADAPTER_BEHAVIOR = {
         'loader probe.Shelves.newest that does not match a list of {id:Int,status:String in ["publish","draft"],title:String}; it rendered nothing.'
     ],
     # Only the declared fields, in declaration order; "yes" is no bool. The
-    # root's own style comes before core's, with a space.
+    # style is what the stand-in core returned for the root's own style.
     "note": '<p class="wp-block-probe is-picked" style="color:red; padding:1px;">'
     + html.escape('{"noted":{"shown":true},"note":{"title":"<b>Note</b>","done":true}}')
     + "</p>",
@@ -3626,6 +3644,10 @@ LOADER_ADAPTER_BEHAVIOR = {
     "wrapperExtras": [{"style": "color:red;"}, {"class": "shelf"}],
     "noRoot": html.escape('{"shelf":{"size":1,"label":"Text"},"posts":[{"id":7,"title":"<script>alert(1)</script> & \\"x\\"","status":"publish"},'
     '{"id":2147483647,"title":"","status":"draft"}]}'),
+    "outsideRender": '<p style="color:red;">'
+    + html.escape('{"noted":{"shown":true},"note":{"title":"<b>Note</b>","done":true}}')
+    + "</p>",
+    "outsideRenderCore": {"extras": [], "reports": []},
     "noRootCore": {
         "extras": [],
         "reports": [

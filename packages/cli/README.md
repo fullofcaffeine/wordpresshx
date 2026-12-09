@@ -1433,14 +1433,21 @@ block that should not get them turns them off with core's own flags,
 
 The adapter's `block_wrapper` helper does what a render.php does with its
 wrapper element. It calls `get_block_wrapper_attributes()` with the root's
-own `class`, `style`, `id` and `aria-label`, so core merges them its own way:
-the root's value, a space, then the supports' value. WordPress's HTML API
+own `class`, `style`, `id` and `aria-label`, so core merges them its own way.
+In WordPress 7.0 that is: the root's classes first, then the supports'
+classes, without repeats; the supports' style first, then the root's, joined
+with `;` and filtered by `safecss_filter_attr`; and for `id` and
+`aria-label`, the root's own value replaces the supports' one. So a root
+element that writes its own `id` drops the anchor chosen in the editor, as a
+render.php with its own `id` does. WordPress's HTML API
 (`WP_HTML_Tag_Processor`) reads the root's values and core's result, and
 writes each attribute onto the root, escaped. Nothing else in the markup
-changes. The helper runs only in the block's render callback, where core
-knows which block it renders; the markup function itself stays pure. Empty
-markup is returned as it is. Markup without a tag, which only a changed
-build can produce, is returned as it is too and reported through
+changes. The markup function itself stays pure. When core is not rendering
+a block (`WP_Block_Supports::$block_to_render` names none, as in core's own
+`WP_Block_Type::render()` or a direct call of the adapter), there are no
+supports to apply and core would warn, so the markup is returned as it is.
+Empty markup is returned as it is too. Markup without a tag, which only a
+changed build can produce, is returned as it is and reported through
 `_doing_it_wrong()`.
 
 The root must be the element WordPress treats as the block. Every `return`

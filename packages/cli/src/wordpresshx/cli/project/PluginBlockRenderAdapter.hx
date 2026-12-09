@@ -167,8 +167,12 @@ class PluginBlockRenderAdapter {
 
 		It does what a render.php does with its wrapper element: it calls
 		`get_block_wrapper_attributes()` with the root's own `class`, `style`,
-		`id` and `aria-label`, so core merges them its own way (the root's
-		value, a space, then the supports' value). WordPress's HTML API reads
+		`id` and `aria-label`, so core merges them its own way. In WordPress
+		7.0 the root's classes come first, then the supports' classes, without
+		repeats; the supports' style comes first, then the root's, joined with
+		`;` and filtered by `safecss_filter_attr`; and the root's own `id` or
+		`aria-label` replaces the supports' one, so a root with its own `id`
+		drops the anchor chosen in the editor. WordPress's HTML API reads
 		the root's values (`WP_HTML_Tag_Processor`, which decodes them), reads
 		core's attribute string back the same way, and writes each attribute
 		onto the root with `set_attribute`, which escapes it. Nothing else in
@@ -177,10 +181,14 @@ class PluginBlockRenderAdapter {
 		(`wordpresshx._internal.BlockWrapperRoot`).
 
 		WordPress calls the adapter inside `WP_Block::render()`, where core
-		knows which block it renders, so the helper runs only there. Empty
-		markup, the explicit way to render nothing, is returned as it is. Markup
-		with no tag, which only a changed build can produce, is returned as it
-		is too, and reported through `_doing_it_wrong()`; it is never fatal.
+		knows which block it renders. Outside it (core's own
+		`WP_Block_Type::render()`, or a direct call of the adapter)
+		`WP_Block_Supports::$block_to_render` names no block, core would warn,
+		and there are no supports to apply, so the markup is returned as it
+		is. Empty markup, the explicit way to render nothing, is returned as it
+		is. Markup with no tag, which only a changed build can produce, is
+		returned as it is too, and reported through `_doing_it_wrong()`; it is
+		never fatal.
 	**/
 	public static function wrapperMethod(plan:PluginPlan):PhpMethod {
 		final html = PhpVar("html");
@@ -196,6 +204,10 @@ class PluginBlockRenderAdapter {
 			PhpString(" rendered markup without a root element, so it has no block wrapper attributes; it was printed as it is."));
 		final body:Array<PhpStmt> = [
 			PhpIf(PhpBinop("===", PhpString(""), html), [PhpReturn(html)]),
+			// Core reads WP_Block_Supports::$block_to_render['blockName'] and warns when no block is being rendered.
+			PhpIf(PhpNot(PhpFunctionCall("isset", [
+				PhpArrayRead(PhpStaticProperty("\\WP_Block_Supports", "block_to_render"), PhpString("blockName"))
+			])), [PhpReturn(html)]),
 			PhpLocal("root", PhpNew("\\WP_HTML_Tag_Processor", [html])),
 			PhpIf(PhpNot(PhpMethodCall(root, "next_tag", [])), [
 				PhpExprStmt(PhpFunctionCall("\\_doing_it_wrong", [

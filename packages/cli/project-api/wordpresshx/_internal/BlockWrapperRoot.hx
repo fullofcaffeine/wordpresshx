@@ -33,8 +33,8 @@ import wordpress.hx.hxx._internal.HxxSyntax.HxxSyntaxChildren;
 class BlockWrapperRoot {
 	static inline final FRAGMENT = "__fragment__";
 
-	/** `Markup.empty`, imported or with its package. */
-	static final EMPTY = ["Markup.empty", "wordpress.hx.hxx.Markup.empty"];
+	/** The class whose `empty()` is the SDK's empty markup. */
+	static inline final MARKUP = "wordpress.hx.hxx.Markup";
 
 	/**
 		A build macro on the class that declares the render function `method`
@@ -47,7 +47,12 @@ class BlockWrapperRoot {
 		for (field in Context.getBuildFields()) {
 			switch field.kind {
 				case FFun(fn) if (field.name == method && fn.expr != null):
-					returns(fn.expr, value -> checkReturn(value, block, className));
+					final broken:Array<Expr> = [];
+					returns(fn.expr, value -> if (!wrapperRoot(value)) broken.push(value));
+					// Reported, not thrown: a thrown error would add a "Build failure" line at the rule's install site.
+					if (broken.length > 0) {
+						Context.reportError(message(block, className), broken[0].pos);
+					}
 				case _:
 			}
 		}
@@ -65,33 +70,48 @@ class BlockWrapperRoot {
 		}
 	}
 
-	static function checkReturn(value:Expr, block:String, renderFunction:String):Void {
+	/** Whether a returned value is one root element, or the SDK's empty markup. */
+	static function wrapperRoot(value:Expr):Bool {
 		if (isEmpty(value)) {
-			return;
+			return true;
 		}
 		final markup = markupLiteral(value);
-		final children = markup == null ? null : HxxParserAdapter.parseSyntax(markup);
-		if (children == null || !oneRoot(children)) {
-			Context.error("The dynamic block "
-				+ block
-				+ " renders with "
-				+ renderFunction
-				+
-				", which returns here something other than one element: the generated adapter adds core's block wrapper attributes (get_block_wrapper_attributes()) to the root element of the markup, as a render.php does, so each return gives one element at the top of its markup, or Markup.empty() to render nothing; put text, several elements, <if>, <for>, and calls of other markup functions inside that element",
-				value.pos);
-		}
+		return markup != null && oneRoot(HxxParserAdapter.parseSyntax(markup));
+	}
+
+	static function message(block:String, renderFunction:String):String {
+		return "The dynamic block "
+			+ block
+			+ " renders with "
+			+ renderFunction
+			+
+			", which returns here something other than one element: the generated adapter adds core's block wrapper attributes (get_block_wrapper_attributes()) to the root element of the markup, as a render.php does, so each return gives one element at the top of its markup, or Markup.empty() to render nothing; put text, several elements, <if>, <for>, and calls of other markup functions inside that element";
 	}
 
 	/**
-		`Markup.empty()`, as written: with `Markup` imported, or
-		with its package. Under another name it is not recognized, and the
-		return is reported.
+		A call of `empty()` on the SDK's `wordpress.hx.hxx.Markup`, whatever
+		name the code reaches it by: the class is resolved as Haxe resolves it
+		at the call, so a project class named `Markup` imported after the
+		SDK's is not mistaken for it.
 	**/
 	static function isEmpty(value:Expr):Bool {
 		return switch value.expr {
 			case EParenthesis(inner): isEmpty(inner);
-			case ECall(target, []): EMPTY.indexOf(ExprTools.toString(target)) >= 0;
+			case ECall({expr: EField(owner, "empty")}, []): classPath(owner) == MARKUP;
 			case _: false;
+		};
+	}
+
+	/** The class that a type expression such as `Markup` names, or null for any other expression. */
+	static function classPath(owner:Expr):Null<String> {
+		final type = try Context.typeof(owner) catch (error:haxe.Exception) return null;
+		return switch Context.follow(type) {
+			case TAnonymous(anonymous):
+				switch anonymous.get().status {
+					case AClassStatics(reference): reference.get().pack.concat([reference.get().name]).join(".");
+					case _: null;
+				}
+			case _: null;
 		};
 	}
 

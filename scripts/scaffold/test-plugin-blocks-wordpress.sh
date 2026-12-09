@@ -306,9 +306,18 @@ def check_dynamic(slug: str, block_name: str, version: str, document: dict[str, 
         "directNonArray": {"html": "", "doingItWrong": [adapter]},
         # Markup.empty(): nothing, not even a wrapper element, and no report.
         "emptyTitle": {"html": "", "doingItWrong": []},
+        # Called outside WP_Block::render(), where core renders no block: the render function's
+        # markup as it wrote it, without wrapper attributes, and no warning (below).
+        "directOutsideRender": {
+            "html": '<section class="typed-card" data-title="Direct"><h2>Direct</h2><p>2 items</p></section>',
+            "doingItWrong": [],
+        },
     }
+    if document.get("directOutsideRenderWarnings") != []:
+        raise SystemExit(f"the direct call warned: {document.get('directOutsideRenderWarnings')!r}")
     renders = dict(document.get("renders") or {})
     supports = renders.pop("supports", None)
+    hostile_supports = renders.pop("hostileSupports", None)
     # The supports case against the oracle: the same root attributes as core's own render.php
     # gives a block with the same block.json, apart from the generated class's name, and the
     # same markup inside. Core decides what applies: the facts below are what WordPress 7.0's
@@ -316,8 +325,11 @@ def check_dynamic(slug: str, block_name: str, version: str, document: dict[str, 
     oracle = document.get("oracle")
     if not isinstance(oracle, dict) or not isinstance(supports, dict) or supports.get("doingItWrong") != []:
         raise SystemExit(f"no oracle or supports render: {oracle!r} {supports!r}")
-    for name in ("defaults", "hostile", "emptyTitle", "supports"):
-        ours = supports["html"] if name == "supports" else renders[name]["html"]
+    if not isinstance(hostile_supports, dict) or hostile_supports.get("doingItWrong") != []:
+        raise SystemExit(f"no hostile supports render: {hostile_supports!r}")
+    special = {"supports": supports["html"], "hostileSupports": hostile_supports["html"]}
+    for name in ("defaults", "hostile", "emptyTitle", "supports", "hostileSupports"):
+        ours = special[name] if name in special else renders[name]["html"]
         if ours == "" or oracle[name] == "":
             if ours != oracle[name]:
                 raise SystemExit(f"{name}: the card rendered {ours!r}, the oracle {oracle[name]!r}")
@@ -335,6 +347,13 @@ def check_dynamic(slug: str, block_name: str, version: str, document: dict[str, 
     for declaration in ("color:#123456", "padding-top:10px", "padding-left:2em"):
         if declaration not in style:
             raise SystemExit(f"the styled card's root lacks {declaration}: {supports['html']}")
+    # Hostile supports values stay inside their attributes: the root has only its own and core's
+    # attributes, and the markup holds no element or handler that the values tried to add.
+    _, breakout, inner = compared_root(hostile_supports["html"], "wp-block-typed-cards-card")
+    if not set(breakout) <= {"class", "id", "style", "data-title"} or "<script" in hostile_supports["html"] or "<img" in hostile_supports["html"]:
+        raise SystemExit(f"a hostile supports value left its attribute: {hostile_supports['html']}")
+    if "onmouseover" in breakout or inner != "<h2>Hostile</h2><p>3 items</p></section>":
+        raise SystemExit(f"a hostile supports value changed the markup: {hostile_supports['html']}")
     # WordPress 7.0's anchor support writes the anchor as the root's id on the server too.
     anchor = styled.get("id")
     if anchor != "card-anchor":
@@ -350,8 +369,8 @@ def check_dynamic(slug: str, block_name: str, version: str, document: dict[str, 
         "block": block_name,
         "editorScript": handle,
         "renderCallback": "PrivateBridge::renderCard",
-        "renders": sorted(expected_renders) + ["supports"],
-        "wrapper": {"oracleCases": 4, "styledClasses": classes, "anchorId": anchor},
+        "renders": sorted(expected_renders) + ["hostileSupports", "supports"],
+        "wrapper": {"oracleCases": 5, "styledClasses": classes, "anchorId": anchor, "hostileRoot": breakout},
     }
 
 

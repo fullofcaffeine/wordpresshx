@@ -54,6 +54,9 @@ class PrivateBridge {
 		if ( '' === $html ) {
 			return $html;
 		}
+		if ( ! isset( \WP_Block_Supports::$block_to_render['blockName'] ) ) {
+			return $html;
+		}
 		$root = new \WP_HTML_Tag_Processor( $html );
 		if ( ! $root->next_tag() ) {
 			\_doing_it_wrong( 'Typed\\Cards\\PrivateBridge::block_wrapper', 'Typed Cards (typed-cards): block ' . \esc_html( $block_name ) . ' rendered markup without a root element, so it has no block wrapper attributes; it was printed as it is.', '0.0.0' );
