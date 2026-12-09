@@ -996,7 +996,7 @@ cannot construct the class.
 Every attribute is a `String`, `Int`, or `Bool` with a default and no
 `@:wpSource`; the render function takes one parameter per attribute, with the
 same name and type, in the order the class declares them, and then any of the
-plugin's settings (see
+plugin's settings classes (see
 [Settings in hooks, routes, and render functions](#settings-in-hooks-routes-and-render-functions)).
 The editor entry names the render function by its full path and must not
 import it: it is server HXX, which the Genes compile cannot type. The Genes
@@ -1198,48 +1198,154 @@ level 6 gate as `WPHX3400`, because reflaxe.php declares it as a plain
 `array` with no element type; reflaxe.php admits a read-only record (a
 `typedef` of `final` `String`, `Int`, and `Bool` fields, or a `final`
 `@:structInit` class of `public final` ones) as a markup
-function parameter, with a PHPDoc array shape that passes that gate, but
-no plugin lane passes one yet: a dynamic block's render function still
-takes one parameter per attribute and a settings page intro one per
-setting; and `wphx dev` with a markup package is untested. `scripts/scaffold/test-plugin-markup.py` checks
+function parameter, with a PHPDoc array shape that passes that gate. A
+settings class reaches a render function or an intro that way (see
+[Settings pages](#settings-pages)); a dynamic block's render function still
+takes one parameter per attribute; and `wphx dev` with a markup package is
+untested. `scripts/scaffold/test-plugin-markup.py` checks
 byte-identical builds, the hand-reviewed goldens in `test/plugin-markup`, the
 compile-negative cases (unsupported markup code, stock code that uses the
 package, a callback signature that differs between the two compiles, and a
 module in an SDK package), rewritten plans, a plugin with stock and markup
 callbacks, and two such plugins together on WordPress 7.0.
 
-### Settings page intro
+### Settings pages
 
-A settings page (`SettingsPage.options`, under the WordPress Settings menu)
-can print server HXX above its form. `intro` names a function of the markup
-package that takes the current value of each setting of the page, in the order
-`settings` lists them, each parameter named after its option and typed like
-the setting (`String` for a text field, `Bool` for a checkbox):
+A settings page under the WordPress Settings menu is one class whose fields
+are its settings. Each field's initializer is its default, `@:label` names
+it on the page, and everything WordPress needs is derived:
 
 ```haxe
-SettingsPage.options({
-    slug: "greeting-settings",
-    title: "Greeting settings",
-    menuTitle: "Greeting",
-    capability: SettingsCapability.ManageOptions,
+package greeting.settings;
+
+@:structInit final class GreetingSettings {
+    @:label("Greeting text") public final text = "Hello";
+    @:label("Shout the greeting") public final shout = true;
+}
+```
+
+```haxe
+WordPress.plugin({
     settings: [
-        Setting.field("greeting_settings_text", "Greeting text", Greeting.cleanText),
-        Setting.field("greeting_settings_shout", "Shout the greeting", Greeting.keepShout)
-    ],
-    intro: GreetingPage.intro
+        SettingsPage.of(GreetingSettings, {
+            title: "Greeting settings",
+            sanitize: {text: Greeting.cleanText},
+            intro: GreetingPage.intro
+        })
+    ]
 })
 ```
+
+What wphx derives:
+
+| Value | Rule | For `GreetingSettings` in `greeting-settings` |
+| --- | --- | --- |
+| Option name | The option prefix (the plugin slug with underscores, then `_`), then the field in snake case: each capital becomes `_` and its lowercase letter | `greeting_settings_text`, `greeting_settings_shout` |
+| Field kind | `String` gives a text input, `Bool` a checkbox | text, checkbox |
+| Default | The initializer, a literal or an inline constant; passed to `register_setting` and to every `get_option` | `"Hello"`, `true` |
+| Label | `@:label("...")`, or the field name in words | "Greeting text", "Shout the greeting" |
+| Page slug and settings group | The plugin slug for the first page listed; for a later page, the plugin slug, `-`, and the class name without a final `Settings` in lowercase words joined by hyphens | `greeting-settings` |
+| Title and menu entry | `title`, or the plugin name | "Greeting settings" |
+| Capability | `manage_options` | `manage_options` |
+
+The page's options object is optional; its fields are `title`, `sanitize`
+and `intro`.
+
+- **`sanitize`** maps fields to public static methods `(value:T) -> T`, with
+  `T` the field's type. WordPress calls the method before it stores a value
+  of that type; it can call it more than once for one save, so applying it
+  to its own result must give the same value. A field without one stores the
+  submitted value as it is: the text that `options.php` trimmed, or the
+  checkbox's state. That is also what WordPress stores for a registered
+  setting without a sanitize callback; every place that WordPressHx prints a
+  setting escapes it. Either way every setting is registered with the
+  adapter's `sanitize_<option>` callback, which checks the type first: a value
+  of another type (a form can submit `text[]=x`) keeps the stored value and
+  reports a settings error.
+- **`intro`** names server HXX that the page prints between its heading and
+  its form (next section).
+- **`@:option("greeting_settings_greeting")`** on a field names its option
+  instead. Renaming a field renames its option, which starts empty; name the
+  old option to keep stored values.
+
+The settings class is a `final` `@:structInit` class, alone in its module,
+outside the markup and editor packages, with only `public final` `String` and
+`Bool` fields that have constant initializers. `@:structInit` gives it the
+constructor that the generated adapter calls, and lets a test build one with
+an object literal, where left-out fields keep their defaults:
+`Kitchen.card({footer: "Fresh"})`.
+
+The stock typing compile fails at the class, the field, or the `SettingsPage.of`
+call for:
+
+- unknown metadata on a field (such as `@:lable`), metadata given twice, or
+  metadata that is not one literal string;
+- a field without an initializer, an initializer that is not a constant, a
+  type other than `String` or `Bool` (also `Null<String>`), a field that is
+  not `public final`, a method, a static member, or a constructor of its own;
+- a class that is not `@:structInit`, not final, generic, extends or
+  implements another type, has `@:native`, has no fields, shares its module,
+  or is in the markup or editor package;
+- a text default outside printable ASCII, such as one with a line break (the
+  plan receipt that wphx publishes beside the plugin is printable-ASCII JSON);
+- a field name with a digit or two capitals in a row (`showURL`: the message
+  says to write `showUrl`), or an option name over WordPress's 191
+  characters; an `@:option` without the plugin's prefix;
+- an option that WordPress itself stores, derived or named with `@:option`:
+  one that `populate_options()` creates in WordPress 7.0 (plugin `page` with
+  the field `onFront` would store `page_on_front`), another option core
+  writes (such as `sidebars_widgets`, `recently_activated`, or
+  `auto_update_plugins`), one that starts with `widget_` or `theme_mods_`, or
+  one that ends in `_children` (a taxonomy's hierarchy) or `user_roles`, where
+  WordPress keeps the roles after the site's table prefix (plugin `wp` with
+  `@:option("wp_user_roles")`);
+- two fields, in one class or two, that store one option;
+- a class listed twice, two classes that give one page slug (one class name
+  in two packages, or a later class named only `Settings`), a slug that is a
+  WordPress settings group, or two pages with one title;
+- an unknown option, a `sanitize` entry for a field the class does not have,
+  or a sanitize method of another type, in the markup package, or with more
+  than one parameter;
+- a page title or label that WordPress would print as HTML.
+
+The plugin plan records each page's class, and for each setting its field,
+option, kind and default, and its sanitize method. The plan reader checks a
+rewritten plan again: the slug the class and position give, the option the
+field gives (unless `@:option` named it), no core option, one page per class,
+a printable-ASCII default of the setting's kind, and the sanitize signature.
+Every plugin build then runs a plan check: a compile without output of the
+project's entry point (`entryPoint` in `wordpress-hx.json`, never a path from
+the plan), where `WordPress.plugin` compares what it derives with the plan,
+page by page and field by field. The adapter builds settings objects from the
+plan's fields in order, registers the plan's defaults, and calls the plan's
+sanitize methods, so a plan rewritten to swap two fields, change a default or
+a kind, drop or replace a sanitize method, or remove a page fails at the field,
+the `sanitize` entry, or the page (`WPHX5200`). So `WordPress.plugin` must be
+declared in the entry point class, the plan must name that file, and the
+check fails when the entry point declares no plugin. The check catches plan
+drift: a stale, edited, or rewritten plan file, or a plan writer that
+disagrees with the source. It does not stop a hostile project macro: project
+macros run arbitrary code in every compile, so one written to hide a rewrite
+could do so in both. A plugin whose only
+Haxe-owned behavior is a settings page builds too; its private runtime is
+then only the Haxe PHP runtime.
+
+### Settings page intro
+
+`intro` names a public static function of the markup package that takes the
+page's settings class and returns `ServerMarkup`:
 
 ```haxe
 package greeting.settings.markup;
 
+import greeting.settings.GreetingSettings;
 import wordpress.hx.hxx.ServerMarkup;
 
 final class GreetingPage {
-    public static function intro(greeting_settings_text:String, greeting_settings_shout:Bool):ServerMarkup {
-        return <section class="greeting-intro" data-greeting={greeting_settings_text}>
-            <p>Visitors see this greeting: <strong>{greeting_settings_text}</strong></p>
-            <if {greeting_settings_shout}><p>It is shouted.</p></if>
+    public static function intro(settings:GreetingSettings):ServerMarkup {
+        return <section class="greeting-intro" data-greeting={settings.text}>
+            <p>Visitors see this greeting: <strong>{settings.text}</strong></p>
+            <if {settings.shout}><p>It is shouted.</p></if>
         </section>;
     }
 }
@@ -1254,8 +1360,12 @@ public static function render_greeting_settings(): void {
 		return;
 	}
 	echo '<div class="wrap"><h1>' . \esc_html( \get_admin_page_title() ) . '</h1>';
+	$settings = array(
+		'text'  => self::setting_greeting_settings_text(),
+		'shout' => self::setting_greeting_settings_shout(),
+	);
 	/* phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- server HXX escaped every value in this markup */
-	echo \Greeting\Settings\Markup\Hx_8_greeting_8_settings_6_markup_12_GreetingPage::intro( self::setting_greeting_settings_text(), self::setting_greeting_settings_shout() );
+	echo \Greeting\Settings\Markup\Hx_8_greeting_8_settings_6_markup_12_GreetingPage::intro( $settings );
 	echo '<form action="options.php" method="post">';
 	\settings_fields( 'greeting-settings' );
 	\do_settings_sections( 'greeting-settings' );
@@ -1266,164 +1376,165 @@ public static function render_greeting_settings(): void {
 
 The form stays native because WordPress owns saving it: `settings_fields()`
 writes the settings group and the nonce that `options.php` checks, and
-`options.php` checks the capability and runs each value through its typed
-sanitize method. The intro sits outside the `<form>` element, so nothing it
-prints is submitted with the form. Each value reaches the intro as its field
-shows it, from the setting's generated method (see the next section): a
-stored text that is not a string is empty, and a checkbox is checked only
-when WordPress stored `true` or `"1"`. Server HXX escaped every
-value in the intro's markup, so the page prints it as is. The WordPress coding
-standard's escaping sniff cannot see that the markup class returns escaped
-HTML, so the CLI writes one fixed `phpcs:ignore` for that sniff on the line
-before that statement; it is the only escaping exception in the generated
-public PHP (`server-hxx-settings-intro` in `tooling/php-quality/toolchain.json`).
+`options.php` checks the capability and runs each value through the
+setting's sanitize callback. The intro sits outside the `<form>` element, so
+nothing it prints is submitted with the form. The intro receives the settings
+as a record, a PHP array that reflaxe.php reads as `$settings['text']`, with
+each value as its field shows it (next section). Server HXX escaped every
+value in the intro's markup, so the page prints it as is. The WordPress
+coding standard's escaping sniff cannot see that the markup class returns
+escaped HTML, so the CLI writes one fixed `phpcs:ignore` for that sniff on
+the line before that statement; it is the only escaping exception in the
+generated public PHP (`server-hxx-settings-intro` in
+`tooling/php-quality/toolchain.json`).
 
-The stock typing compile fails at the `intro:` reference when the function is
-not in the markup package, does not return exactly `ServerMarkup` (a
-`Null<ServerMarkup>` does not), or does not take exactly one parameter per
-setting with the option's name and the setting's type, in order. The plan
-reader rechecks a rewritten plan, and the reflaxe.php compile of the markup
-package checks the function again, so an `#if` that makes it return a `String`
-there fails as `WPHX2002` at the function. Limits: the intro is the only
-server HXX on the page; the fields still render through the Settings API, so a
-page whose whole body is HXX is not available; and `wphx dev` with an intro is
-untested. `packages/cli/scripts/test-project-api.py` checks the compile
-errors and, against stand-ins for the WordPress functions, the page method;
-`scripts/scaffold/test-plugin-settings.py` builds the plugin above, checks
-the generated page method, a rewritten plan, and the `#if` case, and on
-WordPress 7.0 checks the intro with the default and saved values, a hostile
-stored value escaped in the intro's attribute and text, a valid save, an
-invalid nonce, and a subscriber refused with 403.
+The stock typing compile fails at the `intro:` value when the function is not
+in the markup package, does not return exactly `ServerMarkup` (a
+`Null<ServerMarkup>` does not), or does not take exactly the page's settings
+class. The plan reader rechecks a rewritten plan, and the reflaxe.php compile
+of the markup package checks the function again, so an `#if` that makes it
+return a `String` there fails as `WPHX2002` at the function. Limits: the
+intro is the only server HXX on the page; the fields still render through the
+Settings API, so a page whose whole body is HXX is not available; and `wphx
+dev` with an intro is untested.
 
 ### Settings in hooks, routes, and render functions
 
-The rule: a parameter whose name starts with the plugin's option prefix (the
-slug with underscores, then `_`: `greeting_settings_` for `greeting-settings`)
-receives that setting, and comes after the values that WordPress passes to the
-function. In a hook callback that is the leading hook arguments the callback
-takes, which an action may leave out entirely; in a REST route handler, its
-path values; and in a dynamic block's render function, the block's
-attributes. For the settings page above:
+A hook callback, a REST route handler, or a dynamic block's render function
+reads settings through a parameter of a settings class, after the values
+WordPress passes to it: the leading hook arguments the callback takes (an
+action may take only settings), a route's path values, or a block's
+attributes. A misspelled field is Haxe's own error where it is read, with
+completion in the IDE:
 
 ```haxe
-WordPress.plugin({
-    hooks: [Hook.filter(Hooks.theTitle, Greeting.shoutTitle)],
-    routes: [Rest.get("/greeting", Public, Greeting.current)],
-    settingsPages: [/* the page above */]
-})
-```
-
-```haxe
-// WordPress passes the title; the checkbox setting follows it.
-public static function shoutTitle(title:String, greeting_settings_shout:Bool):String {
-    return greeting_settings_shout ? title + "!" : title;
+// WordPress passes the title; the settings object follows it.
+public static function shoutTitle(title:String, settings:GreetingSettings):String {
+    return settings.shout ? title + "!" : title;
 }
 
-// The route has no path values; it takes both settings.
-public static function current(greeting_settings_text:String, greeting_settings_shout:Bool):GreetingReply {
-    return {text: greeting_settings_text, shout: greeting_settings_shout};
+// The route has no path values.
+public static function current(settings:GreetingSettings):GreetingReply {
+    return {text: settings.text, shout: settings.shout};
 }
 
-// An action may take only settings: Hook.action(Hooks.init, Greeting.noteSettings).
-public static function noteSettings(greeting_settings_text:String):Void {}
-```
+// An action may take only settings, of more than one page.
+public static function noteSettings(greeting:GreetingSettings, signature:SignatureSettings):Void {}
 
-```haxe
-// In the markup package: the block's attribute `name`, then two settings.
-public static function render(name:String, greeting_settings_text:String, greeting_settings_shout:Bool):ServerMarkup {
-    return <p class="greeting-block" data-name={name}>{greeting_settings_text}, {name}<if {greeting_settings_shout}>!</if></p>;
+// In the markup package: the block's attribute `name`, then the settings.
+public static function render(name:String, settings:GreetingSettings):ServerMarkup {
+    return <p class="greeting-block" data-name={name}>{settings.text}, {name}<if {settings.shout}>!</if></p>;
 }
 ```
 
 Each setting gets one private generated method in `includes/PrivateBridge.php`.
 It is the only code that reads the option back; the field, the sanitize
-fallback, the intro, and every adapter call it:
+fallback, and every settings object go through it:
 
 ```php
 private static function setting_greeting_settings_text(): string {
-	$value = \get_option( 'greeting_settings_text', '' );
-	return \is_string( $value ) ? $value : '';
+	$value = \get_option( 'greeting_settings_text', 'Hello' );
+	return \is_string( $value ) ? $value : 'Hello';
 }
 
 private static function setting_greeting_settings_shout(): bool {
-	$value = \get_option( 'greeting_settings_shout', false );
-	return true === $value || '1' === $value;
+	$value = \get_option( 'greeting_settings_shout', true );
+	return false !== $value && '' !== $value && '0' !== $value;
 }
 
 public static function shoutTitle($title = null) {
 	if ( \is_string( $title ) ) {
-		return (string) \<private runtime class>::shoutTitle( $title, self::setting_greeting_settings_shout() );
+		return (string) \<private runtime>\greeting\settings\Greeting::shoutTitle( $title, new \<private runtime>\greeting\settings\GreetingSettings( self::setting_greeting_settings_text(), self::setting_greeting_settings_shout() ) );
 	}
 	...
 }
 ```
 
-The filter is registered with `accepted_args` 1, because only the title is a
-hook argument; it leaves out the post ID that `the_title` also passes. An
-action that takes only settings is registered with `accepted_args` 0, and its
-adapter has no parameters. The route adapter reads only path values from the
-request, and
-the render adapter passes `self::setting_greeting_settings_text()` and
-`self::setting_greeting_settings_shout()` after the attributes.
+Code that stock Haxe compiled (hook callbacks outside the markup package and
+route handlers) gets an instance of the settings class, built with the
+constructor `@:structInit` gives it; the readers never pass it null.
+Markup-package code, which reflaxe.php compiled, gets a record: the render
+adapter passes `array( 'text' => self::setting_greeting_settings_text(),
+'shout' => self::setting_greeting_settings_shout() )` after the attributes.
+The two lanes never pass a settings value to each other: each adapter builds
+the value for the one function it calls.
 
-Why the rule: WordPress returns whatever is stored, and any code can store
-any value with `update_option` (or a database import can), but the typed Haxe
+Why the rule: WordPress returns whatever is stored, and any code can store any
+value with `update_option` (or a database import can), but the typed Haxe
 methods and the reflaxe.php classes accept only their exact types. So a value
-is read as its form field shows it: a text that is not a PHP string is `''`,
-and a checkbox is true only for `true` (in the request that saved it) or
-`"1"` (read back). No other value reaches Haxe code, and every reader of one
-setting gets the same value. One consequence of WordPress 7.0's own
-`update_option` and `get_option`: code that skips the sanitizer and stores the
-integer `5` (or `1`) reads `''` (or `false`) for the rest of that request,
-because the object cache holds the integer, and `"5"` (or `true`) in later
-requests, which read the string from the database.
+is read as its form field shows it. A text reads a stored string. A checkbox
+reads true for the two ways WordPress stores a checked box, `true` (in the
+request that saved it) and `"1"` (read back), and false for an unchecked one,
+`false`, `""` or `"0"`. Any other stored value has the wrong PHP type and
+reads as the default, as does an option never saved. The default is passed to
+`get_option` as well as registered, so a read before `init` registers the
+setting gets it too, and other code that calls `get_option` after `init`
+without a default of its own gets the default with its PHP type. Saving a
+value equal to the default stores no row (`update_option` compares the value
+with what `get_option` returns), so such a site keeps following the declared
+default, and changing the default in a later version changes what it reads.
+A settings object reads every option of its page on each call. An option
+with a stored row is autoloaded with the others, so reading it costs no
+query. An option without a row (never saved, or saved equal to its default)
+costs one query the first time a request reads it; WordPress then caches its
+absence for the rest of the request. A hook that fires very often should
+take only the settings it needs.
+
+The filter is registered with `accepted_args` 1, because only the title is a
+hook argument. An action that takes only settings is registered with
+`accepted_args` 0, and its adapter has no parameters. The route adapter reads
+only path values from the request.
 
 The stock typing compile fails at the callback or handler reference, or at
-the render function, when:
+the render function, when a settings parameter:
 
-- a prefixed name is not a declared setting (the message lists the settings);
-- the parameter's type is not the setting's type: `String` for a text field,
-  `Bool` for a checkbox;
-- a WordPress value comes after a setting parameter, or a filter's first
-  parameter is prefixed. The filtered value must come first, so a name never
-  silently replaces a WordPress value with a setting;
-- a route path group starts with the prefix; or
-- a sanitize callback asks for a setting: it receives only the submitted
-  value.
+- has a class that the plugin does not list in `settings` (the message lists
+  the settings classes);
+- comes before a WordPress value, or stands in a filter's first place, where
+  the filtered value must be;
+- is optional, has a default, or is `Null<T>`; or
+- repeats a settings class.
 
-The plugin plan records which settings each render function takes: `wphx`
-types the editor entry first and passes its render functions to the stock
-compile, which reads their signatures (it sees only the signatures of the
-markup package). The plan reader checks every setting parameter again (a
-declared setting with its type, after the WordPress values, for a block that
-the editor entry declares). The reflaxe.php compile of the markup package
-then checks the whole render signature: the attributes in `block.json` order,
-then the recorded settings. The private stock compile, which compiles the
-hook callbacks and route handlers, checks each one against the plan by
-parameter name and type, so a plan rewritten to pass a setting where
-WordPress passes a value, or to swap two settings of one type, fails there at
-the method (`WPHX5200`). A rewritten plan fails in the plan reader
-(`WPHX3301`), in the private compile (`WPHX5200`), or at the render function
-(`WPHX2002`). A plugin plan exists only for a plugin: in a site project, a
-module named `<package>.editor.Editor` is ordinary project code, and the build
-ignores what the browser editor build says about it.
+A route's answer cannot hold a settings object, which it would send to anyone
+it answers: that field is a compile error too.
+
+The plugin plan records the settings classes each callback, handler and
+render function takes. The plan reader checks each again (a class of the
+plugin, at most once). The reflaxe.php compile of the markup package checks
+the whole render signature, and the private stock compile checks each hook
+callback and route handler, so a plan rewritten to pass a settings object
+where WordPress passes a value, or another settings class, fails there at the
+method (`WPHX2002` or `WPHX5200`). A plugin plan exists only for a plugin: in
+a site project, a module named `<package>.editor.Editor` is ordinary project
+code, and the build ignores what the browser editor build says about it.
 
 Limits: only these three entry points take settings; helper code and static
 initializers have no adapter and cannot read them. Only text and checkbox
-settings exist. The intro still takes every setting of its page, in order.
-`wphx dev` with settings parameters is untested.
-`packages/cli/scripts/test-project-api.py` checks the recorded plan (with a
-markup-package filter and an action that take settings), the compile errors
-(including the private compile's check), and, against stand-ins for the
-WordPress functions, a filter and an action with setting parameters and
-stored values of other types. `scripts/scaffold/test-plugin-settings.py` adds
-the filter, the route, the block, an `admin_menu` action and an `init` action
-that takes only settings to its plugin. It checks the generated readers and
-refuses rewritten plans: a render entry rewritten to other declared settings,
-the action's WordPress argument renamed to a setting, and two text settings
-swapped. On WordPress 7.0 it checks the route, the block on the public page,
-and the filtered title with the defaults, after a save, with a hostile value,
-and with an array and `"yes"` stored directly in the options.
+settings exist, with no description, sections, custom slug, menu title, or
+capability. Settings cannot be written from Haxe, and markup code reads them
+only as a parameter. `wphx dev` with settings is untested.
+`packages/cli/scripts/test-project-api.py` checks the recorded plan, 71
+positioned compile errors about settings (also the private compile's and
+the plan check's), and, against stand-ins for the WordPress functions, the generated
+page, sanitize callbacks with and without a Haxe method, readers that give the
+default for values of another PHP type, a filter and an action that take a
+settings object, and an intro that takes the record.
+`scripts/scaffold/test-plugin-settings.py` builds a plugin with two settings
+pages, a filter, a route, a block, an `admin_menu` action and an `init` action
+that takes only settings, checks the generated PHP, and refuses rewritten
+plans (22 in the plan reader, among them a plan that names another file as
+the declaration; 7 in the compiles that see the source: a render function,
+two hook callbacks, two fields swapped, a sanitize method dropped, a changed
+default, and a text setting turned into a checkbox), and builds a plugin
+with only a settings page, whose plan with the page removed fails the plan
+check. On
+WordPress 7.0 it checks the readers with the defaults (also `get_option`
+called by other code), that saving the defaults stores no row, that a cleared
+text and an unticked default-on box read back as saved, a valid save, an
+invalid nonce, an array refused by a setting with and without a sanitize
+method, a hostile value escaped in the field, the intro, the block and the
+route's JSON, a subscriber refused, and values of another PHP type stored
+directly reading as the defaults.
 
 ## Reading WordPress from plugin code: `wordpresshx.api`
 
@@ -1594,7 +1705,7 @@ offset or order options; and `wphx dev` with the API is untested.
 ## The plugin plan
 
 `WordPress.plugin` runs in the stock Haxe typing compile and writes what it
-collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v10`).
+collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v11`).
 `wphx` reads the plan, checks it again, and emits the PHP from it. The
 packaged compile-time API holds the shared parts, so the macro and the reader
 cannot drift apart:
@@ -1694,9 +1805,127 @@ plugins active and with no plugins. `error_reporting()`, the error handler,
 and what PHP logs and shows must be the same as WordPress documents. Each
 private runtime must have booted.
 
-Limits: `Boot` still calls `mb_internal_encoding('UTF-8')` when it boots.
-This changes the request only on a site whose `blog_charset` is not UTF-8.
-The checks run WordPress through PHP's command line, not through a web server.
+Limits: the checks run WordPress through PHP's command line, not through a
+web server. `Boot` also sets the multibyte encoding; see the next section.
+
+## Site requirements: mbstring and UTF-8
+
+A plugin with hook callbacks, REST routes or settings callbacks runs them in
+its private runtime, which is stock Haxe PHP. That runtime needs two things
+from the site:
+
+- **The PHP mbstring extension.** Stock Haxe compiles `String` methods to
+  mbstring functions: `length` to `mb_strlen`, `substr` and `charAt` to
+  `mb_substr`, `toUpperCase` to `mb_strtoupper`, and `String.fromCharCode`
+  to `mb_chr`. WordPress 7.0 itself requires only the json and hash
+  extensions.
+- **UTF-8 as the site encoding** (the `blog_charset` option, which is UTF-8
+  on every site that WordPress installs). These mbstring calls pass no
+  encoding, so they use PHP's internal encoding. WordPress sets that encoding
+  from `blog_charset` in `wp_set_internal_encoding()`, just after it loads
+  the plugin files. When the first private class loads, `Boot` calls
+  `mb_internal_encoding('UTF-8')` for the whole request. On a UTF-8 site this
+  changes nothing.
+
+Before this was fixed (`wordpresshx-khj.1.44`), a WordPressHx plugin did not
+check either one:
+
+- On a site whose `blog_charset` was ISO-8859-1, `mb_internal_encoding()` was
+  ISO-8859-1 at `plugins_loaded` and UTF-8 after the plugin's `init`
+  callback, for every later plugin, theme and core function.
+- On a PHP without mbstring, the first callback into Haxe (here `init`, on
+  every request) stopped with "Call to undefined function
+  mb_internal_encoding()".
+
+Setting the old encoding back after `Boot` does not help. The runtime's
+strings would then use the site's encoding: `"Café ☺".length` is 9 and not
+6, and `toUpperCase` and `charAt` break UTF-8 characters.
+
+So the generated loader, `includes/autoload.php`, first checks that
+`mb_internal_encoding` exists and that the site encoding is UTF-8. For the
+encoding it uses WordPress's own rule from `wp_set_internal_encoding()`: an
+empty or missing `blog_charset` counts as UTF-8, and otherwise
+`is_utf8_charset()` must accept it (it accepts `UTF-8` and `UTF8` in any
+case). If either check fails, the plugin does not start. The loader defines
+no polyfill, constant or class map, the plugin registers none of its hooks,
+and no Haxe code runs, so the request is the same as without the plugin.
+The plugin says why, with one of these messages:
+
+- `<Name> (<slug>) cannot run: it needs the PHP mbstring extension.`
+- `<Name> (<slug>) cannot run: it needs UTF-8 as the site encoding (the blog_charset option).`
+
+It shows the message in three places:
+
+- **At activation.** The plugin stops its own activation with `wp_die()`.
+  The Plugins screen shows the message on a WordPress error page with a
+  Back link, and the plugin stays inactive.
+- **On admin screens.** If the plugin was activated before the site changed,
+  users who can activate plugins see the message in an error notice. The
+  notice uses `all_admin_notices`, so it appears on site, Network Admin and
+  user admin screens.
+- **In the PHP error log**, after the code `WPHX5207`: on admin requests,
+  while WordPress activates the plugin, and under WP-CLI. Front-end, REST and
+  cron requests log nothing. Otherwise a plugin that does not start would add
+  one line per plugin to the error log on every page view, where nobody can
+  act on it.
+
+Every plugin with a private runtime that is built with this check tests the
+same site state, so all of them start or none does. A plugin without a
+private runtime, or one built before this check, does not test anything. The
+checks use the site's own setting, so a plugin does not start on a site whose
+`blog_charset` is not UTF-8 even if its code handles only ASCII text.
+
+The generated adapters need neither check. They test values with
+`is_string`, `is_int`, `is_bool` and `is_array`, compare strings byte by
+byte, check REST path strings with `wp_is_valid_utf8()` (which WordPress
+provides without mbstring too), and escape output with `esc_html`,
+`esc_attr` and `esc_url`, which use `blog_charset`. A plugin's markup package
+(server HXX compiled by reflaxe.php) does not use mbstring or the internal
+encoding: its `String.length` counts UTF-8 characters with
+`preg_split('//u')`. So a plugin with only blocks and a markup package has no
+private runtime and no check.
+
+`scripts/scaffold/error_probe.py` (`check_requirements`) checks this in
+WordPress 7.0, in the private runtime lane of `test-plugin-production.py`,
+with two WordPressHx plugins active. It runs two sites: one whose
+`blog_charset` is ISO-8859-1, and one whose PHP has no
+`mb_internal_encoding`. On each site:
+
+- WordPress loads, and neither private runtime boots;
+- every step returns what it returns without the plugins, and an ordinary
+  must-use plugin reads the encoding that WordPress set (ISO-8859-1, or none)
+  after each step;
+- neither loader constant (`HAXE_CUSTOM_ERROR_HANDLER`,
+  `WORDPRESSHX_PRIVATE_POLYFILLS_V1_SHA256`) is defined, and
+  `spl_autoload_functions()` is the same as without the plugins;
+- an administrator sees both notices, once each, on a site, a network and a
+  user admin screen;
+- a front-end request logs nothing, and an admin request logs both
+  `WPHX5207` messages;
+- activating a plugin stops with its message, logs it once, and the plugin
+  stays inactive; activating it again on a UTF-8 site with mbstring succeeds.
+
+Then it deletes `blog_charset`, and both plugins must start and pass the
+error-handling check as on a UTF-8 site. The same lane, and
+`test-plugin-settings.py`, require the encoding to stay UTF-8 in every step
+on a UTF-8 site, and the loader constants and class maps to be in place.
+
+Limits:
+
+- The official PHP image builds mbstring into PHP, so the lane removes only
+  `mb_internal_encoding` with `disable_functions`. Removing every mbstring
+  function would stop WordPress 7.0 itself, which picks its UTF-8 functions
+  with `extension_loaded('mbstring')`. A run by hand on a PHP 8.4 built
+  without mbstring (Alpine `php84` and `php84-mysqli`) showed the same
+  result: WordPress loads, no runtime boots, and the notices and the
+  activation message appear. CI does not run that PHP.
+- The Plugins screen check was made by hand over HTTP; the lane calls
+  `activate_plugin()` directly, and makes a request an admin request by
+  defining `WP_ADMIN` before WordPress loads, as `wp-admin/admin.php` does.
+  No check runs WP-CLI.
+- If other code changes the internal encoding after WordPress sets it, the
+  first callback into a private runtime sets it back to UTF-8.
+- The messages are in English and not translated.
 
 ## Installable plugin ZIP
 

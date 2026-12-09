@@ -575,6 +575,13 @@ function write_autoload_probe(string $temporary_root, string $stage_root, string
 		. "function add_filter( \$hook, \$callback, \$priority, \$accepted_args ) {\n"
 		. "\treturn true;\n"
 		. "}\n"
+		// The private runtime loader starts only on a UTF-8 site (WPHX5207).
+		. "function get_option( \$option, \$default_value = false ) {\n"
+		. "\treturn 'blog_charset' === \$option ? 'UTF-8' : \$default_value;\n"
+		. "}\n"
+		. "function is_utf8_charset( \$blog_charset = null ) {\n"
+		. "\treturn 'UTF-8' === \$blog_charset;\n"
+		. "}\n"
 		. "define( 'ABSPATH', __DIR__ );\n"
 		. '$status = require ' . var_export($stage_root . '/includes/autoload.php', true) . ";\n";
 	if ($has_private_runtime) {

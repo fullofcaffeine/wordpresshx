@@ -45,7 +45,8 @@ SLUG = "recipe-cards"
 # file carries the plugin header; includes/ holds the generated adapters and
 # the markup classes that reflaxe.php compiles from markup/RecipeCard.hx and
 # markup/SettingsIntro.hx (each path spells every package segment and the
-# class name with its length);
+# class name with its length), and reflaxe.php's String runtime, whose UTF-8
+# length the footer test in RecipeCard.render calls;
 # blocks/recipe/ holds the block files; private/wordpresshx/ holds the private
 # runtime's class map and inventory.
 EXPECTED_FILES = (
@@ -56,6 +57,7 @@ EXPECTED_FILES = (
     "includes/register-adapters.php",
     "includes/markup/modules/6_recipe/5_cards/6_markup/10_RecipeCard/10_RecipeCard.php",
     "includes/markup/modules/6_recipe/5_cards/6_markup/13_SettingsIntro/13_SettingsIntro.php",
+    "includes/markup/runtime/ReflaxePhpStringRuntime.php",
     "blocks/recipe/block.json",
     "blocks/recipe/editor.asset.php",
     "blocks/recipe/editor.js",
@@ -130,6 +132,8 @@ def build(cli: Path, scratch: Path) -> dict[str, object]:
     runtime_directory = "private/wordpresshx/runtime/" + plugin_production.expected_private_prefix(SLUG)[0].replace(".", "/") + "/"
     runtime_classes = [path for path in published if path.startswith(runtime_directory)]
     assert runtime_directory + "recipe/cards/Kitchen.php" in runtime_classes, published
+    # The adapter builds a CardSettings object for Kitchen.card with new.
+    assert runtime_directory + "recipe/cards/CardSettings.php" in runtime_classes, published
     assert sorted(set(published) - set(runtime_classes)) == sorted(EXPECTED_FILES), published
     plugin_production.assert_public_plugin_permissions(plugin)
     # The ZIP holds exactly the published folder, byte for byte, below one recipe-cards/ folder.

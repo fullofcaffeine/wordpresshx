@@ -17,6 +17,7 @@ import wordpresshx.cli.Content;
 import wordpresshx.cli.closedjson.JsonValue;
 import wordpresshx.cli.scaffold.ScaffoldJson;
 import wordpresshx.plan.PluginPlan;
+import wordpresshx.plan.PluginPlanCodec;
 import wordpresshx.plan.PluginPlanRules;
 
 using wordpresshx.cli.project.PluginPlanTools;
@@ -26,6 +27,9 @@ private typedef PrivateEntryMethod = {
 	final className:String;
 	final methodName:String;
 	final parameters:Array<PluginHookParameter>;
+
+	/** The settings objects the method takes after `parameters`; the adapter builds each from the stored settings. */
+	final settings:Array<PluginSettingsParameter>;
 
 	/** The planned return type of a hook or sanitize callback; null for a route handler, whose record the REST adapter checks. */
 	final result:Null<PluginHookValue>;
@@ -56,6 +60,7 @@ class PluginPrivateRuntimeCompiler {
 					className: callback.className,
 					methodName: callback.methodName,
 					parameters: callback.parameters,
+					settings: callback.settings,
 					result: callback.returnType
 				}
 		];
@@ -64,11 +69,14 @@ class PluginPrivateRuntimeCompiler {
 				className: handler.className,
 				methodName: handler.methodName,
 				parameters: handler.parameters,
+				settings: handler.settings,
 				result: null
 			});
 		}
-		if (callbacks.length == 0) {
-			invalid("private PHP compilation requires at least one compiler-resolved hook callback, route handler, or sanitize callback");
+		// A plugin whose only Haxe-owned behavior is a settings page still compiles: the
+		// adapter's settings methods ship with the private runtime.
+		if (callbacks.length == 0 && plan.settingsPages.length == 0) {
+			invalid("private PHP compilation requires at least one compiler-resolved hook callback, route handler, sanitize callback, or settings page");
 		}
 		assertNoEntryShadow(context);
 		final identity = PluginPrivateRuntimeIdentity.derive(plan);
@@ -132,8 +140,8 @@ class PluginPrivateRuntimeCompiler {
 		for (argument in PluginMarkupCompiler.stockArguments(context)) {
 			arguments.push(argument);
 		}
-		// The adapters pass values by the planned parameter names, a setting for a name
-		// with the option prefix, so the real methods must take exactly those names.
+		// The adapters pass the planned WordPress values and then a settings object for each
+		// planned settings class, so the real methods must take exactly those parameters.
 		arguments.push("-D");
 		arguments.push("wordpress-hx-private-callbacks=" + [for (callback in callbacks) plannedEntry(callback)].join(";"));
 		// The REST adapters check each answer against its planned type, so the real
@@ -248,6 +256,14 @@ class PluginPrivateRuntimeCompiler {
 		for (privateClass in privateClasses) {
 			if (!classmap.exists(privateClass)) {
 				invalid("compiler-resolved private callback class is absent from the authoritative class map: " + privateClass);
+			}
+		}
+		// The adapter builds each settings object a private method takes with `new`.
+		for (callback in callbacks) {
+			for (setting in callback.settings) {
+				if (!classmap.exists(identity.phpClass(setting.className))) {
+					invalid("settings class is absent from the authoritative class map: " + identity.phpClass(setting.className));
+				}
 			}
 		}
 		final classmapSource = classmapSource(classmap);
@@ -426,12 +442,11 @@ class PluginPrivateRuntimeCompiler {
 		return signatures.concat(PluginSettingsAdapter.signatures(plan));
 	}
 
-	/** The adapter method takes only the hook's arguments; setting parameters come from the options. */
+	/** The adapter method takes only the hook's arguments; settings objects come from the options. */
 	static function adapterSignature(plan:PluginPlan, callback:PluginHookCallback):String {
-		return callback.methodName + "(" + [
-			for (parameter in callback.parameters)
-				if (!plan.isSetting(parameter)) phpTypeName(parameter.type)
-		].join(",") + "):" + phpTypeName(callback.returnType);
+		return callback.methodName
+			+ "("
+			+ [for (parameter in callback.parameters) phpTypeName(parameter.type)].join(",") + "):" + phpTypeName(callback.returnType);
 	}
 
 	static function phpTypeName(type:PluginHookValue):String {
@@ -578,7 +593,11 @@ class PluginPrivateRuntimeCompiler {
 				+ "."
 				+ callback.methodName
 				+ "("
-				+ [for (parameter in callback.parameters) placeholder(parameter.type)].join(", ") + ");\n"];
+				+ [for (parameter in callback.parameters) placeholder(parameter.type)].concat([
+					// A settings class is a @:structInit class whose fields all have defaults.
+					for (_ in callback.settings)
+						"{}"
+				]).join(", ") + ");\n"];
 		return "package wordpresshx.privateentry;\n\n"
 			+ "/** Compiler-owned reachability root; the generated PHP file is discarded. */\n"
 			+ "final class Entry {\n"
@@ -586,6 +605,78 @@ class PluginPrivateRuntimeCompiler {
 			+ calls.join("")
 			+ "\t}\n"
 			+ "}\n";
+	}
+
+	/**
+		The plan check, run on every plugin build: a compile without output of
+		the configured entry point, which declares the plugin, with the plan's
+		settings as `PluginPlanCodec.settingsText` writes them.
+		`WordPress.plugin` compares them with what it derives from the source,
+		and `WordPress.checkPlannedPlugin` fails the compile when the entry
+		point declared no plugin. The adapter builds settings objects from the
+		plan's fields in order, registers the plan's defaults, and calls the
+		plan's sanitize methods, and the plan reader cannot tell which class
+		field a planned value comes from, so a rewritten plan that swaps fields,
+		changes a default, or drops a sanitize method or a page fails here, at
+		the source. The entry point comes from wordpress-hx.json, never from
+		the plan.
+	**/
+	public static function checkSettings(context:ProjectContext, plan:PluginPlan):Void {
+		final temporaryRoot = Fs.mkdtempSync(Path.join(Os.tmpdir(), TEMPORARY_PREFIX));
+		try {
+			final sourceRoot = Path.join(temporaryRoot, "source");
+			PluginMacroRuntime.writeProjectApi(sourceRoot);
+			final plannedSettings = Path.join(temporaryRoot, "planned-settings.txt");
+			Fs.writeFileSync(plannedSettings, PluginPlanCodec.settingsText(plan.settingsPages), {flag: "wx", mode: 0x180});
+			final arguments = ["-cp", sourceRoot];
+			final sourceRoots = [
+				for (root in context.bootstrap.sourceRoots)
+					Path.resolve(context.bootstrap.root, root).split("\\").join("/")
+			];
+			for (root in sourceRoots) {
+				arguments.push("-cp");
+				arguments.push(root);
+			}
+			for (define in [
+				"wordpress-hx-project-id=" + plan.slug,
+				"wordpress-hx-profile=" + plan.profile,
+				"wordpress-hx-source-roots=" + sourceRoots.join(","),
+				"wordpress-hx-plan-output=" + Path.join(temporaryRoot, "checked-plugin-plan.json"),
+				"wordpress-hx-entry-point=" + PluginMacroRuntime.entryPoint(context),
+				"wordpress-hx-planned-settings=" + plannedSettings
+			]) {
+				arguments.push("-D");
+				arguments.push(define);
+			}
+			for (argument in PluginMarkupCompiler.stockArguments(context)) {
+				arguments.push(argument);
+			}
+			arguments.push("--macro");
+			arguments.push("wordpresshx.WordPress.checkPlannedPlugin()");
+			arguments.push(PluginMacroRuntime.entryPoint(context));
+			arguments.push("--no-output");
+			final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("haxe", arguments, {
+				cwd: emptyWorkingDirectory(context, temporaryRoot),
+				encoding: "utf8",
+				timeout: 120000,
+				stdio: ["ignore", "pipe", "pipe"]
+			});
+			if (result.error != null) {
+				invalid("could not start the exact Haxe compiler for the plugin plan check");
+			}
+			if (result.status != 0) {
+				final transcript = StringTools.trim(Std.string(result.stdout) + Std.string(result.stderr));
+				final redacted = StringTools.replace(transcript, context.bootstrap.root + "/", "");
+				invalid(redacted.length == 0 ? "the plugin plan check failed" : redacted);
+			}
+			removeTemporary(temporaryRoot);
+		} catch (failure:haxe.Exception) {
+			removeTemporary(temporaryRoot);
+			throw failure;
+		} catch (failure:Error) {
+			removeTemporary(temporaryRoot);
+			throw failure;
+		}
 	}
 
 	/**
@@ -603,7 +694,7 @@ class PluginPrivateRuntimeCompiler {
 					case HookBool: "Bool";
 					case HookVoid | HookMarkup: invalid("a private callback parameter cannot be Void or ServerMarkup");
 				}
-		].join(",") + ")" + (result == null ? "" : ":" + switch result {
+		].concat([for (setting in callback.settings) setting.name + ":" + setting.className]).join(",") + ")" + (result == null ? "" : ":" + switch result {
 			case HookString: "String";
 			case HookInt: "Int";
 			case HookBool: "Bool";

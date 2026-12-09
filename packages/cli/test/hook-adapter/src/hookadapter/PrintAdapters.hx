@@ -3,6 +3,7 @@ package hookadapter;
 import reflaxe.php.ir.PhpClass;
 import reflaxe.php.ir.PhpClassKind;
 import reflaxe.php.ir.PhpDeclaration;
+import reflaxe.php.ir.PhpExpr;
 import reflaxe.php.ir.PhpFile;
 import reflaxe.php.ir.PhpIdentifier;
 import reflaxe.php.ir.PhpSourceRange;
@@ -15,8 +16,8 @@ using wordpresshx.cli.project.PluginPlanTools;
 
 /**
 	Prints the adapter class for a test-only action with parameters, a
-	String filter and an Int filter. `test_save` and `test_count` are not
-	reviewed contracts; the generator does not read contracts, so the public
+	String filter, an Int filter, and a filter whose Int argument comes before
+	a settings object. `test_save` and `test_count` are not reviewed contracts; the generator does not read contracts, so the public
 	`Hooks` list stays unchanged. The typed methods are in
 	`Acme\Probe\Runtime`: PHP 7.4, on which the adapters also run, reads
 	`Private` in a namespace name as the keyword.
@@ -27,6 +28,7 @@ final class PrintAdapters {
 			className: "probe.Site",
 			methodName: "onSave",
 			parameters: [{name: "postId", type: HookInt}, {name: "update", type: HookBool}],
+			settings: [],
 			returnType: HookVoid,
 			location: range(3, 2, 5, 3)
 		};
@@ -34,6 +36,7 @@ final class PrintAdapters {
 			className: "probe.Site",
 			methodName: "shout",
 			parameters: [{name: "title", type: HookString}],
+			settings: [],
 			returnType: HookString,
 			location: range(7, 2, 9, 3)
 		};
@@ -41,8 +44,17 @@ final class PrintAdapters {
 			className: "probe.Site",
 			methodName: "keepCount",
 			parameters: [{name: "count", type: HookInt}],
+			settings: [],
 			returnType: HookInt,
 			location: range(11, 2, 13, 3)
+		};
+		final stamp:PluginHookCallback = {
+			className: "probe.Site",
+			methodName: "stamp",
+			parameters: [{name: "title", type: HookString}, {name: "postId", type: HookInt}],
+			settings: [{name: "settings", className: "probe.Settings"}],
+			returnType: HookString,
+			location: range(15, 2, 17, 3)
 		};
 		final plan:PluginPlan = {
 			slug: "probe-plugin",
@@ -76,15 +88,23 @@ final class PrintAdapters {
 					hookName: "test_count",
 					priority: 10,
 					callback: keepCount
+				},
+				{
+					kind: Filter,
+					hookName: "test_stamp",
+					priority: 10,
+					callback: stamp
 				}
 			],
 			routes: [],
 			settingsPages: [],
 			blockRenders: []
 		};
+		// The settings object a callback gets, as PluginSettingsAdapter would build it.
+		final settingsObject = (settings:PluginSettingsParameter) -> PhpNew("\\Acme\\Probe\\Runtime\\" + settings.className.split(".").pop(), []);
 		final methods = [
 			for (callback in plan.callbacks())
-				PluginHookAdapter.method(plan, callback, "Acme\\Probe\\Runtime\\Site")
+				PluginHookAdapter.method(plan, callback, "Acme\\Probe\\Runtime\\Site", settingsObject)
 		];
 		final bridge = new PhpClass(PhpClassKindClass, PhpIdentifier.named("PrivateBridge"), PhpSourceRange.at("src/probe/Site.hx", 1, 1, 1, 2), null, [],
 			PluginHookAdapter.reportingProperties(plan), methods);

@@ -14,6 +14,7 @@
         "methodName": "onRestApiInit",
         "parameters": [],
         "returnType": "Void",
+        "settings": [],
         "sourcePath": "src/fixture/rest/Site.hx",
         "startColumn": 2,
         "startLine": 25
@@ -44,6 +45,7 @@
           {"name": "title", "type": "String"},
           {"name": "done", "type": "Bool"}
         ],
+        "settings": [],
         "sourcePath": "src/fixture/rest/Todos.hx",
         "startColumn": 2,
         "startLine": 41
@@ -68,6 +70,7 @@
           {"name": "text", "type": "String"},
           {"name": "times", "type": "Int"}
         ],
+        "settings": [],
         "sourcePath": "src/fixture/rest/Todos.hx",
         "startColumn": 2,
         "startLine": 45
@@ -92,6 +95,7 @@
           {"name": "title", "type": "String"},
           {"name": "done", "type": "Bool"}
         ],
+        "settings": [],
         "sourcePath": "src/fixture/rest/Todos.hx",
         "startColumn": 2,
         "startLine": 50
@@ -114,6 +118,7 @@
         "response": [
           {"name": "text", "type": "String"}
         ],
+        "settings": [],
         "sourcePath": "src/fixture/rest/Todos.hx",
         "startColumn": 2,
         "startLine": 54
@@ -138,6 +143,7 @@
             {"name": "done", "type": "Bool"}
           ]
         },
+        "settings": [],
         "sourcePath": "src/fixture/rest/Todos.hx",
         "startColumn": 2,
         "startLine": 58
@@ -176,6 +182,7 @@
             ]
           }
         ],
+        "settings": [],
         "sourcePath": "src/fixture/rest/Todos.hx",
         "startColumn": 2,
         "startLine": 62
@@ -203,6 +210,7 @@
               {"name": "slug", "type": "String"}
           ]
         },
+        "settings": [],
         "sourcePath": "src/fixture/rest/Todos.hx",
         "startColumn": 2,
         "startLine": 72
@@ -230,6 +238,7 @@
               {"name": "slug", "type": "String"}
           ]
         },
+        "settings": [],
         "sourcePath": "src/fixture/rest/Todos.hx",
         "startColumn": 2,
         "startLine": 86
@@ -250,6 +259,7 @@
         "response": [
           {"name": "value", "type": [{"name": "value", "type": "Int"}]}
         ],
+        "settings": [],
         "sourcePath": "src/fixture/rest/Todos.hx",
         "startColumn": 2,
         "startLine": 91
@@ -271,6 +281,7 @@
           {"name": "name", "type": "String"},
           {"name": "value", "type": {"items": [{"name": "name", "type": "String"}, {"name": "value", "type": "Int"}]}}
         ],
+        "settings": [],
         "sourcePath": "src/fixture/rest/Todos.hx",
         "startColumn": 2,
         "startLine": 95
@@ -281,7 +292,7 @@
       "permission": {"kind": "public"}
     }
   ],
-  "schema": "wordpress-hx.plugin-plan.v10",
+  "schema": "wordpress-hx.plugin-plan.v11",
   "settingsPages": [],
   "slug": "hook-tracer",
   "sourcePath": "src/fixture/rest/Site.hx",

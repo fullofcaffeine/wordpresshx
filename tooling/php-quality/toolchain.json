@@ -104,7 +104,7 @@
       },
       {
         "id": "fail-closed-loader-diagnostics",
-        "scope": "includes/autoload.php fixed WPHX5201 and WPHX5202 messages",
+        "scope": "includes/autoload.php fixed WPHX5201, WPHX5202 and WPHX5207 messages",
         "excludes": [
           "WordPress.PHP.DevelopmentFunctions.error_log_error_log"
         ],

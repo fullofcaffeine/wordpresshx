@@ -729,7 +729,7 @@ PLAN_TAMPERING = (
     (
         '"hooks":[',
         '"hooks":[{"callback":{"className":"typed.news.Site","endColumn":3,"endLine":2,"methodName":"bracketTitle",'
-        '"parameters":[{"name":"title","type":"String"}],"returnType":"String","sourcePath":"src/typed/news/Site.hx",'
+        '"parameters":[{"name":"title","type":"String"}],"returnType":"String","settings":[],"sourcePath":"src/typed/news/Site.hx",'
         '"startColumn":1,"startLine":1},"hook":"wp_insert_post_data","kind":"filter","priority":10},',
         "plugin hook wp_insert_post_data has neither a reviewed WordPress contract nor a declared one",
     ),
@@ -1157,6 +1157,7 @@ def exercise_private_runtime(
     wordpress_summary = json.loads(wordpress.stdout.splitlines()[-1])
     assert wordpress_summary["outcome"] == "passed"
     assert wordpress_summary["errorHandling"]["outcome"] == "passed"
+    assert wordpress_summary["errorHandling"]["runtimeRequirements"]["outcome"] == "passed"
     assert third_plan["kind"] == "plugin"
     return {
         "schema": "wordpress-hx.sdk024-private-runtime-result.v1",

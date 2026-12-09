@@ -1,6 +1,6 @@
 <?php
 /**
- * Settings > Recipe cards: a Settings API page with the card footer and the cooking-time switch.
+ * Settings > Recipe Cards: a Settings API page with the card footer and the cooking-time switch.
  *
  * @package RecipeCards
  */
@@ -25,7 +25,7 @@ function register_settings(): void {
 		'recipe_cards_footer',
 		array(
 			'type'              => 'string',
-			'default'           => '',
+			'default'           => 'Cooked with Recipe Cards',
 			'sanitize_callback' => __NAMESPACE__ . '\sanitize_footer',
 		)
 	);
@@ -34,7 +34,7 @@ function register_settings(): void {
 		'recipe_cards_show_time',
 		array(
 			'type'              => 'boolean',
-			'default'           => false,
+			'default'           => true,
 			'sanitize_callback' => 'rest_sanitize_boolean',
 		)
 	);
@@ -69,10 +69,10 @@ function sanitize_footer( $value ): string {
 }
 
 /**
- * Adds Settings > Recipe cards for administrators.
+ * Adds Settings > Recipe Cards for administrators.
  */
 function add_settings_page(): void {
-	add_options_page( 'Recipe cards', 'Recipe cards', 'manage_options', SETTINGS_PAGE, __NAMESPACE__ . '\render_settings_page' );
+	add_options_page( 'Recipe Cards', 'Recipe Cards', 'manage_options', SETTINGS_PAGE, __NAMESPACE__ . '\render_settings_page' );
 }
 
 /**

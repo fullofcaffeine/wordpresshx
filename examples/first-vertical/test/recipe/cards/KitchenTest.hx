@@ -24,6 +24,15 @@ final class KitchenTest {
 		equal(Kitchen.cleanFooter(long), Kitchen.cleanFooter(Kitchen.cleanFooter(long)));
 	}
 
+	public static function cardReadsTheSettings():Void {
+		final defaults:CardSettings = {};
+		equal("Cooked with Recipe Cards", Kitchen.card(defaults).footer);
+		equal(true, Kitchen.card(defaults).showTime);
+		final saved:CardSettings = {footer: "Serves four", showTime: false};
+		equal("Serves four", Kitchen.card(saved).footer);
+		equal(false, Kitchen.card(saved).showTime);
+	}
+
 	static function equal<T>(expected:T, actual:T):Void {
 		if (expected != actual) {
 			throw new haxe.Exception("expected " + Std.string(expected) + ", got " + Std.string(actual));

@@ -36,7 +36,7 @@ class PluginHookAdapter {
 	**/
 	public static function reportingProperties(plan:PluginPlan):Array<PhpProperty> {
 		for (callback in plan.callbacks()) {
-			if (Lambda.exists(callback.parameters, parameter -> !plan.isSetting(parameter))) {
+			if (callback.parameters.length > 0) {
 				return [new PhpProperty(PhpPrivate, true, id(REPORTING), PhpBool(false), PhpBoolType)];
 			}
 		}
@@ -68,17 +68,22 @@ class PluginHookAdapter {
 		gets `(int) $value`, so an `Int` filter's value that arrives as `'5'`
 		leaves the adapter as the int 5.
 
-		The callback's setting parameters, after the hook's arguments, are not
-		hook arguments: the adapter passes each setting's stored value through
-		its generated setting method, and WordPress passes only the hook's
-		arguments (accepted_args counts only those).
+		The callback's settings parameters, after the hook's arguments, are not
+		hook arguments: the adapter passes each one the settings object that
+		`settingsObject` builds from the stored settings, and WordPress passes
+		only the hook's arguments (accepted_args counts only those).
 	**/
-	public static function method(plan:PluginPlan, callback:PluginHookCallback, privateClass:String):PhpMethod {
+	public static function method(plan:PluginPlan, callback:PluginHookCallback, privateClass:String,
+			settingsObject:PluginSettingsParameter->PhpExpr):PhpMethod {
 		final source = PluginPhpTarget.source(callback.location);
-		final hookParameters = [for (parameter in callback.parameters) if (!plan.isSetting(parameter)) parameter];
+		final hookParameters = callback.parameters;
+		// callArguments lists the hook arguments first, in the order of
+		// callback.parameters, then the settings objects. An Int hook argument
+		// is passed as `(int) $name`, because hookIntCheck also accepts its
+		// decimal string.
 		final call = PhpStaticCall("\\" + privateClass, callback.methodName, [
-			for (argument in callArguments(plan, callback.parameters))
-				intArgument(hookParameters, argument)
+			for (index => argument in callArguments(hookParameters, callback.settings, settingsObject))
+				index < hookParameters.length && hookParameters[index].type == HookInt ? PhpCastInt(argument) : argument
 		]);
 		final typedCall:PhpStmt = switch callback.returnType {
 			case HookVoid: PhpExprStmt(call);
@@ -147,16 +152,14 @@ class PluginHookAdapter {
 	}
 
 	/**
-		The arguments of a call to a typed Haxe callback: each parameter's
-		adapter variable, or, for a setting parameter, the call to the
-		setting's generated method (PluginSettingsAdapter.read). The hook,
-		REST, and block render adapters all pass settings with this.
+		The arguments of a call to a typed Haxe method: each WordPress value's
+		adapter variable, then each settings object that `settingsObject`
+		builds (PluginSettingsAdapter.instance or record). The hook, REST, and
+		block render adapters all pass settings with this.
 	**/
-	public static function callArguments(plan:PluginPlan, parameters:Array<PluginHookParameter>):Array<PhpExpr> {
-		return [
-			for (parameter in parameters)
-				plan.isSetting(parameter) ? PluginSettingsAdapter.read(parameter.name) : PhpVar(parameter.name)
-		];
+	public static function callArguments(parameters:Array<PluginHookParameter>, settings:Array<PluginSettingsParameter>,
+			settingsObject:PluginSettingsParameter->PhpExpr):Array<PhpExpr> {
+		return [for (parameter in parameters) PhpVar(parameter.name)].concat([for (parameter in settings) settingsObject(parameter)]);
 	}
 
 	/**
@@ -169,7 +172,7 @@ class PluginHookAdapter {
 		`(int) $value` must then be within -2147483648..2147483647, as for an
 		int in `typeCheck`; `(int)` turns a decimal string beyond PHP's own int
 		range into another number, so it fails the comparison first.
-		`intArgument` passes `(int) $value` to the callback. Only hook arguments
+		`method` passes `(int) $value` to the callback. Only hook arguments
 		get this rule, because WordPress core passes documented int hook
 		arguments as numeric strings; the REST and block render adapters keep
 		`typeCheck`'s exact `Int`.
@@ -186,18 +189,6 @@ class PluginHookAdapter {
 			result = result == null ? check : PhpBinop("&&", result, check);
 		}
 		return result;
-	}
-
-	/**
-		`argument`, one of `callArguments`, as the hook adapter passes it: the
-		variable of an `Int` hook parameter as `(int) $name`, because
-		`hookIntCheck` also accepts its decimal string; anything else unchanged.
-	**/
-	static function intArgument(hookParameters:Array<PluginHookParameter>, argument:PhpExpr):PhpExpr {
-		return switch argument {
-			case PhpVar(name) if (Lambda.exists(hookParameters, parameter -> parameter.name == name && parameter.type == HookInt)): PhpCastInt(argument);
-			case _: argument;
-		};
 	}
 
 	/**

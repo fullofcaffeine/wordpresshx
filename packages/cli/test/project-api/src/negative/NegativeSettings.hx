@@ -10,10 +10,6 @@ final class NegativeSettings {
 		return value;
 	}
 
-	public static function cleanCount(value:Int):Int {
-		return value;
-	}
-
 	public static function maybeText(value:Null<String>):String {
 		return value == null ? "" : value;
 	}
@@ -24,5 +20,13 @@ final class NegativeSettings {
 
 	public static function isLong(value:String):Bool {
 		return value.length > 10;
+	}
+
+	public static function cleanWith(value:String, suffix:String):String {
+		return value + suffix;
+	}
+
+	public static function defaultText():String {
+		return "Hello";
 	}
 }

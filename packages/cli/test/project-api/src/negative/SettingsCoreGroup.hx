@@ -1,17 +1,11 @@
 package negative;
 
+import negative.settings.GreetingSettings;
 import wordpresshx.WordPress;
 
+/** Compiled as the plugin media: the first page's slug would be a WordPress settings group. */
 final class SettingsCoreGroup {
 	public static final definition = WordPress.plugin({
-		settingsPages: [
-			SettingsPage.options({
-				slug: "media",
-				title: "Greeting",
-				menuTitle: "Greeting",
-				capability: ManageOptions,
-				settings: [Setting.field("media_greeting", "Greeting", NegativeSettings.cleanText)]
-			})
-		]
+		settings: [SettingsPage.of(GreetingSettings)]
 	});
 }

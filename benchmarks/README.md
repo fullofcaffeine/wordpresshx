@@ -15,19 +15,23 @@ Recipe Cards' Haxe code needs **0.74 to 0.81 times** the twin's code tokens.
 The range comes from how the twin's PHP is laid out: 0.74 against the twin
 as written, in six PHP files, and 0.81 against the same PHP in one file. With
 the project configuration files counted, it is 0.81 to 0.89. Haxe needs less
-for the settings page, the REST routes, and the three routes that read posts
-through the typed WordPress API (0.47 to 0.52), and more for the block and
-for the action and filter. Other reasonable counting rules give Haxe 0.61 to
-0.76 (see [How much the counting rule matters](#how-much-the-counting-rule-matters)).
+for the settings page (0.51 to 0.54), the REST routes (0.63 to 0.70), and the
+three routes that read posts through the typed WordPress API (0.47 to 0.52),
+and more for the block and for the action and filter. Other reasonable
+counting rules give Haxe 0.59 to 0.72 (see
+[How much the counting rule matters](#how-much-the-counting-rule-matters)).
 One small plugin and one twin are not a general result.
 
 The ratio moved with the API: before REST answers could be lists, nested
 records and `Post` itself (`wordpresshx-khj.1.23`), the code ratio was 0.84
-to 0.92 (0.92 to 1.00 with configuration); before routes became one line
+to 0.91 (0.91 to 0.98 with configuration); before routes became one line
 each, with a path template and the plugin's REST namespace
-(`wordpresshx-khj.1.7`), 0.89 to 0.97 (0.96 to 1.05); and before block
+(`wordpresshx-khj.1.7`), 0.89 to 0.97 (0.95 to 1.04); and before block
 attributes came from field initializers (`wordpresshx-khj.1.5`), 0.92 to 1.01
-(1.00 to 1.09).
+(1.00 to 1.09). Settings as a class whose fields are the options
+(`wordpresshx-khj.1.6`) took the settings page from 0.54 to 0.57 to 0.51 to
+0.54. The code ratio stayed where it was, because the `card` route and the
+render function's settings reads came with that change, on both sides.
 The epic `wordpresshx-khj.1` tracks the work to make Haxe clearly shorter.
 
 ## The twin
@@ -40,13 +44,13 @@ WordPress developer would write it today:
 | --- | --- |
 | `recipe-cards.php` | The plugin header, and `require_once` of the five files below. |
 | `includes/hooks.php` | The `init` action, which marks the kitchen open for the request, and the `the_title` filter. |
-| `includes/rest-api.php` | `register_rest_route` for the public `convert/<grams>` route (a JSON-schema `integer` argument, so WordPress validates and casts it) and the `kitchen` route (a `permission_callback` that checks `edit_posts`). |
+| `includes/rest-api.php` | `register_rest_route` for the public `convert/<grams>` route (a JSON-schema `integer` argument, so WordPress validates and casts it), the public `card` route (the two settings, read with `get_option` and their defaults), and the `kitchen` route (a `permission_callback` that checks `edit_posts`). |
 | `includes/rest-posts.php` | Three routes that read WordPress, each answering posts as `{id, type, status, title, slug}` objects (`post_data`). `latest` (public): `get_bloginfo( 'name' )` and `get_posts` for the five newest published posts. `drafts` (`edit_posts`): `get_posts` for two drafts with `perm => 'editable'`, so WP_Query keeps other authors' drafts only for users who can edit them. `posts/<id>` (public): `get_post`, then an allow-list of the types `post` and `page` and the five core statuses, and `'publish'` or `current_user_can( 'read_post', $id )`, as the core REST posts endpoint decides; otherwise a 404 `WP_Error` with the core endpoint's code `rest_post_invalid_id`. The answers go through `rest_ensure_response`. |
 | `includes/block.php` | `register_block_type` from the built `block.json`. |
 | `src/recipe/block.json` | The block metadata, with `"render": "file:./render.php"`. |
 | `src/recipe/index.js` | The edit view in JSX, built with `@wordpress/scripts` 31.5.0 from the committed `package-lock.json`. |
-| `src/recipe/render.php` | The front end, with `get_block_wrapper_attributes` and `esc_html`. |
-| `includes/settings.php` | Settings > Recipe cards with the Settings API: `register_setting` with sanitize callbacks, `add_settings_field` for the text field and the checkbox, and the intro with the saved values escaped. `options.php` checks the nonce and the capability. |
+| `src/recipe/render.php` | The front end, with `get_block_wrapper_attributes` and `esc_html`. It reads the footer and the cooking-time setting with `get_option` and their defaults, because the settings are registered only in the admin. |
+| `includes/settings.php` | Settings > Recipe Cards with the Settings API: `register_setting` with defaults and sanitize callbacks, `add_settings_field` for the text field and the checkbox, and the intro with the saved values escaped. `options.php` checks the nonce and the capability. |
 
 A separate review of the twin judged it idiomatic and safe: no escaping,
 nonce, permission check or sanitizing is missing. It found no golfing. The
@@ -96,8 +100,16 @@ open `examples/first-vertical/src/` until both layouts passed the WordPress
 check and the routes were committed. The Haxe parts of the count were mapped
 in the next commit.
 
+The settings changes of `wordpresshx-khj.1.6` are not independent: the
+author of the Haxe change made them in the same pull request, from the
+updated checks. They are the non-empty footer default and the default-on
+cooking time in `register_setting`, the block and the new `card` route
+reading the settings with `get_option` and the same defaults, and the page
+title "Recipe Cards". They keep the twin's style: the settings are still
+registered on `admin_init`, so the front end passes each default again.
+
 These inputs are not free of Haxe, though. The README names the Haxe
-declarations (`Kitchen.open`, `SettingsPage.options`), and the checks compare
+declarations (`Kitchen.open`, `SettingsPage.of`), and the checks compare
 exact markup and messages that the Haxe build writes. The CLI README shows
 part of the Haxe `latest` handler, with the names of its answer's fields.
 
@@ -183,6 +195,7 @@ layout.
 | Only in the Haxe source | Tokens |
 | --- | ---: |
 | The typed route answers `Conversion` and `KitchenStatus` | 25 |
+| The typed route answer `CardInfo` | 15 |
 | The typed route answer `LatestPosts`, the site title and the posts | 18 |
 | CSS class names on the edit view's elements, and a placeholder | 20 |
 | The named constants `LATEST_COUNT` and `DRAFT_COUNT` (the twin writes `5` and `2`) | 14 |
@@ -193,7 +206,8 @@ the attribute's type and default, and the class needs no constructor.
 
 Removing the twin's 23 tokens of its own scope, or the 20 tokens of class
 names and placeholder in the Haxe edit view, moves the code ratio by about
-0.01 to 0.02 either way: 0.72 to 0.82 across both layouts.
+0.01 to 0.02 either way: 0.73 to 0.82 across both layouts.
+
 
 The typed route answers are part of what makes a route typed, so they stay
 in the count. Before `wordpresshx-khj.1.23`, the three routes that read posts
@@ -228,6 +242,8 @@ the wphx build:
   nonce;
 - the title filter in REST and on the public page;
 - the settings page: defaults, a valid save, a forged nonce and a subscriber;
+- the block on a public page and the `card` route, with the default settings,
+  after a save with the cooking time unticked, and after ticking it again;
 - the block in the editor with Playwright;
 - removal.
 
@@ -284,35 +300,39 @@ In short:
 
 Measured on 2026-12-04 with the sources in this directory and in
 `examples/first-vertical`, after REST answers could hold lists and records
-(`wordpresshx-khj.1.23`). "Ratio" is Haxe divided by twin: below 1.00 means
-Haxe needs less. "Files" is the twin as written; "one file" is the one-file
-layout.
+(`wordpresshx-khj.1.23`), settings became a class whose fields are the
+options, and Recipe Cards started to read them (`wordpresshx-khj.1.6`).
+"Ratio" is Haxe divided by twin: below 1.00 means Haxe needs less. "Files"
+is the twin as written; "one file" is the one-file layout.
 
 | Capability | Haxe tokens | Twin, files | Ratio | Twin, one file | Ratio |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Action and filter | 93 | 83 | 1.12 | 68 | 1.37 |
-| REST routes | 114 | 203 | 0.56 | 177 | 0.64 |
-| WordPress data API | 181 | 388 | 0.47 | 350 | 0.52 |
-| Dynamic block | 496 | 422 | 1.18 | 406 | 1.22 |
-| Settings page | 227 | 420 | 0.54 | 397 | 0.57 |
+| REST routes | 169 | 270 | 0.63 | 242 | 0.70 |
+| WordPress data API | 182 | 388 | 0.47 | 350 | 0.52 |
+| Dynamic block | 550 | 482 | 1.14 | 466 | 1.18 |
+| Settings page | 216 | 420 | 0.51 | 397 | 0.54 |
 | Plugin declaration | 42 | 51 | 0.82 | 23 | 1.83 |
 | Project config | 165 | 53 | 3.11 | 53 | 3.11 |
-| **Code (all but config)** | **1153** | **1567** | **0.74** | **1421** | **0.81** |
-| Total (with config) | 1318 | 1620 | 0.81 | 1474 | 0.89 |
+| **Code (all but config)** | **1252** | **1694** | **0.74** | **1546** | **0.81** |
+| Total (with config) | 1417 | 1747 | 0.81 | 1599 | 0.89 |
 
 | Lines | Haxe | Twin, files | Ratio | Twin, one file | Ratio |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | WordPress data API | 21 | 81 | 0.26 | 73 | 0.29 |
-| Code (all but config) | 152 | 319 | 0.48 | 290 | 0.52 |
-| Total (with config) | 213 | 337 | 0.63 | 308 | 0.69 |
+| Code (all but config) | 158 | 339 | 0.47 | 310 | 0.51 |
+| Total (with config) | 219 | 357 | 0.61 | 328 | 0.67 |
 
-Import lines are in the totals: 141 tokens on 15 lines in Haxe, 77 tokens on
+Import lines are in the totals: 155 tokens on 17 lines in Haxe, 77 tokens on
 17 lines in the twin as written, and 28 tokens on 4 lines in the one-file
 layout.
 
-"REST routes" is the `convert` and `kitchen` routes, as before the routes
-that read posts were added; it gained one token, the comma after the
-`kitchen` entry.
+"REST routes" is the `convert`, `card` and `kitchen` routes. The `card`
+route came with `wordpresshx-khj.1.6`: in Haxe its `Rest.get` entry, its
+handler and its answer type `CardInfo`; in the twin its
+`register_rest_route` call and callback. "Dynamic block" includes reading
+the two settings in the render function; "Settings page" includes the
+settings class.
 
 "Project config" is `wordpress-hx.json`, `package.json` and `.haxerc` on the
 Haxe side, and `package.json` in the twin. So "Total (with config)" compares
@@ -332,20 +352,24 @@ as a token: the hook `'init'` is 1 token in PHP, and `Hooks.init` is 3 in
 Haxe. Haxe imports name full package paths, such as
 `import wordpress.hx.gutenberg.block.BlockProps;` (11 tokens), against
 `import { useBlockProps } from '@wordpress/block-editor';` (7 tokens). Import
-lines are 69 of the block's 74-token gap.
+lines cost 76 tokens more than in the twin, more than the block's whole
+68-token gap.
 
 The same files under other rules (`count-density.py` prints this table):
 
 | Counting rule | Code: files | Code: one file | Total: files | Total: one file |
 | --- | ---: | ---: | ---: | ---: |
 | Tokens (the default rule) | 0.74 | 0.81 | 0.81 | 0.89 |
-| Non-whitespace characters | 0.61 | 0.64 | 0.68 | 0.70 |
-| Dotted names as one token | 0.61 | 0.67 | 0.69 | 0.76 |
-| Tokens without import lines | 0.68 | 0.73 | 0.76 | 0.81 |
+| Non-whitespace characters | 0.59 | 0.62 | 0.66 | 0.68 |
+| Dotted names as one token | 0.61 | 0.67 | 0.68 | 0.75 |
+| Tokens without import lines | 0.68 | 0.72 | 0.76 | 0.80 |
 
 The "WordPress data API" row under the same rules is 0.47 and 0.52 in tokens,
 0.33 and 0.34 in characters, 0.41 and 0.46 with dotted names as one token,
-and 0.43 and 0.46 without import lines (files, then one file).
+and 0.43 and 0.46 without import lines (files, then one file). The
+"Settings page" row is 0.51 and 0.54 in tokens, 0.39 and 0.36 in characters,
+0.43 and 0.45 with dotted names as one token, and 0.45 and 0.48 without
+import lines.
 
 Of these rules, the default one is the least favorable to Haxe. We keep it so
 that the result can be compared with NextJsHx's 1.72, which used the same kind
@@ -354,15 +378,19 @@ of token count.
 ## What the numbers mean
 
 - **Haxe saves the most where WordPress needs registration code.** The
-  settings page needs about half the tokens (0.54 to 0.57): one
-  `SettingsPage.options` declaration replaces `register_setting`,
-  `add_settings_section`, `add_settings_field`, the field callbacks and the
-  page callback. The routes need 0.56 to 0.64. Each route is one line,
+  settings page needs about half the tokens (0.51 to 0.54): the settings
+  class (each field a setting, its initializer the default) and one
+  `SettingsPage.of` entry replace `register_setting`, `add_settings_section`,
+  `add_settings_field`, the field callbacks and the page callback, and the
+  option names, slug and capability are derived. The twin also writes each
+  default again where the front end reads it, a shape the author of the Haxe
+  change chose when the twin gained those reads. The routes need 0.63 to
+  0.70. Each route is one line,
   `Rest.get("/convert/{grams}", Public, Kitchen.convert)`: the handler's
   typed parameter gives the path pattern and the argument schema, and the
   namespace is the plugin's own. Before `wordpresshx-khj.1.7` each route
   repeated its namespace and wrote the pattern as a PCRE, and the routes
-  needed 0.70 to 0.80.
+  needed 0.78 to 0.87.
 - **The typed WordPress API is about half as long as raw WordPress PHP
   (0.47 to 0.52), and about a third in characters (0.33 to 0.34).** The three
   `Rest.get` entries need 41 tokens against 101 for the twin's three
@@ -378,19 +406,20 @@ of token count.
   were most of the difference. Characters favor Haxe because the WordPress
   names are long: `$post->post_status`, `'permission_callback'`,
   `rest_ensure_response`.
-- **The block costs more in Haxe (1.18 to 1.22).** Import lines are 69 of
-  its 74 extra tokens. The attribute class (30 tokens, down from 81 with its
+- **The block costs more in Haxe (1.14 to 1.18).** Import lines cost 76
+  tokens more than in the twin, more than its 68 extra tokens: without them
+  the block row is 0.98 to 1.02. The attribute class (30 tokens, down from 81 with its
   former constructor) is now shorter than the same attributes in
   `block.json` (40 tokens). `EditAttributes.set(props, {dish: next})`
   (12 tokens, down from 14 for the selector form) is still longer than
   `setAttributes( { dish: value } )` (8 tokens).
-- **Fewer lines is not less code.** Haxe has 0.48 to 0.52 times the twin's
+- **Fewer lines is not less code.** Haxe has 0.47 to 0.51 times the twin's
   code lines but 0.74 to 0.81 times its tokens, because the WordPress PHP
   style puts each array member and argument on its own line.
 - **Layout and style move the result as much as the language.** Putting the
   twin's PHP in one file moves the code ratio from 0.74 to 0.81. Removing the
   edit-view and sanitizer differences moves it by 0.01 to 0.02. Changing the
-  counting rule moves it to between 0.61 and 0.76.
+  counting rule moves it to between 0.59 and 0.72.
 - **Tokens do not measure safety.** The same Haxe code also gets compile-time
   checks that the twin does not have: misspelt hooks, missing permissions,
   route parameters that do not match the path, and render functions that do
@@ -413,8 +442,9 @@ of token count.
   took 679 s of its 900 s budget on a recent `main` run. The other lanes take
   265 to 420 s, and this check adds an `npm ci` of about 1,500 packages, a
   WordPress site and a Playwright run. Both layouts, with the answers of
-  `wordpresshx-khj.1.23`, were checked locally on 2026-12-04 and passed (exit
-  code 0). CI runs only the count.
+  `wordpresshx-khj.1.23` and the settings that the block and the `card`
+  route read, were checked locally on 2026-12-04 and passed (exit code 0). CI
+  runs only the count.
 - **Only authored code is counted**, not reading time, compile time, how
   often a change breaks something, or the size of the generated plugin.
 - **Translations** are on neither side.

@@ -1,23 +1,16 @@
 package negative;
 
-import wordpress.hx.hxx.ServerMarkup;
+import fixture.settings.GreetingSettings;
 import wordpresshx.WordPress;
+import wordpress.hx.hxx.ServerMarkup;
 
+/** Only the markup package compiles server HXX. */
 final class SettingsIntroOutsidePackage {
 	public static final definition = WordPress.plugin({
-		settingsPages: [
-			SettingsPage.options({
-				slug: "hook-tracer",
-				title: "Greeting",
-				menuTitle: "Greeting",
-				capability: ManageOptions,
-				settings: [Setting.field("hook_tracer_greeting", "Greeting", NegativeSettings.cleanText)],
-				intro: render
-			})
-		]
+		settings: [SettingsPage.of(GreetingSettings, {intro: render})]
 	});
 
-	public static function render(hook_tracer_greeting:String):ServerMarkup {
-		return fixture.markup.GreetingIntro.text(hook_tracer_greeting);
+	public static function render(settings:GreetingSettings):ServerMarkup {
+		return null;
 	}
 }

@@ -27,12 +27,15 @@ const blockName = "recipe-cards/recipe";
 
 const postTitle = "Recipe: Lemon pancakes";
 const labelledTitle = "Lemon pancakes (recipe)";
+// The plugin's settings are at their defaults (test-first-vertical.py restores
+// them): the cooking time is shown and each card ends with the default footer.
+const footer = '<p class="recipe-card__footer">Cooked with Recipe Cards</p>';
 // Inserted with the defaults, then: dish typed, "Add 5 minutes" once (30 + 5),
 // and the vegetarian button once (false -> true).
 const firstContent = '<!-- wp:recipe-cards/recipe {"dish":"Lemon pancakes","minutes":35,"vegetarian":true} /-->';
 const firstCard =
   '<article class="recipe-card" data-dish="Lemon pancakes"><h3 class="recipe-card__dish">Lemon pancakes</h3>' +
-  '<p class="recipe-card__time">Ready in 35 minutes</p><p class="recipe-card__tag">Vegetarian</p></article>';
+  '<p class="recipe-card__time">Ready in 35 minutes</p><p class="recipe-card__tag">Vegetarian</p>' + footer + '</article>';
 // Then: a dish with an ampersand, "Add 5 minutes" twice more (35 + 10), and
 // the vegetarian button again (true -> false, the default, so the comment
 // leaves it out).
@@ -40,7 +43,7 @@ const secondDish = "Lemon & ricotta pancakes";
 const secondContent = '<!-- wp:recipe-cards/recipe {"dish":"Lemon \\u0026 ricotta pancakes","minutes":45} /-->';
 const secondCard =
   '<article class="recipe-card" data-dish="Lemon &amp; ricotta pancakes"><h3 class="recipe-card__dish">Lemon &amp; ricotta pancakes</h3>' +
-  '<p class="recipe-card__time">Ready in 45 minutes</p></article>';
+  '<p class="recipe-card__time">Ready in 45 minutes</p>' + footer + '</article>';
 
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
