@@ -468,7 +468,9 @@ correctly.
   also reads the Atom comments feed and runs the Add to Menu Ajax handler,
   and the check fails when one of those 21 hooks was not called. `month_link` and `day_link` keep the year now
   and still leave out the month, which `redirect_canonical()` and the
-  Breadcrumbs block pass as a piece of `?m=` such as `'05'`. Five multisite
+  Breadcrumbs block pass as a piece of `?m=` such as `'05'`. A crafted
+  `?m=0999` passes a year with a leading zero; that only skips the callback
+  with a report, so the year is not narrowed. Five multisite
   entries stay, with their reasons rewritten: core passes numeric strings
   there too, but the recorder does not run multisite. Removing the entries
   for `duplicate_comment_id` (null), `ngettext` (a float),

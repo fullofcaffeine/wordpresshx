@@ -15,7 +15,8 @@
  * of calls, and every contract position where an argument was missing or had
  * another type than the contract declares, with its PHP type and the call
  * site. An argument has a contract's type when the generated hook adapter
- * accepts it (wordpresshx_type_recorder_matches). It also answers every
+ * accepts it (wordpresshx_type_recorder_matches in type-matches.php, which
+ * test-wordpress.py copies next to the contracts). It also answers every
  * outgoing HTTP request with an empty response.
  */
 
@@ -46,28 +47,7 @@ function wordpresshx_type_recorder_site(): string
     return 'unknown';
 }
 
-/**
- * Whether a hook argument has a contract's type, by the rule of the generated
- * hook adapter (PluginHookAdapter.typeCheck and hookIntCheck): an Int is an
- * int, or the canonical decimal string of one, such as '5' but not '007',
- * within -2147483648..2147483647.
- *
- * @param mixed $value
- */
-function wordpresshx_type_recorder_matches(string $type, $value): bool
-{
-    switch ($type) {
-        case 'String':
-            return is_string($value);
-        case 'Int':
-            return (is_int($value) || (is_string($value) && (string) (int) $value === $value))
-                && (int) $value >= -2147483648 && (int) $value <= 2147483647;
-        case 'Bool':
-            return is_bool($value);
-        default:
-            return true;
-    }
-}
+require_once '/opt/wordpresshx/type-matches.php';
 
 foreach ($wordpresshx_contracts as $hook => $contract) {
     foreach (array(PHP_INT_MIN => 'caller', 10 => 'priority 10', 100 => 'priority 100') as $priority => $stage) {

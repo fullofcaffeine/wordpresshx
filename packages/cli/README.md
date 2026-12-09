@@ -382,7 +382,9 @@ back unchanged, as the string. `Bool` and `String`
 arguments are never converted: `'1'` is not a `Bool`, and `5` is not a
 `String`. REST route values and block attributes keep their exact checks.
 `packages/cli/scripts/test-project-api.py` runs the generated adapter on 26
-edge values, on the host's PHP and on PHP 7.4 and 8.4.
+edge values, on the host's PHP and on PHP 7.4 and 8.4, and checks that the
+core hook type recorder's rule (`scripts/wordpress-hooks/type-matches.php`)
+accepts the same ones.
 
 ### WordPress core hooks: `CoreHooks`
 
@@ -449,7 +451,10 @@ contract.
   `get_option( 'comments_notify' )`, the string `'1'`, so it has no
   contract; `month_link` documents `int $month`, but `redirect_canonical()`
   passes a piece of `?m=` such as `'05'`, which is not an `Int`, so
-  `CoreHooks.monthLink` stops after the year. Database IDs that arrive as
+  `CoreHooks.monthLink` stops after the year (`day_link` too). The year
+  stays: only a crafted request such as `?m=0999` passes a year with a
+  leading zero, and then the adapter skips the callback and writes a
+  `_doing_it_wrong()` report to the debug log, nothing else. Database IDs that arrive as
   numeric strings need no entry, because an `Int` accepts them. Five
   multisite entries still leave out such a value, because the recorder does
   not run multisite. The list has 28 entries.

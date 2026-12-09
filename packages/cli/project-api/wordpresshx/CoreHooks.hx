@@ -2313,7 +2313,9 @@ final class CoreHooks {
 		Left out: `$month` (`int`) and the arguments after it. Narrowed by
 		scripts/wordpress-hooks/overrides.json: documented as int $month and $day, but
 		redirect_canonical() passes substr() pieces of ?m=, such as '05', which is not the decimal form of
-		an Int (wp-includes/canonical.php line 287).
+		an Int (wp-includes/canonical.php line 287). The year stays in the contract: only a crafted ?m=
+		such as ?m=0999 passes a year with a leading zero, which skips the callback with a
+		_doing_it_wrong() report (debug-log noise, no other effect).
 	**/
 	public static final dayLink:FilterHook<(daylink:String, year:Int) -> String> = new FilterHook("day_link");
 
@@ -5499,7 +5501,9 @@ final class CoreHooks {
 		Left out: `$month` (`int`). Narrowed by scripts/wordpress-hooks/overrides.json: documented as int
 		$month, but redirect_canonical() and the Breadcrumbs block pass substr() pieces of ?m=, such as
 		'05' for May, which is not the decimal form of an Int (wp-includes/canonical.php line 284,
-		wp-includes/blocks/breadcrumbs.php line 395).
+		wp-includes/blocks/breadcrumbs.php line 395). The year stays in the contract: only a crafted ?m=
+		such as ?m=0999 passes a year with a leading zero, which skips the callback with a
+		_doing_it_wrong() report (debug-log noise, no other effect).
 	**/
 	public static final monthLink:FilterHook<(monthlink:String, year:Int) -> String> = new FilterHook("month_link");
 

@@ -268,6 +268,7 @@ def record_types(site: object, contracts: dict[str, dict[str, object]], scratch:
     table.write_text(json.dumps(contracts))
     site.copy(table, "/opt/wordpresshx/core-contracts.json")
     site.copy(ROOT / "scripts/wordpress-hooks/type-driver.php", "/opt/wordpresshx/type-driver.php")
+    site.copy(ROOT / "scripts/wordpress-hooks/type-matches.php", "/opt/wordpresshx/type-matches.php")
     site.copy(ROOT / "scripts/examples/first-vertical-wordpress.php", "/opt/wordpresshx/first-vertical-wordpress.php")
     site.run("exec", "--no-TTY", SERVICE, "mkdir", "-p", "/var/www/html/wp-content/mu-plugins")
     site.copy(ROOT / "scripts/wordpress-hooks/type-recorder.php", MU_PLUGIN)

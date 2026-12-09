@@ -16,7 +16,9 @@ typed method on matching arguments and report _doing_it_wrong only on
 mismatched ones. An Int argument may be an int or the canonical decimal
 string of one; the Int filter gets every edge value from a hand-written
 table, which must give the hand-written outcome on the host's PHP and in the
-pinned PHP 7.4 and 8.4 images (docker/images.lock.json).
+pinned PHP 7.4 and 8.4 images (docker/images.lock.json). The core hook type
+recorder's rule (scripts/wordpress-hooks/type-matches.php) must accept
+exactly the values the adapter passes on, in the same runs.
 
 WordPress 7.0 core hooks have generated contracts in wordpresshx.CoreHooks
 (scripts/wordpress-hooks/generate.sh). Every public field of CoreHooks must
@@ -1360,6 +1362,7 @@ namespace {
     }
 
     require $argv[1];
+    require $argv[2];
     $results = array(
         'actionMatch' => \Acme\Probe\PrivateBridge::onSave(7, true),
         // WordPress core passes many int IDs as numeric strings.
@@ -1423,12 +1426,22 @@ namespace {
     );
     \Acme\Probe\Runtime\Site::$calls = array();
     $observed['edges'] = array();
+    $observed['recorderAccepts'] = array();
     foreach ($edges as $label => $value) {
         $reports = count($wrong);
         $filtered = \Acme\Probe\PrivateBridge::keepCount($value);
         $observed['edges'][$label] = array(gettype($filtered) . ' ' . json_encode($filtered), count($wrong) - $reports);
+        // The type recorder's copy of the rule, on the same value.
+        $observed['recorderAccepts'][$label] = wordpresshx_type_recorder_matches('Int', $value);
     }
     $observed['edgeCalls'] = \Acme\Probe\Runtime\Site::$calls;
+    // No conversion for the other types in the recorder either.
+    $observed['recorderOther'] = array(
+        wordpresshx_type_recorder_matches('Bool', true),
+        wordpresshx_type_recorder_matches('Bool', '1'),
+        wordpresshx_type_recorder_matches('String', '5'),
+        wordpresshx_type_recorder_matches('String', 5),
+    );
     echo json_encode($observed), "\n";
 }
 """
@@ -1508,7 +1521,11 @@ ADAPTER_BEHAVIOR = {
         "object": ["object {}", 1],
     },
     "edgeCalls": ["keepCount(5)", "keepCount(0)", "keepCount(-7)", "keepCount(2147483647)", "keepCount(-2147483648)", "keepCount(5)"],
+    "recorderOther": [True, False, True, False],
 }
+# The recorder accepts exactly the edge values that leave the filter without
+# a report, from the hand-written outcomes above.
+ADAPTER_BEHAVIOR["recorderAccepts"] = {label: reports == 0 for label, (_, reports) in ADAPTER_BEHAVIOR["edges"].items()}
 
 
 def php_images() -> list[str]:
@@ -1547,18 +1564,20 @@ def check_adapter_shapes(scratch: Path) -> None:
     bridge.write_text(printed.stdout, encoding="utf-8")
     runner = adapters / "run-adapters.php"
     runner.write_text(ADAPTER_RUNNER, encoding="utf-8")
-    runs = [["php", "-d", "error_reporting=-1", str(runner), str(bridge)]]
+    matches = adapters / "type-matches.php"
+    matches.write_bytes((REPOSITORY / "scripts/wordpress-hooks/type-matches.php").read_bytes())
+    runs = [["php", "-d", "error_reporting=-1", str(runner), str(bridge), str(matches)]]
     for image in php_images():
         runs.append(
             [
                 "docker", "run", "--rm", "--network", "none",
                 "--mount", f"type=bind,src={adapters},dst=/work,readonly",
-                image, "php", "-d", "error_reporting=-1", "/work/run-adapters.php", "/work/PrivateBridge.php",
+                image, "php", "-d", "error_reporting=-1", "/work/run-adapters.php", "/work/PrivateBridge.php", "/work/type-matches.php",
             ]
         )  # fmt: skip
     for command in runs:
         executed = subprocess.run(command, text=True, capture_output=True, check=False)
-        label = "host php" if command[0] == "php" else command[-6]
+        label = "host php" if command[0] == "php" else command[-7]
         if executed.returncode != 0 or executed.stderr or json.loads(executed.stdout) != ADAPTER_BEHAVIOR:
             raise SystemExit(f"{label}: generated hook adapters behaved unexpectedly:\n{executed.stdout}{executed.stderr}")
 
