@@ -9,8 +9,9 @@ This is the example for milestone M1 (`wordpresshx-sdk-plan.5`). It uses each
 plugin capability on `main` once: an action, a filter, a public REST route, a
 REST route that needs a capability, three REST routes that read posts and the
 site's name from WordPress, a dynamic block whose front end is server HXX,
-and a settings page whose settings the block, a public REST route and the
-page's intro read.
+a second dynamic block whose server HXX lists posts that a loader read from
+WordPress, and a settings page whose settings the first block, a public REST
+route and the page's intro read.
 
 **QA tier: Tier B, capability showcase.** One command builds this source with
 `wphx build`, installs the ZIP in a fresh WordPress 7.0 site through
@@ -30,6 +31,7 @@ in the block editor, and removes the plugin again. See
 | REST route for editors that reads drafts | `Kitchen.drafts` (`Posts.query`) | `GET /wp-json/recipe-cards/v1/drafts` answers, to users who can `edit_posts`, the two newest drafts they may read, as a JSON array of posts. An author gets their own drafts; an administrator gets everyone's. |
 | Public REST route that reads one post | `Kitchen.post` (`Posts.get`) | `GET /wp-json/recipe-cards/v1/posts/<id>` answers a published post or page as one post object. A draft or a private post is found only for a user who may read it. `Kitchen.post` returns `Null<Post>`, so a trashed post, an attachment, a revision, a post of another type and a missing id answer 404 to everyone. |
 | Dynamic block "Recipe card" (`recipe-cards/recipe`) | `Site.hx` (`Blocks.dynamicBlock`), `Recipe.hx`, `editor/RecipeEditor.hx`, `markup/RecipeCard.hx` | The editor shows the Haxe edit view: a dish name field, an "Add 5 minutes" button and a button that turns the vegetarian flag on or off. The post stores only the attributes. On each page view, WordPress calls the server HXX function `RecipeCard.render` with the attributes as one `Recipe` and then the settings. It writes the card with every value escaped: the cooking time while "Show cooking time" is checked, and the card footer unless it is empty. |
+| Dynamic block "Latest recipes" (`recipe-cards/latest-recipes`) | `Site.hx` (`Blocks.dynamicBlock` with `load`), `LatestRecipes.hx`, `Kitchen.newest` (`Posts.query`), `editor/LatestRecipesEditor.hx`, `markup/LatestRecipesList.hx` | The editor shows "Latest recipes: 3", the number of posts the block lists, and a "Show one more" button that adds one. The post stores only that number, the attribute `count` (default 3). On each page view, the loader `Kitchen.newest`, Haxe in the plugin's private runtime, reads the `count` newest published blog posts through `Posts.query`, and the server HXX function `LatestRecipesList.render` takes them as `Array<Post>`. It writes `<section class="latest-recipes"><h3 class="latest-recipes__title">Latest recipes</h3><ul class="latest-recipes__list">` with one `<li class="latest-recipes__item">` per post, newest first, holding the stored title (not filtered by `the_title`) escaped as text, then `</ul></section>`. With no published post, `<p class="latest-recipes__empty">No recipes yet.</p>` takes the list's place. Drafts, scheduled, pending, private and trashed posts, pages and other post types are never listed, for any user. A count below 1 lists one post, and a count above 100 lists 100. "Latest recipes" and "No recipes yet." are translated with the text domain `recipe-cards`. |
 | Public REST route that reads the settings | `Kitchen.card` | `GET /wp-json/recipe-cards/v1/card` answers the card footer and whether cards show the cooking time, such as `{"footer":"Cooked with Recipe Cards","showTime":true}` before anything is saved. |
 | Settings > Recipe Cards | `CardSettings.hx`, `Site.hx` (`SettingsPage.of`), `Kitchen.cleanFooter`, `markup/SettingsIntro.hx` | A WordPress Settings API page with a text field, "Card footer" (trimmed to 60 characters, default "Cooked with Recipe Cards"), and a checkbox, "Show cooking time" (checked by default). Above the native form, the server HXX intro `SettingsIntro.render` shows the saved values. Only administrators (`manage_options`) can open and save it. |
 
@@ -74,20 +76,26 @@ The source you edit:
   The edit view changes them and the render function takes them as one
   `Recipe`, so the class lives next to `Site.hx`, outside the editor and
   markup packages.
+- [`src/recipe/cards/LatestRecipes.hx`](src/recipe/cards/LatestRecipes.hx):
+  the attributes of the latest recipes block: how many posts it lists.
 - [`src/recipe/cards/CardSettings.hx`](src/recipe/cards/CardSettings.hx):
   the settings, one field per option, each initializer its default.
 - [`src/recipe/cards/Kitchen.hx`](src/recipe/cards/Kitchen.hx): the hook
   callbacks, route handlers and the footer sanitizer. wphx compiles them with
   the Haxe PHP target into the plugin's private runtime and calls them from
   generated adapters that check each argument's type first. Three route
-  handlers read WordPress through `wordpresshx.api`, and `card` reads the
-  settings.
+  handlers and the latest recipes block's loader, `newest`, read WordPress
+  through `wordpresshx.api`, and `card` reads the settings.
 - [`src/recipe/cards/markup/RecipeCard.hx`](src/recipe/cards/markup/RecipeCard.hx):
   the block's front end, server HXX compiled to PHP by reflaxe.php.
+- [`src/recipe/cards/markup/LatestRecipesList.hx`](src/recipe/cards/markup/LatestRecipesList.hx):
+  the latest recipes block's front end, server HXX that takes the block's
+  attributes and the posts its loader read, and loops over them with `<for>`.
 - [`src/recipe/cards/markup/SettingsIntro.hx`](src/recipe/cards/markup/SettingsIntro.hx):
   the settings page's intro, also server HXX. It takes the settings class.
-- [`src/recipe/cards/editor/RecipeEditor.hx`](src/recipe/cards/editor/RecipeEditor.hx):
-  the block's edit view, compiled to the editor script with Genes.
+- [`src/recipe/cards/editor/RecipeEditor.hx`](src/recipe/cards/editor/RecipeEditor.hx)
+  and [`src/recipe/cards/editor/LatestRecipesEditor.hx`](src/recipe/cards/editor/LatestRecipesEditor.hx):
+  the blocks' edit views, compiled to the editor script with Genes.
 - [`test/recipe/cards/KitchenTest.hx`](test/recipe/cards/KitchenTest.hx):
   tests of `Kitchen`'s route handlers, filter and footer sanitizer, which
   `npm test` (`wphx test`) runs on the Haxe interpreter. `cardReadsTheSettings`
@@ -172,8 +180,9 @@ from WordPress 7.0 behavior. In order, it:
    with the bytes of the published folder, and that `block.json` and the
    editor script's dependencies and handle match the source. It runs
    `wp i18n make-pot` (WP-CLI 2.12.0, pinned in `docker/images.lock.json`)
-   on the ZIP's folder, which must find exactly the 12 hand-written messages
-   of the card, the intro, the title filter and the generated settings code.
+   on the ZIP's folder, which must find exactly the 14 hand-written messages
+   of the card, the latest recipes block, the intro, the title filter and the
+   generated settings code.
    A `translators:` comment comes with the intro's "yes" (its `comment`
    option) and with each text with values except the title filter's, which
    stock Haxe compiles (`wordpresshx-khj.1.54`). "Vegetarian" and "no", which
@@ -203,6 +212,15 @@ from WordPress 7.0 behavior. In order, it:
    author's draft only to the author and the administrator; the other drafts
    and the private post only to the administrator; and 404 for the trashed
    post, the attachment, the revision, the custom type and a missing id.
+   The helper also stores a seventh published post, older than the others,
+   titled `<script>alert("latest")</script> & <img src=x onerror=alert(1)>`.
+   Three published pages hold the latest recipes block, with the default
+   count, `{"count":10}` and `{"count":0}`. For every user, their public
+   pages list the 3 newest published posts, all 7 (the hostile title last),
+   and the newest one, each title escaped as text (`&lt;em&gt;`, `&amp;`,
+   `&quot;`, `&lt;script&gt;`): never a draft, also not to its author or to
+   the administrator, the private post, the trashed post, a page or the
+   custom type.
 4. **Checks the title filter:** a post titled `Recipe: Lemon pancakes` has
    the REST title `Lemon pancakes (recipe)` and shows it on its public page;
    a post titled `Pancake tips` does not change.
@@ -223,8 +241,10 @@ from WordPress 7.0 behavior. In order, it:
    with the changed attributes, and the public page shows the card that
    `RecipeCard.render` writes, together with the labelled title. It then
    reopens the post, changes the dish to one with `&`, the time and the flag,
-   and saves; the public page follows, with the `&` escaped. The editor logs
-   no errors.
+   and saves; the public page follows, with the `&` escaped. On a new page it
+   inserts "Latest recipes", which shows "Latest recipes: 3", clicks "Show one
+   more" and publishes: the page stores `{"count":4}` and its public page lists
+   four posts. The editor logs no errors.
 7. **Shows the plugin in German:** it gives the hand-written
    `scripts/examples/recipe-cards-de_DE.po` the plugin's references with
    WP-CLI's `update-po`, compiles it with `make-mo` and, for the editor
@@ -233,7 +253,8 @@ from WordPress 7.0 behavior. In order, it:
    `recipe-cards-de_DE-<md5 of editor/editor.js>.json`), and sets the site
    language to German. A card for one minute reads "Fertig in 1 Minute", a
    recipe title gets "(Rezept)", and the settings page shows the German
-   title, menu entry, labels and intro. The translations of the card's tag,
+   title, menu entry, labels and intro, and the latest recipes block's
+   heading reads "Neueste Rezepte". The translations of the card's tag,
    the menu title and a field label hold `<b>` and `&`, which the card and the
    settings page show as text, because server HXX and the generated settings
    code escape them. The title filter's suffix is not escaped: WordPress
@@ -273,7 +294,9 @@ from WordPress 7.0 behavior. In order, it:
   attributes only; no server-rendered preview in the editor; no stylesheet,
   so the card is unstyled; the edit view's texts have no `translators:`
   comment yet (they need Genes' typed leading comment,
-  `wordpresshx-khj.1.70`). The example has one block; a plugin with two is
-  checked by the blocks lane (`scripts/scaffold/test-plugin-dynamic-block.py`).
+  `wordpresshx-khj.1.70`). The latest recipes block shows titles without
+  links, because a loader cannot pass a `ValidatedUrl` to markup yet, and the
+  empty state ("No recipes yet.") is not rendered by this check, since the
+  site always has published posts by then.
 - The ZIP has no `readme.txt`, so it suits upload but not the WordPress.org
   plugin directory.

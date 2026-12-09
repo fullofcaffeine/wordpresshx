@@ -1,6 +1,7 @@
 package fixture.markup;
 
 import fixture.settings.AdvancedSettings;
+import fixture.settings.Greeting.Signature;
 import fixture.settings.GreetingSettings;
 import wordpress.hx.hxx.ServerMarkup;
 
@@ -27,6 +28,14 @@ final class GreetingIntro {
 
 	public static function optional(?settings:GreetingSettings):ServerMarkup {
 		return <p>Settings</p>;
+	}
+
+	public static function signatures(settings:AdvancedSettings, signatures:Array<Signature>):ServerMarkup {
+		return <ul><for {entry in signatures}><li>{entry.signature}</li></for></ul>;
+	}
+
+	public static function titled(settings:GreetingSettings, titles:Array<Signature>):ServerMarkup {
+		return <ul><for {entry in titles}><li>{entry.signature}</li></for></ul>;
 	}
 
 	public static function none():ServerMarkup {

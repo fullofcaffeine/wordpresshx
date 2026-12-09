@@ -771,7 +771,7 @@ PLAN_TAMPERING = (
     (
         '"blocks":[]',
         '"blocks":[{"attributes":"typed.news.Ghost","endColumn":3,"endLine":1,"fields":[],"name":"typed-news/ghost",'
-        '"render":{"attributesName":"ghost","className":"typed.news.markup.Ghost","endColumn":3,"endLine":1,'
+        '"render":{"attributesName":"ghost","className":"typed.news.markup.Ghost","endColumn":3,"endLine":1,"loader":null,'
         '"methodName":"render","settings":[],"sourcePath":"src/typed/news/Site.hx","startColumn":1,"startLine":1},'
         '"sourcePath":"src/typed/news/Site.hx","startColumn":1,"startLine":1}]',
         "plugin block typed-news/ghost is dynamic but records no attribute fields",

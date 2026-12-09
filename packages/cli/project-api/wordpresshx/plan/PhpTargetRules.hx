@@ -79,6 +79,16 @@ final class PhpTargetRules {
 		].join("");
 	}
 
+	/**
+		The private adapter method that calls a dynamic block's loader and
+		rebuilds its result for the render function: `load` and the name
+		after the slash in PascalCase, so `recipe-cards/latest-recipes` gets
+		`loadLatestRecipes`.
+	**/
+	public static function loadMethod(blockName:String):String {
+		return "load" + renderMethod(blockName).substr("render".length);
+	}
+
 	/** The adapter method that checks one route capability; capabilities are lowercase, so distinct ones never collide. */
 	public static function permissionMethod(capability:String):String {
 		return "can_" + capability;
@@ -94,15 +104,27 @@ final class PhpTargetRules {
 		return ["register_settings_pages", "register_settings", "register_settings_fields"];
 	}
 
-	/** The adapter methods generated for one settings page: its render method, then three per setting. */
-	public static function settingsPageMethods(slug:String, optionNames:Array<String>):Array<String> {
+	/**
+		The adapter methods generated for one settings page: its render
+		method, then three per setting, then, when its intro has a loader
+		(`introLoader`), the method that calls the loader.
+	**/
+	public static function settingsPageMethods(slug:String, optionNames:Array<String>, introLoader:Bool):Array<String> {
 		final names = ["render_" + slug.split("-").join("_")];
 		for (option in optionNames) {
 			names.push("field_" + option);
 			names.push("sanitize_" + option);
 			names.push(settingReadMethod(option));
 		}
+		if (introLoader) {
+			names.push(introLoadMethod(slug));
+		}
 		return names;
+	}
+
+	/** The private adapter method that calls a settings page intro's loader and rebuilds its result. */
+	public static function introLoadMethod(slug:String):String {
+		return "load_" + slug.split("-").join("_");
 	}
 
 	static function upperFirst(value:String):String {

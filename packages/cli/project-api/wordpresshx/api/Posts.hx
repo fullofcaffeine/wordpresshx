@@ -18,9 +18,11 @@ package wordpresshx.api;
 	returned. Attachments, revisions, menu items, reusable blocks, templates,
 	custom post types, and trashed or auto-draft posts never are.
 
-	Hook callbacks, route handlers and settings sanitizers can call these
-	functions; stock Haxe compiles them to PHP. Code in the markup package
-	cannot call them yet: it is a compile error there.
+	Hook callbacks, route handlers, settings sanitizers and loaders can call
+	these functions; stock Haxe compiles them to PHP. Code in the markup
+	package cannot call them, which is a compile error there: a dynamic
+	block's render function or a settings intro gets posts from a loader
+	(`load:`), as a parameter.
 **/
 final class Posts {
 	/** The most posts one query returns, as for WordPress's REST `per_page`. */

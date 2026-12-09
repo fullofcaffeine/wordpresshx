@@ -24,6 +24,10 @@ const [baseUrl, evidencePath] = process.argv.slice(2);
 assert.match(baseUrl, /^http:\/\/[a-z0-9-]+(?::[0-9]+)?$/);
 assert.ok(evidencePath, "evidence path is required");
 const blockName = "recipe-cards/recipe";
+const latestName = "recipe-cards/latest-recipes";
+// The latest recipes block on a new page: inserted with the default count,
+// then "Show one more" once (3 + 1).
+const latestContent = '<!-- wp:recipe-cards/latest-recipes {"count":4} /-->';
 
 const postTitle = "Recipe: Lemon pancakes";
 const labelledTitle = "Lemon pancakes (recipe)";
@@ -65,19 +69,21 @@ async function openEditor(path) {
   await page.waitForFunction((name) => window.wp?.blocks?.getBlockType(name) !== undefined, blockName, { timeout: 60_000 });
   // The first visit opens the editor's welcome guide, which would cover the canvas.
   await page.evaluate(() => window.wp.data.dispatch("core/preferences").set("core/edit-post", "welcomeGuide", false));
+  // A new page opens the theme's "Choose a pattern" modal, which would hide the block inserter.
+  await page.evaluate(() => window.wp.data.dispatch("core/preferences").set("core", "enableChoosePatternModal", false));
 }
 
-async function save(id) {
+async function save(id, type = "posts") {
   await page.evaluate(() => window.wp.data.dispatch("core/editor").savePost());
   await page.waitForFunction(
     () => !window.wp.data.select("core/editor").isSavingPost() && !window.wp.data.select("core/editor").isEditedPostDirty(),
     undefined,
     { timeout: 60_000 },
   );
-  return page.evaluate(async (postId) => {
-    const post = await window.wp.apiFetch({ path: `/wp/v2/posts/${postId}?context=edit` });
+  return page.evaluate(async ({ postId, route }) => {
+    const post = await window.wp.apiFetch({ path: `/wp/v2/${route}/${postId}?context=edit` });
     return { content: post.content.raw, link: post.link, status: post.status, title: post.title.raw };
-  }, id);
+  }, { postId: id, route: type });
 }
 
 /** The public page's HTML as WordPress sent it. */
@@ -146,6 +152,27 @@ const secondPage = await frontEnd(second.link);
 assert.ok(secondPage.includes(secondCard), `the public page did not follow the edited attributes: ${JSON.stringify(cards(secondPage))}`);
 assert.equal(cards(secondPage).length, 1, "the public page shows more than one card");
 
+// The latest recipes block, on a page so that the page is no blog post the block lists.
+await openEditor("/wp-admin/post-new.php?post_type=page");
+await canvas.getByRole("textbox", { name: "Add title" }).fill("Latest recipes in the editor");
+await page.getByRole("button", { name: "Block Inserter", exact: true }).click();
+await page.getByRole("searchbox", { name: "Search" }).fill("Latest recipes");
+await page.getByRole("option", { name: "Latest recipes" }).click();
+assert.deepEqual(await attributes(), [{ name: latestName, isValid: true, attributes: { count: 3 } }]);
+await canvas.getByText("Latest recipes: 3").waitFor({ state: "visible" });
+await canvas.getByRole("button", { name: "Show one more" }).click();
+await canvas.getByText("Latest recipes: 4").waitFor({ state: "visible" });
+const latestId = await page.evaluate(() => {
+  window.wp.data.dispatch("core/editor").editPost({ status: "publish" });
+  return window.wp.data.select("core/editor").getCurrentPostId();
+});
+const latest = await save(latestId, "pages");
+assert.equal(latest.status, "publish");
+assert.equal(latest.content, latestContent);
+const latestPage = await frontEnd(latest.link);
+// The site has more than four published blog posts by now, so the block lists four.
+assert.equal((latestPage.match(/<li class="latest-recipes__item">/g) ?? []).length, 4, "the public page does not list four recipes");
+
 assert.deepEqual(pageErrors, [], "editor raised page errors");
 assert.deepEqual(consoleErrors, [], "editor logged console errors");
 await browser.close();
@@ -158,6 +185,7 @@ fs.writeFileSync(
     link: second.link,
     firstContent: first.content,
     secondContent: second.content,
+    latestContent: latest.content,
     outcome: "passed",
   })}\n`,
 );

@@ -1,4 +1,4 @@
-page {"capability":"manage_options","className":"negative.settings.GreetingSettings","intro":null,"menuTitle":"Hook Tracer","slug":"hook-tracer","title":"Hook Tracer"}
+page {"capability":"manage_options","className":"negative.settings.GreetingSettings","intro":null,"introLoader":null,"menuTitle":"Hook Tracer","slug":"hook-tracer","title":"Hook Tracer"}
 setting {"field":"greeting","kind":{"default":"Howdy","type":"text"},"label":"Greeting","name":"hook_tracer_greeting","namedOption":false}
 sanitize null
 setting {"field":"shout","kind":{"default":false,"type":"checkbox"},"label":"Shout","name":"hook_tracer_shout","namedOption":false}

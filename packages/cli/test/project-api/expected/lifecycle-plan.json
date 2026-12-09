@@ -70,7 +70,7 @@
   "namespace": "Hook\\Tracer",
   "profile": "wp70-release",
   "routes": [],
-  "schema": "wordpress-hx.plugin-plan.v15",
+  "schema": "wordpress-hx.plugin-plan.v16",
   "settingsPages": [
     {
       "capability": "manage_options",
@@ -78,6 +78,7 @@
       "endColumn": 44,
       "endLine": 15,
       "intro": null,
+      "introLoader": null,
       "menuTitle": "Hook Tracer",
       "settings": [
         {

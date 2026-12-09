@@ -12,7 +12,6 @@ import reflaxe.php.ir.PhpStmt;
 import reflaxe.php.ir.PhpType;
 import reflaxe.php.ir.PhpVisibility;
 import wordpresshx.cli.project.PluginBlockRender.PluginBlockAttribute;
-import wordpresshx.cli.project.PluginEditorBuild.PluginEditorBlock;
 import wordpresshx.plan.PhpTargetRules;
 import wordpresshx.plan.PluginPlan;
 
@@ -25,9 +24,28 @@ class PluginBlockRenderAdapter {
 	**/
 	static inline final ATTRIBUTES = "block_attributes";
 
+	/** The variable that holds the loader's rebuilt result; it has an underscore, which no attribute name has. */
+	static inline final LOADED = "loaded_data";
+
 	/** `render` and the block's slug in PascalCase: `typed-cards/card` gets `renderCard`. */
-	public static function methodName(block:PluginEditorBlock):String {
-		return PhpTargetRules.renderMethod(block.name);
+	public static function methodName(blockName:String):String {
+		return PhpTargetRules.renderMethod(blockName);
+	}
+
+	/**
+		The private method that calls the block's loader with the checked
+		attributes and the settings objects it takes (PluginLoaderAdapter),
+		or null when the block has no loader. `privateClass` maps a Haxe
+		class to its PHP class in the private runtime.
+	**/
+	public static function loaderMethod(plan:PluginPlan, blockName:String, render:PluginBlockRender, privateClass:String->String):Null<PhpMethod> {
+		final loader = render.loader;
+		if (loader == null) {
+			return null;
+		}
+		final attributes = loader.attributesName == null ? null : {className: privateClass(render.attributesClass), fields: render.parameters};
+		return PluginLoaderAdapter.method(loader, PhpTargetRules.loadMethod(blockName), attributes, privateClass,
+			parameter -> PluginSettingsAdapter.instance(plan, parameter, privateClass));
 	}
 
 	/**
@@ -54,10 +72,22 @@ class PluginBlockRenderAdapter {
 		field is a String, Int or Bool that the adapter checked, so stored
 		attributes can never fill a field of a brand type such as ServerMarkup
 		(the macro refuses other field types).
+
+		A block with a loader first calls it with the checked attributes,
+		as an object of the attributes class in the private runtime
+		(`privateClass`), through `loaderMethod`, and passes the rebuilt
+		result after the attributes record. When the result does not match
+		its declared type, the block renders nothing and the adapter reports
+		it through `_doing_it_wrong()`, as for attributes that do not match.
+		The loader's result holds no brand type either (the macro refuses
+		every abstract but enum abstracts), so a value it read from WordPress,
+		such as a post title, reaches markup only as String, and server HXX
+		escapes it where markup writes it.
 	**/
-	public static function method(plan:PluginPlan, block:PluginEditorBlock, render:PluginBlockRender, markupClass:String):PhpMethod {
+	public static function method(plan:PluginPlan, blockName:String, render:PluginBlockRender, markupClass:String,
+			privateClass:Null<String->String>):PhpMethod {
 		final source = PluginPhpTarget.source(plan.location);
-		final name = methodName(block);
+		final name = methodName(blockName);
 		final locals:Array<PhpStmt> = [
 			for (parameter in render.parameters)
 				PhpLocal(parameter.name, PhpNullCoalesce(PhpArrayRead(PhpVar(ATTRIBUTES), PhpString(parameter.name)), defaultValue(parameter)))
@@ -70,14 +100,37 @@ class PluginBlockRenderAdapter {
 			for (parameter in render.parameters)
 				{key: PhpString(parameter.name), value: PhpVar(parameter.name)}
 		]);
-		final call = PhpReturn(PhpStaticCall("\\" + markupClass, render.methodName,
-			[record].concat([for (parameter in render.settings) PluginSettingsAdapter.record(plan, parameter)])));
-		final typed:Array<PhpStmt> = matches == null ? [call] : [PhpIf(matches, [call])];
+		final settingsRecords = [for (parameter in render.settings) PluginSettingsAdapter.record(plan, parameter)];
+		final loader = render.loader;
+		final rendered:Array<PhpStmt> = if (loader == null) {
+			[
+				PhpReturn(PhpStaticCall("\\" + markupClass, render.methodName, [record].concat(settingsRecords)))
+			];
+		} else {
+			if (privateClass == null) {
+				throw new wordpresshx.cli.CliFailure("WPHX5200", "the loader of block " + blockName + " needs the private runtime", 6, "private-php-emission");
+			}
+			final loaded = PhpStaticCall("self", PhpTargetRules.loadMethod(blockName),
+				loader.attributesName != null ? [for (parameter in render.parameters) PhpVar(parameter.name)] : []);
+			[
+				PhpLocal(LOADED, loaded),
+				PhpIf(PhpBinop("!==", PhpNull, PhpVar(LOADED)), [
+					PhpReturn(PhpStaticCall("\\" + markupClass, render.methodName, [record, PhpVar(LOADED)].concat(settingsRecords)))
+				]),
+				PhpExprStmt(PhpFunctionCall("\\_doing_it_wrong", [
+					PhpString(plan.php.namespace + "\\PrivateBridge::" + methodName(blockName)),
+					PhpString(PluginLoaderAdapter.mismatch(plan, loader, "block " + blockName, "it rendered nothing.")),
+					PhpString(plan.version)
+				])),
+				PhpReturn(PhpString(""))
+			];
+		};
+		final typed:Array<PhpStmt> = matches == null ? rendered : [PhpIf(matches, rendered)];
 		final signature = "(" + [
 			for (parameter in render.parameters)
 				phpTypeName(parameter) + " $" + parameter.name
 		].join(", ") + ")";
-		final message = plan.name + " (" + plan.slug + "): block " + block.name + " received attributes that do not match " + signature
+		final message = plan.name + " (" + plan.slug + "): block " + blockName + " received attributes that do not match " + signature
 			+ "; it rendered nothing.";
 		final body:Array<PhpStmt> = [
 			PhpIf(PhpFunctionCall("\\is_array", [PhpVar(ATTRIBUTES)]), locals.concat(typed)),
@@ -88,7 +141,7 @@ class PluginBlockRenderAdapter {
 			])),
 			PhpReturn(PhpString(""))
 		];
-		final documentation = new PhpMethodDoc("Renders the block " + block.name + " with " + render.className + "." + render.methodName
+		final documentation = new PhpMethodDoc("Renders the block " + blockName + " with " + render.className + "." + render.methodName
 			+ " when its attributes match " + signature + "; otherwise renders nothing.",
 			[
 				new PhpDocParameter(id(ATTRIBUTES), PhpDocType.mixed(), "Block attributes passed by WordPress.")

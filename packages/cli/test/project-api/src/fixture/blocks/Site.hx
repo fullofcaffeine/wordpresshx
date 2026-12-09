@@ -4,14 +4,16 @@ import fixture.editor.BannerEditor;
 import fixture.editor.FAQItem;
 import fixture.editor.NoteViews;
 import fixture.markup.BannerView;
+import fixture.markup.ShelfView;
 import wordpresshx.WordPress;
 
 /**
 	Positive tracer: blocks. A dynamic block whose render function takes the
 	attributes record and a settings class; static blocks whose attributes
 	classes are in the editor package, read here by name only, or next to
-	this class; and a second dynamic block of the same attributes class under
-	a name of its own. The views are imported by name: this compile sees the
+	this class; a second dynamic block of the same attributes class under a
+	name of its own; and a dynamic block whose loader reads posts for its
+	render function. The views are imported by name: this compile sees the
 	editor package as stubs and never types them.
 **/
 final class Site {
@@ -48,6 +50,13 @@ final class Site {
 				category: Widgets,
 				edit: BannerEditor.edit,
 				render: BannerView.wide
+			}),
+			Blocks.dynamicBlock(Shelf, {
+				title: "Shelf",
+				category: Widgets,
+				edit: NoteViews.edit,
+				load: ShelfLoader.newest,
+				render: ShelfView.render
 			})
 		]
 	});

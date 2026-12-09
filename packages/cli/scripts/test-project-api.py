@@ -1227,7 +1227,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "SettingsUnknownOption": (
         9,
         "fixture.markup.GreetingIntro.render",
-        "Unknown SettingsPage.of option intros; a settings page takes title, sanitize, and intro",
+        "Unknown SettingsPage.of option intros; a settings page takes title, sanitize, intro, and load",
     ),
     # Callbacks take settings classes by type, after the values WordPress passes; a misspelled
     # field is Haxe's own error where it is read.
@@ -1295,6 +1295,216 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         '"hook-tracer/mycard"',
         "The dynamic blocks hook-tracer/my-card and hook-tracer/mycard would share the PHP render adapter renderMycard; "
         "PHP method names are case-insensitive, so give one of them another name",
+    ),
+    # Loaders (load:): a function of the private runtime whose result a
+    # render function or intro takes. A result never holds an abstract
+    # other than an enum abstract: a loader's ServerMarkup, ValidatedUrl,
+    # KsesHtml or other String abstract would reach markup without the
+    # checks markup trusts (the security rule of wordpresshx-khj.1.24).
+    "LoaderOnStaticBlock": (
+        18,
+        "LoaderOnStaticBlock.posts",
+        "Blocks.staticBlock has no load: a static block shows the HTML its save view stored in the post, so the server "
+        "reads no data for it; use Blocks.dynamicBlock with load and render",
+    ),
+    "LoaderInMarkup": (
+        16,
+        "NegativeViews.titles",
+        "The loader of hook-tracer/card fixture.markup.NegativeViews.titles is in the markup package fixture.markup, "
+        "which reflaxe.php compiles into the plugin's public PHP and which cannot read WordPress. A loader runs in the "
+        "private runtime, where it may use wordpresshx.api, so declare it outside fixture.markup",
+    ),
+    "LoaderBadParameter": (
+        17,
+        "LoaderBadParameter.posts",
+        "The loader of hook-tracer/card negative.LoaderBadParameter.posts parameter title has type String; a block's "
+        "loader takes the attributes record Card first, if it needs it, and then settings classes of the plugin",
+    ),
+    "LoaderAttributesNotFirst": (
+        18,
+        "LoaderAttributesNotFirst.posts",
+        "The loader of hook-tracer/card negative.LoaderAttributesNotFirst.posts parameter card has type "
+        "negative.blocks.Card; a block's loader takes the attributes record Card first, if it needs it, and then "
+        "settings classes of the plugin",
+    ),
+    "LoaderOptionalAttributes": (
+        17,
+        "LoaderOptionalAttributes.posts",
+        "The loader of hook-tracer/card negative.LoaderOptionalAttributes.posts parameter card must be required and "
+        "not nullable: the adapter always passes the attributes",
+    ),
+    "LoaderReturnsVoid": (
+        16,
+        "LoaderReturnsVoid.nothing",
+        "The loader of hook-tracer/card negative.LoaderReturnsVoid.nothing returns Void; it returns the data the "
+        "markup function takes: a loader returns a record (an anonymous structure, usually a typedef) whose fields are "
+        "String, Int, Bool, or enum abstracts over String or Int, or an Array of such records",
+    ),
+    "LoaderReturnsNull": (
+        17,
+        "LoaderReturnsNull.first",
+        "The loader of hook-tracer/card negative.LoaderReturnsNull.first returns Null<wordpresshx.api.Post>, but a "
+        "markup function takes no null; return an empty Array, or a record with a Bool field that says whether there "
+        "is a value",
+    ),
+    "LoaderReturnsScalar": (
+        16,
+        "LoaderReturnsScalar.title",
+        "The loader of hook-tracer/card negative.LoaderReturnsScalar.title returns String, but a loader returns a "
+        "record or an Array; a loader returns a record (an anonymous structure, usually a typedef) whose fields are "
+        "String, Int, Bool, or enum abstracts over String or Int, or an Array of such records",
+    ),
+    # reflaxe.php declares an Array<String> parameter without a PHPDoc value type, which
+    # the plugin's PHPStan level 6 gate refuses, so a loader returns records instead.
+    "LoaderLambda": (
+        17,
+        "(card:Card) -> Posts.query({limit: card.count})",
+        "The loader of hook-tracer/card must be a named public static method: an inline loader (an anonymous function) "
+        "is not supported yet, so declare the loader as a public static function outside the markup package and name "
+        "it here",
+    ),
+    # The parameter that takes a loader's result is described as a parameter, with a fix for it.
+    "RenderLoadedNullable": (
+        18,
+        "NegativeViews.loadedNullable",
+        "The render function of hook-tracer/card parameter posts has type Null<Array<wordpresshx.api.Post>>, but a "
+        "markup function takes no null; take exactly the type the loader returns, which holds no null",
+    ),
+    "RenderSecondLoaded": (
+        18,
+        "NegativeViews.loadedTwice",
+        "The render function of hook-tracer/card parameter more has type Array<wordpresshx.api.Post>, which is not a "
+        "settings class; the block's attributes and the loader's result come first and the settings classes after "
+        "them",
+    ),
+    "LoaderReturnsStringList": (
+        16,
+        "LoaderReturnsStringList.titles",
+        "The loader of hook-tracer/card negative.LoaderReturnsStringList.titles returns Array<String>, but an Array "
+        "holds records, and an Array<String> is not supported yet: return an Array of records, such as "
+        "Array<{final title:String;}>; a loader returns a record (an anonymous structure, usually a typedef) whose "
+        "fields are String, Int, Bool, or enum abstracts over String or Int, or an Array of such records",
+    ),
+    "LoaderReturnsNested": (
+        16,
+        "LoaderReturnsNested.authored",
+        "The loader of hook-tracer/card negative.LoaderReturnsNested.authored returns Array<{ title : String, author : "
+        "{ name : String } }>, but field author of a record is a record or an Array, and a record holds String, Int, "
+        "Bool, and enum abstract values; a loader returns a record (an anonymous structure, usually a typedef) whose "
+        "fields are String, Int, Bool, or enum abstracts over String or Int, or an Array of such records",
+    ),
+    "LoaderReturnsFloat": (
+        16,
+        "LoaderReturnsFloat.ratios",
+        "The loader of hook-tracer/card negative.LoaderReturnsFloat.ratios item field ratio has type Float, which "
+        "cannot reach markup; a loader returns a record (an anonymous structure, usually a typedef) whose fields are "
+        "String, Int, Bool, or enum abstracts over String or Int, or an Array of such records",
+    ),
+    "LoaderReturnsMarkup": (
+        17,
+        "LoaderReturnsMarkup.badges",
+        "The loader of hook-tracer/card negative.LoaderReturnsMarkup.badges item field badge has type "
+        "wordpress.hx.hxx.ServerMarkup, which a loader's result cannot hold: the result comes from the private "
+        "runtime, where stock Haxe can turn any String into ServerMarkup with an unchecked conversion, and markup "
+        "would print it without escaping it again; return the text as String, which server HXX escapes where markup "
+        "writes it",
+    ),
+    "LoaderReturnsMarkupAlias": (
+        17,
+        "LoaderReturnsMarkupAlias.badge",
+        "The loader of hook-tracer/card negative.LoaderReturnsMarkupAlias.badge field html has type "
+        "wordpress.hx.hxx.ServerMarkup, which a loader's result cannot hold: the result comes from the private "
+        "runtime, where stock Haxe can turn any String into ServerMarkup with an unchecked conversion, and markup "
+        "would print it without escaping it again; return the text as String, which server HXX escapes where markup "
+        "writes it",
+    ),
+    "LoaderReturnsUrl": (
+        17,
+        "LoaderReturnsUrl.links",
+        "The loader of hook-tracer/card negative.LoaderReturnsUrl.links item field url has type "
+        "wordpress.hx.output.ValidatedUrl, which a loader's result cannot hold: the result comes from the private "
+        "runtime, where stock Haxe can turn any String into ValidatedUrl with an unchecked conversion, and markup "
+        "would write it in a URL position without the check Url.literal makes; return the URL as String",
+    ),
+    "LoaderReturnsKses": (
+        18,
+        "LoaderReturnsKses.content",
+        "The loader of hook-tracer/card negative.LoaderReturnsKses.content field html has type "
+        "wordpress.hx.output.KsesHtml<wordpress.hx.output.PostContentPolicy>, which a loader's result cannot hold: the "
+        "result comes from the private runtime, where stock Haxe can turn any String into KsesHtml with an unchecked "
+        "conversion, and markup would trust it as HTML for its KSES policy; return the text as String",
+    ),
+    "LoaderReturnsStringAbstract": (
+        16,
+        "LoaderReturnsStringAbstract.labels",
+        "The loader of hook-tracer/card negative.LoaderReturnsStringAbstract.labels item field label has type "
+        "negative.Label, which a loader's result cannot hold: the result comes from the private runtime, where stock "
+        "Haxe can turn any String into Label with an unchecked conversion, and markup would trust it as that type; "
+        "return its underlying value, or use an enum abstract",
+    ),
+    "LoaderReturnsOpenEnum": (
+        16,
+        "LoaderReturnsOpenEnum.states",
+        "The loader of hook-tracer/card negative.LoaderReturnsOpenEnum.states item field state has type "
+        "negative.State, an enum abstract that converts from String, so it can hold a value that is none of its "
+        "constants; remove the conversion, or return String",
+    ),
+    "RenderMissingLoaded": (
+        18,
+        "NegativeViews.card",
+        "The render function of hook-tracer/card must take the result of its loader negative.RenderMissingLoaded.posts "
+        "next, as render(card:Card, data:Array<wordpresshx.api.Post>, ...settings):ServerMarkup; "
+        "fixture.markup.NegativeViews.card(card:negative.blocks.Card):wordpress.hx.hxx.ServerMarkup does not",
+    ),
+    "RenderLoadedAfterSettings": (
+        18,
+        "NegativeViews.loadedAfterSettings",
+        "The render function of hook-tracer/card must take the result of its loader "
+        "negative.RenderLoadedAfterSettings.posts next, as render(card:Card, data:Array<wordpresshx.api.Post>, "
+        "...settings):ServerMarkup; fixture.markup.NegativeViews.loadedAfterSettings(card:negative.blocks.Card, "
+        "settings:negative.settings.AdvancedSettings, posts:Array<wordpresshx.api.Post>):wordpress.hx.hxx.ServerMarkup "
+        "does not",
+    ),
+    "RenderLoadedTypeDiffers": (
+        18,
+        "NegativeViews.loadedTitles",
+        "The render function of hook-tracer/card parameter titles has type Array<String>, but its loader "
+        "negative.RenderLoadedTypeDiffers.posts returns Array<wordpresshx.api.Post>; they must be the same type, as in "
+        "render(card:Card, data:Array<wordpresshx.api.Post>, ...settings):ServerMarkup",
+    ),
+    "RenderLoadedWithoutLoad": (
+        16,
+        "NegativeViews.loaded",
+        "The render function of hook-tracer/card takes posts:Array<wordpresshx.api.Post> after the attributes, but the "
+        "block has no load: only a loader's result or a settings class may follow the attributes. Add load: with a "
+        "function of the private runtime that returns it, or remove the parameter",
+    ),
+    "LoaderHookClash": (
+        14,
+        "Card",
+        "negative.LoaderHookClash.loadCard would share the PHP adapter method name loadCard with the method that calls "
+        "the loader of the block hook-tracer/card; PHP method names are case-insensitive, so rename "
+        "negative.LoaderHookClash.loadCard or give the block another name",
+    ),
+    "IntroLoadWithoutIntro": (
+        9,
+        "IntroLoadWithoutIntro.titles",
+        "SettingsPage.of load gives the intro its data, but this page has no intro; add intro: with a function of the "
+        "markup package, or remove load",
+    ),
+    "IntroLoaderOtherClass": (
+        11,
+        "IntroLoaderOtherClass.titles",
+        "SettingsPage.of load negative.IntroLoaderOtherClass.titles parameter settings has type "
+        "fixture.settings.AdvancedSettings; an intro's loader takes nothing, or the page's settings class "
+        "fixture.settings.GreetingSettings",
+    ),
+    "IntroLoadedMissing": (
+        10,
+        "fixture.markup.GreetingIntro.render",
+        "SettingsPage.of intro fixture.markup.GreetingIntro.render takes (settings:fixture.settings.GreetingSettings), "
+        "but the page passes its settings object and then the result of its loader negative.IntroLoadedMissing.titles: "
+        "fixture.markup.GreetingIntro.render(settings:GreetingSettings, data:Array<fixture.settings.Signature>):ServerMarkup",
     ),
     "BlocksRenderHookClash": (
         13,
@@ -1685,6 +1895,37 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "but negative.PrivateResponseChanged.all returns Array<{id:Int,title:String}>; the adapter checks each answer "
         "against the planned type, so it must be the type the method returns",
     ),
+    # The markup side of a rewritten plan: the reflaxe.php compile checks the parameter
+    # that takes the loader's result against wordpress-hx-markup-loaded ...
+    "MarkupLoadedNarrowed": (
+        26,
+        "lines 26-28",
+        "The dynamic block hook-tracer/card renders with fixture.markup.NegativeViews.loaded(card:negative.blocks.Card, "
+        'posts:Array<{id:Int,slug:String,status:String in ["publish"],title:String,type:String in ["post","page"]}>):'
+        "ServerMarkup, but reflaxe.php types parameter posts as "
+        'Array<{id:Int,slug:String,status:String in ["publish","future","draft","pending","private"],title:String,'
+        'type:String in ["post","page"]}>; the adapter passes '
+        "the loader's result rebuilt as the planned type, so the parameter must have that type",
+    ),
+    # ... and a plan without the loader no longer passes the posts the render function takes.
+    "MarkupLoaderDropped": (
+        26,
+        "lines 26-28",
+        "The dynamic block hook-tracer/card renders with fixture.markup.NegativeViews.loaded(card:negative.blocks.Card):"
+        "ServerMarkup, but reflaxe.php compiles fixture.markup.NegativeViews.loaded as (card : negative.blocks.Card, "
+        "posts : Array<wordpresshx.api.Post>) -> wordpress.hx.hxx.ServerMarkup; the render adapter passes it the "
+        "block's attributes as one record of the attributes class and returns its result to WordPress unchanged, so it "
+        "must be a public static method that returns ServerMarkup and takes that record and then each settings class "
+        "the plugin plan records for it",
+    ),
+    # A loader's planned result is checked the same way (wordpress-hx-private-loader-results).
+    "PrivateLoaderResultChanged": (
+        9,
+        "lines 9-11",
+        "The plugin plan has the markup adapter check the loader negative.PrivateLoaderResultChanged.newest for the "
+        "result Array<String>, but negative.PrivateLoaderResultChanged.newest returns Array<{id:Int,title:String}>; the "
+        "adapter checks each answer against the planned type, so it must be the type the method returns",
+    ),
     # The planned constants of an enum abstract are part of the answer.
     "PrivateResponseEnumChanged": (
         15,
@@ -1857,6 +2098,8 @@ PROJECT_IDS = {
 
 # Negative fixtures whose error is in another file: the settings class they list.
 NEGATIVE_PATHS = {
+    "MarkupLoadedNarrowed": "src/fixture/markup/NegativeViews.hx",
+    "MarkupLoaderDropped": "src/fixture/markup/NegativeViews.hx",
     "SettingsAcronymField": "src/negative/settings/AcronymSettings.hx",
     "SettingsBadOption": "src/negative/settings/BadOptionSettings.hx",
     "SettingsComputedDefault": "src/negative/settings/ComputedDefaultSettings.hx",
@@ -1989,6 +2232,28 @@ FIXTURE_DEFINES = {
         "--macro",
         "wordpresshx.WordPress.checkPrivateCallbacks()",
     ],
+    # WordPress.checkMarkupCallbacks reads only the typed signatures, so the stock
+    # compile of the same markup package checks them as the reflaxe.php compile does.
+    "negative.MarkupLoadedNarrowed": [
+        "-D",
+        "wordpress-hx-block-renders=hook-tracer/card=fixture.markup.NegativeViews.loaded(card:negative.blocks.Card)",
+        "-D",
+        'wordpress-hx-markup-loaded=block:hook-tracer/card=posts:Array<{id:Int,slug:String,status:String in ["publish"],title:String,type:String in ["post","page"]}>',
+        "--macro",
+        "wordpresshx.WordPress.checkMarkupCallbacks()",
+    ],
+    "negative.MarkupLoaderDropped": [
+        "-D",
+        "wordpress-hx-block-renders=hook-tracer/card=fixture.markup.NegativeViews.loaded(card:negative.blocks.Card)",
+        "--macro",
+        "wordpresshx.WordPress.checkMarkupCallbacks()",
+    ],
+    "negative.PrivateLoaderResultChanged": [
+        "-D",
+        "wordpress-hx-private-loader-results=negative.PrivateLoaderResultChanged.newest=Array<String>",
+        "--macro",
+        "wordpresshx.WordPress.checkPrivateCallbacks()",
+    ],
     "negative.PrivateResponseEnumChanged": [
         "-D",
         'wordpress-hx-private-responses=negative.PrivateResponseEnumChanged.shades=Array<String in ["light"]>',
@@ -1999,7 +2264,7 @@ FIXTURE_DEFINES = {
 
 
 def compile_fixture(
-    module: str, plan: Path, project_id: str = "hook-tracer", root: Path = FIXTURES
+    module: str, plan: Path, project_id: str = "hook-tracer", root: Path = FIXTURES, defines: list[str] | None = None
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [
@@ -2029,13 +2294,25 @@ def compile_fixture(
             "--macro",
             'wordpresshx.WordPress.stubPackage("fixture.editor")',
             "--no-output",
-            *FIXTURE_DEFINES.get(module, []),
+            *(FIXTURE_DEFINES.get(module, []) if defines is None else defines),
         ],
         cwd=root,
         text=True,
         capture_output=True,
         check=False,
     )
+
+
+def check_markup_loaded_control(scratch: Path) -> None:
+    """The markup tamper cases fail because of the rewrite: the plan's own entries compile."""
+    defines = [
+        value.replace('status:String in ["publish"]', 'status:String in ["publish","future","draft","pending","private"]')
+        for value in FIXTURE_DEFINES["negative.MarkupLoadedNarrowed"]
+    ]
+    assert defines != FIXTURE_DEFINES["negative.MarkupLoadedNarrowed"]
+    result = compile_fixture("negative.MarkupLoadedNarrowed", scratch / "markup-loaded-control.json", defines=defines)
+    if result.returncode != 0:
+        raise SystemExit(f"the markup check refused the planned loaded entry it should accept:\n{result.stderr}")
 
 
 def check_positive(scratch: Path, module: str, expected_name: str, project_id: str = "hook-tracer") -> None:
@@ -2839,6 +3116,240 @@ def check_rest_adapter_shapes(scratch: Path) -> None:
     check_php_runs(adapters, ["run-rest-adapters.php", "PrivateBridge.php"], REST_ADAPTER_BEHAVIOR, "generated REST adapters")
 
 
+LOADER_ADAPTER_RUNNER = r"""<?php
+declare(strict_types=1);
+
+namespace Acme\Probe\Runtime {
+    // Stands in for the stock-Haxe Array of the private runtime.
+    final class Array_hx
+    {
+        /** @var array<int, mixed> */
+        public $arr;
+
+        /** @param array<int, mixed> $arr */
+        public function __construct(array $arr)
+        {
+            $this->arr = $arr;
+        }
+    }
+
+    // The attributes class in the private runtime: the @:structInit constructor
+    // takes the fields in declaration order, natively typed.
+    final class Shelf
+    {
+        /** @var int */
+        public $size;
+        /** @var string */
+        public $label;
+
+        public function __construct(int $size, string $label)
+        {
+            $this->size = $size;
+            $this->label = $label;
+        }
+    }
+
+    // The loaders: each returns what the scenario in $mode asks for, as stock
+    // Haxe would hand it over (an Array_hx of anonymous objects), or a value
+    // that breaks the declared type.
+    final class Shelves
+    {
+        /** @var string */
+        public static $mode = 'ok';
+        /** @var list<string> */
+        public static $calls = array();
+
+        /** @return mixed */
+        public static function newest(Shelf $shelf)
+        {
+            self::$calls[] = 'newest(' . $shelf->size . ',' . $shelf->label . ')';
+            $post = static function (array $fields): object {
+                return (object) $fields;
+            };
+            switch (self::$mode) {
+                case 'ok':
+                    return new Array_hx(array(
+                        $post(array('id' => 7, 'title' => '<script>alert(1)</script> & "x"', 'status' => 'publish', 'secret' => 'not copied')),
+                        $post(array('id' => 2147483647, 'title' => '', 'status' => 'draft')),
+                    ));
+                case 'empty':
+                    return new Array_hx(array());
+                case 'null':
+                    return null;
+                case 'plain-array':
+                    return array($post(array('id' => 1, 'title' => 'a', 'status' => 'publish')));
+                case 'null-item':
+                    return new Array_hx(array(null));
+                case 'wide-int':
+                    return new Array_hx(array($post(array('id' => 2147483648, 'title' => 'a', 'status' => 'publish'))));
+                case 'numeric-string':
+                    return new Array_hx(array($post(array('id' => '7', 'title' => 'a', 'status' => 'publish'))));
+                case 'missing-title':
+                    return new Array_hx(array($post(array('id' => 1, 'status' => 'publish'))));
+                case 'other-status':
+                    return new Array_hx(array($post(array('id' => 1, 'title' => 'a', 'status' => 'trash'))));
+                case 'markup-status':
+                    return new Array_hx(array($post(array('id' => 1, 'title' => 'a', 'status' => '<b>publish</b>'))));
+                default:
+                    return 'not a list';
+            }
+        }
+
+        /** @return mixed */
+        public static function note()
+        {
+            self::$calls[] = 'note()';
+            return self::$mode === 'ok' ? (object) array('done' => true, 'title' => '<b>Note</b>', 'extra' => 1) : (object) array('title' => 'Note', 'done' => 'yes');
+        }
+    }
+}
+
+namespace Acme\Probe\Markup {
+    // Stand in for the reflaxe.php markup classes: they report what they received.
+    final class ShelfView
+    {
+        /**
+         * @param array<string, mixed> $shelf
+         * @param array<int, mixed> $posts
+         */
+        public static function render(array $shelf, array $posts): string
+        {
+            return (string) json_encode(array('shelf' => $shelf, 'posts' => $posts), JSON_UNESCAPED_SLASHES);
+        }
+    }
+
+    final class NoteView
+    {
+        /**
+         * @param array<string, mixed> $noted
+         * @param array<string, mixed> $note
+         */
+        public static function render(array $noted, array $note): string
+        {
+            return (string) json_encode(array('noted' => $noted, 'note' => $note), JSON_UNESCAPED_SLASHES);
+        }
+    }
+}
+
+namespace {
+    /** @var list<string> $reports */
+    $reports = array();
+
+    function _doing_it_wrong(string $function, string $message, string $version): void
+    {
+        $GLOBALS['reports'][] = $function . ' ' . $version . ': ' . $message;
+    }
+
+    require $argv[1];
+
+    $result = array();
+    foreach (array('ok', 'empty', 'null', 'plain-array', 'null-item', 'wide-int', 'numeric-string', 'missing-title', 'other-status', 'markup-status') as $mode) {
+        \Acme\Probe\Runtime\Shelves::$mode = $mode;
+        \Acme\Probe\Runtime\Shelves::$calls = array();
+        $GLOBALS['reports'] = array();
+        $html = \Acme\Probe\PrivateBridge::renderShelf(array('size' => 2, 'label' => 'Top'));
+        $result[$mode] = array('html' => $html, 'calls' => \Acme\Probe\Runtime\Shelves::$calls, 'reports' => count($GLOBALS['reports']));
+    }
+    // Attributes that do not match: the loader is not called.
+    \Acme\Probe\Runtime\Shelves::$mode = 'ok';
+    \Acme\Probe\Runtime\Shelves::$calls = array();
+    $GLOBALS['reports'] = array();
+    $html = \Acme\Probe\PrivateBridge::renderShelf(array('size' => '2'));
+    $result['attributes'] = array('html' => $html, 'calls' => \Acme\Probe\Runtime\Shelves::$calls, 'reports' => $GLOBALS['reports']);
+    // A missing attribute takes its block.json default.
+    \Acme\Probe\Runtime\Shelves::$calls = array();
+    \Acme\Probe\PrivateBridge::renderShelf(array());
+    $result['defaults'] = \Acme\Probe\Runtime\Shelves::$calls;
+    // The report of a loader whose result does not match.
+    \Acme\Probe\Runtime\Shelves::$mode = 'null';
+    $GLOBALS['reports'] = array();
+    \Acme\Probe\PrivateBridge::renderShelf(array());
+    $result['loaderReport'] = $GLOBALS['reports'];
+    // A loader without parameters that returns one record.
+    \Acme\Probe\Runtime\Shelves::$mode = 'ok';
+    $result['note'] = \Acme\Probe\PrivateBridge::renderNote(array());
+    \Acme\Probe\Runtime\Shelves::$mode = 'bad';
+    $result['noteMismatch'] = \Acme\Probe\PrivateBridge::renderNote(array('shown' => false));
+    echo json_encode($result, JSON_UNESCAPED_SLASHES), "\n";
+}
+"""
+
+# What the runner prints, written by hand from the loader methods' rules: only
+# declared fields are copied, in declaration order; a value of another type, an
+# int outside Haxe's 32-bit range, a numeric string, a missing field, a string
+# that is none of the enum's constants, null for the Array or an item, and a
+# PHP array that is not the runtime's Array_hx are each a mismatch, after which
+# the block renders "" and reports once. The markup stand-in shows that the
+# render function gets the attributes array and the rebuilt list; it would
+# escape the title itself (server HXX), so the title arrives as stored.
+LOADER_ADAPTER_BEHAVIOR = {
+    "ok": {
+        "html": '{"shelf":{"size":2,"label":"Top"},"posts":[{"id":7,"title":"<script>alert(1)</script> & \\"x\\"","status":"publish"},'
+        '{"id":2147483647,"title":"","status":"draft"}]}',
+        "calls": ["newest(2,Top)"],
+        "reports": 0,
+    },
+    "empty": {"html": '{"shelf":{"size":2,"label":"Top"},"posts":[]}', "calls": ["newest(2,Top)"], "reports": 0},
+    "null": {"html": "", "calls": ["newest(2,Top)"], "reports": 1},
+    "plain-array": {"html": "", "calls": ["newest(2,Top)"], "reports": 1},
+    "null-item": {"html": "", "calls": ["newest(2,Top)"], "reports": 1},
+    "wide-int": {"html": "", "calls": ["newest(2,Top)"], "reports": 1},
+    "numeric-string": {"html": "", "calls": ["newest(2,Top)"], "reports": 1},
+    "missing-title": {"html": "", "calls": ["newest(2,Top)"], "reports": 1},
+    "other-status": {"html": "", "calls": ["newest(2,Top)"], "reports": 1},
+    "markup-status": {"html": "", "calls": ["newest(2,Top)"], "reports": 1},
+    "attributes": {
+        "html": "",
+        "calls": [],
+        "reports": [
+            "Acme\\Probe\\PrivateBridge::renderShelf 1.0.0: Probe Plugin (probe-plugin): block probe-plugin/shelf received attributes that do "
+            "not match (int $size, string $label); it rendered nothing."
+        ],
+    },
+    "defaults": ["newest(3,Shelf)"],
+    "loaderReport": [
+        "Acme\\Probe\\PrivateBridge::renderShelf 1.0.0: Probe Plugin (probe-plugin): block probe-plugin/shelf received a value from its "
+        # No angle brackets: WordPress passes the message through wp_kses.
+        'loader probe.Shelves.newest that does not match a list of {id:Int,status:String in ["publish","draft"],title:String}; it rendered nothing.'
+    ],
+    # Only the declared fields, in declaration order; "yes" is no bool.
+    "note": '{"noted":{"shown":true},"note":{"title":"<b>Note</b>","done":true}}',
+    "noteMismatch": "",
+}
+
+
+def check_loader_adapter_shapes(scratch: Path) -> None:
+    printed = subprocess.run(
+        [
+            "haxe",
+            "-cp",
+            str(PACKAGE / "src"),
+            "-cp",
+            str(PACKAGE / "project-api"),
+            "-cp",
+            str(REPOSITORY / "compiler/reflaxe.php/src"),
+            "-cp",
+            str(REPOSITORY / "compiler/wordpress/src"),
+            "-cp",
+            str(PACKAGE / "test/loader-adapter/src"),
+            "-main",
+            "loaderadapter.PrintLoaderAdapters",
+            "--interp",
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    expected = (PACKAGE / "test/loader-adapter/expected/PrivateBridge.php.txt").read_text(encoding="utf-8")
+    if printed.returncode != 0 or printed.stdout != expected:
+        raise SystemExit(f"generated loader adapters differ from the hand-reviewed PHP:\n{printed.stdout}{printed.stderr}")
+    adapters = scratch / "loader-adapters"
+    adapters.mkdir()
+    (adapters / "PrivateBridge.php").write_text(printed.stdout, encoding="utf-8")
+    (adapters / "run-loader-adapters.php").write_text(LOADER_ADAPTER_RUNNER, encoding="utf-8")
+    check_php_runs(adapters, ["run-loader-adapters.php", "PrivateBridge.php"], LOADER_ADAPTER_BEHAVIOR, "generated loader adapters")
+
+
 SETTINGS_RUNNER = r"""<?php
 declare(strict_types=1);
 
@@ -2895,6 +3406,66 @@ namespace Private\probe {
             self::$calls[] = 'announce(' . $settings->greeting . ',' . ($settings->shout ? 'true' : 'false') . ')';
         }
     }
+
+    final class RecentSettings
+    {
+        /** @var string */
+        public $heading;
+
+        public function __construct(string $heading)
+        {
+            $this->heading = $heading;
+        }
+    }
+
+    // The intro loader: returns what the scenario in $mode asks for, as stock
+    // Haxe would hand it over (an Array_hx of anonymous objects), or a value
+    // that breaks the declared type.
+    final class Notes
+    {
+        /** @var string */
+        public static $mode = 'ok';
+        /** @var list<string> */
+        public static $calls = array();
+
+        /** @return mixed */
+        public static function recent(RecentSettings $settings)
+        {
+            self::$calls[] = 'recent(' . $settings->heading . ')';
+            switch (self::$mode) {
+                case 'ok':
+                    return new \Private\Array_hx(array(
+                        (object) array('title' => '<b>Soup</b>', 'status' => 'publish', 'secret' => 'not copied'),
+                        (object) array('status' => 'draft', 'title' => ''),
+                    ));
+                case 'empty':
+                    return new \Private\Array_hx(array());
+                case 'null':
+                    return null;
+                case 'plain-array':
+                    return array((object) array('title' => 'a', 'status' => 'publish'));
+                case 'other-status':
+                    return new \Private\Array_hx(array((object) array('title' => 'a', 'status' => 'trash')));
+                default:
+                    return new \Private\Array_hx(array((object) array('title' => 7, 'status' => 'publish')));
+            }
+        }
+    }
+}
+
+// Stands in for the stock-Haxe Array of the private runtime.
+namespace Private {
+    final class Array_hx
+    {
+        /** @var array<int, mixed> */
+        public $arr;
+
+        /** @param array<int, mixed> $arr */
+        public function __construct(array $arr)
+        {
+            $this->arr = $arr;
+        }
+    }
 }
 
 // Stands in for the reflaxe.php class of the markup-package intro, which takes
@@ -2911,18 +3482,42 @@ namespace Acme\Probe\Markup {
             return '[intro:' . $settings['welcome'] . ':' . ($settings['loud'] ? 'loud' : 'quiet') . ']';
         }
     }
+
+    // The intro with a loader takes the settings record, then the rebuilt list:
+    // plain arrays with exactly the declared fields, in declaration order.
+    final class RecentIntro
+    {
+        /**
+         * @param array{heading: string} $settings
+         * @param array<int, array{title: string, status: string}> $notes
+         */
+        public static function render(array $settings, array $notes): string
+        {
+            if (array_keys($settings) !== array('heading') || !is_string($settings['heading']) || ($notes !== array() && array_keys($notes) !== range(0, count($notes) - 1))) {
+                throw new \TypeError('the intro arguments do not have exactly their fields and types');
+            }
+            foreach ($notes as $note) {
+                if (!is_array($note) || array_keys($note) !== array('title', 'status') || !is_string($note['title']) || !is_string($note['status'])) {
+                    throw new \TypeError('a note does not have exactly its fields and types');
+                }
+            }
+            return '[recent:' . $settings['heading'] . ':' . json_encode($notes, JSON_UNESCAPED_SLASHES) . ']';
+        }
+    }
 }
 
 namespace {
     $options = array();
     $errors = array();
     $wrong = array();
+    $lastMessage = null;
     $can = false;
 
     function _doing_it_wrong(string $function, string $message, string $version): void
     {
-        global $wrong;
+        global $wrong, $lastMessage;
         $wrong[] = $function;
+        $lastMessage = $message;
     }
 
     function get_option(string $name, $default = false)
@@ -3031,6 +3626,7 @@ namespace {
     $results['boxFieldEmpty'] = capture(array($bridge, 'field_probe_plugin_shout'));
     $results['pageWithoutCapability'] = capture(array($bridge, 'render_probe_plugin'));
     $results['introPageWithoutCapability'] = capture(array($bridge, 'render_probe_plugin_welcome'));
+    $results['recentPageWithoutCapability'] = capture(array($bridge, 'render_probe_plugin_recent'));
     $can = true;
     $results['pageWithCapability'] = capture(array($bridge, 'render_probe_plugin'));
     $results['introPageDefaults'] = capture(array($bridge, 'render_probe_plugin_welcome'));
@@ -3044,6 +3640,19 @@ namespace {
     $results['introPageUncheckedZero'] = capture(array($bridge, 'render_probe_plugin_welcome'));
     $options['probe_plugin_loud'] = false;
     $results['introPageUncheckedInRequest'] = capture(array($bridge, 'render_probe_plugin_welcome'));
+    // An intro with a loader: the loader gets the page's settings object, and the
+    // intro the settings record and the rebuilt list, or nothing on a mismatch.
+    $results['recentPageDefaults'] = capture(array($bridge, 'render_probe_plugin_recent'));
+    $options['probe_plugin_heading'] = '"><b>';
+    \Private\probe\Notes::$mode = 'empty';
+    $results['recentPageEmpty'] = capture(array($bridge, 'render_probe_plugin_recent'));
+    unset($options['probe_plugin_heading']);
+    foreach (array('null', 'plain-array', 'other-status', 'int-title') as $mode) {
+        \Private\probe\Notes::$mode = $mode;
+        $lastMessage = null;
+        $results['recentPage-' . $mode] = capture(array($bridge, 'render_probe_plugin_recent'));
+        $results['recentMessage-' . $mode] = $lastMessage;
+    }
     // A filter callback with a settings object: WordPress passes the title only,
     // and the adapter builds the object from each setting as its field shows it.
     $options['probe_plugin_greeting'] = 'Hello there';
@@ -3072,6 +3681,7 @@ namespace {
     echo json_encode(array(
         'calls' => \Private\probe\Greeting::$calls,
         'errors' => $errors,
+        'noteCalls' => \Private\probe\Notes::$calls,
         'results' => $results,
         'siteCalls' => \Private\probe\Site::$calls,
         'wrong' => $wrong,
@@ -3091,6 +3701,17 @@ INTRO_PAGE = (
     '<div class="wrap"><h1>[esc_html:Greeting settings]</h1>{intro}'
     '<form action="options.php" method="post">[settings_fields:probe-plugin-welcome]'
     "[do_settings_sections:probe-plugin-welcome][submit_button]</form></div>"
+)
+RECENT_PAGE = (
+    '<div class="wrap"><h1>[esc_html:Greeting settings]</h1>{intro}'
+    '<form action="options.php" method="post">[settings_fields:probe-plugin-recent]'
+    "[do_settings_sections:probe-plugin-recent][submit_button]</form></div>"
+)
+# No angle brackets in the type: WordPress passes the message through wp_kses.
+RECENT_MISMATCH = (
+    "Probe Plugin (probe-plugin): the intro of the settings page probe-plugin-recent received a value from its loader "
+    'probe.Notes.recent that does not match a list of {status:String in ["publish","draft"],title:String}; '
+    "the page shows no intro."
 )
 SETTINGS_BEHAVIOR = {
     "calls": [
@@ -3143,6 +3764,22 @@ SETTINGS_BEHAVIOR = {
         "introPageOtherTypes": INTRO_PAGE.format(intro="[intro:Welcome!:loud]"),
         "introPageUncheckedZero": INTRO_PAGE.format(intro="[intro:Welcome!:quiet]"),
         "introPageUncheckedInRequest": INTRO_PAGE.format(intro="[intro:Welcome!:quiet]"),
+        # Without the capability the page prints nothing and never calls the loader.
+        "recentPageWithoutCapability": "",
+        # Only the declared fields, in declaration order, whatever order the object had.
+        "recentPageDefaults": RECENT_PAGE.format(
+            intro='[recent:Recent:[{"title":"<b>Soup</b>","status":"publish"},{"title":"","status":"draft"}]]'
+        ),
+        "recentPageEmpty": RECENT_PAGE.format(intro='[recent:"><b>:[]]'),
+        # A result that does not match prints no intro, still prints the form, and reports once.
+        "recentPage-null": RECENT_PAGE.format(intro=""),
+        "recentMessage-null": RECENT_MISMATCH,
+        "recentPage-plain-array": RECENT_PAGE.format(intro=""),
+        "recentMessage-plain-array": RECENT_MISMATCH,
+        "recentPage-other-status": RECENT_PAGE.format(intro=""),
+        "recentMessage-other-status": RECENT_MISMATCH,
+        "recentPage-int-title": RECENT_PAGE.format(intro=""),
+        "recentMessage-int-title": RECENT_MISMATCH,
         # The filter gets the settings object by the same rule: a stored array
         # is the default text and "yes" the default checkbox, never a TypeError
         # in the strictly typed callback. A null title skips it and returns null.
@@ -3165,7 +3802,8 @@ SETTINGS_BEHAVIOR = {
         "announce(Hello,true)",
         "announce(Hello,false)",
     ],
-    "wrong": ["Acme\\Probe\\PrivateBridge::sign"],
+    "noteCalls": ["recent(Recent)", 'recent("><b>)'] + ["recent(Recent)"] * 4,
+    "wrong": ["Acme\\Probe\\PrivateBridge::render_probe_plugin_recent"] * 4 + ["Acme\\Probe\\PrivateBridge::sign"],
 }
 
 
@@ -3636,7 +4274,9 @@ def main() -> None:
         check_core_contracts()
         check_adapter_shapes(scratch)
         check_rest_adapter_shapes(scratch)
+        check_loader_adapter_shapes(scratch)
         check_settings_adapter(scratch)
+        check_markup_loaded_control(scratch)
         check_uninstall_adapter(scratch)
         check_i18n_fallback()
         check_positive(scratch, "fixture.hooks.Site", "hooks-plan.json")

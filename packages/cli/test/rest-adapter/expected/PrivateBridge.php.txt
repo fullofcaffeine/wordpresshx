@@ -247,7 +247,7 @@ class PrivateBridge {
 	/**
 	 * The items of a Haxe Array from the private runtime, or null for any other value.
 	 *
-	 * @param mixed $value A value that a route handler returned, or a part of it.
+	 * @param mixed $value A value that a route handler or a loader returned, or a part of it.
 	 * @return array<int, mixed>|null The items, or null when the value is not a Haxe Array.
 	 */
 	private static function haxe_items($value): ?array {

@@ -4,7 +4,7 @@ import haxe.Exception;
 import wordpresshx.plan.PluginPlan;
 
 /**
-	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v14`, defined once
+	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v16`, defined once
 	for both directions. The `WordPress.plugin` macro writes a plan with
 	`write` (in the Haxe macro interpreter), and `wphx` reads it back with
 	`read` (in Node).
@@ -23,7 +23,7 @@ import wordpresshx.plan.PluginPlan;
 	`r.field(...)` line to its record here.
 **/
 class PluginPlanCodec {
-	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v15";
+	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v16";
 
 	/** The plan as one line of JSON, without the final line feed. */
 	public static function write(plan:PluginPlan):String {
@@ -309,11 +309,22 @@ class PluginPlanCodec {
 		sanitize: r.field("sanitize", PlanCodec.nullable(CALLBACK.codec), setting -> setting.sanitize)
 	});
 
+	static final LOADER:PlanRecord<PluginLoader> = PlanRecord.sorted("plugin loader", (r:PlanFields<PluginLoader>) -> {
+		attributesName: r.field("attributesName", PlanCodec.nullable(PlanCodec.text), loader -> loader.attributesName),
+		className: r.field("className", PlanCodec.text, loader -> loader.className),
+		methodName: r.field("methodName", PlanCodec.text, loader -> loader.methodName),
+		parameter: r.field("parameter", PlanCodec.text, loader -> loader.parameter),
+		result: r.field("result", RESPONSE, loader -> loader.result),
+		settings: r.field("settings", settingsParameters("plugin loader settings parameter"), loader -> loader.settings),
+		location: r.merged(RANGE, loader -> loader.location)
+	});
+
 	static final SETTINGS_PAGE:PlanRecord<PluginSettingsPage> = PlanRecord.sorted("plugin settings page", (r:PlanFields<PluginSettingsPage>) -> {
 		capability: r.field("capability", PlanCodec.text, page -> page.capability),
 		className: r.field("className", PlanCodec.text, page -> page.className),
 		location: r.merged(RANGE, page -> page.location),
 		intro: r.field("intro", PlanCodec.nullable(CALLBACK.codec), page -> page.intro),
+		introLoader: r.field("introLoader", PlanCodec.nullable(LOADER.codec), page -> page.introLoader),
 		menuTitle: r.field("menuTitle", PlanCodec.text, page -> page.menuTitle),
 		settings: r.field("settings", PlanCodec.list(SETTING.codec, "plugin settings page settings must be a non-empty array"), page -> page.settings),
 		slug: r.field("slug", PlanCodec.text, page -> page.slug),
@@ -323,6 +334,7 @@ class PluginPlanCodec {
 	static final RENDER:PlanRecord<PluginRenderCall> = PlanRecord.sorted("plugin block render", (r:PlanFields<PluginRenderCall>) -> {
 		attributesName: r.field("attributesName", PlanCodec.text, render -> render.attributesName),
 		className: r.field("className", PlanCodec.text, render -> render.className),
+		loader: r.field("loader", PlanCodec.nullable(LOADER.codec), render -> render.loader),
 		methodName: r.field("methodName", PlanCodec.text, render -> render.methodName),
 		settings: r.field("settings", settingsParameters("plugin block render settings parameter"), render -> render.settings),
 		location: r.merged(RANGE, render -> render.location)
