@@ -15,6 +15,9 @@ declare(strict_types=1);
 //       post of an unregistered custom type; print their ids.
 //   options <name>...
 //       Print each option's raw database value, or null when it has no row.
+//   language <locale>|default
+//       Set the site language (the WPLANG option), as Settings > General
+//       does; "default" sets English (United States), the empty value.
 //   decoy <name> <value>
 //       Store an option that the plugin does not own, which deleting the
 //       plugin must keep; print its raw database value.
@@ -24,7 +27,7 @@ declare(strict_types=1);
 // activate-plugin.php); this helper never touches its files.
 
 if ($argc < 2) {
-    fwrite(STDERR, "usage: first-vertical-wordpress.php prepare <login> <password> | posts <login> <password> | options <name>... | decoy <name> <value>\n");
+    fwrite(STDERR, "usage: first-vertical-wordpress.php prepare <login> <password> | posts <login> <password> | options <name>... | decoy <name> <value> | language <locale>|default\n");
     exit(2);
 }
 
@@ -155,6 +158,12 @@ if ('options' === $command && $argc > 2) {
         $rows[$name] = null === $row ? null : $row['option_value'];
     }
     echo wp_json_encode($rows, JSON_UNESCAPED_SLASHES), "\n";
+    exit(0);
+}
+
+if ('language' === $command && 3 === $argc) {
+    update_option('WPLANG', 'default' === $argv[2] ? '' : $argv[2]);
+    echo wp_json_encode(array('WPLANG' => get_option('WPLANG'))), "\n";
     exit(0);
 }
 

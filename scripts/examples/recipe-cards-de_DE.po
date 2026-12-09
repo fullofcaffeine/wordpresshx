@@ -1,0 +1,42 @@
+# Hand-written German translation of Recipe Cards for the first-vertical
+# WordPress check (scripts/examples/test-first-vertical.py). The menu title,
+# the field label and the tag hold < > and &, which every place that prints
+# them must show as text.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: de_DE\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Recipe Cards"
+msgstr "Rezeptkarten & mehr"
+
+msgid "Card footer"
+msgstr "Fußzeile <b>&</b> Karte"
+
+msgid "Show cooking time"
+msgstr "Kochzeit zeigen"
+
+msgid "Card footer:"
+msgstr "Fußzeile:"
+
+msgid "Show cooking time:"
+msgstr "Kochzeit zeigen:"
+
+msgid "yes"
+msgstr "ja"
+
+msgid "no"
+msgstr "nein"
+
+msgid "Vegetarian"
+msgstr "<b>Vegetarisch</b>"
+
+msgid "Ready in %1$d minute"
+msgid_plural "Ready in %1$d minutes"
+msgstr[0] "Fertig in %1$d Minute"
+msgstr[1] "Fertig in %1$d Minuten"
+
+msgctxt "post title"
+msgid "%1$s (recipe)"
+msgstr "%1$s (Rezept)"

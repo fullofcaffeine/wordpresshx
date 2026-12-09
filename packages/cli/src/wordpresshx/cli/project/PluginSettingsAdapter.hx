@@ -34,7 +34,14 @@ import wordpresshx.plan.PluginPlan;
 
 	Every value WordPress reads back is escaped where it is printed. A text
 	field's value goes through `esc_attr`; a checkbox prints only a fixed
-	`checked` attribute. Titles and labels are compile-time plain text.
+	`checked` attribute. Titles, labels, and the sanitize error are
+	translatable, with the plugin's slug as the text domain, and escaped by
+	where WordPress prints them: the page title, which the page prints
+	through `esc_html( get_admin_page_title() )`, with `__()`; the menu title
+	and the field label, which WordPress prints as they are, with
+	`esc_html__()`; and the sanitize error, which `settings_errors()` prints
+	as it is, with `esc_html( sprintf( __( ... ) ) )`. A translation can hold
+	any characters, so it is escaped like any other text.
 
 	Each setting also gets a private `setting_<option>` method that returns
 	its stored value as its field shows it (the setting's default when the
@@ -130,9 +137,11 @@ class PluginSettingsAdapter {
 		for (page in plan.settingsPages) {
 			final generated = PhpTargetRules.settingsPageMethods(page.slug, [for (setting in page.settings) setting.name]);
 			final renderMethod = generated[0];
+			// The page title reaches HTML through esc_html( get_admin_page_title() ) in the page;
+			// WordPress prints the menu title as it is, so it is escaped here.
 			pages.push(PhpExprStmt(PhpFunctionCall("\\add_options_page", [
-				PhpString(page.title),
-				PhpString(page.menuTitle),
+				translated(plan, page.title),
+				escapedTranslation(plan, page.menuTitle),
 				PhpString(page.capability),
 				PhpString(page.slug),
 				selfCallable(renderMethod)
@@ -156,9 +165,10 @@ class PluginSettingsAdapter {
 						entry("default", defaultValue(setting))
 					])
 				])));
+				// do_settings_fields() prints the label as it is.
 				fields.push(PhpExprStmt(PhpFunctionCall("\\add_settings_field", [
 					PhpString(setting.name),
-					PhpString(setting.label),
+					escapedTranslation(plan, setting.label),
 					selfCallable(fieldMethod),
 					PhpString(page.slug),
 					PhpString(page.slug),
@@ -166,7 +176,7 @@ class PluginSettingsAdapter {
 				])));
 				methods.push(renderField(setting, fieldMethod));
 				final callback = setting.sanitize;
-				methods.push(sanitize(setting, sanitizeMethod, callback == null ? null : privateClass(callback.className)));
+				methods.push(sanitize(plan, setting, sanitizeMethod, callback == null ? null : privateClass(callback.className)));
 				methods.push(readSetting(setting));
 			}
 		}
@@ -331,7 +341,7 @@ class PluginSettingsAdapter {
 		goes through the setting's typed Haxe method, in `privateClass`, or
 		is stored as it is when the setting has none.
 	**/
-	static function sanitize(setting:PluginSetting, name:String, privateClass:Null<String>):PhpMethod {
+	static function sanitize(plan:PluginPlan, setting:PluginSetting, name:String, privateClass:Null<String>):PhpMethod {
 		final callback = setting.sanitize;
 		final source = PluginPhpTarget.source(callback == null ? setting.location : callback.location);
 		final isBool = isCheckbox(setting);
@@ -343,10 +353,21 @@ class PluginSettingsAdapter {
 		};
 		final kind = isBool ? "a checkbox value" : "text";
 		final report = PhpIf(PhpFunctionCall("\\function_exists", [PhpString("add_settings_error")]), [
+			// On its own line: wp i18n make-pot gives a translators: comment to every gettext call on the line after it.
+			PhpLocal("label", translated(plan, setting.label)),
 			PhpExprStmt(PhpFunctionCall("\\add_settings_error", [
 				PhpString(setting.name),
 				PhpString(setting.name),
-				PhpString(setting.label + ": the submitted value is not " + kind + "; the saved value was kept.")
+				// settings_errors() prints the message as it is.
+				PhpFunctionCall("\\esc_html", [
+					PhpFunctionCall("\\sprintf", [
+						PhpCommented("translators: %1$s: the label of a settings field", PhpFunctionCall("\\__", [
+							PhpString("%1$s: the submitted value is not " + kind + "; the saved value was kept."),
+							PhpString(plan.slug)
+						])),
+						PhpVar("label")
+					])
+				])
 			]))
 		]);
 		final body:Array<PhpStmt> = if (isBool) {
@@ -424,6 +445,16 @@ class PluginSettingsAdapter {
 
 	static function selfCallable(method:String):PhpExpr {
 		return PhpCallableArray(PhpClassConst("self", "class"), id(method));
+	}
+
+	/** `__( text, slug )`: the text in the site's language, for a consumer that escapes it. */
+	static function translated(plan:PluginPlan, text:String):PhpExpr {
+		return PhpFunctionCall("\\__", [PhpString(text), PhpString(plan.slug)]);
+	}
+
+	/** `esc_html__( text, slug )`: the text in the site's language, escaped for HTML, for a consumer that prints it as it is. */
+	static function escapedTranslation(plan:PluginPlan, text:String):PhpExpr {
+		return PhpFunctionCall("\\esc_html__", [PhpString(text), PhpString(plan.slug)]);
 	}
 
 	static function entry(key:String, value:PhpExpr):PhpArrayEntry {

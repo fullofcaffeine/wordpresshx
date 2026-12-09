@@ -2,6 +2,7 @@ package recipe.cards.markup;
 
 import recipe.cards.CardSettings;
 import wordpress.hx.hxx.ServerMarkup;
+import wordpresshx.I18n.tr;
 
 /**
 	The intro of Settings > Recipe Cards, which WordPress prints between the
@@ -10,8 +11,8 @@ import wordpress.hx.hxx.ServerMarkup;
 final class SettingsIntro {
 	public static function render(settings:CardSettings):ServerMarkup {
 		return <div class="recipe-cards-intro">
-			<p>Card footer: <strong>{settings.footer}</strong></p>
-			<p>Show cooking time: <strong><if {settings.showTime}>yes<else>no</if></strong></p>
+			<p>{tr("Card footer:")} <strong>{settings.footer}</strong></p>
+			<p>{tr("Show cooking time:")} <strong><if {settings.showTime}>{tr("yes")}<else>{tr("no")}</if></strong></p>
 		</div>;
 	}
 }
