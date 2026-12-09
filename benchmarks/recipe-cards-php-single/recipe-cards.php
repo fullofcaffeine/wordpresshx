@@ -249,16 +249,17 @@ function recipe_cards_post_data( WP_Post $post ): array {
 }
 
 /*
- * The Recipe card block.
+ * The Recipe card and Latest recipes blocks.
  */
 
-add_action( 'init', 'recipe_cards_register_recipe_block' );
+add_action( 'init', 'recipe_cards_register_blocks' );
 
 /**
- * Registers the block from its built block.json, which names the editor script and render.php.
+ * Registers each block from its built block.json, which names its editor script and render.php.
  */
-function recipe_cards_register_recipe_block(): void {
+function recipe_cards_register_blocks(): void {
 	register_block_type( __DIR__ . '/build/recipe' );
+	register_block_type( __DIR__ . '/build/latest-recipes' );
 }
 
 /*

@@ -114,13 +114,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-CAPABILITIES = ("hooks", "rest", "data", "block", "settings", "plugin", "config")
+CAPABILITIES = ("hooks", "rest", "data", "block", "loaded", "settings", "plugin", "config")
 CODE = CAPABILITIES[:-1]
 TITLES = {
     "hooks": "Action and filter",
     "rest": "REST routes",
     "data": "WordPress data API",
     "block": "Dynamic block",
+    "loaded": "Block with loaded data",
     "settings": "Settings page",
     "plugin": "Plugin declaration",
     "config": "Project config",
@@ -130,6 +131,9 @@ TWIN_BLOCK = {
     "src/recipe/block.json": "block",
     "src/recipe/index.js": "block",
     "src/recipe/render.php": "block",
+    "src/latest-recipes/block.json": "loaded",
+    "src/latest-recipes/index.js": "loaded",
+    "src/latest-recipes/render.php": "loaded",
 }
 
 # Each side's authored files, relative to its root, with their capability.
@@ -227,7 +231,7 @@ PARTS = {
         ("recipe-cards.php", "hooks", r"^ \* The init action and the the_title filter\.$", "section"),
         ("recipe-cards.php", "rest", r"^ \* REST API routes under recipe-cards/v1\.$", "section"),
         ("recipe-cards.php", "data", r"^ \* REST routes under recipe-cards/v1 that read posts and the site name\.$", "section"),
-        ("recipe-cards.php", "block", r"^ \* The Recipe card block\.$", "section"),
+        ("recipe-cards.php", "block", r"^ \* The Recipe card and Latest recipes blocks\.$", "section"),
         ("recipe-cards.php", "settings", r"^ \* Settings > Recipe Cards:", "section"),
     ),
 }

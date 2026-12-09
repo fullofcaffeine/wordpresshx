@@ -1,0 +1,21 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "recipe-cards/latest-recipes",
+	"title": "Latest recipes",
+	"category": "widgets",
+	"icon": "list-view",
+	"description": "The titles of the newest published blog posts.",
+	"attributes": {
+		"count": {
+			"type": "integer",
+			"default": 3
+		}
+	},
+	"supports": {
+		"className": false,
+		"html": false
+	},
+	"editorScript": "file:./index.js",
+	"render": "file:./render.php"
+}
