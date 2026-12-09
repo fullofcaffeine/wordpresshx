@@ -137,7 +137,7 @@ class PluginPrivateRuntimeCompiler {
 		}
 		arguments.push("-dce");
 		arguments.push("full");
-		for (argument in PluginMarkupCompiler.stockArguments(context)) {
+		for (argument in CompilerRunner.serverArguments(context)) {
 			arguments.push(argument);
 		}
 		// The adapters pass the planned WordPress values and then a settings object for each
@@ -648,7 +648,7 @@ class PluginPrivateRuntimeCompiler {
 				arguments.push("-D");
 				arguments.push(define);
 			}
-			for (argument in PluginMarkupCompiler.stockArguments(context)) {
+			for (argument in CompilerRunner.serverArguments(context)) {
 				arguments.push(argument);
 			}
 			arguments.push("--macro");

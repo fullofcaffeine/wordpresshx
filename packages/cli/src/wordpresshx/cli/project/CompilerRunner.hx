@@ -3,8 +3,6 @@ package wordpresshx.cli.project;
 import js.node.ChildProcess;
 import js.node.ChildProcess.ChildProcessSpawnSyncResult;
 import wordpresshx.cli.CliFailure;
-import wordpresshx.cli.project.PluginEditorBuild.PluginEditorBlock;
-import wordpresshx.cli.project.PluginEditorBuild.PluginEditorCompilation;
 import wordpresshx.cli.scaffold.ScaffoldProjection;
 import wordpresshx.plan.PluginPlan;
 
@@ -52,38 +50,20 @@ class CompilerRunner {
 	static function compile(context:ProjectContext, baseArguments:Array<String>):Void {
 		final hxmlPath = ".wphx/bootstrap/project.hxml";
 		PluginCompilationRegistry.clear(context.bootstrap.root);
-		// The editor entry is browser Haxe: Genes types it in the same stage. It comes
-		// first because a dynamic block names its render function there, and the stock
-		// compile records the settings that function takes in the plugin plan.
-		//
-		// Only a plugin has an editor entry, but whether the project declares a
-		// plugin is known only from the stock compile's plan. So an editor failure
-		// waits: a site project's `editor/Editor.hx` is ordinary project code, which
-		// Genes may not type, and the failure is dropped when no plan is written.
-		final editorEntry = PluginEditorBuild.entryClass(context);
-		var editor:Null<PluginEditorCompilation> = null;
-		var editorFailure:Null<CliFailure> = null;
-		if (editorEntry != null) {
-			try {
-				editor = PluginEditorBuild.compile(context, editorEntry);
-				PluginCompilationRegistry.putEditor(context.bootstrap.root, editor);
-			} catch (failure:CliFailure) {
-				editorFailure = failure;
-			}
+		final plan = typePlugin(context, baseArguments, hxmlPath);
+		if (plan == null) {
+			return;
+		}
+		PluginCompilationRegistry.put(context.bootstrap.root, plan);
+		// The blocks are browser Haxe: Genes types the plan's blocks, which the entry
+		// point declares, in the same stage.
+		if (plan.blocks.length > 0) {
+			PluginCompilationRegistry.putEditor(context.bootstrap.root, PluginEditorBuild.compile(context, plan));
 		}
 		try {
-			final plan = typePlugin(context, baseArguments, editor == null ? [] : editor.blocks, hxmlPath);
-			if (plan == null) {
-				PluginCompilationRegistry.discardEditor(context.bootstrap.root);
-				return;
-			}
-			if (editorFailure != null) {
-				throw editorFailure;
-			}
-			PluginCompilationRegistry.put(context.bootstrap.root, plan);
 			// The markup package is server HXX: reflaxe.php types and compiles it in the
 			// same stage, and checks every hook callback and render function it serves.
-			final markup = PluginMarkupCompiler.compile(context, plan, editor == null ? [] : editor.blocks);
+			final markup = PluginMarkupCompiler.compile(context, plan);
 			if (markup != null) {
 				PluginCompilationRegistry.putMarkup(context.bootstrap.root, markup);
 			}
@@ -93,19 +73,23 @@ class CompilerRunner {
 		}
 	}
 
+	/**
+		The arguments of every server compile of the project: the markup
+		package as signatures (`WordPress.markupLane`) and the editor package
+		as stubs (`WordPress.stubPackage`), the browser code that only the
+		editor compile types.
+	**/
+	public static function serverArguments(context:ProjectContext):Array<String> {
+		return PluginMarkupCompiler.stockArguments(context).concat([
+			"--macro",
+			"wordpresshx.WordPress.stubPackage('" + PluginEditorBuild.editorPackage(context) + "')"
+		]);
+	}
+
 	/** The stock typing compile; returns the plugin plan, or null for a project that declares no plugin. */
-	static function typePlugin(context:ProjectContext, baseArguments:Array<String>, blocks:Array<PluginEditorBlock>, hxmlPath:String):Null<PluginPlan> {
-		final markupArguments = PluginMarkupCompiler.stockArguments(context);
-		final renders = [
-			for (block in blocks)
-				if (block.render != null) PluginMarkupCompiler.renderEntry(block)
-		];
-		final renderArguments = renders.length == 0 ? [] : ["-D", "wordpress-hx-block-renders=" + renders.join(";")];
+	static function typePlugin(context:ProjectContext, baseArguments:Array<String>, hxmlPath:String):Null<PluginPlan> {
 		final invocation = PluginMacroRuntime.prepare(context);
-		final arguments = PluginMacroRuntime.compilerArguments(invocation)
-			.concat(markupArguments)
-			.concat(renderArguments)
-			.concat(baseArguments);
+		final arguments = PluginMacroRuntime.compilerArguments(invocation).concat(serverArguments(context)).concat(baseArguments);
 		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("haxe", arguments, {
 			cwd: context.bootstrap.root,
 			encoding: "utf8",

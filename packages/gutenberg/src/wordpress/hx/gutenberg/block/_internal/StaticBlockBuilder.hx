@@ -23,23 +23,18 @@ private typedef StaticDeprecation = {
 	final position:Position;
 }
 
-/**
-	The server function that renders a dynamic block, named by its full path.
-	The browser compile does not type it; the server compile checks that it
-	takes `parameters` (the attribute names, in declaration order).
-**/
-private typedef BlockRender = {
-	final className:String;
-	final methodName:String;
-	final parameters:Array<String>;
-}
-
 private typedef StaticPlan = {
 	final name:String;
 	final metadata:BlockDraft;
 	final attributes:Array<BlockAttribute>;
 	final deprecations:Array<StaticDeprecation>;
-	final render:Null<BlockRender>;
+
+	/** A dynamic block has no `save` view: the server renders its front end. */
+	final isDynamic:Bool;
+
+	/** The attributes class's path, such as `recipe.cards.Recipe`. */
+	final attributesClass:String;
+
 	final sourcePath:String;
 	final position:Position;
 }
@@ -47,25 +42,20 @@ private typedef StaticPlan = {
 /**
 	Compile-time checker and deterministic plan emitter for the blocks an
 	editor entry registers: static blocks (`StaticBlock.register`) and dynamic
-	blocks (`DynamicBlock.register`). Both share one plan, one block limit, and
-	one `block.json` emitter.
+	blocks (`DynamicBlock.register`). Both share one plan and one `block.json`
+	emitter.
 **/
 class StaticBlockBuilder {
 	static final SEMVER = ~/^[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[0-9A-Za-z.-]+)?$/;
 	static final REGISTER_REQUIRED = ["name", "title", "category", "edit", "save"];
 	static final REGISTER_FIELDS = BlockOptions.METADATA_FIELDS.concat(["edit", "save", "deprecations"]);
 	static final DEPRECATION_FIELDS = ["version", "save", "migrate", "isEligible"];
-	static final DYNAMIC_REQUIRED = ["name", "title", "category", "edit", "render"];
-	static final DYNAMIC_FIELDS = BlockOptions.METADATA_FIELDS.concat(["edit", "render"]);
+	static final DYNAMIC_REQUIRED = ["name", "title", "category", "edit"];
+	static final DYNAMIC_FIELDS = BlockOptions.METADATA_FIELDS.concat(["edit"]);
 	static final DYNAMIC_TYPES = ["string", "integer", "boolean"];
-	static final RENDER_PACKAGE_DEFINE = "wordpress_hx_block_render_package";
-	static final PACKAGE_SEGMENT = ~/^[a-z][A-Za-z0-9_]*$/;
-	static final TYPE_SEGMENT = ~/^[A-Z][A-Za-z0-9_]*$/;
-	static final METHOD_SEGMENT = ~/^[A-Za-z_][A-Za-z0-9_]*$/;
 	static final PROFILE_DEFINE = "wordpress_hx_block_profile";
 	static final PROFILE_RESOURCE = "wordpress/hx/gutenberg/profile/wp70-release.block-metadata.json";
 	static final OUTPUT_DEFINE = "wordpress_hx_static_block_output";
-	static final LIMIT_DEFINE = "wordpress_hx_static_block_limit";
 	static var callbackInstalled = false;
 	static var plans:Array<StaticPlan> = [];
 	static var profile:Null<BlockProfile>;
@@ -91,7 +81,7 @@ class StaticBlockBuilder {
 		validateView(save, "wordpress.hx.gutenberg.block.SaveProps", currentOwner, "save", "WPX6113");
 		final deprecationsExpression = fields.exists("deprecations") ? fields.get("deprecations") : macro @:pos(options.pos) [];
 		final deprecations = parseDeprecations(deprecationsExpression, currentOwner);
-		addPlan(name, metadata, currentAttributes, deprecations, null, options.pos);
+		addPlan(name, metadata, currentAttributes, deprecations, false, currentOwner, options.pos);
 
 		final nativeDeprecations:Array<Expr> = [for (deprecation in deprecations) nativeDeprecation(deprecation)];
 		final nativeArray:Expr = {expr: EArrayDecl(nativeDeprecations), pos: deprecationsExpression.pos};
@@ -100,8 +90,9 @@ class StaticBlockBuilder {
 
 	/**
 		Declares one dynamic block (`DynamicBlock.register`): the same
-		`block.json` metadata and `edit` checks as a static block, no `save`,
-		and a `render` reference to a server function.
+		`block.json` metadata and `edit` checks as a static block, and no
+		`save`. The server renders the front end; in a WordPressHx plugin,
+		`WordPress.plugin` names and checks that function.
 	**/
 	public static function registerDynamic(attributeShape:Expr, options:Expr):Expr {
 		final owner = shapeOwner(attributeShape);
@@ -121,30 +112,26 @@ class StaticBlockBuilder {
 		final metadata = BlockOptions.registeredDraft(blockProfile(options.pos), attributes, metadataFields, options.pos);
 		final edit = fields.get("edit");
 		validateView(edit, "wordpress.hx.gutenberg.block.EditProps", owner, "edit", "WPX6112");
-		final render = renderReference(fields.get("render"), declarationOrder(owner));
-		addPlan(name, metadata, attributes, [], render, options.pos);
+		addPlan(name, metadata, attributes, [], true, owner, options.pos);
 		return macro @:pos(options.pos) wordpress.hx.gutenberg.block._internal.DynamicBlockRuntime.register($v{name}, $edit);
 	}
 
-	/** One block per name, and at most `wordpress_hx_static_block_limit` blocks of either kind. */
-	static function addPlan(name:String, metadata:BlockDraft, attributes:Array<BlockAttribute>, deprecations:Array<StaticDeprecation>,
-			render:Null<BlockRender>, position:Position):Void {
+	/** One block per name. */
+	static function addPlan(name:String, metadata:BlockDraft, attributes:Array<BlockAttribute>, deprecations:Array<StaticDeprecation>, isDynamic:Bool,
+			owner:ClassType, position:Position):Void {
 		installCallback();
 		for (plan in plans) {
 			if (plan.name == name) {
 				Context.error('WPX6111: duplicate block registration ${name}.', position);
 			}
 		}
-		final limit = Context.definedValue(LIMIT_DEFINE);
-		if (limit != null && Std.parseInt(limit) != null && plans.length >= Std.parseInt(limit)) {
-			Context.error('WPX6119: this build bundles at most ${limit} block(s) per editor entry; ${name} is one too many.', position);
-		}
 		plans.push({
 			name: name,
 			metadata: metadata,
 			attributes: attributes,
 			deprecations: deprecations,
-			render: render,
+			isDynamic: isDynamic,
+			attributesClass: owner.pack.concat([owner.name]).join("."),
 			sourcePath: sourcePath(position),
 			position: position
 		});
@@ -168,14 +155,6 @@ class StaticBlockBuilder {
 		}
 	}
 
-	/** The public attribute fields in the order the class declares them: the render function's parameter order. */
-	static function declarationOrder(owner:ClassType):Array<String> {
-		return [
-			for (field in owner.fields.get())
-				if (field.isPublic && field.kind.match(FVar(_, _))) field.name
-		];
-	}
-
 	static function fieldPosition(owner:ClassType, name:String):Position {
 		for (field in owner.fields.get()) {
 			if (field.name == name) {
@@ -183,58 +162,6 @@ class StaticBlockBuilder {
 			}
 		}
 		return owner.pos;
-	}
-
-	/**
-		The `render` field names a static function by its full dotted path in
-		the render package. It is read, not typed: the function is server HXX,
-		which this browser compile cannot type, so only its module file must
-		exist here. The server compile checks the function itself.
-	**/
-	static function renderReference(expression:Expr, parameters:Array<String>):BlockRender {
-		final pack = Context.definedValue(RENDER_PACKAGE_DEFINE);
-		if (pack == null || pack == "" || pack == "1") {
-			return Context.error('WPX6122: dynamic blocks need -D ${RENDER_PACKAGE_DEFINE}=<package>, the server package whose functions render blocks.',
-				expression.pos);
-		}
-		final example = pack + ".CardView.render";
-		final segments = dottedPath(expression);
-		if (segments == null || segments.length < 2) {
-			return Context.error('WPX6122: render must be the full path of a static function in ${pack}, such as ${example}.', expression.pos);
-		}
-		final className = segments.slice(0, segments.length - 1).join(".");
-		final methodName = segments[segments.length - 1];
-		if (!StringTools.startsWith(className, pack + ".")) {
-			return
-				Context.error('WPX6122: render must name a function in the package ${pack} by its full path, such as ${example}; found ${segments.join(".")}. Do not import it into the editor entry.',
-				expression.pos);
-		}
-		final classSegments = className.split(".");
-		final typeName = classSegments.pop();
-		if (!TYPE_SEGMENT.match(typeName) || !METHOD_SEGMENT.match(methodName) || !Lambda.foreach(classSegments, PACKAGE_SEGMENT.match)) {
-			return Context.error('WPX6122: render must be <package>.<Class>.<function>, found ${segments.join(".")}.', expression.pos);
-		}
-		final modulePath = className.split(".").join("/") + ".hx";
-		final found = try {
-			Context.resolvePath(modulePath);
-			true;
-		} catch (_:haxe.Exception) {
-			false;
-		};
-		if (!found) {
-			return Context.error('WPX6122: render names ${className}, but no source root has ${modulePath}.', expression.pos);
-		}
-		return {className: className, methodName: methodName, parameters: parameters};
-	}
-
-	static function dottedPath(expression:Expr):Null<Array<String>> {
-		return switch expression.expr {
-			case EConst(CIdent(name)): [name];
-			case EField(owner, name):
-				final prefix = dottedPath(owner);
-				prefix == null ? null : prefix.concat([name]);
-			case _: null;
-		};
 	}
 
 	static function parseDeprecations(expression:Expr, currentOwner:ClassType):Array<StaticDeprecation> {
@@ -364,7 +291,7 @@ class StaticBlockBuilder {
 		if (!FileSystem.exists(parent) || !FileSystem.isDirectory(parent) || FileSystem.exists(resolved)) {
 			Context.error("WPX6100: static block plan parent must exist and the output file must be absent.", Context.currentPos());
 		}
-		plans.sort((left, right) -> compareText(left.name, right.name));
+		// Registration order: a WordPressHx plugin compares it with the plugin plan's order.
 		final document = ObjectValue([
 			field("schemaVersion", NumberValue("1")),
 			field("profileId", StringValue(Context.definedValue("wordpress_hx_profile"))),
@@ -435,14 +362,8 @@ class StaticBlockBuilder {
 					])
 			]))
 		];
-		final render = plan.render;
-		if (render != null) {
-			fields.push(field("render", ObjectValue([
-				field("className", StringValue(render.className)),
-				field("methodName", StringValue(render.methodName)),
-				field("parameters", ArrayValue([for (parameter in render.parameters) StringValue(parameter)]))
-			])));
-		}
+		fields.push(field("kind", StringValue(plan.isDynamic ? "dynamic" : "static")));
+		fields.push(field("attributesClass", StringValue(plan.attributesClass)));
 		return ObjectValue(fields);
 	}
 

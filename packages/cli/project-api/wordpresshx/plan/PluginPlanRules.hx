@@ -224,6 +224,33 @@ final class PluginPlanRules {
 	}
 
 	/**
+		The name after the slash that a block gets from its attributes class:
+		the class name in lowercase words joined by hyphens. A word starts at a
+		capital after a lowercase letter or a digit, and at the last capital
+		of a run that a lowercase letter follows: `RecipeCard` is
+		`recipe-card`, `FAQItem` is `faq-item`, `HTMLBlock` is `html-block`,
+		and `Card2` is `card2`.
+	**/
+	public static function blockSlug(className:String):String {
+		final words = new StringBuf();
+		for (index in 0...className.length) {
+			final character = className.charAt(index);
+			final upper = character != character.toLowerCase();
+			if (upper && index > 0) {
+				final previous = className.charAt(index - 1);
+				final next = index + 1 < className.length ? className.charAt(index + 1) : "";
+				final previousLower = previous == previous.toLowerCase();
+				final nextLower = next.length > 0 && next != next.toUpperCase();
+				if (previousLower || nextLower) {
+					words.add("-");
+				}
+			}
+			words.add(character.toLowerCase());
+		}
+		return words.toString();
+	}
+
+	/**
 		Whether WordPress 7.0 itself stores an option under this name, so a
 		setting with it would overwrite core data: each option that
 		`populate_options()` in `wp-admin/includes/schema.php` creates

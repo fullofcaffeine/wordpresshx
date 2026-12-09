@@ -43,7 +43,7 @@ type or silently changing the current save function.
 
 From the repository root, run the compiler, deterministic replay, strict
 TypeScript, the compile-negative cases in `test-negative-static-block` (nine
-for static blocks, seven for `DynamicBlock.register`), native Gutenberg
+for static blocks, three for `DynamicBlock.register`), native Gutenberg
 parser/serializer,
 and real WordPress 7.0 editor/frontend proof:
 

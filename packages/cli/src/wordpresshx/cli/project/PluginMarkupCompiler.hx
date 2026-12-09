@@ -13,7 +13,6 @@ import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.closedjson.JsonParser;
 import wordpresshx.cli.closedjson.JsonReader;
 import wordpresshx.cli.closedjson.JsonValue;
-import wordpresshx.cli.project.PluginEditorBuild.PluginEditorBlock;
 import wordpresshx.plan.PluginPlan;
 
 using wordpresshx.cli.project.PluginPlanTools;
@@ -156,22 +155,12 @@ class PluginMarkupCompiler {
 
 	/**
 		Compile the markup package, or return null when the project has none.
-		`blocks` are the editor entry's blocks; a dynamic one names its render
-		function in the package.
+		The render function of each dynamic block of the plan is in the
+		package, and this compile checks it.
 	**/
-	public static function compile(context:ProjectContext, plan:PluginPlan, blocks:Array<PluginEditorBlock>):Null<PluginMarkupCompilation> {
+	public static function compile(context:ProjectContext, plan:PluginPlan):Null<PluginMarkupCompilation> {
 		final root = sourceRoot(context);
-		final renders = [for (block in blocks) if (block.render != null) block];
-		// The plan's render entries come from the stock compile, which typed the render
-		// functions the editor entry named; a stale or rewritten plan names others,
-		// with or without a markup package.
-		for (render in plan.blockRenders) {
-			if (!Lambda.exists(renders, block -> block.name == render.block)) {
-				throw new CliFailure("WPHX3301",
-					"the plugin plan records a render function for block " + render.block + ", which the editor entry does not declare as a dynamic block", 6,
-					"haxe-typing-and-plan", null, ["Rebuild; the plugin plan and the editor entry must come from the same build."]);
-			}
-		}
+		final renders = plan.dynamicBlocks();
 		if (root == null) {
 			if (plan.markupCallbacks().length > 0 || plan.introPages().length > 0 || renders.length > 0) {
 				throw invalid("the plugin plan or a dynamic block names markup functions, but the project has no markup package");
@@ -243,7 +232,7 @@ class PluginMarkupCompiler {
 			}
 			if (renders.length > 0) {
 				arguments.push("-D");
-				arguments.push("wordpress-hx-block-renders=" + [for (block in renders) renderEntry(block, plan)].join(";"));
+				arguments.push("wordpress-hx-block-renders=" + [for (entry in renders) renderEntry(entry.block, entry.render)].join(";"));
 			}
 			final introPages = plan.introPages();
 			if (introPages.length > 0) {
@@ -286,11 +275,8 @@ class PluginMarkupCompiler {
 			for (callback in plan.markupCallbacks()) {
 				requireMethod(compilation, callback.className, callback.methodName, "the markup callback " + callback.identity());
 			}
-			for (block in renders) {
-				final render = block.render;
-				if (render != null) {
-					requireMethod(compilation, render.className, render.methodName, "the render function of " + block.name);
-				}
+			for (entry in renders) {
+				requireMethod(compilation, entry.render.className, entry.render.methodName, "the render function of " + entry.block.name);
 			}
 			for (page in introPages) {
 				final intro = page.intro;
@@ -323,27 +309,13 @@ class PluginMarkupCompiler {
 	}
 
 	/**
-		`<block name>=<class>.<method>(<name>:<type>,...)`, a render function as
-		WordPress.checkMarkupCallbacks verifies it: one parameter per attribute,
-		then, with a plan, each settings class the plan records for it. Without
-		a plan (the stock compile, which records those settings), only the
-		attributes.
+		`<block>=<class>.<method>(<record>:<attributes class>,<name>:<settings class>,...)`,
+		a dynamic block's render function as WordPress.checkMarkupCallbacks
+		verifies it: the attributes record, then the settings classes.
 	**/
-	public static function renderEntry(block:PluginEditorBlock, ?plan:PluginPlan):String {
-		final render = block.render;
-		if (render == null) {
-			throw invalid("block " + block.name + " has no render function");
-		}
-		final attributes = [
-			for (parameter in render.parameters)
-				parameter.name + ":" + switch parameter.value {
-					case BlockString(_): "String";
-					case BlockInt(_): "Int";
-					case BlockBool(_): "Bool";
-				}
-		];
-		final settings = plan == null ? [] : settingsEntries(plan.renderSettings(block.name, render.className, render.methodName));
-		return block.name + "=" + render.className + "." + render.methodName + "(" + attributes.concat(settings).join(",") + ")";
+	static function renderEntry(block:PluginBlock, render:PluginRenderCall):String {
+		final parameters = [render.attributesName + ":" + block.attributes].concat(settingsEntries(render.settings));
+		return block.name + "=" + render.className + "." + render.methodName + "(" + parameters.join(",") + ")";
 	}
 
 	/**

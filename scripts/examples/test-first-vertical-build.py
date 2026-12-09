@@ -14,9 +14,9 @@ which `npm --prefix packages/cli run build` writes). It checks:
   listed below by hand, plus the compiled private runtime classes, which
   include the example's Kitchen class, and every file has the bytes of the
   published plugin folder;
-- block.json and the editor script's dependencies match what the example's
-  Editor.hx, RecipeAttributes.hx and RecipeEditor.hx declare, written here
-  by hand.
+- block.json and the editor script's dependencies and handle match what the
+  example's Site.hx, Recipe.hx and RecipeEditor.hx declare, written here by
+  hand.
 
 test-first-vertical.py calls `build` and then installs the same ZIP in
 WordPress 7.0; scripts/examples/test-first-vertical.sh runs both.
@@ -47,8 +47,9 @@ SLUG = "recipe-cards"
 # markup/SettingsIntro.hx (each path spells every package segment and the
 # class name with its length), and reflaxe.php's String runtime, whose UTF-8
 # length the footer test in RecipeCard.render calls;
-# blocks/recipe/ holds the block files; private/wordpresshx/ holds the private
-# runtime's class map and inventory.
+# blocks/recipe/ holds the block's block.json; editor/ holds the plugin's one
+# editor script and its dependency file; private/wordpresshx/ holds the
+# private runtime's class map and inventory.
 EXPECTED_FILES = (
     f"{SLUG}.php",
     "includes/Bootstrap.php",
@@ -59,13 +60,14 @@ EXPECTED_FILES = (
     "includes/markup/modules/6_recipe/5_cards/6_markup/13_SettingsIntro/13_SettingsIntro.php",
     "includes/markup/runtime/ReflaxePhpStringRuntime.php",
     "blocks/recipe/block.json",
-    "blocks/recipe/editor.asset.php",
-    "blocks/recipe/editor.js",
+    "editor/editor.asset.php",
+    "editor/editor.js",
     "private/wordpresshx/classmap.php",
     "private/wordpresshx/runtime-manifest.v2.json",
 )
 
-# Hand-written from Editor.hx and RecipeAttributes.hx.
+# Hand-written from the block in Site.hx and the attributes class Recipe.hx;
+# every block.json of a plugin names the plugin's one editor script.
 EXPECTED_BLOCK = {
     "$schema": "https://schemas.wp.org/trunk/block.json",
     "apiVersion": 3,
@@ -81,10 +83,10 @@ EXPECTED_BLOCK = {
         "vegetarian": {"type": "boolean", "default": False},
     },
     "supports": {"html": False},
-    "editorScript": "file:./editor.js",
+    "editorScript": "file:../../editor/editor.js",
 }
 
-# Hand-written: DynamicBlock.register calls registerBlockType (wp-blocks);
+# Hand-written: the editor script calls registerBlockType (wp-blocks);
 # RecipeEditor uses BlockProps and PlainText (wp-block-editor) and Button
 # (wp-components); @wordpress/scripts compiles the TSX with the automatic
 # React JSX runtime (react-jsx-runtime).
@@ -142,7 +144,7 @@ def build(cli: Path, scratch: Path) -> dict[str, object]:
     metadata = json.loads((plugin / "blocks/recipe/block.json").read_text())
     # Compared as canonical JSON text: Python's == takes False for 0 and 2.0 for 2.
     assert canonical(metadata) == canonical(EXPECTED_BLOCK), metadata
-    dependencies, version = plugin_blocks.parse_asset(plugin / "blocks/recipe/editor.asset.php")
+    dependencies, version = plugin_blocks.parse_asset(plugin / "editor/editor.asset.php", "wphx-recipe-cards-editor")
     assert dependencies == EXPECTED_DEPENDENCIES, dependencies
     return {
         "project": project,

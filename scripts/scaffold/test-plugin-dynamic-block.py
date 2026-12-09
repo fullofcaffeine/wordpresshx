@@ -1,34 +1,36 @@
 #!/usr/bin/env python3
-"""Build a scaffolded plugin with one Haxe dynamic block through `wphx build`.
+"""Build a scaffolded plugin with two Haxe blocks through `wphx build`.
 
-The project declares the block once, in `<package>.editor.Editor`, with
-`DynamicBlock.register`, which names the server function
-`typed.cards.markup.CardView.render`. One `wphx build` must type the editor
-entry with Genes, compile the markup package through reflaxe.php, check the
-render function there, write `block.json`, bundle `editor.js`, and register
-the block from the plugin's generated PHP with a render adapter as its
+The project declares both blocks in `typed.cards.Site`, in
+`WordPress.plugin({blocks: [...]})`: the dynamic block typed-cards/card,
+whose render function `typed.cards.markup.CardView.render` takes the
+attributes as one `Card`, and the static block typed-cards/note, whose views
+are the static block lane's (test-plugin-blocks.py). One `wphx build` must
+type the plan, type the editor views with Genes from the packaged editor
+entry, compile the markup package through reflaxe.php, write each block's
+`block.json`, bundle one editor script, and register both blocks from the
+plugin's generated PHP, the card with a render adapter as its
 `render_callback`. The test checks:
 
 - the plugin file inventory, that `dist/typed-cards.zip` holds exactly
-  those files with the published bytes, `block.json` against the hand-written
-  packages/cli/test/plugin-dynamic-block/expected/block.json, the
-  `editor.asset.php` dependencies, and that no server code reached
-  `editor.js`;
-- the render adapter, the loader, and the markup class against the goldens
-  reviewed by hand in packages/cli/test/plugin-dynamic-block/expected;
-- a render function that does not return ServerMarkup, one whose parameter
-  types differ from the attributes, one whose parameters are in another
-  order, one renamed with @:native next to a String helper that takes its PHP
-  name, and a render reference outside the markup package fail during Haxe
-  typing at the authored position and change no output;
-- a hook callback whose adapter method would take the render adapter's PHP
-  name fails as WPHX3506, not as an internal error, and changes no output.
+  those files with the published bytes, both `block.json` files against the
+  hand-written goldens in packages/cli/test/plugin-dynamic-block/expected,
+  the shared `editor/editor.asset.php` (its dependencies and its handle
+  wphx-typed-cards-editor), that the editor script registers both blocks,
+  and that no server code reached it;
+- the render adapter, which passes the checked attributes as one record,
+  the loader, and the markup class against the goldens reviewed by hand in
+  packages/cli/test/plugin-dynamic-block/expected;
+- a render function that does not return ServerMarkup, one that takes an
+  attribute instead of the record, one renamed with @:native, one in the
+  editor package, a hook callback named like the render adapter, and an edit
+  view in the markup package fail during Haxe typing at the authored
+  position in Site.hx and change no output.
 
 `test-plugin-blocks.py` calls `build` and installs the plugin in the same
 WordPress 7.0 site as the static block plugins
-(test-plugin-blocks-wordpress.sh --dynamic). The Gutenberg lane checks the
-other DynamicBlock.register errors, including a second block
-(packages/gutenberg/scripts/test-static-block.sh).
+(test-plugin-blocks-wordpress.sh --dynamic), where both blocks register,
+share one editor script, and are inserted, saved and rendered.
 """
 
 from __future__ import annotations
@@ -50,20 +52,18 @@ assert_public_plugin_permissions = plugin_production.assert_public_plugin_permis
 
 ROOT = SCRIPT_DIRECTORY.parents[1]
 FIXTURE = ROOT / "packages/cli/test/plugin-dynamic-block"
+NOTE_FIXTURE = ROOT / "packages/cli/test/plugin-blocks/editor"
 SLUG = "typed-cards"
 BLOCK = "typed-cards/card"
+NOTE_BLOCK = "typed-cards/note"
 CARD_VIEW_PATH = "includes/markup/modules/5_typed/5_cards/6_markup/8_CardView/8_CardView.php"
-BLOCK_FILES = ("block.json", "editor.asset.php", "editor.js")
 
-RENDER_FROM = "\tpublic static function render(title:String, count:Int, highlighted:Bool):ServerMarkup {\n"
-MISMATCH = (
-    "The dynamic block typed-cards/card renders with "
-    "typed.cards.markup.CardView.render(title:String, count:Int, highlighted:Bool):ServerMarkup, "
-    "but reflaxe.php compiles typed.cards.markup.CardView.render as "
-)
-RENDER_RULE = "takes one parameter per attribute, with the attribute's name and type, in the order the attribute class declares them"
+RENDER_FROM = "\tpublic static function render(card:Card):ServerMarkup {\n"
+RENDER_LINE = "\t\t\t\trender: CardView.render\n"
+EDIT_LINE = "\t\t\t\tedit: CardEditor.edit,\n"
 
-# case: (file below src/typed/cards, (old, new) edit, diagnostic, text that starts the error line in the edited file)
+# case: (file below src/typed/cards, (old, new) edit, diagnostic); every error is at the
+# render or edit line of Site.hx, which the macro checks in the server or the editor compile.
 NEGATIVE_CASES: dict[str, tuple[str, tuple[str, str], str, str]] = {
     # The adapter returns the render function's result to WordPress unchanged,
     # so a render function that returns a plain String could return raw input.
@@ -71,70 +71,73 @@ NEGATIVE_CASES: dict[str, tuple[str, tuple[str, str], str, str]] = {
         "markup/CardView.hx",
         (
             RENDER_FROM,
-            "\tpublic static function render(title:String, count:Int, highlighted:Bool):String {\n\t\treturn title;\n\t}\n\n"
+            "\tpublic static function render(card:Card):String {\n\t\treturn card.title;\n\t}\n\n"
             + RENDER_FROM.replace("function render(", "function markup("),
         ),
-        MISMATCH,
-        "\tpublic static function render(",
+        "The render function of typed-cards/card must return ServerMarkup, the escaped HTML of server HXX; "
+        "typed.cards.markup.CardView.render(card:typed.cards.Card):String does not",
+        "render: CardView.render",
     ),
-    # count is an Int attribute; the adapter passes the render function an int.
-    "parameter type differs from the attribute": (
+    # One parameter per attribute is the old form: render takes the record.
+    "render takes an attribute instead of the record": (
         "markup/CardView.hx",
-        (RENDER_FROM, RENDER_FROM.replace("count:Int", "count:String")),
-        MISMATCH,
-        "\tpublic static function render(",
+        (RENDER_FROM, RENDER_FROM.replace("card:Card", "title:String")),
+        "The render function of typed-cards/card takes the block's attributes first, as one Card, such as "
+        "render(card:Card):ServerMarkup, and then settings classes; "
+        "typed.cards.markup.CardView.render(title:String):wordpress.hx.hxx.ServerMarkup does not",
+        "render: CardView.render",
     ),
-    # Adding, renaming, or reordering an attribute without updating render.
-    "parameters in another order than the attributes": (
-        "markup/CardView.hx",
-        (RENDER_FROM, RENDER_FROM.replace("count:Int, highlighted:Bool", "highlighted:Bool, count:Int")),
-        MISMATCH,
-        "\tpublic static function render(",
-    ),
-    # @:native would make the PHP method the adapter calls differ from the
-    # checked Haxe method: here a String helper takes the PHP name render.
+    # @:native would make the PHP method the adapter calls differ from the checked Haxe method.
     "render renamed with @:native": (
         "markup/CardView.hx",
-        (
-            RENDER_FROM,
-            '\t@:native("render") public static function raw(title:String):String {\n\t\treturn title;\n\t}\n\n'
-            + RENDER_FROM.replace("\tpublic static", '\t@:native("view") public static'),
-        ),
-        "is not a method of a primary, non-extern, non-generic class without @:native",
-        '\t@:native("view") public static function render(',
+        (RENDER_FROM, RENDER_FROM.replace("\tpublic static", '\t@:native("view") public static')),
+        "The render function of typed-cards/card must be a public static method on a primary project class",
+        "render: CardView.render",
     ),
-    # Only the markup package compiles through reflaxe.php with escaping server HXX.
-    "render outside the markup package": (
-        "editor/Editor.hx",
-        ("render: typed.cards.markup.CardView.render", "render: typed.cards.editor.Card.edit"),
-        "WPX6122: render must name a function in the package typed.cards.markup by its full path",
-        "render: typed.cards.editor.Card.edit",
+    # Browser code cannot render on the server: the server compile sees the editor package as stubs.
+    "render in the editor package": (
+        "Site.hx",
+        (RENDER_LINE, "\t\t\t\trender: CardEditor.edit\n"),
+        "The render function of typed-cards/card names typed.cards.editor.CardEditor, which is browser code that only "
+        "the editor compile types",
+        "render: CardEditor.edit",
+    ),
+    # Server code cannot be an edit view: the editor compile sees the markup package as stubs.
+    "edit view in the markup package": (
+        "Site.hx",
+        (EDIT_LINE, "\t\t\t\tedit: CardView.render,\n"),
+        "edit names typed.cards.markup.CardView, which is server code that the editor compile does not type; a view is a "
+        "public static function of a class in the editor package typed.cards.editor",
+        "edit: CardView.render",
     ),
 }
 
 
-# A markup hook callback whose PHP adapter method takes the render adapter's name.
-COLLIDING_SITE = """package typed.cards;
+# A hook callback whose PHP adapter method takes the render adapter's name.
+COLLIDING_HOOKS = "\t\thooks: [Hook.filter(Hooks.theTitle, Titles.renderCard)],\n"
+COLLIDING_TITLES = """package typed.cards;
 
-import typed.cards.markup.CardView;
-import wordpresshx.WordPress;
-
-final class Site {
-\tpublic static final definition = WordPress.plugin({hooks: [Hook.filter(Hooks.theTitle, CardView.renderCard)]});
+final class Titles {
+\tpublic static function renderCard(title:String):String {
+\t\treturn title;
+\t}
 }
 """
-COLLIDING_CALLBACK = (
-    "\tpublic static function renderCard(title:String):ServerMarkup {\n\t\treturn <span>{title}</span>;\n\t}\n\n"
-)
 
 
 def install(project: Path) -> None:
-    """The fixture's editor entry and markup package; the scaffold's Site stays `WordPress.plugin()`."""
+    """The fixture's declaration, attributes, views and markup, with the static lane's note views in this package."""
+    package = project / "src/typed/cards"
+    for name in ("Site.hx", "Card.hx"):
+        shutil.copyfile(FIXTURE / name, package / name)
     for directory in ("editor", "markup"):
-        target = project / "src/typed/cards" / directory
-        target.mkdir(parents=True)
+        target = package / directory
+        target.mkdir(parents=True, exist_ok=True)
         for source in sorted((FIXTURE / directory).glob("*.hx")):
             shutil.copyfile(source, target / source.name)
+    for source in sorted(NOTE_FIXTURE.glob("*.hx")):
+        text = source.read_text().replace("package typed.news.editor;", "package typed.cards.editor;")
+        (package / "editor" / source.name).write_text(text)
 
 
 def diagnostic(documents: list[dict[str, object]]) -> dict[str, object]:
@@ -144,11 +147,12 @@ def diagnostic(documents: list[dict[str, object]]) -> dict[str, object]:
 def expect_typing_failure(runtime: Runtime, project: Path, case: str) -> str:
     relative, (old, new), expected, locate = NEGATIVE_CASES[case]
     path = project / "src/typed/cards" / relative
+    site = project / "src/typed/cards/Site.hx"
     good = path.read_text()
     assert good.count(old) == 1, case
-    edited = good.replace(old, new, 1)
-    line = edited[: edited.index(locate)].count("\n") + 1
-    path.write_text(edited)
+    path.write_text(good.replace(old, new, 1))
+    edited_site = site.read_text()
+    line = edited_site[: edited_site.index(locate)].count("\n") + 1
     before = output_snapshot(project)
     try:
         failure = diagnostic(runtime.command(project, "build", expected=6))
@@ -157,9 +161,7 @@ def expect_typing_failure(runtime: Runtime, project: Path, case: str) -> str:
     assert failure["code"] == "WPHX2002", (case, failure)
     message = str(failure["message"])
     assert expected in message, (case, message)
-    assert f"src/typed/cards/{relative}:{line}:" in message, (case, message)
-    if relative.startswith("markup/") and "@:native" not in case:
-        assert RENDER_RULE in message, (case, message)
+    assert f"src/typed/cards/Site.hx:{line}:" in message, (case, message)
     assert str(project) not in message and "/Users/" not in message, (case, message)
     assert output_snapshot(project) == before, f"{case} changed the generated output"
     runtime.no_write += 1
@@ -167,29 +169,34 @@ def expect_typing_failure(runtime: Runtime, project: Path, case: str) -> str:
 
 
 def expect_adapter_name_collision(runtime: Runtime, project: Path) -> str:
-    """A hook callback named like the render adapter fails clearly instead of as an internal error."""
+    """A hook callback named like the render adapter fails at the block, before any PHP is written."""
     site = project / "src/typed/cards/Site.hx"
-    view = project / "src/typed/cards/markup/CardView.hx"
-    good_site, good_view = site.read_text(), view.read_text()
-    assert good_view.count(RENDER_FROM) == 1
-    site.write_text(COLLIDING_SITE)
-    view.write_text(good_view.replace(RENDER_FROM, COLLIDING_CALLBACK + RENDER_FROM, 1))
+    titles = project / "src/typed/cards/Titles.hx"
+    good_site = site.read_text()
+    site.write_text(good_site.replace("\t\tblocks: [\n", COLLIDING_HOOKS + "\t\tblocks: [\n", 1))
+    titles.write_text(COLLIDING_TITLES)
+    edited = site.read_text()
+    line = edited[: edited.index("Blocks.dynamicBlock(Card")].count("\n") + 1
     before = output_snapshot(project)
     try:
         failure = diagnostic(runtime.command(project, "build", expected=6))
     finally:
         site.write_text(good_site)
-        view.write_text(good_view)
-    assert failure["code"] == "WPHX3506", failure
-    assert "the render adapter renderCard of the plugin's dynamic block has the same PHP name as another adapter method" in str(failure["message"])
+        titles.unlink()
+    assert failure["code"] == "WPHX2002", failure
+    message = str(failure["message"])
+    assert (
+        "typed.cards.Titles.renderCard would share the PHP adapter method name renderCard with the render adapter of "
+        "the block typed-cards/card" in message
+    ), message
+    assert f"src/typed/cards/Site.hx:{line}:" in message, message
     assert output_snapshot(project) == before, "the name collision changed the generated output"
     runtime.no_write += 1
-    return str(failure["code"])
+    return message.splitlines()[0]
 
 
 def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
     """Build the dynamic block plugin, check it, and return what the WordPress lane needs."""
-    expected_metadata = json.loads((FIXTURE / "expected/block.json").read_text())
     expected_asset = json.loads((FIXTURE / "expected/editor-asset.json").read_text())
     parent = evidence / "dynamic"
     parent.mkdir()
@@ -212,22 +219,29 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
         "includes/autoload.php",
         "includes/register-adapters.php",
         CARD_VIEW_PATH,
-        *[f"blocks/card/{name}" for name in BLOCK_FILES],
+        "blocks/card/block.json",
+        "blocks/note/block.json",
+        "editor/editor.js",
+        "editor/editor.asset.php",
     ]
     assert sorted(path.relative_to(plugin).as_posix() for path in plugin.rglob("*") if path.is_file()) == sorted(plugin_files)
     assert_public_plugin_permissions(plugin)
     blocks = import_module("test-plugin-blocks")
     zip_entries = blocks.assert_package_holds(project, SLUG, plugin_files)
 
-    metadata_bytes = (plugin / "blocks/card/block.json").read_bytes()
-    assert json.loads(metadata_bytes) == expected_metadata, metadata_bytes
-    assert metadata_bytes == (json.dumps(expected_metadata, sort_keys=True, separators=(",", ":")) + "\n").encode()
-    dependencies, version = blocks.parse_asset(plugin / "blocks/card/editor.asset.php")
+    for directory, golden in (("card", "block.json"), ("note", "note-block.json")):
+        expected = json.loads((FIXTURE / "expected" / golden).read_text())
+        metadata_bytes = (plugin / "blocks" / directory / "block.json").read_bytes()
+        assert json.loads(metadata_bytes) == expected, metadata_bytes
+        assert metadata_bytes == (json.dumps(expected, sort_keys=True, separators=(",", ":")) + "\n").encode()
+    dependencies, version = blocks.parse_asset(plugin / "editor/editor.asset.php", "wphx-typed-cards-editor")
     assert dependencies == expected_asset["dependencies"], dependencies
-    script = (plugin / "blocks/card/editor.js").read_text()
-    assert '"typed-cards/card"' in script and "window.wp.blocks" in script, "bundle does not register the block"
-    # The editor entry names the render function but never compiles it.
-    for server_name in ("CardView", "ServerMarkup", "esc_html"):
+    script = (plugin / "editor/editor.js").read_text()
+    assert "window.wp.blocks" in script, "bundle does not use the WordPress blocks global"
+    # Site.hx declares the card first, so the editor script registers it first.
+    assert 0 <= script.index('"typed-cards/card"') < script.index('"typed-cards/note"'), "bundle does not register both blocks in order"
+    # The editor compile names the render function but never types it, and the declaration itself is not part of the script.
+    for server_name in ("CardView", "ServerMarkup", "esc_html", "Site", "WordPress.plugin"):
         assert server_name not in script, f"server code reached editor.js: {server_name}"
 
     for name, relative in (
@@ -248,17 +262,28 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
         "require_once __DIR__ . '/register-adapters.php';\n"
     )
     emission = json.loads((project / "build/wordpress/.wphx/plugin-emission.json").read_text())
-    assert emission["blocks"] == [{"directory": "blocks/card", "name": BLOCK}], emission["blocks"]
+    assert emission["blocks"] == [
+        {"directory": "blocks/card", "name": BLOCK},
+        {"directory": "blocks/note", "name": NOTE_BLOCK},
+    ], emission["blocks"]
     assert emission["privateRuntime"] is None and emission["markup"]["package"] == "typed.cards.markup", emission
     quality = json.loads((project / "build/wordpress/.wphx/php-quality.json").read_text())
     assert quality["checks"]["publicPhpFileCount"] == 6 and quality["checks"]["privatePhpFileCount"] == 0, quality["checks"]
 
     negatives = {case: expect_typing_failure(runtime, project, case) for case in NEGATIVE_CASES}
     negatives["render adapter name taken by a hook callback"] = expect_adapter_name_collision(runtime, project)
+    browser_emission = next(
+        value
+        for value in documents
+        if value.get("event") == "stage-completed" and value.get("stage") == "browser-emission"
+    )
+    # The build names each block it registers: posts store these names.
+    assert browser_emission["payload"]["reason"].endswith("of the blocks typed-cards/card, typed-cards/note"), browser_emission
     return {
         "plugin": plugin,
         "slug": SLUG,
         "block": BLOCK,
+        "noteBlock": NOTE_BLOCK,
         "version": version,
         "dependencies": dependencies,
         "summary": {"negativeCases": negatives, "editorDependencies": dependencies, "zipEntries": zip_entries},

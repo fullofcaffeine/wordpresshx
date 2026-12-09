@@ -1,16 +1,22 @@
 package negative;
 
+import fixture.editor.NoteViews;
+import fixture.markup.NegativeViews;
+import negative.blocks.Card;
 import negative.settings.GreetingSettings;
-import negative.settings.AdvancedSettings;
 import wordpresshx.WordPress;
 
-/** The editor entry names render as the render function of hook-tracer/card (the test passes it as wordpress-hx-block-renders); after the block's attribute it takes a settings class the plugin does not list. */
+/** After the attributes record, the render function takes a settings class the plugin does not list. */
 final class SettingsRenderUnlisted {
 	public static final definition = WordPress.plugin({
-		settings: [SettingsPage.of(GreetingSettings)]
+		settings: [SettingsPage.of(GreetingSettings)],
+		blocks: [
+			Blocks.dynamicBlock(Card, {
+				title: "Card",
+				category: Widgets,
+				edit: NoteViews.edit,
+				render: NegativeViews.unlisted
+			})
+		]
 	});
-
-	public static function render(title:String, settings:AdvancedSettings):String {
-		return title + settings.signature;
-	}
 }

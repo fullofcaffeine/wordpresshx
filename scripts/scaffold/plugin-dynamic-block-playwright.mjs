@@ -1,7 +1,10 @@
-// Insert the generated dynamic block in the real WordPress editor with
-// hostile attributes, publish, and read the public page; then change the
-// attributes through the block's Haxe edit view, save, and read the page
-// again. Expected values below are written by hand:
+// The plugin declares two blocks in one WordPress.plugin call: the dynamic
+// card and the static note. First insert both the way an author does, through
+// the inserter, fill them in, publish, and read the stored content and the
+// public page; the editor must load the plugin's one editor script once.
+// Then insert the dynamic block with hostile attributes, publish, and read the
+// public page; then change the attributes through the block's Haxe edit view,
+// save, and read the page again. Expected values below are written by hand:
 //
 // - Gutenberg stores a dynamic block as a self-closing comment with the
 //   attributes that differ from their block.json defaults, in the block
@@ -23,6 +26,7 @@ import { chromium } from "playwright";
 const [baseUrl, blockName, evidencePath] = process.argv.slice(2);
 assert.match(baseUrl, /^http:\/\/[a-z0-9-]+(?::[0-9]+)?$/);
 assert.equal(blockName, "typed-cards/card");
+const noteName = "typed-cards/note";
 assert.ok(evidencePath, "evidence path is required");
 
 const hostileTitle = "<img src=x onerror=alert(1)> \"Tom\" & 'Jerry'";
@@ -100,10 +104,52 @@ function cards(html) {
   return html.match(/<section class="typed-card"[\s\S]*?<\/section>/g) ?? [];
 }
 
+// Both blocks through the inserter, in one new post.
+await openEditor("/wp-admin/post-new.php");
+const twoBlockCanvas = page.frameLocator('iframe[name="editor-canvas"]');
+await twoBlockCanvas.getByRole("textbox", { name: "Add title" }).fill("Two blocks");
+for (const title of ["Typed card", "Typed note"]) {
+  await page.getByRole("button", { name: "Block Inserter", exact: true }).click();
+  await page.getByRole("searchbox", { name: "Search" }).fill(title);
+  await page.getByRole("option", { name: title }).click();
+}
+await twoBlockCanvas.getByLabel("Card title").fill("Pancakes");
+await twoBlockCanvas.getByLabel("Note message").fill("Serve warm");
+const twoBlockScripts = await page.evaluate(() =>
+  [...document.querySelectorAll("script[src]")]
+    .map((script) => script.getAttribute("src"))
+    .filter((src) => src.includes("/plugins/typed-cards/")),
+);
+// One script, registered once under the asset file's handle, serves both blocks.
+assert.equal(twoBlockScripts.length, 1, `the editor loaded the plugin's scripts ${JSON.stringify(twoBlockScripts)}`);
+assert.match(twoBlockScripts[0], /\/wp-content\/plugins\/typed-cards\/editor\/editor\.js\?ver=[0-9a-f]{20}$/);
+const twoBlockId = await page.evaluate(() => {
+  window.wp.data.dispatch("core/editor").editPost({ status: "publish" });
+  return window.wp.data.select("core/editor").getCurrentPostId();
+});
+const twoBlocks = await saveAndRead(twoBlockId);
+assert.equal(twoBlocks.status, "publish");
+// Gutenberg stores the dynamic card as a self-closing comment with the attributes that differ
+// from their defaults, and the static note as the HTML its save view wrote.
+assert.equal(
+  twoBlocks.content,
+  '<!-- wp:typed-cards/card {"title":"Pancakes"} /-->\n\n' +
+    '<!-- wp:typed-cards/note -->\n<aside class="wp-block-typed-cards-note typed-note"><p class="typed-note__message">Serve warm</p></aside>\n<!-- /wp:typed-cards/note -->',
+);
+const twoBlockPage = await frontEnd(twoBlocks.link);
+assert.ok(
+  twoBlockPage.includes('<section class="typed-card" data-title="Pancakes"><h2>Pancakes</h2><p>3 items</p></section>'),
+  `the public page lacks the server-rendered card: ${JSON.stringify(cards(twoBlockPage))}`,
+);
+assert.ok(
+  twoBlockPage.includes('<aside class="wp-block-typed-cards-note typed-note"><p class="typed-note__message">Serve warm</p></aside>'),
+  "the public page lacks the saved note",
+);
+
 await openEditor("/wp-admin/post-new.php");
 const registered = await page.evaluate((name) => {
   const type = window.wp.blocks.getBlockType(name);
-  const script = document.getElementById("typed-cards-card-editor-script-js");
+  const script = document.getElementById("wphx-typed-cards-editor-js");
   return {
     title: type.title,
     category: type.category,
@@ -123,7 +169,7 @@ assert.equal(registered.title, "Typed card");
 assert.equal(registered.category, "widgets");
 assert.match(
   registered.editorScriptSrc ?? "",
-  /\/wp-content\/plugins\/typed-cards\/blocks\/card\/editor\.js\?ver=[0-9a-f]{20}$/,
+  /\/wp-content\/plugins\/typed-cards\/editor\/editor\.js\?ver=[0-9a-f]{20}$/,
 );
 
 const postId = await page.evaluate(
@@ -176,8 +222,9 @@ await browser.close();
 fs.writeFileSync(
   evidencePath,
   `${JSON.stringify({
-    check: "wordpresshx-plugin-dynamic-block-editor-v1",
+    check: "wordpresshx-plugin-dynamic-block-editor-v2",
     block: blockName,
+    twoBlocks: { blocks: [blockName, noteName], content: twoBlocks.content, editorScripts: twoBlockScripts },
     registered,
     firstContent: first.content,
     secondContent: second.content,

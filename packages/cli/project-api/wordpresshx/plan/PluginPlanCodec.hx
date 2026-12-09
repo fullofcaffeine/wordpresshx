@@ -4,7 +4,7 @@ import haxe.Exception;
 import wordpresshx.plan.PluginPlan;
 
 /**
-	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v11`, defined once
+	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v12`, defined once
 	for both directions. The `WordPress.plugin` macro writes a plan with
 	`write` (in the Haxe macro interpreter), and `wphx` reads it back with
 	`read` (in Node).
@@ -23,7 +23,7 @@ import wordpresshx.plan.PluginPlan;
 	`r.field(...)` line to its record here.
 **/
 class PluginPlanCodec {
-	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v11";
+	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v12";
 
 	/** The plan as one line of JSON, without the final line feed. */
 	public static function write(plan:PluginPlan):String {
@@ -302,11 +302,20 @@ class PluginPlanCodec {
 		title: r.field("title", PlanCodec.text, page -> page.title)
 	});
 
-	static final RENDER:PlanRecord<PluginRenderSettings> = PlanRecord.sorted("plugin block render", (r:PlanFields<PluginRenderSettings>) -> {
-		block: r.field("block", PlanCodec.text, render -> render.block),
+	static final RENDER:PlanRecord<PluginRenderCall> = PlanRecord.sorted("plugin block render", (r:PlanFields<PluginRenderCall>) -> {
+		attributesName: r.field("attributesName", PlanCodec.text, render -> render.attributesName),
 		className: r.field("className", PlanCodec.text, render -> render.className),
 		methodName: r.field("methodName", PlanCodec.text, render -> render.methodName),
-		settings: r.field("settings", settingsParameters("plugin block render settings parameter"), render -> render.settings)
+		settings: r.field("settings", settingsParameters("plugin block render settings parameter"), render -> render.settings),
+		location: r.merged(RANGE, render -> render.location)
+	});
+
+	static final BLOCK:PlanRecord<PluginBlock> = PlanRecord.sorted("plugin block", (r:PlanFields<PluginBlock>) -> {
+		attributes: r.field("attributes", PlanCodec.text, block -> block.attributes),
+		fields: r.field("fields", parameters("plugin block field"), block -> block.fields),
+		location: r.merged(RANGE, block -> block.location),
+		name: r.field("name", PlanCodec.text, block -> block.name),
+		render: r.field("render", PlanCodec.nullable(RENDER.codec), block -> block.render)
 	});
 
 	static final PLAN:PlanRecord<PluginPlan> = PlanRecord.sorted("plugin compiler plan", (r:PlanFields<PluginPlan>) -> {
@@ -327,7 +336,7 @@ class PluginPlanCodec {
 			hooks: r.field("hooks", PlanCodec.list(HOOK.codec), plan -> plan.hooks),
 			routes: r.field("routes", PlanCodec.list(ROUTE.codec), plan -> plan.routes),
 			settingsPages: r.field("settingsPages", PlanCodec.list(SETTINGS_PAGE.codec), plan -> plan.settingsPages),
-			blockRenders: r.field("blockRenders", PlanCodec.list(RENDER.codec), plan -> plan.blockRenders)
+			blocks: r.field("blocks", PlanCodec.list(BLOCK.codec), plan -> plan.blocks)
 		};
 	});
 }

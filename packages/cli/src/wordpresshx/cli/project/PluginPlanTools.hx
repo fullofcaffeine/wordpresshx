@@ -25,19 +25,14 @@ class PluginPlanTools {
 		return [for (page in plan.settingsPages) for (setting in page.settings) setting];
 	}
 
-	/** The settings objects the render function of this dynamic block takes after its attributes, as the plan records them. */
-	public static function renderSettings(plan:PluginPlan, block:String, className:String, methodName:String):Array<PluginSettingsParameter> {
-		for (render in plan.blockRenders) {
-			if (render.block == block) {
-				if (render.className != className || render.methodName != methodName) {
-					throw new CliFailure("WPHX3301", "the plugin plan records another render function for block " + block, 6, "haxe-typing-and-plan", null,
-						["Rebuild; the plugin plan and the editor entry must come from the same build."]);
-				}
-				return render.settings;
+	/** The dynamic blocks, in declared order, each with its render function. */
+	public static function dynamicBlocks(plan:PluginPlan):Array<{block:PluginBlock, render:PluginRenderCall}> {
+		return [
+			for (block in plan.blocks) {
+				final render = block.render;
+				if (render != null) {block: block, render: render};
 			}
-		}
-		throw new CliFailure("WPHX3301", "the plugin plan does not record the render function of block " + block, 6, "haxe-typing-and-plan", null,
-			["Rebuild; the plugin plan and the editor entry must come from the same build."]);
+		];
 	}
 
 	/**

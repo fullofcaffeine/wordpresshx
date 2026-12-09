@@ -3,15 +3,18 @@ set -euo pipefail
 
 # Install `wphx build` plugins, each with one static block, on WordPress 7.0.
 # For every plugin, prove that WordPress registered the block from the
-# generated block.json with the bundle's editor script, dependencies, and
-# version. For the first plugin, also prove that the editor saves the block and
-# the public page renders its saved markup.
+# generated block.json with the plugin's editor script editor/editor.js under
+# the handle its editor.asset.php names, wphx-<slug>-editor, with the bundle's
+# dependencies and version. For the first plugin, also prove that the editor
+# saves the block and the public page renders its saved markup.
 #
-# With --dynamic, install one more plugin, whose block is dynamic, in the same
-# site. Prove that WordPress registered it as dynamic with the generated render
-# adapter as its render_callback, that render_block() renders hostile
-# attributes escaped and mistyped ones as nothing, and that the front end
-# follows attributes inserted and then changed in the editor.
+# With --dynamic, install one more plugin, with a dynamic block and a static
+# block, in the same site. Prove that WordPress registered both blocks with one
+# shared editor script, the dynamic one with the generated render adapter as
+# its render_callback; that render_block() renders hostile attributes escaped
+# and mistyped ones as nothing; that both blocks are inserted through the
+# inserter, saved and rendered; and that the front end follows attributes
+# inserted and then changed in the editor.
 #
 # usage: test-plugin-blocks-wordpress.sh <dependencies-json>
 #          (<generated-plugin-dir> <slug> <block-name> <version>)...
@@ -181,7 +184,9 @@ def check_dynamic(slug: str, block_name: str, version: str, document: dict[str, 
     """The dynamic block's registration and render_block() results, against hand-written expectations."""
     if document.get("wordpressVersion") != "7.0" or document.get("pluginActive") is not True:
         raise SystemExit(f"unexpected WordPress runtime for {slug}: {document!r}")
-    handle = block_name.replace("/", "-") + "-editor-script"
+    # The asset file names the handle, so WordPress registers the plugin's one editor script once
+    # for both blocks (register_block_script_handle in wp-includes/blocks.php).
+    handle = f"wphx-{slug}-editor"
     expected_block = {
         # WordPress keeps the block.json schema; the render adapter is the generated PrivateBridge method.
         "attributes": {
@@ -199,11 +204,17 @@ def check_dynamic(slug: str, block_name: str, version: str, document: dict[str, 
         raise SystemExit(f"WordPress registered a different {block_name}: {document.get('block')!r}")
     expected_script = {
         "deps": json.loads(dynamic_dependencies_source),
-        "src": f"http://wordpress-mariadb/wp-content/plugins/{slug}/blocks/{block_name.split('/', 1)[1]}/editor.js",
+        "src": f"http://wordpress-mariadb/wp-content/plugins/{slug}/editor/editor.js",
         "ver": version,
     }
     if document.get("scripts") != {handle: expected_script}:
         raise SystemExit(f"WordPress registered a different editor script for {block_name}: {document.get('scripts')!r}")
+    expected_plugin_blocks = {
+        block_name: {"editorScriptHandles": [handle], "isDynamic": True},
+        f"{slug}/note": {"editorScriptHandles": [handle], "isDynamic": False},
+    }
+    if document.get("pluginBlocks") != expected_plugin_blocks:
+        raise SystemExit(f"WordPress registered other blocks for {slug}: {document.get('pluginBlocks')!r}")
 
     def card(title: str, count: int, highlighted: bool) -> str:
         """CardView.render, as written in the fixture, with an already-escaped title."""
@@ -259,10 +270,10 @@ with open(records_path, encoding="utf-8") as handle:
             continue
         if document.get("wordpressVersion") != "7.0" or document.get("pluginActive") is not True:
             raise SystemExit(f"unexpected WordPress runtime for {slug}: {document!r}")
-        # WordPress names a block.json script handle <namespace>-<name>-editor-script
-        # (generate_block_asset_handle) and reads its dependencies and version from
-        # the adjacent editor.asset.php. WP_Block_Type keeps no block.json "version".
-        handle = block_name.replace("/", "-") + "-editor-script"
+        # WordPress registers a block.json script under the handle that its
+        # editor.asset.php names, with that file's dependencies and version
+        # (register_block_script_handle). WP_Block_Type keeps no block.json "version".
+        handle = f"wphx-{slug}-editor"
         expected_block = {
             "category": "text",
             "description": "A short note written in Haxe.",
@@ -271,21 +282,22 @@ with open(records_path, encoding="utf-8") as handle:
         }
         if document.get("block") != expected_block:
             raise SystemExit(f"WordPress registered a different {block_name}: {document.get('block')!r}")
-        directory = block_name.split("/", 1)[1]
         expected_script = {
             "deps": json.loads(dependencies_source),
-            "src": f"http://wordpress-mariadb/wp-content/plugins/{slug}/blocks/{directory}/editor.js",
+            "src": f"http://wordpress-mariadb/wp-content/plugins/{slug}/editor/editor.js",
             "ver": version,
         }
         if document.get("scripts") != {handle: expected_script}:
             raise SystemExit(f"WordPress registered a different editor script for {block_name}: {document.get('scripts')!r}")
+        if document.get("pluginBlocks") != {block_name: {"editorScriptHandles": [handle], "isDynamic": False}}:
+            raise SystemExit(f"WordPress registered other blocks for {slug}: {document.get('pluginBlocks')!r}")
         blocks.append({"block": block_name, "editorScript": handle})
 if len(blocks) == 0:
     raise SystemExit("no block was probed")
 if editor.get("outcome") != "passed":
     raise SystemExit(f"editor check failed: {editor!r}")
 summary = {
-    "check": "wordpresshx-plugin-blocks-wordpress-v3",
+    "check": "wordpresshx-plugin-blocks-wordpress-v4",
     "blocks": blocks,
     "editor": "insert-publish-reload-valid",
     "frontEnd": "saved-markup-rendered",
@@ -295,7 +307,10 @@ summary = {
 if dynamic_dependencies_source != "null":
     if len(dynamic_blocks) != 1 or dynamic_editor is None or dynamic_editor.get("outcome") != "passed":
         raise SystemExit(f"dynamic block check failed: {dynamic_blocks!r} {dynamic_editor!r}")
-    summary["dynamic"] = dict(dynamic_blocks[0], editor="hostile-insert-then-edit-follows-on-front-end")
+    summary["dynamic"] = dict(
+        dynamic_blocks[0],
+        editor="two-blocks-inserted-saved-rendered-one-script, hostile-insert-then-edit-follows-on-front-end",
+    )
 elif dynamic_blocks or dynamic_editor is not None:
     raise SystemExit("a dynamic block was checked without --dynamic")
 print(json.dumps(summary, sort_keys=True, separators=(",", ":")))

@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 // `activate` activates the generated plugin through WordPress. `probe`, run
 // as a separate request, reports how WordPress registered the plugin's block:
-// the registry entry and the editor script handle. `dynamic` reports the same
-// for a dynamic block, whether WordPress treats it as dynamic, and what
-// WordPress's own render_block() returns for chosen attributes, including
-// hostile and mistyped ones. This harness only observes; the plugin's own
-// generated PHP registers the block on init.
+// the registry entry, every block in the plugin's namespace with its editor
+// script handles, and each of those scripts. `dynamic` reports the same for a
+// dynamic block, whether WordPress treats it as dynamic, and what WordPress's
+// own render_block() returns for chosen attributes, including hostile and
+// mistyped ones. This harness only observes; the plugin's own generated PHP
+// registers the blocks on init.
 
 if ($argc !== 4 || !in_array($argv[1], array('activate', 'probe', 'dynamic'), true)
     || !preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $argv[2]) || !preg_match('/^[a-z0-9-]+\/[a-z0-9-]+$/', $argv[3])) {
@@ -54,8 +55,18 @@ if ($mode === 'activate') {
 $block = WP_Block_Type_Registry::get_instance()->get_registered($blockName);
 $scripts = wp_scripts();
 $handles = $block === null ? array() : $block->editor_script_handles;
+// Every block the plugin registered, by its namespace, and the union of their editor scripts.
+$pluginBlocks = array();
+$allHandles = $handles;
+foreach (WP_Block_Type_Registry::get_instance()->get_all_registered() as $name => $type) {
+    if (strpos($name, $slug . '/') === 0) {
+        $pluginBlocks[$name] = array('editorScriptHandles' => $type->editor_script_handles, 'isDynamic' => $type->is_dynamic());
+        $allHandles = array_merge($allHandles, $type->editor_script_handles);
+    }
+}
+ksort($pluginBlocks);
 $registeredScripts = array();
-foreach ($handles as $handle) {
+foreach (array_unique($allHandles) as $handle) {
     $script = $scripts->query($handle, 'registered');
     $registeredScripts[$handle] = $script === false ? null : array(
         'deps' => $script->deps,
@@ -123,6 +134,7 @@ if ($mode === 'dynamic') {
                 'title' => $block->title,
             ),
             'pluginActive' => is_plugin_active($pluginFile),
+            'pluginBlocks' => $pluginBlocks,
             'renders' => $renders,
             'scripts' => $registeredScripts,
             'wordpressVersion' => get_bloginfo('version'),
@@ -142,6 +154,7 @@ echo wp_json_encode(
             'title' => $block->title,
         ),
         'pluginActive' => is_plugin_active($pluginFile),
+        'pluginBlocks' => $pluginBlocks,
         'scripts' => $registeredScripts,
         'wordpressVersion' => get_bloginfo('version'),
     ),

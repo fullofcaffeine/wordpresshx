@@ -67,6 +67,18 @@ final class PhpTargetRules {
 		return ADAPTER_METHODS.indexOf(adapterMethodKey(name)) >= 0 || StringTools.startsWith(name, "__");
 	}
 
+	/**
+		The adapter method that WordPress calls as a dynamic block's
+		`render_callback`: `render` and the name after the slash in
+		PascalCase, so `recipe-cards/recipe-card` gets `renderRecipeCard`.
+	**/
+	public static function renderMethod(blockName:String):String {
+		return "render" + [
+			for (part in blockName.substr(blockName.indexOf("/") + 1).split("-"))
+				if (part.length > 0) upperFirst(part)
+		].join("");
+	}
+
 	/** The adapter method that checks one route capability; capabilities are lowercase, so distinct ones never collide. */
 	public static function permissionMethod(capability:String):String {
 		return "can_" + capability;

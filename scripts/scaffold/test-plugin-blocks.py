@@ -1,25 +1,26 @@
 #!/usr/bin/env python3
 """Build a scaffolded plugin with one Haxe static block through `wphx build`.
 
-The project declares the block once, in `<package>.editor.Editor`, with
-`StaticBlock.register`. One `wphx build` must type it with Genes, write
-`block.json`, bundle `editor.js` with `@wordpress/scripts`, and register the
-block from the plugin's generated PHP. The test checks:
+The project declares the block in `typed.news.Site`, with
+`Blocks.staticBlock` in `WordPress.plugin({blocks: [...]})`. One `wphx build`
+must type the editor views with Genes, write `block.json`, bundle the
+plugin's editor script `editor/editor.js` with `@wordpress/scripts`, and
+register the block from the plugin's generated PHP. The test checks:
 
 - two fresh projects build byte-identical plugin trees and ZIPs, and a replay
   is an ownership no-op;
 - dist/typed-news.zip holds exactly the published plugin folder, with the
-  block's block.json, editor.js, and editor.asset.php, below one typed-news/
-  folder; so does the ZIP of the plugin with hooks, REST routes, a block, and
-  a settings page;
+  block's block.json and the plugin's editor/editor.js and
+  editor/editor.asset.php, below one typed-news/ folder; so does the ZIP of
+  the plugin with hooks, REST routes, a block, and a settings page;
 - `block.json` equals the hand-written golden in
   packages/cli/test/plugin-blocks/expected/block.json;
 - `editor.asset.php` has the exact dependency handles in
-  packages/cli/test/plugin-blocks/expected/editor-asset.json and a content
-  version;
-- statically wrong block declarations, block names outside the Gutenberg
-  rule, and a second block fail during Haxe typing at the authored position
-  and change no output;
+  packages/cli/test/plugin-blocks/expected/editor-asset.json, a content
+  version, and the script handle wphx-typed-news-editor;
+- statically wrong block declarations and block names outside the Gutenberg
+  rule fail during Haxe typing at the authored position in Site.hx and change
+  no output;
 - undeclared environment (BROWSERSLIST, BABEL_ENV, NODE_ENV, ...) and a
   .browserslistrc above the CLI's temporary directory do not change the
   bundle;
@@ -30,9 +31,10 @@ block from the plugin's generated PHP. The test checks:
 - hooks, a REST route, and a block generate one coherent PrivateBridge;
 - WordPress 7.0 registers the block with the bundle's script, and the editor
   and public page show the saved markup (test-plugin-blocks-wordpress.sh);
-- a plugin with one dynamic block builds and checks as
+- a plugin with a dynamic and a static block builds and checks as
   test-plugin-dynamic-block.py describes, and the same WordPress site
-  registers it as dynamic and renders it on the server
+  registers both from one editor script, renders the dynamic one on the
+  server, and inserts, saves and renders both in the editor
   (test-plugin-blocks-wordpress.sh --dynamic).
 """
 
@@ -62,9 +64,10 @@ ROOT = SCRIPT_DIRECTORY.parents[1]
 FIXTURE = ROOT / "packages/cli/test/plugin-blocks"
 ASSET = re.compile(
     r"^<\?php return array\('dependencies' => array\((?P<deps>(?:'[a-z0-9-]+'(?:, '[a-z0-9-]+')*)?)\), "
-    r"'version' => '(?P<version>[0-9a-f]{20})'\);\n$"
+    r"'version' => '(?P<version>[0-9a-f]{20})', 'handle' => '(?P<handle>[a-z0-9-]+)'\);\n$"
 )
-BLOCK_FILES = ("block.json", "editor.asset.php", "editor.js")
+# The plugin's one editor script and its dependency file, which every block.json names.
+EDITOR_FILES = ("editor/editor.asset.php", "editor/editor.js")
 
 GREETINGS_SOURCE = """package typed.news;
 
@@ -91,51 +94,54 @@ NEWS_SETTINGS_SOURCE = """package typed.news;
 }
 """
 
-# case: (edit applied to Editor.hx, compiler diagnostic, source line of the error)
+# case: (edit applied to Site.hx, compiler diagnostic, source line of the error)
 NEGATIVE_CASES: dict[str, tuple[tuple[str, str], str, int]] = {
     "missing title": (
-        ('\t\t\ttitle: "Typed note",\n', ""),
+        ('\t\t\t\ttitle: "Typed note",\n', ""),
         "WPX6110: missing required field title.",
-        9,
+        11,
     ),
     "untyped category": (
-        ("category: BlockCategory.Text,", 'category: "text",'),
+        ("category: Text,", 'category: "text",'),
         "WPX6027: block category must use wordpress.hx.gutenberg.block.BlockCategory",
-        12,
+        13,
     ),
     "unknown metadata": (
-        ('\t\t\ticon: "edit",\n', '\t\t\ticon: "edit",\n\t\t\teditorScript: "file:./other.js",\n'),
+        ('\t\t\t\ticon: "edit",\n', '\t\t\t\ticon: "edit",\n\t\t\t\teditorScript: "file:./other.js",\n'),
         "WPX6110: unknown field editorScript.",
-        15,
+        16,
     ),
     # Gutenberg's registerBlockType and the block.json schema require
     # ^[a-z][a-z0-9-]*/[a-z][a-z0-9-]*$; WordPress's PHP registry also takes a
     # leading digit, but the editor would then refuse the block.
     "leading digit name": (
-        ('name: "typed-news/note",', 'name: "typed-news/2note",'),
-        "WPX6111: static block name must use namespace/slug lowercase syntax.",
-        10,
+        ("Blocks.staticBlock(Note, {\n", 'Blocks.staticBlock(Note, {\n\t\t\t\tname: "typed-news/2note",\n'),
+        "Blocks.staticBlock name must be a namespace and a name, each a lowercase letter followed by lowercase letters",
+        12,
     ),
     "uppercase name": (
-        ('name: "typed-news/note",', 'name: "typed-news/Note",'),
-        "WPX6111: static block name must use namespace/slug lowercase syntax.",
-        10,
+        ("Blocks.staticBlock(Note, {\n", 'Blocks.staticBlock(Note, {\n\t\t\t\tname: "typed-news/Note",\n'),
+        "Blocks.staticBlock name must be a namespace and a name, each a lowercase letter followed by lowercase letters",
+        12,
     ),
     "save view as edit": (
-        ("edit: Note.edit,", "edit: Note.save,"),
-        "WPX6112: edit must accept wordpress.hx.gutenberg.block.EditProps<typed.news.editor.NoteAttributes.NoteAttributes>.",
-        20,
+        ("edit: NoteViews.edit,", "edit: NoteViews.save,"),
+        "WPX6112: edit must accept wordpress.hx.gutenberg.block.EditProps<typed.news.editor.Note.Note>.",
+        21,
     ),
 }
 
 
 def install_editor(project: Path, package: str = "typed.news") -> Path:
-    editor = project / "src" / package.replace(".", "/") / "editor"
+    """The fixture's Site.hx and editor views in `package`; returns Site.hx, where the block is declared."""
+    root = project / "src" / package.replace(".", "/")
+    editor = root / "editor"
     editor.mkdir(parents=True)
     for source in sorted((FIXTURE / "editor").glob("*.hx")):
-        text = source.read_text().replace("package typed.news.editor;", f"package {package}.editor;")
-        (editor / source.name).write_text(text)
-    return editor / "Editor.hx"
+        (editor / source.name).write_text(source.read_text().replace("typed.news", package))
+    site = root / "Site.hx"
+    site.write_text((FIXTURE / "Site.hx").read_text().replace("typed.news", package))
+    return site
 
 
 def published(documents: list[dict[str, object]]) -> bool:
@@ -191,24 +197,26 @@ def check_edge_name(runtime: Runtime, evidence: Path) -> Path:
     runtime.scaffold(["new", "plugin", "typed-edge", "--project", str(parent)])
     project = parent / "typed-edge"
     entry = install_editor(project, "typed.edge")
-    entry.write_text(entry.read_text().replace('name: "typed-news/note",', 'name: "typed-edge/my--note-",'))
+    entry.write_text(entry.read_text().replace("Blocks.staticBlock(Note, {\n", 'Blocks.staticBlock(Note, {\n\t\t\t\tname: "typed-edge/my--note-",\n', 1))
     assert published(runtime.command(project, "build"))
     plugin = project / "build/wordpress/typed-edge"
     metadata = json.loads((plugin / "blocks/my--note-/block.json").read_text())
     assert metadata["name"] == "typed-edge/my--note-" and metadata["textdomain"] == "typed-edge", metadata
-    assert {path.name for path in (plugin / "blocks/my--note-").iterdir()} == set(BLOCK_FILES)
+    assert {path.name for path in (plugin / "blocks/my--note-").iterdir()} == {"block.json"}
+    assert all((plugin / name).is_file() for name in EDITOR_FILES)
     bridge = (plugin / "includes/PrivateBridge.php").read_text()
     assert "\t\t\\register_block_type( __DIR__ . '/../blocks/my--note-' );\n" in bridge, bridge
     return plugin
 
 
-def check_split_chunk(runtime: Runtime, project: Path, entry: Path, good: str) -> str:
+def check_split_chunk(runtime: Runtime, project: Path, views: Path) -> str:
     """A bundle file the build does not publish fails the build instead of being dropped."""
-    lazy = entry.parent / "Lazy.hx"
+    lazy = views.parent / "Lazy.hx"
+    good = views.read_text()
     shutil.copyfile(FIXTURE / "split/Lazy.hx", lazy)
-    entry.write_text(good.replace(
-        "\tpublic static function main():Void {\n",
-        "\tpublic static function main():Void {\n\t\tgenes.Genes.dynamicImport(Lazy -> Lazy.label());\n",
+    views.write_text(good.replace(
+        "\t\treturn <aside {...BlockProps.edit(",
+        "\t\tgenes.Genes.dynamicImport(Lazy -> Lazy.label());\n\t\treturn <aside {...BlockProps.edit(",
         1,
     ))
     before = output_snapshot(project)
@@ -218,29 +226,9 @@ def check_split_chunk(runtime: Runtime, project: Path, entry: Path, good: str) -
     assert event["stage"] == "asset-build", event
     assert output_snapshot(project) == before
     runtime.no_write += 1
-    entry.write_text(good)
+    views.write_text(good)
     lazy.unlink()
     return failure["code"]
-
-
-def check_second_block(runtime: Runtime, project: Path, entry: Path, good: str) -> int:
-    """This build bundles one block; a second StaticBlock.register fails at that call."""
-    second = good.replace(
-        "\t}\n}\n",
-        '\t\tStaticBlock.register(NoteAttributes, {\n\t\t\tname: "typed-news/second",\n\t\t\ttitle: "Second",\n'
-        "\t\t\tcategory: BlockCategory.Text,\n\t\t\tedit: Note.edit,\n\t\t\tsave: Note.save\n\t\t});\n\t}\n}\n",
-    )
-    line = [index for index, text in enumerate(second.splitlines(), 1) if "StaticBlock.register(" in text][1]
-    entry.write_text(second)
-    before = output_snapshot(project)
-    failure = diagnostic(runtime.command(project, "build", expected=6))
-    assert failure["code"] == "WPHX2002", failure
-    assert "WPX6119" in failure["message"], failure
-    assert f"src/typed/news/editor/Editor.hx:{line}:" in failure["message"], failure
-    assert output_snapshot(project) == before
-    runtime.no_write += 1
-    entry.write_text(good)
-    return line
 
 
 def assert_package_holds(project: Path, slug: str, files: list[str]) -> int:
@@ -254,9 +242,11 @@ def assert_package_holds(project: Path, slug: str, files: list[str]) -> int:
     return len(names)
 
 
-def parse_asset(path: Path) -> tuple[list[str], str]:
+def parse_asset(path: Path, handle: str) -> tuple[list[str], str]:
+    """The dependencies and version of an editor.asset.php in the @wordpress/scripts format with the script handle added."""
     match = ASSET.match(path.read_text(encoding="utf-8"))
-    assert match, f"editor.asset.php is not the @wordpress/scripts format: {path.read_text()!r}"
+    assert match, f"editor.asset.php is not the @wordpress/scripts format with a handle: {path.read_text()!r}"
+    assert match.group("handle") == handle, (match.group("handle"), handle)
     deps = match.group("deps")
     return ([] if deps == "" else [value[1:-1] for value in deps.split(", ")], match.group("version"))
 
@@ -271,11 +261,32 @@ def expect_typing_failure(runtime: Runtime, project: Path, entry: Path, good: st
     assert failure["code"] == "WPHX2002", (case, failure)
     message = failure["message"]
     assert diagnostic in message, (case, message)
-    assert f"src/typed/news/editor/Editor.hx:{line}:" in message, (case, message)
+    assert f"src/typed/news/Site.hx:{line}:" in message, (case, message)
     assert "/Users/" not in message and str(project) not in message, (case, message)
     entry.write_text(good)
     assert output_snapshot(project) == before, f"{case} changed the generated output"
     runtime.no_write += 1
+
+
+def combined_site_source(source: str) -> str:
+    """The static fixture's Site.hx with the scaffold lane's hooks, two REST routes and a settings page beside its block."""
+    hooks = plugin_production.private_site_source("\tpublic static final definition = WordPress.plugin();\n}\n", "news")
+    options, members = hooks.split("\t});\n", 1)
+    options = options.removeprefix("\tpublic static final definition = WordPress.plugin({\n")
+    result = source.replace(
+        "WordPress.plugin({\n",
+        "WordPress.plugin({\n"
+        "\t\troutes: [\n"
+        '\t\t\tRest.get("/greetings/{name:[a-z-]+}", Public, Greetings.greet),\n'
+        '\t\t\tRest.get("/private-greetings/{name:[a-z-]+}", UserCan(ManageOptions), Greetings.greet)\n'
+        "\t\t],\n"
+        '\t\tsettings: [SettingsPage.of(NewsSettings, {title: "News settings", sanitize: {tagline: Greetings.tagline}})],\n'
+        + options.replace("\t\t]\n", "\t\t],\n", 1),
+        1,
+    )
+    result = result.replace("\t});\n}\n", "\t});" + members.removesuffix("}\n").rstrip("\n") + "\n}\n", 1)
+    assert result != source and "countInit" in result and "Blocks.staticBlock" in result, result
+    return result
 
 
 def private_runtime(shared_runtime: Path, evidence: Path) -> Path:
@@ -330,7 +341,8 @@ def run(shared_runtime: Path) -> dict[str, object]:
             "includes/PrivateBridge.php",
             "includes/autoload.php",
             "includes/register-adapters.php",
-            *[f"blocks/note/{name}" for name in BLOCK_FILES],
+            "blocks/note/block.json",
+            *EDITOR_FILES,
         ]
         assert sorted(path.relative_to(plugin).as_posix() for path in plugin.rglob("*") if path.is_file()) == sorted(plugin_files)
         assert_public_plugin_permissions(plugin)
@@ -342,10 +354,10 @@ def run(shared_runtime: Path) -> dict[str, object]:
             json.dumps(expected_metadata, sort_keys=True, separators=(",", ":")) + "\n"
         ).encode(), "block.json is not the canonical compact encoding"
 
-        dependencies, version = parse_asset(plugin / "blocks/note/editor.asset.php")
+        dependencies, version = parse_asset(plugin / "editor/editor.asset.php", "wphx-typed-news-editor")
         assert dependencies == expected_asset["dependencies"], dependencies
-        assert parse_asset(second / "build/wordpress/typed-news/blocks/note/editor.asset.php") == (dependencies, version)
-        script = (plugin / "blocks/note/editor.js").read_text()
+        assert parse_asset(second / "build/wordpress/typed-news/editor/editor.asset.php", "wphx-typed-news-editor") == (dependencies, version)
+        script = (plugin / "editor/editor.js").read_text()
         assert "window.wp.blocks" in script and "window.wp.blockEditor" in script, "bundle did not use the WordPress globals"
         assert '"typed-news/note"' in script, "bundle does not register the block"
         assert "sourceMappingURL" not in script
@@ -358,7 +370,7 @@ def run(shared_runtime: Path) -> dict[str, object]:
         emission = json.loads((first / "build/wordpress/.wphx/plugin-emission.json").read_text())
         assert emission["blocks"] == [{"directory": "blocks/note", "name": "typed-news/note"}]
         lanes = {entry["path"]: entry["lane"] for entry in emission["files"]}
-        assert all(lanes[f"blocks/note/{name}"] == "block-asset" for name in BLOCK_FILES)
+        assert all(lanes[path] == "block-asset" for path in ("blocks/note/block.json", *EDITOR_FILES))
         quality = json.loads((first / "build/wordpress/.wphx/php-quality.json").read_text())
         assert quality["checks"]["publicPhpFileCount"] == 5 and quality["checks"]["privatePhpFileCount"] == 0
 
@@ -376,10 +388,9 @@ def run(shared_runtime: Path) -> dict[str, object]:
         for case in NEGATIVE_CASES:
             expect_typing_failure(runtime, first, first_entry, good, case)
 
-        split_code = check_split_chunk(runtime, first, first_entry, good)
-        second_block_line = check_second_block(runtime, first, first_entry, good)
+        split_code = check_split_chunk(runtime, first, first / "src/typed/news/editor/NoteViews.hx")
         edge_plugin = check_edge_name(runtime, evidence)
-        edge_version = parse_asset(edge_plugin / "blocks/my--note-/editor.asset.php")[1]
+        edge_version = parse_asset(edge_plugin / "editor/editor.asset.php", "wphx-typed-edge-editor")[1]
         dynamic = import_module("test-plugin-dynamic-block").build(runtime, evidence)
 
         wordpress = subprocess.run(
@@ -414,17 +425,7 @@ def run(shared_runtime: Path) -> dict[str, object]:
         # callbacks, registerRestRoutes, can_manage_options, registerBlocks, and
         # the settings page methods, with no name collisions.
         site = first / "src/typed/news/Site.hx"
-        combined = plugin_production.private_site_source(site.read_text(), "news").replace(
-            "\t\thooks: [\n",
-            "\t\troutes: [\n"
-            '\t\t\tRest.get("/greetings/{name:[a-z-]+}", Public, Greetings.greet),\n'
-            '\t\t\tRest.get("/private-greetings/{name:[a-z-]+}", UserCan(ManageOptions), Greetings.greet)\n'
-            "\t\t],\n"
-            '\t\tsettings: [SettingsPage.of(NewsSettings, {title: "News settings", sanitize: {tagline: Greetings.tagline}})],\n'
-            "\t\thooks: [\n",
-            1,
-        )
-        site.write_text(combined)
+        site.write_text(combined_site_source(site.read_text()))
         (first / "src/typed/news/Greetings.hx").write_text(GREETINGS_SOURCE)
         (first / "src/typed/news/NewsSettings.hx").write_text(NEWS_SETTINGS_SOURCE)
         runtime.command(first, "build")
@@ -467,13 +468,14 @@ def run(shared_runtime: Path) -> dict[str, object]:
             "/private-greetings/(?P<name>[a-z-]+)",
         ], plan["routes"]
         assert [page["slug"] for page in plan["settingsPages"]] == ["typed-news"], plan["settingsPages"]
-        assert parse_asset(plugin / "blocks/note/editor.asset.php") == (dependencies, version)
+        assert parse_asset(plugin / "editor/editor.asset.php", "wphx-typed-news-editor") == (dependencies, version)
         combined_files = sorted(path.relative_to(plugin).as_posix() for path in plugin.rglob("*") if path.is_file())
         for required in (
             "typed-news.php",
             "includes/PrivateBridge.php",
             "private/wordpresshx/classmap.php",
-            *[f"blocks/note/{name}" for name in BLOCK_FILES],
+            "blocks/note/block.json",
+            *EDITOR_FILES,
         ):
             assert required in combined_files, (required, combined_files)
         combined_package_files = assert_package_holds(first, "typed-news", combined_files)
@@ -481,10 +483,9 @@ def run(shared_runtime: Path) -> dict[str, object]:
             "schema": "wordpress-hx.plugin-blocks-summary.v1",
             "freshTreeReplay": "byte-identical",
             "buildReplay": "no-op-byte-identical",
-            "negativeCases": len(NEGATIVE_CASES) + 2,
+            "negativeCases": len(NEGATIVE_CASES) + 1,
             "environment": environment,
             "splitChunk": split_code,
-            "secondBlockLine": second_block_line,
             "edgeName": "typed-edge/my--note-",
             "hooksRoutesBlocksAndSettings": "one-adapter",
             "combinedPackageFiles": combined_package_files,
