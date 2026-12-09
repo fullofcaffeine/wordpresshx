@@ -56,7 +56,14 @@ Python 3 and curl, and it does three things:
    exact PHP quality tools (`scripts/php-quality/install.sh`, which also runs
    `composer audit` and so needs the network).
 2. It compiles `profiles/wphx.hxml` with Genes into `build/wphx.js`, the file
-   `package.json` names as the `wphx` bin, and makes it executable.
+   `package.json` names as the `wphx` bin, and makes it executable. The
+   compile needs only the Haxe libraries of `packages/cli`, so the other
+   installs (`npm ci`, the PHP quality tools, and the libraries of
+   `packages/gutenberg` and `packages/hxx` with reflaxe) run in the background
+   while it runs. The output of each install is printed when the compile ends,
+   under the install's name, and a failed install fails the build. When the
+   build stops early, it waits for the running installs to finish, so that it
+   never leaves a half-written `node_modules` or `vendor` directory behind.
 3. It links two directories next to `build/wphx.js`, where wphx looks for
    them: `build/php-quality` to `tooling/php-quality`, the PHP quality gate
    that `check` and `build` run (without it they fail with `WPHX3400`), and
@@ -247,6 +254,35 @@ failure. Successful publication includes the canonical owned report at
 to the generated-file manifest. Installed policy tampering fails as `WPHX3400`
 before live bytes change.
 
+When a build or a `wphx dev` generation publishes, wphx keeps the passing
+result in `.wphx/runtime/php-quality-reuse.json`, which the managed
+`.gitignore` already excludes. The record's key is made of:
+
+- the path and SHA-256 of each file the gate checks;
+- the policy and Composer lock digests;
+- the installed Composer tool graph (`vendor/composer/installed.json`);
+- what the `php` on the `PATH` reports about itself: its binary, version, ini
+  files and extensions;
+- the running wphx's JavaScript.
+
+A later `build`, `check`, dry run or development generation with the same key
+validates the stored receipt again and prints
+`✓ format-and-static-check: reused the last passing PHP quality result (same generated PHP, policy, tools, PHP and wphx)`
+instead of running the PHP tools; with `--json`, the stage's `reason` says the
+same. Any other key, or a missing, unreadable or malformed record, runs the
+gate. A failing run stores nothing, and `check` and dry runs never write the
+record. So the first build of `wphx dev` after `wphx build` does not run the
+PHP tools again (for Recipe Cards they took 13 to 23 s on a loaded macOS
+host), and neither does any rebuild whose generated PHP is unchanged.
+`packages/cli/scripts/test-php-quality-reuse.py` checks these cases.
+
+wphx trusts the record as it trusts the project's other files: whoever can
+write it can also change the Haxe code, macros included, that the build runs.
+The key records the tools' versions, not the contents of `vendor/`, so an edit
+inside `vendor/` that keeps `installed.json` is not noticed. To run the PHP
+tools again anyway, delete `.wphx/runtime/php-quality-reuse.json`;
+`wphx clean` keeps it.
+
 The generic site lane still emits only effective-input metadata, a canonical
 reproducibility report, and a deterministic unsigned evidence ZIP; missing
 native producers remain explicit skipped stages. The generated plugin lane now
@@ -353,6 +389,16 @@ the same types, and a filter callback returns the filtered value's type. A
 callback that does not fit is a compile error at the callback. The generated
 plugin registers each method with `add_action` or `add_filter`, with
 `accepted_args` set to the number of hook arguments the callback takes.
+
+The generated PHP calls every method that `WordPress.plugin` names by its
+name: hook callbacks, route handlers, render functions, loaders, intros,
+sanitize methods and lifecycle callbacks. Each must therefore be a normal
+static method; an `inline`, `dynamic` or `macro` one is a compile error at the
+place that names it, such as `Hook.filter callback
+fixture.markup.InlineViews.title must be a normal static method, not inline:
+the generated PHP calls it by name; remove inline from its declaration`. The
+reflaxe.php compile of the markup package checks its functions again and
+reports the same rule at the function.
 
 `wordpresshx.WordPress.Hooks` holds the reviewed contracts: `init`,
 `the_title`, `rest_api_init`, `admin_menu` and `admin_init`. Each one was
@@ -1279,7 +1325,12 @@ record, and in the editor `props.attributes` is a plain object, so a private
 field, a method, a field without a default, and a field of another type (an
 enum, an abstract over `String`, or `ServerMarkup`, also through a typedef) are
 compile errors at the field. Stored attributes can never fill a field of a
-brand type such as `ServerMarkup`. After the record, `render` may take any of
+brand type such as `ServerMarkup`. The render adapter keeps each attribute in a
+PHP variable of the attribute's name, so a field named like a PHP superglobal
+(`GLOBALS`, `_GET` and the rest) or like the adapter's own variables
+`block_attributes` and `loaded_data` is a compile error at the field too, and
+the plan reader refuses a rewritten plan that names an attribute so, or `this`,
+with `WPHX3301` before any PHP is written. After the record, `render` may take any of
 the plugin's settings classes (see
 [Settings in hooks, routes, and render functions](#settings-in-hooks-routes-and-render-functions)).
 

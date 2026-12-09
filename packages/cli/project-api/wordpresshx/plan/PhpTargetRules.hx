@@ -29,6 +29,19 @@ final class PhpTargetRules {
 	/** Route parameter names that the generated REST adapter uses for its own variables, or that PHP reserves. */
 	public static final REST_ADAPTER_VARIABLES = ["request", "record", "this"];
 
+	/** The dynamic block render adapter's parameter, which holds the attributes WordPress passes. */
+	public static inline final BLOCK_ATTRIBUTES_VARIABLE = "block_attributes";
+
+	/** The render adapter's variable for the result of the block's loader. */
+	public static inline final BLOCK_LOADED_VARIABLE = "loaded_data";
+
+	/**
+		Attribute names that the render adapter uses for its own variables. It
+		stores each attribute in a PHP variable of the attribute's name, so an
+		attribute with one of these names would overwrite that variable.
+	**/
+	public static final BLOCK_RENDER_VARIABLES = [BLOCK_ATTRIBUTES_VARIABLE, BLOCK_LOADED_VARIABLE];
+
 	/** The private adapter method that reads the items of a Haxe `Array` that a route answers. */
 	public static inline final ITEMS_METHOD = "haxe_items";
 
