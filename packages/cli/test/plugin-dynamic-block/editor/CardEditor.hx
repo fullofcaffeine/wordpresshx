@@ -7,8 +7,14 @@ import wordpress.hx.gutenberg.block.EditProps;
 import wordpress.hx.gutenberg.block.PlainText;
 import wordpress.hx.gutenberg.browser.BrowserNode;
 import wordpress.hx.gutenberg.components.Button;
+import wordpress.hx.gutenberg.components.ToggleControl;
+import wordpress.hx.gutenberg.i18n.I18n.__;
 
-/** The card's editor view; CardView.render draws the front end on the server. */
+/**
+	The card's editor view; CardView.render draws the front end on the server.
+	ToggleControl comes from the editor-plugin catalog and `__` from
+	@wordpress/i18n: the editor compile admits every catalog of the profile.
+**/
 final class CardEditor {
 	public static function edit(props:EditProps<Card>):BrowserNode {
 		final attributes = props.attributes;
@@ -21,7 +27,12 @@ final class CardEditor {
 				value={attributes.title}
 			/>
 			<Button className="typed-card-editor__more" onClick={_ -> EditAttributes.set(props, {count: attributes.count + 1})}>Add item</Button>
-			<Button className="typed-card-editor__highlight" onClick={_ -> EditAttributes.set(props, {highlighted: !attributes.highlighted})}>Toggle highlight</Button>
+			<ToggleControl
+				checked={attributes.highlighted}
+				className="typed-card-editor__highlight"
+				label={__("Highlighted", "typed-cards")}
+				onChange={next -> EditAttributes.set(props, {highlighted: next})}
+			/>
 		</div>;
 	}
 }

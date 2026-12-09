@@ -41,7 +41,15 @@ typedef BrowserHxxCatalogData = {
 	};
 }
 
-/** Loads and validates the exact compile-time browser HXX profile. */
+/**
+	Loads and validates the exact compile-time browser HXX profile: the base
+	catalog of the profile, plus the catalogs that
+	`-D wordpress_hx_browser_hxx_catalog=<id>[,<id>...]` selects, merged in
+	that order. Two catalogs may admit the same component, as the editor-plugin
+	and data-store catalogs both admit `PanelBody`; the entries must then be
+	identical, so that a tag means one Haxe type, props type, children rule and
+	import, whichever catalogs a compile selects.
+**/
 class BrowserHxxProfile {
 	private static final PROFILE_ID = ~/^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/;
 	private static final CATALOG_ID = ~/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
@@ -55,8 +63,15 @@ class BrowserHxxProfile {
 		}
 
 		final selectedCatalog = Context.definedValue("wordpress_hx_browser_hxx_catalog");
-		if (selectedCatalog != null && !CATALOG_ID.match(selectedCatalog)) {
-			Context.error('WPX3202: invalid browser HXX catalog ID ${selectedCatalog}.', Context.currentPos());
+		final catalogIds = selectedCatalog == null ? [] : selectedCatalog.split(",");
+		for (index in 0...catalogIds.length) {
+			final catalogId = catalogIds[index];
+			if (!CATALOG_ID.match(catalogId)) {
+				Context.error('WPX3202: invalid browser HXX catalog ID ${catalogId}.', Context.currentPos());
+			}
+			if (catalogIds.indexOf(catalogId) != index) {
+				Context.error('WPX3202: browser HXX catalog ${catalogId} is selected twice.', Context.currentPos());
+			}
 		}
 		final cacheKey = selectedCatalog == null ? selected : '${selected}|${selectedCatalog}';
 		final cached = cache[cacheKey];
@@ -77,7 +92,11 @@ class BrowserHxxProfile {
 			Context.error('WPX3202: browser HXX profile data for ${selected} is malformed.', Context.currentPos());
 		}
 		validate(profile, selected);
-		final resolved = selectedCatalog == null ? profile : mergeCatalog(profile, loadCatalog(selected, selectedCatalog));
+		var resolved = profile;
+		final origins = [for (component in profile.components) component.tag => "the base catalog"];
+		for (catalogId in catalogIds) {
+			resolved = mergeCatalog(resolved, loadCatalog(selected, catalogId), catalogId, origins);
+		}
 		cache[cacheKey] = resolved;
 		return resolved;
 	}
@@ -127,16 +146,38 @@ class BrowserHxxProfile {
 		return catalog;
 	}
 
-	private static function mergeCatalog(profile:BrowserHxxProfileData, catalog:BrowserHxxCatalogData):BrowserHxxProfileData {
-		validateComponents(catalog.components, profile.components);
+	/**
+		The profile with the catalog's components added. A component that the
+		base or an earlier catalog already admits is kept once when both entries
+		are identical; `origins` names where each tag was admitted first.
+	**/
+	private static function mergeCatalog(profile:BrowserHxxProfileData, catalog:BrowserHxxCatalogData, catalogId:String,
+			origins:Map<String, String>):BrowserHxxProfileData {
+		validateComponents(catalog.components, []);
+		final added:Array<BrowserHxxComponentProfile> = [];
+		for (entry in catalog.components) {
+			final existing = component(profile, entry.tag);
+			if (existing == null) {
+				added.push(entry);
+				origins[entry.tag] = 'catalog ${catalogId}';
+			} else if (!sameComponent(existing, entry)) {
+				Context.error('WPX3202: browser HXX component ${entry.tag} differs between ${origins[entry.tag]} and catalog ${catalogId}.',
+					Context.currentPos());
+			}
+		}
 		return {
 			schemaVersion: profile.schemaVersion,
 			profileId: profile.profileId,
 			catalogRevision: profile.catalogRevision,
-			components: profile.components.concat(catalog.components),
+			components: profile.components.concat(added),
 			hooks: profile.hooks,
 			policy: profile.policy
 		};
+	}
+
+	private static function sameComponent(left:BrowserHxxComponentProfile, right:BrowserHxxComponentProfile):Bool {
+		return left.haxeType == right.haxeType && left.propsType == right.propsType && left.children == right.children && left.request == right.request
+			&& left.export == right.export;
 	}
 
 	private static function validateComponents(components:Array<BrowserHxxComponentProfile>, existing:Array<BrowserHxxComponentProfile>):Void {

@@ -35,7 +35,7 @@ const firstContent =
   '<!-- wp:typed-cards/card {"count":2,"highlighted":true,"title":"\\u003cimg src=x onerror=alert(1)\\u003e \\u0022Tom\\u0022 \\u0026 \'Jerry\'"} /-->';
 const firstMarkup =
   `<section class="typed-card" data-title="${escapedTitle}"><h2>${escapedTitle}</h2><p>2 items</p><strong>Featured</strong></section>`;
-// "Add item" makes the count 3 and "Toggle highlight" makes highlighted
+// "Add item" makes the count 3 and the "Highlighted" toggle makes highlighted
 // false; both equal their defaults, so the comment keeps only the title, and
 // the server renders the defaults.
 const secondTitle = "Second title";
@@ -212,7 +212,8 @@ assert.equal(reloaded[0].attributes.title, hostileTitle);
 const canvas = page.frameLocator('iframe[name="editor-canvas"]');
 await canvas.getByLabel("Card title").fill(secondTitle);
 await canvas.getByRole("button", { name: "Add item" }).click();
-await canvas.getByRole("button", { name: "Toggle highlight" }).click();
+// The ToggleControl, from the editor-plugin catalog, with a label translated through @wordpress/i18n.
+await canvas.getByLabel("Highlighted").click();
 const edited = await page.evaluate(() => {
   const [block] = window.wp.data.select("core/block-editor").getBlocks();
   return { title: block.attributes.title, count: block.attributes.count, highlighted: block.attributes.highlighted };

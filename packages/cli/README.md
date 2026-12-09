@@ -977,7 +977,8 @@ Plain `wphx build` (and `check` and `build --dry-run`) then:
 4. bundles the strict TSX with the pinned `@wordpress/scripts` 31.5.0 build in
    `asset-build` into one editor script, `editor/editor.js`, after checking
    that every dependency handle is admitted by the `wp70-release` browser
-   catalogs; and
+   catalogs (see [Components and script handles](#components-and-script-handles));
+   and
 5. registers each block from the plugin's generated PHP:
    `register_block_type( __DIR__ . '/../blocks/<name>' )` on `init`.
 
@@ -1005,6 +1006,26 @@ browserslist and Babel cache settings, so variables such as `BROWSERSLIST` or
 `editor.js`. A bundle with any other output file, such as a split chunk from a
 dynamic import or editor CSS, fails as `WPHX3505` instead of shipping without
 it.
+
+### Components and script handles
+
+The editor compile types the views with every browser HXX catalog of the
+`wp70-release` profile in `packages/gutenberg` (each
+`wp70-release.<id>.browser-hxx.json` beside the base catalog): today the base
+catalog (`Button`, `Notice`), `static-block` (`PlainText`), `editor-plugin`
+and `data-store` (`PanelBody`, `ToggleControl`, `PluginSidebar`,
+`PluginSidebarMoreMenuItem`). So a block's `edit` view may use a
+`ToggleControl`, and `__` from `wordpress.hx.gutenberg.i18n.I18n`, as the
+dynamic block of the blocks lane does. Catalogs that admit the same component
+agree on its Haxe type, props, children and import; the Gutenberg profile
+refuses a compile whose catalogs disagree (`WPX3202`). A component that no
+catalog admits, or a private one, fails as `WPX3207` at the tag.
+
+The bundle may depend only on the script handles these catalogs admit: the
+base catalog's packages and JSX runtime, and every handle a catalog maps a
+WordPress package to. For `wp70-release` these are `react-jsx-runtime`,
+`wp-block-editor`, `wp-blocks`, `wp-components`, `wp-data`, `wp-editor`,
+`wp-element`, `wp-i18n` and `wp-plugins`; any other fails as `WPHX3504`.
 
 ### Two compiles, one declaration
 
@@ -1228,8 +1249,10 @@ What checks it:
   compile errors of the declaration; and
 - `scripts/scaffold/test-plugin-dynamic-block.py`, which it runs, builds a
   plugin with the dynamic card and a static note: the hand-reviewed goldens in
-  `test/plugin-dynamic-block`, the ZIP, that no server code reaches
-  `editor.js`, and the render compile errors in `Site.hx`. The blocks lane's
+  `test/plugin-dynamic-block` (the card's edit view has a `ToggleControl` from
+  the `editor-plugin` catalog with a label translated by `__`, so the editor
+  script depends on `wp-components` and `wp-i18n`), the ZIP, that no server
+  code reaches `editor.js`, and the render compile errors in `Site.hx`. The blocks lane's
   WordPress 7.0 site then checks that WordPress registers both blocks of that
   plugin with one script, `wphx-typed-cards-editor` at its
   `editor/editor.js`; that Playwright inserts both through the block inserter,

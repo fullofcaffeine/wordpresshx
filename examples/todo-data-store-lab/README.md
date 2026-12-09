@@ -164,17 +164,17 @@ This folder is not a `wphx` project yet, because `wphx build` cannot build it
 today. Its editor build (`PluginEditorBuild` in `packages/cli`) builds only the
 blocks that `WordPress.plugin` declares:
 
-- it types the block views with the block component catalog only, so the
-  sidebar's `<PluginSidebar>`, `<PluginSidebarMoreMenuItem>`, `<PanelBody>`
-  and `<ToggleControl>` fail with `WPX3207`;
 - it runs only when `WordPress.plugin` declares a block, and its packaged entry
   registers only blocks, so a sidebar or a store has no place in it (an
   editor package without a block gets the warning `WPHX3507`);
-- it admits only the script handles that blocks use, so the store alone fails
-  with `WPHX3504` for `wp-data`, even next to a block; the sidebar also needs
-  `wp-plugins`, `wp-editor` and `wp-i18n`;
 - it publishes the bundle only as the blocks' editor script, and cannot
   enqueue a plugin-wide editor script on `enqueue_block_editor_assets`.
+
+The editor compile already types every component this example uses
+(`<PluginSidebar>`, `<PluginSidebarMoreMenuItem>`, `<PanelBody>`,
+`<ToggleControl>`) and admits the script handles it needs (`wp-data`,
+`wp-plugins`, `wp-editor`, `wp-i18n`); see "Components and script handles"
+in [the CLI README](../../packages/cli/README.md#components-and-script-handles).
 
 When `wphx` can do these things, this folder becomes a `wphx new plugin`
 project like [Recipe Cards](../first-vertical/README.md), built with `wphx
