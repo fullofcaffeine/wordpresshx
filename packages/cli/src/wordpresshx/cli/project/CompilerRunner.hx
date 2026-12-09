@@ -124,26 +124,19 @@ class CompilerRunner {
 
 	/**
 		One Haxe compile run in `cwd`: through the compile server when `session`
-		is given, else directly. A server that no longer answers is not a
-		compile error: the compile then runs again directly, as
-		`ManagedCompiler.typeProject` does for the typing compile.
+		is given, else directly. There is no direct retry: the server may still
+		be writing this compile's files after the client gave up. A server that
+		stopped fails only this build; `ManagedCompiler` replaces a server that
+		exited, or compiles directly when the next typing request finds it
+		silent.
 	**/
-	public static function compileHaxe(context:ProjectContext, session:Null<CompileServerSession>, arguments:Array<String>, cwd:String,
-			timeout:Int):ChildProcessSpawnSyncResult {
-		final run = (haxeArguments:Array<String>) -> ChildProcess.spawnSync("haxe", haxeArguments, {
+	public static function compileHaxe(session:Null<CompileServerSession>, arguments:Array<String>, cwd:String, timeout:Int):ChildProcessSpawnSyncResult {
+		return ChildProcess.spawnSync("haxe", session == null ? arguments : ["--connect", Std.string(session.port)].concat(arguments), {
 			cwd: cwd,
 			encoding: "utf8",
 			timeout: timeout,
 			stdio: ["ignore", "pipe", "pipe"]
 		});
-		if (session == null) {
-			return run(arguments);
-		}
-		final result = run(["--connect", Std.string(session.port)].concat(arguments));
-		if ((result.error == null && result.status == 0) || probeServer(context, session.port)) {
-			return result;
-		}
-		return run(arguments);
 	}
 
 	public static function version(command:String):Null<String> {

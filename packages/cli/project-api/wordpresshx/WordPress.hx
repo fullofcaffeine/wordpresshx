@@ -5186,10 +5186,6 @@ final class WordPress {
 		}
 		Compiler.addGlobalMetadata(pack, "@:build(wordpresshx.WordPress.markupSignatures())", true, true, false);
 		Context.onAfterTyping(types -> checkMarkupBoundary(pack, types));
-		// checkMarkupBoundary makes each class of the package extern after typing. A compile
-		// server would keep that change in its cached class, and the next request would
-		// refuse a render function or intro of the package as a method of an extern class.
-		retypeFiles(onClassPath(pack.split(".").join("/")));
 	}
 
 	/**
@@ -6376,29 +6372,40 @@ final class WordPress {
 	}
 
 	/**
-		Make Haxe type the entry point again in this compile, also on a compile
-		server. `WordPress.plugin` writes the plugin plan while Haxe types the
-		entry point (`registerWriter`). A compile server reuses the typed module
-		of a file that has not changed and does not run its macros again, so it
-		would write no plan, and wphx would build the project as one that
-		declares no plugin. wphx passes this macro to each compile that writes a
-		plan (`wordpress-hx-plan-output`).
+		Make Haxe type every module of the project's source and test roots
+		again in this compile, as a compile without a server does; the standard
+		library, this API and the SDK libraries stay cached. wphx passes this
+		macro to its typing compile, settings check and private PHP compile,
+		with the roots in `wordpress-hx-source-roots` and
+		`wordpress-hx-test-roots`.
+
+		A compile server (`haxe --wait`) reuses the typed module of a file
+		whose modification time has not changed, and Haxe 4.3.7 reads that
+		time in whole seconds, so a file saved twice within one second would
+		keep its first content. Typing the project's modules again also runs
+		their macros again: `WordPress.plugin` writes the plugin plan while
+		Haxe types the entry point, and `markupLane` makes the markup
+		package's classes extern after typing, which a cached class would keep.
 	**/
-	public static function retypeEntryPoint():Void {
-		final entryPoint = Context.definedValue("wordpress-hx-entry-point");
-		if (entryPoint == null || entryPoint.length == 0) {
-			return;
+	public static function retypeProjectSources():Void {
+		final files:Array<String> = [];
+		for (define in ["wordpress-hx-source-roots", "wordpress-hx-test-roots"]) {
+			final roots = Context.definedValue(define);
+			for (root in (roots == null || roots.length == 0 ? [] : roots.split(","))) {
+				if (FileSystem.exists(root) && FileSystem.isDirectory(root)) {
+					collectModuleFiles(root, files);
+				}
+			}
 		}
-		retypeFiles(onClassPath(entryPoint.split(".").join("/") + ".hx"));
+		retypeFiles(files);
 	}
 
 	/**
-		Make Haxe type these files again in this compile, as a compile without
-		a server does; in a compile without a server this changes nothing. A
-		compile server reuses the typed module of a file that has not changed.
-		Each file is named as Haxe found it on the class path and as an
-		absolute and a resolved path (macOS reaches temporary directories
-		through the /var symbolic link), as reflaxe.php's CompilerInit does.
+		Make Haxe type these files again in this compile; in a compile without
+		a server this changes nothing. Each file is named as wphx wrote its
+		root on the class path and as an absolute and a resolved path (macOS
+		reaches temporary directories through the /var symbolic link), as
+		reflaxe.php's CompilerInit does.
 	**/
 	static function retypeFiles(files:Array<String>):Void {
 		final spellings:Array<String> = [];
@@ -6410,23 +6417,6 @@ final class WordPress {
 			}
 		}
 		CompilationServer.invalidateFiles(spellings);
-	}
-
-	/** Each existing file `<class path entry>/<relative>`, as Haxe would find it; a relative directory gives its `.hx` files. */
-	static function onClassPath(relative:String):Array<String> {
-		final files:Array<String> = [];
-		for (entry in Context.getClassPath()) {
-			final path = haxe.io.Path.join([entry, relative]);
-			if (!FileSystem.exists(path)) {
-				continue;
-			}
-			if (FileSystem.isDirectory(path)) {
-				collectModuleFiles(path, files);
-			} else {
-				files.push(path);
-			}
-		}
-		return files;
 	}
 
 	static function collectModuleFiles(directory:String, files:Array<String>):Void {

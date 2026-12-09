@@ -212,9 +212,9 @@ class PluginPrivateRuntimeCompiler {
 		arguments.push("--macro");
 		arguments.push("wordpresshx.WordPress.checkPrivateCallbacks()");
 		arguments.push("--macro");
-		arguments.push("wordpresshx.WordPress.retypeEntryPoint()");
+		arguments.push("wordpresshx.WordPress.retypeProjectSources()");
 		final workingDirectory = emptyWorkingDirectory(context, root);
-		final result = CompilerRunner.compileHaxe(context, session, arguments, workingDirectory, 120000);
+		final result = CompilerRunner.compileHaxe(session, arguments, workingDirectory, 120000);
 		if (result.error != null) {
 			invalid("could not start the exact Haxe compiler for the private PHP closure");
 		}
@@ -704,11 +704,11 @@ class PluginPrivateRuntimeCompiler {
 			arguments.push("--macro");
 			arguments.push("wordpresshx.WordPress.checkPlannedPlugin()");
 			arguments.push("--macro");
-			arguments.push("wordpresshx.WordPress.retypeEntryPoint()");
+			arguments.push("wordpresshx.WordPress.retypeProjectSources()");
 			arguments.push(PluginMacroRuntime.entryPoint(context));
 			arguments.push("--no-output");
 			final workingDirectory = emptyWorkingDirectory(context, root);
-			final result = CompilerRunner.compileHaxe(context, session, arguments, workingDirectory, 120000);
+			final result = CompilerRunner.compileHaxe(session, arguments, workingDirectory, 120000);
 			if (result.error != null) {
 				invalid("could not start the exact Haxe compiler for the plugin plan check");
 			}

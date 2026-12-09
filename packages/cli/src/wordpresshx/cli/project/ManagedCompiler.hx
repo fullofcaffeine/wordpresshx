@@ -64,10 +64,18 @@ class ManagedCompiler {
 	}
 
 	public function typeProject(context:ProjectContext):Void {
-		final current = session;
+		var current = session;
 		if (!ready || child == null || current == null || compatibilityDigest != serverDigest(context)) {
 			CompilerRunner.typeProject(context);
 			return;
+		}
+		if (!current.intact()) {
+			// Someone removed or replaced the private directory: continue in a new one,
+			// where the server types the compile-time API once again.
+			final port = current.port;
+			removeSession();
+			current = CompileServerSession.create(port);
+			session = current;
 		}
 		try {
 			CompilerRunner.typeProjectWithServer(context, current);

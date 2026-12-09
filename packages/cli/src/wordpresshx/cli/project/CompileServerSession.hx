@@ -6,6 +6,7 @@ import js.node.Os;
 import js.node.Path;
 import js.node.fs.Stats;
 import wordpresshx.cli.CliFailure;
+import wordpresshx.cli.NodeGlobals;
 
 /**
 	A ready project compile server (`haxe --wait`) and the private directory
@@ -19,6 +20,9 @@ import wordpresshx.cli.CliFailure;
 	so a server compile takes these paths from this directory instead. It
 	lives as long as the server, and a file in it is written again only when
 	its bytes differ (`writeIfChanged`), so that its time stays the same.
+	The cache then keeps the standard library, the compile-time API and the
+	SDK libraries typed; the project's own modules are typed again on every
+	request (`WordPress.retypeProjectSources`).
 **/
 class CompileServerSession {
 	static inline final TEMPORARY_PREFIX = "wordpresshx-compile-server-";
@@ -36,16 +40,35 @@ class CompileServerSession {
 		return new CompileServerSession(port, Fs.mkdtempSync(Path.join(Os.tmpdir(), TEMPORARY_PREFIX)));
 	}
 
+	/**
+		Whether the session's directory is still the private one this process
+		made: a real directory and, outside Windows, owned by this user and
+		closed to others. A temporary-file cleaner can remove it during a long
+		session, and another user could then make a directory at that path.
+	**/
+	public function intact():Bool {
+		final stats = statsOf(root);
+		if (stats == null || stats.isSymbolicLink() || !stats.isDirectory()) {
+			return false;
+		}
+		final nodeProcess = NodeGlobals.process();
+		return nodeProcess.platform == "win32" || (stats.uid == nodeProcess.getuid() && stats.mode & 0x3f == 0);
+	}
+
 	/** The private directory of one kind of compile, such as `typing`; created when missing. */
 	public function directory(name:String):String {
+		if (!intact()) {
+			throw new CliFailure("WPHX3303", "the compile server's private directory was removed or changed; the next build starts a new one", 70,
+				"haxe-typing-and-plan");
+		}
 		final path = Path.join(root, name);
 		ensureDirectory(path);
 		return path;
 	}
 
-	/** Remove the session's directory with everything below it. */
+	/** Remove the session's directory with everything below it; a directory that is no longer intact is not this process's to remove. */
 	public function remove():Void {
-		if (!StringTools.startsWith(root, Path.join(Os.tmpdir(), TEMPORARY_PREFIX)) || statsOf(root) == null) {
+		if (!StringTools.startsWith(root, Path.join(Os.tmpdir(), TEMPORARY_PREFIX)) || !intact()) {
 			return;
 		}
 		removeTree(root);

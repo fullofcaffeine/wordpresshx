@@ -247,21 +247,22 @@ checkout, or any copied sibling bytes.
 private PHP compile to one `haxe --wait` server for the whole session
 (`wordpresshx-sdk-plan.6.3`). The markup (reflaxe.php) and editor (Genes)
 compiles still run directly. Haxe 4.3.7 keeps one cache for each set of defines
-and reuses the typed module of a file that has not changed, so:
+and reuses the typed module of a file whose modification time, read in whole
+seconds, has not changed, so:
 
 - every path that a server request names in a define or on the class path
   comes from one private directory per server (`CompileServerSession`), and
   the compile-time API in it is rewritten only when its bytes change;
-- `WordPress.plugin` writes the plugin plan while Haxe types the entry point,
-  so each request marks the entry point as changed
-  (`WordPress.retypeEntryPoint`); a reused entry point would write no plan;
-- the boundary check makes the markup package's classes extern after typing,
-  so each request marks that package as changed too (`WordPress.markupLane`);
+- each request types every module of the project's source and test roots
+  again (`WordPress.retypeProjectSources`). A file saved twice within one
+  second keeps its time, `WordPress.plugin` writes the plugin plan only while
+  Haxe types the entry point, and the boundary check makes the markup
+  package's classes extern after typing; a reused module would miss all three;
 - every macro static that holds one compile's state has an initializer; the
   server resets only those statics between requests.
 
-A warm request therefore types again only the entry point, the markup package,
-the modules that import them, and the files that changed.
+A warm request therefore reuses the standard library, the compile-time API and
+the SDK libraries, and types only the project's own modules.
 `packages/cli/scripts/test-warm-server.py` edits a plugin step by step under
 `wphx dev` and requires the published plugin to equal a cold `wphx build` of
 the same source after every step.

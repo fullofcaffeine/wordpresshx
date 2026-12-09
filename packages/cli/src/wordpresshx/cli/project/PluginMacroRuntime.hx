@@ -33,7 +33,7 @@ class PluginMacroRuntime {
 	static inline final TEMPORARY_PREFIX = "wordpresshx-plugin-plan-";
 
 	public static function prepare(context:ProjectContext):PluginMacroInvocation {
-		return materialize(context, false, context.bootstrap.sourceRoots.copy());
+		return materialize(context, false, context.bootstrap.sourceRoots.copy(), context.bootstrap.testRoots.copy());
 	}
 
 	/**
@@ -56,6 +56,7 @@ class PluginMacroRuntime {
 			projectId: PluginPlanReader.configuredProjectId(context),
 			profileId: context.profileId(),
 			sourceRoots: context.bootstrap.sourceRoots.copy(),
+			testRoots: context.bootstrap.testRoots.copy(),
 			entryPoint: entryPoint(context)
 		};
 	}
@@ -67,10 +68,10 @@ class PluginMacroRuntime {
 		already refuses a project module at `wordpresshx/TestRunner.hx`.
 	**/
 	public static function prepareTests(context:ProjectContext):PluginMacroInvocation {
-		return materialize(context, true, context.bootstrap.sourceRoots.concat(context.bootstrap.testRoots));
+		return materialize(context, true, context.bootstrap.sourceRoots.concat(context.bootstrap.testRoots), []);
 	}
 
-	static function materialize(context:ProjectContext, withTestRunner:Bool, sourceRoots:Array<String>):PluginMacroInvocation {
+	static function materialize(context:ProjectContext, withTestRunner:Bool, sourceRoots:Array<String>, testRoots:Array<String>):PluginMacroInvocation {
 		assertNoProjectShadow(context);
 		final temporaryRoot = Fs.mkdtempSync(Path.join(Os.tmpdir(), TEMPORARY_PREFIX));
 		final sourceRoot = Path.join(temporaryRoot, "source");
@@ -87,6 +88,7 @@ class PluginMacroRuntime {
 			projectId: PluginPlanReader.configuredProjectId(context),
 			profileId: context.profileId(),
 			sourceRoots: sourceRoots,
+			testRoots: testRoots,
 			entryPoint: entryPoint(context)
 		};
 	}
@@ -151,6 +153,7 @@ class PluginMacroRuntime {
 	}
 
 	public static function compilerArguments(invocation:PluginMacroInvocation):Array<String> {
+		final testRoots = invocation.testRoots.length == 0 ? [] : ["-D", "wordpress-hx-test-roots=" + invocation.testRoots.join(",")];
 		return [
 			"-cp",
 			invocation.sourceRoot,
@@ -165,8 +168,8 @@ class PluginMacroRuntime {
 			"-D",
 			"wordpress-hx-entry-point=" + invocation.entryPoint,
 			"--macro",
-			"wordpresshx.WordPress.retypeEntryPoint()"
-		];
+			"wordpresshx.WordPress.retypeProjectSources()"
+		].concat(testRoots);
 	}
 
 	/** The configured entry point class, which ProjectLoader checked is a Haxe type with a module in a source root. */
