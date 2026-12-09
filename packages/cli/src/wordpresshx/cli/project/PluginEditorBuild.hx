@@ -62,6 +62,8 @@ class PluginEditorBuild {
 	public static inline final EDITOR_ASSET = "editor/editor.asset.php";
 
 	static final INTEGER = ~/^(?:0|-?[1-9][0-9]*)$/;
+	static final ERROR_LINE = ~/^([^:\s][^:]*\.hx):[0-9]+: (?:characters|lines) [0-9]+-[0-9]+ : /;
+	static final MODULE_FILE = ~/(\.[a-z0-9]+)?\.hx$/;
 	static final ASSET = ~/^<\?php return array\('dependencies' => array\(((?:'[a-z0-9-]+'(?:, '[a-z0-9-]+')*)?)\), 'version' => '([0-9a-f]{20})'\);\n$/;
 	static final PUBLISHED_ASSET = ~/^<\?php return array\('dependencies' => array\(((?:'[a-z0-9-]+'(?:, '[a-z0-9-]+')*)?)\), 'version' => '([0-9a-f]{20})', 'handle' => '(wphx-[a-z0-9]+(?:-[a-z0-9]+)*-editor)'\);\n$/;
 
@@ -183,8 +185,9 @@ class PluginEditorBuild {
 						if (StringTools.trim(line).length > 0 && line.indexOf(" : Warning : ") < 0) line
 				];
 				final transcript = redact(context, sdk, temporaryRoot, errors.join("\n"));
-				throw new CliFailure("WPHX2002", transcript.length == 0 ? "editor compile typing failed" : transcript, 6, "haxe-typing-and-plan", entry,
-					["Fix the reported Haxe source error and rerun the command."]);
+				final hints = serverModuleHints(context, entry, transcript);
+				throw new CliFailure("WPHX2002", transcript.length == 0 ? "editor compile typing failed" : hints.concat([transcript]).join("\n"), 6,
+					"haxe-typing-and-plan", entry, ["Fix the reported Haxe source error and rerun the command."]);
 			}
 			return {
 				temporaryRoot: temporaryRoot,
@@ -198,6 +201,74 @@ class PluginEditorBuild {
 			removeTree(temporaryRoot);
 			throw failure;
 		}
+	}
+
+	/**
+		One line, positioned at the import in the entry point, for each server
+		module that the editor compile failed to type. The editor compile types
+		the entry point for the browser, so every project module that the
+		entry point imports by name is typed as JavaScript too, and code that
+		needs a system platform or PHP fails there even though the server
+		compiles accept it. The editor package and the entry point itself are
+		not server modules, and the markup package is stubs; their errors need
+		no explanation.
+	**/
+	static function serverModuleHints(context:ProjectContext, entry:Null<String>, transcript:String):Array<String> {
+		final entryPoint = PluginMacroRuntime.entryPoint(context);
+		final editor = editorPackage(context);
+		final markup = PluginMarkupCompiler.packageName(context);
+		final entrySource = entry == null ? "" : Fs.readFileSync(Path.resolve(context.bootstrap.root, entry)).toString("utf8");
+		final hints:Array<String> = [];
+		final seen = new Map<String, Bool>();
+		for (line in transcript.split("\n")) {
+			if (!ERROR_LINE.match(line)) {
+				continue;
+			}
+			final file = ERROR_LINE.matched(1);
+			var module:Null<String> = null;
+			for (root in context.bootstrap.sourceRoots) {
+				if (StringTools.startsWith(file, root + "/")) {
+					module = MODULE_FILE.replace(file.substr(root.length + 1), "").split("/").join(".");
+				}
+			}
+			if (module == null
+				|| seen.exists(module)
+				|| module == entryPoint
+				|| StringTools.startsWith(module, editor + ".")
+				|| StringTools.startsWith(module, markup + ".")) {
+				continue;
+			}
+			seen.set(module, true);
+			// `import M;`, `import M as N;`, `import M.Sub;`, `using M;`, or the package's `import p.*;`.
+			final dot = module.lastIndexOf(".");
+			final wildcard = dot < 0 ? "" : "|" + module.substr(0, dot).split(".").join("\\.") + "\\.\\*";
+			final importLine = new EReg("^([ \t]*(?:import|using)[ \t]+)(" + module.split(".").join("\\.") + "(?:\\.[A-Za-z_][A-Za-z0-9_]*)?" + wildcard
+				+ ")([ \t]+(?:as|in)[ \t]+[A-Za-z_][A-Za-z0-9_]*)?[ \t]*;",
+				"m");
+			final reason = " is server code that the editor compile types as JavaScript, because it types the entry point "
+				+ entryPoint
+				+ " for the browser; guard its platform-only code (such as Sys, sys.io, or php) with #if php or #if sys";
+			if (entry != null && importLine.match(entrySource)) {
+				final before = importLine.matchedLeft();
+				final lineNumber = before.split("\n").length;
+				final column = before.length - (before.lastIndexOf("\n") + 1) + importLine.matched(1).length + 1;
+				hints.push(entry
+					+ ":"
+					+ lineNumber
+					+ ": characters "
+					+ column
+					+ "-"
+					+ (column + importLine.matched(2).length)
+					+ " : "
+					+ module
+					+ reason
+					+ ", or import it from code that only the server compiles type");
+			} else {
+				hints.push((entry == null ? "<entry point>" : entry) + ":1: characters 1-1 : " + module + reason
+					+ "; the entry point imports code that uses it");
+			}
+		}
+		return hints;
 	}
 
 	/**

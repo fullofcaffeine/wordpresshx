@@ -915,8 +915,13 @@ final class Site {
   `Card2` is `card2`. WordPress stores the name in every post that uses the
   block, so renaming the class renames the block and orphans the posts that
   use it; `name: "typed-news/note"` keeps a name, and gives one when the
-  derived one is not valid (a slug that starts with a digit). Names follow
-  Gutenberg's rule, `^[a-z][a-z0-9-]*/[a-z][a-z0-9-]*$`. The block's files go
+  derived one is not valid: a slug that starts with a digit, or a class name
+  with an underscore (`My_Card` would be `my_-card`; the error suggests
+  `my-card`). A plural acronym splits before its last capital, so `PDFs` is
+  `pd-fs`; give it `name:` if you want `pdfs`. Names follow
+  Gutenberg's rule, `^[a-z][a-z0-9-]*/[a-z][a-z0-9-]*$`, and the namespace
+  `core` is refused, with or without `name:`, because it is WordPress's own
+  blocks' namespace. The block's files go
   to `blocks/<the name after the slash>/`. `wphx build` reports the names it
   registers in the `browser-emission` stage.
 - **The attributes class.** Each public field is one attribute, and its
@@ -985,7 +990,15 @@ The server compiles (the typing compile, the private runtime's compile, and
 `wphx test`) cannot type browser code, and the editor compile cannot type
 server code, yet both read `Site.hx`. So `WordPress.plugin` reads only its own
 side in each: the server compile never types `edit`, `save`, or the metadata,
-and the editor compile never types hooks, routes, settings, or `render`. And
+and the editor compile never types the hook callbacks, routes, settings, or
+`render`. It does still load every module that `Site.hx` imports by name and
+type it for JavaScript, so a server module whose code needs PHP or a system
+platform (`Sys.time()`, `sys.io.File`, `php.*`) must guard that code with
+`#if php` or `#if sys`. A plugin that builds without blocks can fail this way
+once it declares one; wphx then puts an error at the import in `Site.hx` before
+Haxe's own error:
+`src/shop/Site.hx:4: characters 8-25 : shop.server.Orders is server code that
+the editor compile types as JavaScript, ...`. And
 each compile sees the other side's package as stand-in classes
 (`WordPress.stubPackage`, which wphx passes as it passes the markup lane):
 before anything loads them, each module of the editor package (in the server
@@ -1002,9 +1015,13 @@ that only the editor compile types; if both sides need it, move it next to the
 entry point class typed.cards.Site`. The member names come from reading the
 file's text for `static` declarations, so a member written differently (with
 `static` and `function` on two lines) gets Haxe's own "has no field" error
-instead, still at the use. A stand-in is made for each `.hx` module below the
-package in any source root, sub-packages included; the first source root that
-has a module wins, as in Haxe; `<Module>.js.hx` stands in for its module in the
+instead, still at the use. The check covers every place a type can appear: a
+call, a `new`, a field or parameter type, a local variable's type, a type
+parameter such as `Array<NoteViews>`, an enum constructor's argument, a
+typedef, a parent class, and a `catch`. A stand-in is made for each `.hx` module below the
+package in any source root, sub-packages included; when two source roots have a
+module, the one Haxe searches first wins, as in Haxe, where the last `-cp`
+comes first; `<Module>.js.hx` stands in for its module in the
 editor compile and `<Module>.hx` in the server compiles; and `import.hx` is not
 a module.
 

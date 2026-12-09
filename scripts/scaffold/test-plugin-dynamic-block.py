@@ -25,7 +25,10 @@ plugin's generated PHP, the card with a render adapter as its
   attribute instead of the record, one renamed with @:native, one in the
   editor package, a hook callback named like the render adapter, and an edit
   view in the markup package fail during Haxe typing at the authored
-  position in Site.hx and change no output.
+  position in Site.hx and change no output;
+- a server class that Site.hx imports for a hook, with an unguarded
+  `Sys.time()`, fails the editor compile with an error at its import in
+  Site.hx before Haxe's own error, and changes no output.
 
 `test-plugin-blocks.py` calls `build` and installs the plugin in the same
 WordPress 7.0 site as the static block plugins
@@ -195,6 +198,55 @@ def expect_adapter_name_collision(runtime: Runtime, project: Path) -> str:
     return message.splitlines()[0]
 
 
+# A server class whose hook body needs a system platform: the server compiles type it, and the
+# editor compile types it as JavaScript because Site.hx imports it by name.
+CLOCK = """package typed.cards.server;
+
+final class Clock {
+\tpublic static function tick():Void {
+\t\tif (Sys.time() < 0) {
+\t\t\tthrow "clock";
+\t\t}
+\t}
+}
+"""
+CLOCK_IMPORT = "import typed.cards.server.Clock;\n"
+CLOCK_HOOK = "\t\thooks: [Hook.action(Hooks.init, Clock.tick)],\n"
+
+
+def expect_server_module_hint(runtime: Runtime, project: Path) -> str:
+    """Unguarded platform-only server code fails the editor compile at its import in Site.hx, then Haxe's own error."""
+    site = project / "src/typed/cards/Site.hx"
+    clock = project / "src/typed/cards/server/Clock.hx"
+    good_site = site.read_text()
+    edited = good_site.replace("import wordpresshx.WordPress;\n", CLOCK_IMPORT + "import wordpresshx.WordPress;\n", 1)
+    edited = edited.replace("\t\tblocks: [\n", CLOCK_HOOK + "\t\tblocks: [\n", 1)
+    site.write_text(edited)
+    clock.parent.mkdir()
+    clock.write_text(CLOCK)
+    line = edited[: edited.index(CLOCK_IMPORT)].count("\n") + 1
+    before = output_snapshot(project)
+    try:
+        failure = diagnostic(runtime.command(project, "build", expected=6))
+    finally:
+        site.write_text(good_site)
+        shutil.rmtree(clock.parent)
+    assert failure["code"] == "WPHX2002", failure
+    lines = str(failure["message"]).splitlines()
+    assert lines[0] == (
+        f"src/typed/cards/Site.hx:{line}: characters 8-32 : typed.cards.server.Clock is server code that the editor "
+        "compile types as JavaScript, because it types the entry point typed.cards.Site for the browser; guard its "
+        "platform-only code (such as Sys, sys.io, or php) with #if php or #if sys, or import it from code that only "
+        "the server compiles type"
+    ), lines
+    assert any(
+        entry.startswith("src/typed/cards/server/Clock.hx:5:") and "requires a system platform" in entry for entry in lines
+    ), lines
+    assert output_snapshot(project) == before, "the unguarded server module changed the generated output"
+    runtime.no_write += 1
+    return lines[0]
+
+
 def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
     """Build the dynamic block plugin, check it, and return what the WordPress lane needs."""
     expected_asset = json.loads((FIXTURE / "expected/editor-asset.json").read_text())
@@ -272,6 +324,7 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
 
     negatives = {case: expect_typing_failure(runtime, project, case) for case in NEGATIVE_CASES}
     negatives["render adapter name taken by a hook callback"] = expect_adapter_name_collision(runtime, project)
+    negatives["unguarded system code in a server module that Site.hx imports"] = expect_server_module_hint(runtime, project)
     browser_emission = next(
         value
         for value in documents

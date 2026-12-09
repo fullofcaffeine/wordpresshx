@@ -75,15 +75,17 @@ class CompilerRunner {
 
 	/**
 		The arguments of every server compile of the project: the markup
-		package as signatures (`WordPress.markupLane`) and the editor package
-		as stubs (`WordPress.stubPackage`), the browser code that only the
-		editor compile types.
+		package as signatures (`WordPress.markupLane`) and, for a project with
+		an editor package (a plugin's block views), that package as stubs
+		(`WordPress.stubPackage`): browser code that only the editor compile
+		types. A project without one, such as a site, gets no stubs.
 	**/
 	public static function serverArguments(context:ProjectContext):Array<String> {
-		return PluginMarkupCompiler.stockArguments(context).concat([
+		final stubs = PluginEditorBuild.editorModules(context).length == 0 ? [] : [
 			"--macro",
 			"wordpresshx.WordPress.stubPackage('" + PluginEditorBuild.editorPackage(context) + "')"
-		]);
+		];
+		return PluginMarkupCompiler.stockArguments(context).concat(stubs);
 	}
 
 	/** The stock typing compile; returns the plugin plan, or null for a project that declares no plugin. */

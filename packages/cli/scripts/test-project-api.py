@@ -1251,8 +1251,30 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
     "BlocksDerivedNameInvalid": (
         11,
         "Note",
-        "Blocks.staticBlock would name the block 2fa-tools/note, but a block namespace and name must each start with a "
-        'lowercase letter; give the block a name, such as name: "my-2fa-tools/note"',
+        "Blocks.staticBlock would name the block 2fa-tools/note from the plugin slug and the class name Note, but a "
+        "block namespace and name are each a lowercase letter followed by lowercase letters, digits or hyphens; give "
+        'the block a name, such as name: "my-2fa-tools/note"',
+    ),
+    # An underscore stays in the derived name; the suggestion turns it into a hyphen.
+    "BlocksDerivedNameUnderscore": (
+        11,
+        "My_Card",
+        "Blocks.staticBlock would name the block hook-tracer/my_-card from the plugin slug and the class name My_Card, "
+        "but a block namespace and name are each a lowercase letter followed by lowercase letters, digits or hyphens; "
+        'give the block a name, such as name: "hook-tracer/my-card"',
+    ),
+    "BlocksNameCore": (
+        12,
+        '"core/note"',
+        "Blocks.staticBlock name core/note uses the namespace core, which belongs to WordPress's own blocks; give the "
+        "block a namespace of its own, such as the plugin slug",
+    ),
+    # Compiled as the project core (PROJECT_IDS).
+    "BlocksDerivedNameCore": (
+        11,
+        "Note",
+        "Blocks.staticBlock would name the block core/note after the plugin slug core, but the namespace core belongs "
+        'to WordPress\'s own blocks; give the block a name in another namespace, such as name: "core-blocks/note"',
     ),
     "BlocksNameInvalid": (
         12,
@@ -1341,6 +1363,31 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "Helpers.label",
         "negative.BlocksStubUse uses fixture.editor.Helpers, which is browser code that only the editor compile types; "
         "if both sides need it, move it next to the entry point class",
+    ),
+    # A stub named only as a type, with no call: a catch, a field type, a type parameter, an enum argument.
+    "BlocksStubCatch": (
+        13,
+        "lines 13-15",
+        "negative.BlocksStubCatch uses fixture.editor.Helpers, which is browser code that only the editor compile types; "
+        "if both sides need it, move it next to the entry point class",
+    ),
+    "BlocksStubFieldType": (
+        10,
+        "public static var current:Null<Helpers> = null;",
+        "negative.BlocksStubFieldType uses fixture.editor.Helpers, which is browser code that only the editor compile "
+        "types; if both sides need it, move it next to the entry point class",
+    ),
+    "BlocksStubTypeParameter": (
+        10,
+        "public static final all:Array<Helpers> = [];",
+        "negative.BlocksStubTypeParameter uses fixture.editor.Helpers, which is browser code that only the editor "
+        "compile types; if both sides need it, move it next to the entry point class",
+    ),
+    "BlocksStubEnumArgument": (
+        12,
+        "Shown(helpers:Helpers);",
+        "negative.StubState uses fixture.editor.Helpers, which is browser code that only the editor compile types; if "
+        "both sides need it, move it next to the entry point class",
     ),
     # A member that the stub scan missed (`static` and `function` on two lines): Haxe's own error, still positioned.
     "BlocksStubMissedMember": (11, "split", "Class<fixture.editor.Helpers> has no field split"),
@@ -1543,6 +1590,7 @@ PROJECT_IDS = {
     "SettingsCoreOptionWidget": "widget",
     "SettingsCoreOptionFtp": "ftp",
     "BlocksDerivedNameInvalid": "2fa-tools",
+    "BlocksDerivedNameCore": "core",
 }
 
 # Negative fixtures whose error is in another file: the settings class they list.
@@ -3090,6 +3138,7 @@ STUB_RULE = "which is browser code that only the editor compile types; if both s
 # The stub scan of WordPress.stubPackage, which stands in for Haxe's module
 # resolution: test/project-api/stubs has two source roots, a and b. Each case:
 # (module, line, token, message), with the error in a/stubfix/<module>.hx.
+# The fixture compiles with -cp b -cp a: Haxe searches the last -cp first, so a.
 STUB_SCAN_CASES = (
     # Views is in both roots; Haxe and the scan read a's, which declares alpha.
     ("UsesAlpha", 8, "Views.alpha", f"stubfix.UsesAlpha uses stubfix.editor.Views, {STUB_RULE}"),
@@ -3105,16 +3154,27 @@ STUB_SCAN_CASES = (
 )
 
 
-def compile_stub_fixture(module: str, plan: Path) -> subprocess.CompletedProcess[str]:
+# The same uses with -cp a -cp b, where Haxe searches b first: b's Views is the stub.
+STUB_ORDER_CASES = (
+    ("UsesAlpha", 8, "alpha", "Class<stubfix.editor.Views> has no field alpha"),
+    ("UsesBeta", 8, "Views.beta", f"stubfix.UsesBeta uses stubfix.editor.Views, {STUB_RULE}"),
+)
+
+
+def compile_stub_fixture(
+    module: str, plan: Path, class_path: tuple[str, str] = ("b", "a"), stubs: bool = True
+) -> subprocess.CompletedProcess[str]:
+    # The source roots define is sorted, as wphx writes it; the -cp order alone decides.
+    stub_macro = ["--macro", 'wordpresshx.WordPress.stubPackage("stubfix.editor")'] if stubs else []
     return subprocess.run(
         [
             "haxe",
             "-cp",
             str(API),
             "-cp",
-            "a",
+            class_path[0],
             "-cp",
-            "b",
+            class_path[1],
             module,
             "-D",
             "wordpress-hx-project-id=hook-tracer",
@@ -3124,8 +3184,7 @@ def compile_stub_fixture(module: str, plan: Path) -> subprocess.CompletedProcess
             "wordpress-hx-source-roots=a,b",
             "-D",
             f"wordpress-hx-plan-output={plan}",
-            "--macro",
-            'wordpresshx.WordPress.stubPackage("stubfix.editor")',
+            *stub_macro,
             "--no-output",
         ],
         cwd=FIXTURES / "stubs",
@@ -3140,8 +3199,17 @@ def check_stub_scan(scratch: Path) -> None:
     result = compile_stub_fixture("stubfix.Imports", scratch / "stub-imports.json")
     if result.returncode != 0:
         raise SystemExit(f"stubfix.Imports must compile with every editor module imported by name:\n{result.stderr}")
-    for module, line, token, message in STUB_SCAN_CASES:
-        result = compile_stub_fixture(f"stubfix.{module}", scratch / f"stub-{module}.json")
+    # Haxe itself, without stubs, reads the Views of the root it searches first:
+    # each Views imports a missing type, so the error names the file Haxe read.
+    for class_path, read in ((("b", "a"), "a"), (("a", "b"), "b")):
+        result = compile_stub_fixture("stubfix.UsesAlpha", scratch / "stub-haxe-order.json", class_path, stubs=False)
+        views = [line.split(":")[0] for line in result.stderr.splitlines() if "/editor/Views.hx:3:" in line]
+        if views != [f"{read}/stubfix/editor/Views.hx"]:
+            raise SystemExit(f"Haxe with -cp {class_path[0]} -cp {class_path[1]} was expected to read {read}'s Views:\n{result.stderr}")
+    cases = [(module, line, token, message, ("b", "a")) for module, line, token, message in STUB_SCAN_CASES]
+    cases += [(module, line, token, message, ("a", "b")) for module, line, token, message in STUB_ORDER_CASES]
+    for module, line, token, message, class_path in cases:
+        result = compile_stub_fixture(f"stubfix.{module}", scratch / f"stub-{module}.json", class_path)
         first = result.stderr.strip().splitlines()[0] if result.stderr.strip() else ""
         match = ERROR.match(first)
         if result.returncode == 0 or match is None:
@@ -3150,7 +3218,7 @@ def check_stub_scan(scratch: Path) -> None:
         source_line = (FIXTURES / "stubs" / path).read_text(encoding="utf-8").splitlines()[line - 1]
         covered = source_line[int(match["start"]) - 1 : int(match["end"]) - 1] if match["start"] else ""
         if (match["path"], int(match["line"]), covered, match["message"]) != (path, line, token, message):
-            raise SystemExit(f"stub scan {module}: unexpected error:\n  actual:   {first}\n  expected: {path}:{line} {token!r} {message}")
+            raise SystemExit(f"stub scan {module} with -cp {class_path[0]} -cp {class_path[1]}: unexpected error:\n  actual:   {first}\n  expected: {path}:{line} {token!r} {message}")
 
 
 def check_negative(scratch: Path, case: str, line: int, token: str, message: str, root: Path = FIXTURES) -> None:
@@ -3214,7 +3282,7 @@ def main() -> None:
         "WordPressHx project API hooks, routes, and settings passed: contract table, hook, REST, and settings adapter "
         f"shapes, {len(POSITIVE_PLANS)} positive plans read and written alike on Node and the Haxe interpreter, "
         f"{len(NEGATIVE_CASES) + len(GENERATED_NEGATIVES)} positioned compile errors, "
-        f"{len(STUB_SCAN_CASES)} stub scan cases, "
+        f"{len(STUB_SCAN_CASES) + len(STUB_ORDER_CASES)} stub scan cases, "
         f"{len(REDECLARED_WARNINGS)} positioned warnings of re-declared core hooks"
     )
 

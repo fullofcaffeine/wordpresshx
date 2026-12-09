@@ -2,7 +2,7 @@ package stubfix.editor;
 
 import does.not.Exist;
 
-/** The second source root's Views: Haxe never reads it, so neither does the stub scan. */
+/** Source root b's Views: the stub when Haxe searches b first. */
 final class Views {
 	public static function beta():Int {
 		return 2;

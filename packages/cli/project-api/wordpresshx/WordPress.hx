@@ -934,7 +934,8 @@ final class WordPress {
 		code that only the other side can type, and the entry point imports it
 		to name a view or a render function, which this compile never types.
 
-		Haxe resolves a module to the first source root that has it, and a
+		Haxe resolves a module from the class path in its search order, where a
+		later `-cp` comes first, and a
 		file `<Module>.<platform>.hx` beside `<Module>.hx` is the same module,
 		so a module is stubbed once, from the file Haxe would read:
 		`<Module>.js.hx` in the editor compile, `<Module>.hx` in the server
@@ -954,7 +955,7 @@ final class WordPress {
 		final modules = new Map<String, String>();
 		final order:Array<String> = [];
 		final relative = pack.split(".").join("/");
-		for (root in roots.split(",")) {
+		for (root in searchOrder(roots.split(","))) {
 			scanStubDirectory(pack, haxe.io.Path.join([root, relative]), modules, order);
 		}
 		for (module in order) {
@@ -965,6 +966,29 @@ final class WordPress {
 			stubCheckRegistered = true;
 			Context.onAfterTyping(checkStubUse);
 		}
+	}
+
+	/**
+		The source roots in the order Haxe searches them: the compile's class
+		path order, in which the last `-cp` comes first. A root that is not on
+		the class path comes last.
+	**/
+	static function searchOrder(roots:Array<String>):Array<String> {
+		final classPath = [
+			for (entry in Context.getClassPath())
+				if (entry.length > 0) absoluteDirectory(entry)
+		];
+		final rank = (root:String) -> {
+			final index = classPath.indexOf(absoluteDirectory(root));
+			return index < 0 ? classPath.length : index;
+		};
+		final ordered = roots.copy();
+		haxe.ds.ArraySort.sort(ordered, (left, right) -> rank(left) - rank(right));
+		return ordered;
+	}
+
+	static function absoluteDirectory(path:String):String {
+		return haxe.io.Path.removeTrailingSlashes(haxe.io.Path.normalize(FileSystem.absolutePath(path)));
 	}
 
 	/** The packages this compile stubs, for the check after typing. */
@@ -980,7 +1004,7 @@ final class WordPress {
 	static final STUB_TYPE = ~/^[ \t]*(?:@[^\n]*?[ \t]+)*(?:(?:extern|final|abstract|enum)[ \t]+)*(?:class|interface|enum|abstract|typedef)[ \t]+([A-Z][A-Za-z0-9_]*)/m;
 	static final STUB_STATIC = ~/\bstatic[ \t]+(?:(?:public|private|inline|final|dynamic|override|extern|macro)[ \t]+)*(?:function|var|final)[ \t]+([A-Za-z_][A-Za-z0-9_]*)/;
 
-	/** Record each module below `directory` that no earlier source root has, with the file Haxe reads for it. */
+	/** Record each module below `directory` that no source root Haxe searches first has, with the file Haxe reads for it. */
 	static function scanStubDirectory(pack:String, directory:String, modules:Map<String, String>, order:Array<String>):Void {
 		if (!FileSystem.exists(directory) || !FileSystem.isDirectory(directory)) {
 			return;
@@ -1089,11 +1113,19 @@ final class WordPress {
 						continue;
 					}
 					final ownerPath = owner.pack.concat([owner.name]).join(".");
+					if (owner.superClass != null) {
+						rejectStubType(ownerPath, TInst(owner.superClass.t, owner.superClass.params), owner.pos);
+					}
+					for (parent in owner.interfaces) {
+						rejectStubType(ownerPath, TInst(parent.t, parent.params), owner.pos);
+					}
 					final fields = owner.fields.get().concat(owner.statics.get());
 					if (owner.constructor != null) {
 						fields.push(owner.constructor.get());
 					}
 					for (field in fields) {
+						// A field's type is its signature too: parameter, result, and variable types.
+						rejectStubType(ownerPath, field.type, field.pos);
 						final body = field.expr();
 						if (body != null) {
 							rejectStubUse(ownerPath, body);
@@ -1102,7 +1134,23 @@ final class WordPress {
 					if (owner.init != null) {
 						rejectStubUse(ownerPath, owner.init);
 					}
-				case _:
+				case TEnumDecl(reference):
+					final owner = reference.get();
+					if (inSourceRoot(Context.getPosInfos(owner.pos).file, sourceRoots)) {
+						for (constructor in owner.constructs) {
+							rejectStubType(owner.pack.concat([owner.name]).join("."), constructor.type, constructor.pos);
+						}
+					}
+				case TTypeDecl(reference):
+					final owner = reference.get();
+					if (inSourceRoot(Context.getPosInfos(owner.pos).file, sourceRoots)) {
+						rejectStubType(owner.pack.concat([owner.name]).join("."), owner.type, owner.pos);
+					}
+				case TAbstract(reference):
+					final owner = reference.get();
+					if (inSourceRoot(Context.getPosInfos(owner.pos).file, sourceRoots)) {
+						rejectStubType(owner.pack.concat([owner.name]).join("."), owner.type, owner.pos);
+					}
 			}
 		}
 	}
@@ -1113,9 +1161,80 @@ final class WordPress {
 			case _: null;
 		};
 		if (stub != null) {
-			Context.error(ownerPath + " uses " + stubDescription(stub) + "; if both sides need it, move it next to " + entryClassText(), expression.pos);
+			refuseStub(ownerPath, stub, expression.pos);
+		}
+		// Types that an expression names without calling anything: locals, function signatures, and catches.
+		switch expression.expr {
+			case TVar(variable, _):
+				rejectStubType(ownerPath, variable.t, expression.pos);
+			case TFunction(method):
+				for (argument in method.args) {
+					rejectStubType(ownerPath, argument.v.t, expression.pos);
+				}
+				rejectStubType(ownerPath, method.t, expression.pos);
+			case TTry(_, catches):
+				for (handler in catches) {
+					rejectStubType(ownerPath, handler.v.t, handler.expr.pos);
+				}
+			case TCast(_, TClassDecl(reference)):
+				final module = stubModule(reference.get());
+				if (module != null) {
+					refuseStub(ownerPath, module, expression.pos);
+				}
+			case _:
 		}
 		TypedExprTools.iter(expression, inner -> rejectStubUse(ownerPath, inner));
+	}
+
+	/** Refuse a type that names a stub anywhere: itself, a type parameter, a function or structure type, or through a project typedef. */
+	static function rejectStubType(ownerPath:String, type:Type, position:Position):Void {
+		final module = stubInType(type, []);
+		if (module != null) {
+			refuseStub(ownerPath, module, position);
+		}
+	}
+
+	static function stubInType(type:Type, visiting:Array<String>):Null<String> {
+		final inParameters = (parameters:Array<Type>) -> {
+			var found:Null<String> = null;
+			for (parameter in parameters) {
+				if (found == null) {
+					found = stubInType(parameter, visiting);
+				}
+			}
+			return found;
+		};
+		return switch type {
+			case TInst(reference, parameters):
+				final module = stubModule(reference.get());
+				module != null ? module : inParameters(parameters);
+			case TEnum(_, parameters) | TAbstract(_, parameters):
+				inParameters(parameters);
+			case TType(reference, parameters):
+				final key = reference.toString();
+				final found = inParameters(parameters);
+				if (found != null || visiting.indexOf(key) >= 0) {
+					found;
+				} else {
+					stubInType(reference.get().type, visiting.concat([key]));
+				}
+			case TFun(arguments, result):
+				final found = inParameters([for (argument in arguments) argument.t]);
+				found != null ? found : stubInType(result, visiting);
+			case TAnonymous(anonymous):
+				inParameters([for (field in anonymous.get().fields) field.type]);
+			case TMono(reference):
+				final resolved = reference.get();
+				resolved == null ? null : stubInType(resolved, visiting);
+			case TLazy(lazy):
+				stubInType(lazy(), visiting);
+			case TDynamic(inner):
+				inner == null ? null : stubInType(inner, visiting);
+		};
+	}
+
+	static function refuseStub(ownerPath:String, module:String, position:Position):Void {
+		Context.error(ownerPath + " uses " + stubDescription(module) + "; if both sides need it, move it next to " + entryClassText(), position);
 	}
 
 	/** What a stubbed module is, for errors: browser code that only the editor compile types, or server code it does not type. */
@@ -1145,7 +1264,10 @@ final class WordPress {
 		`WordPress.plugin` in the editor compile: only `blocks` is read. Hooks,
 		routes, settings, render functions and the header are server code or
 		server metadata that the server compile checks; they are never typed
-		here, so server modules are not loaded.
+		here. A server module that the entry point imports by name is still
+		loaded and typed for JavaScript, so its platform-only code must be
+		guarded with `#if php` or `#if sys` (wphx points at the import when it
+		is not).
 	**/
 	static function editorPlugin(options:Null<Expr>, position:Position):Expr {
 		final definition = macro({target: wordpresshx.WordPress.WordPressTarget.Plugin} : wordpresshx.WordPress.PluginDefinition);
@@ -1347,16 +1469,36 @@ final class WordPress {
 					" name must be a namespace and a name, each a lowercase letter followed by lowercase letters, digits or hyphens, joined by one slash, such as \"recipe-cards/recipe\"",
 					nameExpr.pos);
 			}
+			if (StringTools.startsWith(value, "core/")) {
+				Context.error(label
+					+ " name "
+					+ value
+					+ " uses the namespace core, which belongs to WordPress's own blocks; give the block a namespace of its own, such as the plugin slug",
+					nameExpr.pos);
+			}
 			return value;
 		}
 		final slug = requiredDefine("wordpress-hx-project-id", attributesExpr.pos);
 		final value = slug + "/" + PluginPlanRules.blockSlug(owner.name);
+		if (slug == "core") {
+			Context.error(label
+				+ " would name the block "
+				+ value
+				+
+				" after the plugin slug core, but the namespace core belongs to WordPress's own blocks; give the block a name in another namespace, such as name: \""
+				+ PluginPlanRules.suggestedBlockName("core-blocks", owner.name)
+				+ "\"",
+				attributesExpr.pos);
+		}
 		if (!PluginPlanRules.validBlockName(value)) {
 			Context.error(label
 				+ " would name the block "
 				+ value
-				+ ", but a block namespace and name must each start with a lowercase letter; give the block a name, such as name: \"my-"
-				+ value
+				+ " from the plugin slug and the class name "
+				+ owner.name
+				+
+				", but a block namespace and name are each a lowercase letter followed by lowercase letters, digits or hyphens; give the block a name, such as name: \""
+				+ PluginPlanRules.suggestedBlockName(slug, owner.name)
 				+ "\"",
 				attributesExpr.pos);
 		}
@@ -1527,7 +1669,60 @@ final class WordPress {
 		final builderOptions:Expr = {expr: EObjectDecl(options), pos: optionsExpr.pos};
 		final call = isDynamic ? macro @:pos(optionsExpr.pos) wordpress.hx.gutenberg.block.DynamicBlock.register($attributesExpr,
 			$builderOptions) : macro @:pos(optionsExpr.pos) wordpress.hx.gutenberg.block.StaticBlock.register($attributesExpr, $builderOptions);
-		return Context.storeTypedExpr(Context.typeExpr(call));
+		final typed = Context.typeExpr(call);
+		final captured = outerLocal(typed);
+		if (captured != null) {
+			Context.error("The block "
+				+ name
+				+ " uses the local variable "
+				+ captured.name
+				+
+				" of the code around WordPress.plugin; the editor script registers the block from its own entry, where that variable does not exist, so use a static field or a literal instead",
+				captured.position);
+		}
+		return Context.storeTypedExpr(typed);
+	}
+
+	/**
+		The first local variable that a typed registration reads but does not
+		declare itself, or null. The registration is replayed in the editor
+		entry's `main`, where locals of the entry point's code do not exist.
+	**/
+	static function outerLocal(expression:TypedExpr):Null<{name:String, position:Position}> {
+		final declared = new Map<Int, Bool>();
+		function declare(node:TypedExpr):Void {
+			switch node.expr {
+				case TVar(variable, _):
+					declared.set(variable.id, true);
+				case TFunction(method):
+					for (argument in method.args) {
+						declared.set(argument.v.id, true);
+					}
+				case TFor(variable, _, _):
+					declared.set(variable.id, true);
+				case TTry(_, catches):
+					for (handler in catches) {
+						declared.set(handler.v.id, true);
+					}
+				case _:
+			}
+			TypedExprTools.iter(node, declare);
+		}
+		declare(expression);
+		var found:Null<{name:String, position:Position}> = null;
+		function find(node:TypedExpr):Void {
+			if (found != null) {
+				return;
+			}
+			switch node.expr {
+				case TLocal(variable) if (!declared.exists(variable.id)):
+					found = {name: variable.name, position: node.pos};
+				case _:
+					TypedExprTools.iter(node, find);
+			}
+		}
+		find(expression);
+		return found;
 	}
 
 	/** `Blocks.deprecated(Old, {...})` entries as the Gutenberg builder's `StaticBlock.deprecated` markers, at the same positions. */

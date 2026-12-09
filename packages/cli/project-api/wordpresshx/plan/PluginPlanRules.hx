@@ -229,7 +229,9 @@ final class PluginPlanRules {
 		capital after a lowercase letter or a digit, and at the last capital
 		of a run that a lowercase letter follows: `RecipeCard` is
 		`recipe-card`, `FAQItem` is `faq-item`, `HTMLBlock` is `html-block`,
-		and `Card2` is `card2`.
+		and `Card2` is `card2`. A plural acronym splits before its last
+		capital (`PDFs` is `pd-fs`), and other characters stay, so `My_Card`
+		is `my_-card`, which is not a valid name: give such a block a `name`.
 	**/
 	public static function blockSlug(className:String):String {
 		final words = new StringBuf();
@@ -248,6 +250,21 @@ final class PluginPlanRules {
 			words.add(character.toLowerCase());
 		}
 		return words.toString();
+	}
+
+	/**
+		A valid block name to suggest when the derived one is not: the plugin
+		slug, or `my-` and the slug when the slug does not start with a
+		letter, then the class name's words with every other character as a
+		hyphen, starting with a letter. `My_Card` in `2fa-tools` suggests
+		`my-2fa-tools/my-card`.
+	**/
+	public static function suggestedBlockName(slug:String, className:String):String {
+		final namespace = ~/^[a-z]/.match(slug) ? slug : "my-" + slug;
+		var local = ~/-+/g.replace(~/[^a-z0-9-]/g.replace(blockSlug(className), "-"), "-");
+		local = ~/^[^a-z]+|-+$/g.replace(local, "");
+		final name = namespace + "/" + (local.length == 0 ? "block" : local);
+		return validBlockName(name) ? name : namespace + "/block";
 	}
 
 	/**

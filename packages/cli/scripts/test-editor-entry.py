@@ -19,9 +19,10 @@ test checks, with expected values written by hand:
   names the plugin's editor script;
 - an edit view outside the editor package, an edit view that is a markup
   function, an attributes class in the markup package, an edit view that
-  calls a markup function, and a block.json field the Gutenberg builder does
-  not know fail with one positioned error each, in the file and line written
-  below.
+  calls a markup function, a block.json field the Gutenberg builder does
+  not know, and a migration that reads a local of the code around
+  `WordPress.plugin` fail with one positioned error each, in the file and
+  line written below.
 
 The compiles share one Haxe compile server, as `wphx dev` does.
 """
@@ -74,6 +75,14 @@ NEGATIVE_CASES = {
         "point class shop.SiteLeaky",
     ),
     "shop.SiteUnknownField": ("shop/SiteUnknownField.hx", 14, "WPX6110: unknown field viewScript."),
+    # The editor entry's main replays the registration, where the local does not exist.
+    "shop.SiteCapturedLocal": (
+        "shop/SiteCapturedLocal.hx",
+        22,
+        "The block shop/note uses the local variable keep of the code around WordPress.plugin; the editor script "
+        "registers the block from its own entry, where that variable does not exist, so use a static field or a "
+        "literal instead",
+    ),
 }
 
 
