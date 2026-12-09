@@ -16,3 +16,11 @@ extern function _nx(singular:String, plural:String, count:Int, context:String, t
 @:jsRequire("@wordpress/i18n", "sprintf")
 @:overload(function(format:String, value:Int):String {})
 extern function sprintf(format:String, value:String):String;
+
+/**
+	`sprintf` with one to four values, each a `String` or an `Int` (printed by
+	`%1$s` or `%1$d`). `wordpresshx.I18n.tr` and `trn` write it in the editor
+	package for a text with values.
+**/
+@:jsRequire("@wordpress/i18n", "sprintf")
+extern function sprintfValues(format:String, values:haxe.extern.Rest<haxe.extern.EitherType<String, Int>>):String;

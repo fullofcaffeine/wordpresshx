@@ -28,8 +28,14 @@ import haxe.macro.Type;
 	escapes every value, but WordPress prints what a filter such as
 	`the_title` returns as it is, so a translation's HTML there is HTML,
 	as with core's own "Private: %s". They work
-	in plugin code that stock Haxe compiles and in the markup package, which
-	reflaxe.php compiles. Where no WordPress runs, such as the Haxe
+	in plugin code that stock Haxe compiles, in the markup package, which
+	reflaxe.php compiles, and in the editor package, which Genes compiles to
+	JavaScript: there they write `@wordpress/i18n`'s `__`, `_x`, `_n` or `_nx`
+	and its `sprintf`, `make-pot` finds the strings in the built editor
+	script, and WordPress gives the script its translations from the plugin's
+	JSON files (block.json's `textdomain` for a block's script, and
+	`wp_set_script_translations` for the editor entries' script). React
+	prints the result as text. Where no WordPress runs, such as the Haxe
 	interpreter of `wphx test`, they give the English text.
 
 	The text is a string literal. In a single-quoted string, `$name` and
@@ -52,7 +58,11 @@ import haxe.macro.Type;
 	standards require, each placeholder and the name of its value
 	(`%1$d: minutes` for `$minutes` or `${recipe.minutes}`). Stock Haxe cannot print a comment in the private
 	runtime, so there the `comment` is not in the PHP, and `make-pot` warns
-	about each text with values (`wordpresshx-khj.1.54`).
+	about each text with values (`wordpresshx-khj.1.54`). The editor package
+	prints no comment yet either: that needs Genes' typed leading comment,
+	which is under review upstream (`wordpresshx-khj.1.70`); until then
+	`make-pot` warns about each editor text with values whose message has no
+	comment elsewhere.
 
 	A translation that names a placeholder the text does not have, such as
 	`%2$s` where the text has one value, makes PHP 8's `sprintf` throw.
@@ -64,13 +74,14 @@ import haxe.macro.Type;
 	or an `Int`, such as a `Float` (format it as a `String` first, choosing
 	its digits), or that may be null (`Null<T>`); more than four values; an
 	option that is not a literal, or a `comment` that would end the PHP comment; a `trn`
-	count that is not an `Int`, or may be null; a call in a static or
-	instance field initializer or in `__init__`, which can run when its
-	class loads, before WordPress may load translations (WordPress 7.0 then
-	reports that loading the domain's translations "was triggered too
-	early"); and a call in the editor package, which compiles to the
-	browser. A call reachable from a hook that fires before
-	`after_setup_theme`, such as `plugins_loaded`, is not refused
+	count that is not an `Int`, or may be null; and, in PHP, a call in a
+	static or instance field initializer or in `__init__`, which can run when
+	its class loads, before WordPress may load translations (WordPress 7.0
+	then reports that loading the domain's translations "was triggered too
+	early"). In the editor package an initializer may call `tr`: WordPress
+	prints the script's translations (`setLocaleData`) before the script, so
+	they are there when it runs. A PHP call reachable from a hook that fires
+	before `after_setup_theme`, such as `plugins_loaded`, is not refused
 	(`wordpresshx-khj.1.61`).
 **/
 final class I18n {
@@ -105,16 +116,15 @@ final class I18n {
 	static function translate(count:Null<Expr>, texts:Array<Expr>, options:Null<Expr>):Expr {
 		final label = count == null ? "tr" : "trn";
 		final position = Context.currentPos();
-		if (inInitializer()) {
+		// In JavaScript, WordPress prints the script's translations (setLocaleData) before the
+		// bundle runs, so a field initializer there already sees them.
+		if (!Context.defined("js") && inInitializer()) {
 			Context.error(label
 				+
 				" is in a field initializer or __init__, which can run when its class loads, before WordPress may load translations (WordPress 7.0 reports that loading them \"was triggered too early\"); call "
 				+ label
 				+ " from a hook callback, route handler or render function",
 				position);
-		}
-		if (Context.defined("js")) {
-			Context.error(label + " is not available in browser code yet: the editor package compiles to JavaScript", position);
 		}
 		final parsedOptions = readOptions(options, label);
 		final context = parsedOptions.context;
@@ -144,10 +154,30 @@ final class I18n {
 		if (Context.defined("php")) {
 			return privateCall(messages, countExpr, context, arguments, domain(label, position));
 		}
+		if (Context.defined("js")) {
+			return editorCall(messages, countExpr, context, [for (value in values) value.expr], domain(label, position));
+		}
 		// No WordPress: the English text, as English plurals choose it.
 		final english = countExpr == null ? macro $v{messages[0]} : macro wordpresshx._internal.TextFormat.plural($countExpr, $v{messages[0]}, $v{messages[1]});
 		final list = {expr: EArrayDecl(arguments), pos: position};
 		return formatted ? macro wordpresshx._internal.TextFormat.format($english, $list) : english;
+	}
+
+	/**
+		The editor package's call, which Genes compiles to JavaScript:
+		`@wordpress/i18n`'s `__`, `_x`, `_n` or `_nx`, and its `sprintf` for a
+		text with values, which takes an `Int` value as a number.
+	**/
+	static function editorCall(messages:Array<String>, count:Null<Expr>, context:Null<String>, values:Array<Expr>, domain:String):Expr {
+		final call = if (count == null) {
+			context == null ? macro wordpress.hx.gutenberg.i18n.I18n.__($v{messages[0]},
+				$v{domain}) : macro wordpress.hx.gutenberg.i18n.I18n._x($v{messages[0]}, $v{context}, $v{domain});
+		} else {
+			context == null ? macro wordpress.hx.gutenberg.i18n.I18n._n($v{messages[0]}, $v{messages[1]}, $count,
+				$v{domain}) : macro wordpress.hx.gutenberg.i18n.I18n._nx($v{messages[0]}, $v{messages[1]}, $count, $v{context}, $v{domain});
+		};
+		final all = [call].concat(values);
+		return values.length == 0 ? call : macro wordpress.hx.gutenberg.i18n.I18n.sprintfValues($a{all});
 	}
 
 	static function privateCall(messages:Array<String>, count:Null<Expr>, context:Null<String>, arguments:Array<Expr>, domain:String):Expr {

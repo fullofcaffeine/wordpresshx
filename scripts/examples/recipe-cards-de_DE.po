@@ -1,8 +1,11 @@
 # Hand-written German translation of Recipe Cards for the first-vertical
 # WordPress check (scripts/examples/test-first-vertical.py). The menu title,
-# the field label and the tag hold < > and &, which the settings page and the
-# card must show as text. The title filter's suffix holds none: WordPress
-# prints the_title as it is.
+# the field label, the tag and the edit view's "Add 5 minutes" button hold
+# < > and &, which the settings page, the card and the block editor must show
+# as text. The title filter's suffix holds none: WordPress prints the_title as
+# it is. The check gives this file the references of the built plugin with
+# `wp i18n update-po`, then compiles it with `make-mo` and, for the editor
+# script, `make-json`.
 msgid ""
 msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -41,3 +44,18 @@ msgstr[1] "Fertig in %1$d Minuten"
 msgctxt "post title"
 msgid "%1$s (recipe)"
 msgstr "%1$s (Rezept)"
+
+msgid "Dish"
+msgstr "Gericht"
+
+msgid "Dish name"
+msgstr "Name des Gerichts"
+
+msgid "Add 5 minutes"
+msgstr "<b>5</b> Minuten & mehr"
+
+msgid "Vegetarian: yes"
+msgstr "Vegetarisch: ja"
+
+msgid "Vegetarian: no"
+msgstr "Vegetarisch: nein"
