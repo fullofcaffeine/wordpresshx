@@ -96,6 +96,7 @@ class PluginPlanReader {
 		final classes = [for (page in plan.settingsPages) page.className => true];
 		checkHookContracts(plan);
 		checkHooks(plan, context, signatures, classes);
+		checkLifecycle(plan, context, signatures, classes);
 		checkRoutes(plan, context, classes);
 		checkAdapterNames(plan);
 		checkBlockRenders(plan, context, classes);
@@ -282,6 +283,61 @@ class PluginPlanReader {
 	}
 
 	/**
+		Recheck the lifecycle callbacks: each a closed method identity of the
+		private runtime, outside the markup and editor packages, that returns
+		Void. WordPress passes an activation or deactivation callback one
+		Bool, which it may take, followed by settings objects; uninstall.php
+		passes an uninstall callback nothing. Keeping the data on uninstall
+		needs settings to keep.
+	**/
+	static function checkLifecycle(plan:PluginPlan, context:ProjectContext, signatures:Map<String, PluginHookCallback>, classes:Map<String, Bool>):Void {
+		final lifecycle = plan.lifecycle;
+		final entryParts = PluginMacroRuntime.entryPoint(context).split(".");
+		entryParts.pop();
+		final editorPackage = entryParts.concat(["editor"]).join(".") + ".";
+		// A lifecycle callback shares an adapter method only with a hook callback or lifecycle callback of the same identity.
+		final adapterMethods = [
+			for (hook in plan.hooks)
+				PhpTargetRules.adapterMethodKey(hook.callback.methodName) => hook.callback.identity()
+		];
+		for (entry in [
+			{callback: lifecycle.activate, label: "activation", takesBool: true},
+			{callback: lifecycle.deactivate, label: "deactivation", takesBool: true},
+			{callback: lifecycle.uninstall, label: "uninstall", takesBool: false}
+		]) {
+			final callback = entry.callback;
+			if (callback == null) {
+				continue;
+			}
+			final label = "plugin " + entry.label + " callback " + callback.identity();
+			checkCallback(callback, context, signatures);
+			if (callback.returnType != HookVoid) {
+				invalid(label + " must return Void");
+			}
+			if (StringTools.startsWith(callback.className, editorPackage)) {
+				invalid(label + " is in the editor package, which compiles to the browser");
+			}
+			final parameters = callback.parameters;
+			if (parameters.length > (entry.takesBool ? 1 : 0) || (parameters.length == 1 && parameters[0].type != HookBool)) {
+				invalid(label + " does not take the one Bool that WordPress passes, or nothing");
+			}
+			if (!entry.takesBool && callback.settings.length > 0) {
+				invalid(label + " takes settings objects, but uninstall.php passes nothing");
+			}
+			checkSettingsParameters(parameters, callback.settings, classes, label);
+			final adapterMethod = PhpTargetRules.adapterMethodKey(callback.methodName);
+			final owner = adapterMethods.get(adapterMethod);
+			if (owner != null && owner != callback.identity()) {
+				invalid(label + " shares one PHP adapter method name with " + owner);
+			}
+			adapterMethods.set(adapterMethod, callback.identity());
+		}
+		if (lifecycle.keepDataOnUninstall && plan.settingsPages.length == 0) {
+			invalid("plugin keeps its settings options on uninstall, but declares no settings");
+		}
+	}
+
+	/**
 		Recheck what the macro checked for the settings parameters of a hook
 		callback, route handler, or render function: each names a settings
 		class of the plugin, at most once, and no parameter name repeats.
@@ -348,6 +404,9 @@ class PluginPlanReader {
 		for (hook in plan.hooks) {
 			taken.set(PhpTargetRules.adapterMethodKey(hook.callback.methodName), "plugin hook callback " + hook.callback.identity());
 		}
+		for (callback in plan.lifecycleCallbacks()) {
+			taken.set(PhpTargetRules.adapterMethodKey(callback.methodName), "plugin lifecycle callback " + callback.identity());
+		}
 		for (route in plan.routes) {
 			taken.set(PhpTargetRules.adapterMethodKey(route.handler.methodName), "plugin route handler " + route.handler.identity());
 			switch route.permission {
@@ -403,8 +462,8 @@ class PluginPlanReader {
 			});
 		}
 		final adapterMethods = new Map<String, String>();
-		for (hook in plan.hooks) {
-			adapterMethods.set(PhpTargetRules.adapterMethodKey(hook.callback.methodName), hook.callback.identity());
+		for (callback in plan.callbacks()) {
+			adapterMethods.set(PhpTargetRules.adapterMethodKey(callback.methodName), callback.identity());
 		}
 		final handlers = new Map<String, PluginRouteHandler>();
 		final registrations = new Map<String, Bool>();

@@ -287,6 +287,12 @@ jobs:
         if: matrix.lane == 'compiler'
         timeout-minutes: 6
         run: bash scripts/wordpress-hooks/test.sh packages/cli/build/wphx.js
+      # Uses the same wphx build and WordPress image: activation, deactivation
+      # and uninstall of a wphx plugin on a single site and a multisite network.
+      - name: Check plugin activation, deactivation and uninstall in WordPress 7.0
+        if: matrix.lane == 'compiler'
+        timeout-minutes: 8
+        run: bash scripts/lifecycle/test-wordpress.sh packages/cli/build/wphx.js
 
       # cli lane
       # The README quick start as written: build and link wphx, then run

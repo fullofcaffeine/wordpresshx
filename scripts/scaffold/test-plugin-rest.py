@@ -710,6 +710,7 @@ EXPECTED_PACKAGE_FILES = (
     f"{SLUG}/includes/PrivateBridge.php",
     f"{SLUG}/includes/autoload.php",
     f"{SLUG}/includes/register-adapters.php",
+    f"{SLUG}/includes/runtime.php",
     f"{SLUG}/private/wordpresshx/classmap.php",
     f"{SLUG}/private/wordpresshx/runtime-manifest.v2.json",
     f"{SLUG}/{SLUG}.php",

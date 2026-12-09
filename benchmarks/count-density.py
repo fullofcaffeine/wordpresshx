@@ -165,6 +165,7 @@ SIDES = {
             "includes/rest-posts.php": "data",
             "includes/block.php": "block",
             "includes/settings.php": "settings",
+            "uninstall.php": "settings",
             **TWIN_BLOCK,
             "package.json": "config",
         },
@@ -176,6 +177,7 @@ SIDES = {
         "files": {
             "recipe-cards.php": "plugin",
             **{f"../recipe-cards-php/{path}": capability for path, capability in TWIN_BLOCK.items()},
+            "../recipe-cards-php/uninstall.php": "settings",
             "../recipe-cards-php/package.json": "config",
         },
     },

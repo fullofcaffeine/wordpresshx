@@ -66,7 +66,13 @@ final class PrintAdapters {
 			],
 			routes: [],
 			settingsPages: [],
-			blockRenders: []
+			blockRenders: [],
+			lifecycle: {
+				activate: null,
+				deactivate: null,
+				uninstall: null,
+				keepDataOnUninstall: false
+			}
 		};
 		final methods = [
 			for (callback in plan.callbacks())

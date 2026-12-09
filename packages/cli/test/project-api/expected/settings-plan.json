@@ -96,6 +96,7 @@
   ],
   "kind": "plugin",
   "license": "GPL-2.0-or-later",
+  "lifecycle": {"activate": null, "deactivate": null, "keepDataOnUninstall": false, "uninstall": null},
   "name": "Hook Tracer",
   "namespace": "Hook\\Tracer",
   "profile": "wp70-release",
@@ -127,7 +128,7 @@
       "permission": {"kind": "public"}
     }
   ],
-  "schema": "wordpress-hx.plugin-plan.v11",
+  "schema": "wordpress-hx.plugin-plan.v12",
   "settingsPages": [
     {
       "capability": "manage_options",
