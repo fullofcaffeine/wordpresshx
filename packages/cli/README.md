@@ -1766,8 +1766,7 @@ string:
   plugin gives the template, and WordPress loads a plugin's `.mo` from
   `wp-content/languages/plugins/`, where WordPress.org language packs put it,
   without `load_plugin_textdomain`. The plugin header names the slug as its
-  `Text Domain`, so WordPress also translates the plugin's name and
-  description.
+  `Text Domain`.
 
 These are compile errors at the call: a text that is not a literal, is
 empty, holds only values, or holds a control character; a `printf`
@@ -1775,7 +1774,7 @@ conversion written by hand, such as `%s` or `%1$d` (write a value); a
 `${...}` that is not a name or a chain of field reads; a value that is not a
 `String` or an `Int` (format a `Float` as a `String` first, choosing its
 digits); more than four values; an option that is not a literal, or another
-option; a `trn` count that is not an `Int`; and a call in a static or
+option; a `trn` count that is not an `Int`; a call in a static or
 instance initializer, which runs when its class loads, before WordPress may
 load translations (WordPress 7.0 reports that loading them "was triggered too
 early"); and a call in code compiled to JavaScript, such as the editor
@@ -1796,8 +1795,9 @@ title, menu entry, labels and intro, that `<b>` and `&` in the translations
 show as text, and that WordPress reports no translation loaded too early: a
 must-use plugin records each `_doing_it_wrong` report, which WordPress makes
 whether `WP_DEBUG` is on or not, and the check first sees it record a
-too-early load it causes on purpose. The hand-written PHP twin in `benchmarks/recipe-cards-php` passes the same
-checks.
+too-early load it causes on purpose. The hand-written PHP twin in
+`benchmarks/recipe-cards-php` passes the same checks, without the two
+settings error texts, which it does not have.
 
 Limits: the editor package (browser code) cannot call `tr` yet; there is no
 `.pot` written by `wphx` (use `wp i18n make-pot`, `wordpresshx-khj.1.53`);
