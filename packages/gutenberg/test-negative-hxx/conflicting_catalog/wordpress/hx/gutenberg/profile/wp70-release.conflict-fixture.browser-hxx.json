@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "profileId": "wp70-release",
+  "catalogId": "conflict-fixture",
+  "catalogRevision": "wp70-release/conflict-fixture-v1",
+  "components": [
+    {
+      "tag": "PanelBody",
+      "haxeType": "wordpress.hx.gutenberg.components.PanelBody",
+      "propsType": "wordpress.hx.gutenberg.components.PanelBodyProps",
+      "children": "required",
+      "request": "@wordpress/components",
+      "export": "PanelBody"
+    }
+  ],
+  "policy": {
+    "privateApisAllowed": false,
+    "experimentalApisAllowed": false,
+    "componentCatalogGeneratedOrCurated": "test-fixture"
+  }
+}

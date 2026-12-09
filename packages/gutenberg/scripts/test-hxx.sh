@@ -39,6 +39,7 @@ python3 "${package_root}/scripts/verify-hxx-profile.py"
   haxelib run formatter --check \
     -s "${package_root}/src" \
     -s "${package_root}/test/hxx-fixture/src" \
+    -s "${package_root}/test/catalog-fixture/src" \
     -s "${package_root}/test-negative-hxx" \
     -s "${repository_root}/packages/hxx/src"
 )
@@ -49,6 +50,7 @@ python3 "${weak_type_guard}" \
   "${repository_root}/packages/hxx/src" \
   "${package_root}/src" \
   "${package_root}/test/hxx-fixture/src" \
+  "${package_root}/test/catalog-fixture/src" \
   "${package_root}/test-negative-hxx"
 
 temporary_parent="${package_root}/.sdk032-tmp"
@@ -79,14 +81,18 @@ generate_root() {
 generate_root "${build_root}"
 generate_root "${replay_root}"
 
+# Arguments after the label and the diagnostic are passed to Haxe, such as a
+# catalog selection.
 expect_compile_failure() {
   local label="$1"
   local expected_diagnostic="$2"
+  shift 2
   local output="${tooling_root}/negative-${label}.txt"
   if (
     cd "${package_root}"
     "${lix_haxe}" \
       profiles/hxx-common.hxml \
+      "$@" \
       -cp "test-negative-hxx/${label}" \
       -main Main \
       -js "${tooling_root}/negative-${label}/index.tsx"
@@ -110,6 +116,26 @@ expect_compile_failure "invalid_button_type" "WPX3229"
 expect_compile_failure "invalid_component_return" "WPX3209"
 expect_compile_failure "wrong_event" "ReactMouseEvent<"
 expect_compile_failure "wrong_ref" "String should be wordpress.hx.gutenberg.react.HtmlButtonElement"
+
+# Catalogs compose: a compile may select several, and two catalogs may admit
+# the same component only with identical entries. wphx's editor compile
+# selects every catalog of the profile, as the fixture does.
+(
+  cd "${package_root}"
+  "${lix_haxe}" \
+    profiles/hxx-common.hxml \
+    -D wordpress_hx_browser_hxx_catalog=data-store,editor-plugin,static-block \
+    -cp test/catalog-fixture/src \
+    -main Main \
+    -js "${tooling_root}/catalog-fixture/index.tsx"
+)
+expect_compile_failure "conflicting_catalog" \
+  "WPX3202: browser HXX component PanelBody differs between catalog editor-plugin and catalog conflict-fixture." \
+  -D wordpress_hx_browser_hxx_catalog=editor-plugin,conflict-fixture
+expect_compile_failure "unknown_catalog" "WPX3201: no browser HXX catalog missing-fixture exists for wp70-release." \
+  -D wordpress_hx_browser_hxx_catalog=editor-plugin,missing-fixture
+expect_compile_failure "unknown_catalog" "WPX3202: browser HXX catalog editor-plugin is selected twice." \
+  -D wordpress_hx_browser_hxx_catalog=editor-plugin,editor-plugin
 
 cp -f "${package_root}/hxx-tooling/package.json" "${tooling_root}/package.json"
 cp -f "${package_root}/hxx-tooling/package-lock.json" "${tooling_root}/package-lock.json"

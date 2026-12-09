@@ -108,7 +108,7 @@ def arguments(entry_point: str, api: Path, output: Path) -> list[str]:
         "-cp",
         "../build/src",
         "-D",
-        "wordpress_hx_browser_hxx_catalog=static-block",
+        "wordpress_hx_browser_hxx_catalog=data-store,editor-plugin,static-block",
         "-cp",
         str(api),
         "-cp",
