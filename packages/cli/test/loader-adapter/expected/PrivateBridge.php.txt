@@ -22,7 +22,7 @@ class PrivateBridge {
 						'label' => $label,
 					), $loaded_data );
 				}
-				\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::renderShelf', 'Probe Plugin (probe-plugin): block probe-plugin/shelf received a value from its loader probe.Shelves.newest that does not match Array<{id:Int,status:String in ["publish","draft"],title:String}>; it rendered nothing.', '1.0.0' );
+				\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::renderShelf', 'Probe Plugin (probe-plugin): block probe-plugin/shelf received a value from its loader probe.Shelves.newest that does not match a list of {id:Int,status:String in ["publish","draft"],title:String}; it rendered nothing.', '1.0.0' );
 				return '';
 			}
 		}

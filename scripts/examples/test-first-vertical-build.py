@@ -16,7 +16,11 @@ which `npm --prefix packages/cli run build` writes). It checks:
   published plugin folder;
 - block.json and the editor script's dependencies and handle match what the
   example's Site.hx, Recipe.hx and RecipeEditor.hx declare, written here by
-  hand.
+  hand;
+- a project macro that rewrites the latest recipes block's loader in the
+  plan, and a render function that the reflaxe.php compile types otherwise
+  than the stock compile, each fail the build at a stated place and change
+  nothing it published.
 
 test-first-vertical.py calls `build` and then installs the same ZIP in
 WordPress 7.0; scripts/examples/test-first-vertical.sh runs both.
@@ -135,6 +139,104 @@ def copy_source(destination: Path) -> Path:
     return project
 
 
+# Test-only project macro that rewrites the plan after the SDK wrote it. The
+# editor compile types Site too, and writes no plan.
+TAMPER_MACRO = """package recipe.cards;
+
+#if macro
+import haxe.macro.Context;
+import haxe.macro.Expr.Field;
+import sys.io.File;
+#end
+
+final class Tamper {
+\t#if macro
+\tpublic static function install(from:String, to:String):Array<Field> {
+\t\tContext.onGenerate(_ -> {
+\t\t\tfinal path = Context.definedValue("wordpress-hx-plan-output");
+\t\t\tif (path == null) {
+\t\t\t\treturn;
+\t\t\t}
+\t\t\tfinal plan = File.getContent(path);
+\t\t\tif (plan.indexOf(from) < 0) {
+\t\t\t\tContext.error("tamper target is missing from the plan", Context.currentPos());
+\t\t\t}
+\t\t\tFile.saveContent(path, StringTools.replace(plan, from, to));
+\t\t});
+\t\treturn Context.getBuildFields();
+\t}
+\t#end
+}
+"""
+
+# (text in the SDK-written plan, replacement, expected WPHX3301 message): the
+# plan reader rechecks a loader as the macro checked it (PluginPlanReader.checkLoader).
+LOADER_TAMPERING = (
+    # A loader in the markup package would run in the public PHP, which cannot read WordPress.
+    (
+        '"attributesName":"block","className":"recipe.cards.Kitchen"',
+        '"attributesName":"block","className":"recipe.cards.markup.Kitchen"',
+        "plugin block recipe-cards/latest-recipes loader is not a closed Haxe static method identity outside the markup package",
+    ),
+    # A field that is an Array inside a record of the result: reflaxe.php takes flat records only.
+    (
+        '"parameter":"posts","result":{"items":[{"name":"id","type":"Int"}',
+        '"parameter":"posts","result":{"items":[{"name":"id","type":{"items":"Int"}}',
+        "plugin block recipe-cards/latest-recipes loader result cannot reach markup: field id of a record is a record or "
+        "an Array, and a record holds String, Int, Bool, and enum abstract values",
+    ),
+)
+
+# The render function as the reflaxe.php compile would type it after a
+# conditional-compilation edit: a post title as ServerMarkup, which markup
+# prints without escaping. The stock compile still sees Array<Post>.
+RENDER_SIGNATURE = "public static function render(block:LatestRecipes, posts:Array<Post>):ServerMarkup {"
+DRIFTED_RENDER_SIGNATURE = (
+    "public static function render(block:LatestRecipes, "
+    "posts:#if reflaxe_php_library Array<{final title:ServerMarkup;}> #else Array<Post> #end):ServerMarkup {"
+)
+DRIFT_MESSAGE = (
+    "but parameter posts item field title has type wordpress.hx.hxx.ServerMarkup, which a loader's result cannot hold"
+)
+
+
+def reject_loader_rewrites(runtime: plugin_production.Runtime, project: Path) -> None:
+    """A rewritten loader fails in the plan reader, a drifted render function in the reflaxe.php compile; neither publishes."""
+    site = project / "src/recipe/cards/Site.hx"
+    view = project / "src/recipe/cards/markup/LatestRecipesList.hx"
+    tamper = project / "src/recipe/cards/Tamper.hx"
+    good_site = site.read_text()
+    good_view = view.read_text()
+    before = plugin_production.output_snapshot(project)
+    tamper.write_text(TAMPER_MACRO)
+    try:
+        for original, replacement, message in LOADER_TAMPERING:
+            tampered = good_site.replace(
+                "final class Site {", f"@:build(recipe.cards.Tamper.install('{original}', '{replacement}'))\nfinal class Site {{"
+            )
+            assert tampered != good_site
+            site.write_text(tampered)
+            documents = runtime.command(project, "build", expected=6)
+            diagnostic = next(value for value in documents if value.get("event") == "diagnostic")["payload"]["diagnostic"]
+            assert (diagnostic["code"], diagnostic["message"]) == ("WPHX3301", message), diagnostic
+            assert plugin_production.output_snapshot(project) == before
+    finally:
+        tamper.unlink()
+        site.write_text(good_site)
+    assert good_view.count(RENDER_SIGNATURE) == 1
+    view.write_text(good_view.replace(RENDER_SIGNATURE, DRIFTED_RENDER_SIGNATURE))
+    try:
+        documents = runtime.command(project, "build", expected=6)
+        diagnostic = next(value for value in documents if value.get("event") == "diagnostic")["payload"]["diagnostic"]
+        text = str(diagnostic["message"])
+        line = good_view[: good_view.index(RENDER_SIGNATURE)].count("\n") + 1
+        assert diagnostic["code"] == "WPHX2002", diagnostic
+        assert f"src/recipe/cards/markup/LatestRecipesList.hx:{line}:" in text and DRIFT_MESSAGE in text, text
+        assert plugin_production.output_snapshot(project) == before
+    finally:
+        view.write_text(good_view)
+
+
 def build(cli: Path, scratch: Path) -> dict[str, object]:
     """Build the example in `scratch` with `wphx build` and check its ZIP; return what a WordPress check needs.
 
@@ -171,6 +273,7 @@ def build(cli: Path, scratch: Path) -> dict[str, object]:
     assert runtime_directory + "recipe/cards/LatestRecipes.php" in runtime_classes, published
     dependencies, version = plugin_blocks.parse_asset(plugin / "editor/editor.asset.php", "wphx-recipe-cards-editor")
     assert dependencies == EXPECTED_DEPENDENCIES, dependencies
+    reject_loader_rewrites(runtime, project)
     return {
         "project": project,
         "plugin": plugin,

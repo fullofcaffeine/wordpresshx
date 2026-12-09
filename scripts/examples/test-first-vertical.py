@@ -20,9 +20,10 @@ repository's pinned images and, in order:
    settings page for an administrator and a subscriber, including a save with
    a valid nonce and a refused forged nonce; and the three routes whose
    handlers read WordPress through wordpresshx.api (Posts and SiteInfo),
-   after the helper has stored published, draft, private and trashed posts,
-   a page, an attachment, a revision and a post of a custom type, also for
-   an author and for the administrator's cookies without a REST nonce;
+   after the helper has stored published (one with a password), draft,
+   pending, scheduled, private and trashed posts, a page, an attachment, a
+   revision and a post of a custom type, also for an author and for the
+   administrator's cookies without a REST nonce;
 3. in Playwright (the pinned image of the blocks lane, with the Gutenberg
    build tooling's playwright package), inserts the block through the block
    inserter, fills it in through its Haxe edit view, publishes, reads the
@@ -383,15 +384,19 @@ def check_wordpress_api(site: Site, sessions: dict[str | None, Session], not_fou
         ids["stored"]
         == {
             "draft": "post/draft",
+            "pending": "post/pending",
+            "future": "post/future",
             "private": "post/private",
             "trashed": "post/trash",
             "page": "page/publish",
             "attachment": "attachment/inherit",
             "revision": "revision/inherit",
             "custom": "wphx_cookbook/publish",
+            "protected": "post/publish",
         },
         f"the helper stored other posts: {ids['stored']!r}",
     )
+    require(ids["protectedPassword"] == "lemon", f"the helper stored no password: {ids['protectedPassword']!r}")
     author = Session(sessions[None].port)
     author.log_in(AUTHOR)
     no_nonce = Session(sessions[None].port)
@@ -460,15 +465,17 @@ def check_wordpress_api(site: Site, sessions: dict[str | None, Session], not_fou
             answer = session.rest("GET", f"/recipe-cards/v1/posts/{post_id}")
             require(answer == expected_answer, f"{who or 'visitor'} GET /posts/{post_id}: {answer!r}")
             observed += 1
-    latest_recipes = check_latest_recipes(users)
+    latest_recipes = check_latest_recipes(users, ids["protected"])
     return {"latest": len(latest["posts"]), "draftAnswers": len(drafts), "postLookups": observed, "latestRecipes": latest_recipes}
 
 
 # The oldest published post that the posts helper stores, as a user with
 # unfiltered_html may: markup and an event handler in a title.
 HOSTILE_TITLE = '<script>alert("latest")</script> & <img src=x onerror=alert(1)>'
-# The seven published blog posts as the latest recipes block lists them,
-# newest first: each stored title through esc_html, written by hand.
+# The eight published blog posts as the latest recipes block lists them,
+# newest first: each stored title through esc_html, written by hand. The last
+# is password-protected; its title is listed as core REST lists it, which
+# check_latest_recipes compares.
 LATEST_ITEMS = [
     "Recipe: Lemon &lt;em&gt;pancakes&lt;/em&gt; &amp; &quot;syrup&quot;",
     "Batter that rests",
@@ -477,6 +484,7 @@ LATEST_ITEMS = [
     "Waffles for two",
     "Pancake basics",
     "&lt;script&gt;alert(&quot;latest&quot;)&lt;/script&gt; &amp; &lt;img src=x onerror=alert(1)&gt;",
+    "Secret soup",
 ]
 
 
@@ -489,20 +497,25 @@ def latest_recipes(items: list[str]) -> str:
     )
 
 
-def check_latest_recipes(users: dict[str | None, Session]) -> dict[str, object]:
+def check_latest_recipes(users: dict[str | None, Session], protected: int) -> dict[str, object]:
     """The latest recipes block on public pages: Kitchen.newest reads Posts.query({limit: count}).
 
     Pages hold the blocks, so the block's own pages are not blog posts it
     could list. Every user gets the same list: only published blog posts,
-    never the drafts (not even the author's own, or the administrator's),
-    the private post, the trashed post, the page or the custom type. The
-    titles are the raw stored ones, escaped as text.
+    with the password-protected one, never the drafts (not even the author's
+    own, or the administrator's), the pending or scheduled post, the private
+    post, the trashed post, the page or the custom type. The titles are the
+    raw stored ones, escaped as text.
     """
     admin = users["admin"]
+    # Core REST lists the password-protected post with its title, without the
+    # "Protected:" label of the_title (Posts.hx says Posts does the same).
+    status, listed = users[None].rest("GET", f"/wp/v2/posts/{protected}")
+    require(status == 200 and listed["title"]["rendered"] == LATEST_ITEMS[-1], f"core REST lists the protected post as {status} {listed!r}")
     pages = {
         # The default count, 3.
         "default": ("<!-- wp:recipe-cards/latest-recipes /-->", LATEST_ITEMS[:3]),
-        # More than there are: all seven, the hostile title last.
+        # More than there are: all eight, the hostile and the protected title last.
         "ten": ('<!-- wp:recipe-cards/latest-recipes {"count":10} /-->', LATEST_ITEMS),
         # Posts.query reads at least one post.
         "zero": ('<!-- wp:recipe-cards/latest-recipes {"count":0} /-->', LATEST_ITEMS[:1]),
@@ -518,6 +531,10 @@ def check_latest_recipes(users: dict[str | None, Session]) -> dict[str, object]:
             sections = re.findall(r'<section class="latest-recipes">.*?</section>', page, re.S)
             require(sections == [latest_recipes(items)], f"{who or 'visitor'} latest recipes page {name}: {sections!r}")
             require("<script>alert(" not in page and "<img src=x" not in page, f"{who or 'visitor'} page {name} shows the hostile title as markup")
+            require(
+                "Pending: chef review" not in page and "Scheduled: spring menu" not in page,
+                f"{who or 'visitor'} latest recipes page {name} lists a pending or scheduled post",
+            )
     return {"pages": len(pages), "users": len(users), "link": links["ten"]}
 
 

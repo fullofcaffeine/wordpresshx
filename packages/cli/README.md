@@ -1510,24 +1510,35 @@ route handlers. A plugin with a loader needs the private runtime, so its
 blocks register only where the runtime starts (see
 [Site requirements](#site-requirements-mbstring-and-utf-8)).
 
-The private compile checks each loader's real signature and result against
-the plan, and the reflaxe.php compile checks the markup function's parameter
-that takes it, so a rewritten plan fails the build.
+The plan reader rechecks each loader, the private compile checks each
+loader's real signature and result against the plan, and the reflaxe.php
+compile checks the markup function's parameter that takes it, so a
+rewritten plan fails the build.
 
 Checked by `scripts/test-project-api.py`: the compile errors, a block loader
-and an intro loader in the recorded plans, and the generated render adapter
-and loader methods (`test/loader-adapter`, a golden reviewed by hand) run on
-the host PHP and on PHP 7.4 and 8.4 against stand-ins for the private
-runtime. These return a valid list, an empty one, `null`, a plain PHP array,
-a `null` item, an `Int` outside 32 bits, a numeric string, a missing field,
+and an intro loader in the recorded plans, a rewritten plan on the private
+side and on the markup side (a narrower enum, a dropped loader), and the
+generated adapters as goldens reviewed by hand, run against stand-ins for
+the private runtime. The render adapter and loader methods
+(`test/loader-adapter`) run on the host PHP and on PHP 7.4 and 8.4; the
+stand-ins return a valid list, an empty one, `null`, a plain PHP array, a
+`null` item, an `Int` outside 32 bits, a numeric string, a missing field,
 and statuses outside the enum or with markup; every mismatch renders `""` and
-reports once, and attributes that do not match skip the loader. In WordPress
-7.0, the first-vertical example's `recipe-cards/latest-recipes` block lists
-the newest published posts on public pages for a visitor, a subscriber, an
-author with drafts and an administrator, never a draft, a private, trashed
-or page post, with a `<script>` title escaped as text, and in the editor and
-in German (`scripts/examples/test-first-vertical.py`). An intro loader is
-checked by the plan and compile tests, not in WordPress.
+reports once, and attributes that do not match skip the loader. The settings
+page with an intro loader (`test/settings-adapter`) checks the capability
+before it calls the loader, passes the intro the rebuilt list, and on a
+mismatch prints no intro, still prints the form, and reports once.
+`scripts/examples/test-first-vertical-build.py` rewrites the latest recipes
+block's loader in the plan (refused by the plan reader) and gives its render
+function a post title typed `ServerMarkup` in the reflaxe.php compile only
+(refused there). In WordPress 7.0, the first-vertical example's
+`recipe-cards/latest-recipes` block lists the newest published posts on
+public pages for a visitor, a subscriber, an author with drafts and an
+administrator, with a password-protected post's title as core REST lists
+it, never a draft, a pending, scheduled, private, trashed or page post, with
+a `<script>` title escaped as text, and in the editor and in German
+(`scripts/examples/test-first-vertical.py`). An intro loader is not checked
+in WordPress.
 
 Not yet: a loader cannot read the block's context (such as the current post
 id) or inner blocks, its results are not cached, a block or intro has one

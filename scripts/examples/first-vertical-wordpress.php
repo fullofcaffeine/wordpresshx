@@ -10,9 +10,11 @@ declare(strict_types=1);
 //       container reaches it by, and create a subscriber account.
 //   posts <author-login> <author-password>
 //       Replace the blog posts with six published ones, one day apart, then
-//       add drafts (two by a new author account, two newer ones by others), a
-//       private post, a trashed post, a page, an attachment, a revision and a
-//       post of an unregistered custom type; print their ids.
+//       add an older hostile title and an older password-protected post,
+//       drafts (two by a new author account, two newer ones by others), a
+//       pending post, a scheduled (future) post, a private post, a trashed
+//       post, a page, an attachment, a revision and a post of an unregistered
+//       custom type; print their ids.
 //   options <name>...
 //       Print each option's raw database value, or null when it has no row.
 //   language <locale>|default
@@ -113,11 +115,14 @@ if ('posts' === $command && 4 === $argc) {
     }
     // Older than all of them, so only a list of more than six posts shows it.
     $hostile = $insert(array('post_title' => '<script>alert("latest")</script> & <img src=x onerror=alert(1)>', 'post_status' => 'publish', 'post_date' => '2019-12-31 12:00:00'));
+    // Older still: published with a password. WordPress lists it with its title.
+    $protected = $insert(array('post_title' => 'Secret soup', 'post_status' => 'publish', 'post_password' => 'lemon', 'post_date' => '2019-12-30 12:00:00'));
     $trashed = $insert(array('post_title' => 'Burnt toast', 'post_status' => 'publish', 'post_date' => '2020-01-07 12:00:00'));
     wp_trash_post($trashed);
     $ids = array(
         'published' => $published,
         'hostile' => $hostile,
+        'protected' => $protected,
         // The author's drafts are older than two drafts by others, so the two
         // newest drafts are not the author's.
         'authorDrafts' => array(
@@ -127,6 +132,10 @@ if ('posts' === $command && 4 === $argc) {
         'staffDraft' => $insert(array('post_title' => 'Draft: staff menu', 'post_status' => 'draft', 'post_author' => 1, 'post_date' => '2020-01-10 12:00:00')),
         'draft' => $insert(array('post_title' => 'Draft: tomorrow', 'post_status' => 'draft', 'post_date' => '2020-01-08 12:00:00')),
         'private' => $insert(array('post_title' => 'Private: family recipe', 'post_status' => 'private', 'post_date' => '2020-01-09 12:00:00')),
+        // Newer than every published post, but not published.
+        'pending' => $insert(array('post_title' => 'Pending: chef review', 'post_status' => 'pending', 'post_date' => '2020-01-11 12:00:00')),
+        // A date in the future keeps the status future (WordPress publishes a past one).
+        'future' => $insert(array('post_title' => 'Scheduled: spring menu', 'post_status' => 'future', 'post_date' => '2099-01-01 12:00:00')),
         'trashed' => $trashed,
         'page' => $insert(array('post_title' => 'About the kitchen', 'post_type' => 'page', 'post_status' => 'publish')),
         'attachment' => $insert(array('post_title' => 'Lemon photo', 'post_type' => 'attachment', 'post_status' => 'inherit', 'post_mime_type' => 'image/jpeg')),
@@ -137,7 +146,7 @@ if ('posts' === $command && 4 === $argc) {
     // of post exists as intended. get_post_status() would report the
     // unattached attachment as publish; the stored status is inherit.
     $stored = array();
-    foreach (array('draft', 'private', 'trashed', 'page', 'attachment', 'revision', 'custom') as $name) {
+    foreach (array('draft', 'pending', 'future', 'private', 'trashed', 'page', 'attachment', 'revision', 'custom', 'protected') as $name) {
         $stored[$name] = get_post_field('post_type', $ids[$name], 'raw') . '/' . get_post_field('post_status', $ids[$name], 'raw');
     }
     $ids['stored'] = $stored;
@@ -146,6 +155,7 @@ if ('posts' === $command && 4 === $argc) {
         return get_post_field('post_title', $id, 'raw');
     }, $published);
     $ids['hostileTitle'] = get_post_field('post_title', $hostile, 'raw');
+    $ids['protectedPassword'] = get_post_field('post_password', $protected, 'raw');
     echo wp_json_encode($ids, JSON_UNESCAPED_SLASHES), "\n";
     exit(0);
 }

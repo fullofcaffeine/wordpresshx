@@ -35,6 +35,14 @@ final class NegativeViews {
 		return <p>{card.title}</p>;
 	}
 
+	public static function loadedNullable(card:Card, posts:Null<Array<Post>>):ServerMarkup {
+		return <p>{card.title}</p>;
+	}
+
+	public static function loadedTwice(card:Card, posts:Array<Post>, more:Array<Post>):ServerMarkup {
+		return <p>{card.title}</p>;
+	}
+
 	/** Not a loader: markup cannot read WordPress. */
 	public static function titles(card:Card):Array<String> {
 		return [card.title];

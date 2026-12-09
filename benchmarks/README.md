@@ -151,7 +151,9 @@ description, the assertions in `test-first-vertical.py` and
 `first-vertical-playwright.mjs`, the German translations, and WordPress's
 documentation. Its `render.php` clamps `count` to 1..100 because `get_posts`
 reads 5 posts for 0 and all for -1. It passed the whole twin check in both
-layouts before the Haxe block was written. Running it found that the
+layouts before the Haxe block was committed. A scratch build of the Haxe
+block, outside the branch, had passed before that agent started; the agent
+was not given it. Running it found that the
 editor check needed the theme's "Choose a pattern" modal closed on a new
 page; that fix is in the check, which both builds share.
 

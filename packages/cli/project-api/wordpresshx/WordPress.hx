@@ -815,7 +815,6 @@ private typedef DeclaredContract = {
 	final declaration:String;
 }
 
-/** A resolved public static project method, before hook- or route-specific checks. */
 /** A loader as `WordPress.loaderCall` read it, before the markup function names the parameter that takes its result. */
 private typedef LoadedCall = {
 	final display:String;
@@ -827,6 +826,7 @@ private typedef LoadedCall = {
 	final loader:String->PluginLoader;
 }
 
+/** A resolved public static project method, before hook- or route-specific checks. */
 private typedef StaticMethod = {
 	final className:String;
 	final methodName:String;
@@ -1794,7 +1794,7 @@ final class WordPress {
 		if (parameter.opt) {
 			Context.error(label + " parameter " + parameter.name + " must be required: the adapter always passes the loader's result", position);
 		}
-		final actual = loaderValue(parameter.t, label + " parameter " + parameter.name, null, position);
+		final actual = loaderValue(parameter.t, label + " parameter " + parameter.name, null, position, true);
 		if (RestRules.responseSignature(actual, false) != RestRules.responseSignature(loaded.result, false)) {
 			Context.error(label + " parameter " + parameter.name + " has type " + TypeTools.toString(parameter.t) + ", but its loader " + loaded.display
 				+ " returns " + loaded.shown + "; they must be the same type, as in " + expected,
@@ -1812,7 +1812,8 @@ final class WordPress {
 		take (`loaderValue`, `PluginPlanRules.markupValue`).
 	**/
 	static function loaderCall(expression:Expr, owner:Null<ClassType>, label:String, ?pageClass:String):LoadedCall {
-		final method = staticMethod(expression, label);
+		final method = staticMethod(expression, label,
+			"an inline loader (an anonymous function) is not supported yet, so declare the loader as a public static function outside the markup package and name it here");
 		final role = label + " " + method.display;
 		final pack = markupPackage();
 		if (inMarkupPackage(method.className)) {
@@ -1862,7 +1863,7 @@ final class WordPress {
 		if (isVoid(method.result)) {
 			Context.error(role + " returns Void; it returns the data the markup function takes: " + LOADER_SHAPES, expression.pos);
 		}
-		final result = loaderValue(method.result, role, null, expression.pos);
+		final result = loaderValue(method.result, role, null, expression.pos, false);
 		final refused = PluginPlanRules.markupValue(result);
 		if (refused != null) {
 			Context.error(role + " returns " + TypeTools.toString(method.result) + ", but " + refused + "; " + LOADER_SHAPES, expression.pos);
@@ -4271,30 +4272,38 @@ final class WordPress {
 		value just as much. Untrusted text, such as a post title, reaches
 		markup as String, which server HXX escapes where it is written.
 	**/
-	static function loaderValue(type:Type, role:String, place:Null<String>, position:Position, ?written:String, ?visiting:Array<String>):PluginResponse {
+	static function loaderValue(type:Type, role:String, place:Null<String>, position:Position, parameter:Bool, ?written:String,
+			?visiting:Array<String>):PluginResponse {
 		final stack = visiting == null ? [] : visiting;
 		final shown = written == null ? TypeTools.toString(type) : written;
-		final subject = place == null ? role + " returns " + shown : role + " " + place + " has type " + TypeTools.toString(type);
+		final subject = place == null ? role + (parameter ? " has type " : " returns ") + shown : role
+			+ " "
+			+ place
+			+ " has type "
+			+ TypeTools.toString(type);
+		// A markup function's parameter is fixed by taking what the loader returns; a loader by returning something else.
+		final verb = parameter ? "take" : "return";
 		return switch type {
 			case TAbstract(reference, _) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
 				Context.error(subject
 					+ ", but a markup function takes no null; "
-					+ (place == null ? "return an empty Array, or a record with a Bool field that says whether there is a value" : "give the field a value"),
+					+
+					(parameter ? "take exactly the type the loader returns, which holds no null" : place == null ? "return an empty Array, or a record with a Bool field that says whether there is a value" : "give the field a value"),
 					position);
 			case TMono(reference) if (reference.get() == null):
-				Context.error(role + " return type is not known yet; annotate it", position);
+				Context.error(role + (parameter ? " type" : " return type") + " is not known yet; annotate it", position);
 			case TMono(reference):
-				loaderValue(reference.get(), role, place, position, written, stack);
+				loaderValue(reference.get(), role, place, position, parameter, written, stack);
 			case TLazy(resolve):
-				loaderValue(resolve(), role, place, position, written, stack);
+				loaderValue(resolve(), role, place, position, parameter, written, stack);
 			case TType(_, _):
 				final name = TypeTools.toString(type);
 				if (stack.length >= MAX_TYPEDEF_DEPTH || stack.indexOf(name) >= 0) {
-					Context.error(role + " returns a type that contains itself" + (place == null ? "" : " at " + shortPlace(place))
-						+ "; a loader's result may not grow without end",
+					Context.error(role + (parameter ? " has a type" : " returns a type") + " that contains itself"
+						+ (place == null ? "" : " at " + shortPlace(place)) + "; a loader's result may not grow without end",
 						position);
 				}
-				loaderValue(Context.follow(type, true), role, place, position, written, stack.concat([name]));
+				loaderValue(Context.follow(type, true), role, place, position, parameter, written, stack.concat([name]));
 			case TInst(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "String"):
 				ResponseValue(HookString);
 			case TAbstract(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "Int"):
@@ -4304,7 +4313,7 @@ final class WordPress {
 			case TAbstract(reference, []) if (reference.get().meta.has(":enum")):
 				final enumType = reference.get();
 				final over = TypeTools.toString(enumType.type);
-				final value = loaderValue(enumType.type, role, place, position, null, stack);
+				final value = loaderValue(enumType.type, role, place, position, parameter, null, stack);
 				switch value {
 					case ResponseValue(HookString) | ResponseValue(HookInt):
 					case _:
@@ -4314,7 +4323,9 @@ final class WordPress {
 					Context.error(subject
 						+ ", an enum abstract that converts from "
 						+ TypeTools.toString(conversion.t)
-						+ ", so it can hold a value that is none of its constants; remove the conversion, or return "
+						+ ", so it can hold a value that is none of its constants; remove the conversion, or "
+						+ verb
+						+ " "
 						+ over,
 						position);
 				}
@@ -4325,11 +4336,11 @@ final class WordPress {
 						ResponseIntEnum(enumConstants(enumType, constantInt, subject, position));
 				}
 			case TAbstract(reference, _) if (!reference.get().meta.has(":coreType")):
-				Context.error(subject + ", " + brandReason(reference.get()), position);
+				Context.error(subject + ", " + brandReason(reference.get(), verb), position);
 			case TInst(reference, [item]) if (reference.get().pack.length == 0 && reference.get().name == "Array"):
-				ResponseList(loaderValue(item, role, place == null ? "item" : place + " item", position, null, stack));
+				ResponseList(loaderValue(item, role, place == null ? "item" : place + " item", position, parameter, null, stack));
 			case TAnonymous(anonymous):
-				ResponseRecord(loaderFields(anonymous.get().fields.copy(), role, place, position, stack));
+				ResponseRecord(loaderFields(anonymous.get().fields.copy(), role, place, position, parameter, stack));
 			case _:
 				Context.error(subject + ", which cannot reach markup; " + LOADER_SHAPES, position);
 		};
@@ -4337,28 +4348,39 @@ final class WordPress {
 
 	static inline final LOADER_SHAPES = "a loader returns a record (an anonymous structure, usually a typedef) whose fields are String, Int, Bool, or enum abstracts over String or Int, or an Array of such records";
 
-	/** Why a loader's result cannot hold this abstract, and what to return instead. */
-	static function brandReason(abstractType:AbstractType):String {
+	/** Why a loader's result cannot hold this abstract, and what to `verb` (return, or take as a parameter) instead. */
+	static function brandReason(abstractType:AbstractType, verb:String):String {
 		final path = abstractType.pack.concat([abstractType.name]).join(".");
 		final trusted = "which a loader's result cannot hold: the result comes from the private runtime, where stock Haxe can turn any String into "
 			+ abstractType.name
 			+ " with an unchecked conversion, and ";
 		return switch path {
 			case "wordpress.hx.hxx.ServerMarkup":
-				trusted + "markup would print it without escaping it again; return the text as String, which server HXX escapes where markup writes it";
+				trusted
+				+ "markup would print it without escaping it again; "
+				+ verb
+				+ " the text as String, which server HXX escapes where markup writes it";
 			case "wordpress.hx.output.ValidatedUrl":
-				trusted + "markup would write it in a URL position without the check Url.literal makes; return the URL as String";
+				trusted
+				+ "markup would write it in a URL position without the check Url.literal makes; "
+				+ verb
+				+ " the URL as String";
 			case "wordpress.hx.output.KsesHtml":
-				trusted + "markup would trust it as HTML for its KSES policy; return the text as String";
+				trusted
+				+ "markup would trust it as HTML for its KSES policy; "
+				+ verb
+				+ " the text as String";
 			case _:
-				trusted + "markup would trust it as that type; return its underlying value, or use an enum abstract";
+				trusted + "markup would trust it as that type; " + verb + " its underlying value, or use an enum abstract";
 		};
 	}
 
 	/** The fields of one record of a loader's result, in the order `responseFields` gives a REST answer's. */
-	static function loaderFields(fields:Array<ClassField>, role:String, place:Null<String>, position:Position, stack:Array<String>):Array<PluginResponseField> {
+	static function loaderFields(fields:Array<ClassField>, role:String, place:Null<String>, position:Position, parameter:Bool,
+			stack:Array<String>):Array<PluginResponseField> {
 		if (fields.length == 0) {
-			Context.error((place == null ? role + " returns a record" : role + " " + place + " is a record") + " without fields, which markup cannot take",
+			Context.error((place == null ? role + (parameter ? " takes a record" : " returns a record") : role + " " + place + " is a record")
+				+ " without fields, which markup cannot take",
 				position);
 		}
 		final keys = [
@@ -4381,7 +4403,7 @@ final class WordPress {
 				case _:
 					Context.error(role + " " + fieldPlace + " must be a plain field, not a property or method", position);
 			}
-			result.push({name: field.name, type: loaderValue(field.type, role, fieldPlace, position, null, stack)});
+			result.push({name: field.name, type: loaderValue(field.type, role, fieldPlace, position, parameter, null, stack)});
 		}
 		return result;
 	}
@@ -4437,7 +4459,11 @@ final class WordPress {
 	}
 
 	/** Resolve a named public static method on a primary class in a project source root. */
-	static function staticMethod(expression:Expr, label:String):StaticMethod {
+	/**
+		`anonymous` says why an anonymous function is refused; by default,
+		that WordPress removes a callback by its identity.
+	**/
+	static function staticMethod(expression:Expr, label:String, ?anonymous:String):StaticMethod {
 		final typed = Context.typeExpr(expression);
 		return switch unwrap(typed).expr {
 			case TField(_, FStatic(ownerReference, fieldReference)):
@@ -4477,7 +4503,8 @@ final class WordPress {
 				};
 			case TFunction(_):
 				Context.error(label
-					+ " must be a named public static method: WordPress removes a callback by its exact identity, which an anonymous function does not have",
+					+ " must be a named public static method: "
+					+ (anonymous == null ? "WordPress removes a callback by its exact identity, which an anonymous function does not have" : anonymous),
 					expression.pos);
 			case _:
 				Context.error(label + " must be a public static method reference", expression.pos);
@@ -5510,7 +5537,8 @@ final class WordPress {
 		if (loaded != null) {
 			switch Context.follow(field.type) {
 				case TFun(arguments, _):
-					final actual = RestRules.responseSignature(loaderValue(arguments[1].t, subject + ", but parameter " + loaded.name, null, field.pos), false);
+					final actual = RestRules.responseSignature(loaderValue(arguments[1].t, subject + ", but parameter " + loaded.name, null, field.pos, true),
+						false);
 					if (actual != loaded.signature) {
 						Context.error(subject
 							+ ", but reflaxe.php types parameter "
@@ -5632,7 +5660,7 @@ final class WordPress {
 				return;
 		};
 		final actual = if (loader) {
-			RestRules.responseSignature(loaderValue(result, "The loader " + handler, null, field.pos), false);
+			RestRules.responseSignature(loaderValue(result, "The loader " + handler, null, field.pos, false), false);
 		} else {
 			final real = routeResult(result, "Rest.get handler " + handler, field.pos);
 			RestRules.responseSignature(real.response, real.nullable);
@@ -5982,15 +6010,16 @@ final class WordPress {
 	static function settingsParameters(arguments:Array<{name:String, opt:Bool, t:Type}>, role:String, leading:String,
 			position:Position):Array<PluginSettingsParameter> {
 		final settings:Array<PluginSettingsParameter> = [];
-		for (argument in arguments) {
+		for (index in 0...arguments.length) {
+			final argument = arguments[index];
 			final subject = role + " parameter " + argument.name;
 			if (!isObjectType(argument.t)) {
 				Context.error(subject
-					+ " follows the settings parameter "
-					+ arguments[0].name
-						+ "; "
-						+ leading
-						+ " come first and the settings classes after them",
+					+ (index == 0 ? " has type " + TypeTools.toString(argument.t) + ", which is not a settings class" : " follows the settings parameter "
+						+ arguments[0].name)
+					+ "; "
+					+ leading
+					+ " come first and the settings classes after them",
 					position);
 			}
 			final className = classPath(argument.t);

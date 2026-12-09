@@ -109,11 +109,25 @@ class PluginLoaderAdapter {
 
 	/**
 		The message that a markup adapter reports when the loader's result
-		does not match: which plugin, which function, and what it rendered
-		instead.
+		does not match: which plugin, which function, the declared type, and
+		what it rendered instead. WordPress passes the message through
+		`wp_kses`, which deletes `<{...}>` as a malformed tag, so the type is
+		written without angle brackets (`plainType`).
 	**/
 	public static function mismatch(plan:PluginPlan, loader:PluginLoader, subject:String, outcome:String):String {
 		return plan.name + " (" + plan.slug + "): " + subject + " received a value from its loader " + loader.identity() + " that does not match "
-			+ RestRules.responseSignature(loader.result, false) + "; " + outcome;
+			+ plainType(loader.result) + "; " + outcome;
+	}
+
+	/**
+		A result type as `responseSignature` writes it, with an Array written
+		as "a list of" its item type instead of `Array<...>`. A loader's
+		records are flat, so no angle bracket remains.
+	**/
+	static function plainType(response:PluginResponse):String {
+		return switch response {
+			case ResponseList(item): "a list of " + plainType(item);
+			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseRecord(_): RestRules.responseSignature(response, false);
+		};
 	}
 }
