@@ -155,6 +155,10 @@ SIDES = {
             "src/recipe/cards/LatestRecipes.hx": "loaded",
             "src/recipe/cards/editor/LatestRecipesEditor.hx": "loaded",
             "src/recipe/cards/markup/LatestRecipesList.hx": "loaded",
+            # One import.hx per lane holds the imports of every module of its package, which
+            # serve several capabilities, so they count as shared code, as "plugin".
+            "src/recipe/cards/markup/import.hx": "plugin",
+            "src/recipe/cards/editor/import.hx": "plugin",
             "wordpress-hx.json": "config",
             "package.json": "config",
             ".haxerc": "config",
@@ -193,7 +197,6 @@ TWINS = ("twin", "single")
 # (file, capability, pattern where the part starts, kind); see "Parts".
 PARTS = {
     "haxe": (
-        ("src/recipe/cards/Site.hx", "settings", r"^import recipe\.cards\.markup\.SettingsIntro;", "declaration"),
         ("src/recipe/cards/Site.hx", "hooks", r"^\s*hooks:", "declaration"),
         ("src/recipe/cards/Site.hx", "rest", r"^\s*routes:", "declaration"),
         # The three routes that read WordPress, inside routes:, picked by handler.
@@ -201,17 +204,12 @@ PARTS = {
         ("src/recipe/cards/Site.hx", "data", r"Rest\.get\([^\n]*\bKitchen\.drafts\)", "call"),
         ("src/recipe/cards/Site.hx", "data", r"Rest\.get\([^\n]*\bKitchen\.post\)", "call"),
         ("src/recipe/cards/Site.hx", "settings", r"^\s*settings:", "declaration"),
-        # The block's entry in WordPress.plugin and the imports of its edit view and render function.
+        # The block's entry in WordPress.plugin. Site.hx imports the editor and markup packages with
+        # one wildcard each, which several capabilities share, so they stay in "plugin".
         ("src/recipe/cards/Site.hx", "block", r"^\s*blocks:", "declaration"),
-        ("src/recipe/cards/Site.hx", "block", r"^import recipe\.cards\.editor\.RecipeEditor;", "declaration"),
-        # The latest recipes block's entry, inside blocks:, with its loader, and the imports of its views.
+        # The latest recipes block's entry, inside blocks:, with its loader.
         ("src/recipe/cards/Site.hx", "loaded", r"Blocks\.dynamicBlock\(LatestRecipes,", "call"),
-        ("src/recipe/cards/Site.hx", "loaded", r"^import recipe\.cards\.editor\.LatestRecipesEditor;", "declaration"),
-        ("src/recipe/cards/Site.hx", "loaded", r"^import recipe\.cards\.markup\.LatestRecipesList;", "declaration"),
-        ("src/recipe/cards/Site.hx", "block", r"^import recipe\.cards\.markup\.RecipeCard;", "declaration"),
-        ("src/recipe/cards/Kitchen.hx", "data", r"^import wordpresshx\.api\.Post;", "declaration"),
-        ("src/recipe/cards/Kitchen.hx", "data", r"^import wordpresshx\.api\.Posts;", "declaration"),
-        ("src/recipe/cards/Kitchen.hx", "data", r"^import wordpresshx\.api\.SiteInfo;", "declaration"),
+        ("src/recipe/cards/Kitchen.hx", "data", r"^import wordpresshx\.api\.\*;", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "rest", r"^typedef Conversion\b", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "rest", r"^typedef KitchenStatus\b", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "data", r"^typedef LatestPosts\b", "declaration"),

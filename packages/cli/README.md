@@ -136,6 +136,10 @@ final class Site {
 }
 ```
 
+It also writes an `import.hx` for the markup package and one for the editor
+package, so that their modules start without import lines (see
+[Project layout](#project-layout)).
+
 Haxe derives the slug, display name, description, text domain, PHP namespace,
 WordPress/PHP requirements, version, author, license, and `Update URI: false`
 (see [Updates and the Update URI header](#updates-and-the-update-uri-header))
@@ -367,6 +371,89 @@ listens on 127.0.0.1 only, and Ctrl-C deletes it with its database.
 The password is printed so that the developer who started `wphx dev` can log
 in; anything that records the output, such as a CI log, records it too.
 Content does not survive a restart yet (`wordpresshx-sdk-plan.6.7`).
+
+### Project layout
+
+A plugin keeps its code in three packages, one for each lane. For the entry
+point `typed.news.Site` they are:
+
+| Directory | Code | Compiled by |
+| --- | --- | --- |
+| `src/typed/news/` | `Site.hx`, hook callbacks, route handlers, loaders, settings and attributes classes | stock Haxe, into the private PHP runtime |
+| `src/typed/news/markup/` | server HXX: render functions, settings page intros, markup hook callbacks | reflaxe.php, into public PHP |
+| `src/typed/news/editor/` | block views, sidebars, stores | Genes, into JavaScript |
+
+`wphx new plugin` writes one `import.hx` in each of the two lane packages,
+which the author then owns:
+
+```haxe
+// src/typed/news/markup/import.hx
+import wordpress.hx.hxx.*;
+import wordpresshx.I18n.*;
+import wordpresshx.api.*;
+```
+
+```haxe
+// src/typed/news/editor/import.hx
+import wordpress.hx.gutenberg.block.*;
+import wordpress.hx.gutenberg.browser.*;
+import wordpress.hx.gutenberg.components.*;
+import wordpresshx.I18n.*;
+```
+
+Haxe adds the imports of an `import.hx` to every module in its directory and
+below. So the modules of a lane start without import lines, and an import that
+several of them need goes into the lane's `import.hx` once. They need no
+import for the plugin's own classes either: Haxe looks for a type in the
+module's package and then in each parent package, so `markup/RecipeCard.hx`
+uses `Recipe` and `CardSettings` from `recipe.cards` as they are. Haxe finds a
+parent package's module only by its own name, not the other types that the
+module declares; Todo Data-Store Lab's `editor/import.hx` therefore imports
+`todo.lab.TodoDomain` for its `SyncResult` and `TodoState`. `Site.hx` imports
+each lane with one wildcard: `import recipe.cards.editor.*;` and
+`import recipe.cards.markup.*;`.
+
+Keep one `import.hx` for each lane, and none in the entry package: there it
+would apply to both lanes, which compile for different platforms. The lanes
+do not read each other's: the editor compile sees the markup package as
+stand-in classes and the server compiles see the editor package so (see
+[Two compiles, one declaration](#two-compiles-one-declaration)), and a
+stand-in is not read from its file. The typing compile, `wphx test` and the
+reflaxe.php compile read the markup package's `import.hx`; the editor compile
+reads only the editor package's. A markup directory that holds nothing but
+`import.hx`, as after `wphx new plugin`, is not a markup package yet, so the
+build runs no markup compile until it has a module.
+
+Good to know:
+
+- An import of a module (`import wordpress.hx.gutenberg.react.ReactTypes;`)
+  or of a class's static fields (`import wordpresshx.I18n.*;`) loads that
+  module in each compile of the lane. A package wildcard
+  (`import wordpresshx.api.*;`) loads a module only when code names one of
+  its types. The three examples build byte-identical PHP and JavaScript with
+  their `import.hx` files and without them.
+- A type from a package wildcard wins over a type with the same name in the
+  module's own package or a parent package (Haxe 4.3.7). A plugin class
+  `recipe.cards.Post` would be `wordpresshx.api.Post` in the markup package:
+  give it another name, or import it by its full path in the module.
+- An error in an `import.hx` is reported there, with its line and column:
+  an import of a missing type on line 5 of the markup package's file fails as
+  `src/recipe/cards/markup/import.hx:5:8: wphx WPHX2002 [haxe-typing-and-plan]: Type not found : does.not.Exist`.
+- Haxe's display server (`haxe --display`) resolves the names that come from
+  an `import.hx` or a parent package, for a hover type, go to definition and
+  completion. The project does not give editors a display configuration yet
+  (`wordpresshx-khj.1.12`).
+- `wphx dev` rebuilds when an `import.hx` changes, also when the typing
+  compile runs in the managed compile server.
+
+What checks it: `scripts/scaffold/test-plugin-production.py` checks that a
+new plugin has the two author-owned `import.hx` files and builds with no
+markup package; `scripts/scaffold/test-plugin-markup.py` checks that a markup
+module whose imports are in `import.hx` builds the same plugin folder and ZIP,
+byte for byte; and the three examples use one `import.hx` for each lane. The
+load order, the wildcard precedence, the display server and the `wphx dev`
+rebuild were checked by hand on 2026-12-09, with scratch projects; no test
+covers them.
 
 ### Diagnostics and source positions
 
@@ -1990,9 +2077,7 @@ page's settings class and returns `ServerMarkup`:
 ```haxe
 package greeting.settings.markup;
 
-import greeting.settings.GreetingSettings;
-import wordpress.hx.hxx.ServerMarkup;
-
+// ServerMarkup comes from markup/import.hx, GreetingSettings from the parent package.
 final class GreetingPage {
     public static function intro(settings:GreetingSettings):ServerMarkup {
         return <section class="greeting-intro" data-greeting={settings.text}>
@@ -2363,8 +2448,7 @@ Display text of a plugin is in the site's language when it goes through
 `wordpresshx.I18n.tr` or `trn`, with the plugin's slug as the text domain:
 
 ```haxe
-import wordpresshx.I18n.tr;
-import wordpresshx.I18n.trn;
+import wordpresshx.I18n.*; // tr and trn; also in markup/import.hx and editor/import.hx
 
 // markup/RecipeCard.hx and markup/SettingsIntro.hx, compiled by reflaxe.php
 <p class="recipe-card__time">{trn(recipe.minutes, 'Ready in ${recipe.minutes} minute', 'Ready in ${recipe.minutes} minutes')}</p>
@@ -2555,9 +2639,7 @@ and the site's name from WordPress through `wordpresshx.api`. Its signatures
 use only Haxe types, so no PHP value reaches plugin code:
 
 ```haxe
-import wordpresshx.api.Post;
-import wordpresshx.api.Posts;
-import wordpresshx.api.SiteInfo;
+import wordpresshx.api.*;
 
 typedef LatestPosts = {
     final site:String;

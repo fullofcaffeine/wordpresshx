@@ -787,10 +787,11 @@ def build_plugin(runtime_root: Path, parent: Path) -> Path:
     (source_root / "Greeting.hx").write_text(GREETING_SOURCE, encoding="utf-8")
     (source_root / "GreetingSettings.hx").write_text(GREETING_SETTINGS_SOURCE, encoding="utf-8")
     (source_root / "SignatureSettings.hx").write_text(SIGNATURE_SETTINGS_SOURCE, encoding="utf-8")
-    (source_root / "markup").mkdir()
+    # wphx new plugin already wrote markup/import.hx and editor/import.hx.
+    (source_root / "markup").mkdir(exist_ok=True)
     (source_root / "markup/GreetingPage.hx").write_text(GREETING_PAGE_SOURCE, encoding="utf-8")
     (source_root / "markup/GreetingBlock.hx").write_text(GREETING_BLOCK_SOURCE, encoding="utf-8")
-    (source_root / "editor").mkdir()
+    (source_root / "editor").mkdir(exist_ok=True)
     (source_root / "editor/GreetingCard.hx").write_text(CARD_SOURCE, encoding="utf-8")
     result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
     if result.returncode != 0:

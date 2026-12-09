@@ -149,7 +149,8 @@ def install_editor(project: Path, package: str = "typed.news") -> Path:
     """The fixture's Site.hx and editor views in `package`; returns Site.hx, where the block is declared."""
     root = project / "src" / package.replace(".", "/")
     editor = root / "editor"
-    editor.mkdir(parents=True)
+    # wphx new plugin already wrote editor/import.hx.
+    editor.mkdir(parents=True, exist_ok=True)
     for source in sorted((FIXTURE / "editor").glob("*.hx")):
         (editor / source.name).write_text(source.read_text().replace("typed.news", package))
     site = root / "Site.hx"

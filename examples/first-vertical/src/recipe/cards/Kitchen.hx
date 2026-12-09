@@ -1,9 +1,7 @@
 package recipe.cards;
 
-import wordpresshx.api.Post;
-import wordpresshx.api.Posts;
-import wordpresshx.api.SiteInfo;
-import wordpresshx.I18n.tr;
+import wordpresshx.api.*;
+import wordpresshx.I18n.*;
 
 /** The answer of the public conversion route, sent as a JSON object. */
 typedef Conversion = {

@@ -111,13 +111,18 @@ class PluginMarkupCompiler {
 		return parts.concat(["markup"]).join(".");
 	}
 
-	/** The project source root that holds the markup package directory, or null when the project has none. */
+	/**
+		The project source root that holds the markup package directory, or
+		null when the project has none. A directory that holds no file other
+		than `import.hx` is no package yet: `wphx new plugin` writes
+		`markup/import.hx` before the plugin has markup.
+	**/
 	public static function sourceRoot(context:ProjectContext):Null<String> {
 		final relative = packageName(context).split(".").join("/");
 		final roots:Array<String> = [];
 		for (root in context.bootstrap.sourceRoots) {
 			final directory = Path.resolve(context.bootstrap.root, root, relative);
-			if (Fs.existsSync(directory) && Fs.lstatSync(directory).isDirectory()) {
+			if (Fs.existsSync(directory) && Fs.lstatSync(directory).isDirectory() && holdsMoreThanImports(directory)) {
 				roots.push(root);
 			}
 		}
@@ -126,6 +131,17 @@ class PluginMarkupCompiler {
 				"haxe-typing-and-plan", null, ["Keep the markup package in one source root."]);
 		}
 		return roots.length == 0 ? null : roots[0];
+	}
+
+	/** Whether `directory`, or a directory below it, holds a file other than `import.hx`. */
+	static function holdsMoreThanImports(directory:String):Bool {
+		for (name in Fs.readdirSync(directory)) {
+			final path = Path.join(directory, name);
+			if (Fs.lstatSync(path).isDirectory() ? holdsMoreThanImports(path) : name != "import.hx") {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** The PHP class, without a leading backslash, of a markup-package Haxe class. */
@@ -441,7 +457,11 @@ class PluginMarkupCompiler {
 			final stats = Fs.lstatSync(path);
 			if (stats.isDirectory() && MODULE_SEGMENT.match(name)) {
 				collectModules(path, prefix + "." + name, result);
-			} else if (stats.isFile() && StringTools.endsWith(name, ".hx") && MODULE_SEGMENT.match(name.substr(0, name.length - 3))) {
+			} else if (stats.isFile()
+				&& StringTools.endsWith(name, ".hx")
+				&& name != "import.hx"
+				&& MODULE_SEGMENT.match(name.substr(0, name.length - 3))) {
+				// `import.hx` is not a module: Haxe adds its imports to every module of its directory and below.
 				result.push(prefix + "." + name.substr(0, name.length - 3));
 			}
 		}

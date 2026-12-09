@@ -1,9 +1,5 @@
 package recipe.cards.markup;
 
-import recipe.cards.CardSettings;
-import wordpress.hx.hxx.ServerMarkup;
-import wordpresshx.I18n.tr;
-
 /**
 	The intro of Settings > Recipe Cards, which WordPress prints between the
 	page heading and the settings form. It receives the saved settings.

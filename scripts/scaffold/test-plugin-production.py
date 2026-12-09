@@ -1698,6 +1698,17 @@ def run(runtime_root: Path) -> dict[str, object]:
         assert_php_quality_event(first_build)
         assert_php_quality_event(second_build)
         assert output_snapshot(first) == output_snapshot(second)
+        # The scaffold writes one import.hx for the markup package and one for the editor
+        # package, author-owned. A package directory that holds only its import.hx is no
+        # package yet: the build has no markup compile, editor script, or markup classes.
+        scaffold_paths = {item["path"]: item for item in first_plan["files"]}
+        for lane in ("editor", "markup"):
+            prelude = scaffold_paths[f"src/typed/news/{lane}/import.hx"]
+            assert prelude["ownership"] == "authored", prelude
+            assert sorted(path.name for path in (first / f"src/typed/news/{lane}").iterdir()) == ["import.hx"]
+        fresh_emission = json.loads((first / "build/wordpress/.wphx/plugin-emission.json").read_text())
+        assert fresh_emission["markup"] is None, fresh_emission["markup"]
+        assert not (first / "build/wordpress/typed-news/editor").exists()
 
         plugin = first / "build/wordpress/typed-news"
         root_php = plugin / "typed-news.php"

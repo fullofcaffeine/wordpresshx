@@ -1,14 +1,5 @@
 package todo.lab.editor;
 
-import todo.lab.TodoDomain.TodoAction;
-import todo.lab.TodoDomain.TodoState;
-import todo.lab.TodoDomain.SyncResult;
-import wordpress.hx.gutenberg.data.DataStore;
-import wordpress.hx.gutenberg.data.DataStores;
-import wordpress.hx.gutenberg.data.DataPromise;
-import wordpress.hx.gutenberg.data.StoreKey;
-import wordpress.hx.gutenberg.data.TypedDataStore;
-
 /**
 	The lab's store and the names the sidebar uses for it. Site.hx registers
 	`store` with `Editor.store` and calls `watch` with `Editor.onLoad`, after

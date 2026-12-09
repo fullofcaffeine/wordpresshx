@@ -1,15 +1,5 @@
 package todo.readiness.editor;
 
-import wordpress.hx.gutenberg.components.Button;
-import wordpress.hx.gutenberg.components.ButtonProps.ButtonVariant;
-import wordpress.hx.gutenberg.components.PanelBody;
-import wordpress.hx.gutenberg.components.ToggleControl;
-import wordpress.hx.gutenberg.react.DomTypes.HtmlButtonElement;
-import wordpress.hx.gutenberg.react.Hooks.useState;
-import wordpress.hx.gutenberg.react.ReactTypes.ReactMouseEvent;
-import wordpress.hx.gutenberg.react.ReactTypes.ReactNode;
-import wordpresshx.I18n.tr;
-
 /**
 	The sidebar's content: a review toggle and a publishing pace. The state is
 	local to the sidebar and resets when the editor reloads. Site.hx names
