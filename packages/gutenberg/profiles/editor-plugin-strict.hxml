@@ -1,8 +1,5 @@
 profiles/hxx-common.hxml
 -D wordpress_hx_browser_hxx_catalog=editor-plugin
 -D js-source-map
-# The fixture is the raw-SDK form of the editor-sidebar example, which `wphx build` builds
-# from examples/editor-sidebar. Source map paths stay relative to the repository root.
--D genes.source_map_root=../..
 -cp test/editor-plugin-fixture/src
 -main todo.readiness.Main

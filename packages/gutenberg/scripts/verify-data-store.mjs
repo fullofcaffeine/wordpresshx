@@ -189,7 +189,7 @@ for (const file of ownedGeneratedFiles) {
 const mainMap = readJson(`${generatedMainPath}.map`);
 assert.ok(
   mainMap.sources.some((source) =>
-    source.endsWith("packages/gutenberg/test/data-store-fixture/src/todo/lab/Main.hx")
+    source.endsWith("/test/data-store-fixture/src/todo/lab/Main.hx")
   ),
   "source map does not point to the fixture's Haxe source"
 );

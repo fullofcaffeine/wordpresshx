@@ -11,6 +11,8 @@ entry given as the first argument (packages/cli/build/wphx.js), this script:
    stages run, the plugin folder holds exactly the files listed below, the
    editor script depends on exactly the handles listed below, the ZIP holds
    the folder byte for byte, and the two builds' ZIPs are byte-identical;
+   every PHP file of the plugin passes `php -l` on the pinned PHP 7.4 and
+   8.4 images (docker/images.lock.json);
    the editor-sidebar example's generated adapter must be the hand-reviewed
    scripts/examples/expected/todo-readiness-PrivateBridge.php, and
    `wphx test` must pass in the data-store example;
@@ -156,6 +158,22 @@ def build_example(runtime: object, example: dict[str, object], scratch: Path) ->
     return {"project": project, "plugin": plugin, "package": project / "dist" / f"{slug}.zip", "zipEntries": entries}
 
 
+def lint_php(plugin: Path) -> int:
+    """`php -l` on every PHP file of the plugin, on the pinned PHP 7.4 floor and 8.4 images."""
+    images = json.loads((ROOT / "docker/images.lock.json").read_text(encoding="utf-8"))["images"]
+    files = sorted(path.relative_to(plugin).as_posix() for path in plugin.rglob("*.php"))
+    for image in (images["php74Floor"]["reference"], images["php84Cli"]["reference"]):
+        for name in files:
+            result = subprocess.run(
+                ["docker", "run", "--rm", "--network", "none", "--mount", f"type=bind,src={plugin},dst=/plugin,readonly", image, "php", "-l", f"/plugin/{name}"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            require(result.returncode == 0, f"{name} fails php -l on {image}:\n{result.stdout}{result.stderr}")
+    return len(files)
+
+
 def build(cli: Path, scratch: Path) -> dict[str, dict[str, object]]:
     runtime = plugin_production.Runtime(cli.parent, plugin_production.exact_environment(), cli.name)
     built: dict[str, dict[str, object]] = {}
@@ -164,6 +182,7 @@ def build(cli: Path, scratch: Path) -> dict[str, dict[str, object]]:
         first = build_example(runtime, example, scratch / slug / "first")
         second = build_example(runtime, example, scratch / slug / "second")
         require(Path(first["package"]).read_bytes() == Path(second["package"]).read_bytes(), f"two builds of {slug} differ")
+        first["phpFiles"] = lint_php(Path(first["plugin"]))
         built[slug] = first
     adapter = (built["todo-readiness"]["plugin"] / "includes/PrivateBridge.php").read_text()
     expected = (ROOT / "scripts/examples/expected/todo-readiness-PrivateBridge.php").read_text()
@@ -344,6 +363,7 @@ def run(cli: Path) -> dict[str, object]:
                 remove(site, slug)
                 results[slug] = {
                     "zipEntries": built[slug]["zipEntries"],
+                    "phpLint": {"files": built[slug]["phpFiles"], "php": ["7.4", "8.4"]},
                     "script": registration,
                     "editor": {key: evidence[key] for key in ("check", "scriptLoad", "germanScriptLoad", "unregister") if key in evidence},
                 }

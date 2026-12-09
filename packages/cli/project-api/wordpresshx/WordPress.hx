@@ -158,9 +158,11 @@ typedef PluginOptions = {
 
 	/**
 		What the plugin adds to the block editor besides blocks: each entry is
-		one `Editor.sidebar`, `Editor.store` or `Editor.onLoad` call. The
-		plugin's editor script registers them after its blocks, in this order,
-		and WordPress loads that script in every block editor.
+		one `Editor.sidebar`, `Editor.store` or `Editor.onLoad` call. wphx
+		builds them, in this order, into the plugin's editor extensions script
+		(`editor/extensions.js`), separate from its block script, and the
+		generated PHP enqueues it in every block editor except the widgets
+		editors.
 	**/
 	@:optional final editor:Array<EditorRegistration>;
 }
@@ -186,10 +188,12 @@ final class EditorRegistration {
 	```
 
 	Each names a public static member of a class in the editor package,
-	`<entry package>.editor`: browser code that only the editor compile
-	types. The plugin's editor script runs the entries after it registers the
-	plugin's blocks, in this order, when it loads; WordPress enqueues it in
-	every block editor (`enqueue_block_editor_assets`).
+	`<entry package>.editor`: browser code that only the editor compiles
+	type. The plugin's editor extensions script runs the entries, in this
+	order, when it loads; the generated PHP enqueues it on
+	`enqueue_block_editor_assets`, except in the widgets editors, where
+	WordPress does not allow the `wp-editor` script a sidebar needs. The
+	block script is a separate bundle, so a class that both use is in each.
 **/
 final class Editor {
 	/**
@@ -205,7 +209,7 @@ final class Editor {
 		hooks. `title` is a literal string that heads the sidebar and labels
 		its menu entry, translated with `__` and the plugin's text domain, its
 		slug. `postTypes` lists the post types whose editor shows the sidebar;
-		without it, every block editor shows it, the site editor included.
+		without it, the post editor and the site editor show it for anything.
 
 		The sidebar is registered in WordPress's editor plugin registry under
 		the plugin slug and the view's class name in lowercase words joined by

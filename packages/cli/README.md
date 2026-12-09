@@ -1047,7 +1047,9 @@ The server compiles (the typing compile, the private runtime's compile, and
 server code, yet both read `Site.hx`. So `WordPress.plugin` reads only its own
 side in each: the server compile never types `edit`, `save`, or the metadata,
 and the editor compile never types the hook callbacks, routes, settings, or
-`render`. It does still load every module that `Site.hx` imports by name and
+`render`. (A plugin with blocks and editor entries has two editor compiles:
+the block script's reads only `blocks`, and the editor extensions script's
+only `editor`.) It does still load every module that `Site.hx` imports by name and
 type it for JavaScript, so a server module whose code needs PHP or a system
 platform (`Sys.time()`, `sys.io.File`, `php.*`) must guard that code with
 `#if php` or `#if sys`. A plugin that builds without blocks can fail this way
@@ -1398,13 +1400,15 @@ What checks it:
   code reaches `editor.js`, and the render compile errors in `Site.hx`. The blocks lane's
   WordPress 7.0 site then checks that WordPress registers both blocks of that
   plugin with one script, `wphx-typed-cards-editor` at its
-  `editor/editor.js`; that Playwright inserts both through the block inserter,
-  fills them in, and publishes, and that the post stores the card's attributes
-  and the note's HTML, the public page shows both, and the editor loads the
-  script once; that WordPress registers the card as dynamic with the adapter as
-  its callback; that `render_block()` renders hostile attributes escaped and
-  mistyped ones as nothing; and that editing the card in the editor changes the
-  public page.
+  `editor/editor.js`, with the plugin's translations; that Playwright inserts
+  both through the block inserter, fills them in, and publishes, and that the
+  post stores the card's attributes and the note's HTML, the public page shows
+  both, and the editor loads the block script and the plugin's editor
+  extensions script once each; that WordPress registers the card as dynamic
+  with the adapter as its callback; that `render_block()` renders hostile
+  attributes escaped and mistyped ones as nothing; that editing the card in the
+  editor changes the public page; and that Appearance > Widgets loads only the
+  block script, with no `_doing_it_wrong()` call in any request of the check.
 
 `packages/gutenberg/scripts/test-static-block.sh` checks the Gutenberg block
 builder's own errors.
