@@ -778,8 +778,8 @@ name of lowercase letters, digits and underscores.
 **Answer.** The handler returns a record or an `Array`, and WordPress sends
 it as a JSON object or array with status 200. Inside it, a value is a
 `String`, an `Int`, a `Bool`, an enum abstract over `String` or `Int` (sent
-as its underlying value, so `PostStatus.Publish` is `"publish"`), a record,
-or an `Array` of any of these. So a handler can return `wordpresshx.api.Post`,
+as its underlying value, so `PostStatus.Publish` is `"publish"`, and always
+one of its constants), a record, or an `Array` of any of these. So a handler can return `wordpresshx.api.Post`,
 `Array<Post>`, or a record that holds them:
 
 ```haxe
@@ -819,10 +819,13 @@ value. So a handler that returns null for an `Array<T>`, which Haxe allows
 without null safety, answers 500 from the adapter's own check. The private
 compile also checks that each handler returns the answer type the plan
 records, so a project macro that rewrites a planned answer fails the
-build. An enum abstract is
-checked as its underlying `string` or `int`, not against its constants.
-Enum abstracts are admitted in answers only: a path value and a hook argument
-are still a `String`, `Int` or `Bool`.
+build. An enum abstract's value must be one of its constants, compared
+strictly (`( 'publish' === $value || 'future' === $value || ... )`), so a
+value cast to the abstract that is none of them, another case, or a numeric
+string for an `Int` constant answers 500. The plan records the constants,
+in declaration order, and the private compile checks them against the
+handler's real type too. Enum abstracts are admitted in answers only: a path
+value and a hook argument are still a `String`, `Int` or `Bool`.
 
 Compile errors, each at the line that causes it:
 
@@ -851,8 +854,10 @@ Compile errors, each at the line that causes it:
 - a parameter type other than `Int` and `String` (an enum abstract
   included), a nullable parameter, an answer that is neither a record nor an
   `Array`, `Null<Array<T>>` (an empty array is `[]`), a value type with no
-  JSON encoding such as `Float`, an enum abstract over another type, a
-  nullable value inside the answer, an optional field, an empty record at
+  JSON encoding such as `Float`, an enum abstract over another type, an
+  enum abstract that converts `from` its underlying type (it can hold a
+  value that is none of its constants), has no constants, or has a
+  constant whose value is not a literal, a nullable value inside the answer, an optional field, an empty record at
   any depth, a type that contains itself (a typedef whose field holds it),
   and a handler whose PHP adapter method name collides with another callback,
   a generated permission check, or the adapter's `haxe_items`.
@@ -863,22 +868,24 @@ a hand-written one (arrays of records and of enum abstracts, a nested record,
 an enum abstract over `Int`), and runs the generated adapters against
 stand-ins for WordPress and for the runtime's `Array_hx`: the 404 for null,
 undeclared fields dropped at every depth, and 500 for a wrong item, a wrong
-nested field, or a nested list that is null or not an `Array_hx`.
-`scripts/scaffold/test-plugin-rest.py` builds a plugin with five routes,
+nested field, a nested list that is null or not an `Array_hx`, or an enum
+abstract's value that is none of its constants, in a field, an array, or a
+nested record (on the host's PHP and the pinned PHP 7.4 and 8.4 images).
+`scripts/scaffold/test-plugin-rest.py` builds a plugin with nine routes,
 checks its generated PHP against hand-written lines, refuses rewritten plans
 (among them a core namespace, a malformed `nullable` flag, a nullable array,
 an empty nested record and a `Float` item), and calls the routes over HTTP in
 WordPress 7.0 as a visitor, a subscriber and an author: 200, 400, 401, 403
-and 404 as WordPress decides them, 404 from a handler that returns null, and
-a JSON array of records. `scripts/examples/test-first-vertical.py` checks
+and 404 as WordPress decides them, 404 from a handler that returns null, a
+JSON array of records, 500 for a null `Array`, and 500 for a value cast to an
+enum abstract that is none of its constants. `scripts/examples/test-first-vertical.py` checks
 Recipe Cards' routes that return `Post`, `Array<Post>` and a record holding
 them, with hand-written JSON.
 
 Limits: `GET` only; one namespace per plugin; path values only (no query or
 body parameters); no `Float`, maps, or optional and nullable values inside an
 answer; a type that contains itself, such as a tree of records, is refused
-for now; an enum abstract's value is not checked against its constants; the
-only error a handler can choose is the 404 of a null record; no typed
+for now; the only error a handler can choose is the 404 of a null record; no typed
 browser client (`wordpresshx-sdk-054`).
 
 ## Blocks and editor assets
@@ -2098,7 +2105,7 @@ offset or order options; and `wphx dev` with the API is untested.
 ## The plugin plan
 
 `WordPress.plugin` runs in the stock Haxe typing compile and writes what it
-collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v13`).
+collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v14`).
 `wphx` reads the plan, checks it again, and emits the PHP from it. The
 packaged compile-time API holds the shared parts, so the macro and the reader
 cannot drift apart:

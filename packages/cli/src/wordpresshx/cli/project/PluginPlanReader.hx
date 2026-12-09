@@ -599,7 +599,7 @@ class PluginPlanReader {
 			case ResponseList(_) if (!handler.nullable):
 			case ResponseList(_):
 				invalid("plugin route handler response may be null only when it is a record");
-			case ResponseValue(_):
+			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_):
 				invalid("plugin route handler response must be a record or an array");
 		}
 		checkResponse(handler.response);
@@ -609,10 +609,18 @@ class PluginPlanReader {
 		sourceRange(handler.location, context, "plugin route handler");
 	}
 
-	/** Every record of a response has fields with unique Haxe identifiers as names; the codec admits only String, Int, and Bool values. */
+	/**
+		Every record of a response has fields with unique Haxe identifiers as
+		names, and every enum abstract at least one constant, each once; the
+		codec admits only String, Int, and Bool values.
+	**/
 	static function checkResponse(response:PluginResponse):Void {
 		switch response {
 			case ResponseValue(_):
+			case ResponseStringEnum(values):
+				checkEnumValues(values.length, Lambda.count([for (value in values) value => true]));
+			case ResponseIntEnum(values):
+				checkEnumValues(values.length, Lambda.count([for (value in values) value => true]));
 			case ResponseRecord(fields):
 				if (fields.length == 0) {
 					invalid("plugin route handler response record has no fields");
@@ -630,9 +638,33 @@ class PluginPlanReader {
 		}
 	}
 
+	/** An enum abstract's constants: `count` of them, `distinct` of which differ. */
+	static function checkEnumValues(count:Int, distinct:Int):Void {
+		if (count == 0) {
+			invalid("plugin route handler response enum has no values");
+		}
+		if (distinct != count) {
+			invalid("plugin route handler response enum repeats a value");
+		}
+	}
+
+	static function sameValues<T>(left:Array<T>, right:Array<T>):Bool {
+		if (left.length != right.length) {
+			return false;
+		}
+		for (index in 0...left.length) {
+			if (left[index] != right[index]) {
+				return false;
+			}
+		}
+		return true;
+	}
+
 	static function sameResponse(left:PluginResponse, right:PluginResponse):Bool {
 		return switch [left, right] {
 			case [ResponseValue(a), ResponseValue(b)]: a == b;
+			case [ResponseStringEnum(a), ResponseStringEnum(b)]: sameValues(a, b);
+			case [ResponseIntEnum(a), ResponseIntEnum(b)]: sameValues(a, b);
 			case [ResponseList(a), ResponseList(b)]: sameResponse(a, b);
 			case [ResponseRecord(a), ResponseRecord(b)]:
 				if (a.length != b.length) {
