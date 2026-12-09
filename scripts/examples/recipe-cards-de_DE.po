@@ -1,7 +1,8 @@
 # Hand-written German translation of Recipe Cards for the first-vertical
 # WordPress check (scripts/examples/test-first-vertical.py). The menu title,
-# the field label and the tag hold < > and &, which every place that prints
-# them must show as text.
+# the field label and the tag hold < > and &, which the settings page and the
+# card must show as text. The title filter's suffix holds none: WordPress
+# prints the_title as it is.
 msgid ""
 msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"

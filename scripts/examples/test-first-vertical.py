@@ -740,7 +740,7 @@ def doing_it_wrong(site: Site) -> list[str]:
 
 
 def check_german(site: Site, admin: Session, visitor: Session, mo: dict[str, Path]) -> list[str]:
-    """In German, every translated text shows, and < > and & in a translation show as text wherever it is printed."""
+    """In German, every translated text shows, and < > and & in a translation show as text where server HXX or the settings code prints it."""
     site.run("exec", "--no-TTY", SERVICE, "mkdir", "-p", "/var/www/html/wp-content/languages/plugins")
     site.copy(mo["core"], "/var/www/html/wp-content/languages/de_DE.mo")
     # Where WordPress.org language packs put a plugin's translations; no load_plugin_textdomain is needed.

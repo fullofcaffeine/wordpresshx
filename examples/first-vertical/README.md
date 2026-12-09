@@ -231,8 +231,12 @@ from WordPress 7.0 behavior. In order, it:
    (`wp-content/languages/plugins/recipe-cards-de_DE.mo`), and sets the site
    language to German. A card for one minute reads "Fertig in 1 Minute", a
    recipe title gets "(Rezept)", and the settings page shows the German
-   title, menu entry, labels and intro. The translations hold `<b>` and `&`,
-   which every place shows as text. WordPress reports nothing done wrong
+   title, menu entry, labels and intro. The translations of the card's tag,
+   the menu title and a field label hold `<b>` and `&`, which the card and the
+   settings page show as text, because server HXX and the generated settings
+   code escape them. The title filter's suffix is not escaped: WordPress
+   prints `the_title` as it is, so the German translation of it holds no
+   markup. WordPress reports nothing done wrong
    (`_doing_it_wrong`), so no translation loaded too early: a must-use
    plugin (`scripts/examples/first-vertical-observer.php`) records those
    reports, and the check first sees it record a too-early load that it
