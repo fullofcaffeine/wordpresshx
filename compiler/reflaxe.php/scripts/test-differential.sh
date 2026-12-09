@@ -18,8 +18,15 @@
 # runs. The PHP build never sees the model and the interpreter never sees the
 # extern.
 #
+# A fixture may keep library declarations in lib/, outside its source root,
+# as a library on the class path would provide them (reflaxe.php compiles no
+# class from there). Both runs get it.
+#
 # A fixture may list reflaxe.php defines (name=value, one per line) in a
 # defines file, such as reflaxe_php_namespace. Only the PHP build gets them.
+#
+# A fixture with a dce-full file is also built with `-dce full`, which can
+# remove members Haxe inlined everywhere, and that PHP must print the same.
 #
 # A fixture may keep generated PHP reviewed by hand in expected/, each file
 # at the path of the generated file it must equal. Use it when the shape of
@@ -67,6 +74,11 @@ for fixture in test/differential/*/; do
     interp_support=(-cp "${fixture}interp-support")
   fi
 
+  library=()
+  if [[ -d "${fixture}lib" ]]; then
+    library=(-cp "${fixture}lib")
+  fi
+
   php_defines=()
   if [[ -f "${fixture}defines" ]]; then
     while IFS= read -r define || [[ -n "${define}" ]]; do
@@ -74,15 +86,27 @@ for fixture in test/differential/*/; do
     done <"${fixture}defines"
   fi
 
-  haxe -cp src "${php_support[@]+"${php_support[@]}"}" -cp "${source_root}" -lib reflaxe:4.0.0-beta -main differential.Main \
+  haxe -cp src "${php_support[@]+"${php_support[@]}"}" "${library[@]+"${library[@]}"}" -cp "${source_root}" -lib reflaxe:4.0.0-beta -main differential.Main \
     "${php_defines[@]+"${php_defines[@]}"}" \
     -D "reflaxe_php_output=${output}" \
     -D reflaxe_php_profile=php74-modern-v1 \
     -D "reflaxe_php_source_root=${source_root}" \
     --macro 'reflaxe.php.compiler.CompilerInit.Start()'
 
+  dce_problem=""
+  if [[ -f "${fixture}dce-full" ]]; then
+    if ! haxe -cp src "${php_support[@]+"${php_support[@]}"}" "${library[@]+"${library[@]}"}" -cp "${source_root}" -lib reflaxe:4.0.0-beta \
+      -main differential.Main -dce full "${php_defines[@]+"${php_defines[@]}"}" \
+      -D "reflaxe_php_output=${output}-dce" \
+      -D reflaxe_php_profile=php74-modern-v1 \
+      -D "reflaxe_php_source_root=${source_root}" \
+      --macro 'reflaxe.php.compiler.CompilerInit.Start()' >"${output}.dce.build" 2>&1; then
+      dce_problem="the -dce full build failed: $(<"${output}.dce.build")"
+    fi
+  fi
+
   set +e
-  haxe "${interp_support[@]+"${interp_support[@]}"}" -cp "${source_root}" --run differential.Main \
+  haxe "${interp_support[@]+"${interp_support[@]}"}" "${library[@]+"${library[@]}"}" -cp "${source_root}" --run differential.Main \
     >"${output}.haxe.out" 2>"${output}.haxe.err"
   haxe_status=$?
   php -d error_reporting=-1 -d display_errors=stderr "${output}/bootstrap.php" \
@@ -101,8 +125,17 @@ for fixture in test/differential/*/; do
     done < <(find "${fixture}expected" -type f | sort)
   fi
 
+  if [[ -z "${dce_problem}" && -f "${fixture}dce-full" ]]; then
+    php -d error_reporting=-1 -d display_errors=stderr "${output}-dce/bootstrap.php" >"${output}.dce.out" 2>&1 || true
+    if ! cmp -s "${output}.haxe.out" "${output}.dce.out"; then
+      dce_problem="the -dce full build prints other output than the Haxe interpreter"
+    fi
+  fi
+
   problem=""
-  if [[ -n "${golden_problem}" ]]; then
+  if [[ -n "${dce_problem}" ]]; then
+    problem="${dce_problem}"
+  elif [[ -n "${golden_problem}" ]]; then
     problem="${golden_problem}"
   elif ! cmp -s "${output}.haxe.out" "${output}.php.out"; then
     problem="output differs (left: Haxe interpreter, right: PHP)"

@@ -275,6 +275,19 @@ expected = {
         f'<ul data-row="r"><li>r-1</li><li>r-{HOSTILE_NESTED}</li></ul>'
         "</div>"
     ),
+    # A <for> over a list of records: the count from the list's length, each
+    # row's state through esc_attr and its id and title through esc_html, and
+    # "done" only for the row whose state is "done". esc_html keeps an entity
+    # that is already encoded (&amp;). A state outside the enum, which only a
+    # PHP caller can pass, is still escaped.
+    "rowsHostile": (
+        f'<section class="todo-rows"><h2>{HOSTILE_TEXT} (3)</h2><ol>'
+        f'<li data-state="done">1. {HOSTILE_NESTED} <em>done</em></li>'
+        '<li data-state="open">-2. Fish &amp; Chips</li>'
+        f'<li data-state="{HOSTILE_ATTRIBUTE}">3. Plain</li>'
+        "</ol></section>"
+    ),
+    "rowsEmpty": '<section class="todo-rows"><h2>Today (0)</h2><p class="empty">Nothing yet</p></section>',
 }
 
 if set(render) != set(expected):

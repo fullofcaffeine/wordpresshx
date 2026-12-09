@@ -149,7 +149,11 @@ expect_compile_failure for_body_url_from_string "WPXHXX2020 href on <a> is a URL
 expect_compile_failure for_body_unknown_element "WPXHXX2000 unknown element <blink>" "${server_hxx_enable[@]}"
 expect_compile_failure for_body_type_error "String has no field missing" "${server_hxx_enable[@]}"
 expect_compile_failure for_head_shape "WPXHXX2044 <for> needs {name in list}" "${server_hxx_enable[@]}"
-expect_compile_failure for_int_array "WPXHXX2045 server HXX <for> iterates an Array<String>, found Array<Int>" "${server_hxx_enable[@]}"
+expect_compile_failure for_int_array "WPXHXX2045 server HXX <for> iterates an Array<String> or an Array of records, found Array<Int>" "${server_hxx_enable[@]}"
+# A record's enum field is not text, and reflaxe.php decides which records a loop
+# can read: a field that can be null is refused at its declaration.
+expect_compile_failure for_enum_text "WPXHXX2040 element text accepts String, Int, ServerMarkup, or KsesHtml<PostContentPolicy>, found server_hxx.State" "${server_hxx_enable[@]}"
+expect_compile_failure for_rejected_record "reflaxe.php cannot take rows as a list of records: field note is Null<String>" "${server_hxx_enable[@]}"
 # Haxe unrolls a loop over an array literal instead of looping.
 expect_compile_failure for_array_literal "WPXHXX2045 server HXX <for> does not iterate an array literal" "${server_hxx_enable[@]}"
 # The lowered code names the SDK package and Haxe's Std; a local with either

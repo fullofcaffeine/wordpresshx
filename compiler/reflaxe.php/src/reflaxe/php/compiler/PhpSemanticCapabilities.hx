@@ -45,6 +45,8 @@ enum abstract PhpSemanticCapabilityId(String) to String {
 	var InitializedObjectLocal = "value.initialized-source-owned-object-local";
 	var ReadOnlyRecordParameter = "value.read-only-record-parameter";
 	var ReadOnlyRecordClass = "value.read-only-record-class";
+	var ReadOnlyRecordList = "value.read-only-record-list-parameter";
+	var ClosedEnumRecordField = "value.closed-enum-record-field";
 	var AnonymousStructure = "value.anonymous-structure";
 	var SourceOwnedConstructorCall = "call.source-owned-constructor";
 	var SourceOwnedStringInstanceCall = "call.source-owned-string-instance-call";
@@ -185,6 +187,8 @@ class PhpSemanticCapabilities {
 			record(InitializedObjectLocal, ValuesCollections, Admitted, semantic, owner),
 			record(ReadOnlyRecordParameter, ValuesCollections, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
 			record(ReadOnlyRecordClass, ValuesCollections, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
+			record(ReadOnlyRecordList, ValuesCollections, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
+			record(ClosedEnumRecordField, ValuesCollections, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
 			record(InstanceStringFieldRead, ValuesCollections, Admitted, semantic, owner),
 			record(IntEquality, ControlFlow, Admitted, semantic, owner),
 			record(IntInequality, ControlFlow, Admitted, semantic, owner),
@@ -249,12 +253,12 @@ class PhpSemanticCapabilities {
 			record(Int32RuntimeHelper, RuntimeStdlib, Admitted, semantic, owner),
 			record(UnicodeScalarLength, StringUnicode, Admitted, semantic, owner),
 			record(AnonymousStructure, ValuesCollections, UnsupportedOwned,
-				"only read-only record parameters of static String-returning methods (final, required String, Int, and Bool fields), their field reads, object-literal arguments, and forwarding to a record with the same fields are admitted; record locals, returns, nested or optional fields, equality, wider records, and other structures are rejected",
+				"only read-only record parameters of static String-returning methods (final, required String, Int, and Bool fields, and in a structure closed enum abstracts over String or Int), lists of them, their field reads, enum comparisons with constants, object-literal and array-literal arguments, comprehensions over lists, and forwarding to a record with the same fields are admitted; record locals, returns, nested or optional fields, record equality, wider records, and other structures are rejected",
 				owner),
 			record(InstanceLayout, ModuleTypeLayout, UnsupportedOwned,
 				"only a non-inherited private-String-field constructor and String instance-method slice is admitted", owner),
 			record(ArrayCollection, ValuesCollections, UnsupportedOwned,
-				"general Array runtime behavior beyond fixed Int literals, exact length, proven reads/writes, direct result-discarded push/pop, and unchanged Array<String> parameters, literals, comprehensions, and join is rejected",
+				"general Array runtime behavior beyond fixed Int literals, exact length, proven reads/writes, direct result-discarded push/pop, unchanged Array<String> parameters, literals, comprehensions, and join, and unchanged list-of-records parameters, literals, comprehensions, and length is rejected",
 				owner),
 			record(Closure, CallsClosures, UnsupportedOwned, "validator rejects closure expressions", owner),
 			record(TryThrowCatch, Exceptions, UnsupportedOwned,

@@ -8,7 +8,8 @@
  * wp_kses_post do the escaping. A PHP caller is not bound by the Haxe types,
  * so the URL cases pass strings that Url.literal would reject: the URL sink
  * must still neutralize them. The TodoList cases put hostile strings inside
- * list items, conditional branches, and loop bodies. Expected HTML is
+ * list items, conditional branches, and loop bodies, also in the fields of
+ * a list of records. Expected HTML is
  * written by hand in packages/hxx/scripts/test-server-wordpress.sh.
  */
 
@@ -104,6 +105,16 @@ echo wp_json_encode(
         'summaryCount' => $list::summary(2, 'unused', array('a', '<b>')),
         'summaryLabel' => $list::summary(0, $hostile_text, array()),
         'gridHostile' => $list::grid(array($hostile_attribute, 'r'), array('1', $hostile_nested)),
+        'rowsHostile' => $list::rows(
+            $hostile_text,
+            array(
+                array('id' => 1, 'title' => $hostile_nested, 'state' => 'done'),
+                array('id' => -2, 'title' => 'Fish &amp; Chips', 'state' => 'open'),
+                // A PHP caller is not bound by the enum: the value still goes through esc_attr.
+                array('id' => 3, 'title' => 'Plain', 'state' => $hostile_attribute),
+            )
+        ),
+        'rowsEmpty' => $list::rows('Today', array()),
     ),
     JSON_UNESCAPED_SLASHES
 ), "\n";

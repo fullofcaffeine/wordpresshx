@@ -25,6 +25,28 @@ enum PhpRecordFieldType {
 	RecordString;
 	RecordInt;
 	RecordBool;
+
+	/**
+		A closed enum abstract over String (see PhpHaxeTypes.enumAbstract):
+		at run time one of `values`, its constants. `name` is the abstract's
+		dotted path, which tells two abstracts with the same values apart.
+	**/
+	RecordStringEnum(name:String, values:Array<String>);
+
+	/** A closed enum abstract over Int, as for RecordStringEnum. **/
+	RecordIntEnum(name:String, values:Array<Int>);
+}
+
+/** What a type is as an enum abstract (see PhpHaxeTypes.enumAbstract). **/
+enum PhpEnumAbstract {
+	/** Not an enum abstract. **/
+	NotEnumAbstract;
+
+	/** A closed enum abstract: its record field type, RecordStringEnum or RecordIntEnum. **/
+	ClosedEnumAbstract(type:PhpRecordFieldType);
+
+	/** An enum abstract that a record cannot hold, and why. **/
+	OpenEnumAbstract(reason:String);
 }
 
 /**
@@ -136,8 +158,8 @@ class PhpHaxeTypes {
 		declared.sort((left, right) -> compareText(left.name, right.name));
 		final fields:Array<PhpRecordField> = [];
 		for (field in declared) {
-			final problem = recordFieldProblem(field);
-			final fieldType = recordFieldType(field.type);
+			final problem = recordFieldProblem(field, true);
+			final fieldType = recordFieldType(field.type, true);
 			if (problem != null || fieldType == null) {
 				return RejectedRecord(problem == null ? "field " + field.name + " has an unsupported type" : problem, field.pos);
 			}
@@ -201,6 +223,7 @@ class PhpHaxeTypes {
 	**/
 	public static function forgetRecordClasses(owns:Position->Bool):Void {
 		recordClasses = [];
+		enumAbstracts = [];
 		inSourceRoot = owns;
 	}
 
@@ -238,7 +261,7 @@ class PhpHaxeTypes {
 		final fields:Array<PhpRecordField> = [];
 		for (field in declared) {
 			final fieldProblem = recordClassFieldProblem(field);
-			final fieldType = recordFieldType(field.type);
+			final fieldType = recordFieldType(field.type, false);
 			if (fieldProblem != null || fieldType == null) {
 				return RejectedRecord(fieldProblem == null ? "field " + field.name + " has an unsupported type" : fieldProblem, field.pos);
 			}
@@ -349,7 +372,7 @@ class PhpHaxeTypes {
 			case _ if (!field.isPublic):
 				"field " + name + " is private, and every field of a record class is public";
 			case FVar(AccNormal, AccCtor | AccNever) if (field.isFinal):
-				recordFieldProblem(field);
+				recordFieldProblem(field, false);
 			case FVar(AccNormal, _):
 				"field " + name + " is not final; declare it final, because a record is read-only";
 			case FVar(_, _):
@@ -369,13 +392,238 @@ class PhpHaxeTypes {
 		}
 	}
 
-	/** The record field type of an admitted scalar, or null for any other type. **/
-	static function recordFieldType(type:Type):Null<PhpRecordFieldType> {
+	/**
+		The record field type of an admitted scalar, or, when `enums` allows
+		it, of a closed enum abstract; null for any other type. Only a
+		structure's fields may be enum abstracts: a record class holds
+		String, Int, and Bool fields.
+	**/
+	static function recordFieldType(type:Type, enums:Bool):Null<PhpRecordFieldType> {
 		return switch (classify(type)) {
 			case HaxeString: RecordString;
 			case HaxeInt: RecordInt;
 			case HaxeBool: RecordBool;
-			case HaxeVoid | HaxeNullableString | HaxeIntArray | HaxeStringArray | HaxeOtherType: null;
+			case HaxeVoid | HaxeNullableString | HaxeIntArray | HaxeStringArray: null;
+			case HaxeOtherType:
+				switch (enums ? enumAbstract(type) : NotEnumAbstract) {
+					case ClosedEnumAbstract(fieldType): fieldType;
+					case NotEnumAbstract | OpenEnumAbstract(_): null;
+				}
+		}
+	}
+
+	/**
+		Reads a type as an enum abstract, reached directly or through
+		typedefs. A closed one is an enum abstract without type parameters
+		over String or Int (also through typedefs and plain abstracts) that
+		converts from nothing and whose constants are all literals of that
+		type, such as
+		`enum abstract Status(String) {final Draft = "draft";}`: each of its
+		values is one of its constants (unless code converts another value
+		with an unchecked conversion, which reflaxe.php does not lower), and
+		at run time the value is that string or int, as Haxe compiles it. A
+		record field may
+		have such a type; reflaxe.php reads it, compares it with another
+		value of the same abstract, and converts it to its underlying type,
+		as the abstract's inline `toString` does, and nothing else.
+
+		An enum abstract that converts from another type, with `from` or a
+		`@:from` function, could hold a value that is none of its constants,
+		so it is not closed.
+	**/
+	public static function enumAbstract(type:Type):PhpEnumAbstract {
+		return switch (underlying(type)) {
+			case TAbstract(_.get() => abstractType, []) if (abstractType.meta.has(":enum")): knownEnumAbstract(abstractType);
+			case _: NotEnumAbstract;
+		}
+	}
+
+	/**
+		What each enum abstract is, read once per compilation, by its
+		declaration: Haxe's dead-code removal can later delete the constants
+		it inlined everywhere, after which the abstract would read
+		differently (PhpCompiler.shouldGenerateClass asks again then).
+	**/
+	static var enumAbstracts:Map<String, PhpEnumAbstract> = [];
+
+	static function knownEnumAbstract(abstractType:AbstractType):PhpEnumAbstract {
+		final declaration = Context.getPosInfos(abstractType.pos);
+		final key = declaration.file + ":" + declaration.min;
+		final known = enumAbstracts.get(key);
+		if (known != null) {
+			return known;
+		}
+		final read = readEnumAbstract(abstractType);
+		enumAbstracts.set(key, read);
+		return read;
+	}
+
+	/**
+		Reads an enum abstract. Besides the rules of `enumAbstract`, its
+		underlying type is `String` or `Int` itself (through typedefs, not
+		through abstracts: an enum over `ServerMarkup` would make its values
+		markup), and its implementation class holds only its constants and
+		`inline` methods, none of which Haxe marked `:has_untyped`.
+		reflaxe.php compiles no class for a closed enum abstract, so it never
+		checks those members as it checks other code (`rejectUntypedCode`);
+		Haxe inlines the methods where they are used, and the code they
+		inline is checked there.
+	**/
+	static function readEnumAbstract(abstractType:AbstractType):PhpEnumAbstract {
+		final name = abstractType.pack.concat([abstractType.name]).join(".");
+		final over = exactCoreType(abstractType.type);
+		if (abstractType.params.length != 0) {
+			return OpenEnumAbstract("enum abstract " + name + " has type parameters");
+		}
+		if (over == null) {
+			return OpenEnumAbstract("enum abstract "
+				+ name
+				+ " is over "
+				+ TypeTools.toString(abstractType.type)
+				+ ", and a record holds an enum abstract only over String or Int themselves");
+		}
+		if (abstractType.from.length != 0) {
+			return OpenEnumAbstract("enum abstract " + name + " converts from " + TypeTools.toString(abstractType.from[0].t)
+				+ ", so it can hold a value that is none of its constants");
+		}
+		final strings:Array<String> = [];
+		final ints:Array<Int> = [];
+		final implementation = abstractType.impl == null ? null : abstractType.impl.get();
+		final statics = implementation == null ? [] : implementation.statics.get();
+		final members = implementation == null ? [] : implementation.fields.get().concat(statics);
+		for (field in members) {
+			if (field.meta.has(":has_untyped")) {
+				return OpenEnumAbstract("enum abstract " + name + " has the member " + field.name + ", which Haxe marked :has_untyped");
+			}
+			final inlineMethod = switch (field.kind) {
+				case FMethod(MethInline): true;
+				case _: false;
+			};
+			if (!field.meta.has(":enum") && !inlineMethod) {
+				return OpenEnumAbstract("enum abstract "
+					+ name
+					+ " has the member "
+					+ field.name
+					+ ", which is neither one of its constants nor an inline method");
+			}
+		}
+		for (field in statics) {
+			if (!field.meta.has(":enum")) {
+				continue;
+			}
+			// A compilation server can keep a library module's filtered tree, in
+			// which Haxe may have dropped the conversion; the literal decides.
+			final expression = field.expr();
+			final declared = expression == null ? null : withoutConversion(expression);
+			final text = declared == null ? null : enumStringConstant(declared);
+			final number = declared == null ? null : enumIntConstant(declared);
+			if (over == HaxeString && text != null) {
+				if (!strings.contains(text)) {
+					strings.push(text);
+				}
+			} else if (over == HaxeInt && number != null) {
+				if (!ints.contains(number)) {
+					ints.push(number);
+				}
+			} else {
+				return OpenEnumAbstract("constant " + field.name + " of enum abstract " + name + " is not a literal of its type");
+			}
+		}
+		if (strings.length == 0 && ints.length == 0) {
+			return OpenEnumAbstract("enum abstract " + name + " has no constants");
+		}
+		return ClosedEnumAbstract(over == HaxeString ? RecordStringEnum(name, strings) : RecordIntEnum(name, ints));
+	}
+
+	/** A constant's declared value as an unchecked conversion (TCast) of its literal, whether or not Haxe's filters kept the conversion. **/
+	static function withoutConversion(expression:TypedExpr):TypedExpr {
+		return switch (expression.expr) {
+			case TCast(_, null): expression;
+			case TParenthesis(inner) | TMeta(_, inner): withoutConversion(inner);
+			case TConst(_) | TUnop(OpNeg, false, {expr: TConst(TInt(_))}): {expr: TCast(expression, null), pos: expression.pos, t: expression.t};
+			case _: expression;
+		}
+	}
+
+	/**
+		The String of an enum abstract constant as Haxe 4.3.7 types it,
+		an unchecked conversion (TCast) of the literal `"draft"`, or null for
+		any other expression.
+	**/
+	public static function enumStringConstant(expression:TypedExpr):Null<String> {
+		return switch (expression.expr) {
+			case TCast({expr: TConst(TString(value))}, null): value;
+			case TParenthesis(inner) | TMeta(_, inner): enumStringConstant(inner);
+			case _: null;
+		}
+	}
+
+	/** The Int of an enum abstract constant, a TCast of `2` or `-2`, or null for any other expression. **/
+	public static function enumIntConstant(expression:TypedExpr):Null<Int> {
+		return switch (expression.expr) {
+			case TCast({expr: TConst(TInt(value))}, null): value;
+			case TCast({expr: TUnop(OpNeg, false, {expr: TConst(TInt(value))})}, null): -value;
+			case TParenthesis(inner) | TMeta(_, inner): enumIntConstant(inner);
+			case _: null;
+		}
+	}
+
+	/**
+		True for the implementation class of a closed enum abstract (see
+		enumAbstract). Haxe inlines its constants and inline methods where
+		they are used, so reflaxe.php compiles no class for it, and refuses
+		any other use of its members.
+	**/
+	public static function isClosedEnumImplementation(classType:ClassType):Bool {
+		return switch (enumImplementation(classType)) {
+			case ClosedEnumAbstract(_): true;
+			case NotEnumAbstract | OpenEnumAbstract(_): false;
+		}
+	}
+
+	/** What the abstract of an implementation class is as an enum abstract; NotEnumAbstract for any other class. **/
+	public static function enumImplementation(classType:ClassType):PhpEnumAbstract {
+		return switch (classType.kind) {
+			case KAbstractImpl(_.get() => abstractType) if (abstractType.meta.has(":enum")): knownEnumAbstract(abstractType);
+			case _: NotEnumAbstract;
+		}
+	}
+
+	/**
+		`HaxeString` for `String` and `HaxeInt` for `Int`, each also through
+		typedefs but not through abstracts; null for any other type.
+	**/
+	public static function exactCoreType(type:Type):Null<PhpHaxeType> {
+		return switch (type) {
+			case TMono(_.get() => bound) if (bound != null): exactCoreType(bound);
+			case TLazy(resolve): exactCoreType(resolve());
+			case TType(_.get() => definition, parameters):
+				exactCoreType(TypeTools.applyTypeParameters(definition.type, definition.params, parameters));
+			case _ if (isString(type)): HaxeString;
+			case _ if (isStdType(type, "Int")): HaxeInt;
+			case _: null;
+		}
+	}
+
+	/** True when two record field types are the same: the same scalar, or the same enum abstract. **/
+	public static function sameFieldType(left:PhpRecordFieldType, right:PhpRecordFieldType):Bool {
+		return switch [left, right] {
+			case [RecordString, RecordString] | [RecordInt, RecordInt] | [RecordBool, RecordBool]: true;
+			case [RecordStringEnum(leftName, _), RecordStringEnum(rightName, _)]: leftName == rightName;
+			case [RecordIntEnum(leftName, _), RecordIntEnum(rightName, _)]: leftName == rightName;
+			case _: false;
+		}
+	}
+
+	/**
+		The element type of an `Array`, reached directly or through typedefs
+		and plain abstracts, or null for any other type. An array of records
+		(see record) is a list of records.
+	**/
+	public static function listElement(type:Type):Null<Type> {
+		return switch (underlying(type)) {
+			case TInst(_.get() => classType, [element]) if (isTopLevel(classType, "Array", "Array")): element;
+			case _: null;
 		}
 	}
 
@@ -397,7 +645,7 @@ class PhpHaxeTypes {
 			return false;
 		}
 		for (index in 0...left.length) {
-			if (left[index].name != right[index].name || left[index].type != right[index].type) {
+			if (left[index].name != right[index].name || !sameFieldType(left[index].type, right[index].type)) {
 				return false;
 			}
 		}
@@ -406,8 +654,12 @@ class PhpHaxeTypes {
 
 	static final RECORD_FIELD_NAME = ~/^[A-Za-z_][A-Za-z0-9_]*$/;
 
-	/** Why a field cannot be a record field, or null when it can. A final class field is written in its constructor. **/
-	static function recordFieldProblem(field:ClassField):Null<String> {
+	/**
+		Why a field cannot be a record field, or null when it can. A final
+		class field is written in its constructor. `enums` admits closed enum
+		abstracts, as for a structure's fields (see recordFieldType).
+	**/
+	static function recordFieldProblem(field:ClassField, enums:Bool):Null<String> {
 		final name = field.name;
 		if (!RECORD_FIELD_NAME.match(name)) {
 			return "field " + name + " is not named by a plain identifier";
@@ -422,12 +674,22 @@ class PhpHaxeTypes {
 			case FMethod(_):
 				"field " + name + " is a method, and a record holds only final fields";
 			case FVar(AccNormal, AccNever | AccCtor) if (field.isFinal):
-				if (recordFieldType(field.type) != null) {
+				if (recordFieldType(field.type, enums) != null) {
 					null;
 				} else if (classify(field.type) == HaxeNullableString) {
 					"field " + name + " is Null<String>, and a record field cannot hold null";
 				} else {
-					"field " + name + " has type " + TypeTools.toString(field.type) + ", and a record field must be String, Int, or Bool";
+					switch (enums ? enumAbstract(field.type) : NotEnumAbstract) {
+						case OpenEnumAbstract(reason):
+							"field " + name + " has type " + TypeTools.toString(field.type) + ": " + reason;
+						case NotEnumAbstract | ClosedEnumAbstract(_):
+							"field "
+							+ name
+							+ " has type "
+							+ TypeTools.toString(field.type)
+							+ ", and a record field must be String, Int, or Bool"
+							+ (enums ? ", or an enum abstract over String or Int whose values are its constants" : "");
+					}
 				}
 			case FVar(AccNormal, _):
 				"field " + name + " is not final; declare it final, because a record is read-only";
