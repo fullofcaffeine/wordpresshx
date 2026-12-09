@@ -69,6 +69,8 @@ async function openEditor(path) {
   await page.waitForFunction((name) => window.wp?.blocks?.getBlockType(name) !== undefined, blockName, { timeout: 60_000 });
   // The first visit opens the editor's welcome guide, which would cover the canvas.
   await page.evaluate(() => window.wp.data.dispatch("core/preferences").set("core/edit-post", "welcomeGuide", false));
+  // A new page opens the theme's "Choose a pattern" modal, which would hide the block inserter.
+  await page.evaluate(() => window.wp.data.dispatch("core/preferences").set("core", "enableChoosePatternModal", false));
 }
 
 async function save(id, type = "posts") {
