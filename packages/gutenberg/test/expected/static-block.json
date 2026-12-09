@@ -68,7 +68,9 @@
           }
         ],
         "name": "wordpresshx/callout",
-        "sourcePath": "test/static-block-fixture/src/sdk061/fixture/Main.hx"
+        "sourcePath": "test/static-block-fixture/src/sdk061/fixture/Main.hx",
+        "kind": "static",
+        "attributesClass": "sdk061.fixture.CalloutAttributes"
       }
     ],
     "generator": "wordpresshx-sdk061-static-block-v1",

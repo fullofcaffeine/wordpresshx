@@ -1,15 +1,17 @@
 package recipe.cards;
 
+import recipe.cards.editor.RecipeEditor;
+import recipe.cards.markup.RecipeCard;
 import recipe.cards.markup.SettingsIntro;
 import wordpresshx.WordPress;
 
 /**
 	Recipe Cards, declared in Haxe. wphx derives the plugin header, the PHP
-	that registers every hook, route and setting, and the block files from
-	this declaration, the methods it names, and the settings class
-	`CardSettings`.
-
-	The block is declared in `editor/Editor.hx`, the browser entry.
+	that registers every hook, route, setting and block, the block's
+	`block.json` and editor script, from this declaration, the methods it
+	names, the settings class `CardSettings`, and the attributes class
+	`Recipe`. The block is `recipe-cards/recipe`: the plugin slug and the
+	attributes class name.
 **/
 final class Site {
 	public static final definition = WordPress.plugin({
@@ -30,6 +32,19 @@ final class Site {
 			SettingsPage.of(CardSettings, {
 				sanitize: {footer: Kitchen.cleanFooter},
 				intro: SettingsIntro.render
+			})
+		],
+		blocks: [
+			Blocks.dynamicBlock(Recipe, {
+				title: "Recipe card",
+				category: Widgets,
+				description: "A recipe card that the server renders from the dish, the cooking time and the vegetarian flag.",
+				icon: "carrot",
+				supports: {
+					html: false
+				},
+				edit: RecipeEditor.edit,
+				render: RecipeCard.render
 			})
 		]
 	});

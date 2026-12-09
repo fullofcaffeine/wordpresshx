@@ -11,16 +11,16 @@ a TypeScript twin of its app and found that its Haxe needed 1.72 times the
 twin's code tokens.
 
 **Result: in this example Haxe needs less code, but not for every part.**
-Recipe Cards' Haxe code needs **0.70 to 0.77 times** the twin's code tokens.
-The range comes from how the twin's PHP is laid out: 0.70 against the twin
-as written, in seven PHP files, and 0.77 against the same PHP in one file
+Recipe Cards' Haxe code needs **0.69 to 0.76 times** the twin's code tokens.
+The range comes from how the twin's PHP is laid out: 0.69 against the twin
+as written, in seven PHP files, and 0.76 against the same PHP in one file
 (with `uninstall.php` beside it, which WordPress requires as its own file).
-With the project configuration files counted, it is 0.77 to 0.84. Haxe needs
+With the project configuration files counted, it is 0.76 to 0.83. Haxe needs
 less for the settings page and its cleanup (0.43 to 0.45), the REST routes
 (0.63 to 0.70), and the
 three routes that read posts through the typed WordPress API (0.47 to 0.52),
 and more for the block and for the action and filter. Other reasonable
-counting rules give Haxe 0.56 to 0.68 (see
+counting rules give Haxe 0.55 to 0.67 (see
 [How much the counting rule matters](#how-much-the-counting-rule-matters)).
 One small plugin and one twin are not a general result.
 
@@ -38,6 +38,12 @@ attributes came from field initializers (`wordpresshx-khj.1.5`), 0.92 to 1.01
 (`wordpresshx-khj.1.6`) took the settings page from 0.54 to 0.57 to 0.51 to
 0.54. The code ratio stayed where it was, because the `card` route and the
 render function's settings reads came with that change, on both sides.
+Declaring the block in `WordPress.plugin`, with its render function taking
+the attributes as one record (`wordpresshx-khj.1.8`), took the block from
+1.14 to 1.18 to 1.10 to 1.14 and the code ratio from 0.70 to 0.77 to 0.69 to
+0.76: the 101-token editor entry `Editor.hx` became a 48-token entry in
+`Site.hx`, and the imports and `recipe.` reads it needs. The twin did not
+change: the block keeps its name, attributes and markup.
 The epic `wordpresshx-khj.1` tracks the work to make Haxe clearly shorter.
 
 ## The twin
@@ -213,7 +219,7 @@ the attribute's type and default, and the class needs no constructor.
 
 Removing the twin's 23 tokens of its own scope, or the 20 tokens of class
 names and placeholder in the Haxe edit view, moves the code ratio by about
-0.01 to 0.02 either way: 0.73 to 0.82 across both layouts.
+0.01 to 0.02 either way: 0.68 to 0.77 across both layouts.
 
 
 The typed route answers are part of what makes a route typed, so they stay
@@ -305,12 +311,13 @@ In short:
 
 ## Measured numbers
 
-Measured on 2026-12-08 with the sources in this directory and in
+Measured on 2026-12-09 with the sources in this directory and in
 `examples/first-vertical`, after REST answers could hold lists and records
 (`wordpresshx-khj.1.23`), settings became a class whose fields are the
 options, Recipe Cards started to read them (`wordpresshx-khj.1.6`), and the
 twin gained the `uninstall.php` that matches the generated one
-(`wordpresshx-khj.1.9`).
+(`wordpresshx-khj.1.9`), and the block moved into `WordPress.plugin`
+(`wordpresshx-khj.1.8`).
 "Ratio" is Haxe divided by twin: below 1.00 means Haxe needs less. "Files"
 is the twin as written; "one file" is the one-file layout.
 
@@ -319,20 +326,20 @@ is the twin as written; "one file" is the one-file layout.
 | Action and filter | 93 | 83 | 1.12 | 68 | 1.37 |
 | REST routes | 169 | 270 | 0.63 | 242 | 0.70 |
 | WordPress data API | 182 | 388 | 0.47 | 350 | 0.52 |
-| Dynamic block | 550 | 482 | 1.14 | 466 | 1.18 |
-| Settings page | 216 | 504 | 0.43 | 481 | 0.45 |
+| Dynamic block | 529 | 482 | 1.10 | 466 | 1.14 |
+| Settings page | 217 | 504 | 0.43 | 481 | 0.45 |
 | Plugin declaration | 42 | 51 | 0.82 | 23 | 1.83 |
 | Project config | 165 | 53 | 3.11 | 53 | 3.11 |
-| **Code (all but config)** | **1252** | **1778** | **0.70** | **1630** | **0.77** |
-| Total (with config) | 1417 | 1831 | 0.77 | 1683 | 0.84 |
+| **Code (all but config)** | **1232** | **1778** | **0.69** | **1630** | **0.76** |
+| Total (with config) | 1397 | 1831 | 0.76 | 1683 | 0.83 |
 
 | Lines | Haxe | Twin, files | Ratio | Twin, one file | Ratio |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | WordPress data API | 21 | 81 | 0.26 | 73 | 0.29 |
-| Code (all but config) | 158 | 354 | 0.45 | 325 | 0.49 |
-| Total (with config) | 219 | 372 | 0.59 | 343 | 0.64 |
+| Code (all but config) | 156 | 354 | 0.44 | 325 | 0.48 |
+| Total (with config) | 217 | 372 | 0.58 | 343 | 0.63 |
 
-Import lines are in the totals: 155 tokens on 17 lines in Haxe, 77 tokens on
+Import lines are in the totals: 165 tokens on 19 lines in Haxe, 77 tokens on
 17 lines in the twin as written, and 28 tokens on 4 lines in the one-file
 layout.
 
@@ -368,16 +375,16 @@ The same files under other rules (`count-density.py` prints this table):
 
 | Counting rule | Code: files | Code: one file | Total: files | Total: one file |
 | --- | ---: | ---: | ---: | ---: |
-| Tokens (the default rule) | 0.70 | 0.77 | 0.77 | 0.84 |
-| Non-whitespace characters | 0.56 | 0.58 | 0.62 | 0.65 |
-| Dotted names as one token | 0.58 | 0.63 | 0.65 | 0.71 |
-| Tokens without import lines | 0.64 | 0.68 | 0.72 | 0.76 |
+| Tokens (the default rule) | 0.69 | 0.76 | 0.76 | 0.83 |
+| Non-whitespace characters | 0.55 | 0.57 | 0.61 | 0.63 |
+| Dotted names as one token | 0.57 | 0.62 | 0.64 | 0.70 |
+| Tokens without import lines | 0.63 | 0.67 | 0.70 | 0.74 |
 
 The "WordPress data API" row under the same rules is 0.47 and 0.52 in tokens,
 0.33 and 0.34 in characters, 0.41 and 0.46 with dotted names as one token,
 and 0.43 and 0.46 without import lines (files, then one file). The
 "Settings page" row is 0.43 and 0.45 in tokens, 0.32 and 0.30 in characters,
-0.36 and 0.37 with dotted names as one token, and 0.38 and 0.40 without
+0.36 and 0.38 with dotted names as one token, and 0.38 and 0.40 without
 import lines.
 
 Of these rules, the default one is the least favorable to Haxe. We keep it so
@@ -417,20 +424,20 @@ of token count.
   were most of the difference. Characters favor Haxe because the WordPress
   names are long: `$post->post_status`, `'permission_callback'`,
   `rest_ensure_response`.
-- **The block costs more in Haxe (1.14 to 1.18).** Import lines cost 76
-  tokens more than in the twin, more than its 68 extra tokens: without them
-  the block row is 0.98 to 1.02. The attribute class (30 tokens, down from 81 with its
+- **The block costs more in Haxe (1.10 to 1.14).** Import lines cost 86
+  tokens more than in the twin, more than its 47 to 63 extra tokens: without
+  them the block row is 0.91 to 0.95. The attribute class (30 tokens, down from 81 with its
   former constructor) is now shorter than the same attributes in
   `block.json` (40 tokens). `EditAttributes.set(props, {dish: next})`
   (12 tokens, down from 14 for the selector form) is still longer than
   `setAttributes( { dish: value } )` (8 tokens).
-- **Fewer lines is not less code.** Haxe has 0.45 to 0.49 times the twin's
-  code lines but 0.70 to 0.77 times its tokens, because the WordPress PHP
+- **Fewer lines is not less code.** Haxe has 0.44 to 0.48 times the twin's
+  code lines but 0.69 to 0.76 times its tokens, because the WordPress PHP
   style puts each array member and argument on its own line.
 - **Layout and style move the result as much as the language.** Putting the
-  twin's PHP in one file moves the code ratio from 0.70 to 0.77. Removing the
+  twin's PHP in one file moves the code ratio from 0.69 to 0.76. Removing the
   edit-view and sanitizer differences moves it by 0.01 to 0.02. Changing the
-  counting rule moves it to between 0.56 and 0.68.
+  counting rule moves it to between 0.55 and 0.67.
 - **Tokens do not measure safety.** The same Haxe code also gets compile-time
   checks that the twin does not have: misspelt hooks, missing permissions,
   route parameters that do not match the path, and render functions that do

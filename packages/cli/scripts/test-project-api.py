@@ -1178,13 +1178,236 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "classes are negative.settings.GreetingSettings, and a callback receives only those after the values "
         "WordPress passes",
     ),
-    "SettingsRenderUnlisted": (
+    # Blocks: names, the render function, and the dynamic block's attributes record.
+    "BlocksDuplicateName": (
+        17,
+        "Note",
+        'Two blocks are named hook-tracer/note; WordPress registers one block per name, so give one of them another '
+        'name with name: "..."',
+    ),
+    "BlocksSameDirectory": (
+        18,
+        '"other-plugin/note"',
+        "The blocks hook-tracer/note and other-plugin/note would share the directory blocks/note; give one of them "
+        "another name after the slash",
+    ),
+    # my-card and mycard both get renderMyCard, and PHP method names ignore case.
+    "BlocksRenderAdapterClash": (
+        20,
+        '"hook-tracer/mycard"',
+        "The dynamic blocks hook-tracer/my-card and hook-tracer/mycard would share the PHP render adapter renderMycard; "
+        "PHP method names are case-insensitive, so give one of them another name",
+    ),
+    "BlocksRenderHookClash": (
+        13,
+        "Card",
+        "negative.BlocksRenderHookClash.renderCard would share the PHP adapter method name renderCard with the render "
+        "adapter of the block hook-tracer/card; PHP method names are case-insensitive, so rename "
+        "negative.BlocksRenderHookClash.renderCard or give the block another name",
+    ),
+    "BlocksRenderNotMarkup": (
+        15,
+        "BlocksRenderNotMarkup.show",
+        "The render function of hook-tracer/card must be in the markup package fixture.markup, which reflaxe.php "
+        "compiles with escaping server HXX; negative.BlocksRenderNotMarkup.show is not",
+    ),
+    "BlocksRenderFirstParameter": (
+        16,
+        "NegativeViews.titled",
+        "The render function of hook-tracer/card takes the block's attributes first, as one Card, such as "
+        "render(card:Card):ServerMarkup, and then settings classes; "
+        "fixture.markup.NegativeViews.titled(title:String):wordpress.hx.hxx.ServerMarkup does not",
+    ),
+    "BlocksRenderResult": (
+        16,
+        "NegativeViews.plain",
+        "The render function of hook-tracer/card must return ServerMarkup, the escaped HTML of server HXX; "
+        "fixture.markup.NegativeViews.plain(card:negative.blocks.Card):String does not",
+    ),
+    "BlocksStaticWithRender": (
+        17,
+        "NegativeViews.card",
+        "Blocks.staticBlock has no render: a static block shows the HTML its save view stored in the post; use "
+        "Blocks.dynamicBlock for a block the server renders",
+    ),
+    "BlocksDynamicWithSave": (
+        16,
+        "NoteViews.save",
+        "Blocks.dynamicBlock has no save: the server renders a dynamic block on every page view, so it saves no HTML; "
+        "use Blocks.staticBlock for a block that saves its HTML",
+    ),
+    "BlocksMissingRender": (
+        11,
+        '{title: "Card", category: Widgets, edit: NoteViews.edit}',
+        "Blocks.dynamicBlock needs render, the markup function that writes the block's HTML on the server",
+    ),
+    "BlocksEntryNotCall": (
+        9,
+        "banner",
+        "Each WordPress.plugin blocks entry must be exactly one Blocks.dynamicBlock or Blocks.staticBlock call",
+    ),
+    "BlocksOptionsNotObject": (10, "options", "Blocks.staticBlock options must be an inline object"),
+    # Compiled as the project 2fa-tools (PROJECT_IDS).
+    "BlocksDerivedNameInvalid": (
+        11,
+        "Note",
+        "Blocks.staticBlock would name the block 2fa-tools/note from the plugin slug and the class name Note, but a "
+        "block namespace and name are each a lowercase letter followed by lowercase letters, digits or hyphens; give "
+        'the block a name, such as name: "my-2fa-tools/note"',
+    ),
+    # An underscore stays in the derived name; the suggestion turns it into a hyphen.
+    "BlocksDerivedNameUnderscore": (
+        11,
+        "My_Card",
+        "Blocks.staticBlock would name the block hook-tracer/my_-card from the plugin slug and the class name My_Card, "
+        "but a block namespace and name are each a lowercase letter followed by lowercase letters, digits or hyphens; "
+        'give the block a name, such as name: "hook-tracer/my-card"',
+    ),
+    "BlocksNameCore": (
+        12,
+        '"core/note"',
+        "Blocks.staticBlock name core/note uses the namespace core, which belongs to WordPress's own blocks; give the "
+        "block a namespace of its own, such as the plugin slug",
+    ),
+    # Compiled as the project core (PROJECT_IDS).
+    "BlocksDerivedNameCore": (
+        11,
+        "Note",
+        "Blocks.staticBlock would name the block core/note after the plugin slug core, but the namespace core belongs "
+        'to WordPress\'s own blocks; give the block a name in another namespace, such as name: "core-blocks/note"',
+    ),
+    "BlocksNameInvalid": (
+        12,
+        '"hook-tracer/Note"',
+        "Blocks.staticBlock name must be a namespace and a name, each a lowercase letter followed by lowercase letters, "
+        'digits or hyphens, joined by one slash, such as "recipe-cards/recipe"',
+    ),
+    "BlocksAttributesMarkupField": (
+        7,
+        "public final html:ServerMarkup;",
+        "Field html of the attributes class negative.blocks.MarkupFieldCard of a dynamic block has type "
+        "wordpress.hx.hxx.ServerMarkup; an attribute of a dynamic block is String, Int or Bool, the values the server can check in what a post stores",
+    ),
+    "BlocksAttributesAliasField": (
+        9,
+        "public final html:Html;",
+        "Field html of the attributes class negative.blocks.AliasFieldCard of a dynamic block has type "
+        "negative.blocks.Html; an attribute of a dynamic block is String, Int or Bool, the values the server can check in what a post stores",
+    ),
+    "BlocksAttributesAbstractField": (
+        7,
+        "public final headline:Headline;",
+        "Field headline of the attributes class negative.blocks.AbstractFieldCard of a dynamic block has type "
+        "negative.blocks.Headline; an attribute of a dynamic block is String, Int or Bool, the values the server can check in what a post stores",
+    ),
+    "BlocksAttributesPrivateField": (
+        7,
+        'final secret = "";',
+        "Field secret of the attributes class negative.blocks.PrivateFieldCard of a dynamic block must be public: "
+        "every field is one attribute that WordPress stores and render reads",
+    ),
+    "BlocksAttributesNoDefault": (
+        5,
+        "public final title:String;",
+        "Field title of the attributes class negative.blocks.NoDefaultCard of a dynamic block needs a default: write "
+        'it as the initializer, such as `public final title = "";`',
+    ),
+    "BlocksAttributesMethod": (
+        7,
+        "lines 7-9",
+        "Field shout of the attributes class negative.blocks.MethodCard of a dynamic block is a method: in the editor "
+        "the attributes are a plain object, so a method cannot be called on them",
+    ),
+    "BlocksAttributesEnumField": (
+        10,
+        "public final tone = Tone.Info;",
+        "Field tone of the attributes class negative.blocks.EnumFieldCard of a dynamic block has type "
+        "negative.blocks.Tone; an attribute of a dynamic block is String, Int or Bool, the values the server can check in what a post stores",
+    ),
+    "BlocksAttributesNotStructInit": (
+        4,
+        "lines 4-6",
+        "The attributes class negative.blocks.PlainCard of a dynamic block must be a `@:structInit final class`: its "
+        "render function takes it as one record, as a settings class is taken",
+    ),
+    "BlocksAttributesStaticMember": (
+        5,
+        "public static final LIMIT = 3;",
+        "The attributes class negative.blocks.StaticCard of a dynamic block has the static member LIMIT; it may hold "
+        "only the attributes",
+    ),
+    "BlocksAttributesMutable": (
+        5,
+        'public var title = "";',
+        "Field title of the attributes class negative.blocks.MutableCard of a dynamic block must be final: the "
+        "attributes are read-only where render receives them",
+    ),
+    # The editor package is stubs in the server compiles (WordPress.stubPackage).
+    "BlocksDynamicAttributesInEditor": (
+        12,
+        "FAQItem",
+        "Blocks.dynamicBlock names fixture.editor.FAQItem, which is browser code that only the editor compile types, as "
+        "its attributes class; the attributes are data that the editor and the server both read, so move the class "
+        "next to the entry point class",
+    ),
+    "BlocksAttributesInMarkup": (
+        11,
+        "Badge",
+        "Blocks.staticBlock names fixture.markup.Badge, which is server code that the editor compile does not type, as "
+        "its attributes class; the attributes are data that the editor and the server both read, so move the class "
+        "next to the entry point class",
+    ),
+    # A member that the stub scan saw: the call types against the stub, and the check after typing refuses it.
+    "BlocksStubUse": (
+        11,
+        "Helpers.label",
+        "negative.BlocksStubUse uses fixture.editor.Helpers, which is browser code that only the editor compile types; "
+        "if both sides need it, move it next to the entry point class",
+    ),
+    # A stub named only as a type, with no call: a catch, a field type, a type parameter, an enum argument.
+    "BlocksStubCatch": (
         13,
         "lines 13-15",
-        "Render function negative.SettingsRenderUnlisted.render (dynamic block hook-tracer/card) parameter "
-        "settings has type negative.settings.AdvancedSettings, which is not a settings class of the plugin; "
-        "its settings classes are negative.settings.GreetingSettings, and a callback receives only those "
-        "after the values WordPress passes",
+        "negative.BlocksStubCatch uses fixture.editor.Helpers, which is browser code that only the editor compile types; "
+        "if both sides need it, move it next to the entry point class",
+    ),
+    "BlocksStubFieldType": (
+        10,
+        "public static var current:Null<Helpers> = null;",
+        "negative.BlocksStubFieldType uses fixture.editor.Helpers, which is browser code that only the editor compile "
+        "types; if both sides need it, move it next to the entry point class",
+    ),
+    "BlocksStubTypeParameter": (
+        10,
+        "public static final all:Array<Helpers> = [];",
+        "negative.BlocksStubTypeParameter uses fixture.editor.Helpers, which is browser code that only the editor "
+        "compile types; if both sides need it, move it next to the entry point class",
+    ),
+    "BlocksStubEnumArgument": (
+        12,
+        "Shown(helpers:Helpers);",
+        "negative.StubState uses fixture.editor.Helpers, which is browser code that only the editor compile types; if "
+        "both sides need it, move it next to the entry point class",
+    ),
+    # A member that the stub scan missed (`static` and `function` on two lines): Haxe's own error, still positioned.
+    "BlocksStubMissedMember": (11, "split", "Class<fixture.editor.Helpers> has no field split"),
+    "BlocksHookEditorCallback": (
+        9,
+        "Helpers.label",
+        "Hook.filter callback names fixture.editor.Helpers, which is browser code that only the editor compile types",
+    ),
+    "SettingsInEditorStub": (
+        9,
+        "FAQItem",
+        "SettingsPage.of names fixture.editor.FAQItem, which is browser code that only the editor compile types; "
+        "settings are read on the server, so move the class next to the entry point class",
+    ),
+    "SettingsRenderUnlisted": (
+        18,
+        "NegativeViews.unlisted",
+        "The render function of hook-tracer/card parameter settings has type negative.settings.AdvancedSettings, "
+        "which is not a settings class of the plugin; its settings classes are negative.settings.GreetingSettings, "
+        "and a callback receives only those after the values WordPress passes",
     ),
     "SettingsResponseField": (
         9,
@@ -1366,6 +1589,8 @@ PROJECT_IDS = {
     "SettingsCoreOptionChildren": "category",
     "SettingsCoreOptionWidget": "widget",
     "SettingsCoreOptionFtp": "ftp",
+    "BlocksDerivedNameInvalid": "2fa-tools",
+    "BlocksDerivedNameCore": "core",
 }
 
 # Negative fixtures whose error is in another file: the settings class they list.
@@ -1404,6 +1629,16 @@ NEGATIVE_PATHS = {
     "SettingsStaticMember": "src/negative/settings/StaticSettings.hx",
     "SettingsTypeParameter": "src/negative/settings/GenericSettings.hx",
     "SettingsUnknownMetadata": "src/negative/settings/LabelTypoSettings.hx",
+    "BlocksAttributesMarkupField": "src/negative/blocks/MarkupFieldCard.hx",
+    "BlocksAttributesAliasField": "src/negative/blocks/AliasFieldCard.hx",
+    "BlocksAttributesAbstractField": "src/negative/blocks/AbstractFieldCard.hx",
+    "BlocksAttributesPrivateField": "src/negative/blocks/PrivateFieldCard.hx",
+    "BlocksAttributesNoDefault": "src/negative/blocks/NoDefaultCard.hx",
+    "BlocksAttributesMethod": "src/negative/blocks/MethodCard.hx",
+    "BlocksAttributesEnumField": "src/negative/blocks/EnumFieldCard.hx",
+    "BlocksAttributesNotStructInit": "src/negative/blocks/PlainCard.hx",
+    "BlocksAttributesStaticMember": "src/negative/blocks/StaticCard.hx",
+    "BlocksAttributesMutable": "src/negative/blocks/MutableCard.hx",
 }
 
 # Negative fixtures that use cast, written by this script into a scratch
@@ -1454,9 +1689,7 @@ final class RouteCapabilityInlineCast {
     ),
 }
 
-# Render functions the editor entry would name: wphx passes them to the stock
-# compile as <block>=<class>.<method>(<attributes>), and the macro records the
-# settings each one takes after the attributes.
+# Defines that wphx would pass to the compile of these fixtures.
 FIXTURE_DEFINES = {
     "negative.PlannedSanitizeDropped": ["-D", "wordpress-hx-planned-settings=planned/sanitize-dropped.txt"],
     "negative.PlannedDefaultChanged": ["-D", "wordpress-hx-planned-settings=planned/default-changed.txt"],
@@ -1468,11 +1701,6 @@ FIXTURE_DEFINES = {
         "wordpress-hx-planned-settings=planned/default-changed.txt",
         "--macro",
         "wordpresshx.WordPress.checkPlannedPlugin()",
-    ],
-    "fixture.settings.Site": ["-D", "wordpress-hx-block-renders=hook-tracer/card=fixture.markup.Card.render(title:String,count:Int)"],
-    "negative.SettingsRenderUnlisted": [
-        "-D",
-        "wordpress-hx-block-renders=hook-tracer/card=negative.SettingsRenderUnlisted.render(title:String)",
     ],
     "negative.PrivateArgumentRenamed": [
         "-D",
@@ -1528,6 +1756,9 @@ def compile_fixture(
             "wordpress-hx-markup-package=fixture.markup",
             "--macro",
             "wordpresshx.WordPress.markupLane()",
+            # The editor package: the server compiles see each module as a stub (see WordPress.stubPackage).
+            "--macro",
+            'wordpresshx.WordPress.stubPackage("fixture.editor")',
             "--no-output",
             *FIXTURE_DEFINES.get(module, []),
         ],
@@ -1552,7 +1783,7 @@ def check_positive(scratch: Path, module: str, expected_name: str, project_id: s
         )
 
 
-POSITIVE_PLANS = ("hooks", "rest", "settings", "markup", "declared", "wpslug", "core", "lifecycle")
+POSITIVE_PLANS = ("hooks", "rest", "settings", "markup", "declared", "wpslug", "core", "lifecycle", "blocks")
 
 
 def check_codec_round_trip(scratch: Path) -> None:
@@ -2902,6 +3133,94 @@ def check_uninstall_adapter(scratch: Path) -> None:
             raise SystemExit(f"uninstall.php {index} behaved unexpectedly ({scenario}):\n{executed.stdout}{executed.stderr}")
 
 
+STUB_RULE = "which is browser code that only the editor compile types; if both sides need it, move it next to the entry point class"
+
+# The stub scan of WordPress.stubPackage, which stands in for Haxe's module
+# resolution: test/project-api/stubs has two source roots, a and b. Each case:
+# (module, line, token, message), with the error in a/stubfix/<module>.hx.
+# The fixture compiles with -cp b -cp a: Haxe searches the last -cp first, so a.
+STUB_SCAN_CASES = (
+    # Views is in both roots; Haxe and the scan read a's, which declares alpha.
+    ("UsesAlpha", 8, "Views.alpha", f"stubfix.UsesAlpha uses stubfix.editor.Views, {STUB_RULE}"),
+    # b's Views declares beta; neither Haxe nor the scan read it, so Haxe reports the missing field.
+    ("UsesBeta", 8, "beta", "Class<stubfix.editor.Views> has no field beta"),
+    # A module in a sub-package of the editor package.
+    ("UsesPanel", 8, "Panel.open", f"stubfix.UsesPanel uses stubfix.editor.parts.Panel, {STUB_RULE}"),
+    # A module with only Only.js.hx is a module too.
+    ("UsesOnly", 8, "Only.run", f"stubfix.UsesOnly uses stubfix.editor.Only, {STUB_RULE}"),
+    # Both.hx and Both.js.hx: a server compile reads Both.hx, so the stub has fromPlain and not fromJs.
+    ("UsesPlain", 8, "Both.fromPlain", f"stubfix.UsesPlain uses stubfix.editor.Both, {STUB_RULE}"),
+    ("UsesJs", 8, "fromJs", "Class<stubfix.editor.Both> has no field fromJs"),
+)
+
+
+# The same uses with -cp a -cp b, where Haxe searches b first: b's Views is the stub.
+STUB_ORDER_CASES = (
+    ("UsesAlpha", 8, "alpha", "Class<stubfix.editor.Views> has no field alpha"),
+    ("UsesBeta", 8, "Views.beta", f"stubfix.UsesBeta uses stubfix.editor.Views, {STUB_RULE}"),
+)
+
+
+def compile_stub_fixture(
+    module: str, plan: Path, class_path: tuple[str, str] = ("b", "a"), stubs: bool = True
+) -> subprocess.CompletedProcess[str]:
+    # The source roots define is sorted, as wphx writes it; the -cp order alone decides.
+    stub_macro = ["--macro", 'wordpresshx.WordPress.stubPackage("stubfix.editor")'] if stubs else []
+    return subprocess.run(
+        [
+            "haxe",
+            "-cp",
+            str(API),
+            "-cp",
+            class_path[0],
+            "-cp",
+            class_path[1],
+            module,
+            "-D",
+            "wordpress-hx-project-id=hook-tracer",
+            "-D",
+            "wordpress-hx-profile=wp70-release",
+            "-D",
+            "wordpress-hx-source-roots=a,b",
+            "-D",
+            f"wordpress-hx-plan-output={plan}",
+            *stub_macro,
+            "--no-output",
+        ],
+        cwd=FIXTURES / "stubs",
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+
+def check_stub_scan(scratch: Path) -> None:
+    """Every editor module imports by name, import.hx is not a module, and each use gets the error its file gives."""
+    result = compile_stub_fixture("stubfix.Imports", scratch / "stub-imports.json")
+    if result.returncode != 0:
+        raise SystemExit(f"stubfix.Imports must compile with every editor module imported by name:\n{result.stderr}")
+    # Haxe itself, without stubs, reads the Views of the root it searches first:
+    # each Views imports a missing type, so the error names the file Haxe read.
+    for class_path, read in ((("b", "a"), "a"), (("a", "b"), "b")):
+        result = compile_stub_fixture("stubfix.UsesAlpha", scratch / "stub-haxe-order.json", class_path, stubs=False)
+        views = [line.split(":")[0] for line in result.stderr.splitlines() if "/editor/Views.hx:3:" in line]
+        if views != [f"{read}/stubfix/editor/Views.hx"]:
+            raise SystemExit(f"Haxe with -cp {class_path[0]} -cp {class_path[1]} was expected to read {read}'s Views:\n{result.stderr}")
+    cases = [(module, line, token, message, ("b", "a")) for module, line, token, message in STUB_SCAN_CASES]
+    cases += [(module, line, token, message, ("a", "b")) for module, line, token, message in STUB_ORDER_CASES]
+    for module, line, token, message, class_path in cases:
+        result = compile_stub_fixture(f"stubfix.{module}", scratch / f"stub-{module}.json", class_path)
+        first = result.stderr.strip().splitlines()[0] if result.stderr.strip() else ""
+        match = ERROR.match(first)
+        if result.returncode == 0 or match is None:
+            raise SystemExit(f"stub scan {module}: a positioned error was expected:\n{result.stderr}")
+        path = f"a/stubfix/{module}.hx"
+        source_line = (FIXTURES / "stubs" / path).read_text(encoding="utf-8").splitlines()[line - 1]
+        covered = source_line[int(match["start"]) - 1 : int(match["end"]) - 1] if match["start"] else ""
+        if (match["path"], int(match["line"]), covered, match["message"]) != (path, line, token, message):
+            raise SystemExit(f"stub scan {module} with -cp {class_path[0]} -cp {class_path[1]}: unexpected error:\n  actual:   {first}\n  expected: {path}:{line} {token!r} {message}")
+
+
 def check_negative(scratch: Path, case: str, line: int, token: str, message: str, root: Path = FIXTURES) -> None:
     plan = scratch / f"{case}.json"
     result = compile_fixture(f"negative.{case}", plan, PROJECT_IDS.get(case, "hook-tracer"), root)
@@ -2947,7 +3266,9 @@ def main() -> None:
         check_positive(scratch, "fixture.wpslug.Site", "wpslug-plan.json", "wp-probe")
         check_positive(scratch, "fixture.core.Site", "core-plan.json")
         check_positive(scratch, "fixture.lifecycle.Site", "lifecycle-plan.json")
+        check_positive(scratch, "fixture.blocks.Site", "blocks-plan.json")
         check_redeclared(scratch)
+        check_stub_scan(scratch)
         check_codec_round_trip(scratch)
         for case, (line, token, message) in NEGATIVE_CASES.items():
             check_negative(scratch, case, line, token, message)
@@ -2961,6 +3282,7 @@ def main() -> None:
         "WordPressHx project API hooks, routes, and settings passed: contract table, hook, REST, and settings adapter "
         f"shapes, {len(POSITIVE_PLANS)} positive plans read and written alike on Node and the Haxe interpreter, "
         f"{len(NEGATIVE_CASES) + len(GENERATED_NEGATIVES)} positioned compile errors, "
+        f"{len(STUB_SCAN_CASES) + len(STUB_ORDER_CASES)} stub scan cases, "
         f"{len(REDECLARED_WARNINGS)} positioned warnings of re-declared core hooks"
     )
 

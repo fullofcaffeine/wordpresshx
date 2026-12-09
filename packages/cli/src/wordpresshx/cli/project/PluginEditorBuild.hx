@@ -8,7 +8,6 @@ import js.node.ChildProcess.ChildProcessSpawnSyncResult;
 import js.node.Fs;
 import js.node.Os;
 import js.node.Path;
-import wordpress.hx.compiler.php.profile.WordPressBlockRegistration;
 import wordpress.hx.compiler.php.profile.WordPressRestArgument;
 import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.NodeGlobals;
@@ -17,11 +16,13 @@ import wordpresshx.cli.closedjson.JsonReader;
 import wordpresshx.cli.closedjson.JsonValue;
 import wordpresshx.cli.project.PluginBlockRender.PluginBlockAttribute;
 import wordpresshx.cli.project.PluginBlockRender.PluginBlockValue;
+import wordpresshx.plan.PluginPlan;
 
 /**
-	One block that the editor entry declared, with the `block.json` Haxe
-	generated for it. A dynamic block (`DynamicBlock.register`) also names
-	the markup-package function that renders it on the server.
+	One block of the plugin plan, with the `block.json` the editor compile
+	wrote for it. A dynamic block also has its render function, with the
+	attributes record's fields in declaration order and the defaults that
+	`block.json` gives them.
 **/
 typedef PluginEditorBlock = {
 	final name:String;
@@ -30,31 +31,41 @@ typedef PluginEditorBlock = {
 	final render:Null<PluginBlockRender>;
 }
 
-/** The editor entry after Genes typed it: strict TSX in a private directory, and its blocks. */
+/** The editor compile after Genes typed it: strict TSX in a private directory, and the plan's blocks. */
 typedef PluginEditorCompilation = {
 	final temporaryRoot:String;
-	final entryClass:String;
-	final entryPath:String;
+
+	/** The entry point's source file, for diagnostics. */
+	final entryPath:Null<String>;
+
 	final blocks:Array<PluginEditorBlock>;
 }
 
 /**
-	The browser half of a plugin build. The module `<entry package>.editor.Editor`
-	is the editor entry: Genes compiles it to strict TSX, its
-	`StaticBlock.register` or `DynamicBlock.register` call writes the block's
-	`block.json`, and the official `@wordpress/scripts` build bundles the TSX
-	into `editor.js` plus the `editor.asset.php` dependency file WordPress
-	reads. A dynamic block's render function is in the markup package, which
-	this browser compile names but never types.
+	The browser half of a plugin build. Genes compiles the packaged
+	`wordpresshx.EditorEntry` with the project's sources: its `main` registers
+	the editor views of every block that `WordPress.plugin` declares in the
+	entry point, and the Gutenberg block builder writes each block's
+	`block.json`. The official `@wordpress/scripts` build bundles the TSX into
+	one editor script, `editor/editor.js`, with its dependency file
+	`editor/editor.asset.php`; every block's `block.json` names that script.
+	This compile sees the markup package as stubs (`WordPress.stubPackage`).
 **/
 class PluginEditorBuild {
 	static inline final TEMPORARY_PREFIX = "wordpresshx-editor-";
 	static inline final SDK_DIRECTORY = "browser-sdk";
 	static inline final CATALOG = "static-block";
-	static final CLASS_PATH = ~/^[a-z][A-Za-z0-9_]*(?:\.[a-z][A-Za-z0-9_]*)*\.[A-Z][A-Za-z0-9_]*$/;
-	static final IDENTIFIER = ~/^[A-Za-z_][A-Za-z0-9_]*$/;
+
+	/** The plugin's one editor script, from the plugin root; each `block.json` names it as `file:../../editor/editor.js`. */
+	public static inline final EDITOR_SCRIPT = "editor/editor.js";
+
+	public static inline final EDITOR_ASSET = "editor/editor.asset.php";
+
 	static final INTEGER = ~/^(?:0|-?[1-9][0-9]*)$/;
+	static final ERROR_LINE = ~/^([^:\s][^:]*\.hx):[0-9]+: (?:characters|lines) [0-9]+-[0-9]+ : /;
+	static final MODULE_FILE = ~/(\.[a-z0-9]+)?\.hx$/;
 	static final ASSET = ~/^<\?php return array\('dependencies' => array\(((?:'[a-z0-9-]+'(?:, '[a-z0-9-]+')*)?)\), 'version' => '([0-9a-f]{20})'\);\n$/;
+	static final PUBLISHED_ASSET = ~/^<\?php return array\('dependencies' => array\(((?:'[a-z0-9-]+'(?:, '[a-z0-9-]+')*)?)\), 'version' => '([0-9a-f]{20})', 'handle' => '(wphx-[a-z0-9]+(?:-[a-z0-9]+)*-editor)'\);\n$/;
 
 	/** Files `@wordpress/scripts` writes for one entry; only `editor.js` and `editor.asset.php` are published. */
 	static final BUNDLE_FILES = [
@@ -64,54 +75,94 @@ class PluginEditorBuild {
 		"externalized-dependencies.json"
 	];
 
-	/** The editor entry class, or null when no source root contains `<entry package>/editor/Editor.hx`. */
-	public static function entryClass(context:ProjectContext):Null<String> {
-		final parts = ProjectContract.string(context.bootstrap.config, "entryPoint", "project configuration").split(".");
+	/** `<entry package>.editor`, the browser package of the block views. */
+	public static function editorPackage(context:ProjectContext):String {
+		final parts = PluginMacroRuntime.entryPoint(context).split(".");
 		parts.pop();
-		final className = parts.concat(["editor", "Editor"]).join(".");
-		return entryPath(context, className) == null ? null : className;
+		return parts.concat(["editor"]).join(".");
 	}
 
-	/** Type the editor entry with Genes. Haxe errors fail as WPHX2002 with project-relative positions. */
-	public static function compile(context:ProjectContext, entryClass:String):PluginEditorCompilation {
-		final entry = entryPath(context, entryClass);
-		if (entry == null) {
-			throw new CliFailure("WPHX3500", "editor entry " + entryClass + " disappeared before typing", 6, "haxe-typing-and-plan");
+	/** The project-relative Haxe files below the editor package, in each source root, in name order. */
+	public static function editorModules(context:ProjectContext):Array<String> {
+		final relative = editorPackage(context).split(".").join("/");
+		final found:Array<String> = [];
+		for (root in context.bootstrap.sourceRoots) {
+			collectModules(context, root + "/" + relative, found);
 		}
+		return found;
+	}
+
+	static function collectModules(context:ProjectContext, directory:String, found:Array<String>):Void {
+		final absolute = Path.resolve(context.bootstrap.root, directory);
+		if (!Fs.existsSync(absolute) || !Fs.lstatSync(absolute).isDirectory()) {
+			return;
+		}
+		final names = Fs.readdirSync(absolute);
+		names.sort((left, right) -> left < right ? -1 : left > right ? 1 : 0);
+		for (name in names) {
+			final stats = Fs.lstatSync(Path.join(absolute, name));
+			if (stats.isDirectory()) {
+				collectModules(context, directory + "/" + name, found);
+			} else if (stats.isFile() && StringTools.endsWith(name, ".hx") && name != "import.hx") {
+				found.push(directory + "/" + name);
+			}
+		}
+	}
+
+	/** Type the plan's blocks with Genes. Haxe errors fail as WPHX2002 with project-relative positions. */
+	public static function compile(context:ProjectContext, plan:PluginPlan):PluginEditorCompilation {
 		final sdk = sdkRoot();
 		final haxe = haxeShim();
+		final entryPoint = PluginMacroRuntime.entryPoint(context);
+		final entry = entryPath(context, entryPoint);
 		// Genes refuses an output path below a symbolic link, such as macOS's /var/folders.
 		final temporaryRoot = Fs.mkdtempSync(temporaryPrefix());
 		try {
 			final tsxRoot = Path.join(temporaryRoot, "tsx");
 			final metadataRoot = Path.join(temporaryRoot, "metadata");
+			final apiRoot = Path.join(temporaryRoot, "api");
 			final planPath = Path.join(temporaryRoot, "static-block-plan.json");
 			Fs.mkdirSync(tsxRoot, 0x1c0);
 			Fs.mkdirSync(metadataRoot, 0x1c0);
+			PluginMacroRuntime.writeEditorApi(apiRoot);
+			final sourceRoots = [
+				for (root in context.bootstrap.sourceRoots)
+					Path.resolve(context.bootstrap.root, root)
+			];
 			final arguments = [
 				"profiles/hxx-common.hxml",
 				"-cp",
 				"../build/src",
 				"-D",
-				"wordpress_hx_browser_hxx_catalog=" + CATALOG
+				"wordpress_hx_browser_hxx_catalog=" + CATALOG,
+				"-cp",
+				apiRoot
 			];
-			for (root in context.bootstrap.sourceRoots) {
+			for (root in sourceRoots) {
 				arguments.push("-cp");
-				arguments.push(Path.resolve(context.bootstrap.root, root));
+				arguments.push(root);
 			}
 			for (argument in [
 				"-main",
-				entryClass,
+				PluginMacroRuntime.EDITOR_ENTRY_CLASS,
+				// WordPress.plugin reads only its blocks in this compile.
+				"-D",
+				"wordpress-hx-editor",
+				"-D",
+				"wordpress-hx-project-id=" + plan.slug,
+				"-D",
+				"wordpress-hx-entry-point=" + entryPoint,
+				"-D",
+				"wordpress-hx-source-roots=" + sourceRoots.join(","),
+				// The markup package is server code: this compile sees it as stubs.
+				"--macro",
+				"wordpresshx.WordPress.stubPackage('" + PluginMarkupCompiler.packageName(context) + "')",
+				"-D",
+				"wordpress_hx_block_editor_script=" + EDITOR_SCRIPT,
 				"-D",
 				"wordpress_hx_static_block_plan=" + planPath,
 				"-D",
 				"wordpress_hx_static_block_output=" + metadataRoot,
-				// One bundle in one block directory: a second block registration fails at its own call.
-				"-D",
-				"wordpress_hx_static_block_limit=1",
-				// A dynamic block's render function must be in the markup package.
-				"-D",
-				"wordpress_hx_block_render_package=" + PluginMarkupCompiler.packageName(context),
 				"-js",
 				Path.join(tsxRoot, "editor.tsx")
 			]) {
@@ -124,7 +175,7 @@ class PluginEditorBuild {
 				stdio: ["ignore", "pipe", "pipe"]
 			});
 			if (result.error != null) {
-				throw new CliFailure("WPHX2001", "could not start the Lix Haxe shim for the editor entry", 6, "haxe-typing-and-plan", entry, [
+				throw new CliFailure("WPHX2001", "could not start the Lix Haxe shim for the editor compile", 6, "haxe-typing-and-plan", entry, [
 					"Install the exact Lix package and run lix download in the browser SDK's packages/gutenberg directory."
 				]);
 			}
@@ -134,15 +185,14 @@ class PluginEditorBuild {
 						if (StringTools.trim(line).length > 0 && line.indexOf(" : Warning : ") < 0) line
 				];
 				final transcript = redact(context, sdk, temporaryRoot, errors.join("\n"));
-				throw new CliFailure("WPHX2002", transcript.length == 0 ? "editor entry typing failed" : transcript, 6, "haxe-typing-and-plan", entry,
-					["Fix the reported Haxe source error and rerun the command."]);
+				final hints = serverModuleHints(context, entry, transcript);
+				throw new CliFailure("WPHX2002", transcript.length == 0 ? "editor compile typing failed" : hints.concat([transcript]).join("\n"), 6,
+					"haxe-typing-and-plan", entry, ["Fix the reported Haxe source error and rerun the command."]);
 			}
-			final blocks = readBlocks(planPath, metadataRoot, entry, PluginMarkupCompiler.packageName(context));
 			return {
 				temporaryRoot: temporaryRoot,
-				entryClass: entryClass,
 				entryPath: entry,
-				blocks: blocks
+				blocks: readBlocks(planPath, metadataRoot, plan, entry)
 			};
 		} catch (failure:Exception) {
 			removeTree(temporaryRoot);
@@ -154,9 +204,82 @@ class PluginEditorBuild {
 	}
 
 	/**
+		One line, positioned at the import in the entry point, for each server
+		module that the editor compile failed to type. The editor compile types
+		the entry point for the browser, so every project module that the
+		entry point imports by name is typed as JavaScript too, and code that
+		needs a system platform or PHP fails there even though the server
+		compiles accept it. The editor package and the entry point itself are
+		not server modules, and the markup package is stubs; their errors need
+		no explanation.
+	**/
+	static function serverModuleHints(context:ProjectContext, entry:Null<String>, transcript:String):Array<String> {
+		final entryPoint = PluginMacroRuntime.entryPoint(context);
+		final editor = editorPackage(context);
+		final markup = PluginMarkupCompiler.packageName(context);
+		final entrySource = entry == null ? "" : Fs.readFileSync(Path.resolve(context.bootstrap.root, entry)).toString("utf8");
+		final hints:Array<String> = [];
+		final seen = new Map<String, Bool>();
+		for (line in transcript.split("\n")) {
+			if (!ERROR_LINE.match(line)) {
+				continue;
+			}
+			final file = ERROR_LINE.matched(1);
+			var module:Null<String> = null;
+			for (root in context.bootstrap.sourceRoots) {
+				if (StringTools.startsWith(file, root + "/")) {
+					module = MODULE_FILE.replace(file.substr(root.length + 1), "").split("/").join(".");
+				}
+			}
+			if (module == null
+				|| seen.exists(module)
+				|| module == entryPoint
+				|| StringTools.startsWith(module, editor + ".")
+				|| StringTools.startsWith(module, markup + ".")) {
+				continue;
+			}
+			seen.set(module, true);
+			// `import M;`, `import M as N;`, `import M.Sub;`, `using M;`, or the package's `import p.*;`.
+			final dot = module.lastIndexOf(".");
+			final wildcard = dot < 0 ? "" : "|" + module.substr(0, dot).split(".").join("\\.") + "\\.\\*";
+			final importLine = new EReg("^([ \t]*(?:import|using)[ \t]+)(" + module.split(".").join("\\.") + "(?:\\.[A-Za-z_][A-Za-z0-9_]*)?" + wildcard
+				+ ")([ \t]+(?:as|in)[ \t]+[A-Za-z_][A-Za-z0-9_]*)?[ \t]*;",
+				"m");
+			final reason = " is server code that the editor compile types as JavaScript, because it types the entry point "
+				+ entryPoint
+				+ " for the browser; guard its platform-only code (such as Sys, sys.io, or php) with #if php or #if sys";
+			if (entry != null && importLine.match(entrySource)) {
+				final before = importLine.matchedLeft();
+				final lineNumber = before.split("\n").length;
+				final column = before.length - (before.lastIndexOf("\n") + 1) + importLine.matched(1).length + 1;
+				hints.push(entry
+					+ ":"
+					+ lineNumber
+					+ ": characters "
+					+ column
+					+ "-"
+					+ (column + importLine.matched(2).length)
+					+ " : "
+					+ module
+					+ reason
+					+ ", or import it from code that only the server compiles type");
+			} else {
+				hints.push((entry == null ? "<entry point>" : entry) + ":1: characters 1-1 : " + module + reason
+					+ "; the entry point imports code that uses it");
+			}
+		}
+		return hints;
+	}
+
+	/**
 		Bundle the TSX with the official WordPress build and return the files
-		each block directory publishes: `block.json`, `editor.js`, and the
-		unchanged `editor.asset.php`.
+		the plugin publishes: each block's `block.json`, and the one editor
+		script with its dependency file. That file also names the script's
+		handle, `wphx-<slug>-editor`: WordPress 7.0 registers a `block.json`
+		script under the handle its asset file names and registers it once
+		(register_block_script_handle in wp-includes/blocks.php), so every
+		block of the plugin shares it and the editor loads it once. The
+		prefix keeps it apart from core handles such as `code-editor`.
 	**/
 	public static function bundle(context:ProjectContext, compilation:PluginEditorCompilation):Array<PluginEmittedFile> {
 		final sdk = sdkRoot();
@@ -193,14 +316,44 @@ class PluginEditorBuild {
 		validateBundleInventory(bundleRoot, compilation.entryPath);
 		final script = readText(Path.join(bundleRoot, "editor.js"), "editor bundle", "asset-build");
 		final asset = readText(Path.join(bundleRoot, "editor.asset.php"), "editor asset file", "asset-build");
-		validateAsset(asset, admittedHandles(sdk));
-		final block = compilation.blocks[0];
-		final directory = "blocks/" + block.slug + "/";
-		return [
-			new PluginEmittedFile(BlockAsset, "block-metadata", directory + "block.json", block.metadata),
-			new PluginEmittedFile(BlockAsset, "block-editor-script", directory + "editor.js", script),
-			new PluginEmittedFile(BlockAsset, "block-editor-asset", directory + "editor.asset.php", asset)
+		final admitted = admittedHandles(sdk);
+		validateAsset(asset, admitted);
+		final published = publishedAsset(asset, scriptHandle(context));
+		validatePublishedAsset(published, admitted, scriptHandle(context));
+		final files = [
+			for (block in compilation.blocks)
+				new PluginEmittedFile(BlockAsset, "block-metadata", "blocks/" + block.slug + "/block.json", block.metadata)
 		];
+		files.push(new PluginEmittedFile(BlockAsset, "block-editor-script", EDITOR_SCRIPT, script));
+		files.push(new PluginEmittedFile(BlockAsset, "block-editor-asset", EDITOR_ASSET, published));
+		return files;
+	}
+
+	/** The editor script's handle: `wphx-` and the plugin slug, then `-editor`. */
+	public static function scriptHandle(context:ProjectContext):String {
+		return "wphx-" + PluginPlanReader.configuredProjectId(context) + "-editor";
+	}
+
+	/** The dependency file `@wordpress/scripts` wrote, with the script's handle added. */
+	static function publishedAsset(asset:String, handle:String):String {
+		if (!ASSET.match(asset)) {
+			throw new CliFailure("WPHX3504", "editor.asset.php differs from the dependency file format of @wordpress/scripts 31.5.0", 6, "asset-build");
+		}
+		return "<?php return array('dependencies' => array(" + ASSET.matched(1) + "), 'version' => '" + ASSET.matched(2) + "', 'handle' => '" + handle
+			+ "');\n";
+	}
+
+	/** The published dependency file: the format above, with the plugin's handle and only admitted dependencies. */
+	static function validatePublishedAsset(source:String, admitted:Array<String>, handle:String):Void {
+		if (!PUBLISHED_ASSET.match(source) || PUBLISHED_ASSET.matched(3) != handle) {
+			throw new CliFailure("WPHX3504", "the published editor.asset.php is not the dependency file with the handle " + handle, 6, "asset-build");
+		}
+		validateAsset("<?php return array('dependencies' => array("
+			+ PUBLISHED_ASSET.matched(1)
+			+ "), 'version' => '"
+			+ PUBLISHED_ASSET.matched(2)
+			+ "');\n",
+			admitted);
 	}
 
 	/**
@@ -228,7 +381,7 @@ class PluginEditorBuild {
 	}
 
 	/** A file the build would not publish, such as a split chunk or editor CSS, must not be dropped silently. */
-	static function validateBundleInventory(bundleRoot:String, entry:String):Void {
+	static function validateBundleInventory(bundleRoot:String, entry:Null<String>):Void {
 		final names = Fs.existsSync(bundleRoot) ? Fs.readdirSync(bundleRoot) : [];
 		names.sort((left, right) -> left < right ? -1 : left > right ? 1 : 0);
 		final unexpected = [for (name in names) if (BUNDLE_FILES.indexOf(name) < 0) name];
@@ -243,7 +396,7 @@ class PluginEditorBuild {
 					+ unexpected.join(", ") : "it is missing "
 					+ missing.join(", ")),
 				6, "asset-build", entry, [
-					"Remove the dynamic import or stylesheet import from the editor entry; split chunks and editor CSS are not published yet."
+					"Remove the dynamic import or stylesheet import from the editor views; split chunks and editor CSS are not published yet."
 				]);
 		}
 	}
@@ -264,83 +417,106 @@ class PluginEditorBuild {
 		return null;
 	}
 
-	static function readBlocks(planPath:String, metadataRoot:String, entry:String, renderPackage:String):Array<PluginEditorBlock> {
-		if (!Fs.existsSync(planPath)) {
-			throw singleBlock("the editor entry declares no block", entry);
-		}
-		final names:Array<String> = [];
-		final renders:Array<Null<JsonValue>> = [];
+	/**
+		The blocks of the plan with the `block.json` the editor compile wrote
+		for each. The two compiles read the same `blocks` list of the entry
+		point, so their blocks agree unless a plan was rewritten or a project
+		macro changed one compile: the names, the order, the kind, and the
+		attributes class must be the same, and a dynamic block's `block.json`
+		attributes must be the fields of its attributes record, with the same
+		types, because the render adapter fills every field of that record.
+	**/
+	static function readBlocks(planPath:String, metadataRoot:String, plan:PluginPlan, entry:Null<String>):Array<PluginEditorBlock> {
+		final compiled:Array<{name:String, isDynamic:Bool, attributes:String}> = [];
 		try {
-			final plan = JsonReader.from(JsonParser.parse(readText(planPath, "static block plan", "haxe-typing-and-plan")), "static block plan", "WPHX3501");
-			for (value in plan.array("blocks", "WPHX3501")) {
+			final document = JsonReader.from(JsonParser.parse(readText(planPath, "static block plan", "haxe-typing-and-plan")), "static block plan",
+				"WPHX3501");
+			for (value in document.array("blocks", "WPHX3501")) {
 				final block = JsonReader.from(value, "static block", "WPHX3501");
-				names.push(block.string("name", "WPHX3501"));
-				renders.push(block.has("render") ? block.value("render", "WPHX3501") : null);
+				compiled.push({
+					name: block.string("name", "WPHX3501"),
+					isDynamic: block.string("kind", "WPHX3501") == "dynamic",
+					attributes: block.string("attributesClass", "WPHX3501")
+				});
 			}
+		} catch (failure:CliFailure) {
+			throw failure;
 		} catch (failure:Exception) {
-			throw new CliFailure("WPHX3501", "the static block plan from the editor entry is invalid: " + failure.message, 6, "haxe-typing-and-plan", entry);
+			throw new CliFailure("WPHX3501", "the static block plan from the editor compile is invalid: " + failure.message, 6, "haxe-typing-and-plan", entry);
 		}
-		if (names.length != 1) {
-			throw singleBlock("the editor entry declares " + names.length + " blocks", entry);
+		final planned = [
+			for (block in plan.blocks)
+				block.name + (block.render == null ? " static " : " dynamic ") + block.attributes
+		];
+		final typed = [
+			for (block in compiled)
+				block.name + (block.isDynamic ? " dynamic " : " static ") + block.attributes
+		];
+		if (planned.join("\n") != typed.join("\n")) {
+			throw new CliFailure("WPHX3301",
+				"the plugin plan records the blocks "
+				+ planned.join(", ")
+				+ ", but the editor compile registered "
+				+ (typed.length == 0 ? "none" : typed.join(", ")),
+				6, "haxe-typing-and-plan", entry, ["Rebuild; the plugin plan and the editor compile must come from the same build."]);
 		}
 		final blocks:Array<PluginEditorBlock> = [];
-		for (index in 0...names.length) {
-			final name = names[index];
-			if (!WordPressBlockRegistration.isBlockName(name)) {
-				throw new CliFailure("WPHX3501", "the static block plan names an invalid block " + name, 6, "haxe-typing-and-plan", entry);
-			}
-			final slug = name.substr(name.indexOf("/") + 1);
-			final metadata = readText(Path.join(metadataRoot, "blocks", slug, "block.json"), "block.json for " + name, "haxe-typing-and-plan");
-			validateMetadata(metadata, name, entry);
-			final render = renders[index];
+		for (block in plan.blocks) {
+			final slug = block.name.substr(block.name.indexOf("/") + 1);
+			final metadata = readText(Path.join(metadataRoot, "blocks", slug, "block.json"), "block.json for " + block.name, "haxe-typing-and-plan");
+			validateMetadata(metadata, block.name, entry);
+			final render = block.render;
 			blocks.push({
-				name: name,
+				name: block.name,
 				slug: slug,
 				metadata: metadata,
-				render: render == null ? null : readRender(render, metadata, name, renderPackage, entry)
+				render: render == null ? null : blockRender(block, render, metadata, entry)
 			});
 		}
 		return blocks;
 	}
 
 	/**
-		A dynamic block's render function, with its parameters checked against
-		the block's `block.json`. The render adapter type-checks each attribute
-		with these types and uses these defaults for a missing one, so they
-		must be exactly what WordPress reads: every attribute, each a string,
-		integer, or boolean with a default of that type, and no `source`.
+		A dynamic block's render function with its attributes record: each
+		field of the plan's record in declaration order, with the type and
+		default that `block.json` gives the attribute of that name. The render
+		adapter checks each attribute against these types and uses these
+		defaults for a missing one, so they must be exactly what WordPress
+		reads.
 	**/
-	static function readRender(value:JsonValue, metadata:String, name:String, renderPackage:String, entry:String):PluginBlockRender {
-		try {
-			final render = JsonReader.from(value, "render of " + name, "WPHX3501");
-			render.exact(["className", "methodName", "parameters"], "WPHX3501");
-			final className = render.string("className", "WPHX3501");
-			final methodName = render.string("methodName", "WPHX3501");
-			if (!StringTools.startsWith(className, renderPackage + ".") || !CLASS_PATH.match(className) || !IDENTIFIER.match(methodName)) {
-				throw invalidRender(name, "its render function " + className + "." + methodName + " is not in the markup package " + renderPackage, entry);
+	static function blockRender(block:PluginBlock, render:PluginRenderCall, metadata:String, entry:Null<String>):PluginBlockRender {
+		final attributes = blockAttributes(metadata, block.name, entry);
+		final fields:Array<PluginBlockAttribute> = [];
+		for (field in block.fields) {
+			final attribute = Lambda.find(attributes, candidate -> candidate.name == field.name);
+			final type = attribute == null ? null : switch attribute.value {
+				case BlockString(_): HookString;
+				case BlockInt(_): HookInt;
+				case BlockBool(_): HookBool;
+			};
+			if (attribute == null || type != field.type) {
+				throw invalidRender(block.name,
+					"the attributes record field "
+					+ field.name
+					+ ":"
+					+ field.type
+					+ " is not a block.json attribute of that type", entry);
 			}
-			final attributes = blockAttributes(metadata, name, entry);
-			final names = render.strings("parameters", "WPHX3501");
-			final parameters:Array<PluginBlockAttribute> = [];
-			for (parameter in names) {
-				final attribute = Lambda.find(attributes, candidate -> candidate.name == parameter);
-				if (attribute == null || Lambda.exists(parameters, listed -> listed.name == parameter)) {
-					throw invalidRender(name, "its render parameters do not name each block.json attribute once", entry);
-				}
-				parameters.push(attribute);
-			}
-			if (parameters.length != attributes.length) {
-				throw invalidRender(name, "its render parameters do not name each block.json attribute once", entry);
-			}
-			return {className: className, methodName: methodName, parameters: parameters};
-		} catch (failure:CliFailure) {
-			throw failure;
-		} catch (failure:Exception) {
-			throw invalidRender(name, failure.message, entry);
+			fields.push(attribute);
 		}
+		if (fields.length != attributes.length) {
+			throw invalidRender(block.name, "block.json has attributes that are not fields of the attributes record " + block.attributes, entry);
+		}
+		return {
+			className: render.className,
+			methodName: render.methodName,
+			attributesName: render.attributesName,
+			parameters: fields,
+			settings: render.settings
+		};
 	}
 
-	static function blockAttributes(metadata:String, name:String, entry:String):Array<PluginBlockAttribute> {
+	static function blockAttributes(metadata:String, name:String, entry:Null<String>):Array<PluginBlockAttribute> {
 		final fields = switch JsonReader.from(JsonParser.parse(metadata), "block.json", "WPHX3501").value("attributes", "WPHX3501") {
 			case ObjectValue(fields): fields;
 			case _: throw invalidRender(name, "block.json attributes is not an object", entry);
@@ -370,17 +546,18 @@ class PluginEditorBuild {
 			&& value <= WordPressRestArgument.INT32_MAXIMUM ? value : null;
 	}
 
-	static function invalidRender(name:String, reason:String, entry:String):CliFailure {
-		return new CliFailure("WPHX3501", "the dynamic block " + name + " in the static block plan is invalid: " + reason, 6, "haxe-typing-and-plan", entry,
-			["Report the editor entry and the exact SDK; nothing was published."]);
+	static function invalidRender(name:String, reason:String, entry:Null<String>):CliFailure {
+		return new CliFailure("WPHX3301", "the dynamic block " + name + " differs between the plugin plan and the editor compile: " + reason, 6,
+			"haxe-typing-and-plan", entry, ["Rebuild; the plugin plan and the editor compile must come from the same build."]);
 	}
 
-	static function validateMetadata(source:String, name:String, entry:String):Void {
+	static function validateMetadata(source:String, name:String, entry:Null<String>):Void {
 		try {
 			final metadata = JsonReader.from(JsonParser.parse(source), "block.json", "WPHX3501");
-			if (metadata.string("name", "WPHX3501") != name || metadata.string("editorScript", "WPHX3501") != "file:./editor.js") {
-				throw new CliFailure("WPHX3501", "block.json for " + name + " does not name the block or its adjacent editor.js", 6, "haxe-typing-and-plan",
-					entry);
+			if (metadata.string("name", "WPHX3501") != name
+				|| metadata.string("editorScript", "WPHX3501") != "file:../../" + EDITOR_SCRIPT) {
+				throw new CliFailure("WPHX3501", "block.json for " + name + " does not name the block or the plugin's editor script " + EDITOR_SCRIPT, 6,
+					"haxe-typing-and-plan", entry);
 			}
 		} catch (failure:CliFailure) {
 			throw failure;
@@ -504,12 +681,6 @@ class PluginEditorBuild {
 			throw new CliFailure("WPHX3501", label + " was not produced", 6, stage);
 		}
 		return Fs.readFileSync(path).toString("utf8");
-	}
-
-	static function singleBlock(message:String, entry:String):CliFailure {
-		return new CliFailure("WPHX3502", message + "; this build bundles exactly one block per plugin", 6, "haxe-typing-and-plan", entry, [
-			"Declare exactly one StaticBlock.register or DynamicBlock.register call in the editor entry."
-		]);
 	}
 
 	static function missingSdk(message:String):CliFailure {

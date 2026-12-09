@@ -19,7 +19,9 @@ class ScaffoldProjection {
 		final packageName = parts.join(".");
 		final roots = sourceRoots.concat(testRoots);
 		final lines = [for (root in roots) "-cp " + root];
-		// <package>.editor holds browser Haxe that Genes compiles separately; server typing skips it.
+		// <package>.editor holds browser Haxe, which only the editor compile types. wphx's server
+		// compiles also see it as stand-in classes (WordPress.stubPackage); the exclusion keeps a
+		// plain `haxe` run of this file, which has neither, from typing it.
 		lines.push("--macro include('" + packageName + "', true, ['" + packageName + ".editor'])");
 		lines.push("-D wordpress-hx");
 		lines.push("--no-output");

@@ -3,8 +3,8 @@ set -euo pipefail
 
 # Which lanes to run after the shared setup (tools, downloads and one wphx
 # build). The lanes always run in this order:
-#   checks    formatting, the strict-type scan, the project API and
-#             wordpresshx.api tests, a second wphx build that must be
+#   checks    formatting, the strict-type scan, the project API,
+#             wordpresshx.api and editor entry tests, a second wphx build that must be
 #             byte-identical, a new site typed by Haxe, the pinned Node image
 #   core      site and plugin production checks, generated-output integration
 #   rest, blocks, settings, markup
@@ -106,9 +106,11 @@ echo "scaffold gate: setup took ${SECONDS} s"
 
 if selected_lane checks; then
   start_lane checks
-  haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter" -s "${package_root}/test/rest-adapter" -s "${package_root}/test/plugin-blocks" -s "${package_root}/test/settings-adapter" -s "${package_root}/test/uninstall-adapter" -s "${package_root}/test/plugin-markup" -s "${package_root}/test/plugin-dynamic-block" -s "${package_root}/test/wordpress-api"
+  haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter" -s "${package_root}/test/rest-adapter" -s "${package_root}/test/plugin-blocks" -s "${package_root}/test/settings-adapter" -s "${package_root}/test/uninstall-adapter" -s "${package_root}/test/plugin-markup" -s "${package_root}/test/plugin-dynamic-block" -s "${package_root}/test/wordpress-api" -s "${package_root}/test/editor-entry"
   python3 "${package_root}/scripts/test-project-api.py"
   python3 "${package_root}/scripts/test-wordpress-api.py"
+  # The editor half of WordPress.plugin's blocks, compiled with Genes as wphx does.
+  python3 "${package_root}/scripts/test-editor-entry.py"
 
   if ! python3 - \
 	"${package_root}/project-api" \
@@ -164,6 +166,7 @@ if selected_lane checks; then
 	"${package_root}/test/uninstall-adapter" \
 	"${package_root}/test/plugin-markup" \
 	"${package_root}/test/plugin-dynamic-block" \
+	"${package_root}/test/editor-entry" \
 	"${package_root}/test/wordpress-api" <<'PY'
 import re
 import sys
