@@ -40,7 +40,8 @@ class PluginRestAdapter {
 		structure, read through `(array)`, and the runtime's `Array_hx`, read
 		through `->arr`). A result that does not match its declared type at
 		any depth (for example null from a handler that does not return
-		`Null<Record>`, or null for an `Array`) answers 500. Only exact values reach the typed Haxe
+		`Null<Record>`, null for an `Array`, or a value of an enum abstract
+		that is not one of its constants) answers 500. Only exact values reach the typed Haxe
 		method and the JSON response, and only the declared fields reach the
 		response.
 
@@ -56,7 +57,7 @@ class PluginRestAdapter {
 		final pathParameters = handler.parameters;
 		final isRecord = switch handler.response {
 			case ResponseRecord(_): true;
-			case ResponseValue(_) | ResponseList(_): false;
+			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseList(_): false;
 		};
 		if (handler.nullable && !isRecord) {
 			throw new wordpresshx.cli.CliFailure("WPHX5200", "only a route handler that returns a record may return null", 6, "private-php-emission");
@@ -167,6 +168,10 @@ class PluginRestAdapter {
 		return switch type {
 			case ResponseValue(value):
 				{prepare: [], check: PluginHookAdapter.typeCheck(chain, value, target)};
+			case ResponseStringEnum(values):
+				{prepare: [], check: and(chain, oneOf(target, [for (value in values) PhpString(value)]))};
+			case ResponseIntEnum(values):
+				{prepare: [], check: and(chain, oneOf(target, [for (value in values) PhpInt(value)]))};
 			case ResponseRecord(fields):
 				final prepare:Array<PhpStmt> = read ? [] : [assign(target, PhpCastArray(target))];
 				prepare.push(assign(target, PhpLongArray([
@@ -191,7 +196,11 @@ class PluginRestAdapter {
 				final loop:Array<PhpStmt> = converted.prepare.copy();
 				final itemCheck = converted.check;
 				if (itemCheck != null) {
-					loop.push(PhpIf(PhpNot(PhpParenthesized(itemCheck)), [PhpReturn(invalidResponse())]));
+					final grouped = switch itemCheck {
+						case PhpParenthesized(_): itemCheck;
+						case _: PhpParenthesized(itemCheck);
+					};
+					loop.push(PhpIf(PhpNot(grouped), [PhpReturn(invalidResponse())]));
 				}
 				loop.push(PhpAssign(PhpArrayAppend(list), element));
 				{
@@ -219,7 +228,7 @@ class PluginRestAdapter {
 
 	static function containsList(response:PluginResponse):Bool {
 		return switch response {
-			case ResponseValue(_): false;
+			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_): false;
 			case ResponseList(_): true;
 			case ResponseRecord(fields): Lambda.exists(fields, field -> containsList(field.type));
 		};
@@ -242,6 +251,29 @@ class PluginRestAdapter {
 			PhpNullableType(PhpArrayType), [
 				PhpReturn(PhpTernary(PhpInstanceOf(value, arrayClass), PhpObjectProperty(value, "arr"), PhpNull))
 			], null, documentation);
+	}
+
+	/**
+		`( 'light' === value || 'dark' === value )`: whether the value is one
+		of an enum abstract's constants, as `\in_array()` in strict mode
+		decides it. A strict comparison admits only a value of the constant's
+		own PHP type, so the constants of an enum abstract over `String`
+		admit no int and those of one over `Int` no numeric string.
+	**/
+	static function oneOf(value:PhpExpr, constants:Array<PhpExpr>):PhpExpr {
+		var any:Null<PhpExpr> = null;
+		for (constant in constants) {
+			final same = PhpBinop("===", constant, value);
+			any = any == null ? same : PhpBinop("||", any, same);
+		}
+		if (any == null) {
+			throw new wordpresshx.cli.CliFailure("WPHX5200", "an enum abstract in a REST answer needs at least one constant", 6, "private-php-emission");
+		}
+		return constants.length == 1 ? any : PhpParenthesized(any);
+	}
+
+	static function and(chain:Null<PhpExpr>, check:PhpExpr):PhpExpr {
+		return chain == null ? check : PhpBinop("&&", chain, check);
 	}
 
 	/** `$name = value;` for a variable, `target = value;` for an array element. */

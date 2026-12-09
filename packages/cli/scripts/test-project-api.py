@@ -19,7 +19,10 @@ string of one; the Int filter gets every edge value from a hand-written
 table, which must give the hand-written outcome on the host's PHP and in the
 pinned PHP 7.4 and 8.4 images (docker/images.lock.json). The core hook type
 recorder's rule (scripts/wordpress-hooks/type-matches.php) must accept
-exactly the values the adapter passes on, in the same runs.
+exactly the values the adapter passes on, in the same runs. The REST adapter
+generator must print test/rest-adapter/expected/PrivateBridge.php.txt, and
+that PHP must give the hand-written answers in the same three PHP runs,
+among them 500 for an enum abstract's value that is none of its constants.
 
 WordPress 7.0 core hooks have generated contracts in wordpresshx.CoreHooks
 (scripts/wordpress-hooks/generate.sh). Every public field of CoreHooks must
@@ -551,6 +554,29 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "show",
         "Rest.get handler negative.RouteBoolEnumAbstract.show response field power type negative.Switch is an enum "
         "abstract over Bool; a response sends an enum abstract over String or Int as its value",
+    ),
+    # The adapter answers 500 for an enum abstract's value that is none of its
+    # constants, so the build refuses a type that admits other values and
+    # constants that it cannot read.
+    "RouteEnumFromUnderlying": (
+        13,
+        "show",
+        "Rest.get handler negative.RouteEnumFromUnderlying.show response field mood type negative.Mood is an enum "
+        "abstract that converts from String, so it can hold a value that is none of its constants; remove "
+        "`from String`, or answer String",
+    ),
+    "RouteEnumWithoutConstants": (
+        10,
+        "all",
+        "Rest.get handler negative.RouteEnumWithoutConstants.all response item type negative.Nothing is an enum "
+        "abstract without constants, so no answer could pass the adapter's check",
+    ),
+    "RouteEnumComputedConstant": (
+        13,
+        "show",
+        "Rest.get handler negative.RouteEnumComputedConstant.show response field tone type negative.Tone has the "
+        "constant Bold, whose value is not a literal; a response checks each value against the constants, so write "
+        "each as a literal",
     ),
     # A typedef that contains itself would expand without end.
     "RouteRecursiveType": (
@@ -1275,6 +1301,15 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "but negative.PrivateResponseChanged.all returns Array<{id:Int,title:String}>; the adapter checks each answer "
         "against the planned type, so it must be the type the method returns",
     ),
+    # The planned constants of an enum abstract are part of the answer.
+    "PrivateResponseEnumChanged": (
+        15,
+        "lines 15-17",
+        "The plugin plan has the REST adapter check negative.PrivateResponseEnumChanged.shades for the answer "
+        'Array<String in ["light"]>, but negative.PrivateResponseEnumChanged.shades returns '
+        'Array<String in ["light","dark"]>; the adapter checks each answer against the planned type, so it must be '
+        "the type the method returns",
+    ),
     # The plan check compiles the configured entry point (FIXTURE_DEFINES), which
     # must hold the declaration.
     "EntryPointElsewhere": (
@@ -1495,6 +1530,12 @@ FIXTURE_DEFINES = {
     "negative.PrivateResponseChanged": [
         "-D",
         "wordpress-hx-private-responses=negative.PrivateResponseChanged.all=Array<String>",
+        "--macro",
+        "wordpresshx.WordPress.checkPrivateCallbacks()",
+    ],
+    "negative.PrivateResponseEnumChanged": [
+        "-D",
+        'wordpress-hx-private-responses=negative.PrivateResponseEnumChanged.shades=Array<String in ["light"]>',
         "--macro",
         "wordpresshx.WordPress.checkPrivateCallbacks()",
     ],
@@ -1923,15 +1964,20 @@ def check_adapter_shapes(scratch: Path) -> None:
         raise SystemExit(f"generated hook adapters differ from the hand-written PHP:\n{printed.stdout}{printed.stderr}")
     adapters = scratch / "hook-adapters"
     adapters.mkdir()
-    bridge = adapters / "PrivateBridge.php"
-    bridge.write_text(printed.stdout, encoding="utf-8")
-    runner = adapters / "run-adapters.php"
-    runner.write_text(ADAPTER_RUNNER, encoding="utf-8")
-    matches = adapters / "type-matches.php"
-    matches.write_bytes((REPOSITORY / "scripts/wordpress-hooks/type-matches.php").read_bytes())
-    # Every PHP notice, warning or error goes to stderr, which must stay empty.
+    (adapters / "PrivateBridge.php").write_text(printed.stdout, encoding="utf-8")
+    (adapters / "run-adapters.php").write_text(ADAPTER_RUNNER, encoding="utf-8")
+    (adapters / "type-matches.php").write_bytes((REPOSITORY / "scripts/wordpress-hooks/type-matches.php").read_bytes())
+    check_php_runs(adapters, ["run-adapters.php", "PrivateBridge.php", "type-matches.php"], ADAPTER_BEHAVIOR, "generated hook adapters")
+
+
+def check_php_runs(directory: Path, files: list[str], expected: dict[str, object], subject: str) -> None:
+    """Run PHP on `files` in `directory` (the runner, then its arguments) on the host and in each pinned image.
+
+    Each run must exit 0, write the expected JSON, and write nothing to
+    stderr, where every PHP notice, warning, or error goes.
+    """
     php = ["php", "-d", "error_reporting=-1", "-d", "display_errors=stderr"]
-    runs = [("host php", [*php, str(runner), str(bridge), str(matches)])]
+    runs = [("host php", [*php, *(str(directory / name) for name in files)])]
     for image in php_images():
         # docker run writes its own pull progress to stderr when the image is
         # not cached yet. Pull it here and refuse to pull below, so the run's
@@ -1943,8 +1989,8 @@ def check_adapter_shapes(scratch: Path) -> None:
                 image,
                 [
                     "docker", "run", "--rm", "--network", "none", "--pull", "never",
-                    "--mount", f"type=bind,src={adapters},dst=/work,readonly",
-                    image, *php, "/work/run-adapters.php", "/work/PrivateBridge.php", "/work/type-matches.php",
+                    "--mount", f"type=bind,src={directory},dst=/work,readonly",
+                    image, *php, *(f"/work/{name}" for name in files),
                 ],
             )
         )  # fmt: skip
@@ -1954,10 +2000,10 @@ def check_adapter_shapes(scratch: Path) -> None:
             observed = json.loads(executed.stdout)
         except json.JSONDecodeError:
             observed = None
-        if executed.returncode != 0 or executed.stderr or observed != ADAPTER_BEHAVIOR:
-            differing = sorted(key for key in ADAPTER_BEHAVIOR if observed is None or observed.get(key) != ADAPTER_BEHAVIOR[key])
+        if executed.returncode != 0 or executed.stderr or observed != expected:
+            differing = sorted(key for key in expected if observed is None or observed.get(key) != expected[key])
             raise SystemExit(
-                f"{label}: generated hook adapters behaved unexpectedly\n"
+                f"{label}: {subject} behaved unexpectedly\n"
                 f"exit code: {executed.returncode}\n"
                 f"differing keys: {differing if observed is not None else 'stdout is not JSON'}\n"
                 f"stderr:\n{executed.stderr}\n"
@@ -2047,7 +2093,7 @@ namespace {
     }
 }
 
-namespace Private\Probe {
+namespace Acme\Probe\Runtime {
     // Like the private runtime's Haxe Array: the items are in the public $arr list.
     final class Array_hx
     {
@@ -2109,6 +2155,13 @@ namespace Private\Probe {
             self::$calls[] = 'summary()';
             return self::$next;
         }
+
+        /** @return mixed */
+        public static function palette()
+        {
+            self::$calls[] = 'palette()';
+            return self::$next;
+        }
     }
 }
 
@@ -2125,69 +2178,100 @@ namespace {
         return array('unexpected' => gettype($value));
     };
     $results = array();
-    \Private\Probe\Notes::$next = (object) array('id' => 7, 'title' => 'Note 7', 'done' => false, 'secret' => 'not declared');
+    \Acme\Probe\Runtime\Notes::$next = (object) array('id' => 7, 'title' => 'Note 7', 'done' => false, 'secret' => 'not declared');
     $results['record'] = $describe(\Acme\Probe\PrivateBridge::show(new \WP_REST_Request(array('id' => 7), array('id' => 99))));
     $results['textId'] = $describe(\Acme\Probe\PrivateBridge::show(new \WP_REST_Request(array('id' => '7'))));
     // Another plugin can change the request; a PHP int outside Haxe's 32-bit Int range is not an Int.
     $results['wideId'] = $describe(\Acme\Probe\PrivateBridge::show(new \WP_REST_Request(array('id' => 4294967301))));
-    \Private\Probe\Notes::$next = null;
+    \Acme\Probe\Runtime\Notes::$next = null;
     $results['nullRecord'] = $describe(\Acme\Probe\PrivateBridge::show(new \WP_REST_Request(array('id' => 8))));
-    \Private\Probe\Notes::$next = (object) array('id' => 9, 'title' => 9, 'done' => true);
+    \Acme\Probe\Runtime\Notes::$next = (object) array('id' => 9, 'title' => 9, 'done' => true);
     $results['wrongField'] = $describe(\Acme\Probe\PrivateBridge::show(new \WP_REST_Request(array('id' => 9))));
-    \Private\Probe\Notes::$next = (object) array('id' => 4294967301, 'title' => 'Wide', 'done' => false);
+    \Acme\Probe\Runtime\Notes::$next = (object) array('id' => 4294967301, 'title' => 'Wide', 'done' => false);
     $results['wideField'] = $describe(\Acme\Probe\PrivateBridge::show(new \WP_REST_Request(array('id' => 10))));
     $results['noParameters'] = $describe(\Acme\Probe\PrivateBridge::status(new \WP_REST_Request(array())));
     $results['pathString'] = $describe(\Acme\Probe\PrivateBridge::greet(new \WP_REST_Request(array('name' => 'ada'), array('name' => 'mallory'))));
     $results['invalidUtf8'] = $describe(\Acme\Probe\PrivateBridge::greet(new \WP_REST_Request(array('name' => "\xFF"))));
     // A handler that returns Null<Record>: null is 404, a record is 200, a wrong record is still 500.
-    \Private\Probe\Notes::$next = null;
+    \Acme\Probe\Runtime\Notes::$next = null;
     $results['foundNull'] = $describe(\Acme\Probe\PrivateBridge::find(new \WP_REST_Request(array('id' => 11))));
-    \Private\Probe\Notes::$next = (object) array('id' => 12, 'title' => 'Note 12');
+    \Acme\Probe\Runtime\Notes::$next = (object) array('id' => 12, 'title' => 'Note 12');
     $results['foundRecord'] = $describe(\Acme\Probe\PrivateBridge::find(new \WP_REST_Request(array('id' => 12))));
-    \Private\Probe\Notes::$next = (object) array('id' => 13, 'title' => false);
+    \Acme\Probe\Runtime\Notes::$next = (object) array('id' => 13, 'title' => false);
     $results['foundWrongField'] = $describe(\Acme\Probe\PrivateBridge::find(new \WP_REST_Request(array('id' => 13))));
     $results['foundTextId'] = $describe(\Acme\Probe\PrivateBridge::find(new \WP_REST_Request(array('id' => '14'))));
     // Array<{id:Int, tags:Array<String>}>: each item and each tag is checked; undeclared fields are dropped.
-    $list = static function (array $items): \Private\Probe\Array_hx {
-        return new \Private\Probe\Array_hx($items);
+    $list = static function (array $items): \Acme\Probe\Runtime\Array_hx {
+        return new \Acme\Probe\Runtime\Array_hx($items);
     };
-    \Private\Probe\Notes::$next = $list(array(
+    \Acme\Probe\Runtime\Notes::$next = $list(array(
         (object) array('id' => 1, 'tags' => $list(array('soup', 'quick')), 'secret' => 'not declared'),
         (object) array('id' => 2, 'tags' => $list(array())),
     ));
     $results['recentRecords'] = $describe(\Acme\Probe\PrivateBridge::recent(new \WP_REST_Request(array())));
-    \Private\Probe\Notes::$next = $list(array());
+    \Acme\Probe\Runtime\Notes::$next = $list(array());
     $results['recentEmpty'] = $describe(\Acme\Probe\PrivateBridge::recent(new \WP_REST_Request(array())));
     // The handler's own Array result is read through haxe_items too: null or a PHP array answers 500.
-    \Private\Probe\Notes::$next = null;
+    \Acme\Probe\Runtime\Notes::$next = null;
     $results['recentNull'] = $describe(\Acme\Probe\PrivateBridge::recent(new \WP_REST_Request(array())));
-    \Private\Probe\Notes::$next = array((object) array('id' => 1, 'tags' => $list(array())));
+    \Acme\Probe\Runtime\Notes::$next = array((object) array('id' => 1, 'tags' => $list(array())));
     $results['recentPhpArray'] = $describe(\Acme\Probe\PrivateBridge::recent(new \WP_REST_Request(array())));
-    \Private\Probe\Notes::$next = $list(array((object) array('id' => 3, 'tags' => $list(array(5)))));
+    \Acme\Probe\Runtime\Notes::$next = $list(array((object) array('id' => 3, 'tags' => $list(array(5)))));
     $results['recentWrongTag'] = $describe(\Acme\Probe\PrivateBridge::recent(new \WP_REST_Request(array())));
-    \Private\Probe\Notes::$next = $list(array((object) array('id' => 4294967301, 'tags' => $list(array()))));
+    \Acme\Probe\Runtime\Notes::$next = $list(array((object) array('id' => 4294967301, 'tags' => $list(array()))));
     $results['recentWideId'] = $describe(\Acme\Probe\PrivateBridge::recent(new \WP_REST_Request(array())));
-    \Private\Probe\Notes::$next = $list(array((object) array('id' => 5, 'tags' => array('soup'))));
+    \Acme\Probe\Runtime\Notes::$next = $list(array((object) array('id' => 5, 'tags' => array('soup'))));
     $results['recentTagsNotHaxe'] = $describe(\Acme\Probe\PrivateBridge::recent(new \WP_REST_Request(array())));
     // {site:String, author:{name:String, posts:Int}, counts:Array<Int>}.
-    \Private\Probe\Notes::$next = (object) array(
+    \Acme\Probe\Runtime\Notes::$next = (object) array(
         'site' => 'Kitchen',
         'author' => (object) array('name' => 'Ada', 'posts' => 3, 'secret' => 'not declared'),
         'counts' => $list(array(1, 2)),
     );
     $results['summaryRecord'] = $describe(\Acme\Probe\PrivateBridge::summary(new \WP_REST_Request(array())));
-    \Private\Probe\Notes::$next = (object) array('site' => 'Kitchen', 'author' => null, 'counts' => $list(array()));
+    \Acme\Probe\Runtime\Notes::$next = (object) array('site' => 'Kitchen', 'author' => null, 'counts' => $list(array()));
     $results['summaryNoAuthor'] = $describe(\Acme\Probe\PrivateBridge::summary(new \WP_REST_Request(array())));
-    \Private\Probe\Notes::$next = (object) array('site' => 'Kitchen', 'author' => (object) array('name' => 'Ada', 'posts' => 3), 'counts' => null);
+    \Acme\Probe\Runtime\Notes::$next = (object) array('site' => 'Kitchen', 'author' => (object) array('name' => 'Ada', 'posts' => 3), 'counts' => null);
     $results['summaryNoCounts'] = $describe(\Acme\Probe\PrivateBridge::summary(new \WP_REST_Request(array())));
-    \Private\Probe\Notes::$next = (object) array(
+    \Acme\Probe\Runtime\Notes::$next = (object) array(
         'site' => 'Kitchen',
         'author' => (object) array('name' => 'Ada', 'posts' => 3),
         'counts' => $list(array('1')),
     );
     $results['summaryTextCount'] = $describe(\Acme\Probe\PrivateBridge::summary(new \WP_REST_Request(array())));
+    // {shade:Shade, ranks:Array<Rank>, owner:{name:String, rank:Rank}}: Shade's constants are
+    // 'light', 'dark' and "o'clock", Rank's -1 and 2. Each case changes one value of $palette.
+    $palette = static function (array $changes) use ($list): object {
+        $values = array_merge(array('shade' => 'dark', 'ranks' => array(-1, 2), 'rank' => 2), $changes);
+        return (object) array(
+            'shade' => $values['shade'],
+            'ranks' => $list($values['ranks']),
+            'owner' => (object) array('name' => 'Ada', 'rank' => $values['rank']),
+        );
+    };
+    $paletteCases = array(
+        'paletteRecord' => array(),
+        'paletteQuoted' => array('shade' => "o'clock"),
+        'paletteNoRanks' => array('ranks' => array()),
+        'paletteOtherShade' => array('shade' => 'purple'),
+        'paletteShadeCase' => array('shade' => 'Dark'),
+        // Loose comparison would admit these: in PHP 7.4, 0 == 'dark' and true == 'dark'.
+        'paletteShadeZero' => array('shade' => 0),
+        'paletteShadeTrue' => array('shade' => true),
+        'paletteShadeNull' => array('shade' => null),
+        'paletteOtherRank' => array('ranks' => array(-1, 3)),
+        'paletteRankText' => array('ranks' => array('2')),
+        'paletteRankFloat' => array('ranks' => array(2.0)),
+        'paletteRankTrue' => array('ranks' => array(true)),
+        'paletteOwnerRank' => array('rank' => 0),
+        'paletteOwnerRankText' => array('rank' => '-1'),
+    );
+    foreach ($paletteCases as $label => $changes) {
+        \Acme\Probe\Runtime\Notes::$next = $palette($changes);
+        $results[$label] = $describe(\Acme\Probe\PrivateBridge::palette(new \WP_REST_Request(array())));
+    }
     $results['permission'] = \Acme\Probe\PrivateBridge::can_edit_posts(new \WP_REST_Request(array()));
-    echo json_encode(array('calls' => \Private\Probe\Notes::$calls, 'checked' => $checked, 'results' => $results)), "\n";
+    echo json_encode(array('calls' => \Acme\Probe\Runtime\Notes::$calls, 'checked' => $checked, 'results' => $results)), "\n";
 }
 """
 
@@ -2200,7 +2284,10 @@ namespace {
 # 200 or 500 for a record as the others do. Arrays and nested records are
 # rebuilt as PHP lists and arrays with only their declared fields; an item, a
 # nested field, or a list that is not the runtime's Array_hx (a PHP array or
-# null), at the top or nested, answers 500.
+# null), at the top or nested, answers 500. An enum abstract's value passes
+# only when it is one of the constants, compared strictly: another string, a
+# different case, an int, a bool, null, or a numeric string or float for an
+# Int constant answers 500, in a field, an array item, or a nested record.
 REST_ADAPTER_BEHAVIOR = {
     "calls": [
         "show(7)",
@@ -2214,6 +2301,7 @@ REST_ADAPTER_BEHAVIOR = {
         "find(13)",
         *(["recent()"] * 7),
         *(["summary()"] * 4),
+        *(["palette()"] * 14),
     ],
     "checked": ["edit_posts"],
     "results": {
@@ -2241,6 +2329,20 @@ REST_ADAPTER_BEHAVIOR = {
         "summaryNoAuthor": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
         "summaryNoCounts": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
         "summaryTextCount": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
+        "paletteRecord": {"response": 200, "data": {"shade": "dark", "ranks": [-1, 2], "owner": {"name": "Ada", "rank": 2}}},
+        "paletteQuoted": {"response": 200, "data": {"shade": "o'clock", "ranks": [-1, 2], "owner": {"name": "Ada", "rank": 2}}},
+        "paletteNoRanks": {"response": 200, "data": {"shade": "dark", "ranks": [], "owner": {"name": "Ada", "rank": 2}}},
+        "paletteOtherShade": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
+        "paletteShadeCase": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
+        "paletteShadeZero": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
+        "paletteShadeTrue": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
+        "paletteShadeNull": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
+        "paletteOtherRank": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
+        "paletteRankText": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
+        "paletteRankFloat": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
+        "paletteRankTrue": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
+        "paletteOwnerRank": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
+        "paletteOwnerRankText": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
         "permission": True,
     },
 }
@@ -2271,13 +2373,11 @@ def check_rest_adapter_shapes(scratch: Path) -> None:
     expected = (PACKAGE / "test/rest-adapter/expected/PrivateBridge.php.txt").read_text(encoding="utf-8")
     if printed.returncode != 0 or printed.stdout != expected:
         raise SystemExit(f"generated REST adapters differ from the hand-written PHP:\n{printed.stdout}{printed.stderr}")
-    bridge = scratch / "RestBridge.php"
-    bridge.write_text(printed.stdout, encoding="utf-8")
-    runner = scratch / "run-rest-adapters.php"
-    runner.write_text(REST_ADAPTER_RUNNER, encoding="utf-8")
-    executed = subprocess.run(["php", str(runner), str(bridge)], text=True, capture_output=True, check=False)
-    if executed.returncode != 0 or executed.stderr or json.loads(executed.stdout) != REST_ADAPTER_BEHAVIOR:
-        raise SystemExit(f"generated REST adapters behaved unexpectedly:\n{executed.stdout}{executed.stderr}")
+    adapters = scratch / "rest-adapters"
+    adapters.mkdir()
+    (adapters / "PrivateBridge.php").write_text(printed.stdout, encoding="utf-8")
+    (adapters / "run-rest-adapters.php").write_text(REST_ADAPTER_RUNNER, encoding="utf-8")
+    check_php_runs(adapters, ["run-rest-adapters.php", "PrivateBridge.php"], REST_ADAPTER_BEHAVIOR, "generated REST adapters")
 
 
 SETTINGS_RUNNER = r"""<?php

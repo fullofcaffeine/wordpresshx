@@ -199,7 +199,7 @@
   "namespace": "Hook\\Tracer",
   "profile": "wp70-release",
   "routes": [],
-  "schema": "wordpress-hx.plugin-plan.v12",
+  "schema": "wordpress-hx.plugin-plan.v13",
   "settingsPages": [],
   "slug": "hook-tracer",
   "sourcePath": "src/fixture/core/Site.hx",

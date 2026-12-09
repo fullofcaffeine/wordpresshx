@@ -174,12 +174,12 @@
               ]
             }
           },
-          {"name": "shades", "type": {"items": "String"}},
+          {"name": "shades", "type": {"items": {"strings": ["light", "dark"]}}},
           {
             "name": "owner",
             "type": [
               {"name": "name", "type": "String"},
-              {"name": "rank", "type": "Int"}
+              {"name": "rank", "type": {"ints": [1, 2]}}
             ]
           }
         ],
@@ -205,8 +205,8 @@
           "items": [
               {"name": "score", "type": "Int"},
               {"name": "id", "type": "Int"},
-              {"name": "type", "type": "String"},
-              {"name": "status", "type": "String"},
+              {"name": "type", "type": {"strings": ["post", "page"]}},
+              {"name": "status", "type": {"strings": ["publish", "future", "draft", "pending", "private"]}},
               {"name": "title", "type": "String"},
               {"name": "slug", "type": "String"}
           ]
@@ -233,8 +233,8 @@
           "items": [
               {"name": "score", "type": "Int"},
               {"name": "id", "type": "Int"},
-              {"name": "type", "type": "String"},
-              {"name": "status", "type": "String"},
+              {"name": "type", "type": {"strings": ["post", "page"]}},
+              {"name": "status", "type": {"strings": ["publish", "future", "draft", "pending", "private"]}},
               {"name": "title", "type": "String"},
               {"name": "slug", "type": "String"}
           ]
@@ -293,7 +293,7 @@
       "permission": {"kind": "public"}
     }
   ],
-  "schema": "wordpress-hx.plugin-plan.v12",
+  "schema": "wordpress-hx.plugin-plan.v13",
   "settingsPages": [],
   "slug": "hook-tracer",
   "sourcePath": "src/fixture/rest/Site.hx",

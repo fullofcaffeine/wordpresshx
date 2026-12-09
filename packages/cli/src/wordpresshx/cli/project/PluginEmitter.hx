@@ -91,7 +91,7 @@ class PluginEmitter {
 		final privateRuntime = php.privateRuntime;
 		validate(files, plan, privateRuntime, php.markup, php.blocks, blockFiles.length > 0);
 		final planBytes = Buffer.from(ScaffoldJson.document(ScaffoldJson.object([
-			ScaffoldJson.field("schema", ScaffoldJson.text("wordpress-hx.plugin-plan.v12")),
+			ScaffoldJson.field("schema", ScaffoldJson.text("wordpress-hx.plugin-plan.v13")),
 			ScaffoldJson.field("kind", ScaffoldJson.text("plugin")),
 			ScaffoldJson.field("slug", ScaffoldJson.text(plan.slug)),
 			ScaffoldJson.field("profile", ScaffoldJson.text(plan.profile)),
