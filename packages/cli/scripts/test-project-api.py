@@ -199,7 +199,21 @@ CONSTANT_PRIORITY = (
 # The end of every message about a plan that differs from the source it was written from.
 PLANNED = "; the generated PHP follows the plan, so wphx refuses a plan that does not describe the source"
 
-NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
+
+def pcre_refusal(path: str, pattern: str, reason: str) -> re.Pattern[str]:
+    """The message for a route pattern that PHP's PCRE refuses.
+
+    WordPressHx writes the path, the route pattern, and "which PHP's PCRE
+    refuses:" exactly. What follows is PCRE2's own reason and offset, which
+    differ between the PCRE2 versions that PHP releases bundle (the same
+    [z-a] is at offset 34 on one and 35 on another), so `reason` is a regular
+    expression for its shape.
+    """
+    written = f"Rest.get path {path} gives WordPress the route pattern {pattern}, which PHP's PCRE refuses: "
+    return re.compile(re.escape(written) + reason)
+
+
+NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     # The Update URI header names the plugin's own update server. WordPress 5.8+
     # sends every installed plugin to the WordPress.org update check, and
     # WordPress.org skips a plugin whose Update URI is not its wordpress.org page.
@@ -699,19 +713,25 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "the next character as one control character, so the ( of \\c( opens no group; write the character as \\xHH",
     ),
     # The build compiles a route with a pattern of its own with PHP's
-    # preg_match, as WordPress 7.0 matches it; the reasons and offsets are
-    # PCRE2's, counted from the ^ of the shown pattern.
+    # preg_match, as WordPress 7.0 matches it. The reason is PCRE2's, matched
+    # by its shape (see pcre_refusal).
     "RoutePatternRangeOrder": (
         8,
         '"/tags/{name:[z-a]+}"',
-        "Rest.get path /tags/{name:[z-a]+} gives WordPress the route pattern ^/hook-tracer/v1/tags/(?P<name>[z-a]+)$, "
-        "which PHP's PCRE refuses: range out of order in character class at offset 35",
+        pcre_refusal(
+            "/tags/{name:[z-a]+}",
+            "^/hook-tracer/v1/tags/(?P<name>[z-a]+)$",
+            r"range out of order in character class at offset \d+",
+        ),
     ),
     "RoutePatternQuantifierOrder": (
         8,
         '"/tags/{name:x{2,1}}"',
-        "Rest.get path /tags/{name:x{2,1}} gives WordPress the route pattern ^/hook-tracer/v1/tags/(?P<name>x{2,1})$, "
-        "which PHP's PCRE refuses: numbers out of order in {} quantifier at offset 36",
+        pcre_refusal(
+            "/tags/{name:x{2,1}}",
+            "^/hook-tracer/v1/tags/(?P<name>x{2,1})$",
+            r"numbers out of order in \{\} quantifier at offset \d+",
+        ),
     ),
     "RouteDuplicateValue": (7, '"/todos/{id}/{id}"', "Rest.get path /todos/{id}/{id} names {id} twice"),
     "RouteUnbalancedPath": (7, '"/todos/{id"', "Rest.get path /todos/{id leaves {id open; close it with }"),
@@ -3368,7 +3388,9 @@ def check_stub_scan(scratch: Path) -> None:
             raise SystemExit(f"stub scan {module} with -cp {class_path[0]} -cp {class_path[1]}: unexpected error:\n  actual:   {first}\n  expected: {path}:{line} {token!r} {message}")
 
 
-def check_negative(scratch: Path, case: str, line: int, token: str, message: str, root: Path = FIXTURES) -> None:
+def check_negative(
+    scratch: Path, case: str, line: int, token: str, message: str | re.Pattern[str], root: Path = FIXTURES
+) -> None:
     plan = scratch / f"{case}.json"
     result = compile_fixture(f"negative.{case}", plan, PROJECT_IDS.get(case, "hook-tracer"), root)
     if result.returncode == 0:
@@ -3386,8 +3408,10 @@ def check_negative(scratch: Path, case: str, line: int, token: str, message: str
         covered = source_line[int(match["start"]) - 1 : int(match["end"]) - 1]
     if covered != token:
         raise SystemExit(f"{case}: error range covers {covered!r}, expected {token!r}:\n{first}")
-    if match["message"] != message:
-        raise SystemExit(f"{case}: unexpected message:\n  actual:   {match['message']}\n  expected: {message}")
+    matches = message.fullmatch(match["message"]) is not None if isinstance(message, re.Pattern) else match["message"] == message
+    if not matches:
+        shown = message.pattern if isinstance(message, re.Pattern) else message
+        raise SystemExit(f"{case}: unexpected message:\n  actual:   {match['message']}\n  expected: {shown}")
 
 
 def main() -> None:
