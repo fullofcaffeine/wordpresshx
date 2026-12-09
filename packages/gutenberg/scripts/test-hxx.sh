@@ -119,12 +119,20 @@ expect_compile_failure "wrong_ref" "String should be wordpress.hx.gutenberg.reac
 
 # Catalogs compose: a compile may select several, and two catalogs may admit
 # the same component only with identical entries. wphx's editor compile
-# selects every catalog of the profile, as the fixture does.
+# selects every catalog of the profile, read from the profile directory in
+# name order, as the fixture does.
+all_catalogs="$(
+  cd "${package_root}/src/wordpress/hx/gutenberg/profile"
+  for catalog in wp70-release.*.browser-hxx.json; do
+    catalog="${catalog#wp70-release.}"
+    printf '%s\n' "${catalog%.browser-hxx.json}"
+  done | LC_ALL=C sort | paste -sd, -
+)"
 (
   cd "${package_root}"
   "${lix_haxe}" \
     profiles/hxx-common.hxml \
-    -D wordpress_hx_browser_hxx_catalog=data-store,editor-plugin,static-block \
+    -D "wordpress_hx_browser_hxx_catalog=${all_catalogs}" \
     -cp test/catalog-fixture/src \
     -main Main \
     -js "${tooling_root}/catalog-fixture/index.tsx"

@@ -776,6 +776,13 @@ PLAN_TAMPERING = (
         '"sourcePath":"src/typed/news/Site.hx","startColumn":1,"startLine":1}]',
         "plugin block typed-news/ghost is dynamic but records no attribute fields",
     ),
+    # A sidebar whose name WordPress's editor plugin registry refuses.
+    (
+        '"editor":[]',
+        '"editor":[{"endColumn":3,"endLine":1,"kind":"sidebar","name":"Typed News","sourcePath":"src/typed/news/Site.hx",'
+        '"startColumn":1,"startLine":1}]',
+        "plugin editor entry sidebar Typed News is invalid or listed twice",
+    ),
 )
 
 

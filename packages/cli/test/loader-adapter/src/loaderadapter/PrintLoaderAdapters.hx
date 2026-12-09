@@ -92,6 +92,7 @@ final class PrintLoaderAdapters {
 			routes: [],
 			settingsPages: [],
 			blocks: [],
+			editor: [],
 			lifecycle: {
 				activate: null,
 				deactivate: null,

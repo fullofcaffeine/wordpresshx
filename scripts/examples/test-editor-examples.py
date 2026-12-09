@@ -1,0 +1,388 @@
+#!/usr/bin/env python3
+"""Build the two editor examples with `wphx build` and use them in WordPress 7.0.
+
+examples/editor-sidebar (slug todo-readiness) declares one sidebar with
+`Editor.sidebar`; examples/todo-data-store-lab (slug todo-lab) declares a
+store, an onLoad function and a sidebar. Neither has a block. With the wphx
+entry given as the first argument (packages/cli/build/wphx.js), this script:
+
+1. copies each example's committed source to a temporary directory twice and
+   runs `wphx build` in each copy: the build publishes, the browser and asset
+   stages run, the plugin folder holds exactly the files listed below, the
+   editor script depends on exactly the handles listed below, the ZIP holds
+   the folder byte for byte, and the two builds' ZIPs are byte-identical;
+   every PHP file of the plugin passes `php -l` on the pinned PHP 7.4 and
+   8.4 images (docker/images.lock.json);
+   the editor-sidebar example's generated adapter must be the hand-reviewed
+   scripts/examples/expected/todo-readiness-PrivateBridge.php, and
+   `wphx test` must pass in the data-store example;
+2. starts a fresh WordPress 7.0/MySQL site from the repository's pinned
+   images and installs each ZIP the way Plugins > Add New Plugin > Upload
+   Plugin does (Plugin_Upgrader, as the web server user), then activates it;
+3. checks in WordPress that the generated adapter, hooked to
+   enqueue_block_editor_assets, enqueues the editor extensions script once,
+   under wphx-<slug>-editor-extensions, at the plugin's editor/extensions.js,
+   in the footer, with the plugin's translations (its text domain is the
+   slug), and does nothing in a widgets editor, where wp-edit-widgets is
+   enqueued first;
+4. in Playwright (the pinned image of the blocks lane), uses each sidebar in
+   the block editor (editor-sidebar-playwright.mjs and
+   todo-data-store-lab-playwright.mjs list every step): the Options menu
+   entry with the keyboard, the controls, the store's actions and
+   subscription, the failed and retried sync, axe, focus after closing,
+   post-only visibility, one load of the editor script, no console or page
+   errors, and, for the sidebar example, the title in German for an
+   administrator whose language is German;
+5. deactivates and deletes each plugin as the Plugins screen does.
+
+Every expected value is written by hand from the examples' source and
+WordPress 7.0 behavior.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+from importlib import import_module
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts/scaffold"))
+sys.path.insert(0, str(ROOT / "scripts/examples"))
+
+plugin_production = import_module("test-plugin-production")
+plugin_blocks = import_module("test-plugin-blocks")
+
+COMPOSE_FILE = ROOT / "docker/wordpress/compose.yml"
+SERVICE = "wordpress-mysql"
+HOST = "wordpress-mysql"
+PLAYWRIGHT_IMAGE = "mcr.microsoft.com/playwright@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d"
+NODE_MODULES = ROOT / "packages/gutenberg/build-tooling/node_modules"
+TRANSLATOR = ("wordpresshx_translator", "wordpresshx-translator-test-only")
+
+# Hand-written: a plugin with editor entries and no block, hook, route or
+# setting has the main file with its header, the loader, the generated adapter
+# and its hook registration, and the editor extensions script with its
+# dependency file; it has no block script.
+PLUGIN_FILES = (
+    "includes/Bootstrap.php",
+    "includes/PrivateBridge.php",
+    "includes/autoload.php",
+    "includes/register-adapters.php",
+    "editor/extensions.asset.php",
+    "editor/extensions.js",
+)
+
+# The dependency file @wordpress/scripts writes, published unchanged.
+ASSET = re.compile(r"^<\?php return array\('dependencies' => array\((?P<deps>(?:'[a-z0-9-]+'(?:, '[a-z0-9-]+')*)?)\), 'version' => '(?P<version>[0-9a-f]{20})'\);\n$")
+
+EXAMPLES = (
+    {
+        "directory": "examples/editor-sidebar",
+        "slug": "todo-readiness",
+        "name": "Todo Studio Readiness",
+        "adapter": "Todo\\Readiness\\PrivateBridge",
+        # Editor.sidebar(Runway.render, ...): the plugin slug and the view's class name.
+        "sidebar": "todo-readiness-runway",
+        # Runway uses Button, PanelBody and ToggleControl (wp-components), useState
+        # (wp-element) and __ (wp-i18n); EditorSidebar uses registerPlugin
+        # (wp-plugins), PluginSidebar and PluginSidebarMoreMenuItem (wp-editor)
+        # and useSelect (wp-data); the TSX uses the automatic JSX runtime.
+        "dependencies": ["react-jsx-runtime", "wp-components", "wp-data", "wp-editor", "wp-element", "wp-i18n", "wp-plugins"],
+        "playwright": "editor-sidebar-playwright.mjs",
+    },
+    {
+        "directory": "examples/todo-data-store-lab",
+        "slug": "todo-lab",
+        "name": "Todo Data-Store Lab",
+        "adapter": "Todo\\Lab\\PrivateBridge",
+        "sidebar": "todo-lab-todo-panel",
+        # The same, without useState: the store goes through @wordpress/data.
+        "dependencies": ["react-jsx-runtime", "wp-components", "wp-data", "wp-editor", "wp-i18n", "wp-plugins"],
+        "playwright": "todo-data-store-lab-playwright.mjs",
+    },
+)
+
+# The sidebar example's title, and its German translation in the test's
+# language-pack file.
+SIDEBAR_TITLE = "Todo Studio readiness"
+GERMAN_TITLE = "Todo-Studio-Bereitschaft"
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise SystemExit(message)
+
+
+def copy_source(directory: str, destination: Path) -> Path:
+    """Copy the example's tracked and untracked-but-not-ignored files, as a fresh clone would have them."""
+    listed = subprocess.run(
+        ["git", "-C", str(ROOT), "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", directory],
+        check=True,
+        capture_output=True,
+    ).stdout.decode()
+    files = [Path(name) for name in listed.split("\0") if name and (ROOT / name).is_file()]
+    require(Path(directory) / "wordpress-hx.json" in files, f"{directory} is not a wphx project: {files}")
+    project = destination / Path(directory).name
+    for name in files:
+        target = project / name.relative_to(directory)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / name, target)
+    return project
+
+
+def build_example(runtime: object, example: dict[str, object], scratch: Path) -> dict[str, object]:
+    project = copy_source(str(example["directory"]), scratch)
+    documents = runtime.command(project, "build")
+    require(any(value.get("event") == "build-published" for value in documents), f"{example['slug']} did not publish: {documents}")
+    stages = {value["stage"]: value["status"] for value in documents if value.get("event") in ("stage-completed", "stage-skipped")}
+    require(stages["browser-emission"] == "passed" and stages["asset-build"] == "passed", f"{example['slug']} stages: {stages}")
+    slug = str(example["slug"])
+    plugin = project / "build/wordpress" / slug
+    published = sorted(path.relative_to(plugin).as_posix() for path in plugin.rglob("*") if path.is_file())
+    require(published == sorted((f"{slug}.php", *PLUGIN_FILES)), f"{slug} published {published}")
+    plugin_production.assert_public_plugin_permissions(plugin)
+    entries = plugin_blocks.assert_package_holds(project, slug, published)
+    match = ASSET.match((plugin / "editor/extensions.asset.php").read_text(encoding="utf-8"))
+    require(match is not None, f"{slug} extensions.asset.php is not the @wordpress/scripts dependency file")
+    dependencies = [] if match["deps"] == "" else [value[1:-1] for value in match["deps"].split(", ")]
+    require(dependencies == example["dependencies"], f"{slug} editor extensions script depends on {dependencies}")
+    return {"project": project, "plugin": plugin, "package": project / "dist" / f"{slug}.zip", "zipEntries": entries}
+
+
+def lint_php(plugin: Path) -> int:
+    """`php -l` on every PHP file of the plugin, on the pinned PHP 7.4 floor and 8.4 images."""
+    images = json.loads((ROOT / "docker/images.lock.json").read_text(encoding="utf-8"))["images"]
+    files = sorted(path.relative_to(plugin).as_posix() for path in plugin.rglob("*.php"))
+    for image in (images["php74Floor"]["reference"], images["php84Cli"]["reference"]):
+        for name in files:
+            result = subprocess.run(
+                ["docker", "run", "--rm", "--network", "none", "--mount", f"type=bind,src={plugin},dst=/plugin,readonly", image, "php", "-l", f"/plugin/{name}"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            require(result.returncode == 0, f"{name} fails php -l on {image}:\n{result.stdout}{result.stderr}")
+    return len(files)
+
+
+def build(cli: Path, scratch: Path) -> dict[str, dict[str, object]]:
+    runtime = plugin_production.Runtime(cli.parent, plugin_production.exact_environment(), cli.name)
+    built: dict[str, dict[str, object]] = {}
+    for example in EXAMPLES:
+        slug = str(example["slug"])
+        first = build_example(runtime, example, scratch / slug / "first")
+        second = build_example(runtime, example, scratch / slug / "second")
+        require(Path(first["package"]).read_bytes() == Path(second["package"]).read_bytes(), f"two builds of {slug} differ")
+        first["phpFiles"] = lint_php(Path(first["plugin"]))
+        built[slug] = first
+    adapter = (built["todo-readiness"]["plugin"] / "includes/PrivateBridge.php").read_text()
+    expected = (ROOT / "scripts/examples/expected/todo-readiness-PrivateBridge.php").read_text()
+    require(adapter == expected, f"the editor-sidebar adapter differs from the reviewed golden:\n{adapter}")
+    # wphx test exits with 0 only when every test passed.
+    runtime.command(built["todo-lab"]["project"], "test")
+    return built
+
+
+class Site:
+    """A fresh WordPress 7.0/MySQL site from the repository's pinned images."""
+
+    def __init__(self) -> None:
+        self.project = f"wordpresshx-editor-examples-{os.getpid()}"
+        self.compose = ["docker", "compose", "--project-name", self.project, "--file", str(COMPOSE_FILE), "--profile", "mysql"]
+
+    def run(self, *arguments: str) -> str:
+        result = subprocess.run([*self.compose, *arguments], text=True, stdout=subprocess.PIPE, stderr=sys.stderr, check=False)
+        if result.returncode != 0:
+            raise SystemExit(f"docker compose {' '.join(arguments)} exited {result.returncode}:\n{result.stdout}")
+        return result.stdout
+
+    def php(self, *arguments: str, user: str | None = None) -> tuple[str, object]:
+        """Run PHP in the WordPress container; return what it printed before its last line, and the last line as JSON."""
+        as_user = ["--user", user] if user else []
+        output = self.run("exec", "--no-TTY", *as_user, SERVICE, "php", *arguments).rstrip("\n")
+        before, _, last = output.rpartition("\n")
+        return before, json.loads(last)
+
+    def start(self) -> None:
+        subprocess.run([sys.executable, str(ROOT / "scripts/docker/check-image-lock.py")], check=True, stdout=sys.stderr)
+        self.down()
+        self.run("pull", "mysql", SERVICE)
+        subprocess.run([sys.executable, str(ROOT / "scripts/wordpress/verify-distribution.py")], check=True, stdout=sys.stderr)
+        self.run("up", "--detach", "--wait", "--wait-timeout", "180", "mysql", SERVICE)
+        exec_prefix = " ".join(f"'{part}'" for part in [*self.compose, "exec", "--no-TTY", SERVICE])
+        subprocess.run(
+            ["bash", "-c", f"source '{ROOT}/scripts/wordpress/wait-for-wordpress.sh' && wait_for_wordpress 120 {exec_prefix}"],
+            check=True,
+        )
+
+    def copy(self, source: Path, destination: str) -> None:
+        self.run("cp", str(source), f"{SERVICE}:{destination}")
+
+    def down(self) -> None:
+        subprocess.run([*self.compose, "down", "--volumes", "--remove-orphans"], capture_output=True, check=False)
+
+
+def install(site: Site, example: dict[str, object], package: Path) -> None:
+    slug = str(example["slug"])
+    plugin = f"{slug}/{slug}.php"
+    with zipfile.ZipFile(package) as archive:
+        files = {name.removeprefix(f"{slug}/"): hashlib.sha256(archive.read(name)).hexdigest() for name in archive.namelist()}
+    site.copy(package, f"/opt/wordpresshx/{slug}.zip")
+    html, installed = site.php("/opt/wordpresshx/plugin-zip-wordpress.php", "install", f"/opt/wordpresshx/{slug}.zip", "ziparchive", user="www-data")
+    # Plugin_Upgrader::install_strings: the message the upload screen shows after a successful install.
+    require("<p>Plugin installed successfully.</p>" in html, html)
+    require(
+        installed
+        == {
+            "canUploadPlugins": True,
+            "error": None,
+            "files": files,
+            "name": example["name"],
+            "pclZipLoaded": False,
+            "plugin": plugin,
+            "result": True,
+            "zipArchiveAvailable": True,
+        },
+        f"unexpected install of {slug}: {installed!r}",
+    )
+    bootstrap = str(example["adapter"]).replace("PrivateBridge", "Bootstrap")
+    _, activation = site.php("/opt/wordpresshx/activate-plugin.php", plugin, bootstrap)
+    require(
+        activation.get("active") is True and activation.get("error") is None and activation.get("outputBytes") == 0,
+        f"{slug} did not activate cleanly: {activation!r}",
+    )
+
+
+def check_script(site: Site, example: dict[str, object]) -> dict[str, object]:
+    slug = str(example["slug"])
+    handle = f"wphx-{slug}-editor-extensions"
+    _, post = site.php("/opt/wordpresshx/editor-examples-wordpress.php", "script", slug, str(example["adapter"]), "post")
+    require(
+        post
+        == {
+            # The asset file's dependencies, as wp_enqueue_script received them.
+            "deps": example["dependencies"],
+            "enqueued": True,
+            # 'in_footer' => true puts the script in group 1.
+            "footer": 1,
+            # One handle for the file.
+            "handlesForTheFile": [handle],
+            # add_action's default priority, 10, as the generated register-adapters.php passes it.
+            "hookedOnEditorAssets": 10,
+            "src": f"http://{HOST}/wp-content/plugins/{slug}/editor/extensions.js",
+            # The bundle depends on wp-i18n, so the plugin's translations are attached, with the slug as the text domain.
+            "textdomain": slug,
+        },
+        f"unexpected editor extensions script of {slug}: {post!r}",
+    )
+    _, widgets = site.php("/opt/wordpresshx/editor-examples-wordpress.php", "script", slug, str(example["adapter"]), "widgets")
+    # Beside wp-edit-widgets the adapter neither registers nor enqueues the script, which needs wp-editor.
+    require(
+        widgets
+        == {"deps": None, "enqueued": False, "footer": None, "handlesForTheFile": [], "hookedOnEditorAssets": 10, "src": None, "textdomain": None},
+        f"the editor extensions script of {slug} was enqueued in a widgets editor: {widgets!r}",
+    )
+    return {"handle": handle, "dependencies": len(post["deps"]), "widgetsEditor": "skipped"}
+
+
+def run_playwright(site: Site, scratch: Path, script: str, arguments: list[str]) -> dict[str, object]:
+    tooling = scratch / "playwright"
+    tooling.mkdir(exist_ok=True)
+    (tooling / script).write_bytes((ROOT / "scripts/examples" / script).read_bytes())
+    evidence = f"/work/tooling/{script}.json"
+    result = subprocess.run(
+        [
+            "docker", "run", "--rm", "--network", f"{site.project}_default", "--ipc=host",
+            "--mount", f"type=bind,src={tooling},dst=/work/tooling",
+            "--mount", f"type=bind,src={NODE_MODULES},dst=/work/node_modules,readonly",
+            "-w", "/work/tooling", PLAYWRIGHT_IMAGE,
+            "node", script, f"http://{HOST}", *arguments, evidence,
+        ],
+        stdout=sys.stderr,
+        stderr=sys.stderr,
+        check=False,
+    )
+    require(result.returncode == 0, f"{script} exited {result.returncode} (137 means the container was killed)")
+    document = json.loads((tooling / f"{script}.json").read_text())
+    require(document.get("outcome") == "passed", f"{script} failed: {document!r}")
+    return document
+
+
+def remove(site: Site, slug: str) -> None:
+    _, removed = site.php("/opt/wordpresshx/plugin-zip-wordpress.php", "remove", f"{slug}/{slug}.php", user="www-data")
+    require(
+        removed.get("deleted") is True and removed.get("directoryExists") is False and removed.get("error") is None,
+        f"unexpected removal of {slug}: {removed!r}",
+    )
+
+
+def run(cli: Path) -> dict[str, object]:
+    started = time.monotonic()
+    seconds: dict[str, int] = {}
+
+    def lap(phase: str) -> None:
+        seconds[phase] = round(time.monotonic() - started) - sum(seconds.values())
+
+    with tempfile.TemporaryDirectory(prefix="wordpresshx-editor-examples-") as raw:
+        scratch = Path(raw).resolve()
+        built = build(cli, scratch)
+        lap("build")
+        site = Site()
+        try:
+            site.start()
+            _, installed_site = site.php("/opt/wordpresshx/install.php")
+            require(installed_site == {"freshInstall": True, "installed": True, "seed": "sdk-090"}, f"unexpected install: {installed_site!r}")
+            for helper in ("scripts/scaffold/plugin-zip-wordpress.php", "compiler/wordpress/runtime/activate-plugin.php", "scripts/examples/editor-examples-wordpress.php"):
+                site.copy(ROOT / helper, "/opt/wordpresshx/" + Path(helper).name)
+            _, prepared = site.php("/opt/wordpresshx/editor-examples-wordpress.php", "prepare", *TRANSLATOR)
+            require(
+                prepared.get("home") == f"http://{HOST}" and prepared.get("translatorLocale") == "de_DE" and prepared.get("wordpressVersion") == "7.0",
+                f"unexpected site preparation: {prepared!r}",
+            )
+            _, translated = site.php("/opt/wordpresshx/editor-examples-wordpress.php", "translate", "todo-readiness", SIDEBAR_TITLE, GERMAN_TITLE)
+            require(translated == {"file": "plugins/todo-readiness-de_DE-" + hashlib.md5(b"editor/extensions.js").hexdigest() + ".json"}, f"{translated!r}")
+            lap("wordpressStart")
+            results: dict[str, object] = {}
+            for example in EXAMPLES:
+                slug = str(example["slug"])
+                install(site, example, Path(built[slug]["package"]))
+                registration = check_script(site, example)
+                arguments = [str(prepared["postId"]), str(prepared["pageId"]), str(example["sidebar"]), slug]
+                if slug == "todo-readiness":
+                    arguments += [*TRANSLATOR, str(prepared["translatorPostId"]), GERMAN_TITLE]
+                evidence = run_playwright(site, scratch, str(example["playwright"]), arguments)
+                remove(site, slug)
+                results[slug] = {
+                    "zipEntries": built[slug]["zipEntries"],
+                    "phpLint": {"files": built[slug]["phpFiles"], "php": ["7.4", "8.4"]},
+                    "script": registration,
+                    "editor": {key: evidence[key] for key in ("check", "scriptLoad", "germanScriptLoad", "unregister") if key in evidence},
+                }
+                lap(slug)
+        finally:
+            site.down()
+    return {
+        "check": "wordpresshx-editor-examples-v1",
+        "examples": results,
+        "seconds": {**seconds, "total": round(time.monotonic() - started)},
+        "outcome": "passed",
+    }
+
+
+def main() -> None:
+    if len(sys.argv) != 2:
+        raise SystemExit("usage: test-editor-examples.py <packages/cli/build/wphx.js>")
+    print(json.dumps(run(Path(sys.argv[1]).resolve()), sort_keys=True, separators=(",", ":")))
+
+
+if __name__ == "__main__":
+    main()

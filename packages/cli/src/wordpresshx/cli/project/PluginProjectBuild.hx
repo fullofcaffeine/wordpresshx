@@ -39,20 +39,19 @@ class PluginProjectBuild {
 		if (editor == null) {
 			final views = PluginEditorBuild.editorModules(context);
 			if (views.length > 0) {
-				// Until wphx builds editor extensions without blocks, nothing compiles this code.
+				// Only the blocks and editor entries of WordPress.plugin reach the editor script.
 				events.diagnostic(new CliFailure("WPHX3507",
 					"the editor package " + PluginEditorBuild.editorPackage(context) +
-					" has Haxe modules, but WordPress.plugin declares no blocks, so no editor script is built from them",
+					" has Haxe modules, but WordPress.plugin declares no blocks and no editor entries, so no editor script is built from them",
 					0, ProjectBuild.STAGES[2], views[0], [
-						"List a block in WordPress.plugin({blocks: [...]}) that uses them, or remove them; editor code that serves no block is not built yet."
+						"List a block in WordPress.plugin({blocks: [...]}) or an Editor.sidebar, Editor.store or Editor.onLoad entry in WordPress.plugin({editor: [...]}) that uses them, or remove them."
 					]), context.profileId(), buildId, "warning");
 			}
-			events.stageSkipped(ProjectBuild.STAGES[2], "plugin declares no blocks", mode);
+			events.stageSkipped(ProjectBuild.STAGES[2], "plugin declares no blocks and no editor entries", mode);
 		} else {
 			events.stageStarted(ProjectBuild.STAGES[2], payload());
 			// The derived names are what posts store, so the build names each block it registers.
-			events.stageCompleted(ProjectBuild.STAGES[2],
-				reason("Genes typed the editor views and block.json of the blocks " + [for (block in editor.blocks) block.name].join(", ")));
+			events.stageCompleted(ProjectBuild.STAGES[2], reason(editorSummary(plan, editor)));
 		}
 		events.stageStarted(ProjectBuild.STAGES[3], payload());
 		PluginBuildPublisher.plan(context, phpEmission);
@@ -67,13 +66,16 @@ class PluginProjectBuild {
 			"reportSha256" => CliJson.text(quality.reportSha256)
 		]));
 		final emission = if (editor == null) {
-			events.stageSkipped(ProjectBuild.STAGES[5], "plugin declares no blocks", mode);
+			events.stageSkipped(ProjectBuild.STAGES[5], "plugin declares no blocks and no editor entries", mode);
 			phpEmission;
 		} else {
 			events.stageStarted(ProjectBuild.STAGES[5], payload());
 			final blockFiles = PluginEditorBuild.bundle(context, editor);
-			events.stageCompleted(ProjectBuild.STAGES[5],
-				reason("@wordpress/scripts bundled " + PluginEditorBuild.EDITOR_SCRIPT + " and its editor.asset.php"));
+			events.stageCompleted(ProjectBuild.STAGES[5], reason("@wordpress/scripts bundled " + [
+				for (script in (editor.blockScript ? [PluginEditorBuild.EDITOR_SCRIPT] : [])
+					.concat(editor.extensionsScript ? [PluginEditorBuild.EXTENSIONS_SCRIPT] : []))
+					script
+			].join(" and ") + " with their asset files"));
 			PluginEmitter.assemble(plan, php, blockFiles);
 		};
 		events.stageStarted(ProjectBuild.STAGES[6], payload());
@@ -108,6 +110,22 @@ class PluginProjectBuild {
 			"manifestDigest" => CliJson.text(publication.manifestDigest)
 		]));
 		return publication;
+	}
+
+	/**
+		What the editor compile typed, with the names it registers: WordPress
+		stores block names in posts and the sidebar names in each user's
+		editor preferences, so the build names both.
+	**/
+	static function editorSummary(plan:PluginPlan, editor:PluginEditorCompilation):String {
+		final parts:Array<String> = [];
+		if (editor.blocks.length > 0) {
+			parts.push("the editor views and block.json of the blocks " + [for (block in editor.blocks) block.name].join(", "));
+		}
+		if (plan.editor.length > 0) {
+			parts.push("the editor entries " + [for (entry in plan.editor) entry.kind + " " + entry.name].join(", "));
+		}
+		return "Genes typed " + parts.join(", and ");
 	}
 
 	static function assertInputsStable(context:ProjectContext):Void {

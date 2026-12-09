@@ -8,13 +8,18 @@ set -euo pipefail
 # dependencies and version. For the first plugin, also prove that the editor
 # saves the block and the public page renders its saved markup.
 #
-# With --dynamic, install one more plugin, with a dynamic block and a static
-# block, in the same site. Prove that WordPress registered both blocks with one
-# shared editor script, the dynamic one with the generated render adapter as
-# its render_callback; that render_block() renders hostile attributes escaped
-# and mistyped ones as nothing; that both blocks are inserted through the
-# inserter, saved and rendered; and that the front end follows attributes
-# inserted and then changed in the editor.
+# With --dynamic, install one more plugin, with a dynamic block, a static
+# block and two editor entries (an onLoad function and a sidebar), in the same
+# site. Prove that WordPress registered both blocks with one shared block
+# script, with the plugin's translations, the dynamic one with the generated
+# render adapter as its render_callback; that render_block() renders hostile
+# attributes escaped and mistyped ones as nothing; that both blocks are
+# inserted through the inserter, saved and rendered, while the editor loads
+# the block script and the editor extensions script once each; that the front
+# end follows attributes inserted and then changed in the editor; and that
+# Appearance > Widgets loads the block script but not the editor extensions
+# script, whose sidebar needs wp-editor, with no _doing_it_wrong() call in any
+# request of the editor checks.
 #
 # usage: test-plugin-blocks-wordpress.sh <dependencies-json>
 #          (<generated-plugin-dir> <slug> <block-name> <version>)...
@@ -140,6 +145,11 @@ for index in "${!plugin_dirs[@]}"; do
   printf '%s\t%s\t%s\t%s\t%s\n' "${mode}" "${slugs[index]}" "${block_names[index]}" "${versions[index]}" "${probe_json}" >>"${records}"
 done
 
+# From here on, record every _doing_it_wrong() call of the browser's requests, and
+# open Appearance > Widgets, the block widgets editor, by registering a widget area.
+"${compose[@]}" exec --no-TTY "${wordpress_service}" mkdir -p /var/www/html/wp-content/mu-plugins >&2
+"${compose[@]}" cp "${repository_root}/scripts/scaffold/widgets-probe-mu-plugin.php" \
+  "${wordpress_service}:/var/www/html/wp-content/mu-plugins/widgets-probe-mu-plugin.php" >&2
 cp -f "${repository_root}/scripts/scaffold/plugin-blocks-playwright.mjs" "${tooling_root}/plugin-blocks-playwright.mjs"
 cp -f "${repository_root}/scripts/scaffold/plugin-dynamic-block-playwright.mjs" "${tooling_root}/plugin-dynamic-block-playwright.mjs"
 dynamic_block=""
@@ -161,6 +171,14 @@ docker run --rm --network "${project_name}_default" --ipc=host \
   || playwright_status=$?
 if (( playwright_status != 0 )); then
   echo "the Playwright editor check exited ${playwright_status} (137 means the container was killed)" >&2
+  exit 1
+fi
+# No request of the editor checks, the widgets editor included, called _doing_it_wrong():
+# in the widgets editor WordPress loads every block's editor script, and refuses wp-editor
+# (wp_check_widget_editor_deps), which the dynamic plugin's sidebar needs.
+doing_it_wrong_json="$(wordpress_php doing-it-wrong "${slugs[0]}" "${block_names[0]}")"
+if [[ "${doing_it_wrong_json}" != "[]" ]]; then
+  echo "WordPress reported _doing_it_wrong() during the editor checks: ${doing_it_wrong_json}" >&2
   exit 1
 fi
 if [[ -z "${dynamic_index}" ]]; then
@@ -202,9 +220,14 @@ def check_dynamic(slug: str, block_name: str, version: str, document: dict[str, 
     }
     if document.get("block") != expected_block:
         raise SystemExit(f"WordPress registered a different {block_name}: {document.get('block')!r}")
+    # block.json registers the block script (in the header: WordPress passes no arguments),
+    # with the plugin's translations, because block.json names the text domain and the
+    # card's edit view uses __ (wp-i18n). The editor extensions script is separate.
     expected_script = {
         "deps": json.loads(dynamic_dependencies_source),
+        "footer": False,
         "src": f"http://wordpress-mariadb/wp-content/plugins/{slug}/editor/editor.js",
+        "textdomain": slug,
         "ver": version,
     }
     if document.get("scripts") != {handle: expected_script}:
@@ -282,9 +305,13 @@ with open(records_path, encoding="utf-8") as handle:
         }
         if document.get("block") != expected_block:
             raise SystemExit(f"WordPress registered a different {block_name}: {document.get('block')!r}")
+        # Registered by block.json, in the header; the note's views use no __, so the script
+        # has no wp-i18n dependency and no translations.
         expected_script = {
             "deps": json.loads(dependencies_source),
+            "footer": False,
             "src": f"http://wordpress-mariadb/wp-content/plugins/{slug}/editor/editor.js",
+            "textdomain": None,
             "ver": version,
         }
         if document.get("scripts") != {handle: expected_script}:
@@ -309,7 +336,8 @@ if dynamic_dependencies_source != "null":
         raise SystemExit(f"dynamic block check failed: {dynamic_blocks!r} {dynamic_editor!r}")
     summary["dynamic"] = dict(
         dynamic_blocks[0],
-        editor="two-blocks-inserted-saved-rendered-one-script, hostile-insert-then-edit-follows-on-front-end",
+        editor="two-blocks-inserted-saved-rendered-block-and-extensions-scripts-once, hostile-insert-then-edit-follows-on-front-end",
+        widgetsEditor="block-script-only-no-doing-it-wrong",
     )
 elif dynamic_blocks or dynamic_editor is not None:
     raise SystemExit("a dynamic block was checked without --dynamic")

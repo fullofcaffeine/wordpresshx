@@ -33,7 +33,7 @@ final class PhpTargetRules {
 	public static inline final ITEMS_METHOD = "haxe_items";
 
 	/** Methods that the adapter class declares for itself, compared as `adapterMethodKey` compares names. */
-	static final ADAPTER_METHODS = ["registerrestroutes", "registerblocks", ITEMS_METHOD];
+	static final ADAPTER_METHODS = ["registerrestroutes", "registerblocks", "enqueueeditorextensions", ITEMS_METHOD];
 
 	/** A relative PHP namespace, such as `Recipe\Cards`. */
 	public static function validNamespace(namespace:String):Bool {

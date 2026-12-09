@@ -134,6 +134,7 @@ final class PrintSettings {
 			routes: [],
 			settingsPages: [page, welcome],
 			blocks: [],
+			editor: [],
 			lifecycle: {
 				activate: null,
 				deactivate: null,

@@ -1,15 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# The Gutenberg SDK's typed editor plugin surface, without WordPress: the profile and
+# dependency pins, formatting and the weak-type scan, two identical Genes
+# compiles of the raw-SDK fixture in test/editor-plugin-fixture, the negative fixtures,
+# strict TypeScript and two @wordpress/scripts bundles. The example built from
+# it with `wphx build`, examples/editor-sidebar, is installed from its ZIP and used in
+# WordPress 7.0 by scripts/examples/test-editor-examples.sh.
+
 package_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 repository_root="$(git -C "${package_root}" rev-parse --show-toplevel)"
 node_image="docker.io/library/node@sha256:b04ce4ae4e95b522112c2e5c52f781471a5cbc3b594527bcddedee9bc48c03a0"
-php74_image="docker.io/library/php@sha256:620a6b9f4d4feef2210026172570465e9d0c1de79766418d3affd09190a7fda5"
-php84_image="docker.io/library/php@sha256:6d4c0213d8e0ef5bfdbd1fb355ae33a36c203b0ea91c9996c15db11def0f1367"
-skip_wordpress=false
 
+# --skip-wordpress is accepted for older callers and changes nothing: this
+# script starts no WordPress.
 if [[ "${1:-}" == "--skip-wordpress" ]]; then
-  skip_wordpress=true
   shift
 fi
 if (( $# != 0 )); then
@@ -90,7 +95,7 @@ fi
     -s "${package_root}/src/wordpress/hx/gutenberg/components/ToggleControl.hx" \
     -s "${package_root}/src/wordpress/hx/gutenberg/components/ToggleControlProps.hx" \
     -s "${package_root}/src/wordpress/hx/gutenberg/hxx/_internal/BrowserHxxProfile.hx" \
-    -s "${repository_root}/examples/editor-sidebar/src" \
+    -s "${package_root}/test/editor-plugin-fixture/src" \
     -s "${package_root}/test-negative-editor"
 )
 
@@ -99,7 +104,7 @@ python3 "${weak_type_guard}" --self-test
 python3 "${weak_type_guard}" \
   "${repository_root}/packages/hxx/src" \
   "${package_root}/src" \
-  "${repository_root}/examples/editor-sidebar/src" \
+  "${package_root}/test/editor-plugin-fixture/src" \
   "${package_root}/test-negative-editor"
 
 temporary_parent="${package_root}/.sdk063-tmp"
@@ -165,7 +170,6 @@ cp -f "${package_root}/editor-tooling/package.json" "${tooling_root}/package.jso
 cp -f "${package_root}/editor-tooling/package-lock.json" "${tooling_root}/package-lock.json"
 cp -f "${package_root}/build-tooling/webpack.config.cjs" "${tooling_root}/webpack.config.cjs"
 cp -f "${package_root}/scripts/verify-editor.mjs" "${tooling_root}/verify-editor.mjs"
-cp -f "${package_root}/scripts/run-editor-playwright.mjs" "${tooling_root}/run-editor-playwright.mjs"
 
 container_build_root="/repo/packages/gutenberg/.sdk063-tmp/$(basename "${build_root}")"
 container_replay_root="/repo/packages/gutenberg/.sdk063-tmp/$(basename "${replay_root}")"
@@ -204,44 +208,7 @@ docker run --rm \
       /repo/packages/gutenberg "$1" "$2" /tooling
   ' _ "${container_build_root}" "${container_replay_root}"
 
-for generated_root in "${build_root}" "${replay_root}"; do
-  python3 "${package_root}/scripts/emit-editor-plugin.py" \
-    --plan "${generated_root}/asset-plan.json" \
-    --bundle-root "${generated_root}/build/production" \
-    --output-root "${generated_root}/wordpress-plugin"
-done
-diff -ru "${build_root}/wordpress-plugin" "${replay_root}/wordpress-plugin"
-
-for image in "${php74_image}" "${php84_image}"; do
-  docker run --rm --network none \
-    --mount "type=bind,src=${build_root}/wordpress-plugin,dst=/plugin,readonly" \
-    "${image}" php -l /plugin/wordpresshx-sdk063-editor.php
-done
-
-if [[ "${skip_wordpress}" != "true" ]]; then
-  bash "${package_root}/scripts/run-wordpress-editor-lane.sh" \
-    "${build_root}/wordpress-plugin" \
-    "${build_root}/asset-plan.json" \
-    "${tooling_root}" \
-    "${evidence_root}"
-fi
-
-if [[ -n "${SDK063_VISUAL_OUTPUT:-}" ]]; then
-  mkdir -p -- "${SDK063_VISUAL_OUTPUT}"
-  visual_output="$(cd "${SDK063_VISUAL_OUTPUT}" && pwd -P)"
-  case "${visual_output}" in
-    /|"${repository_root}"|"${package_root}")
-      echo "refusing unsafe SDK063_VISUAL_OUTPUT: ${visual_output}" >&2
-      exit 1
-      ;;
-  esac
-  cp -rf "${build_root}/wordpress-plugin" "${visual_output}/wordpress-plugin"
-  cp -f "${build_root}/asset-plan.json" "${visual_output}/asset-plan.json"
-  if [[ -s "${evidence_root}/editor-sidebar.png" ]]; then
-    cp -f "${evidence_root}/editor-sidebar.png" "${visual_output}/editor-sidebar.png"
-    cp -f "${evidence_root}/editor-sidebar.png.json" "${visual_output}/editor-sidebar.png.json"
-  fi
-  echo "SDK-063 editor evidence written to ${visual_output}"
-fi
+# The plugin, its WordPress 7.0 install from the ZIP and the Playwright checks
+# are the wphx-built example's: scripts/examples/test-editor-examples.sh.
 
 echo "SDK-063 typed Gutenberg editor plugin gate passed"

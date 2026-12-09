@@ -35,6 +35,11 @@ class PluginPlanTools {
 		];
 	}
 
+	/** Whether the plugin has an editor script: it declares blocks or `editor` entries. */
+	public static function hasEditorScript(plan:PluginPlan):Bool {
+		return plan.blocks.length > 0 || plan.editor.length > 0;
+	}
+
 	/**
 		Hook callbacks outside the markup package, route handlers, setting
 		sanitize callbacks, and loaders are compiled by stock Haxe, so they are

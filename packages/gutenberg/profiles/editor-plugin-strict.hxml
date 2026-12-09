@@ -1,8 +1,5 @@
 profiles/hxx-common.hxml
 -D wordpress_hx_browser_hxx_catalog=editor-plugin
 -D js-source-map
-# The source is the example in examples/editor-sidebar/src. Genes names files outside
-# this root haxe://classpath/...; the repository root keeps it a relative path.
--D genes.source_map_root=../..
--cp ../../examples/editor-sidebar/src
+-cp test/editor-plugin-fixture/src
 -main todo.readiness.Main

@@ -67,7 +67,7 @@ class PluginEmitter {
 				}
 			}
 		}
-		final files = if (privateRuntime == null && registrations.length == 0 && markup == null) {
+		final files = if (privateRuntime == null && !plan.hasEditorScript() && markup == null) {
 			final artifact = new Wp70PhpProfile().emitPlugin(bootstrap);
 				[
 					for (file in artifact.files)
@@ -127,6 +127,14 @@ class PluginEmitter {
 			ScaffoldJson.field("routes", ScaffoldJson.array([for (route in plan.routes) routeValue(route)])),
 			ScaffoldJson.field("settingsPages", ScaffoldJson.array([for (page in plan.settingsPages) settingsPageValue(page)])),
 			ScaffoldJson.field("blocks", ScaffoldJson.array([for (block in plan.blocks) blockValue(block)])),
+			ScaffoldJson.field("editor", ScaffoldJson.array([
+				for (entry in plan.editor)
+					ScaffoldJson.object([
+						ScaffoldJson.field("kind", ScaffoldJson.text(entry.kind)),
+						ScaffoldJson.field("name", ScaffoldJson.text(entry.name)),
+						ScaffoldJson.field("source", sourceValue(entry.location))
+					])
+			])),
 			ScaffoldJson.field("lifecycle", ScaffoldJson.object([
 				ScaffoldJson.field("activate", lifecycleValue(plan.lifecycle.activate)),
 				ScaffoldJson.field("deactivate", lifecycleValue(plan.lifecycle.deactivate)),
@@ -310,7 +318,7 @@ class PluginEmitter {
 	static function validate(files:Array<PluginEmittedFile>, plan:PluginPlan, runtime:Null<PluginPrivateRuntime>, markup:Null<PluginMarkupCompilation>,
 			blocks:Array<PluginEditorBlock>, withBlockFiles:Bool):Void {
 		final expected = runtime == null
-			&& blocks.length == 0
+			&& !plan.hasEditorScript()
 			&& markup == null ? [plan.slug + ".php", "includes/Bootstrap.php", "includes/autoload.php"] : [
 				plan.slug + ".php",
 				"includes/Bootstrap.php",
@@ -336,7 +344,8 @@ class PluginEmitter {
 		final expectedBlockFiles = withBlockFiles ? [
 			for (block in blocks)
 				"blocks/" + block.slug + "/block.json"
-		].concat(blocks.length == 0 ? [] : [PluginEditorBuild.EDITOR_ASSET, PluginEditorBuild.EDITOR_SCRIPT]) : [];
+		].concat(blocks.length == 0 ? [] : [PluginEditorBuild.EDITOR_ASSET, PluginEditorBuild.EDITOR_SCRIPT])
+			.concat(plan.editor.length == 0 ? [] : [PluginEditorBuild.EXTENSIONS_ASSET, PluginEditorBuild.EXTENSIONS_SCRIPT]) : [];
 		final actualBlockFiles = [for (file in files) if (file.lane == BlockAsset) file.relativePath];
 		actualBlockFiles.sort(compareText);
 		expectedBlockFiles.sort(compareText);

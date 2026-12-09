@@ -1,40 +1,46 @@
 package todo.lab;
 
-import todo.lab.TodoDomain;
-import todo.lab.TodoDomain.SyncStatus;
 import todo.lab.TodoDomain.SyncResult;
+import todo.lab.TodoDomain.SyncStatus;
 import todo.lab.TodoDomain.TodoPriority;
 
-class TodoDomainTest {
-	public static function main():Void {
+/**
+	`wphx test` (`npm test`) runs each public static function here on the
+	Haxe interpreter; a test fails when it throws. The editor script runs the
+	same reducer and selector as JavaScript in the block editor.
+**/
+final class TodoDomainTest {
+	public static function toggleCompletesATaskAndKeepsTheOldState():Void {
 		final initial = TodoDomain.initial();
-		equal(TodoDomain.remaining(initial), 2, "initial remaining count");
-
+		equal(2, TodoDomain.remaining(initial));
 		final toggled = TodoDomain.reduce(initial, TodoDomain.toggleTask("invite-review"));
-		equal(TodoDomain.remaining(toggled), 1, "toggle selector result");
-		equal(initial.tasks[1].complete, false, "reducer preserved prior state");
-		equal(toggled.revision, 1, "toggle revision");
-
-		final review = TodoDomain.reduce(toggled, TodoDomain.toggleReview());
-		equal(review.reviewRequired, true, "review action");
-		final focused = TodoDomain.reduce(review, TodoDomain.cyclePriority());
-		equal(focused.priority, TodoPriority.Focused, "priority action");
-
-		final loading = TodoDomain.reduce(focused, TodoDomain.syncStarted());
-		equal(loading.syncStatus, SyncStatus.Loading, "loading state");
-		final failed = TodoDomain.reduce(loading, TodoDomain.syncFailed(SyncResult.OfflineRehearsal));
-		equal(failed.syncStatus, SyncStatus.Error, "error state");
-		equal(failed.syncResult, SyncResult.OfflineRehearsal, "typed error payload");
-		final recovered = TodoDomain.reduce(failed, TodoDomain.syncSucceeded(SyncResult.PreviewSynchronized));
-		equal(recovered.syncStatus, SyncStatus.Ready, "recovery state");
-		equal(recovered.syncResult, SyncResult.PreviewSynchronized, "typed success payload");
-
-		trace("SDK-064 pure reducer, action, and selector checks passed");
+		equal(1, TodoDomain.remaining(toggled));
+		equal(false, initial.tasks[1].complete);
+		equal(1, toggled.revision);
 	}
 
-	private static function equal<T>(actual:T, expected:T, label:String):Void {
+	public static function reviewAndPriorityChange():Void {
+		final review = TodoDomain.reduce(TodoDomain.initial(), TodoDomain.toggleReview());
+		equal(true, review.reviewRequired);
+		final focused = TodoDomain.reduce(review, TodoDomain.cyclePriority());
+		equal(TodoPriority.Focused, focused.priority);
+		equal(2, focused.revision);
+	}
+
+	public static function failedSyncRecovers():Void {
+		final loading = TodoDomain.reduce(TodoDomain.initial(), TodoDomain.syncStarted());
+		equal(SyncStatus.Loading, loading.syncStatus);
+		final failed = TodoDomain.reduce(loading, TodoDomain.syncFailed(SyncResult.OfflineRehearsal));
+		equal(SyncStatus.Error, failed.syncStatus);
+		equal(SyncResult.OfflineRehearsal, failed.syncResult);
+		final recovered = TodoDomain.reduce(failed, TodoDomain.syncSucceeded(SyncResult.PreviewSynchronized));
+		equal(SyncStatus.Ready, recovered.syncStatus);
+		equal(SyncResult.PreviewSynchronized, recovered.syncResult);
+	}
+
+	static function equal<T>(expected:T, actual:T):Void {
 		if (actual != expected) {
-			throw '${label}: expected ${expected}, received ${actual}';
+			throw new haxe.Exception('expected ${expected}, received ${actual}');
 		}
 	}
 }

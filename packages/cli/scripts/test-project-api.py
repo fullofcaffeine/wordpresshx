@@ -1518,6 +1518,95 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         '{title: "Card", category: Widgets, edit: NoteViews.edit}',
         "Blocks.dynamicBlock needs render, the markup function that writes the block's HTML on the server",
     ),
+    # Editor entries (Editor.sidebar, Editor.store, Editor.onLoad) in the
+    # server compile, which sees the editor package fixture.editor as stubs.
+    "EditorEntryNotCall": (
+        10,
+        "Board.watch",
+        "Each WordPress.plugin editor entry must be exactly one Editor.sidebar, Editor.store or Editor.onLoad call",
+    ),
+    "EditorNotArray": (
+        10,
+        "Board.entries",
+        "WordPress.plugin editor must be an inline array of Editor.sidebar, Editor.store and Editor.onLoad calls",
+    ),
+    "EditorOutsidePlugin": (9, "Editor.onLoad(Board.watch)", "Editor.onLoad must be listed in WordPress.plugin({editor: [...]})"),
+    "EditorMemberOutsideEditor": (
+        10,
+        "NegativeTitles.decorate",
+        "Editor.onLoad names browser code: the function must be a public static function () -> Void of a class in the "
+        "editor package, which only the editor compile types",
+    ),
+    "EditorSidebarViewNotMember": (
+        10,
+        "() -> null",
+        "Editor.sidebar names browser code: its view must be a public static function () -> ReactNode of a class in "
+        "the editor package, which only the editor compile types",
+    ),
+    "EditorStoreTwice": (
+        10,
+        "Board.store",
+        "Editor.store lists fixture.editor.Board.store twice; WordPress's data registry registers a store once",
+    ),
+    "EditorOnLoadTwice": (
+        10,
+        "Board.watch",
+        "Editor.onLoad lists fixture.editor.Board.watch twice; the editor script would call it twice",
+    ),
+    "EditorSidebarDuplicateName": (
+        12,
+        "Readiness.compact",
+        "Two sidebars are named hook-tracer-readiness; WordPress registers one editor plugin per name, so give one of "
+        'them another name with name: "..."',
+    ),
+    "EditorSidebarNoTitle": (
+        10,
+        '{postTypes: ["post"]}',
+        "Editor.sidebar needs title, the literal text that heads the sidebar and labels its entry in the editor's "
+        "Options menu",
+    ),
+    "EditorSidebarTitleNotLiteral": (
+        10,
+        "Board.title",
+        "Editor.sidebar title must be a literal string; the editor script translates it with the plugin's text domain",
+    ),
+    "EditorSidebarTitleSpaces": (
+        10,
+        '"Readiness "',
+        "Editor.sidebar title must be 1 to 100 characters, without line breaks, other control characters, or spaces "
+        "at either end",
+    ),
+    "EditorSidebarUnknownOption": (10, '"yes"', "Editor.sidebar has no option icon; its options are title, postTypes and name"),
+    "EditorSidebarNameOneWord": (
+        10,
+        '"readiness"',
+        "Editor.sidebar name readiness must be two or more words of lowercase letters and digits joined by hyphens, "
+        'starting with a letter, such as "hook-tracer-readiness"',
+    ),
+    "EditorSidebarNameNotLiteral": (
+        10,
+        "Board.title",
+        'Editor.sidebar name must be a literal string, such as "hook-tracer-readiness"',
+    ),
+    "EditorSidebarDerivedNameInvalid": (
+        10,
+        "Readiness.render",
+        "Editor.sidebar would name the sidebar 2fa-tools-readiness from the plugin slug and the class name Readiness, "
+        "but a sidebar name is two or more words of lowercase letters and digits joined by hyphens, starting with a "
+        'letter; give the sidebar a name, such as name: "my-2fa-tools-readiness"',
+    ),
+    "EditorSidebarPostTypesEmpty": (
+        10,
+        "[]",
+        "Editor.sidebar postTypes lists no post type; leave it out to show the sidebar in every block editor",
+    ),
+    "EditorSidebarPostTypeInvalid": (
+        11,
+        '"Page"',
+        "Editor.sidebar post type Page is not a post type name: a lowercase letter, then up to 19 lowercase letters, "
+        "digits or underscores",
+    ),
+    "EditorSidebarPostTypeTwice": (11, '"post"', "Editor.sidebar postTypes lists post twice"),
     "BlocksEntryNotCall": (
         9,
         "banner",
@@ -1949,6 +2038,7 @@ PROJECT_IDS = {
     "SettingsCoreOptionWidget": "widget",
     "SettingsCoreOptionFtp": "ftp",
     "BlocksDerivedNameInvalid": "2fa-tools",
+    "EditorSidebarDerivedNameInvalid": "2fa-tools",
     "BlocksDerivedNameCore": "core",
 }
 
@@ -2155,7 +2245,7 @@ def check_positive(scratch: Path, module: str, expected_name: str, project_id: s
         )
 
 
-POSITIVE_PLANS = ("hooks", "rest", "settings", "markup", "declared", "wpslug", "core", "lifecycle", "blocks")
+POSITIVE_PLANS = ("hooks", "rest", "settings", "markup", "declared", "wpslug", "core", "lifecycle", "blocks", "extensions")
 
 
 def check_codec_round_trip(scratch: Path) -> None:
@@ -2940,6 +3030,238 @@ def check_rest_adapter_shapes(scratch: Path) -> None:
     (adapters / "PrivateBridge.php").write_text(printed.stdout, encoding="utf-8")
     (adapters / "run-rest-adapters.php").write_text(REST_ADAPTER_RUNNER, encoding="utf-8")
     check_php_runs(adapters, ["run-rest-adapters.php", "PrivateBridge.php"], REST_ADAPTER_BEHAVIOR, "generated REST adapters")
+
+
+LOADER_ADAPTER_RUNNER = r"""<?php
+declare(strict_types=1);
+
+namespace Acme\Probe\Runtime {
+    // Stands in for the stock-Haxe Array of the private runtime.
+    final class Array_hx
+    {
+        /** @var array<int, mixed> */
+        public $arr;
+
+        /** @param array<int, mixed> $arr */
+        public function __construct(array $arr)
+        {
+            $this->arr = $arr;
+        }
+    }
+
+    // The attributes class in the private runtime: the @:structInit constructor
+    // takes the fields in declaration order, natively typed.
+    final class Shelf
+    {
+        /** @var int */
+        public $size;
+        /** @var string */
+        public $label;
+
+        public function __construct(int $size, string $label)
+        {
+            $this->size = $size;
+            $this->label = $label;
+        }
+    }
+
+    // The loaders: each returns what the scenario in $mode asks for, as stock
+    // Haxe would hand it over (an Array_hx of anonymous objects), or a value
+    // that breaks the declared type.
+    final class Shelves
+    {
+        /** @var string */
+        public static $mode = 'ok';
+        /** @var list<string> */
+        public static $calls = array();
+
+        /** @return mixed */
+        public static function newest(Shelf $shelf)
+        {
+            self::$calls[] = 'newest(' . $shelf->size . ',' . $shelf->label . ')';
+            $post = static function (array $fields): object {
+                return (object) $fields;
+            };
+            switch (self::$mode) {
+                case 'ok':
+                    return new Array_hx(array(
+                        $post(array('id' => 7, 'title' => '<script>alert(1)</script> & "x"', 'status' => 'publish', 'secret' => 'not copied')),
+                        $post(array('id' => 2147483647, 'title' => '', 'status' => 'draft')),
+                    ));
+                case 'empty':
+                    return new Array_hx(array());
+                case 'null':
+                    return null;
+                case 'plain-array':
+                    return array($post(array('id' => 1, 'title' => 'a', 'status' => 'publish')));
+                case 'null-item':
+                    return new Array_hx(array(null));
+                case 'wide-int':
+                    return new Array_hx(array($post(array('id' => 2147483648, 'title' => 'a', 'status' => 'publish'))));
+                case 'numeric-string':
+                    return new Array_hx(array($post(array('id' => '7', 'title' => 'a', 'status' => 'publish'))));
+                case 'missing-title':
+                    return new Array_hx(array($post(array('id' => 1, 'status' => 'publish'))));
+                case 'other-status':
+                    return new Array_hx(array($post(array('id' => 1, 'title' => 'a', 'status' => 'trash'))));
+                case 'markup-status':
+                    return new Array_hx(array($post(array('id' => 1, 'title' => 'a', 'status' => '<b>publish</b>'))));
+                default:
+                    return 'not a list';
+            }
+        }
+
+        /** @return mixed */
+        public static function tags()
+        {
+            self::$calls[] = 'tags()';
+            return self::$mode === 'ok' ? new Array_hx(array('a', '<b>')) : new Array_hx(array('a', 3));
+        }
+    }
+}
+
+namespace Acme\Probe\Markup {
+    // Stand in for the reflaxe.php markup classes: they report what they received.
+    final class ShelfView
+    {
+        /**
+         * @param array<string, mixed> $shelf
+         * @param array<int, mixed> $posts
+         */
+        public static function render(array $shelf, array $posts): string
+        {
+            return (string) json_encode(array('shelf' => $shelf, 'posts' => $posts), JSON_UNESCAPED_SLASHES);
+        }
+    }
+
+    final class TagsView
+    {
+        /**
+         * @param array<string, mixed> $tagged
+         * @param array<int, mixed> $tags
+         */
+        public static function render(array $tagged, array $tags): string
+        {
+            return (string) json_encode(array('tagged' => $tagged, 'tags' => $tags), JSON_UNESCAPED_SLASHES);
+        }
+    }
+}
+
+namespace {
+    /** @var list<string> $reports */
+    $reports = array();
+
+    function _doing_it_wrong(string $function, string $message, string $version): void
+    {
+        $GLOBALS['reports'][] = $function . ' ' . $version . ': ' . $message;
+    }
+
+    require $argv[1];
+
+    $result = array();
+    foreach (array('ok', 'empty', 'null', 'plain-array', 'null-item', 'wide-int', 'numeric-string', 'missing-title', 'other-status', 'markup-status') as $mode) {
+        \Acme\Probe\Runtime\Shelves::$mode = $mode;
+        \Acme\Probe\Runtime\Shelves::$calls = array();
+        $GLOBALS['reports'] = array();
+        $html = \Acme\Probe\PrivateBridge::renderShelf(array('size' => 2, 'label' => 'Top'));
+        $result[$mode] = array('html' => $html, 'calls' => \Acme\Probe\Runtime\Shelves::$calls, 'reports' => count($GLOBALS['reports']));
+    }
+    // Attributes that do not match: the loader is not called.
+    \Acme\Probe\Runtime\Shelves::$mode = 'ok';
+    \Acme\Probe\Runtime\Shelves::$calls = array();
+    $GLOBALS['reports'] = array();
+    $html = \Acme\Probe\PrivateBridge::renderShelf(array('size' => '2'));
+    $result['attributes'] = array('html' => $html, 'calls' => \Acme\Probe\Runtime\Shelves::$calls, 'reports' => $GLOBALS['reports']);
+    // A missing attribute takes its block.json default.
+    \Acme\Probe\Runtime\Shelves::$calls = array();
+    \Acme\Probe\PrivateBridge::renderShelf(array());
+    $result['defaults'] = \Acme\Probe\Runtime\Shelves::$calls;
+    // The report of a loader whose result does not match.
+    \Acme\Probe\Runtime\Shelves::$mode = 'null';
+    $GLOBALS['reports'] = array();
+    \Acme\Probe\PrivateBridge::renderShelf(array());
+    $result['loaderReport'] = $GLOBALS['reports'];
+    // A loader without parameters that returns Array<String>.
+    \Acme\Probe\Runtime\Shelves::$mode = 'ok';
+    $result['tags'] = \Acme\Probe\PrivateBridge::renderTags(array());
+    \Acme\Probe\Runtime\Shelves::$mode = 'bad';
+    $result['tagsMismatch'] = \Acme\Probe\PrivateBridge::renderTags(array('shown' => false));
+    echo json_encode($result, JSON_UNESCAPED_SLASHES), "\n";
+}
+"""
+
+# What the runner prints, written by hand from the loader methods' rules: only
+# declared fields are copied, in declaration order; a value of another type, an
+# int outside Haxe's 32-bit range, a numeric string, a missing field, a string
+# that is none of the enum's constants, null for the Array or an item, and a
+# PHP array that is not the runtime's Array_hx are each a mismatch, after which
+# the block renders "" and reports once. The markup stand-in shows that the
+# render function gets the attributes array and the rebuilt list; it would
+# escape the title itself (server HXX), so the title arrives as stored.
+LOADER_ADAPTER_BEHAVIOR = {
+    "ok": {
+        "html": '{"shelf":{"size":2,"label":"Top"},"posts":[{"id":7,"title":"<script>alert(1)</script> & \\"x\\"","status":"publish"},'
+        '{"id":2147483647,"title":"","status":"draft"}]}',
+        "calls": ["newest(2,Top)"],
+        "reports": 0,
+    },
+    "empty": {"html": '{"shelf":{"size":2,"label":"Top"},"posts":[]}', "calls": ["newest(2,Top)"], "reports": 0},
+    "null": {"html": "", "calls": ["newest(2,Top)"], "reports": 1},
+    "plain-array": {"html": "", "calls": ["newest(2,Top)"], "reports": 1},
+    "null-item": {"html": "", "calls": ["newest(2,Top)"], "reports": 1},
+    "wide-int": {"html": "", "calls": ["newest(2,Top)"], "reports": 1},
+    "numeric-string": {"html": "", "calls": ["newest(2,Top)"], "reports": 1},
+    "missing-title": {"html": "", "calls": ["newest(2,Top)"], "reports": 1},
+    "other-status": {"html": "", "calls": ["newest(2,Top)"], "reports": 1},
+    "markup-status": {"html": "", "calls": ["newest(2,Top)"], "reports": 1},
+    "attributes": {
+        "html": "",
+        "calls": [],
+        "reports": [
+            "Acme\\Probe\\PrivateBridge::renderShelf 1.0.0: Probe Plugin (probe-plugin): block probe-plugin/shelf received attributes that do "
+            "not match (int $size, string $label); it rendered nothing."
+        ],
+    },
+    "defaults": ["newest(3,Shelf)"],
+    "loaderReport": [
+        "Acme\\Probe\\PrivateBridge::renderShelf 1.0.0: Probe Plugin (probe-plugin): block probe-plugin/shelf received a value from its "
+        'loader probe.Shelves.newest that does not match Array<{id:Int,status:String in ["publish","draft"],title:String}>; it rendered nothing.'
+    ],
+    "tags": '{"tagged":{"shown":true},"tags":["a","<b>"]}',
+    "tagsMismatch": "",
+}
+
+
+def check_loader_adapter_shapes(scratch: Path) -> None:
+    printed = subprocess.run(
+        [
+            "haxe",
+            "-cp",
+            str(PACKAGE / "src"),
+            "-cp",
+            str(PACKAGE / "project-api"),
+            "-cp",
+            str(REPOSITORY / "compiler/reflaxe.php/src"),
+            "-cp",
+            str(REPOSITORY / "compiler/wordpress/src"),
+            "-cp",
+            str(PACKAGE / "test/loader-adapter/src"),
+            "-main",
+            "loaderadapter.PrintLoaderAdapters",
+            "--interp",
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    expected = (PACKAGE / "test/loader-adapter/expected/PrivateBridge.php.txt").read_text(encoding="utf-8")
+    if printed.returncode != 0 or printed.stdout != expected:
+        raise SystemExit(f"generated loader adapters differ from the hand-reviewed PHP:\n{printed.stdout}{printed.stderr}")
+    adapters = scratch / "loader-adapters"
+    adapters.mkdir()
+    (adapters / "PrivateBridge.php").write_text(printed.stdout, encoding="utf-8")
+    (adapters / "run-loader-adapters.php").write_text(LOADER_ADAPTER_RUNNER, encoding="utf-8")
+    check_php_runs(adapters, ["run-loader-adapters.php", "PrivateBridge.php"], LOADER_ADAPTER_BEHAVIOR, "generated loader adapters")
 
 
 SETTINGS_RUNNER = r"""<?php
@@ -3737,6 +4059,7 @@ def main() -> None:
         check_core_contracts()
         check_adapter_shapes(scratch)
         check_rest_adapter_shapes(scratch)
+        check_loader_adapter_shapes(scratch)
         check_settings_adapter(scratch)
         check_uninstall_adapter(scratch)
         check_i18n_fallback()
@@ -3749,6 +4072,7 @@ def main() -> None:
         check_positive(scratch, "fixture.core.Site", "core-plan.json")
         check_positive(scratch, "fixture.lifecycle.Site", "lifecycle-plan.json")
         check_positive(scratch, "fixture.blocks.Site", "blocks-plan.json")
+        check_positive(scratch, "fixture.extensions.Site", "extensions-plan.json")
         check_redeclared(scratch)
         check_stub_scan(scratch)
         check_codec_round_trip(scratch)

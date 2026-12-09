@@ -8,7 +8,9 @@ import wordpresshx.WordPress;
 
 /**
 	Two blocks in one plugin: a card that the server renders on every page
-	view, and a note that saves its HTML in the post.
+	view, and a note that saves its HTML in the post; and two editor
+	entries, a function that runs when the editor loads and a sidebar, which
+	the editor extensions script runs beside the block script.
 **/
 final class Site {
 	public static final definition = WordPress.plugin({
@@ -35,6 +37,10 @@ final class Site {
 				edit: NoteViews.edit,
 				save: NoteViews.save
 			})
+		],
+		editor: [
+			Editor.onLoad(CardEditor.announce),
+			Editor.sidebar(CardEditor.panel, {title: "Typed cards", postTypes: ["post"]})
 		]
 	});
 }
