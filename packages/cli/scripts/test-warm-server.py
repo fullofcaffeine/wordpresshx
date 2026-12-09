@@ -126,6 +126,8 @@ class Session:
 
     def __init__(self, executable: list[str], project: Path, environment: dict[str, str]) -> None:
         self.events: list[dict[str, object]] = []
+        # When each event arrived (time.monotonic()), by index.
+        self.arrivals: list[float] = []
         self.errors: list[str] = []
         self.condition = threading.Condition()
         self.process = subprocess.Popen(
@@ -149,6 +151,7 @@ class Session:
                 value = {"event": "unparsed", "text": line}
             with self.condition:
                 self.events.append(value)
+                self.arrivals.append(time.monotonic())
                 self.condition.notify_all()
 
     def _read_errors(self) -> None:
@@ -335,7 +338,7 @@ class Checks:
         started = time.monotonic()
         edit()
         outcome_index = session.settle(before)
-        seconds = time.monotonic() - started
+        seconds = session.arrivals[outcome_index] - started
         outcome = session.events[outcome_index]
         diagnostics = [
             value["payload"].get("diagnostic", {})
