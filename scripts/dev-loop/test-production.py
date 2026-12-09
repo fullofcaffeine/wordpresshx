@@ -2079,6 +2079,15 @@ def run(runtime: Path, browser_tooling: Path) -> dict[str, object]:
             failed_owned = owned_bytes(project)
             assert failed_owned != initial_owned
             assert diagnostic["status"] == "failed"
+            # The stub compiler reports `src/acme/site/Site.hx:1: characters 1-6`.
+            assert diagnostic["payload"]["diagnostic"]["source"] == {
+                "path": "src/acme/site/Site.hx",
+                "origin": "project",
+                "line": 1,
+                "column": 1,
+                "endLine": 1,
+                "endColumn": 6,
+            }, diagnostic
 
             repair_start = len(session.events)
             source.write_text(source.read_text().replace("// BROKEN_HAXE\n", "", 1))
