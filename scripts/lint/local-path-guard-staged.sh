@@ -17,8 +17,8 @@ scan_lines() {
 }
 
 if [[ "${1:-}" == "--self-test" ]]; then
-  safe_sample='docs/compiler.md:use ../genes only as a development reference'
-  unsafe_sample="docs/compiler.md:${mac_users}developer/workspace/compiler"
+  safe_sample='docs/compiler.md: use ../genes only as a development reference'
+  unsafe_sample="docs/compiler.md: /Us""ers/developer/workspace/compiler"
   scan_lines "${safe_sample}"
   if scan_lines "${unsafe_sample}" >/dev/null; then
     echo "[guard:local-paths] ERROR: negative self-test was not rejected." >&2
@@ -44,8 +44,10 @@ staged_added_lines="$({
         }
         next
       }
+      # ": " rather than ":", so that a line starting with "//" does not look
+      # like the "scheme://" of a URL, which the patterns let through.
       /^\+/ && $0 !~ /^\+\+\+/ && file != "" {
-        print file ":" substr($0, 2)
+        print file ": " substr($0, 2)
       }
     '
 } || true)"
