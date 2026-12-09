@@ -19,8 +19,8 @@ import wordpresshx.plan.PluginPlan;
 class PluginBlockRenderAdapter {
 	/**
 		The adapter's own parameter. Attribute names have no underscore, so no
-		attribute local can take this name; settings are passed as calls, not
-		locals.
+		attribute local can take this name; settings objects are passed as
+		expressions, not locals.
 	**/
 	static inline final ATTRIBUTES = "block_attributes";
 
@@ -48,12 +48,12 @@ class PluginBlockRenderAdapter {
 		value, and reports the call through `_doing_it_wrong()` (shown when
 		WP_DEBUG is on).
 
-		After the attributes, the render function takes the settings the plan
-		records for it; the adapter passes each setting's stored value through
-		its generated setting method (PluginSettingsAdapter.read).
+		After the attributes, the render function takes the settings objects
+		the plan records for it; the adapter passes each one as a record built
+		from the stored settings (PluginSettingsAdapter.record).
 	**/
 	public static function method(plan:PluginPlan, block:PluginEditorBlock, render:PluginBlockRender, markupClass:String,
-			settings:Array<PluginSetting>):PhpMethod {
+			settings:Array<PluginSettingsParameter>):PhpMethod {
 		final source = PluginPhpTarget.source(plan.location);
 		final name = methodName(block);
 		final locals:Array<PhpStmt> = [
@@ -65,7 +65,7 @@ class PluginBlockRenderAdapter {
 			matches = PluginHookAdapter.typeCheck(matches, hookValue(parameter), PhpVar(parameter.name));
 		}
 		final call = PhpReturn(PhpStaticCall("\\" + markupClass, render.methodName,
-			[for (parameter in render.parameters) PhpVar(parameter.name)].concat([for (setting in settings) PluginSettingsAdapter.read(setting.name)])));
+			[for (parameter in render.parameters) PhpVar(parameter.name)].concat([for (parameter in settings) PluginSettingsAdapter.record(plan, parameter)])));
 		final typed:Array<PhpStmt> = matches == null ? [call] : [PhpIf(matches, [call])];
 		final signature = "(" + [
 			for (parameter in render.parameters)

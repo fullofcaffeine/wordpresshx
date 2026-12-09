@@ -83,6 +83,14 @@ final class Greetings {
 }
 """
 
+NEWS_SETTINGS_SOURCE = """package typed.news;
+
+/** The settings page's one setting, typed_news_tagline, labeled "Tagline". */
+@:structInit final class NewsSettings {
+\tpublic final tagline = "";
+}
+"""
+
 # case: (edit applied to Editor.hx, compiler diagnostic, source line of the error)
 NEGATIVE_CASES: dict[str, tuple[tuple[str, str], str, int]] = {
     "missing title": (
@@ -412,20 +420,13 @@ def run(shared_runtime: Path) -> dict[str, object]:
             '\t\t\tRest.get("/greetings/{name:[a-z-]+}", Public, Greetings.greet),\n'
             '\t\t\tRest.get("/private-greetings/{name:[a-z-]+}", UserCan(ManageOptions), Greetings.greet)\n'
             "\t\t],\n"
-            "\t\tsettingsPages: [\n"
-            "\t\t\tSettingsPage.options({\n"
-            '\t\t\t\tslug: "typed-news",\n'
-            '\t\t\t\ttitle: "News settings",\n'
-            '\t\t\t\tmenuTitle: "News",\n'
-            "\t\t\t\tcapability: SettingsCapability.ManageOptions,\n"
-            '\t\t\t\tsettings: [Setting.field("typed_news_tagline", "Tagline", Greetings.tagline)]\n'
-            "\t\t\t})\n"
-            "\t\t],\n"
+            '\t\tsettings: [SettingsPage.of(NewsSettings, {title: "News settings", sanitize: {tagline: Greetings.tagline}})],\n'
             "\t\thooks: [\n",
             1,
         )
         site.write_text(combined)
         (first / "src/typed/news/Greetings.hx").write_text(GREETINGS_SOURCE)
+        (first / "src/typed/news/NewsSettings.hx").write_text(NEWS_SETTINGS_SOURCE)
         runtime.command(first, "build")
         bridge = (plugin / "includes/PrivateBridge.php").read_text()
         for required in (
@@ -435,7 +436,7 @@ def run(shared_runtime: Path) -> dict[str, object]:
             "public static function greet(",
             "public static function can_manage_options(",
             "\tpublic static function register_settings_pages(): void {\n"
-            "\t\t\\add_options_page( 'News settings', 'News', 'manage_options', 'typed-news', array( self::class, 'render_typed_news' ) );\n",
+            "\t\t\\add_options_page( 'News settings', 'News settings', 'manage_options', 'typed-news', array( self::class, 'render_typed_news' ) );\n",
             "public static function register_settings(",
             "public static function register_settings_fields(",
             "public static function render_typed_news(",

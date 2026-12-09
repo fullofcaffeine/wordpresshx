@@ -26,6 +26,7 @@ final class PrintRestAdapters {
 			className: "probe.Notes",
 			methodName: "show",
 			parameters: [{name: "id", type: HookInt}],
+			settings: [],
 			response: ResponseRecord([
 				{name: "id", type: ResponseValue(HookInt)},
 				{name: "title", type: ResponseValue(HookString)},
@@ -38,6 +39,7 @@ final class PrintRestAdapters {
 			className: "probe.Notes",
 			methodName: "status",
 			parameters: [],
+			settings: [],
 			response: ResponseRecord([{name: "ok", type: ResponseValue(HookBool)}]),
 			nullable: false,
 			location: range(7, 2, 9, 3)
@@ -46,6 +48,7 @@ final class PrintRestAdapters {
 			className: "probe.Notes",
 			methodName: "greet",
 			parameters: [{name: "name", type: HookString}],
+			settings: [],
 			response: ResponseRecord([{name: "message", type: ResponseValue(HookString)}]),
 			nullable: false,
 			location: range(11, 2, 13, 3)
@@ -54,6 +57,7 @@ final class PrintRestAdapters {
 			className: "probe.Notes",
 			methodName: "find",
 			parameters: [{name: "id", type: HookInt}],
+			settings: [],
 			response: ResponseRecord([
 				{name: "id", type: ResponseValue(HookInt)},
 				{name: "title", type: ResponseValue(HookString)}
@@ -66,6 +70,7 @@ final class PrintRestAdapters {
 			className: "probe.Notes",
 			methodName: "recent",
 			parameters: [],
+			settings: [],
 			response: ResponseList(ResponseRecord([
 				{name: "id", type: ResponseValue(HookInt)},
 				{name: "tags", type: ResponseList(ResponseValue(HookString))}
@@ -78,6 +83,7 @@ final class PrintRestAdapters {
 			className: "probe.Notes",
 			methodName: "summary",
 			parameters: [],
+			settings: [],
 			response: ResponseRecord([
 				{name: "site", type: ResponseValue(HookString)},
 				{
@@ -159,12 +165,12 @@ final class PrintRestAdapters {
 		// The private runtime's classes, such as probe.Notes and the Haxe Array_hx, under one prefix.
 		final privateClass = (className:String) -> "Private\\Probe\\" + className.split(".").pop();
 		final methods = [
-			PluginRestAdapter.handlerMethod(plan, show, privateClass),
-			PluginRestAdapter.handlerMethod(plan, status, privateClass),
-			PluginRestAdapter.handlerMethod(plan, greet, privateClass),
-			PluginRestAdapter.handlerMethod(plan, find, privateClass),
-			PluginRestAdapter.handlerMethod(plan, recent, privateClass),
-			PluginRestAdapter.handlerMethod(plan, summary, privateClass),
+			PluginRestAdapter.handlerMethod(plan, show, privateClass, _ -> throw "no settings"),
+			PluginRestAdapter.handlerMethod(plan, status, privateClass, _ -> throw "no settings"),
+			PluginRestAdapter.handlerMethod(plan, greet, privateClass, _ -> throw "no settings"),
+			PluginRestAdapter.handlerMethod(plan, find, privateClass, _ -> throw "no settings"),
+			PluginRestAdapter.handlerMethod(plan, recent, privateClass, _ -> throw "no settings"),
+			PluginRestAdapter.handlerMethod(plan, summary, privateClass, _ -> throw "no settings"),
 			PluginRestAdapter.itemsMethod("\\Private\\Probe\\Array_hx", source),
 			PluginRestAdapter.permissionMethod("edit_posts", source)
 		];

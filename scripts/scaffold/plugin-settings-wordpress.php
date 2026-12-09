@@ -7,6 +7,8 @@ declare(strict_types=1);
 //
 //   subscriber <login> <password>   create a subscriber account
 //   options <name>...               print each option's raw database value, or null without a row
+//   read <name>...                  print what get_option returns after init without a default of its own,
+//                                   with its PHP type, as other plugins' code reads the option
 //   update <name> <json>            call update_option outside the admin, as cron or REST code would
 //   store <name> <json>             store a value of any PHP type: update_option without the setting's
 //                                   sanitize callback, as code that runs before init or a database import can
@@ -66,6 +68,19 @@ if ('options' === $command && $argc > 2) {
         $rows[$name] = null === $row ? null : $row['option_value'];
     }
     echo wp_json_encode($rows, JSON_UNESCAPED_SLASHES), "\n";
+    exit(0);
+}
+
+if ('read' === $command && $argc > 2) {
+    $values = array();
+    foreach (array_slice($argv, 2) as $name) {
+        $value = get_option($name);
+        $values[$name] = array(
+            'type' => gettype($value),
+            'value' => $value,
+        );
+    }
+    echo wp_json_encode($values, JSON_UNESCAPED_SLASHES), "\n";
     exit(0);
 }
 

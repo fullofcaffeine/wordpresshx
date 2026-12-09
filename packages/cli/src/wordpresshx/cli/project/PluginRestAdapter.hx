@@ -44,14 +44,16 @@ class PluginRestAdapter {
 		method and the JSON response, and only the declared fields reach the
 		response.
 
-		The handler's setting parameters, after its path values, are not read
-		from the request: the adapter passes each setting's stored value
-		through its generated setting method.
+		The handler's settings parameters, after its path values, are not read
+		from the request: the adapter passes each one the settings object that
+		`settingsObject` builds from the stored settings.
 	**/
-	public static function handlerMethod(plan:PluginPlan, handler:PluginRouteHandler, privateClass:String->String):PhpMethod {
+	public static function handlerMethod(plan:PluginPlan, handler:PluginRouteHandler, privateClass:String->String,
+			settingsObject:PluginSettingsParameter->PhpExpr):PhpMethod {
 		final source = PluginPhpTarget.source(handler.location);
-		final call = PhpStaticCall("\\" + privateClass(handler.className), handler.methodName, PluginHookAdapter.callArguments(plan, handler.parameters));
-		final pathParameters = [for (parameter in handler.parameters) if (!plan.isSetting(parameter)) parameter];
+		final call = PhpStaticCall("\\" + privateClass(handler.className), handler.methodName,
+			PluginHookAdapter.callArguments(handler.parameters, handler.settings, settingsObject));
+		final pathParameters = handler.parameters;
 		final isRecord = switch handler.response {
 			case ResponseRecord(_): true;
 			case ResponseValue(_) | ResponseList(_): false;

@@ -374,6 +374,66 @@ A superseding ADR is required to collapse actions and filters, admit arbitrary
 dynamic strings, change the removal key, make priority closed, permit implicit
 truncation, or broaden `all` without its own contract.
 
+## Amendment 2026-12-04: generated WordPress 7.0 core contracts
+
+Bead `wordpresshx-khj.1.14`. The decision above admits a built-in reference
+only after a reviewed typed contract. Five hooks (`Hooks`) meet that bar,
+which left every other core hook to a declaration that each plugin writes
+by hand. `wordpresshx.CoreHooks` adds a second, weaker evidence level: a
+contract generated from the docblocks of the pinned WordPress 7.0 source.
+
+- Source: the official WordPress 7.0 release tree in the pinned image, which
+  `scripts/wordpress/verify-distribution.py` checks against
+  `profiles/wp70-release/source.lock.json`. `scripts/wordpress-hooks/generate.sh`
+  reads it with the image's PHP tokenizer; the generated module is committed
+  and reviewed, and `--check` proves that it is the generator's output.
+- Mapping: a contract is the longest prefix of the documented parameters that
+  every core caller passes and whose types are exactly `string`, `int` or
+  `bool`. It never claims a type that the docblock does not state; it is
+  shortened instead. A filter whose value cannot be typed gets no contract.
+- Corrections: `scripts/wordpress-hooks/overrides.json` can only remove or
+  shorten a contract, with the source line that shows the docblock is wrong.
+  An entry that changes nothing fails generation. Docblocks are most often
+  wrong about database IDs and option values, which core passes as strings.
+- Runtime oracle: `scripts/wordpress-hooks/type-recorder.php` records the PHP
+  type of every argument that WordPress 7.0 passes to each contract's hook
+  while a driver exercises posts, meta, terms, comments, users, options,
+  media, menus, links, cron, REST, sign-on, Ajax handlers, front-end pages
+  and admin screens, at three priorities. The check fails on any argument of
+  another type, or when one of ten hand-picked hooks was never called. Its
+  first run found 30 wrong contracts and a second review six more. Multisite
+  paths are not driven.
+- Evidence, stated once for the whole set (no per-field levels): contracts
+  are core's docblocks, narrowed where core was seen or read to pass another
+  type. The runtime recorder checked 620 of the 1,167 contracts with typed
+  arguments on one single-site install; the rest are unverified. If core
+  passes another type, the callback is skipped with a `_doing_it_wrong`
+  report.
+- Escape: a plugin may declare a covered hook itself, with a compile warning
+  that names the contract it replaces. Declaring one of the five reviewed
+  hooks, a hook as the other kind, or a filter whose documented value is
+  never a String, Int or Bool (an array, an object or a callable) stays a
+  compile error.
+- The reviewed contracts keep precedence: their `CoreHooks` fields are
+  aliases of `Hooks`.
+- Runtime guard: a generated contract goes through the declared-contract path,
+  so the adapter checks each argument's PHP type at run time and skips the
+  callback on a mismatch, as for a declared contract.
+- Evidence: `packages/cli/scripts/test-project-api.py` registers every
+  contract with the declared-contract checks and compares hand-written rows;
+  `scripts/wordpress-hooks/test.sh` runs the generator's rules on a
+  hand-written tree and a plugin on generated contracts in WordPress 7.0.
+  Independent cross-check at generation time (not committed): the WP-Parser
+  based `@wp-hooks/wordpress-core` 1.12.0 types the docblock arguments the
+  same way for every generated contract it lists; it does not list
+  `enable_edit_any_user_configuration`, whose docblock is on an `if`.
+
+Not decided here: object and array arguments (`wordpresshx-khj.1.31`),
+contracts for dynamic hook names, driving the recorder with core's PHPUnit
+suite or on multisite, and promotion of generated contracts to reviewed ones.
+Lossless conversion of canonical decimal strings to `Int` in the adapter
+(`wordpresshx-khj.1.48`) follows as its own change.
+
 ## Follow-up beads
 
 - `wordpresshx-sdk-050`: implement the typed public API, explicit registration
