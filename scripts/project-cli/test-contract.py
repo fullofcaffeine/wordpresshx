@@ -1369,6 +1369,17 @@ def validate_diagnostic_source(source: dict[str, object]) -> None:
         raise ContractError("a diagnostic source ends before its column")
 
 
+def validate_source_path_pattern(schema: dict[str, object]) -> None:
+    """The schema's source path pattern refuses absolute paths also where a validator searches the string (ajv's RegExp.test)."""
+    pattern = str(schema["$defs"]["source"]["properties"]["path"]["pattern"])
+    for path in ("/opt/haxe/std/StdTypes.hx", "C:\\haxe\\std\\StdTypes.hx", "c:/haxe/std/StdTypes.hx", "\\\\srv\\haxe\\StdTypes.hx"):
+        if re.search(pattern, path) is not None:
+            raise ContractError(f"the diagnostic source path pattern accepts {path!r} when searched")
+    for path in ("src/acme/site/Site.hx", "<haxe-std>/haxe/ds/StringMap.hx"):
+        if re.search(pattern, path) is None:
+            raise ContractError(f"the diagnostic source path pattern refuses {path!r}")
+
+
 def validate_events(events: list[dict[str, object]], validator: ClosedSchemaValidator) -> None:
     if not events:
         raise ContractError("event stream is empty")
@@ -1913,6 +1924,17 @@ def run_negative_matrix(
                 ),
             ),
             (
+                "unanchored diagnostic source path pattern",
+                lambda: validate_source_path_pattern(
+                    clone_and_mutate(
+                        validators["event"].schema,
+                        lambda value: value["$defs"]["source"]["properties"]["path"].update(
+                            {"pattern": "(?![A-Za-z]:)(?![/\\\\]).+"}
+                        ),
+                    )
+                ),
+            ),
+            (
                 "diagnostic column without a line",
                 lambda: validate_events(
                     [
@@ -1962,6 +1984,7 @@ def main() -> None:
     for name, schema in schemas.items():
         require_closed_schema(schema, f"{name} schema")
     validators = {name: ClosedSchemaValidator(schema) for name, schema in schemas.items()}
+    validate_source_path_pattern(schemas["event"])
 
     config = read_json(CONFIG_PATH, "project configuration")
     lock = read_json(LOCK_PATH, "project lock")

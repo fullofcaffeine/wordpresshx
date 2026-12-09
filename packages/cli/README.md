@@ -409,8 +409,11 @@ each note with its own `source`:
   relative to the project root. `generated`: a file that wphx wrote, below the
   state root (`paths.stateRoot`, relative) or in a temporary build stage.
   `external`: a file outside the project, such as a Haxe library.
-- JSON never carries an absolute path ([ADR-016](../../docs/adr/016-project-and-cli-configuration.md)).
-  A file outside the project is named below a root: `<wphx-api>/` (the
+- `source` and `notes[].source` never carry an absolute path
+  ([ADR-016](../../docs/adr/016-project-and-cli-configuration.md)); the JSON
+  `message` keeps Haxe's text, absolute paths included, for now
+  (`wordpresshx-sdk-plan.6.29`). In `source`, a file outside the project is
+  named below a root: `<wphx-api>/` (the
   compile-time API that wphx stages for a compile), `<editor-build>/` and
   `<markup-build>/` (the editor and markup compiles' stages), `<browser-sdk>/`
   (the SDK checkout), `<reflaxe>/`, `<haxe-std>/` (Haxe's standard library),
