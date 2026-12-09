@@ -3357,6 +3357,11 @@ namespace {
     /** @var list<array<string, string>> $wrapperExtras */
     $wrapperExtras = array();
 
+    function esc_html(string $text): string
+    {
+        return htmlspecialchars($text, ENT_QUOTES);
+    }
+
     // A stand-in for WordPress's HTML API, only as much as the wrapper helper
     // uses, for simple markup: it finds the first tag (double-quoted values),
     // reads and sets its attributes, and writes that tag back. The lanes run

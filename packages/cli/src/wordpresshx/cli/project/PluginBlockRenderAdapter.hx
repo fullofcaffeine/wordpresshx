@@ -188,7 +188,10 @@ class PluginBlockRenderAdapter {
 		final extra = PhpVar("extra");
 		final name = PhpVar("name");
 		final value = PhpVar("value");
-		final noRoot = PhpBinop(".", PhpBinop(".", PhpString(plan.name + " (" + plan.slug + "): block "), PhpVar("block_name")),
+		final noRoot = PhpBinop(".",
+			PhpBinop(".", PhpString(plan.name + " (" + plan.slug + "): block "),
+				// The escaping sniff counts a _doing_it_wrong() message as output; a block name needs no escaping, so this changes no text.
+				PhpFunctionCall("\\esc_html", [PhpVar("block_name")])),
 			PhpString(" rendered markup without a root element, so it has no block wrapper attributes; it was printed as it is."));
 		final body:Array<PhpStmt> = [
 			PhpIf(PhpBinop("===", PhpString(""), html), [PhpReturn(html)]),
