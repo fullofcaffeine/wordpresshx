@@ -11,7 +11,7 @@ final class IntroLoadedMissing {
 		]
 	});
 
-	public static function titles(settings:GreetingSettings):Array<String> {
+	public static function titles(settings:GreetingSettings):Array<fixture.settings.Greeting.Signature> {
 		return [];
 	}
 }

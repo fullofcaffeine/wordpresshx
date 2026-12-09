@@ -1338,7 +1338,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "LoaderReturnsVoid.nothing",
         "The loader of hook-tracer/card negative.LoaderReturnsVoid.nothing returns Void; it returns the data the "
         "markup function takes: a loader returns a record (an anonymous structure, usually a typedef) whose fields are "
-        "String, Int, Bool, or enum abstracts over String or Int, or an Array of such records or of String",
+        "String, Int, Bool, or enum abstracts over String or Int, or an Array of such records",
     ),
     "LoaderReturnsNull": (
         17,
@@ -1352,7 +1352,17 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "LoaderReturnsScalar.title",
         "The loader of hook-tracer/card negative.LoaderReturnsScalar.title returns String, but a loader returns a "
         "record or an Array; a loader returns a record (an anonymous structure, usually a typedef) whose fields are "
-        "String, Int, Bool, or enum abstracts over String or Int, or an Array of such records or of String",
+        "String, Int, Bool, or enum abstracts over String or Int, or an Array of such records",
+    ),
+    # reflaxe.php declares an Array<String> parameter without a PHPDoc value type, which
+    # the plugin's PHPStan level 6 gate refuses, so a loader returns records instead.
+    "LoaderReturnsStringList": (
+        16,
+        "LoaderReturnsStringList.titles",
+        "The loader of hook-tracer/card negative.LoaderReturnsStringList.titles returns Array<String>, but an Array "
+        "holds records, and an Array<String> is not supported yet: return an Array of records, such as "
+        "Array<{final title:String;}>; a loader returns a record (an anonymous structure, usually a typedef) whose "
+        "fields are String, Int, Bool, or enum abstracts over String or Int, or an Array of such records",
     ),
     "LoaderReturnsNested": (
         16,
@@ -1360,14 +1370,14 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "The loader of hook-tracer/card negative.LoaderReturnsNested.authored returns Array<{ title : String, author : "
         "{ name : String } }>, but field author of a record is a record or an Array, and a record holds String, Int, "
         "Bool, and enum abstract values; a loader returns a record (an anonymous structure, usually a typedef) whose "
-        "fields are String, Int, Bool, or enum abstracts over String or Int, or an Array of such records or of String",
+        "fields are String, Int, Bool, or enum abstracts over String or Int, or an Array of such records",
     ),
     "LoaderReturnsFloat": (
         16,
         "LoaderReturnsFloat.ratios",
         "The loader of hook-tracer/card negative.LoaderReturnsFloat.ratios item field ratio has type Float, which "
         "cannot reach markup; a loader returns a record (an anonymous structure, usually a typedef) whose fields are "
-        "String, Int, Bool, or enum abstracts over String or Int, or an Array of such records or of String",
+        "String, Int, Bool, or enum abstracts over String or Int, or an Array of such records",
     ),
     "LoaderReturnsMarkup": (
         17,
@@ -1473,7 +1483,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "fixture.markup.GreetingIntro.render",
         "SettingsPage.of intro fixture.markup.GreetingIntro.render takes (settings:fixture.settings.GreetingSettings), "
         "but the page passes its settings object and then the result of its loader negative.IntroLoadedMissing.titles: "
-        "fixture.markup.GreetingIntro.render(settings:GreetingSettings, data:Array<String>):ServerMarkup",
+        "fixture.markup.GreetingIntro.render(settings:GreetingSettings, data:Array<fixture.settings.Signature>):ServerMarkup",
     ),
     "BlocksRenderHookClash": (
         13,
@@ -3112,10 +3122,10 @@ namespace Acme\Probe\Runtime {
         }
 
         /** @return mixed */
-        public static function tags()
+        public static function note()
         {
-            self::$calls[] = 'tags()';
-            return self::$mode === 'ok' ? new Array_hx(array('a', '<b>')) : new Array_hx(array('a', 3));
+            self::$calls[] = 'note()';
+            return self::$mode === 'ok' ? (object) array('done' => true, 'title' => '<b>Note</b>', 'extra' => 1) : (object) array('title' => 'Note', 'done' => 'yes');
         }
     }
 }
@@ -3134,15 +3144,15 @@ namespace Acme\Probe\Markup {
         }
     }
 
-    final class TagsView
+    final class NoteView
     {
         /**
-         * @param array<string, mixed> $tagged
-         * @param array<int, mixed> $tags
+         * @param array<string, mixed> $noted
+         * @param array<string, mixed> $note
          */
-        public static function render(array $tagged, array $tags): string
+        public static function render(array $noted, array $note): string
         {
-            return (string) json_encode(array('tagged' => $tagged, 'tags' => $tags), JSON_UNESCAPED_SLASHES);
+            return (string) json_encode(array('noted' => $noted, 'note' => $note), JSON_UNESCAPED_SLASHES);
         }
     }
 }
@@ -3181,11 +3191,11 @@ namespace {
     $GLOBALS['reports'] = array();
     \Acme\Probe\PrivateBridge::renderShelf(array());
     $result['loaderReport'] = $GLOBALS['reports'];
-    // A loader without parameters that returns Array<String>.
+    // A loader without parameters that returns one record.
     \Acme\Probe\Runtime\Shelves::$mode = 'ok';
-    $result['tags'] = \Acme\Probe\PrivateBridge::renderTags(array());
+    $result['note'] = \Acme\Probe\PrivateBridge::renderNote(array());
     \Acme\Probe\Runtime\Shelves::$mode = 'bad';
-    $result['tagsMismatch'] = \Acme\Probe\PrivateBridge::renderTags(array('shown' => false));
+    $result['noteMismatch'] = \Acme\Probe\PrivateBridge::renderNote(array('shown' => false));
     echo json_encode($result, JSON_UNESCAPED_SLASHES), "\n";
 }
 """
@@ -3227,8 +3237,9 @@ LOADER_ADAPTER_BEHAVIOR = {
         "Acme\\Probe\\PrivateBridge::renderShelf 1.0.0: Probe Plugin (probe-plugin): block probe-plugin/shelf received a value from its "
         'loader probe.Shelves.newest that does not match Array<{id:Int,status:String in ["publish","draft"],title:String}>; it rendered nothing.'
     ],
-    "tags": '{"tagged":{"shown":true},"tags":["a","<b>"]}',
-    "tagsMismatch": "",
+    # Only the declared fields, in declaration order; "yes" is no bool.
+    "note": '{"noted":{"shown":true},"note":{"title":"<b>Note</b>","done":true}}',
+    "noteMismatch": "",
 }
 
 

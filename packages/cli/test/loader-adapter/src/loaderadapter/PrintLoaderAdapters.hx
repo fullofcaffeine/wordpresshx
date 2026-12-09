@@ -18,8 +18,8 @@ import wordpresshx.plan.PluginPlan;
 	Prints the render adapters and loader methods of two dynamic blocks:
 	`probe-plugin/shelf`, whose loader takes the attributes record and
 	returns a list of records with an enum abstract field, and
-	`probe-plugin/tags`, whose loader takes nothing and returns
-	`Array<String>`. The runner in test-project-api.py calls them with
+	`probe-plugin/note`, whose loader takes nothing and returns one
+	record. The runner in test-project-api.py calls them with
 	stand-ins for the private runtime and the markup classes.
 **/
 final class PrintLoaderAdapters {
@@ -37,13 +37,16 @@ final class PrintLoaderAdapters {
 			parameter: "posts",
 			location: range(3, 2, 5, 3)
 		};
-		final tagsLoader:PluginLoader = {
+		final noteLoader:PluginLoader = {
 			className: "probe.Shelves",
-			methodName: "tags",
+			methodName: "note",
 			attributesName: null,
 			settings: [],
-			result: ResponseList(ResponseValue(HookString)),
-			parameter: "tags",
+			result: ResponseRecord([
+				{name: "title", type: ResponseValue(HookString)},
+				{name: "done", type: ResponseValue(HookBool)}
+			]),
+			parameter: "note",
 			location: range(7, 2, 9, 3)
 		};
 		final shelf:PluginBlockRender = {
@@ -55,18 +58,18 @@ final class PrintLoaderAdapters {
 			settings: [],
 			loader: shelfLoader
 		};
-		final tags:PluginBlockRender = {
-			className: "probe.markup.TagsView",
+		final note:PluginBlockRender = {
+			className: "probe.markup.NoteView",
 			methodName: "render",
-			attributesName: "tagged",
-			attributesClass: "probe.Tagged",
+			attributesName: "noted",
+			attributesClass: "probe.Noted",
 			parameters: [{name: "shown", value: BlockBool(true)}],
 			settings: [],
-			loader: tagsLoader
+			loader: noteLoader
 		};
 		final blocks:Array<{name:String, render:PluginBlockRender}> = [
 			{name: "probe-plugin/shelf", render: shelf},
-			{name: "probe-plugin/tags", render: tags}
+			{name: "probe-plugin/note", render: note}
 		];
 		final plan:PluginPlan = {
 			slug: "probe-plugin",

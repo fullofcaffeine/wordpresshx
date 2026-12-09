@@ -226,16 +226,18 @@ final class PluginPlanRules {
 		Why a loader's result cannot be a markup function's parameter, or
 		null when it can. reflaxe.php takes a record whose fields are String,
 		Int, Bool, or enum abstracts over String or Int (a REST answer's
-		scalar values), and an Array of such records or of String. Nested
-		records, arrays inside records, and a whole result that is a scalar
-		or an enum are refused, as reflaxe.php refuses them as parameters.
+		scalar values), and an Array of such records. Nested records, arrays
+		inside records, and a whole result that is a scalar or an enum are
+		refused, as reflaxe.php refuses them as parameters. So is an
+		`Array<String>`: reflaxe.php declares that parameter without the
+		PHPDoc value type that the plugin's PHPStan gate requires.
 	**/
 	public static function markupValue(result:PluginResponse):Null<String> {
 		return switch result {
 			case ResponseRecord(fields): flatRecord(fields);
 			case ResponseList(ResponseRecord(fields)): flatRecord(fields);
-			case ResponseList(ResponseValue(HookString)): null;
-			case ResponseList(_): "an Array holds records or String values";
+			case ResponseList(ResponseValue(HookString)): "an Array holds records, and an Array<String> is not supported yet: return an Array of records, such as Array<{final title:String;}>";
+			case ResponseList(_): "an Array holds records";
 			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_): "a loader returns a record or an Array";
 		};
 	}

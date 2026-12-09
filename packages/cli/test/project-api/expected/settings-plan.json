@@ -164,7 +164,7 @@
       "intro": {
         "className": "fixture.markup.GreetingIntro",
         "endColumn": 3,
-        "endLine": 14,
+        "endLine": 15,
         "methodName": "render",
         "parameters": [],
         "returnType": "ServerMarkup",
@@ -176,7 +176,7 @@
         ],
         "sourcePath": "src/fixture/markup/GreetingIntro.hx",
         "startColumn": 2,
-        "startLine": 12
+        "startLine": 13
       },
       "introLoader": null,
       "menuTitle": "Hook Tracer",
@@ -244,7 +244,7 @@
       "intro": {
         "className": "fixture.markup.GreetingIntro",
         "endColumn": 3,
-        "endLine": 34,
+        "endLine": 35,
         "methodName": "signatures",
         "parameters": [],
         "returnType": "ServerMarkup",
@@ -256,7 +256,7 @@
         ],
         "sourcePath": "src/fixture/markup/GreetingIntro.hx",
         "startColumn": 2,
-        "startLine": 32
+        "startLine": 33
       },
       "introLoader": {
         "attributesName": null,
@@ -266,7 +266,12 @@
         "methodName": "signatures",
         "parameter": "signatures",
         "result": {
-          "items": "String"
+          "items": [
+            {
+              "name": "signature",
+              "type": "String"
+            }
+          ]
         },
         "settings": [
           {

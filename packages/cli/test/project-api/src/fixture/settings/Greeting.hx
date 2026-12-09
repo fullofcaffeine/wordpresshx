@@ -17,11 +17,16 @@ final class Greeting {
 	public static function noteMenu(settings:GreetingSettings):Void {}
 
 	/** The intro loader of the advanced page: what the intro lists, read from the page's settings. */
-	public static function signatures(settings:AdvancedSettings):Array<String> {
-		return [settings.signature];
+	public static function signatures(settings:AdvancedSettings):Array<Signature> {
+		return [{signature: settings.signature}];
 	}
 }
 
 typedef Reply = {
 	final message:String;
+}
+
+/** One signature that the advanced page's intro lists. */
+typedef Signature = {
+	final signature:String;
 }

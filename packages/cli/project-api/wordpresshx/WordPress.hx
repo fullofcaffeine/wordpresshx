@@ -4335,7 +4335,7 @@ final class WordPress {
 		};
 	}
 
-	static inline final LOADER_SHAPES = "a loader returns a record (an anonymous structure, usually a typedef) whose fields are String, Int, Bool, or enum abstracts over String or Int, or an Array of such records or of String";
+	static inline final LOADER_SHAPES = "a loader returns a record (an anonymous structure, usually a typedef) whose fields are String, Int, Bool, or enum abstracts over String or Int, or an Array of such records";
 
 	/** Why a loader's result cannot hold this abstract, and what to return instead. */
 	static function brandReason(abstractType:AbstractType):String {

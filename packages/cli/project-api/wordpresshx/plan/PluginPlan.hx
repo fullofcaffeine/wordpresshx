@@ -406,7 +406,7 @@ typedef PluginLoader = {
 	/**
 		What it returns, which `PluginPlanRules.markupValue` admits: a
 		record of String, Int, Bool, and enum fields, or an Array of such
-		records or of String.
+		records.
 	**/
 	final result:PluginResponse;
 

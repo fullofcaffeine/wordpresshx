@@ -59,48 +59,43 @@ class PrivateBridge {
 	}
 
 	/**
-	 * Renders the block probe-plugin/tags with probe.markup.TagsView.render when its attributes match (bool $shown); otherwise renders nothing.
+	 * Renders the block probe-plugin/note with probe.markup.NoteView.render when its attributes match (bool $shown); otherwise renders nothing.
 	 *
 	 * @param mixed $block_attributes Block attributes passed by WordPress.
 	 */
-	public static function renderTags($block_attributes = null): string {
+	public static function renderNote($block_attributes = null): string {
 		if ( \is_array( $block_attributes ) ) {
 			$shown = $block_attributes['shown'] ?? true;
 			if ( \is_bool( $shown ) ) {
-				$loaded_data = self::loadTags();
+				$loaded_data = self::loadNote();
 				if ( null !== $loaded_data ) {
-					return \Acme\Probe\Markup\TagsView::render( array(
+					return \Acme\Probe\Markup\NoteView::render( array(
 						'shown' => $shown,
 					), $loaded_data );
 				}
-				\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::renderTags', 'Probe Plugin (probe-plugin): block probe-plugin/tags received a value from its loader probe.Shelves.tags that does not match Array<String>; it rendered nothing.', '1.0.0' );
+				\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::renderNote', 'Probe Plugin (probe-plugin): block probe-plugin/note received a value from its loader probe.Shelves.note that does not match {done:Bool,title:String}; it rendered nothing.', '1.0.0' );
 				return '';
 			}
 		}
-		\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::renderTags', 'Probe Plugin (probe-plugin): block probe-plugin/tags received attributes that do not match (bool $shown); it rendered nothing.', '1.0.0' );
+		\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::renderNote', 'Probe Plugin (probe-plugin): block probe-plugin/note received attributes that do not match (bool $shown); it rendered nothing.', '1.0.0' );
 		return '';
 	}
 
 	/**
-	 * Calls probe.Shelves.tags and rebuilds its result, Array<String>, as plain PHP; null when a value does not match its declared type.
+	 * Calls probe.Shelves.note and rebuilds its result, {done:Bool,title:String}, as plain PHP; null when a value does not match its declared type.
 	 *
-	 * @return array<int, string>|null The rebuilt result, or null.
+	 * @return array{done: bool, title: string}|null The rebuilt result, or null.
 	 */
-	private static function loadTags(): ?array {
-		$result = \Acme\Probe\Runtime\Shelves::tags();
-		$items = self::haxe_items( $result );
-		if ( null === $items ) {
-			return null;
+	private static function loadNote(): ?array {
+		$record = (array) \Acme\Probe\Runtime\Shelves::note();
+		$record = array(
+			'title' => $record['title'] ?? null,
+			'done'  => $record['done'] ?? null,
+		);
+		if ( \is_string( $record['title'] ) && \is_bool( $record['done'] ) ) {
+			return $record;
 		}
-		$list = array();
-		foreach ( $items as $item ) {
-			if ( ! ( \is_string( $item ) ) ) {
-				return null;
-			}
-			$list[] = $item;
-		}
-		$result = $list;
-		return $result;
+		return null;
 	}
 
 	/**

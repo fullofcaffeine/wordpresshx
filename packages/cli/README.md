@@ -1475,10 +1475,13 @@ is broken:
   page's settings class. Each parameter is required and not nullable.
 - It returns a record (an anonymous structure, usually a typedef) whose
   fields are `String`, `Int`, `Bool` or enum abstracts over `String` or
-  `Int`, or an `Array` of such records or of `String`. `wordpresshx.api.Post`
-  and `Array<Post>` are such types. A nested record, an `Array` inside a
-  record, `Null<T>`, a scalar on its own and `Float` are refused, as
-  reflaxe.php refuses them as parameters.
+  `Int`, or an `Array` of such records. `wordpresshx.api.Post` and
+  `Array<Post>` are such types. A nested record, an `Array` inside a record,
+  `Null<T>`, a scalar on its own and `Float` are refused, as reflaxe.php
+  refuses them as parameters. An `Array<String>` is refused too for now:
+  reflaxe.php declares that parameter without the PHPDoc value type that
+  the plugin's PHPStan gate requires, so return records, such as
+  `Array<{final title:String;}>`.
 - It returns no abstract other than an enum abstract: not `ServerMarkup`,
   `ValidatedUrl`, `KsesHtml`, a typedef of one, or an abstract over
   `String` of the plugin's own. Markup trusts `ServerMarkup` as escaped HTML
@@ -1492,7 +1495,8 @@ is broken:
 
 At run time the generated render adapter checks the attributes as before,
 then calls the loader through a private method of the adapter class
-(`loadLatestRecipes`, or `load_<page slug>` for an intro). The method
+(`loadLatestRecipes` for `recipe-cards/latest-recipes`, or
+`load_recipe_cards` for the intro of the page `recipe-cards`). The method
 rebuilds the private runtime's value as plain PHP, field by field and item
 by item, as the REST adapter rebuilds an answer: only the declared fields are
 copied, and every value must be a string, an int in Haxe's 32-bit range, a
