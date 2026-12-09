@@ -1,0 +1,28 @@
+# a type error with a note, then a second error
+project src/a/Main.hx line=7 column=8 endLine=7 endColumn=10
+  Int should be String
+  ... For function argument 'x'
+project src/a/Main.hx line=8 column=3 endLine=8 endColumn=22
+  Int should be String
+# a macro error of two lines, and a warning that is not an error
+project src/a/Site.hx line=9 column=3 endLine=9 endColumn=16
+  first line
+  ... second line
+# a range over several lines
+project src/fixture/markup/InlineViews.hx line=13 column=null endLine=15 endColumn=null
+  The dynamic block renders with an inline function
+# a positionless error
+positionless
+  Type not found : a.Nope
+# codes in the message, a generated file, a stage and a library
+project src/a/editor/Card.hx line=4 column=10 endLine=4 endColumn=20
+  WPX3207: Slider is not in a component catalog
+generated .wphx/bootstrap/project.hxml line=2 column=1 endLine=2 endColumn=5
+  WPHX2000 unknown flag
+generated /stage/source/wordpresshx/WordPress.hx line=120 column=5 endLine=120 endColumn=9
+  generated
+external /opt/haxe/haxe_libraries/tink_core/src/tink/core/Future.hx line=30 column=2 endLine=30 endColumn=12
+  external
+# a Windows drive letter in the path
+external C:\work\src\a\Main.hx line=5 column=2 endLine=5 endColumn=4
+  Unknown identifier : x

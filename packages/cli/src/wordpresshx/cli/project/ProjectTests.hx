@@ -90,7 +90,7 @@ class ProjectTests {
 		final output = result.stdout == null ? "" : result.stdout;
 		final errors = result.stderr == null ? "" : result.stderr;
 		if (result.status != 0 && result.status != RUNNER_FAILED_EXIT) {
-			throw haxeError(context, output + errors);
+			throw haxeError(context, output + errors, invocation.temporaryRoot);
 		}
 		if (!json) {
 			NodeGlobals.process().stdout.write(output);
@@ -159,7 +159,7 @@ class ProjectTests {
 	}
 
 	/** A compile error, or an exception outside a test, such as in a static initializer. */
-	static function haxeError(context:ProjectContext, raw:String):CliFailure {
+	static function haxeError(context:ProjectContext, raw:String, stageRoot:String):CliFailure {
 		final redacted = StringTools.trim(StringTools.replace(raw, context.bootstrap.root + "/", ""));
 		if (MISSING_BODY.match(redacted)) {
 			return new CliFailure("WPHX2002",
@@ -173,7 +173,7 @@ class ProjectTests {
 				]);
 		}
 		return new CliFailure("WPHX2002", redacted.length == 0 ? "the tests did not compile or stopped before they finished" : redacted, 5, STAGE, null,
-			["Fix the reported Haxe error and rerun the command."]);
+			["Fix the reported Haxe error and rerun the command."], null, CompilerOutput.errors(context, raw, context.bootstrap.root, [stageRoot]));
 	}
 
 	static function failedRun(message:String, remediation:String):CliFailure {
@@ -185,7 +185,8 @@ class ProjectTests {
 		try {
 			return prepare();
 		} catch (failure:CliFailure) {
-			throw new CliFailure(failure.code, failure.message, failure.exitCode, STAGE, failure.relativePath, failure.remediations);
+			throw new CliFailure(failure.code, failure.message, failure.exitCode, STAGE, failure.relativePath, failure.remediations, null,
+				failure.compilerErrors);
 		}
 	}
 }

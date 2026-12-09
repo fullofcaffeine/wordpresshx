@@ -416,7 +416,11 @@ def run(runtime_root: Path) -> dict[str, object]:
         source.write_text("// BROKEN_HAXE\n" + source.read_text())
         broken_snapshot = snapshot(broken_haxe)
         _, broken_documents = runtime.invoke_project(broken_haxe, "check", expected=6)
-        assert any(value.get("event") == "diagnostic" for value in broken_documents)
+        broken_diagnostics = [value for value in broken_documents if value.get("event") == "diagnostic"]
+        # The stub compiler reports `src/acme/site/Site.hx:1: characters 1-6`.
+        assert [value["payload"]["diagnostic"].get("source") for value in broken_diagnostics] == [
+            {"path": "src/acme/site/Site.hx", "origin": "project", "line": 1, "column": 1, "endLine": 1, "endColumn": 6}
+        ], broken_diagnostics
         assert snapshot(broken_haxe) == broken_snapshot
         runtime.no_write += 1
 

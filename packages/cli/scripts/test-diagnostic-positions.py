@@ -1,0 +1,276 @@
+#!/usr/bin/env python3
+"""Check that wphx reports a Haxe error at its real file, line and column.
+
+Run it after `npm --prefix packages/cli run build`:
+
+    python3 packages/cli/scripts/test-diagnostic-positions.py [<wphx executable>]
+
+The default executable is packages/cli/build/wphx.js, run with node.
+`scripts/examples/test-quick-start.sh` runs this script with the wphx it
+builds and links.
+
+First, the parser on its own: the Haxe interpreter runs
+test/haxe-report/src/haxereport/PrintReports.hx, which reads hand-written
+Haxe 4.3 output (notes, multi-line messages, `lines a-b`, a positionless
+error, codes in messages, generated and external files), and its output must
+equal test/haxe-report/expected/reports.txt.
+
+Then five real compiles, each a `wphx check` that fails, run once with
+`--json` and once for a terminal:
+
+- a type error in a project file, with Haxe's note about the argument;
+- an error that the WordPress.plugin macro reports (an inline hook callback);
+- a parse error;
+- an error in the editor package, which Genes compiles;
+- code in the markup package that reflaxe.php refuses.
+
+The first three change Site.hx of a plugin that `wphx new plugin` creates;
+the last two change a copy of the files Git tracks in examples/first-vertical.
+Each expected position is written here by hand from the source line the case
+writes (Haxe counts columns from 1, a tab as one column, and the end column
+is the one after the range). The JSON diagnostic must carry that position in
+`source`, pass the closed validator for schemas/cli-event.schema.json and the
+origin rules of scripts/project-cli/test-contract.py, and the terminal output
+must be exactly the hand-written lines, which start with `path:line:column:`.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+PACKAGE = Path(__file__).resolve().parents[1]
+REPOSITORY = PACKAGE.parents[1]
+EXAMPLE = REPOSITORY / "examples/first-vertical"
+STAGE = "haxe-typing-and-plan"
+FIX = "  fix: Fix the reported Haxe source error and rerun the command."
+MARKUP_FIX = "  fix: Fix the reported Haxe source error; code in the markup package must be code reflaxe.php compiles."
+
+SITE_HEADER = "package pos.check;\n\nimport wordpresshx.WordPress;\n\nfinal class Site {\n"
+
+# (case, project, file, source change, expected source, expected stderr lines)
+TYPE_ERROR = SITE_HEADER + (
+    "\tpublic static final definition = WordPress.plugin();\n"
+    "\n"
+    "\tstatic function count():Null<Int> {\n"
+    "\t\treturn Std.parseInt(42);\n"
+    "\t}\n"
+    "}\n"
+)
+MACRO_ERROR = SITE_HEADER + (
+    "\tpublic static final definition = WordPress.plugin({hooks: [Hook.action(Hooks.init, Site.ping)]});\n"
+    "\n"
+    "\tpublic static inline function ping():Void {}\n"
+    "}\n"
+)
+PARSE_ERROR = SITE_HEADER + (
+    "\tpublic static final definition = WordPress.plugin();\n"
+    "\n"
+    "\tstatic function broken():Void {\n"
+    "\t\tvar count = ;\n"
+    "\t}\n"
+    "}\n"
+)
+EDITOR_LINE = "\t\tfinal attributes = props.attributes;\n"
+MARKUP_LINE = "\t\treturn <article"
+
+
+def load_contract():
+    spec = importlib.util.spec_from_file_location("project_cli_contract", REPOSITORY / "scripts/project-cli/test-contract.py")
+    if spec is None or spec.loader is None:
+        raise SystemExit("cannot load scripts/project-cli/test-contract.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def check_parser() -> None:
+    printed = subprocess.run(
+        [
+            "haxe",
+            "-cp",
+            str(PACKAGE / "src"),
+            "-cp",
+            str(PACKAGE / "test/haxe-report/src"),
+            "-main",
+            "haxereport.PrintReports",
+            "--interp",
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    expected = (PACKAGE / "test/haxe-report/expected/reports.txt").read_text(encoding="utf-8")
+    if printed.returncode != 0 or printed.stdout != expected:
+        raise SystemExit(f"HaxeReport read the hand-written output differently:\n{printed.stdout}{printed.stderr}")
+    print("✓ parser: hand-written Haxe output")
+
+
+class Checks:
+    def __init__(self, executable: list[str], scratch: Path) -> None:
+        self.executable = executable
+        self.contract = load_contract()
+        schema = json.loads((REPOSITORY / "schemas/cli-event.schema.json").read_text())
+        self.validator = self.contract.ClosedSchemaValidator(schema)
+        self.failures: list[str] = []
+        created = subprocess.run(
+            executable + ["new", "plugin", "pos-check", "--project", str(scratch)],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        if created.returncode != 0:
+            raise SystemExit("wphx new plugin failed:\n" + created.stdout + created.stderr)
+        self.plugin = scratch / "pos-check"
+        self.example = scratch / "example"
+        tracked = subprocess.run(
+            ["git", "-C", str(REPOSITORY), "ls-files", "-z", "--", "examples/first-vertical"],
+            capture_output=True,
+            check=True,
+        ).stdout.decode().split("\0")
+        for relative in filter(None, tracked):
+            target = self.example / Path(relative).relative_to("examples/first-vertical")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(REPOSITORY / relative, target)
+
+    def check(self, root: Path) -> tuple[subprocess.CompletedProcess[str], subprocess.CompletedProcess[str]]:
+        runs = []
+        for flags in (["--json"], []):
+            runs.append(
+                subprocess.run(
+                    self.executable + ["check"] + flags,
+                    cwd=root,
+                    text=True,
+                    capture_output=True,
+                    check=False,
+                    timeout=600,
+                )
+            )
+        return runs[0], runs[1]
+
+    def case(self, name: str, root: Path, relative: str, source: str, expected_source: dict[str, object], expected_stderr: list[str]) -> None:
+        path = root / relative
+        original = path.read_text(encoding="utf-8")
+        path.write_text(source, encoding="utf-8")
+        try:
+            json_run, human_run = self.check(root)
+        finally:
+            path.write_text(original, encoding="utf-8")
+        problems: list[str] = []
+        events = [json.loads(line) for line in json_run.stdout.splitlines() if line.startswith("{")]
+        diagnostics = [event for event in events if event.get("event") == "diagnostic"]
+        if json_run.returncode != 6:
+            problems.append(f"wphx check --json exited {json_run.returncode}, expected 6")
+        if len(diagnostics) != 1:
+            problems.append(f"expected one diagnostic event, found {len(diagnostics)}")
+        else:
+            event = diagnostics[0]
+            diagnostic = event["payload"]["diagnostic"]
+            try:
+                self.validator.validate(event)
+                self.contract.validate_diagnostic_source(diagnostic["source"])
+            except Exception as error:  # the contract module's ContractError
+                problems.append(f"the diagnostic event fails the schema or the origin rules: {error}")
+            if event["stage"] != STAGE or diagnostic["code"] != "WPHX2002":
+                problems.append(f"diagnostic is {diagnostic['code']} at {event['stage']}, expected WPHX2002 at {STAGE}")
+            if diagnostic.get("source") != expected_source:
+                problems.append(f"source is {diagnostic.get('source')!r}, expected {expected_source!r}")
+        if human_run.returncode != 6:
+            problems.append(f"wphx check exited {human_run.returncode}, expected 6")
+        if human_run.stderr.splitlines() != expected_stderr:
+            problems.append(f"terminal output is {human_run.stderr.splitlines()!r}, expected {expected_stderr!r}")
+        if problems:
+            self.failures.append(name + ": " + "; ".join(problems))
+            print(f"✗ {name}")
+        else:
+            print(f"✓ {name}")
+
+    def run(self) -> None:
+        site = "src/pos/check/Site.hx"
+        # Line 9 is "\t\treturn Std.parseInt(42);": 42 takes columns 23 and 24.
+        self.case(
+            "a type error in a project file",
+            self.plugin,
+            site,
+            TYPE_ERROR,
+            {"path": site, "origin": "project", "line": 9, "column": 23, "endLine": 9, "endColumn": 25},
+            [
+                f"{site}:9:23: wphx WPHX2002 [{STAGE}]: Int should be String",
+                "  ... For function argument 'x'",
+                FIX,
+            ],
+        )
+        # Line 6: Site.ping starts after one tab and 83 characters, at column 85.
+        self.case(
+            "a WordPress.plugin macro error",
+            self.plugin,
+            site,
+            MACRO_ERROR,
+            {"path": site, "origin": "project", "line": 6, "column": 85, "endLine": 6, "endColumn": 94},
+            [
+                f"{site}:6:85: wphx WPHX2002 [{STAGE}]: Hook.action callback pos.check.Site.ping must be a normal static "
+                "method, not inline: the generated PHP calls it by name; remove inline from its declaration",
+                FIX,
+            ],
+        )
+        # Line 9 is "\t\tvar count = ;": Haxe stops at the semicolon, column 15.
+        self.case(
+            "a parse error",
+            self.plugin,
+            site,
+            PARSE_ERROR,
+            {"path": site, "origin": "project", "line": 9, "column": 15, "endLine": 9, "endColumn": 16},
+            [f"{site}:9:15: wphx WPHX2002 [{STAGE}]: Expected expression", FIX],
+        )
+        # The new line 15 is "\t\tfinal minutes:String = attributes.minutes;": Haxe
+        # positions the whole declaration with its semicolon, columns 3 to 44.
+        editor = "src/recipe/cards/editor/RecipeEditor.hx"
+        editor_source = (self.example / editor).read_text(encoding="utf-8")
+        assert editor_source.count(EDITOR_LINE) == 1 and editor_source.split("\n").index(EDITOR_LINE.rstrip("\n")) == 13
+        self.case(
+            "an error in the editor package (Genes)",
+            self.example,
+            editor,
+            editor_source.replace(EDITOR_LINE, EDITOR_LINE + "\t\tfinal minutes:String = attributes.minutes;\n"),
+            {"path": editor, "origin": "project", "line": 15, "column": 3, "endLine": 15, "endColumn": 45},
+            [f"{editor}:15:3: wphx WPHX2002 [{STAGE}]: Int should be String", FIX],
+        )
+        # The new line 19 is "\t\tfinal loud = recipe.dish.toUpperCase();": the call
+        # takes columns 16 to 40.
+        markup = "src/recipe/cards/markup/RecipeCard.hx"
+        markup_source = (self.example / markup).read_text(encoding="utf-8")
+        assert markup_source.count(MARKUP_LINE) == 1 and markup_source.split("\n").index(MARKUP_LINE + ' class="recipe-card" data-dish={recipe.dish}>') == 18
+        self.case(
+            "code in the markup package that reflaxe.php refuses",
+            self.example,
+            markup,
+            markup_source.replace(MARKUP_LINE, "\t\tfinal loud = recipe.dish.toUpperCase();\n" + MARKUP_LINE),
+            {"path": markup, "origin": "project", "line": 19, "column": 16, "endLine": 19, "endColumn": 41},
+            [
+                f"{markup}:19:16: wphx WPHX2002 [{STAGE}]: reflaxe.php supports only source-owned static String calls in "
+                "the admitted semantic slice",
+                MARKUP_FIX,
+            ],
+        )
+
+
+def main() -> None:
+    executable = [sys.argv[1]] if len(sys.argv) > 1 else ["node", str(PACKAGE / "build/wphx.js")]
+    check_parser()
+    temporary_parent = Path(os.environ.get("TMPDIR", "/tmp")).resolve()
+    with tempfile.TemporaryDirectory(prefix="wordpresshx-diagnostic-positions-", dir=temporary_parent) as directory:
+        checks = Checks(executable, Path(directory).resolve())
+        checks.run()
+    if checks.failures:
+        raise SystemExit("diagnostic position checks failed:\n" + "\n".join(checks.failures))
+    print("diagnostic position checks passed")
+
+
+if __name__ == "__main__":
+    main()

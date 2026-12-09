@@ -366,6 +366,51 @@ The password is printed so that the developer who started `wphx dev` can log
 in; anything that records the output, such as a CI log, records it too.
 Content does not survive a restart yet (`wordpresshx-sdk-plan.6.7`).
 
+### Diagnostics and source positions
+
+When a Haxe compile fails (the project's typing, the editor compile through
+Genes, the markup compile through reflaxe.php, the private PHP compile, or
+`wphx test`), wphx reads Haxe's report and points the diagnostic at the first
+error's file, line and column. In a terminal each error is one line that starts
+with `path:line:column:`, so terminals and editors can link it; the first line
+also carries the code and the stage, and Haxe's notes follow as `... ` lines:
+
+```text
+src/pos/check/Site.hx:9:23: wphx WPHX2002 [haxe-typing-and-plan]: Int should be String
+  ... For function argument 'x'
+  fix: Fix the reported Haxe source error and rerun the command.
+```
+
+With `--json`, the diagnostic's `source` holds the same position:
+
+```json
+{"path": "src/pos/check/Site.hx", "origin": "project", "line": 9, "column": 23, "endLine": 9, "endColumn": 25}
+```
+
+- Lines and columns count from 1, and a tab is one column. `endColumn` is the
+  column after the range, as Haxe's `characters 23-25` gives it. For Haxe's
+  `lines 13-15` form, `source` has `line` and `endLine` and no columns.
+- `origin` says where the file is. `project`: a project file, with a path
+  relative to the project root. `generated`: a file that wphx wrote, below the
+  state root (`.wphx/…`, relative) or in a temporary build stage (an absolute
+  path, which may be gone when the command ends). `external`: a file outside
+  the project, such as a Haxe library, with its absolute path.
+- A failure that names a file but no place in it, such as a missing
+  `.wphx/bootstrap/project.hxml`, has `source` with `path` and `origin` only.
+  A failure with no file, such as a Haxe error without a position
+  (`Type not found : a.Nope`), has no `source`: wphx never points at an
+  invented line.
+- The JSON `message` is Haxe's report as Haxe printed it, every error and note,
+  with the project root removed from paths; `source` is its first error's
+  position. Codes that the Gutenberg profile puts in its messages, such as
+  `WPX3207`, stay in the message.
+
+`packages/cli/scripts/test-diagnostic-positions.py` checks this: Haxe output
+written by hand, read by the parser on the Haxe interpreter, and five real
+compiles (a type error, a `WordPress.plugin` macro error, a parse error, an
+error in the editor package and code that reflaxe.php refuses), each with a
+hand-written position in `source` and on the terminal line.
+
 ## Hooks
 
 A plugin lists its WordPress actions and filters in

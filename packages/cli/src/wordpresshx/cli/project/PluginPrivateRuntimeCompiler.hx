@@ -13,6 +13,7 @@ import reflaxe.php.ir.PhpFile;
 import reflaxe.php.ir.PhpStmt;
 import reflaxe.php.print.PhpPrinter;
 import wordpresshx.cli.CliFailure;
+import wordpresshx.cli.HaxeReport.HaxeError;
 import wordpresshx.cli.Content;
 import wordpresshx.cli.closedjson.JsonValue;
 import wordpresshx.cli.scaffold.ScaffoldJson;
@@ -185,8 +186,9 @@ class PluginPrivateRuntimeCompiler {
 		}
 		arguments.push("--macro");
 		arguments.push("wordpresshx.WordPress.checkPrivateCallbacks()");
+		final workingDirectory = emptyWorkingDirectory(context, temporaryRoot);
 		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("haxe", arguments, {
-			cwd: emptyWorkingDirectory(context, temporaryRoot),
+			cwd: workingDirectory,
 			encoding: "utf8",
 			timeout: 120000,
 			stdio: ["ignore", "pipe", "pipe"]
@@ -195,9 +197,7 @@ class PluginPrivateRuntimeCompiler {
 			invalid("could not start the exact Haxe compiler for the private PHP closure");
 		}
 		if (result.status != 0) {
-			final transcript = StringTools.trim(Std.string(result.stdout) + Std.string(result.stderr));
-			final redacted = StringTools.replace(transcript, context.bootstrap.root + "/", "");
-			invalid(redacted.length == 0 ? "private PHP typing failed" : redacted);
+			compileFailure(context, result, workingDirectory, temporaryRoot, "private PHP typing failed");
 		}
 	}
 
@@ -681,8 +681,9 @@ class PluginPrivateRuntimeCompiler {
 			arguments.push("wordpresshx.WordPress.checkPlannedPlugin()");
 			arguments.push(PluginMacroRuntime.entryPoint(context));
 			arguments.push("--no-output");
+			final workingDirectory = emptyWorkingDirectory(context, temporaryRoot);
 			final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("haxe", arguments, {
-				cwd: emptyWorkingDirectory(context, temporaryRoot),
+				cwd: workingDirectory,
 				encoding: "utf8",
 				timeout: 120000,
 				stdio: ["ignore", "pipe", "pipe"]
@@ -691,9 +692,7 @@ class PluginPrivateRuntimeCompiler {
 				invalid("could not start the exact Haxe compiler for the plugin plan check");
 			}
 			if (result.status != 0) {
-				final transcript = StringTools.trim(Std.string(result.stdout) + Std.string(result.stderr));
-				final redacted = StringTools.replace(transcript, context.bootstrap.root + "/", "");
-				invalid(redacted.length == 0 ? "the plugin plan check failed" : redacted);
+				compileFailure(context, result, workingDirectory, temporaryRoot, "the plugin plan check failed");
 			}
 			removeTemporary(temporaryRoot);
 		} catch (failure:haxe.Exception) {
@@ -861,10 +860,18 @@ class PluginPrivateRuntimeCompiler {
 		return left < right ? -1 : left > right ? 1 : 0;
 	}
 
-	static function invalid<T>(message:String):T {
+	static function invalid<T>(message:String, ?compilerErrors:Array<HaxeError>):T {
 		throw new CliFailure("WPHX5200", message, 6, "private-php-emission", null, [
 			"Keep each hook callback and route handler a public static Haxe method with the documented types, then rebuild.",
 			"If the bounded stock closure changed, migrate the behavior to the native compiler instead of weakening isolation."
-		]);
+		], null, compilerErrors);
+	}
+
+	/** A failed private compile, with the positions of its errors (CompilerOutput). */
+	static function compileFailure<T>(context:ProjectContext, result:ChildProcessSpawnSyncResult, workingDirectory:String, temporaryRoot:String,
+			fallback:String):T {
+		final transcript = StringTools.trim(Std.string(result.stdout) + Std.string(result.stderr));
+		final redacted = StringTools.replace(transcript, context.bootstrap.root + "/", "");
+		return invalid(redacted.length == 0 ? fallback : redacted, CompilerOutput.errors(context, transcript, workingDirectory, [temporaryRoot]));
 	}
 }

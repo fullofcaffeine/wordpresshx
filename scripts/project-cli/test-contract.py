@@ -1339,6 +1339,20 @@ def write_jsonl(path: Path, events: list[dict[str, object]]) -> None:
     path.write_bytes(b"".join(canonical(item, newline=True) for item in events))
 
 
+def validate_diagnostic_source(source: dict[str, object]) -> None:
+    """A project file's path is relative to the project root; a library's or a build stage's is absolute."""
+    path = str(source["path"])
+    if source["origin"] == "external" or (source["origin"] == "generated" and path.startswith("/")):
+        if not path.startswith("/") or "\x00" in path:
+            raise ContractError("an external diagnostic source path must be absolute")
+    else:
+        validate_path(path, "diagnostic source path")
+    if "line" not in source and any(field in source for field in ("column", "endLine", "endColumn")):
+        raise ContractError("a diagnostic source column or end needs a line")
+    if "endLine" in source and int(source["endLine"]) < int(source["line"]):
+        raise ContractError("a diagnostic source ends before its line")
+
+
 def validate_events(events: list[dict[str, object]], validator: ClosedSchemaValidator) -> None:
     if not events:
         raise ContractError("event stream is empty")
@@ -1346,6 +1360,9 @@ def validate_events(events: list[dict[str, object]], validator: ClosedSchemaVali
         validator.validate(item)
         payload = item["payload"]
         assert isinstance(payload, dict)
+        diagnostic = payload.get("diagnostic")
+        if isinstance(diagnostic, dict) and isinstance(diagnostic.get("source"), dict):
+            validate_diagnostic_source(diagnostic["source"])
         required = EVENT_REQUIREMENTS[str(item["event"])]
         missing = sorted(required - set(payload))
         if missing:
@@ -1808,6 +1825,36 @@ def run_negative_matrix(
                             lambda value: value["payload"]["diagnostic"]["source"].update(
                                 {"path": "/tmp/Site.hx"}
                             )
+                            if value["event"] == "diagnostic"
+                            else None,
+                        )
+                        for item in dev_events
+                    ],
+                    validators["event"],
+                ),
+            ),
+            (
+                "relative external diagnostic path",
+                lambda: validate_events(
+                    [
+                        clone_and_mutate(
+                            item,
+                            lambda value: value["payload"]["diagnostic"]["source"].update({"origin": "external"})
+                            if value["event"] == "diagnostic"
+                            else None,
+                        )
+                        for item in dev_events
+                    ],
+                    validators["event"],
+                ),
+            ),
+            (
+                "diagnostic column without a line",
+                lambda: validate_events(
+                    [
+                        clone_and_mutate(
+                            item,
+                            lambda value: value["payload"]["diagnostic"]["source"].pop("line")
                             if value["event"] == "diagnostic"
                             else None,
                         )

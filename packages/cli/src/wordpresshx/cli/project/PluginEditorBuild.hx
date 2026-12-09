@@ -289,8 +289,10 @@ class PluginEditorBuild {
 			];
 			final transcript = redact(context, sdk, temporaryRoot, errors.join("\n"));
 			final hints = serverModuleHints(context, entry, transcript);
+			// The hints name project files relative to the project root; CompilerOutput finds them there.
+			final positioned = CompilerOutput.errors(context, hints.concat(errors).join("\n"), Path.join(sdk, "packages/gutenberg"), [temporaryRoot]);
 			throw new CliFailure("WPHX2002", transcript.length == 0 ? "editor compile typing failed" : hints.concat([transcript]).join("\n"), 6,
-				"haxe-typing-and-plan", entry, ["Fix the reported Haxe source error and rerun the command."]);
+				"haxe-typing-and-plan", entry, ["Fix the reported Haxe source error and rerun the command."], null, positioned);
 		}
 	}
 

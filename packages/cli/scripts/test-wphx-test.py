@@ -119,6 +119,7 @@ class Runner:
         stdout_lines: tuple[str, ...] = (),
         diagnostic: str | None = None,
         message_parts: tuple[str, ...] = (),
+        position: str | None = None,
     ) -> None:
         root = self.project(name, template, files)
         human = self.run(root, False)
@@ -133,8 +134,10 @@ class Runner:
             if human.stderr.strip():
                 problems.append("unexpected stderr")
         else:
-            if not human.stderr.startswith(f"wphx {diagnostic} [test]: "):
-                problems.append(f"stderr does not start with 'wphx {diagnostic} [test]: '")
+            # A compile error starts with its position, `path:line:column: `.
+            heading = ("" if position is None else position + ": ") + f"wphx {diagnostic} [test]: "
+            if not human.stderr.startswith(heading):
+                problems.append(f"stderr does not start with {heading!r}")
             for part in message_parts:
                 if part not in human.stderr:
                     problems.append(f"stderr lacks {part!r}")
@@ -203,7 +206,8 @@ def main() -> None:
             {"test/unit/check/TypeTest.hx": "package unit.check;\n\nfinal class TypeTest {\n\tpublic static function mistyped():Void {\n\t\tfinal count:Int = \"three\";\n\t}\n}\n"},
             5,
             diagnostic="WPHX2002",
-            message_parts=("test/unit/check/TypeTest.hx:5: characters 3-29 : String should be Int",),
+            message_parts=("String should be Int",),
+            position="test/unit/check/TypeTest.hx:5:3",
         )
         runner.case(
             "static-initializer-throws",
@@ -211,7 +215,8 @@ def main() -> None:
             {"test/unit/check/TableTest.hx": THROWS_IN_STATIC_INITIALIZER},
             5,
             diagnostic="WPHX2002",
-            message_parts=("test/unit/check/TableTest.hx:7: characters 3-8 : Uncaught exception static init failed",),
+            message_parts=("Uncaught exception static init failed",),
+            position="test/unit/check/TableTest.hx:7:3",
         )
         runner.case(
             "no-test-module",
@@ -245,8 +250,9 @@ def main() -> None:
             5,
             diagnostic="WPHX2002",
             message_parts=(
-                "test/recipe/cards/IntroTest.hx:5: characters 3-43 : recipe.cards.IntroTest uses recipe.cards.markup.SettingsIntro, but the markup package recipe.cards.markup is compiled by reflaxe.php",
+                "recipe.cards.IntroTest uses recipe.cards.markup.SettingsIntro, but the markup package recipe.cards.markup is compiled by reflaxe.php",
             ),
+            position="test/recipe/cards/IntroTest.hx:5:3",
         )
         runner.case(
             "test-class-in-markup-package",

@@ -104,11 +104,13 @@ class CompilerRunner {
 				["Run wphx doctor and restore the project-local Haxe/Lix installation."]);
 		}
 		if (result.status != 0) {
-			PluginMacroRuntime.discard(invocation);
 			final raw = Std.string(result.stderr);
+			final errors = CompilerOutput.errors(context, raw, context.bootstrap.root, [invocation.temporaryRoot]);
+			PluginMacroRuntime.discard(invocation);
 			final redacted = StringTools.replace(raw, context.bootstrap.root + "/", "");
 			final message = StringTools.trim(redacted).length == 0 ? "Haxe typing failed" : StringTools.trim(redacted);
-			throw new CliFailure("WPHX2002", message, 6, "haxe-typing-and-plan", hxmlPath, ["Fix the reported Haxe source error and rerun the command."]);
+			throw new CliFailure("WPHX2002", message, 6, "haxe-typing-and-plan", null, ["Fix the reported Haxe source error and rerun the command."], null,
+				errors);
 		}
 		return PluginMacroRuntime.finish(invocation, context);
 	}

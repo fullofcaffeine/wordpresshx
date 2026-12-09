@@ -135,12 +135,19 @@
       "additionalProperties": false,
       "required": [
         "path",
-        "line",
-        "column"
+        "origin"
       ],
       "properties": {
         "path": {
-          "$ref": "#/$defs/relativePath"
+          "type": "string",
+          "minLength": 1
+        },
+        "origin": {
+          "enum": [
+            "project",
+            "generated",
+            "external"
+          ]
         },
         "line": {
           "type": "integer",
@@ -148,7 +155,15 @@
         },
         "column": {
           "type": "integer",
-          "minimum": 0
+          "minimum": 1
+        },
+        "endLine": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "endColumn": {
+          "type": "integer",
+          "minimum": 1
         }
       }
     },
@@ -160,7 +175,6 @@
         "severity",
         "message",
         "profile",
-        "source",
         "remediations",
         "reference"
       ],
