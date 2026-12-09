@@ -87,9 +87,10 @@ public static function list(heading:String, titles:Array<String>, remaining:Int,
 
 `<if {condition}>` takes a `Bool` and may have `<elseif {...}>` and
 `<else>` branches; without `<else>` it writes nothing when the condition is
-false. `<for {name in list}>` takes an `Array<String>` parameter (not an
-array literal, which Haxe unrolls, and reflaxe.php admits no `Array<String>`
-local) and binds `name` as a `String` in its body; loops may nest. The
+false. `<for {name in list}>` takes an `Array<String>` parameter, or a
+list of records (not an array literal, which Haxe unrolls, and reflaxe.php
+admits no array local), and binds `name` to each item in its body; loops
+may nest. The
 expression forms `{if (c) a else b}` and `{for (x in list) x}` cover the
 simple cases, with each branch or body value escaped by its own type; they are
 not full equivalents of the tags (an `else if` chain is typed as one Haxe
@@ -109,6 +110,49 @@ public static function list(string $heading, array $titles, int $remaining, bool
 }
 ```
 
+A loop over a list of records reads each record's fields. A field may be
+a closed enum abstract (over `String` or `Int` themselves, converting from
+nothing, with literal constants and only inline methods), compared with its
+constants and written as its value with an inline `toString`; the value
+itself is not text (WPXHXX2040):
+
+```haxe
+enum abstract TodoState(String) {
+	final Open = "open";
+	final Done = "done";
+
+	public inline function toString():String {
+		return this;
+	}
+}
+
+typedef TodoRow = {
+	final id:Int;
+	final title:String;
+	final state:TodoState;
+}
+
+public static function rows(heading:String, rows:Array<TodoRow>):ServerMarkup {
+	return <section class="todo-rows">
+		<h2>{heading} ({rows.length})</h2>
+		<if {rows.length == 0}>
+			<p class="empty">Nothing yet</p>
+		<else>
+			<ol>
+				<for {row in rows}>
+					<li data-state={row.state.toString()}>{row.id}. {row.title}<if {row.state == Done}> <em>done</em></if></li>
+				</for>
+			</ol>
+		</if>
+	</section>;
+}
+```
+
+Each field goes through its sink as any other value does: `row.title`
+through `esc_html`, the state's value through `esc_attr` in the attribute.
+The WordPress check renders it with hostile titles and with a state that
+only a PHP caller could pass, which is still escaped.
+
 `HtmlGrammar` is the one element and attribute table. It rejects unknown
 elements and attributes, event handler attributes, WordPress Interactivity
 directives (`data-wp-*`), `style`, `srcdoc`, `srcset`, raw HTML attributes, `script`, `style`, `textarea`, embedded
@@ -116,16 +160,17 @@ documents, and other namespaces, each with a positioned compile error. The
 SDK-080 parser adapter reads its element and void-element lists too.
 
 Not lowered yet, each a compile error: `switch` and `let` blocks, `<for>`
-over anything but an `Array<String>` (such as a list of records), spreads,
+over anything but an `Array<String>` or a list of records, spreads,
 components, `{import "file"}`, `$` in a quoted attribute value (HXX does
 not interpolate it; use `{...}`), dynamic boolean attributes, and values
 other than those in the table, such as `Int` in an attribute or `Float`
 text. reflaxe.php also requires every parameter of a static `ServerMarkup`
 function to be a `String`-represented type, `Int`, `Bool`,
-`Array<String>`, or a read-only record, a `typedef` of `final` `String`,
-`Int`, and `Bool` fields read as `{card.title}` (and of an instance
-method, a `String`); a loop body may read only `String`, `Bool`, `Int`,
-`Array<String>`, and record values from outside it. It rejects an extern declared to
+`Array<String>`, a read-only record, a `typedef` of `final` `String`,
+`Int`, and `Bool` fields (and closed enum abstracts) read as
+`{card.title}`, or a list of such records (and of an instance method, a
+`String`); a loop body may read only `String`, `Bool`, `Int`,
+`Array<String>`, record, and list values from outside it. It rejects an extern declared to
 return `ServerMarkup` (or any abstract) when its call is used as a value.
 
 Known gaps: tink_hxx 0.25.1 decodes only named character references in

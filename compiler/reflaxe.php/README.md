@@ -161,6 +161,46 @@ The current admitted surface is deliberately bounded:
   refused at the member that breaks the rules; one that no method takes
   stays an ordinary class with the rules of other classes, as before (the
   `Greeter` class of the same fixture);
+- lists of records: an `Array` of records or record classes taken as a
+  parameter of those methods, such as `entries:Array<Entry>`. In PHP it is
+  a list of the records' associative arrays, declared `array` with the
+  PHPDoc `@param array<int, array{id: int, title: string}> $entries`. An
+  argument is an array literal of record values, lowered to
+  `array( array( ... ), ... )` with the items in the order written, or a
+  list parameter whose records have exactly the same fields. The array
+  comprehension `[for (entry in entries) text]` lowers to
+  `array_map(static function (array $entry) use (...): string { ... },
+  $entries)`, whose text reads the record's fields, and `entries.length`
+  lowers to `count($entries)`. A list is read-only like an `Array<String>`:
+  no push, pop, index read, local, or return of one is admitted
+  (`record-list-*` negatives);
+- closed enum abstracts as fields of a record structure (not of a record
+  class): an enum abstract over `String` or `Int` themselves (through
+  typedefs, never through another abstract such as a brand type), without
+  type parameters, that converts from nothing, whose constants are
+  literals, and whose other members are `inline` methods, none of them
+  marked `:has_untyped`, such as
+  `enum abstract Status(String) { final Draft = "draft"; }`. In PHP the
+  field holds the constant's string or int. Haxe 4.3.7 inlines a constant
+  such as `Draft` as an unchecked conversion of its literal and the
+  abstract's inline `toString() return this;` as an unchecked conversion of
+  the value; reflaxe.php lowers a conversion of a literal only when it is
+  one of the abstract's constants, and a conversion of a value only to
+  `String` or `Int` themselves. It compares two values of the same
+  abstract with `===` or `!==`. It compiles no class for the abstract, and
+  decides once per build, before dead-code removal can delete the inlined
+  constants, that it is closed. An open enum abstract declared in the
+  source root is refused at its declaration with the reason; one from a
+  library is refused where a record field has it. An enum parameter or
+  local, concatenating an enum value to a String, and a conversion of any
+  other value stay rejected (`enum-*` negatives). The differential fixture
+  `test/differential/record-lists` runs both slices on the Haxe
+  interpreter and on PHP, also on PHP 7.4.33 and 8.4.7 in
+  `scripts/test-php-matrix.sh`, with a golden of the generated PHP reviewed
+  by hand, and includes an enum abstract declared outside the source root,
+  as a library declares one; it is also built with `-dce full`, and
+  `scripts/test-warm-server.sh` checks that a warm compilation server reads
+  it as a cold build does;
 - every admitted type also when it is reached through a typedef
   (`typedef Count = Int`, including typedefs of typedefs) or a plain abstract.
   A plain abstract is one that is not a core type and declares nothing that

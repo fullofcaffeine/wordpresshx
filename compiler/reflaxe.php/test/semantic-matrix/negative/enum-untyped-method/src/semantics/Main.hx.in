@@ -1,0 +1,28 @@
+package semantics;
+
+abstract Markup(String) {}
+
+enum abstract Kind(String) {
+	final Plain = "plain";
+
+	public inline function markup():Markup {
+		return untyped this;
+	}
+}
+
+typedef Card = {
+	final title:String;
+	final kind:Kind;
+}
+
+class Main {
+	public static function main():Void {
+		Sys.println(Render.card({title: "Soup", kind: Plain}));
+	}
+}
+
+class Render {
+	public static function card(card:Card):String {
+		return card.title + (card.kind == Plain ? "" : "!");
+	}
+}

@@ -1,0 +1,1 @@
+Also built with -dce full: dead-code removal deletes the enum constants Haxe inlined everywhere, and the build must still treat the abstracts as closed.

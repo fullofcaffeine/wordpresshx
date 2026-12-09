@@ -1,0 +1,29 @@
+package semantics;
+
+/** Stands in for a brand type: an unchecked conversion of an enum value must not make one. **/
+abstract Markup(String) {}
+
+enum abstract Kind(String) {
+	final Plain = "plain";
+}
+
+typedef Card = {
+	final title:String;
+	final kind:Kind;
+}
+
+class Main {
+	public static function main():Void {
+		Sys.println(Render.card({title: "Soup", kind: Plain}));
+	}
+}
+
+class Render {
+	public static function card(card:Card):String {
+		return card.title + Render.text(cast card.kind);
+	}
+
+	public static function text(value:Markup):String {
+		return "markup";
+	}
+}

@@ -70,10 +70,11 @@ private class ServerHxxFailure extends haxe.Exception {
 	- `<if {condition}>...<else>...</if>` (and `<elseif {...}>`): a
 	  conditional expression `(condition ? then : else)` whose branches are
 	  lowered like any other markup; a missing else writes nothing.
-	- `<for {name in list}>...</for>` over an `Array<String>`: the array
-	  comprehension `[for (name in list) body].join("")`. The body's values
-	  are typed where `name` is declared, so the body is lowered there, by
-	  `lowerLoopBody`, while `loop` types the comprehension.
+	- `<for {name in list}>...</for>` over an `Array<String>` or an array of
+	  records: the array comprehension `[for (name in list) body].join("")`.
+	  The body's values are typed where `name` is declared, so the body is
+	  lowered there, by `lowerLoopBody`, while `loop` types the
+	  comprehension.
 
 	Neither adds a way to write unescaped text: every branch and loop body
 	is built from the same segments as the rest of the markup.
@@ -217,11 +218,13 @@ class ServerHxxLowerer {
 	/**
 		`<for {name in list}>` with its body:
 		`[for (name in list) body].join("")`. The list is typed here and must
-		be an `Array<String>` value other than an array literal, which Haxe
-		unrolls instead of looping (so in practice a parameter: reflaxe.php
-		admits no Array<String> local). The comprehension is typed here too; its
-		body is a call to `lowerLoopBody`, which lowers the stored body where
-		`name` is declared.
+		be an `Array<String>`, or an array of records (anonymous structures or
+		`@:structInit` class instances), other than an array literal, which
+		Haxe unrolls instead of looping (so in practice a parameter:
+		reflaxe.php admits no array local). Which records it can hold is
+		reflaxe.php's rule, checked where it lowers the loop. The comprehension
+		is typed here too; its body is a call to `lowerLoopBody`, which lowers
+		the stored body where `name` is declared.
 	**/
 	function loop(head:Expr, body:HxxSyntaxChildren, position:Position):Void {
 		final iteration = switch unparenthesized(head).expr {
@@ -236,8 +239,10 @@ class ServerHxxLowerer {
 		}
 		final typed = Context.typeExpr(iteration.list);
 		final parameters = OutputBrand.parameters(typed.t);
-		if (OutputBrand.identity(typed.t) != "Array" || parameters.length != 1 || OutputBrand.identity(parameters[0]) != "String") {
-			fail('WPXHXX2045 server HXX <for> iterates an Array<String>, found ${OutputBrand.describe(typed.t)}', iteration.list.pos);
+		if (OutputBrand.identity(typed.t) != "Array"
+			|| parameters.length != 1
+			|| (OutputBrand.identity(parameters[0]) != "String" && !isRecordItem(parameters[0]))) {
+			fail('WPXHXX2045 server HXX <for> iterates an Array<String> or an Array of records, found ${OutputBrand.describe(typed.t)}', iteration.list.pos);
 		}
 		if (isArrayLiteral(typed)) {
 			fail("WPXHXX2045 server HXX <for> does not iterate an array literal, which Haxe unrolls; write the markup for each item, or take the list as a parameter",
@@ -267,6 +272,15 @@ class ServerHxxLowerer {
 			throw failure;
 		}
 		emit(EscapedValue(Context.storeTypedExpr(joined)));
+	}
+
+	/** An anonymous structure or an instance of a `@:structInit` class: an item reflaxe.php may read as a record. **/
+	static function isRecordItem(type:Type):Bool {
+		return switch Context.follow(type) {
+			case TAnonymous(_): true;
+			case TInst(reference, _): reference.get().meta.has(":structInit");
+			default: false;
+		}
 	}
 
 	static function isArrayLiteral(typed:TypedExpr):Bool {

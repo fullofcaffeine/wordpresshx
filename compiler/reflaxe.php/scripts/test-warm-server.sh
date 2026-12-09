@@ -82,4 +82,24 @@ cold_build "${temporary_root}/cold-edited"
 warm_build "${temporary_root}/warm"
 require_same "${temporary_root}/cold-edited" "${temporary_root}/warm" "warm request after an edit differs from a cold build"
 
-echo "[warm-server] 3 repeated requests and 1 edit match cold builds"
+# A library enum abstract outside the source root: the server keeps its
+# module's filtered tree between requests, and its constants must read the
+# same on every request (test/differential/record-lists/lib).
+lists_fixture="test/differential/record-lists"
+lists_arguments() {
+  printf '%s\n' -cp src -cp "${lists_fixture}/lib" -cp "${lists_fixture}/src" -lib reflaxe:4.0.0-beta -main differential.Main \
+    -D reflaxe_php_profile=php74-modern-v1 -D "reflaxe_php_source_root=${lists_fixture}/src" \
+    -D "reflaxe_php_output=$1" --macro 'reflaxe.php.compiler.CompilerInit.Start()'
+}
+rm -rf "${temporary_root}/lists-cold"
+lists_cold=()
+while IFS= read -r argument; do lists_cold+=("${argument}"); done < <(lists_arguments "${temporary_root}/lists-cold")
+haxe "${lists_cold[@]}"
+for request in 1 2 3; do
+  lists_warm=()
+  while IFS= read -r argument; do lists_warm+=("${argument}"); done < <(lists_arguments "${temporary_root}/lists-warm")
+  haxe --connect "${port}" "${lists_warm[@]}"
+  require_same "${temporary_root}/lists-cold" "${temporary_root}/lists-warm" "warm request ${request} of record-lists differs from a cold build"
+done
+
+echo "[warm-server] 3 repeated requests and 1 edit match cold builds, and 3 requests of a program with a library enum abstract"
