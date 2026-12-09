@@ -221,6 +221,35 @@ final class PluginPlanRules {
 	}
 
 	/** Gutenberg's block name rule, `namespace/slug`. */
+	/**
+		Why a loader's result cannot be a markup function's parameter, or
+		null when it can. reflaxe.php takes a record whose fields are String,
+		Int, Bool, or enum abstracts over String or Int (a REST answer's
+		scalar values), and an Array of such records or of String. Nested
+		records, arrays inside records, and a whole result that is a scalar
+		or an enum are refused, as reflaxe.php refuses them as parameters.
+	**/
+	public static function markupValue(result:PluginResponse):Null<String> {
+		return switch result {
+			case ResponseRecord(fields): flatRecord(fields);
+			case ResponseList(ResponseRecord(fields)): flatRecord(fields);
+			case ResponseList(ResponseValue(HookString)): null;
+			case ResponseList(_): "an Array holds records or String values";
+			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_): "a loader returns a record or an Array";
+		};
+	}
+
+	static function flatRecord(fields:Array<PluginResponseField>):Null<String> {
+		for (field in fields) {
+			switch field.type {
+				case ResponseValue(HookString | HookInt | HookBool) | ResponseStringEnum(_) | ResponseIntEnum(_):
+				case ResponseValue(_) | ResponseRecord(_) | ResponseList(_):
+					return "field " + field.name + " of a record is a record or an Array, and a record holds String, Int, Bool, and enum abstract values";
+			}
+		}
+		return null;
+	}
+
 	public static function validBlockName(value:String):Bool {
 		return whole(BLOCK_NAME, value);
 	}

@@ -14,6 +14,7 @@ import wordpresshx.cli.closedjson.JsonParser;
 import wordpresshx.cli.closedjson.JsonReader;
 import wordpresshx.cli.closedjson.JsonValue;
 import wordpresshx.plan.PluginPlan;
+import wordpresshx.plan.PluginPlanRules.RestRules;
 
 using wordpresshx.cli.project.PluginPlanTools;
 
@@ -242,6 +243,11 @@ class PluginMarkupCompiler {
 				arguments.push("-D");
 				arguments.push("wordpress-hx-settings-intros=" + [for (page in introPages) introEntry(page)].join(";"));
 			}
+			final loaded = loadedEntries(plan);
+			if (loaded.length > 0) {
+				arguments.push("-D");
+				arguments.push("wordpress-hx-markup-loaded=" + loaded.join(";"));
+			}
 			for (module in modules) {
 				arguments.push(module);
 			}
@@ -332,6 +338,30 @@ class PluginMarkupCompiler {
 			throw invalid("settings page " + page.slug + " has no intro");
 		}
 		return page.slug + "=" + callbackEntry(intro);
+	}
+
+	/**
+		`block:<block name>=<parameter>:<result>` and
+		`intro:<page slug>=<parameter>:<result>`: the parameter of a render
+		function or intro that takes its loader's result, and that result as
+		`RestRules.responseSignature` writes it, which
+		WordPress.checkMarkupCallbacks verifies against the function.
+	**/
+	static function loadedEntries(plan:PluginPlan):Array<String> {
+		final entries:Array<String> = [];
+		for (entry in plan.dynamicBlocks()) {
+			final loader = entry.render.loader;
+			if (loader != null) {
+				entries.push("block:" + entry.block.name + "=" + loader.parameter + ":" + RestRules.responseSignature(loader.result, false));
+			}
+		}
+		for (page in plan.introPages()) {
+			final loader = page.introLoader;
+			if (loader != null) {
+				entries.push("intro:" + page.slug + "=" + loader.parameter + ":" + RestRules.responseSignature(loader.result, false));
+			}
+		}
+		return entries;
 	}
 
 	static function haxeTypeName(type:PluginHookValue):String {

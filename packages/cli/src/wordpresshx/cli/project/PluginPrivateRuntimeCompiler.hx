@@ -22,16 +22,20 @@ import wordpresshx.plan.PluginPlanRules;
 
 using wordpresshx.cli.project.PluginPlanTools;
 
-/** A Haxe static method that a generated public adapter calls: a hook or sanitize callback, or a route handler. */
+/** A Haxe static method that a generated public adapter calls: a hook or sanitize callback, a route handler, or a loader. */
 private typedef PrivateEntryMethod = {
 	final className:String;
 	final methodName:String;
 	final parameters:Array<PluginHookParameter>;
 
-	/** The settings objects the method takes after `parameters`; the adapter builds each from the stored settings. */
+	/**
+		The settings objects the method takes after `parameters`; the adapter
+		builds each from the stored settings. A block's loader takes the
+		attributes object first, listed here too.
+	**/
 	final settings:Array<PluginSettingsParameter>;
 
-	/** The planned return type of a hook or sanitize callback; null for a route handler, whose record the REST adapter checks. */
+	/** The planned return type of a hook or sanitize callback; null for a route handler or a loader, whose result its adapter checks. */
 	final result:Null<PluginHookValue>;
 }
 
@@ -70,6 +74,15 @@ class PluginPrivateRuntimeCompiler {
 				methodName: handler.methodName,
 				parameters: handler.parameters,
 				settings: handler.settings,
+				result: null
+			});
+		}
+		for (loader in plannedLoaders(plan)) {
+			callbacks.push({
+				className: loader.loader.className,
+				methodName: loader.loader.methodName,
+				parameters: [],
+				settings: loader.parameters,
 				result: null
 			});
 		}
@@ -156,6 +169,19 @@ class PluginPrivateRuntimeCompiler {
 					+ handler.methodName
 					+ "="
 					+ RestRules.responseSignature(handler.response, handler.nullable)].join(";"));
+		}
+		// The markup adapters check each loader's result against its planned type, so the
+		// real loaders must return exactly that type.
+		final loaders = plannedLoaders(plan);
+		if (loaders.length > 0) {
+			arguments.push("-D");
+			arguments.push("wordpress-hx-private-loader-results=" + [
+				for (loader in loaders)
+					loader.loader.className
+					+ "."
+					+ loader.loader.methodName
+					+ "="
+					+ RestRules.responseSignature(loader.loader.result, false)].join(";"));
 		}
 		arguments.push("--macro");
 		arguments.push("wordpresshx.WordPress.checkPrivateCallbacks()");
@@ -684,6 +710,31 @@ class PluginPrivateRuntimeCompiler {
 		hook or sanitize callback: the plan's view of one method that
 		WordPress.checkPrivateCallbacks verifies.
 	**/
+	/**
+		Every loader with the objects its adapter passes: a block's
+		attributes object (an instance of the block's attributes class), when
+		the loader takes it, then its settings objects.
+	**/
+	static function plannedLoaders(plan:PluginPlan):Array<{loader:PluginLoader, parameters:Array<PluginSettingsParameter>}> {
+		final result:Array<{loader:PluginLoader, parameters:Array<PluginSettingsParameter>}> = [];
+		for (block in plan.blocks) {
+			final render = block.render;
+			final loader = render == null ? null : render.loader;
+			if (loader != null) {
+				final attributesName = loader.attributesName;
+				final attributes:Array<PluginSettingsParameter> = attributesName == null ? [] : [{name: attributesName, className: block.attributes}];
+				result.push({loader: loader, parameters: attributes.concat(loader.settings)});
+			}
+		}
+		for (page in plan.settingsPages) {
+			final loader = page.introLoader;
+			if (loader != null) {
+				result.push({loader: loader, parameters: loader.settings});
+			}
+		}
+		return result;
+	}
+
 	static function plannedEntry(callback:PrivateEntryMethod):String {
 		final result = callback.result;
 		return callback.className + "." + callback.methodName + "(" + [

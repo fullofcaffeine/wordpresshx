@@ -36,12 +36,34 @@ class PluginPlanTools {
 	}
 
 	/**
-		Hook callbacks outside the markup package, route handlers, and setting
-		sanitize callbacks are compiled by stock Haxe, so they are what require
-		the private runtime.
+		Hook callbacks outside the markup package, route handlers, setting
+		sanitize callbacks, and loaders are compiled by stock Haxe, so they are
+		what require the private runtime.
 	**/
 	public static function hasPrivateRuntime(plan:PluginPlan):Bool {
-		return privateCallbacks(plan).length > 0 || plan.routes.length > 0 || plan.settingsPages.length > 0;
+		return privateCallbacks(plan).length > 0 || plan.routes.length > 0 || plan.settingsPages.length > 0 || loaders(plan).length > 0;
+	}
+
+	/**
+		The loaders of the dynamic blocks, in block order, then of the
+		settings page intros, in page order; one adapter method each.
+	**/
+	public static function loaders(plan:PluginPlan):Array<PluginLoader> {
+		final result:Array<PluginLoader> = [];
+		for (block in plan.blocks) {
+			final render = block.render;
+			final loader = render == null ? null : render.loader;
+			if (loader != null) {
+				result.push(loader);
+			}
+		}
+		for (page in plan.settingsPages) {
+			final loader = page.introLoader;
+			if (loader != null) {
+				result.push(loader);
+			}
+		}
+		return result;
 	}
 
 	/**

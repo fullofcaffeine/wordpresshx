@@ -76,13 +76,13 @@ class PluginPrivatePhpProfile {
 		for (capability in plan.capabilities()) {
 			methods.push(PluginRestAdapter.permissionMethod(capability, pluginSource(plan)));
 		}
-		// A render adapter is named after its block, so it can meet a Haxe method name;
-		// PHP method names are case-insensitive.
+		// A render adapter, and a block loader's method, is named after its block, so it can
+		// meet a Haxe method name; PHP method names are case-insensitive.
 		final taken = [for (method in methods) method.name.value.toLowerCase() => true];
 		for (method in renderMethods) {
 			if (taken.exists(method.name.value.toLowerCase())) {
 				throw new wordpresshx.cli.CliFailure("WPHX3506",
-					"the render adapter " + method.name.value + " of the plugin's dynamic block has the same PHP name as another adapter method", 6,
+					"the adapter method " + method.name.value + " of the plugin's dynamic block has the same PHP name as another adapter method", 6,
 					"php-emission", null, ["Rename the hook callback, route handler, or settings page that uses this name."]);
 			}
 			taken.set(method.name.value.toLowerCase(), true);

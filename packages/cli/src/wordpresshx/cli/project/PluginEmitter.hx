@@ -57,7 +57,13 @@ class PluginEmitter {
 				if (markup == null) {
 					invalid("dynamic block " + block.name + " has no compiled markup package for its render function");
 				} else {
-					renderMethods.push(PluginBlockRenderAdapter.method(plan, block, render, PluginMarkupCompiler.phpClass(markup, render.className)));
+					final privateClass = privateRuntime == null ? null : privateRuntime.identity.phpClass;
+					renderMethods.push(PluginBlockRenderAdapter.method(plan, block, render, PluginMarkupCompiler.phpClass(markup, render.className),
+						privateClass));
+					final loaderMethod = privateClass == null ? null : PluginBlockRenderAdapter.loaderMethod(plan, block, render, privateClass);
+					if (loaderMethod != null) {
+						renderMethods.push(loaderMethod);
+					}
 				}
 			}
 		}

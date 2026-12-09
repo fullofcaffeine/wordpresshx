@@ -77,16 +77,17 @@ MARKUP_CASES: dict[str, tuple[int, str]] = {
     "LatestCard": (
         8,
         "acme.site.markup.LatestCard uses wordpresshx.api.Posts, but reflaxe.php compiles acme.site.markup.LatestCard into "
-        "the plugin's public PHP, and wordpresshx.api runs only in code that stock Haxe compiles. Call it from a hook "
-        "callback, route handler or settings sanitizer; a markup function receives WordPress data only as parameters "
-        "(block attributes and settings) for now",
+        "the plugin's public PHP, and wordpresshx.api runs only in code that stock Haxe compiles. Call it from a loader, "
+        "hook callback, route handler or settings sanitizer; a markup function receives WordPress data as parameters: "
+        "block attributes, settings, and the result of a block's or intro's loader (load:)",
     ),
     "ViaReader": (
         6,
         "acme.site.markup.ViaReader uses acme.site.Reader, which uses wordpresshx.api.Posts (acme.site.Reader, line 8). "
         "reflaxe.php compiles everything a markup-package function uses into the plugin's public PHP, and "
         "wordpresshx.api runs only in code that stock Haxe compiles. Do not call acme.site.Reader from the markup "
-        "package; a markup function receives WordPress data only as parameters (block attributes and settings) for now",
+        "package; call it from a loader (load:), whose result a render function or intro takes as a parameter, as it "
+        "takes block attributes and settings",
     ),
 }
 
