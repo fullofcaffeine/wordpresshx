@@ -130,9 +130,11 @@ def validate_events(documents: list[dict[str, object]], command: str) -> None:
         if diagnostic is not None:
             assert set(diagnostic) <= set(EVENT_SCHEMA["$defs"]["diagnostic"]["properties"])
             assert diagnostic["code"].startswith("WPHX") and len(diagnostic["code"]) == 8
-            source = diagnostic["source"]
-            assert not source["path"].startswith("/")
-            assert ".." not in source["path"].split("/")
+            # A positionless diagnostic has no source; a project file's path is relative.
+            source = diagnostic.get("source")
+            if source is not None and source["origin"] == "project":
+                assert not source["path"].startswith("/")
+                assert ".." not in source["path"].split("/")
             assert diagnostic["remediations"]
     assert events[0]["event"] == "command-started"
     assert events[-1]["event"] == "command-completed"
