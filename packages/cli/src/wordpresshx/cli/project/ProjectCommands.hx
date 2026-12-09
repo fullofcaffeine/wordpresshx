@@ -17,6 +17,7 @@ class ProjectCommands {
 			final start = invocation.projectPath == null ? NodeGlobals.process().cwd() : invocation.projectPath;
 			events.stageStarted("configuration", CliJson.object([]));
 			final bootstrap = ProjectLoader.discover(start);
+			events.useStateRoot(bootstrap.stateRoot);
 			profile = ProjectContract.string(ProjectContract.fieldObject(bootstrap.config, "profile", "project configuration"), "id", "project profile");
 			events.stageCompleted("configuration", CliJson.object([]));
 			events.stageStarted("profile-resolution", CliJson.object([]));

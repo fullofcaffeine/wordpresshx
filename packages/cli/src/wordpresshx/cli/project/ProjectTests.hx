@@ -5,6 +5,7 @@ import wordpresshx.cli.CliEventStream;
 import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.CliJson;
 import wordpresshx.cli.NodeGlobals;
+import wordpresshx.cli.SourcePosition.SourceOrigin;
 
 /** Node's `child_process.spawnSync`, typed for the result fields that `wphx test` reads. */
 @:jsRequire("child_process")
@@ -90,7 +91,7 @@ class ProjectTests {
 		final output = result.stdout == null ? "" : result.stdout;
 		final errors = result.stderr == null ? "" : result.stderr;
 		if (result.status != 0 && result.status != RUNNER_FAILED_EXIT) {
-			throw haxeError(context, output + errors);
+			throw haxeError(context, output + errors, errors, invocation.sourceRoot);
 		}
 		if (!json) {
 			NodeGlobals.process().stdout.write(output);
@@ -159,7 +160,7 @@ class ProjectTests {
 	}
 
 	/** A compile error, or an exception outside a test, such as in a static initializer. */
-	static function haxeError(context:ProjectContext, raw:String):CliFailure {
+	static function haxeError(context:ProjectContext, raw:String, stderr:String, apiRoot:String):CliFailure {
 		final redacted = StringTools.trim(StringTools.replace(raw, context.bootstrap.root + "/", ""));
 		if (MISSING_BODY.match(redacted)) {
 			return new CliFailure("WPHX2002",
@@ -173,7 +174,8 @@ class ProjectTests {
 				]);
 		}
 		return new CliFailure("WPHX2002", redacted.length == 0 ? "the tests did not compile or stopped before they finished" : redacted, 5, STAGE, null,
-			["Fix the reported Haxe error and rerun the command."]);
+			["Fix the reported Haxe error and rerun the command."], null,
+			CompilerOutput.errors(context, stderr, context.bootstrap.root, [CompilerOutput.root(apiRoot, "<wphx-api>", SourceOrigin.Generated)]));
 	}
 
 	static function failedRun(message:String, remediation:String):CliFailure {
@@ -185,7 +187,8 @@ class ProjectTests {
 		try {
 			return prepare();
 		} catch (failure:CliFailure) {
-			throw new CliFailure(failure.code, failure.message, failure.exitCode, STAGE, failure.relativePath, failure.remediations);
+			throw new CliFailure(failure.code, failure.message, failure.exitCode, STAGE, failure.relativePath, failure.remediations, null,
+				failure.compilerErrors);
 		}
 	}
 }

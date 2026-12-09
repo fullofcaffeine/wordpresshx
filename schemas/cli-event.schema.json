@@ -81,6 +81,7 @@
         "profile-resolution",
         "haxe-typing-and-plan",
         "php-emission",
+        "private-php-emission",
         "browser-emission",
         "metadata-emission",
         "format-and-static-check",
@@ -135,12 +136,20 @@
       "additionalProperties": false,
       "required": [
         "path",
-        "line",
-        "column"
+        "origin"
       ],
       "properties": {
         "path": {
-          "$ref": "#/$defs/relativePath"
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?![A-Za-z]:)(?![/\\\\]).+$"
+        },
+        "origin": {
+          "enum": [
+            "project",
+            "generated",
+            "external"
+          ]
         },
         "line": {
           "type": "integer",
@@ -148,7 +157,15 @@
         },
         "column": {
           "type": "integer",
-          "minimum": 0
+          "minimum": 1
+        },
+        "endLine": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "endColumn": {
+          "type": "integer",
+          "minimum": 1
         }
       }
     },
@@ -160,7 +177,6 @@
         "severity",
         "message",
         "profile",
-        "source",
         "remediations",
         "reference"
       ],
@@ -185,6 +201,26 @@
         },
         "source": {
           "$ref": "#/$defs/source"
+        },
+        "notes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "minLength": 1
+              },
+              "source": {
+                "$ref": "#/$defs/source"
+              }
+            }
+          }
         },
         "generatedPath": {
           "$ref": "#/$defs/relativePath"

@@ -130,9 +130,11 @@ def validate_events(documents: list[dict[str, object]], command: str) -> None:
         if diagnostic is not None:
             assert set(diagnostic) <= set(EVENT_SCHEMA["$defs"]["diagnostic"]["properties"])
             assert diagnostic["code"].startswith("WPHX") and len(diagnostic["code"]) == 8
-            source = diagnostic["source"]
-            assert not source["path"].startswith("/")
-            assert ".." not in source["path"].split("/")
+            # A positionless diagnostic has no source; a project file's path is relative.
+            source = diagnostic.get("source")
+            if source is not None and source["origin"] == "project":
+                assert not source["path"].startswith("/")
+                assert ".." not in source["path"].split("/")
             assert diagnostic["remediations"]
     assert events[0]["event"] == "command-started"
     assert events[-1]["event"] == "command-completed"
@@ -416,7 +418,11 @@ def run(runtime_root: Path) -> dict[str, object]:
         source.write_text("// BROKEN_HAXE\n" + source.read_text())
         broken_snapshot = snapshot(broken_haxe)
         _, broken_documents = runtime.invoke_project(broken_haxe, "check", expected=6)
-        assert any(value.get("event") == "diagnostic" for value in broken_documents)
+        broken_diagnostics = [value for value in broken_documents if value.get("event") == "diagnostic"]
+        # The stub compiler reports `src/acme/site/Site.hx:1: characters 1-6`.
+        assert [value["payload"]["diagnostic"].get("source") for value in broken_diagnostics] == [
+            {"path": "src/acme/site/Site.hx", "origin": "project", "line": 1, "column": 1, "endLine": 1, "endColumn": 6}
+        ], broken_diagnostics
         assert snapshot(broken_haxe) == broken_snapshot
         runtime.no_write += 1
 

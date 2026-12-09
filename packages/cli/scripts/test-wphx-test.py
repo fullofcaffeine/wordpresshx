@@ -50,6 +50,26 @@ final class TableTest {
 }
 """
 
+# A static initializer that prints a trace (on stdout, with a position of its
+# own) before it throws: the diagnostic points at the throw, not at the trace.
+TRACES_THEN_THROWS = """package unit.check;
+
+final class TraceTest {
+\tstatic final table:Array<Int> = build();
+
+\tstatic function build():Array<Int> {
+\t\ttrace("building the table");
+\t\tthrow new haxe.Exception("static init failed");
+\t}
+
+\tpublic static function usesTable():Void {
+\t\tif (table.length != 0) {
+\t\t\tthrow new haxe.Exception("table is not empty");
+\t\t}
+\t}
+}
+"""
+
 
 def load_validator():
     spec = importlib.util.spec_from_file_location("project_cli_contract", REPOSITORY / "scripts/project-cli/test-contract.py")
@@ -119,7 +139,10 @@ class Runner:
         stdout_lines: tuple[str, ...] = (),
         diagnostic: str | None = None,
         message_parts: tuple[str, ...] = (),
+        position: str | None = None,
+        source: dict[str, object] | None = None,
     ) -> None:
+        """`position` starts the terminal heading; `source` is the JSON diagnostic's, written by hand."""
         root = self.project(name, template, files)
         human = self.run(root, False)
         problems: list[str] = []
@@ -133,8 +156,10 @@ class Runner:
             if human.stderr.strip():
                 problems.append("unexpected stderr")
         else:
-            if not human.stderr.startswith(f"wphx {diagnostic} [test]: "):
-                problems.append(f"stderr does not start with 'wphx {diagnostic} [test]: '")
+            # A compile error starts with its position, `path:line:column: `.
+            heading = ("" if position is None else position + ": ") + f"wphx {diagnostic} [test]: "
+            if not human.stderr.startswith(heading):
+                problems.append(f"stderr does not start with {heading!r}")
             for part in message_parts:
                 if part not in human.stderr:
                     problems.append(f"stderr lacks {part!r}")
@@ -157,6 +182,9 @@ class Runner:
             diagnostics = [event["payload"]["diagnostic"]["code"] for event in events if event["event"] == "diagnostic"]
             if diagnostics != ([] if diagnostic is None else [diagnostic]):
                 problems.append(f"--json diagnostics {diagnostics}, expected {[] if diagnostic is None else [diagnostic]}")
+            sources = [event["payload"]["diagnostic"].get("source") for event in events if event["event"] == "diagnostic"]
+            if diagnostic is not None and sources != [source]:
+                problems.append(f"--json diagnostic source {sources}, expected {[source]}")
             if diagnostic is None:
                 completed = [event for event in events if event["event"] == "stage-completed" and event["stage"] == "test"]
                 if len(completed) != 1 or completed[0]["payload"].get("reason") != stdout_lines[-1]:
@@ -203,7 +231,10 @@ def main() -> None:
             {"test/unit/check/TypeTest.hx": "package unit.check;\n\nfinal class TypeTest {\n\tpublic static function mistyped():Void {\n\t\tfinal count:Int = \"three\";\n\t}\n}\n"},
             5,
             diagnostic="WPHX2002",
-            message_parts=("test/unit/check/TypeTest.hx:5: characters 3-29 : String should be Int",),
+            message_parts=("String should be Int",),
+            position="test/unit/check/TypeTest.hx:5:3",
+            # "\t\tfinal count:Int = \"three\";": the declaration takes columns 3 to 28.
+            source={"path": "test/unit/check/TypeTest.hx", "origin": "project", "line": 5, "column": 3, "endLine": 5, "endColumn": 29},
         )
         runner.case(
             "static-initializer-throws",
@@ -211,7 +242,20 @@ def main() -> None:
             {"test/unit/check/TableTest.hx": THROWS_IN_STATIC_INITIALIZER},
             5,
             diagnostic="WPHX2002",
-            message_parts=("test/unit/check/TableTest.hx:7: characters 3-8 : Uncaught exception static init failed",),
+            message_parts=("Uncaught exception static init failed",),
+            position="test/unit/check/TableTest.hx:7:3",
+            # Haxe positions an uncaught exception at the throw keyword, columns 3 to 7.
+            source={"path": "test/unit/check/TableTest.hx", "origin": "project", "line": 7, "column": 3, "endLine": 7, "endColumn": 8},
+        )
+        runner.case(
+            "static-initializer-traces-then-throws",
+            plugin,
+            {"test/unit/check/TraceTest.hx": TRACES_THEN_THROWS},
+            5,
+            diagnostic="WPHX2002",
+            message_parts=("Uncaught exception static init failed",),
+            position="test/unit/check/TraceTest.hx:8:3",
+            source={"path": "test/unit/check/TraceTest.hx", "origin": "project", "line": 8, "column": 3, "endLine": 8, "endColumn": 8},
         )
         runner.case(
             "no-test-module",
@@ -245,8 +289,11 @@ def main() -> None:
             5,
             diagnostic="WPHX2002",
             message_parts=(
-                "test/recipe/cards/IntroTest.hx:5: characters 3-43 : recipe.cards.IntroTest uses recipe.cards.markup.SettingsIntro, but the markup package recipe.cards.markup is compiled by reflaxe.php",
+                "recipe.cards.IntroTest uses recipe.cards.markup.SettingsIntro, but the markup package recipe.cards.markup is compiled by reflaxe.php",
             ),
+            position="test/recipe/cards/IntroTest.hx:5:3",
+            # The error is at the field access recipe.cards.markup.SettingsIntro.render, columns 3 to 42.
+            source={"path": "test/recipe/cards/IntroTest.hx", "origin": "project", "line": 5, "column": 3, "endLine": 5, "endColumn": 43},
         )
         runner.case(
             "test-class-in-markup-package",
@@ -255,6 +302,8 @@ def main() -> None:
             5,
             diagnostic="WPHX2004",
             message_parts=("test/recipe/cards/markup/SettingsIntroTest.hx", "markup package recipe.cards.markup"),
+            # A failure that names a file and no place in it.
+            source={"path": "test/recipe/cards/markup/SettingsIntroTest.hx", "origin": "project"},
         )
         runner.case(
             "sdk-extern-call",
@@ -272,6 +321,7 @@ def main() -> None:
             6,
             diagnostic="WPHX3302",
             message_parts=("project source may not shadow the packaged WordPressHx compile-time API", "test/wordpresshx/TestRunner.hx"),
+            source={"path": "test/wordpresshx/TestRunner.hx", "origin": "project"},
         )
 
     if runner.failures:

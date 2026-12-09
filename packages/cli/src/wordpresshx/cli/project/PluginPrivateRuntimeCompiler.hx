@@ -2,6 +2,7 @@ package wordpresshx.cli.project;
 
 import js.lib.Error;
 import js.node.Buffer;
+import js.node.ChildProcess.ChildProcessSpawnSyncResult;
 import js.node.Fs;
 import js.node.Os;
 import js.node.Path;
@@ -11,12 +12,14 @@ import reflaxe.php.ir.PhpFile;
 import reflaxe.php.ir.PhpStmt;
 import reflaxe.php.print.PhpPrinter;
 import wordpresshx.cli.CliFailure;
+import wordpresshx.cli.HaxeReport.HaxeError;
 import wordpresshx.cli.Content;
 import wordpresshx.cli.closedjson.JsonValue;
 import wordpresshx.cli.scaffold.ScaffoldJson;
 import wordpresshx.plan.PluginPlan;
 import wordpresshx.plan.PluginPlanCodec;
 import wordpresshx.plan.PluginPlanRules;
+import wordpresshx.cli.SourcePosition.SourceOrigin;
 
 using wordpresshx.cli.project.PluginPlanTools;
 
@@ -210,14 +213,13 @@ class PluginPrivateRuntimeCompiler {
 		arguments.push("wordpresshx.WordPress.checkPrivateCallbacks()");
 		arguments.push("--macro");
 		arguments.push("wordpresshx.WordPress.retypeEntryPoint()");
-		final result = CompilerRunner.compileHaxe(context, session, arguments, emptyWorkingDirectory(context, root), 120000);
+		final workingDirectory = emptyWorkingDirectory(context, root);
+		final result = CompilerRunner.compileHaxe(context, session, arguments, workingDirectory, 120000);
 		if (result.error != null) {
 			invalid("could not start the exact Haxe compiler for the private PHP closure");
 		}
 		if (result.status != 0) {
-			final transcript = StringTools.trim(Std.string(result.stdout) + Std.string(result.stderr));
-			final redacted = StringTools.replace(transcript, context.bootstrap.root + "/", "");
-			invalid(redacted.length == 0 ? "private PHP typing failed" : redacted);
+			compileFailure(context, result, workingDirectory, root, "private PHP typing failed");
 		}
 	}
 
@@ -705,14 +707,13 @@ class PluginPrivateRuntimeCompiler {
 			arguments.push("wordpresshx.WordPress.retypeEntryPoint()");
 			arguments.push(PluginMacroRuntime.entryPoint(context));
 			arguments.push("--no-output");
-			final result = CompilerRunner.compileHaxe(context, session, arguments, emptyWorkingDirectory(context, root), 120000);
+			final workingDirectory = emptyWorkingDirectory(context, root);
+			final result = CompilerRunner.compileHaxe(context, session, arguments, workingDirectory, 120000);
 			if (result.error != null) {
 				invalid("could not start the exact Haxe compiler for the plugin plan check");
 			}
 			if (result.status != 0) {
-				final transcript = StringTools.trim(Std.string(result.stdout) + Std.string(result.stderr));
-				final redacted = StringTools.replace(transcript, context.bootstrap.root + "/", "");
-				invalid(redacted.length == 0 ? "the plugin plan check failed" : redacted);
+				compileFailure(context, result, workingDirectory, root, "the plugin plan check failed");
 			}
 			releaseRoot(session, root, [planOutput]);
 		} catch (failure:haxe.Exception) {
@@ -867,10 +868,19 @@ class PluginPrivateRuntimeCompiler {
 		return left < right ? -1 : left > right ? 1 : 0;
 	}
 
-	static function invalid<T>(message:String):T {
+	static function invalid<T>(message:String, ?compilerErrors:Array<HaxeError>):T {
 		throw new CliFailure("WPHX5200", message, 6, "private-php-emission", null, [
 			"Keep each hook callback and route handler a public static Haxe method with the documented types, then rebuild.",
 			"If the bounded stock closure changed, migrate the behavior to the native compiler instead of weakening isolation."
-		]);
+		], null, compilerErrors);
+	}
+
+	/** A failed private compile, with the positions of its errors (CompilerOutput). */
+	static function compileFailure<T>(context:ProjectContext, result:ChildProcessSpawnSyncResult, workingDirectory:String, root:String, fallback:String):T {
+		final transcript = StringTools.trim(Std.string(result.stdout) + Std.string(result.stderr));
+		final redacted = StringTools.replace(transcript, context.bootstrap.root + "/", "");
+		return invalid(redacted.length == 0 ? fallback : redacted, CompilerOutput.errors(context, Std.string(result.stderr), workingDirectory, [
+			CompilerOutput.root(Path.join(root, "source"), "<wphx-api>", SourceOrigin.Generated)
+		]));
 	}
 }

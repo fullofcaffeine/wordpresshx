@@ -1,6 +1,7 @@
 package wordpresshx.cli;
 
 import js.node.Crypto;
+import wordpresshx.cli.SourcePosition.SourceOrigin;
 import wordpresshx.cli.closedjson.JsonValue;
 
 /** Canonical JSONL event stream with a compact human rendering. */
@@ -11,11 +12,18 @@ class CliEventStream {
 	final started:Float;
 	var sequence:Int = 0;
 
+	/** The project's state root (`paths.stateRoot`), once the configuration is read; a failure's file below it is generated. */
+	var stateRoot:Null<String> = null;
+
 	public function new(command:String, json:Bool) {
 		this.command = command;
 		this.json = json;
 		this.runId = "run/" + Crypto.randomBytes(12).toString("hex");
 		this.started = Date.now().getTime();
+	}
+
+	public function useStateRoot(path:String):Void {
+		stateRoot = path;
 	}
 
 	public function emit(event:String, stage:String, status:String, payload:JsonValue, ?note:String):Void {
@@ -98,48 +106,116 @@ class CliEventStream {
 	}
 
 	public function diagnostic(failure:CliFailure, profile:String, ?buildId:String, severity:String = "error"):Void {
-		final path = diagnosticPath(failure.relativePath);
 		final remediations = failure.remediations.length == 0 ? ["Run wphx doctor for the exact failing contract."] : failure.remediations;
 		if (json) {
-			final diagnostic = CliJson.object([
+			final fields:Map<String, JsonValue> = [
 				"code" => CliJson.text(failure.code),
 				"severity" => CliJson.text(severity),
 				"message" => CliJson.text(failure.message),
 				"profile" => CliJson.text(profile),
-				"source" => CliJson.object([
-					"path" => CliJson.text(path),
-					"line" => CliJson.number(1),
-					"column" => CliJson.number(0)
-				]),
 				"remediations" => CliJson.texts(remediations),
 				"reference" => CliJson.text("wphx doctor")
-			]);
-			final payload:Map<String, JsonValue> = ["diagnostic" => diagnostic];
+			];
+			final source = sourceJson(failure);
+			if (source != null) {
+				fields.set("source", source);
+			}
+			final primary = failure.primary;
+			if (primary != null && primary.notes.length > 0) {
+				fields.set("notes", CliJson.array([
+					for (note in primary.notes) {
+						final position = note.position;
+						position == null ? CliJson.object(["message" => CliJson.text(note.message)]) : CliJson.object(["message" => CliJson.text(note.message), "source" => positionJson(position)]);
+					}
+				]));
+			}
+			final payload:Map<String, JsonValue> = ["diagnostic" => CliJson.object(fields)];
 			if (buildId != null) {
 				payload.set("buildId", CliJson.text(buildId));
 			}
 			emit("diagnostic", failure.stage, severity == "error" ? "failed" : "running", CliJson.object(payload));
 			return;
 		}
-		final label = severity == "error" ? "wphx" : "wphx warning";
-		NodeGlobals.process().stderr.write(label + " " + failure.code + " [" + failure.stage + "]: " + failure.message + "\n");
-		if (failure.relativePath != null) {
-			NodeGlobals.process().stderr.write("  at " + failure.relativePath + "\n");
+		final stderr = NodeGlobals.process().stderr;
+		final heading = (severity == "error" ? "wphx " : "wphx warning ") + failure.code + " [" + failure.stage + "]: ";
+		final errors = failure.compilerErrors;
+		if (errors.length > 0) {
+			// One line per compiler error, `path:line:column: message`, so terminals and editors link it.
+			for (index in 0...errors.length) {
+				final error = errors[index];
+				final position = error.position;
+				stderr.write((position == null ? "" : position.label() + ": ") + (index == 0 ? heading : "") + error.message + "\n");
+				for (note in error.notes) {
+					// A note at another place, such as `Base field is defined here`, keeps its own position.
+					final at = note.position;
+					final shown = at != null && (position == null || !at.equals(position));
+					stderr.write("  ... " + (shown ? at.label() + ": " : "") + note.message + "\n");
+				}
+			}
+		} else {
+			stderr.write(heading + failure.message + "\n");
+			if (failure.relativePath != null) {
+				stderr.write("  at " + failure.relativePath + "\n");
+			}
 		}
 		for (remediation in remediations) {
-			NodeGlobals.process().stderr.write("  fix: " + remediation + "\n");
+			stderr.write("  fix: " + remediation + "\n");
 		}
 	}
 
-	static function diagnosticPath(candidate:Null<String>):String {
-		if (candidate == null || candidate.length == 0 || StringTools.startsWith(candidate, "/") || candidate.indexOf("\\") >= 0) {
-			return "wordpress-hx.json";
+	/**
+		Where the diagnostic points: the compiler error's position, or the
+		project file a failure names, without a line; null when it has neither,
+		so a diagnostic never points at an invented line.
+	**/
+	function sourceJson(failure:CliFailure):Null<JsonValue> {
+		final position = failure.position;
+		if (position != null) {
+			return positionJson(position);
+		}
+		final path = failure.relativePath;
+		if (path == null || !projectPath(path)) {
+			return null;
+		}
+		final root = stateRoot;
+		final generated = root != null && (path == root || StringTools.startsWith(path, root + "/"));
+		return CliJson.object([
+			"path" => CliJson.text(path),
+			"origin" => CliJson.text(generated ? SourceOrigin.Generated : SourceOrigin.Project)
+		]);
+	}
+
+	/** A position for machine output: its `path` (never absolute), origin, and the lines and columns it has. */
+	static function positionJson(position:SourcePosition):JsonValue {
+		final fields:Map<String, JsonValue> = ["path" => CliJson.text(position.path), "origin" => CliJson.text(position.origin)];
+		final line = position.line;
+		final column = position.column;
+		final endLine = position.endLine;
+		final endColumn = position.endColumn;
+		if (line != null) {
+			fields.set("line", CliJson.number(line));
+		}
+		if (column != null) {
+			fields.set("column", CliJson.number(column));
+		}
+		if (endLine != null) {
+			fields.set("endLine", CliJson.number(endLine));
+		}
+		if (endColumn != null) {
+			fields.set("endColumn", CliJson.number(endColumn));
+		}
+		return CliJson.object(fields);
+	}
+
+	static function projectPath(candidate:String):Bool {
+		if (candidate.length == 0 || StringTools.startsWith(candidate, "/") || candidate.indexOf("\\") >= 0) {
+			return false;
 		}
 		for (segment in candidate.split("/")) {
 			if (segment.length == 0 || segment == "." || segment == "..") {
-				return "wordpress-hx.json";
+				return false;
 			}
 		}
-		return candidate;
+		return true;
 	}
 }
