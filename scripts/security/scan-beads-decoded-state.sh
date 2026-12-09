@@ -26,16 +26,21 @@ source "$(dirname "${BASH_SOURCE[0]}")/local-path-patterns.sh"
 # ".../project/runtime". Such text names no user and no machine, because the
 # identifying segment is the one that was replaced. Notes use this form to say
 # where something ran, and old states of a note stay in Beads history forever.
+# A placeholder segment such as "<you>" (lowercase letters, digits or hyphens in
+# angle brackets) is elided in the same way. bd writes < and > as \u003c and
+# \u003e, which is the form matched here; a raw < already ends a path.
 #
-# The rule is applied by masking only the prefix and its "..." segment, then
+# The rule is applied by masking only the prefix and its elided segment, then
 # running the unchanged pattern on the result. So everything else still fails:
-# a real name after the prefix, "..." in a later segment, a segment that only
-# starts with dots, and a second machine-local path later in the same text.
-local_prefix_pattern="(${mac_private_temp}|${mac_temp}|${mac_users}|${linux_home}|${windows_users})"
+# a real name after the prefix, an elided segment later in the path, a segment
+# that only starts with the elision, and a second machine-local path later in
+# the same text. The shared prefix pattern has three groups and the elided
+# segment one more, so the segment end is group 5.
+elided_segment_pattern='(\.\.\.|\\+u003c[a-z0-9-]+\\+u003e)'
 segment_end_pattern='($|[/\\[:space:]"'"'"'<>])'
 checked_state="$(mktemp "${TMPDIR:-/tmp}/wordpresshx-beads-checked.XXXXXX")"
 trap 'rm -f "${checked_state}"' EXIT
-sed -E "s#${local_prefix_pattern}\\.\\.\\.${segment_end_pattern}#[elided-local-path]\\2#g" "${decoded_state}" > "${checked_state}"
+sed -E "s#${local_prefix_pattern}${elided_segment_pattern}${segment_end_pattern}#[elided-local-path]\\5#g" "${decoded_state}" > "${checked_state}"
 
 if grep -En "${absolute_local_pattern}" "${checked_state}" >/dev/null; then
   echo "[beads-decoded-scan] ERROR: machine-local paths exist in decoded Beads state or history." >&2

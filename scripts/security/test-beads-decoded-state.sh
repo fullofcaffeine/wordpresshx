@@ -35,11 +35,13 @@ fixture_number=0
 failures=0
 # Each case is the text someone typed into a Beads field. The scanner reads that
 # text as bd writes it, which is JSON: jq encodes the record the same way, so a
-# backslash in the text is two backslashes in the fixture.
+# backslash in the text is two backslashes in the fixture. bd's Go encoder also
+# writes <, > and & as \u003c, \u003e and \u0026, so jq's output is changed to match.
 scan_description() {
   fixture_number=$((fixture_number + 1))
   local fixture="${temporary_directory}/case-${fixture_number}.jsonl"
-  jq -cn --arg description "working dir $1" '{id: "example-case", description: $description}' > "${fixture}"
+  jq -cn --arg description "working dir $1" '{id: "example-case", description: $description}' \
+    | sed -e 's/</\\u003c/g' -e 's/>/\\u003e/g' -e 's/&/\\u0026/g' > "${fixture}"
   bash "${repository_root}/scripts/security/scan-beads-decoded-state.sh" "${fixture}" >/dev/null 2>&1
 }
 expect_accepted() {
@@ -55,11 +57,20 @@ expect_rejected() {
   fi
 }
 # A line the scanner reads exactly as given, without JSON encoding.
-expect_raw_line_rejected() {
+scan_raw_line() {
   fixture_number=$((fixture_number + 1))
   local fixture="${temporary_directory}/case-${fixture_number}.jsonl"
   printf '%s\n' "$1" > "${fixture}"
-  if bash "${repository_root}/scripts/security/scan-beads-decoded-state.sh" "${fixture}" >/dev/null 2>&1; then
+  bash "${repository_root}/scripts/security/scan-beads-decoded-state.sh" "${fixture}" >/dev/null 2>&1
+}
+expect_raw_line_accepted() {
+  if ! scan_raw_line "$1"; then
+    echo "[beads-decoded-test] ERROR: fixture was rejected: $2" >&2
+    failures=$((failures + 1))
+  fi
+}
+expect_raw_line_rejected() {
+  if scan_raw_line "$1"; then
     echo "[beads-decoded-test] ERROR: identifying path fixture was accepted: $2" >&2
     failures=$((failures + 1))
   fi
@@ -106,6 +117,26 @@ expect_accepted "${escaped_mac_private_temp}...\/example-plugin" "elided private
 # The scanner also reads lines that were not written by a JSON encoder.
 expect_raw_line_rejected '{"id":"example-case","description":"working dir C:\Us''ers\example\project"}' "single backslashes, not JSON-encoded"
 expect_raw_line_rejected '{"id":"example-case","description":"working dir '"${escaped_mac_users}"'example\/project"}' "JSON that escapes each slash"
+
+# A whole segment that is an angle-bracket placeholder of lowercase letters,
+# digits or hyphens, right after the prefix, names nobody, like "...".
+expect_accepted "${mac_users}<you>/project" "placeholder after the macOS user folder"
+expect_accepted "${linux_home}<user-1>/project" "placeholder with a digit and a hyphen after the Linux home"
+expect_accepted "${mac_temp}<id>/T/example-plugin" "placeholder after the macOS temporary folder"
+expect_accepted "${windows_users}"'<you>\project' "placeholder after the Windows user folder"
+expect_accepted "${windows_users_slashes}<you>/project" "placeholder after the Windows user folder with forward slashes"
+expect_accepted 'c:\us''ers/<you>\project' "placeholder after a lowercase Windows user folder with mixed separators"
+expect_accepted "${escaped_mac_users}<you>\/project" "placeholder after the macOS user folder with escaped slashes"
+expect_accepted "${mac_users}<you>" "placeholder at the end of the text"
+expect_accepted "see ${mac_users}<you>/a and ${linux_home}.../b" "placeholder and elided path in one record"
+expect_raw_line_accepted '{"id":"example-case","description":"working dir '"${mac_users}"'<you>/project"}' "raw placeholder, not escaped by a Go encoder"
+expect_rejected "${mac_users}<you>x/project" "text after the placeholder in the same segment"
+expect_rejected "${mac_users}example/<you>/project" "placeholder after the user name"
+expect_rejected "${mac_users}<You>/project" "placeholder with an uppercase letter"
+expect_rejected "${mac_users}<>/project" "empty placeholder"
+expect_rejected "${mac_users}<you>/a and ${mac_users}example/b" "real path beside a placeholder path"
+expect_rejected "${mac_temp}<id>${linux_home}example/project" "real home directory after a placeholder"
+expect_rejected "${windows_users}"'<you>example\project' "Windows user name attached to a placeholder"
 
 if [[ "${failures}" != "0" ]]; then
   echo "[beads-decoded-test] ERROR: ${failures} of ${fixture_number} path fixtures failed." >&2

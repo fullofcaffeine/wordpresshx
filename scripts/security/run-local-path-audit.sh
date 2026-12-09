@@ -19,9 +19,10 @@ if [[ -n "${findings}" ]]; then
   echo "[local-path-audit] Commits whose changes add or remove such a path:" >&2
   printf '%s\n' "${findings}" | sed -n '1,40p' >&2
   echo "[local-path-audit] Added lines:" >&2
+  # Filter in two steps: a path at the start of an added line follows the "+".
   git -C "${repository_root}" log --all -m --extended-regexp -G "${absolute_local_pattern}" \
     -p --format='commit %h' \
-    | grep -E "^commit |^\+.*${absolute_local_pattern}" | sed -n '1,80p' >&2 || true
+    | grep -E '^commit |^\+' | grep -E "^commit |${absolute_local_pattern}" | sed -n '1,80p' >&2 || true
   exit 1
 fi
 
