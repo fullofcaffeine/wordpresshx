@@ -50,19 +50,19 @@ SERVER_CODE = "which is server code that the editor compile does not type"
 NEGATIVE_CASES = {
     "shop.SiteEditOutside": (
         "shop/SiteEditOutside.hx",
-        9,
+        13,
         "edit must be a public static function of a class in the editor package shop.editor, the browser code that only "
         "the editor compile types",
     ),
     "shop.SiteEditMarkup": (
         "shop/SiteEditMarkup.hx",
-        9,
+        13,
         f"edit names shop.markup.BannerView, {SERVER_CODE}; a view is a public static function of a class in the editor "
         "package shop.editor",
     ),
     "shop.SiteAttributesMarkup": (
         "shop/SiteAttributesMarkup.hx",
-        10,
+        11,
         f"Blocks.staticBlock names shop.markup.Badge, {SERVER_CODE}, as its attributes class; the attributes are data "
         "that the editor and the server both read, so move the class next to the entry point class shop.SiteAttributesMarkup",
     ),
@@ -73,7 +73,7 @@ NEGATIVE_CASES = {
         f"shop.editor.Leaky uses shop.markup.BannerView, {SERVER_CODE}; if both sides need it, move it next to the entry "
         "point class shop.SiteLeaky",
     ),
-    "shop.SiteUnknownField": ("shop/SiteUnknownField.hx", 10, "WPX6110: unknown field viewScript."),
+    "shop.SiteUnknownField": ("shop/SiteUnknownField.hx", 14, "WPX6110: unknown field viewScript."),
 }
 
 
