@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the Haxe/Genes production ownership transaction on exact Node."""
+"""Exercise the Haxe/Genes production ownership transaction in the Node 22.17.0 Docker image (the reference toolchain)."""
 
 from __future__ import annotations
 
@@ -648,7 +648,7 @@ def run(runtime_root: Path) -> dict[str, object]:
 
         return {
             "crashCheckpointCount": runtime.crash,
-            "exactNodeVersion": "22.17.0",
+            "containerNodeVersion": "22.17.0",
             "negativeInvocationCount": runtime.negative,
             "outcome": "passed",
             "positiveInvocationCount": runtime.positive,

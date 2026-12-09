@@ -1,21 +1,24 @@
 #!/usr/bin/env python3
-"""Check that a wphx build does not depend on the Node version, and that a Node outside the tested range only warns.
+"""Check that the Node runtime does not change a wphx build, and that a Node outside the supported range only warns.
 
-    python3 scripts/examples/test-node-range.py <reference node bin> <outside node bin> [<wphx.js>]
+    python3 scripts/examples/test-node-range.py <node version> <reference node bin> <outside node bin> [<wphx.js>]
 
 The default wphx.js is packages/cli/build/wphx.js. The CI job `node (...)`
-runs it after scripts/examples/test-quick-start.sh, with Node 24 or 26 first
-on PATH, the bin directory of Node 22.17.0 (the floor of the tested range) as
-the reference, and the bin directory of Node 22.14.0 as the version outside
-the range.
+runs it after scripts/examples/test-quick-start.sh with its matrix version as
+<node version>, which must be the Node first on PATH; the bin directory of
+Node 22.17.0 (the floor of the supported range) as the reference; and the bin
+directory of Node 22.14.0 as the version outside the range.
 
 1. Recipe Cards (the files Git tracks in examples/first-vertical) is built
    twice in fresh copies: once with the Node first on PATH, once with the
    reference Node and its npm first on PATH. Every file under build/ and
-   dist/, the plugin ZIP among them, must have the same bytes.
+   dist/, the plugin ZIP among them, must have the same bytes. Both builds
+   use the same installed tooling, so this compares Node runtimes, not npm
+   installs.
 2. With the outside Node first on PATH, `wphx doctor` must pass with a
-   warning for runtime.node, and `wphx check` must pass with one WPHX1018
-   warning diagnostic. The expected lines are written here by hand.
+   warning for runtime.node whose fix names <node version> among the versions
+   CI checks, and `wphx check` must pass with one WPHX1018 warning
+   diagnostic. The expected lines are written here by hand.
 """
 
 from __future__ import annotations
@@ -89,12 +92,15 @@ def load_contract():
 
 
 def main() -> None:
-    if len(sys.argv) not in (3, 4):
+    if len(sys.argv) not in (4, 5):
         raise SystemExit(__doc__)
-    reference = Path(sys.argv[1]).resolve()
-    outside = Path(sys.argv[2]).resolve()
-    executable = Path(sys.argv[3]).resolve() if len(sys.argv) == 4 else REPOSITORY / "packages/cli/build/wphx.js"
+    expected_version = sys.argv[1]
+    reference = Path(sys.argv[2]).resolve()
+    outside = Path(sys.argv[3]).resolve()
+    executable = Path(sys.argv[4]).resolve() if len(sys.argv) == 5 else REPOSITORY / "packages/cli/build/wphx.js"
     current_version, reference_version, outside_version = node_version(None), node_version(reference), node_version(outside)
+    if current_version != expected_version:
+        raise SystemExit(f"the Node first on PATH is {current_version}, expected {expected_version}")
     if reference_version != "22.17.0":
         raise SystemExit(f"the reference Node must be 22.17.0, found {reference_version} in {reference}")
     if current_version == reference_version:
@@ -124,17 +130,19 @@ def main() -> None:
         project = root / "current"
         doctor = wphx(executable, project, outside, "doctor")
         expected = [
-            f"  ! runtime.node: {outside_version} (wphx is tested on {RANGE})",
-            f"    fix: Use a tested Node ({RANGE}), which ships a tested npm, for example `nvm install 26`; wphx may work on Node "
-            f"{outside_version}, but no check runs on it.",
+            f"  ! runtime.node: {outside_version} (outside the supported range {RANGE})",
+            f"    fix: Use a Node in the supported range, {RANGE}, which ships a supported npm; CI checks Node 22.17.0, 24.24.0 "
+            f"and 26.1.0, for example `nvm install 26.1.0`. wphx may work on Node {outside_version}, but no check runs on it.",
         ]
         lines = doctor.stdout.splitlines()
-        if doctor.returncode != 0 or "Doctor: passed" not in lines or any(line not in lines for line in expected):
+        # The fix names the versions CI checks; the version this job runs must be one of them.
+        names_this_node = any(line.startswith("    fix:") and f" {expected_version}" in line for line in lines)
+        if doctor.returncode != 0 or "Doctor: passed" not in lines or any(line not in lines for line in expected) or not names_this_node:
             failures.append(f"wphx doctor on Node {outside_version} exited {doctor.returncode} with:\n{doctor.stdout}{doctor.stderr}")
         else:
             print(f"✓ wphx doctor on Node {outside_version}: passed, with a warning")
 
-        message = f"Node {outside_version} is not a version wphx is tested on ({RANGE}); the command continues."
+        message = f"Node {outside_version} is outside the supported range ({RANGE}); the command continues."
         check = wphx(executable, project, outside, "check", "--json")
         contract = load_contract()
         validator = contract.ClosedSchemaValidator(json.loads((REPOSITORY / "schemas/cli-event.schema.json").read_text()))

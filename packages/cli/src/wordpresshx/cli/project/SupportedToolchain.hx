@@ -1,6 +1,6 @@
 package wordpresshx.cli.project;
 
-/** The lowest version of one release line that wphx is tested on: the line's versions from it upward are in the range. */
+/** The lowest supported version of one release line: the line's versions from it upward are in the range. */
 typedef VersionFloor = {
 	final major:Int;
 	final minor:Int;
@@ -8,23 +8,33 @@ typedef VersionFloor = {
 }
 
 /**
-	The Node and npm versions that wphx is tested on (wordpresshx-sdk-plan.6.2):
-	Node `^22.17.0 || ^24.11.0 || ^26.1.0`, with the npm each of them ships,
+	The supported Node and npm versions (wordpresshx-sdk-plan.6.2): Node
+	`^22.17.0 || ^24.11.0 || ^26.1.0`, with the npm each of them ships,
 	`^10.9.2 || ^11.0.0`.
 
-	CI runs every lane on Node 22.17.0 with npm 10.9.2, the floor, and the
-	README quick start on one pinned release of the 24 and 26 lines with npm
-	11, where it also checks that the plugin it builds has the same bytes as a
-	build on 22.17.0. Outside the range, `wphx doctor` and the build preflight
-	warn and continue (Doctor); nothing refuses to run.
+	CI checks three exact versions: every job runs Node 22.17.0 with npm
+	10.9.2, and the `node-range` job runs the README quick start on Node
+	24.24.0 and 26.1.0 with their npm 11, where it also checks that the plugin
+	it builds has the same bytes as a build on 22.17.0. Other versions in the
+	range are expected to work, as patch releases of a Node line normally do,
+	but no check runs on them. Outside the range, `wphx doctor` and the build
+	preflight warn and continue (Doctor); nothing refuses to run.
 **/
-class TestedToolchain {
+class SupportedToolchain {
 	public static final NODE:Array<VersionFloor> = [
 		{major: 22, minor: 17, patch: 0},
 		{major: 24, minor: 11, patch: 0},
 		{major: 26, minor: 1, patch: 0}
 	];
 	public static final NPM:Array<VersionFloor> = [{major: 10, minor: 9, patch: 2}, {major: 11, minor: 0, patch: 0}];
+
+	/**
+		The exact Node versions CI runs: 22.17.0 in every job, and the
+		`node-range` matrix of .github/workflows/repository.yml.
+		scripts/examples/test-node-range.py checks that doctor names the
+		matrix version it runs on.
+	**/
+	public static final CHECKED_NODE:Array<String> = ["22.17.0", "24.24.0", "26.1.0"];
 
 	static final RELEASE = ~/^v?([0-9]+)\.([0-9]+)\.([0-9]+)$/;
 

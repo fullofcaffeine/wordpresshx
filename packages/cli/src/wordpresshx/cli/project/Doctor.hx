@@ -17,12 +17,12 @@ typedef DoctorCheck = {
 	final expected:String;
 	final actual:String;
 
-	/** `passed`, `failed`, or `warning`: the tool runs, but at a version wphx is not tested on. */
+	/** `passed`, `failed`, or `warning`: the tool runs, but at a version outside the supported range. */
 	final status:String;
 
 	final remediation:String;
 
-	/** For a warning, the sentence the build prints; null otherwise. */
+	/** For a warning, what the build reports, such as `Node 20.19.3 is outside the supported range (...)`; null otherwise. */
 	final warning:Null<String>;
 
 	final json:JsonValue;
@@ -31,7 +31,7 @@ typedef DoctorCheck = {
 /**
 	Read-only diagnosis of the toolchain and the owned files; it never
 	installs or recovers. Haxe and Lix must be the exact locked versions.
-	Node and npm may be any version in the tested range (TestedToolchain);
+	Node and npm may be any version in the supported range (SupportedToolchain);
 	outside it, the check is a warning and the diagnosis still passes.
 **/
 class Doctor {
@@ -46,17 +46,17 @@ class Doctor {
 		}
 
 		final nodeActual:String = Syntax.code("process.versions.node");
-		checks.push(tested("runtime.node", "Node", TestedToolchain.NODE, nodeActual));
+		checks.push(tested("runtime.node", "Node", SupportedToolchain.NODE, nodeActual));
 		final haxeExpected = version(components, "compiler.haxe");
 		final haxeActual = CompilerRunner.version("haxe");
 		passed = add(checks, "compiler.haxe", haxeExpected, haxeActual, "Restore the project-local Haxe 4.3.7/Lix scope.") && passed;
 		final npmActual = CompilerRunner.version("npm");
 		if (npmActual == null) {
-			checks.push(check("tool.npm", TestedToolchain.range(TestedToolchain.NPM), "not found", "failed",
+			checks.push(check("tool.npm", SupportedToolchain.range(SupportedToolchain.NPM), "not found", "failed",
 				"Run wphx with a Node installation that includes npm."));
 			passed = false;
 		} else {
-			checks.push(tested("tool.npm", "npm", TestedToolchain.NPM, npmActual));
+			checks.push(tested("tool.npm", "npm", SupportedToolchain.NPM, npmActual));
 		}
 		final lixPackage = version(components, "tool.lix");
 		final lixExpected = LIX_CLI_BY_PACKAGE.get(lixPackage);
@@ -109,26 +109,27 @@ class Doctor {
 		return ProjectContract.string(component, "version", "project lock component", "profile-resolution");
 	}
 
-	/** A check that passes in the tested range and warns outside it. */
-	static function tested(id:String, tool:String, floors:Array<TestedToolchain.VersionFloor>, actual:String):DoctorCheck {
-		final range = TestedToolchain.range(floors);
-		if (TestedToolchain.accepts(floors, actual)) {
+	/** A check that passes in the supported range and warns outside it. */
+	static function tested(id:String, tool:String, floors:Array<SupportedToolchain.VersionFloor>, actual:String):DoctorCheck {
+		final range = SupportedToolchain.range(floors);
+		if (SupportedToolchain.accepts(floors, actual)) {
 			return check(id, range, actual, "passed", "No action required.");
 		}
-		return check(id, range, actual, "warning",
-			"Use a tested Node ("
-			+ TestedToolchain.range(TestedToolchain.NODE)
-			+ "), which ships a tested npm, for example `nvm install 26`; wphx may work on "
-			+ tool
+		return check(id, range, actual, "warning", remediation(tool + " " + actual), tool
 			+ " "
 			+ actual
-			+ ", but no check runs on it.",
-			tool
-			+ " "
-			+ actual
-			+ " is not a version wphx is tested on ("
+			+ " is outside the supported range ("
 			+ range
-			+ "); the command continues.");
+			+ ")");
+	}
+
+	/** The fix for a Node or npm outside the supported range: the range, and the exact versions CI checks. */
+	static function remediation(found:String):String {
+		final checked = SupportedToolchain.CHECKED_NODE;
+		final newest = checked[checked.length - 1];
+		return "Use a Node in the supported range, " + SupportedToolchain.range(SupportedToolchain.NODE) + ", which ships a supported npm; CI checks Node "
+			+ checked.slice(0, -1).join(", ") + " and " + newest + ", for example `nvm install " + newest + "`. wphx may work on " + found
+			+ ", but no check runs on it.";
 	}
 
 	static function add(checks:Array<DoctorCheck>, id:String, expected:String, actual:Null<String>, remediation:String):Bool {

@@ -17,6 +17,9 @@ class ProjectBuild {
 		"ownership-publish"
 	];
 
+	/** Whether this process has reported a Node or npm outside the supported range (WPHX1018). */
+	static var toolchainWarned = false;
+
 	public static function run(context:ProjectContext, events:CliEventStream, mode:String, buildId:String, compile:ProjectContext->Void, publish:Bool,
 			dryRun:Bool, generation:Int):Null<ProjectBuildResult> {
 		if (publish) {
@@ -28,14 +31,16 @@ class ProjectBuild {
 				"Restore the exact project-local tools and authenticated owned files reported by wphx doctor."
 			]);
 		}
-		// A Node or npm outside the tested range runs, with one warning per command.
-		if (generation == 1) {
-			for (check in diagnosis.checks) {
-				final warning = check.warning;
-				if (warning != null) {
-					events.diagnostic(new CliFailure("WPHX1018", warning, 0, "configuration", null, [check.remediation]), context.profileId(), buildId,
-						"warning");
-				}
+		// A Node or npm outside the supported range runs, with one warning per
+		// process: once for `wphx build` or `check`, once per `wphx dev` session,
+		// even when its first builds fail.
+		if (!toolchainWarned) {
+			final warnings = [for (check in diagnosis.checks) if (check.warning != null) check];
+			if (warnings.length > 0) {
+				toolchainWarned = true;
+				events.diagnostic(new CliFailure("WPHX1018", [for (check in warnings) check.warning].join(", and ") + "; the command continues.", 0,
+					"configuration", null, [warnings[0].remediation]),
+					context.profileId(), buildId, "warning");
 			}
 		}
 		OwnershipPreflight.inspect(context);

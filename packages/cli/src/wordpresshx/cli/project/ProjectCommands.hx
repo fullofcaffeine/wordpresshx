@@ -76,7 +76,7 @@ class ProjectCommands {
 			NodeGlobals.process().stdout.write("Doctor: " + result.status + "\n");
 			for (check in result.checks) {
 				final marker = check.status == "passed" ? "✓" : check.status == "warning" ? "!" : "✗";
-				final tested = check.status == "warning" ? " (wphx is tested on " + check.expected + ")" : "";
+				final tested = check.status == "warning" ? " (outside the supported range " + check.expected + ")" : "";
 				NodeGlobals.process().stdout.write("  " + marker + " " + check.id + ": " + check.actual + tested + "\n");
 				if (check.status != "passed") {
 					NodeGlobals.process().stdout.write("    fix: " + check.remediation + "\n");

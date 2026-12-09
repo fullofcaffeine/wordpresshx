@@ -340,7 +340,7 @@ minute), and every check runs in exactly one job. When one of these jobs
 nears its timeout, pair the lanes again from the printed times before raising
 the timeout.
 
-Every job runs Node 22.17.0, the floor of the tested Node range. The
+Every job runs Node 22.17.0, the floor of the supported Node range. The
 `node-range` job runs `node (24.24.0)` and `node (26.1.0)` in parallel: each
 runs the README quick start on that Node with its npm 11, then
 `scripts/examples/test-node-range.py`, which compares Recipe Cards built there
