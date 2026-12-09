@@ -386,8 +386,9 @@ In short:
   its package. They serve several capabilities, so they count in "Plugin
   declaration", which is code; so do `Site.hx`'s wildcard imports of the two
   lanes. They are not configuration: they are Haxe code that the author
-  owns, though `wphx new plugin` writes them and Recipe Cards keeps them as
-  written. The result at the top of this page and
+  owns, though `wphx new plugin` writes them; Recipe Cards keeps them as
+  written, except the editor file's React imports, which its block views do
+  not use. The result at the top of this page and
   [Measured numbers](#measured-numbers) give the blocks with an even share
   of them too.
 - Not counted: lock files, `.wphx/` (wphx writes it), the example's unit test
@@ -437,11 +438,11 @@ on 22 lines in the twin as written, and 65 tokens on 9 lines in the one-file
 layout. On the Haxe side, 63 of those tokens are the two `import.hx` files
 (23 in the markup package's, 40 in the editor package's).
 
-With the two `import.hx` files and `Site.hx`'s two wildcard imports (18
-tokens) split evenly, each over the modules of its package or the
-capabilities it serves, instead of counted in "Plugin declaration", the
-recipe card block is 495 tokens (0.89 and 0.92), the settings page 224 (0.41
-and 0.43) and the block with loaded data 364 (1.13).
+`count-density.py` also prints an even split: the two `import.hx` files and
+`Site.hx`'s two wildcard imports (18 tokens) divided evenly among the modules
+of the package each one serves, instead of counted in "Plugin declaration".
+Then the recipe card block is 495 tokens (0.89 and 0.92), the settings page
+224 (0.41 and 0.43) and the block with loaded data 364 (1.13).
 
 "REST routes" is the `convert`, `card` and `kitchen` routes. The `card`
 route came with `wordpresshx-khj.1.6`: in Haxe its `Rest.get` entry, its

@@ -254,9 +254,11 @@ def check_prelude(runtime: Runtime, evidence: Path, expected: Path) -> None:
     prelude.write_text(prelude.read_text() + "import shared.Html;\nimport wordpress.hx.output.ValidatedUrl;\n")
     documents = runtime.command(project, "build")
     assert any(value.get("event") == "build-published" for value in documents)
-    for root in ("build/wordpress/typed-news", "dist"):
-        assert plugin_production.snapshot(project / root) == plugin_production.snapshot(expected / root), f"{root} differs with the prelude"
-    runtime.positive += 1
+    # The plugin and its ZIP; dist/wordpress-hx-build.json differs, because its fingerprint is that of the inputs.
+    plugin = "build/wordpress/typed-news"
+    assert plugin_production.snapshot(project / plugin) == plugin_production.snapshot(expected / plugin), "the plugin differs with the prelude"
+    archive = "dist/typed-news.zip"
+    assert (project / archive).read_bytes() == (expected / archive).read_bytes(), "the plugin ZIP differs with the prelude"
 
 
 def check_goldens(plugin: Path) -> None:

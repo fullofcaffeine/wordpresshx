@@ -430,6 +430,8 @@ which the author then owns:
 
 ```haxe
 // src/typed/news/markup/import.hx
+// Imports for every module of the markup package: server HXX that reflaxe.php compiles to PHP.
+// A type imported here wins over a class of the same name in your plugin.
 import wordpress.hx.hxx.*;
 import wordpresshx.I18n.*;
 import wordpresshx.api.*;
@@ -437,11 +439,23 @@ import wordpresshx.api.*;
 
 ```haxe
 // src/typed/news/editor/import.hx
+// Imports for every module of the editor package: browser code that Genes compiles to JavaScript.
+// A type imported here wins over a class of the same name in your plugin.
 import wordpress.hx.gutenberg.block.*;
 import wordpress.hx.gutenberg.browser.*;
 import wordpress.hx.gutenberg.components.*;
+import wordpress.hx.gutenberg.react.DomTypes;
+import wordpress.hx.gutenberg.react.Hooks;
+import wordpress.hx.gutenberg.react.ReactTypes;
 import wordpresshx.I18n.*;
 ```
+
+The React lines import modules, not a package: `ReactNode` and `useState`
+are declared inside `ReactTypes` and `Hooks`, and a package wildcard such as
+`import wordpress.hx.gutenberg.react.*;` finds only a type named like its
+module, so it would not find them. Delete a line that the lane does not use;
+Recipe Cards' block views use no React types, so its `editor/import.hx` has
+no React lines.
 
 Haxe adds the imports of an `import.hx` to every module in its directory and
 below. So the modules of a lane start without import lines, and an import that
@@ -457,14 +471,16 @@ each lane with one wildcard: `import recipe.cards.editor.*;` and
 
 Keep one `import.hx` for each lane, and none in the entry package: there it
 would apply to both lanes, which compile for different platforms. The lanes
-do not read each other's: the editor compile sees the markup package as
-stand-in classes and the server compiles see the editor package so (see
+do not read each other's file. Each compile sees the other lane's package
+only as stand-in classes (see
 [Two compiles, one declaration](#two-compiles-one-declaration)), and a
-stand-in is not read from its file. The typing compile, `wphx test` and the
-reflaxe.php compile read the markup package's `import.hx`; the editor compile
-reads only the editor package's. A markup directory that holds nothing but
-`import.hx`, as after `wphx new plugin`, is not a markup package yet, so the
-build runs no markup compile until it has a module.
+stand-in is built without reading that package's `import.hx`. The typing
+compile, `wphx test` and the reflaxe.php compile read the markup package's
+`import.hx`; the editor compile reads only the editor package's. A markup
+directory without a Haxe module, such as the one `wphx new plugin` writes
+with only its `import.hx`, is not a markup package yet, so the build runs no
+markup compile until it has a module; other files there, such as a README,
+do not count.
 
 Good to know:
 
@@ -490,12 +506,15 @@ Good to know:
 
 What checks it: `scripts/scaffold/test-plugin-production.py` checks that a
 new plugin has the two author-owned `import.hx` files and builds with no
-markup package; `scripts/scaffold/test-plugin-markup.py` checks that a markup
-module whose imports are in `import.hx` builds the same plugin folder and ZIP,
-byte for byte; and the three examples use one `import.hx` for each lane. The
-load order, the wildcard precedence, the display server and the `wphx dev`
-rebuild were checked by hand on 2026-12-09, with scratch projects; no test
-covers them.
+markup package, also with a `.DS_Store` and a README in `markup/`;
+`scripts/scaffold/test-plugin-markup.py` checks that a markup module whose
+imports are in `import.hx` builds the same plugin folder and ZIP, byte for
+byte; `scripts/scaffold/test-plugin-dynamic-block.py` checks that neither
+lane reads the other's `import.hx` (an import of a missing type that only
+the other lane would read passes `wphx check`, and fails in its own lane);
+and the three examples use one `import.hx` for each lane. The load order,
+the wildcard precedence, the display server and the `wphx dev` rebuild were
+checked by hand on 2026-12-09, with scratch projects; no test covers them.
 
 ### Diagnostics and source positions
 

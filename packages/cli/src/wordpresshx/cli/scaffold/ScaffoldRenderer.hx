@@ -14,15 +14,24 @@ import wordpresshx.cli.project.SupportedToolchain;
 
 /** Render the complete minimal site tree from one validated slug. */
 class ScaffoldRenderer {
-	/** The editor package's prelude: the browser half's block, component and translation API. */
+	/**
+		The editor package's prelude: the browser half's block, component, React
+		and translation API. The React lines import modules, not packages:
+		`ReactNode` and `useState` are declared inside `ReactTypes` and `Hooks`.
+	**/
 	static inline final EDITOR_IMPORTS = "// Imports for every module of the editor package: browser code that Genes compiles to JavaScript.\n"
+		+ "// A type imported here wins over a class of the same name in your plugin.\n"
 		+ "import wordpress.hx.gutenberg.block.*;\n"
 		+ "import wordpress.hx.gutenberg.browser.*;\n"
 		+ "import wordpress.hx.gutenberg.components.*;\n"
+		+ "import wordpress.hx.gutenberg.react.DomTypes;\n"
+		+ "import wordpress.hx.gutenberg.react.Hooks;\n"
+		+ "import wordpress.hx.gutenberg.react.ReactTypes;\n"
 		+ "import wordpresshx.I18n.*;\n";
 
 	/** The markup package's prelude: server HXX's types, translations, and the record types of `wordpresshx.api`. */
 	static inline final MARKUP_IMPORTS = "// Imports for every module of the markup package: server HXX that reflaxe.php compiles to PHP.\n"
+		+ "// A type imported here wins over a class of the same name in your plugin.\n"
 		+ "import wordpress.hx.hxx.*;\n"
 		+ "import wordpresshx.I18n.*;\n"
 		+ "import wordpresshx.api.*;\n";

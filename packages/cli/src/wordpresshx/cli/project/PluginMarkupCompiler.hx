@@ -112,17 +112,23 @@ class PluginMarkupCompiler {
 	}
 
 	/**
-		The project source root that holds the markup package directory, or
-		null when the project has none. A directory that holds no file other
-		than `import.hx` is no package yet: `wphx new plugin` writes
-		`markup/import.hx` before the plugin has markup.
+		The project source root whose markup package directory holds a Haxe
+		module, or null when the project has none. A directory without a
+		module is no package yet, whatever else it holds: `wphx new plugin`
+		writes `markup/import.hx` before the plugin has markup, and a file
+		such as `.DS_Store` or a README is not code.
 	**/
 	public static function sourceRoot(context:ProjectContext):Null<String> {
-		final relative = packageName(context).split(".").join("/");
+		final pack = packageName(context);
+		final relative = pack.split(".").join("/");
 		final roots:Array<String> = [];
 		for (root in context.bootstrap.sourceRoots) {
 			final directory = Path.resolve(context.bootstrap.root, root, relative);
-			if (Fs.existsSync(directory) && Fs.lstatSync(directory).isDirectory() && holdsMoreThanImports(directory)) {
+			final found:Array<String> = [];
+			if (Fs.existsSync(directory) && Fs.lstatSync(directory).isDirectory()) {
+				collectModules(directory, pack, found);
+			}
+			if (found.length > 0) {
 				roots.push(root);
 			}
 		}
@@ -131,17 +137,6 @@ class PluginMarkupCompiler {
 				"haxe-typing-and-plan", null, ["Keep the markup package in one source root."]);
 		}
 		return roots.length == 0 ? null : roots[0];
-	}
-
-	/** Whether `directory`, or a directory below it, holds a file other than `import.hx`. */
-	static function holdsMoreThanImports(directory:String):Bool {
-		for (name in Fs.readdirSync(directory)) {
-			final path = Path.join(directory, name);
-			if (Fs.lstatSync(path).isDirectory() ? holdsMoreThanImports(path) : name != "import.hx") {
-				return true;
-			}
-		}
-		return false;
 	}
 
 	/** The PHP class, without a leading backslash, of a markup-package Haxe class. */
@@ -187,11 +182,8 @@ class PluginMarkupCompiler {
 		}
 		final packageName = packageName(context);
 		final markupDirectory = root + "/" + packageName.split(".").join("/");
+		// sourceRoot found at least one module there.
 		final modules = modules(context, markupDirectory, packageName);
-		if (modules.length == 0) {
-			throw new CliFailure("WPHX3600", "the markup package " + packageName + " has no Haxe modules", 6, "haxe-typing-and-plan", markupDirectory,
-				["Add a module to the markup package or remove its directory."]);
-		}
 		requireNoReservedModules(context);
 		final sdk = requireSdk(context);
 		final haxe = PluginEditorBuild.lixHaxeShim();

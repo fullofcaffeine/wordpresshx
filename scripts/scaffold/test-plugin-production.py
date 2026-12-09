@@ -1709,6 +1709,15 @@ def run(runtime_root: Path) -> dict[str, object]:
         fresh_emission = json.loads((first / "build/wordpress/.wphx/plugin-emission.json").read_text())
         assert fresh_emission["markup"] is None, fresh_emission["markup"]
         assert not (first / "build/wordpress/typed-news/editor").exists()
+        # Files that are not Haxe modules, such as a .DS_Store or a README, make no package either.
+        stray = [first / "src/typed/news/markup/.DS_Store", first / "src/typed/news/markup/README.md"]
+        stray[0].write_bytes(b"\x00\x00\x00\x01Bud1")
+        stray[1].write_text("Server HXX for this plugin goes here.\n")
+        before_stray = output_snapshot(first)
+        runtime.command(first, "check")
+        assert output_snapshot(first) == before_stray
+        for path in stray:
+            path.unlink()
 
         plugin = first / "build/wordpress/typed-news"
         root_php = plugin / "typed-news.php"

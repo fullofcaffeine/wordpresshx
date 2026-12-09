@@ -1,4 +1,5 @@
 // Imports for every module of the editor package: browser code that Genes compiles to JavaScript.
+// A type imported here wins over a class of the same name in your plugin.
 import wordpress.hx.gutenberg.block.*;
 import wordpress.hx.gutenberg.browser.*;
 import wordpress.hx.gutenberg.components.*;
