@@ -4,7 +4,6 @@ import typed.cards.editor.CardEditor;
 import typed.cards.editor.Note;
 import typed.cards.editor.NoteViews;
 import typed.cards.markup.CardView;
-import wordpress.hx.gutenberg.block.BlockAlignment;
 import wordpresshx.WordPress;
 
 /**
@@ -26,7 +25,11 @@ final class Site {
 				supports: {
 					html: false,
 					anchor: true,
-					align: [BlockAlignment.Wide, BlockAlignment.Full],
+					// Only the editor compile types block metadata, so the alignment is named with its package.
+					align: [
+						wordpress.hx.gutenberg.block.BlockAlignment.Wide,
+						wordpress.hx.gutenberg.block.BlockAlignment.Full
+					],
 					color: {background: true, text: true},
 					spacing: {margin: true, padding: true}
 				},

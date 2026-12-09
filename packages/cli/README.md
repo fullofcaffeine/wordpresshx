@@ -1301,7 +1301,7 @@ attributes, with the same types, of the block's `block.json`. Then:
    `WPHX2002` at that method. The same check applies to hook callbacks of the
    markup package. The same compile also requires that every `return` of the
    render function gives one element at the top of its markup, or
-   `ServerHxx.empty()` to render nothing (see
+   `Markup.empty()` to render nothing (see
    [Block wrapper attributes](#block-wrapper-attributes));
    and
 3. generates a render adapter in `includes/PrivateBridge.php` and registers it
@@ -1392,7 +1392,7 @@ build can produce, is returned as it is too and reported through
 
 The root must be the element WordPress treats as the block. Every `return`
 of a render function gives one element at the top of its markup, or
-`ServerHxx.empty()` to render nothing (a render.php that prints nothing;
+`Markup.empty()` to render nothing (a render.php that prints nothing;
 an empty fragment, `<></>`, is the same, but Haxe Formatter 1.18 cannot
 format one after `return`). Text, several elements, `<if>` or `<for>` at the
 top, a fragment with content, or another function's result there is a
@@ -1405,7 +1405,7 @@ bodies with placeholders and has no HXX parser.
 ```haxe
 public static function render(card:Card):ServerMarkup {
 	if ("" == card.title) {
-		return ServerHxx.empty();
+		return Markup.empty();
 	}
 	return <section class="typed-card"><h2>{card.title}</h2></section>;
 }

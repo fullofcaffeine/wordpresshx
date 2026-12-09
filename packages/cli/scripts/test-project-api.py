@@ -2316,7 +2316,7 @@ BLOCK_ROOT_MESSAGE = (
     "The dynamic block probe/card renders with blockroots.markup.{name}.render, which returns here something other than "
     "one element: the generated adapter adds core's block wrapper attributes (get_block_wrapper_attributes()) to the root "
     "element of the markup, as a render.php does, so each return gives one element at the top of its markup, or "
-    "ServerHxx.empty() to render nothing; put text, several elements, <if>, <for>, and calls of other markup functions inside that element"
+    "Markup.empty() to render nothing; put text, several elements, <if>, <for>, and calls of other markup functions inside that element"
 )
 # (line, text the error range covers)
 BLOCK_ROOT_NEGATIVE = {
@@ -3323,7 +3323,7 @@ namespace Acme\Probe\Markup {
     // Stand in for the reflaxe.php markup classes: one root element whose text
     // reports what they received. A shelf labelled "Text" returns text without a
     // tag, which only a changed build could produce; a note that is not shown
-    // returns ServerHxx.empty(), the empty markup.
+    // returns Markup.empty(), the empty markup.
     final class ShelfView
     {
         /**

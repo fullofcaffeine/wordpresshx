@@ -55,7 +55,7 @@ variable (`esc_html` does not encode an existing reference twice).
 
 `ServerMarkup`, `ValidatedUrl`, and `KsesHtml` have no constructor and no
 conversion from `String`; only the compile-time macros create them.
-`ServerHxx.empty()` is markup that renders nothing (an empty
+`Markup.empty()` is markup that renders nothing (an empty
 `ServerMarkup`), for a function that has nothing to show, such as a dynamic
 block's render function. That
 holds for programs reflaxe.php compiles, because reflaxe.php rejects every

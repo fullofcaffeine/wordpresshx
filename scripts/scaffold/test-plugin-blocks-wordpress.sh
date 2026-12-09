@@ -302,7 +302,7 @@ def check_dynamic(slug: str, block_name: str, version: str, document: dict[str, 
         "floatCount": {"html": "", "doingItWrong": [adapter]},
         "wideCount": {"html": "", "doingItWrong": [adapter]},
         "directNonArray": {"html": "", "doingItWrong": [adapter]},
-        # ServerHxx.empty(): nothing, not even a wrapper element, and no report.
+        # Markup.empty(): nothing, not even a wrapper element, and no report.
         "emptyTitle": {"html": "", "doingItWrong": []},
     }
     renders = dict(document.get("renders") or {})

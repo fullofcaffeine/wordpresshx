@@ -100,7 +100,7 @@ if ($mode === 'dynamic') {
         'floatCount' => array('title' => 'Floats', 'count' => 2.0),
         // An integer outside Haxe's 32-bit Int range, which the schema also accepts.
         'wideCount' => array('title' => 'Wide', 'count' => 4294967301),
-        // The render function returns ServerHxx.empty() for an empty title: no markup, no wrapper.
+        // The render function returns Markup.empty() for an empty title: no markup, no wrapper.
         'emptyTitle' => array('title' => ''),
         // Block supports as the editor stores them: an alignment, an additional CSS
         // class, an anchor, a preset background, a custom text color and padding.

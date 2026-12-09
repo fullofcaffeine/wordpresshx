@@ -172,7 +172,7 @@ class PluginBlockRenderAdapter {
 		core's attribute string back the same way, and writes each attribute
 		onto the root with `set_attribute`, which escapes it. Nothing else in
 		the markup changes. The root is the first tag: every return of a render
-		function gives one element at the top of its markup, or `ServerHxx.empty()`
+		function gives one element at the top of its markup, or `Markup.empty()`
 		(`wordpresshx._internal.BlockWrapperRoot`).
 
 		WordPress calls the adapter inside `WP_Block::render()`, where core
