@@ -222,7 +222,6 @@ final class PluginPlanRules {
 		return StringTools.trim(value) == value && value.length > 0 && value.length <= 100 && whole(DISPLAY_TEXT, value);
 	}
 
-	/** Gutenberg's block name rule, `namespace/slug`. */
 	/**
 		Why a loader's result cannot be a markup function's parameter, or
 		null when it can. reflaxe.php takes a record whose fields are String,
@@ -252,6 +251,7 @@ final class PluginPlanRules {
 		return null;
 	}
 
+	/** Gutenberg's block name rule, `namespace/slug`. */
 	public static function validBlockName(value:String):Bool {
 		return whole(BLOCK_NAME, value);
 	}

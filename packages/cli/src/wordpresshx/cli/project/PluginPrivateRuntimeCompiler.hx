@@ -706,11 +706,6 @@ class PluginPrivateRuntimeCompiler {
 	}
 
 	/**
-		`<class>.<method>(<name>:<type>,...)`, then `:<result type>` for a
-		hook or sanitize callback: the plan's view of one method that
-		WordPress.checkPrivateCallbacks verifies.
-	**/
-	/**
 		Every loader with the objects its adapter passes: a block's
 		attributes object (an instance of the block's attributes class), when
 		the loader takes it, then its settings objects.
@@ -735,6 +730,11 @@ class PluginPrivateRuntimeCompiler {
 		return result;
 	}
 
+	/**
+		`<class>.<method>(<name>:<type>,...)`, then `:<result type>` for a
+		hook or sanitize callback: the plan's view of one method that
+		WordPress.checkPrivateCallbacks verifies.
+	**/
 	static function plannedEntry(callback:PrivateEntryMethod):String {
 		final result = callback.result;
 		return callback.className + "." + callback.methodName + "(" + [
