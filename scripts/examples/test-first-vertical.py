@@ -673,7 +673,7 @@ def check_extraction(package: Path, scratch: Path, wordpresshx_runtime: bool) ->
     require(commented == expected_commented, f"make-pot found translators: comments for {sorted(commented)}, not {sorted(expected_commented)}")
     if wordpresshx_runtime:
         # The `comment` option of tr("Vegetarian", ...) and the comment tr writes for a value (markup/RecipeCard.hx).
-        for msgid, comment in (("Vegetarian", "translators: a tag on a recipe card"), ("Ready in %1$d minute", "translators: %1$d: minutes")):
+        for msgid, comment in (("Vegetarian", "translators: a tag on a recipe card"), ("Ready in %1$d minute", "translators: %1$d: recipe.minutes")):
             comments = next(comments for message, comments in entries.items() if message[1] == msgid)
             require(comments == [comment], f"the translators: comment of {msgid!r} is {comments!r}")
     # make-pot warns about a text with placeholders and no translators: comment

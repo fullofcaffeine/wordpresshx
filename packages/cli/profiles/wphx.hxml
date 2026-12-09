@@ -24,6 +24,7 @@
 -resource project-api/wordpresshx/api/_php/PhpPosts.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpPosts.hx
 -resource project-api/wordpresshx/api/_php/PhpSiteInfo.hx@wordpresshx-project-api/wordpresshx/api/_php/PhpSiteInfo.hx
 -resource project-api/wordpresshx/TestRunner.hx@wordpresshx-test-runner
+-resource project-api/wordpresshx/EditorEntry.hx@wordpresshx-editor-entry
 -resource ../../tooling/php-quality/composer.json@wordpresshx-php-quality-composer-json
 -resource ../../tooling/php-quality/composer.lock@wordpresshx-php-quality-composer-lock
 -resource ../../tooling/php-quality/phpcs-compat-private.xml@wordpresshx-php-quality-phpcs-compat-private

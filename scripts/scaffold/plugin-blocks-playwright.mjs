@@ -52,7 +52,7 @@ async function openEditor(path) {
 await openEditor("/wp-admin/post-new.php");
 const registered = await page.evaluate((name) => {
   const type = window.wp.blocks.getBlockType(name);
-  const script = document.getElementById("typed-news-note-editor-script-js");
+  const script = document.getElementById("wphx-typed-news-editor-js");
   return {
     title: type.title,
     category: type.category,
@@ -66,7 +66,7 @@ assert.equal(registered.category, "text");
 assert.ok(registered.attributes.includes("message"), "block lost its message attribute");
 assert.match(
   registered.editorScriptSrc ?? "",
-  /\/wp-content\/plugins\/typed-news\/blocks\/note\/editor\.js\?ver=[0-9a-f]{20}$/,
+  /\/wp-content\/plugins\/typed-news\/editor\/editor\.js\?ver=[0-9a-f]{20}$/,
 );
 
 const postId = await page.evaluate(

@@ -6,7 +6,7 @@ package wordpresshx.plan;
 	both directions).
 
 	The plan describes WordPress semantics: hooks, REST routes, settings, and
-	dynamic block renders. It names no PHP construct, so another emitter can
+	blocks. It names no PHP construct, so another emitter can
 	read it. The only target-specific values are the `php` options, which
 	only the PHP emitter reads.
 **/
@@ -40,8 +40,8 @@ typedef PluginPlan = {
 
 	final settingsPages:Array<PluginSettingsPage>;
 
-	/** The settings each dynamic block's render function takes after its attributes, one entry per dynamic block of the editor entry. */
-	final blockRenders:Array<PluginRenderSettings>;
+	/** The Gutenberg blocks, in declared order: WordPress registers them, and the editor script registers their views, in this order. */
+	final blocks:Array<PluginBlock>;
 
 	/** What runs when a site owner activates, deactivates, or deletes the plugin. */
 	final lifecycle:PluginLifecycle;
@@ -288,10 +288,44 @@ enum PluginSettingKind {
 	CheckboxSetting(defaultChecked:Bool);
 }
 
-/** The settings objects that one dynamic block's render function takes after the block's attributes, in order. */
-typedef PluginRenderSettings = {
-	final block:String;
+/**
+	One Gutenberg block of the plugin. WordPress registers it from
+	`blocks/<the name after the slash>/block.json`, which the editor compile
+	writes from the attributes class.
+**/
+typedef PluginBlock = {
+	/** The block name, such as `recipe-cards/recipe`. */
+	final name:String;
+
+	/** The attributes class, such as `recipe.cards.Recipe`. */
+	final attributes:String;
+
+	/**
+		A dynamic block's attributes in declaration order, each the field of
+		the attributes record that render receives; empty for a static block,
+		whose attributes only the editor reads. wphx refuses a build whose
+		`block.json` attributes differ from these.
+	**/
+	final fields:Array<PluginHookParameter>;
+
+	/** The server function of a dynamic block; null for a static block, whose front end is the HTML it saved. */
+	final render:Null<PluginRenderCall>;
+
+	final location:PluginSourceRange;
+}
+
+/**
+	The markup-package function that renders a dynamic block: it takes the
+	block's attributes as one record of the attributes class, then the
+	settings objects, and returns ServerMarkup.
+**/
+typedef PluginRenderCall = {
 	final className:String;
 	final methodName:String;
+
+	/** The name of the parameter that receives the attributes record. */
+	final attributesName:String;
+
 	final settings:Array<PluginSettingsParameter>;
+	final location:PluginSourceRange;
 }

@@ -24,6 +24,11 @@ class PluginMacroRuntime {
 
 	static inline final TEST_RUNNER_MODULE = "wordpresshx/TestRunner.hx";
 
+	/** The editor compile's main, packaged outside the API prefix so that only that compile writes it. */
+	static inline final EDITOR_ENTRY_RESOURCE_ID = "wordpresshx-editor-entry";
+
+	public static inline final EDITOR_ENTRY_CLASS = "wordpresshx.EditorEntry";
+
 	static inline final TEMPORARY_PREFIX = "wordpresshx-plugin-plan-";
 
 	public static function prepare(context:ProjectContext):PluginMacroInvocation {
@@ -59,6 +64,16 @@ class PluginMacroRuntime {
 			sourceRoots: sourceRoots,
 			entryPoint: entryPoint(context)
 		};
+	}
+
+	/** The compile-time API and the editor compile's main (`EDITOR_ENTRY_CLASS`) below a new class path root. */
+	public static function writeEditorApi(root:String):Void {
+		writeProjectApi(root);
+		final source = Resource.getString(EDITOR_ENTRY_RESOURCE_ID);
+		if (source == null || source.length == 0) {
+			throw new CliFailure("WPHX3300", "packaged Haxe editor entry resource is missing", 70, "haxe-typing-and-plan");
+		}
+		Fs.writeFileSync(Path.join(root, EDITOR_ENTRY_CLASS.split(".").join("/") + ".hx"), source, {flag: "wx", mode: 0x1a4});
 	}
 
 	/** Write every module of the compile-time API below a new class path root. */

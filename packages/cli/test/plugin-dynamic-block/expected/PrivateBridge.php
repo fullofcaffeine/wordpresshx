@@ -16,7 +16,11 @@ class PrivateBridge {
 			$count = $block_attributes['count'] ?? 3;
 			$highlighted = $block_attributes['highlighted'] ?? false;
 			if ( \is_string( $title ) && \is_int( $count ) && $count >= -2147483648 && $count <= 2147483647 && \is_bool( $highlighted ) ) {
-				return \Typed\Cards\Markup\Hx_5_typed_5_cards_6_markup_8_CardView::render( $title, $count, $highlighted );
+				return \Typed\Cards\Markup\Hx_5_typed_5_cards_6_markup_8_CardView::render( array(
+					'title'       => $title,
+					'count'       => $count,
+					'highlighted' => $highlighted,
+				) );
 			}
 		}
 		\_doing_it_wrong( 'Typed\\Cards\\PrivateBridge::renderCard', 'Typed Cards (typed-cards): block typed-cards/card received attributes that do not match (string $title, int $count, bool $highlighted); it rendered nothing.', '0.0.0' );
@@ -27,5 +31,6 @@ class PrivateBridge {
 		\register_block_type( __DIR__ . '/../blocks/card', array(
 			'render_callback' => array( self::class, 'renderCard' ),
 		) );
+		\register_block_type( __DIR__ . '/../blocks/note' );
 	}
 }

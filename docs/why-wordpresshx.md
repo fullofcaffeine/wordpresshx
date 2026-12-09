@@ -175,11 +175,11 @@ A public route is still possible. You have to write `Public`, so it is a decisio
 The front end of the Recipe Cards block, from [`RecipeCard.hx`](../examples/first-vertical/src/recipe/cards/markup/RecipeCard.hx):
 
 ```haxe
-public static function render(dish:String, minutes:Int, vegetarian:Bool):ServerMarkup {
-	return <article class="recipe-card" data-dish={dish}>
-		<h3 class="recipe-card__dish">{dish}</h3>
-		<p class="recipe-card__time">Ready in {minutes} minutes</p>
-		<if {vegetarian}><p class="recipe-card__tag">Vegetarian</p></if>
+public static function render(recipe:Recipe):ServerMarkup {
+	return <article class="recipe-card" data-dish={recipe.dish}>
+		<h3 class="recipe-card__dish">{recipe.dish}</h3>
+		<p class="recipe-card__time">Ready in {recipe.minutes} minutes</p>
+		<if {recipe.vegetarian}><p class="recipe-card__tag">Vegetarian</p></if>
 	</article>;
 }
 ```
@@ -187,8 +187,13 @@ public static function render(dish:String, minutes:Int, vegetarian:Bool):ServerM
 This is server HXX. It compiles to one PHP string expression in which each value goes through the WordPress escaper for its position. The test fixture's block, which has the same shape, compiles to this PHP, and `scripts/scaffold/test-plugin-dynamic-block.py` compares it with a copy reviewed by hand:
 
 ```php
-public static function render(string $title, int $count, bool $highlighted): string {
-	return '<section class="typed-card" data-title="' . \esc_attr( $title ) . '"><h2>' . \esc_html( $title ) . '</h2><p>' . \esc_html( (string) $count ) . ' items</p>' . ( $highlighted ? '<strong>Featured</strong>' : '' ) . '</section>';
+/**
+ * Takes each record parameter as an array of its fields.
+ *
+ * @param array{count: int, highlighted: bool, title: string} $card Read-only record.
+ */
+public static function render(array $card): string {
+	return '<section class="typed-card" data-title="' . \esc_attr( $card['title'] ) . '"><h2>' . \esc_html( $card['title'] ) . '</h2><p>' . \esc_html( (string) $card['count'] ) . ' items</p>' . ( $card['highlighted'] ? '<strong>Featured</strong>' : '' ) . '</section>';
 }
 ```
 
@@ -204,25 +209,38 @@ You do not choose the escaper, and there is no way to leave it out:
 
 The guarantee has a stated boundary: it holds for code the WordPressHx compiler compiles. A project's own compiler macros, or a library that replaces SDK modules, are outside it ([ADR-012](adr/012-output-context-safety.md)). Server HXX is also still small: text, integers, attributes, URLs written as literals, `<if>`, and `<for>` over a list of strings. In a plugin, a markup function with an `Array<String>` parameter does not pass the build's PHP quality gate yet, so `<for>` over a list passed as a parameter is not usable there yet (README, "What works today").
 
-### A block's attributes are declared once
+### A block is declared once, and its attributes too
 
-[`RecipeAttributes.hx`](../examples/first-vertical/src/recipe/cards/editor/RecipeAttributes.hx) is the only place that lists the attributes:
+The block is one entry of `WordPress.plugin` in [`Site.hx`](../examples/first-vertical/src/recipe/cards/Site.hx), beside the hooks and routes:
 
 ```haxe
-final class RecipeAttributes {
+blocks: [
+	Blocks.dynamicBlock(Recipe, {
+		title: "Recipe card",
+		category: Widgets,
+		edit: RecipeEditor.edit,
+		render: RecipeCard.render
+	})
+]
+```
+
+[`Recipe.hx`](../examples/first-vertical/src/recipe/cards/Recipe.hx) is the only place that lists the attributes, and its name gives the block's name, `recipe-cards/recipe`:
+
+```haxe
+@:structInit final class Recipe {
 	public final dish = "Untitled dish";
 	public final minutes = 30;
 	public final vegetarian = false;
 }
 ```
 
-Each initializer gives the attribute's type and its default: `minutes` is an `Int` with default `30`. The fields are `final`, so the edit view cannot change an attribute by assigning to it. An initializer that is neither a literal nor an inline constant, such as `10 * 3`, is compile error `WPX6019` at the initializer, and a field with no default is `WPX6105` at the field.
+Each initializer gives the attribute's type and its default: `minutes` is an `Int` with default `30`. The fields are `final`, so the edit view cannot change an attribute by assigning to it. An initializer that is neither a literal nor an inline constant, such as `10 * 3`, is a compile error at the initializer, and so is a field with no default, a private field, a method, or a field type that a stored attribute could not safely fill, such as `ServerMarkup`.
 
 Three things use it:
 
 - **`block.json`** is generated from it. The Recipe Cards build test compares the generated file with a hand-written copy (`scripts/examples/test-first-vertical-build.py`).
-- **The editor view** receives `EditProps<RecipeAttributes>`, so `attributes.minutes` is an `Int`, and `EditAttributes.set(props, {minutes: attributes.minutes + 5})` is checked field by field against the class. It compiles to WordPress's own `props.setAttributes({minutes: ...})`. A field the class does not have is compile error `WPX6102`, and a value of the wrong type, including `null`, is `WPX6103`; `packages/gutenberg/scripts/test-static-block.sh` checks both errors and the line and columns they report, with a static block's fixture.
-- **The server render function** must take these attributes first, with these names and types, in this order. In the test fixture, whose block has a `count:Int` attribute, changing the render parameter to `count:String` stops the build with an error that starts "The dynamic block typed-cards/card renders with typed.cards.markup.CardView.render(title:String, count:Int, highlighted:Bool):ServerMarkup, but reflaxe.php compiles typed.cards.markup.CardView.render as" (`scripts/scaffold/test-plugin-dynamic-block.py`).
+- **The editor view** receives `EditProps<Recipe>`, so `attributes.minutes` is an `Int`, and `EditAttributes.set(props, {minutes: attributes.minutes + 5})` is checked field by field against the class. It compiles to WordPress's own `props.setAttributes({minutes: ...})`. A field the class does not have is compile error `WPX6102`, and a value of the wrong type, including `null`, is `WPX6103`; `packages/gutenberg/scripts/test-static-block.sh` checks both errors and the line and columns they report, with a static block's fixture.
+- **The server render function** must take a `Recipe` first, as one value. In the test fixture, changing the render function to take an attribute instead stops the build at the `render:` line of `Site.hx` with "The render function of typed-cards/card takes the block's attributes first, as one Card, such as render(card:Card):ServerMarkup, and then settings classes; typed.cards.markup.CardView.render(title:String):wordpress.hx.hxx.ServerMarkup does not" (`scripts/scaffold/test-plugin-dynamic-block.py`).
 
 Posts are not checked at compile time, so the generated `render_callback` checks each stored attribute's type. WordPress first replaces a value that fails the `block.json` schema with its default. For a value WordPress's own schema check lets through but that is not the declared type, the callback renders nothing and calls `_doing_it_wrong()`. `scripts/scaffold/test-plugin-blocks.py` checks in WordPress 7.0 that hostile attributes render escaped and mistyped ones render nothing.
 
@@ -241,7 +259,7 @@ settings: [SettingsPage.of(CardSettings, {sanitize: {footer: Kitchen.cleanFooter
 Each field is one option. Its name is the plugin's prefix and the field in snake case (`recipe_cards_footer`, `recipe_cards_show_time`), its type picks the input (`String` a text field, `Bool` a checkbox), and its initializer is the default. The page slug, the menu entry and the `manage_options` capability are derived too. Code that reads the settings takes the class as a parameter, after the values WordPress passes:
 
 ```haxe
-public static function render(dish:String, minutes:Int, vegetarian:Bool, settings:CardSettings):ServerMarkup
+public static function render(recipe:Recipe, settings:CardSettings):ServerMarkup
 ```
 
 So `settings.footr` is Haxe's own "has no field" error where it is written, with completion in the IDE, instead of a `get_option( 'recipe_cards_footr' )` that quietly returns `false`. In PHP the option name and its default are written again wherever the option is read. The twin in the density benchmark writes each default three times, in `register_setting`, in the block's render file and in the `card` route. That shape follows the Plugin Handbook, but the author of the Haxe change chose it when the twin gained these reads, so it is the comparison's choice, not a measured habit of PHP authors; a PHP plugin can keep its defaults in one constant.
@@ -264,7 +282,7 @@ It is not yet true for REST. A route's answer is typed on the server, but WordPr
 
 ### What about the size of the code?
 
-This page makes no general claim that a WordPressHx plugin is shorter than its PHP and JavaScript equivalent: there is one measurement, of one small plugin. The [density benchmark](../benchmarks/README.md) compares Recipe Cards with a twin in PHP and JavaScript that passes the same WordPress checks. The twin was written from the example's README and its WordPress checks, before its author opened the Haxe source; the answers of its three post routes and its settings reads (`wordpresshx-khj.1.6`) were later changed by the author of the Haxe change ([density benchmark](../benchmarks/README.md#how-the-twin-was-kept-independent)). The Haxe code needs 0.71 to 0.78 times the twin's code tokens, depending on whether the twin's PHP is in seven files or one, and 0.78 to 0.85 with the project configuration files; both sides translate their display text. Before the twin needed an `uninstall.php` for what Haxe does by default it was 0.74 to 0.81, before REST answers could be lists and records 0.84 to 0.91, and before routes became one line each, 0.89 to 0.97. Haxe needs less for the settings page and its cleanup (0.43 to 0.45) and the REST routes (0.63 to 0.70), and more for the block. The three routes that read posts through the typed WordPress API need 0.47 to 0.52 times the twin's tokens: `Posts` applies the read rules that the twin writes by hand, a route sends a `Post` or an `Array<Post>` as it is, and the generated adapter writes the 404. The epic `wordpresshx-khj.1` tracks the work on density.
+This page makes no general claim that a WordPressHx plugin is shorter than its PHP and JavaScript equivalent: there is one measurement, of one small plugin. The [density benchmark](../benchmarks/README.md) compares Recipe Cards with a twin in PHP and JavaScript that passes the same WordPress checks. The twin was written from the example's README and its WordPress checks, before its author opened the Haxe source; the answers of its three post routes and its settings reads (`wordpresshx-khj.1.6`) were later changed by the author of the Haxe change ([density benchmark](../benchmarks/README.md#how-the-twin-was-kept-independent)). The Haxe code needs 0.71 to 0.77 times the twin's code tokens, depending on whether the twin's PHP is in seven files or one, and 0.77 to 0.84 with the project configuration files; both sides translate their display text. Before REST answers could be lists and records it was 0.84 to 0.91, and before routes became one line each, 0.89 to 0.97. Haxe needs less for the settings page and its cleanup on uninstall (0.44 to 0.45) and the REST routes (0.63 to 0.70), and more for the block. The three routes that read posts through the typed WordPress API need 0.47 to 0.52 times the twin's tokens: `Posts` applies the read rules that the twin writes by hand, a route sends a `Post` or an `Array<Post>` as it is, and the generated adapter writes the 404. The epic `wordpresshx-khj.1` tracks the work on density.
 
 ## 3. Why Haxe
 
@@ -272,7 +290,7 @@ Haxe is a statically typed, open-source language with a syntax close to TypeScri
 
 **It compiles to both PHP and JavaScript.** Haxe has had a PHP target and a JavaScript target for many years. One language can therefore describe a value on both sides of WordPress. In a WordPressHx plugin, your callbacks compile to PHP with Haxe's own PHP target, server HXX compiles to PHP with this project's compiler (reflaxe.php), and the editor code compiles with [Genes](https://github.com/fullofcaffeine/genes-ts) to TSX, which `@wordpress/scripts` bundles into `editor.js`. `wphx build` runs all three.
 
-**Macros run your declarations at compile time.** A Haxe macro is ordinary Haxe code that the compiler runs on the typed program. `WordPress.plugin`, `Rest.get` and `DynamicBlock.register` are macros. That is how a route can be compared with its handler's parameters, how an error can carry a WordPress-specific explanation at the right line, and how `block.json` and the PHP registration come from the same declaration without a hand-written `block.json` or a generator you run yourself. Every compile error quoted on this page comes from project code of this kind, running inside the Haxe compiler.
+**Macros run your declarations at compile time.** A Haxe macro is ordinary Haxe code that the compiler runs on the typed program. `WordPress.plugin`, `Rest.get` and `Blocks.dynamicBlock` are macros. That is how a route can be compared with its handler's parameters, how an error can carry a WordPress-specific explanation at the right line, and how `block.json` and the PHP registration come from the same declaration without a hand-written `block.json` or a generator you run yourself. Every compile error quoted on this page comes from project code of this kind, running inside the Haxe compiler.
 
 **Abstracts, enums and pattern matching make wrong values hard to build.** `ServerMarkup` is an abstract type over a string with no constructor and no conversion from `String`, so only the HXX compiler can make one. `ValidatedUrl` works the same way for URL attributes. `Permission` is an enum with two cases, `Public` and `Capability(name)`, so "no decision" is not a value. `Hooks.theTitle` carries its callback signature as a type parameter. `ServerMarkup` and `ValidatedUrl` are plain PHP strings at run time, as the generated `render` above shows.
 
@@ -305,9 +323,9 @@ includes/Bootstrap.php, autoload.php  loading
 includes/register-adapters.php        add_action and add_filter calls
 includes/PrivateBridge.php            the adapters WordPress calls
 includes/markup/...                   the server HXX, compiled to PHP classes
-blocks/recipe/block.json              generated from RecipeAttributes and Editor.hx
-blocks/recipe/editor.js               bundled with @wordpress/scripts
-blocks/recipe/editor.asset.php        the official asset file, unchanged
+blocks/recipe/block.json              generated from Recipe.hx and the block in Site.hx
+editor/editor.js                      the editor script of every block, bundled with @wordpress/scripts
+editor/editor.asset.php               the official asset file, with the script's handle added
 private/wordpresshx/...               your callbacks and the Haxe PHP runtime they need
 ```
 
@@ -349,7 +367,7 @@ One precision about "readable". The adapters and the markup classes are compared
 - **An exact Node version.** `wphx` accepts only Node 22.17.0 for now. A tested range is planned (`wordpresshx-sdk-plan.6.2`).
 - **A slow first run.** The README quick start, from a fresh clone on a loaded macOS machine, took 706 seconds in one recorded measurement, including 364 s to build `wphx` and install its pinned tools, 133 s for `wphx build`, and 176 s for `wphx dev` to start WordPress. CI's quick-start step, which runs after the tools are installed, takes 73 seconds. Both numbers, and the plan to get a fresh clone under five minutes, are in `wordpresshx-sdk-plan.6.19`; they are recorded measurements, not a tested limit.
 - **Pre-release.** No package is published; you build `wphx` from a clone. Nothing is released, and the repository has no license grant yet.
-- **A narrow capability set.** Hook contracts take `String`, `Int` and `Bool` arguments only: 1,494 WordPress 7.0 core hooks have one (five reviewed by hand; the rest are docblocks narrowed by an override list, about half checked at run time), and other hooks are declared. `GET` routes with `Int` and `String` path parameters, and answers made of records, arrays, `String`, `Int`, `Bool` and enum abstracts. One block per plugin with `String`, `Int` and `Bool` attributes and no stylesheet. Text and checkbox settings. Reading posts, pages and two site options is the only access to WordPress data. No themes. The README's ["Not yet"](../README.md#not-yet) list is the complete and current one.
+- **A narrow capability set.** Hook contracts take `String`, `Int` and `Bool` arguments only: 1,494 WordPress 7.0 core hooks have one (five reviewed by hand; the rest are docblocks narrowed by an override list, about half checked at run time), and other hooks are declared. `GET` routes with `Int` and `String` path parameters, and answers made of records, arrays, `String`, `Int`, `Bool` and enum abstracts. Blocks whose server-rendered attributes are `String`, `Int` and `Bool`, with no stylesheet. Text and checkbox settings. Reading posts, pages and two site options is the only access to WordPress data. No themes. The README's ["Not yet"](../README.md#not-yet) list is the complete and current one.
 - **Markup lives apart.** Server HXX goes in its own package, `<package>.markup`, which reflaxe.php compiles from a small subset of Haxe. Other plugin code cannot call into it: only a registration in `WordPress.plugin` and code inside the package may use it, and anything else is a compile error (`MarkupCrossLane` in `packages/cli/scripts/test-project-api.py`).
 - **A new language.** A PHP or TypeScript developer can read the examples on this page without training, but writing Haxe means learning its type system, its tools (Lix, the compiler) and, when something goes wrong in a declaration, a macro's error message instead of a stack trace. Editor support for a `wphx` project is not set up by the tool yet (`wordpresshx-khj.1.12`).
 - **A smaller community.** Haxe has far fewer users than PHP or TypeScript, so there are fewer answers to search for.

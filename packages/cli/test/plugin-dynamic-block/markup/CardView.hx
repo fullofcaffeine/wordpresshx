@@ -1,19 +1,19 @@
 package typed.cards.markup;
 
+import typed.cards.Card;
 import wordpress.hx.hxx.ServerMarkup;
 
 /**
 	Server HXX for the typed-cards/card block. wphx compiles the markup
 	package through reflaxe.php; WordPress calls this through the generated
-	render_callback with the block's attributes, in the order CardAttributes
-	declares them.
+	render_callback with the block's attributes as one Card.
 **/
 final class CardView {
-	public static function render(title:String, count:Int, highlighted:Bool):ServerMarkup {
-		return <section class="typed-card" data-title={title}>
-			<h2>{title}</h2>
-			<p>{count} items</p>
-			<if {highlighted}><strong>Featured</strong></if>
+	public static function render(card:Card):ServerMarkup {
+		return <section class="typed-card" data-title={card.title}>
+			<h2>{card.title}</h2>
+			<p>{card.count} items</p>
+			<if {card.highlighted}><strong>Featured</strong></if>
 		</section>;
 	}
 }

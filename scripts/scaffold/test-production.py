@@ -339,9 +339,9 @@ def run(runtime_root: Path) -> dict[str, object]:
         assert manifest["schema"] == "wordpress-hx.generated-files.v1"
         assert (first / "dist/wordpress-hx.zip").is_file()
 
-        # Only a plugin has an editor entry. In a site project, a module that
-        # happens to be <package>.editor.Editor is ordinary project code that the
-        # browser editor build need not type, so check and build ignore it.
+        # Only a plugin's blocks start an editor compile. In a site project, a
+        # module in <package>.editor is code that the server compile sees as a
+        # stand-in class (WordPress.stubPackage), so check and build ignore it.
         site_editor = second / "src/acme/observatory/editor/Editor.hx"
         site_editor.parent.mkdir()
         site_editor.write_text(

@@ -883,44 +883,98 @@ browser client (`wordpresshx-sdk-054`).
 
 ## Blocks and editor assets
 
-A plugin project declares its block once, in the browser module
-`<entry package>.editor.Editor`. `StaticBlock.register` names the attribute
-class, the `block.json` metadata, and the typed `edit` and `save` views:
+A plugin declares its Gutenberg blocks in `WordPress.plugin`, beside its
+hooks, routes, and settings. Each entry of `blocks` is one
+`Blocks.staticBlock` or `Blocks.dynamicBlock` call that names the block's
+attributes class, its `block.json` metadata, and its views:
 
 ```haxe
-package typed.news.editor;
+package typed.news;
 
-final class Editor {
-    public static function main():Void {
-        StaticBlock.register(NoteAttributes, {
-            name: "typed-news/note",
-            title: "Typed note",
-            category: BlockCategory.Text,
-            edit: Note.edit,
-            save: Note.save
-        });
-    }
+import typed.news.editor.Note;
+import typed.news.editor.NoteViews;
+import wordpresshx.WordPress;
+
+final class Site {
+    public static final definition = WordPress.plugin({
+        blocks: [
+            Blocks.staticBlock(Note, {
+                title: "Typed note",
+                category: Text,
+                edit: NoteViews.edit,
+                save: NoteViews.save
+            })
+        ]
+    });
 }
 ```
 
+- **The name.** A block is named after the plugin slug and its attributes
+  class, in lowercase words joined by hyphens: `Note` in `typed-news` is
+  `typed-news/note`, `FAQItem` is `faq-item`, `HTMLBlock` is `html-block`, and
+  `Card2` is `card2`. WordPress stores the name in every post that uses the
+  block, so renaming the class renames the block and orphans the posts that
+  use it; `name: "typed-news/note"` keeps a name, and gives one when the
+  derived one is not valid: a slug that starts with a digit, or a class name
+  with an underscore (`My_Card` would be `my_-card`; the error suggests
+  `my-card`). A plural acronym splits before its last capital, so `PDFs` is
+  `pd-fs`; give it `name:` if you want `pdfs`. Names follow
+  Gutenberg's rule, `^[a-z][a-z0-9-]*/[a-z][a-z0-9-]*$`, and the namespace
+  `core` is refused, with or without `name:`, because it is WordPress's own
+  blocks' namespace. The block's files go
+  to `blocks/<the name after the slash>/`. `wphx build` reports the names it
+  registers in the `browser-emission` stage.
+- **The attributes class.** Each public field is one attribute, and its
+  initializer gives the type and the default. A static block's class may live
+  in the editor package, because only the editor compile reads its fields; a
+  dynamic block's is read by the server too (see
+  [Dynamic blocks](#dynamic-blocks)), so it lives outside the editor and markup
+  packages, next to `Site`.
+- **The views.** `edit` and a static block's `save` are public static
+  functions of a class in the editor package, `<entry package>.editor`,
+  typed with `EditProps<Attributes>` and `SaveProps<Attributes>`. A static
+  block's `deprecations` lists earlier saved forms as
+  `Blocks.deprecated(OldNote, {version: "1.0.0", save: ..., migrate: ...})`.
+- **The metadata.** `title`, `category` (a `BlockCategory` value, which may
+  be written without its type, as `Text`), `description`, `icon`, `keywords`,
+  `version`, `supports`, and the other fields of the Gutenberg block builder
+  (`packages/gutenberg`) go to `block.json`.
+
 Plain `wphx build` (and `check` and `build --dry-run`) then:
 
-1. types the editor entry with the Gutenberg Genes profile during
-   `haxe-typing-and-plan`; Haxe errors in the declaration fail as `WPHX2002`
-   at the authored position, and the server typing skips the `editor`
-   package;
-2. emits `blocks/<slug>/block.json` from the same declaration;
-3. bundles the strict TSX with the pinned `@wordpress/scripts` 31.5.0 build in
-   `asset-build`, and copies the official `editor.js` and unchanged
-   `editor.asset.php` into the block directory after checking that every
-   dependency handle is admitted by the `wp70-release` browser catalogs; and
-4. registers the block from the plugin's generated PHP:
-   `register_block_type( __DIR__ . '/../blocks/<slug>' )` on `init`.
+1. types the declaration in the server compile, which records each block's
+   name, attributes class, and a dynamic block's render function in the
+   plugin plan;
+2. compiles the editor views with the Gutenberg Genes profile from a packaged
+   entry module, `wordpresshx.EditorEntry`, whose `main` registers each block
+   in declaration order. It types the same `blocks` list of `Site.hx` again,
+   so its errors point at the declaration too, and fail as `WPHX2002`. The
+   plan and this compile must agree on every block's name, order, kind, and
+   attributes class, or the build fails as `WPHX3301`;
+3. emits `blocks/<name>/block.json` for each block;
+4. bundles the strict TSX with the pinned `@wordpress/scripts` 31.5.0 build in
+   `asset-build` into one editor script, `editor/editor.js`, after checking
+   that every dependency handle is admitted by the `wp70-release` browser
+   catalogs; and
+5. registers each block from the plugin's generated PHP:
+   `register_block_type( __DIR__ . '/../blocks/<name>' )` on `init`.
 
-WordPress reads `block.json`, registers `editor.js` as
-`<namespace>-<slug>-editor-script` with the dependencies and version from
-`editor.asset.php`, and stores the `save` view's markup in posts. No
-hand-written JavaScript, `block.json`, asset manifest, or second compile is
+Every `block.json` names the plugin's one script, as
+`"editorScript": "file:../../editor/editor.js"`, and `editor/editor.asset.php`
+is the official dependency file of `@wordpress/scripts` with one key added:
+`'handle' => 'wphx-<slug>-editor'`. WordPress 7.0 registers a `block.json`
+script under the handle its asset file names and reuses a handle that is
+already registered (`register_block_script_handle` in
+`wp-includes/blocks.php`), so all of the plugin's blocks share the script and
+the editor loads it once. Without the handle, each block would register the
+same file under its own handle, and the editor would load the script, and
+register every block, once per block. The `wphx-` prefix keeps the handle
+apart from WordPress's own (`code-editor`, `media-editor`) and from other
+plugins'. Two consequences of the shared script: unregistering one block on
+the server leaves its editor registration in place while another block of the
+plugin keeps the script loaded, and `wp_set_script_translations` would run once
+for the script, with the text domain of the first block (translations are not
+supported yet). No hand-written JavaScript, `block.json`, or asset manifest is
 involved. Two builds of the same project are byte-identical.
 
 The bundler gets only `PATH`, `TMPDIR`, `NODE_ENV=production`, and private
@@ -928,48 +982,83 @@ browserslist and Babel cache settings, so variables such as `BROWSERSLIST` or
 `BABEL_ENV`, or a `.browserslistrc` above the temporary directory, cannot change
 `editor.js`. A bundle with any other output file, such as a split chunk from a
 dynamic import or editor CSS, fails as `WPHX3505` instead of shipping without
-it. Block names follow Gutenberg's rule, `^[a-z][a-z0-9-]*/[a-z][a-z0-9-]*$`,
-at every layer.
+it.
 
-This first slice bundles exactly one block per plugin, static or dynamic; a
-second `StaticBlock.register` or `DynamicBlock.register` fails at its own line
-(`WPX6119`). Stylesheets, view scripts, and other editor surfaces are not wired
-into `wphx build` yet. `wphx dev` runs the same editor build in each generation, and
-its published-tree check knows the block files, but no test covers `dev` with an
-editor entry yet. The editor build runs the
-browser SDK exposed next to the CLI as `browser-sdk`, with the Lix Haxe shim on
-`PATH`, `lix download` run in `packages/gutenberg`, and its `build-tooling`
-installed. The [build command](#build-wphx-from-this-checkout) sets all of
-this up (`scripts/scaffold/expose-browser-sdk.sh` makes the link).
+### Two compiles, one declaration
+
+The server compiles (the typing compile, the private runtime's compile, and
+`wphx test`) cannot type browser code, and the editor compile cannot type
+server code, yet both read `Site.hx`. So `WordPress.plugin` reads only its own
+side in each: the server compile never types `edit`, `save`, or the metadata,
+and the editor compile never types the hook callbacks, routes, settings, or
+`render`. It does still load every module that `Site.hx` imports by name and
+type it for JavaScript, so a server module whose code needs PHP or a system
+platform (`Sys.time()`, `sys.io.File`, `php.*`) must guard that code with
+`#if php` or `#if sys`. A plugin that builds without blocks can fail this way
+once it declares one; wphx then puts an error at the import in `Site.hx` before
+Haxe's own error:
+`src/shop/Site.hx:4: characters 8-25 : shop.server.Orders is server code that
+the editor compile types as JavaScript, ...`. And
+each compile sees the other side's package as stand-in classes
+(`WordPress.stubPackage`, which wphx passes as it passes the markup lane):
+before anything loads them, each module of the editor package (in the server
+compiles) or the markup package (in the editor compile) is defined as an empty
+extern class that carries the static member names of the real file. `Site.hx`
+can therefore import a view or a render function by name, with a wildcard, or
+not at all. A project macro on the entry point class, such as a `@:build`,
+runs in both compiles; only the server compile writes the plugin plan.
+
+A stand-in class is never typed against the real one, so any other use of it is
+refused after typing, at the use, with an error such as
+`typed.cards.Kitchen uses typed.cards.editor.CardEditor, which is browser code
+that only the editor compile types; if both sides need it, move it next to the
+entry point class typed.cards.Site`. The member names come from reading the
+file's text for `static` declarations, so a member written differently (with
+`static` and `function` on two lines) gets Haxe's own "has no field" error
+instead, still at the use. The check covers every place a type can appear: a
+call, a `new`, a field or parameter type, a local variable's type, a type
+parameter such as `Array<NoteViews>`, an enum constructor's argument, a
+typedef, a parent class, and a `catch`. A stand-in is made for each `.hx` module below the
+package in any source root, sub-packages included; when two source roots have a
+module, the one Haxe searches first wins, as in Haxe, where the last `-cp`
+comes first; `<Module>.js.hx` stands in for its module in the
+editor compile and `<Module>.hx` in the server compiles; and `import.hx` is not
+a module.
+
+Editors: `.wphx/bootstrap/project.hxml` still leaves the editor package out of
+its `include`, so a plain `haxe` run of it does not type browser code. It has
+no class path for the WordPressHx API yet, so a Haxe language server does not
+type `Site.hx` from it (`wordpresshx-khj.1.12`); opening a file of the editor
+package there shows unresolved Gutenberg imports. The per-lane display files
+that task adds must pass the same `WordPress.stubPackage` macro. Defining
+types from an init macro, as `stubPackage` does, is deprecated in Haxe 5, so
+the move to Haxe 5 will need another way to stand in for these modules.
+
+A project whose editor package has Haxe modules but whose `WordPress.plugin`
+declares no blocks gets the warning `WPHX3507`: nothing builds that code until
+wphx builds editor extensions without blocks.
 
 ### Dynamic blocks
 
 A dynamic block keeps its attributes in the post and renders its front-end
-HTML on the server for every request. The editor entry declares it with
-`DynamicBlock.register`: the same metadata and `edit` view as a static block,
-no `save`, and `render`, the full path of a function in the markup package (see
-the next section):
+HTML on the server for every request. `Blocks.dynamicBlock` takes the same
+metadata and `edit` view as a static block, no `save`, and `render`, a public
+static function of the markup package (see the next section) that takes the
+attributes as one value of the attributes class and returns `ServerMarkup`:
 
 ```haxe
-package typed.cards.editor;
-
-final class Editor {
-    public static function main():Void {
-        DynamicBlock.register(CardAttributes, {
-            name: "typed-cards/card",
-            title: "Typed card",
-            category: BlockCategory.Widgets,
-            edit: Card.edit,
-            render: typed.cards.markup.CardView.render
-        });
-    }
-}
+Blocks.dynamicBlock(Card, {
+    title: "Typed card",
+    category: Widgets,
+    edit: CardEditor.edit,
+    render: CardView.render
+})
 ```
 
 ```haxe
-package typed.cards.editor;
+package typed.cards;
 
-final class CardAttributes {
+@:structInit final class Card {
     public final title = "Untitled";
     public final count = 3;
     public final highlighted = false;
@@ -980,47 +1069,47 @@ final class CardAttributes {
 package typed.cards.markup;
 
 final class CardView {
-    public static function render(title:String, count:Int, highlighted:Bool):ServerMarkup {
-        return <section class="typed-card" data-title={title}>
-            <h2>{title}</h2>
-            <p>{count} items</p>
-            <if {highlighted}><strong>Featured</strong></if>
+    public static function render(card:Card):ServerMarkup {
+        return <section class="typed-card" data-title={card.title}>
+            <h2>{card.title}</h2>
+            <p>{card.count} items</p>
+            <if {card.highlighted}><strong>Featured</strong></if>
         </section>;
     }
 }
 ```
 
-Each field initializer of `CardAttributes` gives an attribute's type and
-default. No constructor is needed, the fields stay read-only, and user code
-cannot construct the class.
-Every attribute is a `String`, `Int`, or `Bool` with a default and no
-`@:wpSource`; the render function takes one parameter per attribute, with the
-same name and type, in the order the class declares them, and then any of the
-plugin's settings classes (see
+The attributes class of a dynamic block is a record, as a settings class is: a
+`@:structInit final class` that extends and implements nothing, with no type
+parameters and no static members, whose fields are each `public final`
+`String`, `Int`, or `Bool` with a constant initializer, its default. The editor
+writes only public fields to `block.json`, the adapter fills every field of the
+record, and in the editor `props.attributes` is a plain object, so a private
+field, a method, a field without a default, and a field of another type (an
+enum, an abstract over `String`, or `ServerMarkup`, also through a typedef) are
+compile errors at the field. Stored attributes can never fill a field of a
+brand type such as `ServerMarkup`. After the record, `render` may take any of
+the plugin's settings classes (see
 [Settings in hooks, routes, and render functions](#settings-in-hooks-routes-and-render-functions)).
-The editor entry names the render function by its full path and must not
-import it: it is server HXX, which the Genes compile cannot type. The Genes
-compile only checks that the path is in the markup package and that its module
-file exists (`WPX6122`); the reflaxe.php compile of the markup package checks
-the function itself.
 
-Plain `wphx build` then:
+The server compile types `render` and checks it where it is written: a function
+outside the markup package, one that does not take the attributes class first,
+one that does not return `ServerMarkup`, one renamed with `@:native`, and one
+in the editor package are compile errors there. The plan records the record's
+fields, and the build fails as `WPHX3301` unless they are exactly the
+attributes, with the same types, of the block's `block.json`. Then:
 
-1. types the editor entry (before the stock typing, which records the
-   settings each render function takes, and the markup package)
-   and writes `block.json` as for a static block; `asset-build` later bundles
-   `editor.js` the same way. The entry registers only the `edit` view, and
-   Gutenberg's default `save` returns null, so the editor stores only the
-   block comment with the attributes that differ from their defaults;
-2. compiles the markup package through reflaxe.php and checks that the render
-   function is a public static method that returns exactly `ServerMarkup`
-   (not `Null<ServerMarkup>`) and takes exactly the attribute parameters, then
-   the settings the plugin plan records for it, on
-   its module's primary class, which is neither extern nor generic. The
-   adapter calls the PHP class and method named after the Haxe path, so
-   neither may be renamed with `@:native`, and no other class or method may
-   take those names with `@:native`. Otherwise the build fails as `WPHX2002`
-   at that method. The same check now applies to hook callbacks of the
+1. the editor compile registers only the `edit` view, and Gutenberg's default
+   `save` returns null, so the editor stores only the block comment with the
+   attributes that differ from their defaults;
+2. the reflaxe.php compile of the markup package checks the render function
+   again: a public static method that returns exactly `ServerMarkup` (not
+   `Null<ServerMarkup>`) and takes exactly the record and the planned
+   settings, on its module's primary class, which is neither extern nor
+   generic. The adapter calls the PHP class and method named after the Haxe
+   path, so neither may be renamed with `@:native`, and no other class or
+   method may take those names with `@:native`. Otherwise the build fails as
+   `WPHX2002` at that method. The same check applies to hook callbacks of the
    markup package; and
 3. generates a render adapter in `includes/PrivateBridge.php` and registers it
    as the block's `render_callback`:
@@ -1032,7 +1121,11 @@ public static function renderCard($block_attributes = null): string {
 		$count = $block_attributes['count'] ?? 3;
 		$highlighted = $block_attributes['highlighted'] ?? false;
 		if ( \is_string( $title ) && \is_int( $count ) && $count >= -2147483648 && $count <= 2147483647 && \is_bool( $highlighted ) ) {
-			return \Typed\Cards\Markup\Hx_5_typed_5_cards_6_markup_8_CardView::render( $title, $count, $highlighted );
+			return \Typed\Cards\Markup\Hx_5_typed_5_cards_6_markup_8_CardView::render( array(
+				'title'       => $title,
+				'count'       => $count,
+				'highlighted' => $highlighted,
+			) );
 		}
 	}
 	\_doing_it_wrong( 'Typed\\Cards\\PrivateBridge::renderCard', 'Typed Cards (typed-cards): block typed-cards/card received attributes that do not match (string $title, int $count, bool $highlighted); it rendered nothing.', '0.0.0' );
@@ -1043,32 +1136,34 @@ public static function registerBlocks(): void {
 	\register_block_type( __DIR__ . '/../blocks/card', array(
 		'render_callback' => array( self::class, 'renderCard' ),
 	) );
+	\register_block_type( __DIR__ . '/../blocks/note' );
 }
 ```
 
-WordPress replaces a missing or schema-invalid attribute with its `block.json`
-default before it calls the adapter, but its schema check also accepts `"5"`,
-`2.0`, and integers wider than Haxe's 32-bit `Int` for an integer, and
-`"true"` or `1` for a boolean, and another caller can pass anything. So the
-adapter uses the `block.json` default for a missing or null attribute and
-otherwise requires exactly the Haxe type: a PHP string, a PHP bool, or a PHP
-int within -2147483648..2147483647 (the hook and REST adapters check an `Int`
-the same way). When one
-attribute has another type, it renders nothing and reports the call with
-`_doing_it_wrong()` (shown when `WP_DEBUG` is on); it never writes a raw
-attribute value. Its defaults are read from the generated `block.json`, so they
-are the defaults WordPress uses. Block bindings can replace attribute values
-after WordPress's schema check, so the adapter's own type check, not
-WordPress's, is what keeps a mistyped value from the render function.
-WordPress runs shortcodes over post content after it renders blocks, so
-shortcode text in a string attribute expands in element text as it would in
-any paragraph, and inside an attribute value such as `data-title`, where
-WordPress filters the expansion through kses.
+reflaxe.php represents a record as an array keyed by field name, so the adapter
+passes the checked values as one array. WordPress replaces a missing or
+schema-invalid attribute with its `block.json` default before it calls the
+adapter, but its schema check also accepts `"5"`, `2.0`, and integers wider
+than Haxe's 32-bit `Int` for an integer, and `"true"` or `1` for a boolean, and
+another caller can pass anything. So the adapter uses the `block.json` default
+for a missing or null attribute and otherwise requires exactly the Haxe type: a
+PHP string, a PHP bool, or a PHP int within -2147483648..2147483647 (the hook
+and REST adapters check an `Int` the same way). When one attribute has another
+type, it renders nothing and reports the call with `_doing_it_wrong()` (shown
+when `WP_DEBUG` is on); it never writes a raw attribute value. Its defaults are
+read from the generated `block.json`, so they are the defaults WordPress uses.
+Block bindings can replace attribute values after WordPress's schema check, so
+the adapter's own type check, not WordPress's, is what keeps a mistyped value
+from the render function. WordPress runs shortcodes over post content after it
+renders blocks, so shortcode text in a string attribute expands in element text
+as it would in any paragraph, and inside an attribute value such as
+`data-title`, where WordPress filters the expansion through kses.
 
-The adapter is named `render` plus the block's slug in PascalCase
-(`renderCard` for `typed-cards/card`). PHP method names are case-insensitive,
-so a hook callback, route handler, or settings method whose adapter method has
-the same name fails the build as `WPHX3506`.
+The adapter is named `render` plus the block's name after the slash in
+PascalCase (`renderCard` for `typed-cards/card`). PHP method names are
+case-insensitive, so two dynamic blocks whose adapters would share a name
+(`my-card` and `mycard`), and a hook callback, route handler, or settings
+method with the adapter's name, are compile errors at the block.
 
 The adapter takes one parameter because `WP_Block_Type::render()` passes only
 two of the three arguments WordPress documents for `render_callback`, and the
@@ -1077,31 +1172,54 @@ block's content and `WP_Block` are not used. The registration uses
 an ordinary class method that passes the same PHP quality gate as the other
 public files, with no template that echoes output.
 
-Limits: one block per plugin; `String`, `Int`, and `Bool` attributes only; the
-editor shows the `edit` view, not a server-rendered preview; the render
-function does not receive `$content`, the `WP_Block`, or block context, and
-does not call `get_block_wrapper_attributes()`. So the block supports that
-WordPress applies only through that function (an extra CSS class, the
-generated `wp-block-*` class, colors, spacing, typography) do not reach the
-front end, while the ones it applies by filtering the rendered HTML's first
-tag on `render_block` (custom CSS, block visibility) do; and `wphx dev` with a
-dynamic block is untested. `scripts/scaffold/test-plugin-dynamic-block.py`, which
-`scripts/scaffold/test-plugin-blocks.py` runs, checks the hand-reviewed
-goldens in `test/plugin-dynamic-block`, that the plugin ZIP holds exactly the
-published plugin files (the markup class and the block files included), that
-no server code reaches
-`editor.js`, and the compile-negative cases (a render function that does not
-return `ServerMarkup`, one whose parameter types differ from the attributes,
-one whose parameters are in another order, one renamed with `@:native` next
-to a `String` helper that takes its PHP name, and one outside the markup
-package), and the `WPHX3506` name clash. The blocks
-WordPress 7.0 lane then checks
-that WordPress registers the block as dynamic with the adapter as its
-callback, that `render_block()` renders hostile attributes escaped and
-mistyped ones as nothing, and, in Playwright, that inserting the block with
-hostile attributes and then editing it in the editor changes the public page.
-`packages/gutenberg/scripts/test-static-block.sh` checks the other
-`DynamicBlock.register` errors, including a second block.
+Limits: `String`, `Int`, and `Bool` attributes only; the editor shows the
+`edit` view, not a server-rendered preview; the render function does not
+receive `$content`, the `WP_Block`, or block context, and does not call
+`get_block_wrapper_attributes()`. So the block supports that WordPress applies
+only through that function (an extra CSS class, the generated `wp-block-*`
+class, colors, spacing, typography) do not reach the front end, while the ones
+it applies by filtering the rendered HTML's first tag on `render_block` (custom
+CSS, block visibility) do. Stylesheets, view scripts, editor scripts without a
+block, and other editor surfaces are not wired into `wphx build` yet, and no
+test covers `wphx dev` with blocks.
+
+What checks it:
+
+- `packages/cli/scripts/test-project-api.py` compiles a plugin with dynamic and
+  static blocks (a render function with settings, attributes classes in the
+  editor package and next to `Site`, a name given with `name:`, and the names
+  `faq-item`, `html-block`, and `card2`) to a hand-written plan, and each
+  compile error above to its hand-written message and position, including the
+  stand-in classes: a member the scan saw, one it missed, two source roots, a
+  sub-package, `.js.hx` files, and `import.hx`;
+- `packages/cli/scripts/test-editor-entry.py` runs the editor compile on a
+  fixture whose `Site.hx` imports views, a markup function, and a server class
+  of a sub-package that reads WordPress and has a PHP-only body: it compiles,
+  registers the two blocks in order, emits none of that server code, and
+  refuses a view outside the editor package, a markup function as a view, an
+  attributes class in the markup package, a view that calls a markup function,
+  and an unknown `block.json` field at their positions;
+- `scripts/scaffold/test-plugin-blocks.py` builds a static block plugin and
+  checks its files, its `block.json` against a hand-written golden, the
+  editor script's dependencies and handle, determinism, the bundler's
+  environment, split chunks, the edge-case name `typed-edge/my--note-`, and the
+  compile errors of the declaration; and
+- `scripts/scaffold/test-plugin-dynamic-block.py`, which it runs, builds a
+  plugin with the dynamic card and a static note: the hand-reviewed goldens in
+  `test/plugin-dynamic-block`, the ZIP, that no server code reaches
+  `editor.js`, and the render compile errors in `Site.hx`. The blocks lane's
+  WordPress 7.0 site then checks that WordPress registers both blocks of that
+  plugin with one script, `wphx-typed-cards-editor` at its
+  `editor/editor.js`; that Playwright inserts both through the block inserter,
+  fills them in, and publishes, and that the post stores the card's attributes
+  and the note's HTML, the public page shows both, and the editor loads the
+  script once; that WordPress registers the card as dynamic with the adapter as
+  its callback; that `render_block()` renders hostile attributes escaped and
+  mistyped ones as nothing; and that editing the card in the editor changes the
+  public page.
+
+`packages/gutenberg/scripts/test-static-block.sh` checks the Gutenberg block
+builder's own errors.
 
 ## Server HXX in the markup package
 
@@ -1200,9 +1318,9 @@ level 6 gate as `WPHX3400`, because reflaxe.php declares it as a plain
 `@:structInit` class of `public final` ones) as a markup
 function parameter, with a PHPDoc array shape that passes that gate. A
 settings class reaches a render function or an intro that way (see
-[Settings pages](#settings-pages)); a dynamic block's render function still
-takes one parameter per attribute; and `wphx dev` with a markup package is
-untested. `scripts/scaffold/test-plugin-markup.py` checks
+[Settings pages](#settings-pages)), and so do a dynamic block's attributes
+(see [Dynamic blocks](#dynamic-blocks)); and `wphx dev` with a markup package
+is untested. `scripts/scaffold/test-plugin-markup.py` checks
 byte-identical builds, the hand-reviewed goldens in `test/plugin-markup`, the
 compile-negative cases (unsupported markup code, stock code that uses the
 package, a callback signature that differs between the two compiles, and a
@@ -1413,7 +1531,7 @@ A hook callback, a REST route handler, or a dynamic block's render function
 reads settings through a parameter of a settings class, after the values
 WordPress passes to it: the leading hook arguments the callback takes (an
 action may take only settings), a route's path values, or a block's
-attributes. A misspelled field is Haxe's own error where it is read, with
+attributes record. A misspelled field is Haxe's own error where it is read, with
 completion in the IDE:
 
 ```haxe
@@ -1513,9 +1631,7 @@ plugin, at most once). The reflaxe.php compile of the markup package checks
 the whole render signature, and the private stock compile checks each hook
 callback and route handler, so a plan rewritten to pass a settings object
 where WordPress passes a value, or another settings class, fails there at the
-method (`WPHX2002` or `WPHX5200`). A plugin plan exists only for a plugin: in
-a site project, a module named `<package>.editor.Editor` is ordinary project
-code, and the build ignores what the browser editor build says about it.
+method (`WPHX2002` or `WPHX5200`).
 
 Limits: only these three entry points take settings; helper code and static
 initializers have no adapter and cannot read them. Only text and checkbox
@@ -1532,7 +1648,9 @@ settings object, and an intro that takes the record.
 pages, a filter, a route, a block, an `admin_menu` action and an `init` action
 that takes only settings, checks the generated PHP, and refuses rewritten
 plans (22 in the plan reader, among them a plan that names another file as
-the declaration; 7 in the compiles that see the source: a render function,
+the declaration; 3 where the plan and the editor compile disagree on the
+block's name, attributes class, or attributes; 7 in the compiles that see the
+source: a render function,
 two hook callbacks, two fields swapped, a sanitize method dropped, a changed
 default, and a text setting turned into a checkbox), and builds a plugin
 with only a settings page, whose plan with the page removed fails the plan
@@ -1715,7 +1833,7 @@ import wordpresshx.I18n.tr;
 import wordpresshx.I18n.trn;
 
 // markup/RecipeCard.hx, compiled by reflaxe.php
-<p class="recipe-card__time">{trn(minutes, 'Ready in $minutes minute', 'Ready in $minutes minutes')}</p>
+<p class="recipe-card__time">{trn(recipe.minutes, 'Ready in ${recipe.minutes} minute', 'Ready in ${recipe.minutes} minutes')}</p>
 <p class="recipe-card__tag">{tr("Vegetarian", {comment: "a tag on a recipe card"})}</p>
 
 // Kitchen.hx, compiled by stock Haxe
@@ -1980,13 +2098,13 @@ offset or order options; and `wphx dev` with the API is untested.
 ## The plugin plan
 
 `WordPress.plugin` runs in the stock Haxe typing compile and writes what it
-collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v12`).
+collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v13`).
 `wphx` reads the plan, checks it again, and emits the PHP from it. The
 packaged compile-time API holds the shared parts, so the macro and the reader
 cannot drift apart:
 
 - `project-api/wordpresshx/plan/PluginPlan.hx` holds the plan types. They
-  describe WordPress semantics (hooks, routes, settings, block renders, the
+  describe WordPress semantics (hooks, routes, settings, blocks, the
   lifecycle callbacks) and
   import nothing from the PHP compiler; the `php` options are the only
   target-specific values. The macro collects into these types, and the CLI
@@ -2228,8 +2346,9 @@ folder name. It holds exactly the files of the published plugin folder:
 - `private/wordpresshx/`, the compiled Haxe classes of the private runtime, its
   class map, and `runtime-manifest.v2.json`, the inventory that ADR-018 puts in
   every plugin; and
-- `blocks/<name>/` with `block.json`, `editor.js`, and `editor.asset.php`, when
-  the plugin declares a block.
+- `blocks/<name>/block.json` for each block, and `editor/editor.js` with
+  `editor/editor.asset.php`, the one editor script of all the plugin's blocks,
+  when the plugin declares blocks.
 
 Everything that the plugin does not need at run time stays out:
 
@@ -2281,7 +2400,8 @@ routes over HTTP, and deactivates and deletes it as the Plugins screen does;
 after that the plugin's files and routes are gone.
 `scripts/scaffold/test-plugin-blocks.py` and `test-plugin-markup.py` check that
 the ZIP holds exactly the published plugin folder for a plugin with a block
-(`block.json`, `editor.js`, `editor.asset.php`), for one with hooks, REST
+(`block.json`, `editor/editor.js`, `editor/editor.asset.php`), for one with two
+blocks, for one with hooks, REST
 routes, a block, and a settings page, and for one with a markup package. CI
 installs only the REST plugin's ZIP in WordPress; the block and markup lanes
 install the plugin folder, whose files the ZIP matches byte for byte.

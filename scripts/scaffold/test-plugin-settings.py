@@ -8,13 +8,14 @@ text), one typed sanitize method, the first page's intro (a server HXX
 function in the markup package), and readers of the settings. A the_title
 filter and a REST route handler take GreetingSettings after their WordPress
 values, an init action takes only settings (both classes), and a dynamic
-block, declared in the editor entry, renders with a markup function that
-takes its attribute and then GreetingSettings. An admin_menu action takes
+block, declared in WordPress.plugin with a name of its own, renders with a
+markup function that takes its attributes record and then GreetingSettings. An admin_menu action takes
 only its WordPress argument. The compiled wphx CLI given as the first
 argument builds it; this script checks the generated registrations, page
 method, sanitize callbacks (also for settings without a Haxe sanitize
 method) and readers, refuses rewritten plans (including a render entry that
-names another settings class, an action argument turned into a settings
+names another settings class, a block that the editor compile does not
+register as the plan records it, an action argument turned into a settings
 object, two settings classes swapped, and, in the private compile that also
 types the plugin declaration, two fields swapped, a sanitize method dropped,
 a changed default, and a text setting turned into a checkbox) and an intro
@@ -91,6 +92,29 @@ final class Site {
 }
 """
 
+# The same declaration with the greeting block. The plan-tampering cases use
+# SITE_SOURCE, which has no block, so that their builds skip the editor compile.
+SITE_SOURCE_WITH_BLOCK = SITE_SOURCE.replace(
+    "import greeting.settings.markup.GreetingPage;\n",
+    "import greeting.settings.editor.GreetingCard;\nimport greeting.settings.markup.GreetingBlock;\nimport greeting.settings.markup.GreetingPage;\n",
+).replace(
+    "\t\t\tSettingsPage.of(SignatureSettings, {title: \"Greeting signature\"})\n\t\t]\n",
+    "\t\t\tSettingsPage.of(SignatureSettings, {title: \"Greeting signature\"})\n\t\t],\n"
+    "\t\tblocks: [\n"
+    "\t\t\tBlocks.dynamicBlock(Visitor, {\n"
+    '\t\t\t\tname: "greeting-settings/greeting",\n'
+    '\t\t\t\ttitle: "Greeting",\n'
+    "\t\t\t\tcategory: Widgets,\n"
+    '\t\t\t\tdescription: "Greets a visitor with the greeting settings.",\n'
+    '\t\t\t\ticon: "megaphone",\n'
+    "\t\t\t\tsupports: {html: false},\n"
+    "\t\t\t\tedit: GreetingCard.edit,\n"
+    "\t\t\t\trender: GreetingBlock.render\n"
+    "\t\t\t})\n"
+    "\t\t]\n",
+)
+assert SITE_SOURCE_WITH_BLOCK.count("Blocks.dynamicBlock") == 1
+
 # The greeting page's settings: a text with a non-empty default and a
 # checkbox checked by default, so a save that clears or unticks them shows
 # that a saved value, not the default, is read back. The checkbox has no
@@ -165,47 +189,20 @@ final class GreetingPage {
 """
 INTRO_LINE = 9
 
-# A dynamic block: the editor entry declares it and names its render function,
-# which takes the block's attribute and then both settings.
-EDITOR_SOURCE = """package greeting.settings.editor;
-
-import wordpress.hx.gutenberg.block.BlockCategory;
-import wordpress.hx.gutenberg.block.DynamicBlock;
-
-/** The plugin's editor entry: one dynamic block. */
-final class Editor {
-\tpublic static function main():Void {
-\t\tDynamicBlock.register(GreetingAttributes, {
-\t\t\tname: "greeting-settings/greeting",
-\t\t\ttitle: "Greeting",
-\t\t\tcategory: BlockCategory.Widgets,
-\t\t\tdescription: "Greets a visitor with the greeting settings.",
-\t\t\ticon: "megaphone",
-\t\t\tsupports: {
-\t\t\t\thtml: false
-\t\t\t},
-\t\t\tedit: GreetingCard.edit,
-\t\t\trender: greeting.settings.markup.GreetingBlock.render
-\t\t});
-\t}
-}
-"""
-
-ATTRIBUTES_SOURCE = """package greeting.settings.editor;
+# The greeting block's attributes, which its render function takes as one
+# record. The class is not named Greeting, which the hooks use, so the block
+# keeps its name with `name:`.
+VISITOR_SOURCE = """package greeting.settings;
 
 /** The visitor's name, kept in the block comment. */
-final class GreetingAttributes {
-\t@:wpDefault("visitor")
-\tpublic final name:String;
-
-\tprivate function new(name:String) {
-\t\tthis.name = name;
-\t}
+@:structInit final class Visitor {
+\tpublic final name = "visitor";
 }
 """
 
 CARD_SOURCE = """package greeting.settings.editor;
 
+import greeting.settings.Visitor;
 import wordpress.hx.gutenberg.block.BlockProps;
 import wordpress.hx.gutenberg.block.EditAttributes;
 import wordpress.hx.gutenberg.block.EditProps;
@@ -214,7 +211,7 @@ import wordpress.hx.gutenberg.browser.BrowserNode;
 
 /** The block's editor view; GreetingBlock.render draws the front end on the server. */
 final class GreetingCard {
-\tpublic static function edit(props:EditProps<GreetingAttributes>):BrowserNode {
+\tpublic static function edit(props:EditProps<Visitor>):BrowserNode {
 \t\treturn <div {...BlockProps.edit({className: "greeting-block-editor"})}>
 \t\t\t<PlainText
 \t\t\t\tariaLabel="Visitor name"
@@ -231,12 +228,13 @@ final class GreetingCard {
 GREETING_BLOCK_SOURCE = """package greeting.settings.markup;
 
 import greeting.settings.GreetingSettings;
+import greeting.settings.Visitor;
 import wordpress.hx.hxx.ServerMarkup;
 
 /** Server HXX for the greeting block: the stored greeting, the visitor's name, and "!" while it is shouted. */
 final class GreetingBlock {
-\tpublic static function render(name:String, settings:GreetingSettings):ServerMarkup {
-\t\treturn <p class="greeting-block" data-name={name}>{settings.text}, {name}<if {settings.shout}>!</if></p>;
+\tpublic static function render(visitor:Visitor, settings:GreetingSettings):ServerMarkup {
+\t\treturn <p class="greeting-block" data-name={visitor.name}>{settings.text}, {visitor.name}<if {settings.shout}>!</if></p>;
 \t}
 }
 """
@@ -353,7 +351,9 @@ EXPECTED_RENDER_METHOD = (
     "\t\tif ( \\is_array( $block_attributes ) ) {\n"
     "\t\t\t$name = $block_attributes['name'] ?? 'visitor';\n"
     "\t\t\tif ( \\is_string( $name ) ) {\n"
-    "\t\t\t\treturn \\Greeting\\Settings\\Markup\\Hx_8_greeting_8_settings_6_markup_13_GreetingBlock::render( $name, array(\n"
+    "\t\t\t\treturn \\Greeting\\Settings\\Markup\\Hx_8_greeting_8_settings_6_markup_13_GreetingBlock::render( array(\n"
+    "\t\t\t\t\t'name' => $name,\n"
+    "\t\t\t\t), array(\n"
     "\t\t\t\t\t'text'  => self::setting_greeting_settings_text(),\n"
     "\t\t\t\t\t'shout' => self::setting_greeting_settings_shout(),\n"
     "\t\t\t\t) );\n"
@@ -402,12 +402,14 @@ EXPECTED_ADAPTER_METHODS = [
     "sanitize_greeting_settings_signature(string):string",
 ]
 
-# The SDK-written plan's record of the settings class the render function
-# takes after the block's attribute.
+# The SDK-written plan's record of the block: its render function's settings
+# (`methodName` and `settings` are adjacent in the plan's sorted keys, which
+# no hook callback has with "render"), its name, its attributes record's
+# field, and its attributes class.
 RENDER_SETTINGS = '"methodName":"render","settings":[{"className":"greeting.settings.GreetingSettings","name":"settings"}]'
-RENDER_ENTRY = (
-    '{"block":"greeting-settings/greeting","className":"greeting.settings.markup.GreetingBlock",' + RENDER_SETTINGS + "}"
-)
+BLOCK_NAME_ENTRY = '"name":"greeting-settings/greeting"'
+BLOCK_FIELDS = '"fields":[{"name":"name","type":"String"}]'
+BLOCK_ATTRIBUTES = '"attributes":"greeting.settings.Visitor"'
 GREETING_CLASS = '{"className":"greeting.settings.GreetingSettings","name":"settings"}'
 
 TAMPER_MACRO = """package greeting.settings;
@@ -424,6 +426,10 @@ final class Tamper {
 \tpublic static function install(from:String, to:String):Array<Field> {
 \t\tContext.onGenerate(_ -> {
 \t\t\tfinal path = Context.definedValue("wordpress-hx-plan-output");
+\t\t\t// The editor compile types Site too, and writes no plan.
+\t\t\tif (path == null) {
+\t\t\t\treturn;
+\t\t\t}
 \t\t\tfinal plan = File.getContent(path);
 \t\t\tif (plan.indexOf(from) < 0) {
 \t\t\t\tContext.error("tamper target is missing from the plan", Context.currentPos());
@@ -437,6 +443,10 @@ final class Tamper {
 \tpublic static function swap(pairs:Array<String>):Array<Field> {
 \t\tContext.onGenerate(_ -> {
 \t\t\tfinal path = Context.definedValue("wordpress-hx-plan-output");
+\t\t\t// The editor compile types Site too, and writes no plan.
+\t\t\tif (path == null) {
+\t\t\t\treturn;
+\t\t\t}
 \t\t\tvar plan = File.getContent(path);
 \t\t\tvar index = 0;
 \t\t\twhile (index < pairs.length) {
@@ -455,6 +465,10 @@ final class Tamper {
 \tpublic static function pattern(expression:String, to:String):Array<Field> {
 \t\tContext.onGenerate(_ -> {
 \t\t\tfinal path = Context.definedValue("wordpress-hx-plan-output");
+\t\t\t// The editor compile types Site too, and writes no plan.
+\t\t\tif (path == null) {
+\t\t\t\treturn;
+\t\t\t}
 \t\t\tfinal plan = File.getContent(path);
 \t\t\tfinal rewritten = new EReg(expression, "g").replace(plan, to);
 \t\t\tif (rewritten == plan) {
@@ -591,21 +605,34 @@ SOURCE_PATH_TAMPERING = (
     ((SWAP_TEXT_AND_SHOUT, POINT_AT_GREETING), "plugin source path is not the configured entry point"),
 )
 
-# Rewrites of the render entry, which the plan has only while the editor entry
-# declares the dynamic block. The cases above run without the editor entry:
-# they do not need it, and each build would type it first.
+# Rewrites of the block entry. The first fails in the plan reader; the others
+# pass it and fail where wphx compares the plan with what the editor compile
+# registered (PluginEditorBuild.readBlocks).
 RENDER_TAMPERING = (
     (
         RENDER_SETTINGS,
         RENDER_SETTINGS.replace("GreetingSettings", "LoudSettings"),
-        "plugin block render of greeting-settings/greeting parameter settings takes greeting.settings.LoudSettings, which is "
-        "not a settings class of the plugin",
+        "plugin block greeting-settings/greeting render function parameter settings takes greeting.settings.LoudSettings, "
+        "which is not a settings class of the plugin",
     ),
-    # A stale plan without the render entry: the editor entry still declares the block.
     (
-        '"blockRenders":[' + RENDER_ENTRY + "]",
-        '"blockRenders":[]',
-        "the plugin plan does not record the render function of block greeting-settings/greeting",
+        BLOCK_NAME_ENTRY,
+        '"name":"greeting-settings/other"',
+        "the plugin plan records the blocks greeting-settings/other dynamic greeting.settings.Visitor, but the editor "
+        "compile registered greeting-settings/greeting dynamic greeting.settings.Visitor",
+    ),
+    (
+        BLOCK_ATTRIBUTES,
+        '"attributes":"greeting.settings.Greeting"',
+        "the plugin plan records the blocks greeting-settings/greeting dynamic greeting.settings.Greeting, but the editor "
+        "compile registered greeting-settings/greeting dynamic greeting.settings.Visitor",
+    ),
+    # The render adapter fills each field of the record from block.json's attribute of that name and type.
+    (
+        BLOCK_FIELDS,
+        BLOCK_FIELDS.replace("String", "Int"),
+        "the dynamic block greeting-settings/greeting differs between the plugin plan and the editor compile: the "
+        "attributes record field name:Int is not a block.json attribute of that type",
     ),
 )
 
@@ -632,8 +659,8 @@ COMPILE_TAMPERING = (
         "WPHX2002",
         f"src/greeting/settings/markup/GreetingBlock.hx:{source_line(GREETING_BLOCK_SOURCE, '\tpublic static function render(')}:",
         "The dynamic block greeting-settings/greeting renders with greeting.settings.markup.GreetingBlock.render("
-        "name:String, settings:greeting.settings.SignatureSettings):ServerMarkup, but reflaxe.php compiles "
-        "greeting.settings.markup.GreetingBlock.render as ",
+        "visitor:greeting.settings.Visitor, settings:greeting.settings.SignatureSettings):ServerMarkup, but reflaxe.php "
+        "compiles greeting.settings.markup.GreetingBlock.render as ",
     ),
     # admin_menu's WordPress argument turned into a settings object: the plan
     # reader sees an action that takes only settings. The private compile checks
@@ -744,7 +771,8 @@ def build_plugin(runtime_root: Path, parent: Path) -> Path:
     run([*cli, "new", "plugin", SLUG, "--project", str(parent), "--json"])
     project = parent / SLUG
     source_root = project / "src/greeting/settings"
-    (source_root / "Site.hx").write_text(SITE_SOURCE, encoding="utf-8")
+    (source_root / "Site.hx").write_text(SITE_SOURCE_WITH_BLOCK, encoding="utf-8")
+    (source_root / "Visitor.hx").write_text(VISITOR_SOURCE, encoding="utf-8")
     (source_root / "Greeting.hx").write_text(GREETING_SOURCE, encoding="utf-8")
     (source_root / "GreetingSettings.hx").write_text(GREETING_SETTINGS_SOURCE, encoding="utf-8")
     (source_root / "SignatureSettings.hx").write_text(SIGNATURE_SETTINGS_SOURCE, encoding="utf-8")
@@ -752,8 +780,6 @@ def build_plugin(runtime_root: Path, parent: Path) -> Path:
     (source_root / "markup/GreetingPage.hx").write_text(GREETING_PAGE_SOURCE, encoding="utf-8")
     (source_root / "markup/GreetingBlock.hx").write_text(GREETING_BLOCK_SOURCE, encoding="utf-8")
     (source_root / "editor").mkdir()
-    (source_root / "editor/Editor.hx").write_text(EDITOR_SOURCE, encoding="utf-8")
-    (source_root / "editor/GreetingAttributes.hx").write_text(ATTRIBUTES_SOURCE, encoding="utf-8")
     (source_root / "editor/GreetingCard.hx").write_text(CARD_SOURCE, encoding="utf-8")
     result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
     if result.returncode != 0:
@@ -789,28 +815,25 @@ def build_plugin(runtime_root: Path, parent: Path) -> Path:
         if required < 0 or required > bootstrap:
             raise SystemExit(f"the loader does not require {markup_path} before the adapter:\n{loader}")
     plan = json.loads((project / "build/wordpress/.wphx/plugin-plan.json").read_text(encoding="utf-8"))
-    expected_renders = [
+    expected_blocks = [
         {
-            "block": BLOCK,
-            "className": "greeting.settings.markup.GreetingBlock",
-            "methodName": "render",
-            "settings": ["greeting.settings.GreetingSettings"],
+            "name": BLOCK,
+            "attributes": "greeting.settings.Visitor",
+            "render": {
+                "className": "greeting.settings.markup.GreetingBlock",
+                "methodName": "render",
+                "settings": ["greeting.settings.GreetingSettings"],
+            },
         }
     ]
-    if plan["blockRenders"] != expected_renders:
-        raise SystemExit(f"unexpected render settings in the plan: {plan['blockRenders']!r}")
-    # The plan-reader cases run with the editor entry parked: they do not need
-    # it, and every build would type it first.
-    editor = project / "src/greeting/settings/editor"
-    parked = project / "editor-parked"
-    editor.rename(parked)
-    try:
-        reject_tampered_plans(cli, project, literal(PLAN_TAMPERING) + SOURCE_PATH_TAMPERING)
-        reject_compile_drift(cli, project, COMPILE_TAMPERING[1:])
-    finally:
-        parked.rename(editor)
-    reject_tampered_plans(cli, project, literal(RENDER_TAMPERING))
-    reject_compile_drift(cli, project, COMPILE_TAMPERING[:1])
+    if plan["blocks"] != expected_blocks:
+        raise SystemExit(f"unexpected blocks in the plan: {plan['blocks']!r}")
+    # The plan-reader cases use SITE_SOURCE, without the block: they do not
+    # need it, and every build with a block runs the editor compile.
+    reject_tampered_plans(cli, project, literal(PLAN_TAMPERING) + SOURCE_PATH_TAMPERING)
+    reject_compile_drift(cli, project, COMPILE_TAMPERING[1:])
+    reject_tampered_plans(cli, project, literal(RENDER_TAMPERING), SITE_SOURCE_WITH_BLOCK)
+    reject_compile_drift(cli, project, COMPILE_TAMPERING[:1], SITE_SOURCE_WITH_BLOCK)
     reject_intro_drift(cli, project)
     build_settings_only(cli, parent)
     return plugin
@@ -893,14 +916,16 @@ def builds(calls: tuple[str, ...]) -> str:
     return "".join(f"@:build({call})\n" for call in calls)
 
 
-def reject_tampered_plans(cli: list[str], project: Path, cases: tuple[tuple[tuple[str, ...], str], ...]) -> None:
+def reject_tampered_plans(
+    cli: list[str], project: Path, cases: tuple[tuple[tuple[str, ...], str], ...], site_source: str = SITE_SOURCE
+) -> None:
     source_path = project / "src/greeting/settings/Site.hx"
     tamper_path = project / "src/greeting/settings/Tamper.hx"
     published = tree(project / "build")
     tamper_path.write_text(TAMPER_MACRO, encoding="utf-8")
     try:
         for calls, message in cases:
-            source_path.write_text(SITE_SOURCE.replace("final class Site {", builds(calls) + "final class Site {"), encoding="utf-8")
+            source_path.write_text(site_source.replace("final class Site {", builds(calls) + "final class Site {"), encoding="utf-8")
             result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
             diagnostics = [
                 event["payload"]["diagnostic"]
@@ -913,10 +938,12 @@ def reject_tampered_plans(cli: list[str], project: Path, cases: tuple[tuple[tupl
                 raise SystemExit(f"tampered plan {calls!r} changed the published plugin")
     finally:
         tamper_path.unlink()
-        source_path.write_text(SITE_SOURCE, encoding="utf-8")
+        source_path.write_text(SITE_SOURCE_WITH_BLOCK, encoding="utf-8")
 
 
-def reject_compile_drift(cli: list[str], project: Path, cases: tuple[tuple[str, str, str, str], ...]) -> None:
+def reject_compile_drift(
+    cli: list[str], project: Path, cases: tuple[tuple[str, str, str, str], ...], site_source: str = SITE_SOURCE
+) -> None:
     """Each rewrite passes the plan reader and fails in a compile that sees the source, at the method or declaration."""
     source_path = project / "src/greeting/settings/Site.hx"
     tamper_path = project / "src/greeting/settings/Tamper.hx"
@@ -924,7 +951,7 @@ def reject_compile_drift(cli: list[str], project: Path, cases: tuple[tuple[str, 
     tamper_path.write_text(TAMPER_MACRO, encoding="utf-8")
     try:
         for rewrite, code, position, message in cases:
-            source_path.write_text(SITE_SOURCE.replace("final class Site {", f"@:build({rewrite})\nfinal class Site {{"), encoding="utf-8")
+            source_path.write_text(site_source.replace("final class Site {", f"@:build({rewrite})\nfinal class Site {{"), encoding="utf-8")
             result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
             diagnostics = [
                 event["payload"]["diagnostic"]
@@ -938,7 +965,7 @@ def reject_compile_drift(cli: list[str], project: Path, cases: tuple[tuple[str, 
                 raise SystemExit(f"the rewrite {rewrite} changed the published plugin")
     finally:
         tamper_path.unlink()
-        source_path.write_text(SITE_SOURCE, encoding="utf-8")
+        source_path.write_text(SITE_SOURCE_WITH_BLOCK, encoding="utf-8")
 
 
 def reject_intro_drift(cli: list[str], project: Path) -> None:

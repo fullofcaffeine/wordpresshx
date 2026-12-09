@@ -766,13 +766,15 @@ PLAN_TAMPERING = (
         '"endColumn":999999999999999999999,',
         "plugin compiler plan endColumn is outside the supported range",
     ),
-    # A render entry for a block that no editor entry declares, in a plugin with
-    # neither an editor entry nor a markup package.
+    # A dynamic block whose attributes record has no fields: the render adapter
+    # would pass the render function an empty record.
     (
-        '"blockRenders":[]',
-        '"blockRenders":[{"block":"typed-news/ghost","className":"typed.news.markup.Ghost","methodName":"render","settings":[]}]',
-        "the plugin plan records a render function for block typed-news/ghost, which the editor entry does not declare as a "
-        "dynamic block",
+        '"blocks":[]',
+        '"blocks":[{"attributes":"typed.news.Ghost","endColumn":3,"endLine":1,"fields":[],"name":"typed-news/ghost",'
+        '"render":{"attributesName":"ghost","className":"typed.news.markup.Ghost","endColumn":3,"endLine":1,'
+        '"methodName":"render","settings":[],"sourcePath":"src/typed/news/Site.hx","startColumn":1,"startLine":1},'
+        '"sourcePath":"src/typed/news/Site.hx","startColumn":1,"startLine":1}]',
+        "plugin block typed-news/ghost is dynamic but records no attribute fields",
     ),
 )
 

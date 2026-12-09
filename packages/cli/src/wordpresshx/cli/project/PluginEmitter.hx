@@ -57,8 +57,7 @@ class PluginEmitter {
 				if (markup == null) {
 					invalid("dynamic block " + block.name + " has no compiled markup package for its render function");
 				} else {
-					renderMethods.push(PluginBlockRenderAdapter.method(plan, block, render, PluginMarkupCompiler.phpClass(markup, render.className),
-						plan.renderSettings(block.name, render.className, render.methodName)));
+					renderMethods.push(PluginBlockRenderAdapter.method(plan, block, render, PluginMarkupCompiler.phpClass(markup, render.className)));
 				}
 			}
 		}
@@ -91,7 +90,7 @@ class PluginEmitter {
 		final privateRuntime = php.privateRuntime;
 		validate(files, plan, privateRuntime, php.markup, php.blocks, blockFiles.length > 0);
 		final planBytes = Buffer.from(ScaffoldJson.document(ScaffoldJson.object([
-			ScaffoldJson.field("schema", ScaffoldJson.text("wordpress-hx.plugin-plan.v12")),
+			ScaffoldJson.field("schema", ScaffoldJson.text(wordpresshx.plan.PluginPlanCodec.SCHEMA)),
 			ScaffoldJson.field("kind", ScaffoldJson.text("plugin")),
 			ScaffoldJson.field("slug", ScaffoldJson.text(plan.slug)),
 			ScaffoldJson.field("profile", ScaffoldJson.text(plan.profile)),
@@ -121,15 +120,7 @@ class PluginEmitter {
 			ScaffoldJson.field("hooks", ScaffoldJson.array([for (hook in plan.hooks) hookValue(plan, hook)])),
 			ScaffoldJson.field("routes", ScaffoldJson.array([for (route in plan.routes) routeValue(route)])),
 			ScaffoldJson.field("settingsPages", ScaffoldJson.array([for (page in plan.settingsPages) settingsPageValue(page)])),
-			ScaffoldJson.field("blockRenders", ScaffoldJson.array([
-				for (render in plan.blockRenders)
-					ScaffoldJson.object([
-						ScaffoldJson.field("block", ScaffoldJson.text(render.block)),
-						ScaffoldJson.field("className", ScaffoldJson.text(render.className)),
-						ScaffoldJson.field("methodName", ScaffoldJson.text(render.methodName)),
-						ScaffoldJson.field("settings", ScaffoldJson.array([for (setting in render.settings) ScaffoldJson.text(setting.className)]))
-					])
-			])),
+			ScaffoldJson.field("blocks", ScaffoldJson.array([for (block in plan.blocks) blockValue(block)])),
 			ScaffoldJson.field("lifecycle", ScaffoldJson.object([
 				ScaffoldJson.field("activate", lifecycleValue(plan.lifecycle.activate)),
 				ScaffoldJson.field("deactivate", lifecycleValue(plan.lifecycle.deactivate)),
@@ -296,6 +287,20 @@ class PluginEmitter {
 		]);
 	}
 
+	/** One block of the published plan receipt: its name, its attributes class, and a dynamic block's render function. */
+	static function blockValue(block:PluginBlock):JsonValue {
+		final render = block.render;
+		return ScaffoldJson.object([
+			ScaffoldJson.field("name", ScaffoldJson.text(block.name)),
+			ScaffoldJson.field("attributes", ScaffoldJson.text(block.attributes)),
+			ScaffoldJson.field("render", render == null ? NullValue : ScaffoldJson.object([
+				ScaffoldJson.field("className", ScaffoldJson.text(render.className)),
+				ScaffoldJson.field("methodName", ScaffoldJson.text(render.methodName)),
+				ScaffoldJson.field("settings", ScaffoldJson.array([for (setting in render.settings) ScaffoldJson.text(setting.className)]))
+			]))
+		]);
+	}
+
 	static function validate(files:Array<PluginEmittedFile>, plan:PluginPlan, runtime:Null<PluginPrivateRuntime>, markup:Null<PluginMarkupCompilation>,
 			blocks:Array<PluginEditorBlock>, withBlockFiles:Bool):Void {
 		final expected = runtime == null
@@ -324,9 +329,8 @@ class PluginEmitter {
 		}
 		final expectedBlockFiles = withBlockFiles ? [
 			for (block in blocks)
-				for (name in ["block.json", "editor.asset.php", "editor.js"])
-					"blocks/" + block.slug + "/" + name
-		] : [];
+				"blocks/" + block.slug + "/block.json"
+		].concat(blocks.length == 0 ? [] : [PluginEditorBuild.EDITOR_ASSET, PluginEditorBuild.EDITOR_SCRIPT]) : [];
 		final actualBlockFiles = [for (file in files) if (file.lane == BlockAsset) file.relativePath];
 		actualBlockFiles.sort(compareText);
 		expectedBlockFiles.sort(compareText);

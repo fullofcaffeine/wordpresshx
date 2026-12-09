@@ -14,12 +14,17 @@ typedef PluginBlockAttribute = {
 }
 
 /**
-	The markup-package function that renders a dynamic block on the server,
-	and the block's attributes in the order the function takes them (the
-	order the attribute class declares them).
+	The markup-package function that renders a dynamic block on the server:
+	it takes the block's attributes as one record, whose fields are
+	`parameters` in declaration order, and then the settings objects.
 **/
 typedef PluginBlockRender = {
 	final className:String;
 	final methodName:String;
+
+	/** The name of the parameter that receives the attributes record. */
+	final attributesName:String;
+
 	final parameters:Array<PluginBlockAttribute>;
+	final settings:Array<wordpresshx.plan.PluginPlan.PluginSettingsParameter>;
 }

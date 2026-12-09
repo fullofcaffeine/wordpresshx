@@ -29,7 +29,7 @@ in the block editor, and removes the plugin again. See
 | Public REST route that reads posts | `Kitchen.latest` (`Posts.query`, `SiteInfo.name`) | `GET /wp-json/recipe-cards/v1/latest` answers the site title and the five newest published blog posts, newest first, each as `{"id", "type", "status", "title", "slug"}`. The titles are the raw stored ones, so the title filter does not label them. |
 | REST route for editors that reads drafts | `Kitchen.drafts` (`Posts.query`) | `GET /wp-json/recipe-cards/v1/drafts` answers, to users who can `edit_posts`, the two newest drafts they may read, as a JSON array of posts. An author gets their own drafts; an administrator gets everyone's. |
 | Public REST route that reads one post | `Kitchen.post` (`Posts.get`) | `GET /wp-json/recipe-cards/v1/posts/<id>` answers a published post or page as one post object. A draft or a private post is found only for a user who may read it. `Kitchen.post` returns `Null<Post>`, so a trashed post, an attachment, a revision, a post of another type and a missing id answer 404 to everyone. |
-| Dynamic block "Recipe card" | `editor/Editor.hx`, `editor/RecipeEditor.hx`, `markup/RecipeCard.hx` | The editor shows the Haxe edit view: a dish name field, an "Add 5 minutes" button and a button that turns the vegetarian flag on or off. The post stores only the attributes. On each page view, WordPress calls the server HXX function `RecipeCard.render` with the attributes and the settings. It writes the card with every value escaped: the cooking time while "Show cooking time" is checked, and the card footer unless it is empty. |
+| Dynamic block "Recipe card" (`recipe-cards/recipe`) | `Site.hx` (`Blocks.dynamicBlock`), `Recipe.hx`, `editor/RecipeEditor.hx`, `markup/RecipeCard.hx` | The editor shows the Haxe edit view: a dish name field, an "Add 5 minutes" button and a button that turns the vegetarian flag on or off. The post stores only the attributes. On each page view, WordPress calls the server HXX function `RecipeCard.render` with the attributes as one `Recipe` and then the settings. It writes the card with every value escaped: the cooking time while "Show cooking time" is checked, and the card footer unless it is empty. |
 | Public REST route that reads the settings | `Kitchen.card` | `GET /wp-json/recipe-cards/v1/card` answers the card footer and whether cards show the cooking time, such as `{"footer":"Cooked with Recipe Cards","showTime":true}` before anything is saved. |
 | Settings > Recipe Cards | `CardSettings.hx`, `Site.hx` (`SettingsPage.of`), `Kitchen.cleanFooter`, `markup/SettingsIntro.hx` | A WordPress Settings API page with a text field, "Card footer" (trimmed to 60 characters, default "Cooked with Recipe Cards"), and a checkbox, "Show cooking time" (checked by default). Above the native form, the server HXX intro `SettingsIntro.render` shows the saved values. Only administrators (`manage_options`) can open and save it. |
 
@@ -47,15 +47,15 @@ wphx translates the settings page's title, menu title and labels itself, all
 with the text domain `recipe-cards`. Before translations, the card read:
 
 ```haxe
-<if {settings.showTime}><p class="recipe-card__time">Ready in {minutes} minutes</p></if>
-<if {vegetarian}><p class="recipe-card__tag">Vegetarian</p></if>
+<if {settings.showTime}><p class="recipe-card__time">Ready in {recipe.minutes} minutes</p></if>
+<if {recipe.vegetarian}><p class="recipe-card__tag">Vegetarian</p></if>
 ```
 
 Now it reads (and says "Ready in 1 minute" for one minute):
 
 ```haxe
-<if {settings.showTime}><p class="recipe-card__time">{trn(minutes, 'Ready in $minutes minute', 'Ready in $minutes minutes')}</p></if>
-<if {vegetarian}><p class="recipe-card__tag">{tr("Vegetarian", {comment: "a tag on a recipe card"})}</p></if>
+<if {settings.showTime}><p class="recipe-card__time">{trn(recipe.minutes, 'Ready in ${recipe.minutes} minute', 'Ready in ${recipe.minutes} minutes')}</p></if>
+<if {recipe.vegetarian}><p class="recipe-card__tag">{tr("Vegetarian", {comment: "a tag on a recipe card"})}</p></if>
 ```
 
 The `/wp-json/` paths need pretty permalinks. On any site,
@@ -66,8 +66,14 @@ The `/wp-json/` paths need pretty permalinks. On any site,
 The source you edit:
 
 - [`src/recipe/cards/Site.hx`](src/recipe/cards/Site.hx): the plugin
-  declaration, `WordPress.plugin({...})`, with its hooks, routes and settings
-  page.
+  declaration, `WordPress.plugin({...})`, with its hooks, routes, settings
+  page and block. The block's name, `recipe-cards/recipe`, is the plugin slug
+  and the name of its attributes class.
+- [`src/recipe/cards/Recipe.hx`](src/recipe/cards/Recipe.hx): the block's
+  attributes, one field each, with its default as the field's initializer.
+  The edit view changes them and the render function takes them as one
+  `Recipe`, so the class lives next to `Site.hx`, outside the editor and
+  markup packages.
 - [`src/recipe/cards/CardSettings.hx`](src/recipe/cards/CardSettings.hx):
   the settings, one field per option, each initializer its default.
 - [`src/recipe/cards/Kitchen.hx`](src/recipe/cards/Kitchen.hx): the hook
@@ -80,10 +86,8 @@ The source you edit:
   the block's front end, server HXX compiled to PHP by reflaxe.php.
 - [`src/recipe/cards/markup/SettingsIntro.hx`](src/recipe/cards/markup/SettingsIntro.hx):
   the settings page's intro, also server HXX. It takes the settings class.
-- [`src/recipe/cards/editor/`](src/recipe/cards/editor): the block, compiled
-  to the editor script with Genes. `Editor.hx` declares it,
-  `RecipeAttributes.hx` lists its attributes, each with its default as the
-  field's initializer, and `RecipeEditor.hx` is the edit view.
+- [`src/recipe/cards/editor/RecipeEditor.hx`](src/recipe/cards/editor/RecipeEditor.hx):
+  the block's edit view, compiled to the editor script with Genes.
 - [`test/recipe/cards/KitchenTest.hx`](test/recipe/cards/KitchenTest.hx):
   tests of `Kitchen`'s route handlers, filter and footer sanitizer, which
   `npm test` (`wphx test`) runs on the Haxe interpreter. `cardReadsTheSettings`
@@ -166,12 +170,12 @@ from WordPress 7.0 behavior. In order, it:
    `dist/recipe-cards.zip` holds one `recipe-cards/` folder with exactly the
    plugin files the test lists, plus the compiled private runtime classes,
    with the bytes of the published folder, and that `block.json` and the
-   editor script's dependencies match the source. It runs `wp i18n make-pot`
-   (WP-CLI 2.12.0, pinned in `docker/images.lock.json`) on the ZIP's folder,
-   which must find exactly the 12 hand-written messages of the card, the
-   intro, the title filter and the generated settings code. A
-   `translators:` comment comes with the tag (its `comment` option) and with
-   each text with values except the title filter's, which stock Haxe
+   editor script's dependencies and handle match the source. It runs
+   `wp i18n make-pot` (WP-CLI 2.12.0, pinned in `docker/images.lock.json`)
+   on the ZIP's folder, which must find exactly the 12 hand-written messages
+   of the card, the intro, the title filter and the generated settings code.
+   A `translators:` comment comes with the tag (its `comment` option) and
+   with each text with values except the title filter's, which stock Haxe
    compiles (`wordpresshx-khj.1.54`).
 2. **Installs and activates** the ZIP in a fresh WordPress 7.0/MariaDB site
    from the repository's pinned images, with `Plugin_Upgrader` run as the web
@@ -254,9 +258,11 @@ from WordPress 7.0 behavior. In order, it:
 - The check uses one WordPress version (7.0), one database (MariaDB), the
   default theme, and Chromium. Installing over an older version of the plugin
   and PclZip extraction are not checked for this example.
-- The limits of the capabilities apply: one block per plugin; `String`,
-  `Int` and `Bool` block attributes only; no server-rendered preview in the
-  editor; no stylesheet, so the card is unstyled; the edit view's text is
-  not translated, because the editor package cannot call `tr` yet.
+- The limits of the capabilities apply: `String`, `Int` and `Bool` block
+  attributes only; no server-rendered preview in the editor; no stylesheet,
+  so the card is unstyled; the edit view's text is not translated, because
+  the editor package cannot call `tr` yet. The example has one block; a
+  plugin with two is checked by the blocks lane
+  (`scripts/scaffold/test-plugin-dynamic-block.py`).
 - The ZIP has no `readme.txt`, so it suits upload but not the WordPress.org
   plugin directory.

@@ -216,17 +216,13 @@ expect_compile_failure update_abstract_conversion "test-negative-static-block/up
 # The editor would store a Haxe enum value instead of its @:wpValue string.
 expect_compile_failure update_enum_attribute "test-negative-static-block/update_enum_attribute/Main.hx:22: characters 83-90 : WPX6106: EditAttributes.set cannot write the enum attribute tone yet: the editor would store the Haxe enum value, not its @:wpValue string."
 
-# DynamicBlock.register: the browser compile reads, but never types, the
-# server render function, so these checks are all it can do; the server
-# compile checks the function itself (scripts/scaffold/test-plugin-dynamic-block.py).
-dynamic_arguments=(-cp test/dynamic-block-fixture/src -D wordpress_hx_block_render_package=cards.markup)
-expect_compile_failure dynamic_render_outside "WPX6122: render must name a function in the package cards.markup by its full path" "${dynamic_arguments[@]}"
-expect_compile_failure dynamic_render_missing "WPX6122: render names cards.markup.MissingView, but no source root has cards/markup/MissingView.hx." "${dynamic_arguments[@]}"
-expect_compile_failure dynamic_no_package "WPX6122: dynamic blocks need -D wordpress_hx_block_render_package=<package>" -cp test/dynamic-block-fixture/src
+# DynamicBlock.register: the browser half of a dynamic block. The server
+# render function is declared and checked by WordPress.plugin
+# (scripts/scaffold/test-plugin-dynamic-block.py).
+dynamic_arguments=(-cp test/dynamic-block-fixture/src)
 expect_compile_failure dynamic_source_attribute "WPX6121: dynamic block attribute title cannot use @:wpSource" "${dynamic_arguments[@]}"
 expect_compile_failure dynamic_float_attribute "WPX6121: dynamic block attribute ratio must be String, Int, or Bool" "${dynamic_arguments[@]}"
 expect_compile_failure dynamic_with_save "WPX6120: unknown field save." "${dynamic_arguments[@]}"
-expect_compile_failure dynamic_second_block "WPX6119: this build bundles at most 1 block(s) per editor entry; wordpresshx/second is one too many." "${dynamic_arguments[@]}" -D wordpress_hx_static_block_limit=1
 
 # A field initializer gives an attribute's type and default; it must be a
 # literal of a supported type, and @:wpDefault on the same field is an error.
