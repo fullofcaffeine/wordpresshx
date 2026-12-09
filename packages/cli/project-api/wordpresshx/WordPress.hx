@@ -4271,6 +4271,8 @@ final class WordPress {
 		HTML and `ValidatedUrl` as a checked URL, and would trust a loader's
 		value just as much. Untrusted text, such as a post title, reaches
 		markup as String, which server HXX escapes where it is written.
+		`parameter` is true for the markup function's parameter that takes
+		the result, whose messages say what it takes rather than returns.
 	**/
 	static function loaderValue(type:Type, role:String, place:Null<String>, position:Position, parameter:Bool, ?written:String,
 			?visiting:Array<String>):PluginResponse {
