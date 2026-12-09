@@ -371,3 +371,57 @@ jobs:
       - name: Test typed internationalization and deterministic locale artifacts
         if: matrix.lane == 'gutenberg'
         run: bash packages/gutenberg/scripts/test-i18n.sh --skip-wordpress
+
+  node-range:
+    # The README says wphx is tested on Node ^22.17.0 || ^24.11.0 || ^26.1.0
+    # (TestedToolchain in packages/cli). Every other job runs 22.17.0, the
+    # floor, with npm 10.9.2. This job runs the README quick start on one
+    # pinned release of each newer line, with the npm 11 it ships, so wphx
+    # and the Gutenberg build tooling are installed and run there. Then
+    # scripts/examples/test-node-range.py builds Recipe Cards on that Node and
+    # on 22.17.0 and compares every byte of build/ and dist/, and checks that
+    # Node 22.14.0, outside the range, gets a warning, not a failure. The
+    # versions are exact, so a new Node release cannot change this job.
+    name: node (${{ matrix.node }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [24.24.0, 26.1.0]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: Install Node 22.14.0, outside the tested range
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: 22.14.0
+          package-manager-cache: false
+      - name: Install Node 22.17.0, the floor of the tested range
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: 22.17.0
+          package-manager-cache: false
+      # Installed last, so it comes first on PATH for every later step.
+      - name: Install Node ${{ matrix.node }}
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - name: Install Haxe 4.3.7
+        uses: krdlab/setup-haxe@d93667502be3b4f31a94a3308a74388f2e178a8d # v2.1.0
+        with:
+          haxe-version: 4.3.7
+      - name: Install exact scoped HXX toolchain
+        run: |
+          haxelib install reflaxe 4.0.0-beta --quiet
+          npm install --global lix@15.12.4
+          lix install haxe 4.3.7 --global
+          "$(dirname "$(command -v lix)")/haxelib" install reflaxe 4.0.0-beta --quiet
+      - name: Run the README quick start
+        run: bash scripts/examples/test-quick-start.sh
+      - name: Compare Recipe Cards with a Node 22.17.0 build, and warn outside the range
+        run: |
+          python3 scripts/examples/test-node-range.py \
+            "${RUNNER_TOOL_CACHE}/node/22.17.0/x64/bin" \
+            "${RUNNER_TOOL_CACHE}/node/22.14.0/x64/bin"

@@ -28,6 +28,16 @@ class ProjectBuild {
 				"Restore the exact project-local tools and authenticated owned files reported by wphx doctor."
 			]);
 		}
+		// A Node or npm outside the tested range runs, with one warning per command.
+		if (generation == 1) {
+			for (check in diagnosis.checks) {
+				final warning = check.warning;
+				if (warning != null) {
+					events.diagnostic(new CliFailure("WPHX1018", warning, 0, "configuration", null, [check.remediation]), context.profileId(), buildId,
+						"warning");
+				}
+			}
+		}
 		OwnershipPreflight.inspect(context);
 		final stagePayload = () -> CliJson.object(["mode" => CliJson.text(mode), "buildId" => CliJson.text(buildId)]);
 		events.stageStarted(STAGES[0], stagePayload());

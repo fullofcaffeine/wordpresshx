@@ -121,7 +121,7 @@ def pack_and_install_cli(
     assert package_manifest["version"] == "0.0.0"
     assert package_manifest["private"] is True
     assert package_manifest["bin"]["wphx"] == "build/wphx.js"
-    assert package_manifest["engines"]["node"] == "22.17.0"
+    assert package_manifest["engines"]["node"] == "^22.17.0 || ^24.11.0 || ^26.1.0"
     assert package_manifest["packageManager"] == "npm@10.9.2"
     (package_root / "package.json").write_bytes(package_manifest_bytes)
     shutil.copy2(ROOT / "packages/cli/.npmignore", package_root / ".npmignore")

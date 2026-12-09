@@ -46,7 +46,8 @@ npm --prefix packages/cli run build
 
 The first command runs [`scripts/build.sh`](scripts/build.sh). It needs Lix
 with Haxe 4.3.7 (`npm install --global lix@15.12.4`, then
-`lix install haxe 4.3.7 --global`), Node 22.17.0 with npm 10.9.2, PHP 8,
+`lix install haxe 4.3.7 --global`), a Node in `^22.17.0 || ^24.11.0 || ^26.1.0`
+with the npm it ships ([Node and npm versions](#node-and-npm-versions)), PHP 8,
 Python 3 and curl, and it does three things:
 
 1. It installs what a plugin build needs: the pinned Haxe libraries of
@@ -94,6 +95,35 @@ editing `package.json` would break the project lock.
 before it builds and checks Recipe Cards, in the `haxe (compiler)` CI job, and
 `scripts/examples/test-quick-start.sh` runs the root README's quick start with
 it, in the `haxe (cli)` CI job.
+
+### Node and npm versions
+
+wphx is tested on Node `^22.17.0 || ^24.11.0 || ^26.1.0`, with the npm that
+each of them ships (`^10.9.2 || ^11.0.0`). The `engines` of a project that
+`wphx new` writes, of the examples, of this package and of the Gutenberg build
+tooling name the same range.
+
+- CI runs every job on Node 22.17.0 with npm 10.9.2. The `node (24.24.0)` and
+  `node (26.1.0)` jobs run the README quick start on that Node with its npm 11,
+  so they build and link wphx and install the Gutenberg build tooling there.
+  `scripts/examples/test-node-range.py` then builds Recipe Cards on that Node
+  and on 22.17.0, and every file under `build/` and `dist/`, the plugin ZIP
+  among them, must have the same bytes.
+- On another Node or npm nothing refuses to run. `wphx doctor` passes with a
+  warning:
+
+  ```text
+  Doctor: passed
+    ! runtime.node: 22.14.0 (wphx is tested on ^22.17.0 || ^24.11.0 || ^26.1.0)
+      fix: Use a tested Node (^22.17.0 || ^24.11.0 || ^26.1.0), which ships a tested npm, for example `nvm install 26`; wphx may work on Node 22.14.0, but no check runs on it.
+  ```
+
+  `wphx build`, `wphx check` and `wphx dev` print one `WPHX1018` warning with
+  the same text and go on. The same CI step checks both on Node 22.14.0.
+- Haxe and Lix stay exact: 4.3.7, and Lix package 15.12.4. The project lock
+  still names Node 22.17.0 and npm 10.9.2, from the Docker image that the
+  repository's container checks use, as the reference toolchain; doctor no
+  longer requires the running Node and npm to equal it.
 
 ## Generated artifact ownership
 

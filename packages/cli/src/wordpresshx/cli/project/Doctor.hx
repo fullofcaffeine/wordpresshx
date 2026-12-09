@@ -14,13 +14,26 @@ typedef DoctorResult = {
 
 typedef DoctorCheck = {
 	final id:String;
+	final expected:String;
 	final actual:String;
+
+	/** `passed`, `failed`, or `warning`: the tool runs, but at a version wphx is not tested on. */
 	final status:String;
+
 	final remediation:String;
+
+	/** For a warning, the sentence the build prints; null otherwise. */
+	final warning:Null<String>;
+
 	final json:JsonValue;
 }
 
-/** Read-only exact-pin and ownership diagnosis; it never installs or recovers. **/
+/**
+	Read-only diagnosis of the toolchain and the owned files; it never
+	installs or recovers. Haxe and Lix must be the exact locked versions.
+	Node and npm may be any version in the tested range (TestedToolchain);
+	outside it, the check is a warning and the diagnosis still passes.
+**/
 class Doctor {
 	static final LIX_CLI_BY_PACKAGE:Map<String, String> = ["15.12.4" => "15.12.2"];
 
@@ -32,17 +45,19 @@ class Doctor {
 			components.set(ProjectContract.string(component, "id", "project lock component", "profile-resolution"), component);
 		}
 
-		final nodeExpected = version(components, "runtime.node");
 		final nodeActual:String = Syntax.code("process.versions.node");
-		passed = add(checks, "runtime.node", nodeExpected, nodeActual, "Use the exact project-local Node runtime selected by the lock.")
-			&& passed;
+		checks.push(tested("runtime.node", "Node", TestedToolchain.NODE, nodeActual));
 		final haxeExpected = version(components, "compiler.haxe");
 		final haxeActual = CompilerRunner.version("haxe");
 		passed = add(checks, "compiler.haxe", haxeExpected, haxeActual, "Restore the project-local Haxe 4.3.7/Lix scope.") && passed;
-		final npmExpected = version(components, "tool.npm");
 		final npmActual = CompilerRunner.version("npm");
-		passed = add(checks, "tool.npm", npmExpected, npmActual, "Invoke wphx through the exact project-local Node/npm toolchain.")
-			&& passed;
+		if (npmActual == null) {
+			checks.push(check("tool.npm", TestedToolchain.range(TestedToolchain.NPM), "not found", "failed",
+				"Run wphx with a Node installation that includes npm."));
+			passed = false;
+		} else {
+			checks.push(tested("tool.npm", "npm", TestedToolchain.NPM, npmActual));
+		}
 		final lixPackage = version(components, "tool.lix");
 		final lixExpected = LIX_CLI_BY_PACKAGE.get(lixPackage);
 		final lixActual = CompilerRunner.version("lix");
@@ -94,18 +109,42 @@ class Doctor {
 		return ProjectContract.string(component, "version", "project lock component", "profile-resolution");
 	}
 
+	/** A check that passes in the tested range and warns outside it. */
+	static function tested(id:String, tool:String, floors:Array<TestedToolchain.VersionFloor>, actual:String):DoctorCheck {
+		final range = TestedToolchain.range(floors);
+		if (TestedToolchain.accepts(floors, actual)) {
+			return check(id, range, actual, "passed", "No action required.");
+		}
+		return check(id, range, actual, "warning",
+			"Use a tested Node ("
+			+ TestedToolchain.range(TestedToolchain.NODE)
+			+ "), which ships a tested npm, for example `nvm install 26`; wphx may work on "
+			+ tool
+			+ " "
+			+ actual
+			+ ", but no check runs on it.",
+			tool
+			+ " "
+			+ actual
+			+ " is not a version wphx is tested on ("
+			+ range
+			+ "); the command continues.");
+	}
+
 	static function add(checks:Array<DoctorCheck>, id:String, expected:String, actual:Null<String>, remediation:String):Bool {
 		final ok = actual == expected;
 		checks.push(check(id, expected, actual == null ? "not found" : actual, ok ? "passed" : "failed", ok ? "No action required." : remediation));
 		return ok;
 	}
 
-	static function check(id:String, expected:String, actual:String, status:String, remediation:String):DoctorCheck {
+	static function check(id:String, expected:String, actual:String, status:String, remediation:String, ?warning:String):DoctorCheck {
 		return {
 			id: id,
+			expected: expected,
 			actual: actual,
 			status: status,
 			remediation: remediation,
+			warning: warning,
 			json: OwnershipJson.object([
 				"id" => id,
 				"expected" => expected,

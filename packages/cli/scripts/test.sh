@@ -36,6 +36,8 @@ fi
 docker info >/dev/null
 
 python3 "${package_root}/scripts/verify-dependency-lock.py"
+# The Node and npm versions wphx is tested on, against hand-written versions.
+haxe -cp "${package_root}/src" -cp "${package_root}/test/tested-toolchain/src" -main testedtoolchain.CheckRanges --interp
 (
   cd "${package_root}"
   lix --silent download

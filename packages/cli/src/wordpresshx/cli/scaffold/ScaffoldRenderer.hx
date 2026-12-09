@@ -10,6 +10,7 @@ import wordpresshx.cli.scaffold.ScaffoldFile.ScaffoldFileAction;
 import wordpresshx.cli.scaffold.ScaffoldFile.ScaffoldOwnership;
 import wordpresshx.cli.scaffold.ScaffoldRequest.ScaffoldKind;
 import wordpresshx.cli.scaffold.ScaffoldRequest.ScaffoldMode;
+import wordpresshx.cli.project.TestedToolchain;
 
 /** Render the complete minimal site tree from one validated slug. */
 class ScaffoldRenderer {
@@ -138,7 +139,9 @@ class ScaffoldRenderer {
 					ScaffoldJson.field("test", ScaffoldJson.text("wphx test"))
 				])),
 			ScaffoldJson.field("devDependencies", ScaffoldJson.object([ScaffoldJson.field("@wordpress-hx/cli", ScaffoldJson.text("0.0.0"))])),
-			ScaffoldJson.field("engines", ScaffoldJson.object([ScaffoldJson.field("node", ScaffoldJson.text("22.17.0"))])),
+			ScaffoldJson.field("engines", ScaffoldJson.object([
+				ScaffoldJson.field("node", ScaffoldJson.text(TestedToolchain.range(TestedToolchain.NODE)))
+			])),
 			ScaffoldJson.field("packageManager", ScaffoldJson.text("npm@10.9.2"))
 		]), true);
 	}
@@ -154,13 +157,17 @@ class ScaffoldRenderer {
 					ScaffoldJson.field("name", ScaffoldJson.text(projectId)),
 					ScaffoldJson.field("version", ScaffoldJson.text("0.0.0")),
 					ScaffoldJson.field("devDependencies", ScaffoldJson.object([ScaffoldJson.field("@wordpress-hx/cli", ScaffoldJson.text("0.0.0"))])),
-					ScaffoldJson.field("engines", ScaffoldJson.object([ScaffoldJson.field("node", ScaffoldJson.text("22.17.0"))]))
+					ScaffoldJson.field("engines", ScaffoldJson.object([
+						ScaffoldJson.field("node", ScaffoldJson.text(TestedToolchain.range(TestedToolchain.NODE)))
+					]))
 				])),
 				ScaffoldJson.field("node_modules/@wordpress-hx/cli", ScaffoldJson.object([
 					ScaffoldJson.field("version", ScaffoldJson.text("0.0.0")),
 					ScaffoldJson.field("dev", ScaffoldJson.boolean(true)),
 					ScaffoldJson.field("bin", ScaffoldJson.object([ScaffoldJson.field("wphx", ScaffoldJson.text("build/index.js"))])),
-					ScaffoldJson.field("engines", ScaffoldJson.object([ScaffoldJson.field("node", ScaffoldJson.text("22.17.0"))]))
+					ScaffoldJson.field("engines", ScaffoldJson.object([
+						ScaffoldJson.field("node", ScaffoldJson.text(TestedToolchain.range(TestedToolchain.NODE)))
+					]))
 				]))
 			]))
 		]), true);
