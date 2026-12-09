@@ -55,7 +55,7 @@ Now it reads (and says "Ready in 1 minute" for one minute):
 
 ```haxe
 <if {settings.showTime}><p class="recipe-card__time">{trn(recipe.minutes, 'Ready in ${recipe.minutes} minute', 'Ready in ${recipe.minutes} minutes')}</p></if>
-<if {recipe.vegetarian}><p class="recipe-card__tag">{tr("Vegetarian", {comment: "a tag on a recipe card"})}</p></if>
+<if {recipe.vegetarian}><p class="recipe-card__tag">{tr("Vegetarian")}</p></if>
 ```
 
 The `/wp-json/` paths need pretty permalinks. On any site,
@@ -174,9 +174,10 @@ from WordPress 7.0 behavior. In order, it:
    `wp i18n make-pot` (WP-CLI 2.12.0, pinned in `docker/images.lock.json`)
    on the ZIP's folder, which must find exactly the 12 hand-written messages
    of the card, the intro, the title filter and the generated settings code.
-   A `translators:` comment comes with the tag (its `comment` option) and
-   with each text with values except the title filter's, which stock Haxe
-   compiles (`wordpresshx-khj.1.54`).
+   A `translators:` comment comes with the intro's "yes" (its `comment`
+   option) and with each text with values except the title filter's, which
+   stock Haxe compiles (`wordpresshx-khj.1.54`). "Vegetarian" and "no", which
+   follow a commented text in the same template, have none.
 2. **Installs and activates** the ZIP in a fresh WordPress 7.0/MariaDB site
    from the repository's pinned images, with `Plugin_Upgrader` run as the web
    server user, as Plugins > Add New Plugin > Upload Plugin does. The

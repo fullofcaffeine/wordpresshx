@@ -353,8 +353,6 @@ class PluginSettingsAdapter {
 		};
 		final kind = isBool ? "a checkbox value" : "text";
 		final report = PhpIf(PhpFunctionCall("\\function_exists", [PhpString("add_settings_error")]), [
-			// On its own line: wp i18n make-pot gives a translators: comment to every gettext call on the line after it.
-			PhpLocal("label", translated(plan, setting.label)),
 			PhpExprStmt(PhpFunctionCall("\\add_settings_error", [
 				PhpString(setting.name),
 				PhpString(setting.name),
@@ -365,7 +363,7 @@ class PluginSettingsAdapter {
 							PhpString("%1$s: the submitted value is not " + kind + "; the saved value was kept."),
 							PhpString(plan.slug)
 						])),
-						PhpVar("label")
+						translated(plan, setting.label)
 					])
 				])
 			]))

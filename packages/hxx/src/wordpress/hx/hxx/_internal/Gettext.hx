@@ -25,9 +25,10 @@ extern class Gettext {
 	public static function pluralContext(single:String, plural:String, count:Int, context:String, domain:String):String;
 
 	/**
-		The gettext call `value`, preceded on its line by the `translators:`
-		comment that WordPress's coding standards and `wp i18n make-pot` read
-		just before a call whose text has placeholders.
+		The gettext call `value` after its `translators:` comment, which
+		WordPress's coding standards and `wp i18n make-pot` read just before
+		the call. reflaxe.php prints the comment on its own line and the call
+		on the next, so `make-pot` gives the comment to no other call.
 	**/
 	@:phpComment
 	public static function translators(comment:String, value:String):String;

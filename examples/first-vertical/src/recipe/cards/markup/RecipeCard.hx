@@ -19,7 +19,7 @@ final class RecipeCard {
 		return <article class="recipe-card" data-dish={recipe.dish}>
 			<h3 class="recipe-card__dish">{recipe.dish}</h3>
 			<if {settings.showTime}><p class="recipe-card__time">{trn(recipe.minutes, 'Ready in ${recipe.minutes} minute', 'Ready in ${recipe.minutes} minutes')}</p></if>
-			<if {recipe.vegetarian}><p class="recipe-card__tag">{tr("Vegetarian", {comment: "a tag on a recipe card"})}</p></if>
+			<if {recipe.vegetarian}><p class="recipe-card__tag">{tr("Vegetarian")}</p></if>
 			<if {settings.footer.length > 0}><p class="recipe-card__footer">{settings.footer}</p></if>
 		</article>;
 	}

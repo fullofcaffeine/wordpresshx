@@ -23,8 +23,11 @@ import haxe.macro.Type;
 	`tr` writes a call of WordPress's `__` (or `_x` with a `context`), and
 	`trn` one of `_n` (or `_nx`), with the literal English text and the
 	plugin's slug, so `wp i18n make-pot` and WordPress.org's translation
-	import find every string in the generated PHP. The result is a `String`;
-	server HXX escapes it where it prints it, like any other value. They work
+	import find every string in the generated PHP. The result is a `String`,
+	escaped where it is printed only if that place escapes: server HXX
+	escapes every value, but WordPress prints what a filter such as
+	`the_title` returns as it is, so a translation's HTML there is HTML,
+	as with core's own "Private: %s". They work
 	in plugin code that stock Haxe compiles and in the markup package, which
 	reflaxe.php compiles. Where no WordPress runs, such as the Haxe
 	interpreter of `wphx test`, they give the English text.
@@ -42,11 +45,12 @@ import haxe.macro.Type;
 
 	Options: `context`, a literal that tells translators which meaning a
 	short text has (`_x`, `_nx`); and `comment`, a literal for translators.
-	In the markup package, the gettext call is printed after a PHP block
-	comment that starts with `translators:`, where `wp i18n make-pot` reads
-	it: the `comment`, or for a text with values, as WordPress's coding
-	standards require, each placeholder and the value it holds
-	(`%1$d: minutes`). Stock Haxe cannot print a comment in the private
+	In the markup package, a PHP block comment that starts with
+	`translators:` is printed on its own line, with the gettext call on the
+	next, where `wp i18n make-pot` reads it and gives it to no other call:
+	the `comment`, or for a text with values, as WordPress's coding
+	standards require, each placeholder and the name of its value
+	(`%1$d: minutes` for `$minutes` or `${recipe.minutes}`). Stock Haxe cannot print a comment in the private
 	runtime, so there the `comment` is not in the PHP, and `make-pot` warns
 	about each text with values (`wordpresshx-khj.1.54`).
 
@@ -55,15 +59,19 @@ import haxe.macro.Type;
 
 	Compile errors at the call: a text that is not a literal, is empty, holds
 	only values, or contains a control character; a `printf` conversion such
-	as `%s` or `%1$d` written by hand (write a value instead); a `${...}` that
+	as `%s`, `%1$d` or `%.2f` written by hand (write a value instead); a `${...}` that
 	is not a name or a chain of field reads; a value that is not a `String`
 	or an `Int`, such as a `Float` (format it as a `String` first, choosing
-	its digits); more than four values; a `context` that is not a literal; a
-	`trn` count that is not an `Int`; a call in a static or instance
-	initializer, which runs when its class loads, before WordPress may load
-	translations (WordPress 7.0 then reports that loading the domain's
-	translations "was triggered too early"); and a call in the editor
-	package, which compiles to the browser.
+	its digits), or that may be null (`Null<T>`); more than four values; an
+	option that is not a literal, or a `comment` that would end the PHP comment; a `trn`
+	count that is not an `Int`, or may be null; a call in a static or
+	instance field initializer or in `__init__`, which can run when its
+	class loads, before WordPress may load translations (WordPress 7.0 then
+	reports that loading the domain's translations "was triggered too
+	early"); and a call in the editor package, which compiles to the
+	browser. A call reachable from a hook that fires before
+	`after_setup_theme`, such as `plugins_loaded`, is not refused
+	(`wordpresshx-khj.1.61`).
 **/
 final class I18n {
 	/** Translatable text: `__( text, slug )`, or `_x( text, context, slug )` with `{context: "..."}`. **/
@@ -84,8 +92,13 @@ final class I18n {
 	/** The most values one text may hold; the markup package's `sprintf` externs take up to four. */
 	static inline final MOST_VALUES = 4;
 
-	/** A conversion an author might write by hand, such as `%s` or `%1$d`; a `%` before a space or other text stays text. */
-	static final CONVERSION = ~/%([0-9]+\$)?[bcdeEfFgGosuxX]/;
+	/**
+		A conversion an author might write by hand, such as `%s`, `%1$d`,
+		`%5s`, `%-3d` or `%.2f`: an argument number, flags, a width and a
+		precision before a conversion letter. A `%` before a space or other
+		text stays text, so "100% of" is not one.
+	**/
+	static final CONVERSION = ~/%([0-9]+\$)?([-+0]|'.)*[0-9]*(\.[0-9]+)?[bcdeEfFgGosuxX]/;
 
 	static final FIELD_CHAIN = ~/^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$/;
 
@@ -95,7 +108,9 @@ final class I18n {
 		if (inInitializer()) {
 			Context.error(label
 				+
-				" is in an initializer, which runs when its class loads, before WordPress may load translations (WordPress 7.0 reports that loading them \"was triggered too early\"); call it inside a function",
+				" is in a field initializer or __init__, which can run when its class loads, before WordPress may load translations (WordPress 7.0 reports that loading them \"was triggered too early\"); call "
+				+ label
+				+ " from a hook callback, route handler or render function",
 				position);
 		}
 		if (Context.defined("js")) {
@@ -112,8 +127,9 @@ final class I18n {
 		final messages = [for (segments in parsed) message(segments, values, formatted)];
 		var countExpr:Null<Expr> = null;
 		if (count != null) {
-			if (!isExactly(Context.typeof(count), "Int")) {
-				Context.error("trn count must be an Int, not " + haxe.macro.TypeTools.toString(Context.typeof(count)), count.pos);
+			final countType = Context.typeof(count);
+			if (isNullable(countType) || !isExactly(countType, "Int")) {
+				Context.error("trn count must be an Int, not " + haxe.macro.TypeTools.toString(countType), count.pos);
 			}
 			countExpr = count;
 		}
@@ -176,14 +192,15 @@ final class I18n {
 
 	/**
 		The `translators:` comment of a text with values: each placeholder and
-		the value it holds, as written in the text, such as `%1$d: minutes` or
-		`1: dish, 2: minutes`.
+		the name of the value it holds, the last field of `${a.b}`, such as
+		`%1$d: minutes` or `1: dish, 2: minutes`.
 	**/
 	static function translatorsComment(values:Array<{key:String, expr:Expr, kind:String}>):String {
+		final name = (key:String) -> key.substr(key.lastIndexOf(".") + 1);
 		if (values.length == 1) {
-			return "%1$" + values[0].kind + ": " + values[0].key;
+			return "%1$" + values[0].kind + ": " + name(values[0].key);
 		}
-		return [for (index => value in values) (index + 1) + ": " + value.key].join(", ");
+		return [for (index => value in values) (index + 1) + ": " + name(value.key)].join(", ");
 	}
 
 	static function readOptions(options:Null<Expr>, label:String):{context:Null<String>, comment:Null<String>} {
@@ -197,9 +214,12 @@ final class I18n {
 			case EObjectDecl(fields):
 				for (field in fields) {
 					final text = switch field.expr.expr {
-						case EConst(CString(value, _)) if (value.length > 0 && !hasControl(value) && value.indexOf("*/") < 0): value;
+						case EConst(CString(value, _)) if (value.length > 0 && !hasControl(value)): value;
 						case _: Context.error(label + " " + field.field + " must be a non-empty literal string on one line", field.expr.pos);
 					};
+					if (field.field == "comment" && text.indexOf("*/") >= 0) {
+						Context.error(label + " comment must not contain */, which would end the PHP comment it is printed in", field.expr.pos);
+					}
 					switch field.field {
 						case "context": context = text;
 						case "comment": comment = text;
@@ -302,6 +322,15 @@ final class I18n {
 		}
 		final expr = Context.parseInlineString(key, position);
 		final type = Context.typeof(expr);
+		if (isNullable(type)) {
+			Context.error(label
+				+ " value $"
+				+ key
+				+ " may be null ("
+				+ haxe.macro.TypeTools.toString(type)
+				+ "); null prints as \"null\" in the Haxe interpreter but as nothing in PHP, so give a value that cannot be null",
+				position);
+		}
 		final kind = if (isExactly(type, "String")) {
 			"s";
 		} else if (isExactly(type, "Int")) {
@@ -333,9 +362,16 @@ final class I18n {
 		return result.toString();
 	}
 
-	/** Whether the call is in a static or instance field's initializer, which runs when its class loads or constructs, not in a method. */
+	/**
+		Whether the call is in a static or instance field's initializer
+		(including a function written there) or in `__init__`, which Haxe runs
+		when the class loads, rather than in a method.
+	**/
 	static function inInitializer():Bool {
 		final name = Context.getLocalMethod();
+		if (name == "__init__") {
+			return true;
+		}
 		final local = Context.getLocalClass();
 		if (name == null || local == null) {
 			return name == null;
@@ -362,7 +398,22 @@ final class I18n {
 		return false;
 	}
 
-	/** Whether the type is exactly the core type `name` (through typedefs and `Null` it is not). */
+	/**
+		Whether the type is `Null<T>`, through typedefs. `Context.follow`
+		removes `Null`, so `isExactly` alone would accept it.
+	**/
+	static function isNullable(type:Type):Bool {
+		return switch type {
+			case TAbstract(reference, [_]) if (reference.get().pack.length == 0 && reference.get().name == "Null"): true;
+			case TType(reference, parameters): isNullable(haxe.macro.TypeTools.applyTypeParameters(reference.get()
+					.type, reference.get().params, parameters));
+			case TLazy(resolve): isNullable(resolve());
+			case TMono(reference): reference.get() != null && isNullable(reference.get());
+			case _: false;
+		};
+	}
+
+	/** Whether the type is exactly the core type `name` after typedefs; check `isNullable` first, because following removes `Null`. */
 	static function isExactly(type:Type, name:String):Bool {
 		return switch Context.follow(type) {
 			case TInst(reference, []): reference.get().pack.length == 0 && reference.get().name == name;

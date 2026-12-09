@@ -77,8 +77,17 @@ class PrivateBridge {
 			return (string) \Private\probe\Greeting::cleanText( $value );
 		}
 		if ( \function_exists( 'add_settings_error' ) ) {
-			$label = \__( 'Greeting text', 'probe-plugin' );
-			\add_settings_error( 'probe_plugin_greeting', 'probe_plugin_greeting', \esc_html( \sprintf( /* translators: %1$s: the label of a settings field */ \__( '%1$s: the submitted value is not text; the saved value was kept.', 'probe-plugin' ), $label ) ) );
+			\add_settings_error(
+				'probe_plugin_greeting',
+				'probe_plugin_greeting',
+				\esc_html(
+					\sprintf(
+						/* translators: %1$s: the label of a settings field */
+						\__( '%1$s: the submitted value is not text; the saved value was kept.', 'probe-plugin' ),
+						\__( 'Greeting text', 'probe-plugin' )
+					)
+				)
+			);
 		}
 		return self::setting_probe_plugin_greeting();
 	}
@@ -108,8 +117,17 @@ class PrivateBridge {
 			return (bool) \Private\probe\Greeting::keepShout( true );
 		}
 		if ( \function_exists( 'add_settings_error' ) ) {
-			$label = \__( 'Shout it', 'probe-plugin' );
-			\add_settings_error( 'probe_plugin_shout', 'probe_plugin_shout', \esc_html( \sprintf( /* translators: %1$s: the label of a settings field */ \__( '%1$s: the submitted value is not a checkbox value; the saved value was kept.', 'probe-plugin' ), $label ) ) );
+			\add_settings_error(
+				'probe_plugin_shout',
+				'probe_plugin_shout',
+				\esc_html(
+					\sprintf(
+						/* translators: %1$s: the label of a settings field */
+						\__( '%1$s: the submitted value is not a checkbox value; the saved value was kept.', 'probe-plugin' ),
+						\__( 'Shout it', 'probe-plugin' )
+					)
+				)
+			);
 		}
 		return self::setting_probe_plugin_shout();
 	}
@@ -154,8 +172,17 @@ class PrivateBridge {
 			return $value;
 		}
 		if ( \function_exists( 'add_settings_error' ) ) {
-			$label = \__( 'Welcome', 'probe-plugin' );
-			\add_settings_error( 'probe_plugin_welcome', 'probe_plugin_welcome', \esc_html( \sprintf( /* translators: %1$s: the label of a settings field */ \__( '%1$s: the submitted value is not text; the saved value was kept.', 'probe-plugin' ), $label ) ) );
+			\add_settings_error(
+				'probe_plugin_welcome',
+				'probe_plugin_welcome',
+				\esc_html(
+					\sprintf(
+						/* translators: %1$s: the label of a settings field */
+						\__( '%1$s: the submitted value is not text; the saved value was kept.', 'probe-plugin' ),
+						\__( 'Welcome', 'probe-plugin' )
+					)
+				)
+			);
 		}
 		return self::setting_probe_plugin_welcome();
 	}
@@ -185,8 +212,17 @@ class PrivateBridge {
 			return true;
 		}
 		if ( \function_exists( 'add_settings_error' ) ) {
-			$label = \__( 'Loud', 'probe-plugin' );
-			\add_settings_error( 'probe_plugin_loud', 'probe_plugin_loud', \esc_html( \sprintf( /* translators: %1$s: the label of a settings field */ \__( '%1$s: the submitted value is not a checkbox value; the saved value was kept.', 'probe-plugin' ), $label ) ) );
+			\add_settings_error(
+				'probe_plugin_loud',
+				'probe_plugin_loud',
+				\esc_html(
+					\sprintf(
+						/* translators: %1$s: the label of a settings field */
+						\__( '%1$s: the submitted value is not a checkbox value; the saved value was kept.', 'probe-plugin' ),
+						\__( 'Loud', 'probe-plugin' )
+					)
+				)
+			);
 		}
 		return self::setting_probe_plugin_loud();
 	}

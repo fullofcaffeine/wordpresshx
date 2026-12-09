@@ -109,7 +109,10 @@ function render_settings_page(): void {
 		esc_html__( 'Card footer:', 'recipe-cards' ),
 		esc_html( get_option( 'recipe_cards_footer' ) ),
 		esc_html__( 'Show cooking time:', 'recipe-cards' ),
-		get_option( 'recipe_cards_show_time' ) ? esc_html__( 'yes', 'recipe-cards' ) : esc_html__( 'no', 'recipe-cards' )
+		get_option( 'recipe_cards_show_time' )
+			/* translators: whether cards show the cooking time */
+			? esc_html__( 'yes', 'recipe-cards' )
+			: esc_html__( 'no', 'recipe-cards' )
 	);
 	echo '<form action="options.php" method="post">';
 	settings_fields( SETTINGS_PAGE );

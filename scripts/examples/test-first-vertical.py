@@ -654,7 +654,8 @@ def check_extraction(package: Path, scratch: Path, wordpresshx_runtime: bool) ->
     subprocess.run(["chmod", "-R", "a+rwX", str(work)], check=True)
     result = subprocess.run(
         ["docker", "run", "--rm", "--network", "none", "--user", "33:33", "-v", f"{work}:/work", WP_CLI_IMAGE,
-         # block.json strings need a schema that make-pot downloads; the block's own strings come from WordPress itself.
+         # block.json's title and description are the plugin's own strings (textdomain recipe-cards), but make-pot
+         # needs the network to fetch block-i18n.json for them, and the check runs without one (wordpresshx-khj.1.67).
          "wp", "i18n", "make-pot", f"/work/{SLUG}", f"/work/{SLUG}.pot", f"--domain={SLUG}", "--skip-block-json", "--skip-theme-json"],
         text=True,
         capture_output=True,
@@ -665,15 +666,25 @@ def check_extraction(package: Path, scratch: Path, wordpresshx_runtime: bool) ->
     found = set(entries)
     expected = SHARED_MESSAGES | (GENERATED_MESSAGES if wordpresshx_runtime else set())
     require(found == expected, f"make-pot found other messages:\n  missing {sorted(expected - found, key=str)}\n  extra {sorted(found - expected, key=str)}")
-    # make-pot keeps a translators: comment only when it comes just before the call.
+    # make-pot gives a translators: comment to every call on the comment's line and the next.
     commented = {message[1] for message, comments in entries.items() if any(comment.startswith("translators: ") for comment in comments)}
-    expected_commented = {"Vegetarian", "Ready in %1$d minute"} | (
+    expected_commented = {"yes", "Ready in %1$d minute"} | (
         {message[1] for message in GENERATED_MESSAGES} if wordpresshx_runtime else {"%1$s (recipe)"}
     )
     require(commented == expected_commented, f"make-pot found translators: comments for {sorted(commented)}, not {sorted(expected_commented)}")
+    # A plain tr after a commented one in the same template gets no comment: "Vegetarian" after the cooking
+    # time in RecipeCard.render, and "no" after "yes" in SettingsIntro.render, each printed on one PHP line
+    # before reflaxe.php put a commented call on its own line after its comment.
+    for msgid in ("Vegetarian", "no"):
+        comments = next(comments for message, comments in entries.items() if message[1] == msgid)
+        require(comments == [], f"the plain {msgid!r} got the translators: comment of an earlier text: {comments!r}")
     if wordpresshx_runtime:
-        # The `comment` option of tr("Vegetarian", ...) and the comment tr writes for a value (markup/RecipeCard.hx).
-        for msgid, comment in (("Vegetarian", "translators: a tag on a recipe card"), ("Ready in %1$d minute", "translators: %1$d: recipe.minutes")):
+        # The comment tr writes for a value, named by its last field (markup/RecipeCard.hx), and the
+        # `comment` option of tr("yes", ...) (markup/SettingsIntro.hx).
+        for msgid, comment in (
+            ("Ready in %1$d minute", "translators: %1$d: minutes"),
+            ("yes", "translators: whether cards show the cooking time"),
+        ):
             comments = next(comments for message, comments in entries.items() if message[1] == msgid)
             require(comments == [comment], f"the translators: comment of {msgid!r} is {comments!r}")
     # make-pot warns about a text with placeholders and no translators: comment

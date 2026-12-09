@@ -16,7 +16,7 @@ The range comes from how the twin's PHP is laid out: 0.71 against the twin
 as written, in seven PHP files, and 0.77 against the same PHP in one file
 (with `uninstall.php` beside it, which WordPress requires as its own file).
 With the project configuration files counted, it is 0.77 to 0.84. Haxe needs
-less for the settings page and its cleanup (0.44 to 0.45), the REST routes
+less for the settings page and its cleanup (0.45 to 0.47), the REST routes
 (0.63 to 0.70), and the
 three routes that read posts through the typed WordPress API (0.47 to 0.52),
 and more for the block and for the action and filter. Other reasonable
@@ -92,7 +92,8 @@ text domain: the card's cooking time and tag, the settings page's title,
 menu title, field labels and intro, and the title filter's suffix. Recipe
 Cards writes `tr` and `trn`, and wphx writes the settings page's calls
 itself; the twin writes `__`, `esc_html__`, `_x` and `_n`, with a
-`translators:` comment before each text with a placeholder. The
+`translators:` comment before each text with a placeholder and before the
+intro's "yes", where the Haxe side uses `tr`'s `comment` option. The
 first-vertical check runs `wp i18n make-pot` on both builds and shows both
 in German. The Haxe build also translates its report of a submitted value of
 the wrong type, which the twin does not have.
@@ -340,8 +341,8 @@ is the twin as written; "one file" is the one-file layout.
 | Action and filter | 106 | 93 | 1.14 | 78 | 1.36 |
 | REST routes | 169 | 270 | 0.63 | 242 | 0.70 |
 | WordPress data API | 182 | 388 | 0.47 | 350 | 0.52 |
-| Dynamic block | 564 | 505 | 1.12 | 489 | 1.15 |
-| Settings page | 239 | 549 | 0.44 | 526 | 0.45 |
+| Dynamic block | 558 | 505 | 1.10 | 489 | 1.14 |
+| Settings page | 245 | 549 | 0.45 | 526 | 0.47 |
 | Plugin declaration | 49 | 51 | 0.96 | 23 | 2.13 |
 | Project config | 165 | 53 | 3.11 | 53 | 3.11 |
 | **Code (all but config)** | **1309** | **1856** | **0.71** | **1708** | **0.77** |
@@ -350,8 +351,8 @@ is the twin as written; "one file" is the one-file layout.
 | Lines | Haxe | Twin, files | Ratio | Twin, one file | Ratio |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | WordPress data API | 21 | 81 | 0.26 | 73 | 0.29 |
-| Code (all but config) | 161 | 361 | 0.45 | 332 | 0.48 |
-| Total (with config) | 222 | 379 | 0.59 | 350 | 0.63 |
+| Code (all but config) | 161 | 363 | 0.44 | 334 | 0.48 |
+| Total (with config) | 222 | 381 | 0.58 | 352 | 0.63 |
 
 Import lines are in the totals: 193 tokens on 23 lines in Haxe, 77 tokens on
 17 lines in the twin as written, and 28 tokens on 4 lines in the one-file
@@ -385,7 +386,7 @@ Haxe. Haxe imports name full package paths, such as
 `import wordpress.hx.gutenberg.block.BlockProps;` (11 tokens), against
 `import { useBlockProps } from '@wordpress/block-editor';` (7 tokens). The
 block's import lines cost 100 tokens more than in the twin, more than the
-block's whole 59-token gap.
+block's whole 53-token gap.
 
 The same files under other rules (`count-density.py` prints this table):
 
@@ -399,8 +400,8 @@ The same files under other rules (`count-density.py` prints this table):
 The "WordPress data API" row under the same rules is 0.47 and 0.52 in tokens,
 0.33 and 0.34 in characters, 0.41 and 0.46 with dotted names as one token,
 and 0.43 and 0.46 without import lines (files, then one file). The
-"Settings page" row is 0.44 and 0.45 in tokens, 0.31 and 0.30 in characters,
-0.36 and 0.38 with dotted names as one token, and 0.38 and 0.39 without
+"Settings page" row is 0.45 and 0.47 in tokens, 0.33 and 0.31 in characters,
+0.37 and 0.39 with dotted names as one token, and 0.39 and 0.40 without
 import lines.
 
 Of these rules, the default one is the least favorable to Haxe. We keep it so
@@ -410,7 +411,7 @@ of token count.
 ## What the numbers mean
 
 - **Haxe saves the most where WordPress needs registration code.** The
-  settings page needs less than half the tokens (0.44 to 0.45): the settings
+  settings page needs less than half the tokens (0.45 to 0.47): the settings
   class (each field a setting, its initializer the default) and one
   `SettingsPage.of` entry replace `register_setting`, `add_settings_section`,
   `add_settings_field`, the field callbacks and the page callback, and the
@@ -440,14 +441,14 @@ of token count.
   were most of the difference. Characters favor Haxe because the WordPress
   names are long: `$post->post_status`, `'permission_callback'`,
   `rest_ensure_response`.
-- **The block costs more in Haxe (1.12 to 1.15).** Import lines cost 100
-  tokens more than in the twin, more than its 59 to 75 extra tokens: without
-  them the block row is 0.91 to 0.95. The attribute class (30 tokens, down from 81 with its
+- **The block costs more in Haxe (1.10 to 1.14).** Import lines cost 100
+  tokens more than in the twin, more than its 53 to 69 extra tokens: without
+  them the block row is 0.90 to 0.93. The attribute class (30 tokens, down from 81 with its
   former constructor) is now shorter than the same attributes in
   `block.json` (40 tokens). `EditAttributes.set(props, {dish: next})`
   (12 tokens, down from 14 for the selector form) is still longer than
   `setAttributes( { dish: value } )` (8 tokens).
-- **Fewer lines is not less code.** Haxe has 0.45 to 0.48 times the twin's
+- **Fewer lines is not less code.** Haxe has 0.44 to 0.48 times the twin's
   code lines but 0.71 to 0.77 times its tokens, because the WordPress PHP
   style puts each array member and argument on its own line.
 - **Layout and style move the result as much as the language.** Putting the

@@ -199,6 +199,12 @@ CONSTANT_PRIORITY = (
 # The end of every message about a plan that differs from the source it was written from.
 PLANNED = "; the generated PHP follows the plan, so wphx refuses a plan that does not describe the source"
 
+TR_INITIALIZER = (
+    'tr is in a field initializer or __init__, which can run when its class loads, before WordPress may load '
+    'translations (WordPress 7.0 reports that loading them "was triggered too early"); call tr from a hook callback, '
+    "route handler or render function"
+)
+
 NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
     # The Update URI header names the plugin's own update server. WordPress 5.8+
     # sends every installed plugin to the WordPress.org update check, and
@@ -1640,13 +1646,41 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
     "TrControlCharacter": (11, '"Line\\nbreak"', "tr text must not contain control characters such as line breaks"),
     "TrTooManyValues": (15, "'$a and $b and $c and $d and $title'", "tr text holds 5 values; at most 4 are allowed"),
     "TrnCountNotInt": (11, "title", "trn count must be an Int, not String"),
-    # WordPress 7.0 _load_textdomain_just_in_time() reports translations loaded before after_setup_theme.
-    "TrStaticInitializer": (
-        7,
-        'tr(" (recipe)")',
-        'tr is in an initializer, which runs when its class loads, before WordPress may load translations (WordPress '
-        '7.0 reports that loading them "was triggered too early"); call it inside a function',
+    "TrPrintfFlags": (
+        11,
+        '"Total %5s"',
+        "tr text contains the printf conversion %5s; write a value as $name instead, and tr numbers the placeholders",
     ),
+    "TrPrintfLeftAlign": (
+        11,
+        '"Code %-3d"',
+        "tr text contains the printf conversion %-3d; write a value as $name instead, and tr numbers the placeholders",
+    ),
+    "TrPrintfPrecision": (
+        11,
+        '"Price %.2f"',
+        "tr text contains the printf conversion %.2f; write a value as $name instead, and tr numbers the placeholders",
+    ),
+    # A null value prints as "null" on the Haxe interpreter but as nothing in PHP.
+    "TrNullableValue": (
+        12,
+        "'Hi $name'",
+        'tr value $name may be null (Null<String>); null prints as "null" in the Haxe interpreter but as nothing in '
+        "PHP, so give a value that cannot be null",
+    ),
+    "TrnNullableCount": (12, "count", "trn count must be an Int, not Null<Int>"),
+    "TrCommentEndsComment": (
+        11,
+        '"a */ b"',
+        "tr comment must not contain */, which would end the PHP comment it is printed in",
+    ),
+    # WordPress 7.0 _load_textdomain_just_in_time() reports translations loaded
+    # before after_setup_theme: a field initializer (static, instance, or a
+    # function written in one) and __init__ can run when the class loads.
+    "TrStaticInitializer": (7, 'tr(" (recipe)")', TR_INITIALIZER),
+    "TrInstanceInitializer": (7, 'tr(" (recipe)")', TR_INITIALIZER),
+    "TrClosureInInitializer": (7, 'tr(" (recipe)")', TR_INITIALIZER),
+    "TrInit": (12, 'tr(" (recipe)")', TR_INITIALIZER),
 }
 
 NEGATIVE_HELPERS = {"NegativeTitles", "NegativeTodo", "NegativeTodos", "NegativeSettings"}

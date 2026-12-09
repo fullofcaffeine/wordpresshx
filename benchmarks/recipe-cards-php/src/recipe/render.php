@@ -28,7 +28,6 @@ printf(
 			(int) $attributes['minutes']
 		)
 	) . '</p>' : '',
-	/* translators: a tag on a recipe card */
 	$attributes['vegetarian'] ? '<p class="recipe-card__tag">' . esc_html__( 'Vegetarian', 'recipe-cards' ) . '</p>' : '',
 	'' !== $footer ? '<p class="recipe-card__footer">' . esc_html( $footer ) . '</p>' : ''
 );
