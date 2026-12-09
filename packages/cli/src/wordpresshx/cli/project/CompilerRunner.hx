@@ -22,11 +22,12 @@ class CompilerRunner {
 		compile(context, session);
 	}
 
-	public static function probeServer(context:ProjectContext, port:Int):Bool {
+	/** Whether the server on `port` answers within `timeout` milliseconds; a server that is gone fails at once. */
+	public static function probeServer(context:ProjectContext, port:Int, timeout:Int):Bool {
 		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("haxe", ["--connect", Std.string(port), "-version"], {
 			cwd: context.bootstrap.root,
 			encoding: "utf8",
-			timeout: 1000,
+			timeout: timeout,
 			stdio: ["ignore", "pipe", "pipe"]
 		});
 		return result.error == null && result.status == 0;

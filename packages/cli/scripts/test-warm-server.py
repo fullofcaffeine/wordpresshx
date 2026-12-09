@@ -47,7 +47,9 @@ The steps, in order:
 12. the callback class renamed (file, class and its uses in the entry point);
 13. a type error, then 14. its fix;
 15. the compile server is stopped, then a comment: `wphx dev` starts a new
-    server in a new private directory.
+    server in a new private directory. In every other step it must keep its
+    server; a new one would start with an empty cache and hide what the step
+    checks.
 
 The test also reads the server's own log (it starts the server through a
 `haxe` on PATH that adds `-v`). Every request must reuse cached modules and
@@ -379,9 +381,11 @@ class Checks:
         fresh: tuple[str, ...] = (),
         exact: bool = False,
         only_typing: bool = False,
+        new_server: bool = False,
     ) -> None:
         """One edit. `fails`: the source does not compile. `fresh`: requests whose defines change, so they start a new cache.
-        `exact`: the typing request must type again exactly the project's modules. `only_typing`: the build stops after typing."""
+        `exact`: the typing request must type again exactly the project's modules. `only_typing`: the build stops after typing.
+        `new_server`: the step stops the server, so wphx dev must start exactly one new one; in any other step it must keep it."""
         before = len(session.events)
         log_start = len(self.log.read_text(encoding="utf-8", errors="replace").splitlines())
         published_before = self.snapshot()
@@ -402,6 +406,17 @@ class Checks:
             if value.get("event") == "diagnostic" and value.get("status") == "failed"
         )
         problems: list[str] = []
+        replaced = [value for value in session.events[before:outcome_index + 1] if value.get("event") == "compiler-server-ready"]
+        warnings = [
+            str(value["payload"].get("diagnostic", {}).get("message", ""))
+            for value in session.events[before:outcome_index + 1]
+            if value.get("event") == "diagnostic" and value["payload"].get("diagnostic", {}).get("code") == "WPHX2100"
+        ]
+        if new_server and len(replaced) != 1:
+            problems.append(f"expected wphx dev to start one new compile server, it started {len(replaced)}")
+        elif not new_server and (replaced or warnings):
+            # A replaced server starts with an empty cache, which would hide what the step checks.
+            problems.append(f"wphx dev replaced its compile server: {warnings}")
         if not fails:
             if outcome.get("event") != "build-published":
                 problems.append(f"wphx dev did not publish: {messages}")
@@ -446,9 +461,11 @@ class Checks:
     def stop_server(self) -> None:
         """Stop the compile server that wphx dev owns, as a crash would."""
         lease = json.loads((self.dev / ".wphx/runtime/compiler-server.json").read_text())
-        subprocess.run(["pkill", "-f", f"--wait {lease['port']}"], check=False)
+        # "[-]-wait" matches "--wait" without being read as an option.
+        pattern = f"[-]-wait {lease['port']}"
+        subprocess.run(["pkill", "-f", pattern], check=False)
         deadline = time.monotonic() + 30
-        while subprocess.run(["pgrep", "-f", f"--wait {lease['port']}"], capture_output=True, check=False).returncode == 0:
+        while subprocess.run(["pgrep", "-f", pattern], capture_output=True, check=False).returncode == 0:
             if time.monotonic() > deadline:
                 raise SystemExit("the compile server did not stop")
             time.sleep(0.2)
@@ -534,13 +551,7 @@ class Checks:
                 )
                 replace(source / "Pantry.hx", "// note 1", "// note 2")
 
-            self.step(session, "a comment after the compile server stopped", stop_then_edit, fresh=REQUEST_KINDS)
-            self.check(
-                "wphx dev starts a new compile server after the old one stopped",
-                []
-                if any(value.get("event") == "compiler-server-ready" for value in session.events[started:])
-                else ["no compiler-server-ready event after the server stopped"],
-            )
+            self.step(session, "a comment after the compile server stopped", stop_then_edit, fresh=REQUEST_KINDS, new_server=True)
         finally:
             # A request names the directory as written (/var/...) and as its working directory (/private/var/... on macOS).
             directories = sorted(
