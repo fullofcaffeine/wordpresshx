@@ -6,6 +6,7 @@ import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.ExprTools;
 import wordpress.hx.hxx._internal.ServerHxxLowerer;
+import wordpress.hx.output._internal.OutputBrand;
 #end
 
 /**
@@ -29,6 +30,22 @@ class ServerHxx {
 	**/
 	static macro function lower(markup:Expr):Expr {
 		return ServerHxxLowerer.lower(markup);
+	}
+
+	/**
+		Markup that renders nothing: the empty string, as `ServerMarkup`. A
+		function that returns `ServerMarkup` returns it where it has nothing
+		to show, such as a dynamic block's render function in a state that
+		renders no element at all (a render.php that prints nothing). Like the
+		markup that server HXX writes, it is made at compile time; it adds no
+		way to turn a `String` into markup. (It lives here, not on
+		`ServerMarkup`, because reflaxe.php reads `ServerMarkup` as a plain
+		string only while that abstract declares no members.)
+	**/
+	public static macro function empty():ExprOf<ServerMarkup> {
+		final position = Context.currentPos();
+		return OutputBrand.relabel({expr: TConst(TString("")), pos: position, t: Context.getType("String")}, Context.getType("wordpress.hx.hxx.ServerMarkup"),
+			position);
 	}
 
 	/**

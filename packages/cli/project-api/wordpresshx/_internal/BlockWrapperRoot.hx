@@ -11,7 +11,7 @@ import wordpress.hx.hxx._internal.HxxSyntax.HxxSyntaxChildren;
 /**
 	The WordPress block rule for a dynamic block's render function: each
 	`return` gives one element at the top of its markup, or
-	`ServerMarkup.empty()` to render nothing (an empty fragment, `<></>`, is
+	`ServerHxx.empty()` to render nothing (an empty fragment, `<></>`, is
 	the same nothing).
 
 	The generated render adapter merges core's block wrapper attributes
@@ -32,6 +32,9 @@ import wordpress.hx.hxx._internal.HxxSyntax.HxxSyntaxChildren;
 **/
 class BlockWrapperRoot {
 	static inline final FRAGMENT = "__fragment__";
+
+	/** `ServerHxx.empty`, imported or with its package. */
+	static final EMPTY = ["ServerHxx.empty", "wordpress.hx.hxx.ServerHxx.empty"];
 
 	/**
 		A build macro on the class that declares the render function `method`
@@ -74,20 +77,20 @@ class BlockWrapperRoot {
 				+ " renders with "
 				+ renderFunction
 				+
-				", which returns here something other than one element: the generated adapter adds core's block wrapper attributes (get_block_wrapper_attributes()) to the root element of the markup, as a render.php does, so each return gives one element at the top of its markup, or ServerMarkup.empty() to render nothing; put text, several elements, <if>, <for>, and calls of other markup functions inside that element",
+				", which returns here something other than one element: the generated adapter adds core's block wrapper attributes (get_block_wrapper_attributes()) to the root element of the markup, as a render.php does, so each return gives one element at the top of its markup, or ServerHxx.empty() to render nothing; put text, several elements, <if>, <for>, and calls of other markup functions inside that element",
 				value.pos);
 		}
 	}
 
 	/**
-		`ServerMarkup.empty()`, as written: with `ServerMarkup` imported, or
+		`ServerHxx.empty()`, as written: with `ServerHxx` imported, or
 		with its package. Under another name it is not recognized, and the
 		return is reported.
 	**/
 	static function isEmpty(value:Expr):Bool {
 		return switch value.expr {
 			case EParenthesis(inner): isEmpty(inner);
-			case ECall(target, []): final name = ExprTools.toString(target); name == "ServerMarkup.empty" || name == "wordpress.hx.hxx.ServerMarkup.empty";
+			case ECall(target, []): EMPTY.indexOf(ExprTools.toString(target)) >= 0;
 			case _: false;
 		};
 	}

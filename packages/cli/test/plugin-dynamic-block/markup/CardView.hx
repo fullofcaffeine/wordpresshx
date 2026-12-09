@@ -1,6 +1,7 @@
 package typed.cards.markup;
 
 import typed.cards.Card;
+import wordpress.hx.hxx.ServerHxx;
 import wordpress.hx.hxx.ServerMarkup;
 
 /**
@@ -12,7 +13,7 @@ import wordpress.hx.hxx.ServerMarkup;
 final class CardView {
 	public static function render(card:Card):ServerMarkup {
 		if ("" == card.title) {
-			return ServerMarkup.empty();
+			return ServerHxx.empty();
 		}
 		return <section class="typed-card" data-title={card.title}>
 			<h2>{card.title}</h2>

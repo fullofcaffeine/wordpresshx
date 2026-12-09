@@ -5097,7 +5097,7 @@ final class WordPress {
 		Each render function also gets the block wrapper rule
 		(`wordpresshx._internal.BlockWrapperRoot`): every return gives one
 		element at the top of its markup, which the generated adapter gives
-		core's block wrapper attributes, or `ServerMarkup.empty()`.
+		core's block wrapper attributes, or `ServerHxx.empty()`.
 	**/
 	public static function checkMarkupCallbacks():Void {
 		final hooks = plannedMarkupFunctions("wordpress-hx-markup-callbacks", null, _ -> HookCaller, false);
