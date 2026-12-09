@@ -14,7 +14,7 @@ class PrivateBridge {
 	public static function show(\WP_REST_Request $request) {
 		$id = $request->get_url_params()['id'] ?? null;
 		if ( \is_int( $id ) && $id >= -2147483648 && $id <= 2147483647 ) {
-			$record = (array) \Private\Probe\Notes::show( $id );
+			$record = (array) \Acme\Probe\Runtime\Notes::show( $id );
 			$record = array(
 				'id'    => $record['id'] ?? null,
 				'title' => $record['title'] ?? null,
@@ -40,7 +40,7 @@ class PrivateBridge {
 	 */
 	public static function status(\WP_REST_Request $request) {
 		unset( $request );
-		$record = (array) \Private\Probe\Notes::status();
+		$record = (array) \Acme\Probe\Runtime\Notes::status();
 		$record = array(
 			'ok' => $record['ok'] ?? null,
 		);
@@ -61,7 +61,7 @@ class PrivateBridge {
 	public static function greet(\WP_REST_Request $request) {
 		$name = $request->get_url_params()['name'] ?? null;
 		if ( \is_string( $name ) && \wp_is_valid_utf8( $name ) ) {
-			$record = (array) \Private\Probe\Notes::greet( $name );
+			$record = (array) \Acme\Probe\Runtime\Notes::greet( $name );
 			$record = array(
 				'message' => $record['message'] ?? null,
 			);
@@ -86,7 +86,7 @@ class PrivateBridge {
 	public static function find(\WP_REST_Request $request) {
 		$id = $request->get_url_params()['id'] ?? null;
 		if ( \is_int( $id ) && $id >= -2147483648 && $id <= 2147483647 ) {
-			$record = (array) \Private\Probe\Notes::find( $id );
+			$record = (array) \Acme\Probe\Runtime\Notes::find( $id );
 			/* (array) null is an empty array, and a record always has fields: the handler returned null. */
 			if ( array() === $record ) {
 				return new \WP_Error( 'wordpresshx_not_found', 'Not found.', array(
@@ -117,7 +117,7 @@ class PrivateBridge {
 	 */
 	public static function recent(\WP_REST_Request $request) {
 		unset( $request );
-		$result = \Private\Probe\Notes::recent();
+		$result = \Acme\Probe\Runtime\Notes::recent();
 		$items = self::haxe_items( $result );
 		if ( null === $items ) {
 			return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared type.', array(
@@ -166,7 +166,7 @@ class PrivateBridge {
 	 */
 	public static function summary(\WP_REST_Request $request) {
 		unset( $request );
-		$record = (array) \Private\Probe\Notes::summary();
+		$record = (array) \Acme\Probe\Runtime\Notes::summary();
 		$record = array(
 			'site'   => $record['site'] ?? null,
 			'author' => $record['author'] ?? null,
@@ -202,13 +202,56 @@ class PrivateBridge {
 	}
 
 	/**
+	 * Serves REST requests with probe.Notes.palette.
+	 *
+	 * @param \WP_REST_Request $request The matched REST request; WordPress has validated its route arguments.
+	 * @return \WP_Error|\WP_REST_Response The typed result, or an error when a value does not match its declared type.
+	 */
+	public static function palette(\WP_REST_Request $request) {
+		unset( $request );
+		$record = (array) \Acme\Probe\Runtime\Notes::palette();
+		$record = array(
+			'shade' => $record['shade'] ?? null,
+			'ranks' => $record['ranks'] ?? null,
+			'owner' => $record['owner'] ?? null,
+		);
+		$items = self::haxe_items( $record['ranks'] );
+		if ( null === $items ) {
+			return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared type.', array(
+				'status' => 500,
+			) );
+		}
+		$list = array();
+		foreach ( $items as $item ) {
+			if ( ! ( -1 === $item || 2 === $item ) ) {
+				return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared type.', array(
+					'status' => 500,
+				) );
+			}
+			$list[] = $item;
+		}
+		$record['ranks'] = $list;
+		$record['owner'] = (array) $record['owner'];
+		$record['owner'] = array(
+			'name' => $record['owner']['name'] ?? null,
+			'rank' => $record['owner']['rank'] ?? null,
+		);
+		if ( ( 'light' === $record['shade'] || 'dark' === $record['shade'] || 'o\'clock' === $record['shade'] ) && \is_string( $record['owner']['name'] ) && ( -1 === $record['owner']['rank'] || 2 === $record['owner']['rank'] ) ) {
+			return new \WP_REST_Response( $record, 200 );
+		}
+		return new \WP_Error( 'wordpresshx_invalid_response', 'The route handler returned a value that does not match its declared type.', array(
+			'status' => 500,
+		) );
+	}
+
+	/**
 	 * The items of a Haxe Array from the private runtime, or null for any other value.
 	 *
 	 * @param mixed $value A value that a route handler returned, or a part of it.
 	 * @return array<int, mixed>|null The items, or null when the value is not a Haxe Array.
 	 */
 	private static function haxe_items($value): ?array {
-		return $value instanceof \Private\Probe\Array_hx ? $value->arr : null;
+		return $value instanceof \Acme\Probe\Runtime\Array_hx ? $value->arr : null;
 	}
 
 	/**

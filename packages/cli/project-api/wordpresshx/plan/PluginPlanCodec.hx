@@ -4,7 +4,7 @@ import haxe.Exception;
 import wordpresshx.plan.PluginPlan;
 
 /**
-	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v13`, defined once
+	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v14`, defined once
 	for both directions. The `WordPress.plugin` macro writes a plan with
 	`write` (in the Haxe macro interpreter), and `wphx` reads it back with
 	`read` (in Node).
@@ -23,7 +23,7 @@ import wordpresshx.plan.PluginPlan;
 	`r.field(...)` line to its record here.
 **/
 class PluginPlanCodec {
-	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v13";
+	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v14";
 
 	/** The plan as one line of JSON, without the final line feed. */
 	public static function write(plan:PluginPlan):String {
@@ -203,22 +203,40 @@ class PluginPlanCodec {
 			throw new PlanCodecError("plugin route permission must be an object");
 	});
 
-	static inline final RESPONSE_KIND = "plugin route response must be String, Int, Bool, an array of fields, or an object with items";
+	static inline final RESPONSE_KIND = "plugin route response must be String, Int, Bool, an array of fields, or an object with items, strings, or ints";
 
 	/**
 		A route response: a value type as its name (`"Int"`), a record as the
 		array of its fields (`[{"name":"id","type":"Int"}]`, the form of a
-		flat record since v8), and an array as `{"items":<type>}`.
+		flat record since v8), an array as `{"items":<type>}`, and an enum
+		abstract as its constants, `{"strings":["light","dark"]}` or
+		`{"ints":[1,2]}` (since v14).
 	**/
 	static final RESPONSE:PlanCodec<PluginResponse> = new PlanCodec((response:PluginResponse) -> switch response {
 		case ResponseValue(type): RESPONSE_VALUE.write(type);
+		case ResponseStringEnum(values): RESPONSE_STRINGS.codec.write(values);
+		case ResponseIntEnum(values): RESPONSE_INTS.codec.write(values);
 		case ResponseRecord(fields): PlanCodec.list(RESPONSE_FIELD.codec).write(fields);
 		case ResponseList(item): RESPONSE_LIST.codec.write(item);
 	}, (json:PlanJson, field:String) -> switch json {
 		case PlanString(_): ResponseValue(RESPONSE_VALUE.read(json, field));
 		case PlanArray(_): ResponseRecord(PlanCodec.list(RESPONSE_FIELD.codec).read(json, field));
+		case PlanObject(fields) if (Lambda.exists(fields, candidate -> candidate.name == "strings")):
+			ResponseStringEnum(RESPONSE_STRINGS.codec.read(json, field));
+		case PlanObject(fields) if (Lambda.exists(fields, candidate -> candidate.name == "ints")):
+			ResponseIntEnum(RESPONSE_INTS.codec.read(json, field));
 		case PlanObject(_): ResponseList(RESPONSE_LIST.codec.read(json, field));
 		case _: throw new PlanCodecError(RESPONSE_KIND);
+	});
+
+	/** The constants of an enum abstract over String. */
+	static final RESPONSE_STRINGS:PlanRecord<Array<String>> = PlanRecord.sorted("plugin route response enum", (r:PlanFields<Array<String>>) -> {
+		return r.field("strings", PlanCodec.list(PlanCodec.text), values -> values);
+	});
+
+	/** The constants of an enum abstract over Int. */
+	static final RESPONSE_INTS:PlanRecord<Array<Int>> = PlanRecord.sorted("plugin route response enum", (r:PlanFields<Array<Int>>) -> {
+		return r.field("ints", PlanCodec.list(PlanCodec.integer), values -> values);
 	});
 
 	static final RESPONSE_VALUE:PlanCodec<PluginHookValue> = PlanCodec.closed([HookString, HookInt, HookBool], value -> value, RESPONSE_KIND);

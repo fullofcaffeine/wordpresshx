@@ -3425,7 +3425,7 @@ final class WordPress {
 				final response = handlerResponse(inner, role, position, written, stack);
 				switch response {
 					case ResponseRecord(_):
-					case ResponseValue(_) | ResponseList(_):
+					case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseList(_):
 						Context.error(role
 							+ " returns "
 							+ written
@@ -3450,7 +3450,7 @@ final class WordPress {
 		return switch response {
 			case ResponseRecord(_) | ResponseList(_):
 				response;
-			case ResponseValue(_):
+			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_):
 				Context.error(role
 					+ " returns "
 					+ written
@@ -3463,9 +3463,9 @@ final class WordPress {
 		The JSON value of one type in a route response. `place` names it in
 		messages, such as "response field posts item", and is null for the
 		handler's whole result. Records keep their fields in declaration
-		order; enum abstracts over `String` or `Int` are their underlying
-		value. Hook arguments and path values never take this route, so they
-		stay `String`, `Int`, and `Bool`.
+		order; an enum abstract over `String` or `Int` is sent as its value,
+		which must be one of its constants. Hook arguments and path values
+		never take this route, so they stay `String`, `Int`, and `Bool`.
 	**/
 	static function responseType(type:Type, role:String, place:Null<String>, position:Position, ?written:String, ?visiting:Array<String>):PluginResponse {
 		// The typedefs being expanded, outermost first: a typedef that contains
@@ -3517,17 +3517,35 @@ final class WordPress {
 			case TAbstract(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "Bool"):
 				ResponseValue(HookBool);
 			case TAbstract(reference, []) if (reference.get().meta.has(":enum")):
-				switch responseType(reference.get().type, role, place, position, null, stack) {
-					case ResponseValue(HookString):
-						ResponseValue(HookString);
-					case ResponseValue(HookInt):
-						ResponseValue(HookInt);
+				final enumType = reference.get();
+				final over = TypeTools.toString(enumType.type);
+				final value = responseType(enumType.type, role, place, position, null, stack);
+				switch value {
+					case ResponseValue(HookString) | ResponseValue(HookInt):
 					case _:
-						Context.error(subject
-							+ " is an enum abstract over "
-							+ TypeTools.toString(reference.get().type)
-							+ "; a response sends an enum abstract over String or Int as its value",
+						Context.error(subject + " is an enum abstract over " + over + "; a response sends an enum abstract over String or Int as its value",
 							position);
+				}
+				// The adapter answers 500 for a value that is none of the constants, so
+				// a type that admits any value of its underlying type is refused here.
+				for (conversion in enumType.from) {
+					if (conversion.field == null) {
+						final from = TypeTools.toString(conversion.t);
+						Context.error(subject
+							+ " is an enum abstract that converts from "
+							+ from
+							+ ", so it can hold a value that is none of its constants; remove `from "
+							+ from
+							+ "`, or answer "
+							+ over,
+							position);
+					}
+				}
+				switch value {
+					case ResponseValue(HookString):
+						ResponseStringEnum(enumConstants(enumType, constantString, subject, position));
+					case _:
+						ResponseIntEnum(enumConstants(enumType, constantInt, subject, position));
 				}
 			case TInst(reference, [item]) if (reference.get().pack.length == 0 && reference.get().name == "Array"):
 				ResponseList(responseType(item, role, place == null ? "response item" : place + " item", position, null, stack));
@@ -3536,6 +3554,38 @@ final class WordPress {
 			case _:
 				Context.error(unencodable, position);
 		};
+	}
+
+	/**
+		The values of an enum abstract's constants, in declaration order and
+		each once, which the REST adapter compares each answered value with.
+		`subject` names the abstract in messages.
+	**/
+	static function enumConstants<T>(enumType:AbstractType, literal:TypedExpr->Null<T>, subject:String, position:Position):Array<T> {
+		final values:Array<T> = [];
+		final impl = enumType.impl;
+		final statics = impl == null ? [] : impl.get().statics.get();
+		for (field in statics) {
+			if (!field.meta.has(":enum")) {
+				continue;
+			}
+			final expression = field.expr();
+			final value = expression == null ? null : literal(expression);
+			if (value == null) {
+				Context.error(subject
+					+ " has the constant "
+					+ field.name
+					+ ", whose value is not a literal; a response checks each value against the constants, so write each as a literal",
+					position);
+			}
+			if (values.indexOf(value) < 0) {
+				values.push(value);
+			}
+		}
+		if (values.length == 0) {
+			Context.error(subject + " is an enum abstract without constants, so no answer could pass the adapter's check", position);
+		}
+		return values;
 	}
 
 	/**

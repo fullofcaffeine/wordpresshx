@@ -1,6 +1,8 @@
 package wordpresshx.plan;
 
 import wordpresshx.plan.PluginPlan;
+import wordpresshx.plan.PluginPlanCodec.PlanCodec;
+import wordpresshx.plan.PluginPlanCodec.PlanJson;
 
 /**
 	The WordPress rules for the values of a plugin plan, shared by the
@@ -444,10 +446,17 @@ final class RestRules {
 		says a handler returns. The private compile writes the real method's
 		type the same way and compares the two; name order keeps the
 		comparison free of the order in which a record's fields are listed.
+		An enum abstract is its value type and its constants, such as
+		`String in ["light","dark"]`: each string as JSON writes it, with
+		`;` as `\u003b`, because `;` separates the entries of the define that
+		carries the signatures to the private compile.
 	**/
 	public static function responseSignature(response:PluginResponse, nullable:Bool):String {
 		final written = switch response {
 			case ResponseValue(type): (type : String);
+			case ResponseStringEnum(values):
+				"String in " + PlanCodec.print(PlanArray([for (value in values) PlanString(value)])).split(";").join("\\u003b");
+			case ResponseIntEnum(values): "Int in [" + values.join(",") + "]";
 			case ResponseList(item): "Array<" + responseSignature(item, false) + ">";
 			case ResponseRecord(fields):
 				final entries = [for (field in fields) field.name + ":" + responseSignature(field.type, false)];

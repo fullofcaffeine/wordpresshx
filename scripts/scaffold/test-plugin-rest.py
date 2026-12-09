@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prove a Haxe-only plugin's typed REST routes, declared hooks, and plugin ZIP in real WordPress 7.0.
 
-The test scaffolds a plugin project, declares seven routes in Haxe, and
+The test scaffolds a plugin project, declares nine routes in Haxe, and
 declares a custom filter and a custom action with Hook.declareFilter and
 Hook.declareAction, with one callback each. It builds the project with wphx
 and checks the generated registration and adapter PHP against hand-written
@@ -77,7 +77,7 @@ SITE_SOURCE = """package typed.rest;
 import wordpresshx.WordPress;
 
 /**
-\tSeven GET routes in the default REST namespace, typed-rest/v1; /todos/{id}
+\tNine GET routes in the default REST namespace, typed-rest/v1; /todos/{id}
 \tand /items share one handler. Two hooks the plugin declares for other code to fire.
 **/
 final class Site {
@@ -93,7 +93,9 @@ final class Site {
 \t\t\tRest.get("/lookup/{id}", Public, Todos.lookup),
 \t\t\tRest.get("/todos", Public, Todos.all),
 \t\t\tRest.get("/none", Public, Todos.none),
-\t\t\tRest.get("/scored", Public, Todos.scored)
+\t\t\tRest.get("/scored", Public, Todos.scored),
+\t\t\tRest.get("/swatches", Public, Todos.swatches),
+\t\t\tRest.get("/faded", Public, Todos.faded)
 \t\t]
 \t});
 }
@@ -118,6 +120,17 @@ typedef Todo = {
 typedef Greeting = {
 \tfinal message:String;
 \tfinal length:Int;
+}
+
+/** A route answers a shade as its value, which must be one of these constants. */
+enum abstract Shade(String) {
+\tfinal Light = "light";
+\tfinal Dusk = "dusk; late";
+}
+
+typedef Swatch = {
+\tfinal name:String;
+\tfinal shade:Shade;
 }
 
 final class Todos {
@@ -165,6 +178,18 @@ final class Todos {
 
 \tpublic static function scored():Array<Scored> {
 \t\treturn [{id: 7, type: PostType.Post, status: PostStatus.Publish, title: "Pancakes", slug: "pancakes", score: 3}];
+\t}
+
+\tpublic static function swatches():Array<Swatch> {
+\t\treturn [{name: "sky", shade: Light}, {name: "evening", shade: Dusk}];
+\t}
+
+\t/**
+\t\tA value cast to Shade that is none of its constants, as a value read
+\t\tfrom storage and cast could be. The route answers 500.
+\t**/
+\tpublic static function faded():Array<Swatch> {
+\t\treturn [{name: "sky", shade: Light}, {name: "old", shade: cast "faded"}];
 \t}
 }
 """
@@ -291,6 +316,16 @@ EXPECTED_REGISTER_LINES = [
     "\t\t\t'callback'            => array( self::class, 'scored' ),",
     "\t\t\t'permission_callback' => '__return_true',",
     "\t\t) );",
+    "\t\t\\register_rest_route( 'typed-rest/v1', '/swatches', array(",
+    "\t\t\t'methods'             => \\WP_REST_Server::READABLE,",
+    "\t\t\t'callback'            => array( self::class, 'swatches' ),",
+    "\t\t\t'permission_callback' => '__return_true',",
+    "\t\t) );",
+    "\t\t\\register_rest_route( 'typed-rest/v1', '/faded', array(",
+    "\t\t\t'methods'             => \\WP_REST_Server::READABLE,",
+    "\t\t\t'callback'            => array( self::class, 'faded' ),",
+    "\t\t\t'permission_callback' => '__return_true',",
+    "\t\t) );",
 ]
 
 # Hand-written adapter lines: a native WP_REST_Request parameter, an exact type
@@ -321,6 +356,17 @@ EXPECTED_ADAPTER_LINES = [
     "\t\t\t$list[] = $item;",
     "\t\t$result = $list;",
     "\t\treturn new \\WP_REST_Response( $result, 200 );",
+    # An enum abstract's value must be one of its constants, compared strictly:
+    # Post's type and status, and the shade of each swatch.
+    "\t\t\tif ( ! ( \\is_int( $item['score'] ) && $item['score'] >= -2147483648 && $item['score'] <= 2147483647 "
+    "&& \\is_int( $item['id'] ) && $item['id'] >= -2147483648 && $item['id'] <= 2147483647 "
+    "&& ( 'post' === $item['type'] || 'page' === $item['type'] ) "
+    "&& ( 'publish' === $item['status'] || 'future' === $item['status'] || 'draft' === $item['status'] "
+    "|| 'pending' === $item['status'] || 'private' === $item['status'] ) "
+    "&& \\is_string( $item['title'] ) && \\is_string( $item['slug'] ) ) ) {",
+    "\tpublic static function swatches(\\WP_REST_Request $request) {",
+    "\tpublic static function faded(\\WP_REST_Request $request) {",
+    "\t\t\tif ( ! ( \\is_string( $item['name'] ) && ( 'light' === $item['shade'] || 'dusk; late' === $item['shade'] ) ) ) {",
     "\tpublic static function can_edit_posts(\\WP_REST_Request $request): bool {",
     "\t\tunset( $request );",
     "\t\treturn \\current_user_can( 'edit_posts' );",
@@ -395,8 +441,12 @@ ROUTE_TAMPERING = (
     (
         '"response":{"items":[{"name":"id","type":"Int"},{"name":"title","type":"String"},{"name":"done","type":"Bool"}]}',
         '"response":{"items":"Float"}',
-        "plugin route response must be String, Int, Bool, an array of fields, or an object with items",
+        "plugin route response must be String, Int, Bool, an array of fields, or an object with items, strings, or ints",
     ),
+    # An enum abstract has at least one constant, each once (both swatch routes change).
+    ('{"strings":["light","dusk; late"]}', '{"strings":[]}', "plugin route handler response enum has no values"),
+    ('{"strings":["light","dusk; late"]}', '{"strings":["light","light"]}', "plugin route handler response enum repeats a value"),
+    ('{"strings":["light","dusk; late"]}', '{"strings":["light",7]}', "plugin compiler plan strings must be a string"),
     (
         '"namespace":"typed-rest/v1"',
         '"namespace":"wp/v2"',
@@ -583,6 +633,26 @@ HTTP_CASES = (
             "data": {"status": 500},
         },
     ),
+    # Each shade is one of Shade's constants, "dusk; late" included.
+    (
+        None,
+        "/typed-rest/v1/swatches",
+        "",
+        200,
+        [{"name": "sky", "shade": "light"}, {"name": "evening", "shade": "dusk; late"}],
+    ),
+    # Todos.faded casts "faded", which is none of Shade's constants, to Shade; the adapter answers 500.
+    (
+        None,
+        "/typed-rest/v1/faded",
+        "",
+        500,
+        {
+            "code": "wordpresshx_invalid_response",
+            "message": "The route handler returned a value that does not match its declared type.",
+            "data": {"status": 500},
+        },
+    ),
 )
 
 
@@ -599,7 +669,7 @@ def route_entry(callback: str, permission: object, args: object) -> list[dict[st
 
 INT_ARGUMENT = {"id": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647}}
 
-# Hand-written: how WP_REST_Server::get_routes() reports the seven registrations.
+# Hand-written: how WP_REST_Server::get_routes() reports the nine registrations.
 EXPECTED_ROUTES = {
     "registration": {"priority": 10, "acceptedArgs": 0},
     "routes": {
@@ -611,6 +681,8 @@ EXPECTED_ROUTES = {
         "/typed-rest/v1/todos": route_entry("all", "__return_true", []),
         "/typed-rest/v1/none": route_entry("none", "__return_true", []),
         "/typed-rest/v1/scored": route_entry("scored", "__return_true", []),
+        "/typed-rest/v1/swatches": route_entry("swatches", "__return_true", []),
+        "/typed-rest/v1/faded": route_entry("faded", "__return_true", []),
     },
     "wordpressVersion": "7.0",
 }
@@ -703,6 +775,8 @@ def check_generated(plugin: Path) -> None:
         "all(WP_REST_Request):WP_REST_Response|WP_Error",
         "none(WP_REST_Request):WP_REST_Response|WP_Error",
         "scored(WP_REST_Request):WP_REST_Response|WP_Error",
+        "swatches(WP_REST_Request):WP_REST_Response|WP_Error",
+        "faded(WP_REST_Request):WP_REST_Response|WP_Error",
         "can_edit_posts(WP_REST_Request):bool",
     ], manifest["publicBoundary"]
 
@@ -838,6 +912,7 @@ def source_line(source: str, text: str) -> int:
 
 TITLE_LINE = source_line(TODOS_SOURCE, chr(9) + "public static function titleWithSaves(")
 ALL_LINE = source_line(TODOS_SOURCE, chr(9) + "public static function all(")
+FADED_LINE = source_line(TODOS_SOURCE, chr(9) + "public static function faded(")
 
 # Rewrites that the plan reader accepts, each a list of (text in the
 # SDK-written plan, replacement) applied in order, then the expected code,
@@ -859,6 +934,23 @@ COMPILE_TAMPERING = (
         f"src/typed/rest/Todos.hx:{ALL_LINE}:",
         "The plugin plan has the REST adapter check typed.rest.Todos.all for the answer Array<String>, but "
         "typed.rest.Todos.all returns Array<{done:Bool,id:Int,title:String}>; ",
+    ),
+    # The constants of an enum abstract in a planned answer change; the
+    # private compile reads them from the handler's real return type. The
+    # define that carries the answer writes the ";" of "dusk; late" as \u003b.
+    (
+        [
+            (
+                '"methodName":"faded","nullable":false,"parameters":[],"response":{"items":[{"name":"name","type":"String"},'
+                '{"name":"shade","type":{"strings":["light","dusk; late"]}}]}',
+                '"methodName":"faded","nullable":false,"parameters":[],"response":{"items":[{"name":"name","type":"String"},'
+                '{"name":"shade","type":{"strings":["light","faded"]}}]}',
+            )
+        ],
+        "WPHX5200",
+        f"src/typed/rest/Todos.hx:{FADED_LINE}:",
+        'The plugin plan has the REST adapter check typed.rest.Todos.faded for the answer Array<{name:String,shade:String in ["light","faded"]}>, '
+        'but typed.rest.Todos.faded returns Array<{name:String,shade:String in ["light","dusk\\u003b late"]}>; ',
     ),
     # The callback parameter is renamed; its type still fits the contract.
     (
