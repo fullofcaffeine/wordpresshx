@@ -1845,7 +1845,7 @@ text, so `wp i18n make-pot` and WordPress.org's translation import find every
 string:
 
 ```php
-\esc_html( \sprintf( /* translators: %1$d: minutes */ \_n( 'Ready in %1$d minute', 'Ready in %1$d minutes', $minutes, 'recipe-cards' ), (string) $minutes ) )
+\esc_html( \sprintf( /* translators: %1$d: recipe.minutes */ \_n( 'Ready in %1$d minute', 'Ready in %1$d minutes', $recipe['minutes'], 'recipe-cards' ), (string) $recipe['minutes'] ) )
 \esc_html( /* translators: a tag on a recipe card */ \__( 'Vegetarian', 'recipe-cards' ) )
 \sprintf(\_x("%1\$s (recipe)", "post title", "recipe-cards"), $dish)
 ```
