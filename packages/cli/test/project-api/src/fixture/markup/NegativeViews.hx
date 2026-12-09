@@ -47,4 +47,12 @@ final class NegativeViews {
 	public static function titles(card:Card):Array<String> {
 		return [card.title];
 	}
+
+	public static function superglobal(card:negative.blocks.SuperglobalCard):ServerMarkup {
+		return <p>{card.title}</p>;
+	}
+
+	public static function shadow(card:negative.blocks.ShadowCard):ServerMarkup {
+		return <p>{card.title}</p>;
+	}
 }

@@ -1323,7 +1323,12 @@ record, and in the editor `props.attributes` is a plain object, so a private
 field, a method, a field without a default, and a field of another type (an
 enum, an abstract over `String`, or `ServerMarkup`, also through a typedef) are
 compile errors at the field. Stored attributes can never fill a field of a
-brand type such as `ServerMarkup`. After the record, `render` may take any of
+brand type such as `ServerMarkup`. The render adapter keeps each attribute in a
+PHP variable of the attribute's name, so a field named like a PHP superglobal
+(`GLOBALS`, `_GET` and the rest) or like the adapter's own variables
+`block_attributes` and `loaded_data` is a compile error at the field too, and
+the plan reader refuses a rewritten plan that names an attribute so, or `this`,
+with `WPHX3301` before any PHP is written. After the record, `render` may take any of
 the plugin's settings classes (see
 [Settings in hooks, routes, and render functions](#settings-in-hooks-routes-and-render-functions)).
 
