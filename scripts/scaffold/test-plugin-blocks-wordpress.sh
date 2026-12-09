@@ -127,6 +127,13 @@ source "${repository_root}/scripts/wordpress/wait-for-wordpress.sh"
 wait_for_wordpress 120 "${compose[@]}" exec --no-TTY "${wordpress_service}"
 
 install_json="$("${compose[@]}" exec --no-TTY "${wordpress_service}" php /opt/wordpresshx/install.php)"
+# The hand-written oracle/card block that the dynamic card's wrapper attributes are
+# compared with; the dynamic probe below renders it, so it is in place first.
+"${compose[@]}" exec --no-TTY "${wordpress_service}" mkdir -p /var/www/html/wp-content/mu-plugins >&2
+"${compose[@]}" cp "${repository_root}/scripts/scaffold/block-wrapper-oracle.php" \
+  "${wordpress_service}:/var/www/html/wp-content/mu-plugins/block-wrapper-oracle.php" >&2
+"${compose[@]}" cp "${repository_root}/scripts/scaffold/block-wrapper-oracle" \
+  "${wordpress_service}:/var/www/html/wp-content/mu-plugins/block-wrapper-oracle" >&2
 "${compose[@]}" cp "${repository_root}/scripts/scaffold/plugin-blocks-wordpress.php" \
   "${wordpress_service}:/opt/wordpresshx/plugin-blocks-wordpress.php" >&2
 records="${tooling_root}/records.tsv"
@@ -150,11 +157,6 @@ done
 "${compose[@]}" exec --no-TTY "${wordpress_service}" mkdir -p /var/www/html/wp-content/mu-plugins >&2
 "${compose[@]}" cp "${repository_root}/scripts/scaffold/widgets-probe-mu-plugin.php" \
   "${wordpress_service}:/var/www/html/wp-content/mu-plugins/widgets-probe-mu-plugin.php" >&2
-# The hand-written oracle/card block that the dynamic card's wrapper attributes are compared with.
-"${compose[@]}" cp "${repository_root}/scripts/scaffold/block-wrapper-oracle.php" \
-  "${wordpress_service}:/var/www/html/wp-content/mu-plugins/block-wrapper-oracle.php" >&2
-"${compose[@]}" cp "${repository_root}/scripts/scaffold/block-wrapper-oracle" \
-  "${wordpress_service}:/var/www/html/wp-content/mu-plugins/block-wrapper-oracle" >&2
 cp -f "${repository_root}/scripts/scaffold/plugin-blocks-playwright.mjs" "${tooling_root}/plugin-blocks-playwright.mjs"
 cp -f "${repository_root}/scripts/scaffold/plugin-dynamic-block-playwright.mjs" "${tooling_root}/plugin-dynamic-block-playwright.mjs"
 dynamic_block=""
@@ -325,15 +327,18 @@ def check_dynamic(slug: str, block_name: str, version: str, document: dict[str, 
     _, styled, _ = compared_root(supports["html"], "wp-block-typed-cards-card")
     classes = str(styled.get("class")).split(" ")
     style = str(styled.get("style"))
-    for expected_class in ("typed-card", "wp-block-typed-cards-card", "extra-one", "alignwide", "has-background", "has-vivid-red-background-color", "has-text-color"):
+    if classes[:1] != ["typed-card"]:
+        raise SystemExit(f"the root's own class is not first: {supports['html']}")
+    for expected_class in ("wp-block-typed-cards-card", "extra-one", "alignwide", "has-background", "has-vivid-red-background-color", "has-text-color"):
         if expected_class not in classes:
             raise SystemExit(f"the styled card's root lacks the class {expected_class}: {supports['html']}")
     for declaration in ("color:#123456", "padding-top:10px", "padding-left:2em"):
         if declaration not in style:
             raise SystemExit(f"the styled card's root lacks {declaration}: {supports['html']}")
-    # Whether core writes the anchor as an id on the server is core's decision: the oracle
-    # comparison covers it, and the evidence records what WordPress 7.0 did.
+    # WordPress 7.0's anchor support writes the anchor as the root's id on the server too.
     anchor = styled.get("id")
+    if anchor != "card-anchor":
+        raise SystemExit(f"the styled card's root has the id {anchor!r}: {supports['html']}")
     if renders != expected_renders:
         raise SystemExit(
             f"WordPress rendered {block_name} differently:\n"

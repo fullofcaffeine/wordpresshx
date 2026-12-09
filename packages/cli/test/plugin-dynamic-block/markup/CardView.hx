@@ -14,11 +14,12 @@ final class CardView {
 	public static function render(card:Card):ServerMarkup {
 		if ("" == card.title) {
 			return Markup.empty();
+		} else {
+			return <section class="typed-card" data-title={card.title}>
+				<h2>{card.title}</h2>
+				<p>{card.count} items</p>
+				<if {card.highlighted}><strong>Featured</strong></if>
+			</section>;
 		}
-		return <section class="typed-card" data-title={card.title}>
-			<h2>{card.title}</h2>
-			<p>{card.count} items</p>
-			<if {card.highlighted}><strong>Featured</strong></if>
-		</section>;
 	}
 }

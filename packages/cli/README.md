@@ -1406,16 +1406,16 @@ bodies with placeholders and has no HXX parser.
 public static function render(card:Card):ServerMarkup {
 	if ("" == card.title) {
 		return Markup.empty();
+	} else {
+		return <section class="typed-card"><h2>{card.title}</h2></section>;
 	}
-	return <section class="typed-card"><h2>{card.title}</h2></section>;
 }
 ```
 
-WordPress 7.0 writes no `id` for `supports.anchor` on a server-rendered
-block, so an anchor set in the editor reaches the front end only for static
-blocks, whose saved HTML holds it. That is core's behavior: the blocks lane
-compares the wrapper with a hand-written render.php for the same
-`block.json`.
+WordPress 7.0 also writes `supports.anchor` on the server, as the root's
+`id`. The blocks lane compares the whole wrapper, anchor included, with a
+hand-written render.php for the same `block.json`, so what core applies is
+core's decision.
 
 Static blocks get the same supports through `BlockProps.save`, which binds
 `useBlockProps.save()`: core saves the classes and styles into the post
