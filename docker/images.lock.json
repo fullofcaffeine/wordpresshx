@@ -94,6 +94,17 @@
           }
         ]
       }
+    },
+    "wpCli212Php84": {
+      "tag": "docker.io/library/wordpress:cli-2.12.0-php8.4",
+      "reference": "docker.io/library/wordpress@sha256:df224f633697444bbd1d2ca54b357b4f86834f82a74881b3e1acfbcc761025bb",
+      "indexDigest": "sha256:df224f633697444bbd1d2ca54b357b4f86834f82a74881b3e1acfbcc761025bb",
+      "requiredPlatforms": [
+        "linux/amd64",
+        "linux/arm64/v8"
+      ],
+      "purpose": "WP-CLI 2.12.0: wp i18n make-pot extraction and make-mo of the first-vertical translation check",
+      "evidenceStatus": "runtime-tested"
     }
   }
 }

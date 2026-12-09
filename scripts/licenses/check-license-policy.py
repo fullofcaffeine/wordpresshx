@@ -662,8 +662,9 @@ def validate_lock_bindings(audit: Audit, components: dict[str, dict[str, Any]]) 
             "php84Cli",
             "playwright",
             "wordpress70Php84",
+            "wpCli212Php84",
         ],
-        "Docker image inventory must remain the exact seven digest-pinned test inputs",
+        "Docker image inventory must remain the exact eight digest-pinned test inputs",
     )
     if isinstance(image_map, dict):
         for image_id, image in image_map.items():

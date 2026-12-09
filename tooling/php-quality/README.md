@@ -28,6 +28,14 @@ The closed policy is:
 - every success: deterministic scalar receipt with exact policy, lock, stub,
   file-count, classmap, and analysis-level identities.
 
+PHPStan runs with an explicit memory limit: 768M for the public analysis and
+512M for the private one. Most of the public analysis's memory goes to parsing
+the WordPress stubs (scanned in full) from a cold cache. For the scaffold
+lane's combined `typed-news` plugin (hooks, routes, a block, a settings page)
+it needed 484 to 506 MB, measured with `--memory-limit` bisection on PHP 8.4
+and on PHP 8.3 with Xdebug, which PHPStan restarts without. That is too close
+to the earlier 512M, which a CI runner exceeded.
+
 Generated-code exceptions are versioned in `toolchain.json` and implemented by
 the three narrow rulesets, except `server-hxx-settings-intro`, which is a
 fixed inline annotation that the CLI writes before one generated statement.

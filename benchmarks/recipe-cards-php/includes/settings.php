@@ -42,7 +42,7 @@ function register_settings(): void {
 	add_settings_section( 'recipe_cards_card', '', '__return_false', SETTINGS_PAGE );
 	add_settings_field(
 		'recipe_cards_footer',
-		'Card footer',
+		esc_html__( 'Card footer', 'recipe-cards' ),
 		__NAMESPACE__ . '\render_footer_field',
 		SETTINGS_PAGE,
 		'recipe_cards_card',
@@ -50,7 +50,7 @@ function register_settings(): void {
 	);
 	add_settings_field(
 		'recipe_cards_show_time',
-		'Show cooking time',
+		esc_html__( 'Show cooking time', 'recipe-cards' ),
 		__NAMESPACE__ . '\render_show_time_field',
 		SETTINGS_PAGE,
 		'recipe_cards_card',
@@ -72,7 +72,7 @@ function sanitize_footer( $value ): string {
  * Adds Settings > Recipe Cards for administrators.
  */
 function add_settings_page(): void {
-	add_options_page( 'Recipe Cards', 'Recipe Cards', 'manage_options', SETTINGS_PAGE, __NAMESPACE__ . '\render_settings_page' );
+	add_options_page( __( 'Recipe Cards', 'recipe-cards' ), esc_html__( 'Recipe Cards', 'recipe-cards' ), 'manage_options', SETTINGS_PAGE, __NAMESPACE__ . '\render_settings_page' );
 }
 
 /**
@@ -105,9 +105,14 @@ function render_settings_page(): void {
 
 	echo '<div class="wrap"><h1>' . esc_html( get_admin_page_title() ) . '</h1>';
 	printf(
-		'<div class="recipe-cards-intro"><p>Card footer: <strong>%s</strong></p><p>Show cooking time: <strong>%s</strong></p></div>',
+		'<div class="recipe-cards-intro"><p>%1$s <strong>%2$s</strong></p><p>%3$s <strong>%4$s</strong></p></div>',
+		esc_html__( 'Card footer:', 'recipe-cards' ),
 		esc_html( get_option( 'recipe_cards_footer' ) ),
-		get_option( 'recipe_cards_show_time' ) ? 'yes' : 'no'
+		esc_html__( 'Show cooking time:', 'recipe-cards' ),
+		get_option( 'recipe_cards_show_time' )
+			/* translators: whether cards show the cooking time */
+			? esc_html__( 'yes', 'recipe-cards' )
+			: esc_html__( 'no', 'recipe-cards' )
 	);
 	echo '<form action="options.php" method="post">';
 	settings_fields( SETTINGS_PAGE );

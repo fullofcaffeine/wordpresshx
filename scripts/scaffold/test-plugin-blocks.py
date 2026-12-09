@@ -512,7 +512,8 @@ def run(shared_runtime: Path) -> dict[str, object]:
             "public static function greet(",
             "public static function can_manage_options(",
             "\tpublic static function register_settings_pages(): void {\n"
-            "\t\t\\add_options_page( 'News settings', 'News settings', 'manage_options', 'typed-news', array( self::class, 'render_typed_news' ) );\n",
+            "\t\t\\add_options_page( \\__( 'News settings', 'typed-news' ), \\esc_html__( 'News settings', 'typed-news' ), 'manage_options', "
+            "'typed-news', array( self::class, 'render_typed_news' ) );\n",
             "public static function register_settings(",
             "public static function register_settings_fields(",
             "public static function render_typed_news(",

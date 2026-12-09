@@ -26,7 +26,7 @@
     {
       "path": "docker/images.lock.json",
       "parser": "oci-image-lock",
-      "componentObservationCount": 7
+      "componentObservationCount": 8
     },
     {
       "path": "examples/first-vertical/.wphx/project.lock.json",
@@ -79159,6 +79159,29 @@
       ]
     },
     {
+      "id": "oci:wpCli212Php84@cli-2.12.0-php8.4#0b5d86fd9ad9c050",
+      "ecosystem": "oci",
+      "name": "wpCli212Php84",
+      "version": "cli-2.12.0-php8.4",
+      "resolution": "docker.io/library/wordpress@sha256:df224f633697444bbd1d2ca54b357b4f86834f82a74881b3e1acfbcc761025bb",
+      "declaredLicenses": [
+        "NOASSERTION"
+      ],
+      "licenseEvidenceStatus": "test-input-not-redistributed-no-license-conclusion",
+      "distributionClass": "test-runtime-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
+        {
+          "source": "docker/images.lock.json",
+          "locator": "/images/wpCli212Php84",
+          "scope": "test-runtime",
+          "declaredLicenses": []
+        }
+      ]
+    },
+    {
       "id": "repository-import:reflaxe.php@0.0.0#579ba70f8b933f14",
       "ecosystem": "repository-import",
       "name": "reflaxe.php",
@@ -79419,8 +79442,8 @@
   "unresolvedLicenseEvidence": [],
   "summary": {
     "sourceCount": 24,
-    "componentObservationCount": 5418,
-    "uniqueComponentCount": 2114,
+    "componentObservationCount": 5419,
+    "uniqueComponentCount": 2115,
     "unresolvedLicenseEvidenceCount": 0
   }
 }

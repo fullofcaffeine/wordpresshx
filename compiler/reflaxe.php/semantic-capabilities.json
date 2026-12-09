@@ -16,6 +16,13 @@
     },
     {
       "category": "calls-closures",
+      "evidence": "bash compiler/reflaxe.php/scripts/test-differential.sh",
+      "id": "call.native-global-int-argument",
+      "owner": "reflaxe.php-runtime-semantics",
+      "state": "admitted"
+    },
+    {
+      "category": "calls-closures",
       "evidence": "bash compiler/reflaxe.php/scripts/test-semantic-matrix.sh",
       "id": "call.non-null-bool-return",
       "owner": "reflaxe.php-runtime-semantics",
@@ -750,10 +757,10 @@
   },
   "status": "incremental-runtime-semantics-hosted-pending",
   "summary": {
-    "capabilityCount": 104,
+    "capabilityCount": 105,
     "categoryCount": 13,
     "stateCounts": {
-      "admitted": 90,
+      "admitted": 91,
       "unsupported-owned": 7,
       "unverified-owned": 7
     }

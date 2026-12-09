@@ -224,11 +224,26 @@ internals or backend IR. A manually authored PHP golden and stdout expectation
 are checked with the native PHP parser/runtime. Missing annotations and invalid
 function names fail at the Haxe source boundary without partial output. This is
 not arbitrary PHP injection or broad native interop: only static extern calls
-with admitted String arguments are currently accepted. The differential
-fixture `test/differential/native-string-call` uses a `String`-returning
-native function as a value; its `php-support` extern names PHP `strtoupper`
-and its `interp-support` model gives the interpreter the same ASCII
-behavior.
+whose parameters are declared `String` or `Int` are accepted; any other
+declared type, such as `Bool`, is a compile error at the argument. The
+differential fixture `test/differential/native-string-call` uses a
+`String`-returning native function as a value; its `php-support` extern names
+PHP `strtoupper` and its `interp-support` model gives the interpreter the same
+ASCII behavior. `test/differential/native-int-arguments` passes `Int`
+literals, locals, negative numbers, arithmetic and a method result to
+`str_repeat`, `substr` and `sprintf`; `scripts/test-php-matrix.sh` also runs
+it on PHP 7.4 and 8.4 against the interpreter's output.
+
+A public static extern method with `@:phpComment` and the signature
+`(comment:String, value:String):String` is a comment marker: the generated PHP
+prints the comment as a block comment on its own line and the value on the
+next, with nothing else on either line. Outside an argument list the two
+lines are in parentheses; a call with a commented argument puts one argument
+on each line. Gettext extractors such as `wp i18n make-pot` give a comment to
+every call on its own line and the next, so another call is always at least
+two lines after the comment. The comment must be one literal line without
+`*/`. The native-global fixture prints both forms, and negatives refuse a
+non-literal comment and one with `*/`.
 
 The next incremental behavior owner is:
 

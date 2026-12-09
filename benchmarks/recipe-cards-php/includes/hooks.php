@@ -30,5 +30,6 @@ function label_recipe_title( $title ) {
 	if ( ! str_starts_with( $title, $prefix ) ) {
 		return $title;
 	}
-	return substr( $title, strlen( $prefix ) ) . ' (recipe)';
+	/* translators: %1$s: the dish, the title without its "Recipe: " prefix */
+	return sprintf( _x( '%1$s (recipe)', 'post title', 'recipe-cards' ), substr( $title, strlen( $prefix ) ) );
 }
