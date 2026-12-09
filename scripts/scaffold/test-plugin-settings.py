@@ -549,7 +549,7 @@ PLAN_TAMPERING = (
     (
         '"name":"greeting_settings_text","namedOption":false',
         '"name":"greeting_settings_user_roles","namedOption":true',
-        "plugin setting name greeting_settings_user_roles is an option WordPress itself stores",
+        "plugin setting name greeting_settings_user_roles is an option WordPress itself uses",
     ),
     # The default's type is the kind's: a checkbox default is a boolean.
     ('"kind":{"default":true,"type":"checkbox"}', '"kind":{"default":"yes","type":"checkbox"}', "plugin compiler plan default must be a boolean"),

@@ -211,8 +211,8 @@ LOADER_CONSTANTS = ("HAXE_CUSTOM_ERROR_HANDLER", "WORDPRESSHX_PRIVATE_POLYFILLS_
 
 
 def plugin_autoloaders(report: dict[str, object]) -> list[str]:
-    """The class map autoloaders in `report` that a plugin's includes/autoload.php registered."""
-    return [name for name in report["autoloaders"] if name.startswith("closure in plugins/") and name.endswith("/includes/autoload.php")]
+    """The class map autoloaders in `report` that a plugin's includes/runtime.php registered."""
+    return [name for name in report["autoloaders"] if name.startswith("closure in plugins/") and name.endswith("/includes/runtime.php")]
 
 
 def wphx_lines(stderr: str, code: str) -> list[str]:

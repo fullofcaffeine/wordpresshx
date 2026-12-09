@@ -42,6 +42,34 @@ typedef PluginPlan = {
 
 	/** The Gutenberg blocks, in declared order: WordPress registers them, and the editor script registers their views, in this order. */
 	final blocks:Array<PluginBlock>;
+
+	/** What runs when a site owner activates, deactivates, or deletes the plugin. */
+	final lifecycle:PluginLifecycle;
+}
+
+/**
+	The plugin's activation, deactivation, and uninstall behavior.
+
+	The callbacks are hook callbacks of the private runtime that return
+	`HookVoid`. WordPress tells an activation callback whether the plugin is
+	activated for the whole network, and a deactivation callback whether it
+	is deactivated for the whole network: each callback takes that `HookBool`
+	value or nothing, then optionally settings objects. The uninstall
+	callback takes nothing.
+
+	The options that uninstalling deletes are not listed here: they are the
+	options of the plugin's settings (`settingsPages`), unless
+	`keepDataOnUninstall` is true.
+**/
+typedef PluginLifecycle = {
+	final activate:Null<PluginHookCallback>;
+	final deactivate:Null<PluginHookCallback>;
+
+	/** Runs once per site, before that site's options are deleted. */
+	final uninstall:Null<PluginHookCallback>;
+
+	/** True when uninstalling keeps the settings options; false when it deletes them on every site. */
+	final keepDataOnUninstall:Bool;
 }
 
 /** Options that only the PHP emitter reads. */

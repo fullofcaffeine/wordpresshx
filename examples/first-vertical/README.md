@@ -202,7 +202,12 @@ from WordPress 7.0 behavior. In order, it:
    no errors.
 7. **Removes** the plugin as the Plugins screen's Deactivate and Delete links
    do. Its folder is gone, its routes answer 404, the title shows as stored,
-   and the block comment renders nothing.
+   and the block comment renders nothing. Its generated `uninstall.php` has
+   deleted both settings options, `recipe_cards_footer` and
+   `recipe_cards_show_time`, and kept `recipe_cards_pro_license`, an option
+   of another plugin with the same prefix, and the site title. The example
+   declares no uninstall code: a plugin with settings deletes them by default
+   ([Activation, deactivation and uninstall](../../packages/cli/README.md#activation-deactivation-and-uninstall)).
 
 ## Not covered
 

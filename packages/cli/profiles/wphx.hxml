@@ -9,6 +9,7 @@
 -resource project-api/wordpresshx/plan/PluginPlan.hx@wordpresshx-project-api/wordpresshx/plan/PluginPlan.hx
 -resource project-api/wordpresshx/plan/PluginPlanCodec.hx@wordpresshx-project-api/wordpresshx/plan/PluginPlanCodec.hx
 -resource project-api/wordpresshx/plan/PluginPlanRules.hx@wordpresshx-project-api/wordpresshx/plan/PluginPlanRules.hx
+-resource project-api/wordpresshx/plan/CoreOptions.hx@wordpresshx-project-api/wordpresshx/plan/CoreOptions.hx
 -resource project-api/wordpresshx/plan/PhpTargetRules.hx@wordpresshx-project-api/wordpresshx/plan/PhpTargetRules.hx
 -resource project-api/wordpresshx/api/Post.hx@wordpresshx-project-api/wordpresshx/api/Post.hx
 -resource project-api/wordpresshx/api/PostQuery.hx@wordpresshx-project-api/wordpresshx/api/PostQuery.hx

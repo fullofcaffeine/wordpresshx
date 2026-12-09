@@ -106,7 +106,7 @@ echo "scaffold gate: setup took ${SECONDS} s"
 
 if selected_lane checks; then
   start_lane checks
-  haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter" -s "${package_root}/test/rest-adapter" -s "${package_root}/test/plugin-blocks" -s "${package_root}/test/settings-adapter" -s "${package_root}/test/plugin-markup" -s "${package_root}/test/plugin-dynamic-block" -s "${package_root}/test/wordpress-api" -s "${package_root}/test/editor-entry"
+  haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter" -s "${package_root}/test/rest-adapter" -s "${package_root}/test/plugin-blocks" -s "${package_root}/test/settings-adapter" -s "${package_root}/test/uninstall-adapter" -s "${package_root}/test/plugin-markup" -s "${package_root}/test/plugin-dynamic-block" -s "${package_root}/test/wordpress-api" -s "${package_root}/test/editor-entry"
   python3 "${package_root}/scripts/test-project-api.py"
   python3 "${package_root}/scripts/test-wordpress-api.py"
   # The editor half of WordPress.plugin's blocks, compiled with Genes as wphx does.
@@ -146,6 +146,7 @@ if selected_lane checks; then
 	"${package_root}/src/wordpresshx/cli/project/PluginPrivateRuntimeIdentity.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginRestAdapter.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginSettingsAdapter.hx" \
+	"${package_root}/src/wordpresshx/cli/project/PluginUninstallAdapter.hx" \
 	"${package_root}/src/wordpresshx/cli/project/development/DevelopmentPlan.hx" \
 	"${package_root}/src/wordpresshx/cli/project/development/DevelopmentPlanReader.hx" \
 	"${package_root}/src/wordpresshx/cli/project/development/DevelopmentPlugin.hx" \
@@ -162,6 +163,7 @@ if selected_lane checks; then
 	"${package_root}/test/rest-adapter" \
 	"${package_root}/test/plugin-blocks" \
 	"${package_root}/test/settings-adapter" \
+	"${package_root}/test/uninstall-adapter" \
 	"${package_root}/test/plugin-markup" \
 	"${package_root}/test/plugin-dynamic-block" \
 	"${package_root}/test/editor-entry" \

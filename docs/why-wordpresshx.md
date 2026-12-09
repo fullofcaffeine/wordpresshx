@@ -353,7 +353,7 @@ Because these are ordinary WordPress calls with named static methods:
 - **Other plugins can inspect and unhook them.** `has_filter` finds the callback at its priority and `remove_filter` removes it. `scripts/scaffold/test-plugin-private-wordpress.sh` checks both in WordPress 7.0, and `scripts/scaffold/test-plugin-rest.py` removes the route registration with `remove_action`. This is also why an anonymous function is refused as a hook callback: WordPress removes a callback by its identity.
 - **Two WordPressHx plugins can be active together.** Each plugin's PHP is in its own namespace. `scripts/scaffold/test-plugin-markup.py` runs two such plugins side by side.
 - **Gutenberg sees a normal block.** The editor test inserts the block from the inserter, publishes, reopens the post and edits the block again, with no editor errors logged ([Recipe Cards README](../examples/first-vertical/README.md#what-is-checked-and-by-which-command), "What is checked", step 6).
-- **Removal is normal.** After Deactivate and Delete, the plugin's folder and routes are gone ([Recipe Cards README](../examples/first-vertical/README.md#what-is-checked-and-by-which-command), "What is checked", step 7).
+- **Removal is normal.** After Deactivate and Delete, the plugin's folder and routes are gone, and so are its settings options: the generated `uninstall.php` deletes exactly the options of its settings, and an option of another plugin with the same prefix stays ([Recipe Cards README](../examples/first-vertical/README.md#what-is-checked-and-by-which-command), "What is checked", step 7). On a multisite network it deletes them on every site (`scripts/lifecycle/test-wordpress.sh`).
 - **The build is repeatable.** Two builds of the same project give the same bytes (`scripts/scaffold/test-plugin-rest.py`, `scripts/scaffold/test-plugin-markup.py`).
 
 One precision about "readable". The adapters and the markup classes are compared with PHP that a person reviewed, in the tests named above. The bodies of your callbacks are compiled by Haxe's standard PHP target into `private/wordpresshx/`. That is plain PHP as well, but it is compiler output with Haxe's runtime library, and this page makes no readability claim for it.
@@ -392,7 +392,7 @@ Everything in this section is planned work, not a current capability. The ids ar
 - More typed WordPress API bindings after the first one, which reads posts, pages and the site's name, and post data for markup functions through a typed loader (`wordpresshx-khj.1.17`).
 - Object arguments in declared hook contracts, and firing a plugin's own hooks from Haxe.
 - Hook contracts for WordPress Core generated from Core's own docblocks, with a reviewed list of corrections (`wordpresshx-khj.1.14`).
-- Activation, deactivation, uninstall and translations (`wordpresshx-khj.1.9`).
+- Translatable display text (`wordpresshx-khj.1.9` follow-ups) and versioned upgrade routines for a plugin's stored data.
 - A typed browser client for a plugin's REST routes (`wordpresshx-sdk-054`).
 - Themes and complete sites (`wordpresshx-khj`).
 

@@ -159,7 +159,13 @@ final class PrintRestAdapters {
 			hooks: [],
 			routes: routes,
 			settingsPages: [],
-			blocks: []
+			blocks: [],
+			lifecycle: {
+				activate: null,
+				deactivate: null,
+				uninstall: null,
+				keepDataOnUninstall: false
+			}
 		};
 		final source = PhpSourceRange.at("src/probe/Site.hx", 1, 1, 1, 2);
 		// The private runtime's classes, such as probe.Notes and the Haxe Array_hx, under one prefix.

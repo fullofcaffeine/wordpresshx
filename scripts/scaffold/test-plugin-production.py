@@ -1007,7 +1007,7 @@ def exercise_private_runtime(
         runtime,
         first,
         first / "build/wordpress/typed-news",
-        public_php_files=5,
+        public_php_files=6,
         private_php_files=16,
         classmap_entries=14,
     )
@@ -1033,7 +1033,7 @@ def exercise_private_runtime(
         runtime,
         third,
         third / "build/wordpress/typed-pages",
-        public_php_files=5,
+        public_php_files=6,
         private_php_files=16,
         classmap_entries=14,
     )
@@ -1061,7 +1061,7 @@ def exercise_private_runtime(
         assert value["derivationSha256"] == digest
     assert first_runtime["prefix"] != third_runtime["prefix"]
 
-    expected_private_files = 22
+    expected_private_files = 23
     for project, plugin, emission in (
         (first, first_plugin, first_emission),
         (third, third_plugin, third_emission),
@@ -1102,9 +1102,16 @@ def exercise_private_runtime(
         for line in expected_adapter_lines(namespace):
             assert line in bridge.splitlines(), line
         assert (plugin / "includes/register-adapters.php").read_text() == expected_registrations(namespace)
+        runtime_start = (plugin / "includes/runtime.php").read_text()
+        assert "WPHX5202 WordPressHx private runtime rejected its class map." in runtime_start
+        assert "WPHX5202 WordPressHx private runtime could not register its class map." in runtime_start
+        # The loader starts the runtime through includes/runtime.php and registers nothing when it cannot start.
         loader = (plugin / "includes/autoload.php").read_text()
-        assert "WPHX5202 WordPressHx private runtime rejected its class map." in loader
-        assert "WPHX5202 WordPressHx private runtime could not register its class map." in loader
+        assert loader.startswith(
+            "<?php\n\ndeclare(strict_types=1);\n\n"
+            "$runtime_status = require __DIR__ . '/runtime.php';\n"
+            "if ( true !== $runtime_status ) {\n\treturn false;\n}\n"
+        ), loader
 
     reject_invalid_private_classmap(first_plugin)
 

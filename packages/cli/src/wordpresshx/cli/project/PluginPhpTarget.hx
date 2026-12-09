@@ -9,6 +9,9 @@ import wordpresshx.plan.PluginPlanRules;
 
 /** What the PHP emitter derives from a plugin plan: the plugin header, the PHP namespace, and PHP source ranges. */
 class PluginPhpTarget {
+	/** The file that starts a plugin's private runtime, which its loader and its `uninstall.php` require. */
+	public static inline final RUNTIME_PATH = "includes/runtime.php";
+
 	/**
 		The main plugin file's header, at the WordPress and PHP floor of the
 		wp70-release profile. The plan says "no update server" with its own

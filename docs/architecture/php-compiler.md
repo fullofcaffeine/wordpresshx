@@ -116,9 +116,11 @@ REST, block, and export adapters; SDK-024 adds the dependency-closed private
 stock-Haxe lane; and SDK-026 adds generated-PHP quality enforcement. G1.3 adds
 one bounded lifecycle operation: a typed activation callback lowered to native
 root-file registration. WordPress remains the lifecycle owner, while the Haxe
-plan rejects an invalid callable before packaging. Deactivation, uninstall,
-upgrade migrations, broader lifecycle APIs, independent readability sign-off,
-HXX lowering, and production support remain separate beads and claims.
+plan rejects an invalid callable before packaging. The project API now
+declares activation, deactivation, and uninstall in `WordPress.plugin`
+(`wordpresshx-khj.1.9`; see the ADR-005 note on plugin lifecycle). Upgrade
+migrations (`wordpresshx-khj.1.55`), independent readability sign-off, and
+production support remain separate beads and claims.
 
 ## Generated-PHP quality transaction
 

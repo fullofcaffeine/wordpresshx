@@ -251,38 +251,33 @@ final class PluginPlanRules {
 	}
 
 	/**
-		Whether WordPress 7.0 itself stores an option under this name, so a
-		setting with it would overwrite core data: each option that
-		`populate_options()` in `wp-admin/includes/schema.php` creates
-		(`CORE_OPTIONS`), the other options core writes (`OTHER_CORE_OPTIONS`),
-		and the names core builds from a variable part (`CORE_OPTION_PREFIXES`
-		and `CORE_OPTION_SUFFIXES`).
+		Whether WordPress 7.0 itself uses an option of this name, so that a
+		setting with it would overwrite core data when its page is saved and
+		delete it when the plugin is deleted: each name that WordPress names
+		literally in its own source (`CoreOptions`, generated from the pinned
+		WordPress 7.0 image), each name it reads through a property
+		(`PROPERTY_OPTIONS`), and the names it builds from a variable part
+		(`CORE_OPTION_PREFIXES` and `CORE_OPTION_SUFFIXES`). The comparison
+		ignores case, as the options table's collation does on MySQL and
+		MariaDB, so `wplang` matches core's `WPLANG`.
+
+		A name that core builds another way, or that a later WordPress
+		release adds, is not covered.
 	**/
 	public static function coreOption(name:String):Bool {
-		return CORE_OPTIONS.indexOf(name) >= 0
-			|| OTHER_CORE_OPTIONS.indexOf(name) >= 0
-			|| Lambda.exists(CORE_OPTION_PREFIXES, prefix -> StringTools.startsWith(name, prefix))
-			|| Lambda.exists(CORE_OPTION_SUFFIXES, suffix -> StringTools.endsWith(name, suffix));
+		final lower = name.toLowerCase();
+		return Lambda.exists(CoreOptions.NAMES, core -> core.toLowerCase() == lower)
+			|| PROPERTY_OPTIONS.indexOf(lower) >= 0
+			|| Lambda.exists(CORE_OPTION_PREFIXES, prefix -> StringTools.startsWith(lower, prefix))
+			|| Lambda.exists(CORE_OPTION_SUFFIXES, suffix -> StringTools.endsWith(lower, suffix));
 	}
 
-	/** Options that WordPress 7.0 writes outside `populate_options()`, each with the file that writes or reads it. */
-	static final OTHER_CORE_OPTIONS = [
-		"widget_block", // wp-admin/includes/upgrade.php (wp_install_defaults)
-		"auto_update_plugins", // wp-admin/plugins.php, a site option, which a single site stores as an option
-		"auto_update_themes", // wp-admin/themes.php, wp-admin/includes/theme.php, a site option
-		"sidebars_widgets", // wp-includes/widgets.php
-		"recently_activated", // wp-admin/plugins.php
-		"nav_menu_options", // wp-includes/nav-menu.php
-		"theme_switched", // wp-includes/theme.php
-		"current_theme", // wp-includes/theme.php
-		"fresh_site", // wp-admin/includes/upgrade.php (wp_install)
-		"db_upgraded", // wp-admin/includes/upgrade.php
-		"can_compress_scripts", // wp-includes/script-loader.php
-		"stylesheet_root", // wp-includes/theme.php
-		"template_root", // wp-includes/theme.php
-		"site_logo", // wp-includes/blocks/site-logo.php
-		"recovery_keys" // wp-includes/class-wp-recovery-mode-key-service.php
-	];
+	/**
+		Options that WordPress 7.0 reads through a property, which
+		`CoreOptions` cannot see: `WP_Recovery_Mode_Key_Service` keeps its
+		keys in `$this->option_name` (wp-includes/class-wp-recovery-mode-key-service.php).
+	**/
+	static final PROPERTY_OPTIONS = ["recovery_keys"];
 
 	/**
 		Starts of option names that WordPress 7.0 builds: `widget_` and a
@@ -299,116 +294,6 @@ final class PluginPlanRules {
 		(`_get_term_hierarchy`, wp-includes/taxonomy.php).
 	**/
 	static final CORE_OPTION_SUFFIXES = ["user_roles", "_children"];
-
-	/**
-		The options `populate_options()` creates in WordPress 7.0, in its
-		order: the keys of its `$defaults` array, then `initial_db_version`,
-		which it adds on a single site. Read from the pinned
-		`docker.io/library/wordpress` 7.0 image that the WordPress lanes run.
-	**/
-	static final CORE_OPTIONS = [
-		"siteurl",
-		"home",
-		"blogname",
-		"blogdescription",
-		"users_can_register",
-		"admin_email",
-		"start_of_week",
-		"use_balanceTags",
-		"use_smilies",
-		"require_name_email",
-		"comments_notify",
-		"posts_per_rss",
-		"rss_use_excerpt",
-		"mailserver_url",
-		"mailserver_login",
-		"mailserver_pass",
-		"mailserver_port",
-		"default_category",
-		"default_comment_status",
-		"default_ping_status",
-		"default_pingback_flag",
-		"posts_per_page",
-		"date_format",
-		"time_format",
-		"links_updated_date_format",
-		"comment_moderation",
-		"moderation_notify",
-		"permalink_structure",
-		"rewrite_rules",
-		"hack_file",
-		"blog_charset",
-		"moderation_keys",
-		"active_plugins",
-		"category_base",
-		"ping_sites",
-		"comment_max_links",
-		"gmt_offset",
-		"default_email_category",
-		"recently_edited",
-		"template",
-		"stylesheet",
-		"comment_registration",
-		"html_type",
-		"use_trackback",
-		"default_role",
-		"db_version",
-		"uploads_use_yearmonth_folders",
-		"upload_path",
-		"blog_public",
-		"default_link_category",
-		"show_on_front",
-		"tag_base",
-		"show_avatars",
-		"avatar_rating",
-		"upload_url_path",
-		"thumbnail_size_w",
-		"thumbnail_size_h",
-		"thumbnail_crop",
-		"medium_size_w",
-		"medium_size_h",
-		"avatar_default",
-		"large_size_w",
-		"large_size_h",
-		"image_default_link_type",
-		"image_default_size",
-		"image_default_align",
-		"close_comments_for_old_posts",
-		"close_comments_days_old",
-		"thread_comments",
-		"thread_comments_depth",
-		"page_comments",
-		"comments_per_page",
-		"default_comments_page",
-		"comment_order",
-		"sticky_posts",
-		"widget_categories",
-		"widget_text",
-		"widget_rss",
-		"uninstall_plugins",
-		"timezone_string",
-		"page_for_posts",
-		"page_on_front",
-		"default_post_format",
-		"link_manager_enabled",
-		"finished_splitting_shared_terms",
-		"site_icon",
-		"medium_large_size_w",
-		"medium_large_size_h",
-		"wp_page_for_privacy_policy",
-		"show_comments_cookies_opt_in",
-		"admin_email_lifespan",
-		"disallowed_keys",
-		"comment_previously_approved",
-		"auto_plugin_theme_update_emails",
-		"auto_update_core_dev",
-		"auto_update_core_minor",
-		"auto_update_core_major",
-		"wp_force_deactivated_plugins",
-		"wp_attachment_pages_enabled",
-		"wp_notes_notify",
-		"initial_db_version"
-	];
 
 	/**
 		WordPress's own settings groups (`wp-admin/options.php` in WordPress

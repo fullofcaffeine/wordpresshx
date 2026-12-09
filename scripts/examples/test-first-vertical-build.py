@@ -42,7 +42,9 @@ EXAMPLE = Path("examples/first-vertical")
 SLUG = "recipe-cards"
 
 # Hand-written: the plugin files besides the private runtime classes. The main
-# file carries the plugin header; includes/ holds the generated adapters and
+# file carries the plugin header; uninstall.php deletes the two settings
+# options when the plugin is deleted; includes/ holds the loader, the file
+# that starts the private runtime (runtime.php), the generated adapters and
 # the markup classes that reflaxe.php compiles from markup/RecipeCard.hx and
 # markup/SettingsIntro.hx (each path spells every package segment and the
 # class name with its length), and reflaxe.php's String runtime, whose UTF-8
@@ -52,10 +54,12 @@ SLUG = "recipe-cards"
 # private runtime's class map and inventory.
 EXPECTED_FILES = (
     f"{SLUG}.php",
+    "uninstall.php",
     "includes/Bootstrap.php",
     "includes/PrivateBridge.php",
     "includes/autoload.php",
     "includes/register-adapters.php",
+    "includes/runtime.php",
     "includes/markup/modules/6_recipe/5_cards/6_markup/10_RecipeCard/10_RecipeCard.php",
     "includes/markup/modules/6_recipe/5_cards/6_markup/13_SettingsIntro/13_SettingsIntro.php",
     "includes/markup/runtime/ReflaxePhpStringRuntime.php",

@@ -76,6 +76,78 @@ typedef PluginOptions = {
 	@:optional final settings:Array<SettingsPageRegistration>;
 
 	/**
+		The public static method that WordPress calls when a site owner
+		activates the plugin, such as `Setup.activate`. It returns `Void` and
+		takes nothing, or `(networkWide:Bool)`, then optionally settings
+		classes of the plugin, as a hook callback does. It runs in the
+		plugin's Haxe runtime; the generated plugin file registers it with
+		`register_activation_hook`.
+
+		WordPress calls it in the request that activates the plugin, after
+		`init` and the other early hooks of that request have fired, so the
+		plugin's own hooks on them do not run in that request. Anything it
+		prints makes WordPress report "The plugin generated unexpected
+		output", and an exception it throws stops the activation. WordPress
+		skips it when another plugin or a script activates the plugin
+		silently or writes the active plugins option directly, so code that
+		every site needs must not rely on it alone. Activated for a whole
+		network, the plugin gets `networkWide` true and the method runs
+		once, on the main site, not on each site.
+	**/
+	@:optional final onActivate:() -> Void;
+
+	/**
+		The public static method that WordPress calls when a site owner
+		deactivates the plugin, such as `Setup.deactivate`. It returns `Void`
+		and takes nothing, or `(networkDeactivating:Bool)`, then optionally
+		settings classes. It runs in the plugin's Haxe runtime; the generated
+		plugin file registers it with `register_deactivation_hook`. WordPress
+		skips it for a silent deactivation, and `networkDeactivating` is true
+		when the plugin is deactivated for a whole network, where the method
+		runs once.
+	**/
+	@:optional final onDeactivate:() -> Void;
+
+	/**
+		A public static method `() -> Void` that the generated `uninstall.php`
+		calls when a site owner deletes the plugin, once on each site, before
+		that site's settings options are deleted. Use it for data that the
+		plugin's settings do not hold.
+
+		It runs in the plugin's Haxe runtime. `uninstall.php` checks the
+		runtime's site requirements once, when it starts, on the site
+		WordPress runs it from (on a network, the main site, whose charset
+		decides for every site). Where the runtime cannot start, the options
+		are still deleted on every site, the method is skipped on every site,
+		and PHP's error log gets a WPHX5207 line that says so.
+
+		An exception it throws stops the uninstall: on a network, the sites
+		after it keep their data, and WordPress keeps the plugin's files.
+		Deleting the plugin again runs the method again on the sites it
+		already cleaned, and a very large network can stop the same way at
+		PHP's time limit, so the method must be idempotent.
+	**/
+	@:optional final onUninstall:() -> Void;
+
+	/**
+		Whether deleting the plugin keeps its settings options. By default
+		(`false`), the generated `uninstall.php` deletes every option of the
+		plugin's settings with `delete_option`, on every site of a
+		multisite network, when a site owner deletes the plugin. It deletes
+		exactly those option names, each of which starts with the plugin's
+		option prefix and is none of the options WordPress 7.0 uses as far as
+		`PluginPlanRules.coreOption` knows them, and never all options that
+		start with the prefix: a plugin whose slug extends this one's, such
+		as `recipe-cards-pro` for `recipe-cards`, has options with the same
+		prefix.
+
+		Set it to `true` to keep the options, for example so that a site
+		owner who reinstalls the plugin finds the settings again. `onUninstall`
+		still runs.
+	**/
+	@:optional final keepDataOnUninstall:Bool;
+
+	/**
 		Gutenberg blocks, in inserter registration order. Each entry is one
 		`Blocks.dynamicBlock` or `Blocks.staticBlock` call. wphx writes a
 		`block.json` for each block, one editor script that registers all of
@@ -673,6 +745,10 @@ private typedef CollectedOptions = {
 	final routes:Array<Collected<PluginRoute>>;
 	final settingsPages:Array<PluginSettingsPage>;
 	final blocks:Array<Collected<PluginBlock>>;
+	final lifecycle:PluginLifecycle;
+
+	/** The lifecycle callbacks with the position of their method reference, for the adapter name checks. */
+	final lifecycleCallbacks:Array<Collected<PluginHookCallback>>;
 }
 
 /** A collected route as its template shows it, for the duplicate and unreachable-route checks. */
@@ -788,12 +864,7 @@ final class WordPress {
 		declaredContracts = [];
 		restNamespace = RestRules.defaultNamespace(slug);
 		routeShapes = [];
-		final declared:CollectedOptions = options == null ? {
-			hooks: [],
-			routes: [],
-			settingsPages: [],
-			blocks: []
-		} : readOptions(options, values);
+		final declared:CollectedOptions = options == null ? noOptions() : readOptions(options, values);
 		final planned = plannedSettings(position);
 		if (planned != null && planned.length > declared.settingsPages.length) {
 			Context.error("The plugin plan records " + count(planned.length, "settings page") + ", but the source lists " + declared.settingsPages.length
@@ -819,7 +890,8 @@ final class WordPress {
 			hooks: [for (hook in declared.hooks) hook.value],
 			routes: [for (route in declared.routes) route.value],
 			settingsPages: declared.settingsPages,
-			blocks: [for (block in declared.blocks) block.value]
+			blocks: [for (block in declared.blocks) block.value],
+			lifecycle: declared.lifecycle
 		};
 		registerWriter(position);
 		return macro({target: wordpresshx.WordPress.WordPressTarget.Plugin} : wordpresshx.WordPress.PluginDefinition);
@@ -1499,7 +1571,11 @@ final class WordPress {
 						restNamespace = checkedRestNamespace(field.expr);
 						continue;
 					}
-					if (field.field == "settings" || field.field == "hooks" || field.field == "routes" || field.field == "blocks") {
+					if (field.field == "settings"
+						|| field.field == "hooks"
+						|| field.field == "routes"
+						|| field.field == "blocks"
+						|| LIFECYCLE_OPTIONS.indexOf(field.field) >= 0) {
 						continue;
 					}
 					if (!values.exists(field.field)) {
@@ -1562,29 +1638,167 @@ final class WordPress {
 					Context.error("WordPress.plugin restNamespace is the namespace of the plugin's routes, but it declares none; remove it or add routes",
 						namespaceExpr.pos);
 				}
+				final lifecycle = collectLifecycle(fields, declaredPages.length > 0);
 				{
 					hooks: hooks == null ? [] : hooks,
 					routes: routes == null ? [] : routes,
 					settingsPages: settingsPages == null ? [] : [for (page in settingsPages) page.value],
-					blocks: blocks == null ? [] : blocks
+					blocks: blocks == null ? [] : blocks,
+					lifecycle: lifecycle.value,
+					lifecycleCallbacks: lifecycle.callbacks
 				};
 			case EConst(CIdent("null")):
-				{
-					hooks: [],
-					routes: [],
-					settingsPages: [],
-					blocks: []
-				};
+				noOptions();
 			case _:
 				Context.error("WordPress.plugin options must be an inline typed object", options.pos);
 		};
 	}
 
+	/** The lifecycle options of `WordPress.plugin`, read after the settings: an activation or deactivation callback may take settings classes. */
+	static final LIFECYCLE_OPTIONS = ["onActivate", "onDeactivate", "onUninstall", "keepDataOnUninstall"];
+
+	/** What a declaration without options collects. */
+	static function noOptions():CollectedOptions {
+		return {
+			hooks: [],
+			routes: [],
+			settingsPages: [],
+			blocks: [],
+			lifecycle: {
+				activate: null,
+				deactivate: null,
+				uninstall: null,
+				keepDataOnUninstall: false
+			},
+			lifecycleCallbacks: []
+		};
+	}
+
 	/**
-		Hook callbacks, route handlers, and permission checks become methods of
-		one PHP adapter class, and PHP method names are case-insensitive. Hook
-		callbacks are checked against each other when collected; this checks
-		routes against hooks and each other, whichever option comes first.
+		The plugin's `onActivate`, `onDeactivate`, `onUninstall`, and
+		`keepDataOnUninstall` options. `hasSettings` says whether the plugin
+		declares settings, whose options uninstalling deletes.
+	**/
+	static function collectLifecycle(fields:Array<ObjectField>, hasSettings:Bool):{value:PluginLifecycle, callbacks:Array<Collected<PluginHookCallback>>} {
+		final declared = new Map<String, Expr>();
+		for (field in fields) {
+			if (LIFECYCLE_OPTIONS.indexOf(field.field) >= 0) {
+				if (declared.exists(field.field)) {
+					Context.error("WordPress.plugin " + field.field + " may be declared once", field.expr.pos);
+				}
+				declared.set(field.field, field.expr);
+			}
+		}
+		final callbacks:Array<Collected<PluginHookCallback>> = [];
+		function collect(option:String, argument:Null<String>):Null<PluginHookCallback> {
+			final expression = declared.get(option);
+			if (expression == null) {
+				return null;
+			}
+			final callback = lifecycleCallback(expression, option, argument);
+			callbacks.push({value: callback, position: expression.pos});
+			return callback;
+		}
+		final activate = collect("onActivate", "networkWide");
+		final deactivate = collect("onDeactivate", "networkDeactivating");
+		final uninstall = collect("onUninstall", null);
+		final keep = declared.get("keepDataOnUninstall");
+		final keepData = keep == null ? false : switch keep.expr {
+			case EConst(CIdent("true")): true;
+			case EConst(CIdent("false")): false;
+			case _: Context.error("WordPress.plugin keepDataOnUninstall must be the literal true or false", keep.pos);
+		};
+		if (keep != null && keepData && !hasSettings) {
+			Context.error("WordPress.plugin keepDataOnUninstall keeps the options of the plugin's settings when the plugin is deleted, but it declares no settings; remove it",
+				keep.pos);
+		}
+		return {
+			value: {
+				activate: activate,
+				deactivate: deactivate,
+				uninstall: uninstall,
+				keepDataOnUninstall: keepData
+			},
+			callbacks: callbacks
+		};
+	}
+
+	/**
+		One lifecycle callback: a public static method of the plugin's Haxe
+		runtime that returns Void. WordPress passes an activation or
+		deactivation callback one Bool, named `argument`, which the method
+		may take, followed by settings classes, as a hook callback does.
+		uninstall.php passes an uninstall callback nothing (`argument` null).
+	**/
+	static function lifecycleCallback(expression:Expr, option:String, argument:Null<String>):PluginHookCallback {
+		final label = "WordPress.plugin " + option;
+		final method = staticMethod(expression, label + " callback");
+		final subject = label + " callback " + method.display;
+		final markup = markupPackage();
+		if (markup != null && inMarkupPackage(method.className)) {
+			Context.error(subject
+				+ " is in the markup package "
+				+ markup
+				+ ", which reflaxe.php compiles for server HXX; a lifecycle callback runs in the plugin's Haxe runtime and prints nothing, so move it out of "
+				+ markup,
+				expression.pos);
+		}
+		final local = Context.getLocalClass();
+		final editor = local == null ? null : local.get().pack.concat(["editor"]).join(".");
+		if (editor != null && StringTools.startsWith(method.className, editor + ".")) {
+			Context.error(subject
+				+ " is in the editor package "
+				+ editor
+				+ ", which compiles to the browser; WordPress runs a lifecycle callback on the server, so move it out of "
+				+ editor,
+				expression.pos);
+		}
+		if (!isVoid(method.result)) {
+			Context.error(subject + " must return Void: WordPress ignores what a lifecycle callback returns", expression.pos);
+		}
+		if (argument == null) {
+			if (method.arguments.length > 0) {
+				Context.error(subject
+					+ " takes "
+					+ count(method.arguments.length, "parameter")
+					+ ", but uninstall.php calls it with none: it runs once on each site, before the plugin's options are deleted",
+					expression.pos);
+			}
+			return {
+				className: method.className,
+				methodName: method.methodName,
+				parameters: [],
+				settings: [],
+				returnType: HookVoid,
+				location: method.location
+			};
+		}
+		// The action WordPress fires for the plugin in its default folder: activate_<slug>/<slug>.php.
+		final slug = Context.definedValue("wordpress-hx-project-id");
+		final contract:HookContract = {
+			name: (option == "onActivate" ? "activate_" : "deactivate_") + slug + "/" + slug + ".php",
+			isFilter: false,
+			arguments: [{name: argument, t: Context.getType("Bool")}],
+			result: Context.getType("Void"),
+			declaration: null
+		};
+		final checked = checkParameters(method.arguments, contract, label, method.display, expression.pos);
+		return {
+			className: method.className,
+			methodName: method.methodName,
+			parameters: checked.parameters,
+			settings: checked.settings,
+			returnType: HookVoid,
+			location: method.location
+		};
+	}
+
+	/**
+		Hook callbacks, lifecycle callbacks, route handlers, and permission
+		checks become methods of one PHP adapter class, and PHP method names
+		are case-insensitive. Hook callbacks are checked against each other
+		when collected; this checks lifecycle callbacks and routes against
+		them and each other, whichever option comes first.
 	**/
 	static function checkAdapterNames(options:CollectedOptions):Void {
 		final owners = new Map<String, String>();
@@ -1592,6 +1806,20 @@ final class WordPress {
 		for (hook in options.hooks) {
 			owners.set(PhpTargetRules.adapterMethodKey(hook.value.callback.methodName), qualified(hook.value.callback));
 			positions.set(PhpTargetRules.adapterMethodKey(hook.value.callback.methodName), hook.position);
+		}
+		// A method that is a hook callback too shares its adapter method.
+		for (callback in options.lifecycleCallbacks) {
+			final name = PhpTargetRules.adapterMethodKey(callback.value.methodName);
+			final owner = owners.get(name);
+			if (owner != null && owner != qualified(callback.value)) {
+				Context.error(owner
+					+ " and lifecycle callback "
+					+ qualified(callback.value)
+					+ " would share one PHP adapter method name; PHP method names are case-insensitive, so rename one of them",
+					callback.position);
+			}
+			owners.set(name, qualified(callback.value));
+			positions.set(name, callback.position);
 		}
 		for (collectedRoute in options.routes) {
 			final route = collectedRoute.value;
@@ -2124,10 +2352,11 @@ final class WordPress {
 				Context.error(role
 					+ " stores the option "
 					+ name
-					+ ", which WordPress itself stores"
+					+ ", which WordPress itself uses"
 					+ (StringTools.endsWith(name, "user_roles") ? " for the user roles of a site whose table prefix is "
 						+ name.substr(0, name.length - "user_roles".length) : "")
-					+ "; saving the page would overwrite it, so rename the field or name another option with @:option(\"...\")",
+					+
+					"; saving the page would overwrite it and deleting the plugin would delete it, so rename the field or name another option with @:option(\"...\")",
 					optionText == null ? field.pos : metaPosition(field, ":option"));
 			}
 			for (existing in settings) {

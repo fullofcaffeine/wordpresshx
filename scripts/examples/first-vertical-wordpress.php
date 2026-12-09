@@ -15,13 +15,16 @@ declare(strict_types=1);
 //       post of an unregistered custom type; print their ids.
 //   options <name>...
 //       Print each option's raw database value, or null when it has no row.
+//   decoy <name> <value>
+//       Store an option that the plugin does not own, which deleting the
+//       plugin must keep; print its raw database value.
 //
 // The plugin itself is installed, activated and removed through WordPress's
 // own installer and plugin functions (plugin-zip-wordpress.php and
 // activate-plugin.php); this helper never touches its files.
 
 if ($argc < 2) {
-    fwrite(STDERR, "usage: first-vertical-wordpress.php prepare <login> <password> | posts <login> <password> | options <name>...\n");
+    fwrite(STDERR, "usage: first-vertical-wordpress.php prepare <login> <password> | posts <login> <password> | options <name>... | decoy <name> <value>\n");
     exit(2);
 }
 
@@ -152,6 +155,15 @@ if ('options' === $command && $argc > 2) {
         $rows[$name] = null === $row ? null : $row['option_value'];
     }
     echo wp_json_encode($rows, JSON_UNESCAPED_SLASHES), "\n";
+    exit(0);
+}
+
+if ('decoy' === $command && 4 === $argc) {
+    if (!add_option($argv[2], $argv[3], '', false)) {
+        fwrite(STDERR, "the decoy option exists already\n");
+        exit(1);
+    }
+    echo wp_json_encode(array($argv[2] => get_option($argv[2])), JSON_UNESCAPED_SLASHES), "\n";
     exit(0);
 }
 
