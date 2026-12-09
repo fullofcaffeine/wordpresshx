@@ -17,11 +17,16 @@ if ! command -v gitleaks >/dev/null 2>&1; then
   exit 1
 fi
 
-mac_users="/Us""ers/"
-linux_home="/ho""me/"
-mac_temp="/var/fol""ders/"
-mac_private_temp="/private/var/fol""ders/"
-windows_users='[A-Za-z]:\\Us''ers\\'
+# The decoded state is JSON, which writes each backslash in a value as two, and
+# a value copied from other JSON may already hold escaped separators: "\/" from
+# encoders that escape slashes, or doubled backslashes from a Windows log. So a
+# Windows separator is any run of backslashes or slashes, and a slash may follow
+# any number of backslashes.
+mac_users='/Us''ers\\*/'
+linux_home='/ho''me\\*/'
+mac_temp='/var\\*/fol''ders\\*/'
+mac_private_temp='/private\\*/var\\*/fol''ders\\*/'
+windows_users='[A-Za-z]:[\\/]+Us''ers[\\/]+'
 absolute_local_pattern="(${mac_users}[^[:space:]\"'<>]+|${linux_home}[^[:space:]\"'<>]+|${mac_temp}[^[:space:]\"'<>]+|${mac_private_temp}[^[:space:]\"'<>]+|${windows_users}[^[:space:]\"'<>]+)"
 
 # An explicitly elided path is allowed: a machine-local prefix whose next path
