@@ -434,7 +434,7 @@ class PhpPrinter {
 			case PhpCallableArray(target, method):
 				"array( " + printExpr(target, depth) + ", " + quote(method.value) + " )";
 			case PhpParenthesized(inner): "( " + printExpr(inner, depth) + " )";
-			case PhpCommented(text, inner): "/* " + comment(text) + " */ " + printExpr(inner, depth);
+			case PhpCommented(text, inner): printCommentedGroup(text, inner, depth);
 			case PhpBinop(op, left, right):
 				printBinaryOperand(op, left, false, depth)
 				+ " "
@@ -514,7 +514,7 @@ class PhpPrinter {
 			case PhpAssignExpr(_, _): ASSIGNMENT_POWER;
 			case PhpRequire(_, _): REQUIRE_POWER;
 			// A comment binds as the value it precedes.
-			case PhpCommented(_, inner): bindingPower(inner);
+			case PhpCommented(_, _): ATOM_POWER;
 			case _: ATOM_POWER;
 		}
 	}
@@ -871,7 +871,56 @@ class PhpPrinter {
 	}
 
 	function printCallArgs(args:Array<PhpExpr>, depth:Int):String {
-		return args.length == 0 ? "()" : "( " + args.map(arg -> printExpr(arg, depth)).join(", ") + " )";
+		if (args.length == 0) {
+			return "()";
+		}
+		if (!Lambda.exists(args, hasCommented)) {
+			return "( " + args.map(arg -> printExpr(arg, depth)).join(", ") + " )";
+		}
+		// One argument on each line, so a commented argument stands on its own line after its comment.
+		final inner = depth + 1;
+		return "(\n" + [for (arg in args) tabs(inner) + printArgumentLine(arg, inner)].join(",\n") + "\n" + tabs(depth) + ")";
+	}
+
+	function printArgumentLine(arg:PhpExpr, depth:Int):String {
+		return switch (arg) {
+			case PhpCommented(text, value): "/* " + comment(text) + " */\n" + tabs(depth) + printExpr(value, depth);
+			case _: printExpr(arg, depth);
+		}
+	}
+
+	/**
+		A commented value outside an argument list: in parentheses, with the
+		comment on its own line and the value on the next. Gettext extractors
+		such as `wp i18n make-pot` give a comment to every call on its own line
+		and the next, so nothing else may share either line: an uncommented
+		call is then at least two lines after the comment.
+	**/
+	function printCommentedGroup(text:String, value:PhpExpr, depth:Int):String {
+		final inner = depth + 1;
+		return "(\n" + tabs(inner) + "/* " + comment(text) + " */\n" + tabs(inner) + printExpr(value, inner) + "\n" + tabs(depth) + ")";
+	}
+
+	/** Whether an expression holds a commented value outside a closure body, whose statements stand on their own lines. */
+	function hasCommented(expr:PhpExpr):Bool {
+		return switch (expr) {
+			case PhpCommented(_, _): true;
+			case PhpVar(_) | PhpNull | PhpBool(_) | PhpInt(_) | PhpString(_) | PhpConst(_) | PhpMagicConst(_) | PhpClassConst(_, _) |
+				PhpStaticProperty(_, _) | PhpLongArray(_) | PhpStaticClosure(_, _) | PhpClosure(_, _, _, _, _):
+				false;
+			case PhpArrayRead(base, key): hasCommented(base) || hasCommented(key);
+			case PhpArrayAppend(base): hasCommented(base);
+			case PhpNew(_, args) | PhpStaticCall(_, _, args) | PhpFunctionCall(_, args): Lambda.exists(args, hasCommented);
+			case PhpNewDynamic(target, args) | PhpMethodCall(target, _, args) | PhpInvoke(target, args): hasCommented(target) || Lambda.exists(args,
+					hasCommented);
+			case PhpObjectProperty(target, _) | PhpCallableArray(target, _): hasCommented(target);
+			case PhpDynamicObjectProperty(target, property): hasCommented(target) || hasCommented(property);
+			case PhpRequire(inner, _) | PhpParenthesized(inner) | PhpInstanceOf(inner, _) | PhpPostDecrement(inner) | PhpReference(inner) | PhpNot(inner) |
+				PhpNegate(inner) | PhpCastArray(inner) | PhpCastBool(inner) | PhpCastInt(inner) | PhpCastString(inner):
+				hasCommented(inner);
+			case PhpBinop(_, left, right) | PhpNullCoalesce(left, right) | PhpAssignExpr(left, right): hasCommented(left) || hasCommented(right);
+			case PhpTernary(condition, ifTrue, ifFalse): hasCommented(condition) || hasCommented(ifTrue) || hasCommented(ifFalse);
+		}
 	}
 
 	function exprIsMultiline(expr:PhpExpr):Bool {

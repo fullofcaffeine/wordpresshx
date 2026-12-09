@@ -1038,9 +1038,9 @@ class PhpTypedAstLowerer {
 	/**
 		Whether a call names a comment marker: a public static extern method
 		with `@:phpComment` whose signature is `(comment:String, value:String):String`.
-		The generated PHP prints the call as the value preceded by the comment,
-		as a block comment on the same line, such as the `translators:`
-		comment that gettext extraction tools read just before a gettext call.
+		The generated PHP prints the comment as a block comment on its own
+		line and the value on the next line, with nothing else on either
+		line, as gettext extraction tools need for a `translators:` comment.
 	**/
 	static function isCommentMarker(classType:ClassType, field:ClassField):Bool {
 		if (!field.meta.has(":phpComment")) {
@@ -2231,7 +2231,7 @@ class PhpTypedAstLowerer {
 	}
 
 	function unsupportedCall(expression:TypedExpr):PhpStmt {
-		Context.error("reflaxe.php tracer supports only Sys.println or a typed @:phpGlobalFunction extern call with admitted String arguments", expression.pos);
+		Context.error("reflaxe.php tracer supports only Sys.println or a typed @:phpGlobalFunction extern call with String or Int arguments", expression.pos);
 		return PhpReturnVoid;
 	}
 

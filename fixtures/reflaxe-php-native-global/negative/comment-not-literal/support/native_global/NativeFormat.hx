@@ -5,7 +5,7 @@ extern class NativeFormat {
 	@:phpGlobalFunction("sprintf")
 	public static function format(format:String, value:String):String;
 
-	/** Prints `value` preceded by `comment` as a block comment on the same line. */
+	/** Prints `comment` as a block comment on its own line, and `value` on the next line. */
 	@:phpComment
 	public static function commented(comment:String, value:String):String;
 }

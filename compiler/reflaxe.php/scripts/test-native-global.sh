@@ -59,7 +59,7 @@ assert_negative() {
 }
 
 assert_negative "missing-annotation" \
-	"reflaxe.php tracer supports only Sys.println or a typed @:phpGlobalFunction extern call with admitted String arguments"
+	"reflaxe.php tracer supports only Sys.println or a typed @:phpGlobalFunction extern call with String or Int arguments"
 assert_negative "invalid-name" \
 	"reflaxe.php @:phpGlobalFunction contains an invalid PHP function name"
 # A native function used as a value must return String itself: returning a
@@ -82,6 +82,8 @@ assert_negative "bool-argument" \
 # A comment marker's comment is printed into the PHP source, so it must be a
 # literal that the compiler can check.
 assert_negative "comment-not-literal" \
+	"reflaxe.php comment marker takes one literal line of text that cannot end a PHP block comment"
+assert_negative "comment-ends-comment" \
 	"reflaxe.php comment marker takes one literal line of text that cannot end a PHP block comment"
 
 if rg -n 'reflaxe\.php\.(ir|compiler)' "${authored_root}"; then

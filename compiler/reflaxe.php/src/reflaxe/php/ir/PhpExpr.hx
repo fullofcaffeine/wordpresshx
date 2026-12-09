@@ -34,7 +34,11 @@ enum PhpExpr {
 	PhpCallableArray(target:PhpExpr, method:PhpIdentifier);
 	PhpParenthesized(expr:PhpExpr);
 
-	/** A value preceded by a one-line block comment on the same line, such as a gettext call's `translators:` comment. */
+	/**
+		A value preceded by a one-line block comment, such as a gettext call's
+		`translators:` comment. The printer puts the comment on its own line and
+		the value on the next, with nothing else on either line.
+	**/
 	PhpCommented(comment:String, expr:PhpExpr);
 
 	PhpBinop(op:String, left:PhpExpr, right:PhpExpr);
