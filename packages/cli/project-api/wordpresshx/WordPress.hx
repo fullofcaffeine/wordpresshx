@@ -1781,6 +1781,9 @@ final class WordPress {
 					options.push({field: entry.field, expr: entry.expr});
 			}
 		}
+		if (!isDynamic) {
+			refuseTranslatedSaves(name, fields.get("save"), fields.get("deprecations"));
+		}
 		final builderOptions:Expr = {expr: EObjectDecl(options), pos: optionsExpr.pos};
 		final call = isDynamic ? macro @:pos(optionsExpr.pos) wordpress.hx.gutenberg.block.DynamicBlock.register($attributesExpr,
 			$builderOptions) : macro @:pos(optionsExpr.pos) wordpress.hx.gutenberg.block.StaticBlock.register($attributesExpr, $builderOptions);
@@ -2116,6 +2119,78 @@ final class WordPress {
 	}
 
 	/** `Blocks.deprecated(Old, {...})` entries as the Gutenberg builder's `StaticBlock.deprecated` markers, at the same positions. */
+	/**
+		Refuses a translation in a static block's save view, and in the save of
+		each `Blocks.deprecated` entry.
+
+		Why: a static block's save view writes the HTML that the editor stores
+		in the post. Translated there, the stored HTML holds the editor's
+		language; WordPress validates a block by running save again, so a user
+		with another language, or the same user after a language pack changes,
+		sees the block as invalid.
+
+		What/How: after typing, the body of each save function, with the
+		functions written inside it, must not call `@wordpress/i18n`'s `__`,
+		`_x`, `_n` or `_nx`, which `tr` and `trn` write in the editor package and
+		which an author may also call directly. Functions that a save view
+		calls are not checked.
+	**/
+	static function refuseTranslatedSaves(name:String, save:Null<Expr>, deprecations:Null<Expr>):Void {
+		final views:Array<{view:Expr, label:String}> = [];
+		if (save != null) {
+			views.push({view: save, label: "The save view of the block " + name});
+		}
+		if (deprecations != null) {
+			switch deprecations.expr {
+				case EArrayDecl(values):
+					for (value in values) {
+						switch value.expr {
+							case ECall(_, [_, {expr: EObjectDecl(entries)}]):
+								for (entry in entries) {
+									if (entry.field == "save") {
+										views.push({view: entry.expr, label: "A deprecated save view of the block " + name});
+									}
+								}
+							case _:
+						}
+					}
+				case _:
+			}
+		}
+		for (entry in views) {
+			final field = switch unwrap(Context.typeExpr(entry.view)).expr {
+				case TField(_, FStatic(_, reference)): reference;
+				case _: null;
+			};
+			if (field == null) {
+				continue;
+			}
+			final label = entry.label;
+			Context.onAfterTyping(_ -> {
+				final body = field.get().expr();
+				if (body != null) {
+					refuseTranslation(body, label);
+				}
+			});
+		}
+	}
+
+	static function refuseTranslation(expression:TypedExpr, label:String):Void {
+		switch expression.expr {
+			case TCall({expr: TField(_, FStatic(owner, member))}, _)
+				if (GETTEXT.indexOf(member.toString()) >= 0 && owner.get().module == "wordpress.hx.gutenberg.i18n.I18n"):
+				Context.error(label
+					+
+					" translates its text (tr, trn or __): the editor would store its language in the post's HTML, and a reader with another language, or a later language pack, would see the block as invalid; store the text in an attribute, or use Blocks.dynamicBlock, which translates on the server",
+					expression.pos);
+			case _:
+		}
+		TypedExprTools.iter(expression, child -> refuseTranslation(child, label));
+	}
+
+	/** `@wordpress/i18n`'s translation functions, as `wordpress.hx.gutenberg.i18n.I18n` declares them. */
+	static final GETTEXT = ["__", "_x", "_n", "_nx"];
+
 	static function deprecationsForBuilder(expression:Expr):Expr {
 		return switch expression.expr {
 			case EArrayDecl(values): {

@@ -272,9 +272,8 @@ from WordPress 7.0 behavior. In order, it:
 - The limits of the capabilities apply: `String`, `Int` and `Bool` block
   attributes only; no server-rendered preview in the editor; no stylesheet,
   so the card is unstyled; the edit view's texts have no `translators:`
-  comment yet (they need Genes' typed leading comment, `wordpresshx-khj.1.70`). The example has one
-  block; a
-  plugin with two is checked by the blocks lane
-  (`scripts/scaffold/test-plugin-dynamic-block.py`).
+  comment yet (they need Genes' typed leading comment,
+  `wordpresshx-khj.1.70`). The example has one block; a plugin with two is
+  checked by the blocks lane (`scripts/scaffold/test-plugin-dynamic-block.py`).
 - The ZIP has no `readme.txt`, so it suits upload but not the WordPress.org
   plugin directory.

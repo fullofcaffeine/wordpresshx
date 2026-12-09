@@ -37,6 +37,11 @@ repository's pinned images and, in order:
    that its files, its two settings options, its route, its block output and
    its title filter are gone, while an option of a plugin with the same option
    prefix (recipe_cards_pro_license) and the site title are kept.
+5. for the wphx build only: installs a second build whose block is named
+   acme-kitchen/recipe (test-first-vertical-build.build_namespace_variant,
+   which checks that its block.json still names the slug recipe-cards as its
+   textdomain) and reads its edit view in German in Playwright: WordPress
+   gives the block's editor script the translations of that textdomain.
 
 With `--twin <recipe-cards.zip>` instead of the wphx entry, it runs the
 WordPress checks (steps 0 to 4) on that ZIP: the hand-written PHP and
@@ -694,12 +699,7 @@ def doing_it_wrong(site: Site) -> list[str]:
 
 def check_german(site: Site, scratch: Path, admin: Session, visitor: Session, mo: dict[str, object]) -> list[str]:
     """In German, every translated text shows, and < > and & in a translation show as text where server HXX or the settings code prints it."""
-    site.run("exec", "--no-TTY", SERVICE, "mkdir", "-p", "/var/www/html/wp-content/languages/plugins")
-    site.copy(mo["core"], "/var/www/html/wp-content/languages/de_DE.mo")
-    # Where WordPress.org language packs put a plugin's translations; no load_plugin_textdomain is needed.
-    site.copy(mo["plugin"], f"/var/www/html/wp-content/languages/plugins/{SLUG}-de_DE.mo")
-    for json_file in mo["json"]:
-        site.copy(json_file, f"/var/www/html/wp-content/languages/plugins/{json_file.name}")
+    install_german(site, mo)
     _, language = site.php("/opt/wordpresshx/first-vertical-wordpress.php", "language", "de_DE")
     require(language == {"WPLANG": "de_DE"}, f"setting the site language failed: {language!r}")
     site.run("exec", "--no-TTY", SERVICE, "mkdir", "-p", "/var/www/html/wp-content/mu-plugins")
@@ -740,7 +740,7 @@ def check_german(site: Site, scratch: Path, admin: Session, visitor: Session, mo
         for name, content in (("card page", page), ("settings page", settings)):
             require("<b>" not in content, f"a translation's <b> reached the {name} as markup")
         # The block's edit view in the editor, from the editor script's JSON translation.
-        editor = run_playwright(site, scratch, "first-vertical-german-playwright.mjs", "german-editor", [str(post["id"])])
+        editor = run_playwright(site, scratch, "first-vertical-german-playwright.mjs", "german-editor", [str(post["id"]), "recipe-cards/recipe"])
         # Creating the post, the card page and the settings page: no translations loaded too early, nothing else done wrong.
         reports = doing_it_wrong(site)
         require(reports == [], f"WordPress reported _doing_it_wrong with the plugin active: {reports!r}")
@@ -749,6 +749,43 @@ def check_german(site: Site, scratch: Path, admin: Session, visitor: Session, mo
         site.php("/opt/wordpresshx/first-vertical-wordpress.php", "language", "default")
     require(editor.get("editView") == "german-escaped", f"German edit view: {editor!r}")
     return ["card-singular-and-tag-escaped", "title-filter", "settings-title-menu-labels-intro-escaped", "edit-view-german-escaped", "no-doing-it-wrong-reports"]
+
+
+def install_german(site: Site, mo: dict[str, object]) -> None:
+    """The German core translation, and the plugin's .mo and JSON files where WordPress.org language packs put them."""
+    site.run("exec", "--no-TTY", SERVICE, "mkdir", "-p", "/var/www/html/wp-content/languages/plugins")
+    site.copy(mo["core"], "/var/www/html/wp-content/languages/de_DE.mo")
+    # No load_plugin_textdomain is needed.
+    site.copy(mo["plugin"], f"/var/www/html/wp-content/languages/plugins/{SLUG}-de_DE.mo")
+    for json_file in mo["json"]:
+        site.copy(json_file, f"/var/www/html/wp-content/languages/plugins/{json_file.name}")
+
+
+def check_namespace_variant(site: Site, scratch: Path, admin: Session, package: Path, mo: dict[str, object]) -> str:
+    """Recipe Cards with its block named acme-kitchen/recipe: its edit view is German, because block.json names the slug.
+
+    WordPress gives the block's editor script the translations of block.json's
+    textdomain; with the namespace there instead of the slug, the edit view
+    would stay English. Deleting the main plugin removed its language files,
+    so they are installed again.
+    """
+    install_and_activate(site, package, True)
+    install_german(site, mo)
+    _, language = site.php("/opt/wordpresshx/first-vertical-wordpress.php", "language", "de_DE")
+    require(language == {"WPLANG": "de_DE"}, f"setting the site language failed: {language!r}")
+    try:
+        status, post = admin.rest(
+            "POST",
+            "/wp/v2/posts",
+            {"title": "Tofu", "status": "draft", "content": '<!-- wp:acme-kitchen/recipe {"dish":"Tofu","minutes":1,"vegetarian":true} /-->'},
+        )
+        require(status == 201, f"creating the namespace variant's post: {status} {post!r}")
+        evidence = run_playwright(site, scratch, "first-vertical-german-playwright.mjs", "namespace-editor", [str(post["id"]), "acme-kitchen/recipe"])
+        require(evidence.get("editView") == "german-escaped", f"German edit view of acme-kitchen/recipe: {evidence!r}")
+    finally:
+        site.php("/opt/wordpresshx/first-vertical-wordpress.php", "language", "default")
+        site.php("/opt/wordpresshx/plugin-zip-wordpress.php", "remove", PLUGIN, user="www-data")
+    return "acme-kitchen-recipe-edit-view-german"
 
 
 def run_playwright(site: Site, scratch: Path, script: str, name: str, arguments: list[str]) -> dict[str, object]:
@@ -877,6 +914,8 @@ def run(build: Callable[[Path], dict[str, object]], wordpresshx_runtime: bool) -
             lap("german")
             removal = remove_and_check(site, visitor, titles["recipePost"], editor["link"])
             lap("removal")
+            namespace = check_namespace_variant(site, scratch, admin, built["namespaceVariant"], mo) if "namespaceVariant" in built else None
+            lap("namespace")
         finally:
             site.down()
     return {
@@ -891,6 +930,7 @@ def run(build: Callable[[Path], dict[str, object]], wordpresshx_runtime: bool) -
         "extraction": extraction,
         "german": german,
         "removal": removal,
+        **({"namespaceVariant": namespace} if namespace else {}),
         "seconds": {**seconds, "total": round(time.monotonic() - started)},
         "outcome": "passed",
     }
@@ -906,7 +946,13 @@ def twin_package(package: Path) -> dict[str, object]:
 def main() -> None:
     if len(sys.argv) == 2:
         cli = Path(sys.argv[1])
-        result = run(lambda scratch: first_vertical_build.build(cli, scratch / "build"), wordpresshx_runtime=True)
+        result = run(
+            lambda scratch: {
+                **first_vertical_build.build(cli, scratch / "build"),
+                "namespaceVariant": first_vertical_build.build_namespace_variant(cli, scratch / "variant"),
+            },
+            wordpresshx_runtime=True,
+        )
     elif len(sys.argv) == 3 and sys.argv[1] == "--twin":
         package = Path(sys.argv[2]).resolve()
         result = run(lambda scratch: twin_package(package), wordpresshx_runtime=False)

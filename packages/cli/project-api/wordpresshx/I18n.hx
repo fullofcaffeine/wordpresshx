@@ -33,7 +33,8 @@ import haxe.macro.Type;
 	JavaScript: there they write `@wordpress/i18n`'s `__`, `_x`, `_n` or `_nx`
 	and its `sprintf`, `make-pot` finds the strings in the built editor
 	script, and WordPress gives the script its translations from the plugin's
-	JSON files (block.json's `textdomain` for a block's script, and
+	JSON files (block.json's `textdomain`, which wphx always sets to the slug,
+	for a block's script, and
 	`wp_set_script_translations` for the editor entries' script). React
 	prints the result as text. Where no WordPress runs, such as the Haxe
 	interpreter of `wphx test`, they give the English text.
@@ -78,7 +79,9 @@ import haxe.macro.Type;
 	static or instance field initializer or in `__init__`, which can run when
 	its class loads, before WordPress may load translations (WordPress 7.0
 	then reports that loading the domain's translations "was triggered too
-	early"). In the editor package an initializer may call `tr`: WordPress
+	early"). The editor compile refuses a translation in a static block's
+	save view (the saved HTML would hold the editor's language). In the
+	editor package an initializer may call `tr`: WordPress
 	prints the script's translations (`setLocaleData`) before the script, so
 	they are there when it runs. A PHP call reachable from a hook that fires
 	before `after_setup_theme`, such as `plugins_loaded`, is not refused
@@ -155,7 +158,7 @@ final class I18n {
 			return privateCall(messages, countExpr, context, arguments, domain(label, position));
 		}
 		if (Context.defined("js")) {
-			return editorCall(messages, countExpr, context, [for (value in values) value.expr], domain(label, position));
+			return editorCall(messages, countExpr, context, [for (value in values) value.expr], domain(label, position), position);
 		}
 		// No WordPress: the English text, as English plurals choose it.
 		final english = countExpr == null ? macro $v{messages[0]} : macro wordpresshx._internal.TextFormat.plural($countExpr, $v{messages[0]}, $v{messages[1]});
@@ -168,16 +171,17 @@ final class I18n {
 		`@wordpress/i18n`'s `__`, `_x`, `_n` or `_nx`, and its `sprintf` for a
 		text with values, which takes an `Int` value as a number.
 	**/
-	static function editorCall(messages:Array<String>, count:Null<Expr>, context:Null<String>, values:Array<Expr>, domain:String):Expr {
+	static function editorCall(messages:Array<String>, count:Null<Expr>, context:Null<String>, values:Array<Expr>, domain:String, position:Position):Expr {
+		// At the tr call's position, so a check of the typed call (a static block's save view) names the author's line.
 		final call = if (count == null) {
-			context == null ? macro wordpress.hx.gutenberg.i18n.I18n.__($v{messages[0]},
-				$v{domain}) : macro wordpress.hx.gutenberg.i18n.I18n._x($v{messages[0]}, $v{context}, $v{domain});
+			context == null ? macro @:pos(position) wordpress.hx.gutenberg.i18n.I18n.__($v{messages[0]},
+				$v{domain}) : macro @:pos(position) wordpress.hx.gutenberg.i18n.I18n._x($v{messages[0]}, $v{context}, $v{domain});
 		} else {
-			context == null ? macro wordpress.hx.gutenberg.i18n.I18n._n($v{messages[0]}, $v{messages[1]}, $count,
-				$v{domain}) : macro wordpress.hx.gutenberg.i18n.I18n._nx($v{messages[0]}, $v{messages[1]}, $count, $v{context}, $v{domain});
+			context == null ? macro @:pos(position) wordpress.hx.gutenberg.i18n.I18n._n($v{messages[0]}, $v{messages[1]}, $count,
+				$v{domain}) : macro @:pos(position) wordpress.hx.gutenberg.i18n.I18n._nx($v{messages[0]}, $v{messages[1]}, $count, $v{context}, $v{domain});
 		};
 		final all = [call].concat(values);
-		return values.length == 0 ? call : macro wordpress.hx.gutenberg.i18n.I18n.sprintfValues($a{all});
+		return values.length == 0 ? call : macro @:pos(position) wordpress.hx.gutenberg.i18n.I18n.sprintfValues($a{all});
 	}
 
 	static function privateCall(messages:Array<String>, count:Null<Expr>, context:Null<String>, arguments:Array<Expr>, domain:String):Expr {
@@ -358,7 +362,8 @@ final class I18n {
 				+ key
 				+ " may be null ("
 				+ haxe.macro.TypeTools.toString(type)
-				+ "); null prints as \"null\" in the Haxe interpreter but as nothing in PHP, so give a value that cannot be null",
+				+
+				"); null prints as \"null\" in the Haxe interpreter but as nothing in PHP, and the same code may compile to both, so give a value that cannot be null",
 				position);
 		}
 		final kind = if (isExactly(type, "String")) {

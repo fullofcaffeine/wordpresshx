@@ -994,7 +994,9 @@ same file under its own handle, and the editor would load the script, and
 register every block, once per block. The `wphx-` prefix keeps the handle
 apart from WordPress's own (`code-editor`, `media-editor`) and from other
 plugins'. Every `block.json` also names the plugin slug as its `textdomain`,
-so when the script depends on `wp-i18n` (a view uses `__`), WordPress attaches
+whatever the block's namespace (a `textdomain` option other than the slug is
+a compile error: `tr` and `trn` translate with the slug), so when the script
+depends on `wp-i18n` (a view uses `tr`), WordPress attaches
 the script's translations once, with that text domain, and loads a language
 pack's file for it,
 `wp-content/languages/plugins/<slug>-<locale>-<md5 of editor/editor.js>.json`;
@@ -2096,14 +2098,22 @@ the built editor script keeps them, as webpack writes an imported function:
   from `@wordpress/i18n`, and its `sprintf` for a text with values, so the
   editor script depends on `wp-i18n`. WordPress gives the script its
   translations from the plugin's JSON files: a block's script through
-  block.json's `textdomain` (the slug), and the editor entries' script
+  block.json's `textdomain` (always the slug, whatever the block's
+  namespace), and the editor entries' script
   (sidebars, stores, `onLoad`) through the generated
   `wp_set_script_translations`. `wp i18n make-json` writes one JSON file for
   each script, named after the md5 of its path in the plugin
   (`editor/editor.js`, `editor/extensions.js`). In the editor package a field
   initializer may call `tr`: WordPress prints the script's translations
   (`setLocaleData`) before the script, so they are there when it runs, unlike
-  PHP's translations, which load on first use.
+  PHP's translations, which load on first use. A static block's save view, and the
+  save of a `Blocks.deprecated` entry, must not translate (`tr`, `trn` or
+  `__`): the editor stores the saved HTML in the post, and WordPress checks a
+  block by saving it again, so another language, or a later language pack,
+  would make the block invalid; store the text in an attribute, or use a
+  dynamic block, which translates on the server. The check covers the save
+  function's own body and the functions written inside it, not the
+  functions it calls.
 - **Escaping depends on where the text is printed.** The result is a
   `String`. Server HXX escapes every value it prints, so a translation that
   holds `<b>` or `&` shows them as text there, and so does the generated
@@ -2144,9 +2154,10 @@ that would end the PHP comment; a `trn` count that is not an `Int`, or may
 be null; a call in a field initializer (static, instance, or a function
 written in one) or in `__init__`, which can run when its class loads,
 before WordPress may load translations (WordPress 7.0 reports that loading
-them "was triggered too early"), in PHP only. A call reachable from a hook
-that fires before `after_setup_theme`, such as `plugins_loaded`, is not
-refused (`wordpresshx-khj.1.61`).
+them "was triggered too early"), in PHP only; and, in the editor package, a
+translation in a static block's save view or a `Blocks.deprecated` save. A
+call reachable from a hook that fires before `after_setup_theme`, such as
+`plugins_loaded`, is not refused (`wordpresshx-khj.1.61`).
 
 `packages/cli/scripts/test-project-api.py` checks those errors, runs `tr`
 and `trn` on the Haxe interpreter against a hand-written output, and

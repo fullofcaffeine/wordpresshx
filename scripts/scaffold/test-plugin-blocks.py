@@ -130,6 +130,13 @@ NEGATIVE_CASES: dict[str, tuple[tuple[str, str], str, int]] = {
         "Blocks.staticBlock name must be a namespace and a name, each a lowercase letter followed by lowercase letters",
         12,
     ),
+    # tr and trn translate with the plugin slug, and WordPress gives the block's
+    # editor script the translations of block.json's textdomain.
+    "foreign textdomain": (
+        ("Blocks.staticBlock(Note, {\n", 'Blocks.staticBlock(Note, {\n\t\t\t\ttextdomain: "typed",\n'),
+        "block textdomain must be the plugin slug typed-news",
+        12,
+    ),
     "save view as edit": (
         ("edit: NoteViews.edit,", "edit: NoteViews.save,"),
         "WPX6112: edit must accept wordpress.hx.gutenberg.block.EditProps<typed.news.editor.Note.Note>.",
@@ -213,6 +220,30 @@ def check_edge_name(runtime: Runtime, evidence: Path) -> Path:
     bridge = (plugin / "includes/PrivateBridge.php").read_text()
     assert "\t\t\\register_block_type( __DIR__ . '/../blocks/my--note-' );\n" in bridge, bridge
     return plugin
+
+
+def check_translated_save(runtime: Runtime, project: Path, views: Path) -> str:
+    """tr in a static block's save view fails the build: the saved HTML would hold the editor's language."""
+    good = views.read_text()
+    probe = good.replace(
+        "import wordpress.hx.gutenberg.browser.BrowserNode;\n",
+        "import wordpress.hx.gutenberg.browser.BrowserNode;\nimport wordpresshx.I18n.tr;\n",
+        1,
+    ).replace('<p class="typed-note__message">{props.attributes.message}</p>', '<p class="typed-note__message">{tr("Note")}</p>', 1)
+    assert probe.count('{tr("Note")}') == 1 and "import wordpresshx.I18n.tr;" in probe
+    line = next(number for number, text in enumerate(probe.splitlines(), start=1) if '{tr("Note")}' in text)
+    views.write_text(probe)
+    before = output_snapshot(project)
+    event = next(value for value in runtime.command(project, "build", expected=6) if value.get("event") == "diagnostic")
+    failure = event["payload"]["diagnostic"]
+    message = failure["message"]
+    assert "The save view of the block typed-news/note translates its text (tr, trn or __)" in message, failure
+    assert "store the text in an attribute, or use Blocks.dynamicBlock" in message, failure
+    assert f"src/typed/news/editor/NoteViews.hx:{line}:" in message, failure
+    assert output_snapshot(project) == before
+    runtime.no_write += 1
+    views.write_text(good)
+    return failure["code"]
 
 
 def check_split_chunk(runtime: Runtime, project: Path, views: Path) -> str:
@@ -462,6 +493,7 @@ def run(shared_runtime: Path) -> dict[str, object]:
         for case in NEGATIVE_CASES:
             expect_typing_failure(runtime, first, first_entry, good, case)
 
+        translated_save = check_translated_save(runtime, first, first / "src/typed/news/editor/NoteViews.hx")
         split_code = check_split_chunk(runtime, first, first / "src/typed/news/editor/NoteViews.hx")
         refused_handles = check_refused_handles(runtime, first, first / "src/typed/news/editor/NoteViews.hx")
         edge_plugin = check_edge_name(runtime, evidence)
@@ -562,6 +594,7 @@ def run(shared_runtime: Path) -> dict[str, object]:
             "negativeCases": len(NEGATIVE_CASES) + 1,
             "environment": environment,
             "splitChunk": split_code,
+            "translatedSave": translated_save,
             "refusedHandles": sorted(refused_handles),
             "edgeName": "typed-edge/my--note-",
             "hooksRoutesBlocksAndSettings": "one-adapter",

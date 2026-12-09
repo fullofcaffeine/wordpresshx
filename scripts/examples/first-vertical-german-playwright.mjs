@@ -16,9 +16,12 @@ import process from "node:process";
 
 import { chromium } from "playwright";
 
-const [baseUrl, postId, evidencePath] = process.argv.slice(2);
+// The block's name: recipe-cards/recipe, or acme-kitchen/recipe for the build
+// whose block is in another namespace than the plugin slug.
+const [baseUrl, postId, blockName, evidencePath] = process.argv.slice(2);
 assert.match(baseUrl, /^http:\/\/[a-z0-9-]+(?::[0-9]+)?$/);
 assert.match(postId, /^[1-9][0-9]*$/);
+assert.match(blockName, /^[a-z][a-z0-9-]*\/recipe$/);
 assert.ok(evidencePath, "evidence path is required");
 const longer = "<b>5</b> Minuten & mehr";
 
@@ -38,7 +41,7 @@ await Promise.all([page.waitForURL(/\/wp-admin\//, { timeout: 120_000 }), page.l
 
 await page.goto(`${baseUrl}/wp-admin/post.php?post=${postId}&action=edit`, { waitUntil: "domcontentloaded" });
 await page.locator(".edit-post-layout, .interface-interface-skeleton").first().waitFor({ state: "visible", timeout: 120_000 });
-await page.waitForFunction(() => window.wp?.blocks?.getBlockType("recipe-cards/recipe") !== undefined, undefined, { timeout: 60_000 });
+await page.waitForFunction((name) => window.wp?.blocks?.getBlockType(name) !== undefined, blockName, { timeout: 60_000 });
 await page.evaluate(() => window.wp.data.dispatch("core/preferences").set("core/edit-post", "welcomeGuide", false));
 // The script's translations are set before it runs: the edit view never shows English.
 assert.equal(await page.evaluate(() => window.wp.i18n.__("Vegetarian: yes", "recipe-cards")), "Vegetarisch: ja");
@@ -61,5 +64,5 @@ await browser.close();
 
 fs.writeFileSync(
   evidencePath,
-  `${JSON.stringify({ check: "wordpresshx-first-vertical-german-editor-v1", postId: Number(postId), editView: "german-escaped", outcome: "passed" })}\n`,
+  `${JSON.stringify({ check: "wordpresshx-first-vertical-german-editor-v1", postId: Number(postId), blockName, editView: "german-escaped", outcome: "passed" })}\n`,
 );

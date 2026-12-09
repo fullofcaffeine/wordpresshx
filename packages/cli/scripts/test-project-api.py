@@ -1821,7 +1821,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         12,
         "'Hi $name'",
         'tr value $name may be null (Null<String>); null prints as "null" in the Haxe interpreter but as nothing in '
-        "PHP, so give a value that cannot be null",
+        "PHP, and the same code may compile to both, so give a value that cannot be null",
     ),
     "TrnNullableCount": (12, "count", "trn count must be an Int, not Null<Int>"),
     "TrCommentEndsComment": (
