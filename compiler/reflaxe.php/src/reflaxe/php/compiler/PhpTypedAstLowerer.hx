@@ -986,7 +986,7 @@ class PhpTypedAstLowerer {
 				if (nativeName == null) {
 					unsupportedCall(call);
 				} else {
-					mapped(PhpExprStmt(PhpFunctionCall(nativeName, arguments.map(lowerStringValue))), call, "native-global-call");
+					mapped(PhpExprStmt(PhpFunctionCall(nativeName, lowerNativeGlobalArguments(fieldRef.get(), arguments))), call, "native-global-call");
 				}
 			case _:
 				unsupportedCall(call);
@@ -1003,6 +1003,70 @@ class PhpTypedAstLowerer {
 			case TFun(_, result): result;
 			case _: null;
 		}
+	}
+
+	/**
+		The arguments of a native global call, each lowered as the type the
+		extern declares for its parameter: an admitted String expression for a
+		`String` parameter, and an admitted Int expression for an `Int`
+		parameter, which PHP receives as an int. Every other parameter type is
+		refused, so a native function never receives a value whose PHP shape
+		reflaxe.php does not define.
+	**/
+	function lowerNativeGlobalArguments(field:ClassField, arguments:Array<TypedExpr>):Array<PhpExpr> {
+		final parameters = switch (TypeTools.follow(field.type)) {
+			case TFun(declared, _): declared;
+			case _: [];
+		}
+		return [
+			for (index => argument in arguments) {
+				final declared = index < parameters.length ? parameters[index].t : argument.t;
+				switch (PhpHaxeTypes.classify(declared)) {
+					case HaxeString:
+						lowerStringValue(argument);
+					case HaxeInt:
+						PhpSemanticCapabilities.requireAdmitted(NativeGlobalIntArgument);
+						lowerIntValue(argument, []);
+					case _:
+						Context.error("reflaxe.php native global arguments must be declared String or Int, not " + TypeTools.toString(declared), argument.pos);
+						PhpString("");
+				}
+			}
+		];
+	}
+
+	/**
+		Whether a call names a comment marker: a public static extern method
+		with `@:phpComment` whose signature is `(comment:String, value:String):String`.
+		The generated PHP prints the comment as a block comment on its own
+		line and the value on the next line, with nothing else on either
+		line, as gettext extraction tools need for a `translators:` comment.
+	**/
+	static function isCommentMarker(classType:ClassType, field:ClassField):Bool {
+		if (!field.meta.has(":phpComment")) {
+			return false;
+		}
+		final shape = switch (TypeTools.follow(field.type)) {
+			case TFun([comment, value], result): PhpHaxeTypes.classify(comment.t) == HaxeString && PhpHaxeTypes.classify(value.t) == HaxeString && PhpHaxeTypes.isStringOrTypedefOfString(result);
+			case _: false;
+		}
+		if (!classType.isExtern || !field.isPublic || !shape) {
+			Context.error("reflaxe.php @:phpComment is allowed only on a public static extern method (comment:String, value:String):String", field.pos);
+		}
+		return true;
+	}
+
+	/** The comment of a comment marker call: one literal line that cannot end a PHP block comment. */
+	static function commentText(comment:TypedExpr):String {
+		final text = switch (comment.expr) {
+			case TConst(TString(value)): value;
+			case _: null;
+		}
+		if (text == null || text.length == 0 || text.indexOf("*/") != -1 || ~/[\x00-\x1f]/.match(text)) {
+			Context.error("reflaxe.php comment marker takes one literal line of text that cannot end a PHP block comment", comment.pos);
+			return "comment";
+		}
+		return text;
 	}
 
 	static function hasNativeGlobalAnnotation(field:ClassField):Bool {
@@ -1045,6 +1109,8 @@ class PhpTypedAstLowerer {
 
 	function lowerStringValue(expression:TypedExpr):PhpExpr {
 		return switch (expression.expr) {
+			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, [comment, value]) if (isCommentMarker(classRef.get(), fieldRef.get())):
+				PhpCommented(commentText(comment), lowerStringValue(value));
 			case TConst(TString(value)):
 				PhpSemanticCapabilities.requireAdmitted(StringLiteral);
 				PhpSemanticCapabilities.requireAdmitted(Utf8StringLiteralRoundTrip);
@@ -1623,7 +1689,7 @@ class PhpTypedAstLowerer {
 						call.pos);
 					PhpString("");
 				} else {
-					PhpFunctionCall(nativeName, arguments.map(lowerStringValue));
+					PhpFunctionCall(nativeName, lowerNativeGlobalArguments(fieldRef.get(), arguments));
 				}
 			case TLocal(variable) if (PhpStringClosureShape.isType(target.t) && PhpHaxeTypes.classify(call.t) == HaxeString):
 				if (arguments.length != 1) {
@@ -2165,7 +2231,7 @@ class PhpTypedAstLowerer {
 	}
 
 	function unsupportedCall(expression:TypedExpr):PhpStmt {
-		Context.error("reflaxe.php tracer supports only Sys.println or a typed @:phpGlobalFunction extern call with admitted String arguments", expression.pos);
+		Context.error("reflaxe.php tracer supports only Sys.println or a typed @:phpGlobalFunction extern call with String or Int arguments", expression.pos);
 		return PhpReturnVoid;
 	}
 

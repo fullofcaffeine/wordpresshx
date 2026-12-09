@@ -23,7 +23,7 @@ in the block editor, and removes the plugin again. See
 | Part | Haxe source | What WordPress does with it |
 | --- | --- | --- |
 | Action `init` | `Kitchen.open` | Runs once in each request and marks the kitchen as open for that request. |
-| Filter `the_title` | `Kitchen.labelRecipe` | A post titled `Recipe: Lemon pancakes` shows as `Lemon pancakes (recipe)`. Other titles do not change. |
+| Filter `the_title` | `Kitchen.labelRecipe` | A post titled `Recipe: Lemon pancakes` shows as `Lemon pancakes (recipe)`, with the suffix in the site's language. Other titles do not change. |
 | Public REST route | `Kitchen.convert` | `GET /wp-json/recipe-cards/v1/convert/250` answers `{"grams":250,"ounces":9}` to anyone. |
 | REST route for editors | `Kitchen.status` | `GET /wp-json/recipe-cards/v1/kitchen` answers `{"open":true}` to users who can `edit_posts`. WordPress answers 401 to visitors and 403 to other logged-in users. `open` is true because the `init` action ran first. |
 | Public REST route that reads posts | `Kitchen.latest` (`Posts.query`, `SiteInfo.name`) | `GET /wp-json/recipe-cards/v1/latest` answers the site title and the five newest published blog posts, newest first, each as `{"id", "type", "status", "title", "slug"}`. The titles are the raw stored ones, so the title filter does not label them. |
@@ -39,6 +39,24 @@ initializer is the default. The block's render function, the `card` route and
 the intro take the class as a parameter and read `settings.footer` and
 `settings.showTime` (see
 [Settings pages](../../packages/cli/README.md#settings-pages)).
+
+The card's text, the settings intro and the title filter's suffix go
+through `tr` and `trn`
+([Translations](../../packages/cli/README.md#translations-tr-and-trn)), and
+wphx translates the settings page's title, menu title and labels itself, all
+with the text domain `recipe-cards`. Before translations, the card read:
+
+```haxe
+<if {settings.showTime}><p class="recipe-card__time">Ready in {recipe.minutes} minutes</p></if>
+<if {recipe.vegetarian}><p class="recipe-card__tag">Vegetarian</p></if>
+```
+
+Now it reads (and says "Ready in 1 minute" for one minute):
+
+```haxe
+<if {settings.showTime}><p class="recipe-card__time">{trn(recipe.minutes, 'Ready in ${recipe.minutes} minute', 'Ready in ${recipe.minutes} minutes')}</p></if>
+<if {recipe.vegetarian}><p class="recipe-card__tag">{tr("Vegetarian")}</p></if>
+```
 
 The `/wp-json/` paths need pretty permalinks. On any site,
 `/?rest_route=/recipe-cards/v1/convert/250` reaches the same route.
@@ -152,7 +170,14 @@ from WordPress 7.0 behavior. In order, it:
    `dist/recipe-cards.zip` holds one `recipe-cards/` folder with exactly the
    plugin files the test lists, plus the compiled private runtime classes,
    with the bytes of the published folder, and that `block.json` and the
-   editor script's dependencies and handle match the source.
+   editor script's dependencies and handle match the source. It runs
+   `wp i18n make-pot` (WP-CLI 2.12.0, pinned in `docker/images.lock.json`)
+   on the ZIP's folder, which must find exactly the 12 hand-written messages
+   of the card, the intro, the title filter and the generated settings code.
+   A `translators:` comment comes with the intro's "yes" (its `comment`
+   option) and with each text with values except the title filter's, which
+   stock Haxe compiles (`wordpresshx-khj.1.54`). "Vegetarian" and "no", which
+   follow a commented text in the same template, have none.
 2. **Installs and activates** the ZIP in a fresh WordPress 7.0/MariaDB site
    from the repository's pinned images, with `Plugin_Upgrader` run as the web
    server user, as Plugins > Add New Plugin > Upload Plugin does. The
@@ -200,7 +225,23 @@ from WordPress 7.0 behavior. In order, it:
    reopens the post, changes the dish to one with `&`, the time and the flag,
    and saves; the public page follows, with the `&` escaped. The editor logs
    no errors.
-7. **Removes** the plugin as the Plugins screen's Deactivate and Delete links
+7. **Shows the plugin in German:** it compiles the hand-written
+   `scripts/examples/recipe-cards-de_DE.po` with WP-CLI's `make-mo`, puts it
+   where WordPress.org language packs go
+   (`wp-content/languages/plugins/recipe-cards-de_DE.mo`), and sets the site
+   language to German. A card for one minute reads "Fertig in 1 Minute", a
+   recipe title gets "(Rezept)", and the settings page shows the German
+   title, menu entry, labels and intro. The translations of the card's tag,
+   the menu title and a field label hold `<b>` and `&`, which the card and the
+   settings page show as text, because server HXX and the generated settings
+   code escape them. The title filter's suffix is not escaped: WordPress
+   prints `the_title` as it is, so the German translation of it holds no
+   markup. WordPress reports nothing done wrong
+   (`_doing_it_wrong`), so no translation loaded too early: a must-use
+   plugin (`scripts/examples/first-vertical-observer.php`) records those
+   reports, and the check first sees it record a too-early load that it
+   causes on purpose. The site goes back to English.
+8. **Removes** the plugin as the Plugins screen's Deactivate and Delete links
    do. Its folder is gone, its routes answer 404, the title shows as stored,
    and the block comment renders nothing. Its generated `uninstall.php` has
    deleted both settings options, `recipe_cards_footer` and
@@ -224,7 +265,8 @@ from WordPress 7.0 behavior. In order, it:
   and PclZip extraction are not checked for this example.
 - The limits of the capabilities apply: `String`, `Int` and `Bool` block
   attributes only; no server-rendered preview in the editor; no stylesheet,
-  so the card is unstyled; no translations. The example has one block; a
+  so the card is unstyled; the edit view's text is not translated, because
+  the editor package cannot call `tr` yet. The example has one block; a
   plugin with two is checked by the blocks lane
   (`scripts/scaffold/test-plugin-dynamic-block.py`).
 - The ZIP has no `readme.txt`, so it suits upload but not the WordPress.org

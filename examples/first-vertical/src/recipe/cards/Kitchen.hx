@@ -3,6 +3,7 @@ package recipe.cards;
 import wordpresshx.api.Post;
 import wordpresshx.api.Posts;
 import wordpresshx.api.SiteInfo;
+import wordpresshx.I18n.tr;
 
 /** The answer of the public conversion route, sent as a JSON object. */
 typedef Conversion = {
@@ -46,9 +47,10 @@ final class Kitchen {
 		opened = true;
 	}
 
-	/** `the_title`: "Recipe: Lemon pancakes" reads "Lemon pancakes (recipe)"; other titles stay as they are. */
+	/** `the_title`: "Recipe: Lemon pancakes" reads "Lemon pancakes (recipe)", with the suffix in the site's language; other titles stay as they are. */
 	public static function labelRecipe(title:String):String {
-		return StringTools.startsWith(title, RECIPE_PREFIX) ? title.substr(RECIPE_PREFIX.length) + " (recipe)" : title;
+		final dish = title.substr(RECIPE_PREFIX.length);
+		return StringTools.startsWith(title, RECIPE_PREFIX) ? tr('$dish (recipe)', {context: "post title"}) : title;
 	}
 
 	/** `GET /recipe-cards/v1/convert/<grams>`, public: grams to whole ounces. */

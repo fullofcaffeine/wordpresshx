@@ -52,6 +52,7 @@ enum abstract PhpSemanticCapabilityId(String) to String {
 	var StringClosureReturn = "call.non-null-string-closure-return";
 	var ReadOnlyStringClosureCapture = "call.read-only-string-closure-capture";
 	var StringClosureInvoke = "call.string-closure-invoke";
+	var NativeGlobalIntArgument = "call.native-global-int-argument";
 	var InstanceStringFieldRead = "value.instance-string-field-read";
 	var InstanceStringFieldConstructorAssignment = "control.instance-string-field-constructor-assignment";
 	var IntArrayLiteral = "collection.int-array-literal";
@@ -224,6 +225,7 @@ class PhpSemanticCapabilities {
 			record(StringClosureReturn, CallsClosures, Admitted, semantic, owner),
 			record(ReadOnlyStringClosureCapture, CallsClosures, Admitted, semantic, owner),
 			record(StringClosureInvoke, CallsClosures, Admitted, semantic, owner),
+			record(NativeGlobalIntArgument, CallsClosures, Admitted, "bash compiler/reflaxe.php/scripts/test-differential.sh", owner),
 			record(ThrowHaxeException, Exceptions, Admitted, semantic, owner),
 			record(CatchHaxeException, Exceptions, Admitted, semantic, owner),
 			record(CaughtHaxeExceptionMessage, Exceptions, Admitted, semantic, owner),

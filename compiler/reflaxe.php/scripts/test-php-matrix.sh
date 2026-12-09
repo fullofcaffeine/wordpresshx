@@ -5,6 +5,10 @@ package_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 fixture="build/generic-printer-fixture.php"
 correlation_fixture="build/source-correlation-fixture.php"
 semantic_fixture="build/exact-php-semantic-matrix"
+# The native Int argument differential (test/differential/native-int-arguments):
+# the Haxe interpreter's output is the expectation on both PHP versions.
+native_int_root="test/differential/native-int-arguments"
+native_int_fixture="build/native-int-arguments"
 expected_output='{"total":14,"count":4,"error":"RuntimeException","label":"generic"}'
 semantic_expected_output="$(<"${package_root}/test/semantic-matrix/expected.stdout")"
 
@@ -12,11 +16,17 @@ if [[ ! -f "${package_root}/${fixture}" || ! -f "${package_root}/${correlation_f
   echo "missing generated PHP fixture; run scripts/test.sh first" >&2
   exit 1
 fi
-rm -rf -- "${package_root}/${semantic_fixture}"
+rm -rf -- "${package_root}/${semantic_fixture}" "${package_root}/${native_int_fixture}"
 (
   cd "${package_root}"
   haxe test/semantic-matrix/build.hxml -D "reflaxe_php_output=${semantic_fixture}"
+  haxe -cp src -cp "${native_int_root}/php-support" -cp "${native_int_root}/src" -lib reflaxe:4.0.0-beta -main differential.Main \
+    -D "reflaxe_php_output=${native_int_fixture}" \
+    -D reflaxe_php_profile=php74-modern-v1 \
+    -D "reflaxe_php_source_root=${native_int_root}/src" \
+    --macro 'reflaxe.php.compiler.CompilerInit.Start()'
 )
+native_int_expected="$(cd "${package_root}" && haxe -cp "${native_int_root}/interp-support" -cp "${native_int_root}/src" --run differential.Main)"
 
 if ! command -v docker >/dev/null 2>&1; then
   echo "Docker is required for the exact PHP runtime matrix" >&2
@@ -64,6 +74,14 @@ run_fixture() {
     "${semantic_fixture}/bootstrap.php" 2>&1)"
   if [[ "${output}" != "${semantic_expected_output}" ]]; then
     echo "${label} per-module semantic runtime mismatch or emitted stderr: ${output}" >&2
+    exit 1
+  fi
+  output="$(docker run --rm --network none \
+    --mount "type=bind,src=${package_root},dst=/work,readonly" \
+    -w /work "${image}" php -d error_reporting=-1 -d display_errors=stderr \
+    "${native_int_fixture}/bootstrap.php" 2>&1)"
+  if [[ "${output}" != "${native_int_expected}" ]]; then
+    echo "${label} native Int argument differential differs from the Haxe interpreter: ${output}" >&2
     exit 1
   fi
   echo "${label} ${version} lint/runtime fixture passed"

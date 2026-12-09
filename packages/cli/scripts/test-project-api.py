@@ -213,6 +213,12 @@ def pcre_refusal(path: str, pattern: str, reason: str) -> re.Pattern[str]:
     return re.compile(re.escape(written) + reason)
 
 
+TR_INITIALIZER = (
+    'tr is in a field initializer or __init__, which can run when its class loads, before WordPress may load '
+    'translations (WordPress 7.0 reports that loading them "was triggered too early"); call tr from a hook callback, '
+    "route handler or render function"
+)
+
 NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     # The Update URI header names the plugin's own update server. WordPress 5.8+
     # sends every installed plugin to the WordPress.org update check, and
@@ -1676,6 +1682,71 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "but it declares no settings; remove it",
     ),
     "KeepDataNotLiteral": (9, "KEEP", "WordPress.plugin keepDataOnUninstall must be the literal true or false"),
+    # Translatable text (wordpresshx.I18n): tr and trn refuse what translators
+    # or WordPress's extractors cannot use, at the call.
+    "TrNotLiteral": (
+        11,
+        "title",
+        "tr text must be a string literal: translators and WordPress's extractors need the text itself",
+    ),
+    "TrPrintfConversion": (
+        11,
+        '"Open %s"',
+        "tr text contains the printf conversion %s; write a value as $name instead, and tr numbers the placeholders",
+    ),
+    "TrFloatValue": (
+        12,
+        "'Ratio $ratio'",
+        "tr value $ratio is a Float; format it as a String first, choosing its digits, because translators cannot see "
+        "how a Float prints",
+    ),
+    "TrComputedValue": (
+        12,
+        "'Total ${count + 1}'",
+        "tr text may hold only $name and ${a.b} values, a name or a chain of field reads; compute other values first",
+    ),
+    "TrOnlyValues": (11, "'$title'", "tr text must hold words to translate, not only values"),
+    "TrBoolValue": (12, "'Long: $long'", "tr value $long has type Bool; a value must be a String or an Int"),
+    "TrContextNotLiteral": (11, "title", "tr context must be a non-empty literal string on one line"),
+    "TrUnknownOption": (11, '"other"', "tr takes only the options context and comment"),
+    "TrControlCharacter": (11, '"Line\\nbreak"', "tr text must not contain control characters such as line breaks"),
+    "TrTooManyValues": (15, "'$a and $b and $c and $d and $title'", "tr text holds 5 values; at most 4 are allowed"),
+    "TrnCountNotInt": (11, "title", "trn count must be an Int, not String"),
+    "TrPrintfFlags": (
+        11,
+        '"Total %5s"',
+        "tr text contains the printf conversion %5s; write a value as $name instead, and tr numbers the placeholders",
+    ),
+    "TrPrintfLeftAlign": (
+        11,
+        '"Code %-3d"',
+        "tr text contains the printf conversion %-3d; write a value as $name instead, and tr numbers the placeholders",
+    ),
+    "TrPrintfPrecision": (
+        11,
+        '"Price %.2f"',
+        "tr text contains the printf conversion %.2f; write a value as $name instead, and tr numbers the placeholders",
+    ),
+    # A null value prints as "null" on the Haxe interpreter but as nothing in PHP.
+    "TrNullableValue": (
+        12,
+        "'Hi $name'",
+        'tr value $name may be null (Null<String>); null prints as "null" in the Haxe interpreter but as nothing in '
+        "PHP, so give a value that cannot be null",
+    ),
+    "TrnNullableCount": (12, "count", "trn count must be an Int, not Null<Int>"),
+    "TrCommentEndsComment": (
+        11,
+        '"a */ b"',
+        "tr comment must not contain */, which would end the PHP comment it is printed in",
+    ),
+    # WordPress 7.0 _load_textdomain_just_in_time() reports translations loaded
+    # before after_setup_theme: a field initializer (static, instance, or a
+    # function written in one) and __init__ can run when the class loads.
+    "TrStaticInitializer": (7, 'tr(" (recipe)")', TR_INITIALIZER),
+    "TrInstanceInitializer": (7, 'tr(" (recipe)")', TR_INITIALIZER),
+    "TrClosureInInitializer": (7, 'tr(" (recipe)")', TR_INITIALIZER),
+    "TrInit": (12, 'tr(" (recipe)")', TR_INITIALIZER),
 }
 
 NEGATIVE_HELPERS = {"NegativeTitles", "NegativeTodo", "NegativeTodos", "NegativeSettings"}
@@ -2795,6 +2866,12 @@ namespace {
         return '[esc_html:' . $value . ']';
     }
 
+    // A site language whose translation is the text itself.
+    function __(string $text, string $domain): string
+    {
+        return $text;
+    }
+
     function get_admin_page_title(): string
     {
         return 'Greeting settings';
@@ -3388,6 +3465,46 @@ def check_stub_scan(scratch: Path) -> None:
             raise SystemExit(f"stub scan {module} with -cp {class_path[0]} -cp {class_path[1]}: unexpected error:\n  actual:   {first}\n  expected: {path}:{line} {token!r} {message}")
 
 
+# Hand-written: what test/i18n-fallback/src/i18nfallback/Main.hx prints on
+# the Haxe interpreter, where tr and trn give the English text: values in
+# place, a value named twice in both places, `%` and `$$` as written, and the
+# English plural for counts other than 1 (0 included).
+I18N_FALLBACK_OUTPUT = (
+    "Vegetarian\n"
+    "Tofu (recipe)\n"
+    "100% of Tofu, again Tofu, $5\n"
+    "50% off\n"
+    "Ready in 1 minute\n"
+    "3 books by Tofu\n"
+    "No items\n"
+    "Card for Fresh\n"
+)
+
+
+def check_i18n_fallback() -> None:
+    """tr and trn on the Haxe interpreter give the English text as I18N_FALLBACK_OUTPUT says; compiled to JavaScript, tr is refused."""
+    result = subprocess.run(
+        ["haxe", "-cp", str(API), "-cp", str(PACKAGE / "test/i18n-fallback/src"), "-main", "i18nfallback.Main", "--interp"],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if result.returncode != 0 or result.stdout != I18N_FALLBACK_OUTPUT:
+        raise SystemExit(f"tr and trn on the Haxe interpreter differ from the hand-written output:\n{result.stdout}{result.stderr}")
+    # The editor package compiles to JavaScript, where tr has no WordPress call to write yet.
+    with tempfile.TemporaryDirectory(prefix="wordpresshx-i18n-js-") as scratch:
+        browser = subprocess.run(
+            ["haxe", "-cp", str(API), "-cp", str(PACKAGE / "test/i18n-fallback/src"), "-main", "i18nfallback.Browser",
+             "-js", str(Path(scratch) / "browser.js")],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+    expected = "src/i18nfallback/Browser.hx:11: characters 9-25 : tr is not available in browser code yet: the editor package compiles to JavaScript"
+    if browser.returncode == 0 or expected not in browser.stderr:
+        raise SystemExit(f"tr compiled to JavaScript did not stop with the expected error:\n{browser.stderr}")
+
+
 def check_negative(
     scratch: Path, case: str, line: int, token: str, message: str | re.Pattern[str], root: Path = FIXTURES
 ) -> None:
@@ -3429,6 +3546,7 @@ def main() -> None:
         check_rest_adapter_shapes(scratch)
         check_settings_adapter(scratch)
         check_uninstall_adapter(scratch)
+        check_i18n_fallback()
         check_positive(scratch, "fixture.hooks.Site", "hooks-plan.json")
         check_positive(scratch, "fixture.rest.Site", "rest-plan.json")
         check_positive(scratch, "fixture.settings.Site", "settings-plan.json")

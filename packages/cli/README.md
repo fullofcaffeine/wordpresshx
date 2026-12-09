@@ -1411,6 +1411,11 @@ What wphx derives:
 | Title and menu entry | `title`, or the plugin name | "Greeting settings" |
 | Capability | `manage_options` | `manage_options` |
 
+The title, the menu entry, each label and the settings error are in the
+site's language when a translation of the plugin has them, with the plugin
+slug as the text domain
+([Translations](#translations-tr-and-trn)).
+
 The page's options object is optional; its fields are `title`, `sanitize`
 and `intro`.
 
@@ -1862,6 +1867,140 @@ option each one is for, so a plan rewritten to swap `onActivate` and
 `onDeactivate` or to flip `keepDataOnUninstall` is not refused. A failed
 `onUninstall` leaves the later sites of a network uncleaned until the
 plugin is deleted again.
+
+## Translations: `tr` and `trn`
+
+Display text of a plugin is in the site's language when it goes through
+`wordpresshx.I18n.tr` or `trn`, with the plugin's slug as the text domain:
+
+```haxe
+import wordpresshx.I18n.tr;
+import wordpresshx.I18n.trn;
+
+// markup/RecipeCard.hx and markup/SettingsIntro.hx, compiled by reflaxe.php
+<p class="recipe-card__time">{trn(recipe.minutes, 'Ready in ${recipe.minutes} minute', 'Ready in ${recipe.minutes} minutes')}</p>
+<p class="recipe-card__tag">{tr("Vegetarian")}</p>
+<strong><if {settings.showTime}>{tr("yes", {comment: "whether cards show the cooking time"})}<else>{tr("no")}</if></strong>
+
+// Kitchen.hx, compiled by stock Haxe
+return tr('$dish (recipe)', {context: "post title"});
+```
+
+The generated PHP is the ordinary WordPress call, with the literal English
+text, so `wp i18n make-pot` and WordPress.org's translation import find every
+string:
+
+```php
+'<p class="recipe-card__time">' . \esc_html(
+	\sprintf(
+		/* translators: %1$d: minutes */
+		\_n( 'Ready in %1$d minute', 'Ready in %1$d minutes', $recipe['minutes'], 'recipe-cards' ),
+		(string) $recipe['minutes']
+	)
+) . '</p>'
+'<p class="recipe-card__tag">' . \esc_html( \__( 'Vegetarian', 'recipe-cards' ) ) . '</p>'
+( $settings['showTime'] ? \esc_html(
+	/* translators: whether cards show the cooking time */
+	\__( 'yes', 'recipe-cards' )
+) : \esc_html( \__( 'no', 'recipe-cards' ) ) )
+\sprintf(\_x("%1\$s (recipe)", "post title", "recipe-cards"), $dish)
+```
+
+- **Text.** The text is a string literal. In a single-quoted string, `$name`
+  and `${a.b}` (a name or a chain of field reads) are values; each becomes a
+  numbered placeholder in the order of its first appearance (`%1$s` for a
+  `String`, `%1$d` for an `Int`), a value named twice keeps its number, and
+  `$$` is a `$`. A text with values goes through `sprintf`, so a `%` in it is
+  written `%%` in the message; a text without values is passed as it is.
+- **`trn(count, singular, plural)`** writes `_n` (or `_nx`): WordPress picks
+  the form for the site's language. The placeholders are numbered across both
+  forms. The count is an `Int` and need not appear in the text.
+- **Options.** `context`, a literal that tells translators which meaning a
+  short text has (`_x`, `_nx`); `comment`, a literal for translators.
+- **Translator comments.** In the markup package, a `/* translators: ... */`
+  comment stands on its own line, with the gettext call on the next: the
+  `comment`, or for a text with values, as WordPress's coding standards
+  require (the PHP quality gate refuses the plugin otherwise), each
+  placeholder and the name of its value (the last field of `${a.b}`).
+  `make-pot` gives a comment to every call on its own line and the next, and
+  server HXX prints a template on one line, so reflaxe.php keeps every
+  other call at least two lines after a comment: the call that holds a
+  commented value puts one argument on each line. Stock Haxe cannot print a
+  comment, so in other plugin code the `comment` is not in the PHP, and
+  `make-pot` warns about each text with values (`wordpresshx-khj.1.54`).
+- **Escaping depends on where the text is printed.** The result is a
+  `String`. Server HXX escapes every value it prints, so a translation that
+  holds `<b>` or `&` shows them as text there, and so does the generated
+  settings page. A filter callback's result is printed the way WordPress
+  prints that filter's value: core prints `the_title` as it is, so a
+  translation's HTML in `Kitchen.labelRecipe`'s suffix would be HTML, as it
+  would be in core's own "Private: %s". A REST answer sends the text as
+  JSON.
+- **Settings pages.** Their text is translatable without any code: the page
+  title (`__()`, which the page prints through `esc_html`), the menu title
+  and each field label (`esc_html__()`, because WordPress prints them as they
+  are), and the report of a value of the wrong type
+  (`esc_html( sprintf( __( ... ) ) )`).
+- **Where no WordPress runs**, such as the Haxe interpreter of `wphx test`,
+  `tr` and `trn` give the English text with its values, and the English
+  plural (the singular for a count of 1).
+- **Translations** come from translators: `wp i18n make-pot` on the built
+  plugin gives the template, and WordPress loads a plugin's `.mo` from
+  `wp-content/languages/plugins/`, where WordPress.org language packs put it,
+  without `load_plugin_textdomain`. The plugin header names the slug as its
+  `Text Domain`.
+
+These are compile errors at the call: a text that is not a literal, is
+empty, holds only values, or holds a control character; a `printf`
+conversion written by hand, such as `%s`, `%1$d`, `%5s`, `%-3d` or `%.2f`
+(write a value); a `${...}` that is not a name or a chain of field reads; a
+value that is not a `String` or an `Int` (format a `Float` as a `String`
+first, choosing its digits), or that may be null (`Null<T>`: null prints as
+"null" on the Haxe interpreter but as nothing in PHP); more than four
+values; an option that is not a literal, another option, or a `comment`
+that would end the PHP comment; a `trn` count that is not an `Int`, or may
+be null; a call in a field initializer (static, instance, or a function
+written in one) or in `__init__`, which can run when its class loads,
+before WordPress may load translations (WordPress 7.0 reports that loading
+them "was triggered too early"); and a call in code compiled to
+JavaScript, such as the editor package. A call reachable from a hook that
+fires before `after_setup_theme`, such as `plugins_loaded`, is not refused
+(`wordpresshx-khj.1.61`).
+
+`packages/cli/scripts/test-project-api.py` checks those errors, runs `tr`
+and `trn` on the Haxe interpreter against a hand-written output, and
+compiles a `tr` call to JavaScript, which stops with its error.
+`scripts/examples/test-first-vertical.sh` builds Recipe Cards, whose card,
+settings intro and title filter use `tr` and `trn`, and runs `wp i18n
+make-pot` (WP-CLI 2.12.0, pinned in `docker/images.lock.json`) on the
+plugin: it must find exactly the hand-written list of messages, in both
+lanes and the generated settings adapter, the expected `translators:`
+comments, and none on "Vegetarian" and "no", which follow a commented text
+in the same template. It then compiles a hand-written
+German translation (`scripts/examples/recipe-cards-de_DE.po`, compiled with
+WP-CLI's `make-mo`), sets the site language to German, and checks the card
+(the singular "Fertig in 1 Minute"), the title filter, the settings page's
+title, menu entry, labels and intro, that `<b>` and `&` in the translations
+show as text, and that WordPress reports no translation loaded too early: a
+must-use plugin records each `_doing_it_wrong` report, which WordPress makes
+whether `WP_DEBUG` is on or not, and the check first sees it record a
+too-early load it causes on purpose. The hand-written PHP twin in
+`benchmarks/recipe-cards-php` passes the same checks, without the two
+settings error texts, which it does not have.
+
+Limits: the editor package (browser code) cannot call `tr` yet; there is no
+`.pot` written by `wphx` (use `wp i18n make-pot`, `wordpresshx-khj.1.53`);
+the check skips block.json's title and description, because `make-pot`
+needs the network for them (`wordpresshx-khj.1.67`);
+translations bundled in the plugin are not loaded (`wordpresshx-khj.1.59`);
+`tr` reachable from a callback of a hook that fires before
+`after_setup_theme` is not refused (`wordpresshx-khj.1.61`); a translation
+that names a placeholder the text does not have makes PHP 8's `sprintf`
+throw; and the message text is refused at compile time only for control
+characters, not checked for wording.
+
+The keyed message catalog of SDK-055 (`wordpress.hx.i18n`, `TypedI18n`,
+`Wp70I18nProfile`) is superseded for project authors by `tr` and `trn`.
 
 ## Reading WordPress from plugin code: `wordpresshx.api`
 

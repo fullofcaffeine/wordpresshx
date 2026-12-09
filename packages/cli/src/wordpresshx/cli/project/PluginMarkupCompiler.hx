@@ -220,6 +220,9 @@ class PluginMarkupCompiler {
 				"reflaxe_php_library",
 				"-D",
 				"reflaxe_php_namespace=" + namespace,
+				// The text domain of wordpresshx.I18n.tr and trn in the markup package.
+				"-D",
+				"wordpress-hx-project-id=" + plan.slug,
 				"--macro",
 				"wordpress.hx.hxx.ServerHxx.enable()",
 				"--macro",
