@@ -18,7 +18,7 @@ class CliEventStream {
 		this.started = Date.now().getTime();
 	}
 
-	public function emit(event:String, stage:String, status:String, payload:JsonValue):Void {
+	public function emit(event:String, stage:String, status:String, payload:JsonValue, ?note:String):Void {
 		sequence++;
 		final value = CliJson.object([
 			"schema" => CliJson.text("wordpress-hx.cli-event.v1"),
@@ -39,7 +39,7 @@ class CliEventStream {
 			case "stage-started":
 				NodeGlobals.process().stdout.write("→ " + stage + "\n");
 			case "stage-completed":
-				NodeGlobals.process().stdout.write("✓ " + stage + "\n");
+				NodeGlobals.process().stdout.write("✓ " + stage + (note == null ? "" : ": " + note) + "\n");
 			case "stage-skipped":
 				NodeGlobals.process().stdout.write("– " + stage + ": " + Contract.string(payload, "reason", "stage-skipped payload") + "\n");
 			case "build-published":
@@ -74,8 +74,9 @@ class CliEventStream {
 		emit("stage-started", stage, "running", payload);
 	}
 
-	public function stageCompleted(stage:String, payload:JsonValue):Void {
-		emit("stage-completed", stage, "passed", payload);
+	/** `note`, when given, follows the stage name in the human rendering; JSON carries the payload's reason instead. */
+	public function stageCompleted(stage:String, payload:JsonValue, ?note:String):Void {
+		emit("stage-completed", stage, "passed", payload, note);
 	}
 
 	public function stageSkipped(stage:String, reason:String, ?mode:String):Void {

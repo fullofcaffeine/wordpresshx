@@ -94,6 +94,19 @@ This builds the `wphx` command from a clone, builds the example plugin [Recipe C
 - PHP 8 on the command line, Python 3, curl and Git.
 - Docker with Compose v2, for `wphx dev`.
 
+How long it takes, from `git clone` to the `wphx dev` ready line, measured in `wordpresshx-sdk-plan.6.19` on a 12-core Apple silicon Mac that other jobs kept busy (load averages from 14 to 57):
+
+- about 100 s when the machine has built `wphx` before, so npm's cache and the Lix library store are warm, in a fresh clone with nothing installed;
+- about 2 minutes (113 s) the first time, with an empty npm cache and no Haxe libraries;
+- plus, on the first `wphx dev` on a machine, the download of the WordPress and MariaDB images (about 370 MB compressed), which these times do not include.
+
+CI runs the same commands from a fresh checkout and fails if they take more than 300 s (see below). The first run downloads:
+
+- the Haxe libraries that `packages/cli`, `packages/gutenberg` and `packages/hxx` pin, through Lix, and reflaxe 4.0.0-beta through haxelib;
+- the Gutenberg build tooling: 1,619 npm packages, about 730 MB in `packages/gutenberg/build-tooling/node_modules`, most of them pulled in by `@wordpress/scripts`;
+- Composer 2.10.2 and the 10 Composer packages of the PHP quality tools, about 60 MB in `tooling/php-quality`;
+- on the first `wphx dev`, the two Docker images.
+
 ```bash
 git clone https://github.com/fullofcaffeine/wordpresshx.git
 cd wordpresshx
@@ -107,11 +120,11 @@ wphx dev                              # starts WordPress 7.0 with the plugin act
 
 `npm test` runs `wphx test`, which runs the plugin's tests in `test/` on the Haxe interpreter; one of them checks that `Kitchen.convert(250)` gives 9 ounces. It prints one line per test and exits with status 5 if a test fails or does not compile. It needs no WordPress and no PHP.
 
-`wphx dev` prints `✓ wordpress ready at http://127.0.0.1:8888/` (or the next free port) and, under it, the address of `wp-admin`, the user `wordpresshx_admin` and a password for this site. Open `/?rest_route=/recipe-cards/v1/convert/250` at that address: the plugin's REST route, written in Haxe, answers `{"grams":250,"ounces":9}`. Log in to try the Recipe card block in the editor and the page under Settings > Recipe cards; the check below loads that page as the administrator, but does not use the block under `wphx dev` yet. Press Ctrl-C to stop `wphx dev`; it removes the site's containers, network and data volumes.
+`wphx dev` first builds the plugin again. Its PHP is the PHP `wphx build` just checked, so it prints `✓ format-and-static-check: reused the last passing PHP quality result (same generated PHP, policy, tools, PHP and wphx)` instead of running the PHP tools a second time ([Project commands](packages/cli/README.md#project-commands) explains when wphx reuses that result). It then prints `✓ wordpress ready at http://127.0.0.1:8888/` (or the next free port) and, under it, the address of `wp-admin`, the user `wordpresshx_admin` and a password for this site. Open `/?rest_route=/recipe-cards/v1/convert/250` at that address: the plugin's REST route, written in Haxe, answers `{"grams":250,"ounces":9}`. Log in to try the Recipe card block in the editor and the page under Settings > Recipe cards; the check below loads that page as the administrator, but does not use the block under `wphx dev` yet. Press Ctrl-C to stop `wphx dev`; it removes the site's containers, network and data volumes.
 
 Limits: each start of `wphx dev` installs a new site with a new random password, and Ctrl-C deletes the site with everything you created in it (`wordpresshx-sdk-plan.6.7`). Do not run `npm install` in a project: the `@wordpress-hx/cli` dependency it names is not published, and the linked `wphx` stands in for it. [`packages/cli/README.md`](packages/cli/README.md#build-wphx-from-this-checkout) explains the build command, and [Project commands](packages/cli/README.md#project-commands) explains `wphx test`.
 
-`bash scripts/examples/test-quick-start.sh` runs these commands without a terminal, in the `haxe (cli)` CI job: it builds and links `wphx`, builds Recipe Cards, runs `npm test` there and in a new plugin from `wphx new plugin`, adds a test that throws to that plugin and expects `wphx test` to fail with status 5, runs `packages/cli/scripts/test-wphx-test.py` for the other results of `wphx test`, waits for `wphx dev` to print the ready line and the login, checks the route's answer, logs in to `wp-admin` over HTTP with the printed password, loads Settings > Recipe cards as that administrator, stops `wphx dev` with Ctrl-C (SIGINT), and checks that the site's Docker containers, networks and volumes are gone.
+`bash scripts/examples/test-quick-start.sh` runs these commands without a terminal, in the `haxe (cli)` CI job: it builds and links `wphx`, builds Recipe Cards, runs `npm test` there and in a new plugin from `wphx new plugin`, adds a test that throws to that plugin and expects `wphx test` to fail with status 5, runs `packages/cli/scripts/test-wphx-test.py` for the other results of `wphx test` and `packages/cli/scripts/test-php-quality-reuse.py` for when a build reuses the PHP quality result, waits for `wphx dev` to print the ready line and the login, checks that its build reused the result of `wphx build`, checks the route's answer, logs in to `wp-admin` over HTTP with the printed password, loads Settings > Recipe cards as that administrator, stops `wphx dev` with Ctrl-C (SIGINT), and checks that the site's Docker containers, networks and volumes are gone. It prints how long each README command took (for `wphx dev`, until the ready line) and fails when they add up to more than 300 s; the clone and its own extra checks are not counted.
 
 ## What works today
 
