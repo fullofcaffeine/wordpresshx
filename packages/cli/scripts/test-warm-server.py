@@ -33,15 +33,15 @@ The steps, in order:
 8. an asset again. A server that reused the markup class would find it extern,
    which the boundary check made it after the earlier typing, and would refuse
    it as a hook callback (WordPress.markupLane);
-9. the callback class renamed (file, class and its use in the entry point);
-10. a type error, then 11. its fix.
-
-A server that kept the macro statics of the previous request fails at step
-11: the failed typing request of step 10 is the last one in its cache, so the
-next typing request still finds its plugin and reports "A project may declare
-exactly one WordPress plugin". (After a passing typing request, the settings
-check and the private PHP compile run in other caches first, and Haxe gives
-the macro classes new static storage when it switches back.)
+9. an error in the markup function's body, which only the reflaxe.php compile
+   types, then 10. its fix. The build of step 9 stops after a passing typing
+   request, so the typing request of step 10 is the next request in the same
+   cache. A server that kept the macro statics of the previous request fails
+   there with "A project may declare exactly one WordPress plugin". (When the
+   settings check and the private PHP compile run in between, as in every
+   passing build, Haxe gives the macro classes new static storage.)
+11. the callback class renamed (file, class and its use in the entry point);
+12. a type error, then 13. its fix.
 
 The test also reads the server's own log (it starts the server through a
 `haxe` on PATH that adds `-v`). In the two asset steps the typing request must
@@ -363,7 +363,7 @@ class Checks:
                 problems.append(f"wphx dev failed with {dev_codes}, the cold build with {cold_codes}")
             if self.snapshot() != published_before:
                 problems.append("wphx dev changed its published plugin although the build failed")
-            if name != "a type error":
+            if name not in ("a type error", "an error in a markup function"):
                 problems.append(f"wphx dev failed: {dev_codes}: {messages}")
         served = requests(self.log, log_start)
         if not served:
@@ -433,6 +433,11 @@ class Checks:
                 lambda: write(self.dev / "assets/brand.txt", "brand 2\n"),
                 entry_retyped + ["warm.check.markup.Badge"],
             )
+
+            # Stock typing reads only the signature of a markup function; reflaxe.php types its body.
+            markup_return = 'return <span class="warm-badge">{title}</span>;'
+            self.step(session, "an error in a markup function", lambda: replace(source / "markup/Badge.hx", markup_return, "return 1;"))
+            self.step(session, "the markup error fixed", lambda: replace(source / "markup/Badge.hx", "return 1;", markup_return))
 
             def rename() -> None:
                 text = (source / "Kitchen.hx").read_text(encoding="utf-8").replace("class Kitchen", "class Pantry")
