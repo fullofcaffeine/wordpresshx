@@ -336,7 +336,10 @@ matches it, and refuses a pattern that PCRE refuses at the route.
 The handler returns a record or an `Array`. Inside it a value is a `String`,
 an `Int`, a `Bool`, an enum abstract over `String` or `Int`, a record, or an
 `Array` of these; the plan records this as a recursive response type
-(`PluginResponse`), in which an enum abstract is its underlying value type.
+(`PluginResponse`), in which an enum abstract is its underlying value type
+and its constants. The adapter compares an enum abstract's value strictly
+with each constant and answers 500 for any other value; an enum abstract
+that converts `from` its underlying type is refused at compile time.
 Enum abstracts are admitted in responses only; hook arguments and path values
 stay `String`, `Int`, and `Bool`. The adapter rebuilds the Haxe result as
 plain PHP arrays, field by field and item by item, from what the private

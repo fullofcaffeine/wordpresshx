@@ -119,7 +119,7 @@
       "permission": {"kind": "public"}
     }
   ],
-  "schema": "wordpress-hx.plugin-plan.v13",
+  "schema": "wordpress-hx.plugin-plan.v14",
   "settingsPages": [
     {
       "capability": "manage_options",

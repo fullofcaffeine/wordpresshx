@@ -16,8 +16,9 @@ import wordpresshx.plan.PluginPlan;
 	parameter, a public route without parameters, a public route with a
 	String path parameter, a public route whose handler returns
 	`Null<Record>`, one that returns an array of records with an array
-	field, and one that returns a record with a nested record and an array
-	field. The registration
+	field, one that returns a record with a nested record and an array
+	field, and one whose answer holds enum abstracts over `String` and
+	`Int` in a field, in an array, and in a nested record. The registration
 	(`registerRestRoutes`) is checked by the compiler profile's own test.
 **/
 final class PrintRestAdapters {
@@ -98,6 +99,27 @@ final class PrintRestAdapters {
 			nullable: false,
 			location: range(23, 2, 25, 3)
 		};
+		// {shade:Shade, ranks:Array<Rank>, owner:{name:String, rank:Rank}}, where
+		// Shade is an enum abstract over String and Rank one over Int.
+		final palette:PluginRouteHandler = {
+			className: "probe.Notes",
+			methodName: "palette",
+			parameters: [],
+			settings: [],
+			response: ResponseRecord([
+				{name: "shade", type: ResponseStringEnum(["light", "dark", "o'clock"])},
+				{name: "ranks", type: ResponseList(ResponseIntEnum([-1, 2]))},
+				{
+					name: "owner",
+					type: ResponseRecord([
+						{name: "name", type: ResponseValue(HookString)},
+						{name: "rank", type: ResponseIntEnum([-1, 2])}
+					])
+				}
+			]),
+			nullable: false,
+			location: range(27, 2, 29, 3)
+		};
 		final routes:Array<PluginRoute> = [
 			{
 				namespace: "probe/v1",
@@ -134,6 +156,12 @@ final class PrintRestAdapters {
 				path: "/summary",
 				permission: RoutePublic,
 				handler: summary
+			},
+			{
+				namespace: "probe/v1",
+				path: "/palette",
+				permission: RoutePublic,
+				handler: palette
 			}
 		];
 		final plan:PluginPlan = {
@@ -168,8 +196,10 @@ final class PrintRestAdapters {
 			}
 		};
 		final source = PhpSourceRange.at("src/probe/Site.hx", 1, 1, 1, 2);
-		// The private runtime's classes, such as probe.Notes and the Haxe Array_hx, under one prefix.
-		final privateClass = (className:String) -> "Private\\Probe\\" + className.split(".").pop();
+		// The private runtime's classes, such as probe.Notes and the Haxe Array_hx, under one
+		// prefix. Not Private\Probe: PHP 7.4, on which the adapters also run, reads `Private`
+		// in a namespace name as the keyword.
+		final privateClass = (className:String) -> "Acme\\Probe\\Runtime\\" + className.split(".").pop();
 		final methods = [
 			PluginRestAdapter.handlerMethod(plan, show, privateClass, _ -> throw "no settings"),
 			PluginRestAdapter.handlerMethod(plan, status, privateClass, _ -> throw "no settings"),
@@ -177,7 +207,8 @@ final class PrintRestAdapters {
 			PluginRestAdapter.handlerMethod(plan, find, privateClass, _ -> throw "no settings"),
 			PluginRestAdapter.handlerMethod(plan, recent, privateClass, _ -> throw "no settings"),
 			PluginRestAdapter.handlerMethod(plan, summary, privateClass, _ -> throw "no settings"),
-			PluginRestAdapter.itemsMethod("\\Private\\Probe\\Array_hx", source),
+			PluginRestAdapter.handlerMethod(plan, palette, privateClass, _ -> throw "no settings"),
+			PluginRestAdapter.itemsMethod("\\Acme\\Probe\\Runtime\\Array_hx", source),
 			PluginRestAdapter.permissionMethod("edit_posts", source)
 		];
 		for (route in routes) {

@@ -206,12 +206,18 @@ typedef PluginRouteHandler = {
 	an array; the values inside it may be any of these.
 **/
 enum PluginResponse {
-	/**
-		A string, an integer, or a boolean: `HookString`, `HookInt`, or
-		`HookBool`. An enum abstract over `String` or `Int` is sent as its
-		underlying value.
-	**/
+	/** A string, an integer, or a boolean: `HookString`, `HookInt`, or `HookBool`. */
 	ResponseValue(type:PluginHookValue);
+
+	/**
+		An enum abstract over `String`, sent as its value: one of `values`,
+		the abstract's constants in declaration order, each once. The adapter
+		answers 500 for any other string.
+	**/
+	ResponseStringEnum(values:Array<String>);
+
+	/** An enum abstract over `Int`, sent as its value: one of `values`, as for `ResponseStringEnum`. */
+	ResponseIntEnum(values:Array<Int>);
 
 	/** An object with these fields, in declaration order; never empty, because PHP would send an empty array as `[]`. */
 	ResponseRecord(fields:Array<PluginResponseField>);
