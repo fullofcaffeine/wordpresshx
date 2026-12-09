@@ -175,7 +175,19 @@ class BlockOptions {
 			fail("WPX6024", "block version must be semantic version text", fields.get("version").pos);
 		}
 		final namespace = name.substr(0, name.indexOf("/"));
-		final textdomain = fields.exists("textdomain") ? literalString(fields.get("textdomain"), "WPX6024", "block textdomain") : namespace;
+		final declaredTextdomain = fields.exists("textdomain") ? literalString(fields.get("textdomain"), "WPX6024", "block textdomain") : null;
+		// In a plugin built with wphx the text domain is the plugin slug: the one tr and trn write and the
+		// one its translation files carry. WordPress gives the block's editor script the translations of
+		// block.json's textdomain, so a block in another namespace must still name the slug.
+		final pluginSlug = Context.definedValue("wordpress-hx-project-id");
+		if (pluginSlug != null && pluginSlug.length > 0 && declaredTextdomain != null && declaredTextdomain != pluginSlug) {
+			fail("WPX6024",
+				"block textdomain must be the plugin slug " + pluginSlug +
+				": tr and trn translate with it, and WordPress gives the block's editor script the translations of block.json's textdomain; remove the textdomain option",
+				fields.get("textdomain").pos);
+		}
+		final textdomain = pluginSlug != null
+			&& pluginSlug.length > 0 ? pluginSlug : declaredTextdomain != null ? declaredTextdomain : namespace;
 		if (!SLUG.match(textdomain)) {
 			fail("WPX6024", "block textdomain must be a lowercase slug", fields.exists("textdomain") ? fields.get("textdomain").pos : fields.get("name").pos);
 		}

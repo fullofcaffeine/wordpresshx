@@ -245,10 +245,12 @@ from WordPress 7.0 behavior. In order, it:
    inserts "Latest recipes", which shows "Latest recipes: 3", clicks "Show one
    more" and publishes: the page stores `{"count":4}` and its public page lists
    four posts. The editor logs no errors.
-7. **Shows the plugin in German:** it compiles the hand-written
-   `scripts/examples/recipe-cards-de_DE.po` with WP-CLI's `make-mo`, puts it
-   where WordPress.org language packs go
-   (`wp-content/languages/plugins/recipe-cards-de_DE.mo`), and sets the site
+7. **Shows the plugin in German:** it gives the hand-written
+   `scripts/examples/recipe-cards-de_DE.po` the plugin's references with
+   WP-CLI's `update-po`, compiles it with `make-mo` and, for the editor
+   script, `make-json`, puts both where WordPress.org language packs go
+   (`wp-content/languages/plugins/recipe-cards-de_DE.mo` and
+   `recipe-cards-de_DE-<md5 of editor/editor.js>.json`), and sets the site
    language to German. A card for one minute reads "Fertig in 1 Minute", a
    recipe title gets "(Rezept)", and the settings page shows the German
    title, menu entry, labels and intro, and the latest recipes block's
@@ -261,7 +263,11 @@ from WordPress 7.0 behavior. In order, it:
    (`_doing_it_wrong`), so no translation loaded too early: a must-use
    plugin (`scripts/examples/first-vertical-observer.php`) records those
    reports, and the check first sees it record a too-early load that it
-   causes on purpose. The site goes back to English.
+   causes on purpose. In Playwright, the card's edit view in the block
+   editor reads "Fertig in 1 Minute", "Vegetarisch: ja" and "Gericht", and
+   its "Add 5 minutes" button shows the translation `<b>5</b> Minuten & mehr`
+   as text (`scripts/examples/first-vertical-german-playwright.mjs`). The
+   site goes back to English.
 8. **Removes** the plugin as the Plugins screen's Deactivate and Delete links
    do. Its folder is gone, its routes answer 404, the title shows as stored,
    and the block comment renders nothing. Its generated `uninstall.php` has
@@ -286,10 +292,11 @@ from WordPress 7.0 behavior. In order, it:
   and PclZip extraction are not checked for this example.
 - The limits of the capabilities apply: `String`, `Int` and `Bool` block
   attributes only; no server-rendered preview in the editor; no stylesheet,
-  so the card is unstyled; the edit view's text is not translated, because
-  the editor package cannot call `tr` yet. The latest recipes block shows
-  titles without links, because a loader cannot pass a `ValidatedUrl` to
-  markup yet, and the empty state ("No recipes yet.") is not rendered by this
-  check, since the site always has published posts by then.
+  so the card is unstyled; the edit view's texts have no `translators:`
+  comment yet (they need Genes' typed leading comment,
+  `wordpresshx-khj.1.70`). The latest recipes block shows titles without
+  links, because a loader cannot pass a `ValidatedUrl` to markup yet, and the
+  empty state ("No recipes yet.") is not rendered by this check, since the
+  site always has published posts by then.
 - The ZIP has no `readme.txt`, so it suits upload but not the WordPress.org
   plugin directory.
