@@ -3,7 +3,9 @@
 
 The wphx entry given as the first argument (packages/cli/build/wphx.js)
 scaffolds the plugin lifecycle-probe, replaces its source with
-scripts/lifecycle/probe/ and builds it with `wphx build`. The probe declares
+scripts/lifecycle/probe/ and builds it with `wphx build`. Three plans
+rewritten by a project macro (PLAN_TAMPERING) must then fail in wphx's plan
+reader without changing the published plugin. The probe declares
 a settings page of two options (lifecycle_probe_greeting and
 lifecycle_probe_loud) and three callbacks: `onActivate` and `onDeactivate`
 append what WordPress passed them to the probe's own option
@@ -54,6 +56,7 @@ sys.path.insert(0, str(ROOT / "scripts/scaffold"))
 sys.path.insert(0, str(ROOT / "scripts/examples"))
 
 plugin_production = import_module("test-plugin-production")
+plugin_settings = import_module("test-plugin-settings")
 first_vertical = import_module("test-first-vertical")
 
 SLUG = "lifecycle-probe"
@@ -84,6 +87,57 @@ REMOVED = {"deleted": True, "directoryExists": False, "log": [], "outputBytes": 
 require = first_vertical.require
 
 
+# (text in the SDK-written plan, replacement, expected WPHX3301 message). A
+# project macro can rewrite the plan after Haxe typing succeeded; the plan
+# reader must refuse each rewrite before any PHP is emitted. The plan codec
+# writes each object's fields in name order.
+PLAN_TAMPERING = (
+    (
+        '"name":"networkWide","type":"Bool"',
+        '"name":"networkWide","type":"Int"',
+        "plugin activation callback lifecycle.probe.Probe.activate takes an argument other than the one Bool that WordPress passes",
+    ),
+    (
+        '"methodName":"cleanup","parameters":[]',
+        '"methodName":"cleanup","parameters":[{"name":"networkWide","type":"Bool"}]',
+        "plugin uninstall callback lifecycle.probe.Probe.cleanup takes parameters, but uninstall.php passes nothing",
+    ),
+    # uninstall.php deletes the settings options of the plan: a plan that names
+    # an option of WordPress itself is refused before anything is emitted.
+    (
+        '"name":"lifecycle_probe_greeting"',
+        '"name":"blogname"',
+        "plugin setting name must be a lowercase option name that starts with the plugin slug",
+    ),
+)
+
+
+def reject_tampered_plans(runtime: plugin_production.Runtime, project: Path) -> int:
+    """Each rewritten plan fails in the plan reader with its message, and the published plugin stays as it was."""
+    source_path = project / "src/lifecycle/probe/Site.hx"
+    tamper_path = project / "src/lifecycle/probe/Tamper.hx"
+    original = source_path.read_text()
+    published = plugin_settings.tree(project / "build")
+    tamper_path.write_text(plugin_settings.TAMPER_MACRO.replace("package greeting.settings;", "package lifecycle.probe;"))
+    try:
+        for before, after, message in PLAN_TAMPERING:
+            call = f"lifecycle.probe.Tamper.install('{before}', '{after}')"
+            source_path.write_text(original.replace("final class Site {", f"@:build({call})\nfinal class Site {{"))
+            result = runtime.invoke(["build", "--project", str(project), "--json"], 6)
+            diagnostics = [
+                event["payload"]["diagnostic"] for event in map(json.loads, result.stdout.splitlines()) if event.get("event") == "diagnostic"
+            ]
+            require(
+                [(item["code"], item["message"]) for item in diagnostics] == [("WPHX3301", message)],
+                f"the rewritten plan {before!r} was not refused as expected:\n{result.stdout}\n{result.stderr}",
+            )
+            require(plugin_settings.tree(project / "build") == published, f"the rewritten plan {before!r} changed the published plugin")
+    finally:
+        tamper_path.unlink()
+        source_path.write_text(original)
+    return len(PLAN_TAMPERING)
+
+
 def build(cli: Path, scratch: Path) -> Path:
     """Scaffold the probe, give it the probe's source, build it, and return its ZIP."""
     runtime = plugin_production.Runtime(cli.parent, plugin_production.exact_environment(), cli.name)
@@ -103,6 +157,7 @@ def build(cli: Path, scratch: Path) -> Path:
         "register_deactivation_hook( __FILE__, array( \\Lifecycle\\Probe\\PrivateBridge::class, 'deactivate' ) );",
     ):
         require(registration in root, f"the main file lacks {registration}")
+    reject_tampered_plans(runtime, project)
     return project / "dist" / f"{SLUG}.zip"
 
 

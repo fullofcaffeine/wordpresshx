@@ -318,11 +318,11 @@ class PluginPlanReader {
 				invalid(label + " is in the editor package, which compiles to the browser");
 			}
 			final parameters = callback.parameters;
-			if (parameters.length > (entry.takesBool ? 1 : 0) || (parameters.length == 1 && parameters[0].type != HookBool)) {
-				invalid(label + " does not take the one Bool that WordPress passes, or nothing");
+			if (!entry.takesBool && (parameters.length > 0 || callback.settings.length > 0)) {
+				invalid(label + " takes parameters, but uninstall.php passes nothing");
 			}
-			if (!entry.takesBool && callback.settings.length > 0) {
-				invalid(label + " takes settings objects, but uninstall.php passes nothing");
+			if (parameters.length > 1 || (parameters.length == 1 && parameters[0].type != HookBool)) {
+				invalid(label + " takes an argument other than the one Bool that WordPress passes");
 			}
 			checkSettingsParameters(parameters, callback.settings, classes, label);
 			final adapterMethod = PhpTargetRules.adapterMethodKey(callback.methodName);
