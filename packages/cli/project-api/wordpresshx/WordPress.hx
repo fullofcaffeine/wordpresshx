@@ -114,11 +114,18 @@ typedef PluginOptions = {
 		that site's settings options are deleted. Use it for data that the
 		plugin's settings do not hold.
 
-		It runs in the plugin's Haxe runtime. On a site where that runtime
-		cannot start (see the private runtime's requirements), the options
-		are still deleted, the method is skipped, and PHP's error log gets a
-		WPHX5207 line that says so. An exception it throws stops the
-		uninstall, and WordPress then keeps the plugin's files.
+		It runs in the plugin's Haxe runtime. `uninstall.php` checks the
+		runtime's site requirements once, when it starts, on the site
+		WordPress runs it from (on a network, the main site, whose charset
+		decides for every site). Where the runtime cannot start, the options
+		are still deleted on every site, the method is skipped on every site,
+		and PHP's error log gets a WPHX5207 line that says so.
+
+		An exception it throws stops the uninstall: on a network, the sites
+		after it keep their data, and WordPress keeps the plugin's files.
+		Deleting the plugin again runs the method again on the sites it
+		already cleaned, and a very large network can stop the same way at
+		PHP's time limit, so the method must be idempotent.
 	**/
 	@:optional final onUninstall:() -> Void;
 
@@ -128,9 +135,11 @@ typedef PluginOptions = {
 		plugin's settings with `delete_option`, on every site of a
 		multisite network, when a site owner deletes the plugin. It deletes
 		exactly those option names, each of which starts with the plugin's
-		option prefix, and never all options that start with the prefix:
-		a plugin whose slug extends this one's, such as `recipe-cards-pro`
-		for `recipe-cards`, has options with the same prefix.
+		option prefix and is none of the options WordPress 7.0 uses as far as
+		`PluginPlanRules.coreOption` knows them, and never all options that
+		start with the prefix: a plugin whose slug extends this one's, such
+		as `recipe-cards-pro` for `recipe-cards`, has options with the same
+		prefix.
 
 		Set it to `true` to keep the options, for example so that a site
 		owner who reinstalls the plugin finds the settings again. `onUninstall`
@@ -1566,10 +1575,11 @@ final class WordPress {
 				Context.error(role
 					+ " stores the option "
 					+ name
-					+ ", which WordPress itself stores"
+					+ ", which WordPress itself uses"
 					+ (StringTools.endsWith(name, "user_roles") ? " for the user roles of a site whose table prefix is "
 						+ name.substr(0, name.length - "user_roles".length) : "")
-					+ "; saving the page would overwrite it, so rename the field or name another option with @:option(\"...\")",
+					+
+					"; saving the page would overwrite it and deleting the plugin would delete it, so rename the field or name another option with @:option(\"...\")",
 					optionText == null ? field.pos : metaPosition(field, ":option"));
 			}
 			for (existing in settings) {

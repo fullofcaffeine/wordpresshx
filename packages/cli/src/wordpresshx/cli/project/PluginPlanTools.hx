@@ -114,7 +114,8 @@ class PluginPlanTools {
 		The options that uninstalling the plugin deletes on each site: every
 		option of its settings, in declaration order, unless the plugin keeps
 		its data. The plan reader checked that each one starts with the
-		plugin's option prefix and is not an option of WordPress itself.
+		plugin's option prefix and is not an option that
+		`PluginPlanRules.coreOption` knows WordPress to use.
 	**/
 	public static function uninstallOptions(plan:PluginPlan):Array<String> {
 		return plan.lifecycle.keepDataOnUninstall ? [] : [for (setting in settings(plan)) setting.name];

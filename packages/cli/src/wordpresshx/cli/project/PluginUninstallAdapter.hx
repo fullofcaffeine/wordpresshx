@@ -36,12 +36,16 @@ using wordpresshx.cli.project.PluginPlanTools;
 	the plugin's files serve every site of every network. So the file visits
 	every site of every network, in pages of `SITE_PAGE` site IDs, switches
 	to it, cleans up, and switches back, also when the callback throws; the
-	exception then stops the uninstall, and WordPress keeps the files.
+	exception then stops the uninstall, the later sites keep their data, and
+	WordPress keeps the files. A second deletion cleans the first sites
+	again, so the callback must be idempotent.
 
 	The uninstall callback runs in the private runtime, which the file starts
 	with `includes/runtime.php`. That file registers none of the plugin's
-	hooks. Where the runtime cannot start, the file still deletes the
-	options, skips the callback, and logs WPHX5207 with the reason.
+	hooks. Its site check runs once, on the site WordPress runs the file
+	from (the main site of a network). Where the runtime cannot start, the
+	file still deletes the options on every site, skips the callback on
+	every site, and logs WPHX5207 with the reason.
 **/
 class PluginUninstallAdapter {
 	public static inline final PATH = "uninstall.php";

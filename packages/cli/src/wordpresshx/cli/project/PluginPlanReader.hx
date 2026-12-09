@@ -165,7 +165,7 @@ class PluginPlanReader {
 					invalid("plugin setting name is duplicated");
 				}
 				if (PluginPlanRules.coreOption(setting.name)) {
-					invalid("plugin setting name " + setting.name + " is an option WordPress itself stores");
+					invalid("plugin setting name " + setting.name + " is an option WordPress itself uses");
 				}
 				switch setting.kind {
 					case TextSetting(text) if (!PluginPlanRules.printableAscii(text)):

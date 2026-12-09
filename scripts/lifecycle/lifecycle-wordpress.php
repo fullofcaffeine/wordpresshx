@@ -10,6 +10,12 @@ declare(strict_types=1);
 //       does: activate_plugin(), with its output captured.
 //   deactivate <plugin> <network:0|1>
 //       What the Deactivate link does: deactivate_plugins(), not silent.
+//   scrape <plugin> [<argument>]
+//       What the Plugins screen does after a failed activation
+//       (error_scrape in wp-admin/plugins.php): include the inactive plugin
+//       with plugin_sandbox_scrape() and fire activate_<plugin> without an
+//       argument, or with the given text as a wrongly typed one. Prints the
+//       _doing_it_wrong() reports and the output.
 //   remove <plugin>
 //       What the Delete link does after the plugin is inactive:
 //       delete_plugins(), which runs uninstall_plugin() and so the plugin's
@@ -31,7 +37,7 @@ declare(strict_types=1);
 //       On the network, add the sites /two/ and /three/.
 
 if ($argc < 2) {
-    fwrite(STDERR, "usage: lifecycle-wordpress.php activate|deactivate <plugin> <0|1> | remove <plugin> | seed <name> <value> | state <name>... | forget <name>... | charset <value> | network | sites\n");
+    fwrite(STDERR, "usage: lifecycle-wordpress.php activate|deactivate <plugin> <0|1> | scrape <plugin> [<argument>] | remove <plugin> | seed <name> <value> | state <name>... | forget <name>... | charset <value> | network | sites\n");
     exit(2);
 }
 
@@ -102,6 +108,31 @@ if (('activate' === $command || 'deactivate' === $command) && 4 === $argc) {
         ),
         JSON_UNESCAPED_SLASHES
     ), "\n";
+    exit(0);
+}
+
+if ('scrape' === $command && ($argc === 3 || $argc === 4)) {
+    $plugin = $argv[2];
+    $reports = array();
+    add_action(
+        'doing_it_wrong_run',
+        static function ($function_name, $message) use (&$reports): void {
+            $reports[] = $message;
+        },
+        10,
+        2
+    );
+    // Report through the action only: WP_DEBUG would also print the notice.
+    add_filter('doing_it_wrong_trigger_error', '__return_false');
+    ob_start();
+    plugin_sandbox_scrape($plugin);
+    if (3 === $argc) {
+        do_action("activate_{$plugin}");
+    } else {
+        do_action("activate_{$plugin}", $argv[3]);
+    }
+    $output = (string) ob_get_clean();
+    echo wp_json_encode(array('outputBytes' => strlen($output), 'reports' => $reports), JSON_UNESCAPED_SLASHES), "\n";
     exit(0);
 }
 

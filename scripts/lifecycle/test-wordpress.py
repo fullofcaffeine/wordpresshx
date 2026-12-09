@@ -18,7 +18,11 @@ script then:
 
 1. installs the ZIP as the upload screen does and activates, deactivates,
    activates and deactivates it: each callback runs once per call, with
-   networkWide false, the stored greeting, and no output;
+   networkWide false, the stored greeting, and no output. Between the two,
+   it fires activate_<plugin> as the Plugins screen does after a failed
+   activation (error_scrape): without the argument the callback runs with
+   networkWide false, and with a wrongly typed one it is skipped with a
+   report that names the action;
 2. deletes the plugin as the Delete link does (delete_plugins): its two
    settings options and the journal are gone on the site, the callback ran
    once, and an option of a plugin whose slug extends this one's
@@ -79,6 +83,11 @@ NOT_UTF8 = "WPHX5207 Lifecycle Probe (lifecycle-probe) cannot run: it needs UTF-
 SKIPPED = (
     "WPHX5207 Lifecycle Probe (lifecycle-probe) did not run its uninstall callback lifecycle.probe.Probe.cleanup: "
     "its Haxe runtime cannot start on this site. Its settings options are deleted all the same."
+)
+# The generated adapter's _doing_it_wrong() message for a wrongly typed activation argument.
+MISTYPED = (
+    "Lifecycle Probe (lifecycle-probe): activate_lifecycle-probe/lifecycle-probe.php passed arguments that do not "
+    "match (bool $networkWide); activate was skipped."
 )
 ACTIVE = {"active": True, "activeForNetwork": False, "error": None, "outputBytes": 0}
 INACTIVE = {"active": False, "activeForNetwork": False, "error": None, "outputBytes": 0}
@@ -191,12 +200,23 @@ def single_site(site: LifecycleSite, package: Path) -> list[str]:
     require(site.helper("seed", *DECOY) == {"seeded": [1]}, "seeding the other plugin's option failed")
     require(site.helper("activate", PLUGIN, "0") == ACTIVE, "first activation differed")
     require(site.helper("deactivate", PLUGIN, "0") == INACTIVE, "first deactivation differed")
+    # After a failed activation the Plugins screen fires activate_<plugin>
+    # without its argument to show the failure: the callback runs with
+    # networkWide false. A wrongly typed argument skips it with a report
+    # that names the action.
+    scraped = site.helper("scrape", PLUGIN)
+    require(scraped == {"outputBytes": 0, "reports": []}, f"error_scrape differed: {scraped!r}")
+    mistyped = site.helper("scrape", PLUGIN, "yes")
+    require(mistyped == {"outputBytes": 0, "reports": [MISTYPED]}, f"a mistyped activation argument differed: {mistyped!r}")
     # The activation callback takes the settings: it reads the stored greeting.
     for name, value in ((OPTIONS[0], "Bonjour"), (OPTIONS[1], "1")):
         site.helper("seed", name, value)
     require(site.helper("activate", PLUGIN, "0") == ACTIVE, "second activation differed")
     require(site.helper("deactivate", PLUGIN, "0") == INACTIVE, "second deactivation differed")
-    journal = "activate network=false greeting=Hello;deactivate network=false;activate network=false greeting=Bonjour;deactivate network=false;"
+    journal = (
+        "activate network=false greeting=Hello;deactivate network=false;activate network=false greeting=Hello;"
+        "activate network=false greeting=Bonjour;deactivate network=false;"
+    )
     state = site.state()
     require(state == {"sites": {"1": options("Bonjour", "1", journal, TITLES["1"])}, "cleaned": None}, f"before deletion: {state!r}")
 

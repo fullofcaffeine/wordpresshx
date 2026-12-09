@@ -860,19 +860,30 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "Settings class negative.settings.InterfaceSettings must not extend or implement another type: a "
         "settings class holds exactly its settings",
     ),
-    # Options that WordPress itself stores (populate_options in WordPress 7.0's
+    # Options that WordPress itself uses (populate_options in WordPress 7.0's
     # wp-admin/includes/schema.php, and WP_Roles's <table prefix>user_roles).
     "SettingsCoreOption": (
         4,
         'public final onFront = "";',
-        "Settings field FrontSettings.onFront stores the option page_on_front, which WordPress itself stores; saving the "
-        'page would overwrite it, so rename the field or name another option with @:option("...")',
+        "Settings field FrontSettings.onFront stores the option page_on_front, which WordPress itself uses; saving the "
+        "page would overwrite it and deleting the plugin would delete it, so rename the field or name another option "
+        'with @:option("...")',
     ),
     "SettingsCoreOptionNamed": (
         4,
         "@:option",
-        "Settings field RolesSettings.roles stores the option wp_user_roles, which WordPress itself stores for the user "
-        "roles of a site whose table prefix is wp_; saving the page would overwrite it, so rename the field or name "
+        "Settings field RolesSettings.roles stores the option wp_user_roles, which WordPress itself uses for the user "
+        "roles of a site whose table prefix is wp_; saving the page would overwrite it and deleting the plugin would "
+        'delete it, so rename the field or name another option with @:option("...")',
+    ),
+    # update_option( 'ftp_credentials', ... ) in WordPress 7.0's
+    # wp-admin/includes/file.php (request_filesystem_credentials), outside
+    # populate_options: plugin ftp with the field credentials.
+    "SettingsCoreOptionFtp": (
+        4,
+        'public final credentials = "";',
+        "Settings field CredentialsSettings.credentials stores the option ftp_credentials, which WordPress itself uses; "
+        "saving the page would overwrite it and deleting the plugin would delete it, so rename the field or name "
         'another option with @:option("...")',
     ),
     # A text default is printable ASCII: the plan receipt beside the plugin is
@@ -894,14 +905,16 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
     "SettingsCoreOptionChildren": (
         4,
         'public final children = "";',
-        "Settings field ChildrenSettings.children stores the option category_children, which WordPress itself stores; "
-        'saving the page would overwrite it, so rename the field or name another option with @:option("...")',
+        "Settings field ChildrenSettings.children stores the option category_children, which WordPress itself uses; "
+        "saving the page would overwrite it and deleting the plugin would delete it, so rename the field or name "
+        'another option with @:option("...")',
     ),
     "SettingsCoreOptionWidget": (
         4,
         'public final title = "";',
-        "Settings field WidgetTitleSettings.title stores the option widget_title, which WordPress itself stores; saving "
-        'the page would overwrite it, so rename the field or name another option with @:option("...")',
+        "Settings field WidgetTitleSettings.title stores the option widget_title, which WordPress itself uses; saving "
+        "the page would overwrite it and deleting the plugin would delete it, so rename the field or name another "
+        'option with @:option("...")',
     ),
     "SettingsNative": (
         4,
@@ -1352,6 +1365,7 @@ PROJECT_IDS = {
     "SettingsCoreOptionNamed": "wp",
     "SettingsCoreOptionChildren": "category",
     "SettingsCoreOptionWidget": "widget",
+    "SettingsCoreOptionFtp": "ftp",
 }
 
 # Negative fixtures whose error is in another file: the settings class they list.
@@ -1371,6 +1385,7 @@ NEGATIVE_PATHS = {
     "SettingsCoreOptionNamed": "src/negative/settings/RolesSettings.hx",
     "SettingsCoreOptionChildren": "src/negative/settings/ChildrenSettings.hx",
     "SettingsCoreOptionWidget": "src/negative/settings/WidgetTitleSettings.hx",
+    "SettingsCoreOptionFtp": "src/negative/settings/CredentialsSettings.hx",
     "SettingsDefaultLineBreak": "src/negative/settings/BrokenDefaultSettings.hx",
     "SettingsDefaultNonAscii": "src/negative/settings/AccentSettings.hx",
     "SettingsNative": "src/negative/settings/NativeSettings.hx",
