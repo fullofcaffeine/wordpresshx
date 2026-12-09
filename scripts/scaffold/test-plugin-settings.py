@@ -424,6 +424,10 @@ final class Tamper {
 \tpublic static function install(from:String, to:String):Array<Field> {
 \t\tContext.onGenerate(_ -> {
 \t\t\tfinal path = Context.definedValue("wordpress-hx-plan-output");
+\t\t\t// The editor compile types Site too, and writes no plan.
+\t\t\tif (path == null) {
+\t\t\t\treturn;
+\t\t\t}
 \t\t\tfinal plan = File.getContent(path);
 \t\t\tif (plan.indexOf(from) < 0) {
 \t\t\t\tContext.error("tamper target is missing from the plan", Context.currentPos());
@@ -437,6 +441,10 @@ final class Tamper {
 \tpublic static function swap(pairs:Array<String>):Array<Field> {
 \t\tContext.onGenerate(_ -> {
 \t\t\tfinal path = Context.definedValue("wordpress-hx-plan-output");
+\t\t\t// The editor compile types Site too, and writes no plan.
+\t\t\tif (path == null) {
+\t\t\t\treturn;
+\t\t\t}
 \t\t\tvar plan = File.getContent(path);
 \t\t\tvar index = 0;
 \t\t\twhile (index < pairs.length) {
@@ -455,6 +463,10 @@ final class Tamper {
 \tpublic static function pattern(expression:String, to:String):Array<Field> {
 \t\tContext.onGenerate(_ -> {
 \t\t\tfinal path = Context.definedValue("wordpress-hx-plan-output");
+\t\t\t// The editor compile types Site too, and writes no plan.
+\t\t\tif (path == null) {
+\t\t\t\treturn;
+\t\t\t}
 \t\t\tfinal plan = File.getContent(path);
 \t\t\tfinal rewritten = new EReg(expression, "g").replace(plan, to);
 \t\t\tif (rewritten == plan) {

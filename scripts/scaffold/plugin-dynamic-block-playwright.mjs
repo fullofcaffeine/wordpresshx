@@ -108,10 +108,19 @@ function cards(html) {
 await openEditor("/wp-admin/post-new.php");
 const twoBlockCanvas = page.frameLocator('iframe[name="editor-canvas"]');
 await twoBlockCanvas.getByRole("textbox", { name: "Add title" }).fill("Two blocks");
-for (const title of ["Typed card", "Typed note"]) {
-  await page.getByRole("button", { name: "Block Inserter", exact: true }).click();
-  await page.getByRole("searchbox", { name: "Search" }).fill(title);
+// The other plugins in this site have blocks titled "Typed note", so the note has a title of its own.
+// The inserter panel stays open after an insertion, and its toggle would close it.
+for (const [title, field] of [
+  ["Typed card", "Card title"],
+  ["Card note", "Note message"],
+]) {
+  const search = page.getByRole("searchbox", { name: "Search" });
+  if (!(await search.isVisible())) {
+    await page.getByRole("button", { name: "Block Inserter", exact: true }).click();
+  }
+  await search.fill(title);
   await page.getByRole("option", { name: title }).click();
+  await twoBlockCanvas.getByLabel(field).waitFor({ state: "visible" });
 }
 await twoBlockCanvas.getByLabel("Card title").fill("Pancakes");
 await twoBlockCanvas.getByLabel("Note message").fill("Serve warm");

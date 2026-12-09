@@ -3,8 +3,8 @@ set -euo pipefail
 
 # Which lanes to run after the shared setup (tools, downloads and one wphx
 # build). The lanes always run in this order:
-#   checks    formatting, the strict-type scan, the project API and
-#             wordpresshx.api tests, a second wphx build that must be
+#   checks    formatting, the strict-type scan, the project API,
+#             wordpresshx.api and editor entry tests, a second wphx build that must be
 #             byte-identical, a new site typed by Haxe, the pinned Node image
 #   core      site and plugin production checks, generated-output integration
 #   rest, blocks, settings, markup

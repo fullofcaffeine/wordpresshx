@@ -25,7 +25,7 @@ final class Site {
 				render: CardView.render
 			}),
 			Blocks.staticBlock(Note, {
-				title: "Typed note",
+				title: "Card note",
 				category: Text,
 				description: "A short note written in Haxe.",
 				icon: "edit",

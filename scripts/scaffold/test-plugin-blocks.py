@@ -214,11 +214,17 @@ def check_split_chunk(runtime: Runtime, project: Path, views: Path) -> str:
     lazy = views.parent / "Lazy.hx"
     good = views.read_text()
     shutil.copyfile(FIXTURE / "split/Lazy.hx", lazy)
-    views.write_text(good.replace(
+    # In a Void helper: inside the BrowserNode view, HXX would type the import's callback as markup.
+    probe = good.replace(
         "\t\treturn <aside {...BlockProps.edit(",
-        "\t\tgenes.Genes.dynamicImport(Lazy -> Lazy.label());\n\t\treturn <aside {...BlockProps.edit(",
+        "\t\tloadLazy();\n\t\treturn <aside {...BlockProps.edit(",
         1,
-    ))
+    )
+    probe = probe.rstrip().removesuffix("}") + (
+        "\n\tstatic function loadLazy():Void {\n\t\tgenes.Genes.dynamicImport(Lazy -> Lazy.label());\n\t}\n}\n"
+    )
+    assert probe != good and "loadLazy();" in probe
+    views.write_text(probe)
     before = output_snapshot(project)
     event = next(value for value in runtime.command(project, "build", expected=6) if value.get("event") == "diagnostic")
     failure = event["payload"]["diagnostic"]

@@ -992,7 +992,8 @@ before anything loads them, each module of the editor package (in the server
 compiles) or the markup package (in the editor compile) is defined as an empty
 extern class that carries the static member names of the real file. `Site.hx`
 can therefore import a view or a render function by name, with a wildcard, or
-not at all.
+not at all. A project macro on the entry point class, such as a `@:build`,
+runs in both compiles; only the server compile writes the plugin plan.
 
 A stand-in class is never typed against the real one, so any other use of it is
 refused after typing, at the use, with an error such as
