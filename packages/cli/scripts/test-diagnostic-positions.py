@@ -28,7 +28,9 @@ Then eight real compiles, each a `wphx check` that fails, run once with
 - code in the markup package that reflaxe.php refuses.
 
 The first six change files of a plugin that `wphx new plugin` creates; the
-last two change a copy of the files Git tracks in examples/first-vertical.
+last two add a module the test owns to a copy of the files Git tracks in
+examples/first-vertical (the editor case also imports it in RecipeEditor.hx,
+after the package line), so edits to the example cannot move them.
 Each expected position is written here by hand from the source line the case
 writes (Haxe counts columns from 1, in code points, a tab as one column, and
 the end column is the one after the range). The JSON diagnostic must carry
@@ -130,8 +132,30 @@ PRIVATE_FIXES = [
     "  fix: Keep each hook callback and route handler a public static Haxe method with the documented types, then rebuild.",
     "  fix: If the bounded stock closure changed, migrate the behavior to the native compiler instead of weakening isolation.",
 ]
-EDITOR_LINE = "\t\tfinal attributes = props.attributes;\n"
-MARKUP_LINE = "\t\treturn <article"
+# The editor and markup cases add a module the test owns to a copy of Recipe
+# Cards, so that edits to the example's own files cannot move the expected
+# positions.
+EDITOR_PROBE = (
+    "package recipe.cards.editor;\n"
+    "\n"
+    "/** Written by test-diagnostic-positions.py: an error that only the editor compile (Genes) types. */\n"
+    "final class PositionProbe {\n"
+    "\tpublic static function minutes():String {\n"
+    "\t\tfinal minutes:String = 25;\n"
+    "\t\treturn minutes;\n"
+    "\t}\n"
+    "}\n"
+)
+MARKUP_PROBE = (
+    "package recipe.cards.markup;\n"
+    "\n"
+    "/** Written by test-diagnostic-positions.py: code in the markup package that reflaxe.php refuses. */\n"
+    "final class PositionProbe {\n"
+    "\tpublic static function loud(dish:String):String {\n"
+    "\t\treturn dish.toUpperCase();\n"
+    "\t}\n"
+    "}\n"
+)
 
 
 def line_matches(line: str, expected: str | re.Pattern[str]) -> bool:
@@ -230,18 +254,18 @@ class Checks:
         stage: str = STAGE,
     ) -> None:
         """`expected_stderr` lines are exact text, or a pattern for a line that holds a machine's absolute path."""
-        path = root / relative
-        original = path.read_text(encoding="utf-8")
-        path.write_text(source, encoding="utf-8")
-        extra = {root / name_: text for name_, text in (extra_files or {}).items()}
-        for extra_path, text in extra.items():
-            extra_path.write_text(text, encoding="utf-8")
+        written = {root / relative: source} | {root / name_: text for name_, text in (extra_files or {}).items()}
+        originals = {path: path.read_text(encoding="utf-8") if path.exists() else None for path in written}
+        for path, text in written.items():
+            path.write_text(text, encoding="utf-8")
         try:
             json_run, human_run = self.check(root)
         finally:
-            path.write_text(original, encoding="utf-8")
-            for extra_path in extra:
-                extra_path.unlink()
+            for path, text in originals.items():
+                if text is None:
+                    path.unlink()
+                else:
+                    path.write_text(text, encoding="utf-8")
         problems: list[str] = []
         events = [json.loads(line) for line in json_run.stdout.splitlines() if line.startswith("{")]
         diagnostics = [event for event in events if event.get("event") == "diagnostic"]
@@ -382,32 +406,35 @@ class Checks:
             code="WPHX5200",
             stage="private-php-emission",
         )
-        # The new line 15 is "\t\tfinal minutes:String = attributes.minutes;": Haxe
-        # positions the whole declaration with its semicolon, columns 3 to 44.
-        editor = "src/recipe/cards/editor/RecipeEditor.hx"
-        editor_source = (self.example / editor).read_text(encoding="utf-8")
-        assert editor_source.count(EDITOR_LINE) == 1 and editor_source.split("\n").index(EDITOR_LINE.rstrip("\n")) == 13
+        # PositionProbe.hx line 6 is "\t\tfinal minutes:String = 25;": Haxe positions
+        # the whole declaration with its semicolon, columns 3 to 28. The editor
+        # compile types the modules that the block views reach, so the case also
+        # imports the probe in RecipeEditor.hx, right after its package line.
+        editor = "src/recipe/cards/editor/PositionProbe.hx"
+        views = "src/recipe/cards/editor/RecipeEditor.hx"
+        views_source = (self.example / views).read_text(encoding="utf-8")
+        package_line = "package recipe.cards.editor;\n"
+        assert views_source.startswith(package_line)
         self.case(
             "an error in the editor package (Genes)",
             self.example,
             editor,
-            editor_source.replace(EDITOR_LINE, EDITOR_LINE + "\t\tfinal minutes:String = attributes.minutes;\n"),
-            {"path": editor, "origin": "project", "line": 15, "column": 3, "endLine": 15, "endColumn": 45},
-            [f"{editor}:15:3: wphx WPHX2002 [{STAGE}]: Int should be String", FIX],
+            EDITOR_PROBE,
+            {"path": editor, "origin": "project", "line": 6, "column": 3, "endLine": 6, "endColumn": 29},
+            [f"{editor}:6:3: wphx WPHX2002 [{STAGE}]: Int should be String", FIX],
+            extra_files={views: package_line + "\nimport recipe.cards.editor.PositionProbe;\n" + views_source[len(package_line):]},
         )
-        # The new line 19 is "\t\tfinal loud = recipe.dish.toUpperCase();": the call
-        # takes columns 16 to 40.
-        markup = "src/recipe/cards/markup/RecipeCard.hx"
-        markup_source = (self.example / markup).read_text(encoding="utf-8")
-        assert markup_source.count(MARKUP_LINE) == 1 and markup_source.split("\n").index(MARKUP_LINE + ' class="recipe-card" data-dish={recipe.dish}>') == 18
+        # PositionProbe.hx line 6 is "\t\treturn dish.toUpperCase();": the call
+        # takes columns 10 to 27.
+        markup = "src/recipe/cards/markup/PositionProbe.hx"
         self.case(
             "code in the markup package that reflaxe.php refuses",
             self.example,
             markup,
-            markup_source.replace(MARKUP_LINE, "\t\tfinal loud = recipe.dish.toUpperCase();\n" + MARKUP_LINE),
-            {"path": markup, "origin": "project", "line": 19, "column": 16, "endLine": 19, "endColumn": 41},
+            MARKUP_PROBE,
+            {"path": markup, "origin": "project", "line": 6, "column": 10, "endLine": 6, "endColumn": 28},
             [
-                f"{markup}:19:16: wphx WPHX2002 [{STAGE}]: reflaxe.php supports only source-owned static String calls in "
+                f"{markup}:6:10: wphx WPHX2002 [{STAGE}]: reflaxe.php supports only source-owned static String calls in "
                 "the admitted semantic slice",
                 MARKUP_FIX,
             ],
