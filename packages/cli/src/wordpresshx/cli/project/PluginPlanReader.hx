@@ -461,6 +461,10 @@ class PluginPlanReader {
 					|| !PhpTargetRules.acceptsParameter(field.name)) {
 					invalid(label + " attribute field name is not a unique Haxe identifier PHP accepts");
 				}
+				// The render adapter stores each attribute in a PHP variable of its name.
+				if (PhpTargetRules.BLOCK_RENDER_VARIABLES.indexOf(field.name) >= 0) {
+					invalid(label + " attribute field " + field.name + " is a variable of the generated PHP render adapter");
+				}
 				fieldNames.set(field.name, true);
 				switch field.type {
 					case HookString | HookInt | HookBool:

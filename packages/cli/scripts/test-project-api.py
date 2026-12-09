@@ -1739,6 +1739,22 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "Field title of the attributes class negative.blocks.MutableCard of a dynamic block must be final: the "
         "attributes are read-only where render receives them",
     ),
+    # The render adapter stores each attribute in a PHP variable of its name
+    # (PluginBlockRenderAdapter): assigning $GLOBALS does not compile, and
+    # assigning $block_attributes would make every later attribute its default.
+    "BlocksAttributesSuperglobal": (
+        6,
+        'public final GLOBALS = "";',
+        "Field GLOBALS of the attributes class negative.blocks.SuperglobalCard of a dynamic block is named like the PHP "
+        "superglobal $GLOBALS, and the render adapter stores each attribute in a PHP variable of its name; rename it",
+    ),
+    "BlocksAttributesAdapterVariable": (
+        6,
+        'public final block_attributes = "";',
+        "Field block_attributes of the attributes class negative.blocks.ShadowCard of a dynamic block is named like the "
+        "render adapter's own variable $block_attributes, and the adapter stores each attribute in a PHP variable of its "
+        "name; rename it",
+    ),
     # The editor package is stubs in the server compiles (WordPress.stubPackage).
     "BlocksDynamicAttributesInEditor": (
         12,
@@ -2144,6 +2160,8 @@ NEGATIVE_PATHS = {
     "BlocksAttributesNotStructInit": "src/negative/blocks/PlainCard.hx",
     "BlocksAttributesStaticMember": "src/negative/blocks/StaticCard.hx",
     "BlocksAttributesMutable": "src/negative/blocks/MutableCard.hx",
+    "BlocksAttributesSuperglobal": "src/negative/blocks/SuperglobalCard.hx",
+    "BlocksAttributesAdapterVariable": "src/negative/blocks/ShadowCard.hx",
 }
 
 # Negative fixtures that use cast, written by this script into a scratch

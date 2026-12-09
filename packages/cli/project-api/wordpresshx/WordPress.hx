@@ -1682,6 +1682,21 @@ final class WordPress {
 			if (!field.isPublic) {
 				Context.error(subject + " must be public: every field is one attribute that WordPress stores and render reads", field.pos);
 			}
+			// The render adapter stores each attribute in a PHP variable of its name.
+			if (PhpTargetRules.isSuperglobal(field.name)) {
+				Context.error(subject
+					+ " is named like the PHP superglobal $"
+					+ field.name
+					+ ", and the render adapter stores each attribute in a PHP variable of its name; rename it",
+					field.pos);
+			}
+			if (PhpTargetRules.BLOCK_RENDER_VARIABLES.indexOf(field.name) >= 0) {
+				Context.error(subject
+					+ " is named like the render adapter's own variable $"
+					+ field.name
+					+ ", and the adapter stores each attribute in a PHP variable of its name; rename it",
+					field.pos);
+			}
 			final type = markupParameterType(field.type);
 			if (type == null || !exactly(field.type, candidate -> markupParameterType(candidate) == type)) {
 				Context.error(subject

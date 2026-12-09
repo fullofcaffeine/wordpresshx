@@ -706,6 +706,14 @@ final class Tamper {
 }
 """
 
+# A dynamic block that only a rewritten plan holds; @FIELDS@ is its attribute fields.
+GHOST_BLOCKS = (
+    '"blocks":[{"attributes":"typed.news.Ghost","endColumn":3,"endLine":1,"fields":[@FIELDS@],"name":"typed-news/ghost",'
+    '"render":{"attributesName":"ghost","className":"typed.news.markup.Ghost","endColumn":3,"endLine":1,"loader":null,'
+    '"methodName":"render","settings":[],"sourcePath":"src/typed/news/Site.hx","startColumn":1,"startLine":1},'
+    '"sourcePath":"src/typed/news/Site.hx","startColumn":1,"startLine":1}]'
+)
+
 # (text in the SDK-written plan, replacement, expected WPHX3301 message). The
 # plan reader must reject each one, even though Haxe typing succeeded.
 PLAN_TAMPERING = (
@@ -770,11 +778,28 @@ PLAN_TAMPERING = (
     # would pass the render function an empty record.
     (
         '"blocks":[]',
-        '"blocks":[{"attributes":"typed.news.Ghost","endColumn":3,"endLine":1,"fields":[],"name":"typed-news/ghost",'
-        '"render":{"attributesName":"ghost","className":"typed.news.markup.Ghost","endColumn":3,"endLine":1,"loader":null,'
-        '"methodName":"render","settings":[],"sourcePath":"src/typed/news/Site.hx","startColumn":1,"startLine":1},'
-        '"sourcePath":"src/typed/news/Site.hx","startColumn":1,"startLine":1}]',
+        GHOST_BLOCKS.replace("@FIELDS@", ""),
         "plugin block typed-news/ghost is dynamic but records no attribute fields",
+    ),
+    # The render adapter stores each attribute in a PHP variable of its name.
+    # Haxe cannot name a field `this`, and the macro refuses the other two at the
+    # field, so only a rewritten plan can hold them: PHP refuses to load a method
+    # that assigns $this or $GLOBALS, and $block_attributes is the adapter's
+    # parameter, which would make every later attribute its default.
+    (
+        '"blocks":[]',
+        GHOST_BLOCKS.replace("@FIELDS@", '{"name":"this","type":"String"}'),
+        "plugin block typed-news/ghost attribute field name is not a unique Haxe identifier PHP accepts",
+    ),
+    (
+        '"blocks":[]',
+        GHOST_BLOCKS.replace("@FIELDS@", '{"name":"GLOBALS","type":"String"}'),
+        "plugin block typed-news/ghost attribute field name is not a unique Haxe identifier PHP accepts",
+    ),
+    (
+        '"blocks":[]',
+        GHOST_BLOCKS.replace("@FIELDS@", '{"name":"block_attributes","type":"String"}'),
+        "plugin block typed-news/ghost attribute field block_attributes is a variable of the generated PHP render adapter",
     ),
     # A sidebar whose name WordPress's editor plugin registry refuses.
     (
