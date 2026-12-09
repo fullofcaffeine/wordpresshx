@@ -113,6 +113,7 @@ echo wp_json_encode(
             'gettext' => $registration_of('gettext', 'keepTranslation'),
             'wp_trigger_error_run' => $registration_of('wp_trigger_error_run', 'countError'),
             'add_term_relationship' => $registration_of('add_term_relationship', 'rememberTerm'),
+            'added_term_relationship' => $registration_of('added_term_relationship', 'rememberAddedTerm'),
         ),
         'first' => $first,
         'second' => $second,

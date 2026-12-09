@@ -216,6 +216,17 @@ $steps = array(
         } finally {
             ob_end_clean();
         }
+        // Appearance > Menus > Add to Menu posts the selected menu's ID.
+        $menu = wp_create_nav_menu('Typed ajax menu ' . $run);
+        $_POST = $_REQUEST = array('action' => 'add-menu-item', 'menu' => (string) $menu, 'menu-settings-column-nonce' => wp_create_nonce('add-menu_item'), 'menu-item' => array(-1 => array('menu-item-type' => 'custom', 'menu-item-url' => home_url('/typed'), 'menu-item-title' => 'Typed ' . $run)));
+        try {
+            ob_start();
+            wp_ajax_add_menu_item();
+        } catch (RuntimeException $stop) {
+        } finally {
+            ob_end_clean();
+        }
+        wp_delete_nav_menu($menu);
         $_POST = $_REQUEST = array();
         remove_filter('wp_doing_ajax', '__return_true');
     },

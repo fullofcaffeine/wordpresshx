@@ -14,7 +14,10 @@
  * one JSON line to /tmp/wordpresshx-type-record.jsonl: per hook, the number
  * of calls, and every contract position where an argument was missing or had
  * another type than the contract declares, with its PHP type and the call
- * site. It also answers every outgoing HTTP request with an empty response.
+ * site. An argument has a contract's type when the generated hook adapter
+ * accepts it (wordpresshx_type_recorder_matches in type-matches.php, which
+ * test-wordpress.py copies next to the contracts). It also answers every
+ * outgoing HTTP request with an empty response.
  */
 
 declare(strict_types=1);
@@ -44,6 +47,8 @@ function wordpresshx_type_recorder_site(): string
     return 'unknown';
 }
 
+require_once '/opt/wordpresshx/type-matches.php';
+
 foreach ($wordpresshx_contracts as $hook => $contract) {
     foreach (array(PHP_INT_MIN => 'caller', 10 => 'priority 10', 100 => 'priority 100') as $priority => $stage) {
         add_filter(
@@ -56,10 +61,7 @@ foreach ($wordpresshx_contracts as $hook => $contract) {
                         $observed = 'missing';
                     } else {
                         $value = $arguments[$position];
-                        $matches = $type === 'String' ? is_string($value)
-                            : ($type === 'Int' ? is_int($value) && $value >= -2147483648 && $value <= 2147483647
-                            : ($type === 'Bool' ? is_bool($value) : true));
-                        if ($matches) {
+                        if (wordpresshx_type_recorder_matches($type, $value)) {
                             continue;
                         }
                         $observed = gettype($value) . (is_scalar($value) ? '(' . substr(var_export($value, true), 0, 40) . ')' : '');

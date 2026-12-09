@@ -113,6 +113,7 @@ if ($mode === 'hooks') {
         'saveEight' => static fn () => do_action('typed_rest_todo_saved', 8, false),
         'titleAfterSaves' => static fn () => apply_filters('typed_rest_todo_title', 'Todo 7', 7),
         'titleWithTextId' => static fn () => apply_filters('typed_rest_todo_title', 'Todo 7', '7'),
+        'titleWithPaddedTextId' => static fn () => apply_filters('typed_rest_todo_title', 'Todo 7', '07'),
         'titleWithoutId' => static fn () => apply_filters('typed_rest_todo_title', 'Todo 7'),
         // Another plugin's doing_it_wrong_run listener fires the filter with a
         // wrong value while the adapter reports one.
@@ -128,6 +129,7 @@ if ($mode === 'hooks') {
             }
         },
         'saveTextId' => static fn () => do_action('typed_rest_todo_saved', '9', true),
+        'savePaddedTextId' => static fn () => do_action('typed_rest_todo_saved', '09', true),
         'saveWideId' => static fn () => do_action('typed_rest_todo_saved', 4294967301, true),
         'titleAfterWrongSaves' => static fn () => apply_filters('typed_rest_todo_title', 'Todo 7', 7),
     );

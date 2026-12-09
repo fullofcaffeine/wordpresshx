@@ -357,13 +357,39 @@ plugin registers each method with `add_action` or `add_filter`, with
 `wordpresshx.WordPress.Hooks` holds the reviewed contracts: `init`,
 `the_title`, `rest_api_init`, `admin_menu` and `admin_init`. Each one was
 checked by hand against every WordPress 7.0 caller. `wordpresshx.CoreHooks`
-has contracts for 1,487 more WordPress 7.0 core hooks, generated from their
+has contracts for 1,489 more WordPress 7.0 core hooks, generated from their
 docblocks.
+
+**`Int` arguments that arrive as strings.** WordPress core passes many
+documented `int` hook arguments as strings: IDs that `$wpdb` reads, option
+values, and `$_POST` fields. So the generated adapter accepts an `Int` hook
+argument when it is a PHP int, or a string that is the canonical decimal form
+of an int, which `(string) (int) $value === $value` checks. `'5'`, `'0'` and
+`'-7'` pass; `'007'`, `'-0'`, `'+5'`, `' 5'`, `"5\n"`, `'5.0'`, `'1e3'`,
+`''` and `'0x1A'` do not. The value must also be within Haxe's 32-bit `Int`
+range, -2147483648 to 2147483647. Your callback gets the int:
+
+```php
+// onSave(postId:Int, update:Bool)
+if ( ( \is_int( $postId ) || ( \is_string( $postId ) && (string) (int) $postId === $postId ) ) && (int) $postId >= -2147483648 && (int) $postId <= 2147483647 && \is_bool( $update ) ) {
+	\Acme\Probe\Runtime\Site::onSave( (int) $postId, $update );
+```
+
+An `Int` filter whose value arrives as `'5'` therefore returns the int `5`,
+its documented type, when your callback runs, and later callbacks on that
+filter get the int. When the adapter skips your callback, the value comes
+back unchanged, as the string. `Bool` and `String`
+arguments are never converted: `'1'` is not a `Bool`, and `5` is not a
+`String`. REST route values and block attributes keep their exact checks.
+`packages/cli/scripts/test-project-api.py` runs the generated adapter on 26
+edge values, on the host's PHP and on PHP 7.4 and 8.4, and checks that the
+core hook type recorder's rule (`scripts/wordpress-hooks/type-matches.php`)
+accepts the same ones.
 
 ### WordPress core hooks: `CoreHooks`
 
-`wordpresshx.CoreHooks` has a typed contract for 1,492 WordPress 7.0 core
-hooks: 1,487 generated from the docblocks in the WordPress 7.0 source, and the
+`wordpresshx.CoreHooks` has a typed contract for 1,494 WordPress 7.0 core
+hooks: 1,489 generated from the docblocks in the WordPress 7.0 source, and the
 five reviewed ones, whose `CoreHooks` fields stand for the `Hooks` fields. A
 field is named after its hook in camel case:
 
@@ -390,11 +416,13 @@ the docblock's summary, the call with its documented types and source line,
 and the arguments that the contract leaves out and why.
 
 **What the contracts are worth.** Contracts are core's docblocks, narrowed
-where core was seen or read to pass another type. A runtime recorder checked
-620 of the 1,167 contracts that have typed arguments, on one single-site
-install; the rest are unverified. If core passes another type, your callback
-is skipped with a `_doing_it_wrong()` report; declare the hook yourself to
-replace the contract.
+where core was seen or read to pass another type. An `Int` argument also
+accepts the canonical decimal string of an int, as core passes database IDs
+(see [Hooks](#hooks)). A runtime recorder checked 635 of the 1,180 contracts
+that have typed arguments, on one single-site install; the rest are
+unverified. If core passes another type, your callback is skipped with a
+`_doing_it_wrong()` report; declare the hook yourself to replace the
+contract.
 
 `scripts/wordpress-hooks/extract-core-hooks.php` makes the contracts:
 
@@ -419,23 +447,27 @@ replace the contract.
 - `scripts/wordpress-hooks/overrides.json` shortens or removes the contract
   of a hook whose docblock disagrees with what core passes, with the call
   site as evidence. It can only take arguments away, never change a type.
-  Database IDs and option values are where docblocks are most often wrong:
-  `add_term_relationship` documents `int $tt_id`, but `wp_set_object_terms()`
-  passes the ID that `term_exists()` read, a numeric string, on every post
-  save, so `CoreHooks.addTermRelationship` stops after the object ID; and
   `notify_post_author` documents `bool`, but core passes
   `get_option( 'comments_notify' )`, the string `'1'`, so it has no
-  contract. The list has 49 such entries.
+  contract; `month_link` documents `int $month`, but `redirect_canonical()`
+  passes a piece of `?m=` such as `'05'`, which is not an `Int`, so
+  `CoreHooks.monthLink` stops after the year (`day_link` too). The year
+  stays: only a crafted request such as `?m=0999` passes a year with a
+  leading zero, and then the adapter skips the callback and writes a
+  `_doing_it_wrong()` report to the debug log, nothing else. Database IDs that arrive as
+  numeric strings need no entry, because an `Int` accepts them. Five
+  multisite entries still leave out such a value, because the recorder does
+  not run multisite. The list has 28 entries.
 
 | WordPress 7.0 hooks with a literal name | Count |
 | --- | ---: |
-| Contract with every documented argument | 883 |
-| Contract that stops early, with at least one argument | 424 |
-| Action contract without arguments (the first argument has another type) | 180 |
+| Contract with every documented argument | 897 |
+| Contract that stops early, with at least one argument | 423 |
+| Action contract without arguments (the first argument has another type) | 169 |
 | Reviewed hook, through its alias of `Hooks` | 5 |
 | Filter without a contract: its value is an array, object or callable (cannot be declared) | 646 |
 | Filter without a contract: its value is a union, nullable, `mixed` or `float` | 158 |
-| Filter whose contract the override list removes | 16 |
+| Filter whose contract the override list removes | 14 |
 | Other hooks without a contract (deprecated, private, undocumented, fired by the adapter's report) | 87 |
 | Name outside lowercase letters, digits and `_` | 44 |
 
@@ -445,7 +477,8 @@ WordPress 7.0 also has 326 hook calls with a dynamic name, which have no contrac
 it cannot check the contract against every caller, and themes and plugins
 fire core hooks too. So the generated adapter checks each argument when the
 hook runs, as for every hook. When a call passes another PHP type than the
-contract says, the adapter skips your callback, returns a filter's value
+contract says (a decimal string for an `Int` counts as an int), the adapter
+skips your callback, returns a filter's value
 unchanged, and reports the call with `_doing_it_wrong()` (see
 [Declared hooks](#declared-hooks)). Your callback never receives a value of
 the wrong type, but it misses that call. WordPress shows the report when
@@ -462,18 +495,24 @@ so the report cannot repeat without end, and calls with the right types still
 reach the callbacks.
 
 **Declaring a core hook yourself.** A plugin may replace a generated
-contract with its own declaration, as for any hook. Core passes the term
-taxonomy ID of `add_term_relationship` as a numeric string, so:
+contract with its own declaration, as for any hook. The declaration then
+stands for every call of the hook, so its types must hold for all of them.
+The plugin of the core hook lane declares `add_term_relationship` itself,
+with the two arguments it uses:
 
 ```haxe
-public static final relationship:ActionHook<(objectId:Int, ttId:String) -> Void> = Hook.declareAction("add_term_relationship");
+public static final relationship:ActionHook<(objectId:Int, ttId:Int) -> Void> = Hook.declareAction("add_term_relationship");
 ```
 
-compiles with a warning that names the contract it replaces:
+This compiles with a warning that names the contract it replaces:
 
 ```text
-Warning : `add_term_relationship` has a generated WordPress 7.0 contract, CoreHooks.addTermRelationship (objectId:Int) -> Void; this declaration replaces it in this plugin
+Warning : `add_term_relationship` has a generated WordPress 7.0 contract, CoreHooks.addTermRelationship (objectId:Int, ttId:Int, taxonomy:String) -> Void; this declaration replaces it in this plugin
 ```
+
+A `String` term taxonomy ID would be wrong here: core passes the ID that
+`term_exists()` returns, a string, for an existing term, but the int that
+`wp_insert_term()` returns for a term it creates while saving the post.
 
 A filter whose contract the override list removes may be declared too, with
 the override's reason as the warning: `dashboard_secondary_items` really
@@ -525,20 +564,24 @@ lane with a six-minute limit, does three things:
   - terms, comments, users and options;
   - an attachment and the Media Library's Attach action with `$_REQUEST`
     strings, a menu and links;
-  - cron, REST, a sign-on, and admin Ajax handlers;
+  - cron, REST, a sign-on, and admin Ajax handlers, among them Add to Menu;
   - archives, the calendar and an author box.
 
   A visitor then reads front-end pages and feeds over HTTP, and an
-  administrator logs in and opens 31 admin screens. The check fails when a
-  contract receives a missing argument or another type, or when one of ten
-  hand-picked hooks, such as `save_post`, `wp_head` and `month_link`, was
-  never called. Multisite paths are not driven.
+  administrator logs in and opens 31 admin screens. The recorder accepts an
+  argument as the adapter does, so a canonical decimal string is an `Int`.
+  The check fails when a contract receives a missing argument or another
+  type, or when a hook it must see was never called: ten hand-picked ones,
+  such as `save_post`, `wp_head` and `month_link`, and the 21 hooks whose
+  override entries it made unnecessary. Multisite paths are not driven.
 - It installs a plugin on `theContent`, `savePost`, `excerptLength`,
-  `commentsOpen`, `theTitle`, `gettext` and `wpTriggerErrorRun`, and on its
-  own declaration of `add_term_relationship`. There, `wp_insert_post()`,
+  `commentsOpen`, `theTitle`, `gettext`, `wpTriggerErrorRun` and
+  `addedTermRelationship`, and on its own declaration of
+  `add_term_relationship` with `ttId:Int`. There, `wp_insert_post()`,
   `the_content()`, `wp_trim_excerpt()`, `comments_open()` and
-  `get_the_title()` call the Haxe callbacks with the documented types, and
-  no `_doing_it_wrong()` report appears. With `WP_DEBUG` on, another
+  `get_the_title()` call the Haxe callbacks with the documented types: both
+  term hooks get the term taxonomy ID, which core passes as the string
+  `'1'`, as the `Int` 1. No `_doing_it_wrong()` report appears. With `WP_DEBUG` on, another
   plugin's `gettext` filter returns null and another plugin fires
   `wp_trigger_error_run` with a number; each mismatch is reported once, and
   the request ends.
@@ -614,7 +657,9 @@ which the compiler cannot see. So the generated adapter checks each argument
 when WordPress calls it, as it does for a reviewed hook: when an argument is
 missing, has another PHP type, or is an integer outside the 32-bit Haxe `Int`
 range, the filter returns its value unchanged or the action does nothing, and
-`_doing_it_wrong()` reports the call. WordPress shows that report only when
+`_doing_it_wrong()` reports the call. An `Int` argument may be the canonical
+decimal string of an int, such as `'42'`, which the callback gets as the int
+(see [Hooks](#hooks)); `'042'` is a mismatch. WordPress shows that report only when
 `WP_DEBUG` is on. `_doing_it_wrong()` fires hooks of its own, and other
 plugins listen to them; when one of those calls an adapter of the plugin with
 mismatched arguments again, the nested call returns its value without a second
@@ -652,9 +697,10 @@ compile error above, and the adapter's guard against a nested report.
 action in its plugin, checks their generated PHP, and refuses rewritten
 contracts and a filter rewritten into an action. In WordPress 7.0 it fires
 both hooks with `apply_filters` and `do_action`, the way another plugin
-would: with matching arguments, with a text ID, without the ID, with an
-integer outside the `Int` range, and from a `doing_it_wrong_run` listener
-while the adapter reports.
+would: with matching arguments, with a decimal text ID (`'7'`, which the
+callbacks get as the `Int` 7), with a text ID with a leading zero, without
+the ID, with an integer outside the `Int` range, and from a
+`doing_it_wrong_run` listener while the adapter reports.
 
 ## REST routes
 
@@ -1096,8 +1142,8 @@ Plain `wphx build` (and `check` and `build --dry-run`) then, during
 
 ```php
 public static function decorate($title = null, $postId = null) {
-	if ( \is_string( $title ) && \is_int( $postId ) && $postId >= -2147483648 && $postId <= 2147483647 ) {
-		return \Typed\News\Markup\Hx_5_typed_4_news_6_markup_10_TitleBadge::decorate( $title, $postId );
+	if ( \is_string( $title ) && ( \is_int( $postId ) || ( \is_string( $postId ) && (string) (int) $postId === $postId ) ) && (int) $postId >= -2147483648 && (int) $postId <= 2147483647 ) {
+		return \Typed\News\Markup\Hx_5_typed_4_news_6_markup_10_TitleBadge::decorate( $title, (int) $postId );
 	}
 	...
 }
