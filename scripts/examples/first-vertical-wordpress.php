@@ -111,10 +111,13 @@ if ('posts' === $command && 4 === $argc) {
         // Dates in the past, one day apart, so the last one is the newest.
         $published[] = $insert(array('post_title' => $title, 'post_status' => 'publish', 'post_date' => sprintf('2020-01-0%d 12:00:00', $index + 1)));
     }
+    // Older than all of them, so only a list of more than six posts shows it.
+    $hostile = $insert(array('post_title' => '<script>alert("latest")</script> & <img src=x onerror=alert(1)>', 'post_status' => 'publish', 'post_date' => '2019-12-31 12:00:00'));
     $trashed = $insert(array('post_title' => 'Burnt toast', 'post_status' => 'publish', 'post_date' => '2020-01-07 12:00:00'));
     wp_trash_post($trashed);
     $ids = array(
         'published' => $published,
+        'hostile' => $hostile,
         // The author's drafts are older than two drafts by others, so the two
         // newest drafts are not the author's.
         'authorDrafts' => array(
@@ -142,6 +145,7 @@ if ('posts' === $command && 4 === $argc) {
     $ids['titles'] = array_map(static function (int $id): string {
         return get_post_field('post_title', $id, 'raw');
     }, $published);
+    $ids['hostileTitle'] = get_post_field('post_title', $hostile, 'raw');
     echo wp_json_encode($ids, JSON_UNESCAPED_SLASHES), "\n";
     exit(0);
 }
