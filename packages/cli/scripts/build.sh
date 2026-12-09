@@ -31,12 +31,6 @@ for command_name in curl lix node npm php python3; do
     exit 1
   fi
 done
-# The generated-file owner of `wphx build` accepts only this Node version
-# (wordpresshx-sdk-plan.6.2 tracks a wider range).
-if [[ "$(node --version)" != "v22.17.0" ]]; then
-  echo "wphx requires Node 22.17.0; found $(node --version)" >&2
-  exit 1
-fi
 
 lix_bin="$(cd "$(dirname "$(command -v lix)")" && pwd -P)"
 lix_haxe="${lix_bin}/haxe"

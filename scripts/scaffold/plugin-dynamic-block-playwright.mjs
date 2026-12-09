@@ -33,15 +33,16 @@ const hostileTitle = "<img src=x onerror=alert(1)> \"Tom\" & 'Jerry'";
 const escapedTitle = "&lt;img src=x onerror=alert(1)&gt; &quot;Tom&quot; &amp; &#039;Jerry&#039;";
 const firstContent =
   '<!-- wp:typed-cards/card {"count":2,"highlighted":true,"title":"\\u003cimg src=x onerror=alert(1)\\u003e \\u0022Tom\\u0022 \\u0026 \'Jerry\'"} /-->';
+// The render function's root gets the generated class, as get_block_wrapper_attributes() gives it.
 const firstMarkup =
-  `<section class="typed-card" data-title="${escapedTitle}"><h2>${escapedTitle}</h2><p>2 items</p><strong>Featured</strong></section>`;
+  `<section class="typed-card wp-block-typed-cards-card" data-title="${escapedTitle}"><h2>${escapedTitle}</h2><p>2 items</p><strong>Featured</strong></section>`;
 // "Add item" makes the count 3 and the "Highlighted" toggle makes highlighted
 // false; both equal their defaults, so the comment keeps only the title, and
 // the server renders the defaults.
 const secondTitle = "Second title";
 const secondContent = '<!-- wp:typed-cards/card {"title":"Second title"} /-->';
 const secondMarkup =
-  '<section class="typed-card" data-title="Second title"><h2>Second title</h2><p>3 items</p></section>';
+  '<section class="typed-card wp-block-typed-cards-card" data-title="Second title"><h2>Second title</h2><p>3 items</p></section>';
 
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -101,7 +102,14 @@ async function frontEnd(link) {
 
 /** The rendered card elements, for a failure message. */
 function cards(html) {
-  return html.match(/<section class="typed-card"[\s\S]*?<\/section>/g) ?? [];
+  return html.match(/<section class="typed-card[^"]*"[\s\S]*?<\/section>/g) ?? [];
+}
+
+/** The class names of the first element in `html` that matches `pattern`, which captures its class attribute. */
+function classesOf(html, pattern) {
+  const match = html.match(pattern);
+  assert.ok(match, `no element matches ${pattern}: ${html}`);
+  return new Set(match[1].split(" "));
 }
 
 // Both blocks through the inserter, in one new post.
@@ -124,6 +132,18 @@ for (const [title, field] of [
 }
 await twoBlockCanvas.getByLabel("Card title").fill("Pancakes");
 await twoBlockCanvas.getByLabel("Note message").fill("Serve warm");
+// Block supports, set as their controls set them: an additional CSS class and an alignment
+// for the card, a preset background for the note.
+await page.evaluate(() => {
+  const editor = window.wp.data.select("core/block-editor");
+  const blocks = editor.getBlocks();
+  const card = blocks.find((block) => block.name === "typed-cards/card");
+  const note = blocks.find((block) => block.name === "typed-cards/note");
+  window.wp.data.dispatch("core/block-editor").updateBlockAttributes(card.clientId, { className: "extra-one", align: "wide" });
+  window.wp.data.dispatch("core/block-editor").updateBlockAttributes(note.clientId, { backgroundColor: "vivid-red" });
+});
+// The editor shows the additional class on the card's wrapper (useBlockProps).
+await twoBlockCanvas.locator('[data-type="typed-cards/card"].extra-one').waitFor({ state: "visible" });
 const twoBlockScripts = await page.evaluate(() =>
   [...document.querySelectorAll("script[src]")]
     .map((script) => script.getAttribute("src"))
@@ -150,21 +170,26 @@ const twoBlockId = await page.evaluate(() => {
 const twoBlocks = await saveAndRead(twoBlockId);
 assert.equal(twoBlocks.status, "publish");
 // Gutenberg stores the dynamic card as a self-closing comment with the attributes that differ
-// from their defaults, and the static note as the HTML its save view wrote.
-assert.equal(
+// from their defaults, and the static note as the HTML its save view wrote, where
+// useBlockProps.save() put the generated class and the background's classes.
+const savedCard = twoBlocks.content.match(/^<!-- wp:typed-cards\/card (\{.*\}) \/-->\n\n/);
+assert.ok(savedCard, `the card is not stored first: ${twoBlocks.content}`);
+assert.deepEqual(JSON.parse(savedCard[1]), { title: "Pancakes", className: "extra-one", align: "wide" });
+assert.match(
   twoBlocks.content,
-  '<!-- wp:typed-cards/card {"title":"Pancakes"} /-->\n\n' +
-    '<!-- wp:typed-cards/note -->\n<aside class="wp-block-typed-cards-note typed-note"><p class="typed-note__message">Serve warm</p></aside>\n<!-- /wp:typed-cards/note -->',
+  /<!-- wp:typed-cards\/note \{"backgroundColor":"vivid-red"\} -->\n<aside class="[^"]*"><p class="typed-note__message">Serve warm<\/p><\/aside>\n<!-- \/wp:typed-cards\/note -->$/,
+);
+const savedNote = classesOf(twoBlocks.content, /<aside class="([^"]*)">/);
+assert.deepEqual(
+  savedNote,
+  new Set(["wp-block-typed-cards-note", "typed-note", "has-vivid-red-background-color", "has-background"]),
 );
 const twoBlockPage = await frontEnd(twoBlocks.link);
-assert.ok(
-  twoBlockPage.includes('<section class="typed-card" data-title="Pancakes"><h2>Pancakes</h2><p>3 items</p></section>'),
-  `the public page lacks the server-rendered card: ${JSON.stringify(cards(twoBlockPage))}`,
-);
-assert.ok(
-  twoBlockPage.includes('<aside class="wp-block-typed-cards-note typed-note"><p class="typed-note__message">Serve warm</p></aside>'),
-  "the public page lacks the saved note",
-);
+// The server-rendered card's root: its own class first, then core's wrapper classes.
+const renderedCard = twoBlockPage.match(/<section class="(typed-card [^"]*)" data-title="Pancakes"><h2>Pancakes<\/h2><p>3 items<\/p><\/section>/);
+assert.ok(renderedCard, `the public page lacks the server-rendered card: ${JSON.stringify(cards(twoBlockPage))}`);
+assert.deepEqual(new Set(renderedCard[1].split(" ")), new Set(["typed-card", "wp-block-typed-cards-card", "extra-one", "alignwide"]));
+assert.deepEqual(classesOf(twoBlockPage, /<aside class="([^"]*)"><p class="typed-note__message">Serve warm<\/p><\/aside>/), savedNote);
 
 await openEditor("/wp-admin/post-new.php");
 const registered = await page.evaluate((name) => {

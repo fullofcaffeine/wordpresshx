@@ -38,7 +38,7 @@ const footer = '<p class="recipe-card__footer">Cooked with Recipe Cards</p>';
 // and the vegetarian button once (false -> true).
 const firstContent = '<!-- wp:recipe-cards/recipe {"dish":"Lemon pancakes","minutes":35,"vegetarian":true} /-->';
 const firstCard =
-  '<article class="recipe-card" data-dish="Lemon pancakes"><h3 class="recipe-card__dish">Lemon pancakes</h3>' +
+  '<article class="recipe-card wp-block-recipe-cards-recipe" data-dish="Lemon pancakes"><h3 class="recipe-card__dish">Lemon pancakes</h3>' +
   '<p class="recipe-card__time">Ready in 35 minutes</p><p class="recipe-card__tag">Vegetarian</p>' + footer + '</article>';
 // Then: a dish with an ampersand, "Add 5 minutes" twice more (35 + 10), and
 // the vegetarian button again (true -> false, the default, so the comment
@@ -46,7 +46,7 @@ const firstCard =
 const secondDish = "Lemon & ricotta pancakes";
 const secondContent = '<!-- wp:recipe-cards/recipe {"dish":"Lemon \\u0026 ricotta pancakes","minutes":45} /-->';
 const secondCard =
-  '<article class="recipe-card" data-dish="Lemon &amp; ricotta pancakes"><h3 class="recipe-card__dish">Lemon &amp; ricotta pancakes</h3>' +
+  '<article class="recipe-card wp-block-recipe-cards-recipe" data-dish="Lemon &amp; ricotta pancakes"><h3 class="recipe-card__dish">Lemon &amp; ricotta pancakes</h3>' +
   '<p class="recipe-card__time">Ready in 45 minutes</p>' + footer + '</article>';
 
 const browser = await chromium.launch({ headless: true });
@@ -94,7 +94,7 @@ async function frontEnd(link) {
 }
 
 function cards(html) {
-  return html.match(/<article class="recipe-card"[\s\S]*?<\/article>/g) ?? [];
+  return html.match(/<article class="recipe-card[ "][\s\S]*?<\/article>/g) ?? [];
 }
 
 function attributes() {

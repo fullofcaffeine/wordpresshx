@@ -119,6 +119,8 @@ final class PrintLoaderAdapters {
 			}
 		}
 		methods.push(PluginRestAdapter.itemsMethod("\\Acme\\Probe\\Runtime\\Array_hx", source));
+		// As the CLI emits it once for a plugin with dynamic blocks (PluginEmitter).
+		methods.push(PluginBlockRenderAdapter.wrapperMethod(plan));
 		final bridge = new PhpClass(PhpClassKindClass, PhpIdentifier.named("PrivateBridge"), source, null, [], [], methods);
 		final file = new PhpFile("includes/PrivateBridge.php", PhpQualifiedName.relative("Acme\\Probe"), true, [PhpClassDeclaration(bridge)]);
 		Sys.print(new WordPressPhpPrinter().print(file).source);

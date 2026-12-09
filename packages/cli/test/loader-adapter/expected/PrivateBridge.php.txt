@@ -17,10 +17,10 @@ class PrivateBridge {
 			if ( \is_int( $size ) && $size >= -2147483648 && $size <= 2147483647 && \is_string( $label ) ) {
 				$loaded_data = self::loadShelf( $size, $label );
 				if ( null !== $loaded_data ) {
-					return \Acme\Probe\Markup\ShelfView::render( array(
+					return self::block_wrapper( \Acme\Probe\Markup\ShelfView::render( array(
 						'size'  => $size,
 						'label' => $label,
-					), $loaded_data );
+					), $loaded_data ), 'probe-plugin/shelf' );
 				}
 				\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::renderShelf', 'Probe Plugin (probe-plugin): block probe-plugin/shelf received a value from its loader probe.Shelves.newest that does not match a list of {id:Int,status:String in ["publish","draft"],title:String}; it rendered nothing.', '1.0.0' );
 				return '';
@@ -69,9 +69,9 @@ class PrivateBridge {
 			if ( \is_bool( $shown ) ) {
 				$loaded_data = self::loadNote();
 				if ( null !== $loaded_data ) {
-					return \Acme\Probe\Markup\NoteView::render( array(
+					return self::block_wrapper( \Acme\Probe\Markup\NoteView::render( array(
 						'shown' => $shown,
-					), $loaded_data );
+					), $loaded_data ), 'probe-plugin/note' );
 				}
 				\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::renderNote', 'Probe Plugin (probe-plugin): block probe-plugin/note received a value from its loader probe.Shelves.note that does not match {done:Bool,title:String}; it rendered nothing.', '1.0.0' );
 				return '';
@@ -106,5 +106,48 @@ class PrivateBridge {
 	 */
 	private static function haxe_items($value): ?array {
 		return $value instanceof \Acme\Probe\Runtime\Array_hx ? $value->arr : null;
+	}
+
+	/**
+	 * Gives the root element of a block's server markup core's block wrapper attributes, merged with its own class, style, id and aria-label as get_block_wrapper_attributes() merges a render.php's.
+	 *
+	 * @param string $html The markup that the block's render function returned.
+	 * @param string $block_name The block's name, for the report.
+	 * @return string The markup with the wrapper attributes on its root element.
+	 */
+	private static function block_wrapper(string $html, string $block_name): string {
+		if ( '' === $html ) {
+			return $html;
+		}
+		if ( ! isset( \WP_Block_Supports::$block_to_render['blockName'] ) ) {
+			return $html;
+		}
+		$root = new \WP_HTML_Tag_Processor( $html );
+		if ( ! $root->next_tag() ) {
+			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::block_wrapper', 'Probe Plugin (probe-plugin): block ' . \esc_html( $block_name ) . ' rendered markup without a root element, so it has no block wrapper attributes; it was printed as it is.', '1.0.0' );
+			return $html;
+		}
+		$extra = array();
+		foreach ( array(
+			'class',
+			'style',
+			'id',
+			'aria-label',
+		) as $name ) {
+			$value = $root->get_attribute( $name );
+			if ( \is_string( $value ) ) {
+				$extra[ $name ] = $value;
+			}
+		}
+		$wrapper = new \WP_HTML_Tag_Processor( '<div ' . \get_block_wrapper_attributes( $extra ) . '>' );
+		if ( $wrapper->next_tag() ) {
+			foreach ( (array) $wrapper->get_attribute_names_with_prefix( '' ) as $name ) {
+				$value = $wrapper->get_attribute( $name );
+				if ( \is_string( $value ) ) {
+					$root->set_attribute( $name, $value );
+				}
+			}
+		}
+		return $root->get_updated_html();
 	}
 }

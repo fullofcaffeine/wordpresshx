@@ -67,6 +67,10 @@ class PluginEmitter {
 				}
 			}
 		}
+		// One helper gives every dynamic block's markup its block wrapper attributes.
+		if (renderMethods.length > 0) {
+			renderMethods.push(PluginBlockRenderAdapter.wrapperMethod(plan));
+		}
 		final files = if (privateRuntime == null && !plan.hasEditorScript() && markup == null) {
 			final artifact = new Wp70PhpProfile().emitPlugin(bootstrap);
 				[

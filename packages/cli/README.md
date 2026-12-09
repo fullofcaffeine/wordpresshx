@@ -46,7 +46,8 @@ npm --prefix packages/cli run build
 
 The first command runs [`scripts/build.sh`](scripts/build.sh). It needs Lix
 with Haxe 4.3.7 (`npm install --global lix@15.12.4`, then
-`lix install haxe 4.3.7 --global`), Node 22.17.0 with npm 10.9.2, PHP 8,
+`lix install haxe 4.3.7 --global`), a Node in `^22.17.0 || ^24.11.0 || ^26.1.0`
+with the npm it ships ([Node and npm versions](#node-and-npm-versions)), PHP 8,
 Python 3 and curl, and it does three things:
 
 1. It installs what a plugin build needs: the pinned Haxe libraries of
@@ -94,6 +95,47 @@ editing `package.json` would break the project lock.
 before it builds and checks Recipe Cards, in the `haxe (compiler)` CI job, and
 `scripts/examples/test-quick-start.sh` runs the root README's quick start with
 it, in the `haxe (cli)` CI job.
+
+### Node and npm versions
+
+wphx supports Node `^22.17.0 || ^24.11.0 || ^26.1.0`, with the npm that each
+of them ships (`^10.9.2 || ^11.0.0`). The `engines` of a project that
+`wphx new` writes, of the examples, of this package and of the Gutenberg build
+tooling name the same range. CI checks exactly three versions:
+
+- every CI job runs Node 22.17.0 with npm 10.9.2;
+- the `node (24.24.0)` and `node (26.1.0)` jobs run the README quick start on
+  that Node with its npm 11, so they build and link wphx and install the
+  Gutenberg build tooling there. `scripts/examples/test-node-range.py` then
+  builds Recipe Cards on that Node and on 22.17.0, and every file under
+  `build/` and `dist/`, the plugin ZIP among them, must have the same bytes.
+  Both builds use the tooling that npm 11 installed, so this shows that the
+  Node runtime does not change the output; it does not compare an npm 10
+  install with an npm 11 install.
+
+Other versions in the range are expected to work, as patch releases of a Node
+line normally do, but no check runs on them. The recovery and rollback paths
+of the generated-file owner are tested only on 22.17.0, in the Docker image of
+`scripts/ownership/test.sh`.
+
+On a Node or npm outside the range nothing refuses to run. `wphx doctor`
+passes with a warning:
+
+```text
+Doctor: passed
+  ! runtime.node: 22.14.0 (outside the supported range ^22.17.0 || ^24.11.0 || ^26.1.0)
+    fix: Use a Node in the supported range, ^22.17.0 || ^24.11.0 || ^26.1.0, which ships a supported npm; CI checks Node 22.17.0, 24.24.0 and 26.1.0, for example `nvm install 26.1.0`. wphx may work on Node 22.14.0, but no check runs on it.
+```
+
+`wphx build` and `wphx check` print one `WPHX1018` warning and go on, and
+`wphx dev` prints it once per session; when both Node and npm are outside the
+range, the one warning names both. The same CI step checks the doctor and
+`check` output on Node 22.14.0.
+
+Haxe and Lix stay exact: 4.3.7, and Lix package 15.12.4. The project lock still
+names Node 22.17.0 and npm 10.9.2, from the Docker image that the repository's
+container checks use, as the reference toolchain; doctor no longer requires the
+running Node and npm to equal it.
 
 ## Generated artifact ownership
 
@@ -1435,7 +1477,11 @@ attributes, with the same types, of the block's `block.json`. Then:
    path, so neither may be renamed with `@:native`, and no other class or
    method may take those names with `@:native`. Otherwise the build fails as
    `WPHX2002` at that method. The same check applies to hook callbacks of the
-   markup package; and
+   markup package. The same compile also requires that every `return` of the
+   render function gives one element at the top of its markup, or
+   `Markup.empty()` to render nothing (see
+   [Block wrapper attributes](#block-wrapper-attributes));
+   and
 3. generates a render adapter in `includes/PrivateBridge.php` and registers it
    as the block's `render_callback`:
 
@@ -1446,11 +1492,11 @@ public static function renderCard($block_attributes = null): string {
 		$count = $block_attributes['count'] ?? 3;
 		$highlighted = $block_attributes['highlighted'] ?? false;
 		if ( \is_string( $title ) && \is_int( $count ) && $count >= -2147483648 && $count <= 2147483647 && \is_bool( $highlighted ) ) {
-			return \Typed\Cards\Markup\Hx_5_typed_5_cards_6_markup_8_CardView::render( array(
+			return self::block_wrapper( \Typed\Cards\Markup\Hx_5_typed_5_cards_6_markup_8_CardView::render( array(
 				'title'       => $title,
 				'count'       => $count,
 				'highlighted' => $highlighted,
-			) );
+			) ), 'typed-cards/card' );
 		}
 	}
 	\_doing_it_wrong( 'Typed\\Cards\\PrivateBridge::renderCard', 'Typed Cards (typed-cards): block typed-cards/card received attributes that do not match (string $title, int $count, bool $highlighted); it rendered nothing.', '0.0.0' );
@@ -1497,15 +1543,76 @@ block's content and `WP_Block` are not used. The registration uses
 an ordinary class method that passes the same PHP quality gate as the other
 public files, with no template that echoes output.
 
+#### Block wrapper attributes
+
+Every dynamic block gets core's block wrapper attributes on the root element
+of its render function's markup, as a render.php gets them from
+`get_block_wrapper_attributes()`: the generated `wp-block-<namespace>-<name>`
+class, the additional CSS class from the editor's Advanced panel, and the
+classes and styles of the block's `supports`, such as an alignment, colors
+and spacing. So the front end shows what the editor shows. Core applies the
+generated class and the additional class to a block without `supports` too
+(both `supports.className` and `supports.customClassName` default to true). A
+block that should not get them turns them off with core's own flags,
+`supports: {className: false, customClassName: false}`.
+
+The adapter's `block_wrapper` helper does what a render.php does with its
+wrapper element. It calls `get_block_wrapper_attributes()` with the root's
+own `class`, `style`, `id` and `aria-label`, so core merges them its own way.
+In WordPress 7.0 that is: the root's classes first, then the supports'
+classes, without repeats; the supports' style first, then the root's, joined
+with `;` and filtered by `safecss_filter_attr`; and for `id` and
+`aria-label`, the root's own value replaces the supports' one. So a root
+element that writes its own `id` drops the anchor chosen in the editor, as a
+render.php with its own `id` does. WordPress's HTML API
+(`WP_HTML_Tag_Processor`) reads the root's values and core's result, and
+writes each attribute onto the root, escaped. Nothing else in the markup
+changes. The markup function itself stays pure. When core is not rendering
+a block (`WP_Block_Supports::$block_to_render` names none, as in core's own
+`WP_Block_Type::render()` or a direct call of the adapter), there are no
+supports to apply and core would warn, so the markup is returned as it is.
+Empty markup is returned as it is too. Markup without a tag, which only a
+changed build can produce, is returned as it is and reported through
+`_doing_it_wrong()`.
+
+The root must be the element WordPress treats as the block. Every `return`
+of a render function gives one element at the top of its markup, or
+`Markup.empty()` to render nothing (a render.php that prints nothing;
+an empty fragment, `<></>`, is the same, but Haxe Formatter 1.18 cannot
+format one after `return`). Text, several elements, `<if>` or `<for>` at the
+top, a fragment with content, or another function's result there is a
+compile error at that return. Put them inside
+the root element. Local statements before the return are fine. The rule
+reads the markup's syntax, so it runs in the compile of the markup package,
+where the HXX parser is; the target-less typing compile replaces markup
+bodies with placeholders and has no HXX parser.
+
+```haxe
+public static function render(card:Card):ServerMarkup {
+	if ("" == card.title) {
+		return Markup.empty();
+	} else {
+		return <section class="typed-card"><h2>{card.title}</h2></section>;
+	}
+}
+```
+
+WordPress 7.0 also writes `supports.anchor` on the server, as the root's
+`id`. The blocks lane compares the whole wrapper, anchor included, with a
+hand-written render.php for the same `block.json`, so what core applies is
+core's decision.
+
+Static blocks get the same supports through `BlockProps.save`, which binds
+`useBlockProps.save()`: core saves the classes and styles into the post
+content. A save view that does not spread it on its root element loses them,
+as in plain JavaScript; no compile check enforces it yet
+(`wordpresshx-dzc`).
+
 Limits: `String`, `Int`, and `Bool` attributes only; the editor shows the
 `edit` view, not a server-rendered preview; the render function does not
-receive `$content`, the `WP_Block`, or block context, and does not call
-`get_block_wrapper_attributes()`. So the block supports that WordPress applies
-only through that function (an extra CSS class, the generated `wp-block-*`
-class, colors, spacing, typography) do not reach the front end, while the ones
-it applies by filtering the rendered HTML's first tag on `render_block` (custom
-CSS, block visibility) do. Stylesheets and view scripts are not wired into
-`wphx build` yet, and no test covers `wphx dev` with blocks or editor entries.
+receive `$content`, the `WP_Block`, or block context. Stylesheets and view
+scripts are not wired into `wphx build` yet, and no test covers `wphx dev`
+with blocks or editor entries.
 
 What checks it:
 

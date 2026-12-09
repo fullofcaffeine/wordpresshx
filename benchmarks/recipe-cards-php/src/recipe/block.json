@@ -22,7 +22,6 @@
 		}
 	},
 	"supports": {
-		"className": false,
 		"html": false
 	},
 	"editorScript": "file:./index.js",

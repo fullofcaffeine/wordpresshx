@@ -123,7 +123,7 @@ def main() -> None:
     package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
     assert package["name"] == "@wordpress-hx/cli"
     assert package["type"] == "module"
-    assert package["engines"] == {"node": "22.17.0"}
+    assert package["engines"] == {"node": "^22.17.0 || ^24.11.0 || ^26.1.0"}
     assert package["bin"] == {
         "wphx": "build/wphx.js",
         "wphx-sdk": "build/index.js",
