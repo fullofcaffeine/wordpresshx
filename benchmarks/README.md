@@ -67,10 +67,11 @@ to 0.77: `tr` and `trn`, with their imports and one translator comment,
 cost the Haxe side 77 tokens, and the twin's `__`, `esc_html__`, `_x` and
 `_n` calls cost it 78, but the Haxe side is the smaller base. (A comment
 counts no tokens in PHP; in Haxe, `{comment: "..."}` is an argument.)
-Translating the block's edit view too (`wordpresshx-khj.1.9`, the editor
-part) kept the code ratio at 0.71 to 0.77: `tr` and `trn` cost the Haxe edit
-view 43 tokens, and the twin's `__`, `_n` and `sprintf` in `index.js` cost it
-48. The block row went from 1.10 to 1.14 to 1.09 to 1.12.
+Translating the recipe card's edit view too (`wordpresshx-khj.1.9`, the
+editor part) kept the code ratio at 0.80 to 0.86: `tr` and `trn` cost the
+Haxe edit view 43 tokens, and the twin's `__`, `_n` and `sprintf` in
+`src/recipe/index.js` cost it 48. The card's block row went from 1.09 to 1.13
+to 1.07 to 1.11.
 The epic `wordpresshx-khj.1` tracks the work to make Haxe clearly shorter.
 
 ## The twin
@@ -367,8 +368,9 @@ Measured on 2026-12-09 with the sources in this directory and in
 options, Recipe Cards started to read them (`wordpresshx-khj.1.6`), the
 twin gained the `uninstall.php` that matches the generated one
 (`wordpresshx-khj.1.9`), the block moved into `WordPress.plugin`
-(`wordpresshx-khj.1.8`), and both sides translated their display text
-(`wordpresshx-khj.1.9`), and both sides gained the latest recipes block
+(`wordpresshx-khj.1.8`), and both sides translated their display text, on
+the server and in the card's edit view (`wordpresshx-khj.1.9`), and both
+sides gained the latest recipes block
 (`wordpresshx-khj.1.24`).
 "Ratio" is Haxe divided by twin: below 1.00 means Haxe needs less. "Files"
 is the twin as written; "one file" is the one-file layout.
@@ -378,23 +380,23 @@ is the twin as written; "one file" is the one-file layout.
 | Action and filter | 106 | 93 | 1.14 | 78 | 1.36 |
 | REST routes | 169 | 270 | 0.63 | 242 | 0.70 |
 | WordPress data API | 182 | 388 | 0.47 | 350 | 0.52 |
-| Dynamic block | 559 | 515 | 1.09 | 496 | 1.13 |
+| Dynamic block | 602 | 563 | 1.07 | 544 | 1.11 |
 | Block with loaded data | 439 | 326 | 1.35 | 326 | 1.35 |
 | Settings page | 245 | 549 | 0.45 | 526 | 0.47 |
 | Plugin declaration | 49 | 51 | 0.96 | 23 | 2.13 |
 | Project config | 165 | 53 | 3.11 | 53 | 3.11 |
-| **Code (all but config)** | **1749** | **2192** | **0.80** | **2041** | **0.86** |
-| Total (with config) | 1914 | 2245 | 0.85 | 2094 | 0.91 |
+| **Code (all but config)** | **1792** | **2240** | **0.80** | **2089** | **0.86** |
+| Total (with config) | 1957 | 2293 | 0.85 | 2142 | 0.91 |
 
 | Lines | Haxe | Twin, files | Ratio | Twin, one file | Ratio |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | WordPress data API | 21 | 81 | 0.26 | 73 | 0.29 |
 | Block with loaded data | 54 | 54 | 1.00 | 54 | 1.00 |
-| Code (all but config) | 215 | 418 | 0.51 | 389 | 0.55 |
-| Total (with config) | 276 | 436 | 0.63 | 407 | 0.68 |
+| Code (all but config) | 217 | 427 | 0.51 | 398 | 0.55 |
+| Total (with config) | 278 | 445 | 0.62 | 416 | 0.67 |
 
-Import lines are in the totals: 303 tokens on 35 lines in Haxe, 103 tokens
-on 21 lines in the twin as written, and 54 tokens on 8 lines in the one-file
+Import lines are in the totals: 317 tokens on 37 lines in Haxe, 114 tokens
+on 22 lines in the twin as written, and 65 tokens on 9 lines in the one-file
 layout.
 
 "REST routes" is the `convert`, `card` and `kitchen` routes. The `card`
@@ -425,14 +427,14 @@ Haxe. Haxe imports name full package paths, such as
 `import wordpress.hx.gutenberg.block.BlockProps;` (11 tokens), against
 `import { useBlockProps } from '@wordpress/block-editor';` (7 tokens). The
 block's import lines cost 103 tokens more than in the twin, more than the
-block's whole 48-token gap.
+block's whole 39-token gap.
 
 The same files under other rules (`count-density.py` prints this table):
 
 | Counting rule | Code: files | Code: one file | Total: files | Total: one file |
 | --- | ---: | ---: | ---: | ---: |
 | Tokens (the default rule) | 0.80 | 0.86 | 0.85 | 0.91 |
-| Non-whitespace characters | 0.65 | 0.67 | 0.69 | 0.71 |
+| Non-whitespace characters | 0.65 | 0.67 | 0.70 | 0.72 |
 | Dotted names as one token | 0.64 | 0.69 | 0.70 | 0.75 |
 | Tokens without import lines | 0.69 | 0.73 | 0.75 | 0.79 |
 
@@ -480,9 +482,9 @@ of token count.
   were most of the difference. Characters favor Haxe because the WordPress
   names are long: `$post->post_status`, `'permission_callback'`,
   `rest_ensure_response`.
-- **The block costs more in Haxe (1.09 to 1.12).** Import lines cost 103
-  tokens more than in the twin, more than its 48 to 64 extra tokens: without
-  them the block row is 0.89 to 0.92. The attribute class (30 tokens, down from 81 with its
+- **The block costs more in Haxe (1.07 to 1.11).** Import lines cost 103
+  tokens more than in the twin, more than its 39 to 58 extra tokens: without
+  them the block row is 0.88 to 0.91. The attribute class (30 tokens, down from 81 with its
   former constructor) is now shorter than the same attributes in
   `block.json` (40 tokens). `EditAttributes.set(props, {dish: next})`
   (12 tokens, down from 14 for the selector form) is still longer than
