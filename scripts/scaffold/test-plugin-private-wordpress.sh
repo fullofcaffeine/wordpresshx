@@ -106,13 +106,16 @@ probe_json="$("${compose[@]}" exec --no-TTY wordpress-mariadb php \
   "${first_private}" "${second_private}")"
 health_json="$("${compose[@]}" exec --no-TTY wordpress-mariadb php /opt/wordpresshx/health.php)"
 
-# Both plugins must leave PHP error handling to WordPress: an ordinary
-# must-use plugin's warnings and notices behave as with no plugin active,
-# with WP_DEBUG off and on (scripts/scaffold/error_probe.py). init boots
-# both private runtimes during WordPress's load, through countInit.
+# Both plugins must leave PHP error handling and the multibyte encoding to
+# WordPress: an ordinary must-use plugin's warnings and notices behave as
+# with no plugin active, with WP_DEBUG off and on, and the encoding stays
+# UTF-8 (scripts/scaffold/error_probe.py). init boots both private runtimes
+# during WordPress's load, through countInit. Then, on a site whose
+# blog_charset is not UTF-8 and on a PHP without mbstring, neither plugin may
+# start its private runtime or change the encoding, and both must say why.
 error_handling_json="$(python3 - "${repository_root}/scripts/scaffold" "${expected_title}" "${expected_loose}" \
   "${first_slug}/${first_slug}.php" "${second_slug}/${second_slug}.php" "${first_boot}" "${second_boot}" \
-  "${compose[@]}" <<'PY'
+  "${first_activation}" "${second_activation}" "${compose[@]}" <<'PY'
 import json
 import sys
 
@@ -120,7 +123,8 @@ sys.path.insert(0, sys.argv[1])
 import error_probe  # noqa: E402
 
 expected_title, expected_loose_source, first_plugin, second_plugin, first_boot, second_boot = sys.argv[2:8]
-compose = sys.argv[8:]
+first_activation, second_activation = (json.loads(source) for source in sys.argv[8:10])
+compose = sys.argv[10:]
 one_argument = json.loads(expected_loose_source)["oneArgument"]
 plan = {
     "bootClasses": [first_boot, second_boot],
@@ -154,7 +158,13 @@ def expected(label: str, debug: bool, plugins: bool) -> tuple[object, list[str]]
 
 error_probe.install(compose, "wordpress-mariadb")
 results = error_probe.run(compose, "wordpress-mariadb", plan)
-print(json.dumps(error_probe.check(results, plan, [first_plugin, second_plugin], expected), sort_keys=True))
+error_handling = error_probe.check(results, plan, [first_plugin, second_plugin], expected)
+plugins = [
+    {"file": first_plugin, "name": first_activation["header"]["Name"], "slug": first_plugin.split("/")[0]},
+    {"file": second_plugin, "name": second_activation["header"]["Name"], "slug": second_plugin.split("/")[0]},
+]
+requirements = error_probe.check_requirements(compose, "wordpress-mariadb", plan, plugins, expected)
+print(json.dumps({**error_handling, "runtimeRequirements": requirements}, sort_keys=True))
 PY
 )"
 
@@ -218,8 +228,8 @@ if probe.get("wordpressVersion") != "7.0" or health.get("wordpressVersion") != "
 if set(probe.get("active", {}).values()) != {True}:
     raise SystemExit(f"private plugins were not both active: {probe!r}")
 error_handling = json.loads(error_handling_source)
-if error_handling.get("outcome") != "passed":
-    raise SystemExit(f"error handling check did not pass: {error_handling!r}")
+if error_handling.get("outcome") != "passed" or error_handling.get("runtimeRequirements", {}).get("outcome") != "passed":
+    raise SystemExit(f"error handling or runtime requirement check did not pass: {error_handling!r}")
 print(json.dumps({
     "check": "wordpresshx-sdk024-private-wordpress-v1",
     "errorHandling": error_handling,
