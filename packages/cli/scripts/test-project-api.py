@@ -1848,20 +1848,40 @@ def check_adapter_shapes(scratch: Path) -> None:
     runner.write_text(ADAPTER_RUNNER, encoding="utf-8")
     matches = adapters / "type-matches.php"
     matches.write_bytes((REPOSITORY / "scripts/wordpress-hooks/type-matches.php").read_bytes())
-    runs = [["php", "-d", "error_reporting=-1", str(runner), str(bridge), str(matches)]]
+    # Every PHP notice, warning or error goes to stderr, which must stay empty.
+    php = ["php", "-d", "error_reporting=-1", "-d", "display_errors=stderr"]
+    runs = [("host php", [*php, str(runner), str(bridge), str(matches)])]
     for image in php_images():
+        # docker run writes its own pull progress to stderr when the image is
+        # not cached yet. Pull it here and refuse to pull below, so the run's
+        # stderr holds only what PHP wrote.
+        if subprocess.run(["docker", "image", "inspect", image], capture_output=True, check=False).returncode != 0:
+            subprocess.run(["docker", "pull", "--quiet", image], capture_output=True, check=True)
         runs.append(
-            [
-                "docker", "run", "--rm", "--network", "none",
-                "--mount", f"type=bind,src={adapters},dst=/work,readonly",
-                image, "php", "-d", "error_reporting=-1", "/work/run-adapters.php", "/work/PrivateBridge.php", "/work/type-matches.php",
-            ]
+            (
+                image,
+                [
+                    "docker", "run", "--rm", "--network", "none", "--pull", "never",
+                    "--mount", f"type=bind,src={adapters},dst=/work,readonly",
+                    image, *php, "/work/run-adapters.php", "/work/PrivateBridge.php", "/work/type-matches.php",
+                ],
+            )
         )  # fmt: skip
-    for command in runs:
+    for label, command in runs:
         executed = subprocess.run(command, text=True, capture_output=True, check=False)
-        label = "host php" if command[0] == "php" else command[-7]
-        if executed.returncode != 0 or executed.stderr or json.loads(executed.stdout) != ADAPTER_BEHAVIOR:
-            raise SystemExit(f"{label}: generated hook adapters behaved unexpectedly:\n{executed.stdout}{executed.stderr}")
+        try:
+            observed = json.loads(executed.stdout)
+        except json.JSONDecodeError:
+            observed = None
+        if executed.returncode != 0 or executed.stderr or observed != ADAPTER_BEHAVIOR:
+            differing = sorted(key for key in ADAPTER_BEHAVIOR if observed is None or observed.get(key) != ADAPTER_BEHAVIOR[key])
+            raise SystemExit(
+                f"{label}: generated hook adapters behaved unexpectedly\n"
+                f"exit code: {executed.returncode}\n"
+                f"differing keys: {differing if observed is not None else 'stdout is not JSON'}\n"
+                f"stderr:\n{executed.stderr}\n"
+                f"stdout:\n{executed.stdout}"
+            )
 
 
 REST_ADAPTER_RUNNER = r"""<?php
