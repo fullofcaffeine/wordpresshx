@@ -219,8 +219,9 @@ their own exact-profile parity proof.
 text with `wordpresshx.I18n.tr` and `trn`
 ([Translations](../cli/README.md#translations-tr-and-trn)), which take the
 English text and the plugin's slug instead of a keyed catalog, and leave
-`.mo` and JSON files to translators and WordPress.org language packs. The
-editor (browser) half of `tr` is planned to reuse the same macro. The keyed
+`.mo` and JSON files to translators and WordPress.org language packs. In
+the editor package the same macro writes this package's
+`wordpress.hx.gutenberg.i18n.I18n` functions. The keyed
 catalog below (`wordpress.hx.i18n` in packages/core, `TypedI18n`, and
 `Wp70I18nProfile`) stays as the SDK-055 tracer until its removal is decided
 (`wordpresshx-khj.1.58`).

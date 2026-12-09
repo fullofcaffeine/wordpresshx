@@ -1,0 +1,37 @@
+# Hand-written German translation of the editor-sidebar example (slug
+# todo-readiness) for scripts/examples/test-editor-examples.py. The check gives
+# it the references of the built plugin with `wp i18n update-po`, then
+# compiles the editor script's JSON file with `wp i18n make-json`. The
+# "Change pace" button holds < > and &, which the sidebar must show as text.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: de_DE\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Todo Studio readiness"
+msgstr "Todo-Studio-Bereitschaft"
+
+msgid "A typed publishing runway beside the work—not another settings maze."
+msgstr "Eine typisierte Startbahn neben der Arbeit – kein weiteres Einstellungslabyrinth."
+
+msgid "Before this ships"
+msgstr "Bevor das live geht"
+
+msgid "A second set of eyes is now part of the runway."
+msgstr "Ein zweites Paar Augen gehört jetzt zur Startbahn."
+
+msgid "Publish without an editorial handoff."
+msgstr "Ohne redaktionelle Übergabe veröffentlichen."
+
+msgid "Require editorial review"
+msgstr "Redaktionelle Prüfung verlangen"
+
+msgid "Current pace"
+msgstr "Aktuelles Tempo"
+
+msgid "Cycle publishing priority"
+msgstr "Veröffentlichungspriorität wechseln"
+
+msgid "Change pace"
+msgstr "Tempo <b>&</b> Takt ändern"

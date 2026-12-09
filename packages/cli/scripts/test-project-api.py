@@ -2115,7 +2115,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         12,
         "'Hi $name'",
         'tr value $name may be null (Null<String>); null prints as "null" in the Haxe interpreter but as nothing in '
-        "PHP, so give a value that cannot be null",
+        "PHP, and the same code may compile to both, so give a value that cannot be null",
     ),
     "TrnNullableCount": (12, "count", "trn count must be an Int, not Null<Int>"),
     "TrCommentEndsComment": (
@@ -4528,7 +4528,7 @@ I18N_FALLBACK_OUTPUT = (
 
 
 def check_i18n_fallback() -> None:
-    """tr and trn on the Haxe interpreter give the English text as I18N_FALLBACK_OUTPUT says; compiled to JavaScript, tr is refused."""
+    """tr and trn on the Haxe interpreter give the English text as I18N_FALLBACK_OUTPUT says; compiled to JavaScript, tr writes __."""
     result = subprocess.run(
         ["haxe", "-cp", str(API), "-cp", str(PACKAGE / "test/i18n-fallback/src"), "-main", "i18nfallback.Main", "--interp"],
         text=True,
@@ -4537,18 +4537,20 @@ def check_i18n_fallback() -> None:
     )
     if result.returncode != 0 or result.stdout != I18N_FALLBACK_OUTPUT:
         raise SystemExit(f"tr and trn on the Haxe interpreter differ from the hand-written output:\n{result.stdout}{result.stderr}")
-    # The editor package compiles to JavaScript, where tr has no WordPress call to write yet.
+    # The editor package compiles to JavaScript: tr writes @wordpress/i18n's __ with the
+    # literal text and the plugin's slug (the editor examples' checks extract it from the bundle).
     with tempfile.TemporaryDirectory(prefix="wordpresshx-i18n-js-") as scratch:
+        output = Path(scratch) / "browser.js"
         browser = subprocess.run(
-            ["haxe", "-cp", str(API), "-cp", str(PACKAGE / "test/i18n-fallback/src"), "-main", "i18nfallback.Browser",
-             "-js", str(Path(scratch) / "browser.js")],
+            ["haxe", "-cp", str(API), "-cp", str(PACKAGE.parent / "gutenberg/src"), "-cp", str(PACKAGE / "test/i18n-fallback/src"),
+             "-main", "i18nfallback.Browser", "-D", "wordpress-hx-project-id=hook-tracer", "-js", str(output)],
             text=True,
             capture_output=True,
             check=False,
         )
-    expected = "src/i18nfallback/Browser.hx:11: characters 9-25 : tr is not available in browser code yet: the editor package compiles to JavaScript"
-    if browser.returncode == 0 or expected not in browser.stderr:
-        raise SystemExit(f"tr compiled to JavaScript did not stop with the expected error:\n{browser.stderr}")
+        generated = output.read_text() if output.exists() else ""
+    if browser.returncode != 0 or '__("Vegetarian","hook-tracer")' not in generated:
+        raise SystemExit(f"tr compiled to JavaScript did not write __ with the text and the slug:\n{browser.stderr}{generated}")
 
 
 def check_negative(

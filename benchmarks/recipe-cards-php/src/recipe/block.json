@@ -6,6 +6,7 @@
 	"category": "widgets",
 	"icon": "food",
 	"description": "A recipe card with the dish, its cooking time and a vegetarian tag.",
+	"textdomain": "recipe-cards",
 	"attributes": {
 		"dish": {
 			"type": "string",

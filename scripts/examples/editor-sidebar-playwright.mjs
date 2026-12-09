@@ -11,6 +11,8 @@ import axe from "axe-core";
 // draft post and page, the sidebar's registered name, the plugin slug, a
 // German-speaking administrator's login, password and draft post, the German
 // sidebar title that the test's translation file gives, and the evidence file.
+// The German panel text below is written by hand from
+// scripts/examples/todo-readiness-de_DE.po.
 const [baseUrl, postId, pageId, pluginName, slug, translatorLogin, translatorPassword, translatorPostId, germanTitle, evidencePath] =
   process.argv.slice(2);
 assert.match(baseUrl, /^http:\/\/[a-z0-9-]+(?::[0-9]+)?$/);
@@ -254,7 +256,21 @@ const germanScriptLoad = await scriptLoadedOnce(true, true);
 await openOptions();
 const germanEntry = page.getByRole("menuitemcheckbox", { name: germanTitle });
 await germanEntry.waitFor({ state: "visible" });
-await page.keyboard.press("Escape");
+// The panel's text comes from Runway's tr calls, through the JSON file that
+// `wp i18n make-json` wrote from scripts/examples/todo-readiness-de_DE.po.
+// "Change pace" is "Tempo <b>&</b> Takt ändern", which React prints as text.
+await germanEntry.click();
+const germanSidebar = page.getByTestId("wphx-readiness-sidebar");
+await germanSidebar.getByRole("heading", { name: "Bevor das live geht" }).waitFor({ state: "visible" });
+await germanSidebar.getByRole("checkbox", { name: "Redaktionelle Prüfung verlangen" }).waitFor({ state: "visible" });
+await germanSidebar.getByText("Aktuelles Tempo", { exact: true }).waitFor({ state: "visible" });
+assert.deepEqual(
+  await germanSidebar
+    .getByRole("button", { name: "Veröffentlichungspriorität wechseln" })
+    .evaluate((element) => ({ text: element.textContent, markup: element.querySelector("b") !== null })),
+  { text: "Tempo <b>&</b> Takt ändern", markup: false },
+  "a translation's <b> reached the sidebar as markup",
+);
 
 assert.deepEqual(pageErrors, [], `page errors: ${pageErrors.join("\n")}`);
 assert.deepEqual(
@@ -273,6 +289,7 @@ fs.writeFileSync(
         seriousOrCriticalViolations: 0,
       },
       check: "wordpresshx-editor-sidebar-v1",
+      germanPanel: "translated-escaped",
       germanScriptLoad,
       germanTitle: true,
       scriptLoad,

@@ -17,12 +17,9 @@ if ! command -v gitleaks >/dev/null 2>&1; then
   exit 1
 fi
 
-mac_users="/Us""ers/"
-linux_home="/ho""me/"
-mac_temp="/var/fol""ders/"
-mac_private_temp="/private/var/fol""ders/"
-windows_users='[A-Za-z]:\\Us''ers\\'
-absolute_local_pattern="(${mac_users}[^[:space:]\"'<>]+|${linux_home}[^[:space:]\"'<>]+|${mac_temp}[^[:space:]\"'<>]+|${mac_private_temp}[^[:space:]\"'<>]+|${windows_users}[^[:space:]\"'<>]+)"
+# The decoded state is JSON, which writes each backslash in a value as two. The
+# shared patterns accept that form and the other escaped forms of each prefix.
+source "$(dirname "${BASH_SOURCE[0]}")/local-path-patterns.sh"
 
 # An explicitly elided path is allowed: a machine-local prefix whose next path
 # segment is exactly "...", for example the macOS temporary prefix followed by

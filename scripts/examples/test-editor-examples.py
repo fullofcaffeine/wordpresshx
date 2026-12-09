@@ -16,6 +16,12 @@ entry given as the first argument (packages/cli/build/wphx.js), this script:
    the editor-sidebar example's generated adapter must be the hand-reviewed
    scripts/examples/expected/todo-readiness-PrivateBridge.php, and
    `wphx test` must pass in the data-store example;
+   `wp i18n make-pot` (WP-CLI 2.12.0, wp_i18n.py) on the sidebar example's
+   plugin must find exactly SIDEBAR_MESSAGES, its title and Runway's tr
+   texts, in editor/extensions.js; the hand-written
+   scripts/examples/todo-readiness-de_DE.po then gets the plugin's
+   references (`update-po`) and becomes that script's JSON file
+   (`make-json`), named after the md5 of editor/extensions.js;
 2. starts a fresh WordPress 7.0/MySQL site from the repository's pinned
    images and installs each ZIP the way Plugins > Add New Plugin > Upload
    Plugin does (Plugin_Upgrader, as the web server user), then activates it;
@@ -31,8 +37,10 @@ entry given as the first argument (packages/cli/build/wphx.js), this script:
    entry with the keyboard, the controls, the store's actions and
    subscription, the failed and retried sync, axe, focus after closing,
    post-only visibility, one load of the editor script, no console or page
-   errors, and, for the sidebar example, the title in German for an
-   administrator whose language is German;
+   errors, and, for the sidebar example, the title and the panel in German
+   for an administrator whose language is German, with the < > and & of a
+   translation shown as text (the JSON file is installed where WordPress.org
+   language packs go);
 5. deactivates and deletes each plugin as the Plugins screen does.
 
 Every expected value is written by hand from the examples' source and
@@ -60,6 +68,7 @@ sys.path.insert(0, str(ROOT / "scripts/examples"))
 
 plugin_production = import_module("test-plugin-production")
 plugin_blocks = import_module("test-plugin-blocks")
+wp_i18n = import_module("wp_i18n")
 
 COMPOSE_FILE = ROOT / "docker/wordpress/compose.yml"
 SERVICE = "wordpress-mysql"
@@ -93,7 +102,7 @@ EXAMPLES = (
         # Editor.sidebar(Runway.render, ...): the plugin slug and the view's class name.
         "sidebar": "todo-readiness-runway",
         # Runway uses Button, PanelBody and ToggleControl (wp-components), useState
-        # (wp-element) and __ (wp-i18n); EditorSidebar uses registerPlugin
+        # (wp-element) and tr (wp-i18n); EditorSidebar uses registerPlugin
         # (wp-plugins), PluginSidebar and PluginSidebarMoreMenuItem (wp-editor)
         # and useSelect (wp-data); the TSX uses the automatic JSX runtime.
         "dependencies": ["react-jsx-runtime", "wp-components", "wp-data", "wp-editor", "wp-element", "wp-i18n", "wp-plugins"],
@@ -115,6 +124,34 @@ EXAMPLES = (
 # language-pack file.
 SIDEBAR_TITLE = "Todo Studio readiness"
 GERMAN_TITLE = "Todo-Studio-Bereitschaft"
+
+# Hand-written from examples/editor-sidebar: the messages wp i18n make-pot must
+# find in its editor script, the sidebar's title and Runway's tr texts.
+SIDEBAR_MESSAGES = {
+    (None, SIDEBAR_TITLE, None),
+    (None, "A typed publishing runway beside the work\u2014not another settings maze.", None),
+    (None, "Before this ships", None),
+    (None, "A second set of eyes is now part of the runway.", None),
+    (None, "Publish without an editorial handoff.", None),
+    (None, "Require editorial review", None),
+    (None, "Current pace", None),
+    (None, "Cycle publishing priority", None),
+    (None, "Change pace", None),
+}
+SIDEBAR_GERMAN_PO = ROOT / "scripts/examples/todo-readiness-de_DE.po"
+
+
+def translate_sidebar(plugin: Path, scratch: Path) -> dict[str, object]:
+    """make-pot on the sidebar plugin finds exactly SIDEBAR_MESSAGES; the German translation becomes its script's JSON file."""
+    work = scratch / "sidebar-translation"
+    shutil.copytree(plugin, work / "todo-readiness")
+    entries, _, pot = wp_i18n.make_pot(work, "todo-readiness")
+    require(set(entries) == SIDEBAR_MESSAGES, f"make-pot found other messages:\n  missing {sorted(SIDEBAR_MESSAGES - set(entries), key=str)}\n  extra {sorted(set(entries) - SIDEBAR_MESSAGES, key=str)}")
+    compiled = wp_i18n.translate(work, pot, SIDEBAR_GERMAN_PO, "todo-readiness")
+    # load_script_textdomain() names a plugin script's file after the md5 of its path inside the plugin folder.
+    expected = [work / "compiled" / ("todo-readiness-de_DE-" + hashlib.md5(b"editor/extensions.js").hexdigest() + ".json")]
+    require(compiled["json"] == expected, f"make-json wrote {compiled['json']}, not {expected}")
+    return {"messages": len(entries), "json": expected[0]}
 
 
 def require(condition: bool, message: str) -> None:
@@ -184,6 +221,7 @@ def build(cli: Path, scratch: Path) -> dict[str, dict[str, object]]:
         require(Path(first["package"]).read_bytes() == Path(second["package"]).read_bytes(), f"two builds of {slug} differ")
         first["phpFiles"] = lint_php(Path(first["plugin"]))
         built[slug] = first
+    built["todo-readiness"]["translation"] = translate_sidebar(Path(built["todo-readiness"]["plugin"]), scratch)
     adapter = (built["todo-readiness"]["plugin"] / "includes/PrivateBridge.php").read_text()
     expected = (ROOT / "scripts/examples/expected/todo-readiness-PrivateBridge.php").read_text()
     require(adapter == expected, f"the editor-sidebar adapter differs from the reviewed golden:\n{adapter}")
@@ -348,8 +386,10 @@ def run(cli: Path) -> dict[str, object]:
                 prepared.get("home") == f"http://{HOST}" and prepared.get("translatorLocale") == "de_DE" and prepared.get("wordpressVersion") == "7.0",
                 f"unexpected site preparation: {prepared!r}",
             )
-            _, translated = site.php("/opt/wordpresshx/editor-examples-wordpress.php", "translate", "todo-readiness", SIDEBAR_TITLE, GERMAN_TITLE)
-            require(translated == {"file": "plugins/todo-readiness-de_DE-" + hashlib.md5(b"editor/extensions.js").hexdigest() + ".json"}, f"{translated!r}")
+            # Where WordPress.org language packs put a plugin's translations.
+            translation = built["todo-readiness"]["translation"]
+            site.run("exec", "--no-TTY", SERVICE, "mkdir", "-p", "/var/www/html/wp-content/languages/plugins")
+            site.copy(Path(translation["json"]), "/var/www/html/wp-content/languages/plugins/" + Path(translation["json"]).name)
             lap("wordpressStart")
             results: dict[str, object] = {}
             for example in EXAMPLES:
@@ -365,7 +405,8 @@ def run(cli: Path) -> dict[str, object]:
                     "zipEntries": built[slug]["zipEntries"],
                     "phpLint": {"files": built[slug]["phpFiles"], "php": ["7.4", "8.4"]},
                     "script": registration,
-                    "editor": {key: evidence[key] for key in ("check", "scriptLoad", "germanScriptLoad", "unregister") if key in evidence},
+                    "editor": {key: evidence[key] for key in ("check", "scriptLoad", "germanScriptLoad", "germanPanel", "unregister") if key in evidence},
+                    **({"messages": built[slug]["translation"]["messages"]} if "translation" in built[slug] else {}),
                 }
                 lap(slug)
         finally:
