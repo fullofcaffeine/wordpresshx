@@ -31,7 +31,10 @@ typedef PluginEditorBlock = {
 	final render:Null<PluginBlockRender>;
 }
 
-/** The editor compile after Genes typed it: strict TSX in a private directory, and the plan's blocks. */
+/**
+	The editor compiles after Genes typed them: strict TSX in a private
+	directory for each script, and the plan's blocks.
+**/
 typedef PluginEditorCompilation = {
 	final temporaryRoot:String;
 
@@ -39,17 +42,44 @@ typedef PluginEditorCompilation = {
 	final entryPath:Null<String>;
 
 	final blocks:Array<PluginEditorBlock>;
+
+	/** Whether the plugin has a block script (it declares blocks) and an editor extensions script (it declares `editor` entries). */
+	final blockScript:Bool;
+
+	final extensionsScript:Bool;
+}
+
+/** One of the plugin's editor scripts: the compile's directory below the private root, the TSX entry, and the published files. */
+private typedef PluginEditorScript = {
+	final directory:String;
+
+	/** The TSX entry's name without `.tsx`; `@wordpress/scripts` names its output after it. */
+	final entry:String;
+
+	final script:String;
+	final asset:String;
 }
 
 /**
-	The browser half of a plugin build. Genes compiles the packaged
-	`wordpresshx.EditorEntry` with the project's sources: its `main` registers
-	the editor views of every block that `WordPress.plugin` declares in the
-	entry point, and the Gutenberg block builder writes each block's
-	`block.json`. The official `@wordpress/scripts` build bundles the TSX into
-	one editor script, `editor/editor.js`, with its dependency file
-	`editor/editor.asset.php`; every block's `block.json` names that script.
-	This compile sees the markup package as stubs (`WordPress.stubPackage`).
+	The browser half of a plugin build, as two scripts. Genes compiles the
+	packaged `wordpresshx.EditorEntry` with the project's sources once for
+	each:
+
+	- the block script, `editor/editor.js`, registers the editor views of
+	  every block that `WordPress.plugin` declares in the entry point, and
+	  the Gutenberg block builder writes each block's `block.json`, which
+	  names the script;
+	- the editor extensions script, `editor/extensions.js`
+	  (`-D wordpress-hx-editor-extensions`), runs the `editor` entries
+	  (sidebars, stores, onLoad functions), and the plugin's PHP enqueues it
+	  in the block editor (PluginEditorScriptAdapter).
+
+	WordPress 7.0 loads every block's editor script in the widgets editors
+	too, where `wp-editor` must not load (wp_check_widget_editor_deps in
+	wp-includes/widgets.php), and a sidebar needs `wp-editor`; so the two
+	are separate, and the block script may not depend on `wp-editor`. The
+	official `@wordpress/scripts` build bundles each with its dependency file.
+	Both compiles see the markup package as stubs (`WordPress.stubPackage`).
 **/
 class PluginEditorBuild {
 	static inline final TEMPORARY_PREFIX = "wordpresshx-editor-";
@@ -61,10 +91,35 @@ class PluginEditorBuild {
 	static inline final BASE_CATALOG = "wp70-release.browser-hxx.json";
 	static final CATALOG_FILE = ~/^wp70-release\.([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\.browser-hxx\.json$/;
 
-	/** The plugin's one editor script, from the plugin root; each `block.json` names it as `file:../../editor/editor.js`. */
+	/** The plugin's block script, from the plugin root; each `block.json` names it as `file:../../editor/editor.js`. */
 	public static inline final EDITOR_SCRIPT = "editor/editor.js";
 
 	public static inline final EDITOR_ASSET = "editor/editor.asset.php";
+
+	/** The plugin's editor extensions script, which PluginEditorScriptAdapter enqueues in the block editor. */
+	public static inline final EXTENSIONS_SCRIPT = "editor/extensions.js";
+
+	public static inline final EXTENSIONS_ASSET = "editor/extensions.asset.php";
+
+	static final BLOCK_SCRIPT:PluginEditorScript = {
+		directory: "blocks",
+		entry: "editor",
+		script: EDITOR_SCRIPT,
+		asset: EDITOR_ASSET
+	};
+	static final EXTENSIONS:PluginEditorScript = {
+		directory: "extensions",
+		entry: "extensions",
+		script: EXTENSIONS_SCRIPT,
+		asset: EXTENSIONS_ASSET
+	};
+
+	/**
+		Script handles that WordPress 7.0 refuses beside the widgets editors
+		(wp_check_widget_editor_deps), where it also loads every block's
+		editor script.
+	**/
+	static final WIDGETS_EDITOR_REFUSED = ["wp-editor"];
 
 	static final INTEGER = ~/^(?:0|-?[1-9][0-9]*)$/;
 	static final ERROR_LINE = ~/^([^:\s][^:]*\.hx):[0-9]+: (?:characters|lines) [0-9]+-[0-9]+ : /;
@@ -72,13 +127,15 @@ class PluginEditorBuild {
 	static final ASSET = ~/^<\?php return array\('dependencies' => array\(((?:'[a-z0-9-]+'(?:, '[a-z0-9-]+')*)?)\), 'version' => '([0-9a-f]{20})'\);\n$/;
 	static final PUBLISHED_ASSET = ~/^<\?php return array\('dependencies' => array\(((?:'[a-z0-9-]+'(?:, '[a-z0-9-]+')*)?)\), 'version' => '([0-9a-f]{20})', 'handle' => '(wphx-[a-z0-9]+(?:-[a-z0-9]+)*-editor)'\);\n$/;
 
-	/** Files `@wordpress/scripts` writes for one entry; only `editor.js` and `editor.asset.php` are published. */
-	static final BUNDLE_FILES = [
-		"editor.asset.php",
-		"editor.js",
-		"editor.js.map",
-		"externalized-dependencies.json"
-	];
+	/** Files `@wordpress/scripts` writes for one entry; only the script and its `.asset.php` are published. */
+	static function bundleFiles(entry:String):Array<String> {
+		return [
+			entry + ".asset.php",
+			entry + ".js",
+			entry + ".js.map",
+			"externalized-dependencies.json"
+		];
+	}
 
 	/** `<entry package>.editor`, the browser package of the block views. */
 	public static function editorPackage(context:ProjectContext):String {
@@ -114,7 +171,11 @@ class PluginEditorBuild {
 		}
 	}
 
-	/** Type the plan's blocks with Genes. Haxe errors fail as WPHX2002 with project-relative positions. */
+	/**
+		Type the plan's blocks and its editor entries with Genes, in one compile
+		for each script the plan needs. Haxe errors fail as WPHX2002 with
+		project-relative positions.
+	**/
 	public static function compile(context:ProjectContext, plan:PluginPlan):PluginEditorCompilation {
 		final sdk = sdkRoot();
 		final haxe = haxeShim();
@@ -123,81 +184,43 @@ class PluginEditorBuild {
 		// Genes refuses an output path below a symbolic link, such as macOS's /var/folders.
 		final temporaryRoot = Fs.mkdtempSync(temporaryPrefix());
 		try {
-			final tsxRoot = Path.join(temporaryRoot, "tsx");
-			final metadataRoot = Path.join(temporaryRoot, "metadata");
 			final apiRoot = Path.join(temporaryRoot, "api");
-			final planPath = Path.join(temporaryRoot, "static-block-plan.json");
-			Fs.mkdirSync(tsxRoot, 0x1c0);
-			Fs.mkdirSync(metadataRoot, 0x1c0);
 			PluginMacroRuntime.writeEditorApi(apiRoot);
-			final sourceRoots = [
-				for (root in context.bootstrap.sourceRoots)
-					Path.resolve(context.bootstrap.root, root)
-			];
-			final arguments = [
-				"profiles/hxx-common.hxml",
-				"-cp",
-				"../build/src",
-				"-D",
-				"wordpress_hx_browser_hxx_catalog=" + catalogIds(sdk).join(","),
-				"-cp",
-				apiRoot
-			];
-			for (root in sourceRoots) {
-				arguments.push("-cp");
-				arguments.push(root);
-			}
-			for (argument in [
-				"-main",
-				PluginMacroRuntime.EDITOR_ENTRY_CLASS,
-				// WordPress.plugin reads only its blocks in this compile.
-				"-D",
-				"wordpress-hx-editor",
-				"-D",
-				"wordpress-hx-project-id=" + plan.slug,
-				"-D",
-				"wordpress-hx-entry-point=" + entryPoint,
-				"-D",
-				"wordpress-hx-source-roots=" + sourceRoots.join(","),
-				// The markup package is server code: this compile sees it as stubs.
-				"--macro",
-				"wordpresshx.WordPress.stubPackage('" + PluginMarkupCompiler.packageName(context) + "')",
-				"-D",
-				"wordpress_hx_block_editor_script=" + EDITOR_SCRIPT,
-				"-D",
-				"wordpress_hx_static_block_plan=" + planPath,
-				"-D",
-				"wordpress_hx_static_block_output=" + metadataRoot,
-				"-js",
-				Path.join(tsxRoot, "editor.tsx")
-			]) {
-				arguments.push(argument);
-			}
-			final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(haxe, arguments, {
-				cwd: Path.join(sdk, "packages/gutenberg"),
-				encoding: "utf8",
-				timeout: 300000,
-				stdio: ["ignore", "pipe", "pipe"]
-			});
-			if (result.error != null) {
-				throw new CliFailure("WPHX2001", "could not start the Lix Haxe shim for the editor compile", 6, "haxe-typing-and-plan", entry, [
-					"Install the exact Lix package and run lix download in the browser SDK's packages/gutenberg directory."
+			var blocks:Array<PluginEditorBlock> = [];
+			if (plan.blocks.length > 0) {
+				final root = Path.join(temporaryRoot, BLOCK_SCRIPT.directory);
+				final metadataRoot = Path.join(root, "metadata");
+				final planPath = Path.join(root, "static-block-plan.json");
+				Fs.mkdirSync(root, 0x1c0);
+				Fs.mkdirSync(metadataRoot, 0x1c0);
+				compilePart(context, plan, sdk, haxe, temporaryRoot, apiRoot, BLOCK_SCRIPT, entry, [
+					"-D",
+					"wordpress_hx_block_editor_script=" + EDITOR_SCRIPT,
+					"-D",
+					"wordpress_hx_static_block_plan=" + planPath,
+					"-D",
+					"wordpress_hx_static_block_output=" + metadataRoot
 				]);
+				blocks = readBlocks(planPath, metadataRoot, plan, entry);
 			}
-			if (result.status != 0) {
-				final errors = [
-					for (line in (Std.string(result.stderr) + "\n" + Std.string(result.stdout)).split("\n"))
-						if (StringTools.trim(line).length > 0 && line.indexOf(" : Warning : ") < 0) line
-				];
-				final transcript = redact(context, sdk, temporaryRoot, errors.join("\n"));
-				final hints = serverModuleHints(context, entry, transcript);
-				throw new CliFailure("WPHX2002", transcript.length == 0 ? "editor compile typing failed" : hints.concat([transcript]).join("\n"), 6,
-					"haxe-typing-and-plan", entry, ["Fix the reported Haxe source error and rerun the command."]);
+			if (plan.editor.length > 0) {
+				final root = Path.join(temporaryRoot, EXTENSIONS.directory);
+				final editorPlanPath = Path.join(root, "editor-plan.txt");
+				Fs.mkdirSync(root, 0x1c0);
+				compilePart(context, plan, sdk, haxe, temporaryRoot, apiRoot, EXTENSIONS, entry, [
+					"-D",
+					"wordpress-hx-editor-extensions",
+					"-D",
+					"wordpress-hx-editor-plan=" + editorPlanPath
+				]);
+				checkEditorEntries(editorPlanPath, plan, entry);
 			}
 			return {
 				temporaryRoot: temporaryRoot,
 				entryPath: entry,
-				blocks: readBlocks(planPath, metadataRoot, plan, entry)
+				blocks: blocks,
+				blockScript: plan.blocks.length > 0,
+				extensionsScript: plan.editor.length > 0
 			};
 		} catch (failure:Exception) {
 			removeTree(temporaryRoot);
@@ -205,6 +228,69 @@ class PluginEditorBuild {
 		} catch (failure:Error) {
 			removeTree(temporaryRoot);
 			throw failure;
+		}
+	}
+
+	/** One Genes compile of the editor entry for one script, with that script's defines. */
+	static function compilePart(context:ProjectContext, plan:PluginPlan, sdk:String, haxe:String, temporaryRoot:String, apiRoot:String,
+			part:PluginEditorScript, entry:Null<String>, defines:Array<String>):Void {
+		final tsxRoot = Path.join(temporaryRoot, part.directory, "tsx");
+		Fs.mkdirSync(tsxRoot, 0x1c0);
+		final sourceRoots = [
+			for (root in context.bootstrap.sourceRoots)
+				Path.resolve(context.bootstrap.root, root)
+		];
+		final arguments = [
+			"profiles/hxx-common.hxml",
+			"-cp",
+			"../build/src",
+			"-D",
+			"wordpress_hx_browser_hxx_catalog=" + catalogIds(sdk).join(","),
+			"-cp",
+			apiRoot
+		];
+		for (root in sourceRoots) {
+			arguments.push("-cp");
+			arguments.push(root);
+		}
+		for (argument in [
+			"-main",
+			PluginMacroRuntime.EDITOR_ENTRY_CLASS,
+			// WordPress.plugin reads only its blocks, or only its editor entries, in this compile.
+			"-D",
+			"wordpress-hx-editor",
+			"-D",
+			"wordpress-hx-project-id=" + plan.slug,
+			"-D",
+			"wordpress-hx-entry-point=" + PluginMacroRuntime.entryPoint(context),
+			"-D",
+			"wordpress-hx-source-roots=" + sourceRoots.join(","),
+			// The markup package is server code: this compile sees it as stubs.
+			"--macro",
+			"wordpresshx.WordPress.stubPackage('" + PluginMarkupCompiler.packageName(context) + "')"
+		].concat(defines).concat(["-js", Path.join(tsxRoot, part.entry + ".tsx")])) {
+			arguments.push(argument);
+		}
+		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(haxe, arguments, {
+			cwd: Path.join(sdk, "packages/gutenberg"),
+			encoding: "utf8",
+			timeout: 300000,
+			stdio: ["ignore", "pipe", "pipe"]
+		});
+		if (result.error != null) {
+			throw new CliFailure("WPHX2001", "could not start the Lix Haxe shim for the editor compile", 6, "haxe-typing-and-plan", entry, [
+				"Install the exact Lix package and run lix download in the browser SDK's packages/gutenberg directory."
+			]);
+		}
+		if (result.status != 0) {
+			final errors = [
+				for (line in (Std.string(result.stderr) + "\n" + Std.string(result.stdout)).split("\n"))
+					if (StringTools.trim(line).length > 0 && line.indexOf(" : Warning : ") < 0) line
+			];
+			final transcript = redact(context, sdk, temporaryRoot, errors.join("\n"));
+			final hints = serverModuleHints(context, entry, transcript);
+			throw new CliFailure("WPHX2002", transcript.length == 0 ? "editor compile typing failed" : hints.concat([transcript]).join("\n"), 6,
+				"haxe-typing-and-plan", entry, ["Fix the reported Haxe source error and rerun the command."]);
 		}
 	}
 
@@ -277,31 +363,73 @@ class PluginEditorBuild {
 	}
 
 	/**
-		Bundle the TSX with the official WordPress build and return the files
-		the plugin publishes: each block's `block.json`, and the one editor
-		script with its dependency file. That file also names the script's
-		handle, `wphx-<slug>-editor`: WordPress 7.0 registers a `block.json`
-		script under the handle its asset file names and registers it once
-		(register_block_script_handle in wp-includes/blocks.php), so every
-		block of the plugin shares it and the editor loads it once. The
-		prefix keeps it apart from core handles such as `code-editor`.
+		Bundle each script's TSX with the official WordPress build and return
+		the files the plugin publishes.
+
+		The block script comes with each block's `block.json`, and its
+		dependency file also names its handle, `wphx-<slug>-editor`: WordPress
+		7.0 registers a `block.json` script under the handle its asset file
+		names and registers it once (register_block_script_handle in
+		wp-includes/blocks.php), so every block of the plugin shares it and
+		the editor loads it once. The prefix keeps it apart from core handles
+		such as `code-editor`. The block script may not depend on a handle
+		that WordPress refuses beside the widgets editors, where it loads it
+		too. The editor extensions script's dependency file is published as
+		`@wordpress/scripts` wrote it; the plugin's PHP names its handle.
 	**/
 	public static function bundle(context:ProjectContext, compilation:PluginEditorCompilation):Array<PluginEmittedFile> {
 		final sdk = sdkRoot();
+		final admitted = admittedHandles(sdk);
+		final files:Array<PluginEmittedFile> = [];
+		if (compilation.blockScript) {
+			final built = bundlePart(context, compilation, sdk, BLOCK_SCRIPT);
+			validateAsset(built.asset, admitted);
+			for (handle in assetHandles(built.asset)) {
+				if (WIDGETS_EDITOR_REFUSED.indexOf(handle) >= 0) {
+					throw new CliFailure("WPHX3504",
+						"the block editor script depends on script handle "
+						+ handle
+						+ ", but block editor scripts also load in the widgets editor, where "
+						+ handle
+						+ " is not allowed; move this to an editor entry",
+						6, "asset-build", compilation.entryPath, [
+							"Use the editor component, such as PluginSidebar, from a view of Editor.sidebar or an Editor.onLoad function in WordPress.plugin({editor: [...]}), not from a block's views."
+						]);
+				}
+			}
+			final published = publishedAsset(built.asset, scriptHandle(context));
+			validatePublishedAsset(published, admitted, scriptHandle(context));
+			for (block in compilation.blocks) {
+				files.push(new PluginEmittedFile(BlockAsset, "block-metadata", "blocks/" + block.slug + "/block.json", block.metadata));
+			}
+			files.push(new PluginEmittedFile(BlockAsset, "block-editor-script", EDITOR_SCRIPT, built.script));
+			files.push(new PluginEmittedFile(BlockAsset, "block-editor-asset", EDITOR_ASSET, published));
+		}
+		if (compilation.extensionsScript) {
+			final built = bundlePart(context, compilation, sdk, EXTENSIONS);
+			validateAsset(built.asset, admitted);
+			files.push(new PluginEmittedFile(BlockAsset, "editor-extensions-script", EXTENSIONS_SCRIPT, built.script));
+			files.push(new PluginEmittedFile(BlockAsset, "editor-extensions-asset", EXTENSIONS_ASSET, built.asset));
+		}
+		return files;
+	}
+
+	/** One script's `@wordpress/scripts` build: the bundle and its dependency file. */
+	static function bundlePart(context:ProjectContext, compilation:PluginEditorCompilation, sdk:String, part:PluginEditorScript):{script:String, asset:String} {
 		final tooling = Path.join(sdk, "packages/gutenberg/build-tooling");
 		final wpScripts = Path.join(tooling, "node_modules/@wordpress/scripts/bin/wp-scripts.js");
 		if (!Fs.existsSync(wpScripts)) {
 			throw missingSdk("the browser SDK has no installed @wordpress/scripts build tooling");
 		}
-		final tsxRoot = Path.join(compilation.temporaryRoot, "tsx");
-		final bundleRoot = Path.join(compilation.temporaryRoot, "bundle");
+		final tsxRoot = Path.join(compilation.temporaryRoot, part.directory, "tsx");
+		final bundleRoot = Path.join(compilation.temporaryRoot, part.directory, "bundle");
 		Fs.writeFileSync(Path.join(tsxRoot, "package.json"), Fs.readFileSync(Path.join(tooling, "package.json")));
 		Fs.symlinkSync(Path.join(tooling, "node_modules"), Path.join(tsxRoot, "node_modules"), "dir");
-		final environment = bundlerEnvironment(compilation.temporaryRoot, tsxRoot);
+		final environment = bundlerEnvironment(Path.join(compilation.temporaryRoot, part.directory), tsxRoot);
 		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(NodeGlobals.process().execPath, [
 			wpScripts,
 			"build",
-			"editor.tsx",
+			part.entry + ".tsx",
 			"--config",
 			Path.join(tooling, "webpack.config.cjs"),
 			"--output-path",
@@ -318,20 +446,11 @@ class PluginEditorBuild {
 			throw new CliFailure("WPHX3503", "the official WordPress editor bundle failed: " + transcript, 6, "asset-build", compilation.entryPath,
 				["Rerun wphx build; report the transcript if the generated TSX does not bundle."]);
 		}
-		validateBundleInventory(bundleRoot, compilation.entryPath);
-		final script = readText(Path.join(bundleRoot, "editor.js"), "editor bundle", "asset-build");
-		final asset = readText(Path.join(bundleRoot, "editor.asset.php"), "editor asset file", "asset-build");
-		final admitted = admittedHandles(sdk);
-		validateAsset(asset, admitted);
-		final published = publishedAsset(asset, scriptHandle(context));
-		validatePublishedAsset(published, admitted, scriptHandle(context));
-		final files = [
-			for (block in compilation.blocks)
-				new PluginEmittedFile(BlockAsset, "block-metadata", "blocks/" + block.slug + "/block.json", block.metadata)
-		];
-		files.push(new PluginEmittedFile(BlockAsset, "block-editor-script", EDITOR_SCRIPT, script));
-		files.push(new PluginEmittedFile(BlockAsset, "block-editor-asset", EDITOR_ASSET, published));
-		return files;
+		validateBundleInventory(bundleRoot, part.entry, compilation.entryPath);
+		return {
+			script: readText(Path.join(bundleRoot, part.entry + ".js"), part.entry + " bundle", "asset-build"),
+			asset: readText(Path.join(bundleRoot, part.entry + ".asset.php"), part.entry + " asset file", "asset-build")
+		};
 	}
 
 	/** The editor script's handle: `wphx-` and the plugin slug, then `-editor`. */
@@ -386,20 +505,23 @@ class PluginEditorBuild {
 	}
 
 	/** A file the build would not publish, such as a split chunk or editor CSS, must not be dropped silently. */
-	static function validateBundleInventory(bundleRoot:String, entry:Null<String>):Void {
+	static function validateBundleInventory(bundleRoot:String, script:String, entry:Null<String>):Void {
 		final names = Fs.existsSync(bundleRoot) ? Fs.readdirSync(bundleRoot) : [];
 		names.sort((left, right) -> left < right ? -1 : left > right ? 1 : 0);
-		final unexpected = [for (name in names) if (BUNDLE_FILES.indexOf(name) < 0) name];
+		final expected = bundleFiles(script);
+		final unexpected = [for (name in names) if (expected.indexOf(name) < 0) name];
 		final missing = [
-			for (name in ["editor.asset.php", "editor.js"])
+			for (name in [script + ".asset.php", script + ".js"])
 				if (names.indexOf(name) < 0) name
 		];
 		if (unexpected.length > 0 || missing.length > 0) {
 			throw new CliFailure("WPHX3505",
-				"the editor bundle must be exactly editor.js, editor.asset.php, and their source map and dependency report; " +
-				(unexpected.length > 0 ? "it also produced "
-					+ unexpected.join(", ") : "it is missing "
-					+ missing.join(", ")),
+				"the editor bundle must be exactly "
+				+ script
+				+ ".js, "
+				+ script
+				+ ".asset.php, and their source map and dependency report; "
+				+ (unexpected.length > 0 ? "it also produced " + unexpected.join(", ") : "it is missing " + missing.join(", ")),
 				6, "asset-build", entry, [
 					"Remove the dynamic import or stylesheet import from the editor views; split chunks and editor CSS are not published yet."
 				]);
@@ -433,22 +555,25 @@ class PluginEditorBuild {
 	**/
 	static function readBlocks(planPath:String, metadataRoot:String, plan:PluginPlan, entry:Null<String>):Array<PluginEditorBlock> {
 		final compiled:Array<{name:String, isDynamic:Bool, attributes:String}> = [];
-		try {
-			final document = JsonReader.from(JsonParser.parse(readText(planPath, "static block plan", "haxe-typing-and-plan")), "static block plan",
-				"WPHX3501");
-			for (value in document.array("blocks", "WPHX3501")) {
-				final block = JsonReader.from(value, "static block", "WPHX3501");
-				compiled.push({
-					name: block.string("name", "WPHX3501"),
-					isDynamic: block.string("kind", "WPHX3501") == "dynamic",
-					attributes: block.string("attributesClass", "WPHX3501")
-				});
+		// The Gutenberg block builder writes its plan only when a block registers.
+		if (Fs.existsSync(planPath))
+			try {
+				final document = JsonReader.from(JsonParser.parse(readText(planPath, "static block plan", "haxe-typing-and-plan")), "static block plan",
+					"WPHX3501");
+				for (value in document.array("blocks", "WPHX3501")) {
+					final block = JsonReader.from(value, "static block", "WPHX3501");
+					compiled.push({
+						name: block.string("name", "WPHX3501"),
+						isDynamic: block.string("kind", "WPHX3501") == "dynamic",
+						attributes: block.string("attributesClass", "WPHX3501")
+					});
+				}
+			} catch (failure:CliFailure) {
+				throw failure;
+			} catch (failure:Exception) {
+				throw new CliFailure("WPHX3501", "the static block plan from the editor compile is invalid: " + failure.message, 6, "haxe-typing-and-plan",
+					entry);
 			}
-		} catch (failure:CliFailure) {
-			throw failure;
-		} catch (failure:Exception) {
-			throw new CliFailure("WPHX3501", "the static block plan from the editor compile is invalid: " + failure.message, 6, "haxe-typing-and-plan", entry);
-		}
 		final planned = [
 			for (block in plan.blocks)
 				block.name + (block.render == null ? " static " : " dynamic ") + block.attributes
@@ -479,6 +604,29 @@ class PluginEditorBuild {
 			});
 		}
 		return blocks;
+	}
+
+	/**
+		The `editor` entries the editor compile registered, in order, must be
+		the plan's: the server compile enqueues the editor script on
+		`enqueue_block_editor_assets` only for a plan with entries, so a
+		project macro that changed the entries of one compile would leave them
+		unloaded, or load a script that registers none.
+	**/
+	static function checkEditorEntries(path:String, plan:PluginPlan, entry:Null<String>):Void {
+		final registered = Fs.existsSync(path) ? [
+			for (line in readText(path, "editor plan", "haxe-typing-and-plan").split("\n"))
+				if (line.length > 0) line
+		] : [];
+		final planned = [for (extension in plan.editor) extension.kind + " " + extension.name];
+		if (planned.join("\n") != registered.join("\n")) {
+			throw new CliFailure("WPHX3301",
+				"the plugin plan records the editor entries "
+				+ (planned.length == 0 ? "none" : planned.join(", "))
+				+ ", but the editor compile registered "
+				+ (registered.length == 0 ? "none" : registered.join(", ")),
+				6, "haxe-typing-and-plan", entry, ["Rebuild; the plugin plan and the editor compile must come from the same build."]);
+		}
 	}
 
 	/**
@@ -571,14 +719,18 @@ class PluginEditorBuild {
 		}
 	}
 
-	/** Accept only the exact file `@wordpress/scripts` writes, with handles the exact profile admits. */
-	static function validateAsset(source:String, admitted:Array<String>):Void {
+	/** The dependency handles of a dependency file in the exact `@wordpress/scripts` format. */
+	static function assetHandles(source:String):Array<String> {
 		if (!ASSET.match(source)) {
-			throw new CliFailure("WPHX3504", "editor.asset.php differs from the dependency file format of @wordpress/scripts 31.5.0", 6, "asset-build");
+			throw new CliFailure("WPHX3504", "the editor asset file differs from the dependency file format of @wordpress/scripts 31.5.0", 6, "asset-build");
 		}
 		final list = ASSET.matched(1);
-		final handles = list.length == 0 ? [] : [for (quoted in list.split(", ")) quoted.substr(1, quoted.length - 2)];
-		for (handle in handles) {
+		return list.length == 0 ? [] : [for (quoted in list.split(", ")) quoted.substr(1, quoted.length - 2)];
+	}
+
+	/** Accept only the exact file `@wordpress/scripts` writes, with handles the exact profile admits. */
+	static function validateAsset(source:String, admitted:Array<String>):Void {
+		for (handle in assetHandles(source)) {
 			if (admitted.indexOf(handle) < 0) {
 				throw new CliFailure("WPHX3504",
 					"the editor bundle depends on script handle " + handle + ", which the wp70-release browser catalogs do not admit", 6, "asset-build", null,
@@ -608,10 +760,11 @@ class PluginEditorBuild {
 	/**
 		The script handles an editor bundle may depend on: the base catalog's
 		packages and its JSX runtime, and every handle that a catalog maps a
-		WordPress package request to (its `mappings`, which the profile checks
-		pin to WordPress 7.0's script-loader-packages.php). For wp70-release
-		these are react-jsx-runtime, wp-block-editor, wp-blocks, wp-components,
-		wp-data, wp-editor, wp-element, wp-i18n and wp-plugins.
+		WordPress package request to (its `mappings`). The mappings are
+		written by hand; the profile checks only that each handle exists in
+		WordPress 7.0. For wp70-release these are react-jsx-runtime,
+		wp-block-editor, wp-blocks, wp-components, wp-data, wp-editor,
+		wp-element, wp-i18n and wp-plugins, all registered by WordPress 7.0.
 	**/
 	static function admittedHandles(sdk:String):Array<String> {
 		final handles:Array<String> = [];

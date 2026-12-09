@@ -23,7 +23,7 @@ import wordpresshx.plan.PluginPlan;
 	`r.field(...)` line to its record here.
 **/
 class PluginPlanCodec {
-	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v14";
+	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v15";
 
 	/** The plan as one line of JSON, without the final line feed. */
 	public static function write(plan:PluginPlan):String {
@@ -336,6 +336,15 @@ class PluginPlanCodec {
 		render: r.field("render", PlanCodec.nullable(RENDER.codec), block -> block.render)
 	});
 
+	static final EDITOR_KIND:PlanCodec<PluginEditorKind> = PlanCodec.closed([Sidebar, Store, OnLoad], kind -> kind,
+		"plugin editor entry kind must be sidebar, store or onLoad");
+
+	static final EDITOR:PlanRecord<PluginEditorExtension> = PlanRecord.sorted("plugin editor entry", (r:PlanFields<PluginEditorExtension>) -> {
+		kind: r.field("kind", EDITOR_KIND, extension -> extension.kind),
+		location: r.merged(RANGE, extension -> extension.location),
+		name: r.field("name", PlanCodec.text, extension -> extension.name)
+	});
+
 	static final LIFECYCLE:PlanRecord<PluginLifecycle> = PlanRecord.sorted("plugin lifecycle", (r:PlanFields<PluginLifecycle>) -> {
 		activate: r.field("activate", PlanCodec.nullable(CALLBACK.codec), lifecycle -> lifecycle.activate),
 		deactivate: r.field("deactivate", PlanCodec.nullable(CALLBACK.codec), lifecycle -> lifecycle.deactivate),
@@ -362,6 +371,7 @@ class PluginPlanCodec {
 			routes: r.field("routes", PlanCodec.list(ROUTE.codec), plan -> plan.routes),
 			settingsPages: r.field("settingsPages", PlanCodec.list(SETTINGS_PAGE.codec), plan -> plan.settingsPages),
 			blocks: r.field("blocks", PlanCodec.list(BLOCK.codec), plan -> plan.blocks),
+			editor: r.field("editor", PlanCodec.list(EDITOR.codec), plan -> plan.editor),
 			lifecycle: r.field("lifecycle", LIFECYCLE.codec, plan -> plan.lifecycle)
 		};
 	});

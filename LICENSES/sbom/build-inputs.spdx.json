@@ -3,7 +3,7 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "WordPressHx lock-derived build inputs",
-  "documentNamespace": "https://wordpress-hx.dev/spdx/build-inputs/71ec1e255a67bc88822f63230b6e66622fd7666604493240b2099c3d0b0ecbbc",
+  "documentNamespace": "https://wordpress-hx.dev/spdx/build-inputs/ea71d2fd2ca4a62400883750643931a0d7e14e77b0b8d8af21fcd50a53c1f84f",
   "creationInfo": {
     "created": "1970-01-01T00:00:00Z",
     "creators": [
@@ -12417,6 +12417,24 @@
       ]
     },
     {
+      "SPDXID": "SPDXRef-Package-d730fbdb6f6465a6bcc2",
+      "name": "@wordpress-hx/cli",
+      "versionInfo": "0.0.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "comment": "Lock-derived build/test/source input only; declared metadata is preserved in the companion inventory and is not promoted to an SPDX conclusion here. This is not a final artifact license conclusion. Inventory component: npm:@wordpress-hx/cli@0.0.0#1919fef3d63f8309",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:generic/@wordpress-hx%2Fcli@0.0.0?ecosystem=npm"
+        }
+      ]
+    },
+    {
       "SPDXID": "SPDXRef-Package-276b4badf09138934860",
       "name": "@wordpress-hx/cli",
       "versionInfo": "0.0.0",
@@ -12426,6 +12444,24 @@
       "licenseDeclared": "NOASSERTION",
       "copyrightText": "NOASSERTION",
       "comment": "Lock-derived build/test/source input only; declared metadata is preserved in the companion inventory and is not promoted to an SPDX conclusion here. This is not a final artifact license conclusion. Inventory component: npm:@wordpress-hx/cli@0.0.0#f87dd0a72c96a3b1",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:generic/@wordpress-hx%2Fcli@0.0.0?ecosystem=npm"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Package-68ebc5338b2241279376",
+      "name": "@wordpress-hx/cli",
+      "versionInfo": "0.0.0",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "comment": "Lock-derived build/test/source input only; declared metadata is preserved in the companion inventory and is not promoted to an SPDX conclusion here. This is not a final artifact license conclusion. Inventory component: npm:@wordpress-hx/cli@0.0.0#c205d3efbf31b5ff",
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
@@ -41534,7 +41570,17 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-d730fbdb6f6465a6bcc2"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
       "relatedSpdxElement": "SPDXRef-Package-276b4badf09138934860"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-68ebc5338b2241279376"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",

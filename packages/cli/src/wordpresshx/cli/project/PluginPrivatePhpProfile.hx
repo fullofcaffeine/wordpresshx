@@ -41,9 +41,9 @@ class PluginPrivatePhpProfile {
 			markup:Null<PluginMarkupCompilation>, renderMethods:Array<PhpMethod>):Array<PluginEmittedFile> {
 		if (plan.hasPrivateRuntime() != (runtime != null)
 			|| ((plan.markupCallbacks().length > 0 || plan.introPages().length > 0) && markup == null)
-			|| (runtime == null && blocks.length == 0 && markup == null)) {
+			|| (runtime == null && !plan.hasEditorScript() && markup == null)) {
 			throw new wordpresshx.cli.CliFailure("WPHX5200",
-				"public adapter requires compiler-resolved hook callbacks, route handlers, or sanitize callbacks with their private runtime, a markup package, or blocks",
+				"public adapter requires compiler-resolved hook callbacks, route handlers, or sanitize callbacks with their private runtime, a markup package, or an editor script",
 				6, "private-php-emission");
 		}
 		final header = PluginPhpTarget.header(plan);
@@ -76,6 +76,9 @@ class PluginPrivatePhpProfile {
 		for (capability in plan.capabilities()) {
 			methods.push(PluginRestAdapter.permissionMethod(capability, pluginSource(plan)));
 		}
+		for (method in PluginEditorScriptAdapter.methods(plan, pluginSource(plan))) {
+			methods.push(method);
+		}
 		// A render adapter is named after its block, so it can meet a Haxe method name;
 		// PHP method names are case-insensitive.
 		final taken = [for (method in methods) method.name.value.toLowerCase() => true];
@@ -92,7 +95,7 @@ class PluginPrivatePhpProfile {
 		final hooks:Array<WordPressHookRegistration> = [
 			for (hook in plan.hooks)
 				new WordPressHookRegistration(hookKind(hook.kind), hook.hookName, id(hook.callback.methodName), hook.priority, hook.acceptedArgs())
-		].concat(PluginSettingsAdapter.registrations(plan));
+		].concat(PluginSettingsAdapter.registrations(plan)).concat(PluginEditorScriptAdapter.registrations(plan));
 		final restRoutes:Array<WordPressRestRouteRegistration> = [for (route in plan.routes) PluginRestAdapter.registration(route)];
 		final exports:Array<WordPressPublicExport> = [];
 		final adapter = new WordPressPublicAdapterPlan(bootstrap, id("PrivateBridge"), pluginSource(plan), properties, methods, hooks, restRoutes, blocks,

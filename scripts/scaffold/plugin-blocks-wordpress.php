@@ -8,12 +8,13 @@ declare(strict_types=1);
 // script handles, and each of those scripts. `dynamic` reports the same for a
 // dynamic block, whether WordPress treats it as dynamic, and what WordPress's
 // own render_block() returns for chosen attributes, including hostile and
-// mistyped ones. This harness only observes; the plugin's own generated PHP
-// registers the blocks on init.
+// mistyped ones. `doing-it-wrong` prints the _doing_it_wrong() calls that
+// widgets-probe-mu-plugin.php recorded. This harness only observes; the
+// plugin's own generated PHP registers the blocks on init.
 
-if ($argc !== 4 || !in_array($argv[1], array('activate', 'probe', 'dynamic'), true)
+if ($argc !== 4 || !in_array($argv[1], array('activate', 'probe', 'dynamic', 'doing-it-wrong'), true)
     || !preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $argv[2]) || !preg_match('/^[a-z0-9-]+\/[a-z0-9-]+$/', $argv[3])) {
-    fwrite(STDERR, "usage: plugin-blocks-wordpress.php activate|probe|dynamic <plugin-slug> <block-name>\n");
+    fwrite(STDERR, "usage: plugin-blocks-wordpress.php activate|probe|dynamic|doing-it-wrong <plugin-slug> <block-name>\n");
     exit(2);
 }
 
@@ -31,6 +32,11 @@ $mode = $argv[1];
 $slug = $argv[2];
 $blockName = $argv[3];
 $pluginFile = $slug . '/' . $slug . '.php';
+
+if ($mode === 'doing-it-wrong') {
+    echo wp_json_encode(get_option('wordpresshx_doing_it_wrong', array()), JSON_UNESCAPED_SLASHES), "\n";
+    exit(0);
+}
 
 if ($mode === 'activate') {
     update_option('home', 'http://wordpress-mariadb', false);
@@ -70,7 +76,9 @@ foreach (array_unique($allHandles) as $handle) {
     $script = $scripts->query($handle, 'registered');
     $registeredScripts[$handle] = $script === false ? null : array(
         'deps' => $script->deps,
+        'footer' => $scripts->get_data($handle, 'group'),
         'src' => $script->src,
+        'textdomain' => $script->textdomain,
         'ver' => $script->ver,
     );
 }

@@ -43,6 +43,14 @@ typedef PluginPlan = {
 	/** The Gutenberg blocks, in declared order: WordPress registers them, and the editor script registers their views, in this order. */
 	final blocks:Array<PluginBlock>;
 
+	/**
+		What the editor script adds to the block editor besides blocks, in
+		declared order: sidebars, data stores, and functions it calls when it
+		loads. A plugin with any of these enqueues its editor script in every
+		block editor.
+	**/
+	final editor:Array<PluginEditorExtension>;
+
 	/** What runs when a site owner activates, deactivates, or deletes the plugin. */
 	final lifecycle:PluginLifecycle;
 }
@@ -316,6 +324,37 @@ typedef PluginBlock = {
 
 	/** The server function of a dynamic block; null for a static block, whose front end is the HTML it saved. */
 	final render:Null<PluginRenderCall>;
+
+	final location:PluginSourceRange;
+}
+
+/** What one `editor` entry of `WordPress.plugin` adds to the block editor. */
+enum abstract PluginEditorKind(String) to String {
+	/** A sidebar with its entry in the editor's Options menu (`Editor.sidebar`). */
+	final Sidebar = "sidebar";
+
+	/** A typed `@wordpress/data` store (`Editor.store`). */
+	final Store = "store";
+
+	/** A function the editor script calls when it loads (`Editor.onLoad`). */
+	final OnLoad = "onLoad";
+}
+
+/**
+	One `editor` entry of `WordPress.plugin`. The editor script registers the
+	entries after the blocks, in declared order.
+**/
+typedef PluginEditorExtension = {
+	final kind:PluginEditorKind;
+
+	/**
+		A sidebar's name in WordPress's editor plugin registry, such as
+		`todo-readiness-runway`, which is also its sidebar's name; WordPress
+		stores the open and pinned sidebar under it. For a store, the static
+		field that holds it, and for an onLoad entry, the function, as a Haxe
+		path such as `todo.lab.editor.TodoStore.store`.
+	**/
+	final name:String;
 
 	final location:PluginSourceRange;
 }

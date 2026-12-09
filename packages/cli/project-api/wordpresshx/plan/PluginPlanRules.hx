@@ -27,6 +27,8 @@ final class PluginPlanRules {
 	static final SETTING_FIELD = ~/^[a-z]+(?:[A-Z][a-z]+)*[A-Z]?$/;
 	static final DISPLAY_TEXT = ~/^[A-Za-z0-9 .,:;!?()'_\/-]+$/;
 	static final BLOCK_NAME = ~/^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/;
+	static final EDITOR_PLUGIN_NAME = ~/^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/;
+	static final POST_TYPE = ~/^[a-z][a-z0-9_]{0,19}$/;
 	static final UPDATE_URI = ~/^https:\/\/[A-Za-z0-9.-]+(?::[0-9]+)?(?:[\/?#][!-~]*)?$/;
 
 	/** The capabilities a settings page may require, of `wordpresshx.WordPress.Capability`: options.php checks manage_options. */
@@ -267,6 +269,56 @@ final class PluginPlanRules {
 		local = ~/^[^a-z]+|-+$/g.replace(local, "");
 		final name = namespace + "/" + (local.length == 0 ? "block" : local);
 		return validBlockName(name) ? name : namespace + "/block";
+	}
+
+	/**
+		A sidebar's name in WordPress's editor plugin registry, which is also
+		the name of its sidebar: lowercase words of letters and digits joined
+		by hyphens, at least two, starting with a letter, as
+		`wordpress.hx.gutenberg.editor.PluginName` requires. WordPress's own
+		rule (`registerPlugin` in @wordpress/plugins) accepts one word too; two
+		keep the name apart from other plugins' sidebars.
+	**/
+	public static function validEditorPluginName(value:String):Bool {
+		return whole(EDITOR_PLUGIN_NAME, value);
+	}
+
+	/** The sidebar name derived from the plugin slug and the class of its view: `todo-readiness` and `Runway` give `todo-readiness-runway`. */
+	public static function editorPluginName(slug:String, className:String):String {
+		return slug + "-" + blockSlug(className);
+	}
+
+	/**
+		A valid sidebar name to suggest when the derived one is not: the
+		suggested block name for the same slug and class with a hyphen in place
+		of the slash.
+	**/
+	public static function suggestedEditorPluginName(slug:String, className:String):String {
+		return StringTools.replace(suggestedBlockName(slug, className), "/", "-");
+	}
+
+	/** A post type name as WordPress's `register_post_type` accepts it: a lowercase letter, then up to 19 lowercase letters, digits or underscores. */
+	public static function validPostType(value:String):Bool {
+		return whole(POST_TYPE, value);
+	}
+
+	/**
+		A sidebar title: 1 to 100 characters without control characters or
+		spaces at either end. The editor script shows it translated through
+		`__` with the plugin's text domain, in the sidebar's header and its
+		entry in the Options menu.
+	**/
+	public static function validSidebarTitle(value:String):Bool {
+		if (value.length == 0 || value.length > 100 || StringTools.trim(value) != value) {
+			return false;
+		}
+		for (index in 0...value.length) {
+			final code = StringTools.fastCodeAt(value, index);
+			if (code < 0x20 || code == 0x7f) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**

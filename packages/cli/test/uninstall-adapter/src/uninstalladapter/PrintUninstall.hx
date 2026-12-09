@@ -60,6 +60,7 @@ final class PrintUninstall {
 			routes: [],
 			settingsPages: pages,
 			blocks: [],
+			editor: [],
 			lifecycle: {
 				activate: null,
 				deactivate: null,

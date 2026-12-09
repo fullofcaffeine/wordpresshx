@@ -5,12 +5,19 @@ import process from "node:process";
 import axe from "axe-core";
 import { chromium } from "playwright";
 
-const [baseUrl, postId, pageId, pluginName, screenshotPath] = process.argv.slice(2);
+// Uses the todo-data-store-lab example (examples/todo-data-store-lab),
+// installed from its wphx-built ZIP, in the WordPress 7.0 block editor. Every
+// expected value is written by hand from the example's source. Arguments: the
+// site, the draft post and page, the sidebar's registered name, the plugin
+// slug, and the evidence file.
+const [baseUrl, postId, pageId, pluginName, slug, evidencePath] = process.argv.slice(2);
 assert.match(baseUrl, /^http:\/\/[a-z0-9-]+(?::[0-9]+)?$/);
 assert.match(postId, /^[1-9][0-9]*$/);
 assert.match(pageId, /^[1-9][0-9]*$/);
 assert.match(pluginName, /^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/);
-assert.ok(screenshotPath, "screenshot path is required");
+assert.match(slug, /^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+assert.ok(evidencePath, "evidence path is required");
+const scriptPath = `/wp-content/plugins/${slug}/editor/extensions.js`;
 
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1440, height: 1100 } });
@@ -20,6 +27,12 @@ page.on("console", (message) => {
   if (message.type() === "error") consoleErrors.push(message.text());
 });
 page.on("pageerror", (error) => pageErrors.push(error.message));
+let scriptRequests = 0;
+page.on("request", (request) => {
+  if (new URL(request.url()).pathname === scriptPath) {
+    scriptRequests += 1;
+  }
+});
 
 async function login() {
   await page.goto(`${baseUrl}/wp-login.php`, { waitUntil: "domcontentloaded" });
@@ -32,6 +45,8 @@ async function login() {
 }
 
 async function dismissWelcomeGuide() {
+  // A user's first visit opens the editor's welcome guide; the preference closes it and keeps it closed.
+  await page.evaluate(() => window.wp.data.dispatch("core/preferences").set("core/edit-post", "welcomeGuide", false));
   const guide = page.locator(".components-guide").first();
   if (await guide.isVisible().catch(() => false)) {
     await guide.getByRole("button", { name: /^Close$/i }).click();
@@ -67,6 +82,16 @@ await page.goto(`${baseUrl}/wp-admin/post.php?post=${postId}&action=edit`, {
   waitUntil: "domcontentloaded",
 });
 await waitForEditor();
+// One script element and one request for the plugin's editor script, which
+// registers the store, its subscription and the sidebar.
+const scriptLoad = {
+  elements: await page.evaluate(
+    (path) => [...document.querySelectorAll("script[src]")].filter((script) => new URL(script.src).pathname === path).length,
+    scriptPath
+  ),
+  requests: scriptRequests,
+};
+assert.deepEqual(scriptLoad, { elements: 1, requests: 1 }, "the editor extensions script did not load exactly once");
 
 await openOptions();
 const menuItem = page.getByRole("menuitemcheckbox", {
@@ -200,7 +225,6 @@ const seriousOrCritical = accessibility.filter(
   ({ impact }) => impact === "serious" || impact === "critical"
 );
 assert.deepEqual(seriousOrCritical, []);
-await page.screenshot({ path: screenshotPath, fullPage: true });
 
 const sidebarToggle = page.getByRole("button", { name: "Todo data-store lab" });
 await sidebarToggle.focus();
@@ -241,14 +265,15 @@ assert.deepEqual(consoleErrors, [], `console errors: ${consoleErrors.join("\n")}
 await browser.close();
 
 fs.writeFileSync(
-  `${screenshotPath}.json`,
+  evidencePath,
   `${JSON.stringify(
     {
       accessibility: {
-        engine: "axe-core 4.10.2",
+        engine: `axe-core ${axe.version}`,
         seriousOrCriticalViolations: 0,
       },
-      check: "wordpresshx-sdk064-real-data-store-v1",
+      check: "wordpresshx-todo-data-store-lab-v1",
+      scriptLoad,
       consoleErrors: 0,
       finalRevision: revision,
       focusAfterClose,
@@ -265,4 +290,4 @@ fs.writeFileSync(
     2
   )}\n`
 );
-console.log(fs.readFileSync(`${screenshotPath}.json`, "utf8"));
+console.log(fs.readFileSync(evidencePath, "utf8"));

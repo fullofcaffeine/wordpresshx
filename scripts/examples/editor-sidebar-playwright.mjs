@@ -5,35 +5,76 @@ import process from "node:process";
 import { chromium } from "playwright";
 import axe from "axe-core";
 
-const [baseUrl, postId, pageId, pluginName, screenshotPath] = process.argv.slice(2);
+// Uses the editor-sidebar example (examples/editor-sidebar), installed from
+// its wphx-built ZIP, in the WordPress 7.0 block editor. Every expected value
+// is written by hand from the example's source. Arguments: the site, the
+// draft post and page, the sidebar's registered name, the plugin slug, a
+// German-speaking administrator's login, password and draft post, the German
+// sidebar title that the test's translation file gives, and the evidence file.
+const [baseUrl, postId, pageId, pluginName, slug, translatorLogin, translatorPassword, translatorPostId, germanTitle, evidencePath] =
+  process.argv.slice(2);
 assert.match(baseUrl, /^http:\/\/[a-z0-9-]+(?::[0-9]+)?$/);
 assert.match(postId, /^[1-9][0-9]*$/);
 assert.match(pageId, /^[1-9][0-9]*$/);
 assert.match(pluginName, /^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/);
-assert.ok(screenshotPath, "screenshot path is required");
+assert.match(slug, /^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+assert.match(translatorPostId, /^[1-9][0-9]*$/);
+assert.ok(translatorLogin && translatorPassword && germanTitle && evidencePath, "the translator, the German title and the evidence path are required");
+const scriptPath = `/wp-content/plugins/${slug}/editor/extensions.js`;
+const handle = `wphx-${slug}-editor-extensions`;
 
 const browser = await chromium.launch({ headless: true });
-const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+let page = await context.newPage();
 const consoleErrors = [];
 const pageErrors = [];
-page.on("console", (message) => {
-  if (message.type() === "error") {
-    consoleErrors.push(message.text());
-  }
-});
-page.on("pageerror", (error) => pageErrors.push(error.message));
+let scriptRequests = 0;
+function watch(target) {
+  target.on("console", (message) => {
+    if (message.type() === "error") {
+      consoleErrors.push(message.text());
+    }
+  });
+  target.on("pageerror", (error) => pageErrors.push(error.message));
+  target.on("request", (request) => {
+    if (new URL(request.url()).pathname === scriptPath) {
+      scriptRequests += 1;
+    }
+  });
+}
+watch(page);
 
-async function login() {
+async function login(user = "wordpresshx_admin", password = "wordpresshx-test-only") {
   await page.goto(`${baseUrl}/wp-login.php`, { waitUntil: "domcontentloaded" });
-  await page.locator("#user_login").fill("wordpresshx_admin");
-  await page.locator("#user_pass").fill("wordpresshx-test-only");
+  await page.locator("#user_login").fill(user);
+  await page.locator("#user_pass").fill(password);
   await Promise.all([
     page.waitForURL(/\/wp-admin\//),
     page.locator("#wp-submit").click(),
   ]);
 }
 
+// The editor page loads the plugin's editor script once, from one script
+// element. WordPress prints the script's translations before it, once, only
+// for a language that has a translation file (here German). A page of a fresh
+// browser context requests the script once; a later page may take it from the
+// cache.
+async function scriptLoadedOnce(fresh, translated) {
+  const loaded = await page.evaluate(
+    ({ path, id }) => ({
+      elements: [...document.querySelectorAll("script[src]")].filter((script) => new URL(script.src).pathname === path).length,
+      translations: document.querySelectorAll(`script#${id}-js-translations`).length,
+    }),
+    { path: scriptPath, id: handle }
+  );
+  assert.deepEqual(loaded, { elements: 1, translations: translated ? 1 : 0 }, "the editor page does not load the editor extensions script exactly once");
+  assert.ok(fresh ? scriptRequests === 1 : scriptRequests <= 1, `the editor page requested the editor extensions script ${scriptRequests} times`);
+  return { ...loaded, requests: scriptRequests };
+}
+
 async function dismissWelcomeGuide() {
+  // A user's first visit opens the editor's welcome guide; the preference closes it and keeps it closed.
+  await page.evaluate(() => window.wp.data.dispatch("core/preferences").set("core/edit-post", "welcomeGuide", false));
   const guide = page.locator(".components-guide").first();
   if (await guide.isVisible().catch(() => false)) {
     await guide.getByRole("button", { name: /^Close$/i }).click();
@@ -85,6 +126,7 @@ await page.locator(".edit-post-layout, .interface-interface-skeleton").first().w
   timeout: 60_000,
 });
 await dismissWelcomeGuide();
+const scriptLoad = await scriptLoadedOnce(true, false);
 
 const optionsButton = await openOptions();
 const menuItem = page.getByRole("menuitemcheckbox", {
@@ -146,7 +188,6 @@ const seriousOrCritical = accessibility.filter(
   ({ impact }) => impact === "serious" || impact === "critical"
 );
 assert.deepEqual(seriousOrCritical, []);
-await page.screenshot({ path: screenshotPath, fullPage: true });
 
 const sidebarToggle = page.getByRole("button", {
   name: "Todo Studio readiness",
@@ -172,6 +213,7 @@ const unregister = await page.evaluate((name) => {
 }, pluginName);
 assert.deepEqual(unregister, { after: false, before: true, removed: true });
 
+scriptRequests = 0;
 await page.goto(`${baseUrl}/wp-admin/post.php?post=${pageId}&action=edit`, {
   waitUntil: "domcontentloaded",
 });
@@ -189,6 +231,30 @@ assert.equal(
   "post-only extension leaked into the page editor"
 );
 await page.keyboard.press("Escape");
+// The script still loads in the page editor; only the sidebar is post-only.
+await scriptLoadedOnce(false, false);
+
+// A German-speaking administrator gets the title through the plugin's
+// translations: wp_set_script_translations with the plugin slug as the text
+// domain, and a translation file where WordPress looks for a language pack's.
+const germanContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+page = await germanContext.newPage();
+watch(page);
+scriptRequests = 0;
+await login(translatorLogin, translatorPassword);
+await page.goto(`${baseUrl}/wp-admin/post.php?post=${translatorPostId}&action=edit`, {
+  waitUntil: "domcontentloaded",
+});
+await page.locator(".edit-post-layout, .interface-interface-skeleton").first().waitFor({
+  state: "visible",
+  timeout: 60_000,
+});
+await dismissWelcomeGuide();
+const germanScriptLoad = await scriptLoadedOnce(true, true);
+await openOptions();
+const germanEntry = page.getByRole("menuitemcheckbox", { name: germanTitle });
+await germanEntry.waitFor({ state: "visible" });
+await page.keyboard.press("Escape");
 
 assert.deepEqual(pageErrors, [], `page errors: ${pageErrors.join("\n")}`);
 assert.deepEqual(
@@ -199,14 +265,17 @@ assert.deepEqual(
 await browser.close();
 
 fs.writeFileSync(
-  `${screenshotPath}.json`,
+  evidencePath,
   `${JSON.stringify(
     {
       accessibility: {
-        engine: "axe-core 4.10.2",
+        engine: `axe-core ${axe.version}`,
         seriousOrCriticalViolations: 0,
       },
-      check: "wordpresshx-sdk063-real-editor-v1",
+      check: "wordpresshx-editor-sidebar-v1",
+      germanScriptLoad,
+      germanTitle: true,
+      scriptLoad,
       consoleErrors: 0,
       focusAfterClose,
       focusEntryTabs,
@@ -221,4 +290,4 @@ fs.writeFileSync(
     2
   )}\n`
 );
-console.log(fs.readFileSync(`${screenshotPath}.json`, "utf8"));
+console.log(fs.readFileSync(evidencePath, "utf8"));

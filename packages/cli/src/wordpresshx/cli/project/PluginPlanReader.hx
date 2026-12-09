@@ -100,6 +100,7 @@ class PluginPlanReader {
 		checkRoutes(plan, context, classes);
 		checkAdapterNames(plan);
 		checkBlocks(plan, context, classes);
+		checkEditor(plan, context);
 	}
 
 	/**
@@ -430,6 +431,28 @@ class PluginPlanReader {
 				invalid(label + " render adapter has the PHP name of another block's render adapter");
 			}
 			renders.set(method, true);
+		}
+	}
+
+	/**
+		Recheck each `editor` entry as the macro checked it: a sidebar has a
+		valid name that no other sidebar has; a store or an onLoad entry names
+		a static member of the editor package, once.
+	**/
+	static function checkEditor(plan:PluginPlan, context:ProjectContext):Void {
+		final editor = PluginEditorBuild.editorPackage(context);
+		final seen = new Map<String, Bool>();
+		for (entry in plan.editor) {
+			final label = "plugin editor entry " + entry.kind + " " + entry.name;
+			final valid = switch entry.kind {
+				case Sidebar: PluginPlanRules.validEditorPluginName(entry.name);
+				case Store | OnLoad: PluginPlanRules.haxeTypePath(entry.name) && StringTools.startsWith(entry.name, editor + ".");
+			};
+			if (!valid || seen.exists(entry.kind + " " + entry.name)) {
+				invalid(label + " is invalid or listed twice");
+			}
+			seen.set(entry.kind + " " + entry.name, true);
+			sourceRange(entry.location, context, label);
 		}
 	}
 

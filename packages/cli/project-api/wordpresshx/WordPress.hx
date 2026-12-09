@@ -155,6 +155,91 @@ typedef PluginOptions = {
 		them, and the PHP that registers each block with WordPress.
 	**/
 	@:optional final blocks:Array<BlockRegistration>;
+
+	/**
+		What the plugin adds to the block editor besides blocks: each entry is
+		one `Editor.sidebar`, `Editor.store` or `Editor.onLoad` call. wphx
+		builds them, in this order, into the plugin's editor extensions script
+		(`editor/extensions.js`), separate from its block script, and the
+		generated PHP enqueues it in every block editor except the widgets
+		editors.
+	**/
+	@:optional final editor:Array<EditorRegistration>;
+}
+
+/** Compile-time marker for one collected `editor` entry. */
+final class EditorRegistration {
+	/** The value every `Editor.sidebar`, `Editor.store` and `Editor.onLoad` call expands to; never emitted. */
+	@:noCompletion public static final collected:EditorRegistration = null;
+
+	function new() {}
+}
+
+/**
+	What a plugin adds to the block editor besides blocks. List each in
+	`WordPress.plugin({editor: [...]})`:
+
+	```haxe
+	editor: [
+		Editor.store(TodoStore.store),
+		Editor.onLoad(TodoStore.watch),
+		Editor.sidebar(TodoPanel.render, {title: "Todo board", postTypes: ["post"]})
+	]
+	```
+
+	Each names a public static member of a class in the editor package,
+	`<entry package>.editor`: browser code that only the editor compiles
+	type. The plugin's editor extensions script runs the entries, in this
+	order, when it loads; the generated PHP enqueues it on
+	`enqueue_block_editor_assets`, except in the widgets editors, where
+	WordPress does not allow the `wp-editor` script a sidebar needs. The
+	block script is a separate bundle, so a class that both use is in each.
+**/
+final class Editor {
+	/**
+		A sidebar of the block editor, with its entry in the editor's Options
+		menu:
+
+		```haxe
+		Editor.sidebar(Runway.render, {title: "Todo Studio readiness", postTypes: ["post"]})
+		```
+
+		The view is a public static function `() -> ReactNode`, the sidebar's
+		content; the editor renders it as its own component, so it may call
+		hooks. `title` is a literal string that heads the sidebar and labels
+		its menu entry, translated with `__` and the plugin's text domain, its
+		slug. `postTypes` lists the post types whose editor shows the sidebar;
+		without it, the post editor and the site editor show it for anything.
+
+		The sidebar is registered in WordPress's editor plugin registry under
+		the plugin slug and the view's class name in lowercase words joined by
+		hyphens: `Runway` in `todo-readiness` is `todo-readiness-runway`, which
+		also names the sidebar. WordPress stores which sidebar is open and
+		pinned under that name, so `name: "todo-readiness-runway"` keeps it
+		when the class is renamed.
+	**/
+	public static macro function sidebar(view:Expr, options:Expr):ExprOf<EditorRegistration> {
+		return WordPress.collectEditorEntry(wordpresshx.plan.PluginPlan.PluginEditorKind.Sidebar, view, options);
+	}
+
+	/**
+		A typed `@wordpress/data` store that the editor script registers with
+		WordPress's data registry: a public static field of type
+		`TypedDataStore<State, Action>` (from `DataStore.define`).
+	**/
+	public static macro function store(store:Expr):ExprOf<EditorRegistration> {
+		return WordPress.collectEditorEntry(wordpresshx.plan.PluginPlan.PluginEditorKind.Store, store, null);
+	}
+
+	/**
+		A public static function `() -> Void` that the editor script calls
+		once when it loads, for what the other entries do not declare: a
+		subscription, a filter of `@wordpress/hooks`, or another
+		registration.
+	**/
+	public static macro function onLoad(callback:Expr):ExprOf<EditorRegistration> {
+		return WordPress.collectEditorEntry(wordpresshx.plan.PluginPlan.PluginEditorKind.OnLoad, callback, null);
+	}
 }
 
 /** Compile-time marker for one collected block. */
@@ -746,6 +831,7 @@ private typedef CollectedOptions = {
 	final routes:Array<Collected<PluginRoute>>;
 	final settingsPages:Array<PluginSettingsPage>;
 	final blocks:Array<Collected<PluginBlock>>;
+	final editor:Array<Collected<PluginEditorExtension>>;
 	final lifecycle:PluginLifecycle;
 
 	/** The lifecycle callbacks with the position of their method reference, for the adapter name checks. */
@@ -819,6 +905,15 @@ final class WordPress {
 		`WordPress.plugin` is written and stored for `editorRegistrations`.
 	**/
 	static var editorBlocks:Array<Expr> = [];
+
+	/** Non-null only while `WordPress.plugin` types its `editor` entries; each position is the entry's name or member reference. */
+	static var editorCollection:Null<Array<Collected<PluginEditorExtension>>>;
+
+	/** In the editor compile, each `editor` entry's registration, typed where `WordPress.plugin` is written. */
+	static var editorEntries:Array<Expr> = [];
+
+	/** In the editor compile, each `editor` entry as `<kind> <name>`, for the plan's cross-check. */
+	static var editorPlan:Array<String> = [];
 	#end
 
 	/**
@@ -892,6 +987,7 @@ final class WordPress {
 			routes: [for (route in declared.routes) route.value],
 			settingsPages: declared.settingsPages,
 			blocks: [for (block in declared.blocks) block.value],
+			editor: [for (entry in declared.editor) entry.value],
 			lifecycle: declared.lifecycle
 		};
 		registerWriter(position);
@@ -899,12 +995,14 @@ final class WordPress {
 	}
 
 	/**
-		The body of the editor compile's `main` (`wordpresshx.EditorEntry`):
-		the browser registration of every block that `WordPress.plugin`
-		declares in the entry point class, in declaration order. Each one was
-		typed where it is written, so names resolve through that module's
+		The body of the editor compile's `main` (`wordpresshx.EditorEntry`).
+		The block script's compile registers every block that
+		`WordPress.plugin` declares in the entry point class; the editor
+		extensions script's compile (`-D wordpress-hx-editor-extensions`) runs
+		its `editor` entries. Both keep declaration order. Each registration
+		was typed where it is written, so names resolve through that module's
 		imports and errors point at it. The entry point class itself is not
-		part of the editor script.
+		part of either script.
 	**/
 	public static macro function editorRegistrations():Expr {
 		final position = Context.currentPos();
@@ -918,12 +1016,18 @@ final class WordPress {
 			case _:
 				Context.error("The entry point " + entryPoint + " is not a class", position);
 		}
-		if (editorBlocks.length == 0) {
+		final registrations = isExtensionsCompile() ? editorEntries : editorBlocks;
+		if (registrations.length == 0) {
 			Context.error("The entry point "
 				+ entryPoint
-				+ " declares no blocks in WordPress.plugin, so the editor compile has nothing to register", position);
+				+ (isExtensionsCompile() ? " declares no editor entries" : " declares no blocks")
+				+ " in WordPress.plugin, so this editor compile has nothing to register",
+				position);
 		}
-		return macro $b{editorBlocks};
+		if (isExtensionsCompile()) {
+			writeEditorPlan(position);
+		}
+		return macro $b{registrations};
 	}
 
 	#if macro
@@ -1277,14 +1381,24 @@ final class WordPress {
 		}
 		switch options.expr {
 			case EObjectDecl(fields):
+				// The block script and the editor extensions script are two compiles: each reads only its own list.
+				final list = isExtensionsCompile() ? "editor" : "blocks";
 				for (field in fields) {
-					if (field.field == "blocks") {
-						collectBlocks(field.expr);
+					if (field.field == list) {
+						list == "blocks" ? collectBlocks(field.expr) : collectEditor(field.expr);
 					}
 				}
 			case _:
 		}
 		return definition;
+	}
+
+	/**
+		Whether this editor compile builds the editor extensions script (the
+		`editor` entries) rather than the block script (the `blocks`).
+	**/
+	static function isExtensionsCompile():Bool {
+		return Context.defined("wordpress-hx-editor-extensions");
 	}
 
 	static function collectBlocks(expression:Expr):Array<Collected<PluginBlock>> {
@@ -1726,6 +1840,281 @@ final class WordPress {
 		return found;
 	}
 
+	/**
+		The `editor` entries of `WordPress.plugin`, in order. Both compiles
+		read them: the server compile records each in the plan, and the editor
+		compile also types its registration for the editor script.
+	**/
+	static function collectEditor(expression:Expr):Array<Collected<PluginEditorExtension>> {
+		final message = "Each WordPress.plugin editor entry must be exactly one Editor.sidebar, Editor.store or Editor.onLoad call";
+		final entries = switch expression.expr {
+			case EArrayDecl(values): values;
+			case _: Context.error("WordPress.plugin editor must be an inline array of Editor.sidebar, Editor.store and Editor.onLoad calls", expression.pos);
+		};
+		final collected:Array<Collected<PluginEditorExtension>> = [];
+		for (entry in entries) {
+			if (!isEditorCall(entry)) {
+				Context.error(message, entry.pos);
+			}
+			final before = collected.length;
+			editorCollection = collected;
+			final typed = Context.typeExpr(entry);
+			editorCollection = null;
+			if (collected.length != before + 1 || !isEditorMarker(typed)) {
+				Context.error(message, entry.pos);
+			}
+		}
+		return collected;
+	}
+
+	static function isEditorCall(expression:Expr):Bool {
+		return switch expression.expr {
+			case EParenthesis(inner): isEditorCall(inner);
+			case ECall({expr: EField(_, "sidebar" | "store" | "onLoad")}, _): true;
+			case _: false;
+		};
+	}
+
+	static function isEditorMarker(expression:TypedExpr):Bool {
+		return switch expression.expr {
+			case TParenthesis(inner): isEditorMarker(inner);
+			case TField(_, FStatic(owner, field)): isApiType(owner.get()
+					.module, owner.get().name, "EditorRegistration") && field.get().name == "collected";
+			case _: false;
+		};
+	}
+
+	/**
+		One `Editor.sidebar`, `Editor.store` or `Editor.onLoad` call. Both
+		compiles check the member it names and the sidebar's options and
+		record the entry; the editor compile also types its registration in
+		the editor script, where a wrong type is an error at the member.
+	**/
+	public static function collectEditorEntry(kind:PluginEditorKind, target:Expr, optionsExpr:Null<Expr>):Expr {
+		final label = "Editor." + kind;
+		final entries = editorCollection;
+		if (entries == null) {
+			Context.error(label + " must be listed in WordPress.plugin({editor: [...]})", Context.currentPos());
+		}
+		final member = editorMember(target, label, kind);
+		var name = member.path;
+		var namePosition = target.pos;
+		var registration:Null<Expr> = null;
+		switch kind {
+			case Sidebar:
+				final sidebar = sidebarOptions(optionsExpr, label);
+				final slug = requiredDefine("wordpress-hx-project-id", target.pos);
+				final nameExpr = sidebar.name;
+				if (nameExpr != null) {
+					name = switch nameExpr.expr {
+						case EConst(CString(text, _)): text;
+						case _: Context.error(label
+								+ " name must be a literal string, such as \""
+								+ PluginPlanRules.suggestedEditorPluginName(slug, member.className)
+								+ "\"",
+								nameExpr.pos);
+					};
+					namePosition = nameExpr.pos;
+					if (!PluginPlanRules.validEditorPluginName(name)) {
+						Context.error(label
+							+ " name "
+							+ name
+							+ " must be two or more words of lowercase letters and digits joined by hyphens, starting with a letter, such as \""
+							+ PluginPlanRules.suggestedEditorPluginName(slug, member.className)
+							+ "\"",
+							nameExpr.pos);
+					}
+				} else {
+					name = PluginPlanRules.editorPluginName(slug, member.className);
+					if (!PluginPlanRules.validEditorPluginName(name)) {
+						Context.error(label
+							+ " would name the sidebar "
+							+ name
+							+ " from the plugin slug and the class name "
+							+ member.className
+							+
+							", but a sidebar name is two or more words of lowercase letters and digits joined by hyphens, starting with a letter; give the sidebar a name, such as name: \""
+							+ PluginPlanRules.suggestedEditorPluginName(slug, member.className)
+							+ "\"",
+							target.pos);
+					}
+				}
+				for (existing in entries) {
+					if (existing.value.kind == Sidebar && existing.value.name == name) {
+						Context.error("Two sidebars are named "
+							+ name
+							+ "; WordPress registers one editor plugin per name, so give one of them another name with name: \"...\"",
+							namePosition);
+					}
+				}
+				if (isEditorCompile()) {
+					final postTypes:Array<Expr> = [
+						for (postType in sidebar.postTypes)
+							macro @:pos(postType.position) wordpress.hx.gutenberg.editor.PostTypeName.literal($v{postType.name})
+					];
+					final title = sidebar.title;
+					registration = macro @:pos(optionsExpr.pos) wordpress.hx.gutenberg.editor.EditorSidebar.register(@:pos(namePosition)
+						wordpress.hx.gutenberg.editor.PluginName.literal($v{name}), @:pos(title.position) wordpress.hx.gutenberg.i18n.I18n.__($v{title.text},
+							$v{slug}),
+						[$a{postTypes}], $target);
+				}
+			case Store:
+				for (existing in entries) {
+					if (existing.value.kind == Store && existing.value.name == name) {
+						Context.error(label + " lists " + name + " twice; WordPress's data registry registers a store once", target.pos);
+					}
+				}
+				if (isEditorCompile()) {
+					registration = macro @:pos(target.pos) wordpress.hx.gutenberg.data.DataStores.register($target);
+				}
+			case OnLoad:
+				for (existing in entries) {
+					if (existing.value.kind == OnLoad && existing.value.name == name) {
+						Context.error(label + " lists " + name + " twice; the editor script would call it twice", target.pos);
+					}
+				}
+				if (isEditorCompile()) {
+					registration = macro @:pos(target.pos) ($target : () -> Void)();
+				}
+		}
+		if (registration != null) {
+			editorEntries.push(Context.storeTypedExpr(Context.typeExpr(registration)));
+			editorPlan.push(kind + " " + name);
+		}
+		entries.push({
+			value: {
+				kind: kind,
+				name: name,
+				location: sourceLocation(target.pos)
+			},
+			position: namePosition
+		});
+		return macro wordpresshx.WordPress.EditorRegistration.collected;
+	}
+
+	/**
+		The public static member that an `editor` entry names, in a class of
+		the editor package. The server compile sees that package as stand-in
+		classes, so there the member must be one of a stand-in of it; the
+		editor compile sees the markup package as stand-ins, which are never
+		editor code.
+	**/
+	static function editorMember(target:Expr, label:String, kind:PluginEditorKind):{className:String, path:String} {
+		final entryPoint = Context.definedValue("wordpress-hx-entry-point");
+		final editor = entryPoint == null
+			|| entryPoint.length == 0 ? "the editor package" : "the editor package " + editorPackage(target.pos);
+		final role = switch kind {
+			case Sidebar: "its view must be a public static function () -> ReactNode";
+			case Store: "the store must be a public static field of type TypedDataStore";
+			case OnLoad: "the function must be a public static function () -> Void";
+		};
+		final rule = label + " names browser code: " + role + " of a class in " + editor + ", which only the editor compile types";
+		final resolved = switch unwrap(Context.typeExpr(target)).expr {
+			case TField(_, FStatic(reference, field)): {owner: reference.get(), field: field.get()};
+			case _: Context.error(rule, target.pos);
+		};
+		final owner = resolved.owner;
+		final stub = stubModule(owner);
+		final inEditor = if (isEditorCompile()) {
+			if (stub != null) {
+				Context.error(label + " names " + stubDescription(stub) + "; " + role + " of a class in " + editor, target.pos);
+			}
+			StringTools.startsWith(owner.module, editorPackage(target.pos) + ".");
+		} else {
+			// The server compiles see only the editor package as stand-ins.
+			stub != null;
+		};
+		if (!inEditor || !resolved.field.isPublic) {
+			Context.error(rule, target.pos);
+		}
+		return {className: owner.name, path: owner.pack.concat([owner.name, resolved.field.name]).join(".")};
+	}
+
+	/** A sidebar's options: `title`, and optionally `postTypes` and `name`. */
+	static function sidebarOptions(expression:Null<Expr>,
+			label:String):{title:{text:String, position:Position}, postTypes:Array<{name:String, position:Position}>, name:Null<Expr>} {
+		final position = expression == null ? Context.currentPos() : expression.pos;
+		final entries = expression == null ? [] : switch expression.expr {
+			case EObjectDecl(entries): entries;
+			case _: Context.error(label + " options must be an inline object, such as {title: \"Readiness\"}", position);
+		};
+		var title:Null<{text:String, position:Position}> = null;
+		var postTypes:Null<Array<{name:String, position:Position}>> = null;
+		var name:Null<Expr> = null;
+		final seen = new Map<String, Bool>();
+		for (entry in entries) {
+			if (seen.exists(entry.field)) {
+				Context.error(label + " option " + entry.field + " may be given once", entry.expr.pos);
+			}
+			seen.set(entry.field, true);
+			switch entry.field {
+				case "title":
+					final text = switch entry.expr.expr {
+						case EConst(CString(text, _)): text;
+						case _: Context.error(label + " title must be a literal string; the editor script translates it with the plugin's text domain",
+								entry.expr.pos);
+					};
+					if (!PluginPlanRules.validSidebarTitle(text)) {
+						Context.error(label + " title must be 1 to 100 characters, without line breaks, other control characters, or spaces at either end",
+							entry.expr.pos);
+					}
+					title = {text: text, position: entry.expr.pos};
+				case "postTypes":
+					final values = switch entry.expr.expr {
+						case EArrayDecl(values): values;
+						case _: Context.error(label
+								+ " postTypes must be an inline array of post type names, such as [\"post\", \"page\"]", entry.expr.pos);
+					};
+					if (values.length == 0) {
+						Context.error(label + " postTypes lists no post type; leave it out to show the sidebar in every block editor", entry.expr.pos);
+					}
+					final names:Array<{name:String, position:Position}> = [];
+					for (value in values) {
+						final postType = switch value.expr {
+							case EConst(CString(text, _)): text;
+							case _: Context.error(label + " postTypes entries must be literal post type names, such as \"post\"", value.pos);
+						};
+						if (!PluginPlanRules.validPostType(postType)) {
+							Context.error(label
+								+ " post type "
+								+ postType
+								+ " is not a post type name: a lowercase letter, then up to 19 lowercase letters, digits or underscores",
+								value.pos);
+						}
+						if (Lambda.exists(names, existing -> existing.name == postType)) {
+							Context.error(label + " postTypes lists " + postType + " twice", value.pos);
+						}
+						names.push({name: postType, position: value.pos});
+					}
+					postTypes = names;
+				case "name":
+					name = entry.expr;
+				case _:
+					Context.error(label + " has no option " + entry.field + "; its options are title, postTypes and name", entry.expr.pos);
+			}
+		}
+		if (title == null) {
+			Context.error(label + " needs title, the literal text that heads the sidebar and labels its entry in the editor's Options menu", position);
+		}
+		return {title: title, postTypes: postTypes == null ? [] : postTypes, name: name};
+	}
+
+	/**
+		In the editor compile, write the `editor` entries it registers, in
+		order, as `<kind> <name>` lines to `-D wordpress-hx-editor-plan`: wphx
+		compares them with the plan's.
+	**/
+	static function writeEditorPlan(position:Position):Void {
+		final path = Context.definedValue("wordpress-hx-editor-plan");
+		if (path == null || path.length == 0) {
+			return;
+		}
+		if (FileSystem.exists(path)) {
+			Context.error("The editor plan " + path + " exists already", position);
+		}
+		File.saveContent(path, [for (entry in editorPlan) entry + "\n"].join(""));
+	}
+
 	/** `Blocks.deprecated(Old, {...})` entries as the Gutenberg builder's `StaticBlock.deprecated` markers, at the same positions. */
 	static function deprecationsForBuilder(expression:Expr):Expr {
 		return switch expression.expr {
@@ -1771,6 +2160,7 @@ final class WordPress {
 						|| field.field == "hooks"
 						|| field.field == "routes"
 						|| field.field == "blocks"
+						|| field.field == "editor"
 						|| LIFECYCLE_OPTIONS.indexOf(field.field) >= 0) {
 						continue;
 					}
@@ -1830,6 +2220,15 @@ final class WordPress {
 						blocks = collectBlocks(field.expr);
 					}
 				}
+				var editor:Null<Array<Collected<PluginEditorExtension>>> = null;
+				for (field in fields) {
+					if (field.field == "editor") {
+						if (editor != null) {
+							Context.error("WordPress.plugin editor may be declared once", field.expr.pos);
+						}
+						editor = collectEditor(field.expr);
+					}
+				}
 				if (namespaceExpr != null && (routes == null || routes.length == 0)) {
 					Context.error("WordPress.plugin restNamespace is the namespace of the plugin's routes, but it declares none; remove it or add routes",
 						namespaceExpr.pos);
@@ -1840,6 +2239,7 @@ final class WordPress {
 					routes: routes == null ? [] : routes,
 					settingsPages: settingsPages == null ? [] : [for (page in settingsPages) page.value],
 					blocks: blocks == null ? [] : blocks,
+					editor: editor == null ? [] : editor,
 					lifecycle: lifecycle.value,
 					lifecycleCallbacks: lifecycle.callbacks
 				};
@@ -1860,6 +2260,7 @@ final class WordPress {
 			routes: [],
 			settingsPages: [],
 			blocks: [],
+			editor: [],
 			lifecycle: {
 				activate: null,
 				deactivate: null,

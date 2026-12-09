@@ -329,6 +329,13 @@ jobs:
       - name: Test plugin REST and settings lanes
         if: matrix.lane == 'plugins-rest-settings'
         run: bash scripts/scaffold/test-production.sh rest settings
+      # The editor-sidebar and todo-data-store-lab examples, built with wphx
+      # (the script builds it) and installed from their ZIPs in WordPress 7.0,
+      # then used in the block editor with Playwright.
+      - name: Build the editor examples and check them in WordPress 7.0
+        if: matrix.lane == 'plugins-rest-settings'
+        timeout-minutes: 8
+        run: bash scripts/examples/test-editor-examples.sh
       - name: Test plugin block and markup lanes
         if: matrix.lane == 'plugins-blocks-markup'
         run: bash scripts/scaffold/test-production.sh blocks markup

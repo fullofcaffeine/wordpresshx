@@ -9,6 +9,7 @@ import wordpress.hx.gutenberg.browser.BrowserNode;
 import wordpress.hx.gutenberg.components.Button;
 import wordpress.hx.gutenberg.components.ToggleControl;
 import wordpress.hx.gutenberg.i18n.I18n.__;
+import wordpress.hx.gutenberg.react.ReactTypes.ReactNode;
 
 /**
 	The card's editor view; CardView.render draws the front end on the server.
@@ -34,5 +35,15 @@ final class CardEditor {
 				onChange={next -> EditAttributes.set(props, {highlighted: next})}
 			/>
 		</div>;
+	}
+
+	/** Marks the editor page: the editor extensions script ran beside the block script. */
+	public static function announce():Void {
+		js.Browser.document.documentElement.setAttribute("data-typed-cards", "loaded");
+	}
+
+	/** A sidebar's content; its PluginSidebar needs wp-editor, which only the editor extensions script may load. */
+	public static function panel():ReactNode {
+		return <p class="typed-cards-panel">Typed cards sidebar</p>;
 	}
 }
