@@ -193,7 +193,7 @@ jobs:
         run: bash scripts/security/run-local-path-audit.sh
 
   haxe:
-    # Five lanes run in parallel. Each lane keeps its steps in their original
+    # Six lanes run in parallel. Each lane keeps its steps in their original
     # order and builds its own inputs, so no lane needs another lane's output.
     # The PHP trace CLI test used to rely on the compiler lane having pulled the
     # PHP Docker image first (wordpresshx-4uh.13); it now pulls the image itself.
@@ -203,7 +203,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [compiler, cli, scaffold, scaffold-plugins, gutenberg]
+        lane: [compiler, cli, scaffold, plugins-rest-settings, plugins-blocks-markup, gutenberg]
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -318,13 +318,20 @@ jobs:
         if: matrix.lane == 'cli'
         run: bash packages/cli/scripts/test-browser-source-correlation.sh
 
-      # scaffold lanes: one shared setup in each, the checks split between them
+      # scaffold lanes: each repeats the shared setup of
+      # scripts/scaffold/test-production.sh (tools, downloads, one wphx build)
+      # and runs its own share of the lanes, so every check runs once. The
+      # plugin lanes are paired by their measured times; the log prints each
+      # lane's time.
       - name: Test Haxe-first site scaffolding
         if: matrix.lane == 'scaffold'
-        run: bash scripts/scaffold/test-production.sh core
-      - name: Test plugin REST, block, settings and markup lanes
-        if: matrix.lane == 'scaffold-plugins'
-        run: bash scripts/scaffold/test-production.sh plugins
+        run: bash scripts/scaffold/test-production.sh checks core
+      - name: Test plugin REST and settings lanes
+        if: matrix.lane == 'plugins-rest-settings'
+        run: bash scripts/scaffold/test-production.sh rest settings
+      - name: Test plugin block and markup lanes
+        if: matrix.lane == 'plugins-blocks-markup'
+        run: bash scripts/scaffold/test-production.sh blocks markup
       - name: Test deterministic build and unsigned archive replay
         if: matrix.lane == 'scaffold'
         run: bash scripts/determinism/test-production.sh
