@@ -18,9 +18,10 @@ which `npm --prefix packages/cli run build` writes). It checks:
   example's Site.hx, Recipe.hx and RecipeEditor.hx declare, written here by
   hand;
 - a project macro that rewrites the latest recipes block's loader in the
-  plan, and a render function that the reflaxe.php compile types otherwise
-  than the stock compile, each fail the build at a stated place and change
-  nothing it published.
+  plan, a render function that the reflaxe.php compile types otherwise
+  than the stock compile, and a render function with two elements at the top
+  of its markup, each fail the build at a stated place and change nothing it
+  published.
 
 test-first-vertical.py calls `build` and then installs the same ZIP in
 WordPress 7.0; scripts/examples/test-first-vertical.sh runs both.
@@ -200,9 +201,18 @@ DRIFT_MESSAGE = (
     "but parameter posts item field title has type wordpress.hx.hxx.ServerMarkup, which a loader's result cannot hold"
 )
 
+# A render function whose markup has two elements at the top: the block wrapper
+# attributes would have no single root to go on (BlockWrapperRoot).
+ROOT_FROM = ('return <section class="latest-recipes">', "</section>;")
+ROOT_TO = ('return <><p class="latest-recipes__lead">New</p><section class="latest-recipes">', "</section></>;")
+ROOT_MESSAGE = (
+    "The dynamic block recipe-cards/latest-recipes renders with recipe.cards.markup.LatestRecipesList.render, which "
+    "returns here something other than one element"
+)
+
 
 def reject_loader_rewrites(runtime: plugin_production.Runtime, project: Path) -> None:
-    """A rewritten loader fails in the plan reader, a drifted render function in the reflaxe.php compile; neither publishes."""
+    """A rewritten loader fails in the plan reader; a drifted render function, and one without a single root element, in the reflaxe.php compile; none publishes."""
     site = project / "src/recipe/cards/Site.hx"
     view = project / "src/recipe/cards/markup/LatestRecipesList.hx"
     tamper = project / "src/recipe/cards/Tamper.hx"
@@ -233,6 +243,21 @@ def reject_loader_rewrites(runtime: plugin_production.Runtime, project: Path) ->
         line = good_view[: good_view.index(RENDER_SIGNATURE)].count("\n") + 1
         assert diagnostic["code"] == "WPHX2002", diagnostic
         assert f"src/recipe/cards/markup/LatestRecipesList.hx:{line}:" in text and DRIFT_MESSAGE in text, text
+        assert plugin_production.output_snapshot(project) == before
+    finally:
+        view.write_text(good_view)
+    two_roots = good_view
+    for original, replacement in zip(ROOT_FROM, ROOT_TO):
+        assert two_roots.count(original) == 1, original
+        two_roots = two_roots.replace(original, replacement)
+    view.write_text(two_roots)
+    try:
+        documents = runtime.command(project, "build", expected=6)
+        diagnostic = next(value for value in documents if value.get("event") == "diagnostic")["payload"]["diagnostic"]
+        text = str(diagnostic["message"])
+        line = good_view[: good_view.index(ROOT_FROM[0])].count("\n") + 1
+        assert diagnostic["code"] == "WPHX2002", diagnostic
+        assert f"src/recipe/cards/markup/LatestRecipesList.hx:{line}:" in text and ROOT_MESSAGE in text, text
         assert plugin_production.output_snapshot(project) == before
     finally:
         view.write_text(good_view)

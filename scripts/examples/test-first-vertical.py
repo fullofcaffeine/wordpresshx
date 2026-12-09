@@ -169,9 +169,13 @@ def page_start(escaped_footer: str, show_time: bool) -> str:
 
 
 def card(escaped_footer: str, show_time: bool) -> str:
-    """RecipeCard.render (markup/RecipeCard.hx) for CARD_CONTENT: the cooking time while it is shown, then the footer unless empty."""
+    """RecipeCard.render (markup/RecipeCard.hx) for CARD_CONTENT: the cooking time while it is shown, then the footer unless empty.
+
+    The root's class is followed by the generated class, as get_block_wrapper_attributes() merges a
+    render.php's own class for a block that sets no other supports.
+    """
     return (
-        '<article class="recipe-card" data-dish="Lemon pancakes"><h3 class="recipe-card__dish">Lemon pancakes</h3>'
+        '<article class="recipe-card wp-block-recipe-cards-recipe" data-dish="Lemon pancakes"><h3 class="recipe-card__dish">Lemon pancakes</h3>'
         + ('<p class="recipe-card__time">Ready in 35 minutes</p>' if show_time else "")
         + '<p class="recipe-card__tag">Vegetarian</p>'
         + (f'<p class="recipe-card__footer">{escaped_footer}</p>' if escaped_footer else "")
@@ -494,10 +498,14 @@ LATEST_ITEMS = [
 
 
 def latest_recipes(items: list[str]) -> str:
-    """The latest recipes block (markup/LatestRecipesList.hx) for these already-escaped titles."""
+    """The latest recipes block (markup/LatestRecipesList.hx) for these already-escaped titles.
+
+    The root's class is followed by the generated class: get_block_wrapper_attributes() puts the
+    render function's own class first and the classes of core's block supports after it.
+    """
     listed = "".join(f'<li class="latest-recipes__item">{item}</li>' for item in items)
     return (
-        '<section class="latest-recipes"><h3 class="latest-recipes__title">Latest recipes</h3>'
+        '<section class="latest-recipes wp-block-recipe-cards-latest-recipes"><h3 class="latest-recipes__title">Latest recipes</h3>'
         f'<ul class="latest-recipes__list">{listed}</ul></section>'
     )
 
@@ -524,6 +532,9 @@ def check_latest_recipes(users: dict[str | None, Session], protected: int) -> di
         "ten": ('<!-- wp:recipe-cards/latest-recipes {"count":10} /-->', LATEST_ITEMS),
         # Posts.query reads at least one post.
         "zero": ('<!-- wp:recipe-cards/latest-recipes {"count":0} /-->', LATEST_ITEMS[:1]),
+        # An additional CSS class, which WordPress gives every block (supports.customClassName),
+        # reaches the server-rendered wrapper element.
+        "compact": ('<!-- wp:recipe-cards/latest-recipes {"className":"is-compact"} /-->', LATEST_ITEMS[:3]),
     }
     links: dict[str, str] = {}
     for name, (content, _) in pages.items():
@@ -533,7 +544,17 @@ def check_latest_recipes(users: dict[str | None, Session], protected: int) -> di
     for who, session in users.items():
         for name, (_, items) in pages.items():
             page = public_page(session, links[name])
-            sections = re.findall(r'<section class="latest-recipes">.*?</section>', page, re.S)
+            sections = re.findall(r'<section class="latest-recipes[ "].*?</section>', page, re.S)
+            if name == "compact" and len(sections) == 1:
+                # The additional class comes after the root's own class, among the supports'
+                # classes, whose order is core's (the order WordPress registers its supports).
+                classes = re.match(r'<section class="([^"]*)"', sections[0])
+                tokens = classes.group(1).split(" ") if classes else []
+                require(
+                    tokens[:1] == ["latest-recipes"] and sorted(tokens[1:]) == ["is-compact", "wp-block-recipe-cards-latest-recipes"],
+                    f"{who or 'visitor'} latest recipes page {name} has the classes {tokens!r}",
+                )
+                sections = [sections[0].replace(f'class="{classes.group(1)}"', 'class="latest-recipes wp-block-recipe-cards-latest-recipes"', 1)]
             require(sections == [latest_recipes(items)], f"{who or 'visitor'} latest recipes page {name}: {sections!r}")
             require("<script>alert(" not in page and "<img src=x" not in page, f"{who or 'visitor'} page {name} shows the hostile title as markup")
             require(
@@ -952,7 +973,7 @@ def remove_and_check(site: Site, visitor: Session, recipe_post: int, editor_link
     status, post = visitor.rest("GET", f"/wp/v2/posts/{recipe_post}")
     require(status == 200 and post["title"]["rendered"] == RECIPE_TITLE, f"the title filter survived removal: {post.get('title')!r}")
     page = public_page(visitor, editor_link)
-    require('class="recipe-card"' not in page, "the block still renders after removal")
+    require('class="recipe-card__dish"' not in page, "the block still renders after removal")
     return "deactivated-deleted-options-route-filter-block-gone"
 
 
