@@ -31,6 +31,7 @@ final class PrintUninstall {
 				setting("showTime", "probe_plugin_show_time", "Show time", CheckboxSetting(true), range("src/probe/ProbeSettings.hx", 5, 2, 5, 32))
 			],
 			intro: null,
+			introLoader: null,
 			location: range("src/probe/Site.hx", 6, 14, 6, 44)
 		};
 		final adapter = "\\Acme\\Probe\\PrivateBridge";

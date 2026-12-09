@@ -12,7 +12,6 @@ import reflaxe.php.ir.PhpStmt;
 import reflaxe.php.ir.PhpType;
 import reflaxe.php.ir.PhpVisibility;
 import wordpresshx.cli.project.PluginBlockRender.PluginBlockAttribute;
-import wordpresshx.cli.project.PluginEditorBuild.PluginEditorBlock;
 import wordpresshx.plan.PhpTargetRules;
 import wordpresshx.plan.PluginPlan;
 
@@ -29,8 +28,8 @@ class PluginBlockRenderAdapter {
 	static inline final LOADED = "loaded_data";
 
 	/** `render` and the block's slug in PascalCase: `typed-cards/card` gets `renderCard`. */
-	public static function methodName(block:PluginEditorBlock):String {
-		return PhpTargetRules.renderMethod(block.name);
+	public static function methodName(blockName:String):String {
+		return PhpTargetRules.renderMethod(blockName);
 	}
 
 	/**
@@ -39,13 +38,13 @@ class PluginBlockRenderAdapter {
 		or null when the block has no loader. `privateClass` maps a Haxe
 		class to its PHP class in the private runtime.
 	**/
-	public static function loaderMethod(plan:PluginPlan, block:PluginEditorBlock, render:PluginBlockRender, privateClass:String->String):Null<PhpMethod> {
+	public static function loaderMethod(plan:PluginPlan, blockName:String, render:PluginBlockRender, privateClass:String->String):Null<PhpMethod> {
 		final loader = render.loader;
 		if (loader == null) {
 			return null;
 		}
 		final attributes = loader.attributesName == null ? null : {className: privateClass(render.attributesClass), fields: render.parameters};
-		return PluginLoaderAdapter.method(loader, PhpTargetRules.loadMethod(block.name), attributes, privateClass,
+		return PluginLoaderAdapter.method(loader, PhpTargetRules.loadMethod(blockName), attributes, privateClass,
 			parameter -> PluginSettingsAdapter.instance(plan, parameter, privateClass));
 	}
 
@@ -85,10 +84,10 @@ class PluginBlockRenderAdapter {
 		such as a post title, reaches markup only as String, and server HXX
 		escapes it where markup writes it.
 	**/
-	public static function method(plan:PluginPlan, block:PluginEditorBlock, render:PluginBlockRender, markupClass:String,
+	public static function method(plan:PluginPlan, blockName:String, render:PluginBlockRender, markupClass:String,
 			privateClass:Null<String->String>):PhpMethod {
 		final source = PluginPhpTarget.source(plan.location);
-		final name = methodName(block);
+		final name = methodName(blockName);
 		final locals:Array<PhpStmt> = [
 			for (parameter in render.parameters)
 				PhpLocal(parameter.name, PhpNullCoalesce(PhpArrayRead(PhpVar(ATTRIBUTES), PhpString(parameter.name)), defaultValue(parameter)))
@@ -109,9 +108,9 @@ class PluginBlockRenderAdapter {
 			];
 		} else {
 			if (privateClass == null) {
-				throw new wordpresshx.cli.CliFailure("WPHX5200", "the loader of block " + block.name + " needs the private runtime", 6, "private-php-emission");
+				throw new wordpresshx.cli.CliFailure("WPHX5200", "the loader of block " + blockName + " needs the private runtime", 6, "private-php-emission");
 			}
-			final loaded = PhpStaticCall("self", PhpTargetRules.loadMethod(block.name),
+			final loaded = PhpStaticCall("self", PhpTargetRules.loadMethod(blockName),
 				loader.attributesName != null ? [for (parameter in render.parameters) PhpVar(parameter.name)] : []);
 			[
 				PhpLocal(LOADED, loaded),
@@ -119,8 +118,8 @@ class PluginBlockRenderAdapter {
 					PhpReturn(PhpStaticCall("\\" + markupClass, render.methodName, [record, PhpVar(LOADED)].concat(settingsRecords)))
 				]),
 				PhpExprStmt(PhpFunctionCall("\\_doing_it_wrong", [
-					PhpString(plan.php.namespace + "\\PrivateBridge::" + methodName(block)),
-					PhpString(PluginLoaderAdapter.mismatch(plan, loader, "block " + block.name, "it rendered nothing.")),
+					PhpString(plan.php.namespace + "\\PrivateBridge::" + methodName(blockName)),
+					PhpString(PluginLoaderAdapter.mismatch(plan, loader, "block " + blockName, "it rendered nothing.")),
 					PhpString(plan.version)
 				])),
 				PhpReturn(PhpString(""))
@@ -131,7 +130,7 @@ class PluginBlockRenderAdapter {
 			for (parameter in render.parameters)
 				phpTypeName(parameter) + " $" + parameter.name
 		].join(", ") + ")";
-		final message = plan.name + " (" + plan.slug + "): block " + block.name + " received attributes that do not match " + signature
+		final message = plan.name + " (" + plan.slug + "): block " + blockName + " received attributes that do not match " + signature
 			+ "; it rendered nothing.";
 		final body:Array<PhpStmt> = [
 			PhpIf(PhpFunctionCall("\\is_array", [PhpVar(ATTRIBUTES)]), locals.concat(typed)),
@@ -142,7 +141,7 @@ class PluginBlockRenderAdapter {
 			])),
 			PhpReturn(PhpString(""))
 		];
-		final documentation = new PhpMethodDoc("Renders the block " + block.name + " with " + render.className + "." + render.methodName
+		final documentation = new PhpMethodDoc("Renders the block " + blockName + " with " + render.className + "." + render.methodName
 			+ " when its attributes match " + signature + "; otherwise renders nothing.",
 			[
 				new PhpDocParameter(id(ATTRIBUTES), PhpDocType.mixed(), "Block attributes passed by WordPress.")

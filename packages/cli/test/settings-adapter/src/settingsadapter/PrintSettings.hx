@@ -60,6 +60,7 @@ final class PrintSettings {
 				setting("shout", "probe_plugin_shout", "Shout it", CheckboxSetting(false), keepShout, range("src/probe/GreetingSettings.hx", 5, 20, 5, 43))
 			],
 			intro: null,
+			introLoader: null,
 			location: range("src/probe/Site.hx", 6, 4, 6, 90)
 		};
 		final intro:PluginHookCallback = {
@@ -81,6 +82,7 @@ final class PrintSettings {
 				setting("loud", "probe_plugin_loud", "Loud", CheckboxSetting(true), null, range("src/probe/WelcomeSettings.hx", 5, 2, 5, 26))
 			],
 			intro: intro,
+			introLoader: null,
 			location: range("src/probe/Site.hx", 7, 4, 7, 74)
 		};
 		final greetingSettings:PluginSettingsParameter = {name: "settings", className: "probe.GreetingSettings"};

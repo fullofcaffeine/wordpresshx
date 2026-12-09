@@ -15,6 +15,11 @@ final class Greeting {
 
 	/** admin_menu passes a String, which this action leaves out: it takes only settings. */
 	public static function noteMenu(settings:GreetingSettings):Void {}
+
+	/** The intro loader of the advanced page: what the intro lists, read from the page's settings. */
+	public static function signatures(settings:AdvancedSettings):Array<String> {
+		return [settings.signature];
+	}
 }
 
 typedef Reply = {

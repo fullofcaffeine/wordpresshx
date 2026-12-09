@@ -250,7 +250,7 @@ class PluginRestAdapter {
 	public static function itemsMethod(arrayClass:String, source:PhpSourceRange):PhpMethod {
 		final value = PhpVar("value");
 		final documentation = new PhpMethodDoc("The items of a Haxe Array from the private runtime, or null for any other value.", [
-			new PhpDocParameter(id("value"), PhpDocType.mixed(), "A value that a route handler returned, or a part of it.")
+			new PhpDocParameter(id("value"), PhpDocType.mixed(), "A value that a route handler or a loader returned, or a part of it.")
 		],
 			PhpDocType.union([PhpDocType.array(PhpDocType.integer(), PhpDocType.mixed()), named("null")]),
 			"The items, or null when the value is not a Haxe Array.");

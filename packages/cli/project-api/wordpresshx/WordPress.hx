@@ -3923,7 +3923,7 @@ final class WordPress {
 					case _:
 						ResponseIntEnum(enumConstants(enumType, constantInt, subject, position));
 				}
-			case TAbstract(reference, _):
+			case TAbstract(reference, _) if (!reference.get().meta.has(":coreType")):
 				Context.error(subject + ", " + brandReason(reference.get()), position);
 			case TInst(reference, [item]) if (reference.get().pack.length == 0 && reference.get().name == "Array"):
 				ResponseList(loaderValue(item, role, place == null ? "item" : place + " item", position, null, stack));
@@ -3950,11 +3950,7 @@ final class WordPress {
 			case "wordpress.hx.output.KsesHtml":
 				trusted + "markup would trust it as HTML for its KSES policy; return the text as String";
 			case _:
-				"the abstract "
-				+ path
-				+ ", "
-				+ trusted
-				+ "markup would trust it as that type; return its underlying value, or use an enum abstract";
+				trusted + "markup would trust it as that type; return its underlying value, or use an enum abstract";
 		};
 	}
 

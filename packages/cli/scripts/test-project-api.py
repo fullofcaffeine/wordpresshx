@@ -1227,7 +1227,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "SettingsUnknownOption": (
         9,
         "fixture.markup.GreetingIntro.render",
-        "Unknown SettingsPage.of option intros; a settings page takes title, sanitize, and intro",
+        "Unknown SettingsPage.of option intros; a settings page takes title, sanitize, intro, and load",
     ),
     # Callbacks take settings classes by type, after the values WordPress passes; a misspelled
     # field is Haxe's own error where it is read.
@@ -1295,6 +1295,185 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         '"hook-tracer/mycard"',
         "The dynamic blocks hook-tracer/my-card and hook-tracer/mycard would share the PHP render adapter renderMycard; "
         "PHP method names are case-insensitive, so give one of them another name",
+    ),
+    # Loaders (load:): a function of the private runtime whose result a
+    # render function or intro takes. A result never holds an abstract
+    # other than an enum abstract: a loader's ServerMarkup, ValidatedUrl,
+    # KsesHtml or other String abstract would reach markup without the
+    # checks markup trusts (the security rule of wordpresshx-khj.1.24).
+    "LoaderOnStaticBlock": (
+        18,
+        "LoaderOnStaticBlock.posts",
+        "Blocks.staticBlock has no load: a static block shows the HTML its save view stored in the post, so the server "
+        "reads no data for it; use Blocks.dynamicBlock with load and render",
+    ),
+    "LoaderInMarkup": (
+        16,
+        "NegativeViews.titles",
+        "The loader of hook-tracer/card fixture.markup.NegativeViews.titles is in the markup package fixture.markup, "
+        "which reflaxe.php compiles into the plugin's public PHP and which cannot read WordPress. A loader runs in the "
+        "private runtime, where it may use wordpresshx.api, so declare it outside fixture.markup",
+    ),
+    "LoaderBadParameter": (
+        17,
+        "LoaderBadParameter.posts",
+        "The loader of hook-tracer/card negative.LoaderBadParameter.posts parameter title has type String; a block's "
+        "loader takes the attributes record Card first, if it needs it, and then settings classes of the plugin",
+    ),
+    "LoaderAttributesNotFirst": (
+        18,
+        "LoaderAttributesNotFirst.posts",
+        "The loader of hook-tracer/card negative.LoaderAttributesNotFirst.posts parameter card has type "
+        "negative.blocks.Card; a block's loader takes the attributes record Card first, if it needs it, and then "
+        "settings classes of the plugin",
+    ),
+    "LoaderOptionalAttributes": (
+        17,
+        "LoaderOptionalAttributes.posts",
+        "The loader of hook-tracer/card negative.LoaderOptionalAttributes.posts parameter card must be required and "
+        "not nullable: the adapter always passes the attributes",
+    ),
+    "LoaderReturnsVoid": (
+        16,
+        "LoaderReturnsVoid.nothing",
+        "The loader of hook-tracer/card negative.LoaderReturnsVoid.nothing returns Void; it returns the data the "
+        "markup function takes: a loader returns a record (an anonymous structure, usually a typedef) whose fields are "
+        "String, Int, Bool, or enum abstracts over String or Int, or an Array of such records or of String",
+    ),
+    "LoaderReturnsNull": (
+        17,
+        "LoaderReturnsNull.first",
+        "The loader of hook-tracer/card negative.LoaderReturnsNull.first returns Null<wordpresshx.api.Post>, but a "
+        "markup function takes no null; return an empty Array, or a record with a Bool field that says whether there "
+        "is a value",
+    ),
+    "LoaderReturnsScalar": (
+        16,
+        "LoaderReturnsScalar.title",
+        "The loader of hook-tracer/card negative.LoaderReturnsScalar.title returns String, but a loader returns a "
+        "record or an Array; a loader returns a record (an anonymous structure, usually a typedef) whose fields are "
+        "String, Int, Bool, or enum abstracts over String or Int, or an Array of such records or of String",
+    ),
+    "LoaderReturnsNested": (
+        16,
+        "LoaderReturnsNested.authored",
+        "The loader of hook-tracer/card negative.LoaderReturnsNested.authored returns Array<{ title : String, author : "
+        "{ name : String } }>, but field author of a record is a record or an Array, and a record holds String, Int, "
+        "Bool, and enum abstract values; a loader returns a record (an anonymous structure, usually a typedef) whose "
+        "fields are String, Int, Bool, or enum abstracts over String or Int, or an Array of such records or of String",
+    ),
+    "LoaderReturnsFloat": (
+        16,
+        "LoaderReturnsFloat.ratios",
+        "The loader of hook-tracer/card negative.LoaderReturnsFloat.ratios item field ratio has type Float, which "
+        "cannot reach markup; a loader returns a record (an anonymous structure, usually a typedef) whose fields are "
+        "String, Int, Bool, or enum abstracts over String or Int, or an Array of such records or of String",
+    ),
+    "LoaderReturnsMarkup": (
+        17,
+        "LoaderReturnsMarkup.badges",
+        "The loader of hook-tracer/card negative.LoaderReturnsMarkup.badges item field badge has type "
+        "wordpress.hx.hxx.ServerMarkup, which a loader's result cannot hold: the result comes from the private "
+        "runtime, where stock Haxe can turn any String into ServerMarkup with an unchecked conversion, and markup "
+        "would print it without escaping it again; return the text as String, which server HXX escapes where markup "
+        "writes it",
+    ),
+    "LoaderReturnsMarkupAlias": (
+        17,
+        "LoaderReturnsMarkupAlias.badge",
+        "The loader of hook-tracer/card negative.LoaderReturnsMarkupAlias.badge field html has type "
+        "wordpress.hx.hxx.ServerMarkup, which a loader's result cannot hold: the result comes from the private "
+        "runtime, where stock Haxe can turn any String into ServerMarkup with an unchecked conversion, and markup "
+        "would print it without escaping it again; return the text as String, which server HXX escapes where markup "
+        "writes it",
+    ),
+    "LoaderReturnsUrl": (
+        17,
+        "LoaderReturnsUrl.links",
+        "The loader of hook-tracer/card negative.LoaderReturnsUrl.links item field url has type "
+        "wordpress.hx.output.ValidatedUrl, which a loader's result cannot hold: the result comes from the private "
+        "runtime, where stock Haxe can turn any String into ValidatedUrl with an unchecked conversion, and markup "
+        "would write it in a URL position without the check Url.literal makes; return the URL as String",
+    ),
+    "LoaderReturnsKses": (
+        18,
+        "LoaderReturnsKses.content",
+        "The loader of hook-tracer/card negative.LoaderReturnsKses.content field html has type "
+        "wordpress.hx.output.KsesHtml<wordpress.hx.output.PostContentPolicy>, which a loader's result cannot hold: the "
+        "result comes from the private runtime, where stock Haxe can turn any String into KsesHtml with an unchecked "
+        "conversion, and markup would trust it as HTML for its KSES policy; return the text as String",
+    ),
+    "LoaderReturnsStringAbstract": (
+        16,
+        "LoaderReturnsStringAbstract.labels",
+        "The loader of hook-tracer/card negative.LoaderReturnsStringAbstract.labels item field label has type "
+        "negative.Label, which a loader's result cannot hold: the result comes from the private runtime, where stock "
+        "Haxe can turn any String into Label with an unchecked conversion, and markup would trust it as that type; "
+        "return its underlying value, or use an enum abstract",
+    ),
+    "LoaderReturnsOpenEnum": (
+        16,
+        "LoaderReturnsOpenEnum.states",
+        "The loader of hook-tracer/card negative.LoaderReturnsOpenEnum.states item field state has type "
+        "negative.State, an enum abstract that converts from String, so it can hold a value that is none of its "
+        "constants; remove the conversion, or return String",
+    ),
+    "RenderMissingLoaded": (
+        18,
+        "NegativeViews.card",
+        "The render function of hook-tracer/card must take the result of its loader negative.RenderMissingLoaded.posts "
+        "next, as render(card:Card, data:Array<wordpresshx.api.Post>, ...settings):ServerMarkup; "
+        "fixture.markup.NegativeViews.card(card:negative.blocks.Card):wordpress.hx.hxx.ServerMarkup does not",
+    ),
+    "RenderLoadedAfterSettings": (
+        18,
+        "NegativeViews.loadedAfterSettings",
+        "The render function of hook-tracer/card must take the result of its loader "
+        "negative.RenderLoadedAfterSettings.posts next, as render(card:Card, data:Array<wordpresshx.api.Post>, "
+        "...settings):ServerMarkup; fixture.markup.NegativeViews.loadedAfterSettings(card:negative.blocks.Card, "
+        "settings:negative.settings.AdvancedSettings, posts:Array<wordpresshx.api.Post>):wordpress.hx.hxx.ServerMarkup "
+        "does not",
+    ),
+    "RenderLoadedTypeDiffers": (
+        18,
+        "NegativeViews.loadedTitles",
+        "The render function of hook-tracer/card parameter titles has type Array<String>, but its loader "
+        "negative.RenderLoadedTypeDiffers.posts returns Array<wordpresshx.api.Post>; they must be the same type, as in "
+        "render(card:Card, data:Array<wordpresshx.api.Post>, ...settings):ServerMarkup",
+    ),
+    "RenderLoadedWithoutLoad": (
+        16,
+        "NegativeViews.loaded",
+        "The render function of hook-tracer/card takes posts:Array<wordpresshx.api.Post> after the attributes, but the "
+        "block has no load: only a loader's result or a settings class may follow the attributes. Add load: with a "
+        "function of the private runtime that returns it, or remove the parameter",
+    ),
+    "LoaderHookClash": (
+        14,
+        "Card",
+        "negative.LoaderHookClash.loadCard would share the PHP adapter method name loadCard with the method that calls "
+        "the loader of the block hook-tracer/card; PHP method names are case-insensitive, so rename "
+        "negative.LoaderHookClash.loadCard or give the block another name",
+    ),
+    "IntroLoadWithoutIntro": (
+        9,
+        "IntroLoadWithoutIntro.titles",
+        "SettingsPage.of load gives the intro its data, but this page has no intro; add intro: with a function of the "
+        "markup package, or remove load",
+    ),
+    "IntroLoaderOtherClass": (
+        11,
+        "IntroLoaderOtherClass.titles",
+        "SettingsPage.of load negative.IntroLoaderOtherClass.titles parameter settings has type "
+        "fixture.settings.AdvancedSettings; an intro's loader takes nothing, or the page's settings class "
+        "fixture.settings.GreetingSettings",
+    ),
+    "IntroLoadedMissing": (
+        10,
+        "fixture.markup.GreetingIntro.render",
+        "SettingsPage.of intro fixture.markup.GreetingIntro.render takes (settings:fixture.settings.GreetingSettings), "
+        "but the page passes its settings object and then the result of its loader negative.IntroLoadedMissing.titles: "
+        "fixture.markup.GreetingIntro.render(settings:GreetingSettings, data:Array<String>):ServerMarkup",
     ),
     "BlocksRenderHookClash": (
         13,
@@ -1596,6 +1775,14 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "but negative.PrivateResponseChanged.all returns Array<{id:Int,title:String}>; the adapter checks each answer "
         "against the planned type, so it must be the type the method returns",
     ),
+    # A loader's planned result is checked the same way (wordpress-hx-private-loader-results).
+    "PrivateLoaderResultChanged": (
+        9,
+        "lines 9-11",
+        "The plugin plan has the markup adapter check the loader negative.PrivateLoaderResultChanged.newest for the "
+        "result Array<String>, but negative.PrivateLoaderResultChanged.newest returns Array<{id:Int,title:String}>; the "
+        "adapter checks each answer against the planned type, so it must be the type the method returns",
+    ),
     # The planned constants of an enum abstract are part of the answer.
     "PrivateResponseEnumChanged": (
         15,
@@ -1896,6 +2083,12 @@ FIXTURE_DEFINES = {
     "negative.PrivateResponseChanged": [
         "-D",
         "wordpress-hx-private-responses=negative.PrivateResponseChanged.all=Array<String>",
+        "--macro",
+        "wordpresshx.WordPress.checkPrivateCallbacks()",
+    ],
+    "negative.PrivateLoaderResultChanged": [
+        "-D",
+        "wordpress-hx-private-loader-results=negative.PrivateLoaderResultChanged.newest=Array<String>",
         "--macro",
         "wordpresshx.WordPress.checkPrivateCallbacks()",
     ],

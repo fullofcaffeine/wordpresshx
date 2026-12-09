@@ -29,6 +29,14 @@ final class GreetingIntro {
 		return <p>Settings</p>;
 	}
 
+	public static function signatures(settings:AdvancedSettings, signatures:Array<String>):ServerMarkup {
+		return <ul><for {signature in signatures}><li>{signature}</li></for></ul>;
+	}
+
+	public static function titled(settings:GreetingSettings, titles:Array<String>):ServerMarkup {
+		return <ul><for {title in titles}><li>{title}</li></for></ul>;
+	}
+
 	public static function none():ServerMarkup {
 		return <p>Settings</p>;
 	}
