@@ -24,7 +24,6 @@ import wordpresshx.cli.ownership.OwnershipContract.OwnershipPhase;
 	receive live-tree write authority.
 **/
 class ArtifactOwner {
-	public static inline final EXACT_NODE_VERSION = "22.17.0";
 	static inline final PRIVATE_FILE_MODE = 0x180; // 0600
 	static inline final GENERATED_FILE_MODE = 0x1a4; // 0644
 
@@ -43,10 +42,6 @@ class ArtifactOwner {
 
 	public function new(projectRoot:String, ?layout:OwnershipLayout #if wordpresshx_ownership_fault_injection, ?fault:(checkpoint:String) -> Void #end) {
 		final nodeProcess = NodeGlobals.process();
-		final nodeVersion:String = Syntax.code("{0}.versions.node", nodeProcess);
-		if (nodeVersion != EXACT_NODE_VERSION) {
-			fail("ownership runtime requires exact Node " + EXACT_NODE_VERSION + ", found " + nodeVersion, "unsupported-runtime");
-		}
 		if (nodeProcess.platform != "linux" && nodeProcess.platform != "darwin") {
 			fail("ownership runtime supports only its admitted POSIX filesystem profile", "unsupported-platform");
 		}

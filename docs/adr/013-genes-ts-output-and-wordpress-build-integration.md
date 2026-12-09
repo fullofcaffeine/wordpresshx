@@ -148,6 +148,16 @@ Genes-supported Node 22 lane, and is already content-addressed by this
 repository. SDK-031 must turn its current version probe into an actual strict
 build/runtime receipt.
 
+Amended 2026-12-09 (`wordpresshx-sdk-plan.6.2`): Node 22.17.0 with npm 10.9.2
+stays the reference toolchain that the project lock and the repository's
+container checks name, but a project builds on any Node in
+`^22.17.0 || ^24.11.0 || ^26.1.0` with the npm it ships (`^10.9.2 || ^11.0.0`),
+and the generated `engines` name that range. Every CI job runs the floor; the
+`node (24.24.0)` and `node (26.1.0)` jobs run the README quick start with npm
+11 and check that Recipe Cards builds to the same bytes as on 22.17.0. Outside
+the range, `wphx doctor` and the build preflight warn and continue instead of
+refusing. Haxe, Lix and the npm lockfiles stay exact.
+
 ### Public exports use a declared retained graph
 
 The versioned browser entry/export semantic plan is the source of truth for

@@ -121,8 +121,9 @@ it wrote them: `wordpress-hx.json`, `.wphx/project.lock.json`,
 
 The `wphx` CLI is not published yet, so build it from this checkout first. You
 need Lix with Haxe 4.3.7 (`npm install --global lix@15.12.4`, then
-`lix install haxe 4.3.7 --global`), Node 22.17.0 with npm 10.9.2, PHP 8,
-Python 3 and curl. From the repository root:
+`lix install haxe 4.3.7 --global`), a Node in
+`^22.17.0 || ^24.11.0 || ^26.1.0` with its npm, PHP 8, Python 3 and curl. From
+the repository root:
 
 ```sh
 npm --prefix packages/cli run build

@@ -152,6 +152,13 @@ exact install/build/package/runtime matrix and an explicit schema capability.
 Using another package manager to invoke the npm CLI artifact does not make its
 project graph supported.
 
+Amended 2026-12-09 (`wordpresshx-sdk-plan.6.2`): the adapter runs with npm
+`^10.9.2 || ^11.0.0`, the npm that the supported Node range
+(`^22.17.0 || ^24.11.0 || ^26.1.0`) ships. The lock's `packageGraph` still
+records 10.9.2, the version that writes the lockfile, and the consumer
+`packageManager` stays `npm@10.9.2`. `doctor` reports a Node or npm outside the
+supported range as a warning, not a failure.
+
 `build`, `check`, and `dev` consume an already installed exact graph and perform
 no implicit network resolution. Networked resolution belongs to explicit
 `new`, `init`, `lock`, or `upgrade` work, produces a reviewable lock diff, and

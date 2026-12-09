@@ -36,6 +36,8 @@ fi
 docker info >/dev/null
 
 python3 "${package_root}/scripts/verify-dependency-lock.py"
+# The supported Node and npm ranges, against hand-written versions.
+haxe -cp "${package_root}/src" -cp "${package_root}/test/supported-toolchain/src" -main supportedtoolchain.CheckRanges --interp
 (
   cd "${package_root}"
   lix --silent download

@@ -205,7 +205,7 @@ def main() -> None:
     lock = load(LOCK_PATH)
     assert manifest["private"] is True
     assert manifest["packageManager"] == "npm@10.9.2"
-    assert manifest["engines"] == {"node": "22.17.0", "npm": "10.9.2"}
+    assert manifest["engines"] == {"node": "^22.17.0 || ^24.11.0 || ^26.1.0", "npm": "^10.9.2 || ^11.0.0"}
     assert "scripts" not in manifest
     assert lock["lockfileVersion"] == 3
     assert lock["requires"] is True
