@@ -1,6 +1,7 @@
 package wordpresshx.cli.project;
 
 import haxe.Resource;
+import js.node.Buffer;
 import js.node.Fs;
 import js.node.Os;
 import js.node.Path;
@@ -33,6 +34,30 @@ class PluginMacroRuntime {
 
 	public static function prepare(context:ProjectContext):PluginMacroInvocation {
 		return materialize(context, false, context.bootstrap.sourceRoots.copy());
+	}
+
+	/**
+		The invocation of a typing compile through the compile server: the API
+		and the plan at the fixed paths of the server's session, so that the
+		server reuses its cache (CompileServerSession). Only the plan, which
+		the compile writes again, is removed when the compile ends.
+	**/
+	public static function prepareServer(context:ProjectContext, session:CompileServerSession):PluginMacroInvocation {
+		assertNoProjectShadow(context);
+		final root = session.directory("typing");
+		final sourceRoot = Path.join(root, "source");
+		syncProjectApi(sourceRoot);
+		final planPath = Path.join(root, "plugin-plan.json");
+		CompileServerSession.removePath(planPath);
+		return {
+			temporaryRoot: null,
+			sourceRoot: sourceRoot,
+			planPath: planPath,
+			projectId: PluginPlanReader.configuredProjectId(context),
+			profileId: context.profileId(),
+			sourceRoots: context.bootstrap.sourceRoots.copy(),
+			entryPoint: entryPoint(context)
+		};
 	}
 
 	/**
@@ -85,6 +110,17 @@ class PluginMacroRuntime {
 		}
 	}
 
+	/**
+		Write every module of the compile-time API below a class path root that
+		may already hold it, rewriting only a file whose bytes differ, so that
+		a compile server keeps the typed modules of the others.
+	**/
+	public static function syncProjectApi(root:String):Void {
+		for (module in apiModules()) {
+			CompileServerSession.writeIfChanged(Path.join(root, module), Buffer.from(projectApiSource(module), "utf8"));
+		}
+	}
+
 	/** The packaged modules of the compile-time API, as paths below a class path root, in name order. */
 	static function apiModules():Array<String> {
 		final modules = [
@@ -127,7 +163,9 @@ class PluginMacroRuntime {
 			"-D",
 			"wordpress-hx-plan-output=" + invocation.planPath,
 			"-D",
-			"wordpress-hx-entry-point=" + invocation.entryPoint
+			"wordpress-hx-entry-point=" + invocation.entryPoint,
+			"--macro",
+			"wordpresshx.WordPress.retypeEntryPoint()"
 		];
 	}
 
@@ -151,11 +189,16 @@ class PluginMacroRuntime {
 	}
 
 	public static function discard(invocation:PluginMacroInvocation):Void {
-		final expectedPrefix = Path.join(Os.tmpdir(), TEMPORARY_PREFIX);
-		if (!StringTools.startsWith(invocation.temporaryRoot, expectedPrefix) || !Fs.existsSync(invocation.temporaryRoot)) {
+		final temporaryRoot = invocation.temporaryRoot;
+		if (temporaryRoot == null) {
+			CompileServerSession.removePath(invocation.planPath);
 			return;
 		}
-		removeTree(invocation.temporaryRoot);
+		final expectedPrefix = Path.join(Os.tmpdir(), TEMPORARY_PREFIX);
+		if (!StringTools.startsWith(temporaryRoot, expectedPrefix) || !Fs.existsSync(temporaryRoot)) {
+			return;
+		}
+		removeTree(temporaryRoot);
 	}
 
 	/**

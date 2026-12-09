@@ -2,8 +2,6 @@ package wordpresshx.cli.project;
 
 import js.lib.Error;
 import js.node.Buffer;
-import js.node.ChildProcess;
-import js.node.ChildProcess.ChildProcessSpawnSyncResult;
 import js.node.Fs;
 import js.node.Os;
 import js.node.Path;
@@ -93,27 +91,52 @@ class PluginPrivateRuntimeCompiler {
 		}
 		assertNoEntryShadow(context);
 		final identity = PluginPrivateRuntimeIdentity.derive(plan);
-		final temporaryRoot = Fs.mkdtempSync(Path.join(Os.tmpdir(), TEMPORARY_PREFIX));
+		final session = PluginCompilationRegistry.server(context.bootstrap.root);
+		final root = compileRoot(session, "private");
+		final outputRoot = Path.join(root, "output");
+		final planOutput = Path.join(root, "private-plugin-plan.json");
 		try {
-			final sourceRoot = Path.join(temporaryRoot, "source");
-			PluginMacroRuntime.writeProjectApi(sourceRoot);
-			writeNew(sourceRoot, ENTRY_PATH, entrySource(callbacks));
-			final outputRoot = Path.join(temporaryRoot, "output");
-			compileStock(context, plan, identity, sourceRoot, outputRoot, temporaryRoot, callbacks);
+			final sourceRoot = Path.join(root, "source");
+			PluginMacroRuntime.syncProjectApi(sourceRoot);
+			CompileServerSession.writeIfChanged(Path.join(sourceRoot, ENTRY_PATH), Buffer.from(entrySource(callbacks), "utf8"));
+			// Haxe writes every output file again; a file left from an earlier compile would be packaged.
+			CompileServerSession.removePath(outputRoot);
+			compileStock(context, session, plan, identity, sourceRoot, outputRoot, root, planOutput, callbacks);
 			final runtime = packageOutput(context, plan, callbacks, identity, outputRoot);
-			removeTemporary(temporaryRoot);
+			releaseRoot(session, root, [outputRoot, planOutput]);
 			return runtime;
 		} catch (failure:haxe.Exception) {
-			removeTemporary(temporaryRoot);
+			releaseRoot(session, root, [outputRoot, planOutput]);
 			throw failure;
 		} catch (failure:Error) {
-			removeTemporary(temporaryRoot);
+			releaseRoot(session, root, [outputRoot, planOutput]);
 			throw failure;
 		}
 	}
 
-	static function compileStock(context:ProjectContext, plan:PluginPlan, identity:PluginPrivateRuntimeIdentity, sourceRoot:String, outputRoot:String,
-			temporaryRoot:String, callbacks:Array<PrivateEntryMethod>):Void {
+	/**
+		The private directory of one compile: when this build typed through the
+		compile server, the directory `name` of its session, whose fixed paths
+		keep the server's cache (CompileServerSession); else a new temporary
+		directory.
+	**/
+	static function compileRoot(session:Null<CompileServerSession>, name:String):String {
+		return session == null ? Fs.mkdtempSync(Path.join(Os.tmpdir(), TEMPORARY_PREFIX)) : session.directory(name);
+	}
+
+	/** Remove a temporary directory, or, in a session's directory, only the files this compile wrote. */
+	static function releaseRoot(session:Null<CompileServerSession>, root:String, written:Array<String>):Void {
+		if (session == null) {
+			removeTemporary(root);
+			return;
+		}
+		for (path in written) {
+			CompileServerSession.removePath(path);
+		}
+	}
+
+	static function compileStock(context:ProjectContext, session:Null<CompileServerSession>, plan:PluginPlan, identity:PluginPrivateRuntimeIdentity,
+			sourceRoot:String, outputRoot:String, root:String, planOutput:String, callbacks:Array<PrivateEntryMethod>):Void {
 		final version = CompilerRunner.version("haxe");
 		if (version != "4.3.7") {
 			invalid("private PHP compilation requires the authenticated Haxe 4.3.7 compiler");
@@ -139,7 +162,7 @@ class PluginPrivateRuntimeCompiler {
 			"wordpress-hx-project-id=" + plan.slug,
 			"wordpress-hx-profile=" + plan.profile,
 			"wordpress-hx-source-roots=" + sourceRoots.join(","),
-			"wordpress-hx-plan-output=" + Path.join(temporaryRoot, "private-plugin-plan.json"),
+			"wordpress-hx-plan-output=" + planOutput,
 			"php-prefix=" + identity.prefix,
 			"php-front=stock-front.php",
 			"php-lib=runtime",
@@ -185,12 +208,9 @@ class PluginPrivateRuntimeCompiler {
 		}
 		arguments.push("--macro");
 		arguments.push("wordpresshx.WordPress.checkPrivateCallbacks()");
-		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("haxe", arguments, {
-			cwd: emptyWorkingDirectory(context, temporaryRoot),
-			encoding: "utf8",
-			timeout: 120000,
-			stdio: ["ignore", "pipe", "pipe"]
-		});
+		arguments.push("--macro");
+		arguments.push("wordpresshx.WordPress.retypeEntryPoint()");
+		final result = CompilerRunner.compileHaxe(context, session, arguments, emptyWorkingDirectory(context, root), 120000);
 		if (result.error != null) {
 			invalid("could not start the exact Haxe compiler for the private PHP closure");
 		}
@@ -648,12 +668,14 @@ class PluginPrivateRuntimeCompiler {
 		the plan.
 	**/
 	public static function checkSettings(context:ProjectContext, plan:PluginPlan):Void {
-		final temporaryRoot = Fs.mkdtempSync(Path.join(Os.tmpdir(), TEMPORARY_PREFIX));
+		final session = PluginCompilationRegistry.server(context.bootstrap.root);
+		final root = compileRoot(session, "settings");
+		final planOutput = Path.join(root, "checked-plugin-plan.json");
 		try {
-			final sourceRoot = Path.join(temporaryRoot, "source");
-			PluginMacroRuntime.writeProjectApi(sourceRoot);
-			final plannedSettings = Path.join(temporaryRoot, "planned-settings.txt");
-			Fs.writeFileSync(plannedSettings, PluginPlanCodec.settingsText(plan.settingsPages), {flag: "wx", mode: 0x180});
+			final sourceRoot = Path.join(root, "source");
+			PluginMacroRuntime.syncProjectApi(sourceRoot);
+			final plannedSettings = Path.join(root, "planned-settings.txt");
+			CompileServerSession.writeIfChanged(plannedSettings, Buffer.from(PluginPlanCodec.settingsText(plan.settingsPages), "utf8"));
 			final arguments = ["-cp", sourceRoot];
 			final sourceRoots = [
 				for (root in context.bootstrap.sourceRoots)
@@ -667,7 +689,7 @@ class PluginPrivateRuntimeCompiler {
 				"wordpress-hx-project-id=" + plan.slug,
 				"wordpress-hx-profile=" + plan.profile,
 				"wordpress-hx-source-roots=" + sourceRoots.join(","),
-				"wordpress-hx-plan-output=" + Path.join(temporaryRoot, "checked-plugin-plan.json"),
+				"wordpress-hx-plan-output=" + planOutput,
 				"wordpress-hx-entry-point=" + PluginMacroRuntime.entryPoint(context),
 				"wordpress-hx-planned-settings=" + plannedSettings
 			]) {
@@ -679,14 +701,11 @@ class PluginPrivateRuntimeCompiler {
 			}
 			arguments.push("--macro");
 			arguments.push("wordpresshx.WordPress.checkPlannedPlugin()");
+			arguments.push("--macro");
+			arguments.push("wordpresshx.WordPress.retypeEntryPoint()");
 			arguments.push(PluginMacroRuntime.entryPoint(context));
 			arguments.push("--no-output");
-			final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("haxe", arguments, {
-				cwd: emptyWorkingDirectory(context, temporaryRoot),
-				encoding: "utf8",
-				timeout: 120000,
-				stdio: ["ignore", "pipe", "pipe"]
-			});
+			final result = CompilerRunner.compileHaxe(context, session, arguments, emptyWorkingDirectory(context, root), 120000);
 			if (result.error != null) {
 				invalid("could not start the exact Haxe compiler for the plugin plan check");
 			}
@@ -695,12 +714,12 @@ class PluginPrivateRuntimeCompiler {
 				final redacted = StringTools.replace(transcript, context.bootstrap.root + "/", "");
 				invalid(redacted.length == 0 ? "the plugin plan check failed" : redacted);
 			}
-			removeTemporary(temporaryRoot);
+			releaseRoot(session, root, [planOutput]);
 		} catch (failure:haxe.Exception) {
-			removeTemporary(temporaryRoot);
+			releaseRoot(session, root, [planOutput]);
 			throw failure;
 		} catch (failure:Error) {
-			removeTemporary(temporaryRoot);
+			releaseRoot(session, root, [planOutput]);
 			throw failure;
 		}
 	}
@@ -766,16 +785,20 @@ class PluginPrivateRuntimeCompiler {
 	}
 
 	/**
-		A new, empty working directory for the stock compile, holding only a
-		copy of the project's `.haxerc`, so that a Lix `haxe` shim picks the same
+		An empty working directory for the stock compile, holding only a copy
+		of the project's `.haxerc`, so that a Lix `haxe` shim picks the same
 		Haxe version as in the project root. `.haxerc` is not a Haxe module.
+		In a session's directory it stays from one compile to the next.
 	**/
-	static function emptyWorkingDirectory(context:ProjectContext, temporaryRoot:String):String {
-		final directory = Path.join(temporaryRoot, "work");
-		Fs.mkdirSync(directory, 0x1c0);
+	static function emptyWorkingDirectory(context:ProjectContext, root:String):String {
+		final directory = Path.join(root, "work");
+		CompileServerSession.ensureDirectory(directory);
 		final haxerc = Path.join(context.bootstrap.root, ".haxerc");
+		final copy = Path.join(directory, ".haxerc");
 		if (Fs.existsSync(haxerc) && Fs.lstatSync(haxerc).isFile()) {
-			Fs.writeFileSync(Path.join(directory, ".haxerc"), Fs.readFileSync(haxerc), {flag: "wx", mode: 0x1a4});
+			CompileServerSession.writeIfChanged(copy, Fs.readFileSync(haxerc));
+		} else {
+			CompileServerSession.removePath(copy);
 		}
 		return directory;
 	}
@@ -789,12 +812,6 @@ class PluginPrivateRuntimeCompiler {
 		}
 	}
 
-	static function writeNew(root:String, relative:String, source:String):Void {
-		final absolute = Path.join(root, relative);
-		ensureDirectory(Path.dirname(absolute));
-		Fs.writeFileSync(absolute, source, {flag: "wx", mode: 0x1a4});
-	}
-
 	static function requireDirectory(path:String, label:String):Void {
 		if (!Fs.existsSync(path)) {
 			invalid(label + " is missing");
@@ -803,17 +820,6 @@ class PluginPrivateRuntimeCompiler {
 		if (stats.isSymbolicLink() || !stats.isDirectory()) {
 			invalid(label + " is not a regular directory");
 		}
-	}
-
-	static function ensureDirectory(path:String):Void {
-		if (Fs.existsSync(path)) {
-			return;
-		}
-		final parent = Path.dirname(path);
-		if (parent != path) {
-			ensureDirectory(parent);
-		}
-		Fs.mkdirSync(path, 0x1c0);
 	}
 
 	static function removeTemporary(root:String):Void {

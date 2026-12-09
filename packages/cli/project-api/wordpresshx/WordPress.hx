@@ -1,6 +1,7 @@
 package wordpresshx;
 
 #if macro
+import haxe.macro.CompilationServer;
 import haxe.macro.Compiler;
 import haxe.macro.Context;
 import haxe.macro.Expr;
@@ -884,17 +885,26 @@ private enum RouteSegment {
 /** Haxe-first WordPress declarations collected at compile time. */
 final class WordPress {
 	#if macro
-	static var collected:Null<PluginPlan>;
+	/*
+		Every static variable that holds one compile's state has an
+		initializer. A compile server (`haxe --wait`) keeps the macro
+		interpreter between requests and resets only the statics that have
+		one, so a static without one would keep the last request's value:
+		`collected` would make the next request fail with "A project may
+		declare exactly one WordPress plugin". `coreIndex` is the one static
+		kept across requests on purpose.
+	 */
+	static var collected:Null<PluginPlan> = null;
 	static var writerRegistered = false;
 
 	/** Non-null only while `WordPress.plugin` types its `hooks` entries; each position is the callback reference. */
-	static var hookCollection:Null<Array<Collected<PluginHook>>>;
+	static var hookCollection:Null<Array<Collected<PluginHook>>> = null;
 
 	/** The declared contracts of the registered hooks, one per hook name, in first-registration order. */
 	static var declaredContracts:Array<DeclaredContract> = [];
 
 	/** Non-null only while `WordPress.plugin` types its `routes` entries; each position is the handler reference. */
-	static var routeCollection:Null<Array<Collected<PluginRoute>>>;
+	static var routeCollection:Null<Array<Collected<PluginRoute>>> = null;
 
 	/** The REST namespace of every route of the plugin, read before its routes. */
 	static var restNamespace = "";
@@ -903,7 +913,7 @@ final class WordPress {
 	static var routeShapes:Array<RouteShape> = [];
 
 	/** Non-null only while `WordPress.plugin` types its `settings` entries; each position is the settings class reference. */
-	static var settingsPageCollection:Null<Array<Collected<PluginSettingsPage>>>;
+	static var settingsPageCollection:Null<Array<Collected<PluginSettingsPage>>> = null;
 
 	/**
 		Every settings page of the plugin, collected before its hooks and
@@ -916,7 +926,7 @@ final class WordPress {
 	static var pluginName = "";
 
 	/** Non-null only while `WordPress.plugin` types its `blocks` entries; each position is the attributes class reference. */
-	static var blockCollection:Null<Array<Collected<PluginBlock>>>;
+	static var blockCollection:Null<Array<Collected<PluginBlock>>> = null;
 
 	/**
 		In the editor compile, each block's browser registration, typed where
@@ -925,7 +935,7 @@ final class WordPress {
 	static var editorBlocks:Array<Expr> = [];
 
 	/** Non-null only while `WordPress.plugin` types its `editor` entries; each position is the entry's name or member reference. */
-	static var editorCollection:Null<Array<Collected<PluginEditorExtension>>>;
+	static var editorCollection:Null<Array<Collected<PluginEditorExtension>>> = null;
 
 	/** In the editor compile, each `editor` entry's registration, typed where `WordPress.plugin` is written. */
 	static var editorEntries:Array<Expr> = [];
@@ -4891,9 +4901,11 @@ final class WordPress {
 	/**
 		`CoreHooks` as read once: its fields by name, the kind of each hook
 		without a contract, the reasons of the filters it refuses or whose
-		contract an override removes, and the file it came from. A compile
-		server keeps this across compiles; wphx writes the API to a new
-		directory for each build, so another file means another `CoreHooks`.
+		contract an override removes, and the file it came from. It has no
+		initializer, so a compile server keeps it across requests on purpose.
+		wphx writes the API's files once for a server and never changes their
+		bytes, and a new server gets a new directory, so another file means
+		another `CoreHooks`.
 	**/
 	static var coreIndex:Null<{
 		source:String,
@@ -5174,6 +5186,10 @@ final class WordPress {
 		}
 		Compiler.addGlobalMetadata(pack, "@:build(wordpresshx.WordPress.markupSignatures())", true, true, false);
 		Context.onAfterTyping(types -> checkMarkupBoundary(pack, types));
+		// checkMarkupBoundary makes each class of the package extern after typing. A compile
+		// server would keep that change in its cached class, and the next request would
+		// refuse a render function or intro of the package as a method of an extern class.
+		retypeFiles(onClassPath(pack.split(".").join("/")));
 	}
 
 	/**
@@ -6340,6 +6356,73 @@ final class WordPress {
 		}
 		if (!PhpTargetRules.validNamespace(required(values, "namespace", position))) {
 			Context.error("WordPress.plugin namespace must be a relative PHP namespace", position);
+		}
+	}
+
+	/**
+		Make Haxe type the entry point again in this compile, also on a compile
+		server. `WordPress.plugin` writes the plugin plan while Haxe types the
+		entry point (`registerWriter`). A compile server reuses the typed module
+		of a file that has not changed and does not run its macros again, so it
+		would write no plan, and wphx would build the project as one that
+		declares no plugin. wphx passes this macro to each compile that writes a
+		plan (`wordpress-hx-plan-output`).
+	**/
+	public static function retypeEntryPoint():Void {
+		final entryPoint = Context.definedValue("wordpress-hx-entry-point");
+		if (entryPoint == null || entryPoint.length == 0) {
+			return;
+		}
+		retypeFiles(onClassPath(entryPoint.split(".").join("/") + ".hx"));
+	}
+
+	/**
+		Make Haxe type these files again in this compile, as a compile without
+		a server does; in a compile without a server this changes nothing. A
+		compile server reuses the typed module of a file that has not changed.
+		Each file is named as Haxe found it on the class path and as an
+		absolute and a resolved path (macOS reaches temporary directories
+		through the /var symbolic link), as reflaxe.php's CompilerInit does.
+	**/
+	static function retypeFiles(files:Array<String>):Void {
+		final spellings:Array<String> = [];
+		for (file in files) {
+			for (spelling in [file, FileSystem.absolutePath(file), FileSystem.fullPath(file)]) {
+				if (spellings.indexOf(spelling) < 0) {
+					spellings.push(spelling);
+				}
+			}
+		}
+		CompilationServer.invalidateFiles(spellings);
+	}
+
+	/** Each existing file `<class path entry>/<relative>`, as Haxe would find it; a relative directory gives its `.hx` files. */
+	static function onClassPath(relative:String):Array<String> {
+		final files:Array<String> = [];
+		for (entry in Context.getClassPath()) {
+			final path = haxe.io.Path.join([entry, relative]);
+			if (!FileSystem.exists(path)) {
+				continue;
+			}
+			if (FileSystem.isDirectory(path)) {
+				collectModuleFiles(path, files);
+			} else {
+				files.push(path);
+			}
+		}
+		return files;
+	}
+
+	static function collectModuleFiles(directory:String, files:Array<String>):Void {
+		final names = FileSystem.readDirectory(directory);
+		names.sort((left, right) -> left < right ? -1 : left > right ? 1 : 0);
+		for (name in names) {
+			final path = haxe.io.Path.join([directory, name]);
+			if (FileSystem.isDirectory(path)) {
+				collectModuleFiles(path, files);
+			} else if (StringTools.endsWith(name, ".hx")) {
+				files.push(path);
+			}
 		}
 	}
 

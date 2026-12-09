@@ -243,8 +243,25 @@ SIGTERM-to-SIGKILL lesson from Genes. WordPressHx keeps those concepts in its
 own CLI/build layer: it does not depend on Mix, Phoenix, Rails, a sibling
 checkout, or any copied sibling bytes.
 
-SDK-040 already exercises the important compiler-server boundary. A direct
-Haxe 4.3.7 build and two builds through one `haxe --wait` process produce the
-same plan and input bytes. Declaration facts are recovered from typed module
-metadata on every generation, so a cached module cannot create an empty or
-stale semantic registry.
+`wphx dev` sends the plugin's typing compile, its settings check and its
+private PHP compile to one `haxe --wait` server for the whole session
+(`wordpresshx-sdk-plan.6.3`). The markup (reflaxe.php) and editor (Genes)
+compiles still run directly. Haxe 4.3.7 keeps one cache for each set of defines
+and reuses the typed module of a file that has not changed, so:
+
+- every path that a server request names in a define or on the class path
+  comes from one private directory per server (`CompileServerSession`), and
+  the compile-time API in it is rewritten only when its bytes change;
+- `WordPress.plugin` writes the plugin plan while Haxe types the entry point,
+  so each request marks the entry point as changed
+  (`WordPress.retypeEntryPoint`); a reused entry point would write no plan;
+- the boundary check makes the markup package's classes extern after typing,
+  so each request marks that package as changed too (`WordPress.markupLane`);
+- every macro static that holds one compile's state has an initializer; the
+  server resets only those statics between requests.
+
+A warm request therefore types again only the entry point, the markup package,
+the modules that import them, and the files that changed.
+`packages/cli/scripts/test-warm-server.py` edits a plugin step by step under
+`wphx dev` and requires the published plugin to equal a cold `wphx build` of
+the same source after every step.

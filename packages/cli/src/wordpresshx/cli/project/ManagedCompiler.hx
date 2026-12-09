@@ -21,6 +21,10 @@ class ManagedCompiler {
 	final warning:String->Void;
 	var child:Null<SpawnedProcess>;
 	var port:Null<Int>;
+
+	/** The fixed paths of the server's requests; it lives as long as the server (CompileServerSession). */
+	var session:Null<CompileServerSession>;
+
 	var compatibilityDigest:Null<String>;
 	var fallbackDigest:Null<String>;
 	var cookiePath:Null<String>;
@@ -60,14 +64,15 @@ class ManagedCompiler {
 	}
 
 	public function typeProject(context:ProjectContext):Void {
-		if (!ready || child == null || port == null || compatibilityDigest != serverDigest(context)) {
+		final current = session;
+		if (!ready || child == null || current == null || compatibilityDigest != serverDigest(context)) {
 			CompilerRunner.typeProject(context);
 			return;
 		}
 		try {
-			CompilerRunner.typeProjectWithServer(context, port);
+			CompilerRunner.typeProjectWithServer(context, current);
 		} catch (failure:haxe.Exception) {
-			if (CompilerRunner.probeServer(context, port)) {
+			if (CompilerRunner.probeServer(context, current.port)) {
 				throw failure;
 			}
 			warning("the owned Haxe cache stopped responding; this build is using direct compilation");
@@ -121,6 +126,7 @@ class ManagedCompiler {
 			if (ready && !stopping && child == spawned) {
 				warning("the owned Haxe cache exited; the next rebuild will start a replacement or compile directly");
 				cleanupLease();
+				removeSession();
 				child = null;
 				port = null;
 				compatibilityDigest = null;
@@ -138,6 +144,7 @@ class ManagedCompiler {
 			if (CompilerRunner.probeServer(context, selected)) {
 				try {
 					writeLease(context, selected, digest, spawned.pid);
+					session = CompileServerSession.create(selected);
 					ready = true;
 					fallbackDigest = null;
 					callback(true, true);
@@ -323,12 +330,23 @@ class ManagedCompiler {
 	}
 
 	function clearServer():Void {
+		removeSession();
 		child = null;
 		port = null;
 		compatibilityDigest = null;
 		ready = false;
 		stopping = false;
 		childExited = false;
+	}
+
+	function removeSession():Void {
+		final current = session;
+		session = null;
+		if (current != null) {
+			try {
+				current.remove();
+			} catch (_:haxe.Exception) {}
+		}
 	}
 
 	static function serverDigest(context:ProjectContext):String {

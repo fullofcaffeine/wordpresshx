@@ -1,7 +1,9 @@
 package wordpresshx.cli.project;
 
 typedef PluginMacroInvocation = {
-	final temporaryRoot:String;
+	/** The private directory of this compile, which `PluginMacroRuntime.discard` removes; null for a compile through the server, whose session keeps its directory. */
+	final temporaryRoot:Null<String>;
+
 	final sourceRoot:String;
 	final planPath:String;
 	final projectId:String;
