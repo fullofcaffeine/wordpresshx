@@ -755,7 +755,13 @@ checks before the permission and the handler run:
 For another pattern, write it after a colon: `"/greetings/{name:[a-z-]+}"`
 or `"/items/{id:[^/]+}"`. It is a PCRE that WordPress matches without regard
 to case. It must close every group and character class it opens, so that it
-cannot end the value early, and it may not name a group of its own. Text outside the braces is
+cannot end the value early, it may not name a group of its own, and it may
+not use `\c`, which PCRE reads with the next character as one control
+character (so `\c(` opens no group). The build compiles each route that has
+a pattern of its own with PHP's `preg_match`, as WordPress matches it
+(`'@^' . $route . '$@i'`), using the `php` on the PATH that the PHP quality
+gate also runs. A pattern that PCRE refuses, such as `[z-a]` or `x{2,1}`, is
+then a compile error at the route instead of a route that never matches. Text outside the braces is
 literal: letters, digits, `/`, `-`, `_`, `.` (matched as a dot) and `~`. So
 `"/convert/{grams}"` becomes the route `/convert/(?P<grams>\d+)`, which is what
 the plugin plan and the generated PHP hold.
@@ -830,7 +836,9 @@ Compile errors, each at the line that causes it:
 - a path value without a handler parameter, or a handler parameter that the
   path does not name;
 - a path whose literal text holds a pattern character, such as `(` or `?`, a
-  value named twice, an unclosed `{`, an empty or group-naming pattern, or a
+  value named twice, an unclosed `{`, an empty or group-naming pattern, a
+  pattern that uses `\c`, a pattern that PHP's PCRE refuses (the message
+  quotes PCRE's reason and its offset in the route pattern it shows), or a
   trailing `/`;
 - a duplicate route, also when two paths differ only in the names of their
   values (`/todos/{id}` and `/todos/{key}` match the same requests, and
@@ -838,8 +846,10 @@ Compile errors, each at the line that causes it:
 - an unreachable route: one that an earlier route matches entirely, such as
   `/todos/latest` after `/todos/{name}`, or `/todos/7` after `/todos/{id}`
   with an `Int` id. WordPress calls the first route that matches, so declare
-  the literal route first. Routes with a `{name:pattern}` of their own, and
-  segments that mix literal text and values, are not compared;
+  the literal route first. Routes with a `{name:pattern}` of their own are
+  not compared. A segment that mixes literal text and values, such as
+  `v{id}`, is matched by a `{name}` `String` value in the same place, and
+  otherwise only by an identical segment;
 - an invalid `restNamespace` (a version `v<digits>` is required), a core
   namespace written or derived from the slug, or `restNamespace` without
   routes;
@@ -847,7 +857,12 @@ Compile errors, each at the line that causes it:
 - a capability that is not a `Capability` constant or `Capability.custom`
   with a literal (a `cast` included), a custom name outside the alphabet, and
   `Capability.custom` of `exist`, `do_not_allow`, or a meta capability that
-  WordPress 7.0 checks for one object, such as `edit_post`;
+  WordPress 7.0 checks for one object, such as `edit_post`, or
+  `edit_block` and `edit_template` of reusable blocks and templates. For one
+  that WordPress turns into a primitive capability when it gets no object,
+  the message names that capability: `edit_users` for `edit_user` and the
+  application password capabilities, `activate_plugins` for
+  `activate_plugin`;
 - a parameter type other than `Int` and `String` (an enum abstract
   included), a nullable parameter, an answer that is neither a record nor an
   `Array`, `Null<Array<T>>` (an empty array is `[]`), a value type with no

@@ -559,6 +559,15 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "Rest.get handler negative.RouteRecursiveType.tree answers negative.Node, which contains negative.Node at response "
         "field children item; a REST answer may not contain its own type",
     ),
+    # A generic typedef that holds itself with a longer parameter never repeats
+    # a type; the depth limit stops it, and the message shows only the start
+    # of the place, which repeats one step per level.
+    "RouteGrowingType": (
+        13,
+        "grow",
+        "Rest.get handler negative.RouteGrowingType.grow answers typedefs nested more than 32 deep at response field next "
+        "item field next item field next item ...; a REST answer may not grow without end",
+    ),
     # Enum abstracts are admitted in responses only: path values and hook
     # arguments stay String, Int, and Bool.
     "RouteEnumParameter": (
@@ -655,6 +664,29 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         "Rest.get path /todos/{id:\\d+)(x} gives {id} a pattern that closes a group that it did not open, which would "
         "end the value early",
     ),
+    # PCRE reads \c and the next character as one control character, so the
+    # balance check above could not see where the value's group ends.
+    "RoutePatternControlEscape": (
+        8,
+        '"/todos/{id:\\\\c(\\\\d+)(x\\\\c)}"',
+        "Rest.get path /todos/{id:\\c(\\d+)(x\\c)} gives {id} a pattern that uses \\c, which PCRE reads together with "
+        "the next character as one control character, so the ( of \\c( opens no group; write the character as \\xHH",
+    ),
+    # The build compiles a route with a pattern of its own with PHP's
+    # preg_match, as WordPress 7.0 matches it; the reasons and offsets are
+    # PCRE2's, counted from the ^ of the shown pattern.
+    "RoutePatternRangeOrder": (
+        8,
+        '"/tags/{name:[z-a]+}"',
+        "Rest.get path /tags/{name:[z-a]+} gives WordPress the route pattern ^/hook-tracer/v1/tags/(?P<name>[z-a]+)$, "
+        "which PHP's PCRE refuses: range out of order in character class at offset 35",
+    ),
+    "RoutePatternQuantifierOrder": (
+        8,
+        '"/tags/{name:x{2,1}}"',
+        "Rest.get path /tags/{name:x{2,1}} gives WordPress the route pattern ^/hook-tracer/v1/tags/(?P<name>x{2,1})$, "
+        "which PHP's PCRE refuses: numbers out of order in {} quantifier at offset 36",
+    ),
     "RouteDuplicateValue": (7, '"/todos/{id}/{id}"', "Rest.get path /todos/{id}/{id} names {id} twice"),
     "RouteUnbalancedPath": (7, '"/todos/{id"', "Rest.get path /todos/{id leaves {id open; close it with }"),
     "RoutePathTrailingSlash": (
@@ -691,6 +723,20 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str]] = {
         'Capability.custom("edit_post")',
         'Capability.custom("edit_post") is refused: WordPress checks it for one object, whose ID a route\'s permission '
         "check does not pass, so the check always fails",
+    ),
+    # Without a user ID, map_meta_cap checks edit_users for edit_user; the message names it.
+    "RouteCapabilityPrimitive": (
+        9,
+        'Capability.custom("edit_user")',
+        'Capability.custom("edit_user") is refused: WordPress checks it for one object, whose ID a route\'s permission '
+        "check does not pass; without one it checks the primitive capability edit_users, so require edit_users instead",
+    ),
+    # The wp_template post type's meta capability, which map_meta_cap reads as edit_post.
+    "RouteCapabilityTemplate": (
+        9,
+        'Capability.custom("edit_template")',
+        'Capability.custom("edit_template") is refused: WordPress checks it for one object, whose ID a route\'s '
+        "permission check does not pass, so the check always fails",
     ),
     "RouteMissingHandler": (
         7,
@@ -1665,12 +1711,13 @@ final class RouteCapabilityCast {
 }
 """,
     ),
-    # An inline constant made with cast is not a Capability constant.
+    # An inline constant made with cast is not a Capability constant, and
+    # Capability.custom would refuse its name, so the message does not suggest it.
     "RouteCapabilityInlineCast": (
         8,
         "Everyone",
-        'UserCan needs a Capability constant, such as UserCan(EditPosts), or Capability.custom("exist") for a capability '
-        "that the constants do not list",
+        "UserCan needs a Capability constant, such as UserCan(EditPosts), and `exist` is none; nor can Capability.custom "
+        "name it: every user has it, so the route would be public; use Public",
         """package negative;
 
 import wordpresshx.WordPress;

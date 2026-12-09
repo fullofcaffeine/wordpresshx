@@ -328,7 +328,10 @@ reads each parameter from the matched path only (`get_url_params()`), because
 rejects a string that is not valid UTF-8. The resulting pattern must stay in a
 subset of PCRE in which every named group captures whenever the route matches:
 plain, `(?:...)`, and lookaround groups, with no optional or alternated named
-group and no `\Q...\E`, comments, inline flags, or POSIX classes.
+group and no `\Q...\E`, `\c` control escapes, comments, inline flags, or
+POSIX classes. The build also compiles each route that has a pattern of its
+own with PHP's `preg_match`, as `WP_REST_Server::match_request_to_handler`
+matches it, and refuses a pattern that PCRE refuses at the route.
 
 The handler returns a record or an `Array`. Inside it a value is a `String`,
 an `Int`, a `Bool`, an enum abstract over `String` or `Int`, a record, or an
