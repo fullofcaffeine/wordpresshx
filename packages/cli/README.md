@@ -189,7 +189,9 @@ that status 6 (`WPHX2001`) means the Haxe compiler could not start. Note that
   for example with `Sys.exit`, so the run stopped before its last line; the
   tests ran longer than 300 s; or they printed more than 64 MiB.
 - `WPHX2002`: Haxe reported an error: a compile error, or an exception outside
-  a test, such as in a static initializer. The message is Haxe's. A call to a
+  a test, such as in a static initializer. The message is Haxe's, and the
+  diagnostic points at its first error's file, line and column (see
+  [Diagnostics and source positions](#diagnostics-and-source-positions)). A call to a
   function that has no body on the interpreter, such as an SDK function that
   only the PHP build implements, is named as such.
 - `WPHX2004`: a test root has no `*Test.hx` module, a module path is not a
