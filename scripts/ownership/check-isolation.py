@@ -25,7 +25,6 @@ ALLOWED_NODE_REFERENCES_BY_SOURCE = {
 ALLOWED_SYNTAX_CALLS = {
     NODE_GLOBALS: {("code", '"process"')},
     Path("wordpresshx/cli/ownership/ArtifactOwner.hx"): {
-        ("code", '"{0}.versions.node"'),
         ("code", '"{0}.code"'),
     },
     Path("wordpresshx/cli/ownership/OwnershipJson.hx"): {
@@ -515,13 +514,13 @@ def scan_source(source_path: Path, source_root: Path) -> list[str]:
         if (
             len(node_globals_calls) != 2
             or len(exact_calls) != 2
-            or len(process_value_references) != 4
+            or len(process_value_references) != 3
             or len(platform_references) != 2
         ):
             violations.append(
                 f"{source_path}:1: audited Node process boundary changed; "
-                "expected two direct process reads, one local binding, one "
-                "version interpolation, and two platform reads"
+                "expected two direct process reads, one local binding, and "
+                "two platform reads"
             )
     else:
         for match in node_globals_calls:
@@ -716,7 +715,6 @@ def scan_process_boundary(
     allowed_node_process = list(
         re.finditer(
             r"(?<![A-Za-z0-9_$])nodeProcess(?=\s*=\s*process\s*;)|"
-            r"(?<![A-Za-z0-9_$])nodeProcess(?=\.versions\.node\b)|"
             r"(?<![A-Za-z0-9_$])nodeProcess(?=\.platform\b)",
             masked,
         )
@@ -724,13 +722,12 @@ def scan_process_boundary(
     if (
         len(process_references) != 2
         or len(allowed_process) != 2
-        or len(node_process_references) != 4
-        or len(allowed_node_process) != 4
+        or len(node_process_references) != 3
+        or len(allowed_node_process) != 3
     ):
         violations.append(
             f"{module}:1: emitted audited process boundary changed; expected "
-            "one process binding, one process.pid read, one Node version read, "
-            "and two platform reads"
+            "one process binding, one process.pid read, and two platform reads"
         )
     return violations
 

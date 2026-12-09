@@ -2,8 +2,8 @@
 set -euo pipefail
 
 # Run the README quick start without a terminal, from the repository root of
-# a checkout whose prerequisites are installed (Lix with Haxe 4.3.7, Node
-# 22.17.0, PHP 8, Python 3, curl and Docker with Compose v2):
+# a checkout whose prerequisites are installed (Lix with Haxe 4.3.7, a Node
+# in ^22.17.0 || ^24.11.0 || ^26.1.0, PHP 8, Python 3, curl and Docker with Compose v2):
 #
 #   npm --prefix packages/cli run build
 #   (cd packages/cli && npm link)

@@ -59,7 +59,7 @@
   "verification": {
     "command": "bash scripts/ownership/test.sh",
     "compileReplayCount": 2,
-    "exactNodeVersion": "22.17.0",
+    "containerNodeVersion": "22.17.0",
     "positiveInvocationCount": 17,
     "negativeInvocationCount": 26,
     "crashCheckpointCount": 13,
