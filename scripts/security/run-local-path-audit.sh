@@ -1,13 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+source "$(dirname "${BASH_SOURCE[0]}")/local-path-patterns.sh"
+
 repository_root="$(git rev-parse --show-toplevel)"
-mac_users="/Us""ers/"
-linux_home="/ho""me/"
-mac_temp="/var/fol""ders/"
-mac_private_temp="/private/var/fol""ders/"
-windows_users='[A-Za-z]:\\Us''ers\\'
-absolute_local_pattern="(${mac_users}[^[:space:]\"'<>]+|${linux_home}[^[:space:]\"'<>]+|${mac_temp}[^[:space:]\"'<>]+|${mac_private_temp}[^[:space:]\"'<>]+|${windows_users}[^[:space:]\"'<>]+)"
 
 # Every line that ever existed in reachable history was added by some commit,
 # so reading each commit's diff once covers the same content as checking out

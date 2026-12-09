@@ -86,35 +86,22 @@ expect_rejected "${mac_users}../example/project" "segment of two dots"
 expect_rejected "${mac_temp}...${linux_home}example/project" "real home directory after an elided prefix"
 expect_rejected "${mac_users}.../a and ${mac_users}example/b" "real path beside an elided path"
 
-# Windows writes either separator, and a path copied from a JSON log arrives
-# with its backslashes already doubled, so the JSON fixture holds four.
+# The elision rule holds for every spelling of a prefix. Which spellings are
+# machine-local paths at all is tested for all three path checks in
+# scripts/security/test-local-path-patterns.sh.
 windows_users_slashes='C:/Us''ers/'
-expect_rejected "${windows_users_slashes}example/project" "Windows user folder with forward slashes"
-expect_rejected 'C:\Us''ers/example/project' "Windows user folder, backslash then slash"
-expect_rejected 'C:/Us''ers\example\project' "Windows user folder, slash then backslash"
-expect_rejected 'C:\\Us''ers\\example\\project' "Windows user folder copied from a JSON log"
 expect_rejected "${windows_users}"'...\a and '"${windows_users}"'example\b' "real Windows path beside an elided one"
 expect_accepted "${windows_users_slashes}.../workspace/project" "elided Windows user folder with forward slashes"
 expect_accepted 'C:\Us''ers/...\workspace' "elided Windows user folder with mixed separators"
+expect_accepted 'c:\us''ers\...\workspace' "elided Windows user folder in lowercase"
 
 # A path copied from JSON whose encoder escapes each slash, as PHP's
 # json_encode does by default.
 escaped_mac_users='\/Us''ers\/'
-escaped_linux_home='\/ho''me\/'
-escaped_mac_temp='\/var\/fol''ders\/'
 escaped_mac_private_temp='\/private\/var\/fol''ders\/'
-expect_rejected "${escaped_mac_users}example\/project" "macOS user folder with escaped slashes"
-expect_rejected "${escaped_linux_home}example\/project" "Linux home with escaped slashes"
-expect_rejected "${escaped_mac_temp}ab\/xyz123\/T\/example-plugin" "macOS temporary folder with escaped slashes"
-expect_rejected "${escaped_mac_private_temp}ab\/xyz123\/T\/example-plugin" "private macOS temporary folder with escaped slashes"
 expect_rejected "${escaped_mac_users}...\/a and ${escaped_mac_users}example\/b" "escaped real path beside an escaped elided path"
 expect_accepted "${escaped_mac_users}...\/workspace\/project" "elided macOS user folder with escaped slashes"
 expect_accepted "${escaped_mac_private_temp}...\/example-plugin" "elided private macOS temporary folder with escaped slashes"
-
-# Ordinary text with escaped backslashes is not a machine-local path.
-expect_accepted 'C:\Program Files\PHP\php.exe' "Windows path outside the user folders"
-expect_accepted 'the route regex /convert/(?P<grams>\\d+) matches digits' "regex with an escaped backslash"
-expect_accepted 'the scanner pattern [A-Za-z]:\\Us''ers\\[^[:space:]]+' "note that quotes a Windows path pattern"
 
 # The scanner also reads lines that were not written by a JSON encoder.
 expect_raw_line_rejected '{"id":"example-case","description":"working dir C:\Us''ers\example\project"}' "single backslashes, not JSON-encoded"

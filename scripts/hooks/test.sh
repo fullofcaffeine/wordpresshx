@@ -6,6 +6,7 @@ repository_root="$(git rev-parse --show-toplevel)"
 bash "${repository_root}/scripts/ci/check-security-tooling.sh"
 bash "${repository_root}/scripts/lint/hx-format-guard.sh" --tool-only
 bash "${repository_root}/scripts/lint/local-path-guard-staged.sh" --self-test
+bash "${repository_root}/scripts/security/test-local-path-patterns.sh"
 bash "${repository_root}/scripts/security/run-gitleaks.sh" --staged
 
 configured_hooks_path="$(git -C "${repository_root}" config --get core.hooksPath || true)"
