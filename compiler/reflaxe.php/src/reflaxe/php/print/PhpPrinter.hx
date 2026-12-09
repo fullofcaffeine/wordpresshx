@@ -434,6 +434,7 @@ class PhpPrinter {
 			case PhpCallableArray(target, method):
 				"array( " + printExpr(target, depth) + ", " + quote(method.value) + " )";
 			case PhpParenthesized(inner): "( " + printExpr(inner, depth) + " )";
+			case PhpCommented(text, inner): "/* " + comment(text) + " */ " + printExpr(inner, depth);
 			case PhpBinop(op, left, right):
 				printBinaryOperand(op, left, false, depth)
 				+ " "
@@ -512,6 +513,8 @@ class PhpPrinter {
 			case PhpTernary(_, _, _): TERNARY_POWER;
 			case PhpAssignExpr(_, _): ASSIGNMENT_POWER;
 			case PhpRequire(_, _): REQUIRE_POWER;
+			// A comment binds as the value it precedes.
+			case PhpCommented(_, inner): bindingPower(inner);
 			case _: ATOM_POWER;
 		}
 	}
