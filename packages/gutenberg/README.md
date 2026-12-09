@@ -390,10 +390,14 @@ attribute schema before publication.
 `StaticBlock.register` is the block's one declaration. Besides `name`, `edit`,
 `save`, and the optional ordered `deprecations`, it takes the same `block.json`
 metadata as `Block.define` (`title` and `category` are required), except
-`assets`: the block's editor script is the adjacent `editor.js` bundle. With
+`assets`: the block's editor script is the adjacent `editor.js` bundle, or the
+script that `-D wordpress_hx_block_editor_script=<path from the plugin root>`
+names, which several blocks can share. With
 `-D wordpress_hx_static_block_output=<directory>` the same compilation writes
-`blocks/<slug>/block.json`. `wphx build` uses this form for plugin projects; see
-the CLI README.
+`blocks/<slug>/block.json`. `category` is a `BlockCategory` value, written as
+`BlockCategory.Text` or, where the expected type resolves it, as `Text`. In a
+WordPressHx plugin, `WordPress.plugin({blocks: [...]})` declares the block and
+writes this call; see the CLI README.
 
 ```haxe
 StaticBlock.register(NoteAttributes, {
@@ -405,29 +409,22 @@ StaticBlock.register(NoteAttributes, {
 });
 ```
 
-`DynamicBlock.register` declares a dynamic block the same way, with no `save`
-and no deprecations. Its `render` field is the full path of the server
-function that renders the front end, in the package that
-`-D wordpress_hx_block_render_package` names (for `wphx build`, the plugin's
-markup package). The browser compile reads that path but does not type the
-function, which is server HXX; it checks that the path is in the render
-package and that the module file exists (`WPX6122`), and it registers only the
-`edit` view, so Gutenberg's default `save` stores the block as a comment with
-its attributes. Every attribute must be a `String`, `Int`, or `Bool` with a
-default and no `@:wpSource` (`WPX6121`). The static block plan records
-the render function and its parameters (the attribute names, in declaration
-order) for the server compile, which checks the function. Static and dynamic
-blocks share one plan, one `block.json` emitter, and the
-`wordpress_hx_static_block_limit` count. See the CLI README for the server
-half.
+`DynamicBlock.register` declares the browser half of a dynamic block the same
+way, with no `save` and no deprecations: it registers only the `edit` view, so
+Gutenberg's default `save` stores the block as a comment with its attributes,
+and a server function renders the front end. Every attribute must be a
+`String`, `Int`, or `Bool` with a default and no `@:wpSource` (`WPX6121`).
+Static and dynamic blocks share one plan, which records each block's kind and
+attributes class in registration order, and one `block.json` emitter. In a
+WordPressHx plugin, `Blocks.dynamicBlock` in `WordPress.plugin` names and
+checks the server render function and writes this call; see the CLI README.
 
 ```haxe
 DynamicBlock.register(CardAttributes, {
   name: "typed-cards/card",
   title: "Typed card",
-  category: BlockCategory.Widgets,
-  edit: Card.edit,
-  render: typed.cards.markup.CardView.render
+  category: Widgets,
+  edit: Card.edit
 });
 ```
 

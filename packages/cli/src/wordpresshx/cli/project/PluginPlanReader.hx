@@ -99,7 +99,7 @@ class PluginPlanReader {
 		checkLifecycle(plan, context, signatures, classes);
 		checkRoutes(plan, context, classes);
 		checkAdapterNames(plan);
-		checkBlockRenders(plan, context, classes);
+		checkBlocks(plan, context, classes);
 	}
 
 	/**
@@ -364,39 +364,83 @@ class PluginPlanReader {
 	}
 
 	/**
-		The settings each dynamic block's render function takes after its
-		attributes. The editor entry names the render function and the stock
-		compile records its settings; the reflaxe.php compile later checks the
-		whole signature against the attributes and these settings, so a
-		rewritten entry that still names declared settings fails there.
+		Recheck each block as the macro checked it: a valid, unique name and
+		directory, an attributes class, and for a dynamic block the fields of
+		its attributes record (String, Int, or Bool) and a render function of
+		the markup package that takes the record and then settings classes.
+		The editor compile's `block.json` attributes must equal these fields
+		(PluginEditorBuild), and the reflaxe.php compile checks the render
+		function itself.
 	**/
-	static function checkBlockRenders(plan:PluginPlan, context:ProjectContext, classes:Map<String, Bool>):Void {
-		final blocks = new Map<String, Bool>();
-		for (render in plan.blockRenders) {
-			if (!PluginPlanRules.validBlockName(render.block) || blocks.exists(render.block)) {
-				invalid("plugin block render names an invalid or duplicated block");
+	static function checkBlocks(plan:PluginPlan, context:ProjectContext, classes:Map<String, Bool>):Void {
+		final names = new Map<String, Bool>();
+		final directories = new Map<String, Bool>();
+		final renders = new Map<String, Bool>();
+		for (block in plan.blocks) {
+			final label = "plugin block " + block.name;
+			if (!PluginPlanRules.validBlockName(block.name) || names.exists(block.name)) {
+				invalid("plugin block names an invalid or duplicated block");
 			}
-			blocks.set(render.block, true);
+			names.set(block.name, true);
+			final directory = block.name.substr(block.name.indexOf("/") + 1);
+			if (directories.exists(directory)) {
+				invalid(label + " shares its directory blocks/" + directory + " with another block");
+			}
+			directories.set(directory, true);
+			if (!PluginPlanRules.haxeTypePath(block.attributes)) {
+				invalid(label + " attributes class is not a Haxe type path");
+			}
+			sourceRange(block.location, context, label);
+			final render = block.render;
+			if (render == null) {
+				if (block.fields.length > 0) {
+					invalid(label + " is static but records attribute fields");
+				}
+				continue;
+			}
+			if (block.fields.length == 0) {
+				invalid(label + " is dynamic but records no attribute fields");
+			}
+			final fieldNames = new Map<String, Bool>();
+			for (field in block.fields) {
+				if (!PluginPlanRules.haxeIdentifier(field.name)
+					|| fieldNames.exists(field.name)
+					|| !PhpTargetRules.acceptsParameter(field.name)) {
+					invalid(label + " attribute field name is not a unique Haxe identifier PHP accepts");
+				}
+				fieldNames.set(field.name, true);
+				switch field.type {
+					case HookString | HookInt | HookBool:
+					case HookVoid | HookMarkup:
+						invalid(label + " attribute field " + field.name + " is not String, Int, or Bool");
+				}
+			}
 			if (!PluginPlanRules.haxeTypePath(render.className)
 				|| !PluginPlanRules.haxeIdentifier(render.methodName)
 				|| !StringTools.startsWith(render.className, PluginMarkupCompiler.packageName(context) + ".")) {
-				invalid("plugin block render of " + render.block + " is not a static method of the markup package");
+				invalid(label + " render function is not a static method of the markup package");
 			}
-			checkSettingsParameters([], render.settings, classes, "plugin block render of " + render.block);
+			if (!PluginPlanRules.haxeIdentifier(render.attributesName) || !PhpTargetRules.acceptsParameter(render.attributesName)) {
+				invalid(label + " render attributes parameter name is not a Haxe identifier PHP accepts");
+			}
+			sourceRange(render.location, context, label + " render function");
+			checkSettingsParameters([{name: render.attributesName, type: HookString}], render.settings, classes, label + " render function");
+			final method = PhpTargetRules.adapterMethodKey(PhpTargetRules.renderMethod(block.name));
+			if (renders.exists(method)) {
+				invalid(label + " render adapter has the PHP name of another block's render adapter");
+			}
+			renders.set(method, true);
 		}
 	}
 
 	/**
 		No hook callback, route handler, or generated permission check may take
-		the name of a method generated for a settings page: they all become
-		methods of one PHP adapter class, whose method names are
-		case-insensitive.
+		the name of a method generated for a settings page or of a block's
+		render adapter: they all become methods of one PHP adapter class,
+		whose method names are case-insensitive.
 	**/
 	static function checkAdapterNames(plan:PluginPlan):Void {
-		if (plan.settingsPages.length == 0) {
-			return;
-		}
-		var generated = PhpTargetRules.settingsRegistrationMethods();
+		var generated = plan.settingsPages.length == 0 ? [] : PhpTargetRules.settingsRegistrationMethods();
 		for (page in plan.settingsPages) {
 			generated = generated.concat(PhpTargetRules.settingsPageMethods(page.slug, [for (setting in page.settings) setting.name]));
 		}
@@ -420,6 +464,12 @@ class PluginPlanReader {
 			final owner = taken.get(method);
 			if (owner != null) {
 				invalid(owner + " has the name of a generated settings page adapter method");
+			}
+		}
+		for (block in plan.blocks) {
+			final owner = block.render == null ? null : taken.get(PhpTargetRules.adapterMethodKey(PhpTargetRules.renderMethod(block.name)));
+			if (owner != null) {
+				invalid(owner + " has the name of the render adapter of block " + block.name);
 			}
 		}
 	}

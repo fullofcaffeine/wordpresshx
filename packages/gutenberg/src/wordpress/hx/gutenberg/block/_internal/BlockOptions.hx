@@ -3,6 +3,7 @@ package wordpress.hx.gutenberg.block._internal;
 #if macro
 import haxe.macro.Context;
 import haxe.macro.Expr;
+import haxe.macro.Type;
 import haxe.macro.TypeTools;
 import wordpress.hx.build._internal.JsonValue;
 import wordpress.hx.build._internal.JsonValue.JsonField;
@@ -17,6 +18,17 @@ import wordpress.hx.gutenberg.block._internal.BlockModel.OwnedAsset;
 /** Parses the closed ergonomic Haxe authoring object into a typed block draft. */
 class BlockOptions {
 	static final SLUG = ~/^[a-z][a-z0-9-]*$/;
+
+	/** The `BlockCategory` values and the category each one writes. */
+	static final CATEGORY_NAMES = [
+		"Text" => "text",
+		"Media" => "media",
+		"Design" => "design",
+		"Widgets" => "widgets",
+		"Theme" => "theme",
+		"Embed" => "embed"
+	];
+
 	static final SEMVER = ~/^[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[0-9A-Za-z.-]+)?$/;
 	static final ATTRIBUTE_NAME = ~/^[A-Za-z][A-Za-z0-9]*$/;
 
@@ -123,14 +135,16 @@ class BlockOptions {
 	public static function registeredDraft(profile:BlockProfile, attributes:Array<BlockAttribute>, fields:Map<String, Expr>, position:Position):BlockDraft {
 		return draft(profile, attributes, fields, position, name -> {
 			final slug = name.substr(name.indexOf("/") + 1);
+			// One editor script may serve several blocks: -D wordpress_hx_block_editor_script=<path from the plugin root>.
+			final shared = Context.definedValue("wordpress_hx_block_editor_script");
 			final editorScript:OwnedAsset = {
 				id: slug + "-editor",
 				blockName: name,
 				metadataKey: "editorScript",
 				kind: "script",
 				referenceKind: FileReference,
-				reference: "file:./editor.js",
-				path: "blocks/" + slug + "/editor.js",
+				reference: shared == null ? "file:./editor.js" : "file:../../" + shared,
+				path: shared == null ? "blocks/" + slug + "/editor.js" : shared,
 				owner: name,
 				capabilityId: "",
 				sha256: ""
@@ -211,18 +225,37 @@ class BlockOptions {
 		return result;
 	}
 
+	/**
+		A `BlockCategory` value, written as `BlockCategory.Widgets` or, where
+		the expected type resolves it, as `Widgets`.
+	**/
 	static function categoryValue(expression:Expr):String {
-		requireType(expression, "wordpress.hx.gutenberg.block.BlockCategory", "WPX6027", "block category");
-		final value = switch terminalName(expression) {
-			case "Text": "text";
-			case "Media": "media";
-			case "Design": "design";
-			case "Widgets": "widgets";
-			case "Theme": "theme";
-			case "Embed": "embed";
-			case _: fail("WPX6027", "category must use a typed BlockCategory value", expression.pos);
+		final typed = try {
+			Context.typeExpr(macro @:pos(expression.pos) ($expression : wordpress.hx.gutenberg.block.BlockCategory));
+		} catch (_:haxe.Exception) {
+			null;
 		};
+		final name = typed == null ? null : categoryField(typed);
+		if (name == null) {
+			fail("WPX6027", "block category must use wordpress.hx.gutenberg.block.BlockCategory, found " + TypeTools.toString(Context.typeof(expression)),
+				expression.pos);
+		}
+		final value = CATEGORY_NAMES.get(name);
+		if (value == null) {
+			fail("WPX6027", "category must use a typed BlockCategory value", expression.pos);
+		}
 		return value;
+	}
+
+	/** The `BlockCategory` value a typed category expression names, or null. */
+	static function categoryField(expression:TypedExpr):Null<String> {
+		return switch expression.expr {
+			case TParenthesis(inner) | TCast(inner, null) | TMeta(_, inner): categoryField(inner);
+			case TField(_, FStatic(owner, field)) if (owner.get().module == "wordpress.hx.gutenberg.block.BlockCategory"): field.get().name;
+			// An enum abstract value may arrive inlined as its constant.
+			case TConst(TString(value)): Lambda.find([for (name in CATEGORY_NAMES.keys()) name], name -> CATEGORY_NAMES.get(name) == value);
+			case _: null;
+		};
 	}
 
 	static function optionalBlockNames(fields:Map<String, Expr>, name:String):Array<String> {

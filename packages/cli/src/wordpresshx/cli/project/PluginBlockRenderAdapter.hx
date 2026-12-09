@@ -13,6 +13,7 @@ import reflaxe.php.ir.PhpType;
 import reflaxe.php.ir.PhpVisibility;
 import wordpresshx.cli.project.PluginBlockRender.PluginBlockAttribute;
 import wordpresshx.cli.project.PluginEditorBuild.PluginEditorBlock;
+import wordpresshx.plan.PhpTargetRules;
 import wordpresshx.plan.PluginPlan;
 
 /** Native `render_callback` adapter for one dynamic block. */
@@ -26,10 +27,7 @@ class PluginBlockRenderAdapter {
 
 	/** `render` and the block's slug in PascalCase: `typed-cards/card` gets `renderCard`. */
 	public static function methodName(block:PluginEditorBlock):String {
-		return "render" + [
-			for (part in block.slug.split("-"))
-				if (part.length > 0) part.substr(0, 1).toUpperCase() + part.substr(1)
-		].join("");
+		return PhpTargetRules.renderMethod(block.name);
 	}
 
 	/**
@@ -48,12 +46,16 @@ class PluginBlockRenderAdapter {
 		value, and reports the call through `_doing_it_wrong()` (shown when
 		WP_DEBUG is on).
 
-		After the attributes, the render function takes the settings objects
-		the plan records for it; the adapter passes each one as a record built
-		from the stored settings (PluginSettingsAdapter.record).
+		The render function takes the attributes as one record, which
+		reflaxe.php represents as an array keyed by field name, so the adapter
+		passes the checked values as one array in the record's field order.
+		After it come the settings objects the plan records, each a record
+		built from the stored settings (PluginSettingsAdapter.record). Every
+		field is a String, Int or Bool that the adapter checked, so stored
+		attributes can never fill a field of a brand type such as ServerMarkup
+		(the macro refuses other field types).
 	**/
-	public static function method(plan:PluginPlan, block:PluginEditorBlock, render:PluginBlockRender, markupClass:String,
-			settings:Array<PluginSettingsParameter>):PhpMethod {
+	public static function method(plan:PluginPlan, block:PluginEditorBlock, render:PluginBlockRender, markupClass:String):PhpMethod {
 		final source = PluginPhpTarget.source(plan.location);
 		final name = methodName(block);
 		final locals:Array<PhpStmt> = [
@@ -64,8 +66,12 @@ class PluginBlockRenderAdapter {
 		for (parameter in render.parameters) {
 			matches = PluginHookAdapter.typeCheck(matches, hookValue(parameter), PhpVar(parameter.name));
 		}
+		final record = PhpLongArray([
+			for (parameter in render.parameters)
+				{key: PhpString(parameter.name), value: PhpVar(parameter.name)}
+		]);
 		final call = PhpReturn(PhpStaticCall("\\" + markupClass, render.methodName,
-			[for (parameter in render.parameters) PhpVar(parameter.name)].concat([for (parameter in settings) PluginSettingsAdapter.record(plan, parameter)])));
+			[record].concat([for (parameter in render.settings) PluginSettingsAdapter.record(plan, parameter)])));
 		final typed:Array<PhpStmt> = matches == null ? [call] : [PhpIf(matches, [call])];
 		final signature = "(" + [
 			for (parameter in render.parameters)

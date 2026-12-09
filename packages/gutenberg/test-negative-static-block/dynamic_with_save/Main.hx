@@ -10,8 +10,7 @@ class Main {
 			title: "Negative fixture",
 			category: BlockCategory.Widgets,
 			edit: Card.edit,
-			save: Card.edit,
-			render: cards.markup.CardView.render
+			save: Card.edit
 		});
 	}
 }

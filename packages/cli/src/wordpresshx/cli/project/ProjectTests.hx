@@ -52,7 +52,7 @@ class ProjectTests {
 	public static function run(context:ProjectContext, events:CliEventStream, json:Bool):Int {
 		events.stageStarted(STAGE, CliJson.object([]));
 		final classes = inTestStage(() -> testClasses(context));
-		final markupArguments = inTestStage(() -> PluginMarkupCompiler.stockArguments(context));
+		final markupArguments = inTestStage(() -> CompilerRunner.serverArguments(context));
 		final invocation = inTestStage(() -> PluginMacroRuntime.prepareTests(context));
 		final arguments = PluginMacroRuntime.compilerArguments(invocation).concat(markupArguments);
 		for (root in context.bootstrap.sourceRoots.concat(context.bootstrap.testRoots)) {

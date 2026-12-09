@@ -18,8 +18,7 @@ class Main {
 			name: "wordpresshx/filter",
 			title: "Negative fixture",
 			category: BlockCategory.Widgets,
-			edit: edit,
-			render: cards.markup.CardView.render
+			edit: edit
 		});
 	}
 }

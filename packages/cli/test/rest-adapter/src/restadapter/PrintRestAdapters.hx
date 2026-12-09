@@ -187,7 +187,7 @@ final class PrintRestAdapters {
 			hooks: [],
 			routes: routes,
 			settingsPages: [],
-			blockRenders: [],
+			blocks: [],
 			lifecycle: {
 				activate: null,
 				deactivate: null,

@@ -1,29 +1,19 @@
 package typed.news.editor;
 
-import wordpress.hx.gutenberg.block.BlockProps;
-import wordpress.hx.gutenberg.block.EditAttributes;
-import wordpress.hx.gutenberg.block.EditProps;
-import wordpress.hx.gutenberg.block.PlainText;
-import wordpress.hx.gutenberg.block.SaveProps;
-import wordpress.hx.gutenberg.browser.BrowserNode;
-
-/** Editor and saved views of the note block. */
+/**
+	The note block's one attribute; WordPress reads it back from the saved
+	paragraph. A static block's attributes class may live in the editor
+	package, because only the editor compile reads its fields; the block's
+	name, typed-news/note, comes from the class name.
+**/
 final class Note {
-	public static function edit(props:EditProps<NoteAttributes>):BrowserNode {
-		return <aside {...BlockProps.edit({className: "typed-note"})}>
-			<PlainText
-				ariaLabel="Note message"
-				className="typed-note__message"
-				onChange={next -> EditAttributes.set(props, selected -> selected.message, next)}
-				placeholder="Write a note"
-				value={props.attributes.message}
-			/>
-		</aside>;
-	}
+	@:wpSource(wordpress.hx.gutenberg.block.AttributeSource.Text)
+	@:wpSelector(".typed-note__message")
+	@:wpRole(wordpress.hx.gutenberg.block.AttributeRole.Content)
+	@:wpDefault("")
+	public final message:String;
 
-	public static function save(props:SaveProps<NoteAttributes>):BrowserNode {
-		return <aside {...BlockProps.save({className: "typed-note"})}>
-			<p class="typed-note__message">{props.attributes.message}</p>
-		</aside>;
+	private function new(message:String) {
+		this.message = message;
 	}
 }

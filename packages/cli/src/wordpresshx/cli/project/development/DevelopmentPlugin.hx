@@ -35,10 +35,11 @@ class DevelopmentPlugin {
 			expected.set(relativeDirectory + "/" + file.relativePath, file.bytes);
 		}
 		for (block in blocks) {
-			final directory = relativeDirectory + "/blocks/" + block.slug + "/";
-			expected.set(directory + "block.json", Buffer.from(block.metadata, "utf8"));
-			expected.set(directory + "editor.js", null);
-			expected.set(directory + "editor.asset.php", null);
+			expected.set(relativeDirectory + "/blocks/" + block.slug + "/block.json", Buffer.from(block.metadata, "utf8"));
+		}
+		if (blocks.length > 0) {
+			expected.set(relativeDirectory + "/" + PluginEditorBuild.EDITOR_SCRIPT, null);
+			expected.set(relativeDirectory + "/" + PluginEditorBuild.EDITOR_ASSET, null);
 		}
 		final expectedFiles = [for (path in expected.keys()) path];
 		expectedFiles.sort((left, right) -> left < right ? -1 : left > right ? 1 : 0);

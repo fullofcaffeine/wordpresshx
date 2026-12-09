@@ -146,6 +146,86 @@ typedef PluginOptions = {
 		still runs.
 	**/
 	@:optional final keepDataOnUninstall:Bool;
+
+	/**
+		Gutenberg blocks, in inserter registration order. Each entry is one
+		`Blocks.dynamicBlock` or `Blocks.staticBlock` call. wphx writes a
+		`block.json` for each block, one editor script that registers all of
+		them, and the PHP that registers each block with WordPress.
+	**/
+	@:optional final blocks:Array<BlockRegistration>;
+}
+
+/** Compile-time marker for one collected block. */
+final class BlockRegistration {
+	/** The value every `Blocks.dynamicBlock` and `Blocks.staticBlock` call expands to; never emitted. */
+	@:noCompletion public static final collected:BlockRegistration = null;
+
+	function new() {}
+}
+
+/**
+	A Gutenberg block of the plugin. List it in
+	`WordPress.plugin({blocks: [...]})`.
+
+	The first argument is the block's attributes class: each public field is
+	one attribute, and its initializer gives the type and the default. The
+	block's name is the plugin slug and the class name in lowercase words
+	joined by hyphens: `Recipe` in `recipe-cards` is `recipe-cards/recipe`.
+	WordPress stores the name in every post that uses the block, so once the
+	block is in use, keep it with `name: "recipe-cards/recipe"` if the class
+	is renamed.
+
+	The edit view (and a static block's save view) is browser code in the
+	editor package, `<entry package>.editor`, which only the editor compile
+	types. A dynamic block's render function is server HXX in the markup
+	package, `<entry package>.markup`, which only the server compiles type.
+	Each compile sees the other side's package as empty classes, so Site.hx
+	may import both.
+**/
+final class Blocks {
+	/**
+		A block whose front end the server renders on every page view, from
+		the attributes that the post stores:
+
+		```haxe
+		Blocks.dynamicBlock(Recipe, {
+			title: "Recipe card",
+			category: Widgets,
+			edit: RecipeEditor.edit,
+			render: RecipeCard.render
+		})
+		```
+
+		`render` is a public static function of the markup package that takes
+		the attributes class first, then any settings classes, and returns
+		`ServerMarkup`. The attributes class is a `@:structInit final class`
+		whose fields are `String`, `Int` or `Bool`, as a settings class is.
+		The other fields are the block's `block.json` metadata.
+	**/
+	public static macro function dynamicBlock(attributes:Expr, options:Expr):ExprOf<BlockRegistration> {
+		return WordPress.collectBlock(true, attributes, options);
+	}
+
+	/**
+		A block whose front end is the HTML its `save` view writes into the
+		post:
+
+		```haxe
+		Blocks.staticBlock(Note, {title: "Note", category: Text, edit: NoteViews.edit, save: NoteViews.save})
+		```
+
+		`deprecations` lists earlier saved forms as
+		`Blocks.deprecated(OldNote, {version: "1.0.0", save: ..., migrate: ...})`.
+	**/
+	public static macro function staticBlock(attributes:Expr, options:Expr):ExprOf<BlockRegistration> {
+		return WordPress.collectBlock(false, attributes, options);
+	}
+
+	/** An earlier saved form of a static block, listed only in its `deprecations`. */
+	public static macro function deprecated(attributes:Expr, options:Expr):Expr {
+		return Context.error("Blocks.deprecated is listed only in the deprecations of a Blocks.staticBlock", Context.currentPos());
+	}
 }
 
 enum abstract WordPressTarget(String) {
@@ -664,6 +744,7 @@ private typedef CollectedOptions = {
 	final hooks:Array<Collected<PluginHook>>;
 	final routes:Array<Collected<PluginRoute>>;
 	final settingsPages:Array<PluginSettingsPage>;
+	final blocks:Array<Collected<PluginBlock>>;
 	final lifecycle:PluginLifecycle;
 
 	/** The lifecycle callbacks with the position of their method reference, for the adapter name checks. */
@@ -728,6 +809,15 @@ final class WordPress {
 
 	/** The plugin's name, the default title of a settings page; known before the settings are collected. */
 	static var pluginName = "";
+
+	/** Non-null only while `WordPress.plugin` types its `blocks` entries; each position is the attributes class reference. */
+	static var blockCollection:Null<Array<Collected<PluginBlock>>>;
+
+	/**
+		In the editor compile, each block's browser registration, typed where
+		`WordPress.plugin` is written and stored for `editorRegistrations`.
+	**/
+	static var editorBlocks:Array<Expr> = [];
 	#end
 
 	/**
@@ -736,6 +826,9 @@ final class WordPress {
 	**/
 	public static macro function plugin(?options:ExprOf<PluginOptions>):ExprOf<PluginDefinition> {
 		final position = Context.currentPos();
+		if (isEditorCompile()) {
+			return editorPlugin(options, position);
+		}
 		if (collected != null) {
 			Context.error("A project may declare exactly one WordPress plugin", position);
 		}
@@ -780,7 +873,6 @@ final class WordPress {
 		}
 		validate(values, position);
 		checkAdapterNames(declared);
-		final blockRenders = collectBlockRenders(position);
 		collected = {
 			slug: slug,
 			profile: profile,
@@ -798,12 +890,860 @@ final class WordPress {
 			hooks: [for (hook in declared.hooks) hook.value],
 			routes: [for (route in declared.routes) route.value],
 			settingsPages: declared.settingsPages,
-			blockRenders: blockRenders,
+			blocks: [for (block in declared.blocks) block.value],
 			lifecycle: declared.lifecycle
 		};
 		registerWriter(position);
 		return macro({target: wordpresshx.WordPress.WordPressTarget.Plugin} : wordpresshx.WordPress.PluginDefinition);
 	}
+
+	/**
+		The body of the editor compile's `main` (`wordpresshx.EditorEntry`):
+		the browser registration of every block that `WordPress.plugin`
+		declares in the entry point class, in declaration order. Each one was
+		typed where it is written, so names resolve through that module's
+		imports and errors point at it. The entry point class itself is not
+		part of the editor script.
+	**/
+	public static macro function editorRegistrations():Expr {
+		final position = Context.currentPos();
+		final entryPoint = requiredDefine("wordpress-hx-entry-point", position);
+		switch Context.getType(entryPoint) {
+			case TInst(reference, _):
+				// Typing each static initializer runs WordPress.plugin in editor mode.
+				for (field in reference.get().statics.get()) {
+					field.expr();
+				}
+			case _:
+				Context.error("The entry point " + entryPoint + " is not a class", position);
+		}
+		if (editorBlocks.length == 0) {
+			Context.error("The entry point "
+				+ entryPoint
+				+ " declares no blocks in WordPress.plugin, so the editor compile has nothing to register", position);
+		}
+		return macro $b{editorBlocks};
+	}
+
+	#if macro
+	/**
+		Define each module of `pack` below the project's source roots as
+		stand-in classes before anything loads it, and refuse every use of
+		them after typing. wphx stubs the editor package in the server
+		compiles and the markup package in the editor compile: each package is
+		code that only the other side can type, and the entry point imports it
+		to name a view or a render function, which this compile never types.
+
+		Haxe resolves a module from the class path in its search order, where a
+		later `-cp` comes first, and a
+		file `<Module>.<platform>.hx` beside `<Module>.hx` is the same module,
+		so a module is stubbed once, from the file Haxe would read:
+		`<Module>.js.hx` in the editor compile, `<Module>.hx` in the server
+		compiles, and otherwise the first platform file by name.
+		`import.hx` is not a module. Each module-level type of the file becomes
+		an extern class, positioned at the real file, that has every static
+		member name the file declares as a function that accepts and returns
+		anything; a use therefore types, and the check after typing reports it.
+		The names come from reading the file's text, not from Haxe, so a
+		member the scan misses gets Haxe's own "has no field" error instead.
+	**/
+	public static function stubPackage(pack:String):Void {
+		final roots = Context.definedValue("wordpress-hx-source-roots");
+		if (roots == null || roots.length == 0) {
+			return;
+		}
+		final modules = new Map<String, String>();
+		final order:Array<String> = [];
+		final relative = pack.split(".").join("/");
+		for (root in searchOrder(roots.split(","))) {
+			scanStubDirectory(pack, haxe.io.Path.join([root, relative]), modules, order);
+		}
+		for (module in order) {
+			defineStub(module, modules.get(module));
+		}
+		stubbedPackages.push(pack);
+		if (!stubCheckRegistered) {
+			stubCheckRegistered = true;
+			Context.onAfterTyping(checkStubUse);
+		}
+	}
+
+	/**
+		The source roots in the order Haxe searches them: the compile's class
+		path order, in which the last `-cp` comes first. A root that is not on
+		the class path comes last.
+	**/
+	static function searchOrder(roots:Array<String>):Array<String> {
+		final classPath = [
+			for (entry in Context.getClassPath())
+				if (entry.length > 0) absoluteDirectory(entry)
+		];
+		final rank = (root:String) -> {
+			final index = classPath.indexOf(absoluteDirectory(root));
+			return index < 0 ? classPath.length : index;
+		};
+		final ordered = roots.copy();
+		haxe.ds.ArraySort.sort(ordered, (left, right) -> rank(left) - rank(right));
+		return ordered;
+	}
+
+	static function absoluteDirectory(path:String):String {
+		return haxe.io.Path.removeTrailingSlashes(haxe.io.Path.normalize(FileSystem.absolutePath(path)));
+	}
+
+	/** The packages this compile stubs, for the check after typing. */
+	static var stubbedPackages:Array<String> = [];
+
+	static var stubCheckRegistered = false;
+
+	/** Marks a class that `stubPackage` defined in place of a module of the other side. */
+	static inline final STUB_META = ":wordpressHxStub";
+
+	static final STUB_MODULE_FILE = ~/^([A-Z][A-Za-z0-9_]*)(?:\.[a-z0-9]+)?\.hx$/;
+	static final STUB_PACKAGE_DIRECTORY = ~/^[a-z_][A-Za-z0-9_]*$/;
+	static final STUB_TYPE = ~/^[ \t]*(?:@[^\n]*?[ \t]+)*(?:(?:extern|final|abstract|enum)[ \t]+)*(?:class|interface|enum|abstract|typedef)[ \t]+([A-Z][A-Za-z0-9_]*)/m;
+	static final STUB_STATIC = ~/\bstatic[ \t]+(?:(?:public|private|inline|final|dynamic|override|extern|macro)[ \t]+)*(?:function|var|final)[ \t]+([A-Za-z_][A-Za-z0-9_]*)/;
+
+	/** Record each module below `directory` that no source root Haxe searches first has, with the file Haxe reads for it. */
+	static function scanStubDirectory(pack:String, directory:String, modules:Map<String, String>, order:Array<String>):Void {
+		if (!FileSystem.exists(directory) || !FileSystem.isDirectory(directory)) {
+			return;
+		}
+		final names = FileSystem.readDirectory(directory);
+		names.sort((left, right) -> left < right ? -1 : left > right ? 1 : 0);
+		for (name in names) {
+			final path = haxe.io.Path.join([directory, name]);
+			if (FileSystem.isDirectory(path)) {
+				if (STUB_PACKAGE_DIRECTORY.match(name)) {
+					scanStubDirectory(pack + "." + name, path, modules, order);
+				}
+				continue;
+			}
+			if (!STUB_MODULE_FILE.match(name)) {
+				continue;
+			}
+			final typeName = STUB_MODULE_FILE.matched(1);
+			final module = pack + "." + typeName;
+			if (!modules.exists(module)) {
+				// The file Haxe reads: `<Module>.js.hx` in the editor compile, which targets JavaScript, else `<Module>.hx`.
+				final platform = haxe.io.Path.join([directory, typeName + ".js.hx"]);
+				final plain = haxe.io.Path.join([directory, typeName + ".hx"]);
+				order.push(module);
+				modules.set(module, Context.defined("js")
+					&& FileSystem.exists(platform) ? platform : FileSystem.exists(plain) ? plain : path);
+			}
+		}
+	}
+
+	static function defineStub(module:String, file:String):Void {
+		final source = File.getContent(file);
+		final parts = module.split(".");
+		final mainType = parts.pop();
+		final typeNames = [mainType];
+		var rest = source;
+		while (STUB_TYPE.match(rest)) {
+			final name = STUB_TYPE.matched(1);
+			final declaration = STUB_TYPE.matched(0);
+			if (typeNames.indexOf(name) < 0 && declaration.indexOf("private ") < 0) {
+				typeNames.push(name);
+			}
+			rest = STUB_TYPE.matchedRight();
+		}
+		final members:Array<String> = [];
+		rest = source;
+		while (STUB_STATIC.match(rest)) {
+			final name = STUB_STATIC.matched(1);
+			if (members.indexOf(name) < 0) {
+				members.push(name);
+			}
+			rest = STUB_STATIC.matchedRight();
+		}
+		final position = Context.makePosition({file: absolutePath(file), min: 0, max: 0});
+		final types:Array<TypeDefinition> = [
+			for (name in typeNames)
+				{
+					pack: parts,
+					name: name,
+					pos: position,
+					kind: TDClass(null, [], false, true, false),
+					fields: [
+						for (member in members)
+							{
+								name: member,
+								access: [APublic, AStatic],
+								// A function of any arguments and result: the use types, and checkStubUse refuses it.
+								kind: FFun({
+									params: [{name: "A"}, {name: "R"}],
+									args: [{name: "rest", type: macro :haxe.Rest<A>}],
+									ret: macro :R,
+									expr: null
+								}),
+								pos: position
+							}
+					],
+					isExtern: true,
+					meta: [{name: STUB_META, params: [macro $v{module}], pos: position}]
+				}
+		];
+		Context.defineModule(module, types);
+	}
+
+	/** The module a stub class stands in for, or null for a real class. */
+	static function stubModule(owner:ClassType):Null<String> {
+		final entry = owner.meta.extract(STUB_META)[0];
+		return entry == null ? null : switch entry.params[0].expr {
+			case EConst(CString(module, _)): module;
+			case _: null;
+		};
+	}
+
+	/**
+		After typing, refuse every expression of the project's own code that
+		names a stub: that code would run on the side that cannot compile the
+		stubbed module.
+	**/
+	static function checkStubUse(types:Array<ModuleType>):Void {
+		final roots = Context.definedValue("wordpress-hx-source-roots");
+		final sourceRoots = roots == null ? [] : roots.split(",");
+		for (type in types) {
+			switch type {
+				case TClassDecl(reference):
+					final owner = reference.get();
+					if (stubModule(owner) != null || !inSourceRoot(Context.getPosInfos(owner.pos).file, sourceRoots)) {
+						continue;
+					}
+					final ownerPath = owner.pack.concat([owner.name]).join(".");
+					if (owner.superClass != null) {
+						rejectStubType(ownerPath, TInst(owner.superClass.t, owner.superClass.params), owner.pos);
+					}
+					for (parent in owner.interfaces) {
+						rejectStubType(ownerPath, TInst(parent.t, parent.params), owner.pos);
+					}
+					final fields = owner.fields.get().concat(owner.statics.get());
+					if (owner.constructor != null) {
+						fields.push(owner.constructor.get());
+					}
+					for (field in fields) {
+						// A field's type is its signature too: parameter, result, and variable types.
+						rejectStubType(ownerPath, field.type, field.pos);
+						final body = field.expr();
+						if (body != null) {
+							rejectStubUse(ownerPath, body);
+						}
+					}
+					if (owner.init != null) {
+						rejectStubUse(ownerPath, owner.init);
+					}
+				case TEnumDecl(reference):
+					final owner = reference.get();
+					if (inSourceRoot(Context.getPosInfos(owner.pos).file, sourceRoots)) {
+						for (constructor in owner.constructs) {
+							rejectStubType(owner.pack.concat([owner.name]).join("."), constructor.type, constructor.pos);
+						}
+					}
+				case TTypeDecl(reference):
+					final owner = reference.get();
+					if (inSourceRoot(Context.getPosInfos(owner.pos).file, sourceRoots)) {
+						rejectStubType(owner.pack.concat([owner.name]).join("."), owner.type, owner.pos);
+					}
+				case TAbstract(reference):
+					final owner = reference.get();
+					if (inSourceRoot(Context.getPosInfos(owner.pos).file, sourceRoots)) {
+						rejectStubType(owner.pack.concat([owner.name]).join("."), owner.type, owner.pos);
+					}
+			}
+		}
+	}
+
+	static function rejectStubUse(ownerPath:String, expression:TypedExpr):Void {
+		final stub = switch expression.expr {
+			case TField(_, FStatic(reference, _)) | TNew(reference, _, _) | TTypeExpr(TClassDecl(reference)): stubModule(reference.get());
+			case _: null;
+		};
+		if (stub != null) {
+			refuseStub(ownerPath, stub, expression.pos);
+		}
+		// Types that an expression names without calling anything: locals, function signatures, and catches.
+		switch expression.expr {
+			case TVar(variable, _):
+				rejectStubType(ownerPath, variable.t, expression.pos);
+			case TFunction(method):
+				for (argument in method.args) {
+					rejectStubType(ownerPath, argument.v.t, expression.pos);
+				}
+				rejectStubType(ownerPath, method.t, expression.pos);
+			case TTry(_, catches):
+				for (handler in catches) {
+					rejectStubType(ownerPath, handler.v.t, handler.expr.pos);
+				}
+			case TCast(_, TClassDecl(reference)):
+				final module = stubModule(reference.get());
+				if (module != null) {
+					refuseStub(ownerPath, module, expression.pos);
+				}
+			case _:
+		}
+		TypedExprTools.iter(expression, inner -> rejectStubUse(ownerPath, inner));
+	}
+
+	/** Refuse a type that names a stub anywhere: itself, a type parameter, a function or structure type, or through a project typedef. */
+	static function rejectStubType(ownerPath:String, type:Type, position:Position):Void {
+		final module = stubInType(type, []);
+		if (module != null) {
+			refuseStub(ownerPath, module, position);
+		}
+	}
+
+	static function stubInType(type:Type, visiting:Array<String>):Null<String> {
+		final inParameters = (parameters:Array<Type>) -> {
+			var found:Null<String> = null;
+			for (parameter in parameters) {
+				if (found == null) {
+					found = stubInType(parameter, visiting);
+				}
+			}
+			return found;
+		};
+		return switch type {
+			case TInst(reference, parameters):
+				final module = stubModule(reference.get());
+				module != null ? module : inParameters(parameters);
+			case TEnum(_, parameters) | TAbstract(_, parameters):
+				inParameters(parameters);
+			case TType(reference, parameters):
+				final key = reference.toString();
+				final found = inParameters(parameters);
+				if (found != null || visiting.indexOf(key) >= 0) {
+					found;
+				} else {
+					stubInType(reference.get().type, visiting.concat([key]));
+				}
+			case TFun(arguments, result):
+				final found = inParameters([for (argument in arguments) argument.t]);
+				found != null ? found : stubInType(result, visiting);
+			case TAnonymous(anonymous):
+				inParameters([for (field in anonymous.get().fields) field.type]);
+			case TMono(reference):
+				final resolved = reference.get();
+				resolved == null ? null : stubInType(resolved, visiting);
+			case TLazy(lazy):
+				stubInType(lazy(), visiting);
+			case TDynamic(inner):
+				inner == null ? null : stubInType(inner, visiting);
+		};
+	}
+
+	static function refuseStub(ownerPath:String, module:String, position:Position):Void {
+		Context.error(ownerPath + " uses " + stubDescription(module) + "; if both sides need it, move it next to " + entryClassText(), position);
+	}
+
+	/** What a stubbed module is, for errors: browser code that only the editor compile types, or server code it does not type. */
+	static function stubDescription(module:String):String {
+		return isEditorCompile() ? module + ", which is server code that the editor compile does not type" : module
+			+ ", which is browser code that only the editor compile types";
+	}
+
+	/** The entry point class, for messages that tell where shared code belongs. */
+	static function entryClassText():String {
+		final entryPoint = Context.definedValue("wordpress-hx-entry-point");
+		return entryPoint == null || entryPoint.length == 0 ? "the entry point class" : "the entry point class " + entryPoint;
+	}
+
+	static function isEditorCompile():Bool {
+		return Context.defined("wordpress-hx-editor");
+	}
+
+	/** `<entry package>.editor`, the browser package of the views. */
+	static function editorPackage(position:Position):String {
+		final parts = requiredDefine("wordpress-hx-entry-point", position).split(".");
+		parts.pop();
+		return parts.concat(["editor"]).join(".");
+	}
+
+	/**
+		`WordPress.plugin` in the editor compile: only `blocks` is read. Hooks,
+		routes, settings, render functions and the header are server code or
+		server metadata that the server compile checks; they are never typed
+		here. A server module that the entry point imports by name is still
+		loaded and typed for JavaScript, so its platform-only code must be
+		guarded with `#if php` or `#if sys` (wphx points at the import when it
+		is not).
+	**/
+	static function editorPlugin(options:Null<Expr>, position:Position):Expr {
+		final definition = macro({target: wordpresshx.WordPress.WordPressTarget.Plugin} : wordpresshx.WordPress.PluginDefinition);
+		if (options == null) {
+			return definition;
+		}
+		switch options.expr {
+			case EObjectDecl(fields):
+				for (field in fields) {
+					if (field.field == "blocks") {
+						collectBlocks(field.expr);
+					}
+				}
+			case _:
+		}
+		return definition;
+	}
+
+	static function collectBlocks(expression:Expr):Array<Collected<PluginBlock>> {
+		final message = "Each WordPress.plugin blocks entry must be exactly one Blocks.dynamicBlock or Blocks.staticBlock call";
+		final entries = switch expression.expr {
+			case EArrayDecl(values): values;
+			case _: Context.error("WordPress.plugin blocks must be an inline array of Blocks.dynamicBlock and Blocks.staticBlock calls", expression.pos);
+		};
+		final blocks:Array<Collected<PluginBlock>> = [];
+		for (entry in entries) {
+			if (!isBlockCall(entry)) {
+				Context.error(message, entry.pos);
+			}
+			final before = blocks.length;
+			blockCollection = blocks;
+			final typed = Context.typeExpr(entry);
+			blockCollection = null;
+			if (blocks.length != before + 1 || !isBlockMarker(typed)) {
+				Context.error(message, entry.pos);
+			}
+		}
+		return blocks;
+	}
+
+	static function isBlockCall(expression:Expr):Bool {
+		return switch expression.expr {
+			case EParenthesis(inner): isBlockCall(inner);
+			case ECall({expr: EField(_, "dynamicBlock" | "staticBlock")}, _): true;
+			case _: false;
+		};
+	}
+
+	static function isBlockMarker(expression:TypedExpr):Bool {
+		return switch expression.expr {
+			case TParenthesis(inner): isBlockMarker(inner);
+			case TField(_, FStatic(owner, field)): isApiType(owner.get().module, owner.get().name, "BlockRegistration") && field.get().name == "collected";
+			case _: false;
+		};
+	}
+
+	/**
+		One `Blocks.dynamicBlock` or `Blocks.staticBlock` call. Both compiles
+		read the attributes class and derive the name. The server compile also
+		reads the attributes as a record and the render function; the editor
+		compile reads the views and the metadata and leaves `block.json` and
+		the browser registration to the Gutenberg block builder.
+	**/
+	public static function collectBlock(isDynamic:Bool, attributesExpr:Expr, optionsExpr:Expr):Expr {
+		final label = isDynamic ? "Blocks.dynamicBlock" : "Blocks.staticBlock";
+		final blocks = blockCollection;
+		if (blocks == null) {
+			Context.error(label + " must be listed in WordPress.plugin({blocks: [...]})", Context.currentPos());
+		}
+		final fields = blockOptionFields(optionsExpr, label);
+		for (name in (isDynamic ? ["save", "deprecations"] : ["render"])) {
+			final misplaced = fields.get(name);
+			if (misplaced != null) {
+				Context.error(isDynamic ? label
+					+ " has no "
+					+ name
+					+
+					": the server renders a dynamic block on every page view, so it saves no HTML; use Blocks.staticBlock for a block that saves its HTML" : label
+					+ " has no render: a static block shows the HTML its save view stored in the post; use Blocks.dynamicBlock for a block the server renders",
+					misplaced.pos);
+			}
+		}
+		for (name in ["edit"].concat((isDynamic ? ["render"] : ["save"]))) {
+			if (!fields.exists(name)) {
+				Context.error(label + " needs " + name + (name == "render" ? ", the markup function that writes the block's HTML on the server" : ""),
+					optionsExpr.pos);
+			}
+		}
+		final owner = blockAttributesClass(attributesExpr, label, isDynamic);
+		final nameExpr = fields.get("name");
+		final name = blockName(owner, attributesExpr, nameExpr, label);
+		final namePosition = nameExpr == null ? attributesExpr.pos : nameExpr.pos;
+		final directory = name.substr(name.indexOf("/") + 1);
+		for (existing in blocks) {
+			if (existing.value.name == name) {
+				Context.error("Two blocks are named " + name + "; WordPress registers one block per name, so give one of them another name with name: \"...\"",
+					namePosition);
+			}
+			final existingDirectory = existing.value.name.substr(existing.value.name.indexOf("/") + 1);
+			if (existingDirectory == directory) {
+				Context.error("The blocks " + existing.value.name + " and " + name + " would share the directory blocks/" + directory
+					+ "; give one of them another name after the slash",
+					namePosition);
+			}
+		}
+		var attributes:Array<PluginHookParameter> = [];
+		var render:Null<PluginRenderCall> = null;
+		if (isEditorCompile()) {
+			editorBlocks.push(editorRegistration(isDynamic, name, attributesExpr, nameExpr, fields, optionsExpr));
+		} else if (isDynamic) {
+			attributes = recordFields(owner);
+			render = renderCall(fields.get("render"), owner, name);
+			final method = PhpTargetRules.adapterMethodKey(PhpTargetRules.renderMethod(name));
+			for (existing in blocks) {
+				if (existing.value.render != null
+					&& PhpTargetRules.adapterMethodKey(PhpTargetRules.renderMethod(existing.value.name)) == method) {
+					Context.error("The dynamic blocks "
+						+ existing.value.name
+						+ " and "
+						+ name
+						+ " would share the PHP render adapter "
+						+ PhpTargetRules.renderMethod(name)
+						+ "; PHP method names are case-insensitive, so give one of them another name",
+						namePosition);
+				}
+			}
+		}
+		blocks.push({
+			value: {
+				name: name,
+				attributes: owner.pack.concat([owner.name]).join("."),
+				fields: attributes,
+				render: render,
+				location: sourceLocation(attributesExpr.pos)
+			},
+			position: namePosition
+		});
+		return macro wordpresshx.WordPress.BlockRegistration.collected;
+	}
+
+	/**
+		The block's attributes class. The server reads a dynamic block's
+		attributes as a record, so that class is typed by both compiles and
+		must live outside the editor and markup packages; a static block's is
+		read only by the editor compile, which needs it outside the markup
+		package, and the server compile reads only its name.
+	**/
+	static function blockAttributesClass(expression:Expr, label:String, isDynamic:Bool):ClassType {
+		final owner = switch unwrap(Context.typeExpr(expression)).expr {
+			case TTypeExpr(TClassDecl(reference)): reference.get();
+			case _: Context.error(label + " takes the block's attributes class first, such as " + label + "(Recipe, {...})", expression.pos);
+		};
+		final path = owner.pack.concat([owner.name]).join(".");
+		final stub = stubModule(owner);
+		final sharedRule = "; the attributes are data that the editor and the server both read, so move the class next to " + entryClassText();
+		if (stub != null && (isEditorCompile() || isDynamic)) {
+			Context.error(label + " names " + stubDescription(stub) + ", as its attributes class" + sharedRule, expression.pos);
+		}
+		if (!isEditorCompile() && inMarkupPackage(path)) {
+			Context.error(label
+				+ " names "
+				+ path
+				+ ", which is server code that the editor compile does not type, as its attributes class"
+				+ sharedRule,
+				expression.pos);
+		}
+		return owner;
+	}
+
+	static function blockOptionFields(expression:Expr, label:String):Map<String, Expr> {
+		final fields = new Map<String, Expr>();
+		switch expression.expr {
+			case EObjectDecl(entries):
+				for (entry in entries) {
+					if (fields.exists(entry.field)) {
+						Context.error(label + " option " + entry.field + " may be given once", entry.expr.pos);
+					}
+					fields.set(entry.field, entry.expr);
+				}
+			case _:
+				Context.error(label + " options must be an inline object", expression.pos);
+		}
+		return fields;
+	}
+
+	/**
+		The block's name: `name` when given, otherwise the plugin slug and the
+		attributes class name in lowercase words joined by hyphens.
+	**/
+	static function blockName(owner:ClassType, attributesExpr:Expr, nameExpr:Null<Expr>, label:String):String {
+		if (nameExpr != null) {
+			final value = switch nameExpr.expr {
+				case EConst(CString(text, _)): text;
+				case _: Context.error(label + " name must be a literal string, such as \"recipe-cards/recipe\"", nameExpr.pos);
+			};
+			if (!PluginPlanRules.validBlockName(value)) {
+				Context.error(label
+					+
+					" name must be a namespace and a name, each a lowercase letter followed by lowercase letters, digits or hyphens, joined by one slash, such as \"recipe-cards/recipe\"",
+					nameExpr.pos);
+			}
+			if (StringTools.startsWith(value, "core/")) {
+				Context.error(label
+					+ " name "
+					+ value
+					+ " uses the namespace core, which belongs to WordPress's own blocks; give the block a namespace of its own, such as the plugin slug",
+					nameExpr.pos);
+			}
+			return value;
+		}
+		final slug = requiredDefine("wordpress-hx-project-id", attributesExpr.pos);
+		final value = slug + "/" + PluginPlanRules.blockSlug(owner.name);
+		if (slug == "core") {
+			Context.error(label
+				+ " would name the block "
+				+ value
+				+
+				" after the plugin slug core, but the namespace core belongs to WordPress's own blocks; give the block a name in another namespace, such as name: \""
+				+ PluginPlanRules.suggestedBlockName("core-blocks", owner.name)
+				+ "\"",
+				attributesExpr.pos);
+		}
+		if (!PluginPlanRules.validBlockName(value)) {
+			Context.error(label
+				+ " would name the block "
+				+ value
+				+ " from the plugin slug and the class name "
+				+ owner.name
+				+
+				", but a block namespace and name are each a lowercase letter followed by lowercase letters, digits or hyphens; give the block a name, such as name: \""
+				+ PluginPlanRules.suggestedBlockName(slug, owner.name)
+				+ "\"",
+				attributesExpr.pos);
+		}
+		return value;
+	}
+
+	/**
+		A dynamic block's attributes as the record its render function takes:
+		a `final` `@:structInit` class whose fields are the attributes, each
+		`public final` `String`, `Int` or `Bool` with a constant initializer,
+		its default. The editor writes only public fields to `block.json`,
+		the generated adapter fills every field from the stored attributes,
+		and in the browser `props.attributes` is a plain object, so anything
+		else (a private field, a method, a value that WordPress input cannot
+		safely fill) is refused here, at the declaration.
+	**/
+	static function recordFields(owner:ClassType):Array<PluginHookParameter> {
+		final path = owner.pack.concat([owner.name]).join(".");
+		final role = "The attributes class " + path + " of a dynamic block";
+		if (!owner.isFinal || !owner.meta.has(":structInit") || owner.isInterface || owner.isExtern) {
+			Context.error(role + " must be a `@:structInit final class`: its render function takes it as one record, as a settings class is taken", owner.pos);
+		}
+		if (owner.params.length > 0 || owner.superClass != null || owner.interfaces.length > 0) {
+			Context.error(role + " must extend and implement nothing and have no type parameters", owner.pos);
+		}
+		for (field in owner.statics.get()) {
+			Context.error(role + " has the static member " + field.name + "; it may hold only the attributes", field.pos);
+		}
+		final fields = owner.fields.get().copy();
+		fields.sort((left, right) -> Context.getPosInfos(left.pos).min - Context.getPosInfos(right.pos).min);
+		final attributes:Array<PluginHookParameter> = [];
+		for (field in fields) {
+			final subject = "Field " + field.name + " of the attributes class " + path + " of a dynamic block";
+			switch field.kind {
+				case FMethod(_):
+					Context.error(subject + " is a method: in the editor the attributes are a plain object, so a method cannot be called on them", field.pos);
+				case FVar(AccNormal, AccCtor | AccNever) if (field.isFinal):
+				case FVar(_, _):
+					Context.error(subject + " must be final: the attributes are read-only where render receives them", field.pos);
+			}
+			if (!field.isPublic) {
+				Context.error(subject + " must be public: every field is one attribute that WordPress stores and render reads", field.pos);
+			}
+			final type = markupParameterType(field.type);
+			if (type == null || !exactly(field.type, candidate -> markupParameterType(candidate) == type)) {
+				Context.error(subject
+					+ " has type "
+					+ TypeTools.toString(field.type)
+					+ "; an attribute of a dynamic block is String, Int or Bool, the values the server can check in what a post stores",
+					field.pos);
+			}
+			final initializer = field.expr();
+			if (initializer == null) {
+				Context.error(subject
+					+ " needs a default: write it as the initializer, such as `public final "
+					+ field.name
+					+ " = "
+					+ (type == HookBool ? "false" : type == HookInt ? "0" : "\"\"")
+					+ ";`",
+					field.pos);
+			}
+			switch unwrap(initializer).expr {
+				case TConst(TString(_) | TInt(_) | TBool(_)):
+				case _:
+					Context.error(subject
+						+ "'s default must be a literal or an inline constant: it is the attribute's default in block.json", initializer.pos);
+			}
+			attributes.push({name: field.name, type: type});
+		}
+		if (attributes.length == 0) {
+			Context.error(role + " has no fields; give the block at least one attribute", owner.pos);
+		}
+		return attributes;
+	}
+
+	/**
+		A dynamic block's render function: a public static function of the
+		markup package that takes the attributes record, then settings
+		classes, and returns `ServerMarkup`.
+	**/
+	static function renderCall(expression:Expr, owner:ClassType, block:String):PluginRenderCall {
+		final label = "The render function of " + block;
+		final method = staticMethod(expression, label);
+		final pack = markupPackage();
+		if (pack == null || !inMarkupPackage(method.className)) {
+			Context.error(label
+				+ " must be in the markup package "
+				+ (pack == null ? "<entry package>.markup" : pack)
+				+ ", which reflaxe.php compiles with escaping server HXX; "
+				+ method.display
+				+ " is not",
+				expression.pos);
+		}
+		final path = owner.pack.concat([owner.name]).join(".");
+		final shown = method.display + "(" + [
+			for (argument in method.arguments)
+				argument.name + ":" + TypeTools.toString(argument.t)
+		].join(", ") + "):" + TypeTools.toString(method.result);
+		final first = method.arguments[0];
+		if (first == null || first.opt || !exactly(first.t, type -> classPath(type) == path)) {
+			Context.error(label + " takes the block's attributes first, as one " + owner.name + ", such as render(" + lowerFirst(owner.name) + ":"
+				+ owner.name + "):ServerMarkup, and then settings classes; " + shown + " does not",
+				expression.pos);
+		}
+		if (!isServerMarkup(method.result)) {
+			Context.error(label + " must return ServerMarkup, the escaped HTML of server HXX; " + shown + " does not", expression.pos);
+		}
+		return {
+			className: method.className,
+			methodName: method.methodName,
+			attributesName: first.name,
+			settings: settingsParameters(method.arguments.slice(1), label, "the block's attributes", expression.pos),
+			location: method.location
+		};
+	}
+
+	static function lowerFirst(value:String):String {
+		return value.substr(0, 1).toLowerCase() + value.substr(1);
+	}
+
+	/**
+		The browser registration of one block: the Gutenberg builder's
+		`DynamicBlock.register` or `StaticBlock.register` call with the block
+		name and without `render`, typed here so that the views resolve through
+		this module's imports and every error points at this declaration.
+	**/
+	static function editorRegistration(isDynamic:Bool, name:String, attributesExpr:Expr, nameExpr:Null<Expr>, fields:Map<String, Expr>, optionsExpr:Expr):Expr {
+		final editor = editorPackage(optionsExpr.pos);
+		for (view in (isDynamic ? ["edit"] : ["edit", "save"])) {
+			final viewExpr = fields.get(view);
+			final owner = switch unwrap(Context.typeExpr(viewExpr)).expr {
+				case TField(_, FStatic(reference, _)): reference.get();
+				case _: null;
+			};
+			final stub = owner == null ? null : stubModule(owner);
+			if (stub != null) {
+				Context.error(view
+					+ " names "
+					+ stubDescription(stub)
+					+ "; a view is a public static function of a class in the editor package "
+					+ editor,
+					viewExpr.pos);
+			}
+			if (owner == null || !StringTools.startsWith(owner.module, editor + ".")) {
+				Context.error(view
+					+ " must be a public static function of a class in the editor package "
+					+ editor
+					+ ", the browser code that only the editor compile types",
+					viewExpr.pos);
+			}
+		}
+		final options:Array<ObjectField> = [
+			{field: "name", expr: nameExpr == null ? macro @:pos(attributesExpr.pos) $v{name} : nameExpr}
+		];
+		final written = switch optionsExpr.expr {
+			case EObjectDecl(entries): entries;
+			case _: [];
+		};
+		for (entry in written) {
+			switch entry.field {
+				case "name" | "render":
+				case "deprecations":
+					options.push({field: entry.field, expr: deprecationsForBuilder(entry.expr)});
+				case _:
+					options.push({field: entry.field, expr: entry.expr});
+			}
+		}
+		final builderOptions:Expr = {expr: EObjectDecl(options), pos: optionsExpr.pos};
+		final call = isDynamic ? macro @:pos(optionsExpr.pos) wordpress.hx.gutenberg.block.DynamicBlock.register($attributesExpr,
+			$builderOptions) : macro @:pos(optionsExpr.pos) wordpress.hx.gutenberg.block.StaticBlock.register($attributesExpr, $builderOptions);
+		final typed = Context.typeExpr(call);
+		final captured = outerLocal(typed);
+		if (captured != null) {
+			Context.error("The block "
+				+ name
+				+ " uses the local variable "
+				+ captured.name
+				+
+				" of the code around WordPress.plugin; the editor script registers the block from its own entry, where that variable does not exist, so use a static field or a literal instead",
+				captured.position);
+		}
+		return Context.storeTypedExpr(typed);
+	}
+
+	/**
+		The first local variable that a typed registration reads but does not
+		declare itself, or null. The registration is replayed in the editor
+		entry's `main`, where locals of the entry point's code do not exist.
+	**/
+	static function outerLocal(expression:TypedExpr):Null<{name:String, position:Position}> {
+		final declared = new Map<Int, Bool>();
+		function declare(node:TypedExpr):Void {
+			switch node.expr {
+				case TVar(variable, _):
+					declared.set(variable.id, true);
+				case TFunction(method):
+					for (argument in method.args) {
+						declared.set(argument.v.id, true);
+					}
+				case TFor(variable, _, _):
+					declared.set(variable.id, true);
+				case TTry(_, catches):
+					for (handler in catches) {
+						declared.set(handler.v.id, true);
+					}
+				case _:
+			}
+			TypedExprTools.iter(node, declare);
+		}
+		declare(expression);
+		var found:Null<{name:String, position:Position}> = null;
+		function find(node:TypedExpr):Void {
+			if (found != null) {
+				return;
+			}
+			switch node.expr {
+				case TLocal(variable) if (!declared.exists(variable.id)):
+					found = {name: variable.name, position: node.pos};
+				case _:
+					TypedExprTools.iter(node, find);
+			}
+		}
+		find(expression);
+		return found;
+	}
+
+	/** `Blocks.deprecated(Old, {...})` entries as the Gutenberg builder's `StaticBlock.deprecated` markers, at the same positions. */
+	static function deprecationsForBuilder(expression:Expr):Expr {
+		return switch expression.expr {
+			case EArrayDecl(values): {
+					expr: EArrayDecl([
+						for (value in values)
+							switch value.expr {
+								case ECall({expr: EField(_, "deprecated"), pos: calleePosition}, arguments):
+									{expr: ECall(macro @:pos(calleePosition) wordpress.hx.gutenberg.block.StaticBlock.deprecated, arguments), pos: value.pos};
+								case _:
+									value;
+							}
+					]),
+					pos: expression.pos
+				};
+			case _: expression;
+		};
+	}
+	#end
 
 	#if macro
 	static function readOptions(options:ExprOf<PluginOptions>, values:Map<String, String>):CollectedOptions {
@@ -829,6 +1769,7 @@ final class WordPress {
 					if (field.field == "settings"
 						|| field.field == "hooks"
 						|| field.field == "routes"
+						|| field.field == "blocks"
 						|| LIFECYCLE_OPTIONS.indexOf(field.field) >= 0) {
 						continue;
 					}
@@ -879,6 +1820,15 @@ final class WordPress {
 						routes = collectRoutes(field.expr);
 					}
 				}
+				var blocks:Null<Array<Collected<PluginBlock>>> = null;
+				for (field in fields) {
+					if (field.field == "blocks") {
+						if (blocks != null) {
+							Context.error("WordPress.plugin blocks may be declared once", field.expr.pos);
+						}
+						blocks = collectBlocks(field.expr);
+					}
+				}
 				if (namespaceExpr != null && (routes == null || routes.length == 0)) {
 					Context.error("WordPress.plugin restNamespace is the namespace of the plugin's routes, but it declares none; remove it or add routes",
 						namespaceExpr.pos);
@@ -888,6 +1838,7 @@ final class WordPress {
 					hooks: hooks == null ? [] : hooks,
 					routes: routes == null ? [] : routes,
 					settingsPages: settingsPages == null ? [] : [for (page in settingsPages) page.value],
+					blocks: blocks == null ? [] : blocks,
 					lifecycle: lifecycle.value,
 					lifecycleCallbacks: lifecycle.callbacks
 				};
@@ -907,6 +1858,7 @@ final class WordPress {
 			hooks: [],
 			routes: [],
 			settingsPages: [],
+			blocks: [],
 			lifecycle: {
 				activate: null,
 				deactivate: null,
@@ -1113,6 +2065,18 @@ final class WordPress {
 						+ " that WordPressHx generates for a settings page; PHP method names are case-insensitive, so rename it",
 						position);
 				}
+			}
+		}
+		for (block in options.blocks) {
+			if (block.value.render == null) {
+				continue;
+			}
+			final method = PhpTargetRules.renderMethod(block.value.name);
+			final owner = owners.get(PhpTargetRules.adapterMethodKey(method));
+			if (owner != null) {
+				Context.error(owner + " would share the PHP adapter method name " + method + " with the render adapter of the block " + block.value.name
+					+ "; PHP method names are case-insensitive, so rename " + owner + " or give the block another name",
+					block.position);
 			}
 		}
 		if (options.routes.length > 0) {
@@ -1437,6 +2401,14 @@ final class WordPress {
 		};
 		final className = owner.pack.concat([owner.name]).join(".");
 		final subject = "Settings class " + className;
+		final stub = stubModule(owner);
+		if (stub != null) {
+			Context.error("SettingsPage.of names "
+				+ stubDescription(stub)
+				+ "; settings are read on the server, so move the class next to "
+				+ entryClassText(),
+				expression.pos);
+		}
 		if (owner.isExtern || owner.isInterface) {
 			Context.error(subject + " must be an ordinary class, not an extern class or an interface", owner.pos);
 		}
@@ -2674,6 +3646,10 @@ final class WordPress {
 				final owner = ownerReference.get();
 				final field = fieldReference.get();
 				final className = owner.pack.concat([owner.name]).join(".");
+				final stub = stubModule(owner);
+				if (stub != null) {
+					Context.error(label + " names " + stubDescription(stub), expression.pos);
+				}
 				if (owner.module != className || owner.isPrivate || owner.isExtern || owner.params.length != 0 || !field.isPublic
 					|| field.params.length != 0 || owner.meta.has(":native") || field.meta.has(":native")) {
 					Context.error(label + " must be a public static method on a primary project class", expression.pos);
@@ -3275,9 +4251,7 @@ final class WordPress {
 		function that generated PHP calls: the hook callbacks the plugin plan
 		wires to the package, the render function of each dynamic block, and
 		the intro of each settings page. The plan comes from the stock compile,
-		which saw only signatures (and a project macro can rewrite it); a
-		render function comes from the editor compile, which only read its
-		name, and the settings it takes come from the plan. The generated PHP
+		which saw only signatures (and a project macro can rewrite it). The generated PHP
 		returns or prints each function's result as is, so each must exist
 		here as a public static method that returns exactly ServerMarkup and
 		takes exactly the planned parameters.
@@ -3287,8 +4261,9 @@ final class WordPress {
 		`Int`, or `Bool`, or the class path of a settings class;
 		`wordpress-hx-block-renders` lists render functions as
 		`<block name>=<class>.<method>(...)`, where the parameters are the
-		block's attributes in declaration order and then the settings classes
-		the plan records for it; and `wordpress-hx-settings-intros` lists
+		attributes record, typed with the block's attributes class, and then
+		the settings classes the plan records for it; and
+		`wordpress-hx-settings-intros` lists
 		intros as `<page slug>=<class>.<method>(<name>:<settings class>)`.
 		Entries are separated by `;`.
 	**/
@@ -3474,43 +4449,6 @@ final class WordPress {
 	}
 
 	/**
-		The settings each dynamic block's render function takes after the
-		block's attributes. `wphx` types the editor entry before this stock
-		compile and lists its render functions in `wordpress-hx-block-renders`,
-		in the format checkMarkupCallbacks reads; this compile sees their
-		signatures (markupLane). Only the settings are decided here: the
-		reflaxe.php compile checks the whole signature against the attributes
-		and the settings this records. A render function this compile cannot
-		find is recorded without settings and left to that check.
-	**/
-	static function collectBlockRenders(position:Position):Array<PluginRenderSettings> {
-		final renders:Array<PluginRenderSettings> = [];
-		for (planned in plannedMarkupFunctions("wordpress-hx-block-renders", PluginPlanRules.validBlockName, block -> BlockCaller(block), false)) {
-			final block = switch planned.caller {
-				case BlockCaller(name): name;
-				case HookCaller | SettingsPageCaller(_): Context.error("wordpress-hx-block-renders lists a function that is not a render function", position);
-			};
-			final field = staticField(planned.className, planned.methodName);
-			final arguments = switch field == null ? null : Context.follow(field.type) {
-				case TFun(values, _): values;
-				case _: [];
-			};
-			var settings:Array<PluginSettingsParameter> = [];
-			if (field != null && arguments.length > 0) {
-				final role = "Render function " + planned.className + "." + planned.methodName + " (dynamic block " + block + ")";
-				settings = settingsParameters(arguments.slice(settingsSplit(arguments)), role, "the block's attributes", field.pos);
-			}
-			renders.push({
-				block: block,
-				className: planned.className,
-				methodName: planned.methodName,
-				settings: settings
-			});
-		}
-		return renders;
-	}
-
-	/**
 		A static field of a class, or null when the type is not a class or has
 		no such field. The editor compile checked that the class's module file
 		exists, so any error typing it is a real one and is reported as is.
@@ -3693,7 +4631,7 @@ final class WordPress {
 		if (!matches) {
 			final rule = switch planned.caller {
 				case HookCaller: "; the adapter returns its result to WordPress unchanged, so it must be a public static method that returns ServerMarkup with exactly these parameters";
-				case BlockCaller(_): "; the render adapter passes it the block's attributes and returns its result to WordPress unchanged, so it must be a public static method that returns ServerMarkup and takes one parameter per attribute, with the attribute's name and type, in the order the attribute class declares them, and then each settings class the plugin plan records for it";
+				case BlockCaller(_): "; the render adapter passes it the block's attributes as one record of the attributes class and returns its result to WordPress unchanged, so it must be a public static method that returns ServerMarkup and takes that record and then each settings class the plugin plan records for it";
 				case SettingsPageCaller(_): "; the page passes it the page's settings object and prints its result unchanged, so it must be a public static method that returns ServerMarkup and takes exactly the page's settings class";
 			};
 			Context.error(subject + ", but reflaxe.php compiles " + className + "." + methodName + " as " + TypeTools.toString(field.type) + rule, field.pos);

@@ -131,16 +131,17 @@ bash packages/gutenberg/scripts/start-example-server.sh editor-sidebar stop
 
 This folder is not a `wphx` project yet, because `wphx build` cannot build an
 editor sidebar today. Its editor build (`PluginEditorBuild` in `packages/cli`)
-handles exactly one block:
+builds only the blocks that `WordPress.plugin` declares:
 
-- it types the editor entry with the block component catalog only, so
+- it types the block views with the block component catalog only, so
   `<PluginSidebar>`, `<PluginSidebarMoreMenuItem>`, `<PanelBody>` and
   `<ToggleControl>` fail with `WPX3207`;
-- it requires exactly one `StaticBlock.register` or `DynamicBlock.register`
-  call, so an entry without a block fails with `WPHX3502`;
+- it runs only when `WordPress.plugin` declares a block, and its packaged entry
+  registers only blocks, so a sidebar or a store has no place in it (an
+  editor package without a block gets the warning `WPHX3507`);
 - it admits only the script handles that blocks use, so a bundle that needs
   `wp-plugins`, `wp-editor`, `wp-data` or `wp-i18n` fails with `WPHX3504`;
-- it publishes the bundle only as that block's editor script, and cannot
+- it publishes the bundle only as the blocks' editor script, and cannot
   enqueue a plugin-wide editor script on `enqueue_block_editor_assets`.
 
 When `wphx` can do these things, this folder becomes a `wphx new plugin`

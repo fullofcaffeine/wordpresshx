@@ -59,7 +59,7 @@ final class PrintUninstall {
 			hooks: [],
 			routes: [],
 			settingsPages: pages,
-			blockRenders: [],
+			blocks: [],
 			lifecycle: {
 				activate: null,
 				deactivate: null,
