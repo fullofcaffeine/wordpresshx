@@ -321,12 +321,24 @@ than presented as an optimization result.
 They are also deliberately called first invocation and immediate repeat—not
 “cold” and “warm.” The repository did not have a controlled pre-change
 cache/artifact reset protocol, and inventing one after the measurement would
-not make the historical sample cold. `wordpresshx-sdk-plan.3.6` owns controlled
-cold/warm, p50/p95, and cache/artifact-separated observation. No CI topology is
-changed while that evidence is absent.
+not make the historical sample cold. The controlled cold/warm and p50/p95
+observation planned in `wordpresshx-sdk-plan.3.6` was dropped on 2026-12-01;
+changes to the CI layout now rest on step and lane times read from the hosted
+job logs.
 
 The current R2/R4 topology is evidence-heavy but safe: no affected selector can
 skip a job. Optimization begins with attribution and observation, not removal.
+
+The `haxe` job in `repository.yml` runs six lanes in parallel, each with a
+15-minute timeout. Three of them share `scripts/scaffold/test-production.sh`,
+which takes lane names (`checks`, `core`, `rest`, `blocks`, `settings`,
+`markup`; no name runs all of them) and prints the setup time and each lane's
+time. `haxe (scaffold)` runs `checks core`, `haxe (plugins-rest-settings)` runs
+`rest settings`, and `haxe (plugins-blocks-markup)` runs `blocks markup`. Each
+job repeats the shared setup (tools, downloads and one `wphx` build, about two
+minutes), and every check runs in exactly one job. When one of these jobs
+nears its timeout, pair the lanes again from the printed times before raising
+the timeout.
 
 ## Executable examples
 
