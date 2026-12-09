@@ -18,6 +18,10 @@
 # runs. The PHP build never sees the model and the interpreter never sees the
 # extern.
 #
+# A fixture may keep library declarations in lib/, outside its source root,
+# as a library on the class path would provide them (reflaxe.php compiles no
+# class from there). Both runs get it.
+#
 # A fixture may list reflaxe.php defines (name=value, one per line) in a
 # defines file, such as reflaxe_php_namespace. Only the PHP build gets them.
 #
@@ -67,6 +71,11 @@ for fixture in test/differential/*/; do
     interp_support=(-cp "${fixture}interp-support")
   fi
 
+  library=()
+  if [[ -d "${fixture}lib" ]]; then
+    library=(-cp "${fixture}lib")
+  fi
+
   php_defines=()
   if [[ -f "${fixture}defines" ]]; then
     while IFS= read -r define || [[ -n "${define}" ]]; do
@@ -74,7 +83,7 @@ for fixture in test/differential/*/; do
     done <"${fixture}defines"
   fi
 
-  haxe -cp src "${php_support[@]+"${php_support[@]}"}" -cp "${source_root}" -lib reflaxe:4.0.0-beta -main differential.Main \
+  haxe -cp src "${php_support[@]+"${php_support[@]}"}" "${library[@]+"${library[@]}"}" -cp "${source_root}" -lib reflaxe:4.0.0-beta -main differential.Main \
     "${php_defines[@]+"${php_defines[@]}"}" \
     -D "reflaxe_php_output=${output}" \
     -D reflaxe_php_profile=php74-modern-v1 \
@@ -82,7 +91,7 @@ for fixture in test/differential/*/; do
     --macro 'reflaxe.php.compiler.CompilerInit.Start()'
 
   set +e
-  haxe "${interp_support[@]+"${interp_support[@]}"}" -cp "${source_root}" --run differential.Main \
+  haxe "${interp_support[@]+"${interp_support[@]}"}" "${library[@]+"${library[@]}"}" -cp "${source_root}" --run differential.Main \
     >"${output}.haxe.out" 2>"${output}.haxe.err"
   haxe_status=$?
   php -d error_reporting=-1 -d display_errors=stderr "${output}/bootstrap.php" \

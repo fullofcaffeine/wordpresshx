@@ -8,6 +8,19 @@ has been authorized.
 
 ## Unreleased
 
+- Added lists of records: an `Array` of records or record classes as a
+  parameter of a static `String`-returning method, lowered to a PHP list of
+  the records' arrays with a PHPDoc `array<int, array{...}>` type. An
+  argument is an array literal of records or a list parameter with exactly
+  the same fields; `[for (item in list) text]` and `list.length` are
+  admitted. List locals, returns, index reads, and changes remain rejected.
+- Added closed enum abstracts (over `String` or `Int`, converting from
+  nothing, with literal constants) as fields of a record structure. A field
+  holds the constant's PHP string or int; the field may be compared with
+  another value of the same abstract, and converted to its underlying type
+  by an inline `toString`. No PHP class is emitted for such an abstract.
+  Open enum abstracts, enum parameters and locals, and conversions of other
+  values remain rejected.
 - Added record classes: a `final` `@:structInit` class holding only
   `public final` `String`, `Int`, and `Bool` fields with constant
   initializers, without a superclass, interfaces, type parameters, static

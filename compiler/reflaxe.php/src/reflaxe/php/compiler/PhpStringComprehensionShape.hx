@@ -3,12 +3,13 @@ package reflaxe.php.compiler;
 #if macro
 import haxe.macro.Type;
 import haxe.macro.TypedExprTools;
+import reflaxe.php.compiler.PhpHaxeTypes.PhpRecordType;
 
 typedef PhpStringComprehensionPlan = {
 	/** The comprehension's variable, bound to each element in turn. **/
 	final variable:TVar;
 
-	/** The Array<String> value the comprehension reads. **/
+	/** The Array<String> value, or the list of records, the comprehension reads. **/
 	final source:TypedExpr;
 
 	/** The String written for each element. **/
@@ -21,7 +22,8 @@ typedef PhpStringComprehensionPlan = {
 
 /**
 	Recognizes an array comprehension `[for (name in values) text]` that
-	reads an Array<String> value and writes a String for each element.
+	reads an Array<String> value, or a list of records (an `Array<Record>`,
+	see PhpHaxeTypes.record), and writes a String for each element.
 
 	The Haxe 4.3 typer has already turned the comprehension into a loop:
 
@@ -50,11 +52,12 @@ typedef PhpStringComprehensionPlan = {
 	changes an array. Each local the body reads therefore keeps one value for
 	the whole loop, so a PHP closure may copy it, and reading `copy.length`
 	and `copy[index]` on each step sees the same elements as one pass over
-	the array. Only String, Bool, Int, Array<String>, and record locals may
-	be read (an Array<String> by a comprehension inside the text, a record
-	by reading its fields); `this` and function expressions are rejected.
-	A record, like an Array<String>, is a PHP array that admitted code never
-	changes, so the closure's copy is exact.
+	the array. Only String, Bool, Int, Array<String>, record, and
+	list-of-records locals may be read (an Array<String> or a list by a
+	comprehension inside the text, a record by reading its fields); `this`
+	and function expressions are rejected. A record and a list of records,
+	like an Array<String>, are PHP arrays that admitted code never changes,
+	so the closure's copy is exact.
 **/
 class PhpStringComprehensionShape {
 	#if macro
@@ -130,8 +133,7 @@ class PhpStringComprehensionShape {
 					&& target.id == result.id
 					&& isArrayClass(arrayClass)
 					&& push.name == "push"
-					&& PhpHaxeTypes.classify(variable.t) == HaxeString
-					&& PhpHaxeTypes.classify(source.t) == HaxeStringArray
+					&& (isStringLoop(variable, source) || isRecordLoop(variable, source))
 					&& PhpHaxeTypes.classify(text.t) == HaxeString):
 				final captures = bodyCaptures(text, variable, generatedIds);
 				captures == null ? null : {
@@ -142,6 +144,35 @@ class PhpStringComprehensionShape {
 				};
 			case _: null;
 		}
+	}
+
+	static function isStringLoop(variable:TVar, source:TypedExpr):Bool {
+		return PhpHaxeTypes.classify(variable.t) == HaxeString && PhpHaxeTypes.classify(source.t) == HaxeStringArray;
+	}
+
+	/** A loop over a list of records whose variable is a record with exactly the list's fields. **/
+	static function isRecordLoop(variable:TVar, source:TypedExpr):Bool {
+		final element = PhpHaxeTypes.listElement(source.t);
+		return switch [
+			PhpHaxeTypes.record(variable.t),
+			element == null ? NotRecord : PhpHaxeTypes.record(element)
+		] {
+			case [Record(variableFields), Record(elementFields)]: PhpHaxeTypes.sameRecordFields(variableFields,
+					elementFields) && recordClassName(variable.t) == recordClassName(element);
+			case _: false;
+		}
+	}
+
+	/** The module and name of a record class, or null for a structure. **/
+	static function recordClassName(type:Type):Null<String> {
+		final recordClass = PhpHaxeTypes.recordClassOf(type);
+		return recordClass == null ? null : recordClass.module + "." + recordClass.name;
+	}
+
+	/** An `Array<Record>`: a list of records. **/
+	static function isRecordList(type:Type):Bool {
+		final element = PhpHaxeTypes.listElement(type);
+		return element != null && PhpHaxeTypes.record(element).match(Record(_));
 	}
 
 	/** The array local and its expression in `index < array.length`, or null for any other condition. **/
@@ -185,7 +216,7 @@ class PhpStringComprehensionShape {
 						case HaxeString | HaxeBool | HaxeInt | HaxeStringArray:
 							captures.set(local.id, local);
 							true;
-						case HaxeOtherType if (PhpHaxeTypes.record(local.t).match(Record(_))):
+						case HaxeOtherType if (PhpHaxeTypes.record(local.t).match(Record(_)) || isRecordList(local.t)):
 							captures.set(local.id, local);
 							true;
 						case _: false;

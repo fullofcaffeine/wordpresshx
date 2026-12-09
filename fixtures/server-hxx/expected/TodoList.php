@@ -21,6 +21,17 @@ class Hx_10_server_hxx_8_TodoList {
 		}, $titles ) ) . '</ul>' ) . ( $showDone ? '<a href="/todos?view=done">Show done</a>' : '' ) . '</section>';
 	}
 
+	/**
+	 * Takes each record parameter as an array of its fields, and each list of records as a list of such arrays.
+	 *
+	 * @param array<int, array{id: int, state: string, title: string}> $rows Read-only list of records.
+	 */
+	public static function rows(string $heading, array $rows): string {
+		return '<section class="todo-rows"><h2>' . \esc_html( $heading ) . ' (' . \esc_html( (string) \count( $rows ) ) . ')</h2>' . ( \count( $rows ) === 0 ? '<p class="empty">Nothing yet</p>' : '<ol>' . \implode( '', \array_map( static function (array $row): string {
+			return '<li data-state="' . \esc_attr( $row['state'] ) . '">' . \esc_html( (string) $row['id'] ) . '. ' . \esc_html( $row['title'] ) . ( $row['state'] === 'done' ? ' <em>done</em>' : '' ) . '</li>';
+		}, $rows ) ) . '</ol>' ) . '</section>';
+	}
+
 	public static function summary(int $remaining, string $label, array $tags): string {
 		return '<p class="summary">' . ( $remaining > 0 ? \esc_html( (string) $remaining ) : \esc_html( $label ) ) . ': ' . \implode( '', \array_map( static function (string $tag): string {
 			return \esc_html( $tag );

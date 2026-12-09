@@ -5,10 +5,13 @@ import haxe.macro.Context;
 import haxe.macro.Expr.Position;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
+import haxe.macro.TypedExprTools;
 import reflaxe.data.ClassFuncData;
+import reflaxe.php.compiler.PhpHaxeTypes.PhpEnumAbstract;
 import reflaxe.php.compiler.PhpHaxeTypes.PhpHaxeType;
 import reflaxe.php.compiler.PhpHaxeTypes.PhpRecordField;
 import reflaxe.php.compiler.PhpHaxeTypes.PhpRecordFieldType;
+import reflaxe.php.compiler.PhpHaxeTypes.PhpRecordType;
 import reflaxe.php.compiler.PhpSemanticCapabilities.PhpSemanticCapabilityId;
 import reflaxe.php.ir.PhpArrayEntry;
 import reflaxe.php.ir.PhpClass;
@@ -423,6 +426,7 @@ class PhpTypedAstLowerer {
 			Context.error("reflaxe.php application methods require a typed body", functionData.field.pos);
 			return unreachableMethod(functionData);
 		}
+		rejectEnumImplementationUse(functionData.expr);
 		methodLocalNames = [];
 		methodTryCount = 0;
 		functionReturnType = PhpHaxeTypes.classify(functionData.ret);
@@ -437,6 +441,32 @@ class PhpTypedAstLowerer {
 			+ functionData.classType.module
 			+ ":"
 			+ memberName(functionData.field), signature.documentation);
+	}
+
+	/**
+		Refuses a use of a closed enum abstract's implementation class, for
+		which reflaxe.php compiles no class (PhpHaxeTypes.isClosedEnumImplementation):
+		a member that Haxe did not inline, such as a method declared without
+		`inline`.
+	**/
+	static function rejectEnumImplementationUse(expression:TypedExpr):Void {
+		switch (expression.expr) {
+			case TField(_, FStatic(classRef, fieldRef)) if (PhpHaxeTypes.isClosedEnumImplementation(classRef.get())):
+				final owner = switch (classRef.get().kind) {
+					case KAbstractImpl(abstractRef): abstractRef.get().name;
+					case _: classRef.get().name;
+				};
+				Context.error("reflaxe.php inlines the constants and inline methods of enum abstract "
+					+ owner
+					+ " and compiles no class for it; "
+					+ owner
+					+ "."
+					+ fieldRef.get().name
+					+ " is not inline",
+					expression.pos);
+			case _:
+		}
+		TypedExprTools.iter(expression, rejectEnumImplementationUse);
 	}
 
 	function lowerConstructorSignature(functionData:ClassFuncData):PhpLoweredSignature {
@@ -497,10 +527,12 @@ class PhpTypedAstLowerer {
 		}
 	}
 
-	static inline final STATIC_STRING_PARAMETERS = "reflaxe.php supports only String, Int, Bool, Array<String>, and record parameters for static String-returning methods in the admitted semantic slice";
+	static inline final STATIC_STRING_PARAMETERS = "reflaxe.php supports only String, Int, Bool, Array<String>, record, and Array<record> parameters for static String-returning methods in the admitted semantic slice";
 
 	static inline final RECORD_SUMMARY = "Takes each record parameter as an array of its fields.";
+	static inline final RECORD_LIST_SUMMARY = "Takes each record parameter as an array of its fields, and each list of records as a list of such arrays.";
 	static inline final RECORD_PARAMETER_DESCRIPTION = "Read-only record.";
+	static inline final RECORD_LIST_PARAMETER_DESCRIPTION = "Read-only list of records.";
 
 	/**
 		The signature of a static method that returns String. Each parameter
@@ -527,6 +559,7 @@ class PhpTypedAstLowerer {
 			Context.error("reflaxe.php static String-returning methods currently require at least one parameter", functionData.field.pos);
 		}
 		final recordDocs:Array<PhpDocParameter> = [];
+		var takesList = false;
 		final parameters = functionData.args.map(argument -> {
 			if (argument.opt || argument.expr != null) {
 				Context.error("reflaxe.php supports only required parameters without defaults", functionData.field.pos);
@@ -543,6 +576,12 @@ class PhpTypedAstLowerer {
 					PhpBoolType;
 				case HaxeStringArray:
 					PhpArrayType;
+				case HaxeOtherType if (PhpHaxeTypes.listElement(argument.type) != null):
+					final fields = requireRecordListParameter(argument.getName(), argument.type, functionData.field.pos);
+					takesList = true;
+					recordDocs.push(new PhpDocParameter(PhpIdentifier.named(argument.getName()),
+						PhpDocType.array(PhpDocType.integer(), recordDocType(fields)), RECORD_LIST_PARAMETER_DESCRIPTION));
+					PhpArrayType;
 				case HaxeOtherType:
 					final fields = requireRecordParameter(argument.getName(), argument.type, functionData.field.pos);
 					recordDocs.push(new PhpDocParameter(PhpIdentifier.named(argument.getName()), recordDocType(fields), RECORD_PARAMETER_DESCRIPTION));
@@ -556,7 +595,7 @@ class PhpTypedAstLowerer {
 		return {
 			parameters: parameters,
 			returnType: PhpStringType,
-			documentation: recordDocs.length == 0 ? null : new PhpMethodDoc(RECORD_SUMMARY, recordDocs)
+			documentation: recordDocs.length == 0 ? null : new PhpMethodDoc(takesList ? RECORD_LIST_SUMMARY : RECORD_SUMMARY, recordDocs)
 		};
 	}
 
@@ -580,15 +619,40 @@ class PhpTypedAstLowerer {
 		}
 	}
 
-	/** The PHPDoc array shape of a record: its field names as keys, with their scalar types. **/
+	/**
+		The fields of the records in a list-of-records parameter, an
+		`Array<Record>`; any other array is a positioned error. A list of
+		records is a PHP list of record arrays (see
+		lowerStaticStringMethodSignature).
+	**/
+	static function requireRecordListParameter(name:String, type:Type, position:Position):Array<PhpRecordField> {
+		final element = PhpHaxeTypes.listElement(type);
+		return switch (element == null ? NotRecord : PhpHaxeTypes.record(element)) {
+			case Record(fields):
+				PhpSemanticCapabilities.requireAdmitted(ReadOnlyRecordList);
+				fields;
+			case RejectedRecord(reason, field):
+				Context.error("reflaxe.php cannot take " + name + " as a list of records: " + reason, field == null ? position : field);
+				[];
+			case NotRecord:
+				Context.error(STATIC_STRING_PARAMETERS, position);
+				[];
+		}
+	}
+
+	/**
+		The PHPDoc array shape of a record: its field names as keys, with
+		their scalar types. A closed enum abstract is its underlying string or
+		int.
+	**/
 	static function recordDocType(fields:Array<PhpRecordField>):PhpDocType {
 		return PhpDocType.shape([
 			for (field in fields)
 				{
 					key: PhpIdentifier.named(field.name),
 					type: switch (field.type) {
-						case RecordString: PhpDocType.string();
-						case RecordInt: PhpDocType.integer();
+						case RecordString | RecordStringEnum(_, _): PhpDocType.string();
+						case RecordInt | RecordIntEnum(_, _): PhpDocType.integer();
 						case RecordBool: PhpDocType.boolean();
 					}
 				}
@@ -627,7 +691,10 @@ class PhpTypedAstLowerer {
 				}
 				statements;
 			case TCall(target, arguments):
-				if (isIntArrayPushTarget(target)) {
+				if (isRecordListMethod(target)) {
+					Context.error("reflaxe.php does not change a list of records: it is read-only, as Array<String> values are", expression.pos);
+					[];
+				} else if (isIntArrayPushTarget(target)) {
 					[
 						lowerIntArrayPush(expression, target, arguments, intArrayLengths, allowDirectArrayMutation)
 					];
@@ -776,6 +843,10 @@ class PhpTypedAstLowerer {
 					[];
 				} else if (isRecordType(variable.t)) {
 					Context.error("reflaxe.php does not yet admit record locals; take the record as a parameter, or write the object literal where it is passed",
+						expression.pos);
+					[];
+				} else if (isRecordListLocal(variable)) {
+					Context.error("reflaxe.php does not yet admit list-of-records locals; take the list as a parameter, or write the array literal where it is passed",
 						expression.pos);
 					[];
 				} else if (ownedClass(variable.t) == null) {
@@ -1158,6 +1229,8 @@ class PhpTypedAstLowerer {
 				PhpObjectProperty(lowerObjectValue(receiver), memberName(fieldRef.get()));
 			case TField(receiver, FAnon(fieldRef)) if (PhpHaxeTypes.classify(expression.t) == HaxeString):
 				lowerRecordFieldRead(expression, receiver, fieldRef.get().name, RecordString);
+			case TCast(_, null) if (isEnumToUnderlying(expression, HaxeString) != null):
+				lowerEnumValue(isEnumToUnderlying(expression, HaxeString));
 			case TMeta(_, inner) | TParenthesis(inner): lowerStringValue(inner);
 			case _:
 				Context.error("reflaxe.php supports only String literals, String locals, exact String concatenation, and source-owned static String calls without coercion",
@@ -1255,7 +1328,7 @@ class PhpTypedAstLowerer {
 	function lowerStringComprehension(expression:TypedExpr):PhpExpr {
 		final plan = PhpStringComprehensionShape.analyze(expression);
 		if (plan == null) {
-			Context.error("reflaxe.php supports only an array comprehension [for (name in values) text] over an Array<String> value, whose String text reads only String, Bool, Int, Array<String>, and record locals",
+			Context.error("reflaxe.php supports only an array comprehension [for (name in values) text] over an Array<String> value or a list of records, whose String text reads only String, Bool, Int, Array<String>, record, and list-of-records locals",
 				expression.pos);
 			return PhpLongArray([]);
 		}
@@ -1266,8 +1339,12 @@ class PhpTypedAstLowerer {
 					expression.pos);
 			}
 		}
-		final values = lowerStringArrayValue(plan.source);
-		final parameter = PhpParameter.named(PhpIdentifier.named(plan.variable.name), PhpStringType);
+		final overRecords = PhpHaxeTypes.classify(plan.variable.t) != HaxeString;
+		if (overRecords) {
+			PhpSemanticCapabilities.requireAdmitted(ReadOnlyRecordList);
+		}
+		final values = overRecords ? lowerRecordListValue(plan.source, plan.variable.name, plan.source.t) : lowerStringArrayValue(plan.source);
+		final parameter = PhpParameter.named(PhpIdentifier.named(plan.variable.name), overRecords ? PhpArrayType : PhpStringType);
 		final captures = plan.captures.map(variable -> new PhpClosureCapture(PhpIdentifier.named(variable.name)));
 		final body = [PhpReturn(lowerStringValue(plan.body))];
 		return PhpFunctionCall("\\array_map", [PhpClosure([parameter], captures, body, true, PhpStringType), values]);
@@ -1360,6 +1437,9 @@ class PhpTypedAstLowerer {
 	}
 
 	function lowerBoolEquality(expression:TypedExpr, left:TypedExpr, right:TypedExpr, equality:Bool):PhpExpr {
+		if (isEnumComparison(left, right)) {
+			return PhpBinop(equality ? "===" : "!==", lowerEnumValue(left), lowerEnumValue(right));
+		}
 		if (isExactBoolValue(left) && isExactBoolValue(right)) {
 			PhpSemanticCapabilities.requireAdmitted(BoolEquality);
 			return PhpBinop(equality ? "===" : "!==", lowerBoolValue(left), lowerBoolValue(right));
@@ -1459,6 +1539,8 @@ class PhpTypedAstLowerer {
 			case TField(receiver, FInstance(classRef, _, fieldRef)) if (PhpHaxeTypes.isRecordClass(classRef.get())
 				&& isIntType(expression.t)):
 				lowerRecordFieldRead(expression, receiver, fieldRef.get().name, RecordInt);
+			case TCast(_, null) if (isEnumToUnderlying(expression, HaxeInt) != null):
+				lowerEnumValue(isEnumToUnderlying(expression, HaxeInt));
 			case TCall(target, arguments):
 				if (isIntArrayPushTarget(target)) {
 					Context.error("reflaxe.php Array<Int>.push return values are not yet admitted", expression.pos);
@@ -1530,6 +1612,11 @@ class PhpTypedAstLowerer {
 		return switch (receiver.expr) {
 			case TLocal(variable) if (intArrayLengths.exists(variable.id)):
 				PhpSemanticCapabilities.requireAdmitted(IntArrayLength);
+				PhpFunctionCall("\\count", [PhpVar(variable.name)]);
+			// A list of records is a PHP list that admitted code never changes,
+			// so count() gives the number of its items, as Haxe's length does.
+			case TLocal(variable) if (isRecordListLocal(variable)):
+				PhpSemanticCapabilities.requireAdmitted(ReadOnlyRecordList);
 				PhpFunctionCall("\\count", [PhpVar(variable.name)]);
 			case _:
 				Context.error("reflaxe.php Array<Int> length requires a compiler-owned non-null Array<Int> local", read.pos);
@@ -1737,6 +1824,8 @@ class PhpTypedAstLowerer {
 						lowerBoolValue(arguments[index]);
 					case HaxeStringArray:
 						lowerStringArrayValue(arguments[index]);
+					case HaxeOtherType if (PhpHaxeTypes.listElement(parameters[index].t) != null):
+						lowerRecordListValue(arguments[index], parameters[index].name, parameters[index].t);
 					case HaxeOtherType:
 						lowerRecordValue(arguments[index], requireRecordParameter(parameters[index].name, parameters[index].t, arguments[index].pos),
 							PhpHaxeTypes.recordClassOf(parameters[index].t));
@@ -1745,6 +1834,58 @@ class PhpTypedAstLowerer {
 						PhpNull;
 				}
 		];
+	}
+
+	/**
+		A list-of-records argument for the parameter `name` of type `type`:
+		an array literal whose items are record values (each lowered as a
+		record argument is, see lowerRecordValue), or a list-of-records
+		parameter whose records have exactly the same fields. The literal
+		becomes a PHP list literal in the same order, so PHP evaluates the
+		items in the order Haxe does.
+	**/
+	function lowerRecordListValue(expression:TypedExpr, name:String, type:Type):PhpExpr {
+		final fields = requireRecordListParameter(name, type, expression.pos);
+		final element = PhpHaxeTypes.listElement(type);
+		final recordClass = element == null ? null : PhpHaxeTypes.recordClassOf(element);
+		return switch (expression.expr) {
+			case TArrayDecl(values):
+				PhpLongArray([
+					for (value in values)
+						{key: null, value: lowerRecordValue(value, fields, recordClass)}
+				]);
+			case TLocal(variable) if (isRecordListLocal(variable)):
+				final localElement = PhpHaxeTypes.listElement(variable.t);
+				final localClass = localElement == null ? null : PhpHaxeTypes.recordClassOf(localElement);
+				final sameClass = (localClass == null && recordClass == null)
+					|| (localClass != null && recordClass != null && classKey(localClass) == classKey(recordClass));
+				switch (localElement == null ? NotRecord : PhpHaxeTypes.record(localElement)) {
+					case Record(localFields) if (sameClass && PhpHaxeTypes.sameRecordFields(localFields, fields)):
+						PhpVar(variable.name);
+					case _:
+						Context.error("reflaxe.php passes a list of records only where a list of records with exactly the same fields is expected",
+							expression.pos);
+						PhpNull;
+				}
+			case TMeta(_, inner) | TParenthesis(inner): lowerRecordListValue(inner, name, type);
+			case _:
+				Context.error("reflaxe.php supports only an array literal of records or a list-of-records parameter as a list of records", expression.pos);
+				PhpNull;
+		}
+	}
+
+	/** A method call on a list of records, such as `cards.push(card)`. **/
+	static function isRecordListMethod(target:TypedExpr):Bool {
+		return switch (target.expr) {
+			case TField({expr: TLocal(variable)}, FInstance(classRef, _, _)) if (isArrayClass(classRef.get())): isRecordListLocal(variable);
+			case _: false;
+		}
+	}
+
+	/** A local that holds a list of records: a list-of-records parameter, or a comprehension's copy of one. **/
+	static function isRecordListLocal(variable:TVar):Bool {
+		final element = PhpHaxeTypes.listElement(variable.t);
+		return element != null && PhpHaxeTypes.record(element).match(Record(_));
 	}
 
 	/**
@@ -1969,6 +2110,11 @@ class PhpTypedAstLowerer {
 	static function sameRecordFieldType(type:Type, expected:PhpRecordFieldType):Bool {
 		return switch [PhpHaxeTypes.classify(type), expected] {
 			case [HaxeString, RecordString] | [HaxeInt, RecordInt] | [HaxeBool, RecordBool]: true;
+			case [_, RecordStringEnum(_, _) | RecordIntEnum(_, _)]:
+				switch (PhpHaxeTypes.enumAbstract(type)) {
+					case ClosedEnumAbstract(actual): PhpHaxeTypes.sameFieldType(actual, expected);
+					case NotEnumAbstract | OpenEnumAbstract(_): false;
+				}
 			case _: false;
 		}
 	}
@@ -1978,6 +2124,77 @@ class PhpTypedAstLowerer {
 			case RecordString: lowerStringValue(expression);
 			case RecordInt: lowerIntValue(expression, new Map<Int, Int>());
 			case RecordBool: lowerBoolValue(expression);
+			case RecordStringEnum(_, _) | RecordIntEnum(_, _):
+				if (!sameRecordFieldType(expression.t, type)) {
+					Context.error("reflaxe.php gives an enum abstract field only a value of that enum abstract", expression.pos);
+				}
+				lowerEnumValue(expression);
+		}
+	}
+
+	/**
+		A value of a closed enum abstract (PhpHaxeTypes.enumAbstract): a
+		record field of that type, or one of the abstract's constants. Haxe
+		4.3.7 inlines a constant such as `Status.Draft` as a TCast of `"draft"`, an
+		unchecked conversion of the literal; it is admitted only when the
+		literal is one of the abstract's constants, so no other value can
+		become one. The value is the PHP string or int itself.
+	**/
+	function lowerEnumValue(expression:TypedExpr):PhpExpr {
+		final type = switch (PhpHaxeTypes.enumAbstract(expression.t)) {
+			case ClosedEnumAbstract(closed): closed;
+			case NotEnumAbstract | OpenEnumAbstract(_):
+				Context.error("reflaxe.php supports enum abstract values only of an enum abstract over String or Int whose values are its constants",
+					expression.pos);
+				return PhpNull;
+		};
+		return switch (expression.expr) {
+			case TField(receiver, FAnon(fieldRef)):
+				PhpSemanticCapabilities.requireAdmitted(ClosedEnumRecordField);
+				lowerRecordFieldRead(expression, receiver, fieldRef.get().name, type);
+			case TCast(_, null):
+				final text = PhpHaxeTypes.enumStringConstant(expression);
+				final number = PhpHaxeTypes.enumIntConstant(expression);
+				switch (type) {
+					case RecordStringEnum(_, values) if (text != null && values.contains(text)):
+						PhpSemanticCapabilities.requireAdmitted(ClosedEnumRecordField);
+						PhpString(text);
+					case RecordIntEnum(_, values) if (number != null && values.contains(number)):
+						PhpSemanticCapabilities.requireAdmitted(ClosedEnumRecordField);
+						PhpInt(number);
+					case _:
+						Context.error("reflaxe.php converts a value to an enum abstract only when it is one of the abstract's constants", expression.pos);
+						PhpNull;
+				}
+			case TMeta(_, inner) | TParenthesis(inner): lowerEnumValue(inner);
+			case _:
+				Context.error("reflaxe.php supports only a record field or a constant of an enum abstract as its value", expression.pos);
+				PhpNull;
+		}
+	}
+
+	/** Whether two values have the same closed enum abstract type, so `==` compares their PHP strings or ints. **/
+	static function isEnumComparison(left:TypedExpr, right:TypedExpr):Bool {
+		return switch [PhpHaxeTypes.enumAbstract(left.t), PhpHaxeTypes.enumAbstract(right.t)] {
+			case [ClosedEnumAbstract(leftType), ClosedEnumAbstract(rightType)]: PhpHaxeTypes.sameFieldType(leftType, rightType);
+			case _: false;
+		}
+	}
+
+	/**
+		A closed enum abstract value converted to its underlying String or
+		Int, as Haxe 4.3.7 inlines the abstract's `toString() return this;`
+		(a TCast of the value): the value itself.
+	**/
+	static function isEnumToUnderlying(expression:TypedExpr, underlying:PhpHaxeType):Null<TypedExpr> {
+		return switch (expression.expr) {
+			case TCast(inner, null) if (PhpHaxeTypes.classify(expression.t) == underlying):
+				switch (PhpHaxeTypes.enumAbstract(inner.t)) {
+					case ClosedEnumAbstract(RecordStringEnum(_, _)) if (underlying == HaxeString): inner;
+					case ClosedEnumAbstract(RecordIntEnum(_, _)) if (underlying == HaxeInt): inner;
+					case _: null;
+				}
+			case _: null;
 		}
 	}
 
@@ -1991,7 +2208,8 @@ class PhpTypedAstLowerer {
 		return switch (receiver.expr) {
 			case TLocal(variable):
 				switch (PhpHaxeTypes.record(variable.t)) {
-					case Record(fields) if (fields.filter(field -> field.name == name && field.type == type).length == 1):
+					case Record(fields) if (fields.filter(field -> field.name == name
+						&& PhpHaxeTypes.sameFieldType(field.type, type)).length == 1):
 						PhpArrayRead(PhpVar(variable.name), PhpString(name));
 					case _:
 						Context.error("reflaxe.php reads record fields only from a record parameter", read.pos);
@@ -2193,6 +2411,15 @@ class PhpTypedAstLowerer {
 				{
 					expression: PhpBinop(equality ? "===" : "!==", lowerStringValue(left), lowerStringValue(right)),
 					mappingKind: equality ? "if-string-equality" : "if-string-inequality"
+				};
+			case TBinop(OpEq | OpNotEq, left, right) if (isEnumComparison(left, right)):
+				final equality = switch (expression.expr) {
+					case TBinop(OpEq, _, _): true;
+					case _: false;
+				};
+				{
+					expression: PhpBinop(equality ? "===" : "!==", lowerEnumValue(left), lowerEnumValue(right)),
+					mappingKind: equality ? "if-enum-equality" : "if-enum-inequality"
 				};
 			case TBinop(OpEq | OpNotEq | OpLt | OpLte | OpGt | OpGte, left, right) if (isIntType(left.t) && isIntType(right.t)):
 				{

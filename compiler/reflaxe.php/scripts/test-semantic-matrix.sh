@@ -265,7 +265,7 @@ assert_compile_negative "join-call-separator" "Main.hx:11: characters 10-37 : re
 assert_compile_negative "int-array-join" "Main.hx:6: characters 15-31 : reflaxe.php joins only Array<String> values"
 # A conditional's branches are checked like any String position.
 assert_compile_negative "nullable-conditional-branch" "Main.hx:7: characters 37-44 : reflaxe.php supports only String literals, String locals"
-assert_compile_negative "float-string-parameter" "reflaxe.php supports only String, Int, Bool, Array<String>, and record parameters for static String-returning methods"
+assert_compile_negative "float-string-parameter" "reflaxe.php supports only String, Int, Bool, Array<String>, record, and Array<record> parameters for static String-returning methods"
 # Records (test/differential/records) are read-only: each field is final,
 # required, plainly named, and String, Int, or Bool, also when the record
 # extends another structure. A field problem is reported at the field's
@@ -318,7 +318,7 @@ assert_compile_negative "record-class-no-fields" "Main.hx:3: characters 20-33 : 
 # body must only store each parameter in its field, or a literal would skip it.
 assert_compile_negative "record-class-forged-constructor" "Main.hx:4: lines 4-10 : reflaxe.php cannot take card as a record parameter: class Card declares its own constructor"
 # A record class is a parameter only: not Null<Card>, and not a return value.
-assert_compile_negative "record-class-nullable-parameter" "Main.hx:8: lines 8-10 : reflaxe.php supports only String, Int, Bool, Array<String>, and record parameters for static String-returning methods"
+assert_compile_negative "record-class-nullable-parameter" "Main.hx:8: lines 8-10 : reflaxe.php supports only String, Int, Bool, Array<String>, record, and Array<record> parameters for static String-returning methods"
 assert_compile_negative "record-class-return" "Main.hx:8: lines 8-10 : reflaxe.php supports only Void, Int, Bool, String, and Null<String> method returns"
 # A record class value is a literal or a parameter, and goes only where its own
 # class is expected. A literal's null leaves a field at its initializer, which
@@ -329,6 +329,31 @@ assert_compile_negative "record-class-local" "Main.hx:9: characters 3-37 : refla
 assert_compile_negative "record-class-as-structure" "Main.hx:20: characters 23-27 : reflaxe.php passes a record class value only where that class is expected"
 assert_compile_negative "record-class-null-without-default" "Main.hx:9: characters 35-39 : reflaxe.php record class field title has no initializer, so its literal must give it a value"
 assert_compile_negative "record-class-reordered-literal" "Main.hx:10: characters 27-80 : reflaxe.php lowers a record class literal whose values call code only when it names the fields in the class's declaration order"
+# A list of records (test/differential/record-lists) is an Array of records,
+# taken as a parameter: read with a comprehension and length, passed on, or
+# written as an array literal of records. It is read-only, like an
+# Array<String>, and only a parameter or a literal is a list value.
+assert_compile_negative "record-list-local" "Main.hx:9: characters 3-47 : reflaxe.php does not yet admit list-of-records locals"
+assert_compile_negative "record-list-nested-field" "Main.hx:9: characters 2-22 : reflaxe.php cannot take cards as a list of records: field author has type semantics.Author"
+assert_compile_negative "record-list-array-field" "Main.hx:5: characters 2-27 : reflaxe.php cannot take cards as a list of records: field tags has type Array<String>"
+assert_compile_negative "record-list-index" "Main.hx:15: characters 10-24 : reflaxe.php reads record fields only from a record parameter"
+assert_compile_negative "record-list-push" "Main.hx:15: characters 3-29 : reflaxe.php does not change a list of records: it is read-only"
+assert_compile_negative "record-list-null-argument" "Main.hx:9: characters 29-33 : reflaxe.php supports only an array literal of records or a list-of-records parameter as a list of records"
+assert_compile_negative "record-list-return" "Main.hx:8: lines 8-10 : reflaxe.php supports only Void, Int, Bool, String, and Null<String> method returns"
+# A structure's field may be a closed enum abstract: over String or Int,
+# converting from nothing, with literal constants. Haxe inlines its constants
+# as `cast "value"` and its inline toString as `cast value`; reflaxe.php lowers
+# those two shapes only, compares two values of the same abstract, and
+# compiles no class for the abstract. The open abstracts live outside the
+# source root (lib/), as a library's would, so the field rule is what refuses
+# them.
+assert_compile_negative "enum-open-field" "Main.hx:5: characters 2-22 : reflaxe.php cannot take card as a record parameter: field status has type semantics.Status: enum abstract semantics.Status converts from String, so it can hold a value that is none of its constants"
+assert_compile_negative "enum-float-field" "Main.hx:5: characters 2-20 : reflaxe.php cannot take card as a record parameter: field ratio has type semantics.Ratio: enum abstract semantics.Ratio is over Float, and a record holds an enum abstract only over String or Int"
+assert_compile_negative "enum-record-class-field" "Main.hx:9: characters 2-37 : reflaxe.php cannot take card as a record parameter: field status has type semantics.Status, and a record field must be String, Int, or Bool"
+assert_compile_negative "enum-method-call" "Main.hx:25: characters 29-46 : reflaxe.php inlines the constants and inline methods of enum abstract Status and compiles no class for it; Status.label is not inline"
+assert_compile_negative "enum-concatenation" "Main.hx:20: characters 10-34 : reflaxe.php String concatenation accepts only String operands"
+assert_compile_negative "enum-parameter" "Main.hx:13: characters 28-33 : reflaxe.php supports only String, Int, Bool, Array<String>, record, and Array<record> parameters"
+assert_staged_compile_negative "enum-other-value" "Main.hx:20: characters 26-38 : reflaxe.php converts a value to an enum abstract only when it is one of the abstract's constants"
 python3 "${repository_root}/scripts/lint/haxe-weak-type-guard.py" "${fixture_root}"
 
 echo "reflaxe.php numeric/local/control-flow/function-call/while/array/string/bool/instance-layout/closure/exception/null/runtime semantic slices passed"

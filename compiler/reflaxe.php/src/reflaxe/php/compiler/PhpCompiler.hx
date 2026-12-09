@@ -96,9 +96,11 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 				case TClassDecl(classRef):
 					final classType = classRef.get();
 					if (sources.owns(classType.pos)) {
-						if (!PhpHaxeTypes.isRecordClass(classType)) {
+						if (!PhpHaxeTypes.isRecordClass(classType) && !PhpHaxeTypes.isClosedEnumImplementation(classType)) {
 							// A record class has no PHP class: each use lowers its values
-							// to PHP arrays (PhpTypedAstLowerer.lowerRecordValue). Reflaxe
+							// to PHP arrays (PhpTypedAstLowerer.lowerRecordValue). Nor has a
+							// closed enum abstract, whose constants and inline methods Haxe
+							// has inlined (PhpTypedAstLowerer.lowerEnumValue). Reflaxe
 							// later compiles exactly the classes for which
 							// shouldGenerateClass is true; extern classes are checked but
 							// never emitted.
@@ -153,7 +155,10 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 	}
 
 	override public function shouldGenerateClass(classType:ClassType):Bool {
-		return sources.owns(classType.pos) && !PhpHaxeTypes.isRecordClass(classType) && super.shouldGenerateClass(classType);
+		return sources.owns(classType.pos)
+			&& !PhpHaxeTypes.isRecordClass(classType)
+			&& !PhpHaxeTypes.isClosedEnumImplementation(classType)
+			&& super.shouldGenerateClass(classType);
 	}
 
 	override public function shouldGenerateEnum(enumType:EnumType):Bool {
