@@ -335,8 +335,8 @@ which takes lane names (`checks`, `core`, `rest`, `blocks`, `settings`,
 `markup`; no name runs all of them) and prints the setup time and each lane's
 time. `haxe (scaffold)` runs `checks core`, `haxe (plugins-rest-settings)` runs
 `rest settings`, and `haxe (plugins-blocks-markup)` runs `blocks markup`. Each
-job repeats the shared setup (tools, downloads and one `wphx` build, about two
-minutes), and every check runs in exactly one job. When one of these jobs
+job repeats the shared setup (tools, downloads and one `wphx` build, about one
+minute), and every check runs in exactly one job. When one of these jobs
 nears its timeout, pair the lanes again from the printed times before raising
 the timeout.
 
