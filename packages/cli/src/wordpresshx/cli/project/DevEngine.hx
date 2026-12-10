@@ -18,7 +18,6 @@ import wordpresshx.cli.project.DeferredPhpQuality.DeferredPhpQualityRun;
 /** Serialized development orchestrator: build, watch, retain, and cleanly stop. **/
 class DevEngine {
 	static inline final DEBOUNCE_MS = 100;
-	static inline final INPUT_CHECK_MS = 1000;
 	static inline final UNCHANGED_NO_RELOAD = "nothing was published: the generation equals the live one; no reload";
 	static inline final RECORDS_NO_RELOAD = "the plugin files did not change, only the build records; no reload";
 	static inline final QUALITY_REMEDIATION = "The dev site runs this PHP, but wphx build and wphx check refuse it until the gate passes. Generated PHP that fails the gate is a WordPressHx bug: report it with this message. The warning repeats after each build until a later save passes the gate.";
@@ -35,7 +34,6 @@ class DevEngine {
 	final sigbreakEvent:Event<Void->Void> = "SIGBREAK";
 	var context:ProjectContext;
 	var debounce:Null<Timer>;
-	var inputCheck:Null<Timer> = null;
 	var building = false;
 	var shuttingDown = false;
 	var generation = 0;
@@ -102,45 +100,62 @@ class DevEngine {
 				lastManifestDigest = result.manifestDigest;
 				settleQuality(result);
 				reconcileServices(attempt, buildId, false, () -> {
-					activateWatcher(attempt);
-					finishAttempt(attempt);
-					// After the watcher is live: the gate's processes compete with the first file events of a session.
-					startQuality(attempt, buildId, result.deferredQuality);
+					activateWatcher(attempt, () -> {
+						finishAttempt(attempt);
+						// After the watcher is live: the gate's processes compete with the first file events of a session.
+						startQuality(attempt, buildId, result.deferredQuality);
+					});
 				});
 				return;
 			}
 		} catch (failure:ServerTypingFailure) {
 			retain(attempt, buildId, "initial", failure);
-			activateWatcher(attempt);
-			finishAttempt(attempt);
-			checkTyping(attempt);
+			activateWatcher(attempt, () -> {
+				finishAttempt(attempt);
+				checkTyping(attempt);
+			});
 			return;
 		} catch (failure:CliFailure) {
 			retain(attempt, buildId, "initial", failure);
 		} catch (_:Exception) {
 			retain(attempt, buildId, "initial", internalFailure());
 		}
-		activateWatcher(attempt);
-		finishAttempt(attempt);
+		activateWatcher(attempt, () -> finishAttempt(attempt));
 	}
 
-	function activateWatcher(attempt:ProjectContext):Void {
+	/**
+		Subscribe to the effective inputs, and say `watch-ready` once the
+		subscriptions report events (WatchGraph.whenLive), then run `next`,
+		which reads the inputs again: a save made before then is found by that
+		read, and a save made after `watch-ready` raises an event.
+	**/
+	function activateWatcher(attempt:ProjectContext, next:Void->Void):Void {
+		var subscribed = false;
 		try {
-			if (watcher.refresh(attempt)) {
-				scheduleInputCheck();
-			}
+			subscribed = watcher.refresh(attempt);
 		} catch (_:Exception) {
 			watcherProblem("could not subscribe to the complete effective-input graph");
 		}
-		if (invocation.services == "none") {
-			events.stageSkipped("service-start", "development services disabled by --services=none", "initial");
-		} else if (services.serviceCount() == 0) {
-			events.stageSkipped("service-start", "current compiler generation contains no admitted development services", "initial");
+		final ready = () -> {
+			if (shuttingDown) {
+				return;
+			}
+			if (invocation.services == "none") {
+				events.stageSkipped("service-start", "development services disabled by --services=none", "initial");
+			} else if (services.serviceCount() == 0) {
+				events.stageSkipped("service-start", "current compiler generation contains no admitted development services", "initial");
+			}
+			events.emit("watch-ready", "watching", "ready", CliJson.object([
+				"reason" =>
+				CliJson.text(invocation.services == "none" ? "effective input graph subscribed after the initial transaction; compile/watch-only mode" : services.serviceCount() == 0 ? "effective input graph subscribed after the initial transaction; no typed services were declared" : "effective input graph subscribed after the initial transaction; typed services are ready")
+			]));
+			next();
+		};
+		if (subscribed) {
+			watcher.whenLive(ready);
+		} else {
+			ready();
 		}
-		events.emit("watch-ready", "watching", "ready", CliJson.object([
-			"reason" =>
-			CliJson.text(invocation.services == "none" ? "effective input graph subscribed after the initial transaction; compile/watch-only mode" : services.serviceCount() == 0 ? "effective input graph subscribed after the initial transaction; no typed services were declared" : "effective input graph subscribed after the initial transaction; typed services are ready")
-		]));
 	}
 
 	function changed(path:String):Void {
@@ -168,7 +183,10 @@ class DevEngine {
 		final buildId = nextBuildId();
 		try {
 			attempt = ProjectLoader.resolve(ProjectLoader.discover(context.bootstrap.root), invocation.profile);
-			watcher.refresh(attempt);
+			if (watcher.refresh(attempt)) {
+				// A save made from the read above until the changed subscriptions report events raised no event.
+				watcher.whenLive(checkInputs);
+			}
 		} catch (failure:CliFailure) {
 			emitChanges(observedPaths);
 			events.diagnostic(failure, context.profileId(), buildId);
@@ -434,12 +452,10 @@ class DevEngine {
 
 	function finishAttempt(attempt:ProjectContext):Void {
 		try {
-			var latest = ProjectLoader.resolve(ProjectLoader.discover(attempt.bootstrap.root), invocation.profile);
+			final latest = ProjectLoader.resolve(ProjectLoader.discover(attempt.bootstrap.root), invocation.profile);
 			if (watcher.refresh(latest)) {
-				// New subscriptions: a save made after the inputs were read and before they existed raised no event, so read the
-				// inputs again now that they are in place, and once more a moment later (scheduleInputCheck).
-				latest = ProjectLoader.resolve(ProjectLoader.discover(attempt.bootstrap.root), invocation.profile);
-				scheduleInputCheck();
+				// A save made from the read above until the changed subscriptions report events raised no event.
+				watcher.whenLive(checkInputs);
 			}
 			if (latest.fingerprint() != attempt.fingerprint()) {
 				for (path in changedPaths(attempt, latest)) {
@@ -458,26 +474,13 @@ class DevEngine {
 	}
 
 	/**
-		Read the effective inputs again a moment after new watch subscriptions
-		were made. A new `fs.watch` subscription can miss a change made in its
-		first moments (on macOS, FSEvents starts delivering a little after the
-		call returns), so a save right after `watch-ready` could otherwise be
-		lost until the next one. A moved fingerprint is built as if the watcher
-		had reported the change.
+		Read the effective inputs again once changed watch subscriptions report
+		events (WatchGraph.whenLive). Until then a save raises no event, so it
+		would otherwise be lost until the next one. A moved fingerprint is
+		built as if the watcher had reported the change.
 	**/
-	function scheduleInputCheck():Void {
-		final scheduled = inputCheck;
-		if (scheduled != null) {
-			scheduled.stop();
-		}
-		inputCheck = Timer.delay(() -> {
-			inputCheck = null;
-			checkInputs();
-		}, INPUT_CHECK_MS);
-	}
-
 	function checkInputs():Void {
-		// A running build reads the inputs again when it finishes, and a reported change is about to be built.
+		// A running build reads the inputs again when it finishes (finishAttempt), and a reported change is read when it is built.
 		if (shuttingDown || building || pending.keys().hasNext()) {
 			return;
 		}
@@ -572,11 +575,6 @@ class DevEngine {
 		if (debounce != null) {
 			debounce.stop();
 			debounce = null;
-		}
-		final scheduled = inputCheck;
-		if (scheduled != null) {
-			scheduled.stop();
-			inputCheck = null;
 		}
 		watcher.close();
 		cancelTypingCheck();

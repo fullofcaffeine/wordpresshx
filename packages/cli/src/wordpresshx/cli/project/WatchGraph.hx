@@ -1,6 +1,8 @@
 package wordpresshx.cli.project;
 
+import haxe.Timer;
 import js.node.Fs;
+import js.node.Os;
 import js.node.Path;
 import js.node.fs.FSWatcher;
 import js.node.fs.FSWatcher.FSWatcherEvent;
@@ -15,6 +17,13 @@ private typedef WatchRule = {
 
 /** Non-recursive portable subscriptions derived from the authenticated effective graph. **/
 class WatchGraph {
+	static inline final PROBE_PREFIX = "wordpresshx-watch-probe-";
+	static inline final PROBE_FILE = "probe";
+	static inline final PROBE_INTERVAL_MS = 20;
+	// 10 s of writes while wphx dev is idle. Counted in writes, not in time: a build blocks the event loop, and the
+	// reports queued behind it arrive after the next write.
+	static inline final PROBE_WRITE_LIMIT = 500;
+
 	final root:String;
 	final onChange:String->Void;
 	final onProblem:String->Void;
@@ -25,13 +34,23 @@ class WatchGraph {
 	var ignored:Array<String> = [];
 	var closed = false;
 
+	/** The callbacks of `whenLive` that wait for the running event check. */
+	var liveCallbacks:Array<Void->Void> = [];
+
+	/** The private directory of the event checks, made by the first check; one numbered subdirectory per check. */
+	var probeRoot:Null<String> = null;
+
+	var probeSequence = 0;
+	var probeWatcher:Null<FSWatcher> = null;
+	var probeTimer:Null<Timer> = null;
+
 	public function new(root:String, onChange:String->Void, onProblem:String->Void) {
 		this.root = root;
 		this.onChange = onChange;
 		this.onProblem = onProblem;
 	}
 
-	/** Subscribe to the effective inputs of `context`; true when a new subscription was made (see DevEngine.scheduleInputCheck). */
+	/** Subscribe to the effective inputs of `context`; true when a subscription was made or closed, which `whenLive` must then confirm. */
 	public function refresh(context:ProjectContext):Bool {
 		if (closed) {
 			return false;
@@ -67,7 +86,130 @@ class WatchGraph {
 			addWatcher(absolute);
 		}
 		refreshPollers();
-		return additions.length > 0;
+		return additions.length > 0 || removals.length > 0;
+	}
+
+	/**
+		Call `callback` once the subscriptions report events.
+
+		On macOS, Node watches every directory through one FSEvents stream per
+		process. Each subscription made or closed makes libuv stop that stream
+		and start a new one on another thread, after `fs.watch` has returned.
+		Until the new stream runs, no subscription reports anything, and a
+		change made in that time raises no event at all. The gap is usually a
+		few milliseconds, but under heavy load a save made about a second
+		after the subscriptions was lost, and nothing reports the gap's end.
+
+		So the check subscribes, after every other subscription, to a new
+		directory of its own outside the project, and writes a file there until
+		that subscription reports it. Only a stream started after every
+		subscription was made watches that new directory, so from then on every
+		change is reported. A new call restarts the check, and its callback
+		waits with the earlier ones. On Linux and Windows, a subscription
+		reports events as soon as `fs.watch` returns, and the first write
+		confirms it.
+
+		When the check cannot run, or sees nothing after 500 writes (10 s while
+		wphx dev is idle), `callback` runs anyway; a check that sees nothing
+		reports the problem.
+	**/
+	public function whenLive(callback:Void->Void):Void {
+		if (closed) {
+			return;
+		}
+		liveCallbacks.push(callback);
+		startProbe();
+	}
+
+	function startProbe():Void {
+		stopProbe(true);
+		probeSequence++;
+		final sequence = probeSequence;
+		try {
+			final parent = probeRoot == null ? Fs.mkdtempSync(Path.join(Os.tmpdir(), PROBE_PREFIX)) : probeRoot;
+			probeRoot = parent;
+			if (StringTools.startsWith(Fs.realpathSync(parent) + Path.sep, Fs.realpathSync(root) + Path.sep)) {
+				// Inside the project, a stream from before the latest subscription also watches the check's directory.
+				live();
+				return;
+			}
+			final directory = Path.join(parent, Std.string(sequence));
+			Fs.mkdirSync(directory);
+			final watcher = Fs.watch(directory, {persistent: false, recursive: false}, (_, _) -> {
+				if (sequence == probeSequence && probeTimer != null) {
+					live();
+				}
+			});
+			watcher.on(FSWatcherEvent.Error, _ -> {
+				if (sequence == probeSequence) {
+					live();
+				}
+			});
+			probeWatcher = watcher;
+			final file = Path.join(directory, PROBE_FILE);
+			var writes = 0;
+			final write = () -> {
+				writes++;
+				try {
+					Fs.writeFileSync(file, Std.string(writes));
+				} catch (_:haxe.Exception) {
+					live();
+				}
+			};
+			final timer = new Timer(PROBE_INTERVAL_MS);
+			probeTimer = timer;
+			timer.run = () -> {
+				if (writes < PROBE_WRITE_LIMIT) {
+					write();
+					return;
+				}
+				onProblem("file events did not arrive within 10 s of new watch subscriptions; a save made before they arrive may go unnoticed");
+				live();
+			};
+			write();
+		} catch (_:haxe.Exception) {
+			live();
+		}
+	}
+
+	/** The check is over: run the waiting callbacks. The check's subscription stays until the next check, since closing it would restart the stream. */
+	function live():Void {
+		stopProbe(false);
+		final callbacks = liveCallbacks;
+		liveCallbacks = [];
+		for (callback in callbacks) {
+			callback();
+		}
+	}
+
+	function stopProbe(closeSubscription:Bool):Void {
+		final timer = probeTimer;
+		if (timer != null) {
+			timer.stop();
+			probeTimer = null;
+		}
+		if (!closeSubscription) {
+			return;
+		}
+		final watcher = probeWatcher;
+		if (watcher != null) {
+			watcher.close();
+			probeWatcher = null;
+		}
+		final parent = probeRoot;
+		if (parent == null) {
+			return;
+		}
+		final directory = Path.join(parent, Std.string(probeSequence));
+		try {
+			final file = Path.join(directory, PROBE_FILE);
+			if (Fs.existsSync(file)) {
+				Fs.unlinkSync(file);
+			}
+			if (Fs.existsSync(directory)) {
+				Fs.rmdirSync(directory);
+			}
+		} catch (_:haxe.Exception) {}
 	}
 
 	public function close():Void {
@@ -75,6 +217,15 @@ class WatchGraph {
 			return;
 		}
 		closed = true;
+		liveCallbacks = [];
+		stopProbe(true);
+		final parent = probeRoot;
+		if (parent != null) {
+			try {
+				Fs.rmdirSync(parent);
+			} catch (_:haxe.Exception) {}
+			probeRoot = null;
+		}
 		final paths = [for (absolute in watchers.keys()) absolute];
 		paths.sort(ProjectJson.compareText);
 		for (absolute in paths) {
