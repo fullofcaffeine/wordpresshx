@@ -476,8 +476,10 @@ does not trust such a server:
   last typing compile wrote one, `wphx dev` compiles directly before it
   publishes anything. If the direct compile writes a plan, the server was
   wrong: `wphx dev` warns (`WPHX2104`), builds directly and drops the
-  server. A project without a plugin is never published over a live plugin
-  on the server's word alone.
+  server. If the direct compile writes none either, the plugin was removed:
+  `wphx dev` publishes that, and still drops the server (`WPHX2100`),
+  because its answer never showed that it compiled. A project without a
+  plugin is never published over a live plugin on the server's word alone.
 - When the server reports a typing error, `wphx dev` shows it at once, as
   before, and then checks it with a direct compile of the same source in the
   background, in a new temporary directory. If the direct compile passes,
@@ -488,10 +490,11 @@ does not trust such a server:
 
 `packages/cli/scripts/test-warm-server.py` makes the server's typing folder
 read-only (its typing compile then fails with an error the source does not
-have), removes the server's working directory, then its private directory,
-and requires each of those builds to publish what a cold `wphx build`
-publishes and the build after it to start a new server; after each real
-typing error it waits for the background check, which must keep the server.
+have), removes the server's working directory (once alone, once with
+`WordPress.plugin` in the same save), then its private directory, and
+requires each of those builds to publish what a cold `wphx build` publishes
+and the build after it to start a new server; after each real typing error
+it waits for the background check, which must keep the server.
 
 Before every build, wphx runs the checks of `wphx doctor`: `haxe`, `npm` and
 `lix` on PATH must report the versions of the project lock, and the published

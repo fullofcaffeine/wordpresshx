@@ -123,7 +123,13 @@ class ManagedCompiler {
 			typeDirectly(context);
 			if (PluginCompilationRegistry.get(root) != null) {
 				serverWrong("the compile server answered the typing compile without a plugin plan, but a direct compile of the same source wrote one; this build compiles directly and the next build starts a new compile server");
+				return;
 			}
+			// The direct compile agrees, but the server's answer never showed that it compiled at all: a server that
+			// answers without compiling would publish a later type error as a success. Drop it, at the cost of one
+			// new server when a plugin was really removed.
+			warning("the compile server answered the typing compile without a plugin plan, as a direct compile of the same source does, but that answer does not show that it compiled; the next build starts a new compile server");
+			abandon();
 			return;
 		}
 		planned = PluginCompilationRegistry.get(root) != null;

@@ -74,12 +74,7 @@ class CompilerRunner {
 		if (session != null) {
 			PluginCompilationRegistry.putServer(context.bootstrap.root, session);
 		}
-		final plan = try {
-			typePlugin(context, session, baseArguments, hxmlPath);
-		} catch (failure:CliFailure) {
-			// Marked, so that wphx dev checks it with a direct compile after reporting it (DirectTypingCheck).
-			throw session == null ? failure : new ServerTypingFailure(failure);
-		}
+		final plan = typePlugin(context, session, baseArguments, hxmlPath);
 		if (plan == null) {
 			return;
 		}
@@ -139,8 +134,11 @@ class CompilerRunner {
 			PluginMacroRuntime.discard(invocation);
 			final redacted = StringTools.replace(raw, context.bootstrap.root + "/", "");
 			final message = StringTools.trim(redacted).length == 0 ? "Haxe typing failed" : StringTools.trim(redacted);
-			throw new CliFailure("WPHX2002", message, 6, "haxe-typing-and-plan", null, ["Fix the reported Haxe source error and rerun the command."], null,
-				errors);
+			final failure = new CliFailure("WPHX2002", message, 6, "haxe-typing-and-plan", null,
+				["Fix the reported Haxe source error and rerun the command."], null, errors);
+			// Only the server's Haxe compile failing is marked: wphx dev checks it with a direct compile after reporting it
+			// (DirectTypingCheck), which compares Haxe's result, not the plan reader's or the session's.
+			throw session == null ? failure : new ServerTypingFailure(failure);
 		}
 		return PluginMacroRuntime.finish(invocation, context);
 	}

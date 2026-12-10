@@ -89,10 +89,15 @@ The steps, in order:
     no output, so its typing request writes no plan; `wphx dev` must compile
     directly, warn once (`WPHX2104`) and publish what a cold build publishes,
     not a project without its plugin; 26. a comment, on a new server;
-27. the server's private directory removed, then a comment (unchanged):
+27. the server's working directory and `WordPress.plugin` removed in one
+    save: the direct compile also writes no plan, so `wphx dev` publishes the
+    project without its plugin, as a cold build does, and still drops the
+    server (`WPHX2100`), which never showed that it compiled; 28.
+    `WordPress.plugin` restored, on a new server;
+29. the server's private directory removed, then a comment (unchanged):
     `wphx dev` must warn once (`WPHX2100`), compile directly and publish what
-    a cold build publishes; 28. a comment, on a new server again;
-29. the compile server is stopped, then a comment (unchanged): `wphx dev`
+    a cold build publishes; 30. a comment, on a new server again;
+31. the compile server is stopped, then a comment (unchanged): `wphx dev`
     starts a new server in a new private directory. In every other step it
     must keep its server; a new one would start with an empty cache and hide
     what the step checks.
@@ -108,7 +113,7 @@ them), except a request whose defines changed in that step, which starts a new
 cache: the private PHP compile when the planned callbacks change, all three
 when the markup package appears, and all after the server is stopped. In the
 two asset steps the typing request must type again exactly the project's
-modules. After Ctrl-C, no private directory of the five servers may remain. The
+modules. After Ctrl-C, no private directory of the six servers may remain. The
 script prints, for each step, how long `wphx dev` took and how many classes
 each server request typed.
 """
@@ -208,6 +213,17 @@ final class Badge {
 \t}
 }
 """
+
+# The entry point without WordPress.plugin; SiteTest still reads `Site.definition.target`.
+NO_PLUGIN_SITE = """package warm.check;
+
+/** No plugin any more: the definition no longer calls WordPress.plugin. */
+final class Site {
+\tpublic static final definition:wordpresshx.WordPress.PluginDefinition = {target: wordpresshx.WordPress.WordPressTarget.Plugin};
+}
+"""
+# The ZIP of a project without a plugin.
+PROJECT_ZIP = Path("dist") / "wordpress-hx.zip"
 
 SECOND_HOOK = "Hook.action(Hooks.init, Kitchen.open)"
 OPEN_METHOD = "\n\tpublic static function open():Void {}\n"
@@ -465,7 +481,7 @@ class Checks:
             timeout=900,
         )
 
-    def compare(self, unchanged: bool) -> list[str]:
+    def compare(self, unchanged: bool, archive: Path = ZIP) -> list[str]:
         """The whole output root (the plugin folder, the plan `.wphx/plugin-plan.json` and the emission record) and the ZIP,
         leaving out only what may differ (see the module comment). `unchanged`: wphx dev published nothing in this step."""
         assert self.cold is not None
@@ -488,9 +504,9 @@ class Checks:
             dev, cold = (without_quality_gate(json.loads((root / manifest).read_text())) for root in (self.dev, self.cold))
             if dev != cold:
                 problems.append("the ownership manifests differ beyond the PHP quality gate's entries")
-        archive = subprocess.run(["cmp", str(self.dev / ZIP), str(self.cold / ZIP)], text=True, capture_output=True, check=False)
-        if archive.returncode != 0:
-            problems.append("cmp of the ZIPs: " + (archive.stdout + archive.stderr).strip())
+        compared = subprocess.run(["cmp", str(self.dev / archive), str(self.cold / archive)], text=True, capture_output=True, check=False)
+        if compared.returncode != 0:
+            problems.append("cmp of the ZIPs: " + (compared.stdout + compared.stderr).strip())
         return problems
 
     def wait_for_typing_check(self, start: int) -> list[str]:
@@ -539,6 +555,7 @@ class Checks:
         checked: bool = False,
         dropped: str | None = None,
         wrong: bool = False,
+        archive: Path = ZIP,
     ) -> None:
         """One edit. `fails`: the source does not compile. `fresh`: requests whose defines change, so they start a new cache.
         `exact`: the typing request must type again exactly the project's modules. `only_typing`: the build stops after typing.
@@ -549,7 +566,7 @@ class Checks:
         same error and keep the server. `dropped`: the step breaks the server, so wphx dev must warn once with this code,
         drop the server and compile directly (the next step then starts a new one). `wrong` (with `dropped`): the server reports
         a typing error that the source does not have; wphx dev must show it, then find it wrong with its background direct
-        compile and build again directly."""
+        compile and build again directly. `archive`: the ZIP to compare, which a project without a plugin names differently."""
         before = len(session.events)
         log_start = len(self.log.read_text(encoding="utf-8", errors="replace").splitlines())
         calls_start = len(self.calls.read_text(encoding="utf-8").splitlines())
@@ -607,7 +624,7 @@ class Checks:
             elif cold.returncode != 0:
                 problems.append(f"wphx dev published, but the cold wphx build exited {cold.returncode}: {cold.stderr.strip()[:2000]}")
             else:
-                problems.extend(self.compare(unchanged))
+                problems.extend(self.compare(unchanged, archive))
         else:
             if outcome.get("event") != "build-retained":
                 problems.append("wphx dev published a source that does not compile")
@@ -790,6 +807,19 @@ class Checks:
             self.step(session, "the server's working directory removed, then a comment", break_working_directory, dropped="WPHX2104", unchanged=True)
             self.step(session, "a comment on another new compile server", lambda: replace(source / "Pantry.hx", "// note 4", "// note 5"), fresh=REQUEST_KINDS, new_server=True, unchanged=True)
 
+            with_plugin = (source / "Site.hx").read_text(encoding="utf-8")
+
+            def break_and_remove_plugin() -> None:
+                # The direct compile agrees that there is no plugin, but the server never showed that it compiled: it
+                # must be dropped too, or a later type error would publish as a success.
+                shutil.rmtree(self.session_root() / "private/work")
+                write(source / "Site.hx", NO_PLUGIN_SITE)
+
+            self.step(
+                session, "the server's working directory and WordPress.plugin removed in one save", break_and_remove_plugin, dropped="WPHX2100", archive=PROJECT_ZIP
+            )
+            self.step(session, "WordPress.plugin restored, on a new compile server", lambda: write(source / "Site.hx", with_plugin), fresh=REQUEST_KINDS, new_server=True)
+
             def remove_session() -> None:
                 shutil.rmtree(self.session_root())
                 replace(source / "Pantry.hx", "// note 5", "// note 6")
@@ -820,8 +850,8 @@ class Checks:
             problems = []
             if status != 130:
                 problems.append(f"wphx dev exited {status} after SIGINT, expected 130")
-            if len(directories) != 5:
-                problems.append(f"expected the private directories of five servers, found {directories}")
+            if len(directories) != 6:
+                problems.append(f"expected the private directories of six servers, found {directories}")
             left = [directory for directory in directories if Path(directory).exists()]
             if left:
                 problems.append(f"private directories still there after shutdown: {left}")

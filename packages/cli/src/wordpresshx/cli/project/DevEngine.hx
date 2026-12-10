@@ -163,8 +163,6 @@ class DevEngine {
 			return;
 		}
 		final observedPaths = drainPending();
-		// A newer save supersedes a direct check of the previous build's typing error.
-		cancelTypingCheck();
 		building = true;
 		var attempt:ProjectContext;
 		final buildId = nextBuildId();
@@ -205,6 +203,9 @@ class DevEngine {
 			"changedPaths" => CliJson.texts(paths),
 			"coalescedChanges" => CliJson.number(paths.length)
 		]));
+		// A save that changes the source supersedes a direct check of the previous build's typing error; a save that
+		// leaves the inputs as they were (returned above) lets the check finish.
+		cancelTypingCheck();
 		context = attempt;
 		compiler.ensure(attempt, (available, started) -> {
 			if (shuttingDown) {
