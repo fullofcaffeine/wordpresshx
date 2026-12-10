@@ -565,7 +565,7 @@ class Checks:
             self.step(
                 session,
                 "a settings field",
-                lambda: replace(source / "Shelf.hx", '= "Ripe";\n', '= "Ripe";\n\n\t@:label("Shelf size") public final size = 3;\n'),
+                lambda: replace(source / "Shelf.hx", '= "Ripe";\n', '= "Ripe";\n\n\t@:label("Shelf stocked") public final stocked = true;\n'),
             )
             test = self.dev / "test/warm/check/SiteTest.hx"
             self.step(session, "a comment in a test", lambda: replace(test, "package warm.check;\n", "package warm.check;\n\n// test note\n"))
@@ -639,7 +639,13 @@ class Checks:
 
 
 def main() -> None:
-    executable = [sys.argv[1]] if len(sys.argv) > 1 else ["node", str(PACKAGE / "build/wphx.js")]
+    # wphx runs in the test's projects, so a path relative to the current directory is made absolute.
+    argument = sys.argv[1] if len(sys.argv) > 1 else None
+    executable = (
+        ["node", str(PACKAGE / "build/wphx.js")]
+        if argument is None
+        else [str(Path(argument).resolve()) if os.sep in argument else argument]
+    )
     temporary_parent = Path(os.environ.get("TMPDIR", "/tmp")).resolve()
     with tempfile.TemporaryDirectory(prefix="wordpresshx-warm-server-", dir=temporary_parent) as directory:
         checks = Checks(executable, Path(directory).resolve())
