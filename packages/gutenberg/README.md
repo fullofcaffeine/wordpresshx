@@ -115,8 +115,8 @@ spreads. Unknown props, missing required children, open spreads, incorrect
 event/ref targets, switch controls, and raw JSX fail during Haxe compilation.
 So does a child whose type the component's `children` prop does not accept:
 Genes reports `GTS-HXX-CHILD-003` at the child. Genes checks children only in
-the code it generates, so a view that is never used is not checked, and the
-editor's live diagnostics do not show this error.
+the code it generates, so a view that the build drops as unused is not
+checked, and the editor's live diagnostics do not show this error.
 Typed Haxe function components are the reusable component escape hatch.
 
 The registration-proof fixture in
