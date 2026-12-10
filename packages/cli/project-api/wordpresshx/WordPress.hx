@@ -986,11 +986,13 @@ final class WordPress {
 	**/
 	public static macro function plugin(?options:ExprOf<PluginOptions>):ExprOf<PluginDefinition> {
 		final position = Context.currentPos();
-		if (isDisplayRequest()) {
-			return displayedPlugin(options);
-		}
+		// The editor compile reads only `blocks` and `editor`, also in a display request: it types their options
+		// through the Gutenberg builder, which gives them their types.
 		if (isEditorCompile()) {
 			return editorPlugin(options, position);
+		}
+		if (isDisplayRequest()) {
+			return displayedPlugin(options);
 		}
 		final local = Context.getLocalClass();
 		final declaredIn = local == null ? "" : local.get().pack.concat([local.get().name]).join(".");
@@ -1426,16 +1428,17 @@ final class WordPress {
 	/**
 		Whether this compile answers an editor's display request (`haxe
 		--display`): hover, completion, signature help, a definition, or the
-		usages of a name. Haxe stops such a compile once it has typed the
-		expression at the cursor, skips the bodies and field initializers of
-		the other modules (so `ClassField.expr()` is null there, as for every
-		`Hooks` field), and does not inline (so `Priority.Late` is a field
-		access, not a constant). The declarations of `WordPress.plugin`
-		therefore neither check nor collect in one (`displayedPlugin`,
-		`displayed`). A usages request defines no `display` when it is
-		written as `file@offset@usage`, so the request's kind decides. The
-		editor's diagnostics request has no kind: it is a full compile, and
-		runs every check, as `wphx check` does.
+		usages of a name. Such a compile does not inline (so `Priority.Late`
+		is a field access, not a constant), and except for usages and
+		implementations it stops once it has typed the expression at the
+		cursor and skips the bodies and field initializers of the other
+		modules (so `ClassField.expr()` is null there, as for every `Hooks`
+		field). The declarations of
+		`WordPress.plugin` therefore neither check nor collect in one
+		(`displayedPlugin`, `displayed`). A usages request defines no
+		`display` when it is written as `file@offset@usage`, so the request's
+		kind decides. The editor's diagnostics request has no kind: it is a
+		full compile, and runs every check, as `wphx check` does.
 	**/
 	static function isDisplayRequest():Bool {
 		return switch Context.getDisplayMode() {
@@ -1445,10 +1448,13 @@ final class WordPress {
 	}
 
 	/**
-		`WordPress.plugin` in a display request: the options typed as
-		`PluginOptions`, so that the editor completes option names and each
-		declaration in a list types its arguments (`displayed`); nothing is
-		collected, checked or written.
+		`WordPress.plugin` in a display request of a server compile: the
+		options typed as `PluginOptions`, so that the editor completes option
+		names and each declaration in a list types its arguments
+		(`displayed`); nothing is collected, checked or written. The editor
+		compile keeps `editorPlugin`, which types the `blocks` and `editor`
+		entries through the Gutenberg builder, so that their options have
+		their types there.
 	**/
 	static function displayedPlugin(options:Null<Expr>):Expr {
 		final definition = macro({target: wordpresshx.WordPress.WordPressTarget.Plugin} : wordpresshx.WordPress.PluginDefinition);
@@ -1590,7 +1596,7 @@ final class WordPress {
 		the browser registration to the Gutenberg block builder.
 	**/
 	public static function collectBlock(isDynamic:Bool, attributesExpr:Expr, optionsExpr:Expr):Expr {
-		if (isDisplayRequest()) {
+		if (isDisplayRequest() && !isEditorCompile()) {
 			return displayed([attributesExpr, optionsExpr], macro wordpresshx.WordPress.BlockRegistration.collected);
 		}
 		final label = isDynamic ? "Blocks.dynamicBlock" : "Blocks.staticBlock";
@@ -2373,7 +2379,7 @@ final class WordPress {
 		the editor script, where a wrong type is an error at the member.
 	**/
 	public static function collectEditorEntry(kind:PluginEditorKind, target:Expr, optionsExpr:Null<Expr>):Expr {
-		if (isDisplayRequest()) {
+		if (isDisplayRequest() && !isEditorCompile()) {
 			return displayed([target, optionsExpr], macro wordpresshx.WordPress.EditorRegistration.collected);
 		}
 		final label = "Editor." + kind;
@@ -4378,10 +4384,9 @@ final class WordPress {
 				"hooks", position);
 		}
 		if (callback == null || isNullLiteral(callback)) {
-			// The call as written, and with a callback for the fix.
-			final call = label + "(" + PluginError.quote(ExprTools.toString(hook));
-			final example = call + ", " + (isFilter ? "Titles.decorate" : "Site.onInit") + ")";
-			PluginErrors.HookWithoutCallback.fail("`" + call + ")` has no callback", example, position);
+			final written = PluginError.quote(ExprTools.toString(hook));
+			final example = label + "(" + written + ", " + (isFilter ? "Titles.decorate" : "Site.onInit") + ")";
+			PluginErrors.HookWithoutCallback.fail("`" + label + "` registers no callback on `" + written + "`", example, position);
 		}
 		final contract = hookContract(hook, isFilter, label);
 		if (contract.isFilter != isFilter) {

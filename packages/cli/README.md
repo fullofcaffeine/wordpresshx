@@ -756,22 +756,33 @@ checked by hand on 2026-12-09, with scratch projects; no test covers them.
 
 An editor asks Haxe about the code at the cursor with display requests
 (`haxe --display`): hover, completion, signature help, go to definition,
-and the usages of a name. Inside `WordPress.plugin` they answer as in other
-code. Hover on the hook or the callback of any `hooks` entry shows its type.
-Completion after `Hooks.` lists the hook fields, also in an entry that has
-no callback yet. Completion in the options object lists the options that it
-does not set yet. Signature help inside `Hook.filter(` shows the parameters
-and the documentation of `Hook.filter`.
+and the usages of a name. Inside `WordPress.plugin` they answer for the
+hooks, the route, the settings page and the options:
 
-Haxe answers a display request when it has typed the code at the cursor.
-In that compile, Haxe does not type the bodies and field initializers of the
-other modules, and it does not inline, but the checks of `WordPress.plugin`
-read both: a hook's name is the initializer of its field, and a priority
-must be a constant. So in a display request, `WordPress.plugin` and each
-declaration in its lists only type what is written; they check, collect and
-write nothing. The editor's diagnostics request is a full compile: it runs
-every check and reports a mistake with its `WPHX7nnn` code, as `wphx check`
-does.
+- Hover on the hook or the callback of any `hooks` entry shows its type,
+  as on a route handler or a sanitize method.
+- Completion after `Hooks.` lists the hook fields, also in an entry that
+  has no callback yet. Completion in the options object lists the options
+  that it does not set yet.
+- Signature help inside `Hook.filter(` shows the parameters and the
+  documentation of `Hook.filter`.
+- Go to definition and the usages of a callback or of a `Priority`
+  constant, such as `Priority.Late`, find them in the entries.
+
+A display request is a compile that does not inline. Except for usages and
+implementations, it also does not type the bodies and field initializers of
+other modules: Haxe answers once it has typed the code at the cursor. The
+checks of `WordPress.plugin` need both: a hook's name is the initializer of
+its field, and a priority must be a constant. So in a display request of the
+server compile, `WordPress.plugin` and each declaration in its lists only
+type what is written; they check, collect and write nothing. The editor's
+diagnostics request is a full compile: it runs every check and reports a
+mistake with its `WPHX7nnn` code, as `wphx check` does.
+
+The editor compile, which Genes runs for the `blocks` and `editor` lists,
+types those entries through the Gutenberg builder as in a build, so a name
+that only a block's own type resolves, such as `category: Widgets`, has its
+type there. In the server compile that name has no type.
 
 The callback of `Hook.action` and `Hook.filter` is an optional argument, so
 that Haxe accepts an entry that is still being typed. An entry without a
@@ -781,14 +792,15 @@ completion in their first argument fails with Haxe's "Not enough
 arguments" until the options are written (`wordpresshx-sdk-plan.6.52`).
 
 What checks it: `packages/cli/scripts/test-display-requests.py` sends these
-requests as JSON-RPC, as the VS Code Haxe extension does, to a plugin with
-five `hooks` entries, a route, a settings page and an activation callback.
-It compares each answer with a hand-written one, checks that no display
-request writes the plugin plan, and checks that the diagnostics request
-reports a filter callback without the filtered value. An editor still needs
-the project API on its class path and the `wordpress-hx-*` defines that wphx
-passes; the project does not write that configuration yet
-(`wordpresshx-khj.1.12`).
+requests in the JSON-RPC form that the VS Code Haxe extension uses, each to
+its own Haxe process, to a plugin with five `hooks` entries, a route, a
+settings page and an activation callback, and to the blocks and editor
+entries of `test/editor-entry` in both compiles. It compares each answer
+with a hand-written one, checks that no display request writes the plugin
+plan, and checks that the diagnostics request reports a filter callback
+without the filtered value. An editor still needs the project API on its
+class path and the `wordpress-hx-*` defines that wphx passes; the project
+does not write that configuration yet (`wordpresshx-khj.1.12`).
 
 ### Diagnostics and source positions
 
