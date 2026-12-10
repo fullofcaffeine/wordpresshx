@@ -7,7 +7,7 @@ Run it after `npm --prefix packages/cli run build`:
 
 The default executable is packages/cli/build/wphx.js, run with node.
 CI runs this script in the editor-dev lane of the haxe job and in the
-node-range job.
+node-range job. At the end it runs test-dev-watch-start.py.
 
 The Lix `haxe` shim is a Node program: starting it costs about 0.3 s on a busy
 machine, against about 0.03 s for the Haxe binary it runs. When the first
@@ -317,9 +317,13 @@ def main() -> None:
         not_found_case(executable, root / "not-found", failures, root / "found/dev" / SLUG / ".haxerc")
         (root / "wrapped").mkdir()
         wrapped_case(executable, root / "wrapped", failures)
+    # CI runs the watch start check through this script, in the same lanes; it runs whatever the checks above found.
+    watch_start = subprocess.run([sys.executable, str(SCRIPT_DIRECTORY / "test-dev-watch-start.py"), *sys.argv[1:2]], check=False)
     if failures:
         raise SystemExit("Haxe client checks failed:\n" + "\n".join(failures))
     print("Haxe client checks passed")
+    if watch_start.returncode != 0:
+        raise SystemExit("watch start checks failed (test-dev-watch-start.py, above)")
 
 
 if __name__ == "__main__":

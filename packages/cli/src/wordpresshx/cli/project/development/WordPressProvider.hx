@@ -272,14 +272,7 @@ class WordPressProvider {
 				text("CMD"),
 				text("php"),
 				text("-r"),
-				text("exit(is_file('/var/www/html/wp-load.php') && is_file('/var/www/html/wp-config.php') "
-					+ "&& is_file('/var/www/html/wp-settings.php') && is_file('/var/www/html/wp-includes/version.php') "
-					+ "&& is_file('/var/www/html/wp-admin/includes/upgrade.php') "
-					+ "&& is_file('/var/www/html/wp-admin/includes/plugin.php') "
-					+ "&& is_file('/var/www/html/wp-content/mu-plugins/wordpresshx-dev-reload.php') "
-					+ "&& is_file('/var/www/html/wp-content/plugins/"
-					+ plugin.entry
-					+ "') ? 0 : 1);")
+				text("exit(" + WordPressBootstrapAdapter.siteComplete("'/var/www/html/wp-content/plugins/" + plugin.entry + "'") + " ? 0 : 1);")
 			])),
 			field("timeout", text("2s"))
 		]);
