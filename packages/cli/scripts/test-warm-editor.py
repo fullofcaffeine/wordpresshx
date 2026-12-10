@@ -427,9 +427,10 @@ def editor_requests(log: Path, start: int) -> list[dict[str, object]]:
                 current = {"script": "extensions" if "wordpress-hx-editor-extensions" in line else "blocks", "retyped": [], "reused": 0, "classes": None}
                 found.append(current)
         elif current is not None:
-            skipped = re.search(r"skipping (\S+) \(", line)
+            skipped = re.search(r"skipping (\S+) \((.*)\)", line)
             if skipped:
                 current["retyped"].append(skipped.group(1))
+                current.setdefault("reasons", {})[skipped.group(1)] = skipped.group(2)
             elif re.search(r"reusing \S+", line):
                 current["reused"] = int(current["reused"]) + 1
             stats = re.match(r"Stats = \d+ files, (\d+) classes", line)
@@ -583,7 +584,9 @@ class DevChecks:
                 problems.append(f"the {request['script']} request reused no module")
             outside = [module for module in sorted(set(request["retyped"])) if module not in project and module != EDITOR_ENTRY]
             if outside:
-                problems.append(f"the {request['script']} request typed again modules outside the project: {outside}")
+                reasons = request.get("reasons", {})
+                problems.append(f"the {request['script']} request typed again {len(outside)} modules outside the project, such as "
+                                + "; ".join(f"{module} ({reasons.get(module, '?')})" for module in outside[:6]))
         memory = server_memory(self.dev)
         self.memory.append(f"{name}: {memory}")
         counts = ", ".join(f"{request['script']} typed {request['classes']} classes ({request['reused']} modules reused)" for request in served)
@@ -672,6 +675,9 @@ class DevChecks:
         finally:
             code = session.stop()
             print(f"  wphx dev exited with {code}", flush=True)
+            kept = os.environ.get("WARM_EDITOR_KEEP_LOG")
+            if kept:
+                shutil.copyfile(self.log, kept)
         print("server memory: " + "; ".join(self.memory), flush=True)
 
 
