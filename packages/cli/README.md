@@ -752,6 +752,44 @@ and the three examples use one `import.hx` for each lane. The load order,
 the wildcard precedence, the display server and the `wphx dev` rebuild were
 checked by hand on 2026-12-09, with scratch projects; no test covers them.
 
+### Editor requests inside `WordPress.plugin`
+
+An editor asks Haxe about the code at the cursor with display requests
+(`haxe --display`): hover, completion, signature help, go to definition,
+and the usages of a name. Inside `WordPress.plugin` they answer as in other
+code. Hover on the hook or the callback of any `hooks` entry shows its type.
+Completion after `Hooks.` lists the hook fields, also in an entry that has
+no callback yet. Completion in the options object lists the options that it
+does not set yet. Signature help inside `Hook.filter(` shows the parameters
+and the documentation of `Hook.filter`.
+
+Haxe answers a display request when it has typed the code at the cursor.
+In that compile, Haxe does not type the bodies and field initializers of the
+other modules, and it does not inline, but the checks of `WordPress.plugin`
+read both: a hook's name is the initializer of its field, and a priority
+must be a constant. So in a display request, `WordPress.plugin` and each
+declaration in its lists only type what is written; they check, collect and
+write nothing. The editor's diagnostics request is a full compile: it runs
+every check and reports a mistake with its `WPHX7nnn` code, as `wphx check`
+does.
+
+The callback of `Hook.action` and `Hook.filter` is an optional argument, so
+that Haxe accepts an entry that is still being typed. An entry without a
+callback is an error ([`WPHX7121`](#wphx7121)). `Blocks.dynamicBlock`,
+`Blocks.staticBlock` and `Editor.sidebar` still require their options, so
+completion in their first argument fails with Haxe's "Not enough
+arguments" until the options are written (`wordpresshx-sdk-plan.6.52`).
+
+What checks it: `packages/cli/scripts/test-display-requests.py` sends these
+requests as JSON-RPC, as the VS Code Haxe extension does, to a plugin with
+five `hooks` entries, a route, a settings page and an activation callback.
+It compares each answer with a hand-written one, checks that no display
+request writes the plugin plan, and checks that the diagnostics request
+reports a filter callback without the filtered value. An editor still needs
+the project API on its class path and the `wordpress-hx-*` defines that wphx
+passes; the project does not write that configuration yet
+(`wordpresshx-khj.1.12`).
+
 ### Diagnostics and source positions
 
 When a Haxe compile fails (the project's typing, the editor compile through
@@ -1027,6 +1065,7 @@ own names; the error message fills it in.
 | <a id="wphx7118"></a>`WPHX7118` | A filter callback returns another type than the value it filters. | Change the return type of `{callback}` to `{type}`. |
 | <a id="wphx7119"></a>`WPHX7119` | A declaration replaces the contract that `CoreHooks` gives a WordPress hook. | Use `{field}` in place of this declaration if its contract fits the plugin. |
 | <a id="wphx7120"></a>`WPHX7120` | A declared WordPress hook has no contract in `CoreHooks`, because WordPress passes it values of other types than it documents. | Check that this contract fits every call of `{hook}`. |
+| <a id="wphx7121"></a>`WPHX7121` | A hook registration names no callback. | Pass the public static method that WordPress calls as the second argument, such as `{example}`. |
 | <a id="wphx7201"></a>`WPHX7201` | `Rest.get` is given one object in place of its path, permission and handler. | Pass the path, the permission and the handler as three arguments, such as `{example}`. |
 | <a id="wphx7202"></a>`WPHX7202` | A route declares no permission, which WordPress requires of every route. | Pass `Public` or `UserCan` as the second argument, such as `{example}`. |
 | <a id="wphx7203"></a>`WPHX7203` | A route declares no handler. | Pass the public static method that serves the route as the third argument, such as `{example}`. |
