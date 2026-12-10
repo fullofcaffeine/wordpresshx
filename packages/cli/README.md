@@ -365,8 +365,25 @@ result in `.wphx/runtime/php-quality-reuse.json`, which the managed
 - the policy and Composer lock digests;
 - the installed Composer tool graph (`vendor/composer/installed.json`);
 - what the `php` on the `PATH` reports about itself: its binary, version, ini
-  files and extensions;
+  files, extensions and the directories it reads ini files from;
 - the running wphx's JavaScript.
+
+Asking `php` starts a PHP process, 55 to 80 ms on a busy machine, and
+`wphx dev` needs the key for every build. So a wphx process asks once and
+keeps the answer until one of these changes, each file and directory compared
+by inode, size, modification time and change time:
+
+- PATH, `PHPRC` or `PHP_INI_SCAN_DIR`;
+- the PHP binary;
+- its loaded and scanned ini files;
+- the directories it reads ini files from.
+
+An edit that keeps all four is not noticed, as with the tool checks of
+`wphx dev` (below). `wphx build` and `wphx check` ask once per command, so
+they always see the current PHP. When the `php` on the `PATH` is a wrapper or
+a version manager's shim rather than the binary itself, wphx asks before
+every build, since such a script can start another PHP without changing.
+`packages/cli/scripts/test-dev-php-probe.py` counts the questions.
 
 A later `build`, `check`, dry run or development generation with the same key
 validates the stored receipt again and prints

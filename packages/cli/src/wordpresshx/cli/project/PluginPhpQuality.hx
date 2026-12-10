@@ -33,9 +33,6 @@ class PluginPhpQuality {
 	static inline final REUSE_MAX_BYTES = 65536;
 	static inline final GATE_TIMEOUT_MS = 120000;
 
-	/** What the PHP that runs the gate reports about itself: binary, version, ini files and extensions. */
-	static inline final PHP_PROBE = 'echo PHP_BINARY, "\\n", PHP_VERSION, "\\n", php_ini_loaded_file(), "\\n", php_ini_scanned_files(), "\\n", implode(",", get_loaded_extensions()), "\\n";';
-
 	/** The digest of the running wphx's JavaScript, computed once per process (see wphxDigest). */
 	static var runningWphxSha256:Null<String> = null;
 
@@ -46,7 +43,7 @@ class PluginPhpQuality {
 		After a build publishes, `remember` stores the passing receipt with a key
 		made of the staged files' paths and SHA-256s, the policy and Composer lock
 		digests, the installed Composer tool graph, what the `php` on the PATH
-		reports about itself (PHP_PROBE) and the running wphx's JavaScript. A
+		reports about itself (PhpRuntimeProbe) and the running wphx's JavaScript. A
 		later build, check or `wphx dev` generation whose key is identical
 		decodes and validates that receipt again instead of running the tools.
 		Anything else (a changed key, a missing, unreadable or malformed record,
@@ -360,19 +357,14 @@ class PluginPhpQuality {
 					OwnershipJson.object(["path" => file.relativePath, "sha256" => file.sha256])
 			]);
 			// The same `php`, run from the same directory, as the gate below.
-			final php:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("php", ["-r", PHP_PROBE], {
-				cwd: toolRoot,
-				encoding: "utf8",
-				timeout: 30000,
-				stdio: ["ignore", "pipe", "pipe"]
-			});
-			if (php.error != null || php.status != 0 || StringTools.trim(Std.string(php.stderr)).length != 0) {
+			final runtime = PhpRuntimeProbe.report(toolRoot);
+			if (runtime == null) {
 				return null;
 			}
 			return OwnershipJson.object([
 				"composerLockSha256" => composerLockSha256,
 				"installedToolsSha256" => OwnershipJson.digest(Fs.readFileSync(Path.join(toolRoot, "vendor/composer/installed.json"))),
-				"phpRuntimeSha256" => Content.digest(Std.string(php.stdout)),
+				"phpRuntimeSha256" => Content.digest(runtime),
 				"policySha256" => policySha256,
 				"stageSha256" => OwnershipJson.digestValue(stage),
 				"wphxSha256" => wphxDigest()
