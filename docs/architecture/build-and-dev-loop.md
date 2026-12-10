@@ -266,3 +266,15 @@ the SDK libraries, and types only the project's own modules.
 `packages/cli/scripts/test-warm-server.py` edits a plugin step by step under
 `wphx dev` and requires the published plugin to equal a cold `wphx build` of
 the same source after every step.
+
+The editor compiles follow the same rules (`wordpresshx-sdk-plan.7.2`), so that
+`wphx dev` can send them to the server later (`wordpresshx-sdk-plan.7.9`). They
+pass `WordPress.retypeProjectSources` too: `WordPress.plugin` collects the
+registrations that `EditorEntry` replays, and the Gutenberg block builder
+writes the block plan and each `block.json`, only while Haxe types the entry
+point and the blocks. The statics of the Gutenberg macros have initializers;
+the server keeps the macro interpreter, and the statics without one, between
+consecutive requests of the same compile. `packages/cli/scripts/test-warm-editor.py`
+replays wphx's editor compile of each editor example through one server, edit
+by edit, and requires every request to write the same TSX, block plan,
+`block.json` files and editor plan as a compile without a server.

@@ -80,7 +80,11 @@ private typedef PluginEditorScript = {
 	wp-includes/widgets.php), and a sidebar needs `wp-editor`; so the two
 	are separate, and the block script may not depend on `wp-editor`. The
 	official `@wordpress/scripts` build bundles each with its dependency file.
-	Both compiles see the markup package as stubs (`WordPress.stubPackage`).
+	Both compiles see the markup package as stubs (`WordPress.stubPackage`),
+	and both type every module of the project's source roots again
+	(`WordPress.retypeProjectSources`), which changes nothing without a
+	compile server and makes a compile on one write what a compile without
+	one writes (packages/cli/scripts/test-warm-editor.py).
 **/
 class PluginEditorBuild {
 	static inline final TEMPORARY_PREFIX = "wordpresshx-editor-";
@@ -268,7 +272,10 @@ class PluginEditorBuild {
 			"wordpress-hx-source-roots=" + sourceRoots.join(","),
 			// The markup package is server code: this compile sees it as stubs.
 			"--macro",
-			"wordpresshx.WordPress.stubPackage('" + PluginMarkupCompiler.packageName(context) + "')"
+			"wordpresshx.WordPress.stubPackage('" + PluginMarkupCompiler.packageName(context) + "')",
+			// On a compile server, the project's modules are typed again, so their macros run in every request.
+			"--macro",
+			"wordpresshx.WordPress.retypeProjectSources()"
 		].concat(defines).concat(["-js", Path.join(tsxRoot, part.entry + ".tsx")])) {
 			arguments.push(argument);
 		}
