@@ -6,8 +6,8 @@ Run it after `npm --prefix packages/cli run build`:
     python3 packages/cli/scripts/test-dev-php-quality.py [<wphx executable>]
 
 The default executable is packages/cli/build/wphx.js, run with node.
-`scripts/examples/test-quick-start.sh` runs this script with the wphx it
-builds and links; test-dev-php-quality-timeout.py checks the gate's time limit.
+CI runs this script in the dev-warm lane of the haxe job and in the
+node-range job; test-dev-php-quality-timeout.py checks the gate's time limit.
 
 `wphx build` and `wphx check` run the pinned PHP quality gate (formatter,
 WPCS, PHP compatibility, PHPStan, symbols, autoload) before they publish; it

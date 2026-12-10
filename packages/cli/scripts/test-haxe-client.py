@@ -6,8 +6,8 @@ Run it after `npm --prefix packages/cli run build`:
     python3 packages/cli/scripts/test-haxe-client.py [<wphx executable>]
 
 The default executable is packages/cli/build/wphx.js, run with node.
-`scripts/examples/test-quick-start.sh` runs this script with the wphx it
-builds and links.
+CI runs this script in the editor-dev lane of the haxe job and in the
+node-range job.
 
 The Lix `haxe` shim is a Node program: starting it costs about 0.3 s on a busy
 machine, against about 0.03 s for the Haxe binary it runs. When the first

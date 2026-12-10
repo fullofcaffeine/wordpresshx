@@ -6,8 +6,8 @@ Run it after `npm --prefix packages/cli run build`:
     python3 packages/cli/scripts/test-dev-php-quality-timeout.py [<wphx executable>]
 
 The default executable is packages/cli/build/wphx.js, run with node. CI runs
-it in the plugins-blocks-markup lane; it takes about three minutes, because
-the gate's time limit is 120 s.
+it in the editor-dev lane of the haxe job; it takes about three minutes,
+because the gate's time limit is 120 s.
 
 `wphx dev` runs the full PHP quality gate after it publishes (see
 test-dev-php-quality.py, whose `php` wrapper and seeds this test uses). A gate
