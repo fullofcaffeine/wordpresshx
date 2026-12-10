@@ -1761,7 +1761,7 @@ final class WordPress {
 	**/
 	static function renderCall(expression:Expr, owner:ClassType, block:String, loadExpr:Null<Expr>):PluginRenderCall {
 		final label = "The render function of " + block;
-		final method = staticMethod(expression, label);
+		final method = staticMethod(expression, label, "`" + block + "` render function");
 		final pack = markupPackage();
 		if (pack == null || !inMarkupPackage(method.className)) {
 			Context.error(label
@@ -1807,7 +1807,7 @@ final class WordPress {
 				location: method.location
 			};
 		}
-		final loaded = loaderCall(loadExpr, owner, "The loader of " + block);
+		final loaded = loaderCall(loadExpr, owner, "The loader of " + block, "`" + block + "` loader");
 		final expected = "render(" + lowerFirst(owner.name) + ":" + owner.name + ", " + "data:" + loaded.shown + ", ...settings):ServerMarkup";
 		takesLoaded(second, loaded, label, shown, expected, expression.pos);
 		return {
@@ -1848,11 +1848,11 @@ final class WordPress {
 		(`owner`) first, an intro's loader (`owner` null) takes the page's
 		settings class (`pageClass`) or nothing; then a block's loader takes
 		settings classes. It returns a record or an Array that markup can
-		take (`loaderValue`, `PluginPlanRules.markupValue`).
+		take (`loaderValue`, `PluginPlanRules.markupValue`). `loaderRole`
+		names the loader as staticMethod reports it.
 	**/
-	static function loaderCall(expression:Expr, owner:Null<ClassType>, label:String, ?pageClass:String):LoadedCall {
-		final method = staticMethod(expression, label,
-			"an inline loader (an anonymous function) is not supported yet, so declare the loader as a public static function outside the markup package and name it here");
+	static function loaderCall(expression:Expr, owner:Null<ClassType>, label:String, loaderRole:String, ?pageClass:String):LoadedCall {
+		final method = staticMethod(expression, label, loaderRole);
 		final role = label + " " + method.display;
 		final pack = markupPackage();
 		if (inMarkupPackage(method.className)) {
@@ -2622,8 +2622,9 @@ final class WordPress {
 	**/
 	static function lifecycleCallback(expression:Expr, option:String, argument:Null<String>):PluginHookCallback {
 		final label = "WordPress.plugin " + option;
-		final method = staticMethod(expression, label + " callback");
-		final subject = "`" + option + "` callback `" + method.display + "`";
+		final role = "`" + option + "` callback";
+		final method = staticMethod(expression, label + " callback", role);
+		final subject = role + " `" + method.display + "`";
 		final markup = markupPackage();
 		if (markup != null && inMarkupPackage(method.className)) {
 			PluginErrors.CallbackInMarkupPackage.fail(subject + " is in the markup package `" + markup + "`, which only renders HTML", method.display, markup,
@@ -2662,7 +2663,7 @@ final class WordPress {
 			result: Context.getType("Void"),
 			declaration: null
 		};
-		final checked = checkParameters(method.arguments, contract, label, method.display, expression.pos);
+		final checked = checkParameters(method.arguments, contract, label, role, method.display, expression.pos);
 		return {
 			className: method.className,
 			methodName: method.methodName,
@@ -2692,10 +2693,7 @@ final class WordPress {
 			final name = PhpTargetRules.adapterMethodKey(callback.value.methodName);
 			final owner = owners.get(name);
 			if (owner != null && owner != qualified(callback.value)) {
-				Context.error(owner
-					+ " and lifecycle callback "
-					+ qualified(callback.value)
-					+ " would share one PHP adapter method name; PHP method names are case-insensitive, so rename one of them",
+				refuseSameMethodName("`" + owner + "` and the lifecycle callback `" + qualified(callback.value) + "`", owner, qualified(callback.value),
 					callback.position);
 			}
 			owners.set(name, qualified(callback.value));
@@ -2707,11 +2705,7 @@ final class WordPress {
 			final handlerName = PhpTargetRules.adapterMethodKey(route.handler.methodName);
 			final handlerOwner = owners.get(handlerName);
 			if (handlerOwner != null && handlerOwner != handler) {
-				Context.error(handlerOwner
-					+ " and REST handler "
-					+ handler
-					+ " would share one PHP adapter method name; PHP method names are case-insensitive, so rename one of them",
-					collectedRoute.position);
+				refuseSameMethodName("`" + handlerOwner + "` and the REST handler `" + handler + "`", handlerOwner, handler, collectedRoute.position);
 			}
 			owners.set(handlerName, handler);
 			positions.set(handlerName, collectedRoute.position);
@@ -2723,13 +2717,7 @@ final class WordPress {
 					final method = PhpTargetRules.permissionMethod(capability);
 					final owner = owners.get(method);
 					if (owner != null && owner != method) {
-						Context.error(owner
-							+ " would share the PHP adapter method name "
-							+ method
-							+ " with the generated permission check for the capability "
-							+ capability
-							+ "; rename "
-							+ owner,
+						refuseGeneratedMethodName(owner, method, "the method that the generated PHP declares to check the capability `" + capability + "`",
 							route.position);
 					}
 					owners.set(method, method);
@@ -2745,11 +2733,7 @@ final class WordPress {
 				final owner = owners.get(method);
 				final position = positions.get(method);
 				if (owner != null && position != null) {
-					Context.error(owner
-						+ " has the name of the PHP adapter method "
-						+ method
-						+ " that WordPressHx generates for a settings page; PHP method names are case-insensitive, so rename it",
-						position);
+					refuseGeneratedMethodName(owner, method, "a method that the generated PHP declares for the plugin's settings", position);
 				}
 			}
 		}
@@ -2760,8 +2744,7 @@ final class WordPress {
 			final method = PhpTargetRules.renderMethod(block.value.name);
 			final owner = owners.get(PhpTargetRules.adapterMethodKey(method));
 			if (owner != null) {
-				Context.error(owner + " would share the PHP adapter method name " + method + " with the render adapter of the block " + block.value.name
-					+ "; PHP method names are case-insensitive, so rename " + owner + " or give the block another name",
+				refuseGeneratedMethodName(owner, method, "the method that the generated PHP declares to render the block `" + block.value.name + "`",
 					block.position);
 			}
 			final render = block.value.render;
@@ -2769,20 +2752,39 @@ final class WordPress {
 				final loadMethod = PhpTargetRules.loadMethod(block.value.name);
 				final loadOwner = owners.get(PhpTargetRules.adapterMethodKey(loadMethod));
 				if (loadOwner != null) {
-					Context.error(loadOwner + " would share the PHP adapter method name " + loadMethod
-						+ " with the method that calls the loader of the block " + block.value.name + "; PHP method names are case-insensitive, so rename "
-						+ loadOwner + " or give the block another name",
-						block.position);
+					refuseGeneratedMethodName(loadOwner, loadMethod,
+						"the method that the generated PHP declares to call the loader of the block `" + block.value.name + "`", block.position);
 				}
 			}
 		}
 		if (options.routes.length > 0) {
 			final contract = restApiInitContract();
 			if (contract == null || contract.isFilter || contract.name != "rest_api_init") {
-				Context.error("WordPress REST routes need the reviewed rest_api_init action contract in wordpresshx.WordPress.Hooks",
+				PluginErrors.WordPressHxDefect.fail("`wordpresshx.WordPress.Hooks` has no reviewed `rest_api_init` action, which REST routes need",
 					options.routes[0].position);
 			}
 		}
+	}
+
+	/**
+		Report two callbacks, `first` and `second`, whose names give one method
+		of the generated PHP. `lead` names both; the fix renames `second`, the
+		one at `position`.
+	**/
+	static function refuseSameMethodName(lead:String, first:String, second:String, position:Position):Void {
+		final firstName = first.substr(first.lastIndexOf(".") + 1);
+		final secondName = second.substr(second.lastIndexOf(".") + 1);
+		final reason = firstName == secondName ? "" : ", because PHP method names ignore case";
+		PluginErrors.SameMethodName.fail(lead + " would both become the method `" + firstName + "` of the generated PHP" + reason, second, position);
+	}
+
+	/**
+		Report the callback `owner`, whose name is the name of `method`, which
+		the generated PHP declares for itself as `what` says.
+	**/
+	static function refuseGeneratedMethodName(owner:String, method:String, what:String, position:Position):Void {
+		final reason = owner.substr(owner.lastIndexOf(".") + 1) == method ? "" : ", and PHP method names ignore case";
+		PluginErrors.MethodNameTaken.fail("`" + owner + "` has the name of `" + method + "`, " + what + reason, owner, position);
 	}
 
 	/** The reviewed `Hooks.restApiInit` contract that route registration relies on. */
@@ -2960,7 +2962,7 @@ final class WordPress {
 			Context.error("SettingsPage.of load gives the intro its data, but this page has no intro; add intro: with a function of the markup package, or remove load",
 				loadExpr.pos);
 		}
-		final loaded = loadExpr == null ? null : loaderCall(loadExpr, null, "SettingsPage.of load", className);
+		final loaded = loadExpr == null ? null : loaderCall(loadExpr, null, "SettingsPage.of load", "`SettingsPage.of` loader", className);
 		final intro = introExpr == null ? null : settingsIntro(introExpr, className, loaded);
 		final page:PluginSettingsPage = {
 			className: className,
@@ -3374,7 +3376,7 @@ final class WordPress {
 	**/
 	static function settingsIntro(expression:Expr, className:String, loaded:Null<LoadedCall>):PluginHookCallback {
 		final label = "SettingsPage.of intro";
-		final method = staticMethod(expression, label);
+		final method = staticMethod(expression, label, "`SettingsPage.of` intro");
 		if (!inMarkupPackage(method.className)) {
 			final pack = markupPackage();
 			Context.error(label
@@ -3431,13 +3433,13 @@ final class WordPress {
 
 	/** The name of an intro's second parameter, which takes its loader's result; settingsIntro checked that it has one. */
 	static function introLoadedName(expression:Expr):String {
-		return staticMethod(expression, "SettingsPage.of intro").arguments[1].name;
+		return staticMethod(expression, "SettingsPage.of intro", "`SettingsPage.of` intro").arguments[1].name;
 	}
 
 	/** A sanitize callback has the shape `(value:T) -> T`, with T the settings field's type. */
 	static function sanitizer(expression:Expr, field:String, type:PluginHookValue):PluginHookCallback {
 		final label = "SettingsPage.of sanitize " + field;
-		final method = staticMethod(expression, label + " callback");
+		final method = staticMethod(expression, label + " callback", "`" + field + "` sanitize callback");
 		if (inMarkupPackage(method.className)) {
 			Context.error(label
 				+ " callback "
@@ -3578,10 +3580,16 @@ final class WordPress {
 		};
 	}
 
+	/** A registration to show in a fix. */
+	static inline final HOOK_EXAMPLE = "Hook.filter(CoreHooks.theTitle, Titles.decorate)";
+
 	static function collectHooks(expression:Expr):Array<Collected<PluginHook>> {
 		final entries = switch expression.expr {
 			case EArrayDecl(values): values;
-			case _: Context.error("WordPress.plugin hooks must be an inline array of Hook.action and Hook.filter calls", expression.pos);
+			case _:
+				final written = PluginError.quote(ExprTools.toString(expression));
+				PluginErrors.ListNotArrayLiteral.fail("`hooks` is `" + written + "`, not an array literal", "hooks", "hooks: [" + HOOK_EXAMPLE + "]",
+					expression.pos);
 		};
 		final hooks:Array<Collected<PluginHook>> = [];
 		for (entry in entries) {
@@ -3595,7 +3603,8 @@ final class WordPress {
 					continue;
 				}
 			}
-			Context.error("Each WordPress.plugin hooks entry must be exactly one Hook.action or Hook.filter call", entry.pos);
+			PluginErrors.ListEntryNotDeclaration.fail("`hooks` entry `" + PluginError.quote(ExprTools.toString(entry))
+				+ "` is not a `Hook.action` or `Hook.filter` call", HOOK_EXAMPLE, entry.pos);
 		}
 		return hooks;
 	}
@@ -3621,15 +3630,13 @@ final class WordPress {
 		final position = Context.currentPos();
 		final hooks = hookCollection;
 		if (hooks == null) {
-			Context.error(label + " must be listed in WordPress.plugin({hooks: [...]})", position);
+			PluginErrors.DeclarationOutsideList.fail("`" + label + "` is called outside the `hooks` of `WordPress.plugin`, so it registers nothing", label,
+				"hooks", position);
 		}
 		final contract = hookContract(hook, isFilter, label);
 		if (contract.isFilter != isFilter) {
-			Context.error("`"
-				+ contract.name
-				+ "` is "
-				+ (contract.isFilter ? "a filter; register it with Hook.filter" : "an action; register it with Hook.action"),
-				hook.pos);
+			PluginErrors.HookOtherKind.fail("`" + label + "` registers `" + contract.name + "`, which is " + (contract.isFilter ? "a filter" : "an action"),
+				label, contract.isFilter ? "Hook.filter" : "Hook.action", hook.pos);
 		}
 		final declaration = contract.declaration;
 		if (declaration != null) {
@@ -3646,18 +3653,14 @@ final class WordPress {
 			final existing = collectedHook.value;
 			final sameCallback = qualified(existing.callback) == qualified(registration.callback);
 			if (sameCallback && existing.hookName == registration.hookName && existing.priority == registration.priority) {
-				Context.error("Duplicate hook registration: " + qualified(registration.callback) + " is already registered on `" + registration.hookName
-					+ "` at priority " + registration.priority + "; WordPress keeps one entry per callback and priority",
-					position);
+				PluginErrors.DuplicateRegistration.fail("`" + qualified(registration.callback) + "` is already registered on `" + registration.hookName
+					+ "` at priority `" + registration.priority + "`; WordPress keeps one entry per callback and priority",
+					qualified(registration.callback), position);
 			}
 			if (!sameCallback
 				&& PhpTargetRules.adapterMethodKey(existing.callback.methodName) == PhpTargetRules.adapterMethodKey(registration.callback.methodName)) {
-				Context.error("Hook callbacks "
-					+ qualified(existing.callback)
-					+ " and "
-					+ qualified(registration.callback)
-					+ " would share one PHP adapter method name; PHP method names are case-insensitive, so rename one of them",
-					callback.pos);
+				refuseSameMethodName("Hook callbacks `" + qualified(existing.callback) + "` and `" + qualified(registration.callback) + "`",
+					qualified(existing.callback), qualified(registration.callback), callback.pos);
 			}
 		}
 		hooks.push({value: registration, position: callback.pos});
@@ -4120,7 +4123,7 @@ final class WordPress {
 	}
 
 	static function routeHandler(expression:Expr, label:String, template:String, parts:Array<RestTemplatePart>, pathPosition:Position):PluginRouteHandler {
-		final method = staticMethod(expression, label + " handler");
+		final method = staticMethod(expression, label + " handler", "`" + label + "` handler");
 		final role = label + " handler " + method.display;
 		if (inMarkupPackage(method.className)) {
 			Context.error(role
@@ -4587,56 +4590,100 @@ final class WordPress {
 		return response;
 	}
 
-	/** Resolve a named public static method on a primary class in a project source root. */
 	/**
-		`anonymous` says why an anonymous function is refused; by default,
-		that WordPress removes a callback by its identity.
+		Resolve a named public static method of the main class of a module in
+		a project source root. `role` names the callback in a report, such as
+		"`Hook.filter` callback"; `label` is the older name that
+		requireProjectSource reports. Only the server compiles resolve
+		callbacks, so a stand-in class here is one of the editor package.
 	**/
-	static function staticMethod(expression:Expr, label:String, ?anonymous:String):StaticMethod {
+	static function staticMethod(expression:Expr, label:String, role:String):StaticMethod {
 		final typed = Context.typeExpr(expression);
 		return switch unwrap(typed).expr {
 			case TField(_, FStatic(ownerReference, fieldReference)):
 				final owner = ownerReference.get();
 				final field = fieldReference.get();
 				final className = owner.pack.concat([owner.name]).join(".");
+				final display = className + "." + field.name;
+				final subject = role + " `" + display + "`";
+				final unnamed = ", so the generated PHP cannot call it by its name";
 				final stub = stubModule(owner);
 				if (stub != null) {
-					Context.error(label + " names " + stubDescription(stub), expression.pos);
+					final editor = Lambda.find(stubbedPackages, pack -> StringTools.startsWith(stub, pack + ".")) ?? owner.pack.join(".");
+					PluginErrors.CallbackInEditorPackage.fail(subject + " is in the editor package `" + editor + "`, which runs in the browser", display,
+						editor, expression.pos);
 				}
-				if (owner.module != className || owner.isPrivate || owner.isExtern || owner.params.length != 0 || !field.isPublic
-					|| field.params.length != 0 || owner.meta.has(":native") || field.meta.has(":native")) {
-					Context.error(label + " must be a public static method on a primary project class", expression.pos);
+				if (owner.isPrivate) {
+					PluginErrors.CallbackModifier.fail(subject + " is in the `private` class `" + owner.name + "`" + unnamed, "private", owner.name,
+						expression.pos);
 				}
-				final modifier = methodModifier(field);
-				if (modifier != null) {
-					Context.error(label + " " + className + "." + field.name + " " + normalMethodRule(modifier), expression.pos);
+				if (owner.module != className) {
+					final problem = subject + " is in `" + owner.name + "`, which is not the main class of its module `" + owner.module + "`";
+					PluginErrors.CallbackClassNotMain.fail(problem, owner.name, owner.name + ".hx", expression.pos);
+				}
+				if (owner.isExtern) {
+					PluginErrors.CallbackNotStaticMethod.fail(subject + " is a method of the `extern` class `" + className + "`, which has no Haxe body",
+						expression.pos);
+				}
+				if (owner.params.length != 0) {
+					final problem = subject + " is in `" + className + "`, which has the type parameters `" + typeParameters(owner.params) + "`";
+					PluginErrors.CallbackTypeParameters.fail(problem, className, expression.pos);
+				}
+				if (owner.meta.has(":native")) {
+					PluginErrors.CallbackModifier.fail(subject + " is in `" + className + "`, which has `@:native`" + unnamed, "@:native", className,
+						expression.pos);
+				}
+				if (!field.isPublic) {
+					PluginErrors.CallbackNotPublic.fail(subject + " is not `public`", field.name, expression.pos);
+				}
+				if (field.params.length != 0) {
+					PluginErrors.CallbackTypeParameters.fail(subject + " has the type parameters `" + typeParameters(field.params) + "`", display,
+						expression.pos);
+				}
+				if (field.meta.has(":native")) {
+					PluginErrors.CallbackModifier.fail(subject + " has `@:native`" + unnamed, "@:native", display, expression.pos);
+				}
+				switch methodModifier(field) {
+					case null:
+					case "var":
+						PluginErrors.CallbackNotStaticMethod.fail(subject + " is a variable, not a method", expression.pos);
+					case modifier:
+						PluginErrors.CallbackModifier.fail(subject + " is `" + modifier + "`" + unnamed, modifier, display, expression.pos);
 				}
 				final location = sourceLocation(field.pos);
 				requireProjectSource(location.path, label + " " + className + "." + field.name, expression.pos);
 				final methodName = field.name;
 				if (PhpTargetRules.reservedAdapterMethod(methodName)) {
-					Context.error(label + " name " + methodName + " is reserved in the generated PHP adapter; rename the method", expression.pos);
+					final magic = StringTools.startsWith(methodName, "__");
+					final rule = magic ? "has a name that starts with `__`, which PHP keeps for its magic methods" : "has the name of a method that the generated PHP declares itself";
+					PluginErrors.MethodNameTaken.fail(subject + " " + rule, display, expression.pos);
 				}
 				final signature = switch Context.follow(field.type) {
 					case TFun(arguments, result): {arguments: arguments, result: result};
-					case _: Context.error(label + " must be a statically typed function", expression.pos);
+					case _: PluginErrors.WordPressHxDefect.fail(subject + " has the type `" + TypeTools.toString(field.type) + "`, not a function type",
+							expression.pos);
 				};
 				{
 					className: className,
 					methodName: methodName,
-					display: className + "." + methodName,
+					display: display,
 					arguments: signature.arguments,
 					result: signature.result,
 					location: location
 				};
 			case TFunction(_):
-				Context.error(label
-					+ " must be a named public static method: "
-					+ (anonymous == null ? "WordPress removes a callback by its exact identity, which an anonymous function does not have" : anonymous),
-					expression.pos);
+				final written = PluginError.quote(ExprTools.toString(expression));
+				PluginErrors.CallbackNotStaticMethod.fail(role + " is the anonymous function `" + written
+					+ "`, which has no name that the generated PHP can call", expression.pos);
 			case _:
-				Context.error(label + " must be a public static method reference", expression.pos);
+				final written = PluginError.quote(ExprTools.toString(expression));
+				PluginErrors.CallbackNotStaticMethod.fail(role + " `" + written + "` is not the name of a static method", expression.pos);
 		};
+	}
+
+	/** Type parameters as written in a declaration, such as `<T, U>`. */
+	static function typeParameters(params:Array<TypeParameter>):String {
+		return "<" + [for (param in params) param.name].join(", ") + ">";
 	}
 
 	/**
@@ -4647,23 +4694,47 @@ final class WordPress {
 	**/
 	static function hookContract(expression:Expr, isFilter:Bool, label:String):HookContract {
 		final typed = Context.typeExpr(expression);
+		final written = PluginError.quote(ExprTools.toString(expression));
 		final source = switch unwrap(typed).expr {
 			case TField(_, FStatic(owner, field)): reviewedAlias(owner.get(), field.get());
 			case _:
-				Context.error(label
-					+ " requires a hook reference: a field of wordpresshx.CoreHooks, such as CoreHooks.theContent, or a static field declared with "
-					+ (isFilter ? "Hook.declareFilter" : "Hook.declareAction"),
-					expression.pos);
+				PluginErrors.NotHookReference.fail("`" + label + "` names its hook with `" + written + "`, not with a hook field", written,
+					hookFieldFor(expression, isFilter), expression.pos);
 		};
 		final reference = fieldReference(source.field);
 		if (reference == null) {
-			Context.error("Hook reference " + source.field.name + " is not an ActionHook or FilterHook", expression.pos);
+			final type = TypeTools.toString(source.field.type);
+			PluginErrors.NotHookReference.fail("`" + label + "` names its hook with `" + written + "`, of type `" + type
+				+ "`, not an `ActionHook` or `FilterHook` field", written,
+				hookFieldFor(expression, isFilter), expression.pos);
 		}
 		if (isApiType(source.owner.module, source.owner.name, "Hooks")) {
 			return reviewedContract(reference, source.field);
 		}
 		final declaration = source.owner.pack.concat([source.owner.name, source.field.name]).join(".");
 		return declaredContract(reference.isFilter, reference.name, reference.callbackType, declaration, expression.pos, expression.pos);
+	}
+
+	/**
+		What to name a hook with in place of `expression`, for a fix: for a
+		literal hook name, its field of `Hooks` or `CoreHooks`, or a field that
+		declares it; else a hook field.
+	**/
+	static function hookFieldFor(expression:Expr, isFilter:Bool):String {
+		final declare = isFilter ? "Hook.declareFilter" : "Hook.declareAction";
+		final example = isFilter ? "CoreHooks.theContent" : "CoreHooks.savePost";
+		final name = switch expression.expr {
+			case EConst(CString(value, _)): value;
+			case _: return "a hook field, such as `" + example + "` or a field that `" + declare + "` initializes";
+		};
+		final reviewed = reviewedField(name);
+		if (reviewed != null) {
+			return "`Hooks." + reviewed + "`";
+		}
+		final core = PluginPlanRules.validHookName(name) ? coreHook(name) : null;
+		final generated = core == null ? null : core.field;
+		final declaration = declare + "(\"" + PluginError.quote(name) + "\")";
+		return generated != null ? "`CoreHooks." + generated + "`" : "a field that `" + declaration + "` initializes";
 	}
 
 	/**
@@ -4692,9 +4763,12 @@ final class WordPress {
 		} else {
 			return null;
 		};
+		final declare = isFilter ? "Hook.declareFilter" : "Hook.declareAction";
+		final example = declare + "(\"" + (isFilter ? "woocommerce_get_price_html" : "woocommerce_payment_complete") + "\")";
 		final initializer = field.expr();
 		if (initializer == null) {
-			Context.error("Hook reference " + field.name + " is not typed yet", field.pos);
+			PluginErrors.HookFieldNotDeclared.fail("Hook field `" + field.name + "` has no initializer that wphx can read while it builds", field.name,
+				example, field.pos);
 		}
 		// The hook name is the literal argument of the hook type's own
 		// constructor, which `Hooks` and `Hook.declareAction`/`declareFilter`
@@ -4705,13 +4779,12 @@ final class WordPress {
 				if (constructor.get().name == "_new" && isHookConstructor(owner.get())):
 				value;
 			case _:
-				Context.error("Hook reference "
+				final problem = "Hook field `"
 					+ field.name
-					+ " must be initialized with "
-					+ (isFilter ? "Hook.declareFilter" : "Hook.declareAction")
-					+ " and a literal hook name, such as "
-					+ (isFilter ? "Hook.declareFilter(\"woocommerce_get_price_html\")" : "Hook.declareAction(\"woocommerce_payment_complete\")"),
-					field.pos);
+					+ "` is not initialized with `"
+					+ declare
+					+ "` and a literal hook name, so its hook is not known while wphx builds";
+				PluginErrors.HookFieldNotDeclared.fail(problem, field.name, example, field.pos);
 		};
 		return {name: name, isFilter: isFilter, callbackType: reference.callbackType};
 	}
@@ -4735,7 +4808,7 @@ final class WordPress {
 					result: result,
 					declaration: null
 				};
-			case _: Context.error("Hook reference " + field.name + " has no function contract", field.pos);
+			case _: PluginErrors.WordPressHxDefect.fail("The reviewed hook field `Hooks." + field.name + "` has no function type as its contract", field.pos);
 		};
 	}
 
@@ -4745,24 +4818,27 @@ final class WordPress {
 	**/
 	public static function declareHook(isFilter:Bool, name:Expr):Expr {
 		final label = isFilter ? "Hook.declareFilter" : "Hook.declareAction";
+		final other = isFilter ? "Hook.declareAction" : "Hook.declareFilter";
 		final position = Context.currentPos();
-		final example = isFilter ? "public static final priceHtml:FilterHook<(html:String) -> String> = Hook.declareFilter(\"woocommerce_get_price_html\")" : "public static final orderPaid:ActionHook<(orderId:Int) -> Void> = Hook.declareAction(\"woocommerce_payment_complete\")";
+		final example = label + "(\"" + (isFilter ? "woocommerce_get_price_html" : "woocommerce_payment_complete") + "\")";
 		final hookName = switch name.expr {
 			case EConst(CString(value, _)): value;
-			case _: Context.fatalError(label + " needs the hook name as a literal string, as in " + example, name.pos);
+			case _:
+				final written = PluginError.quote(ExprTools.toString(name));
+				PluginErrors.NotStringLiteral.fatal("`" + label + "` hook name is `" + written + "`, not a string literal", example, name.pos);
 		};
 		final expected = Context.getExpectedType();
 		final callbackType = switch expected == null ? null : Context.follow(expected) {
 			case TAbstract(reference, [callback]) if (isApiType(reference.get().module, reference.get().name, isFilter ? "FilterHook" : "ActionHook")):
 				callback;
 			case TAbstract(reference, [_]) if (isApiType(reference.get().module, reference.get().name, isFilter ? "ActionHook" : "FilterHook")):
-				Context.fatalError(label
-					+ " makes "
-					+
-					(isFilter ? "a FilterHook, but the field is an ActionHook; use Hook.declareAction" : "an ActionHook, but the field is a FilterHook; use Hook.declareFilter"),
+				PluginErrors.HookOtherKind.fatal("`" + label + "` initializes " + (isFilter ? "an `ActionHook`" : "a `FilterHook`") + " field", label, other,
 					position);
 			case _:
-				Context.fatalError(label + " needs the hook's contract as the type of the field it initializes, as in " + example, position);
+				final call = label + "(\"" + PluginError.quote(hookName) + "\")";
+				final type = isFilter ? "a `FilterHook`" : "an `ActionHook`";
+				PluginErrors.DeclarationWithoutContract.fatal("`" + call + "` initializes a field whose type is not " + type + " with the hook's contract",
+					isFilter ? "FilterHook<(html:String) -> String>" : "ActionHook<(orderId:Int) -> Void>", position);
 		};
 		declaredContract(isFilter, hookName, callbackType, null, position, name.pos);
 		return isFilter ? macro @:privateAccess new wordpresshx.WordPress.FilterHook($name) : macro @:privateAccess new wordpresshx.WordPress.ActionHook($name);
@@ -4782,25 +4858,17 @@ final class WordPress {
 			namePosition:Position):HookContract {
 		final label = isFilter ? "Hook.declareFilter" : "Hook.declareAction";
 		if (!PluginPlanRules.validHookName(name)) {
-			Context.fatalError(label
-				+ " hook name `"
-				+ shown(name)
-				+ "` must use lowercase letters, digits, and underscores, such as \""
-				+ (isFilter ? "woocommerce_get_price_html" : "woocommerce_payment_complete")
-				+ "\"",
-				namePosition);
+			PluginErrors.InvalidHookName.fatal("Hook name `" + PluginError.quote(name) + "` " + hookNameRule(name), suggestedHookName(name), namePosition);
 		}
 		if (PluginPlanRules.UNDECLARABLE_HOOKS.indexOf(name) >= 0) {
-			Context.fatalError(label
-				+ " cannot declare `"
-				+ name
-				+
-				"`: a generated adapter reports a mismatched call with _doing_it_wrong(), which fires `all`, `doing_it_wrong_run` and `doing_it_wrong_trigger_error`, so a callback on one of them would run inside its own report without end",
-				namePosition);
+			final reason = "with which the generated PHP reports a mismatched call, so a callback on it would run inside its own report without end";
+			PluginErrors.HookNotDeclarable.fatal("`" + name + "` fires inside `_doing_it_wrong()`, " + reason, name, namePosition);
 		}
 		final reviewed = reviewedField(name);
 		if (reviewed != null) {
-			Context.fatalError("`" + name + "` has a reviewed contract; register Hooks." + reviewed + " instead of declaring it", namePosition);
+			final field = "Hooks." + reviewed;
+			PluginErrors.ReviewedHookDeclared.fatal("`" + name + "` has the reviewed contract `" + field + "`, which a declaration cannot replace", field,
+				namePosition);
 		}
 		// A plugin may replace a generated contract with its own, with a warning;
 		// it may not declare a filter whose value is never a String, Int or Bool,
@@ -4810,79 +4878,72 @@ final class WordPress {
 		if (core != null && (generatedField == null || declaration != "wordpresshx.CoreHooks." + generatedField)) {
 			final refusal = core.refusal;
 			if (refusal != null) {
-				Context.fatalError("`" + name + "` cannot be declared: " + refusal, namePosition);
+				PluginErrors.HookNotDeclarable.fatal("`" + name + "` cannot be declared: " + refusal, name, namePosition);
 			}
 			if (core.isFilter != isFilter) {
-				Context.fatalError("`"
-					+ name
-					+ "` is a WordPress 7.0 "
-					+
-					(core.isFilter ? "filter, and an action adapter would make apply_filters return null; declare it with Hook.declareFilter" : "action; declare it with Hook.declareAction"),
-					namePosition);
+				final kind = core.isFilter ? "filter; an action would make `apply_filters` return `null`" : "action";
+				PluginErrors.HookOtherKind.fatal("`" + label + "` declares `" + name + "`, which is a WordPress " + kind, label,
+					core.isFilter ? "Hook.declareFilter" : "Hook.declareAction", namePosition);
 			}
 			final caution = core.caution;
 			// Warn where the hook is declared, not again where the field is registered.
 			if (declaration == null && generatedField != null) {
-				Context.warning("`" + name + "` has a generated WordPress 7.0 contract, CoreHooks." + generatedField + " " + core.signature
-					+ "; this declaration replaces it in this plugin",
+				final field = "CoreHooks." + generatedField;
+				PluginErrors.ReplacesCoreContract.warn("`" + field + "` gives `" + name + "` the contract `" + core.signature
+					+ "`, which this declaration replaces in the plugin", field,
 					namePosition);
 			} else if (declaration == null && caution != null) {
-				Context.warning("`"
-					+ name
-					+ "` has no generated WordPress 7.0 contract, because scripts/wordpress-hooks/overrides.json removes it: "
-					+ caution
-					+ " This declaration is the plugin's own contract",
-					namePosition);
+				// The override's reason is one sentence; the report adds its own period.
+				final reason = StringTools.endsWith(caution, ".") ? caution.substr(0, caution.length - 1) : caution;
+				PluginErrors.UncheckedCoreHook.warn("`" + name + "` has no contract in `CoreHooks`: " + reason, name, namePosition);
 			}
 		}
-		final role = label + " `" + name + "`";
+		final contract = "the `" + name + "` contract";
 		final signature = switch Context.follow(callbackType) {
 			case TFun(arguments, result): {arguments: arguments, result: result};
-			case _: Context.fatalError(role + " contract must be a function type, such as (html:String) -> String", position);
+			case _: PluginErrors.ContractNotFunction.fatal("The `" + name + "` contract is `" + TypeTools.toString(callbackType) + "`, not a function type",
+					isFilter ? "(html:String) -> String" : "(orderId:Int) -> Void", position);
 		};
 		final names = new Map<String, Bool>();
 		for (index in 0...signature.arguments.length) {
 			final argument = signature.arguments[index];
 			if (argument.name.length == 0) {
-				Context.fatalError(role
-					+ " contract argument "
-					+ (index + 1)
-					+ " has no name; name each argument, as in "
-					+ (isFilter ? "(label:String, count:Int) -> String" : "(orderId:Int, paid:Bool) -> Void"),
-					position);
+				PluginErrors.ContractArgumentUnnamed.fatal("Argument " + (index + 1) + " of " + contract + " has no name",
+					isFilter ? "(label:String, count:Int) -> String" : "(orderId:Int, paid:Bool) -> Void", position);
 			}
 			if (names.exists(argument.name)) {
-				Context.fatalError(role + " contract names two arguments " + argument.name, position);
+				PluginErrors.ContractArgumentTwice.fatal("The `" + name + "` contract has two arguments named `" + argument.name + "`", argument.name,
+					position);
 			}
 			names.set(argument.name, true);
 			if (argument.opt) {
-				Context.fatalError(role
-					+ " contract argument "
+				final problem = "Argument `"
 					+ argument.name
-					+ " must not be optional; declare the arguments that every caller passes and leave out the ones after them",
-					position);
+					+ "` of "
+					+ contract
+					+ " is optional, but a contract lists only the arguments that every call passes";
+				PluginErrors.ContractArgumentOptional.fatal(problem, argument.name, position);
 			}
-			declaredValueType(argument.t, role + " contract argument " + argument.name, position);
+			declaredValueType(argument.t, type -> "Argument `" + argument.name + "` of " + contract + " has type `" + type + "`", position);
 		}
 		if (isFilter) {
 			if (signature.arguments.length == 0) {
-				Context.fatalError(role + " contract takes no arguments, but a filter passes the filtered value first, as in (html:String) -> String",
-					position);
+				final value = markupParameterType(signature.result) ?? HookString;
+				final example = "(value:" + value + ") -> " + value;
+				PluginErrors.FilterContractWithoutValue.fatal("The `" + name + "` contract takes no arguments, but a filter passes its filtered value first",
+					example, position);
 			}
 			final filtered = signature.arguments[0];
-			final filteredType = declaredValueType(filtered.t, role + " contract argument " + filtered.name, position);
+			final filteredType = declaredValueType(filtered.t, type -> "Argument `" + filtered.name + "` of " + contract + " has type `" + type + "`",
+				position);
 			if (!exactly(signature.result, type -> markupParameterType(type) == filteredType)) {
-				Context.fatalError(role
-					+ " contract returns "
-					+ TypeTools.toString(signature.result)
-					+ ", but a filter returns its filtered value, the first argument "
-					+ filtered.name
-					+ ":"
-					+ filteredType,
-					position);
+				PluginErrors.ContractResultType.fatal("The `" + name + "` contract returns `" + TypeTools.toString(signature.result)
+					+ "`, but a filter returns its first argument, `" + filtered.name + ":" + filteredType + "`",
+					filteredType, position);
 			}
 		} else if (!isVoid(signature.result)) {
-			Context.fatalError(role + " contract returns " + TypeTools.toString(signature.result) + ", but an action returns Void", position);
+			PluginErrors.ContractResultType.fatal("The `" + name + "` contract returns `" + TypeTools.toString(signature.result)
+				+ "`, but an action returns `Void`", "Void", position);
 		}
 		return {
 			name: name,
@@ -4897,18 +4958,40 @@ final class WordPress {
 		The adapter value type of a declared contract's argument or result:
 		`nativeType`, but ending the compile on a type it cannot pass.
 	**/
-	static function declaredValueType(type:Type, role:String, position:Position):PluginHookValue {
+	static function declaredValueType(type:Type, has:String->String, position:Position):PluginHookValue {
 		final value = exactly(type, candidate -> markupParameterType(candidate) != null) ? markupParameterType(type) : null;
 		if (value != null) {
 			return value;
 		}
 		if (isServerMarkup(type)) {
-			return Context.fatalError(role
-				+
-				" cannot be ServerMarkup: WordPress and other plugins can pass any string to a hook, so the callback would trust unescaped HTML; declare a String",
-				position);
+			return PluginErrors.MarkupParameter.fatal(has("ServerMarkup") + ", but any plugin can pass any string to a hook", position);
 		}
-		return Context.fatalError(role + " type " + TypeTools.toString(type) + " has no native PHP type in this profile; use String, Int, or Bool", position);
+		return PluginErrors.UnsupportedValueType.fatal(has(TypeTools.toString(type)) + ", which the generated PHP cannot pass", TypeTools.toString(type),
+			passedTypes(), position);
+	}
+
+	/**
+		Which rule of `PluginPlanRules.validHookName` a hook name breaks: it
+		is empty, or it has a character that is not a lowercase letter, a
+		digit or `_`, of which the first is named.
+	**/
+	static function hookNameRule(name:String):String {
+		for (index in 0...name.length) {
+			if (!PluginPlanRules.validHookName(name.charAt(index))) {
+				return "has `" + PluginError.quote(name.charAt(index)) + "`, which is not a lowercase letter, a digit or `_`";
+			}
+		}
+		return "is empty";
+	}
+
+	/** A valid hook name close to `name`: lowercase, with `_` for each other character; the plugin's option prefix and `event` for an empty name. */
+	static function suggestedHookName(name:String):String {
+		final lower = name.toLowerCase();
+		final suggested = [
+			for (index in 0...lower.length)
+				PluginPlanRules.validHookName(lower.charAt(index)) ? lower.charAt(index) : "_"
+		].join("");
+		return suggested.length > 0 ? suggested : PluginPlanRules.optionPrefix(Context.definedValue("wordpress-hx-project-id") ?? "plugin") + "event";
 	}
 
 	/**
@@ -5065,19 +5148,13 @@ final class WordPress {
 		for (existing in declaredContracts) {
 			if (existing.contract.hookName == contract.name) {
 				if (existing.declaration != declaration) {
-					Context.error("`"
-						+ contract.name
-						+ "` is declared twice, by "
-						+ existing.declaration
-						+ " and "
-						+ declaration
-						+ "; declare a hook once and register each callback on that field",
-						position);
+					PluginErrors.HookDeclaredTwice.fail("`" + contract.name + "` is declared twice, by `" + existing.declaration + "` and `" + declaration
+						+ "`; one hook has one contract",
+						existing.declaration, declaration, position);
 				}
 				return;
 			}
 		}
-		final role = "Hook contract " + contract.name;
 		declaredContracts.push({
 			declaration: declaration,
 			contract: {
@@ -5085,7 +5162,12 @@ final class WordPress {
 				hookName: contract.name,
 				parameters: [
 					for (argument in contract.arguments)
-						{name: argument.name, type: nativeType(argument.t, role + " argument " + argument.name, position)}
+						{
+							name: argument.name,
+							type: nativeType(argument.t,
+								type -> "Argument `" + argument.name + "` of the `" + contract.name + "` contract has type `" + type + "`", declaration,
+								position)
+						}
 				]
 			}
 		});
@@ -5095,7 +5177,7 @@ final class WordPress {
 	public static function contractRows():Expr {
 		final hooks = switch Context.getType("wordpresshx.WordPress.Hooks") {
 			case TInst(reference, _): reference.get();
-			case _: Context.error("wordpresshx.WordPress.Hooks is not a class", Context.currentPos());
+			case _: PluginErrors.WordPressHxDefect.fail("`wordpresshx.WordPress.Hooks` is not a class", Context.currentPos());
 		};
 		final rows:Array<Expr> = [];
 		for (field in hooks.statics.get()) {
@@ -5104,12 +5186,16 @@ final class WordPress {
 				continue;
 			}
 			final contract = reviewedContract(reference, field);
-			final role = "Hook contract " + contract.name;
+			final owner = "Hooks." + field.name;
 			final parameters = [
 				for (argument in contract.arguments)
-					macro $v{contractType(argument.t, role + " argument " + argument.name, field.pos)}
+					macro $v{
+						contractType(argument.t, type -> "Argument `" + argument.name + "` of the `" + contract.name + "` contract has type `" + type + "`",
+							owner, field.pos)
+					}
 			];
-			final result:String = contract.isFilter ? nativeType(contract.result, role + " result", field.pos) : HookVoid;
+			final result:String = contract.isFilter ? nativeType(contract.result, type -> "The `" + contract.name + "` contract returns `" + type + "`",
+				owner, field.pos) : HookVoid;
 			rows.push(macro {
 				name: $v{contract.name},
 				kind: $v{contract.isFilter ? "filter" : "action"},
@@ -5125,29 +5211,30 @@ final class WordPress {
 		a contract may pass an opaque WordPress object declared in this module,
 		named by its `@:native` PHP class; callbacks cannot accept those yet.
 	**/
-	static function contractType(type:Type, role:String, position:Position):String {
+	static function contractType(type:Type, has:String->String, owner:String, position:Position):String {
 		return switch Context.follow(type, true) {
 			case TInst(reference, []) if (reference.get().module == "wordpresshx.WordPress"
 				&& reference.get().isExtern
 				&& reference.get().meta.has(":native")):
 				switch reference.get().meta.extract(":native")[0].params {
 					case [{expr: EConst(CString(name, _))}]: name;
-					case _: Context.error(role + " has no literal native class name", position);
+					case _: PluginErrors.WordPressHxDefect.fail(has(TypeTools.toString(type)) + ", whose `@:native` PHP class name is not a literal", position);
 				}
 			case _:
-				nativeType(type, role, position);
+				nativeType(type, has, owner, position);
 		};
 	}
 
 	static function staticCallback(expression:Expr, contract:HookContract, label:String):PluginHookCallback {
-		final method = staticMethod(expression, label + " callback");
-		final checked = checkParameters(method.arguments, contract, label, method.display, expression.pos);
+		final role = "`" + label + "` callback";
+		final method = staticMethod(expression, label + " callback", role);
+		final checked = checkParameters(method.arguments, contract, label, role, method.display, expression.pos);
 		return {
 			className: method.className,
 			methodName: method.methodName,
 			parameters: checked.parameters,
 			settings: checked.settings,
-			returnType: checkResult(method.result, contract, label, method.display, expression.pos, inMarkupPackage(method.className)),
+			returnType: checkResult(method.result, contract, role, method.display, expression.pos, inMarkupPackage(method.className)),
 			location: method.location
 		};
 	}
@@ -6080,83 +6167,66 @@ final class WordPress {
 		}
 	}
 
-	/** A hook callback takes a prefix of the hook's arguments, then the settings classes it reads (settingsParameters). */
-	static function checkParameters(arguments:Array<{name:String, opt:Bool, t:Type}>, contract:HookContract, label:String, display:String,
+	/**
+		A hook callback takes a prefix of the hook's arguments, then the
+		settings classes it reads (settingsParameters). `role` names the
+		callback in a report, such as "`Hook.filter` callback"; `label` is the
+		older name that settingsParameters reports.
+	**/
+	static function checkParameters(arguments:Array<{name:String, opt:Bool, t:Type}>, contract:HookContract, label:String, role:String, display:String,
 			position:Position):{parameters:Array<PluginHookParameter>, settings:Array<PluginSettingsParameter>} {
-		final role = label + " callback " + display;
+		final subject = role + " `" + display + "`";
 		final hookArguments = settingsSplit(arguments);
 		if (hookArguments > contract.arguments.length) {
 			// A declared contract says what the code firing the hook passes; WordPressHx did not review it.
 			final declaration = contract.declaration;
-			final generated = declaration != null && StringTools.startsWith(declaration, "wordpresshx.CoreHooks.");
 			final passer = if (declaration == null) {
 				"WordPress";
-			} else if (generated) {
-				"the generated contract " + declaration.substr("wordpresshx.".length);
+			} else if (StringTools.startsWith(declaration, "wordpresshx.CoreHooks.")) {
+				"the generated contract `" + declaration.substr("wordpresshx.".length) + "`";
 			} else {
-				"the contract declared by " + declaration;
+				"the contract declared by `" + declaration + "`";
 			};
-			Context.error(role
-				+ " accepts "
-				+ count(hookArguments, "argument")
-				+ ", but "
-				+ passer
-				+ " passes at most "
-				+ count(contract.arguments.length, "argument")
-				+ " to `"
-				+ contract.name
-				+ "` "
-				+ contractSignature(contract)
-				+ (generated ? "; its documentation names the arguments it leaves out" : ""),
-				position);
+			final extra = [
+				for (argument in arguments.slice(contract.arguments.length, hookArguments))
+					"`" + argument.name + "`"
+			];
+			PluginErrors.TooManyParameters.fail(subject + " takes " + count(hookArguments, "parameter") + ", but " + passer + " passes at most "
+				+ count(contract.arguments.length, "argument") + " to `" + contract.name + "`: `" + contractSignature(contract) + "`",
+				listed(extra, "and"), display, position);
 		}
 		if (contract.isFilter && hookArguments == 0) {
 			final filtered = contract.arguments[0].name + ":" + TypeTools.toString(contract.arguments[0].t);
-			if (arguments.length > 0) {
-				// A settings object cannot stand in for the filtered value.
-				Context.error(role
-					+ " parameter "
-					+ arguments[0].name
-						+ " is a settings object, but `"
-						+ contract.name
-						+ "` passes the filtered value `"
-						+ filtered
-						+ "` first; take it first and the settings class after it",
-					position);
-			}
-			Context.error(role + " must accept the filtered value `" + filtered + "` as its first parameter", position);
+			// A settings object cannot stand in for the filtered value.
+			final found = arguments.length > 0 ? "takes the settings object `" + arguments[0].name + "` first" : "takes no parameters";
+			PluginErrors.FilteredValueMissing.fail(subject + " " + found + ", but `" + contract.name + "` passes the filtered value `" + filtered + "` first",
+				filtered, display, position);
 		}
 		final parameters:Array<PluginHookParameter> = [];
 		for (index in 0...hookArguments) {
 			final argument = arguments[index];
 			final expected = contract.arguments[index];
+			final parameter = subject + " parameter `" + argument.name + "`";
 			if (argument.opt) {
-				Context.error(label
-					+ " callback "
-					+ display
-					+ " parameter "
-					+ argument.name
-					+ " must be required; WordPress passes an exact prefix of the hook arguments",
-					position);
+				PluginErrors.OptionalParameter.fail(parameter + " is optional, but the generated PHP always passes it", argument.name, position);
 			}
 			if (PhpTargetRules.isSuperglobal(argument.name)) {
-				Context.error(label
-					+ " callback "
-					+ display
-					+ " parameter "
-					+ argument.name
-					+ " has the name of a PHP superglobal, which PHP does not allow as a parameter; rename it",
-					position);
+				PluginErrors.SuperglobalParameter.fail(parameter + " has the name of the PHP superglobal `$" + argument.name
+					+ "`, which PHP does not allow as a parameter name", argument.name,
+					StringTools.replace(argument.name, "_", "").toLowerCase(), position);
 			}
-			final type = nativeType(argument.t, label + " callback " + display + " parameter " + argument.name, position);
+			final type = nativeType(argument.t, type -> parameter + " has type `" + type + "`", display, position);
 			if (!Context.unify(expected.t, argument.t)) {
-				Context.error(label + " callback " + display + " parameter " + argument.name + " has type " + type + ", but `" + contract.name + "` passes "
-					+ expected.name + ":" + TypeTools.toString(expected.t) + " at position " + (index + 1),
-					position);
+				PluginErrors.ParameterTypeDiffers.fail(parameter + " has type `" + type + "`, but `" + contract.name + "` passes `" + expected.name + ":"
+					+ TypeTools.toString(expected.t) + "` at position " + (index + 1),
+					argument.name, TypeTools.toString(expected.t), position);
 			}
 			parameters.push({name: argument.name, type: type});
 		}
-		return {parameters: parameters, settings: settingsParameters(arguments.slice(hookArguments), role, "the hook's own arguments", position)};
+		return {
+			parameters: parameters,
+			settings: settingsParameters(arguments.slice(hookArguments), label + " callback " + display, "the hook's own arguments", position)
+		};
 	}
 
 	/**
@@ -6229,70 +6299,73 @@ final class WordPress {
 		return settings;
 	}
 
-	static function checkResult(result:Type, contract:HookContract, label:String, display:String, position:Position, markupLane:Bool):PluginHookValue {
+	/** A hook callback's result: `Void` for an action, the filtered value's type for a filter. `role` is as for checkParameters. */
+	static function checkResult(result:Type, contract:HookContract, role:String, display:String, position:Position, markupLane:Bool):PluginHookValue {
+		final subject = role + " `" + display + "`";
 		final markup = isServerMarkup(result);
-		if (markupLane && !markup) {
-			Context.error(label
-				+ " callback "
-				+ display
-				+ " is in the markup package "
-				+ markupPackage()
-				+ ", so it must return ServerMarkup; move other callbacks out of "
-				+ markupPackage(),
-				position);
+		final pack = markupPackage();
+		if (markupLane && !markup && pack != null) {
+			final returned = TypeTools.toString(result);
+			PluginErrors.CallbackInMarkupPackage.fail(subject + " is in the markup package `" + pack + "`, but returns `" + returned + "`, not `ServerMarkup`",
+				display, pack, position);
 		}
 		if (!contract.isFilter) {
 			if (!isVoid(result)) {
-				Context.error(label + " callback " + display + " must return Void: WordPress ignores the return value of an action callback", position);
+				PluginErrors.IgnoredResult.fail(subject + " returns `" + TypeTools.toString(result) + "`, which WordPress ignores", display, position);
 			}
 			return HookVoid;
 		}
 		final expected = TypeTools.toString(contract.result);
+		final filters = "`" + contract.name + "` filters " + article(expected) + " `" + expected + "`";
 		if (isVoid(result)) {
-			Context.error(label + " callback " + display + " must return the filtered " + expected + " value of `" + contract.name + "`", position);
+			PluginErrors.FilterResultType.fail(subject + " returns `Void`, but " + filters, display, expected, position);
 		}
 		if (markup) {
 			if (!markupLane) {
-				final pack = markupPackage();
-				Context.error(label
-					+ " callback "
-					+ display
-					+ " returns ServerMarkup, which only the markup package compiles: "
-					+ (pack == null ? "this build has no markup package" : "move it to " + pack),
-					position);
+				PluginErrors.MarkupOutsidePackage.fail(subject + " returns `ServerMarkup`, but is outside the markup package", display,
+					pack ?? defaultMarkupPackage(), position);
 			}
 			if (!isString(contract.result)) {
-				Context.error(label + " callback " + display + " returns ServerMarkup, but `" + contract.name + "` filters a " + expected
-					+ " value; ServerMarkup can only replace a String",
-					position);
+				PluginErrors.FilterResultType.fail(subject + " returns `ServerMarkup`, but " + filters + ", and `ServerMarkup` can replace only a `String`",
+					display, expected, position);
 			}
 			return HookMarkup;
 		}
-		final type = nativeType(result, label + " callback " + display + " return", position);
+		final type = nativeType(result, type -> subject + " returns `" + type + "`", display, position);
 		if (!Context.unify(result, contract.result)) {
-			Context.error(label + " callback " + display + " returns " + type + ", but `" + contract.name + "` filters a " + expected + " value", position);
+			PluginErrors.FilterResultType.fail(subject + " returns `" + type + "`, but " + filters, display, expected, position);
 		}
 		return type;
 	}
 
-	/** The closed Haxe value types the generated public PHP adapter can declare natively. */
-	static function nativeType(type:Type, role:String, position:Position):PluginHookValue {
+	/** The markup package that the entry point's package would have, `<entry package>.markup`, for a build that names none. */
+	static function defaultMarkupPackage():String {
+		final local = Context.getLocalClass();
+		return (local == null ? [] : local.get().pack).concat(["markup"]).join(".");
+	}
+
+	/**
+		The closed Haxe value types the generated public PHP adapter can
+		declare natively. `has` gives the report its subject and the type it
+		found, such as "`Hook.filter` callback `Site.title` returns `Float`";
+		`owner` is the method or declaration whose types to write.
+	**/
+	static function nativeType(type:Type, has:String->String, owner:String, position:Position):PluginHookValue {
 		if (isServerMarkup(type)) {
-			Context.error(role
-				+
-				" cannot be ServerMarkup: WordPress and other plugins can pass any string to a hook, so the callback would trust unescaped HTML; take a String and let server HXX escape it",
-				position);
+			PluginErrors.MarkupParameter.fail(has("ServerMarkup") + ", but any plugin can pass any string to a hook", position);
 		}
 		return switch type {
-			case TAbstract(reference, _) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
-				Context.error(role + " must not be nullable in this profile", position);
+			case TAbstract(reference, [inner]) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
+				PluginErrors.NullableValue.fail(has(TypeTools.toString(type)) + ", which may be null", TypeTools.toString(type), TypeTools.toString(inner),
+					position);
 			case TMono(reference):
 				final bound = reference.get();
-				bound == null ? Context.error(role + " type is not known yet; annotate it", position) : nativeType(bound, role, position);
+				bound == null ? PluginErrors.TypeNotKnown.fail(has(TypeTools.toString(type)) + ", which Haxe has not inferred yet", owner,
+					position) : nativeType(bound, has, owner, position);
 			case TLazy(resolve):
-				nativeType(resolve(), role, position);
+				nativeType(resolve(), has, owner, position);
 			case TType(_, _):
-				nativeType(Context.follow(type, true), role, position);
+				nativeType(Context.follow(type, true), has, owner, position);
 			case TInst(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "String"):
 				HookString;
 			case TAbstract(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "Int"):
@@ -6300,8 +6373,27 @@ final class WordPress {
 			case TAbstract(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "Bool"):
 				HookBool;
 			case _:
-				Context.error(role + " type " + TypeTools.toString(type) + " has no native PHP type in this profile; use String, Int, or Bool", position);
+				PluginErrors.UnsupportedValueType.fail(has(TypeTools.toString(type)) + ", which the generated PHP cannot pass", TypeTools.toString(type),
+					passedTypes(), position);
 		};
+	}
+
+	/** The value types that nativeType admits, for a fix: "`String`, `Int` or `Bool`". */
+	static function passedTypes():String {
+		return listed([for (value in [HookString, HookInt, HookBool]) "`" + value + "`"], "or");
+	}
+
+	/** `items` in one phrase: `a`, `a and b`, or `a, b and c`, with `conjunction` in place of "and". */
+	static function listed(items:Array<String>, conjunction:String):String {
+		if (items.length < 2) {
+			return items.join("");
+		}
+		return items.slice(0, items.length - 1).join(", ") + " " + conjunction + " " + items[items.length - 1];
+	}
+
+	/** "a" or "an" before `word`, by its first letter. */
+	static function article(word:String):String {
+		return "AEIOUaeiou".indexOf(word.charAt(0)) >= 0 ? "an" : "a";
 	}
 
 	static function isVoid(type:Type):Bool {
@@ -6315,7 +6407,8 @@ final class WordPress {
 		final typed = Context.typeExpr({expr: ECheckType(expression, macro :wordpresshx.WordPress.Priority), pos: expression.pos});
 		final value = constantInt(typed);
 		if (value == null) {
-			Context.error("Hook priority must be a compile-time constant: an Int literal, Priority.Earliest, Priority.Default, Priority.Late, or Priority.of(<Int literal>)",
+			final written = PluginError.quote(ExprTools.toString(expression));
+			PluginErrors.PriorityNotConstant.fail("Hook priority `" + written + "` is not a constant that wphx can read while it builds", written,
 				expression.pos);
 		}
 		return value;

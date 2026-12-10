@@ -40,15 +40,22 @@ Hooks without a reviewed contract are declared with Hook.declareAction and
 Hook.declareFilter. The positive fixture fixture.declared.Site must produce
 test/project-api/expected/declared-plan.json, which records each declared
 contract once, and the negative fixtures must fail for a bad hook name, a
+hook name that is not a literal, a
 hook that the adapter's own _doing_it_wrong() report fires, a reference
 initialized by a helper instead of the hook constructor, a callback that takes
 more arguments than the contract, a setting parameter in the place of a
 contract argument of the same name, a reviewed hook declared again, an argument type a callback cannot receive, an
-unnamed argument, a filter that does not return its first argument's type, an
+unnamed argument, two arguments with one name, an optional argument, a
+contract that is not a function type, a filter contract without arguments, a
+filter that does not return its first argument's type, an
 action that returns a value, a declaration without its contract type, a
 declaration of the other kind, a callback that does not fit the contract, a
 duplicate registration, one hook declared by two fields, and a hook reference
-made without Hook.declareFilter, which the registration checks again.
+made without Hook.declareFilter, which the registration checks again. A
+registration also fails for a `hooks` value that is not an array literal, a
+hook field that is not a hook, and a callback that is a variable, is in a
+module's secondary class, has a type parameter, or has a parameter without a
+type.
 
 Settings pages are checked the same way: the positive fixture must produce
 test/project-api/expected/settings-plan.json (two settings classes, one with
@@ -196,11 +203,10 @@ CORE_ABSENT_HOOKS = (
     "allowed_block_types",
 )
 
-TITLE_CONTRACT = "`the_title` (title:String, postId:Int)"
-ONE_CALL = "Each WordPress.plugin hooks entry must be exactly one Hook.action or Hook.filter call"
-CONSTANT_PRIORITY = (
-    "Hook priority must be a compile-time constant: an Int literal, Priority.Earliest, "
-    "Priority.Default, Priority.Late, or Priority.of(<Int literal>)"
+# A hooks entry that is not one registration; {} is the entry as the message quotes it.
+ONE_CALL = (
+    "WPHX7024: `hooks` entry `{}` is not a `Hook.action` or `Hook.filter` call. "
+    "Fix: Write the entry as one call, such as `Hook.filter(CoreHooks.theTitle, Titles.decorate)`."
 )
 
 # case: (line, source text under the error range or "lines A-B", message)
@@ -256,148 +262,171 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "FilterWrongReturn": (
         6,
         "titleLength",
-        "Hook.filter callback negative.FilterWrongReturn.titleLength returns Int, but `the_title` filters a String value",
+        "WPHX7118: `Hook.filter` callback `negative.FilterWrongReturn.titleLength` returns `Int`, but `the_title` "
+        "filters a `String`. Fix: Change the return type of `negative.FilterWrongReturn.titleLength` to `String`.",
     ),
     "FilterVoidReturn": (
         6,
         "logTitle",
-        "Hook.filter callback negative.FilterVoidReturn.logTitle must return the filtered String value of `the_title`",
+        "WPHX7118: `Hook.filter` callback `negative.FilterVoidReturn.logTitle` returns `Void`, but `the_title` filters a "
+        "`String`. Fix: Change the return type of `negative.FilterVoidReturn.logTitle` to `String`.",
     ),
     "NullableFilterReturn": (
         6,
         "maybeTitle",
-        "Hook.filter callback negative.NullableFilterReturn.maybeTitle return must not be nullable in this profile",
+        "WPHX7039: `Hook.filter` callback `negative.NullableFilterReturn.maybeTitle` returns `Null<String>`, which may "
+        "be null. Fix: Change `Null<String>` to `String`.",
     ),
     "FilterWithoutValue": (
         6,
         "fixedTitle",
-        "Hook.filter callback negative.FilterWithoutValue.fixedTitle must accept the filtered value `title:String` as its first parameter",
+        "WPHX7117: `Hook.filter` callback `negative.FilterWithoutValue.fixedTitle` takes no parameters, but `the_title` "
+        "passes the filtered value `title:String` first. Fix: Add `title:String` as the first parameter of "
+        "`negative.FilterWithoutValue.fixedTitle`.",
     ),
     "ActionReturnsValue": (
         6,
         "boot",
-        "Hook.action callback negative.ActionReturnsValue.boot must return Void: "
-        "WordPress ignores the return value of an action callback",
+        "WPHX7022: `Hook.action` callback `negative.ActionReturnsValue.boot` returns `String`, which WordPress ignores. "
+        "Fix: Change the return type of `negative.ActionReturnsValue.boot` to `Void`.",
     ),
     "TooManyArguments": (
         6,
         "decorate",
-        "Hook.filter callback negative.TooManyArguments.decorate accepts 3 arguments, "
-        f"but WordPress passes at most 2 arguments to {TITLE_CONTRACT}",
+        "WPHX7033: `Hook.filter` callback `negative.TooManyArguments.decorate` takes 3 parameters, but WordPress passes "
+        "at most 2 arguments to `the_title`: `(title:String, postId:Int)`. Fix: Remove `suffix` from "
+        "`negative.TooManyArguments.decorate`.",
     ),
     "ActionWithArguments": (
         6,
         "boot",
-        "Hook.action callback negative.ActionWithArguments.boot accepts 1 argument, "
-        "but WordPress passes at most 0 arguments to `init` ()",
+        "WPHX7033: `Hook.action` callback `negative.ActionWithArguments.boot` takes 1 parameter, but WordPress passes at "
+        "most 0 arguments to `init`: `()`. Fix: Remove `stage` from `negative.ActionWithArguments.boot`.",
     ),
     "WrongArgumentType": (
         6,
         "decorate",
-        "Hook.filter callback negative.WrongArgumentType.decorate parameter postId has type String, "
-        "but `the_title` passes postId:Int at position 2",
+        "WPHX7036: `Hook.filter` callback `negative.WrongArgumentType.decorate` parameter `postId` has type `String`, "
+        "but `the_title` passes `postId:Int` at position 2. Fix: Change the type of `postId` to `Int`.",
     ),
     "OptionalArgument": (
         6,
         "decorate",
-        "Hook.filter callback negative.OptionalArgument.decorate parameter postId must be required; "
-        "WordPress passes an exact prefix of the hook arguments",
+        "WPHX7034: `Hook.filter` callback `negative.OptionalArgument.decorate` parameter `postId` is optional, but the "
+        "generated PHP always passes it. Fix: Remove the `?` or the default value of `postId`.",
     ),
     "DuplicateRegistration": (
         9,
         "Hook.filter(Hooks.theTitle, decorate, Priority.of(20))",
-        "Duplicate hook registration: negative.DuplicateRegistration.decorate is already registered on "
-        "`the_title` at priority 20; WordPress keeps one entry per callback and priority",
+        "WPHX7102: `negative.DuplicateRegistration.decorate` is already registered on `the_title` at priority `20`; "
+        "WordPress keeps one entry per callback and priority. Fix: Remove this registration of "
+        "`negative.DuplicateRegistration.decorate`.",
     ),
     "SharedAdapterName": (
         9,
         "NegativeTitles.decorate",
-        "Hook callbacks negative.SharedAdapterName.decorate and negative.NegativeTitles.decorate would share "
-        "one PHP adapter method name; PHP method names are case-insensitive, so rename one of them",
+        "WPHX7032: Hook callbacks `negative.SharedAdapterName.decorate` and `negative.NegativeTitles.decorate` would "
+        "both become the method `decorate` of the generated PHP. Fix: Rename `negative.NegativeTitles.decorate`.",
     ),
     "AnonymousCallback": (
         6,
         "(title:String) -> title",
-        "Hook.filter callback must be a named public static method: WordPress removes a callback by its "
-        "exact identity, which an anonymous function does not have",
+        "WPHX7026: `Hook.filter` callback is the anonymous function `(title:String) -> title`, which has no name that "
+        "the generated PHP can call. Fix: Declare the callback as a named `public static function` and pass its name.",
     ),
     "PrivateCallback": (
         6,
         "decorate",
-        "Hook.filter callback must be a public static method on a primary project class",
+        "WPHX7027: `Hook.filter` callback `negative.PrivateCallback.decorate` is not `public`. Fix: Declare it as "
+        "`public static function decorate`.",
     ),
-    "RuntimePriority": (8, "late", CONSTANT_PRIORITY),
-    "KindMismatch": (6, "Hooks.theTitle", "`the_title` is a filter; register it with Hook.filter"),
+    "RuntimePriority": (
+        8,
+        "late",
+        "WPHX7103: Hook priority `late` is not a constant that wphx can read while it builds. Fix: Replace `late` with "
+        "an `Int` literal or a `Priority` constant, such as `20` or `Priority.Late`.",
+    ),
+    "KindMismatch": (
+        6,
+        "Hooks.theTitle",
+        "WPHX7101: `Hook.action` registers `the_title`, which is a filter. Fix: Replace `Hook.action` with `Hook.filter`.",
+    ),
     "StringHookName": (
         6,
         '"the_title"',
-        "Hook.filter requires a hook reference: a field of wordpresshx.CoreHooks, such as CoreHooks.theContent, or a "
-        "static field declared with Hook.declareFilter",
+        'WPHX7104: `Hook.filter` names its hook with `"the_title"`, not with a hook field. Fix: Replace `"the_title"` '
+        "with `Hooks.theTitle`.",
     ),
     # Declared contracts (Hook.declareAction, Hook.declareFilter): the field's
     # type is the contract, checked where it is declared.
     "DeclaredBadName": (
         6,
         '"Woo-Payment"',
-        "Hook.declareAction hook name `Woo-Payment` must use lowercase letters, digits, and underscores, such as "
-        '"woocommerce_payment_complete"',
+        "WPHX7107: Hook name `Woo-Payment` has `W`, which is not a lowercase letter, a digit or `_`. Fix: Rename the "
+        "hook to `woo_payment`.",
     ),
     "DeclaredReviewed": (
         6,
         '"the_title"',
-        "`the_title` has a reviewed contract; register Hooks.theTitle instead of declaring it",
+        "WPHX7109: `the_title` has the reviewed contract `Hooks.theTitle`, which a declaration cannot replace. Fix: Use "
+        "`Hooks.theTitle` in place of this declaration.",
     ),
     "DeclaredArgumentType": (
         6,
         'Hook.declareFilter("hook_tracer_price")',
-        "Hook.declareFilter `hook_tracer_price` contract argument amount type Float has no native PHP type in this "
-        "profile; use String, Int, or Bool",
+        "WPHX7041: Argument `amount` of the `hook_tracer_price` contract has type `Float`, which the generated PHP "
+        "cannot pass. Fix: Change `Float` to `String`, `Int` or `Bool`.",
     ),
     "DeclaredUnnamedArgument": (
         6,
         'Hook.declareFilter("hook_tracer_badge")',
-        "Hook.declareFilter `hook_tracer_badge` contract argument 1 has no name; name each argument, as in "
-        "(label:String, count:Int) -> String",
+        "WPHX7112: Argument 1 of the `hook_tracer_badge` contract has no name. Fix: Name each argument of the contract, "
+        "such as `(label:String, count:Int) -> String`.",
     ),
     "DeclaredFilterReturn": (
         6,
         'Hook.declareFilter("hook_tracer_badge")',
-        "Hook.declareFilter `hook_tracer_badge` contract returns Int, but a filter returns its filtered value, the "
-        "first argument label:String",
+        "WPHX7116: The `hook_tracer_badge` contract returns `Int`, but a filter returns its first argument, "
+        "`label:String`. Fix: Change the result of the contract to `String`.",
     ),
     "DeclaredActionReturn": (
         6,
         'Hook.declareAction("woocommerce_payment_complete")',
-        "Hook.declareAction `woocommerce_payment_complete` contract returns Bool, but an action returns Void",
+        "WPHX7116: The `woocommerce_payment_complete` contract returns `Bool`, but an action returns `Void`. Fix: Change "
+        "the result of the contract to `Void`.",
     ),
     "DeclaredWithoutType": (
         6,
         'Hook.declareFilter("hook_tracer_badge")',
-        "Hook.declareFilter needs the hook's contract as the type of the field it initializes, as in public static "
-        'final priceHtml:FilterHook<(html:String) -> String> = Hook.declareFilter("woocommerce_get_price_html")',
+        'WPHX7106: `Hook.declareFilter("hook_tracer_badge")` initializes a field whose type is not a `FilterHook` with '
+        "the hook's contract. Fix: Give the field the hook's contract as its type, such as `FilterHook<(html:String) -> "
+        "String>`.",
     ),
     "DeclaredKindMismatch": (
         6,
         'Hook.declareAction("hook_tracer_badge")',
-        "Hook.declareAction makes an ActionHook, but the field is a FilterHook; use Hook.declareFilter",
+        "WPHX7101: `Hook.declareAction` initializes a `FilterHook` field. Fix: Replace `Hook.declareAction` with "
+        "`Hook.declareFilter`.",
     ),
     "DeclaredCallbackMismatch": (
         8,
         "decorate",
-        "Hook.filter callback negative.DeclaredCallbackMismatch.decorate parameter count has type String, but "
-        "`hook_tracer_badge` passes count:Int at position 2",
+        "WPHX7036: `Hook.filter` callback `negative.DeclaredCallbackMismatch.decorate` parameter `count` has type "
+        "`String`, but `hook_tracer_badge` passes `count:Int` at position 2. Fix: Change the type of `count` to `Int`.",
     ),
     "DeclaredDuplicateRegistration": (
         11,
         "Hook.filter(badge, NegativeTitles.decorate, Priority.Default)",
-        "Duplicate hook registration: negative.NegativeTitles.decorate is already registered on `hook_tracer_badge` "
-        "at priority 10; WordPress keeps one entry per callback and priority",
+        "WPHX7102: `negative.NegativeTitles.decorate` is already registered on `hook_tracer_badge` at priority `10`; "
+        "WordPress keeps one entry per callback and priority. Fix: Remove this registration of "
+        "`negative.NegativeTitles.decorate`.",
     ),
     "DeclaredTwice": (
         10,
         "sameBadge",
-        "`hook_tracer_badge` is declared twice, by negative.DeclaredTwice.badge and negative.DeclaredTwice.sameBadge; "
-        "declare a hook once and register each callback on that field",
+        "WPHX7110: `hook_tracer_badge` is declared twice, by `negative.DeclaredTwice.badge` and "
+        "`negative.DeclaredTwice.sameBadge`; one hook has one contract. Fix: Register this callback on "
+        "`negative.DeclaredTwice.badge` instead of `negative.DeclaredTwice.sameBadge`.",
     ),
     # Generated core contracts (wordpresshx.CoreHooks): a plugin may replace
     # one with its own declaration (fixture.redeclared.Site), but only as the
@@ -405,37 +434,43 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "CoreDeclaredOtherKind": (
         6,
         '"save_post"',
-        "`save_post` is a WordPress 7.0 action; declare it with Hook.declareAction",
+        "WPHX7101: `Hook.declareFilter` declares `save_post`, which is a WordPress action. Fix: Replace "
+        "`Hook.declareFilter` with `Hook.declareAction`.",
     ),
     # allowed_block_types is fired with apply_filters_deprecated, so it has no
     # contract and may be declared, but only as the filter it is.
     "CoreUncontractedKind": (
         6,
         '"allowed_block_types"',
-        "`allowed_block_types` is a WordPress 7.0 filter, and an action adapter would make apply_filters return null; "
-        "declare it with Hook.declareFilter",
+        "WPHX7101: `Hook.declareAction` declares `allowed_block_types`, which is a WordPress filter; an action would "
+        "make `apply_filters` return `null`. Fix: Replace `Hook.declareAction` with `Hook.declareFilter`.",
     ),
     # A filter whose value the docblock types as string[] is never a String,
     # Int or Bool, so no declaration of it can match.
     "CoreRefusedFilter": (
         6,
         '"body_class"',
-        "`body_class` cannot be declared: WordPress 7.0 documents its filtered value as `string[]`, which is never a "
-        "String, Int or Bool",
+        "WPHX7108: `body_class` cannot be declared: WordPress 7.0 documents its filtered value as `string[]`, which is "
+        "never a String, Int or Bool. Fix: Remove this declaration of `body_class`.",
     ),
     "CoreTooManyArguments": (
         7,
         "saved",
-        "Hook.action callback negative.CoreTooManyArguments.saved accepts 2 arguments, but the generated contract "
-        "CoreHooks.savePost passes at most 1 argument to `save_post` (postId:Int); its documentation names the "
-        "arguments it leaves out",
+        "WPHX7033: `Hook.action` callback `negative.CoreTooManyArguments.saved` takes 2 parameters, but the generated "
+        "contract `CoreHooks.savePost` passes at most 1 argument to `save_post`: `(postId:Int)`. Fix: Remove `update` "
+        "from `negative.CoreTooManyArguments.saved`.",
     ),
-    "CoreKindMismatch": (7, "CoreHooks.theContent", "`the_content` is a filter; register it with Hook.filter"),
+    "CoreKindMismatch": (
+        7,
+        "CoreHooks.theContent",
+        "WPHX7101: `Hook.action` registers `the_content`, which is a filter. Fix: Replace `Hook.action` with "
+        "`Hook.filter`.",
+    ),
     "CoreWrongArgumentType": (
         7,
         "closed",
-        "Hook.filter callback negative.CoreWrongArgumentType.closed parameter postId has type String, but "
-        "`comments_open` passes postId:Int at position 2",
+        "WPHX7036: `Hook.filter` callback `negative.CoreWrongArgumentType.closed` parameter `postId` has type `String`, "
+        "but `comments_open` passes `postId:Int` at position 2. Fix: Change the type of `postId` to `Int`.",
     ),
     # The adapter reports a mismatch with _doing_it_wrong(), which fires all,
     # doing_it_wrong_run and doing_it_wrong_trigger_error: a callback on one of
@@ -443,48 +478,130 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "DeclaredUndeclarable": (
         7,
         '"doing_it_wrong_run"',
-        "Hook.declareAction cannot declare `doing_it_wrong_run`: a generated adapter reports a mismatched call with "
-        "_doing_it_wrong(), which fires `all`, `doing_it_wrong_run` and `doing_it_wrong_trigger_error`, so a callback on "
-        "one of them would run inside its own report without end",
+        "WPHX7108: `doing_it_wrong_run` fires inside `_doing_it_wrong()`, with which the generated PHP reports a "
+        "mismatched call, so a callback on it would run inside its own report without end. Fix: Remove this declaration "
+        "of `doing_it_wrong_run`.",
     ),
     # Only the hook type's constructor is read: a helper given "helper" could
     # return a reference to another hook.
     "DeclaredHelperInitializer": (
         7,
         'public static final probe:FilterHook<(label:String) -> String> = named("helper");',
-        "Hook reference probe must be initialized with Hook.declareFilter and a literal hook name, such as "
-        'Hook.declareFilter("woocommerce_get_price_html")',
+        "WPHX7105: Hook field `probe` is not initialized with `Hook.declareFilter` and a literal hook name, so its hook "
+        "is not known while wphx builds. Fix: Initialize `probe` with a declaration that names the hook in quotes, such as "
+        '`Hook.declareFilter("woocommerce_get_price_html")`.',
     ),
     # A declared contract is the author's word, not WordPress's.
     "DeclaredTooManyArguments": (
         8,
         "decorate",
-        "Hook.filter callback negative.DeclaredTooManyArguments.decorate accepts 2 arguments, but the contract declared by "
-        "negative.DeclaredTooManyArguments.badge passes at most 1 argument to `hook_tracer_badge` (label:String)",
+        "WPHX7033: `Hook.filter` callback `negative.DeclaredTooManyArguments.decorate` takes 2 parameters, but the "
+        "contract declared by `negative.DeclaredTooManyArguments.badge` passes at most 1 argument to "
+        "`hook_tracer_badge`: `(label:String)`. Fix: Remove `count` from `negative.DeclaredTooManyArguments.decorate`.",
     ),
     # A reference made with @:privateAccess instead of Hook.declareFilter gets
     # the same checks where it is registered.
     "DeclaredBypass": (
         9,
         "price",
-        "Hook.declareFilter `hook_tracer_price` contract argument amount type Float has no native PHP type in this "
-        "profile; use String, Int, or Bool",
+        "WPHX7041: Argument `amount` of the `hook_tracer_price` contract has type `Float`, which the generated PHP "
+        "cannot pass. Fix: Change `Float` to `String`, `Int` or `Bool`.",
+    ),
+    "HooksNotArray": (
+        9,
+        "registrations",
+        "WPHX7023: `hooks` is `registrations`, not an array literal. Fix: Write `hooks` as an array literal in the call, "
+        "such as `hooks: [Hook.filter(CoreHooks.theTitle, Titles.decorate)]`.",
+    ),
+    "CallbackSecondaryClass": (
+        7,
+        "TitleHelper.decorate",
+        "WPHX7029: `Hook.filter` callback `negative.TitleHelper.decorate` is in `TitleHelper`, which is not the main "
+        "class of its module `negative.CallbackSecondaryClass`. Fix: Move the class `TitleHelper` into its own file, "
+        "`TitleHelper.hx`.",
+    ),
+    "CallbackTypeParameter": (
+        6,
+        "decorate",
+        "WPHX7030: `Hook.filter` callback `negative.CallbackTypeParameter.decorate` has the type parameters `<T>`. Fix: "
+        "Remove the type parameters from `negative.CallbackTypeParameter.decorate`.",
+    ),
+    "CallbackUntypedParameter": (
+        7,
+        "decorate",
+        "WPHX7040: `Hook.filter` callback `negative.CallbackUntypedParameter.decorate` parameter `title` has type "
+        "`Unknown<0>`, which Haxe has not inferred yet. Fix: Write the parameter types and the return type of "
+        "`negative.CallbackUntypedParameter.decorate`.",
+    ),
+    "CallbackVariable": (
+        6,
+        "decorate",
+        "WPHX7026: `Hook.filter` callback `negative.CallbackVariable.decorate` is a variable, not a method. Fix: Declare "
+        "the callback as a named `public static function` and pass its name.",
+    ),
+    "HookFieldNotHook": (
+        8,
+        "title",
+        "WPHX7104: `Hook.filter` names its hook with `title`, of type `String`, not an `ActionHook` or `FilterHook` "
+        "field. Fix: Replace `title` with a hook field, such as `CoreHooks.theContent` or a field that "
+        "`Hook.declareFilter` initializes.",
+    ),
+    "DeclaredNameNotLiteral": (
+        8,
+        "NAME",
+        "WPHX7008: `Hook.declareFilter` hook name is `NAME`, not a string literal. Fix: Write it as a string literal in "
+        'quotes, such as `Hook.declareFilter("woocommerce_get_price_html")`.',
+    ),
+    "DeclaredNotFunction": (
+        6,
+        'Hook.declareFilter("hook_tracer_badge")',
+        "WPHX7111: The `hook_tracer_badge` contract is `String`, not a function type. Fix: Write the contract as a "
+        "function type, such as `(html:String) -> String`.",
+    ),
+    "DeclaredArgumentTwice": (
+        6,
+        'Hook.declareFilter("hook_tracer_badge")',
+        "WPHX7113: The `hook_tracer_badge` contract has two arguments named `label`. Fix: Rename one of the two `label` "
+        "arguments.",
+    ),
+    "DeclaredOptionalArgument": (
+        6,
+        'Hook.declareAction("woocommerce_payment_complete")',
+        "WPHX7114: Argument `paid` of the `woocommerce_payment_complete` contract is optional, but a contract lists only "
+        "the arguments that every call passes. Fix: Remove `paid` and the arguments after it from the contract.",
+    ),
+    "DeclaredFilterWithoutValue": (
+        6,
+        'Hook.declareFilter("hook_tracer_badge")',
+        "WPHX7115: The `hook_tracer_badge` contract takes no arguments, but a filter passes its filtered value first. "
+        "Fix: Add the filtered value as the first argument, such as `(value:String) -> String`.",
     ),
     "OutsidePlugin": (
         7,
         "Hook.action(Hooks.init, boot)",
-        "Hook.action must be listed in WordPress.plugin({hooks: [...]})",
+        "WPHX7025: `Hook.action` is called outside the `hooks` of `WordPress.plugin`, so it registers nothing. Fix: Move "
+        "this `Hook.action` call into the `hooks` array of `WordPress.plugin`.",
     ),
-    "EntryNotRegistration": (8, "registrations", ONE_CALL),
-    "LambdaEntry": (6, "() -> Hook.filter(Hooks.theTitle, decorate)", ONE_CALL),
-    "TernaryEntry": (6, "false ? Hook.filter(Hooks.theTitle, decorate) : null", ONE_CALL),
-    "BlockEntry": (8, "lines 8-11", ONE_CALL),
-    "WrappedEntry": (6, "NegativeTitles.action(Hook.filter(Hooks.theTitle, decorate))", ONE_CALL),
+    "EntryNotRegistration": (8, "registrations", ONE_CALL.format("registrations")),
+    "LambdaEntry": (6, "() -> Hook.filter(Hooks.theTitle, decorate)", ONE_CALL.format("() -> Hook.filter(Hooks.theTitle, decorate)")),
+    "TernaryEntry": (
+        6,
+        "false ? Hook.filter(Hooks.theTitle, decorate) : null",
+        ONE_CALL.format("false ? Hook.filter(Hooks.theTitle, decorate) : null"),
+    ),
+    # The block on one line, its line breaks and tabs written as \n and \t, cut after 60 characters.
+    "BlockEntry": (8, "lines 8-11", ONE_CALL.format('{\\n\\ttrace("registering");\\n\\tHook.filter(Hooks.theTitle, de...')),
+    # Exactly 60 characters, so not cut.
+    "WrappedEntry": (
+        6,
+        "NegativeTitles.action(Hook.filter(Hooks.theTitle, decorate))",
+        ONE_CALL.format("NegativeTitles.action(Hook.filter(Hooks.theTitle, decorate))"),
+    ),
     "SuperglobalParameter": (
         6,
         "decorate",
-        "Hook.filter callback negative.SuperglobalParameter.decorate parameter _GET has the name of a PHP "
-        "superglobal, which PHP does not allow as a parameter; rename it",
+        "WPHX7035: `Hook.filter` callback `negative.SuperglobalParameter.decorate` parameter `_GET` has the name of the "
+        "PHP superglobal `$_GET`, which PHP does not allow as a parameter name. Fix: Rename `_GET`, such as to `get`.",
     ),
     "OutsideSourceRoot": (
         6,
@@ -648,8 +765,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "DeclaredEnumArgument": (
         12,
         'Hook.declareAction("hook_tracer_shade_changed")',
-        "Hook.declareAction `hook_tracer_shade_changed` contract argument shade type negative.Shade has no native PHP "
-        "type in this profile; use String, Int, or Bool",
+        "WPHX7041: Argument `shade` of the `hook_tracer_shade_changed` contract has type `negative.Shade`, which the "
+        "generated PHP cannot pass. Fix: Change `negative.Shade` to `String`, `Int` or `Bool`.",
     ),
     "RouteUnencodableField": (
         12,
@@ -833,14 +950,14 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "RouteHandlerCollision": (
         8,
         "NegativeTodos.show",
-        "negative.RouteHandlerCollision.show and REST handler negative.NegativeTodos.show would share one PHP "
-        "adapter method name; PHP method names are case-insensitive, so rename one of them",
+        "WPHX7032: `negative.RouteHandlerCollision.show` and the REST handler `negative.NegativeTodos.show` would both "
+        "become the method `show` of the generated PHP. Fix: Rename `negative.NegativeTodos.show`.",
     ),
     "RoutePermissionCollision": (
         7,
         "can_read",
-        "negative.RoutePermissionCollision.can_read would share the PHP adapter method name can_read with the "
-        "generated permission check for the capability read; rename negative.RoutePermissionCollision.can_read",
+        "WPHX7031: `negative.RoutePermissionCollision.can_read` has the name of `can_read`, the method that the "
+        "generated PHP declares to check the capability `read`. Fix: Rename `negative.RoutePermissionCollision.can_read`.",
     ),
     "RouteEmptyRecord": (
         7,
@@ -859,20 +976,20 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "MarkupParameter": (
         6,
         "fixture.markup.Badge.fromMarkup",
-        "Hook.filter callback fixture.markup.Badge.fromMarkup parameter title cannot be ServerMarkup: WordPress and other "
-        "plugins can pass any string to a hook, so the callback would trust unescaped HTML; take a String and let server HXX escape it",
+        "WPHX7038: `Hook.filter` callback `fixture.markup.Badge.fromMarkup` parameter `title` has type `ServerMarkup`, "
+        "but any plugin can pass any string to a hook. Fix: Change `ServerMarkup` to `String`.",
     ),
     "MarkupOutsidePackage": (
         7,
         "render",
-        "Hook.filter callback negative.MarkupOutsidePackage.render returns ServerMarkup, which only the markup package compiles: "
-        "move it to fixture.markup",
+        "WPHX7037: `Hook.filter` callback `negative.MarkupOutsidePackage.render` returns `ServerMarkup`, but is outside "
+        "the markup package. Fix: Move `negative.MarkupOutsidePackage.render` into `fixture.markup`.",
     ),
     "MarkupPackageString": (
         6,
         "fixture.markup.Badge.plain",
-        "Hook.filter callback fixture.markup.Badge.plain is in the markup package fixture.markup, so it must return ServerMarkup; "
-        "move other callbacks out of fixture.markup",
+        "WPHX7020: `Hook.filter` callback `fixture.markup.Badge.plain` is in the markup package `fixture.markup`, but "
+        "returns `String`, not `ServerMarkup`. Fix: Move `fixture.markup.Badge.plain` out of `fixture.markup`.",
     ),
     "MarkupRouteHandler": (
         7,
@@ -1141,9 +1258,9 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "SettingsAdapterCollision": (
         9,
         "Register_Settings",
-        "negative.SettingsAdapterCollision.Register_Settings has the name of the PHP adapter method "
-        "register_settings that WordPressHx generates for a settings page; PHP method names are "
-        "case-insensitive, so rename it",
+        "WPHX7031: `negative.SettingsAdapterCollision.Register_Settings` has the name of `register_settings`, a method "
+        "that the generated PHP declares for the plugin's settings, and PHP method names ignore case. Fix: Rename "
+        "`negative.SettingsAdapterCollision.Register_Settings`.",
     ),
     "SettingsCoreGroup": (
         9,
@@ -1190,9 +1307,9 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "SettingsRouteCollision": (
         9,
         "SettingsRouteCollision.render_hook_tracer",
-        "negative.SettingsRouteCollision.render_hook_tracer has the name of the PHP adapter method "
-        "render_hook_tracer that WordPressHx generates for a settings page; PHP method names are "
-        "case-insensitive, so rename it",
+        "WPHX7031: `negative.SettingsRouteCollision.render_hook_tracer` has the name of `render_hook_tracer`, a method "
+        "that the generated PHP declares for the plugin's settings. Fix: Rename "
+        "`negative.SettingsRouteCollision.render_hook_tracer`.",
     ),
     "SettingsSanitizeArity": (
         10,
@@ -1216,8 +1333,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "SettingsSanitizeReserved": (
         10,
         "NegativeSettings.__trim",
-        "SettingsPage.of sanitize GreetingSettings.greeting callback name __trim is reserved in the "
-        "generated PHP adapter; rename the method",
+        "WPHX7031: `GreetingSettings.greeting` sanitize callback `negative.NegativeSettings.__trim` has a name that "
+        "starts with `__`, which PHP keeps for its magic methods. Fix: Rename `negative.NegativeSettings.__trim`.",
     ),
     "SettingsSanitizeReturnType": (
         10,
@@ -1268,9 +1385,9 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "SettingsParameterFiltered": (
         9,
         "decorate",
-        "Hook.filter callback negative.SettingsParameterFiltered.decorate parameter settings is a settings "
-        "object, but `the_title` passes the filtered value `title:String` first; take it first and the "
-        "settings class after it",
+        "WPHX7117: `Hook.filter` callback `negative.SettingsParameterFiltered.decorate` takes the settings object "
+        "`settings` first, but `the_title` passes the filtered value `title:String` first. Fix: Add `title:String` as "
+        "the first parameter of `negative.SettingsParameterFiltered.decorate`.",
     ),
     "SettingsParameterNullable": (
         9,
@@ -1381,9 +1498,9 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "LoaderLambda": (
         17,
         "(card:Card) -> Posts.query({limit: card.count})",
-        "The loader of hook-tracer/card must be a named public static method: an inline loader (an anonymous function) "
-        "is not supported yet, so declare the loader as a public static function outside the markup package and name "
-        "it here",
+        "WPHX7026: `hook-tracer/card` loader is the anonymous function `(card:Card) -> Posts.query({ limit : card.count "
+        "})`, which has no name that the generated PHP can call. Fix: Declare the callback as a named `public static "
+        "function` and pass its name.",
     ),
     # The parameter that takes a loader's result is described as a parameter, with a fix for it.
     "RenderLoadedNullable": (
@@ -1504,9 +1621,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "LoaderHookClash": (
         14,
         "Card",
-        "negative.LoaderHookClash.loadCard would share the PHP adapter method name loadCard with the method that calls "
-        "the loader of the block hook-tracer/card; PHP method names are case-insensitive, so rename "
-        "negative.LoaderHookClash.loadCard or give the block another name",
+        "WPHX7031: `negative.LoaderHookClash.loadCard` has the name of `loadCard`, the method that the generated PHP "
+        "declares to call the loader of the block `hook-tracer/card`. Fix: Rename `negative.LoaderHookClash.loadCard`.",
     ),
     "IntroLoadWithoutIntro": (
         9,
@@ -1531,9 +1647,9 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "BlocksRenderHookClash": (
         13,
         "Card",
-        "negative.BlocksRenderHookClash.renderCard would share the PHP adapter method name renderCard with the render "
-        "adapter of the block hook-tracer/card; PHP method names are case-insensitive, so rename "
-        "negative.BlocksRenderHookClash.renderCard or give the block another name",
+        "WPHX7031: `negative.BlocksRenderHookClash.renderCard` has the name of `renderCard`, the method that the "
+        "generated PHP declares to render the block `hook-tracer/card`. Fix: Rename "
+        "`negative.BlocksRenderHookClash.renderCard`.",
     ),
     "BlocksRenderNotMarkup": (
         15,
@@ -1829,7 +1945,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "BlocksHookEditorCallback": (
         9,
         "Helpers.label",
-        "Hook.filter callback names fixture.editor.Helpers, which is browser code that only the editor compile types",
+        "WPHX7021: `Hook.filter` callback `fixture.editor.Helpers.label` is in the editor package `fixture.editor`, "
+        "which runs in the browser. Fix: Move `fixture.editor.Helpers.label` out of `fixture.editor`.",
     ),
     "SettingsInEditorStub": (
         9,
@@ -1963,26 +2080,26 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "MarkupInlineHookCallback": (
         9,
         "InlineViews.title",
-        "Hook.filter callback fixture.markup.InlineViews.title must be a normal static method, not inline: the "
-        "generated PHP calls it by name; remove inline from its declaration",
+        "WPHX7028: `Hook.filter` callback `fixture.markup.InlineViews.title` is `inline`, so the generated PHP cannot "
+        "call it by its name. Fix: Remove `inline` from the declaration of `fixture.markup.InlineViews.title`.",
     ),
     "MarkupInlineRender": (
         16,
         "InlineViews.card",
-        "The render function of hook-tracer/card fixture.markup.InlineViews.card must be a normal static method, not "
-        "inline: the generated PHP calls it by name; remove inline from its declaration",
+        "WPHX7028: `hook-tracer/card` render function `fixture.markup.InlineViews.card` is `inline`, so the generated "
+        "PHP cannot call it by its name. Fix: Remove `inline` from the declaration of `fixture.markup.InlineViews.card`.",
     ),
     "MarkupInlineIntro": (
         10,
         "InlineViews.intro",
-        "SettingsPage.of intro fixture.markup.InlineViews.intro must be a normal static method, not inline: the "
-        "generated PHP calls it by name; remove inline from its declaration",
+        "WPHX7028: `SettingsPage.of` intro `fixture.markup.InlineViews.intro` is `inline`, so the generated PHP cannot "
+        "call it by its name. Fix: Remove `inline` from the declaration of `fixture.markup.InlineViews.intro`.",
     ),
     "LoaderInline": (
         17,
         "LoaderInline.posts",
-        "The loader of hook-tracer/card negative.LoaderInline.posts must be a normal static method, not inline: the "
-        "generated PHP calls it by name; remove inline from its declaration",
+        "WPHX7028: `hook-tracer/card` loader `negative.LoaderInline.posts` is `inline`, so the generated PHP cannot call "
+        "it by its name. Fix: Remove `inline` from the declaration of `negative.LoaderInline.posts`.",
     ),
     # ... and the reflaxe.php compile, which keeps inline, says the same at the function.
     "MarkupInlinePlanned": (
@@ -2038,14 +2155,16 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "LifecycleWrongArgument": (
         6,
         "activate",
-        "WordPress.plugin onActivate callback negative.LifecycleWrongArgument.activate parameter siteId has type Int, "
-        "but `activate_hook-tracer/hook-tracer.php` passes networkWide:Bool at position 1",
+        "WPHX7036: `onActivate` callback `negative.LifecycleWrongArgument.activate` parameter `siteId` has type `Int`, "
+        "but `activate_hook-tracer/hook-tracer.php` passes `networkWide:Bool` at position 1. Fix: Change the type of "
+        "`siteId` to `Bool`.",
     ),
     "LifecycleTooManyArguments": (
         6,
         "deactivate",
-        "WordPress.plugin onDeactivate callback negative.LifecycleTooManyArguments.deactivate accepts 2 arguments, "
-        "but WordPress passes at most 1 argument to `deactivate_hook-tracer/hook-tracer.php` (networkDeactivating:Bool)",
+        "WPHX7033: `onDeactivate` callback `negative.LifecycleTooManyArguments.deactivate` takes 2 parameters, but "
+        "WordPress passes at most 1 argument to `deactivate_hook-tracer/hook-tracer.php`: `(networkDeactivating:Bool)`. "
+        "Fix: Remove `again` from `negative.LifecycleTooManyArguments.deactivate`.",
     ),
     "LifecycleReturnsValue": (
         6,
@@ -2075,8 +2194,9 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "LifecycleAdapterCollision": (
         8,
         "decorate",
-        "negative.NegativeTitles.decorate and lifecycle callback negative.LifecycleAdapterCollision.decorate would "
-        "share one PHP adapter method name; PHP method names are case-insensitive, so rename one of them",
+        "WPHX7032: `negative.NegativeTitles.decorate` and the lifecycle callback "
+        "`negative.LifecycleAdapterCollision.decorate` would both become the method `decorate` of the generated PHP. "
+        "Fix: Rename `negative.LifecycleAdapterCollision.decorate`.",
     ),
     "KeepDataWithoutSettings": (
         6,
@@ -2656,15 +2776,17 @@ REDECLARED_WARNINGS = [
     (
         7,
         '"add_term_relationship"',
-        "Warning : `add_term_relationship` has a generated WordPress 7.0 contract, CoreHooks.addTermRelationship "
-        "(objectId:Int, ttId:Int, taxonomy:String) -> Void; this declaration replaces it in this plugin",
+        "Warning : WPHX7119: `CoreHooks.addTermRelationship` gives `add_term_relationship` the contract "
+        "`(objectId:Int, ttId:Int, taxonomy:String) -> Void`, which this declaration replaces in the plugin. "
+        "Fix: Use `CoreHooks.addTermRelationship` in place of this declaration if its contract fits the plugin.",
     ),
     (
         8,
         '"dashboard_secondary_items"',
-        "Warning : `dashboard_secondary_items` has no generated WordPress 7.0 contract, because "
-        "scripts/wordpress-hooks/overrides.json removes it: documented as string $items, but "
-        "wp-admin/includes/dashboard.php line 1617 passes the integer 3. This declaration is the plugin's own contract",
+        # The reason after the colon is the override's own, from scripts/wordpress-hooks/overrides.json.
+        "Warning : WPHX7120: `dashboard_secondary_items` has no contract in `CoreHooks`: documented as string $items, but "
+        "wp-admin/includes/dashboard.php line 1617 passes the integer 3. "
+        "Fix: Check that this contract fits every call of `dashboard_secondary_items`.",
     ),
 ]
 REDECLARED_CONTRACTS = [

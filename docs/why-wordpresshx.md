@@ -117,13 +117,13 @@ The hook, route and settings errors quoted below are the exact text `packages/cl
 `Hooks.theTitle` is a value whose type says what WordPress passes: `(title:String, postId:Int) -> String`. There is no hook name to misspell, and a string is refused:
 
 ```text
-Hook.filter requires a hook reference: a field of wordpresshx.CoreHooks, such as CoreHooks.theContent, or a static field declared with Hook.declareFilter
+WPHX7104: `Hook.filter` names its hook with `"the_title"`, not with a hook field. Fix: Replace `"the_title"` with `Hooks.theTitle`.
 ```
 
 A callback whose second parameter is a `String`:
 
 ```text
-Hook.filter callback negative.WrongArgumentType.decorate parameter postId has type String, but `the_title` passes postId:Int at position 2
+WPHX7036: `Hook.filter` callback `negative.WrongArgumentType.decorate` parameter `postId` has type `String`, but `the_title` passes `postId:Int` at position 2. Fix: Change the type of `postId` to `Int`.
 ```
 
 A filter that returns the wrong type, an action that returns a value, a callback with too many parameters and a duplicate registration are compile errors in the same way.

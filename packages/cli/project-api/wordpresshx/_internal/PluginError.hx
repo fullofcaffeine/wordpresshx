@@ -202,6 +202,11 @@ final class PluginError1 extends PluginError {
 	public function fatal<T>(problem:String, name:String, position:Position):T {
 		return stopAll(message(problem, [name]), position);
 	}
+
+	/** Warn at `position` with this error, `name` in its placeholder, as `Context.warning` does; the compile goes on. */
+	public function warn(problem:String, name:String, position:Position):Void {
+		Context.warning(message(problem, [name]), position);
+	}
 	#end
 }
 
@@ -215,6 +220,11 @@ final class PluginError2 extends PluginError {
 	/** Stop typing at `position` with this error, `first` and `second` in its placeholders in the order they first appear, as `Context.error` does. */
 	public function fail<T>(problem:String, first:String, second:String, position:Position):T {
 		return stop(message(problem, [first, second]), position);
+	}
+
+	/** Stop the whole compile at `position` with this error, `first` and `second` in its placeholders, as `Context.fatalError` does. */
+	public function fatal<T>(problem:String, first:String, second:String, position:Position):T {
+		return stopAll(message(problem, [first, second]), position);
 	}
 	#end
 }

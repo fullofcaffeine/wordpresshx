@@ -884,6 +884,45 @@ until then they fail with the code of their compile, such as `WPHX2002`.
 | <a id="wphx7020"></a>`WPHX7020` | Server code is in the markup package. | Move `{code}` out of `{markup}`. |
 | <a id="wphx7021"></a>`WPHX7021` | Server code is in the editor package. | Move `{code}` out of `{editor}`. |
 | <a id="wphx7022"></a>`WPHX7022` | A callback returns a value that WordPress ignores. | Change the return type of `{callback}` to `Void`. |
+| <a id="wphx7023"></a>`WPHX7023` | An option that lists declarations, such as `hooks`, is not an array literal. | Write `{option}` as an array literal in the call, such as `{example}`. |
+| <a id="wphx7024"></a>`WPHX7024` | An entry of an option that lists declarations is not one declaration call. | Write the entry as one call, such as `{example}`. |
+| <a id="wphx7025"></a>`WPHX7025` | A declaration call is outside the `WordPress.plugin` option that lists it. | Move this `{call}` call into the `{option}` array of `WordPress.plugin`. |
+| <a id="wphx7026"></a>`WPHX7026` | A callback is an anonymous function, a variable, a method of an `extern` class or another expression instead of a named static method. | Declare the callback as a named `public static function` and pass its name. |
+| <a id="wphx7027"></a>`WPHX7027` | A callback is not `public`. | Declare it as `public static function {name}`. |
+| <a id="wphx7028"></a>`WPHX7028` | A callback, or its class, has a modifier, such as `inline`, `private` or `@:native`, that keeps the generated PHP from calling it by its name. | Remove `{modifier}` from the declaration of `{declaration}`. |
+| <a id="wphx7029"></a>`WPHX7029` | A callback is in a class that is not the main class of its module, the class named after its file. | Move the class `{class}` into its own file, `{file}`. |
+| <a id="wphx7030"></a>`WPHX7030` | A callback, or its class, has type parameters. | Remove the type parameters from `{declaration}`. |
+| <a id="wphx7031"></a>`WPHX7031` | A callback has the name of a method that the generated PHP declares itself, in any letter case, or a name that starts with `__`. | Rename `{method}`. |
+| <a id="wphx7032"></a>`WPHX7032` | Two different callbacks have one name in any letter case, and the generated PHP needs a method of that name for each. | Rename `{method}`. |
+| <a id="wphx7033"></a>`WPHX7033` | A callback takes more parameters than WordPress passes it. | Remove {parameters} from `{callback}`. |
+| <a id="wphx7034"></a>`WPHX7034` | A callback parameter that the generated PHP always passes is optional. | Remove the `?` or the default value of `{parameter}`. |
+| <a id="wphx7035"></a>`WPHX7035` | A callback parameter has the name of a PHP superglobal, which PHP does not allow as a parameter name. | Rename `{parameter}`, such as to `{name}`. |
+| <a id="wphx7036"></a>`WPHX7036` | A callback parameter has another type than the value that WordPress passes in its place. | Change the type of `{parameter}` to `{type}`. |
+| <a id="wphx7037"></a>`WPHX7037` | A callback that returns `ServerMarkup` is outside the markup package. | Move `{callback}` into `{markup}`. |
+| <a id="wphx7038"></a>`WPHX7038` | A value that WordPress or another plugin passes in has the type `ServerMarkup`, which would trust unescaped HTML. | Change `ServerMarkup` to `String`. |
+| <a id="wphx7039"></a>`WPHX7039` | A callback parameter or result is nullable where WordPress passes or takes a value that is never null. | Change `{type}` to `{inner}`. |
+| <a id="wphx7040"></a>`WPHX7040` | A callback's parameter or return type is not written, and Haxe has not inferred it yet. | Write the parameter types and the return type of `{callback}`. |
+| <a id="wphx7041"></a>`WPHX7041` | A value that WordPress passes to a callback, or takes back from it, has a type that the generated PHP cannot pass. | Change `{type}` to {choices}. |
+| <a id="wphx7101"></a>`WPHX7101` | A hook is registered or declared as an action when it is a filter, or as a filter when it is an action. | Replace `{used}` with `{other}`. |
+| <a id="wphx7102"></a>`WPHX7102` | One callback is registered twice on one hook at one priority. | Remove this registration of `{callback}`. |
+| <a id="wphx7103"></a>`WPHX7103` | A hook priority is not an `Int` literal or a `Priority` constant. | Replace `{priority}` with an `Int` literal or a `Priority` constant, such as `20` or `Priority.Late`. |
+| <a id="wphx7104"></a>`WPHX7104` | A hook registration names its hook with something other than a hook field, such as a string. | Replace `{hook}` with {reference}. |
+| <a id="wphx7105"></a>`WPHX7105` | A hook field is not initialized with `Hook.declareAction` or `Hook.declareFilter` and a literal hook name. | Initialize `{field}` with a declaration that names the hook in quotes, such as `{example}`. |
+| <a id="wphx7106"></a>`WPHX7106` | `Hook.declareAction` or `Hook.declareFilter` initializes a field whose type does not give the hook's contract. | Give the field the hook's contract as its type, such as `{example}`. |
+| <a id="wphx7107"></a>`WPHX7107` | A declared hook name is empty or has a character other than a lowercase letter, a digit or `_`. | Rename the hook to `{name}`. |
+| <a id="wphx7108"></a>`WPHX7108` | A declared hook is one that `_doing_it_wrong()` fires, or a WordPress filter whose value is never a `String`, `Int` or `Bool`. | Remove this declaration of `{hook}`. |
+| <a id="wphx7109"></a>`WPHX7109` | A declared hook already has a reviewed contract in `Hooks`. | Use `{field}` in place of this declaration. |
+| <a id="wphx7110"></a>`WPHX7110` | Two fields declare one hook. | Register this callback on `{first}` instead of `{second}`. |
+| <a id="wphx7111"></a>`WPHX7111` | A hook contract is not a function type. | Write the contract as a function type, such as `{example}`. |
+| <a id="wphx7112"></a>`WPHX7112` | An argument of a hook contract has no name. | Name each argument of the contract, such as `{example}`. |
+| <a id="wphx7113"></a>`WPHX7113` | A hook contract has two arguments with one name. | Rename one of the two `{argument}` arguments. |
+| <a id="wphx7114"></a>`WPHX7114` | An argument of a hook contract is optional. | Remove `{argument}` and the arguments after it from the contract. |
+| <a id="wphx7115"></a>`WPHX7115` | A filter's contract takes no arguments, so it has no filtered value. | Add the filtered value as the first argument, such as `{example}`. |
+| <a id="wphx7116"></a>`WPHX7116` | A filter's contract returns another type than its first argument, or an action's contract returns a value. | Change the result of the contract to `{type}`. |
+| <a id="wphx7117"></a>`WPHX7117` | A filter callback does not take the filtered value as its first parameter. | Add `{parameter}` as the first parameter of `{callback}`. |
+| <a id="wphx7118"></a>`WPHX7118` | A filter callback returns another type than the value it filters. | Change the return type of `{callback}` to `{type}`. |
+| <a id="wphx7119"></a>`WPHX7119` | A declaration replaces the contract that `CoreHooks` gives a WordPress hook. | Use `{field}` in place of this declaration if its contract fits the plugin. |
+| <a id="wphx7120"></a>`WPHX7120` | A declared WordPress hook has no contract in `CoreHooks`, because WordPress passes it values of other types than it documents. | Check that this contract fits every call of `{hook}`. |
 | <a id="wphx7401"></a>`WPHX7401` | A dynamic block's render function returns something other than one element. | Wrap what this `return` gives in one element, such as `<section>...</section>`, or return `Markup.empty()` to render nothing. |
 | <a id="wphx7801"></a>`WPHX7801` | `keepDataOnUninstall` is not the literal `true` or `false`. | Write `keepDataOnUninstall: true` or `keepDataOnUninstall: false`. |
 | <a id="wphx7802"></a>`WPHX7802` | `keepDataOnUninstall` is set, but the plugin has no settings to keep. | Remove `keepDataOnUninstall`. |
@@ -935,10 +974,13 @@ The generated PHP calls every method that `WordPress.plugin` names by its
 name: hook callbacks, route handlers, render functions, loaders, intros,
 sanitize methods and lifecycle callbacks. Each must therefore be a normal
 static method; an `inline`, `dynamic` or `macro` one is a compile error at the
-place that names it, such as `Hook.filter callback
-fixture.markup.InlineViews.title must be a normal static method, not inline:
-the generated PHP calls it by name; remove inline from its declaration`. The
-reflaxe.php compile of the markup package checks its functions again and
+place that names it ([`WPHX7028`](#wphx7028)), such as:
+
+```text
+WPHX7028: `Hook.filter` callback `fixture.markup.InlineViews.title` is `inline`, so the generated PHP cannot call it by its name. Fix: Remove `inline` from the declaration of `fixture.markup.InlineViews.title`.
+```
+
+The reflaxe.php compile of the markup package checks its functions again and
 reports the same rule at the function.
 
 `wordpresshx.WordPress.Hooks` holds the reviewed contracts: `init`,
@@ -1091,10 +1133,11 @@ with the two arguments it uses:
 public static final relationship:ActionHook<(objectId:Int, ttId:Int) -> Void> = Hook.declareAction("add_term_relationship");
 ```
 
-This compiles with a warning that names the contract it replaces:
+This compiles with a warning ([`WPHX7119`](#wphx7119)) that names the
+contract it replaces:
 
 ```text
-Warning : `add_term_relationship` has a generated WordPress 7.0 contract, CoreHooks.addTermRelationship (objectId:Int, ttId:Int, taxonomy:String) -> Void; this declaration replaces it in this plugin
+Warning : WPHX7119: `CoreHooks.addTermRelationship` gives `add_term_relationship` the contract `(objectId:Int, ttId:Int, taxonomy:String) -> Void`, which this declaration replaces in the plugin. Fix: Use `CoreHooks.addTermRelationship` in place of this declaration if its contract fits the plugin.
 ```
 
 A `String` term taxonomy ID would be wrong here: core passes the ID that
@@ -1102,17 +1145,20 @@ A `String` term taxonomy ID would be wrong here: core passes the ID that
 `wp_insert_term()` returns for a term it creates while saving the post.
 
 A filter whose contract the override list removes may be declared too, with
-the override's reason as the warning: `dashboard_secondary_items` really
+the override's reason in the warning ([`WPHX7120`](#wphx7120)): `dashboard_secondary_items` really
 passes the integer 3, so `(items:Int) -> Int` compiles. Three declarations
 fail instead:
 
-- One of the five reviewed hooks: register its `Hooks` field.
-- A core hook as the other kind: `Hook.declareFilter("save_post")` fails,
-  because `save_post` is an action, and `Hook.declareAction` of a filter
-  fails, because an action adapter would make `apply_filters` return null.
+- One of the five reviewed hooks: register its `Hooks` field
+  ([`WPHX7109`](#wphx7109)).
+- A core hook as the other kind ([`WPHX7101`](#wphx7101)):
+  `Hook.declareFilter("save_post")` fails, because `save_post` is an action,
+  and `Hook.declareAction` of a filter fails, because an action adapter would
+  make `apply_filters` return null.
 - A filter whose documented value is never a `String`, `Int` or `Bool`: an
-  array, an object or a callable. `Hook.declareFilter("body_class")` fails,
-  because its value is a `string[]`.
+  array, an object or a callable ([`WPHX7108`](#wphx7108)).
+  `Hook.declareFilter("body_class")` fails, because its value is a
+  `string[]`.
 
 The plugin plan records each registered generated contract in
 `hookContracts`, as it does a declared one, and `wphx` checks it again with
