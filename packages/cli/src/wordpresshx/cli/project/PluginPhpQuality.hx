@@ -1,5 +1,6 @@
 package wordpresshx.cli.project;
 
+import haxe.DynamicAccess;
 import haxe.Exception;
 import haxe.Resource;
 import js.lib.Error;
@@ -14,6 +15,8 @@ import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.Content;
 import wordpresshx.cli.NodeGlobals;
 import wordpresshx.cli.closedjson.JsonValue;
+import wordpresshx.cli.project.DeferredPhpQuality.DeferredPhpQualityOutcome;
+import wordpresshx.cli.project.DeferredPhpQuality.DeferredPhpQualityRun;
 import wordpresshx.cli.project.ProjectJson as OwnershipJson;
 import wordpresshx.cli.scaffold.ScaffoldJson;
 
@@ -28,6 +31,7 @@ class PluginPhpQuality {
 	static inline final REUSE_SCHEMA = "wordpress-hx.php-quality-reuse.v1";
 	static inline final REUSE_FILE = "php-quality-reuse.json";
 	static inline final REUSE_MAX_BYTES = 65536;
+	static inline final GATE_TIMEOUT_MS = 120000;
 
 	/** What the PHP that runs the gate reports about itself: binary, version, ini files and extensions. */
 	static inline final PHP_PROBE = 'echo PHP_BINARY, "\\n", PHP_VERSION, "\\n", php_ini_loaded_file(), "\\n", php_ini_scanned_files(), "\\n", implode(",", get_loaded_extensions()), "\\n";';
@@ -55,50 +59,242 @@ class PluginPhpQuality {
 		plugin, and the managed .gitignore keeps it out of Git.
 	**/
 	public static function validate(context:ProjectContext, emission:PluginEmission):PluginPhpQualityResult {
-		final policy = loadPolicy();
-		final toolRoot = resolveToolRoot();
-		verifyPolicy(toolRoot, policy);
-		final expectedPolicySha256 = policyDigest(policy);
-		final expectedComposerLockSha256 = policyFile(policy, "composer.lock").sha256;
-		final key = reuseKey(toolRoot, emission, expectedPolicySha256, expectedComposerLockSha256);
-		if (key != null) {
-			final stored = storedReceipt(context, key);
-			if (stored != null) {
-				try {
-					final receipt = decodeReceipt(stored, emission, expectedPolicySha256, expectedComposerLockSha256);
-					return qualityResult(emission, receipt, true, null);
-				} catch (_:CliFailure) {
-					// A stored receipt that contradicts this emission or policy is ignored; the gate runs below.
-				}
-			}
+		final gate = prepareGate(context, emission);
+		final reused = reusedResult(context, emission, gate);
+		if (reused != null) {
+			return reused;
 		}
 		final temporaryRoot = Fs.mkdtempSync(Path.join(Os.tmpdir(), TEMPORARY_PREFIX));
-		final pluginRoot = Path.join(temporaryRoot, "plugin");
 		try {
-			ensureDirectory(pluginRoot);
-			for (file in emission.files) {
-				// Block assets are official @wordpress/scripts output, not generated PHP source.
-				if (file.lane != BlockAsset) {
-					write(pluginRoot, file.relativePath, file.bytes);
-				}
-			}
-			final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("php", [Path.join(toolRoot, "run.php"), pluginRoot], {
-				cwd: toolRoot,
+			final pluginRoot = stage(temporaryRoot, emission);
+			final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("php", [Path.join(gate.toolRoot, "run.php"), pluginRoot], {
+				cwd: gate.toolRoot,
 				encoding: "utf8",
-				timeout: 120000,
+				timeout: GATE_TIMEOUT_MS,
 				stdio: ["ignore", "pipe", "pipe"]
 			});
 			if (result.error != null || result.status != 0) {
 				final transcript = StringTools.trim(Std.string(result.stderr) + "\n" + Std.string(result.stdout));
-				throw qualityFailure(transcript.length == 0 ? "the pinned PHP quality process failed" : transcript, context, toolRoot, temporaryRoot);
+				throw qualityFailure(transcript.length == 0 ? "the pinned PHP quality process failed" : transcript, context, gate.toolRoot, temporaryRoot);
 			}
 			if (StringTools.trim(Std.string(result.stderr)).length != 0) {
-				throw qualityFailure("the pinned PHP quality process wrote an unexpected error transcript", context, toolRoot, temporaryRoot);
+				throw qualityFailure("the pinned PHP quality process wrote an unexpected error transcript", context, gate.toolRoot, temporaryRoot);
 			}
-			final receiptSource = Std.string(result.stdout);
-			final receipt = decodeReceipt(receiptSource, emission, expectedPolicySha256, expectedComposerLockSha256);
+			final passed = passedResult(Std.string(result.stdout), emission, gate);
 			removeTemporary(temporaryRoot);
-			return qualityResult(emission, receipt, false, key == null ? null : reuseRecord(key, receiptSource));
+			return passed;
+		} catch (failure:CliFailure) {
+			removeTemporary(temporaryRoot);
+			throw failure;
+		} catch (failure:Exception) {
+			removeTemporary(temporaryRoot);
+			throw qualityFailure(failure.message, context, gate.toolRoot, temporaryRoot);
+		} catch (failure:Error) {
+			removeTemporary(temporaryRoot);
+			throw qualityFailure(failure.message, context, gate.toolRoot, temporaryRoot);
+		}
+	}
+
+	/**
+		The PHP quality step of a `wphx dev` build. A stored passing result for
+		the same PHP is reused as in `validate`. Otherwise each PHP file that
+		differs from the live generation (every PHP file when nothing is live)
+		must pass `php -l`, run with the same `php` on the PATH that runs the
+		gate; a syntax error fails the build with WPHX3400 and nothing is
+		published. The full gate (formatter, WPCS, PHP compatibility, PHPStan,
+		symbols and autoload) then runs after publication (`startDeferred`), so
+		the build does not wait for it. The live generation's owned bytes are
+		checked against its manifest first (WPHX1032 when they differ).
+	**/
+	public static function planForDevelopment(context:ProjectContext, emission:PluginEmission):PluginPhpQualityPlan {
+		final gate = prepareGate(context, emission);
+		final reused = reusedResult(context, emission, gate);
+		if (reused != null) {
+			return Checked(reused);
+		}
+		final live = OwnershipPreflight.inspect(context);
+		final liveFiles = new Map<String, String>();
+		if (live != null) {
+			for (file in live.files) {
+				liveFiles.set(file.path, file.contentSha256);
+			}
+		}
+		final prefix = PluginBuildPublisher.pluginPrefix(context, emission.plan.slug);
+		final changed = [
+			for (file in emission.files)
+				if (file.lane != BlockAsset
+					&& StringTools.endsWith(file.relativePath, ".php")
+					&& liveFiles.get(prefix + file.relativePath) != file.sha256) file
+		];
+		lint(context, changed, gate.toolRoot);
+		return Deferred(new DeferredPhpQuality(emission, gate, stageIdentity(emission), changed.length));
+	}
+
+	/**
+		Run the full gate of `deferred` in the background and call `done` with
+		its verdict, unless the returned run is cancelled first: a cancelled run
+		stops its PHP processes and never calls `done`. A run that does not
+		finish within the gate's time limit is stopped and reported as failed.
+	**/
+	public static function startDeferred(context:ProjectContext, deferred:DeferredPhpQuality, done:DeferredPhpQualityOutcome->Void):DeferredPhpQualityRun {
+		final gate = deferred.gate;
+		final emission = deferred.emission;
+		final temporaryRoot = Fs.mkdtempSync(Path.join(Os.tmpdir(), TEMPORARY_PREFIX));
+		final pluginRoot = stage(temporaryRoot, emission);
+		// run.php and the tools it starts create their own temporary files (a formatter copy of the PHP, the PHPStan
+		// autoloader, PHPCS caches) below TMPDIR; pointing it into this run's private directory removes them with it, also
+		// when a run is cancelled or stopped before run.php cleans up.
+		final environment = new DynamicAccess<String>();
+		for (name => value in NodeGlobals.process().env) {
+			environment.set(name, value);
+		}
+		for (name in ["TMPDIR", "TMP", "TEMP"]) {
+			environment.set(name, temporaryRoot);
+		}
+		final run = new DeferredPhpQualityRun(ChildProcess.spawn("php", [Path.join(gate.toolRoot, "run.php"), pluginRoot], {
+			cwd: gate.toolRoot,
+			env: environment,
+			// Its own process group, so that a cancelled run stops the PHP tools that run.php starts too.
+			detached: NodeGlobals.process().platform != "win32",
+			stdio: ["ignore", "pipe", "pipe"]
+		}), deferred.stage, GATE_TIMEOUT_MS);
+		run.cleanup = () -> removeTemporary(temporaryRoot);
+		run.finished = (status, stdout, stderr, startError) -> {
+			if (run.timedOut) {
+				done(Unfinished(unfinished("the PHP quality gate did not finish within " + Std.string(Std.int(GATE_TIMEOUT_MS / 1000))
+					+ " s, so it was stopped")));
+				return;
+			}
+			if (startError != null) {
+				done(Unfinished(unfinished("could not start `php` from PATH to run the PHP quality gate (" + startError + ")")));
+				return;
+			}
+			if (status == null) {
+				done(Unfinished(unfinished("the PHP quality process was stopped by a signal before it finished")));
+				return;
+			}
+			if (status != 0) {
+				final transcript = StringTools.trim(stderr + "\n" + stdout);
+				done(Failed(qualityFailure(transcript.length == 0 ? "the pinned PHP quality process failed" : transcript, context, gate.toolRoot,
+					temporaryRoot)));
+				return;
+			}
+			if (StringTools.trim(stderr).length != 0) {
+				done(Failed(qualityFailure("the pinned PHP quality process wrote an unexpected error transcript", context, gate.toolRoot, temporaryRoot)));
+				return;
+			}
+			try {
+				done(Passed(passedResult(stdout, emission, gate)));
+			} catch (failure:CliFailure) {
+				done(Failed(failure));
+			}
+		};
+		return run;
+	}
+
+	static function unfinished(message:String):CliFailure {
+		return new CliFailure("WPHX3402", message, 0, "format-and-static-check", null, [
+			"There is no verdict yet: wphx dev runs the gate again after the next build, and wphx build runs it and waits for it."
+		]);
+	}
+
+	/** The identity of the PHP that the gate checks: each staged file's path and SHA-256. */
+	public static function stageIdentity(emission:PluginEmission):String {
+		final staged = [for (file in emission.files) if (file.lane != BlockAsset) file];
+		staged.sort((left, right) -> compareText(left.relativePath, right.relativePath));
+		return OwnershipJson.digestValue(OwnershipJson.array([
+			for (file in staged)
+				OwnershipJson.object(["path" => file.relativePath, "sha256" => file.sha256])
+		]));
+	}
+
+	static function prepareGate(context:ProjectContext, emission:PluginEmission):PluginPhpQualityGate {
+		final policy = loadPolicy();
+		final toolRoot = resolveToolRoot();
+		verifyPolicy(toolRoot, policy);
+		final policySha256 = policyDigest(policy);
+		final composerLockSha256 = policyFile(policy, "composer.lock").sha256;
+		return {
+			toolRoot: toolRoot,
+			policySha256: policySha256,
+			composerLockSha256: composerLockSha256,
+			key: reuseKey(toolRoot, emission, policySha256, composerLockSha256)
+		};
+	}
+
+	static function reusedResult(context:ProjectContext, emission:PluginEmission, gate:PluginPhpQualityGate):Null<PluginPhpQualityResult> {
+		final key = gate.key;
+		if (key == null) {
+			return null;
+		}
+		final stored = storedReceipt(context, key);
+		if (stored == null) {
+			return null;
+		}
+		try {
+			return qualityResult(emission, decodeReceipt(stored, emission, gate.policySha256, gate.composerLockSha256), true, null);
+		} catch (_:CliFailure) {
+			// A stored receipt that contradicts this emission or policy is ignored; the gate runs.
+			return null;
+		}
+	}
+
+	static function passedResult(receiptSource:String, emission:PluginEmission, gate:PluginPhpQualityGate):PluginPhpQualityResult {
+		final receipt = decodeReceipt(receiptSource, emission, gate.policySha256, gate.composerLockSha256);
+		final key = gate.key;
+		return qualityResult(emission, receipt, false, key == null ? null : reuseRecord(key, receiptSource));
+	}
+
+	/** Write the files that the gate checks below `temporaryRoot/plugin`; returns that directory. */
+	static function stage(temporaryRoot:String, emission:PluginEmission):String {
+		final pluginRoot = Path.join(temporaryRoot, "plugin");
+		ensureDirectory(pluginRoot);
+		for (file in emission.files) {
+			// Block assets are official @wordpress/scripts output, not generated PHP source.
+			if (file.lane != BlockAsset) {
+				write(pluginRoot, file.relativePath, file.bytes);
+			}
+		}
+		return pluginRoot;
+	}
+
+	/** `php -l` for each of `files`, written to a private directory first; the first syntax error fails with WPHX3400. */
+	static function lint(context:ProjectContext, files:Array<PluginEmittedFile>, toolRoot:String):Void {
+		if (files.length == 0) {
+			return;
+		}
+		final temporaryRoot = Fs.mkdtempSync(Path.join(Os.tmpdir(), TEMPORARY_PREFIX));
+		try {
+			for (file in files) {
+				write(temporaryRoot, file.relativePath, file.bytes);
+				final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("php", ["-l", Path.join(temporaryRoot, file.relativePath)], {
+					cwd: toolRoot,
+					encoding: "utf8",
+					timeout: 30000,
+					stdio: ["ignore", "pipe", "pipe"]
+				});
+				if (result.error != null) {
+					// No exit status: `php` did not run at all, usually because it is not on PATH.
+					throw new CliFailure("WPHX3400",
+						"could not run `php -l` to check the generated PHP before publishing: `php` did not start (" + result.error.message + ")", 6,
+						"format-and-static-check", null, [
+							"Put PHP 8 on PATH as `php` (the PHP that also runs the PHP quality gate), then save again. Nothing was published; the last plugin stays live."
+						]);
+				}
+				if (result.status != 0) {
+					final transcript = StringTools.trim(Std.string(result.stdout) + "\n" + Std.string(result.stderr));
+					final redacted = StringTools.replace(transcript, Path.join(temporaryRoot, file.relativePath), file.relativePath);
+					throw new CliFailure("WPHX3400",
+						"php -l found an error in the generated "
+						+ file.relativePath
+						+ ": "
+						+ StringTools.replace(StringTools.replace(redacted, "\r", " "), "\n", " | "),
+						6, "format-and-static-check", null, [
+							"The generated PHP does not parse, which is a WordPressHx bug: report it with this message. Nothing was published; the last plugin stays live."
+						]);
+				}
+			}
+			removeTemporary(temporaryRoot);
 		} catch (failure:CliFailure) {
 			removeTemporary(temporaryRoot);
 			throw failure;
@@ -593,6 +789,23 @@ class PluginPhpQuality {
 	static function compareText(left:String, right:String):Int {
 		return left < right ? -1 : left > right ? 1 : 0;
 	}
+}
+
+/** What the PHP quality step of a build decided (see `PluginPhpQuality.planForDevelopment`). */
+enum PluginPhpQualityPlan {
+	/** The gate passed: it ran, or a stored passing result for the same PHP was reused. */
+	Checked(result:PluginPhpQualityResult);
+
+	/** `wphx dev`: the changed PHP files passed `php -l`; the full gate runs after publication. */
+	Deferred(gate:DeferredPhpQuality);
+}
+
+/** The verified policy and tools of one gate run, and the reuse key of its emission (null when part of it cannot be read). */
+typedef PluginPhpQualityGate = {
+	final toolRoot:String;
+	final policySha256:String;
+	final composerLockSha256:String;
+	final key:Null<JsonValue>;
 }
 
 private class PluginPhpQualityResource {

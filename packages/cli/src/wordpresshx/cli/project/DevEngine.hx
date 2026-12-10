@@ -12,12 +12,16 @@ import wordpresshx.cli.project.development.DevelopmentPlanReader;
 import wordpresshx.cli.project.development.DevelopmentProject;
 import wordpresshx.cli.project.development.EffectiveInputSnapshot;
 import wordpresshx.cli.project.development.ServiceSupervisor;
+import wordpresshx.cli.project.DeferredPhpQuality.DeferredPhpQualityOutcome;
+import wordpresshx.cli.project.DeferredPhpQuality.DeferredPhpQualityRun;
 
 /** Serialized development orchestrator: build, watch, retain, and cleanly stop. **/
 class DevEngine {
 	static inline final DEBOUNCE_MS = 100;
+	static inline final INPUT_CHECK_MS = 1000;
 	static inline final UNCHANGED_NO_RELOAD = "nothing was published: the generation equals the live one; no reload";
 	static inline final RECORDS_NO_RELOAD = "the plugin files did not change, only the build records; no reload";
+	static inline final QUALITY_REMEDIATION = "The dev site runs this PHP, but wphx build and wphx check refuse it until the gate passes. Generated PHP that fails the gate is a WordPressHx bug: report it with this message. The warning repeats after each build until a later save passes the gate.";
 	static var active:Null<DevEngine>;
 
 	final invocation:CliInvocation;
@@ -31,11 +35,21 @@ class DevEngine {
 	final sigbreakEvent:Event<Void->Void> = "SIGBREAK";
 	var context:ProjectContext;
 	var debounce:Null<Timer>;
+	var inputCheck:Null<Timer> = null;
 	var building = false;
 	var shuttingDown = false;
 	var generation = 0;
 	var buildSequence = 0;
 	var lastManifestDigest:Null<String>;
+
+	/** The running background PHP quality gate, if any; it checks the PHP of `qualityRun.stage`. */
+	var qualityRun:Null<DeferredPhpQualityRun> = null;
+
+	/** `PluginPhpQuality.stageIdentity` of the live plugin's PHP, or null before the first plugin publish. */
+	var livePhpStage:Null<String> = null;
+
+	/** The failing verdict of the background gate about the live PHP, repeated after each build until it is replaced or a later gate passes. */
+	var qualityFailure:Null<{stage:String, findings:String, buildId:String}> = null;
 
 	public static function start(context:ProjectContext, invocation:CliInvocation, events:CliEventStream):Void {
 		if (active != null) {
@@ -79,13 +93,16 @@ class DevEngine {
 		final buildId = nextBuildId();
 		try {
 			prepareServicePlan(attempt);
-			final result = ProjectBuild.run(attempt, events, "initial", buildId, compiler.typeProject, true, false, generation + 1);
+			final result = ProjectBuild.run(attempt, events, "initial", buildId, compiler.typeProject, true, false, generation + 1, true);
 			if (result != null) {
 				generation++;
 				lastManifestDigest = result.manifestDigest;
+				settleQuality(result);
 				reconcileServices(attempt, buildId, false, () -> {
 					activateWatcher(attempt);
 					finishAttempt(attempt);
+					// After the watcher is live: the gate's processes compete with the first file events of a session.
+					startQuality(attempt, buildId, result.deferredQuality);
 				});
 				return;
 			}
@@ -100,7 +117,9 @@ class DevEngine {
 
 	function activateWatcher(attempt:ProjectContext):Void {
 		try {
-			watcher.refresh(attempt);
+			if (watcher.refresh(attempt)) {
+				scheduleInputCheck();
+			}
 		} catch (_:Exception) {
 			watcherProblem("could not subscribe to the complete effective-input graph");
 		}
@@ -190,15 +209,20 @@ class DevEngine {
 	function rebuild(attempt:ProjectContext, buildId:String):Void {
 		try {
 			prepareServicePlan(attempt);
-			final result = ProjectBuild.run(attempt, events, "rebuild", buildId, compiler.typeProject, true, false, generation + 1);
+			final result = ProjectBuild.run(attempt, events, "rebuild", buildId, compiler.typeProject, true, false, generation + 1, true);
 			if (result != null) {
 				generation++;
 				lastManifestDigest = result.manifestDigest;
+				settleQuality(result);
 				if (!result.reload) {
 					// WordPress would load the same plugin files: a reload would only cost the developer the page's state.
 					events.stageSkipped("watching", result.outcome == "unchanged" ? UNCHANGED_NO_RELOAD : RECORDS_NO_RELOAD, "rebuild");
 				}
-				reconcileServices(attempt, buildId, result.reload, () -> finishAttempt(attempt));
+				reconcileServices(attempt, buildId, result.reload, () -> {
+					repeatQualityFailure(attempt, buildId);
+					finishAttempt(attempt);
+					startQuality(attempt, buildId, result.deferredQuality);
+				});
 				return;
 			}
 		} catch (failure:CliFailure) {
@@ -206,7 +230,112 @@ class DevEngine {
 		} catch (_:Exception) {
 			retain(attempt, buildId, "rebuild", internalFailure());
 		}
+		repeatQualityFailure(attempt, buildId);
 		finishAttempt(attempt);
+	}
+
+	/**
+		Record which PHP is live after a published (or unchanged) build. A
+		background gate or a failing verdict about PHP that is no longer live is
+		dropped: a cancelled run stores no receipt and reports nothing.
+	**/
+	function settleQuality(result:ProjectBuildResult):Void {
+		livePhpStage = result.phpStage;
+		final running = qualityRun;
+		if (running != null && running.stage != livePhpStage) {
+			running.cancel();
+			qualityRun = null;
+		}
+		final failing = qualityFailure;
+		if (failing != null && failing.stage != livePhpStage) {
+			qualityFailure = null;
+		}
+	}
+
+	/** Start the full PHP quality gate that a build left to run after publication, unless the live PHP already has a run or a verdict. */
+	function startQuality(attempt:ProjectContext, buildId:String, deferred:Null<DeferredPhpQuality>):Void {
+		if (deferred == null || shuttingDown || deferred.stage != livePhpStage || qualityRun != null || qualityFailure != null) {
+			return;
+		}
+		final stage = deferred.stage;
+		try {
+			qualityRun = PluginPhpQuality.startDeferred(attempt, deferred, outcome -> qualityFinished(attempt, buildId, stage, outcome));
+		} catch (failure:CliFailure) {
+			qualityFinished(attempt, buildId, stage, Failed(failure));
+		} catch (_:Exception) {
+			qualityFinished(attempt, buildId, stage, Failed(internalFailure()));
+		}
+	}
+
+	function qualityFinished(attempt:ProjectContext, buildId:String, stage:String, outcome:DeferredPhpQualityOutcome):Void {
+		qualityRun = null;
+		if (shuttingDown || stage != livePhpStage) {
+			// The verdict is about PHP that is no longer live: no receipt, no warning.
+			return;
+		}
+		switch outcome {
+			case Passed(result):
+				PluginPhpQuality.remember(attempt, result);
+				qualityFailure = null;
+				events.diagnostic(new CliFailure("WPHX3401",
+					"the PHP quality gate passed for the plugin that " + buildId + " published; wphx build and wphx check reuse this result", 0,
+					"format-and-static-check", null, ["No action required."]),
+					attempt.profileId(), buildId, "info");
+			case Unfinished(failure):
+				// No verdict: not a finding, and the next build runs the gate again.
+				events.diagnostic(new CliFailure(failure.code,
+					"no PHP quality verdict yet for the plugin that "
+					+ buildId
+					+ " published: "
+					+ failure.message
+					+ "; wphx dev runs the gate again after the next build",
+					0, failure.stage, null, failure.remediations),
+					attempt.profileId(), buildId, "warning");
+			case Failed(failure):
+				final reported = new CliFailure("WPHX3400",
+					"the plugin that "
+					+ buildId
+					+ " published runs on the dev site but fails the PHP quality gate, which wphx dev runs after publishing: "
+					+ failure.message,
+					6, "format-and-static-check", null, [QUALITY_REMEDIATION]);
+				qualityFailure = {stage: stage, findings: failure.message, buildId: buildId};
+				events.attention(reported, attempt.profileId(), buildId);
+		}
+	}
+
+	/** While the live PHP fails the gate, say so again after each build, so that the warning is not lost in scrollback. */
+	function repeatQualityFailure(attempt:ProjectContext, buildId:String):Void {
+		final failing = qualityFailure;
+		if (failing == null || failing.stage != livePhpStage) {
+			return;
+		}
+		events.attention(new CliFailure("WPHX3400",
+			"the live plugin still fails the PHP quality gate (first reported after "
+			+ failing.buildId
+			+ "): "
+			+ findingSummary(failing.findings), 6,
+			"format-and-static-check", null, [QUALITY_REMEDIATION]),
+			attempt.profileId(), buildId);
+	}
+
+	/**
+		The findings of a failing gate's transcript, whose lines the failure
+		joins with " | ": the tool that failed and its first five `file:line:`
+		lines. PHPStan lists the files it analysed before its findings and
+		advice after them, so neither the start nor the end of the transcript
+		holds them. Without such lines, the start of the transcript.
+	**/
+	static function findingSummary(transcript:String):String {
+		final segments = transcript.split(" | ");
+		final position = ~/:[0-9]+:/;
+		final findings = [for (segment in segments) if (position.match(segment)) StringTools.trim(segment)];
+		if (findings.length == 0) {
+			return transcript.length > 400 ? transcript.substr(0, 400) + "..." : transcript;
+		}
+		final first = segments[0];
+		final failedAt = first.indexOf(" failed");
+		final tool = failedAt > 0 ? ~/^WPHX[0-9]{4} /.replace(first.substr(0, failedAt + " failed".length), "") + ": " : "";
+		return tool + findings.slice(0, 5).join(" | ") + (findings.length > 5 ? " | and " + (findings.length - 5) + " more" : "");
 	}
 
 	function retain(attempt:ProjectContext, buildId:String, mode:String, failure:CliFailure):Void {
@@ -234,8 +363,13 @@ class DevEngine {
 
 	function finishAttempt(attempt:ProjectContext):Void {
 		try {
-			final latest = ProjectLoader.resolve(ProjectLoader.discover(attempt.bootstrap.root), invocation.profile);
-			watcher.refresh(latest);
+			var latest = ProjectLoader.resolve(ProjectLoader.discover(attempt.bootstrap.root), invocation.profile);
+			if (watcher.refresh(latest)) {
+				// New subscriptions: a save made after the inputs were read and before they existed raised no event, so read the
+				// inputs again now that they are in place, and once more a moment later (scheduleInputCheck).
+				latest = ProjectLoader.resolve(ProjectLoader.discover(attempt.bootstrap.root), invocation.profile);
+				scheduleInputCheck();
+			}
 			if (latest.fingerprint() != attempt.fingerprint()) {
 				for (path in changedPaths(attempt, latest)) {
 					pending.set(path, true);
@@ -250,6 +384,43 @@ class DevEngine {
 		}
 		building = false;
 		schedulePending();
+	}
+
+	/**
+		Read the effective inputs again a moment after new watch subscriptions
+		were made. A new `fs.watch` subscription can miss a change made in its
+		first moments (on macOS, FSEvents starts delivering a little after the
+		call returns), so a save right after `watch-ready` could otherwise be
+		lost until the next one. A moved fingerprint is built as if the watcher
+		had reported the change.
+	**/
+	function scheduleInputCheck():Void {
+		final scheduled = inputCheck;
+		if (scheduled != null) {
+			scheduled.stop();
+		}
+		inputCheck = Timer.delay(() -> {
+			inputCheck = null;
+			checkInputs();
+		}, INPUT_CHECK_MS);
+	}
+
+	function checkInputs():Void {
+		// A running build reads the inputs again when it finishes, and a reported change is about to be built.
+		if (shuttingDown || building || pending.keys().hasNext()) {
+			return;
+		}
+		try {
+			final latest = ProjectLoader.resolve(ProjectLoader.discover(context.bootstrap.root), invocation.profile);
+			if (latest.fingerprint() != context.fingerprint()) {
+				for (path in changedPaths(context, latest)) {
+					pending.set(path, true);
+				}
+				schedulePending();
+			}
+		} catch (_:Exception) {
+			// The next file event or build reports the problem.
+		}
 	}
 
 	function schedulePending():Void {
@@ -323,7 +494,17 @@ class DevEngine {
 			debounce.stop();
 			debounce = null;
 		}
+		final scheduled = inputCheck;
+		if (scheduled != null) {
+			scheduled.stop();
+			inputCheck = null;
+		}
 		watcher.close();
+		final running = qualityRun;
+		if (running != null) {
+			running.cancel();
+			qualityRun = null;
+		}
 		events.emit("shutdown-started", "shutdown", "interrupted", CliJson.object(["mode" => CliJson.text("shutdown"), "reason" => CliJson.text(signal)]));
 		final ownedCompiler = compiler.ownsServer();
 		services.shutdown(() -> {

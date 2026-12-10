@@ -71,8 +71,9 @@ What each record covers:
 - `php-quality-implementation.json` records SDK-026's Haxe-inferred,
   complete-stage generated-PHP gate. The CLI authenticates an exact Composer,
   PHPCS/WPCS, PHPCompatibility, PHPStan, and WordPress-stub graph, applies
-  versioned public/private policies before publication, and owns a canonical
-  report bound to every emitted plugin artifact. Projects maintain no PHP tool
+  versioned public/private policies before publication (in `wphx dev`, only
+  `php -l` before publication and the full gate after it), and owns a
+  canonical report bound to every emitted plugin artifact. Projects maintain no PHP tool
   configuration; a failed or tampered policy has no publication authority.
 - `hxx-architecture.json` is the accepted ADR-011 inline-authoring, parser-selection, generic-PHP/WordPress lowering ownership, safety, density, escape-hatch, and no-runtime lock. SDK-080 resolves its parser closure through `packages/hxx/dependency-lock.json` and proves only the bounded parser-adapter prototype; native lowering remains owned by later evidence beads.
 - `browser-build-architecture.json` is the accepted ADR-013 strict TS/TSX

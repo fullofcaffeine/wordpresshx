@@ -26,11 +26,20 @@ messages, and `wphx dev` must keep its last plugin; every other step must
 publish. When a step leaves the plugin files, ZIP, plan and emission record as
 they were, `wphx dev` writes nothing and reports the build as published with
 the reason `unchanged`; the test says by hand which steps those are (marked
-"unchanged" below). In those steps the files that record the build's inputs,
-not its output, keep the inputs of the generation `wphx dev` last published,
-so the comparison leaves out exactly those two: the effective inputs
-`.wphx/effective-inputs.json` and the ownership manifest
-`_GeneratedFiles.json`. Every other step compares them too.
+"unchanged" below). Two things may differ, and the comparison leaves out
+exactly them:
+
+- `wphx dev` runs the full PHP quality gate after publishing, so its plugin
+  carries the PHP quality report `.wphx/php-quality.json`, and its ownership
+  manifest `_GeneratedFiles.json` names the gate's validator, only when it
+  could reuse a passing result. On a published step the report may be absent
+  from `wphx dev`'s plugin (if present, it must be the same bytes), and the
+  manifests are compared without the gate's validator, its report's entry,
+  the validator's id in each file's list, and the two digests computed over
+  them (`manifestDigest`, `generationSha256`).
+- After an unchanged step, the files that record the inputs of a build still
+  name the source `wphx dev` last published, so the effective inputs
+  `.wphx/effective-inputs.json` and the whole manifest are left out too.
 
 The steps, in order:
 
@@ -269,6 +278,22 @@ class Session:
             return self.process.wait()
 
 
+def without_quality_gate(manifest: dict[str, object]) -> dict[str, object]:
+    """An ownership manifest without the PHP quality gate's validator, report entry and validator ids, and without the
+    two digests computed over them, which is all that may differ when wphx dev ran the gate after publishing."""
+    gate = "wphx.plugin-php-quality"
+    result = json.loads(json.dumps(manifest))
+    result.pop("manifestDigest", None)
+    result["inputs"].pop("generationSha256", None)
+    result["validators"] = [item for item in result["validators"] if item["validatorId"] != gate]
+    result["files"] = [
+        {**item, "validatorIds": [value for value in item["validatorIds"] if value != gate]}
+        for item in result["files"]
+        if not item["path"].endswith("/.wphx/php-quality.json")
+    ]
+    return result
+
+
 def write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
@@ -415,18 +440,29 @@ class Checks:
             timeout=900,
         )
 
-    def compare(self, unchanged: bool = False) -> list[str]:
-        """The whole output root (the plugin folder, the plan `.wphx/plugin-plan.json` and the emission record) and the ZIP.
-        `unchanged`: wphx dev published nothing in this step, so the two files that record the inputs of a build, not its
-        output, still record the generation it last published, while the cold build records this step's source."""
+    def compare(self, unchanged: bool) -> list[str]:
+        """The whole output root (the plugin folder, the plan `.wphx/plugin-plan.json` and the emission record) and the ZIP,
+        leaving out only what may differ (see the module comment). `unchanged`: wphx dev published nothing in this step."""
         assert self.cold is not None
         problems = []
-        provenance = ["-x", "effective-inputs.json", "-x", "_GeneratedFiles.json"] if unchanged else []
+        # Compared below, or left out on an unchanged step: the PHP quality report and the ownership manifest.
+        skipped = ["-x", "php-quality.json", "-x", "_GeneratedFiles.json"]
+        if unchanged:
+            # wphx dev wrote nothing, so this record of the inputs still names the source it last published.
+            skipped += ["-x", "effective-inputs.json"]
         tree = subprocess.run(
-            ["diff", "-r", *provenance, str(self.dev / OUTPUT), str(self.cold / OUTPUT)], text=True, capture_output=True, check=False
+            ["diff", "-r", *skipped, str(self.dev / OUTPUT), str(self.cold / OUTPUT)], text=True, capture_output=True, check=False
         )
         if tree.returncode != 0:
             problems.append("diff -r of the output roots:\n" + (tree.stdout + tree.stderr)[:3000])
+        report = OUTPUT / ".wphx/php-quality.json"
+        if (self.dev / report).exists() and (self.dev / report).read_bytes() != (self.cold / report).read_bytes():
+            problems.append("wphx dev published a PHP quality report that differs from the cold build's")
+        if not unchanged:
+            manifest = OUTPUT / "_GeneratedFiles.json"
+            dev, cold = (without_quality_gate(json.loads((root / manifest).read_text())) for root in (self.dev, self.cold))
+            if dev != cold:
+                problems.append("the ownership manifests differ beyond the PHP quality gate's entries")
         archive = subprocess.run(["cmp", str(self.dev / ZIP), str(self.cold / ZIP)], text=True, capture_output=True, check=False)
         if archive.returncode != 0:
             problems.append("cmp of the ZIPs: " + (archive.stdout + archive.stderr).strip())
@@ -567,7 +603,7 @@ class Checks:
             cold = self.cold_build()
             self.check(
                 "the initial build matches a cold wphx build",
-                [f"the cold build exited {cold.returncode}: {cold.stderr.strip()[:2000]}"] if cold.returncode != 0 else self.compare(),
+                [f"the cold build exited {cold.returncode}: {cold.stderr.strip()[:2000]}"] if cold.returncode != 0 else self.compare(False),
             )
             source = self.dev / SOURCE
             self.step(session, "an asset only", lambda: write(self.dev / "assets/brand.txt", "brand 1\n"), exact=True, unchanged=True)
