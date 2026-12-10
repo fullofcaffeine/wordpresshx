@@ -63,6 +63,38 @@ as hand-typed values that the verifier compared with copies of themselves. That
 history now lives in Git and in this document; only the descent from the
 SDK-030 audit commit is still checked.
 
+## Genes 2.x
+
+The pin then moved from 1.41.4 to Genes `v2.4.0` with one `set` call. The
+release notes from 1.41.5 to 2.4.0 declare two breaking changes, and neither
+reaches WordPressHx. Value imports from split React modules change only under
+`-D genes.react_refresh_modules` (2.0.0), which no profile here sets. The
+development-session endpoint may now use stdio (2.2.0), and WordPressHx does
+not use the `@genes-ts/tooling` development session. Every Genes API that the
+HXX lowerer and the Gutenberg bindings use is still present:
+
+- the JSX markers `__jsx`, `__frag`, `__hxxChildJsx` and `__hxxChildFrag`;
+- `genes.react.{Element,Context,State,DependencyList}` and
+  `genes.ts.{Unknown,Imports}`;
+- the metadata `@:genes.jsxComponentProps`, `@:genes.compilerInternal`,
+  `@:genes.semanticOnly` and `@:genes.jsxNode`;
+- the defines `genes.ts`, `genes.ts.no_extension`, `genes.library`,
+  `genes.no_extension` and `genes.react.(no_)inline_markup`.
+
+For the three examples, the generated editor code changes in two ways. Every
+emitted file now ends with a newline (1.50.2). The Genes runtime's method
+closure cache reads `o.hx__closures__[id]` without `?? null`, and the next
+line's `f == null` treats a missing entry the same way. The minified editor
+bundles differ only by that expression and by names the minifier picked. Genes
+2.3.12 and 2.4.0 give byte-identical editor output for all three examples;
+2.4.0's only compiler change concerns native `async`, which WordPressHx does not
+use.
+
+The upgrade brings the shared after-typing walk (1.52.36), provider-typedef
+validation once per generation (1.52.34), the cold-build cuts (1.54.x), and
+warm replay of unchanged modules and module requests on a warm Haxe server
+(1.57 to 2.3.12). The dev loop does not yet use the development-session tooling.
+
 SDK-035 originally closed the representative React differential with immutable
 Genes 1.36.3; G2.5 replayed and extended it under Genes 1.38.0, and GXR-01
 replays the compiler half under Genes 1.41.4. One SDK-owned Haxe/HXX facade is emitted as strict TSX and as
