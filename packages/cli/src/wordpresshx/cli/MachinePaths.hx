@@ -38,9 +38,11 @@ typedef NamedRoot = {
 	`text` names the same way each absolute path in a message, a note, a fix
 	or a remediation (PathText), and `json` each string of an event. In a
 	text, an absolute path is a file of this machine when it is below the
-	project, a named root, the home folder or the temporary folder, or when
-	it has two segments or more and it or its parent directory exists. Every
-	other absolute path, such as a REST route (`/wp-json/`), stays as it is.
+	project, a named root, the home folder (`~/` included) or the temporary
+	folder, when it has two segments or more and exists, or when it has
+	three segments or more and its parent directory exists. Every other
+	absolute path, such as a REST route (`/wp-json/acme/v1`, `/users/me`),
+	stays as it is.
 **/
 class MachinePaths implements PathNames {
 	static final LIBRARY_NAME = ~/^[A-Za-z0-9_.-]+$/;
@@ -57,6 +59,9 @@ class MachinePaths implements PathNames {
 	/** Every directory a text's path may start with: the project, the named roots, the home folder and the temporary folder. */
 	final known:Array<String>;
 
+	/** The home folder, or null when the system gives none. */
+	final home:Null<String>;
+
 	public function new(projectRoot:Null<String>, stateRoot:Null<String>, roots:Array<NamedRoot>) {
 		this.projectRoots = projectRoot == null ? [] : forms(projectRoot);
 		this.stateRoot = stateRoot;
@@ -65,9 +70,11 @@ class MachinePaths implements PathNames {
 				for (form in forms(root.path))
 					{path: form, token: root.token, origin: root.origin}
 		];
+		this.home = homeFolder();
+		final home = this.home;
 		// A file system root, such as the home folder `/` of some containers, would make every absolute path known.
 		this.known = projectRoots.concat([for (root in this.roots) root.path])
-			.concat(forms(Os.homedir()))
+			.concat(home == null ? [] : forms(home))
 			.concat(forms(Os.tmpdir()))
 			.filter(directory -> Path.dirname(directory) != directory);
 	}
@@ -88,14 +95,22 @@ class MachinePaths implements PathNames {
 
 	/** `value` with each absolute path of this machine in it named as `locate` names it (PathNames). */
 	public function text(value:String):String {
-		return PathText.rewrite(value, known, candidate -> {
-			// A path of another platform's form, such as C:\ on POSIX, is not absolute here and names no file of this machine.
-			final resolved = Path.resolve(candidate);
-			final file = Path.isAbsolute(candidate)
-				&& (Lambda.exists(known, directory -> within(resolved, directory) != null)
-					|| (segments(resolved) >= 2 && (Fs.existsSync(resolved) || Fs.existsSync(Path.dirname(resolved)))));
-			file ? name(real(resolved)).path : null;
-		});
+		return PathText.rewrite(value, known, machineName);
+	}
+
+	/** The name of a path that PathText found, or null when it names no file of this machine. */
+	function machineName(candidate:String):Null<String> {
+		final home = this.home;
+		final path = StringTools.startsWith(candidate, "~") ? (home == null ? null : home + candidate.substr(1)) : candidate;
+		// A path of another platform's form, such as C:\ on POSIX, is not absolute here and names no file of this machine.
+		if (path == null || !Path.isAbsolute(path)) {
+			return null;
+		}
+		final resolved = Path.resolve(path);
+		final file = Lambda.exists(known, directory -> within(resolved, directory) != null)
+			|| (segments(resolved) >= 2 && Fs.existsSync(resolved))
+			|| (segments(resolved) >= 3 && Fs.existsSync(Path.dirname(resolved)));
+		return file ? name(real(resolved)).path : null;
 	}
 
 	public function json(value:JsonValue):JsonValue {
@@ -178,6 +193,18 @@ class MachinePaths implements PathNames {
 		}
 		final inProject = Path.resolve(projectRoots[projectRoots.length - 1], file);
 		return Fs.existsSync(inProject) ? inProject : inWorkingDirectory;
+	}
+
+	/** The home folder; null when the system gives none (Node throws when HOME is unset and the user has no passwd entry). */
+	static function homeFolder():Null<String> {
+		try {
+			final home = Os.homedir();
+			return home.length == 0 ? null : home;
+		} catch (_:Exception) {
+			return null;
+		} catch (_:Error) {
+			return null;
+		}
 	}
 
 	/** `path` resolved, and also its real path when that differs (a symlinked temporary directory, as macOS /var is). */

@@ -56,6 +56,9 @@ a message are named as `source` names them. The terminal output must be
 exactly the hand-written lines, which start with `path:line:column:`; there,
 a file outside the project, and an absolute path that a message quotes, keep
 their absolute paths.
+
+Last, `wphx doctor --json` in the plugin and the JSON error of a command that
+finds no project directory must hold no such path either.
 """
 
 from __future__ import annotations
@@ -171,7 +174,8 @@ MACRO_EXCEPTION = SITE_HEADER + (
     "\t}\n"
     "}\n"
 )
-# A macro whose exception quotes two absolute paths: Haxe's StdTypes.hx and a project file.
+# A macro whose exception quotes two absolute paths, Haxe's StdTypes.hx and a project file, and three REST routes
+# that name no file and must stay as they are (on macOS, /users exists, so /users/me has an existing parent).
 BOOM_MACRO = (
     "package pos.check;\n"
     "\n"
@@ -181,7 +185,8 @@ BOOM_MACRO = (
     "final class Boom {\n"
     "\tpublic static macro function go():Expr {\n"
     '\t\tfinal std = sys.FileSystem.fullPath(Context.resolvePath("StdTypes.hx"));\n'
-    '\t\tthrow new haxe.Exception("macro failed reading " + std + " and " + sys.FileSystem.fullPath("src/pos/check/Site.hx"));\n'
+    '\t\tfinal site = sys.FileSystem.fullPath("src/pos/check/Site.hx");\n'
+    '\t\tthrow new haxe.Exception("macro failed reading " + std + " and " + site + "; the routes /wp-json/acme/v1, /users/me and /dev/v1 stay");\n'
     "\t}\n"
     "}\n"
 )
@@ -575,14 +580,15 @@ class Checks:
                 f"{site}:10: characters 27-30 : ... want: (...) -> Null<...>"
             },
         )
-        # Boom.hx line 9 is "\t\tthrow new haxe.Exception(...);": throw takes columns 3 to 7. Site.hx line 9 is
+        # Boom.hx line 10 is "\t\tthrow new haxe.Exception(...);": throw takes columns 3 to 7. Site.hx line 9 is
         # "\t\tBoom.go();": the call takes columns 3 to 11. The exception's text quotes the absolute paths of
         # StdTypes.hx and of Site.hx: JSON names them <haxe-std>/StdTypes.hx and src/pos/check/Site.hx in
-        # `problem`, `errors` and `message`; the terminal keeps them absolute.
+        # `problem`, `errors` and `message`; the terminal keeps them absolute. The routes stay in both.
         boom = "src/pos/check/Boom.hx"
-        thrown = {"path": boom, "origin": "project", "line": 9, "column": 3, "endLine": 9, "endColumn": 8}
+        thrown = {"path": boom, "origin": "project", "line": 10, "column": 3, "endLine": 10, "endColumn": 8}
         called = {"path": site, "origin": "project", "line": 9, "column": 3, "endLine": 9, "endColumn": 12}
-        quoted = f"Uncaught exception macro failed reading <haxe-std>/StdTypes.hx and {site}"
+        routes = "; the routes /wp-json/acme/v1, /users/me and /dev/v1 stay"
+        quoted = f"Uncaught exception macro failed reading <haxe-std>/StdTypes.hx and {site}{routes}"
         self.case(
             "a macro exception that quotes absolute paths",
             self.plugin,
@@ -591,8 +597,8 @@ class Checks:
             thrown,
             [
                 re.compile(
-                    rf"{re.escape(boom)}:9:3: wphx WPHX2002 \[{STAGE}\]: Uncaught exception macro failed reading "
-                    rf"(?P<std>/\S+/std)/StdTypes\.hx and (?P<project>/\S+)/{re.escape(site)}"
+                    rf"{re.escape(boom)}:10:3: wphx WPHX2002 \[{STAGE}\]: Uncaught exception macro failed reading "
+                    rf"(?P<std>/\S+/std)/StdTypes\.hx and (?P<project>/\S+)/{re.escape(site)}{re.escape(routes)}"
                 ),
                 f"{site}:9:3: Called from here",
                 FIX,
@@ -600,7 +606,7 @@ class Checks:
             expected_fields={
                 "problem": quoted,
                 "errors": [{"message": quoted, "source": thrown}, {"message": "Called from here", "source": called}],
-                "message": f"{boom}:9: characters 3-8 : {quoted}\n{site}:9: characters 3-12 : Called from here",
+                "message": f"{boom}:10: characters 3-8 : {quoted}\n{site}:9: characters 3-12 : Called from here",
             },
             extra_files={"src/pos/check/Boom.hx": BOOM_MACRO},
         )
@@ -695,6 +701,35 @@ class Checks:
         )
 
 
+    def other_output(self) -> None:
+        """`wphx doctor --json` and the JSON error of a command outside a project name no file by its absolute path."""
+        runs = {
+            "doctor --json": subprocess.run(
+                self.executable + ["doctor", "--json"], cwd=self.plugin, text=True, capture_output=True, check=False, timeout=600
+            ),
+            "a scaffold into a missing directory": subprocess.run(
+                self.executable + ["new", "plugin", "pos-other", "--project", str(self.plugin.parent / "missing" / "here"), "--json"],
+                text=True,
+                capture_output=True,
+                check=False,
+                timeout=600,
+            ),
+        }
+        for name, run in runs.items():
+            documents = [json.loads(line) for line in (run.stdout + run.stderr).splitlines() if line.startswith("{")]
+            problems = [] if documents else ["it printed no JSON"]
+            for document in documents:
+                try:
+                    self.contract.validate_no_machine_paths(document, name, self.machine_roots)
+                except Exception as error:  # the contract module's ContractError
+                    problems.append(str(error))
+            if problems:
+                self.failures.append(name + ": " + "; ".join(problems))
+                print(f"✗ {name}")
+            else:
+                print(f"✓ {name}")
+
+
 def main() -> None:
     executable = [sys.argv[1]] if len(sys.argv) > 1 else ["node", str(PACKAGE / "build/wphx.js")]
     check_parser()
@@ -702,6 +737,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="wordpresshx-diagnostic-positions-", dir=temporary_parent) as directory:
         checks = Checks(executable, Path(directory).resolve())
         checks.run()
+        checks.other_output()
     if checks.failures:
         raise SystemExit("diagnostic position checks failed:\n" + "\n".join(checks.failures))
     print("diagnostic position checks passed")

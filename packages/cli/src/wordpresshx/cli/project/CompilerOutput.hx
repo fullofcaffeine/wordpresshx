@@ -31,6 +31,17 @@ class CompilerOutput {
 		return HaxeReport.read(stderr, file -> paths.locate(file, cwd));
 	}
 
+	/**
+		A compile's transcript, for the failure's message: the project's
+		files relative to the project root, as the error lines show them, and
+		every other file by its absolute path, which the terminal shows so
+		that an editor can open it. Machine output names those files with the
+		failure's `paths` (CliEventStream).
+	**/
+	public static function transcript(context:ProjectContext, text:String):String {
+		return StringTools.replace(text, context.bootstrap.root + "/", "");
+	}
+
 	public static function root(path:String, token:String, origin:SourceOrigin):NamedRoot {
 		return MachinePaths.root(path, token, origin);
 	}

@@ -354,7 +354,7 @@ class PluginEditorBuild {
 					if (StringTools.trim(line).length > 0 && line.indexOf(" : Warning : ") < 0) line
 			];
 			final paths = editorPaths(context, sdk, root);
-			final transcript = paths.text(errors.join("\n"));
+			final transcript = CompilerOutput.transcript(context, errors.join("\n"));
 			final hints = serverModuleHints(context, entry, transcript);
 			// The hints name project files relative to the project root; CompilerOutput finds them there.
 			final positioned = CompilerOutput.errors(paths, hints.concat([Std.string(result.stderr)]).join("\n"), Path.join(sdk, "packages/gutenberg"));
@@ -521,7 +521,7 @@ class PluginEditorBuild {
 		});
 		if (result.error != null || result.status != 0) {
 			final paths = editorPaths(context, sdk, compilation.root);
-			final transcript = paths.text(StringTools.trim(Std.string(result.stdout) + "\n" + Std.string(result.stderr)));
+			final transcript = CompilerOutput.transcript(context, StringTools.trim(Std.string(result.stdout) + "\n" + Std.string(result.stderr)));
 			throw new CliFailure("WPHX3503", "the official WordPress editor bundle failed: " + transcript, 6, "asset-build", compilation.entryPath,
 				["Rerun wphx build; report the transcript if the generated TSX does not bundle."], null, null, paths);
 		}

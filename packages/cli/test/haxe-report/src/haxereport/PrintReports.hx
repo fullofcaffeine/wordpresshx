@@ -20,9 +20,9 @@ import wordpresshx.cli.SourcePosition.SourceOrigin;
 	a build stage /stage (`<wphx-api>`), a home folder with a space in its
 	name /work/John Smith (a home folder, as the namer sees it), whose
 	haxe/std directory is Haxe's standard
-	library (`<haxe-std>`); any other file below /opt, on a drive or on a UNC
-	share is named by its file name, and any other path, such as a REST
-	route, gets no name.
+	library (`<haxe-std>`), and `~/` is that home folder; any other file
+	below /opt, on a drive or on a UNC share is named by its file name, and
+	any other path, such as a REST route, gets no name.
 **/
 final class PrintReports {
 	static final CASES:Array<{name:String, output:String}> = [
@@ -85,13 +85,21 @@ final class PrintReports {
 		{name: "the project root itself", text: "the project /project has no plugin"},
 		{name: "a drive and a UNC share", text: "C:\\work\\src\\Main.hx:5: x and \\\\srv\\share\\StdTypes.hx"},
 		{
+			name: "a haxelib version directory with commas, and paths in a list",
+			text: "/opt/haxelib/foo/1,2,3/src/Foo.hx:3: x, then /opt/b/c.hx, /opt/d/e.hx,/opt/f/g.hx"
+		},
+		{name: "paths after a colon", text: "PATH=/opt/a/bin:/opt/b/bin"},
+		{name: "a file URL", text: "at file:///project/src/a/Main.hx:1:2"},
+		{name: "a path from the home folder", text: "npm log in ~/haxe/std/StdTypes.hx"},
+		{
 			name: "text that holds no path of this machine",
 			text: "http://127.0.0.1:8888/wp-admin/, src/a/B.hx, <haxe-std>/StdTypes.hx, a/b, /wp-json/acme/v1 and /projectx/src/A.hx"
 		}
 	];
 
 	/** The name MachinePaths would give `path`, or null for a path that names no file of this machine. */
-	static function name(path:String):Null<String> {
+	static function name(found:String):Null<String> {
+		final path = StringTools.startsWith(found, "~/") ? "/work/John Smith" + found.substr(1) : found;
 		if (path == "/project") {
 			return ".";
 		}

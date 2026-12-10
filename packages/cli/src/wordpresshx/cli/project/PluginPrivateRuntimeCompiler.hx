@@ -892,7 +892,7 @@ class PluginPrivateRuntimeCompiler {
 		final paths = CompilerOutput.paths(context, [
 			CompilerOutput.root(Path.join(root, "source"), "<wphx-api>", SourceOrigin.Generated)
 		]);
-		final redacted = paths.text(StringTools.trim(Std.string(result.stdout) + Std.string(result.stderr)));
+		final redacted = CompilerOutput.transcript(context, StringTools.trim(Std.string(result.stdout) + Std.string(result.stderr)));
 		return invalid(redacted.length == 0 ? fallback : redacted, CompilerOutput.errors(paths, Std.string(result.stderr), workingDirectory), paths);
 	}
 }

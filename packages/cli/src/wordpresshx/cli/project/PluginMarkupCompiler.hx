@@ -288,7 +288,7 @@ class PluginMarkupCompiler {
 					CompilerOutput.root(sdk, "<browser-sdk>", SourceOrigin.External),
 					CompilerOutput.root(reflaxe, "<reflaxe>", SourceOrigin.External)
 				]);
-				final transcript = paths.text(errors.join("\n"));
+				final transcript = CompilerOutput.transcript(context, errors.join("\n"));
 				final positioned = CompilerOutput.errors(paths, Std.string(result.stderr), Path.join(sdk, "packages/hxx"));
 				throw new CliFailure("WPHX2002", transcript.length == 0 ? "markup package typing failed" : transcript, 6, "haxe-typing-and-plan",
 					markupDirectory, [

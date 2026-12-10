@@ -131,7 +131,7 @@ class CompilerRunner {
 			final raw = Std.string(result.stderr);
 			final paths = CompilerOutput.paths(context, [CompilerOutput.root(invocation.sourceRoot, "<wphx-api>", SourceOrigin.Generated)]);
 			final errors = CompilerOutput.errors(paths, raw, context.bootstrap.root);
-			final redacted = StringTools.trim(paths.text(raw));
+			final redacted = StringTools.trim(CompilerOutput.transcript(context, raw));
 			PluginMacroRuntime.discard(invocation);
 			final message = redacted.length == 0 ? "Haxe typing failed" : redacted;
 			final failure = new CliFailure("WPHX2002", message, 6, "haxe-typing-and-plan", null,

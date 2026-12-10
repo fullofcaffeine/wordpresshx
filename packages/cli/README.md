@@ -775,12 +775,14 @@ each note with its own `source`:
   `haxelib.json`), or `<external>/` with the file name alone for any other
   file. A text names a file the same way that `source` does, so Haxe's
   `.../haxe/versions/4.3.7/std/haxe/ds/StringMap.hx:46:` becomes
-  `<haxe-std>/haxe/ds/StringMap.hx:46:` in `message`. In a text, an absolute
-  path is a file of your machine when it is below the project, a named root,
-  your home folder or the temporary folder, or when it has two segments or
-  more and it or its parent folder exists. Any other absolute path, such as a
-  REST route (`/wp-json/acme/v1`) or a URL, stays as it is. The terminal shows
-  absolute paths instead, where an editor opens them.
+  `<haxe-std>/haxe/ds/StringMap.hx:46:` in `message`. A `~/` path and a
+  `file://` URL of a path are named the same way. In a text, an absolute path
+  is a file of your machine when it is below the project, a named root, your
+  home folder or the temporary folder, when it has two segments or more and
+  exists, or when it has three segments or more and its parent folder exists.
+  Every other absolute path, such as a REST route (`/wp-json/acme/v1`,
+  `/users/me`), stays as it is, and so does a URL. The terminal shows absolute
+  paths instead, where an editor opens them.
 - The diagnostic points at the first error in a project file, or else at the
   first error with a position. Warnings, and the `... ` lines that continue a
   warning, are not errors. Lines that Haxe prints on stdout, such as `trace`
@@ -810,7 +812,9 @@ private PHP compile sees, an error in the editor package, an override in the
 editor package whose note is in a Haxe library, and code that reflaxe.php
 refuses), each with a hand-written position in `source`, in the notes and on
 the terminal lines. In each run, no string of any JSON event may hold an
-absolute path, the home folder or the test's temporary folder
+absolute path, the home folder or the test's temporary folder, and the same
+holds for `wphx doctor --json`, the JSON error of a command outside a project,
+and every `wphx test --json` run of `test-wphx-test.py`
 (`validate_no_machine_paths` in `scripts/project-cli/test-contract.py`, which
 also checks the contract's event fixtures and refuses eight events that leak
 a path).

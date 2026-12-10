@@ -162,7 +162,7 @@ class ProjectTests {
 	/** A compile error, or an exception outside a test, such as in a static initializer. */
 	static function haxeError(context:ProjectContext, raw:String, stderr:String, apiRoot:String):CliFailure {
 		final paths = CompilerOutput.paths(context, [CompilerOutput.root(apiRoot, "<wphx-api>", SourceOrigin.Generated)]);
-		final redacted = StringTools.trim(paths.text(raw));
+		final redacted = StringTools.trim(CompilerOutput.transcript(context, raw));
 		if (MISSING_BODY.match(redacted)) {
 			return new CliFailure("WPHX2002",
 				"the tests call "
