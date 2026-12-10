@@ -1823,7 +1823,7 @@ def run(runtime_root: Path) -> dict[str, object]:
             ),
             (
                 source.replace("WordPress.plugin();", 'WordPress.plugin({version: "latest"});'),
-                "WPHX7029",
+                "WPHX7018",
             ),
             (
                 source.replace(

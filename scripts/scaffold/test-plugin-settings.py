@@ -705,31 +705,31 @@ COMPILE_TAMPERING = (
     # methods. Two fields swapped, with their options:
     (
         SWAP_TEXT_AND_SHOUT,
-        "WPHX7024",
+        "WPHX7005",
         f"src/greeting/settings/GreetingSettings.hx:{source_line(GREETING_SETTINGS_SOURCE, TEXT_FIELD)}:",
-        'The plugin plan records setting 1 of greeting.settings.GreetingSettings as {"field":"shout",',
+        'WPHX7005: The plugin plan has setting 1 of `greeting.settings.GreetingSettings` as `{"field":"shout",',
     ),
     # The text's sanitize method dropped. The @:build line moves Site.hx down one line.
     (
         pattern(r'"sanitize":\{"className":"greeting\.settings\.Greeting",[^\]]*\][^\]]*\][^}]*\}', '"sanitize":null'),
-        "WPHX7025",
+        "WPHX7005",
         f"src/greeting/settings/Site.hx:{source_line(SITE_SOURCE, GREETING_PAGE_ENTRY) + 1}:",
-        "The plugin plan records the sanitize method of GreetingSettings.text as null, but the source declares "
-        '{"className":"greeting.settings.Greeting","methodName":"cleanText",',
+        "WPHX7005: The plugin plan has the sanitize method of `GreetingSettings.text` as `null`, but the source declares "
+        '`{"className":"greeting.settings.Greeting","methodName":"cleanText",',
     ),
     # A changed default.
     (
         install('"kind":{"default":"Hello","type":"text"}', '"kind":{"default":"Howdy","type":"text"}'),
-        "WPHX7024",
+        "WPHX7005",
         f"src/greeting/settings/GreetingSettings.hx:{source_line(GREETING_SETTINGS_SOURCE, TEXT_FIELD)}:",
-        'The plugin plan records setting 1 of greeting.settings.GreetingSettings as {"field":"text","kind":{"default":"Howdy",',
+        'WPHX7005: The plugin plan has setting 1 of `greeting.settings.GreetingSettings` as `{"field":"text","kind":{"default":"Howdy",',
     ),
     # A text setting without a sanitize method turned into a checkbox.
     (
         install('"field":"signature","kind":{"default":"","type":"text"}', '"field":"signature","kind":{"default":false,"type":"checkbox"}'),
-        "WPHX7024",
+        "WPHX7005",
         f"src/greeting/settings/SignatureSettings.hx:{source_line(SIGNATURE_SETTINGS_SOURCE, SIGNATURE_FIELD)}:",
-        'The plugin plan records setting 1 of greeting.settings.SignatureSettings as {"field":"signature","kind":{"default":false,',
+        'WPHX7005: The plugin plan has setting 1 of `greeting.settings.SignatureSettings` as `{"field":"signature","kind":{"default":false,',
     ),
 )
 
@@ -907,9 +907,10 @@ def build_settings_only(cli: list[str], parent: Path) -> None:
     position = f"src/notes/page/Site.hx:{source_line(tampered, chr(9) + 'public static final definition')}:"
     if (
         result.returncode != 6
-        or [item["code"] for item in diagnostics] != ["WPHX7021"]
+        or [item["code"] for item in diagnostics] != ["WPHX7005"]
         or position not in message
-        or "WPHX7021: The plugin plan records 0 settings pages, but the source lists notes.page.NoteSettings as page 1" not in message
+        or "WPHX7005: The plugin plan lists 0 settings pages, but `WordPress.plugin` declares `notes.page.NoteSettings` as page 1"
+        not in message
     ):
         raise SystemExit(f"a plan without the settings page was not refused at {position}:\n{result.stdout}\n{result.stderr}")
     if tree(project / "build") != published:

@@ -51,7 +51,14 @@ class BlockWrapperRoot {
 					returns(fn.expr, value -> if (!wrapperRoot(value)) broken.push(value));
 					// Reported, not thrown: a thrown error would add a "Build failure" line at the rule's install site.
 					if (broken.length > 0) {
-						PluginErrors.BlockRootNotOneElement.report(problem(block, className), broken[0].pos);
+						PluginErrors.BlockRootNotOneElement.report("`"
+							+ className
+							+ "` returns "
+							+ returned(broken[0])
+							+ " here, but the dynamic block `"
+							+ block
+							+ "` needs one element at the top to carry its wrapper attributes",
+							broken[0].pos);
 					}
 				case _:
 			}
@@ -79,13 +86,34 @@ class BlockWrapperRoot {
 		return markup != null && oneRoot(HxxParserAdapter.parseSyntax(markup));
 	}
 
-	static function problem(block:String, renderFunction:String):String {
-		return "The dynamic block "
-			+ block
-			+ " renders with "
-			+ renderFunction
-			+ ", which returns here something other than one element: the generated PHP adds core's block wrapper attributes "
-			+ "(get_block_wrapper_attributes()) to the root element of the markup, as a render.php does";
+	/** What a refused return gives, for the report: a call, `<if>` or text at the top of its markup, or how many elements or parts are there. */
+	static function returned(value:Expr):String {
+		final markup = markupLiteral(value);
+		if (markup == null) {
+			return "`" + ExprTools.toString(value) + "`";
+		}
+		var items = significant(HxxParserAdapter.parseSyntax(markup));
+		// A fragment at the top is not an element: what it holds is at the top.
+		if (items.length == 1) {
+			switch items[0].kind {
+				case Node(node) if (node.name.value == FRAGMENT && node.children != null):
+					items = significant(node.children);
+				case _:
+			}
+		}
+		if (items.length != 1) {
+			final elements = Lambda.count(items, item -> item.kind.match(Node(_)));
+			return items.length + (elements == items.length ? " elements" : " parts") + " at the top of its markup";
+		}
+		return switch items[0].kind {
+			case If(_, _, _): "`<if>` at the top of its markup";
+			case For(_, _): "`<for>` at the top of its markup";
+			case Switch(_, _): "`<switch>` at the top of its markup";
+			case Let(_, _): "`<let>` at the top of its markup";
+			case Text(_): "text at the top of its markup";
+			case Expression(_) | ChildSpread(_): "a value at the top of its markup";
+			case Node(_): "markup without one element at the top";
+		};
 	}
 
 	/**

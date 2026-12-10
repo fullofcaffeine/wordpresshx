@@ -15,14 +15,18 @@ Haxe 4.3 output (notes, multi-line messages, `lines a-b`, a positionless
 error, codes in messages, generated and external files), and its output must
 equal test/haxe-report/expected/reports.txt.
 
-Then nine real compiles, each a `wphx check` that fails, run once with
+Then ten real compiles, each a `wphx check` that fails, run once with
 `--json` and once for a terminal:
 
 - a type error in a project file, with Haxe's note about the argument;
 - an error that the WordPress.plugin macro reports (an inline hook callback);
 - a WordPress.plugin check with its own code (an http updateUri): the
-  diagnostic's `code` is that code and its only remediation is the check's
-  fix, in JSON and on the terminal;
+  diagnostic's `code` is that code, `problem` its problem, its only
+  remediation the check's fix, `reference` the README's entry for the code,
+  and `errors` the error with its code and fix, in JSON and on the terminal;
+- two errors with codes, from a project macro that stands in for a check
+  reporting several: each prints its own fix under it on the terminal, and
+  `errors` carries both;
 - a parse error;
 - a project macro's warning of two lines, then its error at another place;
 - an override whose note points into Haxe's standard library;
@@ -30,7 +34,7 @@ Then nine real compiles, each a `wphx check` that fails, run once with
 - an error in the editor package, which Genes compiles;
 - code in the markup package that reflaxe.php refuses.
 
-The first seven change files of a plugin that `wphx new plugin` creates; the
+The first eight change files of a plugin that `wphx new plugin` creates; the
 last two add a module the test owns to a copy of the files Git tracks in
 examples/first-vertical (the editor case also imports it in RecipeEditor.hx,
 after the package line), so edits to the example cannot move them.
@@ -85,6 +89,31 @@ CODED_ERROR = SITE_HEADER + (
     '\tpublic static final definition = WordPress.plugin({updateUri: "http://updates.example.com/pos-check/"});\n'
     "}\n"
 )
+TWO_CHECKS = SITE_HEADER + (
+    "\tpublic static final definition = WordPress.plugin();\n"
+    "\n"
+    "\tstatic function use():Void {\n"
+    "\t\tTwice.refuse(1, 2);\n"
+    "\t}\n"
+    "}\n"
+)
+# Stands in for a check of the project API that reports several errors and goes
+# on typing (Context.reportError), as the block wrapper root rule does.
+TWICE_MACRO = (
+    "package pos.check;\n"
+    "\n"
+    "import haxe.macro.Context;\n"
+    "import haxe.macro.Expr;\n"
+    "\n"
+    "final class Twice {\n"
+    "\tpublic static macro function refuse(first:Expr, second:Expr):Expr {\n"
+    '\t\tContext.reportError("WPHX7006: `WordPress.plugin` sets `hooks` twice. Fix: Remove one of the two `hooks` fields.", first.pos);\n'
+    '\t\tContext.reportError("WPHX7011: `WordPress.plugin` sets `restNamespace` but declares no routes. Fix: Remove `restNamespace`.", second.pos);\n'
+    "\t\treturn macro null;\n"
+    "\t}\n"
+    "}\n"
+)
+CHECK_REFERENCE = "https://github.com/fullofcaffeine/wordpresshx/blob/main/packages/cli/README.md#"
 PARSE_ERROR = SITE_HEADER + (
     "\tpublic static final definition = WordPress.plugin();\n"
     "\n"
@@ -257,6 +286,7 @@ class Checks:
         *,
         expected_notes: list[dict[str, object]] | None = None,
         expected_remediations: list[str] | None = None,
+        expected_fields: dict[str, object] | None = None,
         extra_files: dict[str, str] | None = None,
         code: str = "WPHX2002",
         stage: str = STAGE,
@@ -298,6 +328,9 @@ class Checks:
                 problems.append(f"notes are {diagnostic.get('notes')!r}, expected {expected_notes!r}")
             if expected_remediations is not None and diagnostic.get("remediations") != expected_remediations:
                 problems.append(f"remediations are {diagnostic.get('remediations')!r}, expected {expected_remediations!r}")
+            for field, value in (expected_fields or {}).items():
+                if diagnostic.get(field) != value:
+                    problems.append(f"{field} is {diagnostic.get(field)!r}, expected {value!r}")
         if human_run.returncode != 6:
             problems.append(f"wphx check exited {human_run.returncode}, expected 6")
         lines = human_run.stderr.splitlines()
@@ -346,24 +379,65 @@ class Checks:
             ],
         )
         # A check of the project API with a stable code (wordpresshx._internal.PluginErrors): the diagnostic takes
-        # its code, and its fix is the only remediation. Line 6: the URI literal starts after one tab and 62
-        # characters, at column 64, and its closing quote is column 102.
+        # its code, its problem, its fix as the only remediation, and the README's entry for the code. Line 6: the
+        # URI literal starts after one tab and 62 characters, at column 64, and its closing quote is column 102.
+        uri = {"path": site, "origin": "project", "line": 6, "column": 64, "endLine": 6, "endColumn": 103}
+        problem = "`updateUri` is `http://updates.example.com/pos-check/`, which does not start with `https://`."
+        fix = "Set `updateUri` to `https://updates.example.com/pos-check/`."
         self.case(
             "a WordPress.plugin check with its own code and fix",
             self.plugin,
             site,
             CODED_ERROR,
-            {"path": site, "origin": "project", "line": 6, "column": 64, "endLine": 6, "endColumn": 103},
-            [
-                f"{site}:6:64: wphx WPHX7009 [{STAGE}]: WordPress.plugin updateUri `http://updates.example.com/pos-check/` is not "
-                "an https URI with a host; without updateUri the plugin header says `Update URI: false`, which stops "
-                "WordPress.org from offering a plugin with the same slug as an update.",
-                "  fix: Use an https URI with a host, such as https://updates.example.com/my-plugin/, or remove updateUri.",
-            ],
+            uri,
+            [f"{site}:6:64: wphx WPHX7009 [{STAGE}]: {problem}", f"  fix: {fix}"],
             code="WPHX7009",
-            expected_remediations=[
-                "Use an https URI with a host, such as https://updates.example.com/my-plugin/, or remove updateUri."
+            expected_remediations=[fix],
+            expected_fields={
+                "problem": problem,
+                "reference": CHECK_REFERENCE + "wphx7009",
+                "errors": [{"message": f"WPHX7009: {problem} Fix: {fix}", "code": "WPHX7009", "problem": problem, "fix": fix, "source": uri}],
+            },
+        )
+        # Two errors with codes: each shows its own problem and fix under it, the second with its code, and the JSON
+        # carries both. Line 9 is "\t\tTwice.refuse(1, 2);": 1 is column 16 and 2 is column 19.
+        first = {"path": site, "origin": "project", "line": 9, "column": 16, "endLine": 9, "endColumn": 17}
+        second = {"path": site, "origin": "project", "line": 9, "column": 19, "endLine": 9, "endColumn": 20}
+        self.case(
+            "two check errors, each with its own fix",
+            self.plugin,
+            site,
+            TWO_CHECKS,
+            first,
+            [
+                f"{site}:9:16: wphx WPHX7006 [{STAGE}]: `WordPress.plugin` sets `hooks` twice.",
+                "  fix: Remove one of the two `hooks` fields.",
+                f"{site}:9:19: WPHX7011: `WordPress.plugin` sets `restNamespace` but declares no routes.",
+                "  fix: Remove `restNamespace`.",
             ],
+            code="WPHX7006",
+            expected_remediations=["Remove one of the two `hooks` fields."],
+            expected_fields={
+                "problem": "`WordPress.plugin` sets `hooks` twice.",
+                "reference": CHECK_REFERENCE + "wphx7006",
+                "errors": [
+                    {
+                        "message": "WPHX7006: `WordPress.plugin` sets `hooks` twice. Fix: Remove one of the two `hooks` fields.",
+                        "code": "WPHX7006",
+                        "problem": "`WordPress.plugin` sets `hooks` twice.",
+                        "fix": "Remove one of the two `hooks` fields.",
+                        "source": first,
+                    },
+                    {
+                        "message": "WPHX7011: `WordPress.plugin` sets `restNamespace` but declares no routes. Fix: Remove `restNamespace`.",
+                        "code": "WPHX7011",
+                        "problem": "`WordPress.plugin` sets `restNamespace` but declares no routes.",
+                        "fix": "Remove `restNamespace`.",
+                        "source": second,
+                    },
+                ],
+            },
+            extra_files={"src/pos/check/Twice.hx": TWICE_MACRO},
         )
         # Line 9 is "\t\tvar count = ;": Haxe stops at the semicolon, column 15.
         self.case(
