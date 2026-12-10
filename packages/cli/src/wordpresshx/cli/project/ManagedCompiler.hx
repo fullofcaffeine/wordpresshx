@@ -25,6 +25,9 @@ class ManagedCompiler {
 	/** An information line: something works, but more slowly than it could. */
 	final note:String->Void;
 
+	/** A warning that the server returned a result a direct compile contradicts (`serverWrong`). */
+	final wrong:String->Void;
+
 	var child:Null<SpawnedProcess>;
 	var port:Null<Int>;
 
@@ -36,6 +39,9 @@ class ManagedCompiler {
 
 	/** Whether `haxe` on PATH, which starts the server, is the Lix shim: see `resolveClient`. */
 	var lixServer = false;
+
+	/** Whether the last typing compile of this session wrote a plugin plan. */
+	var planned = false;
 
 	/** Whether this session reported why its requests cannot use the Lix shim's binary: once per session. */
 	var clientReported = false;
@@ -51,9 +57,10 @@ class ManagedCompiler {
 	var childExited = false;
 	var closed = false;
 
-	public function new(warning:String->Void, note:String->Void) {
+	public function new(warning:String->Void, note:String->Void, wrong:String->Void) {
 		this.warning = warning;
 		this.note = note;
+		this.wrong = wrong;
 	}
 
 	/** Callback arguments are cache available and newly started. **/
@@ -80,20 +87,20 @@ class ManagedCompiler {
 	}
 
 	public function typeProject(context:ProjectContext):Void {
-		var current = session;
+		final current = session;
 		if (!ready || child == null || current == null || compatibilityDigest != serverDigest(context)) {
-			CompilerRunner.typeProject(context);
+			typeDirectly(context);
 			return;
 		}
 		if (!current.intact()) {
-			// Someone removed or replaced the private directory: continue in a new one,
-			// where the server types the compile-time API once again.
-			final port = current.port;
-			final haxe = current.haxe;
-			final throughShim = current.lixServer;
-			removeSession();
-			current = CompileServerSession.create(port, haxe, throughShim);
-			session = current;
+			// Someone removed or replaced the private directory. The settings check and the private PHP compile
+			// run in its `work` folders, so the server's working directory may be gone with it, and a Haxe 4.3.7
+			// server whose working directory is gone answers every later request with status 0 and no output.
+			// A new directory cannot repair that: drop the server; the next build starts a new one.
+			warning("the compile server's private directory was removed or changed; this build compiles directly and the next build starts a new compile server");
+			abandon();
+			typeDirectly(context);
+			return;
 		}
 		try {
 			CompilerRunner.typeProjectWithServer(context, current);
@@ -106,8 +113,52 @@ class ManagedCompiler {
 			}
 			warning("the owned Haxe cache stopped responding; this build is using direct compilation");
 			abandon();
-			CompilerRunner.typeProject(context);
+			typeDirectly(context);
+			return;
 		}
+		final root = context.bootstrap.root;
+		if (PluginCompilationRegistry.get(root) == null && (planned || livePlugin(context))) {
+			// No plan means "no plugin", but a server request can also end with status 0 without compiling
+			// (see above). The direct compile decides; publishing a project without its plugin would remove it.
+			typeDirectly(context);
+			if (PluginCompilationRegistry.get(root) != null) {
+				serverWrong("the compile server answered the typing compile without a plugin plan, but a direct compile of the same source wrote one; this build compiles directly and the next build starts a new compile server");
+				return;
+			}
+			// The direct compile agrees, but the server's answer never showed that it compiled at all: a server that
+			// answers without compiling would publish a later type error as a success. Drop it, at the cost of one
+			// new server when a plugin was really removed.
+			warning("the compile server answered the typing compile without a plugin plan, as a direct compile of the same source does, but that answer does not show that it compiled; the next build starts a new compile server");
+			abandon();
+			return;
+		}
+		planned = PluginCompilationRegistry.get(root) != null;
+	}
+
+	/**
+		Drop the server after it returned a result that a direct compile of
+		the same source contradicts; the next build starts a new one. The
+		session says so once for each time, with `WPHX2104`.
+	**/
+	public function serverWrong(message:String):Void {
+		wrong(message);
+		abandon();
+	}
+
+	/** The typing compile without the server, which also records whether it wrote a plan. */
+	function typeDirectly(context:ProjectContext):Void {
+		CompilerRunner.typeProject(context);
+		planned = PluginCompilationRegistry.get(context.bootstrap.root) != null;
+	}
+
+	/** Whether the generation that `wphx dev` last published has a plugin: an output root holds its plan. */
+	static function livePlugin(context:ProjectContext):Bool {
+		for (root in context.bootstrap.outputRoots) {
+			if (Fs.existsSync(Path.join(context.bootstrap.root, root.path, ".wphx/plugin-plan.json"))) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	public function shutdown(callback:Void->Void):Void {
