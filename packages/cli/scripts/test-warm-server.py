@@ -5,9 +5,9 @@ Run it after `npm --prefix packages/cli run build`:
 
     python3 packages/cli/scripts/test-warm-server.py [<wphx executable>]
 
-The default executable is packages/cli/build/wphx.js, run with node.
-`scripts/examples/test-quick-start.sh` runs this script with the wphx it
-builds and links.
+The default executable is packages/cli/build/wphx.js, run with node. CI runs
+this script in the plugins-rest-settings lane, with the wphx that the editor
+examples step builds.
 
 `wphx dev --services=none` types the plugin, checks its settings and compiles
 its private PHP through one `haxe --wait` server for the whole session. Haxe
