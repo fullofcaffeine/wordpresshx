@@ -627,7 +627,7 @@ class PluginPlanReader {
 			}
 			final groups = switch RestRules.check(route.path) {
 				case ValidPath(names): names;
-				case InvalidPath(reason): invalid("plugin route path " + reason);
+				case InvalidPath(problem): invalid("plugin route path " + RestRules.pathReason(problem));
 			};
 			switch route.permission {
 				case RouteCapability(capability) if (!RestRules.validCapability(capability)):

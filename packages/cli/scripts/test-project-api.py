@@ -40,15 +40,22 @@ Hooks without a reviewed contract are declared with Hook.declareAction and
 Hook.declareFilter. The positive fixture fixture.declared.Site must produce
 test/project-api/expected/declared-plan.json, which records each declared
 contract once, and the negative fixtures must fail for a bad hook name, a
+hook name that is not a literal, a
 hook that the adapter's own _doing_it_wrong() report fires, a reference
 initialized by a helper instead of the hook constructor, a callback that takes
 more arguments than the contract, a setting parameter in the place of a
 contract argument of the same name, a reviewed hook declared again, an argument type a callback cannot receive, an
-unnamed argument, a filter that does not return its first argument's type, an
+unnamed argument, two arguments with one name, an optional argument, a
+contract that is not a function type, a filter contract without arguments, a
+filter that does not return its first argument's type, an
 action that returns a value, a declaration without its contract type, a
 declaration of the other kind, a callback that does not fit the contract, a
 duplicate registration, one hook declared by two fields, and a hook reference
-made without Hook.declareFilter, which the registration checks again.
+made without Hook.declareFilter, which the registration checks again. A
+registration also fails for a `hooks` value that is not an array literal, a
+hook field that is not a hook, and a callback that is a variable, is in a
+module's secondary class, has a type parameter, or has a parameter without a
+type.
 
 Settings pages are checked the same way: the positive fixture must produce
 test/project-api/expected/settings-plan.json (two settings classes, one with
@@ -196,17 +203,17 @@ CORE_ABSENT_HOOKS = (
     "allowed_block_types",
 )
 
-TITLE_CONTRACT = "`the_title` (title:String, postId:Int)"
-ONE_CALL = "Each WordPress.plugin hooks entry must be exactly one Hook.action or Hook.filter call"
-CONSTANT_PRIORITY = (
-    "Hook priority must be a compile-time constant: an Int literal, Priority.Earliest, "
-    "Priority.Default, Priority.Late, or Priority.of(<Int literal>)"
+# A hooks entry that is not one registration; {} is the entry as the message quotes it.
+ONE_CALL = (
+    "WPHX7024: `hooks` entry `{}` is not a `Hook.action` or `Hook.filter` call. "
+    "Fix: Write the entry as one call, such as `Hook.filter(CoreHooks.theTitle, Titles.decorate)`."
 )
 
 # case: (line, source text under the error range or "lines A-B", message)
 # The end of every message about a plan that differs from the source it was written from.
 PLANNED = (
-    ". Fix: Remove any project macro or `#if` that changes `WordPress.plugin` between builds; if there is none, report "
+    ". Fix: Remove any project macro or `#if` that changes `WordPress.plugin` or the functions it names between builds; "
+    "if there is none, report "
     "it at https://github.com/fullofcaffeine/wordpresshx/issues."
 )
 
@@ -214,14 +221,24 @@ PLANNED = (
 def pcre_refusal(path: str, pattern: str, reason: str) -> re.Pattern[str]:
     """The message for a route pattern that PHP's PCRE refuses.
 
-    WordPressHx writes the path, the route pattern, and "which PHP's PCRE
-    refuses:" exactly. What follows is PCRE2's own reason and offset, which
-    differ between the PCRE2 versions that PHP releases bundle (the same
-    [z-a] is at offset 34 on one and 35 on another), so `reason` is a regular
-    expression for its shape.
+    WordPressHx writes the path, the route pattern, "which PHP's PCRE
+    refuses:" and the fix exactly. Between them is PCRE2's own reason and
+    offset, which differ between the PCRE2 versions that PHP releases bundle
+    (the same [z-a] is at offset 34 on one and 35 on another), so `reason` is
+    a regular expression for its shape.
     """
-    written = f"Rest.get path {path} gives WordPress the route pattern {pattern}, which PHP's PCRE refuses: "
-    return re.compile(re.escape(written) + reason)
+    written = f"WPHX7208: `Rest.get` path `{path}` gives WordPress the route pattern `{pattern}`, which PHP's PCRE refuses: "
+    fix = (
+        f". Fix: Rewrite the pattern in `{path}` with characters, escapes such as `\\xHH`, classes such as `[a-z-]`, "
+        "`(?:...)` groups and quantifiers."
+    )
+    return re.compile(re.escape(written) + reason + re.escape(fix))
+
+
+# The fix of every route path that is not literal text and values in braces.
+PATH_FIX = (
+    "Fix: Write the path as a `/` followed by literal text and values in braces, such as `/todos/{id}/{slug:[a-z-]+}`."
+)
 
 
 TR_INITIALIZER = (
@@ -256,148 +273,172 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "FilterWrongReturn": (
         6,
         "titleLength",
-        "Hook.filter callback negative.FilterWrongReturn.titleLength returns Int, but `the_title` filters a String value",
+        "WPHX7118: `Hook.filter` callback `negative.FilterWrongReturn.titleLength` returns `Int`, but `the_title` "
+        "filters a `String`. Fix: Change the return type of `negative.FilterWrongReturn.titleLength` to `String`.",
     ),
     "FilterVoidReturn": (
         6,
         "logTitle",
-        "Hook.filter callback negative.FilterVoidReturn.logTitle must return the filtered String value of `the_title`",
+        "WPHX7118: `Hook.filter` callback `negative.FilterVoidReturn.logTitle` returns `Void`, but `the_title` filters a "
+        "`String`. Fix: Change the return type of `negative.FilterVoidReturn.logTitle` to `String`.",
     ),
     "NullableFilterReturn": (
         6,
         "maybeTitle",
-        "Hook.filter callback negative.NullableFilterReturn.maybeTitle return must not be nullable in this profile",
+        "WPHX7039: `Hook.filter` callback `negative.NullableFilterReturn.maybeTitle` returns `Null<String>`, which may "
+        "be null. Fix: Change `Null<String>` to `String`.",
     ),
     "FilterWithoutValue": (
         6,
         "fixedTitle",
-        "Hook.filter callback negative.FilterWithoutValue.fixedTitle must accept the filtered value `title:String` as its first parameter",
+        "WPHX7117: `Hook.filter` callback `negative.FilterWithoutValue.fixedTitle` takes no parameters, but `the_title` "
+        "passes the filtered value `title:String` first. Fix: Add `title:String` as the first parameter of "
+        "`negative.FilterWithoutValue.fixedTitle`.",
     ),
     "ActionReturnsValue": (
         6,
         "boot",
-        "Hook.action callback negative.ActionReturnsValue.boot must return Void: "
-        "WordPress ignores the return value of an action callback",
+        "WPHX7022: `Hook.action` callback `negative.ActionReturnsValue.boot` returns `String`, which WordPress ignores. "
+        "Fix: Change the return type of `negative.ActionReturnsValue.boot` to `Void`.",
     ),
     "TooManyArguments": (
         6,
         "decorate",
-        "Hook.filter callback negative.TooManyArguments.decorate accepts 3 arguments, "
-        f"but WordPress passes at most 2 arguments to {TITLE_CONTRACT}",
+        "WPHX7033: `Hook.filter` callback `negative.TooManyArguments.decorate` takes 3 parameters, but WordPress passes "
+        "at most 2 arguments to `the_title`: `(title:String, postId:Int)`. Fix: Remove `suffix` from "
+        "`negative.TooManyArguments.decorate`.",
     ),
     "ActionWithArguments": (
         6,
         "boot",
-        "Hook.action callback negative.ActionWithArguments.boot accepts 1 argument, "
-        "but WordPress passes at most 0 arguments to `init` ()",
+        "WPHX7033: `Hook.action` callback `negative.ActionWithArguments.boot` takes 1 parameter, but WordPress "
+        "passes no arguments to `init`. Fix: Remove `stage` from `negative.ActionWithArguments.boot`.",
     ),
     "WrongArgumentType": (
         6,
         "decorate",
-        "Hook.filter callback negative.WrongArgumentType.decorate parameter postId has type String, "
-        "but `the_title` passes postId:Int at position 2",
+        "WPHX7036: `Hook.filter` callback `negative.WrongArgumentType.decorate` parameter `postId` has type `String`, "
+        "but `the_title` passes `postId:Int` at position 2. Fix: Change the type of `postId` to `Int`.",
     ),
     "OptionalArgument": (
         6,
         "decorate",
-        "Hook.filter callback negative.OptionalArgument.decorate parameter postId must be required; "
-        "WordPress passes an exact prefix of the hook arguments",
+        "WPHX7034: `Hook.filter` callback `negative.OptionalArgument.decorate` parameter `postId` is optional, but the "
+        "generated PHP always passes it. Fix: Remove the `?` or the default value of `postId`.",
     ),
     "DuplicateRegistration": (
         9,
         "Hook.filter(Hooks.theTitle, decorate, Priority.of(20))",
-        "Duplicate hook registration: negative.DuplicateRegistration.decorate is already registered on "
-        "`the_title` at priority 20; WordPress keeps one entry per callback and priority",
+        "WPHX7102: `negative.DuplicateRegistration.decorate` is already registered on `the_title` at priority `20`; "
+        "WordPress keeps one entry per callback and priority. Fix: Remove this registration of "
+        "`negative.DuplicateRegistration.decorate`.",
     ),
     "SharedAdapterName": (
         9,
         "NegativeTitles.decorate",
-        "Hook callbacks negative.SharedAdapterName.decorate and negative.NegativeTitles.decorate would share "
-        "one PHP adapter method name; PHP method names are case-insensitive, so rename one of them",
+        "WPHX7032: Hook callbacks `negative.SharedAdapterName.decorate` and `negative.NegativeTitles.decorate` "
+        "would both become the method `decorate` of the generated PHP. Fix: Rename "
+        "`negative.NegativeTitles.decorate`, such as to `decorateCallback`.",
     ),
     "AnonymousCallback": (
         6,
         "(title:String) -> title",
-        "Hook.filter callback must be a named public static method: WordPress removes a callback by its "
-        "exact identity, which an anonymous function does not have",
+        "WPHX7026: `Hook.filter` callback is the anonymous function `(title:String) -> title`, which has no name that "
+        "the generated PHP can call. Fix: Declare the callback as a named `public static function` and pass its name.",
     ),
     "PrivateCallback": (
         6,
         "decorate",
-        "Hook.filter callback must be a public static method on a primary project class",
+        "WPHX7027: `Hook.filter` callback `negative.PrivateCallback.decorate` is not `public`. Fix: Declare it as "
+        "`public static function decorate`.",
     ),
-    "RuntimePriority": (8, "late", CONSTANT_PRIORITY),
-    "KindMismatch": (6, "Hooks.theTitle", "`the_title` is a filter; register it with Hook.filter"),
+    "RuntimePriority": (
+        8,
+        "late",
+        "WPHX7103: Hook priority `late` is not a constant that wphx can read while it builds. Fix: Replace `late` with "
+        "an `Int` literal or a `Priority` constant, such as `20` or `Priority.Late`.",
+    ),
+    "KindMismatch": (
+        6,
+        "Hooks.theTitle",
+        "WPHX7101: `Hook.action` registers `the_title`, which is a filter. Fix: Replace `Hook.action` with `Hook.filter`.",
+    ),
     "StringHookName": (
         6,
         '"the_title"',
-        "Hook.filter requires a hook reference: a field of wordpresshx.CoreHooks, such as CoreHooks.theContent, or a "
-        "static field declared with Hook.declareFilter",
+        'WPHX7104: `Hook.filter` names its hook with `"the_title"`, not with a hook field. Fix: Replace `"the_title"` '
+        "with `Hooks.theTitle`.",
     ),
     # Declared contracts (Hook.declareAction, Hook.declareFilter): the field's
     # type is the contract, checked where it is declared.
     "DeclaredBadName": (
         6,
         '"Woo-Payment"',
-        "Hook.declareAction hook name `Woo-Payment` must use lowercase letters, digits, and underscores, such as "
-        '"woocommerce_payment_complete"',
+        "WPHX7107: Hook name `Woo-Payment` has `W`, which is not a lowercase letter, a digit or `_`. Fix: Rename the "
+        "hook to `woo_payment`.",
     ),
     "DeclaredReviewed": (
         6,
         '"the_title"',
-        "`the_title` has a reviewed contract; register Hooks.theTitle instead of declaring it",
+        "WPHX7109: `the_title` already has the contract `Hooks.theTitle`, which a declaration cannot replace. "
+        "Fix: Use `Hooks.theTitle` in place of this declaration.",
     ),
     "DeclaredArgumentType": (
         6,
         'Hook.declareFilter("hook_tracer_price")',
-        "Hook.declareFilter `hook_tracer_price` contract argument amount type Float has no native PHP type in this "
-        "profile; use String, Int, or Bool",
+        "WPHX7041: Argument `amount` of the `hook_tracer_price` contract has type `Float`, which the generated PHP "
+        "cannot pass. Fix: Change `Float` to `String`, `Int` or `Bool`.",
     ),
     "DeclaredUnnamedArgument": (
         6,
         'Hook.declareFilter("hook_tracer_badge")',
-        "Hook.declareFilter `hook_tracer_badge` contract argument 1 has no name; name each argument, as in "
-        "(label:String, count:Int) -> String",
+        "WPHX7112: Argument 1 of the `hook_tracer_badge` contract has no name. Fix: Name each argument of the contract, "
+        "such as `(label:String, count:Int) -> String`.",
     ),
     "DeclaredFilterReturn": (
         6,
         'Hook.declareFilter("hook_tracer_badge")',
-        "Hook.declareFilter `hook_tracer_badge` contract returns Int, but a filter returns its filtered value, the "
-        "first argument label:String",
+        "WPHX7116: The `hook_tracer_badge` contract returns `Int`, but a filter returns its first argument, "
+        "`label:String`. Fix: Change the result of the contract to `String`.",
     ),
     "DeclaredActionReturn": (
         6,
         'Hook.declareAction("woocommerce_payment_complete")',
-        "Hook.declareAction `woocommerce_payment_complete` contract returns Bool, but an action returns Void",
+        "WPHX7116: The `woocommerce_payment_complete` contract returns `Bool`, but an action returns `Void`. Fix: Change "
+        "the result of the contract to `Void`.",
     ),
     "DeclaredWithoutType": (
         6,
         'Hook.declareFilter("hook_tracer_badge")',
-        "Hook.declareFilter needs the hook's contract as the type of the field it initializes, as in public static "
-        'final priceHtml:FilterHook<(html:String) -> String> = Hook.declareFilter("woocommerce_get_price_html")',
+        'WPHX7106: `Hook.declareFilter("hook_tracer_badge")` initializes a field whose type is not a `FilterHook` with '
+        "the hook's contract. Fix: Give the field the hook's contract as its type, such as `FilterHook<(html:String) -> "
+        "String>`.",
     ),
     "DeclaredKindMismatch": (
         6,
         'Hook.declareAction("hook_tracer_badge")',
-        "Hook.declareAction makes an ActionHook, but the field is a FilterHook; use Hook.declareFilter",
+        "WPHX7101: `Hook.declareAction` initializes a `FilterHook` field. Fix: Replace `Hook.declareAction` with "
+        "`Hook.declareFilter`.",
     ),
     "DeclaredCallbackMismatch": (
         8,
         "decorate",
-        "Hook.filter callback negative.DeclaredCallbackMismatch.decorate parameter count has type String, but "
-        "`hook_tracer_badge` passes count:Int at position 2",
+        "WPHX7036: `Hook.filter` callback `negative.DeclaredCallbackMismatch.decorate` parameter `count` has type "
+        "`String`, but `hook_tracer_badge` passes `count:Int` at position 2. Fix: Change the type of `count` to `Int`.",
     ),
     "DeclaredDuplicateRegistration": (
         11,
         "Hook.filter(badge, NegativeTitles.decorate, Priority.Default)",
-        "Duplicate hook registration: negative.NegativeTitles.decorate is already registered on `hook_tracer_badge` "
-        "at priority 10; WordPress keeps one entry per callback and priority",
+        "WPHX7102: `negative.NegativeTitles.decorate` is already registered on `hook_tracer_badge` at priority `10`; "
+        "WordPress keeps one entry per callback and priority. Fix: Remove this registration of "
+        "`negative.NegativeTitles.decorate`.",
     ),
     "DeclaredTwice": (
         10,
         "sameBadge",
-        "`hook_tracer_badge` is declared twice, by negative.DeclaredTwice.badge and negative.DeclaredTwice.sameBadge; "
-        "declare a hook once and register each callback on that field",
+        "WPHX7110: `hook_tracer_badge` is declared twice, by `negative.DeclaredTwice.badge` and "
+        "`negative.DeclaredTwice.sameBadge`; one hook has one contract. Fix: Register this callback on "
+        "`negative.DeclaredTwice.badge` instead of `negative.DeclaredTwice.sameBadge`.",
     ),
     # Generated core contracts (wordpresshx.CoreHooks): a plugin may replace
     # one with its own declaration (fixture.redeclared.Site), but only as the
@@ -405,37 +446,43 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "CoreDeclaredOtherKind": (
         6,
         '"save_post"',
-        "`save_post` is a WordPress 7.0 action; declare it with Hook.declareAction",
+        "WPHX7101: `Hook.declareFilter` declares `save_post`, which is a WordPress action. Fix: Replace "
+        "`Hook.declareFilter` with `Hook.declareAction`.",
     ),
     # allowed_block_types is fired with apply_filters_deprecated, so it has no
     # contract and may be declared, but only as the filter it is.
     "CoreUncontractedKind": (
         6,
         '"allowed_block_types"',
-        "`allowed_block_types` is a WordPress 7.0 filter, and an action adapter would make apply_filters return null; "
-        "declare it with Hook.declareFilter",
+        "WPHX7101: `Hook.declareAction` declares `allowed_block_types`, which is a WordPress filter; an action would "
+        "make `apply_filters` return `null`. Fix: Replace `Hook.declareAction` with `Hook.declareFilter`.",
     ),
     # A filter whose value the docblock types as string[] is never a String,
     # Int or Bool, so no declaration of it can match.
     "CoreRefusedFilter": (
         6,
         '"body_class"',
-        "`body_class` cannot be declared: WordPress 7.0 documents its filtered value as `string[]`, which is never a "
-        "String, Int or Bool",
+        "WPHX7108: `body_class` cannot be declared: WordPress 7.0 documents its filtered value as `string[]`, which is "
+        "never a `String`, `Int` or `Bool`. Fix: Remove this declaration of `body_class`.",
     ),
     "CoreTooManyArguments": (
         7,
         "saved",
-        "Hook.action callback negative.CoreTooManyArguments.saved accepts 2 arguments, but the generated contract "
-        "CoreHooks.savePost passes at most 1 argument to `save_post` (postId:Int); its documentation names the "
-        "arguments it leaves out",
+        "WPHX7033: `Hook.action` callback `negative.CoreTooManyArguments.saved` takes 2 parameters, but "
+        "`CoreHooks.savePost` passes at most 1 argument to `save_post`: `(postId:Int)`. Fix: Remove `update` from "
+        "`negative.CoreTooManyArguments.saved`.",
     ),
-    "CoreKindMismatch": (7, "CoreHooks.theContent", "`the_content` is a filter; register it with Hook.filter"),
+    "CoreKindMismatch": (
+        7,
+        "CoreHooks.theContent",
+        "WPHX7101: `Hook.action` registers `the_content`, which is a filter. Fix: Replace `Hook.action` with "
+        "`Hook.filter`.",
+    ),
     "CoreWrongArgumentType": (
         7,
         "closed",
-        "Hook.filter callback negative.CoreWrongArgumentType.closed parameter postId has type String, but "
-        "`comments_open` passes postId:Int at position 2",
+        "WPHX7036: `Hook.filter` callback `negative.CoreWrongArgumentType.closed` parameter `postId` has type `String`, "
+        "but `comments_open` passes `postId:Int` at position 2. Fix: Change the type of `postId` to `Int`.",
     ),
     # The adapter reports a mismatch with _doing_it_wrong(), which fires all,
     # doing_it_wrong_run and doing_it_wrong_trigger_error: a callback on one of
@@ -443,53 +490,136 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "DeclaredUndeclarable": (
         7,
         '"doing_it_wrong_run"',
-        "Hook.declareAction cannot declare `doing_it_wrong_run`: a generated adapter reports a mismatched call with "
-        "_doing_it_wrong(), which fires `all`, `doing_it_wrong_run` and `doing_it_wrong_trigger_error`, so a callback on "
-        "one of them would run inside its own report without end",
+        "WPHX7108: `doing_it_wrong_run` fires inside `_doing_it_wrong()`, with which the generated PHP reports a "
+        "mismatched call, so a callback on it would run inside its own report without end. Fix: Remove this declaration "
+        "of `doing_it_wrong_run`.",
     ),
     # Only the hook type's constructor is read: a helper given "helper" could
     # return a reference to another hook.
     "DeclaredHelperInitializer": (
         7,
         'public static final probe:FilterHook<(label:String) -> String> = named("helper");',
-        "Hook reference probe must be initialized with Hook.declareFilter and a literal hook name, such as "
-        'Hook.declareFilter("woocommerce_get_price_html")',
+        "WPHX7105: Hook field `probe` is not initialized with `Hook.declareFilter` and a literal hook name, so its hook "
+        "is not known while wphx builds. Fix: Initialize `probe` with a declaration that names the hook in quotes, such as "
+        '`Hook.declareFilter("woocommerce_get_price_html")`.',
     ),
     # A declared contract is the author's word, not WordPress's.
     "DeclaredTooManyArguments": (
         8,
         "decorate",
-        "Hook.filter callback negative.DeclaredTooManyArguments.decorate accepts 2 arguments, but the contract declared by "
-        "negative.DeclaredTooManyArguments.badge passes at most 1 argument to `hook_tracer_badge` (label:String)",
+        "WPHX7033: `Hook.filter` callback `negative.DeclaredTooManyArguments.decorate` takes 2 parameters, but the "
+        "contract declared by `negative.DeclaredTooManyArguments.badge` passes at most 1 argument to "
+        "`hook_tracer_badge`: `(label:String)`. Fix: Remove `count` from `negative.DeclaredTooManyArguments.decorate`.",
     ),
     # A reference made with @:privateAccess instead of Hook.declareFilter gets
     # the same checks where it is registered.
     "DeclaredBypass": (
         9,
         "price",
-        "Hook.declareFilter `hook_tracer_price` contract argument amount type Float has no native PHP type in this "
-        "profile; use String, Int, or Bool",
+        "WPHX7041: Argument `amount` of the `hook_tracer_price` contract has type `Float`, which the generated PHP "
+        "cannot pass. Fix: Change `Float` to `String`, `Int` or `Bool`.",
+    ),
+    "HooksNotArray": (
+        9,
+        "registrations",
+        "WPHX7023: `hooks` is `registrations`, not an array literal. Fix: Write `hooks` as an array literal in the call, "
+        "such as `hooks: [Hook.filter(CoreHooks.theTitle, Titles.decorate)]`.",
+    ),
+    "CallbackSecondaryClass": (
+        7,
+        "TitleHelper.decorate",
+        "WPHX7029: `Hook.filter` callback `negative.TitleHelper.decorate` is in `TitleHelper`, which is not the main "
+        "class of its module `negative.CallbackSecondaryClass`. Fix: Move the class `TitleHelper` into its own file, "
+        "`TitleHelper.hx`.",
+    ),
+    "CallbackTypeParameter": (
+        6,
+        "decorate",
+        "WPHX7030: `Hook.filter` callback `negative.CallbackTypeParameter.decorate` has the type parameters `<T>`. Fix: "
+        "Remove the type parameters from `negative.CallbackTypeParameter.decorate`.",
+    ),
+    "CallbackUntypedParameter": (
+        7,
+        "decorate",
+        "WPHX7040: `Hook.filter` callback `negative.CallbackUntypedParameter.decorate` parameter `title` has no "
+        "written type. Fix: Write the parameter types and the return type of "
+        "`negative.CallbackUntypedParameter.decorate`.",
+    ),
+    "CallbackVariable": (
+        6,
+        "decorate",
+        "WPHX7026: `Hook.filter` callback `negative.CallbackVariable.decorate` is a variable, not a method. Fix: Declare "
+        "the callback as a named `public static function` and pass its name.",
+    ),
+    "HookFieldNotHook": (
+        8,
+        "title",
+        "WPHX7104: `Hook.filter` names its hook with `title`, of type `String`, not an `ActionHook` or `FilterHook` "
+        "field. Fix: Replace `title` with a hook field, such as `CoreHooks.theContent` or a field that "
+        "`Hook.declareFilter` initializes.",
+    ),
+    "DeclaredNameNotLiteral": (
+        8,
+        "NAME",
+        "WPHX7008: `Hook.declareFilter` hook name is `NAME`, not a string literal. Fix: Write it as a string literal in "
+        'quotes, such as `Hook.declareFilter("woocommerce_get_price_html")`.',
+    ),
+    "DeclaredNotFunction": (
+        6,
+        'Hook.declareFilter("hook_tracer_badge")',
+        "WPHX7111: The `hook_tracer_badge` contract is `String`, not a function type. Fix: Write the contract as a "
+        "function type, such as `(html:String) -> String`.",
+    ),
+    "DeclaredArgumentTwice": (
+        6,
+        'Hook.declareFilter("hook_tracer_badge")',
+        "WPHX7113: The `hook_tracer_badge` contract has two arguments named `label`. Fix: Rename one of the two `label` "
+        "arguments.",
+    ),
+    "DeclaredOptionalArgument": (
+        6,
+        'Hook.declareAction("woocommerce_payment_complete")',
+        "WPHX7114: Argument `paid` of the `woocommerce_payment_complete` contract is optional, but a contract lists only "
+        "the arguments that every call passes. Fix: Remove `paid` and the arguments after it from the contract.",
+    ),
+    "DeclaredFilterWithoutValue": (
+        6,
+        'Hook.declareFilter("hook_tracer_badge")',
+        "WPHX7115: The `hook_tracer_badge` contract takes no arguments, but a filter passes its filtered value first. "
+        "Fix: Add the filtered value as the first argument, such as `(value:String) -> String`.",
     ),
     "OutsidePlugin": (
         7,
         "Hook.action(Hooks.init, boot)",
-        "Hook.action must be listed in WordPress.plugin({hooks: [...]})",
+        "WPHX7025: `Hook.action` is called outside the `hooks` of `WordPress.plugin`, so it registers nothing. Fix: Move "
+        "this `Hook.action` call into the `hooks` array of `WordPress.plugin`.",
     ),
-    "EntryNotRegistration": (8, "registrations", ONE_CALL),
-    "LambdaEntry": (6, "() -> Hook.filter(Hooks.theTitle, decorate)", ONE_CALL),
-    "TernaryEntry": (6, "false ? Hook.filter(Hooks.theTitle, decorate) : null", ONE_CALL),
-    "BlockEntry": (8, "lines 8-11", ONE_CALL),
-    "WrappedEntry": (6, "NegativeTitles.action(Hook.filter(Hooks.theTitle, decorate))", ONE_CALL),
+    "EntryNotRegistration": (8, "registrations", ONE_CALL.format("registrations")),
+    "LambdaEntry": (6, "() -> Hook.filter(Hooks.theTitle, decorate)", ONE_CALL.format("() -> Hook.filter(Hooks.theTitle, decorate)")),
+    "TernaryEntry": (
+        6,
+        "false ? Hook.filter(Hooks.theTitle, decorate) : null",
+        ONE_CALL.format("false ? Hook.filter(Hooks.theTitle, decorate) : null"),
+    ),
+    # The block on one line, its line breaks and tabs written as \n and \t, cut after 60 characters.
+    "BlockEntry": (8, "lines 8-11", ONE_CALL.format('{\\n\\ttrace("registering");\\n\\tHook.filter(Hooks.theTitle, de...')),
+    # Exactly 60 characters, so not cut.
+    "WrappedEntry": (
+        6,
+        "NegativeTitles.action(Hook.filter(Hooks.theTitle, decorate))",
+        ONE_CALL.format("NegativeTitles.action(Hook.filter(Hooks.theTitle, decorate))"),
+    ),
     "SuperglobalParameter": (
         6,
         "decorate",
-        "Hook.filter callback negative.SuperglobalParameter.decorate parameter _GET has the name of a PHP "
-        "superglobal, which PHP does not allow as a parameter; rename it",
+        "WPHX7035: `Hook.filter` callback `negative.SuperglobalParameter.decorate` parameter `_GET` has the name of the "
+        "PHP superglobal `$_GET`, which PHP does not allow as a parameter name. Fix: Rename `_GET`, such as to `get`.",
     ),
     "OutsideSourceRoot": (
         6,
         "StringTools.trim",
-        "Hook.filter callback StringTools.trim must be declared in a project source root (src)",
+        "WPHX7061: `Hook.filter` callback `StringTools.trim` is declared outside the project's source root `src`. "
+        "Fix: Use a function or class declared under `src` in place of `StringTools.trim`.",
     ),
     # REST routes: Rest.get(path, permission, handler). WordPress 5.5+ reports a
     # route without permission_callback; each {value} of the path template
@@ -497,106 +627,114 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "RouteMissingPermission": (
         7,
         'Rest.get("/todos/{id}", NegativeTodos.show)',
-        "Rest.get route GET hook-tracer/v1/todos/{id} must declare a permission: WordPress requires a "
-        "permission_callback for every route. Write Rest.get(path, permission, handler), with Public for a route "
-        "anyone may call or UserCan(EditPosts) for users with that capability",
+        "WPHX7202: `Rest.get` route `GET hook-tracer/v1/todos/{id}` declares no permission. Fix: Pass `Public` or "
+        '`UserCan` as the second argument, such as `Rest.get("/todos/{id}", UserCan(EditPosts), NegativeTodos.show)`.',
     ),
     "RouteObjectForm": (
         9,
         "lines 9-13",
-        'Rest.get takes the path, the permission, and the handler, such as Rest.get("/todos/{id}", UserCan(EditPosts), '
-        "Todos.show); the namespace is the plugin's restNamespace",
+        "WPHX7201: `Rest.get` is given the object `{path, permission, handler}` in place of its arguments. Fix: Pass "
+        'the path, the permission and the handler as three arguments, such as `Rest.get("/todos/{id}", Public, '
+        'NegativeTodos.show)`.',
     ),
     "RouteParameterType": (
         7,
         "show",
-        "Rest.get handler negative.RouteParameterType.show parameter id has type Float, which a route path "
-        "cannot carry in this profile; use Int or String",
+        "WPHX7041: `Rest.get` handler `negative.RouteParameterType.show` parameter `id` has type `Float`, which a route "
+        "path cannot carry. Fix: Change `Float` to `Int` or `String`.",
     ),
     # A template value without a handler parameter, and a handler parameter
     # without a template value, fail at the side that has the extra name.
     "RouteUnknownPathValue": (
         7,
         '"/todos/{id}/{slug}"',
-        "Rest.get path /todos/{id}/{slug} names {slug}, but Rest.get handler negative.NegativeTodos.show has no "
-        "parameter slug; its path values are id",
+        "WPHX7217: `Rest.get` path `/todos/{id}/{slug}` names `{slug}`, but `Rest.get` handler "
+        "`negative.NegativeTodos.show` takes no parameter `slug`. Fix: Add the parameter `slug:String` to "
+        "`negative.NegativeTodos.show`.",
     ),
     "RouteParameterNotInPath": (
         7,
         "show",
-        "Rest.get handler negative.RouteParameterNotInPath.show parameter todoId is not in the path /todos; add "
-        "{todoId} to the path, or remove the parameter",
+        "WPHX7218: `Rest.get` handler `negative.RouteParameterNotInPath.show` parameter `todoId` is not in the path "
+        "`/todos`. Fix: Add `{todoId}` to the path, such as `/todos/{todoId}`, or remove the parameter.",
     ),
     "DuplicateRoute": (
         9,
         'Rest.get("/todos/{id}", UserCan(Read), NegativeTodos.show)',
-        "Duplicate REST route GET hook-tracer/v1/todos/{id}: GET hook-tracer/v1/todos/{id} above matches the same "
-        "requests, and WordPress would call only the handler registered first",
+        "WPHX7209: `Rest.get` route `GET hook-tracer/v1/todos/{id}` matches the same requests as "
+        "`GET hook-tracer/v1/todos/{id}` above, and WordPress calls only the first. Fix: Remove this route, or give it "
+        "a path that the route above does not match.",
     ),
     # Two templates that differ only in the value's name match the same requests.
     "DuplicateRouteRenamed": (
         10,
         'Rest.get("/todos/{key}", Public, byKey)',
-        "Duplicate REST route GET hook-tracer/v1/todos/{key}: GET hook-tracer/v1/todos/{id} above matches the same "
-        "requests, and WordPress would call only the handler registered first",
+        "WPHX7209: `Rest.get` route `GET hook-tracer/v1/todos/{key}` matches the same requests as "
+        "`GET hook-tracer/v1/todos/{id}` above, and WordPress calls only the first. Fix: Remove this route, or give it "
+        "a path that the route above does not match.",
     ),
     # WordPress calls the first route that matches: a later route that an
     # earlier template matches entirely never runs.
     "RouteShadowed": (
         10,
         'Rest.get("/todos/latest", Public, latest)',
-        "Rest.get route GET hook-tracer/v1/todos/latest is unreachable: GET hook-tracer/v1/todos/{name} above matches every "
-        "request it matches, and WordPress calls the first route that matches; declare it first",
+        "WPHX7210: `Rest.get` route `GET hook-tracer/v1/todos/latest` is unreachable: `GET hook-tracer/v1/todos/{name}` "
+        "above matches every request that it matches, and WordPress calls the first route that matches. Fix: Declare "
+        "`GET hook-tracer/v1/todos/latest` before `GET hook-tracer/v1/todos/{name}`.",
     ),
     "RouteShadowedNumber": (
         10,
         'Rest.get("/todos/7", Public, seven)',
-        "Rest.get route GET hook-tracer/v1/todos/7 is unreachable: GET hook-tracer/v1/todos/{id} above matches every "
-        "request it matches, and WordPress calls the first route that matches; declare it first",
+        "WPHX7210: `Rest.get` route `GET hook-tracer/v1/todos/7` is unreachable: `GET hook-tracer/v1/todos/{id}` above "
+        "matches every request that it matches, and WordPress calls the first route that matches. Fix: Declare "
+        "`GET hook-tracer/v1/todos/7` before `GET hook-tracer/v1/todos/{id}`.",
     ),
     "RouteUnencodableReturn": (
         7,
         "score",
-        "Rest.get handler negative.RouteUnencodableReturn.score returns Float, which has no JSON encoding in this "
-        "profile; return a record (an anonymous structure, usually a typedef) or an Array of String, Int, Bool, enum "
-        "abstracts over String or Int, records, and Arrays",
+        "WPHX7220: `Rest.get` handler `negative.RouteUnencodableReturn.score` returns `Float`, not a record or an "
+        "`Array`. Fix: Change the return type of `negative.RouteUnencodableReturn.score` to a record, such as "
+        "`{score:String}`.",
     ),
     # A response is a record or an Array, which WordPress sends as an object or an array.
     "RouteScalarReturn": (
         7,
         "name",
-        "Rest.get handler negative.RouteScalarReturn.name returns String; return a record (an anonymous structure, "
-        "usually a typedef) or an Array, which WordPress sends as a JSON object or array",
+        "WPHX7220: `Rest.get` handler `negative.RouteScalarReturn.name` returns `String`, not a record or an `Array`. "
+        "Fix: Change the return type of `negative.RouteScalarReturn.name` to a record, such as `{name:String}`.",
     ),
     "RouteNullableArray": (
         8,
         "all",
-        "Rest.get handler negative.RouteNullableArray.all returns Null<Array<negative.NegativeTodo>>, but only a record "
-        "may be null, which answers 404; return the Array itself, which WordPress sends as [] when it is empty",
+        "WPHX7039: `Rest.get` handler `negative.RouteNullableArray.all` returns `Null<Array<negative.NegativeTodo>>`, "
+        "but only a record may be null, which answers 404. Fix: Change `Null<Array<negative.NegativeTodo>>` to "
+        "`Array<negative.NegativeTodo>`.",
     ),
     "RouteNestedNullable": (
         7,
         "show",
-        "Rest.get handler negative.RouteNestedNullable.show response field note must not be nullable; only the whole "
-        "result may be null, as Null<Record>, which answers 404",
+        "WPHX7039: `Rest.get` handler `negative.RouteNestedNullable.show` response field `note` has type `Null<String>`, "
+        "which may be null. Fix: Change `Null<String>` to `String`.",
     ),
     "RouteNestedEmptyRecord": (
         7,
         "show",
-        "Rest.get handler negative.RouteNestedEmptyRecord.show response field meta is a record without fields; WordPress "
-        "would send an empty PHP array as [] instead of an object",
+        "WPHX7046: `Rest.get` handler `negative.RouteNestedEmptyRecord.show` response field `meta` is a record without "
+        "fields, which WordPress would send as `[]`, not as an object. Fix: Add a field to the record.",
     ),
     "RouteArrayItemType": (
         7,
         "scores",
-        "Rest.get handler negative.RouteArrayItemType.scores response item type Float has no JSON encoding in this "
-        "profile; use String, Int, Bool, an enum abstract over String or Int, a record, or an Array of them",
+        "WPHX7041: `Rest.get` handler `negative.RouteArrayItemType.scores` response item has type `Float`, which "
+        "a route's answer cannot hold. Fix: Change `Float` to `String`, `Int`, `Bool`, an enum abstract over "
+        "`String` or `Int`, a record or an `Array`.",
     ),
     "RouteBoolEnumAbstract": (
         13,
         "show",
-        "Rest.get handler negative.RouteBoolEnumAbstract.show response field power type negative.Switch is an enum "
-        "abstract over Bool; a response sends an enum abstract over String or Int as its value",
+        "WPHX7042: `Rest.get` handler `negative.RouteBoolEnumAbstract.show` response field `power` has type "
+        "`negative.Switch`, an enum abstract over `Bool`. Fix: Change the underlying type of `negative.Switch` to "
+        "`String` or `Int`.",
     ),
     # The adapter answers 500 for an enum abstract's value that is none of its
     # constants, so the build refuses a type that admits other values and
@@ -604,29 +742,30 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "RouteEnumFromUnderlying": (
         13,
         "show",
-        "Rest.get handler negative.RouteEnumFromUnderlying.show response field mood type negative.Mood is an enum "
-        "abstract that converts from String, so it can hold a value that is none of its constants; remove "
-        "`from String`, or answer String",
+        "WPHX7043: `Rest.get` handler `negative.RouteEnumFromUnderlying.show` response field `mood` has type "
+        "`negative.Mood`, an enum abstract that converts `from String`, so it can hold a value that is none of its "
+        "constants. Fix: Remove `from String` from `negative.Mood`.",
     ),
     "RouteEnumWithoutConstants": (
         10,
         "all",
-        "Rest.get handler negative.RouteEnumWithoutConstants.all response item type negative.Nothing is an enum "
-        "abstract without constants, so no answer could pass the adapter's check",
+        "WPHX7045: `Rest.get` handler `negative.RouteEnumWithoutConstants.all` response item has type "
+        "`negative.Nothing`, an enum abstract without constants. Fix: Add a constant to `negative.Nothing`.",
     ),
     "RouteEnumComputedConstant": (
         13,
         "show",
-        "Rest.get handler negative.RouteEnumComputedConstant.show response field tone type negative.Tone has the "
-        "constant Bold, whose value is not a literal; a response checks each value against the constants, so write "
-        "each as a literal",
+        "WPHX7044: `Rest.get` handler `negative.RouteEnumComputedConstant.show` response field `tone` has type "
+        "`negative.Tone`, whose constant `Bold` has a value that is not a literal. Fix: Write the value of "
+        '`negative.Tone.Bold` as a literal, such as `final Bold = "bold";`.',
     ),
     # A typedef that contains itself would expand without end.
     "RouteRecursiveType": (
         13,
         "tree",
-        "Rest.get handler negative.RouteRecursiveType.tree answers negative.Node, which contains negative.Node at response "
-        "field children item; a REST answer may not contain its own type",
+        "WPHX7049: `Rest.get` handler `negative.RouteRecursiveType.tree` answers `negative.Node`, which contains "
+        "`negative.Node` at response field `children` item. Fix: Return a flat `Array` whose items name their parent "
+        "by ID, instead of nesting `negative.Node` in itself.",
     ),
     # A generic typedef that holds itself with a longer parameter never repeats
     # a type; the depth limit stops it, and the message shows only the start
@@ -634,59 +773,60 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "RouteGrowingType": (
         13,
         "grow",
-        "Rest.get handler negative.RouteGrowingType.grow answers typedefs nested more than 32 deep at response field next "
-        "item field next item field next item ...; a REST answer may not grow without end",
+        "WPHX7049: `Rest.get` handler `negative.RouteGrowingType.grow` answers, at response field `next` item field "
+        "`next` item field `next` ..., typedefs nested more than 32 deep. Fix: Return a flat `Array` whose items name "
+        "their parent by ID, instead of nesting `negative.Grow` in itself.",
     ),
     # Enum abstracts are admitted in responses only: path values and hook
     # arguments stay String, Int, and Bool.
     "RouteEnumParameter": (
         13,
         "show",
-        "Rest.get handler negative.RouteEnumParameter.show parameter shade has type negative.Shade, which a route path "
-        "cannot carry in this profile; use Int or String",
+        "WPHX7041: `Rest.get` handler `negative.RouteEnumParameter.show` parameter `shade` has type `negative.Shade`, "
+        "which a route path cannot carry. Fix: Change `negative.Shade` to `Int` or `String`.",
     ),
     "DeclaredEnumArgument": (
         12,
         'Hook.declareAction("hook_tracer_shade_changed")',
-        "Hook.declareAction `hook_tracer_shade_changed` contract argument shade type negative.Shade has no native PHP "
-        "type in this profile; use String, Int, or Bool",
+        "WPHX7041: Argument `shade` of the `hook_tracer_shade_changed` contract has type `negative.Shade`, which the "
+        "generated PHP cannot pass. Fix: Change `negative.Shade` to `String`, `Int` or `Bool`.",
     ),
     "RouteUnencodableField": (
         12,
         "score",
-        "Rest.get handler negative.RouteUnencodableField.score response field value type Float has no JSON encoding "
-        "in this profile; use String, Int, Bool, an enum abstract over String or Int, a record, or an Array of them",
+        "WPHX7041: `Rest.get` handler `negative.RouteUnencodableField.score` response field `value` has type "
+        "`Float`, which a route's answer cannot hold. Fix: Change `Float` to `String`, `Int`, `Bool`, an enum "
+        "abstract over `String` or `Int`, a record or an `Array`.",
     ),
     # Null<Record> answers 404 for null; a second Null has no meaning.
     "RouteNullableTwice": (
         9,
         "show",
-        "Rest.get handler negative.RouteNullableTwice.show return may be nullable only once, as Null<Record>; a null "
-        "result answers 404",
+        "WPHX7039: `Rest.get` handler `negative.RouteNullableTwice.show` returns `Null<negative.MaybeTodo>`, which is "
+        "nullable twice. Fix: Change `Null<negative.MaybeTodo>` to `Null<negative.NegativeTodo>`.",
     ),
     "RouteOutsidePlugin": (
         7,
         'Rest.get("/todos/{id}", Public, NegativeTodos.show)',
-        "Rest.get must be listed in WordPress.plugin({routes: [...]})",
+        "WPHX7025: `Rest.get` is called outside the `routes` of `WordPress.plugin`, so it registers no route. Fix: Move "
+        "this `Rest.get` call into the `routes` array of `WordPress.plugin`.",
     ),
     "RouteInvalidNamespace": (
         7,
         '"Todo"',
-        "WordPress.plugin restNamespace `Todo` must be lowercase words joined by hyphens, a /, and a version such as v1, "
-        'as in "recipe-cards/v1"; WordPress puts it before every route path',
+        "WPHX7212: `restNamespace` `Todo` has the capital letter `T`. Fix: Set `restNamespace` to `todo/v1`.",
     ),
     "RouteVersionlessNamespace": (
         7,
         '"recipes/latest"',
-        "WordPress.plugin restNamespace `recipes/latest` must be lowercase words joined by hyphens, a /, and a version "
-        'such as v1, as in "recipe-cards/v1"; WordPress puts it before every route path',
+        "WPHX7212: `restNamespace` `recipes/latest` ends with `latest`, not a version such as `v1`. Fix: Set "
+        "`restNamespace` to `recipes/v1`.",
     ),
     "RouteCoreNamespace": (
         7,
         '"wp-site-health/v1"',
-        "WordPress.plugin restNamespace `wp-site-health/v1` is a namespace in which WordPress 7.0 registers its own "
-        "routes (wp, oembed, wp-site-health, wp-block-editor, wp-abilities, batch/v1); use one unique to the plugin, "
-        "such as its slug and /v1",
+        "WPHX7213: `restNamespace` `wp-site-health/v1` is a namespace in which WordPress 7.0 registers its own routes. "
+        "Fix: Set `restNamespace` to `hook-tracer/v1`.",
     ),
     # Compiled as the plugins wp and oembed (PROJECT_IDS): the default namespace,
     # which the author did not write, is checked where the routes are.
@@ -711,34 +851,37 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "RouteNamedGroupSyntax": (
         8,
         '"/todos/(?P<id>\\\\d+)"',
-        "Rest.get path /todos/(?P<id>\\d+) has `(` outside braces; text outside braces is literal and uses letters, "
-        "digits, /, -, _, . and ~, so write a pattern as {name:pattern}",
+        "WPHX7204: `Rest.get` path `/todos/(?P<id>\\d+)` has `(` outside braces, where text is literal: letters, "
+        "digits, `/`, `-`, `_`, `.` and `~`. " + PATH_FIX,
     ),
     "RouteOptionalGroup": (
         8,
         '"/todos/{id}?"',
-        "Rest.get path /todos/{id}? has `?` outside braces; text outside braces is literal and uses letters, digits, "
-        "/, -, _, . and ~, so write a pattern as {name:pattern}",
+        "WPHX7204: `Rest.get` path `/todos/{id}?` has `?` outside braces, where text is literal: letters, digits, `/`, "
+        "`-`, `_`, `.` and `~`. " + PATH_FIX,
     ),
     "RoutePatternNamedGroup": (
         7,
         '"/todos/{id:(?P<digits>\\\\d+)}"',
-        "Rest.get path /todos/{id:(?P<digits>\\d+)} gives {id} a pattern that names a group; the value is the group, "
-        "so use (?:...) inside it",
+        "WPHX7206: `Rest.get` path `/todos/{id:(?P<digits>\\d+)}` gives `{id}` a pattern with the named group "
+        "`(?P<digits>`, but the value is itself the group. Fix: Write `(?P<digits>` as `(?:` in the pattern of `{id}`.",
     ),
     "RoutePatternUnbalanced": (
         8,
         '"/todos/{id:\\\\d+)(x}"',
-        "Rest.get path /todos/{id:\\d+)(x} gives {id} a pattern that closes a group that it did not open, which would "
-        "end the value early",
+        "WPHX7207: `Rest.get` path `/todos/{id:\\d+)(x}` gives `{id}` a pattern that closes a group that it did not "
+        "open, which would end the value early. Fix: Balance the brackets in the pattern of `{id}`, escaping a literal "
+        "one such as `\\)`.",
     ),
     # PCRE reads \c and the next character as one control character, so the
     # balance check above could not see where the value's group ends.
     "RoutePatternControlEscape": (
         8,
         '"/todos/{id:\\\\c(\\\\d+)(x\\\\c)}"',
-        "Rest.get path /todos/{id:\\c(\\d+)(x\\c)} gives {id} a pattern that uses \\c, which PCRE reads together with "
-        "the next character as one control character, so the ( of \\c( opens no group; write the character as \\xHH",
+        "WPHX7208: `Rest.get` path `/todos/{id:\\c(\\d+)(x\\c)}` gives `{id}` a pattern that uses `\\c`, which PCRE "
+        "reads together with the next character as one control character. Fix: Rewrite the pattern in "
+        "`/todos/{id:\\c(\\d+)(x\\c)}` with characters, escapes such as `\\xHH`, classes such as `[a-z-]`, `(?:...)` "
+        "groups and quantifiers.",
     ),
     # The build compiles a route with a pattern of its own with PHP's
     # preg_match, as WordPress 7.0 matches it. The reason is PCRE2's, matched
@@ -761,97 +904,118 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
             r"numbers out of order in \{\} quantifier at offset \d+",
         ),
     ),
-    "RouteDuplicateValue": (7, '"/todos/{id}/{id}"', "Rest.get path /todos/{id}/{id} names {id} twice"),
-    "RouteUnbalancedPath": (7, '"/todos/{id"', "Rest.get path /todos/{id leaves {id open; close it with }"),
+    "RouteDuplicateValue": (
+        7,
+        '"/todos/{id}/{id}"',
+        "WPHX7205: `Rest.get` path `/todos/{id}/{id}` names `{id}` twice. Fix: Rename one of the two `{id}` values.",
+    ),
+    "RouteUnbalancedPath": (7, '"/todos/{id"', "WPHX7204: `Rest.get` path `/todos/{id` leaves `{id` open. " + PATH_FIX),
     "RoutePathTrailingSlash": (
         7,
         '"/todos/{id}/"',
-        "Rest.get path /todos/{id}/ must not start with // or end with /; WordPress removes those slashes when it "
-        "registers the route",
+        "WPHX7204: `Rest.get` path `/todos/{id}/` ends with `/`, a slash that WordPress removes when it registers the "
+        "route. " + PATH_FIX,
     ),
     "RouteReservedParameter": (
         7,
         "show",
-        "Rest.get handler negative.RouteReservedParameter.show parameter request is a variable of the generated "
-        "PHP adapter; rename it and its path value",
+        "WPHX7219: `Rest.get` handler `negative.RouteReservedParameter.show` parameter `request` has the name of "
+        "`$request`, a variable that the generated PHP of the route already uses. Fix: Rename `request` and its path "
+        "value, such as to `requestValue`.",
     ),
     # A capability is a Capability constant or Capability.custom with a literal name.
     "RouteCapabilityNotLiteral": (
         8,
         "capability",
-        'UserCan needs a Capability written in place, such as UserCan(EditPosts) or UserCan(Capability.custom("manage_recipes"))',
+        "WPHX7214: The capability of `UserCan` is `capability`, not a `Capability` constant or a `Capability.custom` "
+        "call written in place. Fix: Write the permission and its capability in the `Rest.get` call, such as "
+        "`UserCan(EditPosts)`.",
     ),
     "RouteCustomCapabilityNotLiteral": (
         8,
         "name",
-        'Capability.custom needs a literal capability name, such as Capability.custom("manage_recipes")',
+        "WPHX7008: `Capability.custom` name is `name`, not a string literal. Fix: Write it as a string literal in "
+        'quotes, such as `Capability.custom("manage_recipes")`.',
     ),
     # exist makes a route public; an object capability always fails without its object ID.
     "RouteCapabilityExist": (
         7,
         'Capability.custom("exist")',
-        'Capability.custom("exist") is refused: every user has it, so the route would be public; use Public',
+        "WPHX7216: `Capability.custom` names `exist`, which every user has, so the route would be public. Fix: Change "
+        "the permission to `Public`.",
     ),
     "RouteCapabilityObject": (
         9,
         'Capability.custom("edit_post")',
-        'Capability.custom("edit_post") is refused: WordPress checks it for one object, whose ID a route\'s permission '
-        "check does not pass, so the check always fails",
+        "WPHX7216: `Capability.custom` names `edit_post`, which WordPress checks for one object, whose ID a route's "
+        "permission check does not pass, so the check always fails. Fix: Change the permission to `UserCan` with a "
+        "capability that needs no object, such as `UserCan(EditPosts)`.",
     ),
     # Without a user ID, map_meta_cap checks edit_users for edit_user; the message names it.
     "RouteCapabilityPrimitive": (
         9,
         'Capability.custom("edit_user")',
-        'Capability.custom("edit_user") is refused: WordPress checks it for one object, whose ID a route\'s permission '
-        "check does not pass; without one it checks the primitive capability edit_users, so require edit_users instead",
+        "WPHX7216: `Capability.custom` names `edit_user`, which WordPress checks for one object; without an object ID "
+        'it checks `edit_users`. Fix: Change the permission to `UserCan(Capability.custom("edit_users"))`.',
     ),
     # The wp_template post type's meta capability, which map_meta_cap reads as edit_post.
     "RouteCapabilityTemplate": (
         9,
         'Capability.custom("edit_template")',
-        'Capability.custom("edit_template") is refused: WordPress checks it for one object, whose ID a route\'s '
-        "permission check does not pass, so the check always fails",
+        "WPHX7216: `Capability.custom` names `edit_template`, which WordPress checks for one object, whose ID a route's "
+        "permission check does not pass, so the check always fails. Fix: Change the permission to `UserCan` with a "
+        "capability that needs no object, such as `UserCan(EditPosts)`.",
     ),
     "RouteMissingHandler": (
         7,
         'Rest.get("/todos/{id}", Public)',
-        "Rest.get route GET hook-tracer/v1/todos/{id} needs a handler, a public static method that serves it: "
-        "Rest.get(path, permission, handler)",
+        "WPHX7203: `Rest.get` route `GET hook-tracer/v1/todos/{id}` has no handler. Fix: Pass the public static method "
+        'that serves the route as the third argument, such as `Rest.get("/todos/{id}", Public, Todos.show)`.',
     ),
     "RouteNullableScalar": (
         7,
         "show",
-        "Rest.get handler negative.RouteNullableScalar.show returns Null<Int>; return a record (an anonymous structure, "
-        "usually a typedef) or an Array, which WordPress sends as a JSON object or array",
+        "WPHX7220: `Rest.get` handler `negative.RouteNullableScalar.show` returns `Null<Int>`, not a record or an "
+        "`Array`. Fix: Change the return type of `negative.RouteNullableScalar.show` to a record, such as "
+        "`Null<{show:Int}>`.",
     ),
     "RouteCapabilityAlphabet": (
         8,
         'Capability.custom("Edit Posts")',
-        "Capability.custom needs a WordPress capability name of lowercase letters, digits, and underscores, such as "
-        '"manage_recipes", not `Edit Posts`',
+        "WPHX7215: `Capability.custom` names `Edit Posts`, which has the capital letter `E`. Fix: Rename the capability "
+        "to `edit_posts`.",
     ),
     "RouteHandlerCollision": (
         8,
         "NegativeTodos.show",
-        "negative.RouteHandlerCollision.show and REST handler negative.NegativeTodos.show would share one PHP "
-        "adapter method name; PHP method names are case-insensitive, so rename one of them",
+        "WPHX7032: `negative.RouteHandlerCollision.show` and the REST handler `negative.NegativeTodos.show` would "
+        "both become the method `show` of the generated PHP. Fix: Rename `negative.NegativeTodos.show`, such as "
+        "to `showCallback`.",
     ),
     "RoutePermissionCollision": (
         7,
         "can_read",
-        "negative.RoutePermissionCollision.can_read would share the PHP adapter method name can_read with the "
-        "generated permission check for the capability read; rename negative.RoutePermissionCollision.can_read",
+        "WPHX7031: `negative.RoutePermissionCollision.can_read` has the name of `can_read`, the method that the "
+        "generated PHP declares to check the capability `read`. Fix: Rename "
+        "`negative.RoutePermissionCollision.can_read`, such as to `canRead`.",
     ),
     "RouteEmptyRecord": (
         7,
         "show",
-        "Rest.get handler negative.RouteEmptyRecord.show returns a record without fields; WordPress would send an "
-        "empty PHP array as [] instead of an object",
+        "WPHX7046: `Rest.get` handler `negative.RouteEmptyRecord.show` returns a record without fields, which WordPress "
+        "would send as `[]`, not as an object. Fix: Add a field to the record.",
     ),
     "RouteOptionalField": (
         7,
         "show",
-        "Rest.get handler negative.RouteOptionalField.show response field note must not be optional",
+        "WPHX7047: `Rest.get` handler `negative.RouteOptionalField.show` response field `note` is optional, but the "
+        "route always sends every field. Fix: Remove the `?` or `@:optional` of `note`.",
+    ),
+    "RouteFieldNotPlain": (
+        8,
+        "show",
+        "WPHX7048: `Rest.get` handler `negative.RouteFieldNotPlain.show` response field `count` is a property or a "
+        "method, not a plain field. Fix: Declare `count` as a plain `var` or `final` field.",
     ),
     # Server HXX: a hook callback in the markup package returns ServerMarkup,
     # which WordPress receives as the escaped string. A foreign PHP caller can
@@ -859,66 +1023,70 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "MarkupParameter": (
         6,
         "fixture.markup.Badge.fromMarkup",
-        "Hook.filter callback fixture.markup.Badge.fromMarkup parameter title cannot be ServerMarkup: WordPress and other "
-        "plugins can pass any string to a hook, so the callback would trust unescaped HTML; take a String and let server HXX escape it",
+        "WPHX7038: `Hook.filter` callback `fixture.markup.Badge.fromMarkup` parameter `title` has type `ServerMarkup`, "
+        "but any plugin can pass any string to a hook. Fix: Change `ServerMarkup` to `String`.",
     ),
     "MarkupOutsidePackage": (
         7,
         "render",
-        "Hook.filter callback negative.MarkupOutsidePackage.render returns ServerMarkup, which only the markup package compiles: "
-        "move it to fixture.markup",
+        "WPHX7037: `Hook.filter` callback `negative.MarkupOutsidePackage.render` returns `ServerMarkup`, but is outside "
+        "the markup package. Fix: Move `negative.MarkupOutsidePackage.render` into `fixture.markup`.",
     ),
     "MarkupPackageString": (
         6,
         "fixture.markup.Badge.plain",
-        "Hook.filter callback fixture.markup.Badge.plain is in the markup package fixture.markup, so it must return ServerMarkup; "
-        "move other callbacks out of fixture.markup",
+        "WPHX7020: `Hook.filter` callback `fixture.markup.Badge.plain` is in the markup package `fixture.markup`, but "
+        "returns `String`, not `ServerMarkup`. Fix: Move `fixture.markup.Badge.plain` out of `fixture.markup`.",
     ),
     "MarkupRouteHandler": (
         7,
         "fixture.markup.Badge.respond",
-        "Rest.get handler fixture.markup.Badge.respond is in the markup package fixture.markup, which reflaxe.php compiles for "
-        "server HXX; a REST handler returns a record, so declare it outside fixture.markup",
+        "WPHX7020: `Rest.get` handler `fixture.markup.Badge.respond` is in the markup package `fixture.markup`, which "
+        "only renders HTML. Fix: Move `fixture.markup.Badge.respond` out of `fixture.markup`.",
     ),
     "MarkupCrossLane": (
         10,
         "Badge.plain",
-        "negative.MarkupCrossLane uses fixture.markup.Badge, but the markup package fixture.markup is compiled by reflaxe.php into "
-        "the plugin's public PHP; only a hook registration in WordPress.plugin and code inside fixture.markup may use it",
+        "WPHX7701: `negative.MarkupCrossLane` uses `fixture.markup.Badge` of the markup package `fixture.markup`, "
+        "which the plugin's other code cannot use. Fix: Use `fixture.markup.Badge` only in a `WordPress.plugin` "
+        "registration, or move what this code needs out of `fixture.markup`.",
     ),
     # An inline markup function would copy its signature-only body into the
     # stock caller; the stock compile drops `inline` so the use is still found.
     "MarkupInlineCrossLane": (
         10,
         "Badge.label",
-        "negative.MarkupInlineCrossLane uses fixture.markup.Badge, but the markup package fixture.markup is compiled by reflaxe.php "
-        "into the plugin's public PHP; only a hook registration in WordPress.plugin and code inside fixture.markup may use it",
+        "WPHX7701: `negative.MarkupInlineCrossLane` uses `fixture.markup.Badge` of the markup package "
+        "`fixture.markup`, which the plugin's other code cannot use. Fix: Use `fixture.markup.Badge` only in a "
+        "`WordPress.plugin` registration, or move what this code needs out of `fixture.markup`.",
     ),
     "MarkupSubclass": (
         5,
         "lines 5-7",
-        "negative.MarkupSubclass uses fixture.markup.Base, but the markup package fixture.markup is compiled by reflaxe.php into "
-        "the plugin's public PHP; only a hook registration in WordPress.plugin and code inside fixture.markup may use it",
+        "WPHX7701: `negative.MarkupSubclass` uses `fixture.markup.Base` of the markup package `fixture.markup`, "
+        "which the plugin's other code cannot use. Fix: Use `fixture.markup.Base` only in a `WordPress.plugin` "
+        "registration, or move what this code needs out of `fixture.markup`.",
     ),
     "MarkupInit": (
         9,
         "fixture.markup.Badge.plain",
-        "negative.MarkupInit uses fixture.markup.Badge, but the markup package fixture.markup is compiled by reflaxe.php into "
-        "the plugin's public PHP; only a hook registration in WordPress.plugin and code inside fixture.markup may use it",
+        "WPHX7701: `negative.MarkupInit` uses `fixture.markup.Badge` of the markup package `fixture.markup`, "
+        "which the plugin's other code cannot use. Fix: Use `fixture.markup.Badge` only in a `WordPress.plugin` "
+        "registration, or move what this code needs out of `fixture.markup`.",
     ),
     "RouteNullableParameter": (
         7,
         "show",
-        "Rest.get handler negative.RouteNullableParameter.show parameter id must not be nullable in this profile",
+        "WPHX7039: `Rest.get` handler `negative.RouteNullableParameter.show` parameter `id` has type `Null<Int>`, which "
+        "may be null. Fix: Change `Null<Int>` to `Int`.",
     ),
     # A rewritten plan that turns a filter callback into an action plans a Void
     # result; the private compile compares it with the real method.
     "PrivateReturnChanged": (
         10,
         "lines 10-12",
-        "The plugin plan has the adapter call negative.PrivateReturnChanged.decorate(title:String) for a Void result, but "
-        "negative.PrivateReturnChanged.decorate is (title : String) -> String; a filter adapter returns the callback's "
-        "result and an action adapter drops it, so the return type must match the plan",
+        "WPHX7005: The plugin plan calls `negative.PrivateReturnChanged.decorate(title:String)` for a `Void` "
+        "result, but the source declares `negative.PrivateReturnChanged.decorate` as `(title:String) -> String`" + PLANNED,
     ),
     # A settings class (WordPress.SettingsPage.of) is a final @:structInit class, alone in its
     # module, whose public final String or Bool fields with constant initializers are the
@@ -927,74 +1095,72 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "SettingsAcronymField": (
         4,
         "public final showURL = false;",
-        "Settings field AcronymSettings.showURL has two capitals in a row; write showUrl, because its option "
-        "writes each capital as `_` and its lowercase letter",
+        "WPHX7314: Settings field `AcronymSettings.showURL` has two capitals in a row, which would give it the option "
+        "`hook_tracer_show_u_r_l`. Fix: Rename `showURL` to `showUrl`.",
     ),
     "SettingsBadOption": (
         4,
         "@:option",
-        "Settings field BadOptionSettings.siteName @:option `blogname` must start with `hook_tracer_` (the "
-        "plugin slug), use lowercase letters, digits, and underscores, and have at most 191 characters: "
-        "WordPress asks plugins to prefix the options they own",
+        'WPHX7316: Settings field `BadOptionSettings.siteName` has `@:option("blogname")`, which does not start with the '
+        'plugin\'s option prefix `hook_tracer_`. Fix: Name the option of `siteName` with `@:option("hook_tracer_blogname")`.',
     ),
     "SettingsComputedDefault": (
         4,
         "negative.NegativeSettings.defaultText()",
-        "Settings field ComputedDefaultSettings.greeting's default must be a literal or an inline constant: "
-        "the plan records it, and WordPress uses it before the option is saved",
+        "WPHX7058: The default of settings field `ComputedDefaultSettings.greeting` is `negative.NegativeSettings.defaultText()`, "
+        'not a literal or an inline constant. Fix: Write the default of `greeting` as a literal, such as `""`.',
     ),
     "SettingsConstructor": (
         6,
         "lines 6-8",
-        "Settings class negative.settings.ConstructorSettings must not declare a constructor: @:structInit "
-        "generates the one the adapter calls, which only sets the fields",
+        "WPHX7311: Settings class `negative.settings.ConstructorSettings` declares its own constructor, where `@:structInit` "
+        "gives one that only sets the fields. Fix: Remove the constructor of `negative.settings.ConstructorSettings`.",
     ),
     "SettingsDigitField": (
         4,
         'public final line2 = "";',
-        "Settings field DigitSettings.line2 has a digit in its name; its option is its name in snake case, "
-        "so a settings field name uses letters only",
+        "WPHX7314: Settings field `DigitSettings.line2` has the digit `2`, and a settings field name has letters only. "
+        "Fix: Rename `line2` to `lineTwo`.",
     ),
     "SettingsInEditor": (
         4,
         "lines 4-6",
-        "Settings class negative.editor.EditorSettings is in the editor package negative.editor, which "
-        "compiles to the browser; settings are read on the server, so declare it outside negative.editor",
+        "WPHX7021: Settings class `negative.editor.EditorSettings` is in the editor package `negative.editor`, which runs in "
+        "the browser. Fix: Move `negative.editor.EditorSettings` out of `negative.editor`.",
     ),
     "SettingsInMarkup": (
         4,
         "lines 4-6",
-        "Settings class fixture.markup.MarkupSettings is in the markup package fixture.markup, which "
-        "reflaxe.php compiles for server HXX, but the private runtime builds settings objects too; declare "
-        "it outside fixture.markup",
+        "WPHX7020: Settings class `fixture.markup.MarkupSettings` is in the markup package `fixture.markup`, which the "
+        "plugin's other code cannot use. Fix: Move `fixture.markup.MarkupSettings` out of `fixture.markup`.",
     ),
     "SettingsIntField": (
         4,
         "public final count = 3;",
-        "Settings field CountSettings.count has type Int, which is not a setting type in this profile; use "
-        "String for a text field or Bool for a checkbox",
+        "WPHX7056: Settings field `CountSettings.count` has type `Int`, which a settings page has no input for. Fix: Give "
+        "`count` the type `String` or `Bool`.",
     ),
     "SettingsInterface": (
         3,
         "lines 3-5",
-        "Settings class negative.settings.InterfaceSettings must not extend or implement another type: a "
-        "settings class holds exactly its settings",
+        "WPHX7052: Settings class `negative.settings.InterfaceSettings` implements `negative.settings.Titled`. Fix: Remove "
+        "`implements Titled` from `negative.settings.InterfaceSettings`.",
     ),
     # Options that WordPress itself uses (populate_options in WordPress 7.0's
     # wp-admin/includes/schema.php, and WP_Roles's <table prefix>user_roles).
     "SettingsCoreOption": (
         4,
         'public final onFront = "";',
-        "Settings field FrontSettings.onFront stores the option page_on_front, which WordPress itself uses; saving the "
-        "page would overwrite it and deleting the plugin would delete it, so rename the field or name another option "
-        'with @:option("...")',
+        "WPHX7317: Settings field `FrontSettings.onFront` stores the option `page_on_front`, which WordPress itself uses, so "
+        "saving the page would overwrite it. Fix: Store `onFront` in another option, such as with "
+        '`@:option("page_on_front_setting")`.',
     ),
     "SettingsCoreOptionNamed": (
         4,
         "@:option",
-        "Settings field RolesSettings.roles stores the option wp_user_roles, which WordPress itself uses for the user "
-        "roles of a site whose table prefix is wp_; saving the page would overwrite it and deleting the plugin would "
-        'delete it, so rename the field or name another option with @:option("...")',
+        "WPHX7317: Settings field `RolesSettings.roles` stores the option `wp_user_roles`, which WordPress itself uses for the "
+        "user roles of a site whose table prefix is `wp_`. Fix: Store `roles` in another option, such as with "
+        '`@:option("wp_roles")`.',
     ),
     # update_option( 'ftp_credentials', ... ) in WordPress 7.0's
     # wp-admin/includes/file.php (request_filesystem_credentials), outside
@@ -1002,254 +1168,294 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "SettingsCoreOptionFtp": (
         4,
         'public final credentials = "";',
-        "Settings field CredentialsSettings.credentials stores the option ftp_credentials, which WordPress itself uses; "
-        "saving the page would overwrite it and deleting the plugin would delete it, so rename the field or name "
-        'another option with @:option("...")',
+        "WPHX7317: Settings field `CredentialsSettings.credentials` stores the option `ftp_credentials`, which WordPress "
+        "itself uses, so saving the page would overwrite it. Fix: Store `credentials` in another option, such as with "
+        '`@:option("ftp_credentials_setting")`.',
     ),
     # A text default is printable ASCII: the plan receipt beside the plugin is
     # canonical printable-ASCII JSON.
     "SettingsDefaultLineBreak": (
         4,
         '"Hello\\nthere"',
-        "Settings field BrokenDefaultSettings.greeting's default must be printable ASCII in the current profile: the "
-        "characters from space to ~, so no accented letters, line breaks, or tabs",
+        "WPHX7315: The default of settings field `BrokenDefaultSettings.greeting` has the character `\\n`, which "
+        "WordPressHx does not write into a default yet. Fix: Replace `\\n` in the default of `greeting` with printable "
+        "ASCII characters.",
     ),
     "SettingsDefaultNonAscii": (
         4,
         '"Caf\u00e9"',
-        "Settings field AccentSettings.greeting's default must be printable ASCII in the current profile: the "
-        "characters from space to ~, so no accented letters, line breaks, or tabs",
+        "WPHX7315: The default of settings field `AccentSettings.greeting` has the character `\u00e9`, which WordPressHx "
+        "does not write into a default yet. Fix: Replace `\u00e9` in the default of `greeting` with printable ASCII "
+        "characters.",
     ),
     # Names WordPress builds: <taxonomy>_children (wp-includes/taxonomy.php) and
     # widget_<id base> (wp-includes/class-wp-widget.php).
     "SettingsCoreOptionChildren": (
         4,
         'public final children = "";',
-        "Settings field ChildrenSettings.children stores the option category_children, which WordPress itself uses; "
-        "saving the page would overwrite it and deleting the plugin would delete it, so rename the field or name "
-        'another option with @:option("...")',
+        "WPHX7317: Settings field `ChildrenSettings.children` stores the option `category_children`, which WordPress itself "
+        "uses, so saving the page would overwrite it. Fix: Store `children` in another option, such as with "
+        '`@:option("category_children_setting")`.',
     ),
     "SettingsCoreOptionWidget": (
         4,
         'public final title = "";',
-        "Settings field WidgetTitleSettings.title stores the option widget_title, which WordPress itself uses; saving "
-        "the page would overwrite it and deleting the plugin would delete it, so rename the field or name another "
-        'option with @:option("...")',
+        "WPHX7304: Settings field `WidgetTitleSettings.title` stores the option `widget_title`, and every option of the "
+        "plugin `widget` starts with `widget_`, a start that WordPress keeps for its own options. Fix: Set `projectId` in "
+        "`wordpress-hx.json` to `my-widget`.",
     ),
     "SettingsNative": (
         4,
         "lines 4-6",
-        "Settings class negative.settings.NativeSettings must not have @:native: the generated adapter names its PHP "
-        "class after the Haxe path, and reflaxe.php reads it as a record only without one",
+        "WPHX7028: Settings class `negative.settings.NativeSettings` has `@:native`, which renames the PHP class that the "
+        "generated PHP builds. Fix: Remove `@:native` from the declaration of `negative.settings.NativeSettings`.",
     ),
     "SettingsLongOption": (
         4,
         'public final ' + "a" * 185 + ' = "";',
-        "Settings field LongSettings." + "a" * 185 + " stores the option hook_tracer_" + "a" * 185 + ", which is longer "
-        "than WordPress's 191 characters; name a shorter option with @:option(\"...\")",
+        "WPHX7316: Settings field `LongSettings." + "a" * 47 + "...` stores the option `hook_tracer_" + "a" * 48 + "...`, "
+        "which has 197 characters, more than the 191 that WordPress stores. Fix: Name the option of `" + "a" * 60 + "...` "
+        'with `@:option("hook_tracer_' + "a" * 40 + '")`.',
     ),
     "SettingsMarkupLabel": (
         4,
         "@:label",
-        "Settings field MarkupLabelSettings.greeting @:label is printed by WordPress as HTML; use 1 to 100 "
-        "letters, digits, spaces, or . , : ; ! ? ( ) ' _ / -, with no leading or trailing space",
+        "WPHX7308: The label `<b>Greeting</b>` of settings field `MarkupLabelSettings.greeting` has `<`, which WordPress "
+        'would print as HTML. Fix: Write it as `"Greeting"`.',
     ),
     "SettingsMethod": (
         6,
         "lines 6-8",
-        "Settings field MethodSettings.shouted is a method; a settings class holds only its settings",
+        "WPHX7053: Settings class `negative.settings.MethodSettings` has the method `shouted`, and a settings class holds "
+        "only its settings. Fix: Move `shouted` to another class.",
     ),
     "SettingsMissingDefault": (
         4,
         "public final greeting:String;",
-        "Settings field MissingDefaultSettings.greeting needs a default: write it as the initializer, such "
-        'as `public final greeting = "";`',
+        "WPHX7057: Settings field `MissingDefaultSettings.greeting` has no default. Fix: Write its default as the "
+        'initializer, such as `public final greeting = "";`.',
     ),
     "SettingsMutableField": (
         4,
         'public var greeting = "Hello";',
-        "Settings field MutableSettings.greeting must be final: settings are read-only where code receives "
-        "them",
+        "WPHX7055: Settings field `MutableSettings.greeting` is not `final`. Fix: Declare it as `public final greeting`.",
     ),
     "SettingsNoFields": (
         3,
         "class EmptySettings {}",
-        "Settings class negative.settings.EmptySettings has no fields; each public final field is one setting",
+        "WPHX7054: Settings class `negative.settings.EmptySettings` has no fields. Fix: Add a field to "
+        '`negative.settings.EmptySettings`, such as `public final greeting = "";`.',
     ),
     "SettingsNoStructInit": (
         3,
         "lines 3-5",
-        "Settings class negative.settings.PlainSettings needs @:structInit: the generated adapter builds it "
-        "with the constructor @:structInit gives it, and a test builds one as an object literal such as "
-        '{footer: "Fresh"}, where left-out fields keep their defaults',
+        "WPHX7051: Settings class `negative.settings.PlainSettings` has no `@:structInit`, which gives it the constructor "
+        "that builds the settings. Fix: Declare it as `@:structInit final class PlainSettings`.",
     ),
     "SettingsNotFinal": (
         3,
         "lines 3-5",
-        "Settings class negative.settings.OpenSettings must be final: a settings class holds exactly its "
-        "settings",
+        "WPHX7051: Settings class `negative.settings.OpenSettings` is not `final`. Fix: Declare it as "
+        "`@:structInit final class OpenSettings`.",
     ),
     "SettingsNullableField": (
         4,
         'public final note:Null<String> = "x";',
-        "Settings field NullableSettings.note must not be nullable",
+        "WPHX7056: Settings field `NullableSettings.note` has type `Null<String>`, which may be null. Fix: Give `note` the "
+        "type `String`.",
     ),
     "SettingsOptionCollision": (
         5,
         "@:option",
-        "Settings fields CollidingSettings.greeting and CollidingSettings.salutation both store the option "
-        "hook_tracer_greeting; WordPress stores one option per name",
+        "WPHX7318: Settings fields `CollidingSettings.greeting` and `CollidingSettings.salutation` both store the option "
+        "`hook_tracer_greeting`; WordPress keeps one value per option. Fix: Store `salutation` in another option, such as "
+        'with `@:option("hook_tracer_salutation")`.',
     ),
     "SettingsOptionCollisionAcross": (
         5,
         'public final greeting = "";',
-        "Settings fields GreetingSettings.greeting and EchoSettings.greeting both store the option "
-        "hook_tracer_greeting; WordPress stores one option per name, so rename one field or name its option "
-        'with @:option("...")',
+        "WPHX7318: Settings fields `GreetingSettings.greeting` and `EchoSettings.greeting` both store the option "
+        "`hook_tracer_greeting`; WordPress keeps one value per option. Fix: Store `greeting` in another option, such as "
+        'with `@:option("hook_tracer_echo_greeting")`.',
     ),
     "SettingsPrivateField": (
         4,
         'final secret = "x";',
-        "Settings field PrivateFieldSettings.secret must be public: every field of a settings class is a "
-        "setting",
+        "WPHX7055: Settings field `PrivateFieldSettings.secret` is not `public`. Fix: Declare it as `public final secret`.",
     ),
     "SettingsSharedModule": (
         3,
         "lines 3-5",
-        "Settings class negative.settings.SharedSettings must be the only type of its module: its module "
-        "holds the settings and nothing else",
+        "WPHX7310: Settings class `negative.settings.SharedSettings` shares its module with `SharedNote`. Fix: Move "
+        "`SharedNote` into its own file, `SharedNote.hx`.",
     ),
     "SettingsStaticMember": (
         4,
         "public static final LIMIT = 3;",
-        "Settings class negative.settings.StaticSettings has the static member LIMIT; a settings class holds "
-        "only its settings, so move it to another class",
+        "WPHX7053: Settings class `negative.settings.StaticSettings` has the static member `LIMIT`, and a settings class "
+        "holds only its settings. Fix: Move `LIMIT` to another class.",
     ),
     "SettingsTypeParameter": (
         3,
         "lines 3-5",
-        "Settings class negative.settings.GenericSettings must not have type parameters",
+        "WPHX7052: Settings class `negative.settings.GenericSettings` has the type parameters `<T>`. Fix: Remove `<T>` from "
+        "`negative.settings.GenericSettings`.",
     ),
     "SettingsUnknownMetadata": (
         5,
         "@:lable",
-        'Unknown settings metadata @:lable on LabelTypoSettings.greeting; a setting takes @:label("...") and '
-        '@:option("...")',
+        "WPHX7312: Settings field `LabelTypoSettings.greeting` has the metadata `@:lable`, which a setting does not take. "
+        "Fix: Rename `@:lable` to `@:label`, or remove it.",
+    ),
+    "SettingsMetadataTwice": (
+        4,
+        "@:label",
+        "WPHX7313: Settings field `TwiceLabelSettings.greeting` has `@:label` twice. Fix: Remove one of the two `@:label`.",
     ),
     # A settings page: listed once in WordPress.plugin, with a slug, title, options, and
     # sanitize methods WordPress accepts, and adapter names that do not collide.
     "SettingsAdapterCollision": (
         9,
         "Register_Settings",
-        "negative.SettingsAdapterCollision.Register_Settings has the name of the PHP adapter method "
-        "register_settings that WordPressHx generates for a settings page; PHP method names are "
-        "case-insensitive, so rename it",
+        "WPHX7031: `negative.SettingsAdapterCollision.Register_Settings` has the name of `register_settings`, a "
+        "method that the generated PHP declares for the plugin's settings, and PHP method names ignore case. Fix: "
+        "Rename `negative.SettingsAdapterCollision.Register_Settings`, such as to `registerSettings`.",
     ),
     "SettingsCoreGroup": (
         9,
         "GreetingSettings",
-        "Settings class negative.settings.GreetingSettings gives the page slug `media`, a WordPress settings "
-        "group; saving the page would also save every core option in that group, so the plugin needs another "
-        "slug",
+        "WPHX7304: Settings class `negative.settings.GreetingSettings` gives the page slug `media`, a settings group of "
+        "WordPress itself, so saving the page would also save that group. Fix: Set `projectId` in `wordpress-hx.json` to "
+        "`media-plugin`.",
     ),
     "SettingsDuplicateTitle": (
         11,
         "negative.settings.AdvancedSettings",
-        "Settings pages negative.settings.GreetingSettings and negative.settings.AdvancedSettings both have "
-        "the title `Hook Tracer`, so their Settings menu entries would look alike; give this page another "
-        "title",
+        "WPHX7307: Settings pages `negative.settings.GreetingSettings` and `negative.settings.AdvancedSettings` both have "
+        "the title `Hook Tracer`, so their Settings menu entries would look alike. Fix: Give "
+        '`negative.settings.AdvancedSettings` another title, such as `title: "Advanced settings"`.',
     ),
     "SettingsEmptyStem": (
         11,
         "negative.settings.Settings",
-        "Settings class negative.settings.Settings is not the first settings page, so its page slug is the "
-        "plugin slug followed by its name without a final `Settings`, which is empty; name it after what it "
-        "holds, such as AdvancedSettings for the page `hook-tracer-advanced`",
+        "WPHX7302: Settings class `negative.settings.Settings` is not the first settings page, so its page slug is the plugin "
+        "slug and its name without `Settings`, which is empty. Fix: Rename `negative.settings.Settings` after what its page "
+        "holds, such as `AdvancedSettings` for the page slug `hook-tracer-advanced`.",
     ),
     "SettingsListedTwice": (
         11,
         "GreetingSettings",
-        "Settings class negative.settings.GreetingSettings is listed twice; each settings class is one page",
+        "WPHX7301: Settings class `negative.settings.GreetingSettings` is listed twice in `settings`, and each settings "
+        "class is one page. Fix: Remove this `SettingsPage.of(GreetingSettings)` entry.",
     ),
     "SettingsMarkupTitle": (
         9,
         '"Greeting & more"',
-        "SettingsPage.of title is printed by WordPress as HTML; use 1 to 100 letters, digits, spaces, or . , "
-        ": ; ! ? ( ) ' _ / -, with no leading or trailing space",
+        "WPHX7308: The page title `Greeting & more` has `&`, which WordPress would print as HTML. Fix: Write it as "
+        '`"Greeting and more"`.',
     ),
     "SettingsNotAClass": (
         9,
         '"GreetingSettings"',
-        "SettingsPage.of takes a settings class, such as SettingsPage.of(CardSettings)",
+        'WPHX7050: `SettingsPage.of` is given `"GreetingSettings"`, not the name of a class. Fix: Pass the class by its '
+        "name, such as `SettingsPage.of(GreetingSettings)`.",
     ),
     "SettingsOutsidePlugin": (
         8,
         "SettingsPage.of(GreetingSettings)",
-        "SettingsPage.of must be listed in WordPress.plugin({settings: [...]})",
+        "WPHX7025: `SettingsPage.of` is called outside the `settings` of `WordPress.plugin`, so it adds no page. Fix: Move "
+        "this `SettingsPage.of` call into the `settings` array of `WordPress.plugin`.",
     ),
     "SettingsRouteCollision": (
         9,
         "SettingsRouteCollision.render_hook_tracer",
-        "negative.SettingsRouteCollision.render_hook_tracer has the name of the PHP adapter method "
-        "render_hook_tracer that WordPressHx generates for a settings page; PHP method names are "
-        "case-insensitive, so rename it",
+        "WPHX7031: `negative.SettingsRouteCollision.render_hook_tracer` has the name of `render_hook_tracer`, a "
+        "method that the generated PHP declares for the plugin's settings. Fix: Rename "
+        "`negative.SettingsRouteCollision.render_hook_tracer`, such as to `renderHookTracer`.",
     ),
     "SettingsSanitizeArity": (
         10,
         "NegativeSettings.cleanWith",
-        "SettingsPage.of sanitize GreetingSettings.greeting callback negative.NegativeSettings.cleanWith "
-        "must accept exactly one parameter, the submitted value, and return the value to store",
+        "WPHX7033: `GreetingSettings.greeting` sanitize callback `negative.NegativeSettings.cleanWith` takes 2 parameters, "
+        "but WordPress passes only the submitted value. Fix: Remove `suffix` from `negative.NegativeSettings.cleanWith`.",
+    ),
+    "SettingsSanitizeNoValue": (
+        10,
+        "NegativeSettings.defaultText",
+        "WPHX7321: `GreetingSettings.greeting` sanitize callback `negative.NegativeSettings.defaultText` takes no "
+        "parameters, but WordPress passes it the submitted value. Fix: Add `value:String` as the parameter of "
+        "`negative.NegativeSettings.defaultText`.",
+    ),
+    "SettingsSanitizeNotObject": (
+        9,
+        "NegativeSettings.cleanText",
+        "WPHX7319: `sanitize` is `NegativeSettings.cleanText`, not an object literal. Fix: Write `sanitize` as an object "
+        "literal, such as `sanitize: {greeting: NegativeSettings.cleanText}`.",
     ),
     "SettingsSanitizeMarkup": (
         10,
         "fixture.markup.Badge.plain",
-        "SettingsPage.of sanitize GreetingSettings.greeting callback fixture.markup.Badge.plain is in the "
-        "markup package fixture.markup, which reflaxe.php compiles for server HXX; a sanitize callback "
-        "returns the value to store, so declare it outside fixture.markup",
+        "WPHX7020: `GreetingSettings.greeting` sanitize callback `fixture.markup.Badge.plain` is in the markup package "
+        "`fixture.markup`, which only renders HTML. Fix: Move `fixture.markup.Badge.plain` out of `fixture.markup`.",
     ),
     "SettingsSanitizeNullable": (
         10,
         "NegativeSettings.maybeText",
-        "SettingsPage.of sanitize GreetingSettings.greeting callback negative.NegativeSettings.maybeText "
-        "parameter value must not be nullable",
+        "WPHX7039: `GreetingSettings.greeting` sanitize callback `negative.NegativeSettings.maybeText` parameter `value` has "
+        "type `Null<String>`, which may be null. Fix: Change `Null<String>` to `String`.",
     ),
     "SettingsSanitizeReserved": (
         10,
         "NegativeSettings.__trim",
-        "SettingsPage.of sanitize GreetingSettings.greeting callback name __trim is reserved in the "
-        "generated PHP adapter; rename the method",
+        "WPHX7031: `GreetingSettings.greeting` sanitize callback `negative.NegativeSettings.__trim` has a name "
+        "that starts with `__`, which PHP keeps for its magic methods. Fix: Rename "
+        "`negative.NegativeSettings.__trim`, such as to `trim`.",
     ),
     "SettingsSanitizeReturnType": (
         10,
         "NegativeSettings.isLong",
-        "SettingsPage.of sanitize GreetingSettings.greeting callback negative.NegativeSettings.isLong is "
-        "(value:String) -> Bool, but GreetingSettings.greeting is String: it must accept and return the "
-        "String value to store",
+        "WPHX7322: `GreetingSettings.greeting` sanitize callback `negative.NegativeSettings.isLong` returns `Bool`, but "
+        "`GreetingSettings.greeting` holds a `String`. Fix: Change the return type of `negative.NegativeSettings.isLong` "
+        "to `String`.",
     ),
     "SettingsSanitizeType": (
         10,
         "NegativeSettings.cleanText",
-        "SettingsPage.of sanitize GreetingSettings.shout callback negative.NegativeSettings.cleanText is "
-        "(value:String) -> String, but GreetingSettings.shout is Bool: it must accept and return the Bool "
-        "value to store",
+        "WPHX7036: `GreetingSettings.shout` sanitize callback `negative.NegativeSettings.cleanText` parameter `value` has "
+        "type `String`, but `GreetingSettings.shout` holds a `Bool`. Fix: Change the type of `value` to `Bool`.",
     ),
     "SettingsSanitizeUnknownField": (
         10,
         "NegativeSettings.cleanText",
-        "SettingsPage.of sanitize names greting, which is not a field of the settings class; its fields are "
-        "greeting, shout",
+        "WPHX7320: `sanitize` names `greting`, which is not a field of `GreetingSettings`. Fix: Rename `greting` to "
+        "`greeting`, or remove it.",
     ),
     "SettingsSlugCollision": (
         12,
         "negative.other.AdvancedSettings",
-        "Settings classes negative.settings.AdvancedSettings and negative.other.AdvancedSettings both give "
-        "the page slug `hook-tracer-advanced`; WordPress keeps one admin page and one settings group per "
-        "slug, so rename one of them",
+        "WPHX7305: Settings classes `negative.settings.AdvancedSettings` and `negative.other.AdvancedSettings` both give the "
+        "page slug `hook-tracer-advanced`, and WordPress keeps one page per slug. Fix: Rename "
+        "`negative.other.AdvancedSettings`, such as to `OtherAdvancedSettings`.",
+    ),
+    # A later page's slug is the plugin slug, `-`, and its class name in lowercase words.
+    "SettingsSlugCharacter": (
+        11,
+        "negative.settings.Extra_Settings",
+        "WPHX7303: Settings class `negative.settings.Extra_Settings` gives the page slug `hook-tracer-extra_`, which has "
+        "the character `_`. Fix: Rename `negative.settings.Extra_Settings` to `ExtraSettings`.",
+    ),
+    # Without a title, the page takes the plugin name, which may have a character that a title cannot.
+    "SettingsTitleFromName": (
+        10,
+        "GreetingSettings",
+        "WPHX7306: Settings class `negative.settings.GreetingSettings` has no `title`, and the plugin name `Tom & Jerry`, "
+        "its title by default, has `&`, which WordPress would print as HTML. Fix: Give the page a title, such as "
+        '`SettingsPage.of(GreetingSettings, {title: "Tom and Jerry"})`.',
     ),
     "SettingsUnknownOption": (
         9,
         "fixture.markup.GreetingIntro.render",
-        "Unknown SettingsPage.of option intros; a settings page takes title, sanitize, intro, and load",
+        "WPHX7007: `SettingsPage.of` has no option `intros`. Fix: Rename `intros` to `intro`, or remove it.",
     ),
     # Callbacks take settings classes by type, after the values WordPress passes; a misspelled
     # field is Haxe's own error where it is read.
@@ -1261,62 +1467,64 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "SettingsParameterBeforeArgument": (
         9,
         "noteMenu",
-        "Hook.action callback negative.SettingsParameterBeforeArgument.noteMenu parameter context follows "
-        "the settings parameter settings; the hook's own arguments come first and the settings classes after "
-        "them",
+        "WPHX7324: `Hook.action` callback `negative.SettingsParameterBeforeArgument.noteMenu` parameter `context` comes "
+        "after the settings parameter `settings`, but the hook's own arguments come first. Fix: Move `context` before "
+        "`settings`.",
     ),
     "SettingsParameterFiltered": (
         9,
         "decorate",
-        "Hook.filter callback negative.SettingsParameterFiltered.decorate parameter settings is a settings "
-        "object, but `the_title` passes the filtered value `title:String` first; take it first and the "
-        "settings class after it",
+        "WPHX7117: `Hook.filter` callback `negative.SettingsParameterFiltered.decorate` takes the settings object "
+        "`settings` first, but `the_title` passes the filtered value `title:String` first. Fix: Add `title:String` as "
+        "the first parameter of `negative.SettingsParameterFiltered.decorate`.",
     ),
     "SettingsParameterNullable": (
         9,
         "decorate",
-        "Hook.filter callback negative.SettingsParameterNullable.decorate parameter settings must not be "
-        "nullable: the generated adapter always passes the settings",
+        "WPHX7039: `Hook.filter` callback `negative.SettingsParameterNullable.decorate` parameter `settings` has type "
+        "`Null<negative.settings.GreetingSettings>`, which may be null. Fix: Change "
+        "`Null<negative.settings.GreetingSettings>` to `negative.settings.GreetingSettings`.",
     ),
     "SettingsParameterOptional": (
         9,
         "decorate",
-        "Hook.filter callback negative.SettingsParameterOptional.decorate parameter settings must be "
-        "required, without a default: the generated adapter always passes the settings",
+        "WPHX7034: `Hook.filter` callback `negative.SettingsParameterOptional.decorate` parameter `settings` is optional, "
+        "but the generated PHP always passes the settings. Fix: Remove the `?` or the default value of `settings`.",
     ),
     "SettingsParameterTwice": (
         9,
         "decorate",
-        "Hook.filter callback negative.SettingsParameterTwice.decorate parameter second takes the settings "
-        "class negative.settings.GreetingSettings a second time; take it once",
+        "WPHX7326: `Hook.filter` callback `negative.SettingsParameterTwice.decorate` parameter `second` takes "
+        "`negative.settings.GreetingSettings` a second time, after `first`. Fix: Remove `second` from "
+        "`negative.SettingsParameterTwice.decorate`.",
     ),
     "SettingsParameterUnlisted": (
         10,
         "decorate",
-        "Hook.filter callback negative.SettingsParameterUnlisted.decorate parameter settings has type "
-        "negative.settings.AdvancedSettings, which is not a settings class of the plugin; its settings "
-        "classes are negative.settings.GreetingSettings, and a callback receives only those after the values "
-        "WordPress passes",
+        "WPHX7325: `Hook.filter` callback `negative.SettingsParameterUnlisted.decorate` parameter `settings` has type "
+        "`negative.settings.AdvancedSettings`, which is not a settings class that `WordPress.plugin` lists. Fix: Change "
+        "the type of `settings` to `negative.settings.GreetingSettings`.",
     ),
     # Blocks: names, the render function, and the dynamic block's attributes record.
     "BlocksDuplicateName": (
         17,
         "Note",
-        'Two blocks are named hook-tracer/note; WordPress registers one block per name, so give one of them another '
-        'name with name: "..."',
+        "WPHX7404: Two blocks are named `hook-tracer/note`, and WordPress registers one block per name. Fix: Give "
+        'this block another name, such as `name: "hook-tracer/note-2"`.',
     ),
     "BlocksSameDirectory": (
         18,
         '"other-plugin/note"',
-        "The blocks hook-tracer/note and other-plugin/note would share the directory blocks/note; give one of them "
-        "another name after the slash",
+        "WPHX7404: Blocks `hook-tracer/note` and `other-plugin/note` both end in `note`, which names the block's "
+        'directory `blocks/note`. Fix: Give this block another name, such as `name: "other-plugin/note-2"`.',
     ),
     # my-card and mycard both get renderMyCard, and PHP method names ignore case.
     "BlocksRenderAdapterClash": (
         20,
         '"hook-tracer/mycard"',
-        "The dynamic blocks hook-tracer/my-card and hook-tracer/mycard would share the PHP render adapter renderMycard; "
-        "PHP method names are case-insensitive, so give one of them another name",
+        "WPHX7404: The dynamic blocks `hook-tracer/my-card` and `hook-tracer/mycard` would both be rendered by the "
+        "method `renderMycard` of the generated PHP, which ignores letter case in method names. Fix: Give this "
+        'block another name, such as `name: "hook-tracer/mycard-2"`.',
     ),
     # Loaders (load:): a function of the private runtime whose result a
     # render function or intro takes. A result never holds an abstract
@@ -1326,440 +1534,474 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "LoaderOnStaticBlock": (
         18,
         "LoaderOnStaticBlock.posts",
-        "Blocks.staticBlock has no load: a static block shows the HTML its save view stored in the post, so the server "
-        "reads no data for it; use Blocks.dynamicBlock with load and render",
+        "WPHX7403: `Blocks.staticBlock` sets `load`, but a static block shows the HTML that its save view stored "
+        "in the post, so the server reads no data for it. Fix: Remove `load`.",
     ),
     "LoaderInMarkup": (
         16,
         "NegativeViews.titles",
-        "The loader of hook-tracer/card fixture.markup.NegativeViews.titles is in the markup package fixture.markup, "
-        "which reflaxe.php compiles into the plugin's public PHP and which cannot read WordPress. A loader runs in the "
-        "private runtime, where it may use wordpresshx.api, so declare it outside fixture.markup",
+        "WPHX7020: `hook-tracer/card` loader `fixture.markup.NegativeViews.titles` is in the markup package "
+        "`fixture.markup`, which cannot read WordPress. Fix: Move `fixture.markup.NegativeViews.titles` out of "
+        "`fixture.markup`.",
     ),
     "LoaderBadParameter": (
         17,
         "LoaderBadParameter.posts",
-        "The loader of hook-tracer/card negative.LoaderBadParameter.posts parameter title has type String; a block's "
-        "loader takes the attributes record Card first, if it needs it, and then settings classes of the plugin",
+        "WPHX7033: `hook-tracer/card` loader `negative.LoaderBadParameter.posts` parameter `title` has type "
+        "`String`, but a block's loader takes only the attributes class `Card` and settings classes. Fix: Remove "
+        "`title` from `negative.LoaderBadParameter.posts`.",
     ),
     "LoaderAttributesNotFirst": (
         18,
         "LoaderAttributesNotFirst.posts",
-        "The loader of hook-tracer/card negative.LoaderAttributesNotFirst.posts parameter card has type "
-        "negative.blocks.Card; a block's loader takes the attributes record Card first, if it needs it, and then "
-        "settings classes of the plugin",
+        "WPHX7324: `hook-tracer/card` loader `negative.LoaderAttributesNotFirst.posts` parameter `card` takes the "
+        "attributes after the settings parameter `settings`, but the block passes the attributes first. Fix: Move "
+        "`card` before `settings`.",
     ),
     "LoaderOptionalAttributes": (
         17,
         "LoaderOptionalAttributes.posts",
-        "The loader of hook-tracer/card negative.LoaderOptionalAttributes.posts parameter card must be required and "
-        "not nullable: the adapter always passes the attributes",
+        "WPHX7034: `hook-tracer/card` loader `negative.LoaderOptionalAttributes.posts` parameter `card` is "
+        "optional, but the block always passes its attributes. Fix: Remove the `?` or the default value of "
+        "`card`.",
     ),
     "LoaderReturnsVoid": (
         16,
         "LoaderReturnsVoid.nothing",
-        "The loader of hook-tracer/card negative.LoaderReturnsVoid.nothing returns Void; it returns the data the "
-        "markup function takes: a loader returns a record (an anonymous structure, usually a typedef) whose fields are "
-        "String, Int, Bool, or enum abstracts over String or Int, or an Array of such records",
+        "WPHX7502: `hook-tracer/card` loader `negative.LoaderReturnsVoid.nothing` returns `Void`, but markup "
+        "takes what its loader returns. Fix: Change the return type of `negative.LoaderReturnsVoid.nothing` to a "
+        "record or an `Array` of records, such as `Array<{title:String}>`.",
     ),
     "LoaderReturnsNull": (
         17,
         "LoaderReturnsNull.first",
-        "The loader of hook-tracer/card negative.LoaderReturnsNull.first returns Null<wordpresshx.api.Post>, but a "
-        "markup function takes no null; return an empty Array, or a record with a Bool field that says whether there "
-        "is a value",
+        "WPHX7039: `hook-tracer/card` loader `negative.LoaderReturnsNull.first` returns `Null<Post>`, which may "
+        "be null, but markup takes no `null`. Fix: Change `Null<Post>` to `Post`.",
     ),
     "LoaderReturnsScalar": (
         16,
         "LoaderReturnsScalar.title",
-        "The loader of hook-tracer/card negative.LoaderReturnsScalar.title returns String, but a loader returns a "
-        "record or an Array; a loader returns a record (an anonymous structure, usually a typedef) whose fields are "
-        "String, Int, Bool, or enum abstracts over String or Int, or an Array of such records",
+        "WPHX7502: `hook-tracer/card` loader `negative.LoaderReturnsScalar.title` returns `String`, one value "
+        "rather than a record or an `Array` of records. Fix: Change the return type of "
+        "`negative.LoaderReturnsScalar.title` to a record or an `Array` of records, such as "
+        "`Array<{title:String}>`.",
     ),
     # reflaxe.php declares an Array<String> parameter without a PHPDoc value type, which
     # the plugin's PHPStan level 6 gate refuses, so a loader returns records instead.
     "LoaderLambda": (
         17,
         "(card:Card) -> Posts.query({limit: card.count})",
-        "The loader of hook-tracer/card must be a named public static method: an inline loader (an anonymous function) "
-        "is not supported yet, so declare the loader as a public static function outside the markup package and name "
-        "it here",
+        "WPHX7026: `hook-tracer/card` loader is the anonymous function `(card:Card) -> Posts.query({ limit : card.count "
+        "})`, which has no name that the generated PHP can call. Fix: Declare the callback as a named `public static "
+        "function` and pass its name.",
     ),
     # The parameter that takes a loader's result is described as a parameter, with a fix for it.
     "RenderLoadedNullable": (
         18,
         "NegativeViews.loadedNullable",
-        "The render function of hook-tracer/card parameter posts has type Null<Array<wordpresshx.api.Post>>, but a "
-        "markup function takes no null; take exactly the type the loader returns, which holds no null",
+        "WPHX7039: `hook-tracer/card` render function `fixture.markup.NegativeViews.loadedNullable` parameter "
+        "`posts` has type `Null<Array<Post>>`, which may be null, but a loader's result is never null. Fix: "
+        "Change `Null<Array<Post>>` to `Array<Post>`.",
     ),
     "RenderSecondLoaded": (
         18,
         "NegativeViews.loadedTwice",
-        "The render function of hook-tracer/card parameter more has type Array<wordpresshx.api.Post>, which is not a "
-        "settings class; the block's attributes and the loader's result come first and the settings classes after "
-        "them",
+        "WPHX7033: `hook-tracer/card` render function `fixture.markup.NegativeViews.loadedTwice` parameter "
+        "`more`, after the block's attributes and the loader's result, has type `Array<Post>`, which is not a "
+        "settings class. Fix: Remove `more` from `fixture.markup.NegativeViews.loadedTwice`.",
     ),
     "LoaderReturnsStringList": (
         16,
         "LoaderReturnsStringList.titles",
-        "The loader of hook-tracer/card negative.LoaderReturnsStringList.titles returns Array<String>, but an Array "
-        "holds records, and an Array<String> is not supported yet: return an Array of records, such as "
-        "Array<{final title:String;}>; a loader returns a record (an anonymous structure, usually a typedef) whose "
-        "fields are String, Int, Bool, or enum abstracts over String or Int, or an Array of such records",
+        "WPHX7502: `hook-tracer/card` loader `negative.LoaderReturnsStringList.titles` returns `Array<String>`, "
+        "an `Array` whose items are not records. Fix: Change the return type of "
+        "`negative.LoaderReturnsStringList.titles` to a record or an `Array` of records, such as "
+        "`Array<{title:String}>`.",
     ),
     "LoaderReturnsNested": (
         16,
         "LoaderReturnsNested.authored",
-        "The loader of hook-tracer/card negative.LoaderReturnsNested.authored returns Array<{ title : String, author : "
-        "{ name : String } }>, but field author of a record is a record or an Array, and a record holds String, Int, "
-        "Bool, and enum abstract values; a loader returns a record (an anonymous structure, usually a typedef) whose "
-        "fields are String, Int, Bool, or enum abstracts over String or Int, or an Array of such records",
+        "WPHX7503: `hook-tracer/card` loader `negative.LoaderReturnsNested.authored` returns "
+        "`Array<{title:String, author:{name:String}}>`, whose field `author` holds a record or an `Array`. Fix: "
+        "Replace `author` with fields of type `String`, `Int`, `Bool` or an enum abstract over `String` or `Int`.",
     ),
     "LoaderReturnsFloat": (
         16,
         "LoaderReturnsFloat.ratios",
-        "The loader of hook-tracer/card negative.LoaderReturnsFloat.ratios item field ratio has type Float, which "
-        "cannot reach markup; a loader returns a record (an anonymous structure, usually a typedef) whose fields are "
-        "String, Int, Bool, or enum abstracts over String or Int, or an Array of such records",
+        "WPHX7041: `hook-tracer/card` loader `negative.LoaderReturnsFloat.ratios` item field `ratio` has type "
+        "`Float`, which markup cannot take. Fix: Change `Float` to `String`, `Int`, `Bool` or an enum abstract "
+        "over `String` or `Int`.",
     ),
     "LoaderReturnsMarkup": (
         17,
         "LoaderReturnsMarkup.badges",
-        "The loader of hook-tracer/card negative.LoaderReturnsMarkup.badges item field badge has type "
-        "wordpress.hx.hxx.ServerMarkup, which a loader's result cannot hold: the result comes from the private "
-        "runtime, where stock Haxe can turn any String into ServerMarkup with an unchecked conversion, and markup "
-        "would print it without escaping it again; return the text as String, which server HXX escapes where markup "
-        "writes it",
+        "WPHX7501: `hook-tracer/card` loader `negative.LoaderReturnsMarkup.badges` item field `badge` has type "
+        "`ServerMarkup`, which markup would print without escaping it again. Fix: Change `ServerMarkup` to "
+        "`String`.",
     ),
     "LoaderReturnsMarkupAlias": (
         17,
         "LoaderReturnsMarkupAlias.badge",
-        "The loader of hook-tracer/card negative.LoaderReturnsMarkupAlias.badge field html has type "
-        "wordpress.hx.hxx.ServerMarkup, which a loader's result cannot hold: the result comes from the private "
-        "runtime, where stock Haxe can turn any String into ServerMarkup with an unchecked conversion, and markup "
-        "would print it without escaping it again; return the text as String, which server HXX escapes where markup "
-        "writes it",
+        "WPHX7501: `hook-tracer/card` loader `negative.LoaderReturnsMarkupAlias.badge` field `html` has type "
+        "`ServerMarkup`, which markup would print without escaping it again. Fix: Change `ServerMarkup` to "
+        "`String`.",
     ),
     "LoaderReturnsUrl": (
         17,
         "LoaderReturnsUrl.links",
-        "The loader of hook-tracer/card negative.LoaderReturnsUrl.links item field url has type "
-        "wordpress.hx.output.ValidatedUrl, which a loader's result cannot hold: the result comes from the private "
-        "runtime, where stock Haxe can turn any String into ValidatedUrl with an unchecked conversion, and markup "
-        "would write it in a URL position without the check Url.literal makes; return the URL as String",
+        "WPHX7501: `hook-tracer/card` loader `negative.LoaderReturnsUrl.links` item field `url` has type "
+        "`ValidatedUrl`, which markup would write as a URL without the check that `Url.literal` makes. Fix: "
+        "Change `ValidatedUrl` to `String`.",
     ),
     "LoaderReturnsKses": (
         18,
         "LoaderReturnsKses.content",
-        "The loader of hook-tracer/card negative.LoaderReturnsKses.content field html has type "
-        "wordpress.hx.output.KsesHtml<wordpress.hx.output.PostContentPolicy>, which a loader's result cannot hold: the "
-        "result comes from the private runtime, where stock Haxe can turn any String into KsesHtml with an unchecked "
-        "conversion, and markup would trust it as HTML for its KSES policy; return the text as String",
+        "WPHX7501: `hook-tracer/card` loader `negative.LoaderReturnsKses.content` field `html` has type "
+        "`KsesHtml<PostContentPolicy>`, which markup would trust as HTML for its KSES policy. Fix: Change "
+        "`KsesHtml<PostContentPolicy>` to `String`.",
     ),
     "LoaderReturnsStringAbstract": (
         16,
         "LoaderReturnsStringAbstract.labels",
-        "The loader of hook-tracer/card negative.LoaderReturnsStringAbstract.labels item field label has type "
-        "negative.Label, which a loader's result cannot hold: the result comes from the private runtime, where stock "
-        "Haxe can turn any String into Label with an unchecked conversion, and markup would trust it as that type; "
-        "return its underlying value, or use an enum abstract",
+        "WPHX7501: `hook-tracer/card` loader `negative.LoaderReturnsStringAbstract.labels` item field `label` has "
+        "type `negative.Label`, which markup would trust as `Label` without checking it. Fix: Change "
+        "`negative.Label` to `String`.",
     ),
     "LoaderReturnsOpenEnum": (
         16,
         "LoaderReturnsOpenEnum.states",
-        "The loader of hook-tracer/card negative.LoaderReturnsOpenEnum.states item field state has type "
-        "negative.State, an enum abstract that converts from String, so it can hold a value that is none of its "
-        "constants; remove the conversion, or return String",
+        "WPHX7043: `hook-tracer/card` loader `negative.LoaderReturnsOpenEnum.states` item field `state` has type "
+        "`negative.State`, an enum abstract that converts `from String`, so it can hold a value that is none of "
+        "its constants. Fix: Remove `from String` from `negative.State`.",
     ),
     "RenderMissingLoaded": (
         18,
         "NegativeViews.card",
-        "The render function of hook-tracer/card must take the result of its loader negative.RenderMissingLoaded.posts "
-        "next, as render(card:Card, data:Array<wordpresshx.api.Post>, ...settings):ServerMarkup; "
-        "fixture.markup.NegativeViews.card(card:negative.blocks.Card):wordpress.hx.hxx.ServerMarkup does not",
+        "WPHX7408: `hook-tracer/card` render function `fixture.markup.NegativeViews.card` takes "
+        "`(card:negative.blocks.Card)`, but the block passes it `Card` and then what "
+        "`negative.RenderMissingLoaded.posts` returns. Fix: Change the parameters of "
+        "`fixture.markup.NegativeViews.card` to start with `card:Card, data:Array<Post>`.",
     ),
     "RenderLoadedAfterSettings": (
         18,
         "NegativeViews.loadedAfterSettings",
-        "The render function of hook-tracer/card must take the result of its loader "
-        "negative.RenderLoadedAfterSettings.posts next, as render(card:Card, data:Array<wordpresshx.api.Post>, "
-        "...settings):ServerMarkup; fixture.markup.NegativeViews.loadedAfterSettings(card:negative.blocks.Card, "
-        "settings:negative.settings.AdvancedSettings, posts:Array<wordpresshx.api.Post>):wordpress.hx.hxx.ServerMarkup "
-        "does not",
+        "WPHX7408: `hook-tracer/card` render function `fixture.markup.NegativeViews.loadedAfterSettings` takes "
+        "`(card:negative.blocks.Card, settings:negative.settings.Advan...`, but the block passes it `Card` and "
+        "then what `negative.RenderLoadedAfterSettings.posts` returns. Fix: Change the parameters of "
+        "`fixture.markup.NegativeViews.loadedAfterSettings` to start with `card:Card, posts:Array<Post>`.",
     ),
     "RenderLoadedTypeDiffers": (
         18,
         "NegativeViews.loadedTitles",
-        "The render function of hook-tracer/card parameter titles has type Array<String>, but its loader "
-        "negative.RenderLoadedTypeDiffers.posts returns Array<wordpresshx.api.Post>; they must be the same type, as in "
-        "render(card:Card, data:Array<wordpresshx.api.Post>, ...settings):ServerMarkup",
+        "WPHX7036: `hook-tracer/card` render function `fixture.markup.NegativeViews.loadedTitles` parameter "
+        "`titles` has type `Array<String>`, but `negative.RenderLoadedTypeDiffers.posts` returns `Array<Post>`. "
+        "Fix: Change the type of `titles` to `Array<Post>`.",
     ),
     "RenderLoadedWithoutLoad": (
         16,
         "NegativeViews.loaded",
-        "The render function of hook-tracer/card takes posts:Array<wordpresshx.api.Post> after the attributes, but the "
-        "block has no load: only a loader's result or a settings class may follow the attributes. Add load: with a "
-        "function of the private runtime that returns it, or remove the parameter",
+        "WPHX7033: `hook-tracer/card` render function `fixture.markup.NegativeViews.loaded` parameter `posts` has "
+        "type `Array<Post>`, which is not a settings class, and the block has no `load` to pass it. Fix: Remove "
+        "`posts` from `fixture.markup.NegativeViews.loaded`.",
     ),
     "LoaderHookClash": (
         14,
         "Card",
-        "negative.LoaderHookClash.loadCard would share the PHP adapter method name loadCard with the method that calls "
-        "the loader of the block hook-tracer/card; PHP method names are case-insensitive, so rename "
-        "negative.LoaderHookClash.loadCard or give the block another name",
+        "WPHX7031: `negative.LoaderHookClash.loadCard` has the name of `loadCard`, the method that the generated "
+        "PHP declares to call the loader of the block `hook-tracer/card`. Fix: Rename "
+        "`negative.LoaderHookClash.loadCard`, such as to `loadCardCallback`.",
     ),
     "IntroLoadWithoutIntro": (
         9,
         "IntroLoadWithoutIntro.titles",
-        "SettingsPage.of load gives the intro its data, but this page has no intro; add intro: with a function of the "
-        "markup package, or remove load",
+        "WPHX7309: `SettingsPage.of` sets `load` but no `intro`, and only an intro takes what `load` returns. Fix: Remove "
+        "`load`.",
     ),
     "IntroLoaderOtherClass": (
         11,
         "IntroLoaderOtherClass.titles",
-        "SettingsPage.of load negative.IntroLoaderOtherClass.titles parameter settings has type "
-        "fixture.settings.AdvancedSettings; an intro's loader takes nothing, or the page's settings class "
-        "fixture.settings.GreetingSettings",
+        "WPHX7036: `SettingsPage.of` loader `negative.IntroLoaderOtherClass.titles` parameter `settings` has type "
+        "`fixture.settings.AdvancedSettings`, but the page passes its settings class "
+        "`fixture.settings.GreetingSettings`. Fix: Change the type of `settings` to `GreetingSettings`.",
     ),
     "IntroLoadedMissing": (
         10,
         "fixture.markup.GreetingIntro.render",
-        "SettingsPage.of intro fixture.markup.GreetingIntro.render takes (settings:fixture.settings.GreetingSettings), "
-        "but the page passes its settings object and then the result of its loader negative.IntroLoadedMissing.titles: "
-        "fixture.markup.GreetingIntro.render(settings:GreetingSettings, data:Array<fixture.settings.Signature>):ServerMarkup",
+        "WPHX7323: `SettingsPage.of` intro `fixture.markup.GreetingIntro.render` takes "
+        "`(settings:fixture.settings.GreetingSettings)`, but the page passes it `GreetingSettings` and then what "
+        "`negative.IntroLoadedMissing.titles` returns. Fix: Change the parameters of `fixture.markup.GreetingIntro.render` "
+        "to `(settings:GreetingSettings, data:Array<fixture.settings.Signature>)`.",
     ),
     "BlocksRenderHookClash": (
         13,
         "Card",
-        "negative.BlocksRenderHookClash.renderCard would share the PHP adapter method name renderCard with the render "
-        "adapter of the block hook-tracer/card; PHP method names are case-insensitive, so rename "
-        "negative.BlocksRenderHookClash.renderCard or give the block another name",
+        "WPHX7031: `negative.BlocksRenderHookClash.renderCard` has the name of `renderCard`, the method that the "
+        "generated PHP declares to render the block `hook-tracer/card`. Fix: Rename "
+        "`negative.BlocksRenderHookClash.renderCard`, such as to `renderCardCallback`.",
     ),
     "BlocksRenderNotMarkup": (
         15,
         "BlocksRenderNotMarkup.show",
-        "The render function of hook-tracer/card must be in the markup package fixture.markup, which reflaxe.php "
-        "compiles with escaping server HXX; negative.BlocksRenderNotMarkup.show is not",
+        "WPHX7037: `hook-tracer/card` render function `negative.BlocksRenderNotMarkup.show` is outside the markup "
+        "package `fixture.markup`, whose markup escapes every value it prints. Fix: Move "
+        "`negative.BlocksRenderNotMarkup.show` into `fixture.markup`.",
     ),
     "BlocksRenderFirstParameter": (
         16,
         "NegativeViews.titled",
-        "The render function of hook-tracer/card takes the block's attributes first, as one Card, such as "
-        "render(card:Card):ServerMarkup, and then settings classes; "
-        "fixture.markup.NegativeViews.titled(title:String):wordpress.hx.hxx.ServerMarkup does not",
+        "WPHX7408: `hook-tracer/card` render function `fixture.markup.NegativeViews.titled` takes "
+        "`(title:String)`, not the block's attributes class `Card` first. Fix: Change the parameters of "
+        "`fixture.markup.NegativeViews.titled` to start with `card:Card`.",
     ),
     "BlocksRenderResult": (
         16,
         "NegativeViews.plain",
-        "The render function of hook-tracer/card must return ServerMarkup, the escaped HTML of server HXX; "
-        "fixture.markup.NegativeViews.plain(card:negative.blocks.Card):String does not",
+        "WPHX7059: `hook-tracer/card` render function `fixture.markup.NegativeViews.plain` returns `String`, but "
+        "WordPress prints what a render function returns as HTML as it is. Fix: Change the return type of "
+        "`fixture.markup.NegativeViews.plain` to `ServerMarkup`.",
     ),
     "BlocksStaticWithRender": (
         17,
         "NegativeViews.card",
-        "Blocks.staticBlock has no render: a static block shows the HTML its save view stored in the post; use "
-        "Blocks.dynamicBlock for a block the server renders",
+        "WPHX7403: `Blocks.staticBlock` sets `render`, but a static block shows the HTML that its save view "
+        "stored in the post. Fix: Remove `render`.",
     ),
     "BlocksDynamicWithSave": (
         16,
         "NoteViews.save",
-        "Blocks.dynamicBlock has no save: the server renders a dynamic block on every page view, so it saves no HTML; "
-        "use Blocks.staticBlock for a block that saves its HTML",
+        "WPHX7403: `Blocks.dynamicBlock` sets `save`, but WordPress renders a dynamic block on every page view, "
+        "so it saves no HTML. Fix: Remove `save`.",
     ),
     "BlocksMissingRender": (
         11,
         '{title: "Card", category: Widgets, edit: NoteViews.edit}',
-        "Blocks.dynamicBlock needs render, the markup function that writes the block's HTML on the server",
+        "WPHX7060: `Blocks.dynamicBlock` sets no `render`, the markup function that writes the block's HTML. Fix: "
+        "Add `render` to the options, such as `render: CardViews.render`.",
+    ),
+    "BlocksDeprecatedOutside": (
+        11,
+        'Blocks.deprecated(Card, {version: "1.0.0", save: NoteViews.save})',
+        "WPHX7402: `Blocks.deprecated` is called outside the `deprecations` of a `Blocks.staticBlock`, so it describes no "
+        "block. Fix: Move this `Blocks.deprecated` call into the `deprecations` array of the `Blocks.staticBlock` whose "
+        "earlier saved form it describes.",
     ),
     # Editor entries (Editor.sidebar, Editor.store, Editor.onLoad) in the
     # server compile, which sees the editor package fixture.editor as stubs.
     "EditorEntryNotCall": (
         10,
         "Board.watch",
-        "Each WordPress.plugin editor entry must be exactly one Editor.sidebar, Editor.store or Editor.onLoad call",
+        "WPHX7024: `editor` entry `Board.watch` is not an `Editor.sidebar`, `Editor.store` or `Editor.onLoad` "
+        "call. Fix: Write the entry as one call, such as `Editor.sidebar(Readiness.render, {title: "
+        '"Readiness"})`.',
     ),
     "EditorNotArray": (
         10,
         "Board.entries",
-        "WordPress.plugin editor must be an inline array of Editor.sidebar, Editor.store and Editor.onLoad calls",
+        "WPHX7023: `editor` is `Board.entries`, not an array literal. Fix: Write `editor` as an array literal in "
+        'the call, such as `editor: [Editor.sidebar(Readiness.render, {title: "Readiness"})]`.',
     ),
-    "EditorOutsidePlugin": (9, "Editor.onLoad(Board.watch)", "Editor.onLoad must be listed in WordPress.plugin({editor: [...]})"),
+    "EditorOutsidePlugin": (
+        9,
+        "Editor.onLoad(Board.watch)",
+        "WPHX7025: `Editor.onLoad` is called outside the `editor` of `WordPress.plugin`, so it adds nothing to "
+        "the editor. Fix: Move this `Editor.onLoad` call into the `editor` array of `WordPress.plugin`.",
+    ),
     "EditorMemberOutsideEditor": (
         10,
         "NegativeTitles.decorate",
-        "Editor.onLoad names browser code: the function must be a public static function () -> Void of a class in the "
-        "editor package, which only the editor compile types",
+        "WPHX7602: `Editor.onLoad` function `negative.NegativeTitles.decorate` is outside the editor package "
+        "`fixture.editor`, whose code runs in the browser. Fix: Move `negative.NegativeTitles.decorate` into "
+        "`fixture.editor`.",
     ),
     "EditorSidebarViewNotMember": (
         10,
         "() -> null",
-        "Editor.sidebar names browser code: its view must be a public static function () -> ReactNode of a class in "
-        "the editor package, which only the editor compile types",
+        "WPHX7026: `Editor.sidebar` view is the anonymous function `() -> null`, which has no name that the "
+        "editor script can register. Fix: Declare the callback as a named `public static function` and pass its "
+        "name.",
     ),
     "EditorStoreTwice": (
         10,
         "Board.store",
-        "Editor.store lists fixture.editor.Board.store twice; WordPress's data registry registers a store once",
+        "WPHX7605: `Editor.store` names `fixture.editor.Board.store` twice, and WordPress's data registry "
+        "registers a store once. Fix: Remove this `Editor.store(Board.store)` entry.",
     ),
     "EditorOnLoadTwice": (
         10,
         "Board.watch",
-        "Editor.onLoad lists fixture.editor.Board.watch twice; the editor script would call it twice",
+        "WPHX7605: `Editor.onLoad` names `fixture.editor.Board.watch` twice, so the editor script would call it "
+        "twice. Fix: Remove this `Editor.onLoad(Board.watch)` entry.",
     ),
     "EditorSidebarDuplicateName": (
         12,
         "Readiness.compact",
-        "Two sidebars are named hook-tracer-readiness; WordPress registers one editor plugin per name, so give one of "
-        'them another name with name: "..."',
+        "WPHX7604: Two sidebars are named `hook-tracer-readiness`, and WordPress registers one editor plugin per "
+        'name. Fix: Give this sidebar another name, such as `name: "hook-tracer-readiness-2"`.',
     ),
     "EditorSidebarNoTitle": (
         10,
         '{postTypes: ["post"]}',
-        "Editor.sidebar needs title, the literal text that heads the sidebar and labels its entry in the editor's "
-        "Options menu",
+        "WPHX7060: `Editor.sidebar` sets no `title`, the text that heads the sidebar and names it in the editor's "
+        'Options menu. Fix: Add `title` to the options, such as `title: "Readiness"`.',
     ),
     "EditorSidebarTitleNotLiteral": (
         10,
         "Board.title",
-        "Editor.sidebar title must be a literal string; the editor script translates it with the plugin's text domain",
+        "WPHX7008: `Editor.sidebar` `title` is `Board.title`, not a string literal, so the editor script cannot "
+        'translate it. Fix: Write it as a string literal in quotes, such as `title: "Readiness"`.',
     ),
     "EditorSidebarTitleSpaces": (
         10,
         '"Readiness "',
-        "Editor.sidebar title must be 1 to 100 characters, without line breaks, other control characters, or spaces "
-        "at either end",
+        'WPHX7606: `Editor.sidebar` title `Readiness ` has a space at one end. Fix: Write it as `"Readiness"`.',
     ),
-    "EditorSidebarUnknownOption": (10, '"yes"', "Editor.sidebar has no option icon; its options are title, postTypes and name"),
+    "EditorSidebarUnknownOption": (
+        10,
+        '"yes"',
+        "WPHX7007: `Editor.sidebar` has no option `icon`. Fix: Rename `icon` to `title`, `postTypes` or `name`, "
+        "or remove it.",
+    ),
     "EditorSidebarNameOneWord": (
         10,
         '"readiness"',
-        "Editor.sidebar name readiness must be two or more words of lowercase letters and digits joined by hyphens, "
-        'starting with a letter, such as "hook-tracer-readiness"',
+        "WPHX7603: `Editor.sidebar` name `readiness` is one word. Fix: Name the sidebar with `name: "
+        '"hook-tracer-readiness"`.',
     ),
     "EditorSidebarNameNotLiteral": (
         10,
         "Board.title",
-        'Editor.sidebar name must be a literal string, such as "hook-tracer-readiness"',
+        "WPHX7008: `Editor.sidebar` `name` is `Board.title`, not a string literal. Fix: Write it as a string "
+        'literal in quotes, such as `name: "hook-tracer-readiness"`.',
     ),
     "EditorSidebarDerivedNameInvalid": (
         10,
         "Readiness.render",
-        "Editor.sidebar would name the sidebar 2fa-tools-readiness from the plugin slug and the class name Readiness, "
-        "but a sidebar name is two or more words of lowercase letters and digits joined by hyphens, starting with a "
-        'letter; give the sidebar a name, such as name: "my-2fa-tools-readiness"',
+        "WPHX7603: `Editor.sidebar` would name the sidebar `2fa-tools-readiness` from the plugin slug `2fa-tools` "
+        "and the class `Readiness`, and that name does not start with a lowercase letter. Fix: Name the sidebar "
+        'with `name: "my-2fa-tools-readiness"`.',
     ),
     "EditorSidebarPostTypesEmpty": (
         10,
         "[]",
-        "Editor.sidebar postTypes lists no post type; leave it out to show the sidebar in every block editor",
+        "WPHX7608: `Editor.sidebar` `postTypes` lists no post type. Fix: Remove `postTypes`.",
     ),
     "EditorSidebarPostTypeInvalid": (
         11,
         '"Page"',
-        "Editor.sidebar post type Page is not a post type name: a lowercase letter, then up to 19 lowercase letters, "
-        "digits or underscores",
+        "WPHX7609: `Editor.sidebar` post type `Page` has the character `P`. Fix: Rename the post type to `page`.",
     ),
-    "EditorSidebarPostTypeTwice": (11, '"post"', "Editor.sidebar postTypes lists post twice"),
+    "EditorSidebarPostTypeTwice": (
+        11,
+        '"post"',
+        "WPHX7610: `Editor.sidebar` `postTypes` lists `post` twice. Fix: Remove one of the two `post` entries.",
+    ),
     "BlocksEntryNotCall": (
         9,
         "banner",
-        "Each WordPress.plugin blocks entry must be exactly one Blocks.dynamicBlock or Blocks.staticBlock call",
+        "WPHX7024: `blocks` entry `banner` is not a `Blocks.dynamicBlock` or `Blocks.staticBlock` call. Fix: "
+        'Write the entry as one call, such as `Blocks.staticBlock(Note, {title: "Note", category: Text, edit: '
+        "NoteViews.edit, save: NoteViews.save})`.",
     ),
-    "BlocksOptionsNotObject": (10, "options", "Blocks.staticBlock options must be an inline object"),
+    "BlocksOptionsNotObject": (
+        10,
+        "options",
+        "WPHX7012: `Blocks.staticBlock` options are `options`, not an object literal. Fix: Write the options as "
+        'an object literal in the call, such as `{title: "Note", category: Text, edit: NoteViews.edit, save: '
+        "NoteViews.save}`.",
+    ),
     # Compiled as the project 2fa-tools (PROJECT_IDS).
     "BlocksDerivedNameInvalid": (
         11,
         "Note",
-        "Blocks.staticBlock would name the block 2fa-tools/note from the plugin slug and the class name Note, but a "
-        "block namespace and name are each a lowercase letter followed by lowercase letters, digits or hyphens; give "
-        'the block a name, such as name: "my-2fa-tools/note"',
+        "WPHX7405: `Blocks.staticBlock` would name the block `2fa-tools/note` from the plugin slug `2fa-tools` "
+        "and the class `Note`, and that name has the part `2fa-tools`, which does not start with a lowercase "
+        'letter. Fix: Name the block with `name: "my-2fa-tools/note"`.',
     ),
     # An underscore stays in the derived name; the suggestion turns it into a hyphen.
     "BlocksDerivedNameUnderscore": (
         11,
         "My_Card",
-        "Blocks.staticBlock would name the block hook-tracer/my_-card from the plugin slug and the class name My_Card, "
-        "but a block namespace and name are each a lowercase letter followed by lowercase letters, digits or hyphens; "
-        'give the block a name, such as name: "hook-tracer/my-card"',
+        "WPHX7405: `Blocks.staticBlock` would name the block `hook-tracer/my_-card` from the plugin slug "
+        "`hook-tracer` and the class `My_Card`, and that name has the character `_`. Fix: Name the block with "
+        '`name: "hook-tracer/my-card"`.',
     ),
     "BlocksNameCore": (
         12,
         '"core/note"',
-        "Blocks.staticBlock name core/note uses the namespace core, which belongs to WordPress's own blocks; give the "
-        "block a namespace of its own, such as the plugin slug",
+        "WPHX7406: `Blocks.staticBlock` name `core/note` is in the namespace `core`, which belongs to WordPress's "
+        'own blocks. Fix: Name the block with `name: "hook-tracer/note"`.',
     ),
     # Compiled as the project core (PROJECT_IDS).
     "BlocksDerivedNameCore": (
         11,
         "Note",
-        "Blocks.staticBlock would name the block core/note after the plugin slug core, but the namespace core belongs "
-        'to WordPress\'s own blocks; give the block a name in another namespace, such as name: "core-blocks/note"',
+        "WPHX7406: `Blocks.staticBlock` would name the block `core/note` from the plugin slug `core` and the "
+        "class `Note`, but the namespace `core` belongs to WordPress's own blocks. Fix: Name the block with "
+        '`name: "core-blocks/note"`.',
     ),
     "BlocksNameInvalid": (
         12,
         '"hook-tracer/Note"',
-        "Blocks.staticBlock name must be a namespace and a name, each a lowercase letter followed by lowercase letters, "
-        'digits or hyphens, joined by one slash, such as "recipe-cards/recipe"',
+        "WPHX7405: `Blocks.staticBlock` name `hook-tracer/Note` has the character `N`. Fix: Name the block with "
+        '`name: "hook-tracer/note"`.',
     ),
     "BlocksAttributesMarkupField": (
         7,
         "public final html:ServerMarkup;",
-        "Field html of the attributes class negative.blocks.MarkupFieldCard of a dynamic block has type "
-        "wordpress.hx.hxx.ServerMarkup; an attribute of a dynamic block is String, Int or Bool, the values the server can check in what a post stores",
+        "WPHX7056: Attribute `MarkupFieldCard.html` has type `ServerMarkup`, which the server cannot check in "
+        "what a post stores. Fix: Give `html` the type `String`, `Int` or `Bool`.",
     ),
     "BlocksAttributesAliasField": (
         9,
         "public final html:Html;",
-        "Field html of the attributes class negative.blocks.AliasFieldCard of a dynamic block has type "
-        "negative.blocks.Html; an attribute of a dynamic block is String, Int or Bool, the values the server can check in what a post stores",
+        "WPHX7056: Attribute `AliasFieldCard.html` has type `negative.blocks.Html`, which the server cannot check "
+        "in what a post stores. Fix: Give `html` the type `String`, `Int` or `Bool`.",
     ),
     "BlocksAttributesAbstractField": (
         7,
         "public final headline:Headline;",
-        "Field headline of the attributes class negative.blocks.AbstractFieldCard of a dynamic block has type "
-        "negative.blocks.Headline; an attribute of a dynamic block is String, Int or Bool, the values the server can check in what a post stores",
+        "WPHX7056: Attribute `AbstractFieldCard.headline` has type `negative.blocks.Headline`, which the server "
+        "cannot check in what a post stores. Fix: Give `headline` the type `String`, `Int` or `Bool`.",
     ),
     "BlocksAttributesPrivateField": (
         7,
         'final secret = "";',
-        "Field secret of the attributes class negative.blocks.PrivateFieldCard of a dynamic block must be public: "
-        "every field is one attribute that WordPress stores and render reads",
+        "WPHX7055: Attribute `PrivateFieldCard.secret` is not `public`. Fix: Declare it as `public final secret`.",
     ),
     "BlocksAttributesNoDefault": (
         5,
         "public final title:String;",
-        "Field title of the attributes class negative.blocks.NoDefaultCard of a dynamic block needs a default: write "
-        'it as the initializer, such as `public final title = "";`',
+        "WPHX7057: Attribute `NoDefaultCard.title` has no default. Fix: Write its default as the initializer, "
+        'such as `public final title = "";`.',
     ),
     "BlocksAttributesMethod": (
         7,
         "lines 7-9",
-        "Field shout of the attributes class negative.blocks.MethodCard of a dynamic block is a method: in the editor "
-        "the attributes are a plain object, so a method cannot be called on them",
+        "WPHX7053: Attributes class `negative.blocks.MethodCard` has the method `shout`, and in the editor the "
+        "attributes are a plain object without methods. Fix: Move `shout` to another class.",
     ),
     "BlocksAttributesEnumField": (
         10,
         "public final tone = Tone.Info;",
-        "Field tone of the attributes class negative.blocks.EnumFieldCard of a dynamic block has type "
-        "negative.blocks.Tone; an attribute of a dynamic block is String, Int or Bool, the values the server can check in what a post stores",
+        "WPHX7056: Attribute `EnumFieldCard.tone` has type `negative.blocks.Tone`, which the server cannot check "
+        "in what a post stores. Fix: Give `tone` the type `String`, `Int` or `Bool`.",
     ),
     "BlocksAttributesNotStructInit": (
         4,
         "lines 4-6",
-        "The attributes class negative.blocks.PlainCard of a dynamic block must be a `@:structInit final class`: its "
-        "render function takes it as one record, as a settings class is taken",
+        "WPHX7051: Attributes class `negative.blocks.PlainCard` has no `@:structInit`, which gives it the "
+        "constructor that builds the attributes. Fix: Declare it as `@:structInit final class PlainCard`.",
     ),
     "BlocksAttributesStaticMember": (
         5,
         "public static final LIMIT = 3;",
-        "The attributes class negative.blocks.StaticCard of a dynamic block has the static member LIMIT; it may hold "
-        "only the attributes",
+        "WPHX7053: Attributes class `negative.blocks.StaticCard` has the static member `LIMIT`, and an attributes "
+        "class holds only the attributes. Fix: Move `LIMIT` to another class.",
     ),
     "BlocksAttributesMutable": (
         5,
         'public var title = "";',
-        "Field title of the attributes class negative.blocks.MutableCard of a dynamic block must be final: the "
-        "attributes are read-only where render receives them",
+        "WPHX7055: Attribute `MutableCard.title` is not `final`. Fix: Declare it as `public final title`.",
     ),
     # The render adapter stores each attribute in a PHP variable of its name
     # (PluginBlockRenderAdapter): assigning $GLOBALS does not compile, and
@@ -1767,132 +2009,138 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "BlocksAttributesSuperglobal": (
         6,
         'public final GLOBALS = "";',
-        "Field GLOBALS of the attributes class negative.blocks.SuperglobalCard of a dynamic block is named like the PHP "
-        "superglobal $GLOBALS, and the render adapter stores each attribute in a PHP variable of its name; rename it",
+        "WPHX7035: Attribute `SuperglobalCard.GLOBALS` has the name of the PHP superglobal `$GLOBALS`, and the "
+        "generated PHP stores each attribute in a variable of its name. Fix: Rename `GLOBALS`, such as to "
+        "`globals`.",
     ),
     "BlocksAttributesAdapterVariable": (
         6,
         'public final block_attributes = "";',
-        "Field block_attributes of the attributes class negative.blocks.ShadowCard of a dynamic block is named like the "
-        "render adapter's own variable $block_attributes, and the adapter stores each attribute in a PHP variable of its "
-        "name; rename it",
+        "WPHX7407: Attribute `ShadowCard.block_attributes` has the name of the variable `$block_attributes` that "
+        "the generated PHP of the render function uses itself. Fix: Rename `block_attributes`, such as to "
+        "`blockAttributes`.",
     ),
     # The editor package is stubs in the server compiles (WordPress.stubPackage).
     "BlocksDynamicAttributesInEditor": (
         12,
         "FAQItem",
-        "Blocks.dynamicBlock names fixture.editor.FAQItem, which is browser code that only the editor compile types, as "
-        "its attributes class; the attributes are data that the editor and the server both read, so move the class "
-        "next to the entry point class",
+        "WPHX7021: Attributes class `fixture.editor.FAQItem` of `Blocks.dynamicBlock` is in the editor package "
+        "`fixture.editor`, which runs in the browser. Fix: Move `fixture.editor.FAQItem` out of `fixture.editor`.",
     ),
     "BlocksAttributesInMarkup": (
         11,
         "Badge",
-        "Blocks.staticBlock names fixture.markup.Badge, which is server code that the editor compile does not type, as "
-        "its attributes class; the attributes are data that the editor and the server both read, so move the class "
-        "next to the entry point class",
+        "WPHX7020: Attributes class `fixture.markup.Badge` of `Blocks.staticBlock` is in the markup package "
+        "`fixture.markup`, which the browser code cannot use. Fix: Move `fixture.markup.Badge` out of "
+        "`fixture.markup`.",
     ),
     # A member that the stub scan saw: the call types against the stub, and the check after typing refuses it.
     "BlocksStubUse": (
         11,
         "Helpers.label",
-        "negative.BlocksStubUse uses fixture.editor.Helpers, which is browser code that only the editor compile types; "
-        "if both sides need it, move it next to the entry point class",
+        "WPHX7601: `negative.BlocksStubUse` uses `fixture.editor.Helpers` of the editor package `fixture.editor`, "
+        "whose code runs in the browser. Fix: Move `fixture.editor.Helpers` out of `fixture.editor`, next to the "
+        "entry point class.",
     ),
     # A stub named only as a type, with no call: a catch, a field type, a type parameter, an enum argument.
     "BlocksStubCatch": (
         13,
         "lines 13-15",
-        "negative.BlocksStubCatch uses fixture.editor.Helpers, which is browser code that only the editor compile types; "
-        "if both sides need it, move it next to the entry point class",
+        "WPHX7601: `negative.BlocksStubCatch` uses `fixture.editor.Helpers` of the editor package "
+        "`fixture.editor`, whose code runs in the browser. Fix: Move `fixture.editor.Helpers` out of "
+        "`fixture.editor`, next to the entry point class.",
     ),
     "BlocksStubFieldType": (
         10,
         "public static var current:Null<Helpers> = null;",
-        "negative.BlocksStubFieldType uses fixture.editor.Helpers, which is browser code that only the editor compile "
-        "types; if both sides need it, move it next to the entry point class",
+        "WPHX7601: `negative.BlocksStubFieldType` uses `fixture.editor.Helpers` of the editor package "
+        "`fixture.editor`, whose code runs in the browser. Fix: Move `fixture.editor.Helpers` out of "
+        "`fixture.editor`, next to the entry point class.",
     ),
     "BlocksStubTypeParameter": (
         10,
         "public static final all:Array<Helpers> = [];",
-        "negative.BlocksStubTypeParameter uses fixture.editor.Helpers, which is browser code that only the editor "
-        "compile types; if both sides need it, move it next to the entry point class",
+        "WPHX7601: `negative.BlocksStubTypeParameter` uses `fixture.editor.Helpers` of the editor package "
+        "`fixture.editor`, whose code runs in the browser. Fix: Move `fixture.editor.Helpers` out of "
+        "`fixture.editor`, next to the entry point class.",
     ),
     "BlocksStubEnumArgument": (
         12,
         "Shown(helpers:Helpers);",
-        "negative.StubState uses fixture.editor.Helpers, which is browser code that only the editor compile types; if "
-        "both sides need it, move it next to the entry point class",
+        "WPHX7601: `negative.StubState` uses `fixture.editor.Helpers` of the editor package `fixture.editor`, "
+        "whose code runs in the browser. Fix: Move `fixture.editor.Helpers` out of `fixture.editor`, next to the "
+        "entry point class.",
     ),
     # A member that the stub scan missed (`static` and `function` on two lines): Haxe's own error, still positioned.
     "BlocksStubMissedMember": (11, "split", "Class<fixture.editor.Helpers> has no field split"),
     "BlocksHookEditorCallback": (
         9,
         "Helpers.label",
-        "Hook.filter callback names fixture.editor.Helpers, which is browser code that only the editor compile types",
+        "WPHX7021: `Hook.filter` callback `fixture.editor.Helpers.label` is in the editor package `fixture.editor`, "
+        "which runs in the browser. Fix: Move `fixture.editor.Helpers.label` out of `fixture.editor`.",
     ),
     "SettingsInEditorStub": (
         9,
         "FAQItem",
-        "SettingsPage.of names fixture.editor.FAQItem, which is browser code that only the editor compile types; "
-        "settings are read on the server, so move the class next to the entry point class",
+        "WPHX7021: Settings class `fixture.editor.FAQItem` is in the editor package `fixture.editor`, which runs in the "
+        "browser. Fix: Move `fixture.editor.FAQItem` out of `fixture.editor`.",
     ),
     "SettingsRenderUnlisted": (
         18,
         "NegativeViews.unlisted",
-        "The render function of hook-tracer/card parameter settings has type negative.settings.AdvancedSettings, "
-        "which is not a settings class of the plugin; its settings classes are negative.settings.GreetingSettings, "
-        "and a callback receives only those after the values WordPress passes",
+        "WPHX7325: `hook-tracer/card` render function `fixture.markup.NegativeViews.unlisted` parameter `settings` has type "
+        "`negative.settings.AdvancedSettings`, which is not a settings class that `WordPress.plugin` lists. Fix: Change "
+        "the type of `settings` to `negative.settings.GreetingSettings`.",
     ),
     "SettingsResponseField": (
         9,
         "SettingsResponseField.show",
-        "Rest.get handler negative.SettingsResponseField.show response field settings is the settings class "
-        "negative.settings.GreetingSettings, which the route would send as JSON to anyone it answers; return "
-        "the fields the route needs instead",
+        "WPHX7221: `Rest.get` handler `negative.SettingsResponseField.show` response field `settings` is the settings "
+        "class `negative.settings.GreetingSettings`, which the route would send to anyone it answers. Fix: Replace "
+        "`settings` with fields that hold only the settings the route needs.",
     ),
     # A settings page intro is server HXX that the page prints without escaping it again: a
     # markup-package function that returns exactly ServerMarkup and takes its page's class.
     "SettingsIntroNone": (
         9,
         "fixture.markup.GreetingIntro.none",
-        "SettingsPage.of intro fixture.markup.GreetingIntro.none takes (), but the page passes its settings "
-        "object: fixture.markup.GreetingIntro.none(settings:GreetingSettings):ServerMarkup",
+        "WPHX7323: `SettingsPage.of` intro `fixture.markup.GreetingIntro.none` takes `()`, but the page passes it "
+        "`GreetingSettings`. Fix: Change the parameters of `fixture.markup.GreetingIntro.none` to "
+        "`(settings:GreetingSettings)`.",
     ),
     "SettingsIntroNullable": (
         9,
         "fixture.markup.GreetingIntro.maybe",
-        "SettingsPage.of intro fixture.markup.GreetingIntro.maybe returns "
-        "Null<wordpress.hx.hxx.ServerMarkup>, but the page prints the intro as HTML without escaping it "
-        "again, so it must return ServerMarkup: "
-        "fixture.markup.GreetingIntro.maybe(settings:GreetingSettings):ServerMarkup",
+        "WPHX7059: `SettingsPage.of` intro `fixture.markup.GreetingIntro.maybe` returns `Null<ServerMarkup>`, but "
+        "the page prints the intro as HTML as it is. Fix: Change the return type of "
+        "`fixture.markup.GreetingIntro.maybe` to `ServerMarkup`.",
     ),
     "SettingsIntroOptional": (
         10,
         "fixture.markup.GreetingIntro.optional",
-        "SettingsPage.of intro fixture.markup.GreetingIntro.optional takes "
-        "(?settings:Null<fixture.settings.GreetingSettings>), but the page passes its settings object: "
-        "fixture.markup.GreetingIntro.optional(settings:GreetingSettings):ServerMarkup",
+        "WPHX7323: `SettingsPage.of` intro `fixture.markup.GreetingIntro.optional` takes "
+        "`(?settings:Null<fixture.settings.GreetingSettings>)`, but the page passes it `GreetingSettings`. Fix: Change the "
+        "parameters of `fixture.markup.GreetingIntro.optional` to `(settings:GreetingSettings)`.",
     ),
     "SettingsIntroOtherClass": (
         10,
         "fixture.markup.GreetingIntro.advanced",
-        "SettingsPage.of intro fixture.markup.GreetingIntro.advanced takes "
-        "(settings:fixture.settings.AdvancedSettings), but the page passes its settings object: "
-        "fixture.markup.GreetingIntro.advanced(settings:GreetingSettings):ServerMarkup",
+        "WPHX7323: `SettingsPage.of` intro `fixture.markup.GreetingIntro.advanced` takes "
+        "`(settings:fixture.settings.AdvancedSettings)`, but the page passes it `GreetingSettings`. Fix: Change the "
+        "parameters of `fixture.markup.GreetingIntro.advanced` to `(settings:GreetingSettings)`.",
     ),
     "SettingsIntroOutsidePackage": (
         10,
         "render",
-        "SettingsPage.of intro negative.SettingsIntroOutsidePackage.render must be in the markup package "
-        "fixture.markup: only that package compiles server HXX, which escapes every value the page prints",
+        "WPHX7037: `SettingsPage.of` intro `negative.SettingsIntroOutsidePackage.render` is outside the markup package "
+        "`fixture.markup`, whose markup escapes every value it prints. Fix: Move "
+        "`negative.SettingsIntroOutsidePackage.render` into `fixture.markup`.",
     ),
     "SettingsIntroReturnType": (
         9,
         "fixture.markup.GreetingIntro.plain",
-        "SettingsPage.of intro fixture.markup.GreetingIntro.plain returns String, but the page prints the "
-        "intro as HTML without escaping it again, so it must return ServerMarkup: "
-        "fixture.markup.GreetingIntro.plain(settings:GreetingSettings):ServerMarkup",
+        "WPHX7059: `SettingsPage.of` intro `fixture.markup.GreetingIntro.plain` returns `String`, but the page prints the "
+        "intro as HTML as it is. Fix: Change the return type of `fixture.markup.GreetingIntro.plain` to `ServerMarkup`.",
     ),
     # The private stock compile checks the planned methods by name and type
     # (WordPress.checkPrivateCallbacks), so a rewritten plan cannot turn a WordPress argument
@@ -1901,11 +2149,9 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "PrivateArgumentRenamed": (
         10,
         "lines 10-12",
-        "The plugin plan has the adapter call "
-        "negative.PrivateArgumentRenamed.noteMenu(context:negative.settings.GreetingSettings), but "
-        "negative.PrivateArgumentRenamed.noteMenu is (context : String) -> Void; the adapter passes each "
-        "WordPress value and then each settings object in the planned order, so the parameters must match in "
-        "name, type, and order",
+        "WPHX7005: The plugin plan calls "
+        "`negative.PrivateArgumentRenamed.noteMenu(context:negative.settings.GreetingSettings)`, but the source "
+        "declares `negative.PrivateArgumentRenamed.noteMenu` as `(context:String) -> Void`" + PLANNED,
     ),
     # The private compile also types the plugin declaration and compares its
     # settings with the plan's (FIXTURE_DEFINES: the planned text, written by
@@ -1913,48 +2159,39 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "PlannedSanitizeDropped": (
         14,
         "NegativeSettings.cleanText",
-        "WPHX7005: The plugin plan has the sanitize method of `GreetingSettings.greeting` as `null`, but the source declares "
-        '`{"className":"negative.NegativeSettings","methodName":"cleanText","parameters":[{"name":"value","type":"String"}],'
-        '"returnType":"String","settings":[]}`' + PLANNED,
+        "WPHX7005: The plugin plan has no sanitize method for `GreetingSettings.greeting`, but the source "
+        "declares `negative.NegativeSettings.cleanText`" + PLANNED,
     ),
     "PlannedDefaultChanged": (
         5,
         'public final greeting = "Hello";',
-        "WPHX7005: The plugin plan has setting 1 of `negative.settings.GreetingSettings` as "
-        '`{"field":"greeting","kind":{"default":"Howdy","type":"text"},"label":"Greeting","name":"hook_tracer_greeting",'
-        '"namedOption":false}`, but the class declares `{"field":"greeting","kind":{"default":"Hello","type":"text"},'
-        '"label":"Greeting","name":"hook_tracer_greeting","namedOption":false}`' + PLANNED,
+        'WPHX7005: The plugin plan has the default of `GreetingSettings.greeting` as `"Howdy"`, but the class '
+        'declares `"Hello"`' + PLANNED,
     ),
     # A rewritten plan that changes a route's answer fails in the private compile, at the handler.
     "PrivateResponseChanged": (
         9,
         "lines 9-11",
-        "The plugin plan has the REST adapter check negative.PrivateResponseChanged.all for the answer Array<String>, "
-        "but negative.PrivateResponseChanged.all returns Array<{id:Int,title:String}>; the adapter checks each answer "
-        "against the planned type, so it must be the type the method returns",
+        "WPHX7005: The plugin plan checks that `negative.PrivateResponseChanged.all` answers `Array<String>`, but "
+        "`negative.PrivateResponseChanged.all` returns `Array<{id:Int,title:String}>`" + PLANNED,
     ),
     # The markup side of a rewritten plan: the reflaxe.php compile checks the parameter
     # that takes the loader's result against wordpress-hx-markup-loaded ...
     "MarkupLoadedNarrowed": (
         26,
         "lines 26-28",
-        "The dynamic block hook-tracer/card renders with fixture.markup.NegativeViews.loaded(card:negative.blocks.Card, "
-        'posts:Array<{id:Int,slug:String,status:String in ["publish"],title:String,type:String in ["post","page"]}>):'
-        "ServerMarkup, but reflaxe.php types parameter posts as "
-        'Array<{id:Int,slug:String,status:String in ["publish","future","draft","pending","private"],title:String,'
-        'type:String in ["post","page"]}>; the adapter passes '
-        "the loader's result rebuilt as the planned type, so the parameter must have that type",
+        "WPHX7005: The plugin plan passes `fixture.markup.NegativeViews.loaded` its parameter `posts` with the "
+        'field `status` as `String in ["publish"]`, but the markup package declares `String in '
+        '["publish","future","draft","pending","private"]`' + PLANNED,
     ),
     # ... and a plan without the loader no longer passes the posts the render function takes.
     "MarkupLoaderDropped": (
         26,
         "lines 26-28",
-        "The dynamic block hook-tracer/card renders with fixture.markup.NegativeViews.loaded(card:negative.blocks.Card):"
-        "ServerMarkup, but reflaxe.php compiles fixture.markup.NegativeViews.loaded as (card : negative.blocks.Card, "
-        "posts : Array<wordpresshx.api.Post>) -> wordpress.hx.hxx.ServerMarkup; the render adapter passes it the "
-        "block's attributes as one record of the attributes class and returns its result to WordPress unchanged, so it "
-        "must be a public static method that returns ServerMarkup and takes that record and then each settings class "
-        "the plugin plan records for it",
+        "WPHX7005: The plugin plan renders the block `hook-tracer/card` with "
+        "`fixture.markup.NegativeViews.loaded(card:negative.blocks.Card):ServerMarkup`, but the markup package "
+        "declares `fixture.markup.NegativeViews.loaded` as `(card:negative.blocks.Card, posts:Array<Post>) -> "
+        "ServerMarkup`" + PLANNED,
     ),
     # Generated PHP calls every callback by name, so none may be inline. The stock
     # compile removes inline from markup functions (WordPress.markupSignatures) but
@@ -1963,51 +2200,48 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "MarkupInlineHookCallback": (
         9,
         "InlineViews.title",
-        "Hook.filter callback fixture.markup.InlineViews.title must be a normal static method, not inline: the "
-        "generated PHP calls it by name; remove inline from its declaration",
+        "WPHX7028: `Hook.filter` callback `fixture.markup.InlineViews.title` is `inline`, so the generated PHP cannot "
+        "call it by its name. Fix: Remove `inline` from the declaration of `fixture.markup.InlineViews.title`.",
     ),
     "MarkupInlineRender": (
         16,
         "InlineViews.card",
-        "The render function of hook-tracer/card fixture.markup.InlineViews.card must be a normal static method, not "
-        "inline: the generated PHP calls it by name; remove inline from its declaration",
+        "WPHX7028: `hook-tracer/card` render function `fixture.markup.InlineViews.card` is `inline`, so the generated "
+        "PHP cannot call it by its name. Fix: Remove `inline` from the declaration of `fixture.markup.InlineViews.card`.",
     ),
     "MarkupInlineIntro": (
         10,
         "InlineViews.intro",
-        "SettingsPage.of intro fixture.markup.InlineViews.intro must be a normal static method, not inline: the "
-        "generated PHP calls it by name; remove inline from its declaration",
+        "WPHX7028: `SettingsPage.of` intro `fixture.markup.InlineViews.intro` is `inline`, so the generated PHP cannot "
+        "call it by its name. Fix: Remove `inline` from the declaration of `fixture.markup.InlineViews.intro`.",
     ),
     "LoaderInline": (
         17,
         "LoaderInline.posts",
-        "The loader of hook-tracer/card negative.LoaderInline.posts must be a normal static method, not inline: the "
-        "generated PHP calls it by name; remove inline from its declaration",
+        "WPHX7028: `hook-tracer/card` loader `negative.LoaderInline.posts` is `inline`, so the generated PHP cannot call "
+        "it by its name. Fix: Remove `inline` from the declaration of `negative.LoaderInline.posts`.",
     ),
     # ... and the reflaxe.php compile, which keeps inline, says the same at the function.
     "MarkupInlinePlanned": (
         13,
         "lines 13-15",
-        "The dynamic block hook-tracer/card renders with fixture.markup.InlineViews.card(card:negative.blocks.Card):"
-        "ServerMarkup, but fixture.markup.InlineViews.card must be a normal static method, not inline: the generated "
-        "PHP calls it by name; remove inline from its declaration",
+        "WPHX7028: Markup function `fixture.markup.InlineViews.card` is `inline`, so the generated PHP cannot "
+        "call it by its name. Fix: Remove `inline` from the declaration of `fixture.markup.InlineViews.card`.",
     ),
     # A loader's planned result is checked the same way (wordpress-hx-private-loader-results).
     "PrivateLoaderResultChanged": (
         9,
         "lines 9-11",
-        "The plugin plan has the markup adapter check the loader negative.PrivateLoaderResultChanged.newest for the "
-        "result Array<String>, but negative.PrivateLoaderResultChanged.newest returns Array<{id:Int,title:String}>; the "
-        "adapter checks each answer against the planned type, so it must be the type the method returns",
+        "WPHX7005: The plugin plan checks that the loader `negative.PrivateLoaderResultChanged.newest` returns "
+        "`Array<String>`, but `negative.PrivateLoaderResultChanged.newest` returns `Array<{id:Int,title:String}>`" + PLANNED,
     ),
     # The planned constants of an enum abstract are part of the answer.
     "PrivateResponseEnumChanged": (
         15,
         "lines 15-17",
-        "The plugin plan has the REST adapter check negative.PrivateResponseEnumChanged.shades for the answer "
-        'Array<String in ["light"]>, but negative.PrivateResponseEnumChanged.shades returns '
-        'Array<String in ["light","dark"]>; the adapter checks each answer against the planned type, so it must be '
-        "the type the method returns",
+        "WPHX7005: The plugin plan checks that `negative.PrivateResponseEnumChanged.shades` answers `Array<String "
+        'in ["light"]>`, but `negative.PrivateResponseEnumChanged.shades` returns `Array<String in '
+        '["light","dark"]>`' + PLANNED,
     ),
     # The plan check compiles the configured entry point (FIXTURE_DEFINES), which
     # must hold the declaration.
@@ -2026,11 +2260,9 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "PrivateSettingsClass": (
         11,
         "lines 11-13",
-        "The plugin plan has the adapter call "
-        "negative.PrivateSettingsClass.note(settings:negative.settings.AdvancedSettings), but "
-        "negative.PrivateSettingsClass.note is (settings : negative.settings.GreetingSettings) -> Void; the "
-        "adapter passes each WordPress value and then each settings object in the planned order, so the "
-        "parameters must match in name, type, and order",
+        "WPHX7005: The plugin plan calls "
+        "`negative.PrivateSettingsClass.note(settings:negative.settings.AdvancedSettings)`, but the source "
+        "declares `negative.PrivateSettingsClass.note` as `(settings:negative.settings.GreetingSettings) -> Void`" + PLANNED,
     ),
     # Lifecycle callbacks. WordPress 7.0 activate_plugin() fires do_action( "activate_{$plugin}", $network_wide )
     # and deactivate_plugins() do_action( "deactivate_{$plugin}", $network_deactivating ), both bool;
@@ -2038,14 +2270,16 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "LifecycleWrongArgument": (
         6,
         "activate",
-        "WordPress.plugin onActivate callback negative.LifecycleWrongArgument.activate parameter siteId has type Int, "
-        "but `activate_hook-tracer/hook-tracer.php` passes networkWide:Bool at position 1",
+        "WPHX7036: `onActivate` callback `negative.LifecycleWrongArgument.activate` parameter `siteId` has type `Int`, "
+        "but `activate_hook-tracer/hook-tracer.php` passes `networkWide:Bool` at position 1. Fix: Change the type of "
+        "`siteId` to `Bool`.",
     ),
     "LifecycleTooManyArguments": (
         6,
         "deactivate",
-        "WordPress.plugin onDeactivate callback negative.LifecycleTooManyArguments.deactivate accepts 2 arguments, "
-        "but WordPress passes at most 1 argument to `deactivate_hook-tracer/hook-tracer.php` (networkDeactivating:Bool)",
+        "WPHX7033: `onDeactivate` callback `negative.LifecycleTooManyArguments.deactivate` takes 2 parameters, but "
+        "WordPress passes at most 1 argument to `deactivate_hook-tracer/hook-tracer.php`: `(networkDeactivating:Bool)`. "
+        "Fix: Remove `again` from `negative.LifecycleTooManyArguments.deactivate`.",
     ),
     "LifecycleReturnsValue": (
         6,
@@ -2075,8 +2309,9 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "LifecycleAdapterCollision": (
         8,
         "decorate",
-        "negative.NegativeTitles.decorate and lifecycle callback negative.LifecycleAdapterCollision.decorate would "
-        "share one PHP adapter method name; PHP method names are case-insensitive, so rename one of them",
+        "WPHX7032: `negative.NegativeTitles.decorate` and the lifecycle callback "
+        "`negative.LifecycleAdapterCollision.decorate` would both become the method `decorate` of the generated "
+        "PHP. Fix: Rename `negative.LifecycleAdapterCollision.decorate`, such as to `decorateCallback`.",
     ),
     "KeepDataWithoutSettings": (
         6,
@@ -2248,6 +2483,7 @@ NEGATIVE_PATHS = {
     "SettingsDefaultNonAscii": "src/negative/settings/AccentSettings.hx",
     "SettingsNative": "src/negative/settings/NativeSettings.hx",
     "SettingsMarkupLabel": "src/negative/settings/MarkupLabelSettings.hx",
+    "SettingsMetadataTwice": "src/negative/settings/TwiceLabelSettings.hx",
     "SettingsMethod": "src/negative/settings/MethodSettings.hx",
     "SettingsMissingDefault": "src/negative/settings/MissingDefaultSettings.hx",
     "SettingsMutableField": "src/negative/settings/MutableSettings.hx",
@@ -2283,8 +2519,9 @@ GENERATED_NEGATIVES = {
     "RouteCapabilityCast": (
         7,
         'cast "edit_posts"',
-        "Rest.get permission may not convert a value to a Capability, which would admit any capability name; write a "
-        'Capability constant, such as UserCan(EditPosts), or UserCan(Capability.custom("manage_recipes"))',
+        'WPHX7214: `Rest.get` permission `UserCan(cast "edit_posts")` converts a value to `Capability`, which would '
+        "admit any capability name. Fix: Write the permission and its capability in the `Rest.get` call, such as "
+        "`UserCan(EditPosts)`.",
         """package negative;
 
 import wordpresshx.WordPress;
@@ -2301,12 +2538,12 @@ final class RouteCapabilityCast {
 """,
     ),
     # An inline constant made with cast is not a Capability constant, and
-    # Capability.custom would refuse its name, so the message does not suggest it.
+    # Capability.custom would refuse its name, so the message gives the refusal.
     "RouteCapabilityInlineCast": (
         8,
         "Everyone",
-        "UserCan needs a Capability constant, such as UserCan(EditPosts), and `exist` is none; nor can Capability.custom "
-        "name it: every user has it, so the route would be public; use Public",
+        "WPHX7216: `Everyone` is the capability `exist`, which every user has, so the route would be public. Fix: "
+        "Change the permission to `Public`.",
         """package negative;
 
 import wordpresshx.WordPress;
@@ -2656,15 +2893,17 @@ REDECLARED_WARNINGS = [
     (
         7,
         '"add_term_relationship"',
-        "Warning : `add_term_relationship` has a generated WordPress 7.0 contract, CoreHooks.addTermRelationship "
-        "(objectId:Int, ttId:Int, taxonomy:String) -> Void; this declaration replaces it in this plugin",
+        "Warning : WPHX7119: `CoreHooks.addTermRelationship` gives `add_term_relationship` the contract "
+        "`(objectId:Int, ttId:Int, taxonomy:String) -> Void`, which this declaration replaces in the plugin. "
+        "Fix: Use `CoreHooks.addTermRelationship` in place of this declaration if its contract fits the plugin.",
     ),
     (
         8,
         '"dashboard_secondary_items"',
-        "Warning : `dashboard_secondary_items` has no generated WordPress 7.0 contract, because "
-        "scripts/wordpress-hooks/overrides.json removes it: documented as string $items, but "
-        "wp-admin/includes/dashboard.php line 1617 passes the integer 3. This declaration is the plugin's own contract",
+        # The reason after the colon is the override's own, from scripts/wordpress-hooks/overrides.json.
+        "Warning : WPHX7120: `dashboard_secondary_items` has no contract in `CoreHooks`: documented as string $items, but "
+        "wp-admin/includes/dashboard.php line 1617 passes the integer 3. "
+        "Fix: Check that this contract fits every call of `dashboard_secondary_items`.",
     ),
 ]
 REDECLARED_CONTRACTS = [
@@ -4527,7 +4766,11 @@ def check_uninstall_adapter(scratch: Path) -> None:
             raise SystemExit(f"uninstall.php {index} behaved unexpectedly ({scenario}):\n{executed.stdout}{executed.stderr}")
 
 
-STUB_RULE = "which is browser code that only the editor compile types; if both sides need it, move it next to the entry point class"
+# A server module that uses a module of the editor package stubfix.editor; {0} uses {1}.
+STUB_RULE = (
+    "WPHX7601: `{0}` uses `{1}` of the editor package `stubfix.editor`, whose code runs in the browser. Fix: Move `{1}` "
+    "out of `stubfix.editor`, next to the entry point class."
+)
 
 # The stub scan of WordPress.stubPackage, which stands in for Haxe's module
 # resolution: test/project-api/stubs has two source roots, a and b. Each case:
@@ -4535,15 +4778,15 @@ STUB_RULE = "which is browser code that only the editor compile types; if both s
 # The fixture compiles with -cp b -cp a: Haxe searches the last -cp first, so a.
 STUB_SCAN_CASES = (
     # Views is in both roots; Haxe and the scan read a's, which declares alpha.
-    ("UsesAlpha", 8, "Views.alpha", f"stubfix.UsesAlpha uses stubfix.editor.Views, {STUB_RULE}"),
+    ("UsesAlpha", 8, "Views.alpha", STUB_RULE.format("stubfix.UsesAlpha", "stubfix.editor.Views")),
     # b's Views declares beta; neither Haxe nor the scan read it, so Haxe reports the missing field.
     ("UsesBeta", 8, "beta", "Class<stubfix.editor.Views> has no field beta"),
     # A module in a sub-package of the editor package.
-    ("UsesPanel", 8, "Panel.open", f"stubfix.UsesPanel uses stubfix.editor.parts.Panel, {STUB_RULE}"),
+    ("UsesPanel", 8, "Panel.open", STUB_RULE.format("stubfix.UsesPanel", "stubfix.editor.parts.Panel")),
     # A module with only Only.js.hx is a module too.
-    ("UsesOnly", 8, "Only.run", f"stubfix.UsesOnly uses stubfix.editor.Only, {STUB_RULE}"),
+    ("UsesOnly", 8, "Only.run", STUB_RULE.format("stubfix.UsesOnly", "stubfix.editor.Only")),
     # Both.hx and Both.js.hx: a server compile reads Both.hx, so the stub has fromPlain and not fromJs.
-    ("UsesPlain", 8, "Both.fromPlain", f"stubfix.UsesPlain uses stubfix.editor.Both, {STUB_RULE}"),
+    ("UsesPlain", 8, "Both.fromPlain", STUB_RULE.format("stubfix.UsesPlain", "stubfix.editor.Both")),
     ("UsesJs", 8, "fromJs", "Class<stubfix.editor.Both> has no field fromJs"),
 )
 
@@ -4551,7 +4794,7 @@ STUB_SCAN_CASES = (
 # The same uses with -cp a -cp b, where Haxe searches b first: b's Views is the stub.
 STUB_ORDER_CASES = (
     ("UsesAlpha", 8, "alpha", "Class<stubfix.editor.Views> has no field alpha"),
-    ("UsesBeta", 8, "Views.beta", f"stubfix.UsesBeta uses stubfix.editor.Views, {STUB_RULE}"),
+    ("UsesBeta", 8, "Views.beta", STUB_RULE.format("stubfix.UsesBeta", "stubfix.editor.Views")),
 )
 
 

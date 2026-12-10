@@ -926,11 +926,22 @@ such as a project macro or `#if php`, or when WordPressHx has a defect.
 `project-api/wordpresshx/_internal/PluginErrors.hx` gives each code its
 summary and fix, and `scripts/plugin-error-codes.py --write` writes the table
 below from it. `scripts/test-project-api.py` fails when the table differs
-from `PluginErrors`, when nothing reports a code, or when a summary, fix or
-expected message uses a word for WordPressHx internals. The mistakes of hooks,
-REST routes, settings pages, blocks, loaders, editor entries and the markup
-package get their codes in a following change (`wordpresshx-khj.1.15`);
-until then they fail with the code of their compile, such as `WPHX2002`.
+from `PluginErrors`, when nothing reports a code, when a summary, fix or
+expected message uses a word for WordPressHx internals, or when code in
+`project-api` reports an error through Haxe's `Context` itself instead of
+through an entry of `PluginErrors`.
+
+Three fixes name two actions, because either one is right depending on what
+the code is for. [`WPHX7209`](#wphx7209): remove the route if it repeats the
+one above it, or give it another path if it should answer other requests.
+[`WPHX7218`](#wphx7218): add the value to the path if the handler reads it from
+the URL, or remove the parameter if it does not need it.
+[`WPHX7701`](#wphx7701): name a markup function only in a `WordPress.plugin`
+registration, or, if other code needs what the markup package holds, move that
+code out of the markup package.
+
+In the Fix column, a name in braces, such as `{option}`, stands for one of your
+own names; the error message fills it in.
 
 <!-- BEGIN plugin-error-codes: written by packages/cli/scripts/plugin-error-codes.py --write -->
 | Code | Meaning | Fix |
@@ -939,7 +950,7 @@ until then they fail with the code of their compile, such as `WPHX2002`.
 | <a id="wphx7002"></a>`WPHX7002` | The project's `profile.id` is not a WordPress version that `WordPress.plugin` builds for. | Set `profile.id` in `wordpress-hx.json` to `wp70-release`. |
 | <a id="wphx7003"></a>`WPHX7003` | The `projectId` in `wordpress-hx.json` cannot be a WordPress plugin slug. | Set `projectId` in `wordpress-hx.json` to `{slug}`. |
 | <a id="wphx7004"></a>`WPHX7004` | `WordPress.plugin` is declared outside the project's entry point class. | Move this `WordPress.plugin` call into `{entryPoint}`. |
-| <a id="wphx7005"></a>`WPHX7005` | The plugin plan differs from the `WordPress.plugin` declaration it was written from. | Remove any project macro or `#if` that changes `WordPress.plugin` between builds; if there is none, report it at https://github.com/fullofcaffeine/wordpresshx/issues. |
+| <a id="wphx7005"></a>`WPHX7005` | The plugin plan differs from the `WordPress.plugin` declaration, or the functions it names, that the plan was written from. | Remove any project macro or `#if` that changes `WordPress.plugin` or the functions it names between builds; if there is none, report it at https://github.com/fullofcaffeine/wordpresshx/issues. |
 | <a id="wphx7006"></a>`WPHX7006` | A declaration sets one option twice. | Remove one of the two `{option}` fields. |
 | <a id="wphx7007"></a>`WPHX7007` | A declaration has an option that does not exist. | Rename `{option}` to {choice}, or remove it. |
 | <a id="wphx7008"></a>`WPHX7008` | A value that wphx reads while it builds is not a string literal. | Write it as a string literal in quotes, such as `{example}`. |
@@ -957,7 +968,136 @@ until then they fail with the code of their compile, such as `WPHX2002`.
 | <a id="wphx7020"></a>`WPHX7020` | Server code is in the markup package. | Move `{code}` out of `{markup}`. |
 | <a id="wphx7021"></a>`WPHX7021` | Server code is in the editor package. | Move `{code}` out of `{editor}`. |
 | <a id="wphx7022"></a>`WPHX7022` | A callback returns a value that WordPress ignores. | Change the return type of `{callback}` to `Void`. |
+| <a id="wphx7023"></a>`WPHX7023` | An option that lists declarations, such as `hooks`, is not an array literal. | Write `{option}` as an array literal in the call, such as `{example}`. |
+| <a id="wphx7024"></a>`WPHX7024` | An entry of an option that lists declarations is not one declaration call. | Write the entry as one call, such as `{example}`. |
+| <a id="wphx7025"></a>`WPHX7025` | A declaration call is outside the `WordPress.plugin` option that lists it. | Move this `{call}` call into the `{option}` array of `WordPress.plugin`. |
+| <a id="wphx7026"></a>`WPHX7026` | A callback is an anonymous function, a variable, a method of an `extern` class or another expression instead of a named static method. | Declare the callback as a named `public static function` and pass its name. |
+| <a id="wphx7027"></a>`WPHX7027` | A callback is not `public`. | Declare it as `public static function {name}`. |
+| <a id="wphx7028"></a>`WPHX7028` | A callback, its class or a settings class has a modifier, such as `inline`, `private` or `@:native`, that keeps the generated PHP from using it by its name. | Remove `{modifier}` from the declaration of `{declaration}`. |
+| <a id="wphx7029"></a>`WPHX7029` | The class of a callback, or a settings class, is not the main class of its module, the class named after its file. | Move the class `{class}` into its own file, `{file}`. |
+| <a id="wphx7030"></a>`WPHX7030` | A callback, or its class, has type parameters. | Remove the type parameters from `{declaration}`. |
+| <a id="wphx7031"></a>`WPHX7031` | A callback has the name of a method that the generated PHP declares itself, in any letter case, or a name that starts with `__`. | Rename `{method}`, such as to `{name}`. |
+| <a id="wphx7032"></a>`WPHX7032` | Two different callbacks have one name in any letter case, and the generated PHP needs a method of that name for each. | Rename `{method}`, such as to `{name}`. |
+| <a id="wphx7033"></a>`WPHX7033` | A callback takes more parameters than WordPress passes it. | Remove {parameters} from `{callback}`. |
+| <a id="wphx7034"></a>`WPHX7034` | A callback parameter that the generated PHP always passes is optional. | Remove the `?` or the default value of `{parameter}`. |
+| <a id="wphx7035"></a>`WPHX7035` | A callback parameter or a block attribute has the name of a PHP superglobal, which the generated PHP cannot use as a variable name. | Rename `{parameter}`, such as to `{name}`. |
+| <a id="wphx7036"></a>`WPHX7036` | A callback parameter has another type than the value that WordPress passes in its place. | Change the type of `{parameter}` to `{type}`. |
+| <a id="wphx7037"></a>`WPHX7037` | A callback that returns `ServerMarkup` is outside the markup package. | Move `{callback}` into `{markup}`. |
+| <a id="wphx7038"></a>`WPHX7038` | A value that WordPress or another plugin passes in has the type `ServerMarkup`, which would trust unescaped HTML. | Change `ServerMarkup` to `String`. |
+| <a id="wphx7039"></a>`WPHX7039` | A callback parameter or result is nullable where WordPress passes or takes a value that is never null. | Change `{type}` to `{inner}`. |
+| <a id="wphx7040"></a>`WPHX7040` | A callback's parameter or return type is not written, and Haxe has not inferred it yet. | Write the parameter types and the return type of `{callback}`. |
+| <a id="wphx7041"></a>`WPHX7041` | A value that WordPress passes to a callback, or takes back from it, has a type that the generated PHP cannot pass. | Change `{type}` to {choices}. |
+| <a id="wphx7042"></a>`WPHX7042` | An enum abstract in a route's answer or a loader's result is over another type than `String` or `Int`. | Change the underlying type of `{abstract}` to `String` or `Int`. |
+| <a id="wphx7043"></a>`WPHX7043` | An enum abstract in a route's answer or a loader's result converts `from` another type, so it can hold a value that is none of its constants. | Remove `from {type}` from `{abstract}`. |
+| <a id="wphx7044"></a>`WPHX7044` | An enum abstract in a route's answer or a loader's result has a constant whose value is not a literal. | Write the value of `{constant}` as a literal, such as `{example}`. |
+| <a id="wphx7045"></a>`WPHX7045` | An enum abstract in a route's answer or a loader's result has no constants. | Add a constant to `{abstract}`. |
+| <a id="wphx7046"></a>`WPHX7046` | A record in a route's answer or a loader's result has no fields. | Add a field to the record. |
+| <a id="wphx7047"></a>`WPHX7047` | A record in a route's answer or a loader's result has an optional field. | Remove the `?` or `@:optional` of `{field}`. |
+| <a id="wphx7048"></a>`WPHX7048` | A record in a route's answer or a loader's result has a property or a method. | Declare `{field}` as a plain `var` or `final` field. |
+| <a id="wphx7049"></a>`WPHX7049` | A route's answer or a loader's result has a type that contains itself, directly or through a generic typedef that grows at each level. | Return a flat `Array` whose items name their parent by ID, instead of nesting `{type}` in itself. |
+| <a id="wphx7050"></a>`WPHX7050` | A declaration that takes a class, such as `SettingsPage.of`, is given something other than the name of a class. | Pass the class by its name, such as `{example}`. |
+| <a id="wphx7051"></a>`WPHX7051` | A settings class or a block's attributes class is not declared as a `@:structInit final class`. | Declare it as `@:structInit final class {name}`. |
+| <a id="wphx7052"></a>`WPHX7052` | A settings class or a block's attributes class extends a class, implements an interface or has type parameters. | Remove `{clause}` from `{class}`. |
+| <a id="wphx7053"></a>`WPHX7053` | A settings class or a block's attributes class has a method or a static member. | Move `{member}` to another class. |
+| <a id="wphx7054"></a>`WPHX7054` | A settings class or a block's attributes class has no fields. | Add a field to `{class}`, such as `{example}`. |
+| <a id="wphx7055"></a>`WPHX7055` | A field of a settings class or a block's attributes class is not `public final`. | Declare it as `public final {field}`. |
+| <a id="wphx7056"></a>`WPHX7056` | A field of a settings class or a block's attributes class has a type that its setting or attribute cannot hold. | Give `{field}` the type {choices}. |
+| <a id="wphx7057"></a>`WPHX7057` | A field of a settings class or a block's attributes class has no default. | Write its default as the initializer, such as `{example}`. |
+| <a id="wphx7058"></a>`WPHX7058` | The default of a field of a settings class or a block's attributes class is not a literal or an inline constant. | Write the default of `{field}` as a literal, such as `{example}`. |
+| <a id="wphx7059"></a>`WPHX7059` | A render function or a settings page intro returns another type than exactly `ServerMarkup`. | Change the return type of `{function}` to `ServerMarkup`. |
+| <a id="wphx7060"></a>`WPHX7060` | A declaration does not set an option that it needs, such as `edit` of a block or `title` of a sidebar. | Add `{option}` to the options, such as `{example}`. |
+| <a id="wphx7061"></a>`WPHX7061` | A callback or a settings class is declared outside the project's source roots, which wphx compiles and packages. | Use a function or class declared under `{root}` in place of `{declaration}`. |
+| <a id="wphx7101"></a>`WPHX7101` | A hook is registered or declared as an action when it is a filter, or as a filter when it is an action. | Replace `{used}` with `{other}`. |
+| <a id="wphx7102"></a>`WPHX7102` | One callback is registered twice on one hook at one priority. | Remove this registration of `{callback}`. |
+| <a id="wphx7103"></a>`WPHX7103` | A hook priority is not an `Int` literal or a `Priority` constant. | Replace `{priority}` with an `Int` literal or a `Priority` constant, such as `20` or `Priority.Late`. |
+| <a id="wphx7104"></a>`WPHX7104` | A hook registration names its hook with something other than a hook field, such as a string. | Replace `{hook}` with {reference}. |
+| <a id="wphx7105"></a>`WPHX7105` | A hook field is not initialized with `Hook.declareAction` or `Hook.declareFilter` and a literal hook name. | Initialize `{field}` with a declaration that names the hook in quotes, such as `{example}`. |
+| <a id="wphx7106"></a>`WPHX7106` | `Hook.declareAction` or `Hook.declareFilter` initializes a field whose type does not give the hook's contract. | Give the field the hook's contract as its type, such as `{example}`. |
+| <a id="wphx7107"></a>`WPHX7107` | A declared hook name is empty or has a character other than a lowercase letter, a digit or `_`. | Rename the hook to `{name}`. |
+| <a id="wphx7108"></a>`WPHX7108` | A declared hook is one that `_doing_it_wrong()` fires, or a WordPress filter whose value is never a `String`, `Int` or `Bool`. | Remove this declaration of `{hook}`. |
+| <a id="wphx7109"></a>`WPHX7109` | A declared hook already has a contract in `Hooks`. | Use `{field}` in place of this declaration. |
+| <a id="wphx7110"></a>`WPHX7110` | Two fields declare one hook. | Register this callback on `{first}` instead of `{second}`. |
+| <a id="wphx7111"></a>`WPHX7111` | A hook contract is not a function type. | Write the contract as a function type, such as `{example}`. |
+| <a id="wphx7112"></a>`WPHX7112` | An argument of a hook contract has no name. | Name each argument of the contract, such as `{example}`. |
+| <a id="wphx7113"></a>`WPHX7113` | A hook contract has two arguments with one name. | Rename one of the two `{argument}` arguments. |
+| <a id="wphx7114"></a>`WPHX7114` | An argument of a hook contract is optional. | Remove `{argument}` and the arguments after it from the contract. |
+| <a id="wphx7115"></a>`WPHX7115` | A filter's contract takes no arguments, so it has no filtered value. | Add the filtered value as the first argument, such as `{example}`. |
+| <a id="wphx7116"></a>`WPHX7116` | A filter's contract returns another type than its first argument, or an action's contract returns a value. | Change the result of the contract to `{type}`. |
+| <a id="wphx7117"></a>`WPHX7117` | A filter callback does not take the filtered value as its first parameter. | Add `{parameter}` as the first parameter of `{callback}`. |
+| <a id="wphx7118"></a>`WPHX7118` | A filter callback returns another type than the value it filters. | Change the return type of `{callback}` to `{type}`. |
+| <a id="wphx7119"></a>`WPHX7119` | A declaration replaces the contract that `CoreHooks` gives a WordPress hook. | Use `{field}` in place of this declaration if its contract fits the plugin. |
+| <a id="wphx7120"></a>`WPHX7120` | A declared WordPress hook has no contract in `CoreHooks`, because WordPress passes it values of other types than it documents. | Check that this contract fits every call of `{hook}`. |
+| <a id="wphx7201"></a>`WPHX7201` | `Rest.get` is given one object in place of its path, permission and handler. | Pass the path, the permission and the handler as three arguments, such as `{example}`. |
+| <a id="wphx7202"></a>`WPHX7202` | A route declares no permission, which WordPress requires of every route. | Pass `Public` or `UserCan` as the second argument, such as `{example}`. |
+| <a id="wphx7203"></a>`WPHX7203` | A route declares no handler. | Pass the public static method that serves the route as the third argument, such as `{example}`. |
+| <a id="wphx7204"></a>`WPHX7204` | A route path is not a `/` followed by literal text and values in braces, such as `{id}` or `{name:pattern}`. | Write the path as a `/` followed by literal text and values in braces, such as `{example}`. |
+| <a id="wphx7205"></a>`WPHX7205` | A route path names one value twice. | Rename one of the two `{value}` values. |
+| <a id="wphx7206"></a>`WPHX7206` | A value's own pattern in a route path names a group, but the value is itself the group. | Write `{group}` as `(?:` in the pattern of `{value}`. |
+| <a id="wphx7207"></a>`WPHX7207` | A value's own pattern in a route path closes a group that it did not open, or leaves a group or a character class open. | Balance the brackets in the pattern of `{value}`, escaping a literal one such as `\)`. |
+| <a id="wphx7208"></a>`WPHX7208` | A value's own pattern in a route path uses something that WordPress cannot match as one value, or PHP's PCRE refuses it. | Rewrite the pattern in `{path}` with characters, escapes such as `\xHH`, classes such as `[a-z-]`, `(?:...)` groups and quantifiers. |
+| <a id="wphx7209"></a>`WPHX7209` | Two routes match the same requests, and WordPress calls only the first. | Remove this route, or give it a path that the route above does not match. |
+| <a id="wphx7210"></a>`WPHX7210` | A route above another matches every request that the other matches, so WordPress never calls the other. | Declare `{route}` before `{other}`. |
+| <a id="wphx7211"></a>`WPHX7211` | `php`, which the build runs to compile each route's own pattern as WordPress does, did not start or failed. | Put `php` 7.4 or later on the `PATH`. |
+| <a id="wphx7212"></a>`WPHX7212` | `restNamespace` is not lowercase words joined by hyphens, a `/` and a version such as `v1`. | Set `restNamespace` to `{namespace}`. |
+| <a id="wphx7213"></a>`WPHX7213` | `restNamespace` is a namespace in which WordPress registers its own routes. | Set `restNamespace` to `{namespace}`. |
+| <a id="wphx7214"></a>`WPHX7214` | A route's permission is not `Public`, or `UserCan` with a `Capability` constant or a `Capability.custom` call, written in the `Rest.get` call. | Write the permission and its capability in the `Rest.get` call, such as `{example}`. |
+| <a id="wphx7215"></a>`WPHX7215` | A capability name is not lowercase letters, digits and underscores that start with a letter. | Rename the capability to `{name}`. |
+| <a id="wphx7216"></a>`WPHX7216` | A route's capability is one that every user has, that no user has, or that WordPress checks for one object. | Change the permission to {permission}. |
+| <a id="wphx7217"></a>`WPHX7217` | A route path names a value that its handler takes no parameter for. | Add the parameter `{parameter}` to `{handler}`. |
+| <a id="wphx7218"></a>`WPHX7218` | A route handler takes a parameter, before its settings, that its path does not name. | Add `{value}` to the path, such as `{path}`, or remove the parameter. |
+| <a id="wphx7219"></a>`WPHX7219` | A route handler parameter has the name of a variable that the generated PHP of the route uses. | Rename `{parameter}` and its path value, such as to `{name}`. |
+| <a id="wphx7220"></a>`WPHX7220` | A route handler returns something other than a record or an `Array`, which WordPress sends as a JSON object or array. | Change the return type of `{handler}` to a record, such as `{example}`. |
+| <a id="wphx7221"></a>`WPHX7221` | A route's answer holds a settings object, which the route would send to anyone it answers. | Replace `{field}` with fields that hold only the settings the route needs. |
+| <a id="wphx7301"></a>`WPHX7301` | A settings class is listed twice in `settings`. | Remove this `{entry}` entry. |
+| <a id="wphx7302"></a>`WPHX7302` | A settings class after the first is named only `Settings`, so its page slug adds nothing to the plugin slug. | Rename `{class}` after what its page holds, such as `AdvancedSettings` for the page slug `{slug}`. |
+| <a id="wphx7303"></a>`WPHX7303` | A settings class's name gives a page slug with a character other than a lowercase letter, a digit or a hyphen. | Rename `{class}` to `{name}`. |
+| <a id="wphx7304"></a>`WPHX7304` | The plugin slug, which is the slug of the first settings page and the start of every option, is a name that WordPress uses for its own settings. | Set `projectId` in `wordpress-hx.json` to `{slug}`. |
+| <a id="wphx7305"></a>`WPHX7305` | Two settings classes give one page slug. | Rename `{class}`, such as to `{name}`. |
+| <a id="wphx7306"></a>`WPHX7306` | A settings page has no `title`, and the plugin name, its title by default, is not text that a title can hold. | Give the page a title, such as `SettingsPage.of({class}, {title: "{text}"})`. |
+| <a id="wphx7307"></a>`WPHX7307` | Two settings pages have one title. | Give `{class}` another title, such as `title: "{text}"`. |
+| <a id="wphx7308"></a>`WPHX7308` | A settings page title or a field label is empty, has a space at one end, has more than 100 characters, or has a character other than an ASCII letter, a digit, a space or one of `. , : ; ! ? ( ) ' _ / -`. | Write it as `"{text}"`. |
+| <a id="wphx7309"></a>`WPHX7309` | A settings page sets `load` but no `intro`, the only function that takes what `load` returns. | Remove `load`. |
+| <a id="wphx7310"></a>`WPHX7310` | A settings class shares its module with another type. | Move `{type}` into its own file, `{file}`. |
+| <a id="wphx7311"></a>`WPHX7311` | A settings class declares its own constructor. | Remove the constructor of `{class}`. |
+| <a id="wphx7312"></a>`WPHX7312` | A settings field has metadata other than `@:label` and `@:option`. | Rename `{metadata}` to {choice}, or remove it. |
+| <a id="wphx7313"></a>`WPHX7313` | A settings field has `@:label` or `@:option` twice. | Remove one of the two `{metadata}`. |
+| <a id="wphx7314"></a>`WPHX7314` | A settings field name has a digit, two capitals in a row or a character other than a letter, or does not start with a lowercase letter. | Rename `{field}` to `{name}`. |
+| <a id="wphx7315"></a>`WPHX7315` | A text setting's default has a character outside printable ASCII. | Replace `{character}` in the default of `{field}` with printable ASCII characters. |
+| <a id="wphx7316"></a>`WPHX7316` | A setting's option name is not the plugin's option prefix followed by lowercase letters, digits and `_`, at most 191 characters in all. | Name the option of `{field}` with `@:option("{option}")`. |
+| <a id="wphx7317"></a>`WPHX7317` | A setting stores an option that WordPress itself uses. | Store `{field}` in another option, such as with `@:option("{option}")`. |
+| <a id="wphx7318"></a>`WPHX7318` | Two settings fields store one option. | Store `{field}` in another option, such as with `@:option("{option}")`. |
+| <a id="wphx7319"></a>`WPHX7319` | A settings page's `sanitize` is not an object literal that maps settings fields to methods. | Write `sanitize` as an object literal, such as `{example}`. |
+| <a id="wphx7320"></a>`WPHX7320` | A settings page's `sanitize` names a field that its settings class does not have. | Rename `{field}` to {choice}, or remove it. |
+| <a id="wphx7321"></a>`WPHX7321` | A sanitize callback takes no parameter for the submitted value. | Add `{parameter}` as the parameter of `{callback}`. |
+| <a id="wphx7322"></a>`WPHX7322` | A sanitize callback returns another type than the setting it sanitizes holds. | Change the return type of `{callback}` to `{type}`. |
+| <a id="wphx7323"></a>`WPHX7323` | A settings page intro does not take exactly the page's settings class and then, when the page has `load`, what `load` returns. | Change the parameters of `{callback}` to `{parameters}`. |
+| <a id="wphx7324"></a>`WPHX7324` | A callback takes a value that WordPress passes after a settings parameter. | Move `{parameter}` before `{settings}`. |
+| <a id="wphx7325"></a>`WPHX7325` | A callback takes an object whose class is not a settings class that `WordPress.plugin` lists. | Change the type of `{parameter}` to {choice}. |
+| <a id="wphx7326"></a>`WPHX7326` | A callback takes one settings class twice. | Remove `{parameter}` from `{callback}`. |
 | <a id="wphx7401"></a>`WPHX7401` | A dynamic block's render function returns something other than one element. | Wrap what this `return` gives in one element, such as `<section>...</section>`, or return `Markup.empty()` to render nothing. |
+| <a id="wphx7402"></a>`WPHX7402` | `Blocks.deprecated` is called outside the `deprecations` of a `Blocks.staticBlock`. | Move this `Blocks.deprecated` call into the `deprecations` array of the `Blocks.staticBlock` whose earlier saved form it describes. |
+| <a id="wphx7403"></a>`WPHX7403` | A static block sets `render` or `load`, or a dynamic block sets `save` or `deprecations`, which only the other kind of block takes. | Remove `{option}`. |
+| <a id="wphx7404"></a>`WPHX7404` | Two blocks have one name, one part after the `/`, which names their directory, or names that give the generated PHP one render method. | Give this block another name, such as `name: "{name}"`. |
+| <a id="wphx7405"></a>`WPHX7405` | A block name is not a namespace and a name joined by one `/`, each a lowercase letter followed by lowercase letters, digits or hyphens. | Name the block with `name: "{name}"`. |
+| <a id="wphx7406"></a>`WPHX7406` | A block name is in the namespace `core`, which belongs to WordPress's own blocks. | Name the block with `name: "{name}"`. |
+| <a id="wphx7407"></a>`WPHX7407` | An attribute of a dynamic block has the name of a variable that the generated PHP of its render function uses itself. | Rename `{field}`, such as to `{name}`. |
+| <a id="wphx7408"></a>`WPHX7408` | A dynamic block's render function does not take the block's attributes class first and then, when the block has `load`, what `load` returns. | Change the parameters of `{callback}` to start with `{parameters}`. |
+| <a id="wphx7409"></a>`WPHX7409` | A block declaration reads a local variable of the code around `WordPress.plugin`, which the browser script that registers the block does not have. | Replace `{local}` with a static field or a literal. |
+| <a id="wphx7501"></a>`WPHX7501` | A loader's result holds an abstract other than an enum abstract, such as `ServerMarkup` or `ValidatedUrl`, which markup would trust without checking it again. | Change `{type}` to `{underlying}`. |
+| <a id="wphx7502"></a>`WPHX7502` | A loader returns `Void`, one value, or an `Array` of something other than records, where markup takes a record or an `Array` of records. | Change the return type of `{loader}` to a record or an `Array` of records, such as `{example}`. |
+| <a id="wphx7503"></a>`WPHX7503` | A record in a loader's result has a field that holds a record or an `Array`. | Replace `{field}` with fields of type `String`, `Int`, `Bool` or an enum abstract over `String` or `Int`. |
+| <a id="wphx7601"></a>`WPHX7601` | Server code uses a module of the editor package, which runs in the browser, or browser code uses a module of the markup package. | Move `{module}` out of `{package}`, next to the entry point class. |
+| <a id="wphx7602"></a>`WPHX7602` | A block view or an `Editor` entry names a member of a class outside the editor package, whose code runs in the browser. | Move `{member}` into `{editor}`. |
+| <a id="wphx7603"></a>`WPHX7603` | A sidebar name is not two or more words of lowercase letters and digits joined by hyphens, starting with a letter. | Name the sidebar with `name: "{name}"`. |
+| <a id="wphx7604"></a>`WPHX7604` | Two sidebars have one name. | Give this sidebar another name, such as `name: "{name}"`. |
+| <a id="wphx7605"></a>`WPHX7605` | Two `Editor.store` or two `Editor.onLoad` entries name one member. | Remove this `{entry}` entry. |
+| <a id="wphx7606"></a>`WPHX7606` | A sidebar title is empty, has more than 100 characters, has a line break or another control character, or has a space at one end. | Write it as `"{text}"`. |
+| <a id="wphx7607"></a>`WPHX7607` | A sidebar's `postTypes` is not an array literal. | Write `postTypes` as an array literal of post type names, such as `{example}`. |
+| <a id="wphx7608"></a>`WPHX7608` | A sidebar's `postTypes` lists no post type, where leaving it out shows the sidebar in every block editor. | Remove `postTypes`. |
+| <a id="wphx7609"></a>`WPHX7609` | A post type name is not a lowercase letter followed by up to 19 lowercase letters, digits or underscores. | Rename the post type to `{name}`. |
+| <a id="wphx7610"></a>`WPHX7610` | A sidebar's `postTypes` lists one post type twice. | Remove one of the two `{postType}` entries. |
+| <a id="wphx7701"></a>`WPHX7701` | Code outside the markup package uses a module of it, other than in a registration of `WordPress.plugin`. | Use `{module}` only in a `WordPress.plugin` registration, or move what this code needs out of `{markup}`. |
+| <a id="wphx7702"></a>`WPHX7702` | Code in the markup package uses `wordpresshx.api`, directly or through other project code, but markup only renders the values it is given. | Call `{api}` in a loader instead, and take what it returns as a parameter of the render function or intro. |
 | <a id="wphx7801"></a>`WPHX7801` | `keepDataOnUninstall` is not the literal `true` or `false`. | Write `keepDataOnUninstall: true` or `keepDataOnUninstall: false`. |
 | <a id="wphx7802"></a>`WPHX7802` | `keepDataOnUninstall` is set, but the plugin has no settings to keep. | Remove `keepDataOnUninstall`. |
 | <a id="wphx7803"></a>`WPHX7803` | The `onUninstall` callback takes parameters. | Remove the parameters of `{callback}`. |
@@ -1008,10 +1148,13 @@ The generated PHP calls every method that `WordPress.plugin` names by its
 name: hook callbacks, route handlers, render functions, loaders, intros,
 sanitize methods and lifecycle callbacks. Each must therefore be a normal
 static method; an `inline`, `dynamic` or `macro` one is a compile error at the
-place that names it, such as `Hook.filter callback
-fixture.markup.InlineViews.title must be a normal static method, not inline:
-the generated PHP calls it by name; remove inline from its declaration`. The
-reflaxe.php compile of the markup package checks its functions again and
+place that names it ([`WPHX7028`](#wphx7028)), such as:
+
+```text
+WPHX7028: `Hook.filter` callback `fixture.markup.InlineViews.title` is `inline`, so the generated PHP cannot call it by its name. Fix: Remove `inline` from the declaration of `fixture.markup.InlineViews.title`.
+```
+
+The reflaxe.php compile of the markup package checks its functions again and
 reports the same rule at the function.
 
 `wordpresshx.WordPress.Hooks` holds the reviewed contracts: `init`,
@@ -1164,10 +1307,11 @@ with the two arguments it uses:
 public static final relationship:ActionHook<(objectId:Int, ttId:Int) -> Void> = Hook.declareAction("add_term_relationship");
 ```
 
-This compiles with a warning that names the contract it replaces:
+This compiles with a warning ([`WPHX7119`](#wphx7119)) that names the
+contract it replaces:
 
 ```text
-Warning : `add_term_relationship` has a generated WordPress 7.0 contract, CoreHooks.addTermRelationship (objectId:Int, ttId:Int, taxonomy:String) -> Void; this declaration replaces it in this plugin
+Warning : WPHX7119: `CoreHooks.addTermRelationship` gives `add_term_relationship` the contract `(objectId:Int, ttId:Int, taxonomy:String) -> Void`, which this declaration replaces in the plugin. Fix: Use `CoreHooks.addTermRelationship` in place of this declaration if its contract fits the plugin.
 ```
 
 A `String` term taxonomy ID would be wrong here: core passes the ID that
@@ -1175,17 +1319,20 @@ A `String` term taxonomy ID would be wrong here: core passes the ID that
 `wp_insert_term()` returns for a term it creates while saving the post.
 
 A filter whose contract the override list removes may be declared too, with
-the override's reason as the warning: `dashboard_secondary_items` really
+the override's reason in the warning ([`WPHX7120`](#wphx7120)): `dashboard_secondary_items` really
 passes the integer 3, so `(items:Int) -> Int` compiles. Three declarations
 fail instead:
 
-- One of the five reviewed hooks: register its `Hooks` field.
-- A core hook as the other kind: `Hook.declareFilter("save_post")` fails,
-  because `save_post` is an action, and `Hook.declareAction` of a filter
-  fails, because an action adapter would make `apply_filters` return null.
+- One of the five reviewed hooks: register its `Hooks` field
+  ([`WPHX7109`](#wphx7109)).
+- A core hook as the other kind ([`WPHX7101`](#wphx7101)):
+  `Hook.declareFilter("save_post")` fails, because `save_post` is an action,
+  and `Hook.declareAction` of a filter fails, because an action adapter would
+  make `apply_filters` return null.
 - A filter whose documented value is never a `String`, `Int` or `Bool`: an
-  array, an object or a callable. `Hook.declareFilter("body_class")` fails,
-  because its value is a `string[]`.
+  array, an object or a callable ([`WPHX7108`](#wphx7108)).
+  `Hook.declareFilter("body_class")` fails, because its value is a
+  `string[]`.
 
 The plugin plan records each registered generated contract in
 `hookContracts`, as it does a declared one, and `wphx` checks it again with
@@ -1493,49 +1640,70 @@ in declaration order, and the private compile checks them against the
 handler's real type too. Enum abstracts are admitted in answers only: a path
 value and a hook argument are still a `String`, `Int` or `Bool`.
 
-Compile errors, each at the line that causes it:
+Compile errors, each at the line that causes it, with its code:
 
-- a route without a permission, or in the object form of earlier versions;
-- a path value without a handler parameter, or a handler parameter that the
-  path does not name;
-- a path whose literal text holds a pattern character, such as `(` or `?`, a
-  value named twice, an unclosed `{`, an empty or group-naming pattern, a
-  pattern that uses `\c`, a pattern that PHP's PCRE refuses (the message
-  quotes PCRE's reason and its offset in the route pattern it shows), or a
-  trailing `/`;
-- a duplicate route, also when two paths differ only in the names of their
-  values (`/todos/{id}` and `/todos/{key}` match the same requests, and
-  WordPress calls only the first);
-- an unreachable route: one that an earlier route matches entirely, such as
-  `/todos/latest` after `/todos/{name}`, or `/todos/7` after `/todos/{id}`
-  with an `Int` id. WordPress calls the first route that matches, so declare
-  the literal route first. Routes with a `{name:pattern}` of their own are
-  not compared. A segment that mixes literal text and values, such as
-  `v{id}`, is matched by a `{name}` `String` value in the same place, and
-  otherwise only by an identical segment;
-- an invalid `restNamespace` (a version `v<digits>` is required), a core
-  namespace written or derived from the slug, or `restNamespace` without
-  routes;
-- a route without a handler;
-- a capability that is not a `Capability` constant or `Capability.custom`
-  with a literal (a `cast` included), a custom name outside the alphabet, and
-  `Capability.custom` of `exist`, `do_not_allow`, or a meta capability that
-  WordPress 7.0 checks for one object, such as `edit_post`, or
-  `edit_block` and `edit_template` of reusable blocks and templates. For one
-  that WordPress turns into a primitive capability when it gets no object,
-  the message names that capability: `edit_users` for `edit_user` and the
-  application password capabilities, `activate_plugins` for
-  `activate_plugin`;
-- a parameter type other than `Int` and `String` (an enum abstract
-  included), a nullable parameter, an answer that is neither a record nor an
-  `Array`, `Null<Array<T>>` (an empty array is `[]`), a value type with no
-  JSON encoding such as `Float`, an enum abstract over another type, an
-  enum abstract that converts `from` its underlying type (it can hold a
-  value that is none of its constants), has no constants, or has a
-  constant whose value is not a literal, a nullable value inside the answer, an optional field, an empty record at
-  any depth, a type that contains itself (a typedef whose field holds it),
-  and a handler whose PHP adapter method name collides with another callback,
-  a generated permission check, or the adapter's `haxe_items`.
+- a route without a permission ([`WPHX7202`](#wphx7202)), in the object
+  form of earlier versions ([`WPHX7201`](#wphx7201)), or without a handler
+  ([`WPHX7203`](#wphx7203));
+- a path value without a handler parameter ([`WPHX7217`](#wphx7217)), or a
+  handler parameter that the path does not name ([`WPHX7218`](#wphx7218));
+- a path whose literal text holds a pattern character, such as `(` or `?`, an
+  unclosed `{`, an empty pattern or a trailing `/` ([`WPHX7204`](#wphx7204)),
+  a value named twice ([`WPHX7205`](#wphx7205)), a pattern that names a group
+  ([`WPHX7206`](#wphx7206)) or does not close what it opens
+  ([`WPHX7207`](#wphx7207)), and a pattern that uses `\c` or that PHP's PCRE
+  refuses ([`WPHX7208`](#wphx7208); the message quotes PCRE's reason and its
+  offset in the route pattern it shows). When `php` does not start or fails,
+  the build stops with [`WPHX7211`](#wphx7211);
+- a duplicate route ([`WPHX7209`](#wphx7209)), also when two paths differ
+  only in the names of their values (`/todos/{id}` and `/todos/{key}` match
+  the same requests, and WordPress calls only the first);
+- an unreachable route ([`WPHX7210`](#wphx7210)): one that an earlier route
+  matches entirely, such as `/todos/latest` after `/todos/{name}`, or
+  `/todos/7` after `/todos/{id}` with an `Int` id. WordPress calls the first
+  route that matches, so declare the literal route first. Routes with a
+  `{name:pattern}` of their own are not compared. A segment that mixes
+  literal text and values, such as `v{id}`, is matched by a `{name}` `String`
+  value in the same place, and otherwise only by an identical segment;
+- an invalid `restNamespace` ([`WPHX7212`](#wphx7212); a version
+  `v<digits>` is required), a core namespace written
+  ([`WPHX7213`](#wphx7213)) or derived from the slug
+  ([`WPHX7010`](#wphx7010)), or `restNamespace` without routes
+  ([`WPHX7011`](#wphx7011));
+- a permission or capability that is not written in the call: a
+  `Capability` value made another way, a `cast` included
+  ([`WPHX7214`](#wphx7214)), or `Capability.custom` without a literal
+  ([`WPHX7008`](#wphx7008)); a custom name outside the alphabet
+  ([`WPHX7215`](#wphx7215)); and `Capability.custom` of `exist`,
+  `do_not_allow`, or a meta capability that WordPress 7.0 checks for one
+  object, such as `edit_post`, or `edit_block` and `edit_template` of
+  reusable blocks and templates ([`WPHX7216`](#wphx7216)). For one that
+  WordPress turns into a primitive capability when it gets no object, the
+  message names that capability and the fix requires it: `edit_users` for
+  `edit_user` and the application password capabilities,
+  `activate_plugins` for `activate_plugin`;
+- a handler in the markup package ([`WPHX7020`](#wphx7020)), a parameter
+  type other than `Int` and `String`, an enum abstract included
+  ([`WPHX7041`](#wphx7041)), a nullable parameter ([`WPHX7039`](#wphx7039)),
+  an optional one ([`WPHX7034`](#wphx7034)), and a parameter named like a PHP
+  superglobal ([`WPHX7035`](#wphx7035)) or like a variable of the generated
+  PHP, such as `request` ([`WPHX7219`](#wphx7219));
+- an answer that is neither a record nor an `Array`
+  ([`WPHX7220`](#wphx7220)), `Null<Array<T>>` (an empty array is `[]`) and a
+  nullable value inside the answer ([`WPHX7039`](#wphx7039)), a value type
+  with no JSON encoding such as `Float` ([`WPHX7041`](#wphx7041)), an enum
+  abstract over another type ([`WPHX7042`](#wphx7042)), an enum abstract
+  that converts `from` its underlying type, so that it can hold a value that
+  is none of its constants ([`WPHX7043`](#wphx7043)), that has a constant
+  whose value is not a literal ([`WPHX7044`](#wphx7044)), or that has no
+  constants ([`WPHX7045`](#wphx7045)), an empty record at any depth
+  ([`WPHX7046`](#wphx7046)), an optional field ([`WPHX7047`](#wphx7047)), a
+  property or method ([`WPHX7048`](#wphx7048)), a type that contains itself,
+  such as a typedef whose field holds it ([`WPHX7049`](#wphx7049)), and a
+  settings object ([`WPHX7221`](#wphx7221));
+- a handler whose PHP adapter method name collides with another callback
+  ([`WPHX7032`](#wphx7032)), a generated permission check, or the adapter's
+  `haxe_items` ([`WPHX7031`](#wphx7031)).
 
 `packages/cli/scripts/test-project-api.py` compiles each mistake and checks
 the message and its position, checks the plan of a positive fixture against
@@ -1630,8 +1798,9 @@ Plain `wphx build` (and `check` and `build --dry-run`) then:
 2. compiles the editor views with the Gutenberg Genes profile from a packaged
    entry module, `wordpresshx.EditorEntry`, whose `main` registers each block
    in declaration order. It types the same `blocks` list of `Site.hx` again,
-   so its errors point at the declaration too, and fail as `WPHX2002`. The
-   plan and this compile must agree on every block's name, order, kind, and
+   so its errors point at the declaration too: a check of the project API
+   fails with its own `WPHX7nnn` code, and any other typing error as
+   `WPHX2002`. The plan and this compile must agree on every block's name, order, kind, and
    attributes class, or the build fails as `WPHX3301`;
 3. emits `blocks/<name>/block.json` for each block;
 4. bundles the strict TSX with the pinned `@wordpress/scripts` 31.5.0 build in
@@ -1729,10 +1898,9 @@ not at all. A project macro on the entry point class, such as a `@:build`,
 runs in both compiles; only the server compile writes the plugin plan.
 
 A stand-in class is never typed against the real one, so any other use of it is
-refused after typing, at the use, with an error such as
-`typed.cards.Kitchen uses typed.cards.editor.CardEditor, which is browser code
-that only the editor compile types; if both sides need it, move it next to the
-entry point class typed.cards.Site`. The member names come from reading the
+refused after typing, at the use, with [`WPHX7601`](#wphx7601), such as
+"`typed.cards.Kitchen` uses `typed.cards.editor.CardEditor` of the editor
+package `typed.cards.editor`, whose code runs in the browser". The member names come from reading the
 file's text for `static` declarations, so a member written differently (with
 `static` and `function` on two lines) gets Haxe's own "has no field" error
 instead, still at the use. The check covers every place a type can appear: a
@@ -1964,8 +2132,10 @@ attributes, with the same types, of the block's `block.json`. Then:
    settings, on its module's primary class, which is neither extern nor
    generic. The adapter calls the PHP class and method named after the Haxe
    path, so neither may be renamed with `@:native`, and no other class or
-   method may take those names with `@:native`. Otherwise the build fails as
-   `WPHX2002` at that method. The same check applies to hook callbacks of the
+   method may take those names with `@:native`. Otherwise the build fails at
+   that method: as [`WPHX7028`](#wphx7028) for `@:native` or a modifier such
+   as `inline`, and as [`WPHX7005`](#wphx7005), a plan that differs from the
+   source, for any other difference. The same check applies to hook callbacks of the
    markup package. The same compile also requires that every `return` of the
    render function gives one element at the top of its markup, or
    `Markup.empty()` to render nothing (see
@@ -2332,7 +2502,7 @@ checked where it is produced. The plugin plan comes from the stock typing
 compile, which saw only signatures, and a project macro can rewrite it.
 Inside the reflaxe.php compile, every markup callback in the plan must be a
 public static method that returns exactly `ServerMarkup` and takes exactly the
-planned parameters, or the build fails as `WPHX2002` at that method. Neither an
+planned parameters, or the build fails as [`WPHX7005`](#wphx7005) at that method. Neither an
 `#if` that gives a callback another return type in the reflaxe.php compile nor
 a rewritten plan can wire the adapter to a function that returns a plain
 `String`. In that compile the project's source root has the lowest class-path
@@ -2345,7 +2515,7 @@ The markup package compiles only through reflaxe.php; nothing falls back to
 stock Haxe. Code that reflaxe.php does not compile yet fails as `WPHX2002` at
 its position. Stock Haxe code (other hook callbacks, route handlers, and their
 helpers) may not use the markup package: a call, a reference, a subclass, or a
-static initializer that uses it also fails as `WPHX2002` at that position, and
+static initializer that uses it also fails as [`WPHX7701`](#wphx7701) at that position, and
 markup-package classes are excluded from stock output, which is also checked
 to contain none (`WPHX5200`). A callback in the package must return `ServerMarkup`, a callback outside
 it may not, a REST handler may not live in it, and no hook callback may take a
@@ -2457,21 +2627,33 @@ an object literal, where left-out fields keep their defaults:
 The stock typing compile fails at the class, the field, or the `SettingsPage.of`
 call for:
 
-- unknown metadata on a field (such as `@:lable`), metadata given twice, or
-  metadata that is not one literal string;
-- a field without an initializer, an initializer that is not a constant, a
-  type other than `String` or `Bool` (also `Null<String>`), a field that is
-  not `public final`, a method, a static member, or a constructor of its own;
-- a class that is not `@:structInit`, not final, generic, extends or
-  implements another type, has `@:native`, has no fields, shares its module,
-  or is in the markup or editor package;
-- a text default outside printable ASCII, such as one with a line break (the
-  plan receipt that wphx publishes beside the plugin is printable-ASCII JSON);
-- a field name with a digit or two capitals in a row (`showURL`: the message
-  says to write `showUrl`), or an option name over WordPress's 191
-  characters; an `@:option` without the plugin's prefix;
-- an option that WordPress itself uses, derived or named with `@:option`,
-  in any case: one that the WordPress 7.0 source names literally in an option
+- unknown metadata on a field (such as `@:lable`; [`WPHX7312`](#wphx7312)),
+  metadata given twice ([`WPHX7313`](#wphx7313)), or metadata that is not one
+  literal string ([`WPHX7008`](#wphx7008));
+- a field without an initializer ([`WPHX7057`](#wphx7057)), an initializer
+  that is not a constant ([`WPHX7058`](#wphx7058)), a type other than
+  `String` or `Bool` (also `Null<String>`; [`WPHX7056`](#wphx7056)), a field
+  that is not `public final` ([`WPHX7055`](#wphx7055)), a method or a static
+  member ([`WPHX7053`](#wphx7053)), or a constructor of its own
+  ([`WPHX7311`](#wphx7311));
+- a class that is not `@:structInit` or not final, or is an interface
+  ([`WPHX7051`](#wphx7051)), is generic or extends or implements another type
+  ([`WPHX7052`](#wphx7052)), has `@:native` ([`WPHX7028`](#wphx7028)), has no
+  fields ([`WPHX7054`](#wphx7054)), is not the main class of its module
+  ([`WPHX7029`](#wphx7029)) or shares it ([`WPHX7310`](#wphx7310)), or is in
+  the markup or editor package ([`WPHX7020`](#wphx7020),
+  [`WPHX7021`](#wphx7021)); and a `SettingsPage.of` given something other
+  than a class ([`WPHX7050`](#wphx7050));
+- a text default outside printable ASCII, such as one with a line break
+  ([`WPHX7315`](#wphx7315); the plan receipt that wphx publishes beside the
+  plugin is printable-ASCII JSON);
+- a field name with a digit or two capitals in a row, or that does not start
+  with a lowercase letter ([`WPHX7314`](#wphx7314); for `showURL` the fix
+  says to rename it to `showUrl`), or an option name over WordPress's 191
+  characters or an `@:option` without the plugin's prefix
+  ([`WPHX7316`](#wphx7316); the fix names an option that keeps the rules);
+- an option that WordPress itself uses ([`WPHX7317`](#wphx7317)), derived or
+  named with `@:option`, in any case: one that the WordPress 7.0 source names literally in an option
   function or `populate_options()` (`CoreOptions.hx`, 256 names generated
   from the pinned image; plugin `page` with the field `onFront` would store
   `page_on_front`, and plugin `ftp` with the field `credentials` core's
@@ -2481,15 +2663,32 @@ call for:
   the roles after the site's table prefix (plugin `wp` with
   `@:option("wp_user_roles")`). Saving the page would overwrite such an
   option, and deleting the plugin would delete it. A name that core builds
-  another way is not covered;
-- two fields, in one class or two, that store one option;
-- a class listed twice, two classes that give one page slug (one class name
-  in two packages, or a later class named only `Settings`), a slug that is a
-  WordPress settings group, or two pages with one title;
-- an unknown option, a `sanitize` entry for a field the class does not have,
-  or a sanitize method of another type, in the markup package, or with more
-  than one parameter;
-- a page title or label that WordPress would print as HTML.
+  another way is not covered. When the plugin's option prefix itself starts
+  with `widget_` or `theme_mods_`, no option can avoid it, and the error is
+  [`WPHX7304`](#wphx7304), whose fix names another `projectId`;
+- two fields, in one class or two, that store one option
+  ([`WPHX7318`](#wphx7318));
+- a class listed twice ([`WPHX7301`](#wphx7301)), two classes that give one
+  page slug ([`WPHX7305`](#wphx7305); one class name in two packages), a later
+  class named only `Settings` ([`WPHX7302`](#wphx7302)) or whose name gives a
+  slug with `_` ([`WPHX7303`](#wphx7303)), a first page whose slug, the plugin
+  slug, is a WordPress settings group ([`WPHX7304`](#wphx7304)), or two pages
+  with one title ([`WPHX7307`](#wphx7307));
+- `settings` that is not an array literal ([`WPHX7023`](#wphx7023)), an entry
+  that is not one `SettingsPage.of` call ([`WPHX7024`](#wphx7024)), or a
+  `SettingsPage.of` outside it ([`WPHX7025`](#wphx7025));
+- an unknown option ([`WPHX7007`](#wphx7007)), an option given twice
+  ([`WPHX7006`](#wphx7006)), options or a `sanitize` that are not an object
+  literal ([`WPHX7012`](#wphx7012), [`WPHX7319`](#wphx7319)), a `sanitize`
+  entry for a field the class does not have ([`WPHX7320`](#wphx7320)), or a
+  sanitize method whose parameter or return type is not its field's
+  ([`WPHX7036`](#wphx7036), [`WPHX7322`](#wphx7322)), is nullable
+  ([`WPHX7039`](#wphx7039)), is in the markup package
+  ([`WPHX7020`](#wphx7020)), or that takes no parameter or more than one
+  ([`WPHX7321`](#wphx7321), [`WPHX7033`](#wphx7033));
+- a page title or label that WordPress would print as HTML
+  ([`WPHX7308`](#wphx7308); the fix gives plain text to use instead), or no
+  `title` when the plugin name cannot be one ([`WPHX7306`](#wphx7306)).
 
 The plugin plan records each page's class, and for each setting its field,
 option, kind and default, and its sanitize method. The plan reader checks a
@@ -2503,7 +2702,7 @@ page by page and field by field. The adapter builds settings objects from the
 plan's fields in order, registers the plan's defaults, and calls the plan's
 sanitize methods, so a plan rewritten to swap two fields, change a default or
 a kind, drop or replace a sanitize method, or remove a page fails at the field,
-the `sanitize` entry, or the page (`WPHX5200`). So `WordPress.plugin` must be
+the `sanitize` entry, or the page ([`WPHX7005`](#wphx7005)). So `WordPress.plugin` must be
 declared in the entry point class, the plan must name that file, and the
 check fails when the entry point declares no plugin. The check catches plan
 drift: a stale, edited, or rewritten plan file, or a plan writer that
@@ -2570,11 +2769,12 @@ generated public PHP (`server-hxx-settings-intro` in
 `tooling/php-quality/toolchain.json`).
 
 The stock typing compile fails at the `intro:` value when the function is not
-in the markup package, does not return exactly `ServerMarkup` (a
-`Null<ServerMarkup>` does not), or does not take exactly the page's settings
-class. The plan reader rechecks a rewritten plan, and the reflaxe.php compile
+in the markup package ([`WPHX7037`](#wphx7037)), does not return exactly
+`ServerMarkup` (a `Null<ServerMarkup>` does not; [`WPHX7059`](#wphx7059)), or
+does not take exactly the page's settings class ([`WPHX7323`](#wphx7323)).
+The plan reader rechecks a rewritten plan, and the reflaxe.php compile
 of the markup package checks the function again, so an `#if` that makes it
-return a `String` there fails as `WPHX2002` at the function. Limits: the
+return a `String` there fails as [`WPHX7005`](#wphx7005) at the function. Limits: the
 intro is the only server HXX on the page; the fields still render through the
 Settings API, so a page whose whole body is HXX is not available; and `wphx
 dev` with an intro is untested.
@@ -2583,7 +2783,8 @@ With `load` beside `intro`, the intro also takes the result of a loader, a
 function of the private runtime that may read WordPress, after the settings
 object: `SettingsPage.of(GreetingSettings, {intro: GreetingPage.intro, load: Greeting.recent})`
 with `intro(settings:GreetingSettings, recent:Array<Post>)`. The loader takes
-nothing or the page's settings class. When its result does not match its
+nothing or the page's settings class. A page with `load` but no `intro` is a
+compile error ([`WPHX7309`](#wphx7309)). When its result does not match its
 declared type, the page prints no intro, still prints its form, and reports
 it through `_doing_it_wrong()`. See
 [Data from WordPress: loaders](#data-from-wordpress-loaders).
@@ -2678,15 +2879,17 @@ only path values from the request.
 The stock typing compile fails at the callback or handler reference, or at
 the render function, when a settings parameter:
 
-- has a class that the plugin does not list in `settings` (the message lists
-  the settings classes);
-- comes before a WordPress value, or stands in a filter's first place, where
-  the filtered value must be;
-- is optional, has a default, or is `Null<T>`; or
-- repeats a settings class.
+- has a class that the plugin does not list in `settings`
+  ([`WPHX7325`](#wphx7325); the fix names the settings classes);
+- comes before a WordPress value ([`WPHX7324`](#wphx7324)), or stands in a
+  filter's first place, where the filtered value must be
+  ([`WPHX7117`](#wphx7117));
+- is optional or has a default ([`WPHX7034`](#wphx7034)), or is `Null<T>`
+  ([`WPHX7039`](#wphx7039)); or
+- repeats a settings class ([`WPHX7326`](#wphx7326)).
 
 A route's answer cannot hold a settings object, which it would send to anyone
-it answers: that field is a compile error too.
+it answers: that field is a compile error too ([`WPHX7221`](#wphx7221)).
 
 The plugin plan records the settings classes each callback, handler and
 render function takes. The plan reader checks each again (a class of the
@@ -2694,14 +2897,14 @@ plugin, at most once). The reflaxe.php compile of the markup package checks
 the whole render signature, and the private stock compile checks each hook
 callback and route handler, so a plan rewritten to pass a settings object
 where WordPress passes a value, or another settings class, fails there at the
-method (`WPHX2002` or `WPHX5200`).
+method ([`WPHX7005`](#wphx7005)).
 
 Limits: only these three entry points take settings; helper code and static
 initializers have no adapter and cannot read them. Only text and checkbox
 settings exist, with no description, sections, custom slug, menu title, or
 capability. Settings cannot be written from Haxe, and markup code reads them
 only as a parameter. `wphx dev` with settings is untested.
-`packages/cli/scripts/test-project-api.py` checks the recorded plan, 71
+`packages/cli/scripts/test-project-api.py` checks the recorded plan, the
 positioned compile errors about settings (also the private compile's and
 the plan check's), and, against stand-ins for the WordPress functions, the generated
 page, sanitize callbacks with and without a Haxe method, readers that give the
@@ -2764,7 +2967,7 @@ deletes every option of the plugin's settings with `delete_option`:
   (`PluginPlanRules.coreOption`; case does not matter). A name that core
   builds another way, or that a later WordPress adds, is not covered. The
   macro and the plan reader both check every name, the private compile
-  compares the plan's settings with the source (`WPHX5200`), so a rewritten
+  compares the plan's settings with the source ([`WPHX7005`](#wphx7005)), so a rewritten
   plan cannot add a name, and the emitter checks again before it writes the
   file. It never deletes every option that starts with the prefix: a plugin
   whose slug extends this one's, such as `recipe-cards-pro` for
@@ -2856,7 +3059,7 @@ callback:
 needs settings to keep. The plan reader checks the lifecycle again; the
 private stock compile checks each callback's signature against the plan,
 and the plan's settings, whose options `uninstall.php` deletes, against the
-source (`WPHX5200`).
+source ([`WPHX7005`](#wphx7005)).
 
 `packages/cli/scripts/test-project-api.py` checks the recorded plan, nine
 compile errors, and the generated `uninstall.php` against a hand-written copy

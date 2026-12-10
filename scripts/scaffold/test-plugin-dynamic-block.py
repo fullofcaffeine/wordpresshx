@@ -88,42 +88,56 @@ NEGATIVE_CASES: dict[str, tuple[str, tuple[str, str], str, str]] = {
             "\tpublic static function render(card:Card):String {\n\t\treturn card.title;\n\t}\n\n"
             + RENDER_FROM.replace("function render(", "function markup("),
         ),
-        "The render function of typed-cards/card must return ServerMarkup, the escaped HTML of server HXX; "
-        "typed.cards.markup.CardView.render(card:typed.cards.Card):String does not",
+        "WPHX7059: `typed-cards/card` render function `typed.cards.markup.CardView.render` returns `String`, but "
+        "WordPress prints what a render function returns as HTML as it is. Fix: Change the return type of "
+        "`typed.cards.markup.CardView.render` to `ServerMarkup`.",
         "render: CardView.render",
     ),
     # One parameter per attribute is the old form: render takes the record.
     "render takes an attribute instead of the record": (
         "markup/CardView.hx",
         (RENDER_FROM, RENDER_FROM.replace("card:Card", "title:String")),
-        "The render function of typed-cards/card takes the block's attributes first, as one Card, such as "
-        "render(card:Card):ServerMarkup, and then settings classes; "
-        "typed.cards.markup.CardView.render(title:String):wordpress.hx.hxx.ServerMarkup does not",
+        "WPHX7408: `typed-cards/card` render function `typed.cards.markup.CardView.render` takes `(title:String)`, not "
+        "the block's attributes class `Card` first. Fix: Change the parameters of `typed.cards.markup.CardView.render` "
+        "to start with `card:Card`.",
         "render: CardView.render",
     ),
     # @:native would make the PHP method the adapter calls differ from the checked Haxe method.
     "render renamed with @:native": (
         "markup/CardView.hx",
         (RENDER_FROM, RENDER_FROM.replace("\tpublic static", '\t@:native("view") public static')),
-        "The render function of typed-cards/card must be a public static method on a primary project class",
+        "WPHX7028: `typed-cards/card` render function `typed.cards.markup.CardView.render` has `@:native`, so the generated "
+        "PHP cannot call it by its name. Fix: Remove `@:native` from the declaration of `typed.cards.markup.CardView.render`.",
         "render: CardView.render",
     ),
     # Browser code cannot render on the server: the server compile sees the editor package as stubs.
     "render in the editor package": (
         "Site.hx",
         (RENDER_LINE, "\t\t\t\trender: CardEditor.edit\n"),
-        "The render function of typed-cards/card names typed.cards.editor.CardEditor, which is browser code that only "
-        "the editor compile types",
+        "WPHX7021: `typed-cards/card` render function `typed.cards.editor.CardEditor.edit` is in the editor package "
+        "`typed.cards.editor`, which runs in the browser. Fix: Move `typed.cards.editor.CardEditor.edit` out of "
+        "`typed.cards.editor`.",
         "render: CardEditor.edit",
     ),
     # Server code cannot be an edit view: the editor compile sees the markup package as stubs.
     "edit view in the markup package": (
         "Site.hx",
         (EDIT_LINE, "\t\t\t\tedit: CardView.render,\n"),
-        "edit names typed.cards.markup.CardView, which is server code that the editor compile does not type; a view is a "
-        "public static function of a class in the editor package typed.cards.editor",
+        "WPHX7602: `typed-cards/card` edit view `typed.cards.markup.CardView.render` is in the markup package "
+        "`typed.cards.markup`, whose code runs only on the server. Fix: Move `typed.cards.markup.CardView.render` into "
+        "`typed.cards.editor`.",
         "edit: CardView.render",
     ),
+}
+
+
+# The code of each case: every check here has its own (wordpresshx._internal.PluginErrors).
+NEGATIVE_CODES = {
+    "render returns String": "WPHX7059",
+    "render takes an attribute instead of the record": "WPHX7408",
+    "render renamed with @:native": "WPHX7028",
+    "render in the editor package": "WPHX7021",
+    "edit view in the markup package": "WPHX7602",
 }
 
 
@@ -172,7 +186,7 @@ def expect_typing_failure(runtime: Runtime, project: Path, case: str) -> str:
         failure = diagnostic(runtime.command(project, "build", expected=6))
     finally:
         path.write_text(good)
-    assert failure["code"] == "WPHX2002", (case, failure)
+    assert failure["code"] == NEGATIVE_CODES.get(case, "WPHX2002"), (case, failure)
     message = str(failure["message"])
     assert expected in message, (case, message)
     assert f"src/typed/cards/Site.hx:{line}:" in message, (case, message)
@@ -197,11 +211,12 @@ def expect_adapter_name_collision(runtime: Runtime, project: Path) -> str:
     finally:
         site.write_text(good_site)
         titles.unlink()
-    assert failure["code"] == "WPHX2002", failure
+    assert failure["code"] == "WPHX7031", failure
     message = str(failure["message"])
     assert (
-        "typed.cards.Titles.renderCard would share the PHP adapter method name renderCard with the render adapter of "
-        "the block typed-cards/card" in message
+        "WPHX7031: `typed.cards.Titles.renderCard` has the name of `renderCard`, the method that the generated PHP "
+        "declares to render the block `typed-cards/card`. Fix: Rename `typed.cards.Titles.renderCard`, such as to "
+        "`renderCardCallback`." in message
     ), message
     assert f"src/typed/cards/Site.hx:{line}:" in message, message
     assert output_snapshot(project) == before, "the name collision changed the generated output"

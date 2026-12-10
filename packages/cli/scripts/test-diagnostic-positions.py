@@ -20,7 +20,8 @@ Then twelve real compiles, each a `wphx check` that fails, run once with
 `--json` and once for a terminal:
 
 - a type error in a project file, with Haxe's note about the argument;
-- an error that the WordPress.plugin macro reports (an inline hook callback);
+- an error that the WordPress.plugin macro reports (an inline hook callback),
+  with that check's own code, problem and fix;
 - a WordPress.plugin check with its own code (an http updateUri): the
   diagnostic's `code` is that code, `problem` its problem, its only
   remediation the check's fix, `reference` the README's entry for the code,
@@ -428,18 +429,34 @@ class Checks:
                 }
             ],
         )
-        # Line 6: Site.ping starts after one tab and 83 characters, at column 85.
+        # Line 6: Site.ping starts after one tab and 83 characters, at column 85. An inline callback is refused by its
+        # own check (PluginErrors.CallbackModifier): its code, its problem and its fix replace WPHX2002 and the generic fix.
+        ping = {"path": site, "origin": "project", "line": 6, "column": 85, "endLine": 6, "endColumn": 94}
+        ping_problem = "`Hook.action` callback `pos.check.Site.ping` is `inline`, so the generated PHP cannot call it by its name."
+        ping_fix = "Remove `inline` from the declaration of `pos.check.Site.ping`."
         self.case(
             "a WordPress.plugin macro error",
             self.plugin,
             site,
             MACRO_ERROR,
-            {"path": site, "origin": "project", "line": 6, "column": 85, "endLine": 6, "endColumn": 94},
-            [
-                f"{site}:6:85: wphx WPHX2002 [{STAGE}]: Hook.action callback pos.check.Site.ping must be a normal static "
-                "method, not inline: the generated PHP calls it by name; remove inline from its declaration",
-                FIX,
-            ],
+            ping,
+            [f"{site}:6:85: wphx WPHX7028 [{STAGE}]: {ping_problem}", f"  fix: {ping_fix}"],
+            code="WPHX7028",
+            expected_remediations=[ping_fix],
+            expected_fields={
+                "problem": ping_problem,
+                "reference": CHECK_REFERENCE + "wphx7028",
+                "errors": [
+                    {
+                        "message": f"WPHX7028: {ping_problem} Fix: {ping_fix}",
+                        "code": "WPHX7028",
+                        "problem": ping_problem,
+                        "fix": ping_fix,
+                        "reference": CHECK_REFERENCE + "wphx7028",
+                        "source": ping,
+                    }
+                ],
+            },
         )
         # A check of the project API with a stable code (wordpresshx._internal.PluginErrors): the diagnostic takes
         # its code, its problem, its fix as the only remediation, and the README's entry for the code. Line 6: the

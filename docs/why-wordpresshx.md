@@ -117,13 +117,13 @@ The hook, route and settings errors quoted below are the exact text `packages/cl
 `Hooks.theTitle` is a value whose type says what WordPress passes: `(title:String, postId:Int) -> String`. There is no hook name to misspell, and a string is refused:
 
 ```text
-Hook.filter requires a hook reference: a field of wordpresshx.CoreHooks, such as CoreHooks.theContent, or a static field declared with Hook.declareFilter
+WPHX7104: `Hook.filter` names its hook with `"the_title"`, not with a hook field. Fix: Replace `"the_title"` with `Hooks.theTitle`.
 ```
 
 A callback whose second parameter is a `String`:
 
 ```text
-Hook.filter callback negative.WrongArgumentType.decorate parameter postId has type String, but `the_title` passes postId:Int at position 2
+WPHX7036: `Hook.filter` callback `negative.WrongArgumentType.decorate` parameter `postId` has type `String`, but `the_title` passes `postId:Int` at position 2. Fix: Change the type of `postId` to `Int`.
 ```
 
 A filter that returns the wrong type, an action that returns a value, a callback with too many parameters and a duplicate registration are compile errors in the same way.
@@ -153,7 +153,7 @@ public static function convert(grams:Int):Conversion {
 The handler does not read a request array. The route's path, `"/convert/{grams}"`, names the value `grams`, and it must name a parameter of the handler, so the `gram` mistake from section 1 does not compile. In the test's version of that mistake the path names `{slug}` and the handler takes only `id`, and the compiler prints the file, the line and the columns of the path:
 
 ```text
-src/negative/RouteUnknownPathValue.hx:7: characters 21-41 : Rest.get path /todos/{id}/{slug} names {slug}, but Rest.get handler negative.NegativeTodos.show has no parameter slug; its path values are id
+src/negative/RouteUnknownPathValue.hx:7: characters 21-41 : WPHX7217: `Rest.get` path `/todos/{id}/{slug}` names `{slug}`, but `Rest.get` handler `negative.NegativeTodos.show` takes no parameter `slug`. Fix: Add the parameter `slug:String` to `negative.NegativeTodos.show`.
 ```
 
 A handler parameter that the path does not name fails the same way, at the handler. The parameter's type gives the pattern that WordPress matches, `\d+` for an `Int`, so no regular expression is written by hand; `{name:pattern}` gives another one where a path needs it. The namespace, `recipe-cards/v1`, is the plugin slug and `/v1` unless the plugin sets `restNamespace`.
@@ -165,7 +165,7 @@ The generated PHP declares `grams` to WordPress as an integer argument and check
 ### A route without a permission does not compile
 
 ```text
-Rest.get route GET hook-tracer/v1/todos/{id} must declare a permission: WordPress requires a permission_callback for every route. Write Rest.get(path, permission, handler), with Public for a route anyone may call or UserCan(EditPosts) for users with that capability
+WPHX7202: `Rest.get` route `GET hook-tracer/v1/todos/{id}` declares no permission. Fix: Pass `Public` or `UserCan` as the second argument, such as `Rest.get("/todos/{id}", UserCan(EditPosts), NegativeTodos.show)`.
 ```
 
 A public route is still possible. You have to write `Public`, so it is a decision that a reviewer can see. The build then writes the `permission_callback` itself: `__return_true` for `Public`, and a `current_user_can` check for `UserCan`. `Capability` is one closed type of reviewed capabilities, such as `EditPosts`, shared with settings pages, so a misspelt capability does not compile; `Capability.custom("manage_recipes")` names one that the type does not list. The expected PHP lines are written by hand in `scripts/scaffold/test-plugin-rest.py`, which also calls the routes over HTTP. For Recipe Cards, `/kitchen` answers 401 to a visitor, 403 to a subscriber and `{"open":true}` to an administrator ([Recipe Cards README](../examples/first-vertical/README.md#what-is-checked-and-by-which-command), "What is checked", step 3).
@@ -240,7 +240,7 @@ Three things use it:
 
 - **`block.json`** is generated from it. The Recipe Cards build test compares the generated file with a hand-written copy (`scripts/examples/test-first-vertical-build.py`).
 - **The editor view** receives `EditProps<Recipe>`, so `attributes.minutes` is an `Int`, and `EditAttributes.set(props, {minutes: attributes.minutes + 5})` is checked field by field against the class. It compiles to WordPress's own `props.setAttributes({minutes: ...})`. A field the class does not have is compile error `WPX6102`, and a value of the wrong type, including `null`, is `WPX6103`; `packages/gutenberg/scripts/test-static-block.sh` checks both errors and the line and columns they report, with a static block's fixture.
-- **The server render function** must take a `Recipe` first, as one value. In the test fixture, changing the render function to take an attribute instead stops the build at the `render:` line of `Site.hx` with "The render function of typed-cards/card takes the block's attributes first, as one Card, such as render(card:Card):ServerMarkup, and then settings classes; typed.cards.markup.CardView.render(title:String):wordpress.hx.hxx.ServerMarkup does not" (`scripts/scaffold/test-plugin-dynamic-block.py`).
+- **The server render function** must take a `Recipe` first, as one value. In the test fixture, changing the render function to take an attribute instead stops the build at the `render:` line of `Site.hx` with "WPHX7408: `typed-cards/card` render function `typed.cards.markup.CardView.render` takes `(title:String)`, not the block's attributes class `Card` first. Fix: Change the parameters of `typed.cards.markup.CardView.render` to start with `card:Card`." (`scripts/scaffold/test-plugin-dynamic-block.py`).
 
 Posts are not checked at compile time, so the generated `render_callback` checks each stored attribute's type. WordPress first replaces a value that fails the `block.json` schema with its default. For a value WordPress's own schema check lets through but that is not the declared type, the callback renders nothing and calls `_doing_it_wrong()`. `scripts/scaffold/test-plugin-blocks.py` checks in WordPress 7.0 that hostile attributes render escaped and mistyped ones render nothing.
 
@@ -269,7 +269,7 @@ The build writes the WordPress Settings API calls: `add_options_page`, `register
 Unknown metadata on a field, a default that is not a constant, a type other than `String` or `Bool`, two fields that store one option, a field name that would not read back from its option, a sanitize method of the wrong type, and a callback that takes a settings class the plugin does not list are compile errors (`packages/cli/scripts/test-project-api.py`). For example:
 
 ```text
-Settings field AcronymSettings.showURL has two capitals in a row; write showUrl, because its option writes each capital as `_` and its lowercase letter
+WPHX7314: Settings field `AcronymSettings.showURL` has two capitals in a row, which would give it the option `hook_tracer_show_u_r_l`. Fix: Rename `showURL` to `showUrl`.
 ```
 
 `scripts/scaffold/test-plugin-settings.py` checks a settings page in WordPress 7.0 over HTTP: as an administrator and as a subscriber, with a valid and a forged nonce, with the defaults before any save, with a hostile stored value, and with values of another PHP type stored directly. `scripts/examples/test-first-vertical.sh` checks that Recipe Cards' block and `card` route show the saved footer, escaped, and that the cooking time toggles ([Recipe Cards README](../examples/first-vertical/README.md#what-is-checked-and-by-which-command), "What is checked", step 5). Limits today: text fields and checkboxes only, on a page under the Settings menu.

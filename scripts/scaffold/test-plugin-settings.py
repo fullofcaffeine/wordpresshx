@@ -251,9 +251,9 @@ INTRO_DRIFT = (
     "\tpublic static function unused(settings:GreetingSettings):ServerMarkup {",
 )
 INTRO_DRIFT_MESSAGE = (
-    "The settings page greeting-settings prints its intro with greeting.settings.markup.GreetingPage.intro("
-    "settings:greeting.settings.GreetingSettings):ServerMarkup, but reflaxe.php compiles "
-    "greeting.settings.markup.GreetingPage.intro as "
+    "WPHX7005: The plugin plan prints the intro of the settings page `greeting-settings` with "
+    "`greeting.settings.markup.GreetingPage.intro(settings:greeting.settings.GreetingSettings):ServerMarkup`, but the "
+    "markup package declares `greeting.settings.markup.GreetingPage.intro` as "
 )
 
 # The page method, written by hand: the capability check, the heading, the
@@ -665,11 +665,12 @@ COMPILE_TAMPERING = (
     # the reflaxe.php compile checks the whole signature.
     (
         install(RENDER_SETTINGS, RENDER_SETTINGS.replace("GreetingSettings", "SignatureSettings")),
-        "WPHX2002",
+        "WPHX7005",
         f"src/greeting/settings/markup/GreetingBlock.hx:{source_line(GREETING_BLOCK_SOURCE, '\tpublic static function render(')}:",
-        "The dynamic block greeting-settings/greeting renders with greeting.settings.markup.GreetingBlock.render("
-        "visitor:greeting.settings.Visitor, settings:greeting.settings.SignatureSettings):ServerMarkup, but reflaxe.php "
-        "compiles greeting.settings.markup.GreetingBlock.render as ",
+        "WPHX7005: The plugin plan renders the block `greeting-settings/greeting` with "
+        "`greeting.settings.markup.GreetingBlock.render(visitor:greeting.settings.Visitor, "
+        "settings:greeting.settings.SignatureSettings):ServerMarkup`, but the markup package declares "
+        "`greeting.settings.markup.GreetingBlock.render` as ",
     ),
     # admin_menu's WordPress argument turned into a settings object: the plan
     # reader sees an action that takes only settings. The private compile checks
@@ -680,10 +681,10 @@ COMPILE_TAMPERING = (
             '"methodName":"noteMenu","parameters":[],"returnType":"Void","settings":[{"className":"greeting.settings.GreetingSettings",'
             '"name":"context"}]',
         ),
-        "WPHX5200",
+        "WPHX7005",
         f"src/greeting/settings/Greeting.hx:{source_line(GREETING_SOURCE, '\tpublic static function noteMenu(')}:",
-        "The plugin plan has the adapter call greeting.settings.Greeting.noteMenu(context:greeting.settings.GreetingSettings), "
-        "but greeting.settings.Greeting.noteMenu is (context : String) -> Void; ",
+        "WPHX7005: The plugin plan calls `greeting.settings.Greeting.noteMenu(context:greeting.settings.GreetingSettings)`, "
+        "but the source declares `greeting.settings.Greeting.noteMenu` as `(context:String) -> Void`. Fix: ",
     ),
     # The two settings classes of noteSettings swapped: both belong to the plugin.
     (
@@ -693,11 +694,11 @@ COMPILE_TAMPERING = (
             '"settings":[{"className":"greeting.settings.SignatureSettings","name":"greeting"},'
             '{"className":"greeting.settings.GreetingSettings","name":"signature"}]',
         ),
-        "WPHX5200",
+        "WPHX7005",
         f"src/greeting/settings/Greeting.hx:{source_line(GREETING_SOURCE, '\tpublic static function noteSettings(')}:",
-        "The plugin plan has the adapter call greeting.settings.Greeting.noteSettings(greeting:greeting.settings.SignatureSettings, "
-        "signature:greeting.settings.GreetingSettings), but greeting.settings.Greeting.noteSettings is (greeting : "
-        "greeting.settings.GreetingSettings, signature : greeting.settings.SignatureSettings) -> Void; ",
+        "WPHX7005: The plugin plan calls `greeting.settings.Greeting.noteSettings(greeting:greeting.settings.SignatureSettings, "
+        "signature:greeting.settings.GreetingSettings)`, but the source declares `greeting.settings.Greeting.noteSettings` as "
+        "`(greeting:greeting.settings.GreetingSettings, signature:greeting.settings.SignatureSettings) -> Void`. Fix: ",
     ),
     # The private compile also types the plugin declaration and compares the
     # plan's settings with it: the adapter builds settings objects from the
@@ -707,29 +708,29 @@ COMPILE_TAMPERING = (
         SWAP_TEXT_AND_SHOUT,
         "WPHX7005",
         f"src/greeting/settings/GreetingSettings.hx:{source_line(GREETING_SETTINGS_SOURCE, TEXT_FIELD)}:",
-        'WPHX7005: The plugin plan has setting 1 of `greeting.settings.GreetingSettings` as `{"field":"shout",',
+        'WPHX7005: The plugin plan has the field name of `GreetingSettings.text` as `"shout"`, but the class declares `"text"`',
     ),
     # The text's sanitize method dropped. The @:build line moves Site.hx down one line.
     (
         pattern(r'"sanitize":\{"className":"greeting\.settings\.Greeting",[^\]]*\][^\]]*\][^}]*\}', '"sanitize":null'),
         "WPHX7005",
         f"src/greeting/settings/Site.hx:{source_line(SITE_SOURCE, GREETING_PAGE_ENTRY) + 1}:",
-        "WPHX7005: The plugin plan has the sanitize method of `GreetingSettings.text` as `null`, but the source declares "
-        '`{"className":"greeting.settings.Greeting","methodName":"cleanText",',
+        "WPHX7005: The plugin plan has no sanitize method for `GreetingSettings.text`, but the source declares "
+        "`greeting.settings.Greeting.cleanText`",
     ),
     # A changed default.
     (
         install('"kind":{"default":"Hello","type":"text"}', '"kind":{"default":"Howdy","type":"text"}'),
         "WPHX7005",
         f"src/greeting/settings/GreetingSettings.hx:{source_line(GREETING_SETTINGS_SOURCE, TEXT_FIELD)}:",
-        'WPHX7005: The plugin plan has setting 1 of `greeting.settings.GreetingSettings` as `{"field":"text","kind":{"default":"Howdy",',
+        'WPHX7005: The plugin plan has the default of `GreetingSettings.text` as `"Howdy"`, but the class declares `"Hello"`',
     ),
     # A text setting without a sanitize method turned into a checkbox.
     (
         install('"field":"signature","kind":{"default":"","type":"text"}', '"field":"signature","kind":{"default":false,"type":"checkbox"}'),
         "WPHX7005",
         f"src/greeting/settings/SignatureSettings.hx:{source_line(SIGNATURE_SETTINGS_SOURCE, SIGNATURE_FIELD)}:",
-        'WPHX7005: The plugin plan has setting 1 of `greeting.settings.SignatureSettings` as `{"field":"signature","kind":{"default":false,',
+        'WPHX7005: The plugin plan has the default of `SignatureSettings.signature` as `false`, but the class declares `""`',
     ),
 )
 
@@ -1000,7 +1001,7 @@ def reject_intro_drift(cli: list[str], project: Path) -> None:
         message = str(diagnostics[0]["message"]) if diagnostics else ""
         if (
             result.returncode != 6
-            or [item["code"] for item in diagnostics] != ["WPHX2002"]
+            or [item["code"] for item in diagnostics] != ["WPHX7005"]
             or f"src/greeting/settings/markup/GreetingPage.hx:{INTRO_LINE}:" not in message
             or INTRO_DRIFT_MESSAGE not in message
         ):

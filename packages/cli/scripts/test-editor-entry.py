@@ -54,34 +54,32 @@ FIXTURE = PACKAGE / "test/editor-entry"
 SOURCE = FIXTURE / "src"
 ERROR = re.compile(r"^(?P<path>[^:]+\.hx):(?P<line>\d+): (?:characters|lines) [0-9-]+ : (?P<message>.*)$")
 
-SERVER_CODE = "which is server code that the editor compile does not type"
-
 # entry point: (file below src, line, message)
 NEGATIVE_CASES = {
     "shop.SiteEditOutside": (
         "shop/SiteEditOutside.hx",
         13,
-        "edit must be a public static function of a class in the editor package shop.editor, the browser code that only "
-        "the editor compile types",
+        "WPHX7602: `shop/banner` edit view `shop.server.Orders.count` is outside the editor package `shop.editor`, whose "
+        "code runs in the browser. Fix: Move `shop.server.Orders.count` into `shop.editor`.",
     ),
     "shop.SiteEditMarkup": (
         "shop/SiteEditMarkup.hx",
         13,
-        f"edit names shop.markup.BannerView, {SERVER_CODE}; a view is a public static function of a class in the editor "
-        "package shop.editor",
+        "WPHX7602: `shop/banner` edit view `shop.markup.BannerView.render` is in the markup package `shop.markup`, whose "
+        "code runs only on the server. Fix: Move `shop.markup.BannerView.render` into `shop.editor`.",
     ),
     "shop.SiteAttributesMarkup": (
         "shop/SiteAttributesMarkup.hx",
         11,
-        f"Blocks.staticBlock names shop.markup.Badge, {SERVER_CODE}, as its attributes class; the attributes are data "
-        "that the editor and the server both read, so move the class next to the entry point class shop.SiteAttributesMarkup",
+        "WPHX7020: Attributes class `shop.markup.Badge` of `Blocks.staticBlock` is in the markup package `shop.markup`, "
+        "which the browser code cannot use. Fix: Move `shop.markup.Badge` out of `shop.markup`.",
     ),
     # The call types against the stub's member, and the check after typing refuses it.
     "shop.SiteLeaky": (
         "shop/editor/Leaky.hx",
         11,
-        f"shop.editor.Leaky uses shop.markup.BannerView, {SERVER_CODE}; if both sides need it, move it next to the entry "
-        "point class shop.SiteLeaky",
+        "WPHX7601: `shop.editor.Leaky` uses `shop.markup.BannerView` of the markup package `shop.markup`, whose code runs "
+        "only on the server. Fix: Move `shop.markup.BannerView` out of `shop.markup`, next to the entry point class.",
     ),
     "shop.SiteUnknownField": ("shop/SiteUnknownField.hx", 14, "WPX6110: unknown field viewScript."),
     # Editor entries: the replay types each against the Gutenberg SDK, at the member it names.
@@ -93,14 +91,14 @@ NEGATIVE_CASES = {
     "shop.SiteSidebarMarkup": (
         "shop/SiteSidebarMarkup.hx",
         11,
-        f"Editor.sidebar names shop.markup.BannerView, {SERVER_CODE}; its view must be a public static function () -> "
-        "ReactNode of a class in the editor package shop.editor",
+        "WPHX7602: `Editor.sidebar` view `shop.markup.BannerView.render` is in the markup package `shop.markup`, whose "
+        "code runs only on the server. Fix: Move `shop.markup.BannerView.render` into `shop.editor`.",
     ),
     "shop.SiteSidebarOutside": (
         "shop/SiteSidebarOutside.hx",
         11,
-        "Editor.sidebar names browser code: its view must be a public static function () -> ReactNode of a class in "
-        "the editor package shop.editor, which only the editor compile types",
+        "WPHX7602: `Editor.sidebar` view `shop.Helpers.view` is outside the editor package `shop.editor`, whose code runs "
+        "in the browser. Fix: Move `shop.Helpers.view` into `shop.editor`.",
     ),
     "shop.SiteOnLoadArgument": ("shop/SiteOnLoadArgument.hx", 11, "(label : String) -> Void should be () -> Void"),
     "shop.SiteOnLoadPrivate": ("shop/SiteOnLoadPrivate.hx", 11, "Cannot access private field hidden"),
@@ -113,12 +111,10 @@ NEGATIVE_CASES = {
     "shop.SiteCapturedLocal": (
         "shop/SiteCapturedLocal.hx",
         22,
-        "The block shop/note uses the local variable keep of the code around WordPress.plugin; the editor script "
-        "registers the block from its own entry, where that variable does not exist, so use a static field or a "
-        "literal instead",
+        "WPHX7409: Block `shop/note` reads the local variable `keep` of the code around `WordPress.plugin`, which the "
+        "browser script that registers the block does not have. Fix: Replace `keep` with a static field or a literal.",
     ),
 }
-
 
 EXTENSIONS_CASES = {
     "shop.SiteSidebarViewType",

@@ -113,22 +113,43 @@ class PluginError {
 		the place in the CLI README that lists the options of `owner`.
 	**/
 	public static function optionChoice(name:String, options:Array<String>, owner:String):String {
-		var best = options[0];
-		var bestDistance = distance(name, best);
-		for (option in options) {
-			final optionDistance = distance(name, option);
-			if (optionDistance < bestDistance) {
-				best = option;
-				bestDistance = optionDistance;
-			}
-		}
-		if (bestDistance <= MISSPELLING) {
-			return "`" + best + "`";
+		final close = misspelled(name, options);
+		if (close != null) {
+			return "`" + close + "`";
 		}
 		if (options.length > LISTED_OPTIONS) {
 			return "one of the options that the CLI README lists for `" + owner + "`";
 		}
-		final quoted = [for (option in options) "`" + option + "`"];
+		return choices(options);
+	}
+
+	/**
+		What to rename an unknown name `name` to when `names` are all the
+		names it may be, such as the fields of a settings class: the closest
+		of them when it is a likely misspelling, else all of them.
+	**/
+	public static function nameChoice(name:String, names:Array<String>):String {
+		final close = misspelled(name, names);
+		return close == null ? choices(names) : "`" + close + "`";
+	}
+
+	/** The closest of `names` to `name` when it is a likely misspelling of it, else null. */
+	static function misspelled(name:String, names:Array<String>):Null<String> {
+		var best = names[0];
+		var bestDistance = distance(name, best);
+		for (candidate in names) {
+			final candidateDistance = distance(name, candidate);
+			if (candidateDistance < bestDistance) {
+				best = candidate;
+				bestDistance = candidateDistance;
+			}
+		}
+		return bestDistance <= MISSPELLING ? best : null;
+	}
+
+	/** `names` in backticks, joined as `a`, `b` or `c`. */
+	static function choices(names:Array<String>):String {
+		final quoted = [for (name in names) "`" + name + "`"];
 		return quoted.length == 1 ? quoted[0] : quoted.slice(0, quoted.length - 1).join(", ") + " or " + quoted[quoted.length - 1];
 	}
 
@@ -148,6 +169,27 @@ class PluginError {
 	}
 
 	#if macro
+	/** The packages of the SDK types that an author imports by their short names. */
+	static final SHORT_TYPE_PACKAGES = ["wordpress.hx.hxx.", "wordpress.hx.output.", "wordpresshx.api."];
+
+	/**
+		A type as every report prints it: compact, as `Array<{title:String}>`
+		or `(title:String) -> Void`, and the SDK's own types by their short
+		names, such as `ServerMarkup`, `ValidatedUrl` and `Post`.
+	**/
+	public static function typeText(type:haxe.macro.Type):String {
+		return compactType(haxe.macro.TypeTools.toString(type));
+	}
+
+	/** `text`, a type as Haxe prints it, in the compact form of `typeText`. */
+	public static function compactType(text:String):String {
+		var result = StringTools.replace(StringTools.replace(StringTools.replace(text, " : ", ":"), "{ ", "{"), " }", "}");
+		for (pack in SHORT_TYPE_PACKAGES) {
+			result = StringTools.replace(result, pack, "");
+		}
+		return result;
+	}
+
 	function stop<T>(text:String, position:Position):T {
 		Context.error(text, position);
 		// Not reached, because Context.error throws; the throw gives the method its result type without a value.
@@ -202,6 +244,11 @@ final class PluginError1 extends PluginError {
 	public function fatal<T>(problem:String, name:String, position:Position):T {
 		return stopAll(message(problem, [name]), position);
 	}
+
+	/** Warn at `position` with this error, `name` in its placeholder, as `Context.warning` does; the compile goes on. */
+	public function warn(problem:String, name:String, position:Position):Void {
+		Context.warning(message(problem, [name]), position);
+	}
 	#end
 }
 
@@ -215,6 +262,11 @@ final class PluginError2 extends PluginError {
 	/** Stop typing at `position` with this error, `first` and `second` in its placeholders in the order they first appear, as `Context.error` does. */
 	public function fail<T>(problem:String, first:String, second:String, position:Position):T {
 		return stop(message(problem, [first, second]), position);
+	}
+
+	/** Stop the whole compile at `position` with this error, `first` and `second` in its placeholders, as `Context.fatalError` does. */
+	public function fatal<T>(problem:String, first:String, second:String, position:Position):T {
+		return stopAll(message(problem, [first, second]), position);
 	}
 	#end
 }

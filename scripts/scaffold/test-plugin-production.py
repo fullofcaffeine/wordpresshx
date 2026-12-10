@@ -1830,7 +1830,8 @@ def run(runtime_root: Path) -> dict[str, object]:
                     "WordPress.plugin();",
                     "WordPress.plugin({hooks: [Hook.filter(Hooks.theTitle, (title, postId) -> title)]});",
                 ),
-                "WPHX2002",
+                # An anonymous callback (PluginErrors.CallbackNotStaticMethod).
+                "WPHX7026",
             ),
             (
                 source.replace(
@@ -1840,7 +1841,8 @@ def run(runtime_root: Path) -> dict[str, object]:
                     "\t\treturn title;\n"
                     "\t}",
                 ),
-                "WPHX2002",
+                # A callback that is not public (PluginErrors.CallbackNotPublic).
+                "WPHX7027",
             ),
             (
                 source.replace(
@@ -1850,7 +1852,8 @@ def run(runtime_root: Path) -> dict[str, object]:
                     "\t\treturn title;\n"
                     "\t}",
                 ),
-                "WPHX2002",
+                # A callback with a type parameter (PluginErrors.CallbackTypeParameters).
+                "WPHX7030",
             ),
             (
                 source.replace(
@@ -1860,7 +1863,8 @@ def run(runtime_root: Path) -> dict[str, object]:
                     "\t\treturn title.length;\n"
                     "\t}",
                 ),
-                "WPHX2002",
+                # A filter callback that returns another type (PluginErrors.FilterResultType).
+                "WPHX7118",
             ),
             (
                 source.replace(
@@ -1871,7 +1875,8 @@ def run(runtime_root: Path) -> dict[str, object]:
                     "\t\treturn title;\n"
                     "\t}",
                 ),
-                "WPHX2002",
+                # A callback renamed with @:native (PluginErrors.CallbackModifier).
+                "WPHX7028",
             ),
             (
                 source.replace(

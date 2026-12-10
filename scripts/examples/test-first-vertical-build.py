@@ -198,7 +198,9 @@ DRIFTED_RENDER_SIGNATURE = (
     "posts:#if reflaxe_php_library Array<{final title:ServerMarkup;}> #else Array<Post> #end):ServerMarkup {"
 )
 DRIFT_MESSAGE = (
-    "but parameter posts item field title has type wordpress.hx.hxx.ServerMarkup, which a loader's result cannot hold"
+    "WPHX7501: Markup function `recipe.cards.markup.LatestRecipesList.render` parameter `posts` item field `title` has "
+    "type `ServerMarkup`, which markup would print without escaping it again. Fix: Change `ServerMarkup` to "
+    "`String`."
 )
 
 # A render function whose markup has two elements at the top: the block wrapper
@@ -241,7 +243,7 @@ def reject_loader_rewrites(runtime: plugin_production.Runtime, project: Path) ->
         diagnostic = next(value for value in documents if value.get("event") == "diagnostic")["payload"]["diagnostic"]
         text = str(diagnostic["message"])
         line = good_view[: good_view.index(RENDER_SIGNATURE)].count("\n") + 1
-        assert diagnostic["code"] == "WPHX2002", diagnostic
+        assert diagnostic["code"] == "WPHX7501", diagnostic
         assert f"src/recipe/cards/markup/LatestRecipesList.hx:{line}:" in text and DRIFT_MESSAGE in text, text
         assert plugin_production.output_snapshot(project) == before
     finally:
