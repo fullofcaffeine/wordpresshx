@@ -27,7 +27,12 @@ class CompilerRunner {
 		return serverVersion(context, haxe, port, timeout) != null;
 	}
 
-	/** The Haxe version of the server on `port`, asked through `haxe` within `timeout` milliseconds, or null when it does not answer. */
+	/**
+		The Haxe version of the server on `port`, asked through `haxe` within
+		`timeout` milliseconds, or null when the server is not reachable. Only a
+		reply shaped like a version counts: the Lix shim prints a failure to
+		connect as plain text and still exits with status 0.
+	**/
 	public static function serverVersion(context:ProjectContext, haxe:String, port:Int, timeout:Int):Null<String> {
 		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(haxe, ["--connect", Std.string(port), "-version"], {
 			cwd: context.bootstrap.root,
@@ -35,7 +40,11 @@ class CompilerRunner {
 			timeout: timeout,
 			stdio: ["ignore", "pipe", "pipe"]
 		});
-		return result.error == null && result.status == 0 ? StringTools.trim(Std.string(result.stdout) + Std.string(result.stderr)) : null;
+		if (result.error != null || result.status != 0) {
+			return null;
+		}
+		final reply = StringTools.trim(Std.string(result.stdout) + Std.string(result.stderr));
+		return ~/^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.+-]+)?$/.match(reply) ? reply : null;
 	}
 
 	static function validateBootstrap(context:ProjectContext):Void {

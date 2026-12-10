@@ -48,7 +48,7 @@ class DevEngine {
 		this.context = context;
 		this.invocation = invocation;
 		this.events = events;
-		this.compiler = new ManagedCompiler(message -> warning(message));
+		this.compiler = new ManagedCompiler(message -> warning(message), message -> note(message));
 		this.watcher = new WatchGraph(context.bootstrap.root, path -> changed(path), message -> watcherProblem(message));
 		this.services = new ServiceSupervisor(events, failure -> serviceFatal(failure));
 	}
@@ -276,6 +276,14 @@ class DevEngine {
 			"The development loop remains correct with direct compilation; run wphx doctor before the next session."
 		]);
 		events.diagnostic(failure, context.profileId(), null, "warning");
+	}
+
+	/** An information line about the compile server: the build is the same, only slower than it could be. */
+	function note(message:String):Void {
+		final information = new CliFailure("WPHX2103", message, 0, "compiler-server", null, [
+			"Builds are the same. For faster requests on macOS or Linux, install Lix with npm (`npm install --global lix`), which links `haxe` to the Lix shim."
+		]);
+		events.diagnostic(information, context.profileId(), null, "info");
 	}
 
 	function emitCompilerReady(serverContext:ProjectContext):Void {

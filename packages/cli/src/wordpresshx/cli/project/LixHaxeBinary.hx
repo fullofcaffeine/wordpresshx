@@ -17,6 +17,13 @@ enum LixHaxeBinaryResult {
 	/** The first `haxe` on PATH is not the Lix shim, so wphx runs it as it is. */
 	NotShim;
 
+	/**
+		The first `haxe` on PATH is a script that starts the Lix shim, as pnpm
+		and npm on Windows install it, so wphx cannot tell which binary the shim
+		runs and runs the script; the reason names no machine path.
+	**/
+	Wrapped(reason:String);
+
 	/** The first `haxe` on PATH is the Lix shim, but wphx could not use its binary; the reason names no machine path. */
 	NotFound(reason:String);
 }
@@ -36,13 +43,24 @@ enum LixHaxeBinaryResult {
 	installation directory instead. The binary is used only when it reports
 	the Haxe version of the project lock, which `wphx doctor` also requires
 	of the shim, so both run the same version.
+
+	Only a `haxe` that is a link to `haxeshim.js`, as npm installs Lix on macOS
+	and Linux, counts as the shim. A script that starts it (pnpm, and the
+	`.cmd` and shell wrappers of npm on Windows) is reported as `Wrapped`, and
+	its requests keep starting the shim.
 **/
 class LixHaxeBinary {
+	static inline final WRAPPED = "the `haxe` on PATH is a script that starts the Lix shim (as pnpm and npm on Windows install it), not a link to haxeshim.js, so wphx cannot tell which Haxe binary the shim runs";
+
 	public static function find(context:ProjectContext):LixHaxeBinaryResult {
-		if (!pathHaxeIsShim()) {
-			return NotShim;
-		}
 		try {
+			final pathHaxe = firstPathHaxe();
+			if (pathHaxe == null) {
+				return NotShim;
+			}
+			if (Path.basename(Fs.realpathSync(pathHaxe)) != "haxeshim.js") {
+				return startsShim(pathHaxe) ? Wrapped(WRAPPED) : NotShim;
+			}
 			final expected = lockedVersion(context);
 			final root = haxeRoot();
 			final config = nearestConfig(context.bootstrap.root, root);
@@ -87,16 +105,29 @@ class LixHaxeBinary {
 		throw new Exception("the project lock names no compiler.haxe");
 	}
 
-	/** Whether the first `haxe` on PATH is the Lix shim: a link to Lix's `haxeshim.js`, as npm installs it. */
-	static function pathHaxeIsShim():Bool {
-		final path = NodeGlobals.process().env.get("PATH");
+	/** The first `haxe` on PATH, or null; on Windows also `haxe.exe` or `haxe.cmd`, the files that npm and pnpm write there. */
+	static function firstPathHaxe():Null<String> {
+		final nodeProcess = NodeGlobals.process();
+		final path = nodeProcess.env.get("PATH");
+		final names = nodeProcess.platform == "win32" ? ["haxe.exe", "haxe.cmd", "haxe"] : ["haxe"];
 		for (directory in (path == null ? "" : path).split(Path.delimiter)) {
-			final candidate = Path.join(directory, "haxe");
-			if (directory.length > 0 && Fs.existsSync(candidate)) {
-				return Path.basename(Fs.realpathSync(candidate)) == "haxeshim.js";
+			if (directory.length == 0) {
+				continue;
+			}
+			for (name in names) {
+				final candidate = Path.join(directory, name);
+				if (Fs.existsSync(candidate)) {
+					return candidate;
+				}
 			}
 		}
-		return false;
+		return null;
+	}
+
+	/** Whether `path` is a small script that names Lix's `haxeshim.js`: the wrapper that pnpm, or npm on Windows, writes for the shim. */
+	static function startsShim(path:String):Bool {
+		final stat = Fs.statSync(path);
+		return stat.isFile() && stat.size <= 65536 && Fs.readFileSync(path).toString("utf8").indexOf("haxeshim") >= 0;
 	}
 
 	static function haxeRoot():String {

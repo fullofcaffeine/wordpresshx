@@ -21,6 +21,10 @@ class ManagedCompiler {
 	static inline final POST_FAILURE_PROBE_TIMEOUT_MS = 10000;
 
 	final warning:String->Void;
+
+	/** An information line: something works, but more slowly than it could. */
+	final note:String->Void;
+
 	var child:Null<SpawnedProcess>;
 	var port:Null<Int>;
 
@@ -30,7 +34,8 @@ class ManagedCompiler {
 	/** The executable for the requests of the server being started: see `resolveClient`. */
 	var client = "haxe";
 
-	var clientWarned = false;
+	/** Whether this session reported why its requests cannot use the Lix shim's binary: once per session. */
+	var clientReported = false;
 
 	var compatibilityDigest:Null<String>;
 	var fallbackDigest:Null<String>;
@@ -43,8 +48,9 @@ class ManagedCompiler {
 	var childExited = false;
 	var closed = false;
 
-	public function new(warning:String->Void) {
+	public function new(warning:String->Void, note:String->Void) {
 		this.warning = warning;
+		this.note = note;
 	}
 
 	/** Callback arguments are cache available and newly started. **/
@@ -185,7 +191,8 @@ class ManagedCompiler {
 				return;
 			}
 			if (Date.now().getTime() - startedAt >= START_TIMEOUT_MS) {
-				fallback(context, digest, callback, "the project Haxe cache did not become ready within the bounded startup window");
+				// serverVersion is null both when nothing answers and when the reply is no version.
+				fallback(context, digest, callback, "the project Haxe cache was not reachable within the bounded startup window");
 				return;
 			}
 			Timer.delay(probe, 40);
@@ -196,8 +203,10 @@ class ManagedCompiler {
 	/**
 		Find the executable for the requests of the server being started:
 		the Haxe binary that the Lix shim on PATH runs (LixHaxeBinary), else
-		`haxe` from PATH, with one warning per session when the shim's binary
-		cannot be used. It is found again for each server, and a change of
+		`haxe` from PATH. When the shim's binary cannot be used, the session
+		says why once: a warning when it is missing or reports another version,
+		an information line when `haxe` is a script that starts the shim (pnpm,
+		Windows). It is found again for each server, and a change of
 		`.haxerc` restarts the server (its role is a restart file of the
 		compile server), so a new version is found too.
 	**/
@@ -207,10 +216,16 @@ class ManagedCompiler {
 				client = path;
 			case NotShim:
 				client = "haxe";
+			case Wrapped(reason):
+				client = "haxe";
+				if (!clientReported) {
+					clientReported = true;
+					note(reason + "; compile-server requests start the Lix shim, which costs about 0.3 s more for each request");
+				}
 			case NotFound(reason):
 				client = "haxe";
-				if (!clientWarned) {
-					clientWarned = true;
+				if (!clientReported) {
+					clientReported = true;
 					warning(reason
 						+ "; compile-server requests start `haxe` from PATH, which costs about 0.3 s more for each request when it is the Lix shim");
 				}

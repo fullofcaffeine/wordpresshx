@@ -14,21 +14,27 @@ machine, against about 0.03 s for the Haxe binary it runs. When the first
 `haxe` on PATH is the Lix shim (a link to Lix's `haxeshim.js`), `wphx dev`
 finds that binary the way the shim does (the `.haxerc` version below the Lix
 root) and sends its typing, settings-check and private PHP requests with it.
-The test puts on PATH a `haxe` that links to a `haxeshim.js` of its own,
-which records every call and then runs the real Lix shim (case 1) or the real
-Haxe binary (case 2). Each case makes a plugin with a hook callback with
-`wphx new plugin` and runs `wphx dev --services=none`:
+The test puts on PATH a `haxe` that records every call. In cases 1 and 2 it
+links to a `haxeshim.js` of its own, which then runs the real Lix shim (case
+1) or the real Haxe binary (case 2). Each case makes a plugin with a hook
+callback with `wphx new plugin` and runs `wphx dev --services=none`:
 
 1. The shim's binary is found. A comment-only save sends no `--connect`
    request through PATH, and publishes what a cold `wphx build` publishes.
    Then `.haxerc` names an installation that does not exist: the compile
-   server restarts, wphx dev warns once that it cannot use the binary
-   (WPHX2100), and the build fails. When `.haxerc` is restored, wphx dev
-   starts a new server, finds the binary again, and the next save again sends
-   no request through PATH and matches a cold build.
+   server restarts and wphx dev warns once that it cannot use the binary
+   (WPHX2100). The build fails too, but because `.haxerc` no longer holds the
+   content the project pins for it, not because of the missing binary. When
+   `.haxerc` is restored, wphx dev starts a new server, finds the binary
+   again, and the next save again sends no request through PATH and matches a
+   cold build.
 2. The binary cannot be found: `HAXESHIM_ROOT` names an empty directory,
    which this case's shim ignores. wphx dev warns once (WPHX2100), sends its
    requests with `haxe` from PATH, and the save still publishes.
+3. `haxe` is a script that starts the real shim with node, as pnpm installs
+   it, not a link. wphx dev prints one information line (WPHX2103, severity
+   info) that says why it cannot use the binary, sends its requests with
+   `haxe` from PATH, and the save publishes.
 
 The script prints how long each save took.
 """
@@ -86,16 +92,27 @@ def real_binary(haxerc: Path) -> Path:
     return binary
 
 
-def tools(directory: Path, log: Path, target: Path) -> Path:
-    """`haxe` on PATH: a link to a `haxeshim.js` that records each call in `log` and runs `target`."""
+def tools(directory: Path, log: Path, target: Path, wrapped: bool = False) -> Path:
+    """`haxe` on PATH: a link to a `haxeshim.js` that records each call in `log` and runs `target`.
+    `wrapped`: instead a script named `haxe` that records each call and runs `target`, the real
+    `haxeshim.js`, with node, as pnpm installs the shim."""
     real_lix = shutil.which("lix")
     if real_lix is None or not (Path(real_lix).parent / "haxe").exists():
         raise SystemExit("the Haxe client check requires lix and its haxe shim on PATH")
     directory.mkdir()
-    shim = directory / "haxeshim.js"
-    shim.write_text(f'#!/bin/sh\nprintf \'%s\\n\' "$*" >>{shlex.quote(str(log))}\nexec {shlex.quote(str(target))} "$@"\n')
-    shim.chmod(0o755)
-    (directory / "haxe").symlink_to(shim)
+    record = f'#!/bin/sh\nprintf \'%s\\n\' "$*" >>{shlex.quote(str(log))}\n'
+    if wrapped:
+        node = shutil.which("node")
+        if node is None:
+            raise SystemExit("the Haxe client check requires node on PATH")
+        script = directory / "haxe"
+        script.write_text(record + f'exec {shlex.quote(node)} {shlex.quote(str(target))} "$@"\n')
+        script.chmod(0o755)
+    else:
+        shim = directory / "haxeshim.js"
+        shim.write_text(record + f'exec {shlex.quote(str(target))} "$@"\n')
+        shim.chmod(0o755)
+        (directory / "haxe").symlink_to(shim)
     (directory / "lix").symlink_to(real_lix)
     haxelib = Path(real_lix).parent / "haxelib"
     if haxelib.exists():
@@ -104,13 +121,13 @@ def tools(directory: Path, log: Path, target: Path) -> Path:
 
 
 class Case:
-    def __init__(self, executable: list[str], scratch: Path, target: Path, environment: dict[str, str]) -> None:
+    def __init__(self, executable: list[str], scratch: Path, target: Path, environment: dict[str, str], wrapped: bool = False) -> None:
         self.executable = executable
         self.log = scratch / "path-haxe.log"
         self.log.touch()
         self.environment = {
             **environment,
-            "PATH": str(tools(scratch / "tools", self.log, target)) + os.pathsep + environment.get("PATH", ""),
+            "PATH": str(tools(scratch / "tools", self.log, target, wrapped)) + os.pathsep + environment.get("PATH", ""),
         }
         (scratch / "dev").mkdir()
         created = subprocess.run(
@@ -137,6 +154,14 @@ class Case:
             str(value["payload"]["diagnostic"].get("message", ""))
             for value in session.events[after:]
             if value.get("event") == "diagnostic" and value["payload"].get("diagnostic", {}).get("code") == "WPHX2100"
+        ]
+
+    def information(self, session: warm.Session) -> list[dict[str, object]]:
+        """The information lines (WPHX2103) of the session."""
+        return [
+            value["payload"]["diagnostic"]
+            for value in session.events
+            if value.get("event") == "diagnostic" and value["payload"].get("diagnostic", {}).get("code") == "WPHX2103"
         ]
 
     def cold_matches(self) -> list[str]:
@@ -250,6 +275,33 @@ def not_found_case(executable: list[str], scratch: Path, failures: list[str], ha
         check(failures, "Ctrl-C stops wphx dev", [] if status == 130 else [f"wphx dev exited {status}"])
 
 
+def wrapped_case(executable: list[str], scratch: Path, failures: list[str]) -> None:
+    shim = Path(os.path.realpath(Path(shutil.which("lix") or "lix").parent / "haxe"))
+    case = Case(executable, scratch, shim, dict(os.environ), wrapped=True)
+    session = warm.Session(executable, case.dev, case.environment)
+    try:
+        session.wait_for(lambda value: value.get("event") == "watch-ready", 0)
+        lines = case.information(session)
+        problems = []
+        if len(lines) != 1 or lines[0].get("severity") != "info" or "script" not in str(lines[0].get("message", "")):
+            problems.append(f"expected one information line about the script, found {lines}")
+        if case.warnings(session, 0):
+            problems.append(f"unexpected warnings: {case.warnings(session, 0)}")
+        check(failures, "a script that starts the Lix shim: wphx dev says once why it cannot use the binary", problems)
+
+        outcome, calls, seconds = case.save(session)
+        print(f"  comment save: {outcome.get('event')} after {seconds:.2f} s; `haxe` on PATH ran {calls}", flush=True)
+        problems = [] if outcome.get("event") == "build-published" else ["the save did not publish"]
+        if not any("--connect" in call.split() for call in calls):
+            problems.append("no compile-server request went through `haxe` on PATH")
+        if len(case.information(session)) != 1:
+            problems.append("the information line was repeated")
+        check(failures, "the save sends its requests with that script and publishes", problems)
+    finally:
+        status = session.stop()
+        check(failures, "Ctrl-C stops wphx dev", [] if status == 130 else [f"wphx dev exited {status}"])
+
+
 def main() -> None:
     executable = [sys.argv[1]] if len(sys.argv) > 1 else ["node", str(PACKAGE / "build/wphx.js")]
     temporary_parent = Path(os.environ.get("TMPDIR", "/tmp")).resolve()
@@ -260,6 +312,8 @@ def main() -> None:
         found_case(executable, root / "found", failures)
         (root / "not-found").mkdir()
         not_found_case(executable, root / "not-found", failures, root / "found/dev" / SLUG / ".haxerc")
+        (root / "wrapped").mkdir()
+        wrapped_case(executable, root / "wrapped", failures)
     if failures:
         raise SystemExit("Haxe client checks failed:\n" + "\n".join(failures))
     print("Haxe client checks passed")

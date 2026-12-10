@@ -137,7 +137,12 @@ class CliEventStream {
 			return;
 		}
 		final stderr = NodeGlobals.process().stderr;
-		final heading = (severity == "error" ? "wphx " : "wphx warning ") + failure.code + " [" + failure.stage + "]: ";
+		final label = switch (severity) {
+			case "error": "wphx ";
+			case "warning": "wphx warning ";
+			case _: "wphx info ";
+		};
+		final heading = label + failure.code + " [" + failure.stage + "]: ";
 		final errors = failure.compilerErrors;
 		if (errors.length > 0) {
 			// One line per compiler error, `path:line:column: message`, so terminals and editors link it.
