@@ -45,6 +45,9 @@ class DevEngine {
 	/** The running background PHP quality gate, if any; it checks the PHP of `qualityRun.stage`. */
 	var qualityRun:Null<DeferredPhpQualityRun> = null;
 
+	/** The running direct check of a typing error that the compile server reported, if any (DirectTypingCheck). */
+	var typingCheck:Null<DirectTypingCheck> = null;
+
 	/** `PluginPhpQuality.stageIdentity` of the live plugin's PHP, or null before the first plugin publish. */
 	var livePhpStage:Null<String> = null;
 
@@ -64,7 +67,7 @@ class DevEngine {
 		this.context = context;
 		this.invocation = invocation;
 		this.events = events;
-		this.compiler = new ManagedCompiler(message -> warning(message), message -> note(message));
+		this.compiler = new ManagedCompiler(message -> warning(message), message -> note(message), message -> serverWrong(message));
 		this.watcher = new WatchGraph(context.bootstrap.root, path -> changed(path), message -> watcherProblem(message));
 		this.services = new ServiceSupervisor(events, failure -> serviceFatal(failure));
 	}
@@ -106,6 +109,12 @@ class DevEngine {
 				});
 				return;
 			}
+		} catch (failure:ServerTypingFailure) {
+			retain(attempt, buildId, "initial", failure);
+			activateWatcher(attempt);
+			finishAttempt(attempt);
+			checkTyping(attempt);
+			return;
 		} catch (failure:CliFailure) {
 			retain(attempt, buildId, "initial", failure);
 		} catch (_:Exception) {
@@ -154,6 +163,8 @@ class DevEngine {
 			return;
 		}
 		final observedPaths = drainPending();
+		// A newer save supersedes a direct check of the previous build's typing error.
+		cancelTypingCheck();
 		building = true;
 		var attempt:ProjectContext;
 		final buildId = nextBuildId();
@@ -225,6 +236,12 @@ class DevEngine {
 				});
 				return;
 			}
+		} catch (failure:ServerTypingFailure) {
+			retain(attempt, buildId, "rebuild", failure);
+			repeatQualityFailure(attempt, buildId);
+			finishAttempt(attempt);
+			checkTyping(attempt);
+			return;
 		} catch (failure:CliFailure) {
 			retain(attempt, buildId, "rebuild", failure);
 		} catch (_:Exception) {
@@ -232,6 +249,59 @@ class DevEngine {
 		}
 		repeatQualityFailure(attempt, buildId);
 		finishAttempt(attempt);
+	}
+
+	/**
+		After the compile server reported a typing error, which the developer
+		has already seen, check it with a direct compile of the same source in
+		the background. When the direct compile passes, the server was wrong:
+		`wphx dev` warns (`WPHX2104`), drops the server and builds again
+		directly, which replaces the wrong error with a real result. When it
+		fails too, nothing more is reported. A newer build cancels the check
+		(`cancelTypingCheck`), as it does the background PHP quality gate.
+	**/
+	function checkTyping(attempt:ProjectContext):Void {
+		if (shuttingDown || building || typingCheck != null) {
+			return;
+		}
+		try {
+			typingCheck = DirectTypingCheck.start(attempt, passed -> {
+				typingCheck = null;
+				if (!passed || shuttingDown) {
+					return;
+				}
+				compiler.serverWrong("the compile server reported a typing error that a direct compile of the same source does not; wphx dev builds again directly, and the next build starts a new compile server");
+				rebuildDirectly();
+			});
+		} catch (_:Exception) {
+			// Without a check, the reported error stands, as before.
+			typingCheck = null;
+		}
+	}
+
+	function cancelTypingCheck():Void {
+		final running = typingCheck;
+		if (running != null) {
+			running.cancel();
+			typingCheck = null;
+		}
+	}
+
+	/** Build the current source again after the server was dropped: ManagedCompiler then compiles directly. */
+	function rebuildDirectly():Void {
+		if (shuttingDown || building) {
+			// A newer build is already running; it compiles directly, or on a new server.
+			return;
+		}
+		building = true;
+		final buildId = nextBuildId();
+		events.emit("rebuild-scheduled", "watching", "running", CliJson.object([
+			"mode" => CliJson.text("rebuild"),
+			"buildId" => CliJson.text(buildId),
+			"fingerprint" => CliJson.text(context.fingerprint()),
+			"reason" => CliJson.text("the compile server's typing error was wrong; building the same source again directly")
+		]));
+		rebuild(context, buildId);
 	}
 
 	/**
@@ -455,6 +525,14 @@ class DevEngine {
 		events.diagnostic(failure, context.profileId(), null, "warning");
 	}
 
+	/** The compile server returned a result that a direct compile contradicts; ManagedCompiler drops it. */
+	function serverWrong(message:String):Void {
+		final failure = new CliFailure("WPHX2104", message, 7, "compiler-server", null, [
+			"No action required: the build continues directly and the next build starts a new compile server. Report it if it happens again."
+		]);
+		events.diagnostic(failure, context.profileId(), null, "warning");
+	}
+
 	/** An information line about the compile server: the build is the same, only slower than it could be. */
 	function note(message:String):Void {
 		final information = new CliFailure("WPHX2103", message, 0, "compiler-server", null, [
@@ -500,6 +578,7 @@ class DevEngine {
 			inputCheck = null;
 		}
 		watcher.close();
+		cancelTypingCheck();
 		final running = qualityRun;
 		if (running != null) {
 			running.cancel();

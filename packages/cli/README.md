@@ -462,6 +462,37 @@ requests. `packages/cli/scripts/test-warm-editor.py --dev` runs `wphx dev` on
 Recipe Cards and compares the published plugin and ZIP with a cold
 `wphx build` after each edit.
 
+A compile server can also return a wrong result while it still answers. A Haxe
+4.3.7 server whose working directory was removed answers every later request
+with status 0 and no output, and the settings check and the private PHP
+compile run in empty folders of the server's private directory. `wphx dev`
+does not trust such a server:
+
+- When the private directory was removed or changed, the build compiles
+  directly and drops the server (warning `WPHX2100`); the next build starts a
+  new one.
+- When the server's typing compile writes no plugin plan although the live
+  generation has a plugin (its `.wphx/plugin-plan.json`) or the session's
+  last typing compile wrote one, `wphx dev` compiles directly before it
+  publishes anything. If the direct compile writes a plan, the server was
+  wrong: `wphx dev` warns (`WPHX2104`), builds directly and drops the
+  server. A project without a plugin is never published over a live plugin
+  on the server's word alone.
+- When the server reports a typing error, `wphx dev` shows it at once, as
+  before, and then checks it with a direct compile of the same source in the
+  background, in a new temporary directory. If the direct compile passes,
+  the server was wrong: `wphx dev` warns (`WPHX2104`), drops the server and
+  builds again directly, which replaces the wrong error. If it fails too,
+  nothing more is printed. A newer save cancels the check, as it does the
+  background PHP quality gate.
+
+`packages/cli/scripts/test-warm-server.py` makes the server's typing folder
+read-only (its typing compile then fails with an error the source does not
+have), removes the server's working directory, then its private directory,
+and requires each of those builds to publish what a cold `wphx build`
+publishes and the build after it to start a new server; after each real
+typing error it waits for the background check, which must keep the server.
+
 Before every build, wphx runs the checks of `wphx doctor`: `haxe`, `npm` and
 `lix` on PATH must report the versions of the project lock, and the published
 files must still be the bytes wphx owns. Each of those three tools is a Node

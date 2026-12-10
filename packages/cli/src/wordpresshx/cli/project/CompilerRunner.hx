@@ -9,6 +9,9 @@ import wordpresshx.cli.SourcePosition.SourceOrigin;
 
 /** Direct, bounded Haxe typing for build/check; SDK-044 alone owns --wait. **/
 class CompilerRunner {
+	/** The project's typing compile, below its root. */
+	public static inline final HXML_PATH = ".wphx/bootstrap/project.hxml";
+
 	public static function typeProject(context:ProjectContext):Void {
 		ScaffoldProjection.validate(context);
 		validateBootstrap(context);
@@ -65,13 +68,18 @@ class CompilerRunner {
 	}
 
 	static function compile(context:ProjectContext, session:Null<CompileServerSession>):Void {
-		final hxmlPath = ".wphx/bootstrap/project.hxml";
+		final hxmlPath = HXML_PATH;
 		PluginCompilationRegistry.clear(context.bootstrap.root);
 		final baseArguments = session == null ? [hxmlPath] : ["--connect", Std.string(session.port), hxmlPath];
 		if (session != null) {
 			PluginCompilationRegistry.putServer(context.bootstrap.root, session);
 		}
-		final plan = typePlugin(context, session, baseArguments, hxmlPath);
+		final plan = try {
+			typePlugin(context, session, baseArguments, hxmlPath);
+		} catch (failure:CliFailure) {
+			// Marked, so that wphx dev checks it with a direct compile after reporting it (DirectTypingCheck).
+			throw session == null ? failure : new ServerTypingFailure(failure);
+		}
 		if (plan == null) {
 			return;
 		}

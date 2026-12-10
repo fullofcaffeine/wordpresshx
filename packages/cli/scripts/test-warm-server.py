@@ -72,8 +72,27 @@ The steps, in order:
     private PHP compile run in between, as in every passing build, Haxe gives
     the macro classes new static storage.)
 20. the callback class renamed (file, class and its uses in the entry point);
-21. a type error, then 22. its fix (unchanged);
-23. the compile server is stopped, then a comment (unchanged): `wphx dev`
+21. a type error, then 22. its fix (unchanged). After each typing error
+    (steps 14 and 21) `wphx dev` checks the server's error with a direct
+    compile in the background; the test waits for that compile (a `haxe` on
+    PATH that writes a plan) to end, and wphx dev must keep its server and
+    print no `WPHX2104`;
+23. the server's typing folder made read-only, then a comment (unchanged):
+    the server's typing compile cannot write its plan and fails with an error
+    that the source does not have. `wphx dev` must report it, then find it
+    wrong with its background direct compile, warn once (`WPHX2104`), drop
+    the server and build again directly, publishing what a cold build
+    publishes; 24. a comment, on the new server that `wphx dev` must start;
+25. the server's working directory removed (the private PHP compile's
+    `work` folder, where the last request of each build leaves it), then a
+    comment (unchanged). That server answers every request with status 0 and
+    no output, so its typing request writes no plan; `wphx dev` must compile
+    directly, warn once (`WPHX2104`) and publish what a cold build publishes,
+    not a project without its plugin; 26. a comment, on a new server;
+27. the server's private directory removed, then a comment (unchanged):
+    `wphx dev` must warn once (`WPHX2100`), compile directly and publish what
+    a cold build publishes; 28. a comment, on a new server again;
+29. the compile server is stopped, then a comment (unchanged): `wphx dev`
     starts a new server in a new private directory. In every other step it
     must keep its server; a new one would start with an empty cache and hide
     what the step checks.
@@ -89,7 +108,7 @@ them), except a request whose defines changed in that step, which starts a new
 cache: the private PHP compile when the planned callbacks change, all three
 when the markup package appears, and all after the server is stopped. In the
 two asset steps the typing request must type again exactly the project's
-modules. After Ctrl-C, no private directory of either server may remain. The
+modules. After Ctrl-C, no private directory of the five servers may remain. The
 script prints, for each step, how long `wphx dev` took and how many classes
 each server request typed.
 """
@@ -197,6 +216,8 @@ MARKUP_RETURN = 'return <span class="warm-badge">{title}</span>;'
 REQUEST_KINDS = ("typing", "settings check", "private PHP")
 # A module outside the project that the private PHP compile types again when a callback it calls changes.
 PRIVATE_ENTRY = "wordpresshx.privateentry.Entry"
+# The line that the recording `haxe` writes when a call ends, with the exit status.
+CALL_END = "call-ended"
 
 
 class Session:
@@ -324,7 +345,11 @@ def tools(directory: Path, log: Path, calls: Path) -> Path:
         'if [ "$1" = --wait ]; then\n'
         f'  exec {shlex.quote(str(haxe))} -v "$@" >>{shlex.quote(str(log))} 2>&1\n'
         "fi\n"
-        f'exec {shlex.quote(str(haxe))} "$@"\n'
+        f'{shlex.quote(str(haxe))} "$@"\n'
+        "status=$?\n"
+        # The end of each call, so that a check can wait for a background compile to finish.
+        f'printf \'%s %s\\n\' "{CALL_END}" "$status" >>{shlex.quote(str(calls))}\n'
+        'exit "$status"\n'
     )
     wrapper.chmod(0o755)
     (directory / "haxe").symlink_to(wrapper)
@@ -468,10 +493,32 @@ class Checks:
             problems.append("cmp of the ZIPs: " + (archive.stdout + archive.stderr).strip())
         return problems
 
+    def wait_for_typing_check(self, start: int) -> list[str]:
+        """Wait for wphx dev's background direct typing compile after call `start` (a `haxe` on PATH without --connect that
+        writes a plugin plan) and for every call on PATH to end; problems if there was none."""
+        deadline = time.monotonic() + 180
+        while True:
+            calls = self.calls.read_text(encoding="utf-8").splitlines()[start:]
+            ended = [call for call in calls if call.startswith(CALL_END)]
+            begun = [call for call in calls if not call.startswith(CALL_END)]
+            direct = [call for call in begun if "wordpress-hx-plan-output=" in call and "--connect" not in call.split()]
+            if direct and len(ended) == len(begun):
+                return []
+            if time.monotonic() > deadline:
+                return [f"no background direct typing check ran to its end after the server's typing error ({len(begun)} calls, {len(ended)} ended)"]
+            time.sleep(0.2)
+
+    def session_root(self) -> Path:
+        """The private directory of the current compile server, from its last typing request's plan path."""
+        found = re.findall(r"wordpress-hx-plan-output=([^,\]]+)/typing/plugin-plan\.json", self.log.read_text(encoding="utf-8", errors="replace"))
+        if not found:
+            raise SystemExit("the server log names no typing request")
+        return Path(found[-1])
+
     def requests_through_path(self, start: int) -> list[str]:
         """Problems if a compile-server request after call `start` went through `haxe` on PATH, not the Haxe binary."""
         calls = self.calls.read_text(encoding="utf-8").splitlines()[start:]
-        connected = [call for call in calls if "--connect" in call.split()]
+        connected = [call for call in calls if "--connect" in call.split() and not call.startswith(CALL_END)]
         return [f"{len(connected)} compile-server requests went through `haxe` on PATH, not the Haxe binary"] if connected else []
 
     def snapshot(self) -> dict[str, bytes]:
@@ -489,12 +536,20 @@ class Checks:
         only_typing: bool = False,
         new_server: bool = False,
         unchanged: bool = False,
+        checked: bool = False,
+        dropped: str | None = None,
+        wrong: bool = False,
     ) -> None:
         """One edit. `fails`: the source does not compile. `fresh`: requests whose defines change, so they start a new cache.
         `exact`: the typing request must type again exactly the project's modules. `only_typing`: the build stops after typing.
         `new_server`: the step stops the server, so wphx dev must start exactly one new one; in any other step it must keep it.
         `unchanged`: the plugin files, ZIP, plan and emission record stay as they were, so wphx dev must publish nothing
-        (reason `unchanged`); in any other passing step it must publish them."""
+        (reason `unchanged`); in any other passing step it must publish them. `checked`: the server reports a typing error,
+        so wphx dev checks it with a direct compile in the background; the test waits for that check, which must find the
+        same error and keep the server. `dropped`: the step breaks the server, so wphx dev must warn once with this code,
+        drop the server and compile directly (the next step then starts a new one). `wrong` (with `dropped`): the server reports
+        a typing error that the source does not have; wphx dev must show it, then find it wrong with its background direct
+        compile and build again directly."""
         before = len(session.events)
         log_start = len(self.log.read_text(encoding="utf-8", errors="replace").splitlines())
         calls_start = len(self.calls.read_text(encoding="utf-8").splitlines())
@@ -502,27 +557,41 @@ class Checks:
         started = time.monotonic()
         edit()
         outcome_index = session.settle(before)
+        problems: list[str] = []
+        if wrong:
+            # The server's error comes first; the background check then finds it wrong and wphx dev builds again directly.
+            warned = session.wait_for(
+                lambda value: value.get("event") == "diagnostic" and value["payload"].get("diagnostic", {}).get("code") == "WPHX2104", before, timeout=300
+            )
+            if not any(value.get("event") == "build-retained" for value in session.events[before:warned]):
+                problems.append("wphx dev did not report the compile server's error before it found it wrong")
+            outcome_index = session.wait_for(lambda value: value.get("event") in ("build-published", "build-retained"), warned)
         seconds = session.arrivals[outcome_index] - started
         outcome = session.events[outcome_index]
         messages = sorted(
             str(value["payload"].get("diagnostic", {}).get("message", ""))
             for value in session.events[before:outcome_index + 1]
             if value.get("event") == "diagnostic" and value.get("status") == "failed"
-        )
+        ) if not wrong else []
+        if checked:
+            problems.extend(self.wait_for_typing_check(calls_start))
         cold = self.cold_build()
         cold_messages = sorted(
             str(value["payload"].get("diagnostic", {}).get("message", ""))
             for value in (json.loads(line) for line in cold.stdout.splitlines() if line.startswith("{"))
             if value.get("event") == "diagnostic" and value.get("status") == "failed"
         )
-        problems: list[str] = []
-        replaced = [value for value in session.events[before:outcome_index + 1] if value.get("event") == "compiler-server-ready"]
+        # Up to now: a background typing check reports after the build's outcome.
+        replaced = [value for value in session.events[before:] if value.get("event") == "compiler-server-ready"]
         warnings = [
-            str(value["payload"].get("diagnostic", {}).get("message", ""))
-            for value in session.events[before:outcome_index + 1]
-            if value.get("event") == "diagnostic" and value["payload"].get("diagnostic", {}).get("code") == "WPHX2100"
+            str(value["payload"].get("diagnostic", {}).get("code", "")) + " " + str(value["payload"].get("diagnostic", {}).get("message", ""))
+            for value in session.events[before:]
+            if value.get("event") == "diagnostic" and value["payload"].get("diagnostic", {}).get("code") in ("WPHX2100", "WPHX2104")
         ]
-        if new_server and len(replaced) != 1:
+        if dropped is not None:
+            if replaced or len(warnings) != 1 or not warnings[0].startswith(dropped + " "):
+                problems.append(f"expected one {dropped} warning and no new compile server in this step, found {warnings} and {len(replaced)} new servers")
+        elif new_server and len(replaced) != 1:
             problems.append(f"expected wphx dev to start one new compile server, it started {len(replaced)}")
         elif not new_server and (replaced or warnings):
             # A replaced server starts with an empty cache, which would hide what the step checks.
@@ -549,9 +618,12 @@ class Checks:
             if self.snapshot() != published_before:
                 problems.append("wphx dev changed its published plugin although the build failed")
         problems.extend(self.requests_through_path(calls_start))
-        served = requests(self.log, log_start)
+        # A dropped server's requests are not checked: the build after the drop compiles directly.
+        served = [] if dropped is not None else requests(self.log, log_start)
         kinds = [str(request["kind"]) for request in served]
-        if only_typing and kinds != ["typing"]:
+        if dropped is not None:
+            pass
+        elif only_typing and kinds != ["typing"]:
             problems.append(f"expected only a typing request, found {kinds}")
         elif not only_typing and not fails and kinds != list(REQUEST_KINDS):
             problems.append(f"expected the requests {list(REQUEST_KINDS)}, found {kinds}")
@@ -658,6 +730,7 @@ class Checks:
                 lambda: replace(test, "public static function targetIsTyped():Void {", test_error),
                 fails=True,
                 only_typing=True,
+                checked=True,
             )
             self.step(
                 session, "the test error fixed", lambda: replace(test, test_error, "public static function targetIsTyped():Void {"), unchanged=True
@@ -690,8 +763,39 @@ class Checks:
                 (source / "Kitchen.hx").unlink()
 
             self.step(session, "the callback class renamed", rename, fresh=("private PHP",))
-            self.step(session, "a type error", lambda: replace(source / "Pantry.hx", 'return "<" + title + ">";', "return 1;"), fails=True)
+            self.step(session, "a type error", lambda: replace(source / "Pantry.hx", 'return "<" + title + ">";', "return 1;"), fails=True, checked=True)
             self.step(session, "the type error fixed", lambda: replace(source / "Pantry.hx", "return 1;", 'return "<" + title + ">";'), unchanged=True)
+
+            wrong_session = self.session_root()
+
+            def break_plan_folder() -> None:
+                # The server's typing compile can no longer write its plan, so it fails with an error that the source does
+                # not have; a direct compile writes its plan in a new temporary directory and passes.
+                (wrong_session / "typing").chmod(0o500)
+                replace(source / "Pantry.hx", "// note 1", "// note 2")
+
+            self.step(session, "the server reports a typing error the source does not have", break_plan_folder, dropped="WPHX2104", wrong=True, unchanged=True)
+            # wphx dev could not remove that read-only folder with the dropped server's directory; that is the test's doing.
+            (wrong_session / "typing").chmod(0o700)
+            shutil.rmtree(wrong_session, ignore_errors=True)
+            self.step(session, "a comment on a new compile server", lambda: replace(source / "Pantry.hx", "// note 2", "// note 3"), fresh=REQUEST_KINDS, new_server=True, unchanged=True)
+
+            def break_working_directory() -> None:
+                # The private PHP compile, the last request of each build, leaves the server's working directory here.
+                # Without it, Haxe 4.3.7 answers every request with status 0 and no output: the typing request then
+                # writes no plan, as if the project had no plugin.
+                shutil.rmtree(self.session_root() / "private/work")
+                replace(source / "Pantry.hx", "// note 3", "// note 4")
+
+            self.step(session, "the server's working directory removed, then a comment", break_working_directory, dropped="WPHX2104", unchanged=True)
+            self.step(session, "a comment on another new compile server", lambda: replace(source / "Pantry.hx", "// note 4", "// note 5"), fresh=REQUEST_KINDS, new_server=True, unchanged=True)
+
+            def remove_session() -> None:
+                shutil.rmtree(self.session_root())
+                replace(source / "Pantry.hx", "// note 5", "// note 6")
+
+            self.step(session, "the server's private directory removed, then a comment", remove_session, dropped="WPHX2100", unchanged=True)
+            self.step(session, "a comment on a fourth compile server", lambda: replace(source / "Pantry.hx", "// note 6", "// note 7"), fresh=REQUEST_KINDS, new_server=True, unchanged=True)
 
             started = len(session.events)
 
@@ -701,7 +805,7 @@ class Checks:
                 session.wait_for(
                     lambda value: value.get("event") == "diagnostic" and value["payload"].get("diagnostic", {}).get("code") == "WPHX2100", started
                 )
-                replace(source / "Pantry.hx", "// note 1", "// note 2")
+                replace(source / "Pantry.hx", "// note 7", "// note 8")
 
             self.step(session, "a comment after the compile server stopped", stop_then_edit, fresh=REQUEST_KINDS, new_server=True, unchanged=True)
         finally:
@@ -709,15 +813,15 @@ class Checks:
             directories = sorted(
                 {
                     os.path.realpath(found)
-                    for found in re.findall(r"(/[^,\]]*/wordpresshx-compile-server-[^/,\]]+)/", self.log.read_text(errors="replace"))
+                    for found in re.findall(r"(/[^,\]\s]*/wordpresshx-compile-server-[^/,\]\s]+)/", self.log.read_text(errors="replace"))
                 }
             )
             status = session.stop()
             problems = []
             if status != 130:
                 problems.append(f"wphx dev exited {status} after SIGINT, expected 130")
-            if len(directories) != 2:
-                problems.append(f"expected the private directories of two servers, found {directories}")
+            if len(directories) != 5:
+                problems.append(f"expected the private directories of five servers, found {directories}")
             left = [directory for directory in directories if Path(directory).exists()]
             if left:
                 problems.append(f"private directories still there after shutdown: {left}")
