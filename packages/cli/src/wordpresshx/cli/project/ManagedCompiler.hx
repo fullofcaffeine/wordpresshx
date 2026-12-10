@@ -342,7 +342,7 @@ class ManagedCompiler {
 				return false;
 			}
 			final ownerPid = ProjectContract.integer(existing, "ownerPid", "compiler server lease");
-			if (NodeGlobals.processAlive(ownerPid)) {
+			if (ProcessLiveness.alive(ownerPid)) {
 				warning("another live development command owns the project Haxe cache lease; this session will compile directly");
 				return false;
 			}

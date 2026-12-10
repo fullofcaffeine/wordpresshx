@@ -11,6 +11,7 @@ import js.node.Fs;
 import js.node.Path;
 import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.NodeGlobals;
+import wordpresshx.cli.project.ProcessLiveness;
 import wordpresshx.cli.project.ProjectContract;
 import wordpresshx.cli.project.ProjectJson as OwnershipJson;
 import wordpresshx.cli.project.development.DevelopmentPlan.DevelopmentService;
@@ -136,7 +137,7 @@ class WordPressSite {
 				return;
 			} catch (_:Exception) {} catch (_:Error) {}
 			final owner = lockOwner(path);
-			if (owner != null && owner != pid && NodeGlobals.processAlive(owner)) {
+			if (owner != null && owner != pid && ProcessLiveness.alive(owner)) {
 				throw new CliFailure("WPHX2333", "another wphx dev (process " + Std.string(owner) + ") runs the development WordPress site of this project",
 					7, "service-start", null, [
 						"Stop that wphx dev first, or run this one with --services=none.",
