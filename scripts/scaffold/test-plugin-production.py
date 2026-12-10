@@ -1368,6 +1368,117 @@ def assert_docker_cleanup(project_name: str, volume_names: list[str]) -> None:
         )
 
 
+# The WordPress image copies WordPress into /var/www/html and only then writes
+# wp-config.php: the shell creates the file empty and awk fills it while it
+# reads random bytes for each secret key. This shell script lays out such a
+# site in the image, with the developer plugin and the reload mu-plugin as
+# empty files, and runs the generated health check and the generated
+# bootstrap against wp-config.php in each state. It prints one line per
+# observation. The bootstrap runs without a network, so once it stops waiting
+# it loads WordPress and stops at the database connection.
+CONFIG_READINESS_SCRIPT = r"""
+set -eu
+cp -a /usr/src/wordpress/. /var/www/html/
+mkdir -p /var/www/html/wp-content/mu-plugins "$(dirname "/var/www/html/wp-content/plugins/$WPHX_INTERNAL_WORDPRESS_PLUGIN_ENTRY")"
+: >/var/www/html/wp-content/mu-plugins/wordpresshx-dev-reload.php
+: >"/var/www/html/wp-content/plugins/$WPHX_INTERNAL_WORDPRESS_PLUGIN_ENTRY"
+template=/usr/src/wordpress/wp-config-docker.php
+config=/var/www/html/wp-config.php
+health() {
+  if php -r "$WPHX_TEST_HEALTH_SOURCE" >/dev/null 2>&1; then
+    echo "health $1 ready"
+  else
+    echo "health $1 waiting"
+  fi
+}
+: >"$config"
+health empty
+head -c 4096 "$template" >"$config"
+health partial
+head -n "$(($(wc -l <"$template") - 1))" "$template" >"$config"
+health without-last-line
+cp "$template" "$config"
+health complete
+
+head -c 4096 "$template" >"$config"
+printf '%s' "$WPHX_TEST_BOOTSTRAP_SOURCE" >/tmp/dev-bootstrap.php
+php /tmp/dev-bootstrap.php >/tmp/bootstrap.out 2>&1 &
+bootstrap=$!
+sleep 3
+if kill -0 "$bootstrap" 2>/dev/null; then
+  echo "bootstrap partial waiting"
+else
+  echo "bootstrap partial stopped"
+fi
+cp "$template" "$config"
+tries=0
+while kill -0 "$bootstrap" 2>/dev/null && [ "$tries" -lt 300 ]; do
+  sleep 0.1
+  tries=$((tries + 1))
+done
+if kill -0 "$bootstrap" 2>/dev/null; then
+  kill "$bootstrap"
+  echo "bootstrap complete waiting"
+elif grep -q "Error establishing a database connection" /tmp/bootstrap.out; then
+  echo "bootstrap complete loaded"
+else
+  echo "bootstrap complete failed"
+  cat /tmp/bootstrap.out >&2
+fi
+"""
+
+
+def assert_waits_for_complete_config(
+    image: str, health_source: str, bootstrap_source: str, plugin_entry: str
+) -> None:
+    """Neither the health check nor the bootstrap may count WordPress as ready until wp-config.php is complete."""
+    result = subprocess.run(
+        [
+            "docker",
+            "run",
+            "--rm",
+            "--network",
+            "none",
+            "--entrypoint",
+            "sh",
+            "--env",
+            "WPHX_TEST_HEALTH_SOURCE",
+            "--env",
+            "WPHX_TEST_BOOTSTRAP_SOURCE",
+            "--env",
+            "WPHX_INTERNAL_WORDPRESS_PLUGIN_ENTRY",
+            "--env",
+            "WPHX_INTERNAL_WORDPRESS_SITE_URL=http://127.0.0.1:8080",
+            "--env",
+            "WPHX_INTERNAL_WORDPRESS_SITE_TITLE=typed-news",
+            "--env",
+            "WPHX_INTERNAL_WORDPRESS_ADMIN_PASSWORD=" + "0" * 64,
+            image,
+            "-c",
+            CONFIG_READINESS_SCRIPT,
+        ],
+        env={
+            **os.environ,
+            "WPHX_TEST_HEALTH_SOURCE": health_source,
+            "WPHX_TEST_BOOTSTRAP_SOURCE": bootstrap_source,
+            "WPHX_INTERNAL_WORDPRESS_PLUGIN_ENTRY": plugin_entry,
+        },
+        text=True,
+        capture_output=True,
+        timeout=120,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [
+        "health empty waiting",
+        "health partial waiting",
+        "health without-last-line waiting",
+        "health complete ready",
+        "bootstrap partial waiting",
+        "bootstrap complete loaded",
+    ], (result.stdout, result.stderr)
+
+
 def real_wordpress_dev_cycle(
     runtime: Runtime,
     project: Path,
@@ -1383,6 +1494,9 @@ def real_wordpress_dev_cycle(
     reload_probe: ReloadProbe | None = None
     compose_project = ""
     volume_names: list[str] = []
+    wordpress_image = ""
+    wordpress_health_source = ""
+    bootstrap_source = ""
     try:
         initial_index, _ = session.wait_for(
             "build-published",
@@ -1514,6 +1628,8 @@ def real_wordpress_dev_cycle(
         assert bootstrap_mounts["/opt/wordpresshx/dev-bootstrap.php"][
             "read_only"
         ] is True
+        wordpress_image = wordpress["image"]
+        bootstrap_source = bootstrap_path.read_text()
         for private_php in (reload_path, bootstrap_path):
             lint = subprocess.run(
                 ["php", "-l", str(private_php)],
@@ -1622,6 +1738,12 @@ def real_wordpress_dev_cycle(
 
     assert compose_project
     assert_docker_cleanup(compose_project, volume_names)
+    assert_waits_for_complete_config(
+        wordpress_image,
+        wordpress_health_source,
+        bootstrap_source,
+        "typed-news/typed-news.php",
+    )
     runtime_directory = project / ".wphx/runtime"
     # wphx dev leaves nothing behind there except the passing PHP quality
     # result that its published builds store for the next build to reuse.
