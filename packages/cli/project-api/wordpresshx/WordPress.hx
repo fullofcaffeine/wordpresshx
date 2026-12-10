@@ -1446,16 +1446,17 @@ final class WordPress {
 		};
 		final blocks:Array<Collected<PluginBlock>> = [];
 		for (entry in entries) {
-			if (!isBlockCall(entry)) {
-				Context.error(message, entry.pos);
-			}
+			// One report for both refusals: an entry that is not such a call, and one that types without collecting exactly one.
 			final before = blocks.length;
-			blockCollection = blocks;
-			final typed = Context.typeExpr(entry);
-			blockCollection = null;
-			if (blocks.length != before + 1 || !isBlockMarker(typed)) {
-				Context.error(message, entry.pos);
+			if (isBlockCall(entry)) {
+				blockCollection = blocks;
+				final typed = Context.typeExpr(entry);
+				blockCollection = null;
+				if (blocks.length == before + 1 && isBlockMarker(typed)) {
+					continue;
+				}
 			}
+			Context.error(message, entry.pos);
 		}
 		return blocks;
 	}
@@ -1878,10 +1879,9 @@ final class WordPress {
 		for (index in 0...rest.length) {
 			final argument = rest[index];
 			final path = classPath(argument.t);
-			if (!isObjectType(argument.t) || (ownerPath != null && path == ownerPath)) {
-				Context.error(role + " parameter " + argument.name + " has type " + TypeTools.toString(argument.t) + "; " + takes, expression.pos);
-			}
-			if (owner == null && (path != pageClass || index > 0)) {
+			if (!isObjectType(argument.t)
+				|| (ownerPath != null && path == ownerPath)
+				|| (owner == null && (path != pageClass || index > 0))) {
 				Context.error(role + " parameter " + argument.name + " has type " + TypeTools.toString(argument.t) + "; " + takes, expression.pos);
 			}
 		}
@@ -2044,16 +2044,17 @@ final class WordPress {
 		};
 		final collected:Array<Collected<PluginEditorExtension>> = [];
 		for (entry in entries) {
-			if (!isEditorCall(entry)) {
-				Context.error(message, entry.pos);
-			}
+			// One report for both refusals: an entry that is not such a call, and one that types without collecting exactly one.
 			final before = collected.length;
-			editorCollection = collected;
-			final typed = Context.typeExpr(entry);
-			editorCollection = null;
-			if (collected.length != before + 1 || !isEditorMarker(typed)) {
-				Context.error(message, entry.pos);
+			if (isEditorCall(entry)) {
+				editorCollection = collected;
+				final typed = Context.typeExpr(entry);
+				editorCollection = null;
+				if (collected.length == before + 1 && isEditorMarker(typed)) {
+					continue;
+				}
 			}
+			Context.error(message, entry.pos);
 		}
 		return collected;
 	}
@@ -2202,22 +2203,19 @@ final class WordPress {
 		final rule = label + " names browser code: " + role + " of a class in " + editor + ", which only the editor compile types";
 		final resolved = switch unwrap(Context.typeExpr(target)).expr {
 			case TField(_, FStatic(reference, field)): {owner: reference.get(), field: field.get()};
-			case _: Context.error(rule, target.pos);
+			case _: null;
 		};
-		final owner = resolved.owner;
-		final stub = stubModule(owner);
-		final inEditor = if (isEditorCompile()) {
-			if (stub != null) {
-				Context.error(label + " names " + stubDescription(stub) + "; " + role + " of a class in " + editor, target.pos);
-			}
-			StringTools.startsWith(owner.module, editorPackage(target.pos) + ".");
-		} else {
-			// The server compiles see only the editor package as stand-ins.
-			stub != null;
-		};
-		if (!inEditor || !resolved.field.isPublic) {
+		final stub = resolved == null ? null : stubModule(resolved.owner);
+		if (resolved != null && isEditorCompile() && stub != null) {
+			Context.error(label + " names " + stubDescription(stub) + "; " + role + " of a class in " + editor, target.pos);
+		}
+		// The server compiles see only the editor package as stand-ins.
+		final inEditor = resolved != null
+			&& (isEditorCompile() ? StringTools.startsWith(resolved.owner.module, editorPackage(target.pos) + ".") : stub != null);
+		if (resolved == null || !inEditor || !resolved.field.isPublic) {
 			Context.error(rule, target.pos);
 		}
+		final owner = resolved.owner;
 		return {className: owner.name, path: owner.pack.concat([owner.name, resolved.field.name]).join(".")};
 	}
 
@@ -2808,16 +2806,17 @@ final class WordPress {
 		final pages:Array<Collected<PluginSettingsPage>> = [];
 		final message = "Each WordPress.plugin settings entry must be exactly one SettingsPage.of call";
 		for (entry in entries) {
-			if (!isCall(entry, "of")) {
-				Context.error(message, entry.pos);
-			}
+			// One report for both refusals: an entry that is not such a call, and one that types without collecting exactly one.
 			final before = pages.length;
-			settingsPageCollection = pages;
-			final typed = Context.typeExpr(entry);
-			settingsPageCollection = null;
-			if (pages.length != before + 1 || !isMarker(typed, "SettingsPageRegistration")) {
-				Context.error(message, entry.pos);
+			if (isCall(entry, "of")) {
+				settingsPageCollection = pages;
+				final typed = Context.typeExpr(entry);
+				settingsPageCollection = null;
+				if (pages.length == before + 1 && isMarker(typed, "SettingsPageRegistration")) {
+					continue;
+				}
 			}
+			Context.error(message, entry.pos);
 		}
 		return pages;
 	}
@@ -3590,16 +3589,17 @@ final class WordPress {
 		};
 		final hooks:Array<Collected<PluginHook>> = [];
 		for (entry in entries) {
-			if (!isRegistrationCall(entry)) {
-				Context.error("Each WordPress.plugin hooks entry must be exactly one Hook.action or Hook.filter call", entry.pos);
-			}
+			// One report for both refusals: an entry that is not such a call, and one that types without collecting exactly one.
 			final before = hooks.length;
-			hookCollection = hooks;
-			final typed = Context.typeExpr(entry);
-			hookCollection = null;
-			if (hooks.length != before + 1 || !isRegistrationMarker(typed)) {
-				Context.error("Each WordPress.plugin hooks entry must be exactly one Hook.action or Hook.filter call", entry.pos);
+			if (isRegistrationCall(entry)) {
+				hookCollection = hooks;
+				final typed = Context.typeExpr(entry);
+				hookCollection = null;
+				if (hooks.length == before + 1 && isRegistrationMarker(typed)) {
+					continue;
+				}
 			}
+			Context.error("Each WordPress.plugin hooks entry must be exactly one Hook.action or Hook.filter call", entry.pos);
 		}
 		return hooks;
 	}
@@ -3677,16 +3677,17 @@ final class WordPress {
 		};
 		final routes:Array<Collected<PluginRoute>> = [];
 		for (entry in entries) {
-			if (!isRouteCall(entry)) {
-				Context.error(message, entry.pos);
-			}
+			// One report for both refusals: an entry that is not such a call, and one that types without collecting exactly one.
 			final before = routes.length;
-			routeCollection = routes;
-			final typed = Context.typeExpr(entry);
-			routeCollection = null;
-			if (routes.length != before + 1 || !isRouteMarker(typed)) {
-				Context.error(message, entry.pos);
+			if (isRouteCall(entry)) {
+				routeCollection = routes;
+				final typed = Context.typeExpr(entry);
+				routeCollection = null;
+				if (routes.length == before + 1 && isRouteMarker(typed)) {
+					continue;
+				}
 			}
+			Context.error(message, entry.pos);
 		}
 		return routes;
 	}
