@@ -19,8 +19,10 @@ PHP reports (a wrapper or a version manager's shim), it asks every time.
 
 The test puts on PATH a `php` that records each question (a `php -r` call
 with the probe's code) and runs the real PHP under its own name (`exec -a`),
-so that PHP reports this file as its binary. It sets PHP_INI_SCAN_DIR to a
-directory of its own. It makes a plugin with `wphx new plugin`, builds it
+so that PHP reports this file as its binary. It adds a directory of its own
+to PHP's ini scan directories (PHP_INI_SCAN_DIR with an empty first entry,
+which keeps PHP's own: on Linux, extensions such as tokenizer are loaded
+from there). It makes a plugin with `wphx new plugin`, builds it
 once with `wphx build` (which stores a passing PHP quality result), runs
 `wphx dev --services=none --json`, and counts the questions after each step.
 Each save adds or removes a space in the hook callback's code, so wphx dev
@@ -127,7 +129,7 @@ def main() -> None:
         scan.mkdir()
         (scan / "a.ini").write_text("; an ini file of the test\n")
         tools = php_tools(scratch / "tools", log, True)
-        environment = {**os.environ, "PATH": str(tools) + os.pathsep + os.environ.get("PATH", ""), "PHP_INI_SCAN_DIR": str(scan)}
+        environment = {**os.environ, "PATH": str(tools) + os.pathsep + os.environ.get("PATH", ""), "PHP_INI_SCAN_DIR": os.pathsep + str(scan)}
         (scratch / "dev").mkdir()
         created = subprocess.run(
             executable + ["new", "plugin", SLUG, "--project", str(scratch / "dev")], env=environment, text=True, capture_output=True, check=False
