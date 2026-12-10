@@ -138,7 +138,7 @@ generate_root() {
     "${lix_haxe}" profiles/data-store-strict.hxml -js "${output_root}/editor.tsx"
     "${lix_haxe}" profiles/data-store-unit.hxml -js "${output_root}/unit.js"
   )
-  cp -f "${package_root}/editor-tooling/package.json" "${output_root}/package.json"
+  cp -f "${package_root}/build-tooling/package.json" "${output_root}/package.json"
 }
 
 generate_root "${build_root}"
@@ -176,8 +176,8 @@ expect_compile_failure missing_action_type "WPX6405"
 expect_compile_failure reducer_state_mismatch "WPX6403"
 expect_compile_failure wrong_action "String should be _Main.CounterAction"
 
-cp -f "${package_root}/editor-tooling/package.json" "${tooling_root}/package.json"
-cp -f "${package_root}/editor-tooling/package-lock.json" "${tooling_root}/package-lock.json"
+cp -f "${package_root}/build-tooling/package.json" "${tooling_root}/package.json"
+cp -f "${package_root}/build-tooling/package-lock.json" "${tooling_root}/package-lock.json"
 cp -f "${package_root}/build-tooling/webpack.config.cjs" "${tooling_root}/webpack.config.cjs"
 cp -f "${package_root}/scripts/verify-data-store.mjs" "${tooling_root}/verify-data-store.mjs"
 

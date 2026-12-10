@@ -24,8 +24,8 @@ BASE_PROFILE_PATH = (
     / "src/wordpress/hx/gutenberg/profile/wp70-release.browser-hxx.json"
 )
 SOURCE_LOCK_PATH = REPOSITORY_ROOT / "profiles/wp70-release/source.lock.json"
-MANIFEST_PATH = PACKAGE_ROOT / "editor-tooling/package.json"
-LOCK_PATH = PACKAGE_ROOT / "editor-tooling/package-lock.json"
+MANIFEST_PATH = PACKAGE_ROOT / "build-tooling/package.json"
+LOCK_PATH = PACKAGE_ROOT / "build-tooling/package-lock.json"
 SHA1 = re.compile(r"[0-9a-f]{40}\Z")
 SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 NPM_INTEGRITY = re.compile(r"sha512-[A-Za-z0-9+/]+={0,2}\Z")
@@ -198,18 +198,20 @@ def verify_metadata(profile: dict[str, object]) -> None:
 
     assert manifest["private"] is True
     assert manifest["packageManager"] == "npm@10.9.2"
-    assert manifest["engines"] == {"node": "22.17.0", "npm": "10.9.2"}
+    assert manifest["engines"] == {
+        "node": "^22.17.0 || ^24.11.0 || ^26.1.0",
+        "npm": "^10.9.2 || ^11.0.0",
+    }
     assert lock["lockfileVersion"] == 3
     assert lock["requires"] is True
+    assert lock["packages"][""]["dependencies"] == manifest["dependencies"]
     assert lock["packages"][""]["devDependencies"] == manifest[
         "devDependencies"
     ]
+    direct = {**manifest["dependencies"], **manifest["devDependencies"]}
     expected_wordpress = {
         name: version
-        for name, version in {
-            **manifest["overrides"],
-            **manifest["devDependencies"],
-        }.items()
+        for name, version in {**manifest["overrides"], **direct}.items()
         if name.startswith("@wordpress/")
     }
     actual_wordpress: dict[str, str] = {}
@@ -239,7 +241,7 @@ def verify_metadata(profile: dict[str, object]) -> None:
     for package in profile["packages"]:
         name = package["request"]
         entry = lock["packages"][f"node_modules/{name}"]
-        assert manifest["devDependencies"][name] == package["version"]
+        assert direct[name] == package["version"]
         assert entry["version"] == package["version"]
         assert entry["integrity"] == package["npm"]["integrity"]
 

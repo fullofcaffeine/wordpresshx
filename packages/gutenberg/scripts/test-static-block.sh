@@ -62,11 +62,11 @@ if [[ "${docker_ready}" != "true" ]]; then
     echo "SDK-061 local fallback requires Node 22.17.0 and npm 10.9.2" >&2
     exit 1
   fi
-  if [[ ! -f "${package_root}/editor-tooling/node_modules/@wordpress/scripts/bin/wp-scripts.js" ]] \
+  if [[ ! -f "${package_root}/build-tooling/node_modules/@wordpress/scripts/bin/wp-scripts.js" ]] \
     || ! PATH="${local_node_bin}:${PATH}" npm \
-      --prefix "${package_root}/editor-tooling" \
+      --prefix "${package_root}/build-tooling" \
       ls --depth=0 --omit=optional >/dev/null; then
-    echo "SDK-061 local fallback requires npm ci --ignore-scripts in packages/gutenberg/editor-tooling" >&2
+    echo "SDK-061 local fallback requires the complete build tooling, devDependencies included: bash packages/gutenberg/scripts/install-build-tooling.sh --full" >&2
     exit 1
   fi
 fi
@@ -152,7 +152,7 @@ generate_browser() {
       -D "wordpress_hx_static_block_plan=${output_root}/static-block-plan.json" \
       -js "${output_root}/editor.tsx"
   )
-  cp -f "${package_root}/editor-tooling/package.json" "${output_root}/package.json"
+  cp -f "${package_root}/build-tooling/package.json" "${output_root}/package.json"
   cp -f "${package_root}/test/static-block-runtime/setup.d.ts" "${output_root}/setup.d.ts"
 }
 
@@ -266,8 +266,8 @@ editor = (root / "initializers/Main.tsx").read_text()
 assert expected["editUpdate"] in editor, editor
 PY
 
-cp -f "${package_root}/editor-tooling/package.json" "${tooling_root}/package.json"
-cp -f "${package_root}/editor-tooling/package-lock.json" "${tooling_root}/package-lock.json"
+cp -f "${package_root}/build-tooling/package.json" "${tooling_root}/package.json"
+cp -f "${package_root}/build-tooling/package-lock.json" "${tooling_root}/package-lock.json"
 cp -f "${package_root}/scripts/run-static-block-playwright.mjs" "${tooling_root}/run-static-block-playwright.mjs"
 
 if [[ "${docker_ready}" == "true" ]]; then
@@ -302,7 +302,7 @@ if [[ "${docker_ready}" == "true" ]]; then
     '
 else
   for output_root in "${build_root}" "${replay_root}"; do
-    ln -s "${package_root}/editor-tooling/node_modules" "${output_root}/node_modules"
+    ln -s "${package_root}/build-tooling/node_modules" "${output_root}/node_modules"
     (
       export PATH="${local_node_bin}:${PATH}"
       cd "${output_root}"
@@ -374,7 +374,7 @@ if [[ "${docker_ready}" == "true" ]]; then
 else
   (
     export PATH="${local_node_bin}:${PATH}"
-    cd "${package_root}/editor-tooling"
+    cd "${package_root}/build-tooling"
     for output_root in "${build_root}" "${replay_root}"; do
       node "${package_root}/scripts/verify-static-block-runtime.mjs" \
         "${output_root}" \

@@ -89,10 +89,13 @@ finish_jobs() {
   return "${failed}"
 }
 
-if [[ ! -f "${repository_root}/packages/gutenberg/build-tooling/node_modules/@wordpress/scripts/bin/wp-scripts.js" ]]; then
-  start_job "Gutenberg build tooling (npm ci)" \
-    npm --prefix "${repository_root}/packages/gutenberg/build-tooling" ci --ignore-scripts --no-audit --no-fund
-fi
+# A plugin build needs only the build tooling's "dependencies" (the
+# @wordpress/scripts bundler closure); its devDependencies serve the
+# repository's own checks. The installer runs npm ci --omit=dev unless a
+# completed install of the current package-lock.json is there, so a changed
+# lock or an interrupted install is installed again.
+start_job "Gutenberg build tooling" \
+  bash "${repository_root}/packages/gutenberg/scripts/install-build-tooling.sh"
 start_job "PHP quality tools (Composer)" bash "${repository_root}/scripts/php-quality/install.sh"
 
 # The compile needs only the Haxe libraries of packages/cli. The editor and

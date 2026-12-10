@@ -26,10 +26,12 @@ docker info >/dev/null
 docker compose version >/dev/null
 
 npm --prefix "${package_root}" run build
+# The build installs only the build tooling's "dependencies"; a bundled package
+# missing from them must fail the editor build with its name and the fix.
+bash "${repository_root}/packages/gutenberg/scripts/test-missing-build-package.sh"
 # The same build tooling's playwright and axe-core packages drive the editor.
-if [[ ! -f "${repository_root}/packages/gutenberg/build-tooling/node_modules/playwright/package.json" ]]; then
-  npm --prefix "${repository_root}/packages/gutenberg/build-tooling" ci --ignore-scripts --no-audit --no-fund
-fi
+# @wordpress/scripts brings both into its "dependencies" closure, so the
+# install of the build above is enough.
 
 python3 "${repository_root}/scripts/examples/test-editor-examples.py" "${package_root}/build/wphx.js"
 echo "editor examples WordPress check passed"

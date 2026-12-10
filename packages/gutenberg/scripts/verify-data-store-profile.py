@@ -29,8 +29,8 @@ BASE_PROFILE_PATH = (
     / "src/wordpress/hx/gutenberg/profile/wp70-release.browser-hxx.json"
 )
 SOURCE_LOCK_PATH = REPOSITORY_ROOT / "profiles/wp70-release/source.lock.json"
-MANIFEST_PATH = PACKAGE_ROOT / "editor-tooling/package.json"
-LOCK_PATH = PACKAGE_ROOT / "editor-tooling/package-lock.json"
+MANIFEST_PATH = PACKAGE_ROOT / "build-tooling/package.json"
+LOCK_PATH = PACKAGE_ROOT / "build-tooling/package-lock.json"
 SHA1 = re.compile(r"[0-9a-f]{40}\Z")
 SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 
