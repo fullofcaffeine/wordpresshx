@@ -25,6 +25,10 @@ EXPECTED_SOURCE = {
     "line": 12,
     "column": 8,
 }
+# The runtime position of `new` in `throw new globalThis.Error(...)`. The
+# minified column moves when Genes emits the code before it differently (Genes
+# 2.x dropped a `?? null` from its method closure cache: 2940 -> 2934);
+# EXPECTED_SOURCE, the Haxe token, must not move.
 EXPECTED_FRAMES = {
     "development": {
         "path": "runtime/development/editor.js",
@@ -34,7 +38,7 @@ EXPECTED_FRAMES = {
     "production": {
         "path": "wordpresshx-sdk033-assets/build/editor.js",
         "line": 1,
-        "column": 2940,
+        "column": 2934,
     },
 }
 EXPECTED_BROWSER_VERSIONS = {

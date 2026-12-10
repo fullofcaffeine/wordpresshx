@@ -105,10 +105,10 @@
     }
   },
   "artifacts": {
-    "generatedTreeSha256": "f798800a02985ed5e762e6305c9e869ba8c1c8722ee06ed5d3d9524d6d288500",
+    "generatedTreeSha256": "580137212cdd01df9470ec2370766dd400cb2b7c4163a7dcdf76c2c5c46ff74f",
     "strictBundle": {
-      "bytes": 13843,
-      "sha256": "3d44e1ec7c96aecb02c030298241538c50e73bd660a4481ffcd2c2d26f12ab4a"
+      "bytes": 13835,
+      "sha256": "ddcbb60285688203f7f63391626941bad8faefc61a11ed6801c4ab292303338c"
     },
     "classicBundle": {
       "bytes": 13288,
