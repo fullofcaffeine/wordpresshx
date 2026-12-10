@@ -144,6 +144,8 @@ function writeServicePlan(mode, source) {
       ? [serviceNode(sourceDigest, 'process-tree', [], {intervalMs: 50, kind: 'http', path: '/health', text: '', timeoutMs: 3000})]
     : mode === 'process-tree-rapid'
       ? [serviceNode(sourceDigest, 'process-tree-rapid', [], {intervalMs: 50, kind: 'http', path: '/health', text: '', timeoutMs: 3000})]
+    : mode === 'slow-stop'
+      ? [serviceNode(sourceDigest, 'slow-stop', [], {intervalMs: 50, kind: 'http', path: '/health', text: '', timeoutMs: 3000})]
     : mode === 'wordpress'
       ? [wordpressNode(sourceDigest)]
       : [
@@ -421,7 +423,8 @@ function stop(signal) {
     process.exit(0);
   }
 }
-process.on('SIGTERM', () => stop('SIGTERM'));
+// slow-stop ignores the graceful stop, so wphx dev waits for its bounded forced stop.
+process.on('SIGTERM', () => serviceId === 'slow-stop' ? record('ignored-term') : stop('SIGTERM'));
 process.on('SIGINT', () => stop('SIGINT'));
 process.on('SIGBREAK', () => stop('SIGBREAK'));
 if (serviceId === 'process-tree' || serviceId === 'process-tree-rapid') {
@@ -1793,6 +1796,126 @@ def run_abrupt_supervisor_exit_case(
         session.force_cleanup()
 
 
+def compiler_server_pids(evidence: Path) -> list[int]:
+    """The fake compile servers that wphx dev started, from the fake haxe's trace."""
+    trace = evidence / "compiler-events.jsonl"
+    return [
+        int(value["pid"])
+        for value in (json.loads(line) for line in trace.read_text().splitlines())
+        if value["event"] == "started"
+    ]
+
+
+def run_second_interrupt_case(runtime: Path, parent: Path) -> dict[str, object]:
+    """A second Ctrl-C while the shutdown waits exits at once and stops everything.
+
+    The slow-stop service ignores SIGTERM, so after the first SIGINT the
+    shutdown waits 3 s for the service's graceful stop, then for the compile
+    server. A second SIGINT within that wait must end wphx dev within 2 s with
+    exit 130, leave no process of the service or of the compile server, say
+    that nothing it started still runs (WPHX2106), and end the event stream
+    with command-completed. wphx dev runs on the host, where the test can see
+    those processes after it exits.
+    """
+    evidence, project, tools = prepare_service_case(parent, "services-second-interrupt")
+    service_id = "slow-stop"
+    mode_path = project / ".wphx/runtime/service-mode.txt"
+    mode_path.parent.mkdir(parents=True, exist_ok=True)
+    mode_path.write_text(service_id + "\n")
+    session = LocalDevSession(runtime, evidence, project, tools, service_mode=service_id)
+    try:
+        session.wait_for(
+            "service-ready",
+            predicate=lambda value: value["payload"].get("serviceId") == service_id,
+        )
+        session.wait_for("watch-ready")
+        started = [value for value in service_trace(project) if value["event"] == "started"]
+        assert len(started) == 1, started
+        owned_pids = [int(started[0]["pid"])]
+        # The service host leads the service's process group.
+        process_group_id = int(started[0]["ppid"])
+        servers = compiler_server_pids(evidence)
+        assert len(servers) == 1, servers
+        traced = len(service_trace(project))
+
+        session.process.send_signal(signal.SIGINT)
+        session.wait_for("shutdown-started", timeout=5)
+        deadline = time.monotonic() + 5
+        while not any(value["event"] == "ignored-term" for value in service_trace(project)[traced:]):
+            assert time.monotonic() < deadline, "the service never received the graceful stop"
+            time.sleep(0.025)
+        second = time.monotonic()
+        session.process.send_signal(signal.SIGINT)
+        status = session.process.wait(timeout=15)
+        elapsed = time.monotonic() - second
+        session.stdout_thread.join(timeout=2)
+        session.stderr_thread.join(timeout=2)
+        assert status == 130, f"wphx dev exited {status} after a second SIGINT"
+        assert elapsed < 2.0, f"wphx dev took {elapsed:.2f} s to exit after a second SIGINT"
+        wait_for_process_group_gone(session, process_group_id)
+        wait_for_process_ids_gone(session, owned_pids + servers)
+        validate_event_stream(session.events)
+        warnings = [
+            value["payload"]["diagnostic"]
+            for value in session.events
+            if value["event"] == "diagnostic"
+            and value["payload"]["diagnostic"]["code"] == "WPHX2106"
+        ]
+        assert len(warnings) == 1, warnings
+        assert warnings[0]["severity"] == "warning", warnings
+        assert "nothing that it started still runs" in warnings[0]["message"], warnings
+        assert not session.stderr_lines
+        return {
+            "exitCode": status,
+            "exitedWithinSeconds": 2,
+            "ownedProcessGroupGone": True,
+            "compileServerGone": True,
+        }
+    finally:
+        session.force_cleanup()
+        for pid in compiler_server_pids(evidence) if (evidence / "compiler-events.jsonl").exists() else []:
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+
+
+def run_hangup_case(runtime: Path, parent: Path) -> dict[str, object]:
+    """Closing the terminal stops wphx dev cleanly with exit 129.
+
+    A shell sends SIGHUP to the whole process group of each job when its
+    terminal closes. wphx dev must then run its whole shutdown, as for Ctrl-C:
+    stop both services (frontend, then api), stop its compile server, and end
+    the event stream with command-completed and exit code 129.
+    """
+    evidence, project, tools = prepare_service_case(parent, "services-hangup")
+    session = LocalDevSession(runtime, evidence, project, tools, service_mode="healthy")
+    try:
+        session.wait_for(
+            "service-ready",
+            predicate=lambda value: value["payload"].get("serviceId") == "frontend",
+        )
+        session.wait_for("watch-ready")
+        servers = compiler_server_pids(evidence)
+        assert len(servers) == 1, servers
+        os.killpg(session.process.pid, signal.SIGHUP)
+        session.wait_exit(129, timeout=15)
+        validate_event_stream(session.events, expected_exit=129)
+        assert service_ids(session.events, "service-stopped") == ["frontend", "api", "compiler"]
+        stopped = [value["serviceId"] for value in service_trace(project) if value["event"] == "stopped"]
+        assert stopped == ["frontend", "api"], stopped
+        wait_for_process_ids_gone(session, servers)
+        assert not session.stderr_lines
+        return {"exitCode": 129, "shutdownOrder": ["frontend", "api", "compiler"]}
+    finally:
+        session.force_cleanup()
+        for pid in compiler_server_pids(evidence) if (evidence / "compiler-events.jsonl").exists() else []:
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+
+
 def run_wordpress_service_case(
     runtime: Path, parent: Path, browser_tooling: Path
 ) -> dict[str, object]:
@@ -2009,6 +2132,9 @@ def run_service_cases(
         "restart": run_restart_service_case(runtime, parent),
         "timeout": run_timeout_service_case(runtime, parent),
         "wordpress": run_wordpress_service_case(runtime, parent, browser_tooling),
+        # On the host, where the test sees the owned processes after wphx dev exits.
+        "secondInterrupt": run_second_interrupt_case(runtime, parent),
+        "hangup": run_hangup_case(runtime, parent),
     }
 
 

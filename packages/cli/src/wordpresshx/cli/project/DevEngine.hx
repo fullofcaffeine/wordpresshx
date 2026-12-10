@@ -33,10 +33,16 @@ class DevEngine {
 	final sigintEvent:Event<Void->Void> = "SIGINT";
 	final sigtermEvent:Event<Void->Void> = "SIGTERM";
 	final sigbreakEvent:Event<Void->Void> = "SIGBREAK";
+	final sighupEvent:Event<Void->Void> = "SIGHUP";
+	final outputErrorEvent:Event<js.lib.Error->Void> = "error";
 	var context:ProjectContext;
 	var debounce:Null<Timer>;
 	var building = false;
 	var shuttingDown = false;
+
+	/** Whether a second Ctrl-C (or SIGTERM) ended the shutdown without waiting (`forceExit`). */
+	var forced = false;
+
 	var generation = 0;
 	var buildSequence = 0;
 	var lastManifestDigest:Null<String>;
@@ -89,9 +95,17 @@ class DevEngine {
 	}
 
 	function begin():Void {
+		// What an earlier wphx dev left in the temporary directory when it ended without its shutdown (SIGKILL, a crash).
+		PrivateTemporaryDirectory.removeStale([CompileServerSession.TEMPORARY_PREFIX, WatchGraph.PROBE_PREFIX]);
 		final nodeProcess = NodeGlobals.process();
 		nodeProcess.on(sigintEvent, onSigint);
 		nodeProcess.on(sigtermEvent, onSigterm);
+		// A closed terminal: the shell sends SIGHUP to its jobs (Windows: the console window was closed).
+		nodeProcess.on(sighupEvent, onSighup);
+		// Once its terminal has closed, each write fails (EIO), and a failed write that no listener takes ends Node
+		// before the shutdown; a pipe whose reader ended fails the same way (EPIPE).
+		nodeProcess.stdout.on(outputErrorEvent, outputClosed);
+		nodeProcess.stderr.on(outputErrorEvent, outputClosed);
 		if (nodeProcess.platform == "win32") {
 			nodeProcess.on(sigbreakEvent, onSigbreak);
 		}
@@ -607,8 +621,21 @@ class DevEngine {
 		shutdown("SIGBREAK", 130);
 	}
 
+	function onSighup():Void {
+		shutdown("SIGHUP", 129);
+	}
+
+	/** The output cannot be written any more: stop as on SIGHUP, which a closed terminal also sends. */
+	function outputClosed(_:js.lib.Error):Void {
+		shutdown("output closed", 129);
+	}
+
 	function shutdown(signal:String, exitCode:Int):Void {
 		if (shuttingDown) {
+			// Ctrl-C (or SIGTERM) again: stop without waiting. A hangup or a failed write changes nothing.
+			if (signal == "SIGINT" || signal == "SIGTERM" || signal == "SIGBREAK") {
+				forceExit(signal, exitCode);
+			}
 			return;
 		}
 		shuttingDown = true;
@@ -627,6 +654,9 @@ class DevEngine {
 		final ownedCompiler = compiler.ownsServer();
 		services.shutdown(() -> {
 			compiler.shutdown(() -> {
+				if (forced) {
+					return;
+				}
 				if (ownedCompiler) {
 					events.emit("service-stopped", "shutdown", "stopped", CliJson.object([
 						"serviceId" => CliJson.text("compiler"),
@@ -641,6 +671,7 @@ class DevEngine {
 				final nodeProcess = NodeGlobals.process();
 				nodeProcess.removeListener(sigintEvent, onSigint);
 				nodeProcess.removeListener(sigtermEvent, onSigterm);
+				nodeProcess.removeListener(sighupEvent, onSighup);
 				if (nodeProcess.platform == "win32") {
 					nodeProcess.removeListener(sigbreakEvent, onSigbreak);
 				}
@@ -648,6 +679,36 @@ class DevEngine {
 				active = null;
 			});
 		});
+	}
+
+	/**
+		A second Ctrl-C (or SIGTERM) while the shutdown waits, for example for
+		a service's graceful stop or for `docker compose down`: every owned
+		process gets SIGKILL at once (the compile server's whole process group,
+		each service's process tree), wphx dev says what may still run, and
+		exits.
+	**/
+	function forceExit(signal:String, exitCode:Int):Void {
+		if (forced) {
+			return;
+		}
+		forced = true;
+		final left = services.forceStop();
+		compiler.forceStop();
+		final stopped = "second " + signal + ": wphx dev stopped its processes at once (SIGKILL), without waiting for its shutdown; ";
+		events.diagnostic(new CliFailure("WPHX2106",
+			stopped + (left.length == 0 ? "nothing that it started still runs" : "what may still run: " + left.join("; ")), exitCode, "shutdown", null, [
+				left.length == 0 ? "No action required." : "Run the command given for each, or start wphx dev again in this project."
+			]), context.profileId(), null, "warning");
+		events.emit("command-completed", "command", "interrupted", CliJson.object([
+			"exitCode" => CliJson.number(exitCode),
+			"reason" => CliJson.text("second " + signal + " handled; owned development processes stopped without waiting for their shutdown")
+		]));
+		final nodeProcess = NodeGlobals.process();
+		nodeProcess.exitCode = exitCode;
+		// A pipe may still hold the events above: exit once they are written, or after a second.
+		nodeProcess.stdout.write("", () -> nodeProcess.exit(exitCode));
+		Timer.delay(() -> nodeProcess.exit(exitCode), 1000);
 	}
 
 	function nextBuildId():String {

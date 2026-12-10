@@ -11,6 +11,13 @@ typedef DevelopmentProcessLaunch = {
 	final ownership:DevelopmentProcessOwnership;
 	final cleanup:Null<(Void->Void)->Void>;
 
+	/**
+		What may still run when wphx dev exits without running `cleanup` (a
+		second Ctrl-C), with the command that stops it; null when nothing
+		outlives the process.
+	**/
+	final leftWithoutCleanup:Null<String>;
+
 	/** The admin account of a WordPress site that the provider installs, or null. */
 	final adminLogin:Null<WordPressAdminLogin>;
 }

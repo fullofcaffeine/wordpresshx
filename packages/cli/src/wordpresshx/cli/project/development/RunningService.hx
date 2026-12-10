@@ -43,9 +43,14 @@ class RunningService {
 	final events:DevelopmentEvents;
 	final onFailure:RunningService->CliFailure->Void;
 	final cleanup:Null<(Void->Void)->Void>;
+	final leftWithoutCleanup:Null<String>;
 	var logWindow = "";
 	var failureReported = false;
 	var cleanupStarted = false;
+
+	/** Whether `stop` has finished, cleanup included. */
+	var stopped = false;
+
 	var stopCallback:Null<Void->Void>;
 	var stopReason = "stopped";
 	var stopTimer:Null<Timer>;
@@ -90,8 +95,8 @@ class RunningService {
 		final child = ChildProcess.spawn(executable, arguments, spawnOptions);
 		try {
 			final plugin = project.deployablePlugin;
-			return new RunningService(service, port, child, treeOwned, windowsOwned, events, onFailure, launch.cleanup, plugin == null ? null : plugin.entry,
-				launch.adminLogin);
+			return new RunningService(service, port, child, treeOwned, windowsOwned, events, onFailure, launch.cleanup, launch.leftWithoutCleanup,
+				plugin == null ? null : plugin.entry, launch.adminLogin);
 		} catch (error:Exception) {
 			child.kill("SIGKILL");
 			throw error;
@@ -99,7 +104,7 @@ class RunningService {
 	}
 
 	function new(service:DevelopmentService, port:Int, child:NodeChildProcess, treeOwned:Bool, windowsOwned:Bool, events:DevelopmentEvents,
-			onFailure:RunningService->CliFailure->Void, cleanup:Null<(Void->Void)->Void>, wordpressPluginEntry:Null<String>,
+			onFailure:RunningService->CliFailure->Void, cleanup:Null<(Void->Void)->Void>, leftWithoutCleanup:Null<String>, wordpressPluginEntry:Null<String>,
 			adminLogin:Null<WordPressAdminLogin>) {
 		this.service = service;
 		this.port = port;
@@ -109,6 +114,7 @@ class RunningService {
 		this.events = events;
 		this.onFailure = onFailure;
 		this.cleanup = cleanup;
+		this.leftWithoutCleanup = leftWithoutCleanup;
 		this.wordpressPluginEntry = wordpressPluginEntry;
 		this.adminLogin = adminLogin;
 		this.url = service.url.scheme + "://127.0.0.1:" + port + service.url.path;
@@ -152,6 +158,33 @@ class RunningService {
 			return;
 		}
 		beginGroupStop();
+	}
+
+	/**
+		Stop at once, without the graceful stop or `cleanup`, for an exit that
+		does not wait (a second Ctrl-C). An owned process tree gets SIGKILL as
+		a whole: the POSIX service host leads its process group, and the end of
+		the Windows host closes its kill-on-close Job Object. A direct child,
+		such as `docker compose up`, gets SIGKILL. Returns what its cleanup
+		would have stopped and may still run, unless that cleanup has finished.
+	**/
+	public function forceStop():Null<String> {
+		stopping = true;
+		if (stopTimer != null) {
+			stopTimer.stop();
+			stopTimer = null;
+		}
+		final pid:Null<Int> = child.pid;
+		if (hostAlive) {
+			try {
+				if (treeOwned && !windowsOwned && pid != null) {
+					NodeGlobals.process().kill(-pid, "SIGKILL");
+				} else {
+					child.kill("SIGKILL");
+				}
+			} catch (_:Exception) {}
+		}
+		return stopped || cleanup == null ? null : leftWithoutCleanup;
 	}
 
 	function capture(stream:js.node.stream.Readable.IReadable):Void {
@@ -275,6 +308,7 @@ class RunningService {
 	}
 
 	function completeStop():Void {
+		stopped = true;
 		events.stopped(service, stopReason);
 		final callback = stopCallback;
 		stopCallback = null;
@@ -295,6 +329,7 @@ class RunningService {
 			environment: environment,
 			ownership: OwnedProcessTree,
 			cleanup: null,
+			leftWithoutCleanup: null,
 			adminLogin: null
 		};
 	}

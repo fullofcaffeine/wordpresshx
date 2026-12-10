@@ -87,6 +87,26 @@ class ServiceSupervisor {
 		});
 	}
 
+	/**
+		Stop every service at once, for an exit that does not wait (a second
+		Ctrl-C): see `RunningService.forceStop`. Returns what may still run,
+		each with the command that stops it.
+	**/
+	public function forceStop():Array<String> {
+		stopping = true;
+		transitionToken++;
+		transitioning = false;
+		transitionCallback = null;
+		final left:Array<String> = [];
+		for (service in running) {
+			final note = service.forceStop();
+			if (note != null) {
+				left.push(note);
+			}
+		}
+		return left;
+	}
+
 	public function serviceCount():Int {
 		return running.length;
 	}

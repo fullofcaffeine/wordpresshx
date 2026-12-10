@@ -1,0 +1,434 @@
+#!/usr/bin/env python3
+"""Check that `wphx dev` leaves no compile server and no temporary directory behind, however it ends.
+
+Run it after `npm --prefix packages/cli run build`:
+
+    python3 packages/cli/scripts/test-dev-shutdown.py [<wphx executable>]
+
+The default executable is packages/cli/build/wphx.js, run with node. CI runs
+this script through test-dev-php-quality-timeout.py, in the editor-dev lane of
+the haxe job.
+
+`wphx dev --services=none` starts one `haxe --wait` compile server for its
+builds. `haxe` on PATH is the Lix shim here, as after `npm install --global
+lix`: a Node program that listens on the port and starts the real Haxe server
+as its own child, on another port. Stopping only the shim can leave that
+child running. `wphx dev` also makes two private directories in the system
+temporary directory: one for the server's compiles
+(`wordpresshx-compile-server-*`) and one for its watch check
+(`wordpresshx-watch-probe-*`). The test gives each session its own temporary
+directory (TMPDIR) and finds the server's processes from the lease that
+`wphx dev` writes (`.wphx/runtime/compiler-server.json`) and from `ps`.
+
+Expected results, written by hand:
+
+1. A session ended with SIGKILL leaves its server (the shim and the real
+   Haxe server) and both directories; that is the precondition.
+2. The next session in the project stops both of those processes, starts its
+   own server, and removes both directories of the killed session.
+3. At that start it also removes these directories, which ended sessions
+   left: one whose name records an ended process, a watch check directory
+   like it, and one that records no process (as older wphx versions named
+   them) and is older than an hour. A link inside one of them is removed, not
+   followed: the file it points to stays. It keeps: a directory whose name
+   records a running process; one that records no process and is new; one
+   that others may read (mode 0755); a link with such a name (and the
+   directory it points to); and, when `sudo -n` works, one owned by another
+   user.
+4. Ctrl-C (SIGINT to the session's process group, as a terminal sends it)
+   while a build runs a macro that sleeps for 60 s: `wphx dev` exits 130
+   within 15 s, and its server, its lease and its directories are gone.
+5. Closing the terminal: the session writes to a pseudo-terminal, the test
+   closes it and sends SIGHUP to the session's process group, as a shell
+   does to its jobs when its terminal closes. `wphx dev` exits 129, and its
+   server, its lease and its directories are gone.
+
+The test stops every process it saw, whatever the result.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import pty
+import select
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from importlib import import_module
+from pathlib import Path
+
+SCRIPT_DIRECTORY = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPT_DIRECTORY))
+warm = import_module("test-warm-server")
+
+PACKAGE = SCRIPT_DIRECTORY.parent
+SLUG = "shutdown-check"
+SOURCE = Path("src/shutdown/check")
+SERVER_PREFIX = "wordpresshx-compile-server-"
+PROBE_PREFIX = "wordpresshx-watch-probe-"
+LEASE = Path(".wphx/runtime/compiler-server.json")
+START_TIMEOUT_S = 300.0
+# The macro sleeps for SLOW_S; a Ctrl-C must not wait for it.
+SLOW_S = 60
+INTERRUPT_LIMIT_S = 15.0
+EXIT_TIMEOUT_S = 45.0
+GONE_TIMEOUT_S = 10.0
+OLD = time.time() - 2 * 3600
+
+SITE = """package shutdown.check;
+
+import wordpresshx.WordPress;
+
+final class Site {
+\tpublic static final definition = WordPress.plugin({hooks: [Hook.filter(Hooks.theTitle, Kitchen.label)]});
+}
+"""
+
+KITCHEN = """package shutdown.check;
+
+final class Kitchen {
+\tpublic static function label(title:String):String {
+\t\treturn "[" + title + "]";
+\t}
+}
+"""
+
+# A build macro that marks that a compile runs it, then sleeps.
+SLOW = """package shutdown.check;
+
+#if macro
+import haxe.macro.Context;
+import haxe.macro.Expr.Field;
+
+final class Slow {
+\tpublic static function build():Array<Field> {
+\t\tsys.io.File.saveContent(__MARKER__, "typing");
+\t\tSys.sleep(__SLOW__);
+\t\treturn Context.getBuildFields();
+\t}
+}
+#end
+"""
+
+
+def processes() -> dict[int, tuple[int, int, str]]:
+    """Every process: its parent, its process group and its command line."""
+    listing = subprocess.run(["ps", "-A", "-o", "pid=", "-o", "ppid=", "-o", "pgid=", "-o", "args="], text=True, capture_output=True, check=True)
+    result: dict[int, tuple[int, int, str]] = {}
+    for line in listing.stdout.splitlines():
+        fields = line.split(None, 3)
+        if len(fields) >= 3:
+            result[int(fields[0])] = (int(fields[1]), int(fields[2]), fields[3] if len(fields) == 4 else "")
+    return result
+
+
+def alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    # A zombie still answers; ps shows it as <defunct> or with state Z.
+    entry = processes().get(pid)
+    return entry is not None and "<defunct>" not in entry[2]
+
+
+def wait_gone(pids: list[int]) -> list[int]:
+    deadline = time.monotonic() + GONE_TIMEOUT_S
+    while True:
+        left = [pid for pid in pids if alive(pid)]
+        if not left or time.monotonic() > deadline:
+            return left
+        time.sleep(0.2)
+
+
+def ended_pid() -> int:
+    """The ID of a process that has ended."""
+    process = subprocess.Popen(["true"])
+    process.wait()
+    return process.pid
+
+
+def server(project: Path) -> tuple[int, int]:
+    """The shim's process ID, from the lease, and the real Haxe server that it started."""
+    lease = json.loads((project / LEASE).read_text(encoding="utf-8"))
+    shim = int(lease["serverPid"])
+    deadline = time.monotonic() + GONE_TIMEOUT_S
+    while True:
+        children = [pid for pid, (parent, _, command) in processes().items() if parent == shim and "--wait" in command.split()]
+        if len(children) == 1:
+            return shim, children[0]
+        if time.monotonic() > deadline:
+            raise SystemExit(f"expected one real Haxe server started by the shim {shim}, found {children}")
+        time.sleep(0.2)
+
+
+def directories(temporary: Path) -> list[str]:
+    return sorted(path.name for path in temporary.iterdir() if path.name.startswith((SERVER_PREFIX, PROBE_PREFIX)))
+
+
+def tools(directory: Path) -> Path:
+    """`haxe`, `lix` and `haxelib` of the Lix installation on PATH; `haxe` is its shim."""
+    real_lix = shutil.which("lix")
+    if real_lix is None or not (Path(real_lix).parent / "haxe").exists():
+        raise SystemExit("the shutdown check requires lix and its haxe shim on PATH")
+    shim = (Path(real_lix).parent / "haxe").resolve()
+    if shim.name != "haxeshim.js":
+        raise SystemExit(f"the haxe next to lix is not the Lix shim: {shim}")
+    directory.mkdir()
+    (directory / "haxe").symlink_to(shim)
+    (directory / "lix").symlink_to(real_lix)
+    haxelib = Path(real_lix).parent / "haxelib"
+    if haxelib.exists():
+        (directory / "haxelib").symlink_to(haxelib)
+    return directory
+
+
+class TerminalSession:
+    """`wphx dev --services=none --json` writing to a pseudo-terminal, in its own process group."""
+
+    def __init__(self, executable: list[str], project: Path, environment: dict[str, str]) -> None:
+        self.master, slave = pty.openpty()
+        self.process = subprocess.Popen(
+            executable + ["dev", "--services=none", "--json"],
+            cwd=project,
+            env=environment,
+            stdin=subprocess.DEVNULL,
+            stdout=slave,
+            stderr=slave,
+            start_new_session=True,
+        )
+        os.close(slave)
+        self.output = b""
+
+    def wait_for(self, event: str) -> None:
+        deadline = time.monotonic() + START_TIMEOUT_S
+        needle = b'"event":"' + event.encode() + b'"'
+        while needle not in self.output:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or self.process.poll() is not None:
+                raise SystemExit(f"wphx dev did not report {event}; its output ends with:\n" + self.output[-3000:].decode(errors="replace"))
+            ready, _, _ = select.select([self.master], [], [], min(remaining, 1.0))
+            if ready:
+                try:
+                    self.output += os.read(self.master, 65536)
+                except OSError:
+                    pass
+
+    def hang_up(self) -> int:
+        """Close the terminal, then send SIGHUP to the session's process group, as a shell does."""
+        os.close(self.master)
+        os.killpg(self.process.pid, signal.SIGHUP)
+        try:
+            return self.process.wait(timeout=EXIT_TIMEOUT_S)
+        except subprocess.TimeoutExpired:
+            return -999
+
+
+def main() -> None:
+    argument = sys.argv[1] if len(sys.argv) > 1 else None
+    executable = (
+        ["node", str(PACKAGE / "build/wphx.js")] if argument is None else [str(Path(argument).resolve()) if os.sep in argument else argument]
+    )
+    temporary_parent = Path(os.environ.get("TMPDIR", "/tmp")).resolve()
+    failures: list[str] = []
+    seen: list[int] = []
+    sessions: list[subprocess.Popen[str] | subprocess.Popen[bytes]] = []
+
+    def check(name: str, problems: list[str]) -> None:
+        if problems:
+            failures.append(name + ": " + "; ".join(problems))
+            print(f"✗ {name}\n  " + "\n  ".join(problems), flush=True)
+        else:
+            print(f"✓ {name}", flush=True)
+
+    def serving(project: Path) -> tuple[int, int]:
+        shim, real = server(project)
+        seen.extend([shim, real])
+        return shim, real
+
+    with tempfile.TemporaryDirectory(prefix="wordpresshx-dev-shutdown-", dir=temporary_parent) as directory:
+        scratch = Path(directory).resolve()
+        session_temporary = scratch / "session-tmp"
+        session_temporary.mkdir(mode=0o700)
+        environment = dict(os.environ)
+        environment["PATH"] = str(tools(scratch / "tools")) + os.pathsep + environment.get("PATH", "")
+        for name in ("TMPDIR", "TMP", "TEMP"):
+            environment[name] = str(session_temporary)
+        (scratch / "dev").mkdir()
+        created = subprocess.run(executable + ["new", "plugin", SLUG, "--project", str(scratch / "dev")], text=True, capture_output=True, check=False)
+        if created.returncode != 0:
+            raise SystemExit("wphx new plugin failed:\n" + created.stdout + created.stderr)
+        project = scratch / "dev" / SLUG
+        warm.write(project / SOURCE / "Site.hx", SITE)
+        warm.write(project / SOURCE / "Kitchen.hx", KITCHEN)
+        other_user: Path | None = None
+        try:
+            # 1. SIGKILL leaves the server and the directories.
+            first = warm.Session(executable, project, environment)
+            sessions.append(first.process)
+            first.wait_for(lambda value: value.get("event") == "watch-ready", 0, START_TIMEOUT_S)
+            if not any(value.get("event") == "compiler-server-ready" for value in first.events):
+                raise SystemExit("the first session started no compile server: the test would not exercise it")
+            old_shim, old_real = serving(project)
+            killed_directories = directories(session_temporary)
+            os.kill(first.process.pid, signal.SIGKILL)
+            first.process.wait()
+            problems = []
+            if not (alive(old_shim) and alive(old_real)):
+                problems.append(f"after SIGKILL of wphx dev, expected its shim {old_shim} and real server {old_real} to run on")
+            if len([name for name in killed_directories if name.startswith(SERVER_PREFIX)]) != 1 or len(
+                [name for name in killed_directories if name.startswith(PROBE_PREFIX)]
+            ) != 1:
+                problems.append(f"expected one directory of each kind, found {killed_directories}")
+            check("a killed session leaves its server and its directories (precondition)", problems)
+
+            # 3. Directories that ended sessions left, and ones that must stay.
+            ended = ended_pid()
+            precious = scratch / "precious.txt"
+            precious.write_text("keep\n", encoding="utf-8")
+            link_target = scratch / "link-target"
+            link_target.mkdir()
+            (link_target / "inside.txt").write_text("keep\n", encoding="utf-8")
+
+            def make(name: str, mode: int = 0o700, modified: float = OLD) -> Path:
+                path = session_temporary / name
+                path.mkdir()
+                (path / "typing").mkdir()
+                (path / "typing" / "plan.json").write_text("{}\n", encoding="utf-8")
+                (path / "outside").symlink_to(precious)
+                path.chmod(mode)
+                os.utime(path, (modified, modified))
+                return path
+
+            stale = [
+                make(f"{SERVER_PREFIX}{ended}-Abc123"),
+                make(f"{PROBE_PREFIX}{ended}-Abc123"),
+                make(f"{SERVER_PREFIX}Legacy"),
+            ]
+            kept = {
+                "a running owner": make(f"{SERVER_PREFIX}{os.getpid()}-Live12"),
+                "no owner, new": make(f"{SERVER_PREFIX}NewOne", modified=time.time()),
+                "mode 0755": make(f"{SERVER_PREFIX}{ended}-Open12", mode=0o755),
+            }
+            link = session_temporary / f"{SERVER_PREFIX}{ended}-Link12"
+            link.symlink_to(link_target)
+            os.utime(link, (OLD, OLD), follow_symlinks=False)
+            if sys.platform != "win32" and subprocess.run(["sudo", "-n", "true"], capture_output=True, check=False).returncode == 0:
+                other_user = session_temporary / f"{SERVER_PREFIX}{ended}-Other1"
+                for command in (["mkdir", str(other_user)], ["chown", "65534", str(other_user)], ["chmod", "700", str(other_user)], ["touch", "-t", "202001010000", str(other_user)]):
+                    subprocess.run(["sudo", "-n", *command], check=True, capture_output=True)
+                kept["another user"] = other_user
+            else:
+                print("- another user's directory: skipped, `sudo -n` is not available", flush=True)
+
+            # 2. The next start stops the killed session's server and removes its directories.
+            before = set(directories(session_temporary))
+            second = warm.Session(executable, project, environment)
+            sessions.append(second.process)
+            second.wait_for(lambda value: value.get("event") == "watch-ready", 0, START_TIMEOUT_S)
+            new_shim, new_real = serving(project)
+            problems = []
+            left = wait_gone([old_shim, old_real])
+            if left:
+                problems.append(f"the killed session's server still runs: {left} (shim {old_shim}, real server {old_real})")
+            if new_shim == old_shim or not alive(new_shim):
+                problems.append(f"expected a new running server, the lease names {new_shim}")
+            remaining = [name for name in killed_directories if (session_temporary / name).exists()]
+            if remaining:
+                problems.append(f"the killed session's directories remain: {remaining}")
+            check("the next start stops the killed session's server and removes its directories", problems)
+
+            problems = [f"not removed: {path.name}" for path in stale if os.path.lexists(path)]
+            problems += [f"removed ({reason}): {path.name}" for reason, path in kept.items() if not os.path.lexists(path)]
+            if not link.is_symlink() or not (link_target / "inside.txt").exists():
+                problems.append("the link or the directory it points to was removed")
+            if not precious.exists():
+                problems.append("a link inside a removed directory was followed")
+            check("a start removes this user's stale directories and keeps the others", problems)
+
+            # 4. Ctrl-C during a long build.
+            marker = scratch / "slow-macro-ran"
+            warm.write(project / SOURCE / "Slow.hx", SLOW.replace("__MARKER__", json.dumps(str(marker))).replace("__SLOW__", str(SLOW_S)))
+            warm.write(project / SOURCE / "Kitchen.hx", KITCHEN.replace("final class Kitchen", "@:build(shutdown.check.Slow.build())\nfinal class Kitchen"))
+            deadline = time.monotonic() + START_TIMEOUT_S
+            while not marker.exists():
+                if time.monotonic() > deadline or second.process.poll() is not None:
+                    raise SystemExit("the slow macro never ran; last events:\n" + "\n".join(json.dumps(value) for value in second.events[-10:]))
+                time.sleep(0.1)
+            session_directories = sorted(set(directories(session_temporary)) - before)
+            started = time.monotonic()
+            os.killpg(second.process.pid, signal.SIGINT)
+            try:
+                status: int | None = second.process.wait(timeout=EXIT_TIMEOUT_S)
+            except subprocess.TimeoutExpired:
+                status = None
+            elapsed = time.monotonic() - started
+            problems = []
+            if status is None:
+                problems.append(f"wphx dev had not exited {EXIT_TIMEOUT_S:.0f} s after Ctrl-C")
+            elif status != 130:
+                problems.append(f"wphx dev exited {status}, expected 130")
+            elif elapsed > INTERRUPT_LIMIT_S:
+                problems.append(f"wphx dev took {elapsed:.1f} s to exit, more than {INTERRUPT_LIMIT_S:.0f} s")
+            left = wait_gone([new_shim, new_real])
+            if left:
+                problems.append(f"its server still runs: {left}")
+            if (project / LEASE).exists():
+                problems.append("its lease remains")
+            remaining = [name for name in session_directories if (session_temporary / name).exists()]
+            if remaining:
+                problems.append(f"its directories remain: {remaining}")
+            check(f"Ctrl-C during a {SLOW_S} s build exits 130 within {INTERRUPT_LIMIT_S:.0f} s ({elapsed:.1f} s) and leaves nothing", problems)
+            if status is None:
+                os.killpg(second.process.pid, signal.SIGKILL)
+                second.process.wait()
+
+            # 5. Closing the terminal.
+            warm.write(project / SOURCE / "Kitchen.hx", KITCHEN)
+            (project / SOURCE / "Slow.hx").unlink()
+            before = set(directories(session_temporary))
+            terminal = TerminalSession(executable, project, environment)
+            sessions.append(terminal.process)
+            terminal.wait_for("watch-ready")
+            shim, real = serving(project)
+            session_directories = sorted(set(directories(session_temporary)) - before)
+            status = terminal.hang_up()
+            problems = [] if status == 129 else [f"wphx dev exited {status}, expected 129"]
+            left = wait_gone([shim, real])
+            if left:
+                problems.append(f"its server still runs: {left}")
+            if (project / LEASE).exists():
+                problems.append("its lease remains")
+            remaining = [name for name in session_directories if (session_temporary / name).exists()]
+            if remaining:
+                problems.append(f"its directories remain: {remaining}")
+            check("closing the terminal (SIGHUP) exits 129 and leaves nothing", problems)
+        finally:
+            for process in sessions:
+                if process.poll() is None:
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    process.wait()
+            for pid in seen:
+                for kill in (lambda: os.killpg(pid, signal.SIGKILL), lambda: os.kill(pid, signal.SIGKILL)):
+                    try:
+                        kill()
+                    except (ProcessLookupError, PermissionError):
+                        pass
+            if other_user is not None:
+                subprocess.run(["sudo", "-n", "rm", "-rf", str(other_user)], check=False, capture_output=True)
+    if failures:
+        raise SystemExit("shutdown checks failed:\n" + "\n".join(failures))
+    print("shutdown checks passed")
+
+
+if __name__ == "__main__":
+    main()

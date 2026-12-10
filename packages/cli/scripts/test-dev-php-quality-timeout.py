@@ -7,7 +7,8 @@ Run it after `npm --prefix packages/cli run build`:
 
 The default executable is packages/cli/build/wphx.js, run with node. CI runs
 it in the editor-dev lane of the haxe job; it takes about three minutes,
-because the gate's time limit is 120 s.
+because the gate's time limit is 120 s. At the end it runs
+test-dev-shutdown.py, which CI runs only through this script.
 
 `wphx dev` runs the full PHP quality gate after it publishes (see
 test-dev-php-quality.py, whose `php` wrapper and seeds this test uses). A gate
@@ -27,6 +28,7 @@ stops the run inside run.php. The expected outcomes, written by hand:
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 import tempfile
 from importlib import import_module
@@ -107,9 +109,13 @@ def main() -> None:
         finally:
             status = session.stop()
             check("Ctrl-C stops wphx dev", [] if status == 130 else [f"wphx dev exited {status}"])
+    # CI runs the shutdown check through this script, in the same lane; it runs whatever the checks above found.
+    shutdown = subprocess.run([sys.executable, str(SCRIPT_DIRECTORY / "test-dev-shutdown.py"), *sys.argv[1:2]], check=False)
     if failures:
         raise SystemExit("dev PHP quality timeout checks failed:\n" + "\n".join(failures))
     print("dev PHP quality timeout checks passed")
+    if shutdown.returncode != 0:
+        raise SystemExit("shutdown checks failed (test-dev-shutdown.py, above)")
 
 
 if __name__ == "__main__":
