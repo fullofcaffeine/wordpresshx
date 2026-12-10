@@ -7,7 +7,8 @@ builds of plugins, and the packages/gutenberg tests. Scripts read the pin with
 load(). Two kinds of committed file are derived from it: the Lix library files
 packages/{cli,gutenberg}/haxe_libraries/genes-ts.hxml, and the compiler.genes
 component of the committed project locks (examples/*/.wphx and the project-CLI
-fixture, whose effective inputs are then regenerated).
+fixture, whose effective inputs and the semantic-collector fixture's lock
+digest are then regenerated).
 
   genes_pin.py write             write every derived file
   genes_pin.py check             fail when a derived file differs from what write produces
@@ -47,6 +48,7 @@ LIBRARY_FILES = (
     ROOT / "packages/gutenberg/haxe_libraries/genes-ts.hxml",
 )
 FIXTURE_PROJECT_LOCK = ROOT / "fixtures/project-cli/project/.wphx/project.lock.json"
+SEMANTIC_COLLECTOR_CONFIG = ROOT / "fixtures/semantic-collector/config.json"
 NAME = "genes-ts"
 ENTRY_KEYS = ("name", "version", "tag", "repository", "commit", "tree", "releaseArtifact")
 ARTIFACT_KEYS = ("name", "url", "sizeBytes", "sha256")
@@ -214,9 +216,25 @@ def stale_project_locks(pin: Pin) -> list[Path]:
     return [path for path in project_lock_paths() if path.read_bytes() != project_lock(pin, path.read_bytes())]
 
 
+def semantic_collector_config(fixture_lock: bytes) -> bytes:
+    """The semantic-collector fixture config, which binds the fixture project lock's file digest."""
+    config = json.loads(SEMANTIC_COLLECTOR_CONFIG.read_text(encoding="utf-8"))
+    binding = config["toolchainLock"]
+    require(binding["path"] == FIXTURE_PROJECT_LOCK.relative_to(ROOT).as_posix(),
+            "the semantic-collector fixture binds another toolchain lock")
+    binding["sha256"] = hashlib.sha256(fixture_lock).hexdigest()
+    return (json.dumps(config, indent=2) + "\n").encode("utf-8")
+
+
+def stale_semantic_collector_config(pin: Pin) -> list[Path]:
+    expected = semantic_collector_config(project_lock(pin, FIXTURE_PROJECT_LOCK.read_bytes()))
+    return [] if SEMANTIC_COLLECTOR_CONFIG.read_bytes() == expected else [SEMANTIC_COLLECTOR_CONFIG]
+
+
 def write_project_locks(pin: Pin) -> None:
     for path in stale_project_locks(pin):
         path.write_bytes(project_lock(pin, path.read_bytes()))
+    SEMANTIC_COLLECTOR_CONFIG.write_bytes(semantic_collector_config(FIXTURE_PROJECT_LOCK.read_bytes()))
     # The fixture's effective inputs and event streams carry its lock digests;
     # the contract test regenerates them (it changes nothing when they are current).
     subprocess.run([sys.executable, str(ROOT / "scripts/project-cli/test-contract.py"), "--update"], check=True)
@@ -224,7 +242,7 @@ def write_project_locks(pin: Pin) -> None:
 
 def stale_files(pin: Pin) -> list[Path]:
     """Every file derived from the pin that differs from what write produces."""
-    return stale_library_files(pin) + stale_project_locks(pin)
+    return stale_library_files(pin) + stale_project_locks(pin) + stale_semantic_collector_config(pin)
 
 
 def write_files(pin: Pin) -> None:
