@@ -42,6 +42,7 @@ python3 "${package_root}/scripts/test-warm-hxx-profile.py"
     -s "${package_root}/src" \
     -s "${package_root}/test/hxx-fixture/src" \
     -s "${package_root}/test/catalog-fixture/src" \
+    -s "${package_root}/test/generic-children-fixture/src" \
     -s "${package_root}/test-negative-hxx" \
     -s "${repository_root}/packages/hxx/src"
 )
@@ -53,6 +54,7 @@ python3 "${weak_type_guard}" \
   "${package_root}/src" \
   "${package_root}/test/hxx-fixture/src" \
   "${package_root}/test/catalog-fixture/src" \
+  "${package_root}/test/generic-children-fixture/src" \
   "${package_root}/test-negative-hxx"
 
 temporary_parent="${package_root}/.sdk032-tmp"
@@ -119,9 +121,20 @@ expect_compile_failure "invalid_component_return" "WPX3209"
 expect_compile_failure "wrong_event" "ReactMouseEvent<"
 expect_compile_failure "wrong_ref" "String should be wordpress.hx.gutenberg.react.HtmlButtonElement"
 # A child that the component's children type rejects fails at the child, with
-# the message of Genes's children check; the lowerer has no check of its own.
+# the message of Genes's children check.
 expect_compile_failure "wrong_child_type" \
   "test-negative-hxx/wrong_child_type/Main.hx:12: characters 25-49 : [GTS-HXX-CHILD-003] component \`Caption\` child expects \`String\` but received \`genes.react.Element\`."
+# A children type that is a type parameter compiles: Genes binds it from the
+# child. The lowerer used to reject it with WPX3225, because it could not name
+# the type for a check that it then dropped.
+(
+  cd "${package_root}"
+  "${lix_haxe}" \
+    profiles/hxx-common.hxml \
+    -cp test/generic-children-fixture/src \
+    -main Main \
+    -js "${tooling_root}/generic-children-fixture/index.tsx"
+)
 
 # Catalogs compose: a compile may select several, and two catalogs may admit
 # the same component only with identical entries. wphx's editor compile

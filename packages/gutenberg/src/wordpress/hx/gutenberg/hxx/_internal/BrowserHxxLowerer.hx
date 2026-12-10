@@ -247,8 +247,8 @@ class BrowserHxxLowerer {
 		// The lowerer checks whether children are allowed or required. Genes
 		// checks that a child's type fits the `children` prop, after typing and
 		// at the child (GTS-HXX-CHILD-003): React passes one child as itself
-		// and several as an array, and Genes applies that rule without changing
-		// the generated code.
+		// and several as an array. An {expression} child reaches that check
+		// already typed as ReactNode by lowerChild.
 		if (children.length > 0) {
 			if (contract.children == "forbidden") {
 				Context.error('WPX3212: <${contract.displayName}> does not accept children.', nodePosition);
