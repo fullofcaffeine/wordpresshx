@@ -119,8 +119,8 @@ generated files, containers, and network after bounded shutdown. A plugin's
 site keeps its database, `wp-content`, and WordPress files volumes and its
 stored passwords for the next run in the same project directory; `wphx dev
 --fresh` deletes them first, and a lock file keeps a second `wphx dev` from
-taking over a running site. An explicit `Dev.wordpress()` site also loses
-its volumes on shutdown.
+taking over a running site. An explicit `Dev.wordpress()` site, which wphx
+does not install, still loses its volumes on shutdown.
 The inferred readiness probe additionally waits for the private installer's
 flushed completion sentinel, an HTTP `2xx`, and the exact active-plugin response
 header emitted at WordPress's native `send_headers` boundary, so an install-page

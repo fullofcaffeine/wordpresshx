@@ -660,10 +660,16 @@ directory, and a stop keeps it:
   and keeps its three Docker volumes: the database, `wp-content` (uploads,
   and plugins and themes installed in wp-admin) and the WordPress files. The
   next `wphx dev` in the same directory starts the same site, with its posts,
-  uploads and settings, and a browser that was logged in stays logged in.
+  uploads and settings.
+- **Address.** The site keeps the port it got when it was created (8888, or
+  the next free one), so its address stays the same and a browser that was
+  logged in stays logged in. If that port is taken at a later start, the
+  site moves to the next free port: WordPress names its login cookie after
+  the address, so browsers log in again, and links to uploads that posts
+  store with the old address break.
 - **Password.** The admin password is 32 bytes from Node's cryptographic
   random generator, written as hexadecimal. wphx makes it when it creates the
-  site and keeps it, with the site's two database passwords, in
+  site and keeps it, with the site's two database passwords and its port, in
   `.wphx/runtime/<site>.site.json` (mode `0600`), where `<site>` is the
   site's Docker Compose project, `wphx-<project ID>-<12 hexadecimal
   characters>-wordpress`. The `.gitignore` that `wphx new` writes keeps
@@ -676,40 +682,55 @@ directory, and a stop keeps it:
   127.0.0.1 only. The admin password is printed so that the developer who
   started `wphx dev` can log in; anything that records the output, such as a
   CI log, records it too. The database passwords are not printed.
+- **Lost passwords.** MariaDB keeps the passwords that it was first started
+  with, so the site cannot start without `.site.json`. When that file is
+  missing or unreadable (for example after `git clean -fdX`) and the site's
+  volumes exist, `wphx dev` reports `WPHX2334` and deletes nothing: restore
+  the file, or run `wphx dev --fresh`.
 - **Starting over.** `wphx dev --fresh` deletes the site's containers,
   volumes and passwords, then installs a new site with a new admin password.
-  wphx does the same when `.site.json` is missing or unreadable, because
-  MariaDB keeps the passwords that it was first started with. `--fresh`
-  cannot be combined with `--services=none`.
+  If that start fails, for example because Docker is not running, the next
+  attempt in the same session still starts over. `--fresh` applies only to
+  the site that wphx installs for a plugin, and cannot be combined with
+  `--services=none`.
 - **Deleting a site.** `wphx dev` has no option that deletes a site without
-  starting a new one. Before you remove a project directory, run `docker
-  compose --project-name <site> down --volumes` in `.wphx/runtime`; `docker
-  volume ls --filter label=dev.wordpresshx.owned=true` lists the volumes of
-  every kept site. The WordPress files volume is named after the pinned
-  WordPress image. A wphx that pins another image starts the site from that
-  image's files with the same database and `wp-content` (wp-admin may then
-  ask to update the database, and browsers log in again), and the volume of
-  the old image's files stays until `--fresh` or that command removes it.
+  starting a new one. Before you move or remove a project directory (a moved
+  project gets a new site), run `docker compose --project-name <site> down
+  --volumes`; `docker volume ls --filter label=dev.wordpresshx.owned=true`
+  lists the volumes of every kept site. The WordPress files volume is named
+  after the pinned WordPress image. A wphx that pins another image starts the
+  site from that image's files with the same database and `wp-content`
+  (wp-admin may then ask to update the database, and browsers log in again),
+  and the volume of the old image's files stays until `--fresh` or that
+  command removes it. A wphx that pins an older MariaDB than the one that
+  created the database may not start the site; use `--fresh` then.
 - **One `wphx dev` per site.** A lock file next to `.site.json` names the
   process that runs the site. A second `wphx dev` in the same directory
   reports `WPHX2333` and starts no WordPress; its builds and watching still
-  run. A lock left by a `wphx dev` that was killed does not stop the next
-  start.
+  run, and it tries again after each rebuild, so it takes over the site
+  once the first one has stopped. A lock left by a `wphx dev` that was killed
+  does not stop the next start. If another program has since taken that
+  process ID, `WPHX2333` names the lock file to delete.
 
 A site declared with `Dev.wordpress()`, which wphx does not install, is not
 kept: it starts empty, with a new database password, and Ctrl-C deletes it
 with its volumes.
 
 `scripts/scaffold/test-plugin-production.py` checks this with WordPress 7.0
-and MariaDB in Docker: a first session logs in with the printed password,
-publishes a post and uploads a file through the REST API; after Ctrl-C the
-containers and network are gone and the volumes remain; with a killed
-session's lock and Compose file left in place, a restart prints the same
-password, keeps the first browser logged in, and serves the post and the
-file; a second `wphx dev` in the project gets `WPHX2333` while the site keeps
-running; `wphx dev --fresh` prints a new password, refuses the old one, and
-serves neither the post nor the file. The `service-ready` events are checked
-against `schemas/cli-event.schema.json`.
+and MariaDB in Docker. With port 8888 taken, a first session gets another
+port, logs in with the printed password, and publishes a post and uploads a
+file through the REST API; the stored passwords are in neither the Compose
+nor the bootstrap file, and the database passwords are not printed. After
+Ctrl-C the containers and network are gone and the volumes remain. Without
+`.site.json`, `wphx dev` reports `WPHX2334` and the volumes remain. With a
+killed session's lock and Compose file left in place, a restart (8888 free
+again) gets the same port and password, keeps the first browser logged in,
+and serves the post and the file; a second `wphx dev` in the project gets
+`WPHX2333` while the site keeps running. `wphx dev --fresh` prints a new
+password, refuses the old one, and finds neither the post nor the file. The
+`service-ready` events are checked against `schemas/cli-event.schema.json`.
+Not tested: setting a changed password back, and a change of the pinned
+WordPress or MariaDB image.
 
 ### Project layout
 

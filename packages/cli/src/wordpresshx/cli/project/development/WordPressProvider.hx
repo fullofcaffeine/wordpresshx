@@ -80,7 +80,7 @@ class WordPressProvider {
 		var adminLogin:Null<WordPressAdminLogin> = null;
 		var site:Null<WordPressSite> = null;
 		final projectName = if (deployablePlugin != null) {
-			final kept = WordPressSite.open(project, service, runtimeDirectory, environment, fresh);
+			final kept = WordPressSite.open(project, service, runtimeDirectory, environment, fresh, port);
 			site = kept;
 			environment.set(INTERNAL_PASSWORD, kept.databasePassword);
 			environment.set(INTERNAL_ROOT_PASSWORD, kept.databaseRootPassword);

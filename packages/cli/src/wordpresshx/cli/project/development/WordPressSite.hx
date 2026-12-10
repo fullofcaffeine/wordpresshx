@@ -15,23 +15,33 @@ import wordpresshx.cli.project.ProjectContract;
 import wordpresshx.cli.project.ProjectJson as OwnershipJson;
 import wordpresshx.cli.project.development.DevelopmentPlan.DevelopmentService;
 
+/** What `.wphx/runtime/<site>.site.json` stores. **/
+private typedef StoredSite = {
+	final adminPassword:String;
+	final databasePassword:String;
+	final databaseRootPassword:String;
+	final port:Int;
+}
+
 /**
 	The WordPress site that `wphx dev` installs for a plugin, kept from one run
 	to the next.
 
 	Its content lives in Docker volumes of one Compose project, named after
-	the project and its directory, and a stop keeps them. Its passwords live in
-	`.wphx/runtime/<name>.site.json` (mode 0600), because MariaDB keeps the
-	passwords it was first started with. `wphx dev --fresh`, or a missing or
-	unreadable password file, deletes the volumes first, so the site starts
-	empty with new passwords. A lock file holds the process ID of the
-	`wphx dev` that runs the site, so a second one in the same project stops
-	with an error instead of taking over the first one's containers.
+	the project and its directory, and a stop keeps them. Its passwords and
+	last port live in `.wphx/runtime/<name>.site.json` (mode 0600): MariaDB
+	keeps the passwords it was first started with, and WordPress names its
+	login cookie after the site address. `wphx dev --fresh` deletes the site
+	first, so it starts empty with new passwords. When the file is missing or
+	unreadable and the site's volumes exist, wphx stops instead of deleting
+	them. A lock file holds the process ID of the `wphx dev` that runs the
+	site, so a second one in the same project stops with an error instead of
+	taking over the first one's containers.
 **/
 class WordPressSite {
 	static inline final SCHEMA = "wordpress-hx.dev-site.v1";
 	static inline final PRIVATE_FILE_MODE = 384;
-	static inline final RESET_TIMEOUT_MS = 120000;
+	static inline final DOCKER_TIMEOUT_MS = 120000;
 	static final SECRET = ~/^[0-9a-f]{64}$/;
 
 	/** The Compose project name; the volume names start with it. **/
@@ -44,38 +54,55 @@ class WordPressSite {
 	final lockPath:String;
 
 	/**
-		Takes the site's lock, deletes the site first when `fresh` is set or its
-		passwords are unknown, and returns it with its passwords. `environment`
-		is the environment of the `docker` commands. Throws a `CliFailure`
-		when another live `wphx dev` runs the site or the reset fails.
+		Takes the site's lock, deletes the site first when `fresh` is set,
+		records `port` as the site's port, and returns the site with its
+		passwords. `environment` is the environment of the `docker` commands.
+		Throws a `CliFailure` when another live `wphx dev` runs the site, when
+		the passwords of existing volumes are lost, or when Docker fails.
 	**/
 	public static function open(project:DevelopmentProject, service:DevelopmentService, runtimeDirectory:String, environment:DynamicAccess<String>,
-			fresh:Bool):WordPressSite {
-		final rootDigest = OwnershipJson.digest(Buffer.from(project.root, "utf8"));
-		final name = "wphx-"
-			+ WordPressProvider.safeName(project.projectId).substr(0, 24)
-			+ "-"
-			+ rootDigest.substr(0, 12)
-			+ "-"
-			+ WordPressProvider.safeName(service.id).substr(0, 24);
+			fresh:Bool, port:Int):WordPressSite {
+		final name = siteName(project, service);
 		final lockPath = Path.join(runtimeDirectory, name + ".lock");
 		lock(lockPath);
 		try {
-			final secretsPath = Path.join(runtimeDirectory, name + ".site.json");
-			final stored = fresh ? null : readSecrets(secretsPath);
-			final secrets = if (stored != null) {
-				stored;
-			} else {
+			final sitePath = Path.join(runtimeDirectory, name + ".site.json");
+			final stored = fresh ? null : readSite(sitePath);
+			if (fresh) {
 				reset(name, runtimeDirectory, environment);
-				final created = [randomSecret(), randomSecret(), randomSecret()];
-				writeSecrets(secretsPath, created);
-				created;
-			};
-			return new WordPressSite(name, secrets[0], secrets[1], secrets[2], lockPath);
+			} else if (stored == null && volumesExist(name, runtimeDirectory, environment)) {
+				throw new CliFailure("WPHX2334",
+					"the development WordPress site of this project has Docker volumes, but its passwords in .wphx/runtime/" + name +
+					".site.json are missing or unreadable",
+					7, "service-start", null, [
+						"Restore that file to keep the site, or run wphx dev --fresh to delete the site and install a new one."
+					]);
+			}
+			final site:StoredSite = stored == null ? {
+				adminPassword: randomSecret(),
+				databasePassword: randomSecret(),
+				databaseRootPassword: randomSecret(),
+				port: port
+			} : {
+				adminPassword: stored.adminPassword,
+				databasePassword: stored.databasePassword,
+				databaseRootPassword: stored.databaseRootPassword,
+				port: port
+				};
+			if (stored == null || stored.port != port) {
+				writeSite(sitePath, site);
+			}
+			return new WordPressSite(name, site.adminPassword, site.databasePassword, site.databaseRootPassword, lockPath);
 		} catch (error:Exception) {
 			unlock(lockPath);
 			throw error;
 		}
+	}
+
+	/** The port the site last used, which wphx dev prefers so that its address, links and login cookie stay the same; null without one. **/
+	public static function storedPort(project:DevelopmentProject, service:DevelopmentService):Null<Int> {
+		final stored = readSite(Path.join(project.root, ".wphx/runtime", siteName(project, service) + ".site.json"));
+		return stored == null ? null : stored.port;
 	}
 
 	function new(name:String, adminPassword:String, databasePassword:String, databaseRootPassword:String, lockPath:String) {
@@ -91,6 +118,16 @@ class WordPressSite {
 		unlock(lockPath);
 	}
 
+	static function siteName(project:DevelopmentProject, service:DevelopmentService):String {
+		final rootDigest = OwnershipJson.digest(Buffer.from(project.root, "utf8"));
+		return "wphx-"
+			+ WordPressProvider.safeName(project.projectId).substr(0, 24)
+			+ "-"
+			+ rootDigest.substr(0, 12)
+			+ "-"
+			+ WordPressProvider.safeName(service.id).substr(0, 24);
+	}
+
 	static function lock(path:String):Void {
 		final pid = NodeGlobals.process().pid;
 		for (_ in 0...2) {
@@ -99,9 +136,13 @@ class WordPressSite {
 				return;
 			} catch (_:Exception) {} catch (_:Error) {}
 			final owner = lockOwner(path);
-			if (owner != null && owner != pid && processAlive(owner)) {
+			if (owner != null && owner != pid && NodeGlobals.processAlive(owner)) {
 				throw new CliFailure("WPHX2333", "another wphx dev (process " + Std.string(owner) + ") runs the development WordPress site of this project",
-					7, "service-start", null, ["Stop that wphx dev first, or run this one with --services=none."]);
+					7, "service-start", null, [
+						"Stop that wphx dev first, or run this one with --services=none.",
+						"If no wphx dev runs in this project, another program now has that process ID: delete .wphx/runtime/" + Path.basename(path) +
+						" and start again."
+					]);
 			}
 			// The lock of a wphx dev that ended without stopping its site.
 			unlock(path);
@@ -129,19 +170,34 @@ class WordPressSite {
 		} catch (_:Exception) {} catch (_:Error) {}
 	}
 
-	static function processAlive(pid:Int):Bool {
-		try {
-			js.Syntax.code("process.kill({0}, 0)", pid);
-			return true;
-		} catch (_:Exception) {
-			return false;
+	/** Whether Docker has a volume with the site's Compose project label. **/
+	static function volumesExist(name:String, runtimeDirectory:String, environment:DynamicAccess<String>):Bool {
+		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("docker", [
+			"volume",
+			"ls",
+			"--quiet",
+			"--filter",
+			"label=com.docker.compose.project=" + name
+		], {
+			cwd: runtimeDirectory,
+			encoding: "utf8",
+			env: environment,
+			shell: false,
+			stdio: ["ignore", "pipe", "ignore"],
+			timeout: DOCKER_TIMEOUT_MS
+		});
+		if (result.error != null || result.status != 0) {
+			throw new CliFailure("WPHX2330", "SDK-owned WordPress development provider could not list the Docker volumes of its development site", 7,
+				"service-start", null, ["Start Docker with Compose v2, or run with --services=none."]);
 		}
+		return StringTools.trim(Std.string(result.stdout)).length > 0;
 	}
 
 	/**
 		Deletes the containers, network and volumes of the Compose project
-		`name`, found by their project label, so no Compose file is needed.
-		It runs in the runtime directory, where Compose finds no file of its own.
+		`name`. With `--project-name` and no `--file`, Compose finds them by
+		their project label; it may also read a Compose file of a parent
+		directory, but still removes only resources with that label.
 	**/
 	static function reset(name:String, runtimeDirectory:String, environment:DynamicAccess<String>):Void {
 		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("docker", [
@@ -160,16 +216,16 @@ class WordPressSite {
 			env: environment,
 			shell: false,
 			stdio: ["ignore", "ignore", "ignore"],
-			timeout: RESET_TIMEOUT_MS
+			timeout: DOCKER_TIMEOUT_MS
 		});
 		if (result.error != null || result.status != 0) {
-			throw new CliFailure("WPHX2330", "SDK-owned WordPress development provider could not delete the earlier development site", 7, "service-start",
-				null, ["Use a working Docker Compose v2 installation, or run with --services=none."]);
+			throw new CliFailure("WPHX2330", "SDK-owned WordPress development provider could not delete its development site for --fresh", 7, "service-start",
+				null, ["Start Docker with Compose v2, or run with --services=none."]);
 		}
 	}
 
-	/** The stored [admin, database, database root] passwords, or null when the file is missing or not exactly what writeSecrets writes. **/
-	static function readSecrets(path:String):Null<Array<String>> {
+	/** The stored site, or null when the file is missing or does not hold exactly what writeSite writes. **/
+	static function readSite(path:String):Null<StoredSite> {
 		final label = "development site passwords";
 		try {
 			if (!Fs.existsSync(path)) {
@@ -179,22 +235,25 @@ class WordPressSite {
 			if (!stats.isFile() || stats.size > 4096) {
 				return null;
 			}
-			final record = OwnershipJson.parseCanonical(Fs.readFileSync(path), label);
-			ProjectContract.exactFields(record, ["adminPassword", "databasePassword", "databaseRootPassword", "schema"], label);
+			final record = OwnershipJson.parseStrict(Fs.readFileSync(path), label);
+			ProjectContract.exactFields(record, ["adminPassword", "databasePassword", "databaseRootPassword", "port", "schema"], label);
 			if (ProjectContract.string(record, "schema", label) != SCHEMA) {
 				return null;
 			}
-			final secrets = [
-				ProjectContract.string(record, "adminPassword", label),
-				ProjectContract.string(record, "databasePassword", label),
-				ProjectContract.string(record, "databaseRootPassword", label)
-			];
-			for (secret in secrets) {
-				if (!SECRET.match(secret)) {
-					return null;
-				}
+			final site:StoredSite = {
+				adminPassword: ProjectContract.string(record, "adminPassword", label),
+				databasePassword: ProjectContract.string(record, "databasePassword", label),
+				databaseRootPassword: ProjectContract.string(record, "databaseRootPassword", label),
+				port: ProjectContract.integer(record, "port", label)
+			};
+			if (!SECRET.match(site.adminPassword)
+				|| !SECRET.match(site.databasePassword)
+				|| !SECRET.match(site.databaseRootPassword)
+				|| site.port < 1
+				|| site.port > 65535) {
+				return null;
 			}
-			return secrets;
+			return site;
 		} catch (_:Exception) {
 			return null;
 		} catch (_:Error) {
@@ -202,16 +261,17 @@ class WordPressSite {
 		}
 	}
 
-	static function writeSecrets(path:String, secrets:Array<String>):Void {
+	static function writeSite(path:String, site:StoredSite):Void {
 		final temporary = path + "." + Std.string(NodeGlobals.process().pid) + ".tmp";
 		try {
 			if (Fs.existsSync(temporary)) {
 				Fs.unlinkSync(temporary);
 			}
 			Fs.writeFileSync(temporary, OwnershipJson.encodeDocument(OwnershipJson.object([
-				"adminPassword" => secrets[0],
-				"databasePassword" => secrets[1],
-				"databaseRootPassword" => secrets[2],
+				"adminPassword" => site.adminPassword,
+				"databasePassword" => site.databasePassword,
+				"databaseRootPassword" => site.databaseRootPassword,
+				"port" => site.port,
 				"schema" => SCHEMA
 			])), {
 				mode: PRIVATE_FILE_MODE,
@@ -220,13 +280,16 @@ class WordPressSite {
 			Fs.renameSync(temporary, path);
 		} catch (_:Exception) {
 			unlock(temporary);
-			throw new CliFailure("WPHX2330", "SDK-owned WordPress development provider could not store the development site passwords", 7, "service-start",
-				null, ["Check that .wphx/runtime is a writable directory, then restart wphx dev."]);
+			throw storeFailure();
 		} catch (_:Error) {
 			unlock(temporary);
-			throw new CliFailure("WPHX2330", "SDK-owned WordPress development provider could not store the development site passwords", 7, "service-start",
-				null, ["Check that .wphx/runtime is a writable directory, then restart wphx dev."]);
+			throw storeFailure();
 		}
+	}
+
+	static function storeFailure():CliFailure {
+		return new CliFailure("WPHX2330", "SDK-owned WordPress development provider could not store the development site passwords", 7, "service-start", null,
+			["Check that .wphx/runtime is a writable directory, then restart wphx dev."]);
 	}
 
 	static function randomSecret():String {
