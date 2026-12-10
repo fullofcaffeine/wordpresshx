@@ -37,7 +37,15 @@ typedef PluginEditorBlock = {
 	directory for each script, and the plan's blocks.
 **/
 typedef PluginEditorCompilation = {
-	final temporaryRoot:String;
+	/**
+		The compiles' private directory: a new temporary directory, or, for a
+		compile through the compile server, the `editor` directory of its
+		session, which keeps the same paths from build to build.
+	**/
+	final root:String;
+
+	/** Whether `discard` removes `root`; the session's directory stays until the session ends. */
+	final removable:Bool;
 
 	/** The entry point's source file, for diagnostics. */
 	final entryPath:Null<String>;
@@ -180,25 +188,46 @@ class PluginEditorBuild {
 		Type the plan's blocks and its editor entries with Genes, in one compile
 		for each script the plan needs. Haxe errors fail as WPHX2002 with
 		project-relative positions.
+
+		With a compile server session (`wphx dev`), each compile is a request
+		to that server, sent through the Lix shim with `--connect`: the shim
+		resolves `-lib` from the SDK's `haxe_libraries` exactly as a direct
+		compile does. Every path that a request names on the class path or in
+		a define comes from the session's `editor` directory, so the server
+		keeps its cache for these compiles between builds (Haxe keeps one cache
+		for each set of defines, beside the typing compile's). The compiles run
+		directly, as without a session, when the server does not run behind
+		the Lix shim (a request through the shim carries `--haxe-version`,
+		which only the shim's server reads), or when the SDK's `.haxerc` names
+		another Haxe version than the project lock, which the server runs.
 	**/
-	public static function compile(context:ProjectContext, plan:PluginPlan):PluginEditorCompilation {
+	public static function compile(context:ProjectContext, plan:PluginPlan, session:Null<CompileServerSession>):PluginEditorCompilation {
 		final sdk = sdkRoot();
 		final haxe = haxeShim();
 		final entryPoint = PluginMacroRuntime.entryPoint(context);
 		final entry = entryPath(context, entryPoint);
+		final server = session != null
+			&& session.lixServer
+			&& sdkHaxeVersion(sdk) == LixHaxeBinary.lockedVersion(context) ? session : null;
 		// Genes refuses an output path below a symbolic link, such as macOS's /var/folders.
-		final temporaryRoot = Fs.mkdtempSync(temporaryPrefix());
+		final root = server == null ? Fs.mkdtempSync(temporaryPrefix()) : Fs.realpathSync(server.directory("editor"));
+		final removable = server == null;
 		try {
-			final apiRoot = Path.join(temporaryRoot, "api");
-			PluginMacroRuntime.writeEditorApi(apiRoot);
+			final apiRoot = Path.join(root, "api");
+			if (server == null) {
+				PluginMacroRuntime.writeEditorApi(apiRoot);
+			} else {
+				// Rewritten only when its bytes change, so the server keeps the typed API.
+				PluginMacroRuntime.syncEditorApi(apiRoot);
+			}
+			final connect = server == null ? [] : ["--connect", Std.string(server.port)];
 			var blocks:Array<PluginEditorBlock> = [];
 			if (plan.blocks.length > 0) {
-				final root = Path.join(temporaryRoot, BLOCK_SCRIPT.directory);
-				final metadataRoot = Path.join(root, "metadata");
-				final planPath = Path.join(root, "static-block-plan.json");
-				Fs.mkdirSync(root, 0x1c0);
+				final scriptRoot = newScriptRoot(root, BLOCK_SCRIPT);
+				final metadataRoot = Path.join(scriptRoot, "metadata");
+				final planPath = Path.join(scriptRoot, "static-block-plan.json");
 				Fs.mkdirSync(metadataRoot, 0x1c0);
-				compilePart(context, plan, sdk, haxe, temporaryRoot, apiRoot, BLOCK_SCRIPT, entry, [
+				compilePart(context, plan, sdk, haxe, connect, root, apiRoot, BLOCK_SCRIPT, entry, [
 					"-D",
 					"wordpress_hx_block_editor_script=" + EDITOR_SCRIPT,
 					"-D",
@@ -209,10 +238,9 @@ class PluginEditorBuild {
 				blocks = readBlocks(planPath, metadataRoot, plan, entry);
 			}
 			if (plan.editor.length > 0) {
-				final root = Path.join(temporaryRoot, EXTENSIONS.directory);
-				final editorPlanPath = Path.join(root, "editor-plan.txt");
-				Fs.mkdirSync(root, 0x1c0);
-				compilePart(context, plan, sdk, haxe, temporaryRoot, apiRoot, EXTENSIONS, entry, [
+				final scriptRoot = newScriptRoot(root, EXTENSIONS);
+				final editorPlanPath = Path.join(scriptRoot, "editor-plan.txt");
+				compilePart(context, plan, sdk, haxe, connect, root, apiRoot, EXTENSIONS, entry, [
 					"-D",
 					"wordpress-hx-editor-extensions",
 					"-D",
@@ -221,31 +249,60 @@ class PluginEditorBuild {
 				checkEditorEntries(editorPlanPath, plan, entry);
 			}
 			return {
-				temporaryRoot: temporaryRoot,
+				root: root,
+				removable: removable,
 				entryPath: entry,
 				blocks: blocks,
 				blockScript: plan.blocks.length > 0,
 				extensionsScript: plan.editor.length > 0
 			};
 		} catch (failure:Exception) {
-			removeTree(temporaryRoot);
+			if (removable) {
+				removeTree(root);
+			}
 			throw failure;
 		} catch (failure:Error) {
-			removeTree(temporaryRoot);
+			if (removable) {
+				removeTree(root);
+			}
 			throw failure;
 		}
 	}
 
+	/**
+		One script's directory below the compiles' private directory, empty: a
+		session's directory still holds the previous build's TSX, plans and
+		bundle, and the block builder refuses a plan or `block.json` that
+		already exists.
+	**/
+	static function newScriptRoot(root:String, part:PluginEditorScript):String {
+		final scriptRoot = Path.join(root, part.directory);
+		CompileServerSession.removePath(scriptRoot);
+		Fs.mkdirSync(scriptRoot, 0x1c0);
+		return scriptRoot;
+	}
+
+	/** The Haxe version that the SDK's Lix shim runs for the editor compile: the `version` of the `.haxerc` it reads in packages/gutenberg. */
+	static function sdkHaxeVersion(sdk:String):Null<String> {
+		try {
+			final config = LixHaxeBinary.nearestConfig(Path.join(sdk, "packages/gutenberg"), LixHaxeBinary.haxeRoot());
+			return JsonReader.from(JsonParser.parse(Fs.readFileSync(config).toString("utf8")), ".haxerc", "WPHX2100").string("version", "WPHX2100");
+		} catch (_:Exception) {
+			return null;
+		}
+	}
+
 	/** One Genes compile of the editor entry for one script, with that script's defines. */
-	static function compilePart(context:ProjectContext, plan:PluginPlan, sdk:String, haxe:String, temporaryRoot:String, apiRoot:String,
+	static function compilePart(context:ProjectContext, plan:PluginPlan, sdk:String, haxe:String, connect:Array<String>, root:String, apiRoot:String,
 			part:PluginEditorScript, entry:Null<String>, defines:Array<String>):Void {
-		final tsxRoot = Path.join(temporaryRoot, part.directory, "tsx");
+		final tsxRoot = Path.join(root, part.directory, "tsx");
 		Fs.mkdirSync(tsxRoot, 0x1c0);
+		final tsxEntry = Path.join(tsxRoot, part.entry + ".tsx");
 		final sourceRoots = [
 			for (root in context.bootstrap.sourceRoots)
 				Path.resolve(context.bootstrap.root, root)
 		];
-		final arguments = [
+		final arguments = connect.concat([
 			"profiles/hxx-common.hxml",
 			"-cp",
 			"../build/src",
@@ -253,10 +310,10 @@ class PluginEditorBuild {
 			"wordpress_hx_browser_hxx_catalog=" + catalogIds(sdk).join(","),
 			"-cp",
 			apiRoot
-		];
-		for (root in sourceRoots) {
+		]);
+		for (sourceRoot in sourceRoots) {
 			arguments.push("-cp");
-			arguments.push(root);
+			arguments.push(sourceRoot);
 		}
 		for (argument in [
 			"-main",
@@ -276,7 +333,7 @@ class PluginEditorBuild {
 			// On a compile server, the project's modules are typed again, so their macros run in every request.
 			"--macro",
 			"wordpresshx.WordPress.retypeProjectSources()"
-		].concat(defines).concat(["-js", Path.join(tsxRoot, part.entry + ".tsx")])) {
+		].concat(defines).concat(["-js", tsxEntry])) {
 			arguments.push(argument);
 		}
 		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(haxe, arguments, {
@@ -295,15 +352,24 @@ class PluginEditorBuild {
 				for (line in (Std.string(result.stderr) + "\n" + Std.string(result.stdout)).split("\n"))
 					if (StringTools.trim(line).length > 0 && line.indexOf(" : Warning : ") < 0) line
 			];
-			final transcript = redact(context, sdk, temporaryRoot, errors.join("\n"));
+			final transcript = redact(context, sdk, root, errors.join("\n"));
 			final hints = serverModuleHints(context, entry, transcript);
 			// The hints name project files relative to the project root; CompilerOutput finds them there.
 			final positioned = CompilerOutput.errors(context, hints.concat([Std.string(result.stderr)]).join("\n"), Path.join(sdk, "packages/gutenberg"), [
-				CompilerOutput.root(temporaryRoot, "<editor-build>", SourceOrigin.Generated),
+				CompilerOutput.root(root, "<editor-build>", SourceOrigin.Generated),
 				CompilerOutput.root(sdk, "<browser-sdk>", SourceOrigin.External)
 			]);
 			throw new CliFailure("WPHX2002", transcript.length == 0 ? "editor compile typing failed" : hints.concat([transcript]).join("\n"), 6,
 				"haxe-typing-and-plan", entry, ["Fix the reported Haxe source error and rerun the command."], null, positioned);
+		}
+		// A compile-server request can end with status 0 without compiling: the Lix shim prints some
+		// connection failures as text (CompilerRunner.serverVersion). This script's directory was emptied
+		// before the compile (newScriptRoot), so the entry exists only if this compile wrote it; without
+		// it, the build fails, and ManagedCompiler checks the server and compiles directly when it is gone.
+		if (!Fs.existsSync(tsxEntry)) {
+			throw new CliFailure("WPHX2002", "the editor compile wrote no " + part.entry + ".tsx", 6, "haxe-typing-and-plan", entry, [
+				"Rerun the command; wphx dev compiles directly when its compile server has stopped."
+			]);
 		}
 	}
 
@@ -434,11 +500,11 @@ class PluginEditorBuild {
 		if (!Fs.existsSync(wpScripts)) {
 			throw missingSdk("the browser SDK has no installed @wordpress/scripts build tooling");
 		}
-		final tsxRoot = Path.join(compilation.temporaryRoot, part.directory, "tsx");
-		final bundleRoot = Path.join(compilation.temporaryRoot, part.directory, "bundle");
+		final tsxRoot = Path.join(compilation.root, part.directory, "tsx");
+		final bundleRoot = Path.join(compilation.root, part.directory, "bundle");
 		Fs.writeFileSync(Path.join(tsxRoot, "package.json"), Fs.readFileSync(Path.join(tooling, "package.json")));
 		Fs.symlinkSync(Path.join(tooling, "node_modules"), Path.join(tsxRoot, "node_modules"), "dir");
-		final environment = bundlerEnvironment(Path.join(compilation.temporaryRoot, part.directory), tsxRoot);
+		final environment = bundlerEnvironment(Path.join(compilation.root, part.directory), tsxRoot);
 		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(NodeGlobals.process().execPath, [
 			wpScripts,
 			"build",
@@ -455,7 +521,7 @@ class PluginEditorBuild {
 			stdio: ["ignore", "pipe", "pipe"]
 		});
 		if (result.error != null || result.status != 0) {
-			final transcript = redact(context, sdk, compilation.temporaryRoot, StringTools.trim(Std.string(result.stdout) + "\n" + Std.string(result.stderr)));
+			final transcript = redact(context, sdk, compilation.root, StringTools.trim(Std.string(result.stdout) + "\n" + Std.string(result.stderr)));
 			throw new CliFailure("WPHX3503", "the official WordPress editor bundle failed: " + transcript, 6, "asset-build", compilation.entryPath,
 				["Rerun wphx build; report the transcript if the generated TSX does not bundle."]);
 		}
@@ -542,7 +608,9 @@ class PluginEditorBuild {
 	}
 
 	public static function discard(compilation:PluginEditorCompilation):Void {
-		removeTree(compilation.temporaryRoot);
+		if (compilation.removable) {
+			removeTree(compilation.root);
+		}
 	}
 
 	static function entryPath(context:ProjectContext, className:String):Null<String> {
@@ -868,12 +936,12 @@ class PluginEditorBuild {
 		return null;
 	}
 
-	static function redact(context:ProjectContext, sdk:String, temporaryRoot:String, text:String):String {
+	static function redact(context:ProjectContext, sdk:String, root:String, text:String):String {
 		var result = text;
 		for (replacement in [
 			{from: context.bootstrap.root + "/", to: ""},
 			{from: sdk + "/", to: "<browser-sdk>/"},
-			{from: temporaryRoot + "/", to: "<editor-build>/"}
+			{from: root + "/", to: "<editor-build>/"}
 		]) {
 			result = StringTools.replace(result, replacement.from, replacement.to);
 		}

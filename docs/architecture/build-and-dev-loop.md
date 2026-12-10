@@ -245,8 +245,9 @@ checkout, or any copied sibling bytes.
 
 `wphx dev` sends the plugin's typing compile, its settings check and its
 private PHP compile to one `haxe --wait` server for the whole session
-(`wordpresshx-sdk-plan.6.3`). The markup (reflaxe.php) and editor (Genes)
-compiles still run directly. Haxe 4.3.7 keeps one cache for each set of defines
+(`wordpresshx-sdk-plan.6.3`), and its editor (Genes) compiles too
+(`wordpresshx-sdk-plan.7.9`). The markup (reflaxe.php) compile still runs
+directly. Haxe 4.3.7 keeps one cache for each set of defines
 and reuses the typed module of a file whose modification time, read in whole
 seconds, has not changed, so:
 
@@ -267,14 +268,39 @@ the SDK libraries, and types only the project's own modules.
 `wphx dev` and requires the published plugin to equal a cold `wphx build` of
 the same source after every step.
 
-The editor compiles follow the same rules (`wordpresshx-sdk-plan.7.2`), so that
-`wphx dev` can send them to the server later (`wordpresshx-sdk-plan.7.9`). They
+The editor compiles follow the same rules (`wordpresshx-sdk-plan.7.2`). They
 pass `WordPress.retypeProjectSources` too: `WordPress.plugin` collects the
 registrations that `EditorEntry` replays, and the Gutenberg block builder
 writes the block plan and each `block.json`, only while Haxe types the entry
 point and the blocks. The statics of the Gutenberg macros have initializers;
 the server keeps the macro interpreter, and the statics without one, between
-consecutive requests of the same compile. `packages/cli/scripts/test-warm-editor.py`
+consecutive requests of the same compile. Every module that lowers browser HXX
+depends on the profile's catalog files, so a changed catalog reaches cached
+SDK modules such as `EditorSidebar` too
+(`packages/gutenberg/scripts/test-warm-hxx-profile.py`).
+
+On the server (`wordpresshx-sdk-plan.7.9`), the editor compiles keep their
+compile-time API, plans, `block.json` folder and TSX output in the session's
+`editor` directory, so their define set, and so their cache, stays the same
+from save to save beside the typing compile's; Haxe evicts neither. Each
+script's folder is emptied before its request, as a direct compile starts in a
+new one. The Lix shim sends each request (`--connect`), because it resolves
+`-lib genes-ts` and `-lib tink_hxx` from the browser SDK's `haxe_libraries`
+exactly as a direct compile does. A shim that cannot reach the server prints
+that and exits with status 0, so a request that wrote no TSX entry fails, and
+wphx dev checks the server and compiles directly when it is gone. The shim
+adds `--haxe-version` to a request, which only a server started through the
+shim reads, so the requests use the server only when `haxe` on PATH is the Lix
+shim, and only when the SDK's `.haxerc` names the Haxe version of the project
+lock, which the server runs; otherwise the editor compiles run directly. The webpack bundle of each script still
+runs for every save.
+
+`packages/cli/scripts/test-warm-editor.py` checks both halves. Its default mode
 replays wphx's editor compile of each editor example through one server, edit
 by edit, and requires every request to write the same TSX, block plan,
-`block.json` files and editor plan as a compile without a server.
+`block.json` files and editor plan as a compile without a server. With
+`--dev` it runs `wphx dev` on Recipe Cards and, after each edit (a block view,
+an edit within the same second, the entry point, a sidebar added and changed,
+an error and its fix, a stopped server), requires the published plugin and its
+ZIP to equal a cold `wphx build` of the same source, and every editor compile
+to be a server request that types again only the project's modules.

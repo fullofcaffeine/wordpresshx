@@ -455,6 +455,24 @@ checks the three cases. In every step of
 `packages/cli/scripts/test-warm-server.py`, no request may go through `haxe`
 on PATH.
 
+`wphx dev` also sends a plugin's editor compiles, the Genes compiles of its
+block script and editor extensions script, to the same compile server. Their
+compile-time API, plans, `block.json` folder and TSX output stay in the
+server's private directory, so the server keeps their cache beside the typing
+compile's and a save types again only the project's modules. These requests
+go through the Lix shim (`haxe` next to `lix` on PATH), because the shim reads
+`-lib genes-ts` and `-lib tink_hxx` from the browser SDK's `haxe_libraries`
+exactly as a direct editor compile does; each costs one shim start. The shim
+adds `--haxe-version` to such a request, which only a server started through
+the shim reads, so the editor compiles use the server only when `haxe` on PATH
+is the Lix shim (or a script that starts it) and the browser SDK's `.haxerc`
+names the Haxe version of the project lock; otherwise they run directly, as in
+`wphx build`.
+When the server stops answering, the build compiles directly, like the other
+requests. `packages/cli/scripts/test-warm-editor.py --dev` runs `wphx dev` on
+Recipe Cards and compares the published plugin and ZIP with a cold
+`wphx build` after each edit.
+
 Before every build, wphx runs the checks of `wphx doctor`: `haxe`, `npm` and
 `lix` on PATH must report the versions of the project lock, and the published
 files must still be the bytes wphx owns. Each of those three tools is a Node

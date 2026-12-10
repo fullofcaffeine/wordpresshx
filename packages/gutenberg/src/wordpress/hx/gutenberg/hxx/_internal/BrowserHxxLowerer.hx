@@ -57,6 +57,7 @@ private enum BrowserHxxProperty {
 class BrowserHxxLowerer {
 	public static function lower(markup:Expr):Expr {
 		final profile = BrowserHxxProfile.current();
+		BrowserHxxProfile.registerProfileFiles();
 		final syntax = HxxParserAdapter.parseSyntax(markup);
 		return new BrowserHxxLowerer(profile).lowerRoot(syntax);
 	}
