@@ -38,6 +38,8 @@ docker info >/dev/null
 python3 "${package_root}/scripts/verify-dependency-lock.py"
 # The supported Node and npm ranges, against hand-written versions.
 haxe -cp "${package_root}/src" -cp "${package_root}/test/supported-toolchain/src" -main supportedtoolchain.CheckRanges --interp
+# Where wphx dev finds line comments in Haxe source, against hand-written expectations.
+haxe -cp "${package_root}/src" -cp "${package_root}/test/line-comments/src" -main linecomments.CheckLineComments --interp
 (
   cd "${package_root}"
   lix --silent download

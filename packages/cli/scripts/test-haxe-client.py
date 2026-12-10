@@ -19,7 +19,7 @@ links to a `haxeshim.js` of its own, which then runs the real Lix shim (case
 1) or the real Haxe binary (case 2). Each case makes a plugin with a hook
 callback with `wphx new plugin` and runs `wphx dev --services=none`:
 
-1. The shim's binary is found. A comment-only save sends no `--connect`
+1. The shim's binary is found. A whitespace save sends no `--connect`
    request through PATH, and publishes what a cold `wphx build` publishes.
    Then `.haxerc` names an installation that does not exist: the compile
    server restarts and wphx dev warns once that it cannot use the binary
@@ -176,12 +176,15 @@ class Case:
         return [] if tree.returncode == 0 else ["diff -r of the plugin folders:\n" + tree.stdout[:2000]]
 
     def save(self, session: warm.Session) -> tuple[dict[str, object], list[str], float]:
-        """A comment-only save; returns its outcome, the calls of `haxe` on PATH during it, and its time."""
+        """A save that adds or removes a space after the code of a line: wphx dev compiles it (a change of a line comment's
+        text alone would compile nothing), and the plugin stays the same bytes. Returns its outcome, the calls of `haxe`
+        on PATH during it, and its time."""
         self.notes += 1
         calls_before = len(self.calls())
         before = len(session.events)
         started = time.monotonic()
-        warm.replace(self.dev / SOURCE / "Kitchen.hx", f"// note {self.notes - 1}", f"// note {self.notes}")
+        old, new = ("final class Kitchen {\n", "final class Kitchen { \n") if self.notes % 2 == 1 else ("final class Kitchen { \n", "final class Kitchen {\n")
+        warm.replace(self.dev / SOURCE / "Kitchen.hx", old, new)
         index = session.settle(before)
         return session.events[index], self.calls()[calls_before:], session.arrivals[index] - started
 
@@ -216,8 +219,8 @@ def found_case(executable: list[str], scratch: Path, failures: list[str]) -> Non
         check(failures, "the Lix shim's binary: wphx dev starts without a warning", problems)
 
         outcome, calls, seconds = case.save(session)
-        print(f"  comment save: {outcome.get('event')} after {seconds:.2f} s; `haxe` on PATH ran {calls}", flush=True)
-        check(failures, "a comment-only save sends no request through the Lix shim", no_requests_through_path(outcome, calls))
+        print(f"  whitespace save: {outcome.get('event')} after {seconds:.2f} s; `haxe` on PATH ran {calls}", flush=True)
+        check(failures, "a whitespace save sends no request through the Lix shim", no_requests_through_path(outcome, calls))
         check(failures, "that save matches a cold wphx build", case.cold_matches())
 
         haxerc = case.dev / ".haxerc"
@@ -239,7 +242,7 @@ def found_case(executable: list[str], scratch: Path, failures: list[str]) -> Non
         check(failures, "restoring .haxerc starts a new compile server", problems)
 
         outcome, calls, seconds = case.save(session)
-        print(f"  comment save after the restart: {outcome.get('event')} after {seconds:.2f} s; `haxe` on PATH ran {calls}", flush=True)
+        print(f"  whitespace save after the restart: {outcome.get('event')} after {seconds:.2f} s; `haxe` on PATH ran {calls}", flush=True)
         check(failures, "after the restart, a save again sends no request through the Lix shim", no_requests_through_path(outcome, calls))
         check(failures, "that save matches a cold wphx build", case.cold_matches())
     finally:
@@ -263,7 +266,7 @@ def not_found_case(executable: list[str], scratch: Path, failures: list[str], ha
         check(failures, "a missing Lix binary: wphx dev warns once", problems)
 
         outcome, calls, seconds = case.save(session)
-        print(f"  comment save: {outcome.get('event')} after {seconds:.2f} s; `haxe` on PATH ran {calls}", flush=True)
+        print(f"  whitespace save: {outcome.get('event')} after {seconds:.2f} s; `haxe` on PATH ran {calls}", flush=True)
         problems = [] if outcome.get("event") == "build-published" else ["the save did not publish"]
         if not any("--connect" in call.split() for call in calls):
             problems.append("no compile-server request went through `haxe` on PATH")
@@ -290,7 +293,7 @@ def wrapped_case(executable: list[str], scratch: Path, failures: list[str]) -> N
         check(failures, "a script that starts the Lix shim: wphx dev says once why it cannot use the binary", problems)
 
         outcome, calls, seconds = case.save(session)
-        print(f"  comment save: {outcome.get('event')} after {seconds:.2f} s; `haxe` on PATH ran {calls}", flush=True)
+        print(f"  whitespace save: {outcome.get('event')} after {seconds:.2f} s; `haxe` on PATH ran {calls}", flush=True)
         problems = [] if outcome.get("event") == "build-published" else ["the save did not publish"]
         if not any("--connect" in call.split() for call in calls):
             problems.append("no compile-server request went through `haxe` on PATH")

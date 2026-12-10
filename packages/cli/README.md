@@ -449,6 +449,40 @@ The next publish rewrites them, and so does `wphx build`. `wphx build`,
 `check` and the first build of `wphx dev` always publish.
 `packages/cli/scripts/test-dev-unchanged-publish.py` checks the three cases.
 
+A save that changes only the text of `//` comments, and adds or removes no
+line break, is not compiled at all. Haxe's lexer drops that text before
+parsing, so every compile would read the same tokens at the same lines and
+columns, and the live generation is already what the build would publish.
+`wphx dev` still checks its tools and the published files (`WPHX1200`),
+and that the live generation is still the one it published (after a
+`wphx clean` or `wphx build` from another terminal it builds as usual). It
+then reports `build-published` with the reason `unchanged` and the detail
+`comments-only`, and asks for no reload. On a small plugin that takes about
+0.2 s, most of it the 100 ms that `wphx dev` waits for more saves.
+
+The rule is conservative. `wphx dev` compiles the save as usual when it
+cannot be sure that only comment text changed:
+
+- block and doc comments (`/* */`, `/** */`): a block comment can sit
+  inside a line, and a doc comment can reach the generated PHP;
+- `.hxx` files, and the editor and markup packages, whose raw text the stub
+  reader and reflaxe.php read;
+- a plugin whose last build ran an editor (Genes) or markup (reflaxe.php)
+  compile;
+- a project with a macro of its own (the `macro` keyword, `@:build`,
+  `@:autoBuild`, `@:genericBuild`);
+- a file with `#if` or another `#` directive, a `<` where inline markup
+  could start, a line break made of a lone `\r`, bytes that are not
+  UTF-8, or anything else the comment scan cannot classify;
+- the first save after a failed build.
+
+One limit: the typing compile runs in the project root, which Haxe searches
+for modules, so a macro module outside the source and test roots is not
+seen by this rule (nor watched by `wphx dev`).
+
+`packages/cli/scripts/test-dev-comment-saves.py` checks each kind of save
+against a cold `wphx build`.
+
 `wphx dev` sends its requests to the compile server (typing, the settings
 check and the private PHP compile) with the Haxe binary itself when `haxe` on
 PATH is the Lix shim installed by npm, a link to Lix's `haxeshim.js`. The

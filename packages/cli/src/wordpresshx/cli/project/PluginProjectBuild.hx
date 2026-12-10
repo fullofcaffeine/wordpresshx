@@ -91,6 +91,7 @@ class PluginProjectBuild {
 			case Checked(_): null;
 		};
 		final phpStage = PluginPhpQuality.stageIdentity(phpEmission);
+		final commentBlind = editor == null && PluginCompilationRegistry.markup(context.bootstrap.root) == null;
 		final emission = if (editor == null) {
 			events.stageSkipped(ProjectBuild.STAGES[5], "plugin declares no blocks and no editor entries", mode);
 			phpEmission;
@@ -148,7 +149,8 @@ class PluginProjectBuild {
 					outcome: "unchanged",
 					reload: false,
 					deferredQuality: deferredQuality,
-					phpStage: phpStage
+					phpStage: phpStage,
+					commentBlind: commentBlind
 				};
 			case _:
 		}
@@ -169,7 +171,8 @@ class PluginProjectBuild {
 			outcome: publication.outcome,
 			reload: change.match(PluginFilesChanged),
 			deferredQuality: deferredQuality,
-			phpStage: phpStage
+			phpStage: phpStage,
+			commentBlind: commentBlind
 		};
 	}
 

@@ -7,10 +7,12 @@ Run it after `npm --prefix packages/cli run build`:
 
 The default executable is packages/cli/build/wphx.js, run with node.
 CI runs this script in the dev-warm lane of the haxe job and in the
-node-range job.
+node-range job. After its own checks it runs those of
+test-dev-comment-saves.py: which saves `wphx dev` does not compile at all.
 
 A comment or whitespace change in a Haxe file changes the source, so `wphx dev`
-builds again, but the generated plugin is usually the same bytes. After each
+builds again (unless only the text of line comments changed), but the
+generated plugin is usually the same bytes. After each
 rebuild, `wphx dev` compares what it built with the live generation:
 
 - the same plugin files, ZIP, plan and emission record: it writes nothing,
@@ -33,16 +35,20 @@ generation has no admitted reload adapter"; a build that needs no reload says
 "no reload" instead. The steps, with what each must do, written by hand:
 
 1. whitespace added inside a comment: unchanged, no file under
-   build/wordpress or dist rewritten (same bytes and modification times);
-2. that comment's text rewritten in place: unchanged, nothing rewritten;
-3. a comment line added: published with a new manifest, no reload; the
+   build/wordpress or dist rewritten (same bytes and modification times).
+   Only a line comment's text changed, so wphx dev compiles nothing and the
+   outcome carries the detail `comments-only` (test-dev-comment-saves.py);
+2. that comment's text rewritten in place: the same;
+3. a space added after the code of a line: compiled (no detail), unchanged,
+   nothing rewritten;
+4. a comment line added: published with a new manifest, no reload; the
    plugin folder's files are not rewritten; the plan is;
-4. a code change in the callback: published, with a reload; its PHP file
+5. a code change in the callback: published, with a reload; its PHP file
    and the private runtime manifest, which lists each runtime file's digest,
    changed;
-5. whitespace again: unchanged; then `wphx dev` stops, and `wphx build`
-   rewrites the effective inputs, which step 5 left as step 4 wrote them,
-   and leaves the plugin folder's bytes as they were.
+6. that space removed again: compiled, unchanged; then `wphx dev` stops, and
+   `wphx build` rewrites the effective inputs, which step 6 left as step 5
+   wrote them, and leaves the plugin folder's bytes as they were.
 """
 
 from __future__ import annotations
@@ -148,10 +154,16 @@ def main() -> None:
                 raise SystemExit(f"the first build of wphx dev did not publish: {session.events[-10:]}")
             live = str(payload(published[0]).get("manifestDigest"))
 
-            def unchanged_step(name: str, edit) -> None:
+            def unchanged_step(name: str, edit, comments_only: bool) -> None:
                 before_output, before_dist = files(project / OUTPUT), files(project / "dist")
+                start = len(session.events)
                 outcome, reasons = save(edit)
                 problems = []
+                compiled = any(value.get("event") == "stage-started" and value.get("stage") == "haxe-typing-and-plan" for value in session.events[start:])
+                if comments_only and (compiled or payload(outcome).get("detail") != "comments-only"):
+                    problems.append(f"expected no compile and the detail comments-only, got compiled={compiled} {payload(outcome).get('detail')}")
+                if not comments_only and (not compiled or "detail" in payload(outcome)):
+                    problems.append(f"expected a compile without a detail, got compiled={compiled} {payload(outcome).get('detail')}")
                 if outcome.get("event") != "build-published" or payload(outcome).get("reason") != "unchanged":
                     problems.append(f"expected build-published with the reason unchanged, got {outcome.get('event')} {payload(outcome).get('reason')}")
                 if payload(outcome).get("manifestDigest") != live:
@@ -162,8 +174,21 @@ def main() -> None:
                     problems.append("a file under build/wordpress or dist was written")
                 check(name, problems)
 
-            unchanged_step("whitespace inside a comment publishes nothing and asks for no reload", lambda: warm.replace(kitchen, "// note 0", "//  note 0"))
-            unchanged_step("a comment rewritten in place publishes nothing and asks for no reload", lambda: warm.replace(kitchen, "//  note 0", "// note 1"))
+            unchanged_step(
+                "whitespace inside a comment compiles nothing, publishes nothing and asks for no reload",
+                lambda: warm.replace(kitchen, "// note 0", "//  note 0"),
+                True,
+            )
+            unchanged_step(
+                "a comment rewritten in place compiles nothing, publishes nothing and asks for no reload",
+                lambda: warm.replace(kitchen, "//  note 0", "// note 1"),
+                True,
+            )
+            unchanged_step(
+                "a space after code compiles, publishes nothing and asks for no reload",
+                lambda: warm.replace(kitchen, "final class Kitchen {\n", "final class Kitchen { \n"),
+                False,
+            )
 
             plugin_before, plan_before = files(project / PLUGIN), (project / PLAN).read_bytes()
             outcome, reasons = save(lambda: warm.replace(kitchen, "// note 1\n", "// note 1\n// note 2\n"))
@@ -198,7 +223,7 @@ def main() -> None:
             live = str(payload(outcome).get("manifestDigest"))
 
             inputs_before = (project / EFFECTIVE_INPUTS).read_bytes()
-            unchanged_step("whitespace again publishes nothing", lambda: warm.replace(kitchen, "// note 2", "//  note 2"))
+            unchanged_step("that space removed compiles and publishes nothing", lambda: warm.replace(kitchen, "final class Kitchen { \n", "final class Kitchen {\n"), False)
             problems = [] if (project / EFFECTIVE_INPUTS).read_bytes() == inputs_before else ["the effective inputs were rewritten"]
             check("the effective inputs keep naming the last published source", problems)
         finally:
@@ -227,3 +252,5 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+    # A dedicated CI step would be cleaner; until the workflow has one, this script's step runs it.
+    import_module("test-dev-comment-saves").main()
