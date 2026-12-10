@@ -24,9 +24,13 @@ class ServiceSupervisor {
 	var restartTransition = false;
 	var stopping = false;
 
-	public function new(eventStream:CliEventStream, onFatal:CliFailure->Void) {
+	/** Set by `wphx dev --fresh` until the first service start of the session, so a restart does not delete the site again. **/
+	var freshSite:Bool;
+
+	public function new(eventStream:CliEventStream, onFatal:CliFailure->Void, freshSite:Bool) {
 		events = new DevelopmentEvents(eventStream);
 		this.onFatal = onFatal;
+		this.freshSite = freshSite;
 	}
 
 	public function reconcile(nextProject:DevelopmentProject, nextPlan:DevelopmentPlan, callback:Null<CliFailure>->Void):Void {
@@ -141,8 +145,10 @@ class ServiceSupervisor {
 				}
 				events.starting(service);
 				var started:RunningService;
+				final fresh = freshSite;
+				freshSite = false;
 				try {
-					started = RunningService.start(currentProject, service, port, reload, events, serviceFailure);
+					started = RunningService.start(currentProject, service, port, reload, events, serviceFailure, fresh);
 				} catch (failure:CliFailure) {
 					reloads.remove(service.id);
 					allocator.release(port);

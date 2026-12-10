@@ -18,6 +18,7 @@ class CliArguments {
 		var profile:Null<String> = null;
 		var json = false;
 		var dryRun = false;
+		var fresh = false;
 		var services:Null<String> = null;
 		var whyPath:Null<String> = null;
 		final positionals:Array<String> = [];
@@ -36,6 +37,12 @@ class CliArguments {
 						usage("--dry-run may be supplied only once");
 					}
 					dryRun = true;
+					index++;
+				case "--fresh":
+					if (fresh) {
+						usage("--fresh may be supplied only once");
+					}
+					fresh = true;
 					index++;
 				case "--project", "--profile", "--services":
 					if (index + 1 >= arguments.length) {
@@ -87,6 +94,9 @@ class CliArguments {
 		if (services != null && command != "dev") {
 			usage("--services is supported only by dev");
 		}
+		if (fresh && (command != "dev" || services != null)) {
+			usage("--fresh is supported only by dev with its WordPress site, so not with --services=none");
+		}
 		if (command != "inspect" && positionals.length != 0) {
 			usage(command + " does not accept positional arguments");
 		}
@@ -97,12 +107,12 @@ class CliArguments {
 			positionals.push("provenance");
 			positionals.push(whyPath);
 		}
-		return new CliInvocation(command, projectPath, profile, json, dryRun, services, positionals);
+		return new CliInvocation(command, projectPath, profile, json, dryRun, services, fresh, positionals);
 	}
 
 	static function usage<T>(message:String):T {
 		throw new CliFailure("WPHX0001", message, 2, "command", null, [
-			"Use: wphx <build|check|test|inspect|clean|doctor|dev> [--project <path>] [--profile <id>] [--json]; inspect also accepts --why <generated-path>."
+			"Use: wphx <build|check|test|inspect|clean|doctor|dev> [--project <path>] [--profile <id>] [--json]; inspect also accepts --why <generated-path>; dev also accepts --services=none or --fresh."
 		]);
 	}
 }

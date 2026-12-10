@@ -203,9 +203,10 @@ validates the complete private generation without writing; `build` atomically
 publishes three readable PHP files plus an installable plugin ZIP,
 `dist/<slug>.zip` (see
 [Installable plugin ZIP](#installable-plugin-zip)); and plain `dev` reuses the
-same transaction through the managed Haxe compile server, starts a fresh exact
-WordPress 7.0/MariaDB development runtime, and installs and activates the
-plugin. No additional service declaration or maintained PHP, JavaScript,
+same transaction through the managed Haxe compile server, starts an exact
+WordPress 7.0/MariaDB development site, installs it on first use, and
+activates the plugin ([The development WordPress
+site](#the-development-wordpress-site)). No additional service declaration or maintained PHP, JavaScript,
 WordPress JSON, Compose, or raw target segment is required. `dev
 --services=none` is the explicit compile/watch-only opt-out. The CLI package
 is not published; [build it from this checkout](#build-wphx-from-this-checkout).
@@ -413,7 +414,8 @@ build.
 project-bound Haxe wait cache when its lease is safe, watches the authenticated
 effective-input graph, and serializes coalesced rebuilds. Failed rebuilds keep
 the exact last-good manifest live. `wphx dev --services=none` is the explicit
-compile/watch-only form.
+compile/watch-only form, and `wphx dev --fresh` replaces the kept WordPress
+site with a new, empty one.
 
 A new file-system subscription does not report changes at once. On macOS,
 Node watches all directories through one FSEvents stream, and each new
@@ -610,10 +612,12 @@ no-op. It mounts that tree read-only, mounts the generated development MU
 adapter as a private read-only directory, and gives the adapter's secret-free
 source the same container-readable modes. Runtime URLs and the reload capability
 remain environment-only; private Compose/bootstrap files remain `0600`. The
-provider performs a private fresh install and activation and
-exposes readiness only after the plugin is active. A generated healthcheck
-also gates the installer on the complete pinned-image core, MU-adapter, and
-plugin file set, so process creation alone is never treated as distribution
+provider installs the site privately on first use, activates the plugin on
+every start, and exposes readiness only after the plugin is active. A
+generated healthcheck also gates the installer on the complete pinned-image
+core, MU-adapter, and plugin file set, and on a `wp-config.php` that ends with
+its `wp-settings.php` require (the image writes that file after copying
+WordPress), so process creation alone is never treated as distribution
 readiness. The ready
 event then requires the flushed installer sentinel, HTTP `2xx`, and the exact
 active-plugin response header at WordPress's `send_headers` boundary. Timeout
@@ -643,20 +647,69 @@ next three lines give its admin login:
 ```
 
 The `service-ready` JSON event carries the same values as
-`adminLogin: {url, user, password}`. The password is 32 bytes from Node's
-cryptographic random generator, written as hexadecimal, and is new each time
-the site is installed: on each start of `wphx dev`, and after a restart of a
-crashed site. If the site was already installed, the installer sets the admin
-password to the printed one, or stops when the admin user is missing. The
-password is not written to the Compose or bootstrap files: `docker compose`
-gets it in its environment and passes it to the environment of the site's
-`bootstrap` container. That container lasts as long as the site, so anyone
-who can use Docker on the machine can read the password with `docker
-inspect`. This was already so before the password was printed. The site
-listens on 127.0.0.1 only, and Ctrl-C deletes it with its database.
-The password is printed so that the developer who started `wphx dev` can log
-in; anything that records the output, such as a CI log, records it too.
-Content does not survive a restart yet (`wordpresshx-sdk-plan.6.7`).
+`adminLogin: {url, user, password}`. Each start of the same site prints the
+same password ([The development WordPress
+site](#the-development-wordpress-site)).
+
+### The development WordPress site
+
+The site that `wphx dev` installs for a plugin belongs to the project
+directory, and a stop keeps it:
+
+- **Content.** Ctrl-C stops the site's containers and removes its network,
+  and keeps its three Docker volumes: the database, `wp-content` (uploads,
+  and plugins and themes installed in wp-admin) and the WordPress files. The
+  next `wphx dev` in the same directory starts the same site, with its posts,
+  uploads and settings, and a browser that was logged in stays logged in.
+- **Password.** The admin password is 32 bytes from Node's cryptographic
+  random generator, written as hexadecimal. wphx makes it when it creates the
+  site and keeps it, with the site's two database passwords, in
+  `.wphx/runtime/<site>.site.json` (mode `0600`), where `<site>` is the
+  site's Docker Compose project, `wphx-<project ID>-<12 hexadecimal
+  characters>-wordpress`. The `.gitignore` that `wphx new` writes keeps
+  `.wphx/runtime/` out of Git. If the password was changed in wp-admin, the
+  installer sets it back to the printed one; it stops when the admin user is
+  missing. The passwords are not written to the Compose or bootstrap files:
+  `docker compose` gets them in its environment and passes them to the
+  site's containers, so anyone who can use Docker on the machine can read
+  them with `docker inspect` while the site runs. The site listens on
+  127.0.0.1 only. The admin password is printed so that the developer who
+  started `wphx dev` can log in; anything that records the output, such as a
+  CI log, records it too. The database passwords are not printed.
+- **Starting over.** `wphx dev --fresh` deletes the site's containers,
+  volumes and passwords, then installs a new site with a new admin password.
+  wphx does the same when `.site.json` is missing or unreadable, because
+  MariaDB keeps the passwords that it was first started with. `--fresh`
+  cannot be combined with `--services=none`.
+- **Deleting a site.** `wphx dev` has no option that deletes a site without
+  starting a new one. Before you remove a project directory, run `docker
+  compose --project-name <site> down --volumes` in `.wphx/runtime`; `docker
+  volume ls --filter label=dev.wordpresshx.owned=true` lists the volumes of
+  every kept site. The WordPress files volume is named after the pinned
+  WordPress image. A wphx that pins another image starts the site from that
+  image's files with the same database and `wp-content` (wp-admin may then
+  ask to update the database, and browsers log in again), and the volume of
+  the old image's files stays until `--fresh` or that command removes it.
+- **One `wphx dev` per site.** A lock file next to `.site.json` names the
+  process that runs the site. A second `wphx dev` in the same directory
+  reports `WPHX2333` and starts no WordPress; its builds and watching still
+  run. A lock left by a `wphx dev` that was killed does not stop the next
+  start.
+
+A site declared with `Dev.wordpress()`, which wphx does not install, is not
+kept: it starts empty, with a new database password, and Ctrl-C deletes it
+with its volumes.
+
+`scripts/scaffold/test-plugin-production.py` checks this with WordPress 7.0
+and MariaDB in Docker: a first session logs in with the printed password,
+publishes a post and uploads a file through the REST API; after Ctrl-C the
+containers and network are gone and the volumes remain; with a killed
+session's lock and Compose file left in place, a restart prints the same
+password, keeps the first browser logged in, and serves the post and the
+file; a second `wphx dev` in the project gets `WPHX2333` while the site keeps
+running; `wphx dev --fresh` prints a new password, refuses the old one, and
+serves neither the post nor the file. The `service-ready` events are checked
+against `schemas/cli-event.schema.json`.
 
 ### Project layout
 

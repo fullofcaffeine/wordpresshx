@@ -85,7 +85,7 @@ class DevEngine {
 		this.events = events;
 		this.compiler = new ManagedCompiler(message -> warning(message), message -> note(message), message -> serverWrong(message));
 		this.watcher = new WatchGraph(context.bootstrap.root, path -> changed(path), message -> watcherProblem(message));
-		this.services = new ServiceSupervisor(events, failure -> serviceFatal(failure));
+		this.services = new ServiceSupervisor(events, failure -> serviceFatal(failure), invocation.fresh);
 	}
 
 	function begin():Void {

@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import hashlib
+import http.cookiejar
+import importlib.util
 import json
 import os
 import queue
@@ -17,9 +19,11 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
-from typing import Callable
+from typing import Callable, NamedTuple
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -50,6 +54,17 @@ PHP_QUALITY_TOOLS = (
 WORDPRESS_STUBS_SHA256 = (
     "1fa69deee70f8a1be7e3a0498327ca16e36ee2b5c243a5b2ab1926bec456fd44"
 )
+
+
+def load_project_cli_contract():
+    """scripts/project-cli/test-contract.py, for its ClosedSchemaValidator."""
+    spec = importlib.util.spec_from_file_location(
+        "project_cli_contract", ROOT / "scripts/project-cli/test-contract.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def canonical(value: object) -> bytes:
@@ -174,7 +189,9 @@ class Runtime:
 
 
 class DevSession:
-    def __init__(self, runtime: Runtime, project: Path, *, services: bool = False) -> None:
+    def __init__(
+        self, runtime: Runtime, project: Path, *, services: bool = False, fresh: bool = False
+    ) -> None:
         self.events: list[dict[str, object]] = []
         self.stdout_lines: list[str] = []
         self.stderr_lines: list[str] = []
@@ -182,6 +199,8 @@ class DevSession:
         arguments = ["node", str(runtime.entry), "dev"]
         if not services:
             arguments.append("--services=none")
+        if fresh:
+            arguments.append("--fresh")
         arguments.extend(["--project", str(project), "--json"])
         self.process = subprocess.Popen(
             arguments,
@@ -261,6 +280,76 @@ class DevSession:
             f"stdout:{''.join(self.stdout_lines)}\n"
             f"stderr:{''.join(self.stderr_lines)}"
         )
+
+
+class WordPressAdmin:
+    """An administrator logged in to a dev site the way a browser does it.
+
+    wp-login.php sets its test cookie on GET and wants it back with the
+    form POST; admin-ajax.php then gives the REST nonce of that session.
+    """
+
+    def __init__(self, origin: str, user: str, password: str) -> None:
+        self.origin = origin.rstrip("/")
+        self.cookies = http.cookiejar.CookieJar()
+        self.opener = urllib.request.build_opener(
+            urllib.request.HTTPCookieProcessor(self.cookies)
+        )
+        with self.opener.open(self.origin + "/wp-login.php", timeout=30) as response:
+            response.read()
+        form = urllib.parse.urlencode(
+            {
+                "log": user,
+                "pwd": password,
+                "wp-submit": "Log In",
+                "redirect_to": self.origin + "/wp-admin/",
+                "testcookie": "1",
+            }
+        ).encode()
+        with self.opener.open(
+            self.origin + "/wp-login.php", data=form, timeout=30
+        ) as response:
+            response.read()
+        self.logged_in = any(
+            cookie.name.startswith("wordpress_logged_in_") for cookie in self.cookies
+        )
+        self.nonce = ""
+        if self.logged_in:
+            with self.opener.open(
+                self.origin + "/wp-admin/admin-ajax.php?action=rest-nonce", timeout=30
+            ) as response:
+                self.nonce = response.read().decode().strip()
+            assert re.fullmatch(r"[0-9a-f]{10}", self.nonce), self.nonce
+
+    def still_logged_in(self, origin: str) -> bool:
+        """Whether this browser's cookies still open wp-admin (cookies do not depend on the port)."""
+        with self.opener.open(origin.rstrip("/") + "/wp-admin/profile.php", timeout=30) as response:
+            response.read()
+            return "wp-login.php" not in response.geturl()
+
+    def rest(self, route: str, body: bytes, headers: dict[str, str]) -> dict[str, object]:
+        assert self.logged_in
+        request = urllib.request.Request(
+            self.origin + "/?rest_route=" + route,
+            data=body,
+            headers={"X-WP-Nonce": self.nonce, **headers},
+            method="POST",
+        )
+        with self.opener.open(request, timeout=30) as response:
+            assert response.status == 201, response.status
+            value = json.loads(response.read())
+        assert isinstance(value, dict)
+        return value
+
+
+def http_get(url: str) -> tuple[int, bytes]:
+    try:
+        with urllib.request.urlopen(
+            urllib.request.Request(url, headers={"Cache-Control": "no-cache"}), timeout=30
+        ) as response:
+            return response.status, response.read()
+    except urllib.error.HTTPError as error:
+        return error.code, error.read()
 
 
 class ReloadProbe:
@@ -1351,6 +1440,42 @@ def container_volume_names(container_ids: list[str]) -> list[str]:
     return sorted(result)
 
 
+def assert_site_kept(project_name: str, volume_names: list[str]) -> None:
+    """After a stop, the site's containers and network are gone and its volumes are kept."""
+    for kind in ("container", "network"):
+        assert docker_resource_ids(project_name, kind) == [], (
+            f"owned Docker {kind} resources survived shutdown"
+        )
+    kept = subprocess.run(
+        [
+            "docker",
+            "volume",
+            "ls",
+            "--format",
+            "{{.Name}}",
+            "--filter",
+            f"label=com.docker.compose.project={project_name}",
+        ],
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    assert sorted(kept.stdout.split()) == volume_names, (kept.stdout, volume_names)
+
+
+def remove_site(project: Path, project_name: str) -> None:
+    """Test cleanup: delete the site's volumes and stored passwords, which a stop keeps."""
+    subprocess.run(
+        ["docker", "compose", "--project-name", project_name, "down", "--volumes"],
+        cwd=project / ".wphx/runtime",
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    (project / ".wphx/runtime" / f"{project_name}.site.json").unlink(missing_ok=True)
+    assert_docker_cleanup(project_name, [])
+
+
 def assert_docker_cleanup(project_name: str, volume_names: list[str]) -> None:
     for kind in ("container", "network", "volume"):
         assert docker_resource_ids(project_name, kind) == [], (
@@ -1479,6 +1604,54 @@ def assert_waits_for_complete_config(
     ], (result.stdout, result.stderr)
 
 
+class KeptSite(NamedTuple):
+    """What the first dev session left in its site, for the next sessions to find."""
+
+    compose_project: str
+    volume_names: list[str]
+    password: str
+    admin: WordPressAdmin
+    post_id: int
+    post_title: str
+    media_path: str
+    media_bytes: bytes
+
+
+def add_site_content(origin: str, password: str) -> tuple[WordPressAdmin, int, str, str, bytes]:
+    """Log in as the printed administrator, publish a post and upload a file."""
+    admin = WordPressAdmin(origin, "wordpresshx_admin", password)
+    assert admin.logged_in, "the printed admin password did not log in"
+    title = "Kept across restarts"
+    post = admin.rest(
+        "/wp/v2/posts",
+        json.dumps({"title": title, "status": "publish", "content": "typed news"}).encode(),
+        {"Content-Type": "application/json"},
+    )
+    media_bytes = b"wphx dev keeps uploads\n"
+    media = admin.rest(
+        "/wp/v2/media",
+        media_bytes,
+        {
+            "Content-Type": "text/plain",
+            "Content-Disposition": "attachment; filename=wphx-kept.txt",
+        },
+    )
+    media_path = urllib.parse.urlsplit(str(media["source_url"])).path
+    assert media_path.startswith("/wp-content/uploads/"), media_path
+    assert http_get(origin + media_path) == (200, media_bytes)
+    post_id = post["id"]
+    assert isinstance(post_id, int)
+    return admin, post_id, title, media_path, media_bytes
+
+
+def site_secrets(project: Path, compose_project: str) -> list[str]:
+    """The secrets wphx dev stores for the site, in its private file."""
+    path = project / ".wphx/runtime" / f"{compose_project}.site.json"
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    record = json.loads(path.read_text())
+    return [value for value in record.values() if isinstance(value, str) and len(value) >= 32]
+
+
 def real_wordpress_dev_cycle(
     runtime: Runtime,
     project: Path,
@@ -1486,7 +1659,7 @@ def real_wordpress_dev_cycle(
     stable_source: str,
     root_php: Path,
     plugin: Path,
-) -> None:
+) -> KeptSite:
     secret = "wordpresshx-sdk044-private-database-secret"
     previous_secret = runtime.environment.get("WP_DB_PASSWORD")
     runtime.environment["WP_DB_PASSWORD"] = secret
@@ -1494,6 +1667,8 @@ def real_wordpress_dev_cycle(
     reload_probe: ReloadProbe | None = None
     compose_project = ""
     volume_names: list[str] = []
+    admin_password = ""
+    content: tuple[WordPressAdmin, int, str, str, bytes] | None = None
     wordpress_image = ""
     wordpress_health_source = ""
     bootstrap_source = ""
@@ -1530,6 +1705,7 @@ def real_wordpress_dev_cycle(
         assert admin_login["url"] == ready_url.rstrip("/") + "/wp-admin/", admin_login
         assert admin_login["user"] == "wordpresshx_admin", admin_login
         assert re.fullmatch(r"[0-9a-f]{64}", admin_login["password"]) is not None
+        admin_password = admin_login["password"]
 
         request = urllib.request.Request(ready_url, headers={"Cache-Control": "no-cache"})
         with urllib.request.urlopen(request, timeout=20) as response:
@@ -1577,9 +1753,10 @@ def real_wordpress_dev_cycle(
         assert compose["networks"]["default"]["labels"][
             "dev.wordpresshx.owned"
         ] == "true"
-        assert compose["volumes"]["wordpress-data"]["labels"][
-            "dev.wordpresshx.owned"
-        ] == "true"
+        # The WordPress files, wp-content and the database; a stop keeps all three.
+        assert len(compose["volumes"]) == 3, compose["volumes"]
+        for declared in compose["volumes"].values():
+            assert declared["labels"]["dev.wordpresshx.owned"] == "true"
         wordpress = compose["services"]["wordpress"]
         bootstrap = compose["services"]["bootstrap"]
         assert wordpress["ports"][0].startswith("127.0.0.1:")
@@ -1714,8 +1891,14 @@ def real_wordpress_dev_cycle(
             and value["payload"].get("serviceId") == "wordpress"
         ]
 
+        content = add_site_content(origin, admin_password)
+
         serialized_events = "".join(session.stdout_lines).encode()
         assert secret.encode() not in serialized_events
+        # The admin password is printed; the database passwords are not.
+        for stored in site_secrets(project, compose_project):
+            if stored != admin_password:
+                assert stored.encode() not in serialized_events
         assert str(compose_path).encode() not in serialized_events
         for root_name in ("build", "dist"):
             for value in snapshot(project / root_name).values():
@@ -1737,7 +1920,8 @@ def real_wordpress_dev_cycle(
                 runtime.environment["WP_DB_PASSWORD"] = previous_secret
 
     assert compose_project
-    assert_docker_cleanup(compose_project, volume_names)
+    assert content is not None
+    assert_site_kept(compose_project, volume_names)
     assert_waits_for_complete_config(
         wordpress_image,
         wordpress_health_source,
@@ -1745,14 +1929,101 @@ def real_wordpress_dev_cycle(
         "typed-news/typed-news.php",
     )
     runtime_directory = project / ".wphx/runtime"
-    # wphx dev leaves nothing behind there except the passing PHP quality
-    # result that its published builds store for the next build to reuse.
-    leftovers = sorted(path.name for path in runtime_directory.iterdir()) if runtime_directory.exists() else []
-    assert leftovers in ([], ["php-quality-reuse.json"]), leftovers
+    # wphx dev leaves nothing behind there except the site's stored passwords
+    # and the passing PHP quality result that its published builds store for
+    # the next build to reuse.
+    leftovers = sorted(path.name for path in runtime_directory.iterdir())
+    site_file = f"{compose_project}.site.json"
+    assert leftovers in ([site_file], ["php-quality-reuse.json", site_file]), leftovers
     positive_before_restore = runtime.positive
     runtime.command(project, "build")
     runtime.positive = positive_before_restore
     assert "Version: 1.2.3" in root_php.read_text()
+    return KeptSite(compose_project, volume_names, admin_password, *content)
+
+
+def wait_for_site(session: DevSession) -> dict[str, object]:
+    _, ready = session.wait_for(
+        "service-ready",
+        predicate=lambda value: value["payload"].get("serviceId") == "wordpress",
+        timeout=300,
+    )
+    session.wait_for("watch-ready", timeout=30)
+    return ready["payload"]
+
+
+def real_wordpress_site_kept(runtime: Runtime, project: Path, site: KeptSite) -> None:
+    """A restart finds the same site; --fresh starts an empty one with a new password."""
+    contract = load_project_cli_contract()
+    validator = contract.ClosedSchemaValidator(
+        json.loads((ROOT / "schemas/cli-event.schema.json").read_text())
+    )
+    # --fresh resets the site that wphx dev starts, so it needs dev with services.
+    runtime.invoke(["build", "--fresh", "--project", str(project)], expected=2)
+    runtime.invoke(["dev", "--fresh", "--services=none", "--project", str(project)], expected=2)
+
+    # What a wphx dev that was killed leaves: its lock, naming a process that
+    # has ended, and its Compose file. Neither may stop the next start.
+    ended = subprocess.Popen(["true"])
+    ended.wait()
+    runtime_directory = project / ".wphx/runtime"
+    (runtime_directory / f"{site.compose_project}.lock").write_text(f"{ended.pid}\n")
+    (runtime_directory / f"{site.compose_project}.compose.json").write_text("left by a killed wphx dev\n")
+
+    session = DevSession(runtime, project, services=True)
+    try:
+        ready = wait_for_site(session)
+        login = ready["adminLogin"]
+        assert login["password"] == site.password, "a restart changed the admin password"
+        origin = str(ready["url"]).rstrip("/")
+        # The browser that logged in during the first session is still logged in.
+        assert site.admin.still_logged_in(origin), "a restart logged the administrator out"
+        assert WordPressAdmin(origin, "wordpresshx_admin", site.password).logged_in
+        status, body = http_get(origin + f"/?rest_route=/wp/v2/posts/{site.post_id}")
+        assert status == 200, (status, body)
+        assert json.loads(body)["title"]["rendered"] == site.post_title
+        assert http_get(origin + site.media_path) == (200, site.media_bytes)
+        compose_files = list((project / ".wphx/runtime").glob("wphx-*.compose.json"))
+        assert [path.name for path in compose_files] == [f"{site.compose_project}.compose.json"]
+        ready_events = [value for value in session.events if value["event"] == "service-ready"]
+
+        # A second wphx dev in the same project must not take over the running site.
+        second = DevSession(runtime, project, services=True)
+        try:
+            second.wait_for(
+                "diagnostic",
+                predicate=lambda value: value["payload"].get("diagnostic", {}).get("code")
+                == "WPHX2333",
+                timeout=120,
+            )
+            second.wait_for("watch-ready", timeout=30)
+            assert not [value for value in second.events if value["event"] == "service-ready"]
+        finally:
+            second.stop(timeout=60)
+        assert http_get(origin + site.media_path) == (200, site.media_bytes)
+    finally:
+        session.stop(timeout=60)
+    assert_site_kept(site.compose_project, site.volume_names)
+
+    session = DevSession(runtime, project, services=True, fresh=True)
+    try:
+        ready = wait_for_site(session)
+        password = ready["adminLogin"]["password"]
+        assert re.fullmatch(r"[0-9a-f]{64}", password) is not None
+        assert password != site.password, "--fresh kept the old admin password"
+        origin = str(ready["url"]).rstrip("/")
+        assert not WordPressAdmin(origin, "wordpresshx_admin", site.password).logged_in
+        assert WordPressAdmin(origin, "wordpresshx_admin", password).logged_in
+        status, body = http_get(origin + f"/?rest_route=/wp/v2/posts/{site.post_id}")
+        assert status == 404, (status, body)
+        # The plain permalinks of a new site can answer a missing path with a page; the file must be gone.
+        assert http_get(origin + site.media_path) != (200, site.media_bytes)
+        ready_events += [value for value in session.events if value["event"] == "service-ready"]
+    finally:
+        session.stop(timeout=60)
+    for event in ready_events:
+        validator.validate(event)
+    remove_site(project, site.compose_project)
 
 
 def run(runtime_root: Path) -> dict[str, object]:
@@ -2024,7 +2295,7 @@ def run(runtime_root: Path) -> dict[str, object]:
         dev_cycle(runtime, first, source_path, good_source, root_php)
         assert_public_plugin_permissions(plugin)
         reject_unowned_plugin_entry(runtime, first, plugin)
-        real_wordpress_dev_cycle(
+        kept_site = real_wordpress_dev_cycle(
             runtime,
             first,
             source_path,
@@ -2032,6 +2303,7 @@ def run(runtime_root: Path) -> dict[str, object]:
             root_php,
             plugin,
         )
+        real_wordpress_site_kept(runtime, first, kept_site)
 
         # The SDK owns the wordpresshx package: a project module there is refused,
         # whether it replaces an API module or a std class that the API modules use

@@ -45,8 +45,13 @@ class WordPressProvider {
 		"USERPROFILE"
 	];
 
+	/**
+		`fresh` (from `wphx dev --fresh`) deletes the kept site of a plugin
+		before it starts. A site that wphx does not install, declared with
+		`Dev.wordpress()`, starts empty and is deleted on every stop.
+	**/
 	public static function launch(project:DevelopmentProject, service:DevelopmentService, port:Int, workingDirectory:String,
-			environment:DynamicAccess<String>, reload:Null<WordPressReloadAdapter>):DevelopmentProcessLaunch {
+			environment:DynamicAccess<String>, reload:Null<WordPressReloadAdapter>, fresh:Bool):DevelopmentProcessLaunch {
 		if (project.profileId != "wp70-release") {
 			return invalid("the built-in WordPress provider has no exact image mapping for profile " + project.profileId);
 		}
@@ -58,24 +63,11 @@ class WordPressProvider {
 
 		final configuredPassword = environment.get("WP_DB_PASSWORD");
 		environment.remove("WP_DB_PASSWORD");
-		environment.set(INTERNAL_PASSWORD, configuredPassword == null
-			|| configuredPassword.length == 0 ? randomPassword() : configuredPassword);
-		environment.set(INTERNAL_ROOT_PASSWORD, randomPassword());
 		if (reload == null) {
 			return invalid("requires its derived browser reload adapter");
 		}
 		environment.set(INTERNAL_RELOAD_CLIENT, reload.clientUrl);
 		environment.set(INTERNAL_RELOAD_EVENTS, reload.eventsUrl);
-		final deployablePlugin = project.deployablePlugin;
-		var adminLogin:Null<WordPressAdminLogin> = null;
-		if (deployablePlugin != null) {
-			// Each launch installs a new site, so each gets a new password; wphx dev prints it.
-			adminLogin = {user: WordPressBootstrapAdapter.ADMIN_USER, password: randomPassword()};
-			environment.set(INTERNAL_ADMIN_PASSWORD, adminLogin.password);
-			environment.set(INTERNAL_PLUGIN_ENTRY, deployablePlugin.entry);
-			environment.set(INTERNAL_SITE_TITLE, project.projectId);
-			environment.set(INTERNAL_SITE_URL, "http://127.0.0.1:" + Std.string(port));
-		}
 		final hostEnvironment = NodeGlobals.process().env;
 		for (name in EXECUTOR_ENVIRONMENT) {
 			final value = hostEnvironment.get(name);
@@ -83,13 +75,41 @@ class WordPressProvider {
 				environment.set(name, value);
 			}
 		}
-		final processIdentity = project.toolchainSha256.substr(0, 12) + "-" + Std.string(NodeGlobals.process().pid);
-		final projectName = "wphx-" + processIdentity + "-" + safeName(service.id).substr(0, 24);
-		final composePath = Path.join(project.root, ".wphx/runtime/" + projectName + ".compose.json");
-		final pluginDirectory = Path.join(project.root, ".wphx/runtime/" + projectName + ".mu-plugins");
+		final runtimeDirectory = Path.join(project.root, ".wphx/runtime");
+		final deployablePlugin = project.deployablePlugin;
+		var adminLogin:Null<WordPressAdminLogin> = null;
+		var site:Null<WordPressSite> = null;
+		final projectName = if (deployablePlugin != null) {
+			final kept = WordPressSite.open(project, service, runtimeDirectory, environment, fresh);
+			site = kept;
+			environment.set(INTERNAL_PASSWORD, kept.databasePassword);
+			environment.set(INTERNAL_ROOT_PASSWORD, kept.databaseRootPassword);
+			// The site keeps its password until --fresh; wphx dev prints it.
+			adminLogin = {user: WordPressBootstrapAdapter.ADMIN_USER, password: kept.adminPassword};
+			environment.set(INTERNAL_ADMIN_PASSWORD, kept.adminPassword);
+			environment.set(INTERNAL_PLUGIN_ENTRY, deployablePlugin.entry);
+			environment.set(INTERNAL_SITE_TITLE, project.projectId);
+			environment.set(INTERNAL_SITE_URL, "http://127.0.0.1:" + Std.string(port));
+			kept.name;
+		} else {environment.set(INTERNAL_PASSWORD, configuredPassword == null
+			|| configuredPassword.length == 0 ? randomPassword() : configuredPassword);
+			environment.set(INTERNAL_ROOT_PASSWORD, randomPassword());
+			"wphx-"
+			+ project.toolchainSha256.substr(0, 12)
+			+ "-"
+			+ Std.string(NodeGlobals.process().pid)
+			+ "-"
+			+ safeName(service.id).substr(0, 24);
+		};
+		final composePath = Path.join(runtimeDirectory, projectName + ".compose.json");
+		final pluginDirectory = Path.join(runtimeDirectory, projectName + ".mu-plugins");
 		final pluginPath = Path.join(pluginDirectory, "wordpresshx-dev-reload.php");
-		final bootstrapPath = Path.join(project.root, ".wphx/runtime/" + projectName + ".bootstrap.php");
+		final bootstrapPath = Path.join(runtimeDirectory, projectName + ".bootstrap.php");
 		try {
+			if (site != null) {
+				// Files that a wphx dev which ended without stopping left; this one holds the site's lock.
+				removeRuntimeFiles(composePath, pluginPath, bootstrapPath, pluginDirectory);
+			}
 			Fs.mkdirSync(pluginDirectory, CONTAINER_READABLE_DIRECTORY_MODE);
 			Fs.writeFileSync(pluginPath, WordPressReloadAdapter.pluginSource(), {
 				encoding: "utf8",
@@ -110,6 +130,9 @@ class WordPressProvider {
 			});
 		} catch (_:Exception) {
 			removeRuntimeFiles(composePath, pluginPath, bootstrapPath, pluginDirectory);
+			if (site != null) {
+				site.release();
+			}
 			return invalid("could not create its private generated Compose configuration");
 		}
 
@@ -128,7 +151,7 @@ class WordPressProvider {
 			workingDirectory: workingDirectory,
 			environment: environment,
 			ownership: DirectChild,
-			cleanup: done -> cleanup(commonArguments, workingDirectory, environment, composePath, pluginPath, bootstrapPath, pluginDirectory, done),
+			cleanup: done -> cleanup(commonArguments, workingDirectory, environment, composePath, pluginPath, bootstrapPath, pluginDirectory, site, done),
 			adminLogin: adminLogin
 		};
 	}
@@ -241,9 +264,23 @@ class WordPressProvider {
 			field("WPHX_INTERNAL_WORDPRESS_SITE_TITLE", interpolation(INTERNAL_SITE_TITLE)),
 			field("WPHX_INTERNAL_WORDPRESS_SITE_URL", interpolation(INTERNAL_SITE_URL))
 		]);
+		// The site's volumes, which a stop keeps: the WordPress files, named
+		// after the image so that a new image gets its own copy; wp-content,
+		// with uploads and anything installed in wp-admin; and the database.
+		final coreVolume = "wordpress-" + WORDPRESS_IMAGE.substr(WORDPRESS_IMAGE.indexOf("@sha256:") + "@sha256:".length, 12);
 		final wordpressData = object([
-			field("source", text("wordpress-data")),
+			field("source", text(coreVolume)),
 			field("target", text("/var/www/html")),
+			field("type", text("volume"))
+		]);
+		final contentData = object([
+			field("source", text("wp-content")),
+			field("target", text("/var/www/html/wp-content")),
+			field("type", text("volume"))
+		]);
+		final databaseData = object([
+			field("source", text("database")),
+			field("target", text("/var/lib/mysql")),
 			field("type", text("volume"))
 		]);
 		final reloadVolume = object([
@@ -291,26 +328,28 @@ class WordPressProvider {
 					field("image", text(WORDPRESS_IMAGE)),
 					field("labels", labels),
 					field("stop_grace_period", text("1s")),
-					field("volumes", array([wordpressData, reloadVolume, pluginVolume, bootstrapVolume]))
+					field("volumes", array([wordpressData, contentData, reloadVolume, pluginVolume, bootstrapVolume]))
 				])),
 				field("database", object([
 					field("environment", databaseEnvironment),
-					field("healthcheck", object([
-						field("interval", text("1s")),
-						field("retries", number(120)),
-						field("start_period", text("2s")),
-						field("test",
-							array([
-								text("CMD"),
-								text("healthcheck.sh"),
-								text("--connect"),
-								text("--innodb_initialized")
-							])),
-						field("timeout", text("2s"))
-					])),
+					field("healthcheck",
+						object([
+							field("interval", text("1s")),
+							field("retries", number(120)),
+							field("start_period", text("2s")),
+							field("test",
+								array([
+									text("CMD"),
+									text("healthcheck.sh"),
+									text("--connect"),
+									text("--innodb_initialized")
+								])),
+							field("timeout", text("2s"))
+						])),
 					field("image", text(DATABASE_IMAGE)),
 					field("labels", labels),
-					field("stop_grace_period", text("3s"))
+					field("stop_grace_period", text("3s")),
+					field("volumes", array([databaseData]))
 				])),
 				field("wordpress", object([
 					field("depends_on", object([field("database", object([field("condition", text("service_healthy"))]))])),
@@ -320,15 +359,20 @@ class WordPressProvider {
 					field("labels", labels),
 					field("ports", array([text("127.0.0.1:" + Std.string(port) + ":80")])),
 					field("stop_grace_period", text("3s")),
-					field("volumes", array([wordpressData, reloadVolume, pluginVolume]))
+					field("volumes", array([wordpressData, contentData, reloadVolume, pluginVolume]))
 				]))
 			])),
-			field("volumes", object([field("wordpress-data", object([field("labels", labels)]))]))
+			field("volumes", object([
+				field("database", object([field("labels", labels)])),
+				field("wp-content", object([field("labels", labels)])),
+				field(coreVolume, object([field("labels", labels)]))
+			]))
 		]);
 	}
 
+	/** Stops the site's containers; a kept site keeps its volumes and gives up its lock. **/
 	static function cleanup(commonArguments:Array<String>, workingDirectory:String, environment:DynamicAccess<String>, composePath:String, pluginPath:String,
-			bootstrapPath:String, pluginDirectory:String, done:Void->Void):Void {
+			bootstrapPath:String, pluginDirectory:String, site:Null<WordPressSite>, done:Void->Void):Void {
 		var child:Null<NodeChildProcess> = null;
 		var timer:Null<Timer> = null;
 		var settled = false;
@@ -341,10 +385,14 @@ class WordPressProvider {
 				timer.stop();
 			}
 			removeRuntimeFiles(composePath, pluginPath, bootstrapPath, pluginDirectory);
+			if (site != null) {
+				site.release();
+			}
 			done();
 		};
 		try {
-			child = ChildProcess.spawn("docker", commonArguments.concat(["down", "--remove-orphans", "--timeout", "3", "--volumes"]), {
+			final down = ["down", "--remove-orphans", "--timeout", "3"].concat(site == null ? ["--volumes"] : []);
+			child = ChildProcess.spawn("docker", commonArguments.concat(down), {
 				cwd: workingDirectory,
 				env: environment,
 				shell: false,
@@ -409,7 +457,8 @@ class WordPressProvider {
 			|| StringTools.startsWith(name, "COMPOSE_");
 	}
 
-	static function safeName(value:String):String {
+	/** `value` with every character other than a-z and 0-9 replaced by `-`, for Compose project names. **/
+	public static function safeName(value:String):String {
 		final result = new StringBuf();
 		for (index in 0...value.length) {
 			final character = value.charAt(index);

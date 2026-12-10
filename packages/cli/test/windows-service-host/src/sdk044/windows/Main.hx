@@ -51,7 +51,7 @@ class Main {
 		final context = ProjectLoader.resolve(ProjectLoader.discover(root));
 		project = DevelopmentProject.from(context);
 		events = new CliEventStream("dev", true);
-		supervisor = new ServiceSupervisor(events, onFatal);
+		supervisor = new ServiceSupervisor(events, onFatal, false);
 	}
 
 	function start(serviceId:String):Void {

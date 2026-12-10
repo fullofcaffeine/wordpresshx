@@ -155,6 +155,7 @@ if selected_lane checks; then
 	"${package_root}/src/wordpresshx/cli/project/development/WordPressBootstrapAdapter.hx" \
 	"${package_root}/src/wordpresshx/cli/project/development/WordPressProvider.hx" \
 	"${package_root}/src/wordpresshx/cli/project/development/WordPressReloadAdapter.hx" \
+	"${package_root}/src/wordpresshx/cli/project/development/WordPressSite.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginEditorBuild.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginEditorScriptAdapter.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginMarkupCompiler.hx" \
