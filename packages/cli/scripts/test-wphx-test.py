@@ -289,8 +289,10 @@ def main() -> None:
             5,
             diagnostic="WPHX7701",
             message_parts=(
-                "WPHX7701: `recipe.cards.IntroTest` uses `recipe.cards.markup.SettingsIntro` of the markup package "
-                "`recipe.cards.markup`, which the plugin's other code cannot use",
+                "`recipe.cards.IntroTest` uses `recipe.cards.markup.SettingsIntro` of the markup package "
+                "`recipe.cards.markup`, which the plugin's other code cannot use.",
+                "fix: Use `recipe.cards.markup.SettingsIntro` only in a `WordPress.plugin` registration, or move what this "
+                "code needs out of `recipe.cards.markup`.",
             ),
             position="test/recipe/cards/IntroTest.hx:5:3",
             # The error is at the field access recipe.cards.markup.SettingsIntro.render, columns 3 to 42.
