@@ -54,7 +54,7 @@ class LixHaxeBinary {
 
 	public static function find(context:ProjectContext):LixHaxeBinaryResult {
 		try {
-			final pathHaxe = firstPathHaxe();
+			final pathHaxe = firstOnPath("haxe");
 			if (pathHaxe == null) {
 				return NotShim;
 			}
@@ -105,11 +105,14 @@ class LixHaxeBinary {
 		throw new Exception("the project lock names no compiler.haxe");
 	}
 
-	/** The first `haxe` on PATH, or null; on Windows also `haxe.exe` or `haxe.cmd`, the files that npm and pnpm write there. */
-	static function firstPathHaxe():Null<String> {
+	/**
+		The first `tool` (such as `haxe`) on PATH, or null; on Windows also
+		`<tool>.exe` or `<tool>.cmd`, the files that npm and pnpm write there.
+	**/
+	public static function firstOnPath(tool:String):Null<String> {
 		final nodeProcess = NodeGlobals.process();
 		final path = nodeProcess.env.get("PATH");
-		final names = nodeProcess.platform == "win32" ? ["haxe.exe", "haxe.cmd", "haxe"] : ["haxe"];
+		final names = nodeProcess.platform == "win32" ? [tool + ".exe", tool + ".cmd", tool] : [tool];
 		for (directory in (path == null ? "" : path).split(Path.delimiter)) {
 			if (directory.length == 0) {
 				continue;
@@ -130,7 +133,8 @@ class LixHaxeBinary {
 		return stat.isFile() && stat.size <= 65536 && Fs.readFileSync(path).toString("utf8").indexOf("haxeshim") >= 0;
 	}
 
-	static function haxeRoot():String {
+	/** The Lix root: `HAXE_ROOT`, else `HAXESHIM_ROOT`, else `~/haxe` (`%APPDATA%/haxe` on Windows). */
+	public static function haxeRoot():String {
 		final nodeProcess = NodeGlobals.process();
 		for (name in ["HAXE_ROOT", "HAXESHIM_ROOT"]) {
 			final value = nodeProcess.env.get(name);
@@ -145,7 +149,8 @@ class LixHaxeBinary {
 		return Path.join(home, "haxe");
 	}
 
-	static function nearestConfig(start:String, root:String):String {
+	/** The `.haxerc` that the Lix shim reads when it runs in `start`: the nearest one at or above it, else `<root>/.haxerc`. */
+	public static function nearestConfig(start:String, root:String):String {
 		var directory = Path.resolve(start);
 		while (true) {
 			final candidate = Path.join(directory, ".haxerc");

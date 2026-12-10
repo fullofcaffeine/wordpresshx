@@ -1,7 +1,11 @@
 package wordpresshx.cli.project;
 
+import haxe.Exception;
 import js.Syntax;
+import js.lib.Error;
+import js.node.Fs;
 import wordpresshx.cli.CliFailure;
+import wordpresshx.cli.NodeGlobals;
 import wordpresshx.cli.closedjson.JsonValue;
 import wordpresshx.cli.project.ProjectJson as OwnershipJson;
 
@@ -33,18 +37,68 @@ typedef DoctorCheck = {
 	installs or recovers. Haxe and Lix must be the exact locked versions.
 	Node and npm may be any version in the supported range (SupportedToolchain);
 	outside it, the check is a warning and the diagnosis still passes.
+
+	The tool checks start `haxe`, `npm` and `lix` (each a Node program when
+	installed with npm: 0.6-1.1 s together on a busy machine), so a process
+	runs them once and reuses a passing result while nothing they depend on
+	has changed (see `toolKey`). `wphx build`, `check` and `doctor` inspect
+	once per process anyway; `wphx dev` inspects before every build, and
+	runs the tools again after a change to `.haxerc`, the project lock, or
+	one of the three tools. The owned-file check runs every time.
 **/
 class Doctor {
 	static final LIX_CLI_BY_PACKAGE:Map<String, String> = ["15.12.4" => "15.12.2"];
 
+	/** The tool checks of the last passing diagnosis of this process, with the `toolKey` they were made under. */
+	static var passedTools:Null<PassedTools> = null;
+
 	public static function inspect(context:ProjectContext):DoctorResult {
-		final checks:Array<DoctorCheck> = [];
-		var passed = true;
 		final components = new Map<String, JsonValue>();
 		for (component in ProjectContract.array(context.lock, "components", "project lock", "profile-resolution")) {
 			components.set(ProjectContract.string(component, "id", "project lock component", "profile-resolution"), component);
 		}
+		final key = toolKey(context);
+		final reusable = passedTools;
+		final checks:Array<DoctorCheck> = if (key != null && reusable != null && reusable.key == key) {
+			reusable.checks.copy();
+		} else {
+			final tools = inspectTools(components);
+			passedTools = key != null && tools.passed ? {key: key, checks: tools.checks.copy()} : passedTools;
+			tools.checks;
+		};
+		var passed = [for (check in checks) if (check.status == "failed") check].length == 0;
 
+		try {
+			final manifest = OwnershipPreflight.inspect(context);
+			checks.push(check("ownership.current", "exact manifest-owned bytes",
+				manifest == null ? "no published generation" : "manifest " + manifest.manifestDigest, "passed", "No action required."));
+		} catch (failure:CliFailure) {
+			checks.push(check("ownership.current", "exact manifest-owned bytes", failure.code + ": " + failure.message, "failed",
+				failure.remediations.length == 0 ? "Diagnose the ownership manifest." : failure.remediations[0]));
+			passed = false;
+		}
+		checks.sort((left, right) -> ProjectJson.compareText(left.id, right.id));
+		final status = passed ? "passed" : "failed";
+		final report = OwnershipJson.object([
+			"schema" => "wordpress-hx.doctor.v1",
+			"projectId" => ProjectContract.string(context.bootstrap.config, "projectId", "project configuration"),
+			"profile" => context.profileId(),
+			"fingerprint" => context.fingerprint(),
+			"status" => status,
+			"checks" => [for (check in checks) check.json]
+		]);
+		return {
+			report: report,
+			passed: passed,
+			status: status,
+			checks: checks
+		};
+	}
+
+	/** Node, and the versions that `haxe`, `npm` and `lix` on PATH report, against the project lock. */
+	static function inspectTools(components:Map<String, JsonValue>):{checks:Array<DoctorCheck>, passed:Bool} {
+		final checks:Array<DoctorCheck> = [];
+		var passed = true;
 		final nodeActual:String = Syntax.code("process.versions.node");
 		checks.push(tested("runtime.node", "Node", SupportedToolchain.NODE, nodeActual));
 		final haxeExpected = version(components, "compiler.haxe");
@@ -73,32 +127,43 @@ class Doctor {
 				+ ").")
 				&& passed;
 		}
+		return {checks: checks, passed: passed};
+	}
 
+	/**
+		What the tool checks depend on, besides the Node of this process: the
+		project lock, the `.haxerc` that the Lix `haxe` shim reads (the
+		nearest one at or above the working directory the checks run in), PATH,
+		and the path, real path, size and modification time of the first
+		`haxe`, `npm` and `lix` on PATH, so that a reinstalled tool counts as
+		a change. Null when part of it cannot be read; the tools then run.
+	**/
+	static function toolKey(context:ProjectContext):Null<String> {
 		try {
-			final manifest = OwnershipPreflight.inspect(context);
-			checks.push(check("ownership.current", "exact manifest-owned bytes",
-				manifest == null ? "no published generation" : "manifest " + manifest.manifestDigest, "passed", "No action required."));
-		} catch (failure:CliFailure) {
-			checks.push(check("ownership.current", "exact manifest-owned bytes", failure.code + ": " + failure.message, "failed",
-				failure.remediations.length == 0 ? "Diagnose the ownership manifest." : failure.remediations[0]));
-			passed = false;
+			final nodeProcess = NodeGlobals.process();
+			final parts = [
+				ProjectContract.string(context.lock, "lockDigest", "project lock", "profile-resolution"),
+				nodeProcess.env.get("PATH") == null ? "" : nodeProcess.env.get("PATH")
+			];
+			final haxerc = LixHaxeBinary.nearestConfig(nodeProcess.cwd(), LixHaxeBinary.haxeRoot());
+			parts.push(haxerc);
+			parts.push(Fs.existsSync(haxerc) ? Fs.readFileSync(haxerc).toString("base64") : "absent");
+			for (tool in ["haxe", "npm", "lix"]) {
+				final path = LixHaxeBinary.firstOnPath(tool);
+				if (path == null) {
+					parts.push(tool + " absent");
+					continue;
+				}
+				final real = Fs.realpathSync(path);
+				final stats = Fs.statSync(real);
+				parts.push([tool, path, real, Std.string(stats.size), Std.string(stats.mtime.getTime())].join(" "));
+			}
+			return parts.join("\x00");
+		} catch (_:Exception) {
+			return null;
+		} catch (_:Error) {
+			return null;
 		}
-		checks.sort((left, right) -> ProjectJson.compareText(left.id, right.id));
-		final status = passed ? "passed" : "failed";
-		final report = OwnershipJson.object([
-			"schema" => "wordpress-hx.doctor.v1",
-			"projectId" => ProjectContract.string(context.bootstrap.config, "projectId", "project configuration"),
-			"profile" => context.profileId(),
-			"fingerprint" => context.fingerprint(),
-			"status" => status,
-			"checks" => [for (check in checks) check.json]
-		]);
-		return {
-			report: report,
-			passed: passed,
-			status: status,
-			checks: checks
-		};
 	}
 
 	static function version(components:Map<String, JsonValue>, id:String):String {
@@ -155,4 +220,9 @@ class Doctor {
 			])
 		};
 	}
+}
+
+private typedef PassedTools = {
+	final key:String;
+	final checks:Array<DoctorCheck>;
 }
