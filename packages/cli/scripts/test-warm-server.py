@@ -23,15 +23,24 @@ roots of both builds (the plugin folder, the plan `.wphx/plugin-plan.json` and
 the emission record) and their ZIPs must be the same bytes (`diff -r`, `cmp`).
 A step whose source does not compile must fail in both with the same
 messages, and `wphx dev` must keep its last plugin; every other step must
-publish.
+publish. When a step leaves the plugin files, ZIP, plan and emission record as
+they were, `wphx dev` writes nothing and reports the build as published with
+the reason `unchanged`; the test says by hand which steps those are (marked
+"unchanged" below). In those steps the files that record the build's inputs,
+not its output, keep the inputs of the generation `wphx dev` last published,
+so the comparison leaves out exactly those two: the effective inputs
+`.wphx/effective-inputs.json` and the ownership manifest
+`_GeneratedFiles.json`. Every other step compares them too.
 
 The steps, in order:
 
-1. an asset is added, so no Haxe file changes. A server that reused the entry
-   point's typed module would not run `WordPress.plugin`, would write no plugin
-   plan, and wphx would publish the project as one without a plugin;
-2. a comment in the callback module; 3. a module the entry point does not
-   import; 4. a code change in the callback;
+1. an asset is added, so no Haxe file changes (unchanged). A server that
+   reused the entry point's typed module would not run `WordPress.plugin`,
+   would write no plugin plan, and wphx would publish the project as one
+   without a plugin;
+2. a comment in the callback module, rewritten in place (unchanged); 3. a
+   module the entry point does not import (unchanged); 4. a code change in
+   the callback;
 5. another code change in the callback, after which the test sets the file's
    modification time back to the one it had: an edit within the same second.
    A server that reused that module would compile the old code;
@@ -39,25 +48,26 @@ The steps, in order:
    change in it within the same second;
 8. a second hook; 9. that hook removed again;
 10. the settings class: a default, 11. a label, 12. a new field;
-13. a comment in a test, 14. a type error in it, then 15. its fix;
+13. a comment in a test (unchanged), 14. a type error in it, then 15. its fix
+    (unchanged);
 16. a markup package with a server HXX hook callback;
-17. an asset again. A server that reused the markup class would find it
-    extern, which the boundary check made it after the earlier typing, and
-    would refuse it as a hook callback;
+17. an asset again (unchanged). A server that reused the markup class would
+    find it extern, which the boundary check made it after the earlier
+    typing, and would refuse it as a hook callback;
 18. an error in the markup function's body, which only the reflaxe.php compile
-    types, then 19. its fix. The build of step 18 stops after a passing typing
-    request (the test checks that it is the only request), so the typing
-    request of step 19 is the next request in the same cache. A server that
+    types, then 19. its fix (unchanged). The build of step 18 stops after a
+    passing typing request (the test checks that it is the only request), so
+    the typing request of step 19 is the next request in the same cache. A server that
     kept the macro statics of the previous request fails there with "A project
     may declare exactly one WordPress plugin". (When the settings check and the
     private PHP compile run in between, as in every passing build, Haxe gives
     the macro classes new static storage.)
 20. the callback class renamed (file, class and its uses in the entry point);
-21. a type error, then 22. its fix;
-23. the compile server is stopped, then a comment: `wphx dev` starts a new
-    server in a new private directory. In every other step it must keep its
-    server; a new one would start with an empty cache and hide what the step
-    checks.
+21. a type error, then 22. its fix (unchanged);
+23. the compile server is stopped, then a comment (unchanged): `wphx dev`
+    starts a new server in a new private directory. In every other step it
+    must keep its server; a new one would start with an empty cache and hide
+    what the step checks.
 
 The `haxe` on PATH is a link to a `haxeshim.js` of the test's own, so wphx dev
 takes it for the Lix shim and sends its requests with the Haxe binary that
@@ -405,11 +415,16 @@ class Checks:
             timeout=900,
         )
 
-    def compare(self) -> list[str]:
-        """The whole output root (the plugin folder, the plan `.wphx/plugin-plan.json` and the emission record) and the ZIP."""
+    def compare(self, unchanged: bool = False) -> list[str]:
+        """The whole output root (the plugin folder, the plan `.wphx/plugin-plan.json` and the emission record) and the ZIP.
+        `unchanged`: wphx dev published nothing in this step, so the two files that record the inputs of a build, not its
+        output, still record the generation it last published, while the cold build records this step's source."""
         assert self.cold is not None
         problems = []
-        tree = subprocess.run(["diff", "-r", str(self.dev / OUTPUT), str(self.cold / OUTPUT)], text=True, capture_output=True, check=False)
+        provenance = ["-x", "effective-inputs.json", "-x", "_GeneratedFiles.json"] if unchanged else []
+        tree = subprocess.run(
+            ["diff", "-r", *provenance, str(self.dev / OUTPUT), str(self.cold / OUTPUT)], text=True, capture_output=True, check=False
+        )
         if tree.returncode != 0:
             problems.append("diff -r of the output roots:\n" + (tree.stdout + tree.stderr)[:3000])
         archive = subprocess.run(["cmp", str(self.dev / ZIP), str(self.cold / ZIP)], text=True, capture_output=True, check=False)
@@ -437,10 +452,13 @@ class Checks:
         exact: bool = False,
         only_typing: bool = False,
         new_server: bool = False,
+        unchanged: bool = False,
     ) -> None:
         """One edit. `fails`: the source does not compile. `fresh`: requests whose defines change, so they start a new cache.
         `exact`: the typing request must type again exactly the project's modules. `only_typing`: the build stops after typing.
-        `new_server`: the step stops the server, so wphx dev must start exactly one new one; in any other step it must keep it."""
+        `new_server`: the step stops the server, so wphx dev must start exactly one new one; in any other step it must keep it.
+        `unchanged`: the plugin files, ZIP, plan and emission record stay as they were, so wphx dev must publish nothing
+        (reason `unchanged`); in any other passing step it must publish them."""
         before = len(session.events)
         log_start = len(self.log.read_text(encoding="utf-8", errors="replace").splitlines())
         calls_start = len(self.calls.read_text(encoding="utf-8").splitlines())
@@ -474,12 +492,17 @@ class Checks:
             # A replaced server starts with an empty cache, which would hide what the step checks.
             problems.append(f"wphx dev replaced its compile server: {warnings}")
         if not fails:
+            reason = outcome.get("payload", {}).get("reason") if isinstance(outcome.get("payload"), dict) else None
             if outcome.get("event") != "build-published":
                 problems.append(f"wphx dev did not publish: {messages}")
+            elif unchanged and reason != "unchanged":
+                problems.append("wphx dev published a generation that should equal the live one")
+            elif not unchanged and reason == "unchanged":
+                problems.append("wphx dev published nothing for a step that changes the generation")
             elif cold.returncode != 0:
                 problems.append(f"wphx dev published, but the cold wphx build exited {cold.returncode}: {cold.stderr.strip()[:2000]}")
             else:
-                problems.extend(self.compare())
+                problems.extend(self.compare(unchanged))
         else:
             if outcome.get("event") != "build-retained":
                 problems.append("wphx dev published a source that does not compile")
@@ -547,9 +570,11 @@ class Checks:
                 [f"the cold build exited {cold.returncode}: {cold.stderr.strip()[:2000]}"] if cold.returncode != 0 else self.compare(),
             )
             source = self.dev / SOURCE
-            self.step(session, "an asset only", lambda: write(self.dev / "assets/brand.txt", "brand 1\n"), exact=True)
-            self.step(session, "a comment", lambda: replace(source / "Kitchen.hx", "// note 0", "// note 1"))
-            self.step(session, "a module the entry point does not import", lambda: replace(source / "Notes.hx", "return 1;", "return 2;"))
+            self.step(session, "an asset only", lambda: write(self.dev / "assets/brand.txt", "brand 1\n"), exact=True, unchanged=True)
+            self.step(session, "a comment", lambda: replace(source / "Kitchen.hx", "// note 0", "// note 1"), unchanged=True)
+            self.step(
+                session, "a module the entry point does not import", lambda: replace(source / "Notes.hx", "return 1;", "return 2;"), unchanged=True
+            )
             self.step(session, "a code change", lambda: replace(source / "Kitchen.hx", 'return "[" + title + "]";', 'return "(" + title + ")";'))
 
             def same_second() -> None:
@@ -587,7 +612,9 @@ class Checks:
                 lambda: replace(source / "Shelf.hx", '= "Ripe";\n', '= "Ripe";\n\n\t@:label("Shelf stocked") public final stocked = true;\n'),
             )
             test = self.dev / "test/warm/check/SiteTest.hx"
-            self.step(session, "a comment in a test", lambda: replace(test, "package warm.check;\n", "package warm.check;\n\n// test note\n"))
+            self.step(
+                session, "a comment in a test", lambda: replace(test, "package warm.check;\n", "package warm.check;\n\n// test note\n"), unchanged=True
+            )
             test_error = 'public static function targetIsTyped():Void {\n\t\tfinal broken:Int = "test";'
             self.step(
                 session,
@@ -596,7 +623,9 @@ class Checks:
                 fails=True,
                 only_typing=True,
             )
-            self.step(session, "the test error fixed", lambda: replace(test, test_error, "public static function targetIsTyped():Void {"))
+            self.step(
+                session, "the test error fixed", lambda: replace(test, test_error, "public static function targetIsTyped():Void {"), unchanged=True
+            )
 
             def add_markup() -> None:
                 write(source / "markup/Badge.hx", BADGE)
@@ -604,7 +633,9 @@ class Checks:
                 replace(source / "Site.hx", "Hook.filter(Hooks.theTitle, Kitchen.label)", "Hook.filter(Hooks.theTitle, Kitchen.label), " + MARKUP_HOOK)
 
             self.step(session, "a markup package", add_markup, fresh=REQUEST_KINDS)
-            self.step(session, "an asset only, with a markup package", lambda: write(self.dev / "assets/brand.txt", "brand 2\n"), exact=True)
+            self.step(
+                session, "an asset only, with a markup package", lambda: write(self.dev / "assets/brand.txt", "brand 2\n"), exact=True, unchanged=True
+            )
             # Stock typing reads only the signature of a markup function; reflaxe.php types its body.
             self.step(
                 session,
@@ -613,7 +644,7 @@ class Checks:
                 fails=True,
                 only_typing=True,
             )
-            self.step(session, "the markup error fixed", lambda: replace(source / "markup/Badge.hx", "return 1;", MARKUP_RETURN))
+            self.step(session, "the markup error fixed", lambda: replace(source / "markup/Badge.hx", "return 1;", MARKUP_RETURN), unchanged=True)
 
             def rename() -> None:
                 text = (source / "Kitchen.hx").read_text(encoding="utf-8").replace("class Kitchen", "class Pantry")
@@ -624,7 +655,7 @@ class Checks:
 
             self.step(session, "the callback class renamed", rename, fresh=("private PHP",))
             self.step(session, "a type error", lambda: replace(source / "Pantry.hx", 'return "<" + title + ">";', "return 1;"), fails=True)
-            self.step(session, "the type error fixed", lambda: replace(source / "Pantry.hx", "return 1;", 'return "<" + title + ">";'))
+            self.step(session, "the type error fixed", lambda: replace(source / "Pantry.hx", "return 1;", 'return "<" + title + ">";'), unchanged=True)
 
             started = len(session.events)
 
@@ -636,7 +667,7 @@ class Checks:
                 )
                 replace(source / "Pantry.hx", "// note 1", "// note 2")
 
-            self.step(session, "a comment after the compile server stopped", stop_then_edit, fresh=REQUEST_KINDS, new_server=True)
+            self.step(session, "a comment after the compile server stopped", stop_then_edit, fresh=REQUEST_KINDS, new_server=True, unchanged=True)
         finally:
             # A request names the directory as written (/var/...) and as its working directory (/private/var/... on macOS).
             directories = sorted(

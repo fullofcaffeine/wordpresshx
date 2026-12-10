@@ -344,6 +344,33 @@ effective-input graph, and serializes coalesced rebuilds. Failed rebuilds keep
 the exact last-good manifest live. `wphx dev --services=none` is the explicit
 compile/watch-only form.
 
+After each rebuild, `wphx dev` compares what it built with the live
+generation (whose bytes it first checks against the manifest):
+
+- **Same plugin files, ZIP, plan and emission record.** This is the usual
+  result of a comment or whitespace change. `wphx dev` writes nothing and
+  asks for no reload. It still reports `build-published`, with the reason
+  `unchanged` and the live manifest digest.
+- **Same plugin files, but another plan or emission record.** For example, an
+  added comment line moves the source positions that the plan records.
+  `wphx dev` publishes, so diagnostics and source correlation keep the right
+  positions, but it asks for no reload, because WordPress would load the
+  same files.
+- **Other plugin files.** `wphx dev` publishes and asks its services to
+  reload, as before.
+
+After an `unchanged` rebuild, the files that record a build's inputs rather
+than its output still describe the generation `wphx dev` last published:
+
+- `build/wordpress/.wphx/effective-inputs.json`, with the source fingerprint;
+- `dist/wordpress-hx-build.json`, the reproducibility report beside the ZIP;
+- `build/wordpress/.wphx/php-quality.json`, the PHP quality report;
+- the ownership manifest `build/wordpress/_GeneratedFiles.json`.
+
+The next publish rewrites them, and so does `wphx build`. `wphx build`,
+`check` and the first build of `wphx dev` always publish.
+`packages/cli/scripts/test-dev-unchanged-publish.py` checks the three cases.
+
 `wphx dev` sends its requests to the compile server (typing, the settings
 check and the private PHP compile) with the Haxe binary itself when `haxe` on
 PATH is the Lix shim installed by npm, a link to Lix's `haxeshim.js`. The

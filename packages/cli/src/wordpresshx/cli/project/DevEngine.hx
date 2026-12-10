@@ -16,6 +16,8 @@ import wordpresshx.cli.project.development.ServiceSupervisor;
 /** Serialized development orchestrator: build, watch, retain, and cleanly stop. **/
 class DevEngine {
 	static inline final DEBOUNCE_MS = 100;
+	static inline final UNCHANGED_NO_RELOAD = "nothing was published: the generation equals the live one; no reload";
+	static inline final RECORDS_NO_RELOAD = "the plugin files did not change, only the build records; no reload";
 	static var active:Null<DevEngine>;
 
 	final invocation:CliInvocation;
@@ -192,7 +194,11 @@ class DevEngine {
 			if (result != null) {
 				generation++;
 				lastManifestDigest = result.manifestDigest;
-				reconcileServices(attempt, buildId, true, () -> finishAttempt(attempt));
+				if (!result.reload) {
+					// WordPress would load the same plugin files: a reload would only cost the developer the page's state.
+					events.stageSkipped("watching", result.outcome == "unchanged" ? UNCHANGED_NO_RELOAD : RECORDS_NO_RELOAD, "rebuild");
+				}
+				reconcileServices(attempt, buildId, result.reload, () -> finishAttempt(attempt));
 				return;
 			}
 		} catch (failure:CliFailure) {
