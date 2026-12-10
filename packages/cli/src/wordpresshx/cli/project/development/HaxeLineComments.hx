@@ -35,6 +35,9 @@ private enum Previous {
 	/** `>`, which can close type parameters before a declaration's arguments (`function f<T>(`). */
 	Closing;
 
+	/** `:` outside metadata, after which a parenthesized type may follow (`function f():(String)`). */
+	Colon;
+
 	/** Every other operator or punctuation, and the start of the file. */
 	Other;
 }
@@ -67,10 +70,13 @@ private enum Previous {
 	  of a function being declared. After any other token but a lowercase
 	  word it is refused. A lowercase word may be a variable (`i < n`) or a
 	  keyword (`return`); after it, `<` is accepted unless a name can follow
-	  it directly. The one case that leaves open, a keyword then markup with
-	  an empty name, cannot build: Haxe refuses markup that no macro
-	  processes ("Markup literals must be processed by a macro"), and no
-	  compile that CommentBlindInputs stands for runs such a macro;
+	  it directly. These rules are extra caution, not the guarantee: they
+	  leave open at least a keyword followed by markup with an empty name.
+	  The guarantee is that such a file cannot build: Haxe refuses markup
+	  that no macro processes ("Markup literals must be processed by a
+	  macro"), and no compile that CommentBlindInputs stands for runs one
+	  (the editor and markup compiles, where HXX is processed, are
+	  excluded);
 	- a line break made of a lone `\r`;
 	- a `/` inside the code of a `${...}` interpolation;
 	- an unterminated string, block comment or regular expression, an
@@ -211,13 +217,15 @@ private class LineCommentScanner {
 					macros = true;
 				}
 				previous = MetaName;
+			} else if (wordBefore == "function") {
+				previous = DeclaredName;
 			} else if (code >= "A".code && code <= "Z".code) {
 				previous = Value;
 			} else {
 				if (word == "macro") {
 					macros = true;
 				}
-				previous = wordBefore == "function" ? DeclaredName : Word;
+				previous = Word;
 			}
 			lastWord = word;
 			return null;
@@ -241,7 +249,7 @@ private class LineCommentScanner {
 				previous = Other;
 			case ":".code:
 				metadata = wasMetadata == 1 ? 2 : 0;
-				previous = Other;
+				previous = wasMetadata == 1 ? Other : Colon;
 			case ".".code:
 				// A dotted metadata name goes on after the dot (`@:a.b`).
 				previous = previous.match(MetaName) ? MetaDot : Other;
@@ -250,7 +258,7 @@ private class LineCommentScanner {
 				// unless the word is a keyword whose parentheses an expression follows (`if (c) <b/>`).
 				parentheses.push(switch previous {
 					case Word: HaxeLineComments.PARENTHESIZED_HEADS.indexOf(wordBefore) < 0;
-					case MetaName | MetaDot | DeclaredName | Closing: false;
+					case MetaName | MetaDot | DeclaredName | Closing | Colon: false;
 					case Value | Other: true;
 				});
 				previous = Other;

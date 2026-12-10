@@ -453,8 +453,7 @@ cannot be sure that only comment text changed:
 - a plugin whose last build ran an editor (Genes) or markup (reflaxe.php)
   compile;
 - a project with a macro of its own (the `macro` keyword, `@:build`,
-  `@:autoBuild`, `@:genericBuild`), or a bootstrap HXML with other lines
-  than wphx writes;
+  `@:autoBuild`, `@:genericBuild`);
 - a file with `#if` or another `#` directive, a `<` where inline markup
   could start, a line break made of a lone `\r`, bytes that are not
   UTF-8, or anything else the comment scan cannot classify;

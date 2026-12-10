@@ -108,6 +108,9 @@ class CheckLineComments {
 		unclassified("f(< // hi </>);", "markup with an empty name after (");
 		unclassified("while (x) < // hi </>;", "markup with an empty name after the head of while");
 		stripped("final ok = f(x) < 2 && g() < y; // c", "final ok = f(x) < 2 && g() < y; //");
+		unclassified("static function f():(String) <b>// x</b>;", "markup as the body after a parenthesized return type");
+		unclassified("static function F() <b>// y</b>;", "markup as the body of a function named with a capital letter");
+		stripped("final x = c ? a : b; // c", "final x = c ? a : b; //");
 
 		// `<` where an expression starts could open inline markup.
 		unclassified("return <div>http://example.com</div>;", "markup after return");
