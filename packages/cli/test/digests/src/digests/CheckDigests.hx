@@ -99,9 +99,14 @@ class CheckDigests {
 	}
 
 	static function describe(text:String):String {
-		return text.length > 40 ? "a text of " + text.length + " code units" : [
-			for (index in 0...text.length) StringTools.hex(StringTools.fastCodeAt(text, index), 4)
-		].join(" ");
+		if (text.length > 40) {
+			return "a text of " + text.length + " code units";
+		}
+		final units:Array<String> = [];
+		for (index in 0...text.length) {
+			units.push(StringTools.hex(StringTools.fastCodeAt(text, index), 4));
+		}
+		return units.join(" ");
 	}
 
 	static function check(passed:Bool, name:String):Void {
