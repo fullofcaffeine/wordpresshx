@@ -140,8 +140,9 @@ class PluginPrivateRuntimeCompiler {
 
 	static function compileStock(context:ProjectContext, session:Null<CompileServerSession>, plan:PluginPlan, identity:PluginPrivateRuntimeIdentity,
 			sourceRoot:String, outputRoot:String, root:String, planOutput:String, callbacks:Array<PrivateEntryMethod>):Void {
-		final version = CompilerRunner.version("haxe");
-		if (version != "4.3.7") {
+		// Through the server, ManagedCompiler checked the server's version against the project lock
+		// when it started, so only a direct compile asks `haxe` for its version.
+		if (session == null && CompilerRunner.version("haxe") != "4.3.7") {
 			invalid("private PHP compilation requires the authenticated Haxe 4.3.7 compiler");
 		}
 		// Every path is absolute, and the compile runs in an empty directory: Haxe

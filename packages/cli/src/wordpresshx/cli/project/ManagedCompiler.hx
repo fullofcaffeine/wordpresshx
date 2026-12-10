@@ -27,6 +27,11 @@ class ManagedCompiler {
 	/** The fixed paths of the server's requests; it lives as long as the server (CompileServerSession). */
 	var session:Null<CompileServerSession>;
 
+	/** The executable for the requests of the server being started: see `resolveClient`. */
+	var client = "haxe";
+
+	var clientWarned = false;
+
 	var compatibilityDigest:Null<String>;
 	var fallbackDigest:Null<String>;
 	var cookiePath:Null<String>;
@@ -75,17 +80,18 @@ class ManagedCompiler {
 			// Someone removed or replaced the private directory: continue in a new one,
 			// where the server types the compile-time API once again.
 			final port = current.port;
+			final haxe = current.haxe;
 			removeSession();
-			current = CompileServerSession.create(port);
+			current = CompileServerSession.create(port, haxe);
 			session = current;
 		}
 		try {
 			CompilerRunner.typeProjectWithServer(context, current);
 		} catch (failure:haxe.Exception) {
 			// Most failures are the project's own errors, also from the markup or editor compile. The
-			// probe goes through the Lix shim, which can take a second on a busy machine, so a short
+			// probe can go through the Lix shim, which can take a second on a busy machine, so a short
 			// timeout would abandon a working server and its cache.
-			if (CompilerRunner.probeServer(context, current.port, POST_FAILURE_PROBE_TIMEOUT_MS)) {
+			if (CompilerRunner.probeServer(context, current.haxe, current.port, POST_FAILURE_PROBE_TIMEOUT_MS)) {
 				throw failure;
 			}
 			warning("the owned Haxe cache stopped responding; this build is using direct compilation");
@@ -109,6 +115,7 @@ class ManagedCompiler {
 			callback(false, false);
 			return;
 		}
+		resolveClient(context);
 		reservePort(selected -> {
 			if (selected == null || closed) {
 				fallback(context, digest, callback, "could not reserve an isolated loopback port for the Haxe cache");
@@ -154,10 +161,21 @@ class ManagedCompiler {
 				fallback(context, digest, callback, "the project Haxe cache exited before readiness");
 				return;
 			}
-			if (CompilerRunner.probeServer(context, selected, STARTUP_PROBE_TIMEOUT_MS)) {
+			final version = CompilerRunner.serverVersion(context, client, selected, STARTUP_PROBE_TIMEOUT_MS);
+			if (version != null) {
+				// The server compiles; a server compile needs no per-build version check (PluginPrivateRuntimeCompiler).
+				final expected = try LixHaxeBinary.lockedVersion(context) catch (_:haxe.Exception) "";
+				if (version != expected) {
+					fallback(context, digest, callback, "the project Haxe cache runs Haxe "
+						+ version
+						+ ", not the Haxe "
+						+ expected
+						+ " of the project lock");
+					return;
+				}
 				try {
 					writeLease(context, selected, digest, spawned.pid);
-					session = CompileServerSession.create(selected);
+					session = CompileServerSession.create(selected, client);
 					ready = true;
 					fallbackDigest = null;
 					callback(true, true);
@@ -173,6 +191,30 @@ class ManagedCompiler {
 			Timer.delay(probe, 40);
 		};
 		Timer.delay(probe, 20);
+	}
+
+	/**
+		Find the executable for the requests of the server being started:
+		the Haxe binary that the Lix shim on PATH runs (LixHaxeBinary), else
+		`haxe` from PATH, with one warning per session when the shim's binary
+		cannot be used. It is found again for each server, and a change of
+		`.haxerc` restarts the server (its role is a restart file of the
+		compile server), so a new version is found too.
+	**/
+	function resolveClient(context:ProjectContext):Void {
+		switch LixHaxeBinary.find(context) {
+			case Found(path):
+				client = path;
+			case NotShim:
+				client = "haxe";
+			case NotFound(reason):
+				client = "haxe";
+				if (!clientWarned) {
+					clientWarned = true;
+					warning(reason
+						+ "; compile-server requests start `haxe` from PATH, which costs about 0.3 s more for each request when it is the Lix shim");
+				}
+		}
 	}
 
 	function fallback(context:ProjectContext, digest:String, callback:Bool->Bool->Void, message:String):Void {

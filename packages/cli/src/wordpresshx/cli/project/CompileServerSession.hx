@@ -29,15 +29,19 @@ class CompileServerSession {
 
 	public final port:Int;
 
+	/** The executable that sends this server's requests: the Haxe binary that the Lix shim runs, or `haxe` from PATH (ManagedCompiler.resolveClient). */
+	public final haxe:String;
+
 	final root:String;
 
-	function new(port:Int, root:String) {
+	function new(port:Int, haxe:String, root:String) {
 		this.port = port;
+		this.haxe = haxe;
 		this.root = root;
 	}
 
-	public static function create(port:Int):CompileServerSession {
-		return new CompileServerSession(port, Fs.mkdtempSync(Path.join(Os.tmpdir(), TEMPORARY_PREFIX)));
+	public static function create(port:Int, haxe:String):CompileServerSession {
+		return new CompileServerSession(port, haxe, Fs.mkdtempSync(Path.join(Os.tmpdir(), TEMPORARY_PREFIX)));
 	}
 
 	/**

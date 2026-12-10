@@ -22,15 +22,20 @@ class CompilerRunner {
 		compile(context, session);
 	}
 
-	/** Whether the server on `port` answers within `timeout` milliseconds; a server that is gone fails at once. */
-	public static function probeServer(context:ProjectContext, port:Int, timeout:Int):Bool {
-		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("haxe", ["--connect", Std.string(port), "-version"], {
+	/** Whether the server on `port` answers `haxe` within `timeout` milliseconds; a server that is gone fails at once. */
+	public static function probeServer(context:ProjectContext, haxe:String, port:Int, timeout:Int):Bool {
+		return serverVersion(context, haxe, port, timeout) != null;
+	}
+
+	/** The Haxe version of the server on `port`, asked through `haxe` within `timeout` milliseconds, or null when it does not answer. */
+	public static function serverVersion(context:ProjectContext, haxe:String, port:Int, timeout:Int):Null<String> {
+		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(haxe, ["--connect", Std.string(port), "-version"], {
 			cwd: context.bootstrap.root,
 			encoding: "utf8",
 			timeout: timeout,
 			stdio: ["ignore", "pipe", "pipe"]
 		});
-		return result.error == null && result.status == 0;
+		return result.error == null && result.status == 0 ? StringTools.trim(Std.string(result.stdout) + Std.string(result.stderr)) : null;
 	}
 
 	static function validateBootstrap(context:ProjectContext):Void {
@@ -99,7 +104,7 @@ class CompilerRunner {
 	static function typePlugin(context:ProjectContext, session:Null<CompileServerSession>, baseArguments:Array<String>, hxmlPath:String):Null<PluginPlan> {
 		final invocation = session == null ? PluginMacroRuntime.prepare(context) : PluginMacroRuntime.prepareServer(context, session);
 		final arguments = PluginMacroRuntime.compilerArguments(invocation).concat(serverArguments(context)).concat(baseArguments);
-		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("haxe", arguments, {
+		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(session == null ? "haxe" : session.haxe, arguments, {
 			cwd: context.bootstrap.root,
 			encoding: "utf8",
 			timeout: 120000,
@@ -132,7 +137,8 @@ class CompilerRunner {
 		silent.
 	**/
 	public static function compileHaxe(session:Null<CompileServerSession>, arguments:Array<String>, cwd:String, timeout:Int):ChildProcessSpawnSyncResult {
-		return ChildProcess.spawnSync("haxe", session == null ? arguments : ["--connect", Std.string(session.port)].concat(arguments), {
+		final haxe = session == null ? "haxe" : session.haxe;
+		return ChildProcess.spawnSync(haxe, session == null ? arguments : ["--connect", Std.string(session.port)].concat(arguments), {
 			cwd: cwd,
 			encoding: "utf8",
 			timeout: timeout,
