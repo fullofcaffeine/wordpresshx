@@ -320,8 +320,10 @@ def requests(log: Path, start: int) -> list[dict[str, object]]:
 
 
 def modules(root: Path) -> list[str]:
-    """The Haxe module of each .hx file below a class path root."""
-    return sorted(path.relative_to(root).with_suffix("").as_posix().replace("/", ".") for path in root.rglob("*.hx"))
+    """The Haxe module of each .hx file below a class path root; an `import.hx` holds a package's imports and is no module."""
+    return sorted(
+        path.relative_to(root).with_suffix("").as_posix().replace("/", ".") for path in root.rglob("*.hx") if path.name != "import.hx"
+    )
 
 
 class Checks:
