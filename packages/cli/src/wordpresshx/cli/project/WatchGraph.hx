@@ -126,47 +126,27 @@ class WatchGraph {
 		stopProbe(true);
 		probeSequence++;
 		final sequence = probeSequence;
+		var file = "";
 		try {
 			final parent = probeRoot == null ? Fs.mkdtempSync(Path.join(Os.tmpdir(), PROBE_PREFIX)) : probeRoot;
 			probeRoot = parent;
-			if (StringTools.startsWith(Fs.realpathSync(parent) + Path.sep, Fs.realpathSync(root) + Path.sep)) {
-				// Inside the project, a stream from before the latest subscription also watches the check's directory.
-				unconfirmed("the temporary directory is inside the project");
-				return;
+			// Inside the project, a stream from before the latest subscription also watches the check's directory.
+			if (!StringTools.startsWith(Fs.realpathSync(parent) + Path.sep, Fs.realpathSync(root) + Path.sep)) {
+				final directory = Path.join(parent, Std.string(sequence));
+				Fs.mkdirSync(directory);
+				final watcher = Fs.watch(directory, {persistent: false, recursive: false}, (_, _) -> {
+					if (sequence == probeSequence && probeTimer != null) {
+						live();
+					}
+				});
+				watcher.on(FSWatcherEvent.Error, error -> {
+					if (sequence == probeSequence && probeTimer != null) {
+						unconfirmed(error.message);
+					}
+				});
+				probeWatcher = watcher;
+				file = Path.join(directory, PROBE_FILE);
 			}
-			final directory = Path.join(parent, Std.string(sequence));
-			Fs.mkdirSync(directory);
-			final watcher = Fs.watch(directory, {persistent: false, recursive: false}, (_, _) -> {
-				if (sequence == probeSequence && probeTimer != null) {
-					live();
-				}
-			});
-			watcher.on(FSWatcherEvent.Error, error -> {
-				if (sequence == probeSequence) {
-					unconfirmed(error.message);
-				}
-			});
-			probeWatcher = watcher;
-			final file = Path.join(directory, PROBE_FILE);
-			var writes = 0;
-			final write = () -> {
-				writes++;
-				try {
-					Fs.writeFileSync(file, Std.string(writes));
-				} catch (_:haxe.Exception) {
-					unconfirmed("its file could not be written");
-				}
-			};
-			final timer = new Timer(PROBE_INTERVAL_MS);
-			probeTimer = timer;
-			timer.run = () -> {
-				if (writes < PROBE_WRITE_LIMIT) {
-					write();
-					return;
-				}
-				unconfirmed("no file event arrived within 10 s");
-			};
-			write();
 		} catch (_:haxe.Exception) {
 			// A cleaner of temporary files may have removed the check's directory: make a new one, once.
 			stopProbe(true);
@@ -174,9 +154,33 @@ class WatchGraph {
 			if (retry) {
 				startProbe(false);
 			} else {
-				unconfirmed("a temporary directory could not be watched");
+				unconfirmed("a temporary directory could not be made or watched");
 			}
+			return;
 		}
+		if (file == "") {
+			unconfirmed("the temporary directory is inside the project");
+			return;
+		}
+		var writes = 0;
+		final write = () -> {
+			writes++;
+			try {
+				Fs.writeFileSync(file, Std.string(writes));
+			} catch (_:haxe.Exception) {
+				unconfirmed("its file could not be written");
+			}
+		};
+		final timer = new Timer(PROBE_INTERVAL_MS);
+		probeTimer = timer;
+		timer.run = () -> {
+			if (writes < PROBE_WRITE_LIMIT) {
+				write();
+				return;
+			}
+			unconfirmed("no file event arrived within 10 s");
+		};
+		write();
 	}
 
 	/** Run the waiting callbacks without a confirmed event, and say so. */

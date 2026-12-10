@@ -465,6 +465,8 @@ class DevEngine {
 				context = latest;
 			}
 		} catch (_:Exception) {
+			// The inputs no longer resolve, so they changed during the build: build them as a change, so that flush reports the problem.
+			pending.set("wordpress-hx.json", true);
 			try {
 				if (watcher.refresh(attempt)) {
 					watcher.whenLive(checkInputs);

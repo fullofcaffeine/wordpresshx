@@ -22,8 +22,8 @@ again.
 
 The test makes that gap long and certain on every system. It starts `wphx dev`
 with a Node `--import` module that wraps `fs.watch` as macOS behaves, with a
-longer gap: each new subscription makes every subscription drop its events for
-the next 5 s. The module also records each subscription in a log, so the test
+longer gap: each subscription made or closed makes every subscription drop
+its events for the next 5 s. The module also records each subscription in a log, so the test
 knows that it took effect. Expected results, written by hand, in one session:
 
 1. A comment saved 2.5 s after `watch-ready`, inside that gap if `wphx dev`
@@ -35,10 +35,9 @@ knows that it took effect. Expected results, written by hand, in one session:
    directory's `change-detected` event, inside that gap: exactly one
    `change-detected` that names the file, one `rebuild-scheduled`, and a
    `build-published`.
-3. That directory removed: `wphx dev` closes its subscription, which also
-   restarts the check (whose own subscription starts a new gap). A comment
-   saved right after the removal's `change-detected` event: built once, as
-   above.
+3. That directory removed: `wphx dev` closes its subscription, which starts
+   a new gap. A comment saved right after the removal's `change-detected`
+   event, inside that gap: built once, as above.
 4. Ctrl-C stops `wphx dev` (exit 130) and leaves no directory of its
    event check (`wordpresshx-watch-probe-*`) in its temporary directory.
 
@@ -119,7 +118,14 @@ fs.watch = function (target, options, listener) {
       callback(...values);
     }
   };
-  return typeof options === "function" ? realWatch.call(fs, target, filtered) : realWatch.call(fs, target, options, filtered);
+  const watcher = typeof options === "function" ? realWatch.call(fs, target, filtered) : realWatch.call(fs, target, options, filtered);
+  // Closing a subscription restarts the stream too (on macOS before close returns, without a gap; here with one).
+  const close = watcher.close.bind(watcher);
+  watcher.close = () => {
+    deafUntil = performance.now() + gapMs;
+    close();
+  };
+  return watcher;
 };
 syncBuiltinESMExports();
 delete process.env.NODE_OPTIONS;
@@ -199,8 +205,13 @@ def main() -> None:
                 return None
 
         def folder_reported(before: int) -> None:
-            """Wait for the change-detected event of a folder change, which wphx dev reports after it subscribed again."""
-            session.wait_for(lambda value: value.get("event") == "change-detected", before, EVENT_TIMEOUT_S)
+            """Wait for the change-detected event of the extra folder, which wphx dev reports after it subscribed again."""
+            session.wait_for(
+                lambda value: value.get("event") == "change-detected"
+                and any(path.startswith(str(SOURCE / "extra")) for path in value.get("payload", {}).get("changedPaths", [])),
+                before,
+                EVENT_TIMEOUT_S,
+            )
 
         def built_once(name: str, before: int) -> None:
             """Exactly one change-detected that names Kitchen.hx, one rebuild-scheduled, and a published build since `before`."""
@@ -245,7 +256,7 @@ def main() -> None:
             before = len(session.events)
             (project / SOURCE / "extra").rmdir()
             folder_reported(before)
-            built_once("a save right after a subscription was closed is built once", save("3"))
+            built_once("a save right after a subscription was closed, before events flow again, is built once", save("3"))
         finally:
             stopped("Ctrl-C stops wphx dev and removes its event check directory", session)
 
