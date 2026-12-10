@@ -23,7 +23,9 @@ class CheckLineComments {
 		stripped("a; // note at the end of the file, without a line break", "a; //");
 		stripped("// only a comment", "//");
 		stripped("//", "//");
-		stripped("a; // one\r\nb; // two\rc; // three\n", "a; //\r\nb; //\rc; //\n");
+		stripped("a; // one\r\nb; // two\r\n", "a; //\r\nb; //\r\n");
+		unclassified("a; // one\rb;", "a lone \\r, a line break for Haxe but not for WordPress.hx's sourceLocation");
+		unclassified("a; // one\r", "a lone \\r at the end");
 		stripped("a; // it's \"quoted\" and has a ' quote\nb;", "a; //\nb;");
 		stripped("a; // /* not a block comment\nb;", "a; //\nb;");
 		stripped("a; //// four slashes\n", "a; //\n");
@@ -95,11 +97,17 @@ class CheckLineComments {
 
 		// A `<` right before a name after a lowercase word is refused: the word may be a keyword (they are all lowercase).
 		unclassified("x = a<b;", "a < right before a name after a variable");
-		unclassified("x = foo(y)<z;", "a < right before a name after a call on a lowercase name");
+		// After the `)` of a call no expression starts, so `<` is a comparison.
+		stripped("x = foo(y)<z; // c", "x = foo(y)<z; //");
 		unclassified("throw <b>// x</b>;", "markup after throw");
 		unclassified("x = c ? a : b; y = else <b/>;", "markup after else");
 		unclassified("x = foo <b>// x</b>;", "markup after a lowercase word");
 		unclassified("x = a <1;", "a < right before a digit after a variable");
+		unclassified("final b = <$x> // hi </$x>;", "markup whose name starts with $");
+		unclassified("final a = < // hi </>;", "markup with an empty name after =");
+		unclassified("f(< // hi </>);", "markup with an empty name after (");
+		unclassified("while (x) < // hi </>;", "markup with an empty name after the head of while");
+		stripped("final ok = f(x) < 2 && g() < y; // c", "final ok = f(x) < 2 && g() < y; //");
 
 		// `<` where an expression starts could open inline markup.
 		unclassified("return <div>http://example.com</div>;", "markup after return");

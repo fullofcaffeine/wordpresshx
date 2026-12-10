@@ -37,15 +37,19 @@ import wordpresshx.cli.project.development.HaxeLineComments.HaxeCommentScan;
 	  compares only after a build without them);
 	- a project macro could read anything, so a project with one gives no
 	  identity: a Haxe file with the `macro` keyword or a build-macro
-	  metadata entry, a Haxe file outside those two packages that the scan
-	  cannot classify (it might hold `#if macro`), or a bootstrap HXML with
-	  a line other than `-cp`, `-D`, `--no-output` or `--macro include(...)`.
+	  metadata entry, or a Haxe file outside those two packages that the scan
+	  cannot classify (it might hold `#if macro`). The bootstrap HXML, which
+	  could add one, is checked byte for byte against what wphx writes before
+	  every compile (ScaffoldProjection), and its bytes are in the identity.
+
+	One limit: the typing compile runs in the project root, which Haxe
+	searches as a class path, so a macro module outside the source and test
+	roots (not an effective input) is not seen here. wphx dev does not watch
+	such a module either (wordpresshx-sdk-plan.6.49).
 **/
 class CommentBlindInputs {
 	/** The scan of each Haxe source this process has read, by the SHA-256 of its bytes; a file's scan depends on its bytes only. */
 	static final scans:Map<String, ScanSummary> = [];
-
-	static final HXML_LINE = ~/^(?:|-cp [^ ]+|-D [^ ]+|--no-output|--macro include\(.*\))$/;
 
 	/**
 		The identity of `context`'s effective inputs, or null when a save that
@@ -88,9 +92,6 @@ class CommentBlindInputs {
 				final path = ProjectContract.string(file, "path", "effective input");
 				final role = ProjectContract.string(file, "role", "effective input");
 				final sha256 = ProjectContract.string(file, "sha256", "effective input");
-				if (role == "hxml" && !plainBootstrap(read(root, path, sha256))) {
-					return null;
-				}
 				final relative = role == "haxe-source" && StringTools.endsWith(path, ".hx") ? belowRoot(path, classRoots) : null;
 				if (relative == null) {
 					files.push(file);
@@ -124,12 +125,15 @@ class CommentBlindInputs {
 		if (known != null) {
 			return known;
 		}
-		final source = read(root, path, sha256).toString("utf8");
-		final summary:ScanSummary = switch HaxeLineComments.scan(source) {
-			case Scanned(text, macros): {withoutLineComments: Content.digest(text), macros: macros};
-			// An unclassified file may hold a macro (`#if macro`): count it as one.
-			case Unclassified(_): {withoutLineComments: null, macros: true};
-		};
+		final bytes = read(root, path, sha256);
+		final source = bytes.toString("utf8");
+		// Node replaces bytes that are not UTF-8 with U+FFFD, and Haxe refuses such a file: never scan the replacement.
+		final summary:ScanSummary = Buffer.compareBuffers(Buffer.from(source, "utf8"),
+			bytes) != 0 ? {withoutLineComments: null, macros: true} : switch HaxeLineComments.scan(source) {
+				case Scanned(text, macros): {withoutLineComments: Content.digest(text), macros: macros};
+				// An unclassified file may hold a macro (`#if macro`): count it as one.
+				case Unclassified(_): {withoutLineComments: null, macros: true};
+			};
 		scans.set(sha256, summary);
 		return summary;
 	}
@@ -143,24 +147,15 @@ class CommentBlindInputs {
 		return bytes;
 	}
 
-	/** Whether a bootstrap HXML holds only class paths, defines, `--no-output` and the include macro wphx writes. */
-	static function plainBootstrap(bytes:Buffer):Bool {
-		for (line in bytes.toString("utf8").split("\n")) {
-			if (!HXML_LINE.match(StringTools.trim(line))) {
-				return false;
-			}
-		}
-		return true;
-	}
-
-	/** `path` below the first class path root that holds it, or null. */
+	/** `path` below the deepest class path root that holds it (source roots may nest), or null. */
 	static function belowRoot(path:String, roots:Array<String>):Null<String> {
+		var found:Null<String> = null;
 		for (root in roots) {
-			if (StringTools.startsWith(path, root)) {
-				return path.substr(root.length);
+			if (StringTools.startsWith(path, root) && (found == null || root.length > found.length)) {
+				found = root;
 			}
 		}
-		return null;
+		return found == null ? null : path.substr(found.length);
 	}
 
 	/** Keep the scans of the files `context` has, so that the map does not grow with every save. */

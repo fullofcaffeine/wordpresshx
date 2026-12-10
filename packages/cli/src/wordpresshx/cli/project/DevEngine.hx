@@ -246,12 +246,12 @@ class DevEngine {
 			prepareServicePlan(attempt);
 			final blind = CommentBlindInputs.identity(attempt);
 			final live = lastManifestDigest;
-			final result = if (blind != null && blind == blindLive && live != null) {
-				// Only the text of line comments changed since the live generation was built.
-				ProjectBuild.commentsOnly(attempt, events, buildId, generation + 1, live, livePhpStage, pendingQuality);
-			} else {
-				ProjectBuild.run(attempt, events, "rebuild", buildId, compiler.typeProject, true, false, generation + 1, true);
-			};
+			// Only the text of line comments changed since the live generation was built, unless that generation was replaced.
+			final skipped = blind != null
+				&& blind == blindLive
+				&& live != null ? ProjectBuild.commentsOnly(attempt, events, buildId, generation + 1, live, livePhpStage, pendingQuality) : null;
+			final result = skipped != null ? skipped : ProjectBuild.run(attempt, events, "rebuild", buildId, compiler.typeProject, true, false,
+				generation + 1, true);
 			if (result != null) {
 				generation++;
 				lastManifestDigest = result.manifestDigest;

@@ -3,6 +3,7 @@ package wordpresshx.cli.project;
 import wordpresshx.cli.CliEventStream;
 import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.CliJson;
+import wordpresshx.cli.ownership.OwnershipContract.OwnershipManifest;
 
 /** One complete, input-stable build transaction shared by bounded and watch commands. **/
 class ProjectBuild {
@@ -98,10 +99,19 @@ class ProjectBuild {
 		`build-published` with the reason `unchanged` and the detail
 		`comments-only`. `pendingQuality` is the PHP quality gate of the live
 		PHP that has no verdict yet, which runs again as after any build.
+
+		The live generation must still be the one `wphx dev` published
+		(`liveManifestDigest`): another command, such as `wphx clean` or
+		`wphx build`, may have replaced it with other owned bytes, which the
+		checks accept. Then nothing is reported and the result is null, and
+		the caller builds as usual.
 	**/
 	public static function commentsOnly(context:ProjectContext, events:CliEventStream, buildId:String, generation:Int, liveManifestDigest:String,
-			livePhpStage:Null<String>, pendingQuality:Null<DeferredPhpQuality>):ProjectBuildResult {
-		preflight(context, events, buildId, true);
+			livePhpStage:Null<String>, pendingQuality:Null<DeferredPhpQuality>):Null<ProjectBuildResult> {
+		final live = preflight(context, events, buildId, true);
+		if (live == null || live.manifestDigest != liveManifestDigest) {
+			return null;
+		}
 		events.stageSkipped(STAGES[0], COMMENTS_ONLY, "rebuild");
 		events.emit("build-published", STAGES[7], "passed", CliJson.object([
 			"mode" => CliJson.text("rebuild"),
@@ -122,8 +132,13 @@ class ProjectBuild {
 		};
 	}
 
-	/** What every build checks first: an interrupted publication is recovered, then the tools and the owned files are checked. */
-	static function preflight(context:ProjectContext, events:CliEventStream, buildId:String, publish:Bool):Void {
+	/**
+		What every build checks first: an interrupted publication is
+		recovered, then the tools and the owned files are checked. Returns the
+		live ownership manifest, whose files hold exactly their recorded bytes,
+		or null when nothing is published.
+	**/
+	static function preflight(context:ProjectContext, events:CliEventStream, buildId:String, publish:Bool):Null<OwnershipManifest> {
 		if (publish) {
 			BuildPublisher.recover(context);
 		}
@@ -145,7 +160,7 @@ class ProjectBuild {
 					context.profileId(), buildId, "warning");
 			}
 		}
-		OwnershipPreflight.inspect(context);
+		return OwnershipPreflight.inspect(context);
 	}
 
 	static function assertInputsStable(context:ProjectContext):Void {

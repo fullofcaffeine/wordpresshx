@@ -52,7 +52,16 @@ The steps:
    (comments-only);
 12. a macro function added to a module (unchanged); 13. a comment while the
     project has a macro (unchanged); 14. the macro replaced by a `#if`
-    block (unchanged); 15. a comment while a module has `#if` (unchanged).
+    block (unchanged); 15. a comment while a module has `#if` (unchanged);
+16. the `#if` block removed (unchanged); 17. `wphx clean` while `wphx dev`
+    runs, then a comment (published): the live output is no longer what
+    wphx dev published, so it builds and publishes again;
+18. a byte that is not UTF-8 in a comment (fails: Haxe refuses the file);
+    19. the comment restored (unchanged);
+20. a comment ended by a lone `\r`, which Haxe counts as a line break
+    (published: the plan's positions move); 21. its text changed
+    (published: WordPress.hx counts columns across a lone `\r`, so the plan
+    changes, and the scan refuses such a file).
 
 test-dev-unchanged-publish.py runs these checks after its own; a dedicated
 CI step would be cleaner.
@@ -61,6 +70,7 @@ CI step would be cleaner.
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -196,6 +206,33 @@ def main() -> None:
 
             step("the macro replaced by a #if block", macro_to_conditional, "unchanged")
             step("a comment while a module has #if", lambda: warm.replace(kitchen, "// why 5", "// why 6"), "unchanged")
+            step("the #if block removed", lambda: warm.replace(notes, CONDITIONAL, ""), "unchanged")
+
+            def clean_then_comment() -> None:
+                cleaned = subprocess.run(
+                    checks.executable + ["clean", "--project", str(checks.dev)], env=checks.environment, text=True, capture_output=True, check=False
+                )
+                if cleaned.returncode != 0:
+                    raise SystemExit("wphx clean failed:\n" + cleaned.stdout + cleaned.stderr)
+                warm.replace(kitchen, "// why 6", "// why 7")
+
+            step("wphx clean while wphx dev runs, then a comment", clean_then_comment, "published")
+
+            def latin1() -> None:
+                kitchen.write_bytes(kitchen.read_bytes().replace(b"// why 7", b"// why caf\xe9"))
+
+            step("a byte that is not UTF-8 in a comment", latin1, "fails")
+            step("the comment restored", lambda: kitchen.write_bytes(kitchen.read_bytes().replace(b"// why caf\xe9", b"// why 7")), "unchanged")
+
+            def replace_bytes(path: Path, old: bytes, new: bytes) -> None:
+                # Bytes, not text: Python's text mode would turn the lone \r into \n.
+                data = path.read_bytes()
+                if data.count(old) != 1:
+                    raise SystemExit(f"edit anchor {old!r} is not in {path} exactly once")
+                path.write_bytes(data.replace(old, new))
+
+            step("a comment ended by a lone \\r", lambda: replace_bytes(site, b"final class Site {\n", b"final class Site {\n\t// lone 0\r"), "published")
+            step("the text of that comment", lambda: replace_bytes(site, b"// lone 0\r", b"// lone 0, now longer\r"), "published")
         finally:
             status = session.stop()
             checks.check("Ctrl-C stops wphx dev", [] if status == 130 else [f"wphx dev exited {status}"])

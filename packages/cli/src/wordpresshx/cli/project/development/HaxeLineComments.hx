@@ -59,14 +59,19 @@ private enum Previous {
 
 	- a `#` directive (`#if`, `#line`, `#error`...), or a `#!` header;
 	- a `<` that could open inline markup, which Haxe lexes as text (in
-	  which `//` is no comment). Markup starts where an expression starts,
-	  with a `<` right before a name (lexer.ml, lex_xml). Such a `<` is
-	  accepted only where no expression can start: after an identifier with
-	  a capital letter (a type, as in `Array<Int>`), a literal, `]`, a `)`
-	  that closes a parenthesized expression, or the name of a function being
-	  declared. After a lowercase word it is refused, since that word may be
-	  a keyword such as `return`; a `<` followed by a space, `=` or `<` is
-	  never markup;
+	  which `//` is no comment). Markup starts with a `<` where an
+	  expression starts (lexer.ml, lex_xml; its name may be empty or start
+	  with `$`). A `<` is accepted where no expression starts: after an
+	  identifier with a capital letter (a type, as in `Array<Int>`), a
+	  literal, `]`, a `)` that closes a parenthesized expression, or the name
+	  of a function being declared. After any other token but a lowercase
+	  word it is refused. A lowercase word may be a variable (`i < n`) or a
+	  keyword (`return`); after it, `<` is accepted unless a name can follow
+	  it directly. The one case that leaves open, a keyword then markup with
+	  an empty name, cannot build: Haxe refuses markup that no macro
+	  processes ("Markup literals must be processed by a macro"), and no
+	  compile that CommentBlindInputs stands for runs such a macro;
+	- a line break made of a lone `\r`;
 	- a `/` inside the code of a `${...}` interpolation;
 	- an unterminated string, block comment or regular expression, an
 	  unbalanced `)`, a character outside ASCII, or a control character,
@@ -74,6 +79,9 @@ private enum Previous {
 **/
 class HaxeLineComments {
 	static final BUILD_METADATA = ["build", "autoBuild", "genericBuild"];
+
+	/** The keywords after whose parenthesized part an expression starts: `if (c) e`, `function (x) e`... */
+	public static final PARENTHESIZED_HEADS = ["if", "while", "for", "switch", "catch", "function"];
 
 	public static function scan(source:String):HaxeCommentScan {
 		return new LineCommentScanner(source).run();
@@ -109,6 +117,15 @@ private class LineCommentScanner {
 	public function run():HaxeCommentScan {
 		if (StringTools.startsWith(source, "#!")) {
 			return Unclassified("a #! header line");
+		}
+		// Haxe counts a lone `\r` as a line break, and WordPress.hx's sourceLocation counts only `\n`: there a comment's
+		// length could move the columns it records after it.
+		var carriage = source.indexOf("\r");
+		while (carriage >= 0) {
+			if (carriage + 1 >= length || at(carriage + 1) != "\n".code) {
+				return Unclassified("a line break made of a lone \\r");
+			}
+			carriage = source.indexOf("\r", carriage + 2);
 		}
 		while (index < length) {
 			final code = at(index);
@@ -229,9 +246,11 @@ private class LineCommentScanner {
 				// A dotted metadata name goes on after the dot (`@:a.b`).
 				previous = previous.match(MetaName) ? MetaDot : Other;
 			case "(".code:
-				// After a value or an operator it opens an expression; after a word it may hold the head of `if`, `for`...
+				// It closes to a value after a value or an operator (a call, or a parenthesized expression), and after a word
+				// unless the word is a keyword whose parentheses an expression follows (`if (c) <b/>`).
 				parentheses.push(switch previous {
-					case Word | MetaName | MetaDot | DeclaredName | Closing: false;
+					case Word: HaxeLineComments.PARENTHESIZED_HEADS.indexOf(wordBefore) < 0;
+					case MetaName | MetaDot | DeclaredName | Closing: false;
 					case Value | Other: true;
 				});
 				previous = Other;
@@ -251,8 +270,11 @@ private class LineCommentScanner {
 					previous = Other;
 					return null;
 				}
-				if (startsMarkupName(next) && !previous.match(Value | DeclaredName)) {
-					return "a < that could open inline markup";
+				switch previous {
+					case Value | DeclaredName:
+					case Word if (!startsMarkupName(next)):
+					case _:
+						return "a < that could open inline markup";
 				}
 				previous = Other;
 			case "`".code | "\\".code:
@@ -382,12 +404,7 @@ private class LineCommentScanner {
 
 	/** Whether `code`, right after a `<`, could start the name of a markup element (lexer.ml, xml_name) or a fragment (`<>`). */
 	static function startsMarkupName(code:Int):Bool {
-		return isIdentifierPart(code)
-			|| code == ">".code
-			|| code == ":".code
-			|| code == ".".code
-			|| code == "/".code
-			|| code == "-".code;
+		return isIdentifierPart(code) || code == ">".code || code == ":".code || code == ".".code || code == "/".code || code == "-".code || code == "$".code;
 	}
 
 	static inline function isIdentifierStart(code:Int):Bool {

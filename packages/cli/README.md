@@ -437,6 +437,8 @@ line break, is not compiled at all. Haxe's lexer drops that text before
 parsing, so every compile would read the same tokens at the same lines and
 columns, and the live generation is already what the build would publish.
 `wphx dev` still checks its tools and the published files (`WPHX1200`),
+and that the live generation is still the one it published (after a
+`wphx clean` or `wphx build` from another terminal it builds as usual). It
 then reports `build-published` with the reason `unchanged` and the detail
 `comments-only`, and asks for no reload. On a small plugin that takes about
 0.2 s, most of it the 100 ms that `wphx dev` waits for more saves.
@@ -453,9 +455,14 @@ cannot be sure that only comment text changed:
 - a project with a macro of its own (the `macro` keyword, `@:build`,
   `@:autoBuild`, `@:genericBuild`), or a bootstrap HXML with other lines
   than wphx writes;
-- a file with `#if` or another `#` directive, or with a `<` where inline
-  markup could start, or anything else the comment scan cannot classify;
+- a file with `#if` or another `#` directive, a `<` where inline markup
+  could start, a line break made of a lone `\r`, bytes that are not
+  UTF-8, or anything else the comment scan cannot classify;
 - the first save after a failed build.
+
+One limit: the typing compile runs in the project root, which Haxe searches
+for modules, so a macro module outside the source and test roots is not
+seen by this rule (nor watched by `wphx dev`).
 
 `packages/cli/scripts/test-dev-comment-saves.py` checks each kind of save
 against a cold `wphx build`.
