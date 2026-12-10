@@ -23,9 +23,11 @@ set -euo pipefail
 # packages/cli/scripts/test-php-quality-reuse.py checks when `wphx build`
 # reuses the last passing PHP quality result,
 # packages/cli/scripts/test-diagnostic-positions.py that a Haxe error is
-# reported at its real file, line and column, and
+# reported at its real file, line and column,
 # packages/cli/scripts/test-haxe-client.py that `wphx dev` sends its
-# compile-server requests with the Haxe binary behind the Lix shim, and
+# compile-server requests with the Haxe binary behind the Lix shim,
+# packages/cli/scripts/test-dev-doctor.py that `wphx dev` checks its tools'
+# versions once, and again only when what they depend on changes, and
 # packages/cli/scripts/test-dev-unchanged-publish.py that `wphx dev` publishes
 # nothing, and asks for no reload, when a save leaves the generation as it was.
 #
@@ -190,6 +192,7 @@ python3 "${repository_root}/packages/cli/scripts/test-wphx-test.py" "$(command -
 python3 "${repository_root}/packages/cli/scripts/test-php-quality-reuse.py" "$(command -v wphx)"
 python3 "${repository_root}/packages/cli/scripts/test-diagnostic-positions.py" "$(command -v wphx)"
 python3 "${repository_root}/packages/cli/scripts/test-haxe-client.py" "$(command -v wphx)"
+python3 "${repository_root}/packages/cli/scripts/test-dev-doctor.py" "$(command -v wphx)"
 python3 "${repository_root}/packages/cli/scripts/test-dev-unchanged-publish.py" "$(command -v wphx)"
 
 output="${test_root}/dev-output.txt"
