@@ -7,12 +7,13 @@ set -euo pipefail
 # When such a package is not installed, the build must fail and name the
 # package and the fix (build-tooling/webpack.config.cjs adds that error).
 #
-# This check bundles a file that imports two packages that are not installed:
-# one the manifest lists under "devDependencies" and one it does not list. It
-# runs the build tooling's own @wordpress/scripts with a copy of its webpack
-# configuration next to a manifest that lists the first package, and expects
-# the build to fail with one error for each package. It needs the build
-# tooling installed, with or without its devDependencies.
+# This check bundles a file that imports two packages that are not installed
+# (one the manifest lists under "devDependencies" and one it does not list) and
+# a missing file of an installed package, webpack. It runs the build tooling's
+# own @wordpress/scripts with a copy of its webpack configuration next to a
+# manifest that lists the first package, and expects the build to fail with one
+# error for each missing package and none that blames webpack. It needs the
+# build tooling installed, with or without its devDependencies.
 
 package_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 tooling="${package_root}/build-tooling"
@@ -45,8 +46,9 @@ ln -s "${tooling}/node_modules" "${work}/project/node_modules"
 cat >"${work}/project/probe.tsx" <<'TSX'
 import devOnly from "wphx-probe-dev-only";
 import { unlisted } from "@wphx-probe/unlisted/part";
+import absent from "webpack/wphx-probe-no-such-file";
 
-export const probe: Array<unknown> = [devOnly, unlisted];
+export const probe: Array<unknown> = [devOnly, unlisted, absent];
 TSX
 
 output="${work}/build-output.txt"
@@ -77,7 +79,13 @@ for expected in \
     fail "the build output does not say: ${expected}"
   fi
 done
+if ! grep -Fq "Can't resolve 'webpack/wphx-probe-no-such-file'" "${output}"; then
+  fail "webpack did not report the missing file of the installed webpack package"
+fi
+if grep -Fq 'the bundle imports "webpack"' "${output}"; then
+  fail "the build blamed the installed webpack package for a missing file inside it"
+fi
 if [[ "$(grep -c 'WordPressHx build tooling: the bundle imports' "${output}")" != "2" ]]; then
   fail "expected exactly one error for each of the two missing packages"
 fi
-echo "missing build package check passed: the failed build names each missing package and says to list it under dependencies"
+echo "missing build package check passed: the failed build names each missing package and says to list it under dependencies, and does not blame an installed package for a missing file"

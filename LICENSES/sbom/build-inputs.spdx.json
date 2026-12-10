@@ -3,7 +3,7 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "WordPressHx lock-derived build inputs",
-  "documentNamespace": "https://wordpress-hx.dev/spdx/build-inputs/231076e7fef6cd1e98ecef54a799534dcb82e5a4645dd14d6fcb17eb552ee2cd",
+  "documentNamespace": "https://wordpress-hx.dev/spdx/build-inputs/ab600b72a2c3fd259771b8c9fa8aea467896c91045189d620267581918b812ca",
   "creationInfo": {
     "created": "1970-01-01T00:00:00Z",
     "creators": [
@@ -36897,24 +36897,6 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Package-99fe689961c633964c77",
-      "name": "ws",
-      "versionInfo": "8.23.2",
-      "downloadLocation": "NOASSERTION",
-      "filesAnalyzed": false,
-      "licenseConcluded": "NOASSERTION",
-      "licenseDeclared": "NOASSERTION",
-      "copyrightText": "NOASSERTION",
-      "comment": "Lock-derived build/test/source input only; declared metadata is preserved in the companion inventory and is not promoted to an SPDX conclusion here. This is not a final artifact license conclusion. Inventory component: npm:ws@8.23.2#46f5cc57bd584a73",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:generic/ws@8.23.2?ecosystem=npm"
-        }
-      ]
-    },
-    {
       "SPDXID": "SPDXRef-Package-cff2cc4415c62a5c8521",
       "name": "xdg-basedir",
       "versionInfo": "5.1.0",
@@ -47844,11 +47826,6 @@
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
       "relatedSpdxElement": "SPDXRef-Package-8d3e7742c4cdf713cb11"
-    },
-    {
-      "spdxElementId": "SPDXRef-DOCUMENT",
-      "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-99fe689961c633964c77"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",

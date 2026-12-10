@@ -62,7 +62,7 @@ typescript_root="${repository_root}/packages/gutenberg/build-tooling"
 typescript_command="${typescript_root}/node_modules/.bin/tsc"
 if [[ ! -x "${typescript_command}" ]]; then
 	echo "ADR-012 output-context gate requires the pinned Gutenberg build-tooling install" >&2
-	echo "Run: npm --prefix packages/gutenberg/build-tooling ci" >&2
+	echo "Run: bash packages/gutenberg/scripts/install-build-tooling.sh --full" >&2
 	exit 1
 fi
 

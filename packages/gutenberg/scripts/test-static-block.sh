@@ -66,7 +66,7 @@ if [[ "${docker_ready}" != "true" ]]; then
     || ! PATH="${local_node_bin}:${PATH}" npm \
       --prefix "${package_root}/build-tooling" \
       ls --depth=0 --omit=optional >/dev/null; then
-    echo "SDK-061 local fallback requires the complete build tooling, devDependencies included: npm --prefix packages/gutenberg/build-tooling ci --ignore-scripts" >&2
+    echo "SDK-061 local fallback requires the complete build tooling, devDependencies included: bash packages/gutenberg/scripts/install-build-tooling.sh --full" >&2
     exit 1
   fi
 fi

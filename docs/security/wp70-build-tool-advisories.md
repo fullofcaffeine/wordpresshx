@@ -29,7 +29,10 @@ the development server).
   its next build.
 - `devDependencies`: what only the repository's checks use, such as the exact
   WordPress 7.0 provider packages whose types the strict TSX checks compile
-  against. The checks install the complete graph with `npm ci`.
+  against. The checks install the complete graph with
+  `bash packages/gutenberg/scripts/install-build-tooling.sh --full`. A plain
+  `npm ci` writes no install marker, so the next `wphx` build would replace it
+  with the `dependencies` set.
 
 Every `@wordpress/*` package in the lock has exactly the WordPress 7.0 version
 (`packages/gutenberg/scripts/verify-editor-profile.py` checks this). Webpack
@@ -41,9 +44,12 @@ names the package (`packages/gutenberg/scripts/test-missing-build-package.sh`).
 
 `@wordpress/scripts` stays at 31.5.0, the version the `wp70-release` profile
 pins. `31.5.1`, npm's `wp-7.0` tag, changes only the patch versions of the
-`@wordpress/*` tool packages and removes none of the advisories below. Version
-35 and later remove them, but belong to a later WordPress release and would
-change the editor bundles.
+`@wordpress/*` tool packages and removes none of the advisories below. A fresh
+lock of a later version still has some: 35.0.0 has 1 critical and 7 high,
+37.0.0 has 1 high (serialize-javascript), and 37.3.0, the current release,
+has none.
+Those versions belong to a later WordPress release and would change the editor
+bundles.
 
 `npm audit`, 2026-12-10 (counts are affected package nodes, so one advisory
 can count more than once):
@@ -86,15 +92,17 @@ The fixes:
 ## Remaining high advisories
 
 All nine come from `@wordpress/scripts@31.5.0`, and all would be cleared by
-`@wordpress/scripts` 35 or later, which is outside the WordPress 7.0 profile.
-None runs in how WordPressHx uses the tooling.
+`@wordpress/scripts` 37.3.0 or later, which is outside the WordPress 7.0
+profile. None of the vulnerable code paths runs in how WordPressHx uses the
+tooling; serialize-javascript is the only one of these packages that
+`wp-scripts build` even loads.
 
-| Package | Path | High advisories | Why it does not run |
+| Package | Path | High advisories | Why the vulnerable code is not reached |
 | --- | --- | --- | --- |
 | webpack-dev-server 4.15.2 | `@wordpress/scripts` | its own are moderate; high through webpack-dev-middleware | Starts only for `wp-scripts start --hot`. Nothing here runs it. |
 | webpack-dev-middleware 5.3.4 | `@wordpress/scripts > webpack-dev-server` | GHSA-g84c-rxfj-3j2c | Part of the development server. |
 | adm-zip 0.5.18 | `@wordpress/scripts` | GHSA-7q85-xj36-vmfc, GHSA-rcw4-f5rp-g42v, GHSA-j5f4-cc29-5x44, GHSA-8238-w5pm-2374, GHSA-xcpc-8h2w-3j85 | Used only by `wp-scripts plugin-zip`; `wphx build` writes its own ZIP. The advisories concern extracting untrusted archives. |
-| serialize-javascript 6.0.2 | `@wordpress/scripts > copy-webpack-plugin` | GHSA-5c6j-r48x-rmvq | The copy plugin is in the build, but serializes only when it copies a `src/**/block.json`. A wphx bundle never contains such a file (wphx fails a bundle with any file beyond the script, its asset file, source map and dependency report), and the input would be our own metadata. |
+| serialize-javascript 6.0.2 | `@wordpress/scripts > copy-webpack-plugin` | GHSA-5c6j-r48x-rmvq | `wp-scripts build` loads it: copy-webpack-plugin is part of the build and requires it. It only builds cache keys from our own configuration, and only when the plugin copies a `src/**/block.json`. A wphx bundle never contains such a file (wphx fails a bundle with any file beyond the script, its asset file, source map and dependency report). |
 | markdown-it 12.3.2 | `@wordpress/scripts > markdownlint-cli > markdownlint` | GHSA-r7fv-28h4-cvq7 | Used only by `wp-scripts lint-md-docs`. |
 | linkify-it 3.0.3 | `… > markdownlint > markdown-it` | GHSA-22p9-wv53-3rq4, GHSA-v245-v573-v5vm | Same: Markdown linting only. |
 | zod 3.23.8, 3.25.76 | `@wordpress/scripts > puppeteer-core > chromium-bidi`, and through `@wordpress/e2e-test-utils-playwright > lighthouse` | GHSA-mrhx-c7xc-m3w5 | Puppeteer and Lighthouse run only for `wp-scripts test-e2e` and Lighthouse checks; the repository drives browsers with Playwright directly. |
@@ -123,7 +131,8 @@ outside the table, or a severity increase needs a fresh review of this
 decision.
 
 Do not run `npm audit fix`: it also moves packages that shape the bundles,
-such as terser, and with `--force` it proposes `@wordpress/scripts` 35. To
+such as terser, and with `--force` it proposes `@wordpress/scripts` 35.0.0,
+which is outside the profile and still not free of these advisories. To
 upgrade one vulnerable package within its declared range, remove its entries
 from `package-lock.json`, run `npm install --package-lock-only --ignore-scripts
 --before=<a date at least 14 days ago>` with Node 22.17.0 and npm 10.9.2, and

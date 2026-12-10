@@ -16,13 +16,34 @@ const transformTypeScript = projectRequire.resolve(
 // under "dependencies" in its package.json are there. Webpack loads most
 // WordPress packages from WordPress itself, but bundles any other package the
 // generated code imports; such a package must be under "dependencies". When it
-// is missing, add an error that names it and says where it belongs.
+// is not installed, add an error that names it and says where it belongs. (A
+// missing file inside an installed package keeps only webpack's own error.)
 function importedPackageName(request) {
   if (/^[./]/.test(request) || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(request) || request.includes("!")) {
     return null;
   }
   const segments = request.split("/");
   return request.startsWith("@") ? segments.slice(0, 2).join("/") : segments[0];
+}
+
+// Whether node_modules/<name>/package.json exists in the project or tooling
+// directory or above them, where Node and webpack look for packages.
+function isInstalled(name) {
+  const fs = require("node:fs");
+  for (const start of [process.cwd(), __dirname]) {
+    let directory = path.resolve(start);
+    while (true) {
+      if (fs.existsSync(path.join(directory, "node_modules", name, "package.json"))) {
+        return true;
+      }
+      const parent = path.dirname(directory);
+      if (parent === directory) {
+        break;
+      }
+      directory = parent;
+    }
+  }
+  return false;
 }
 
 function missingPackageAdvice(name) {
@@ -36,7 +57,7 @@ function missingPackageAdvice(name) {
     `wphx installs packages/gutenberg/build-tooling with npm ci --omit=dev, so a package ` +
     `that webpack bundles instead of loading it from WordPress must be under "dependencies": ` +
     `${where} in packages/gutenberg/build-tooling/package.json, update its package-lock.json ` +
-    `with npm 10.9.2, then run npm --prefix packages/gutenberg/build-tooling ci --omit=dev.`
+    `with npm 10.9.2, then run bash packages/gutenberg/scripts/install-build-tooling.sh.`
   );
 }
 
@@ -50,7 +71,7 @@ class MissingBuildPackageReport {
             ? /Can't resolve '([^']+)'/.exec(String(error.message))
             : null;
         const name = match ? importedPackageName(match[1]) : null;
-        if (name) {
+        if (name && !isInstalled(name)) {
           names.add(name);
         }
       }
