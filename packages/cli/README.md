@@ -367,6 +367,25 @@ checks the three cases. In every step of
 `packages/cli/scripts/test-warm-server.py`, no request may go through `haxe`
 on PATH.
 
+Before every build, wphx runs the checks of `wphx doctor`: `haxe`, `npm` and
+`lix` on PATH must report the versions of the project lock, and the published
+files must still be the bytes wphx owns. Each of those three tools is a Node
+program when installed with npm, so starting them costs 0.6 to 1.1 s on a
+busy machine. `wphx dev` checks the tool versions for its first build and
+keeps a passing result for the session. It checks them again only after a
+change to what they depend on:
+
+- the project lock;
+- the `.haxerc` that the Lix shim reads (the nearest one at or above the
+  directory `wphx dev` runs in);
+- PATH;
+- the path, real path, size or modification time of the `haxe`, `npm` or
+  `lix` that PATH finds first, so a reinstalled tool counts.
+
+A failing result is never kept. The owned-file check still runs before every
+build. `wphx build`, `check` and `doctor` check once per command, as before.
+`packages/cli/scripts/test-dev-doctor.py` counts the `--version` calls.
+
 External service trees are owned as one unit: POSIX
 uses an SDK sentinel and process group, while Windows uses a packaged native
 adapter with a private hidden console that assigns the still-suspended service
