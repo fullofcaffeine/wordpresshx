@@ -11,12 +11,24 @@ class PluginCompilationRegistry {
 	static final editors = new Map<String, PluginEditorCompilation>();
 	static final editorBlocks = new Map<String, Array<PluginEditorBlock>>();
 	static final markups = new Map<String, PluginMarkupCompilation>();
+	static final servers = new Map<String, CompileServerSession>();
 
 	public static function clear(projectRoot:String):Void {
 		plans.remove(projectRoot);
 		discardEditor(projectRoot);
 		editorBlocks.remove(projectRoot);
 		markups.remove(projectRoot);
+		servers.remove(projectRoot);
+	}
+
+	/** The compile server that typed the current compilation; the settings check and the private PHP compile use it too. */
+	public static function putServer(projectRoot:String, session:CompileServerSession):Void {
+		servers.set(projectRoot, session);
+	}
+
+	/** The compile server of the current compilation, or null when it compiled directly. */
+	public static function server(projectRoot:String):Null<CompileServerSession> {
+		return servers.get(projectRoot);
 	}
 
 	public static function putMarkup(projectRoot:String, markup:PluginMarkupCompilation):Void {

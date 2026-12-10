@@ -337,6 +337,13 @@ jobs:
         if: matrix.lane == 'plugins-rest-settings'
         timeout-minutes: 8
         run: bash scripts/examples/test-editor-examples.sh
+      # Uses the wphx that the step above built: after each of a series of
+      # edits under wphx dev, its warm compile server must publish exactly
+      # what a cold wphx build publishes.
+      - name: Check that warm wphx dev builds match cold wphx builds
+        if: matrix.lane == 'plugins-rest-settings'
+        timeout-minutes: 10
+        run: python3 packages/cli/scripts/test-warm-server.py packages/cli/build/wphx.js
       - name: Test plugin block and markup lanes
         if: matrix.lane == 'plugins-blocks-markup'
         run: bash scripts/scaffold/test-production.sh blocks markup

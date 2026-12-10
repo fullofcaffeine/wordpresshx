@@ -17,10 +17,16 @@ import wordpresshx.cli.project.ProjectJson as OwnershipJson;
 class ManagedCompiler {
 	static inline final START_TIMEOUT_MS = 3000;
 	static inline final STOP_TIMEOUT_MS = 1500;
+	static inline final STARTUP_PROBE_TIMEOUT_MS = 1000;
+	static inline final POST_FAILURE_PROBE_TIMEOUT_MS = 10000;
 
 	final warning:String->Void;
 	var child:Null<SpawnedProcess>;
 	var port:Null<Int>;
+
+	/** The fixed paths of the server's requests; it lives as long as the server (CompileServerSession). */
+	var session:Null<CompileServerSession>;
+
 	var compatibilityDigest:Null<String>;
 	var fallbackDigest:Null<String>;
 	var cookiePath:Null<String>;
@@ -60,14 +66,26 @@ class ManagedCompiler {
 	}
 
 	public function typeProject(context:ProjectContext):Void {
-		if (!ready || child == null || port == null || compatibilityDigest != serverDigest(context)) {
+		var current = session;
+		if (!ready || child == null || current == null || compatibilityDigest != serverDigest(context)) {
 			CompilerRunner.typeProject(context);
 			return;
 		}
+		if (!current.intact()) {
+			// Someone removed or replaced the private directory: continue in a new one,
+			// where the server types the compile-time API once again.
+			final port = current.port;
+			removeSession();
+			current = CompileServerSession.create(port);
+			session = current;
+		}
 		try {
-			CompilerRunner.typeProjectWithServer(context, port);
+			CompilerRunner.typeProjectWithServer(context, current);
 		} catch (failure:haxe.Exception) {
-			if (CompilerRunner.probeServer(context, port)) {
+			// Most failures are the project's own errors, also from the markup or editor compile. The
+			// probe goes through the Lix shim, which can take a second on a busy machine, so a short
+			// timeout would abandon a working server and its cache.
+			if (CompilerRunner.probeServer(context, current.port, POST_FAILURE_PROBE_TIMEOUT_MS)) {
 				throw failure;
 			}
 			warning("the owned Haxe cache stopped responding; this build is using direct compilation");
@@ -121,6 +139,7 @@ class ManagedCompiler {
 			if (ready && !stopping && child == spawned) {
 				warning("the owned Haxe cache exited; the next rebuild will start a replacement or compile directly");
 				cleanupLease();
+				removeSession();
 				child = null;
 				port = null;
 				compatibilityDigest = null;
@@ -135,9 +154,10 @@ class ManagedCompiler {
 				fallback(context, digest, callback, "the project Haxe cache exited before readiness");
 				return;
 			}
-			if (CompilerRunner.probeServer(context, selected)) {
+			if (CompilerRunner.probeServer(context, selected, STARTUP_PROBE_TIMEOUT_MS)) {
 				try {
 					writeLease(context, selected, digest, spawned.pid);
+					session = CompileServerSession.create(selected);
 					ready = true;
 					fallbackDigest = null;
 					callback(true, true);
@@ -323,12 +343,23 @@ class ManagedCompiler {
 	}
 
 	function clearServer():Void {
+		removeSession();
 		child = null;
 		port = null;
 		compatibilityDigest = null;
 		ready = false;
 		stopping = false;
 		childExited = false;
+	}
+
+	function removeSession():Void {
+		final current = session;
+		session = null;
+		if (current != null) {
+			try {
+				current.remove();
+			} catch (_:haxe.Exception) {}
+		}
 	}
 
 	static function serverDigest(context:ProjectContext):String {
