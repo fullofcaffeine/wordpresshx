@@ -295,15 +295,52 @@ whose exact bytes still match and retains every unowned file.
 For generated plugins, `check`, dry-run, normal build, and every development
 generation infer and execute the same pinned PHP quality policy. The developer
 does not add Composer, PHPCS, WPCS, PHPStan, WordPress-stub, or shell
-configuration. The Haxe CLI privately stages its exact emission and blocks
-publication on syntax, formatter, WordPress correctness/security,
-PHP-compatibility, static-analysis, duplicate-symbol, classmap, or autoload
-failure. Successful publication includes the canonical owned report at
-`build/wordpress/.wphx/php-quality.json`; its policy and file hashes are bound
-to the generated-file manifest. Installed policy tampering fails as `WPHX3400`
-before live bytes change.
+configuration. In `check`, dry-run and `build`, the Haxe CLI privately stages
+its exact emission and blocks publication on syntax, formatter, WordPress
+correctness/security, PHP-compatibility, static-analysis, duplicate-symbol,
+classmap, or autoload failure. Successful publication includes the canonical
+owned report at `build/wordpress/.wphx/php-quality.json`; its policy and file
+hashes are bound to the generated-file manifest. Installed policy tampering
+fails as `WPHX3400` before live bytes change.
 
-When a build or a `wphx dev` generation publishes, wphx keeps the passing
+`wphx dev` blocks only on syntax and runs the rest of the gate after it
+publishes. The full gate takes 15 to 45 s on a busy machine, and making every
+save wait for it would make a one-line change cost that long:
+
+- **A stored passing result for the same PHP:** it is reused, as below, and
+  the generation carries the report.
+- **Otherwise, before publishing:** each PHP file that differs from the live
+  plugin (every PHP file when no plugin is live) must pass `php -l`. It runs
+  with the same `php` on the PATH that runs the gate. A syntax error fails the
+  build with `WPHX3400`, and nothing is published.
+- **After publishing:** the full gate runs in the background on exactly the
+  published PHP. Meanwhile the generation carries no PHP quality report, and
+  its manifest names no PHP quality validator.
+- **When the gate passes:** wphx stores its result (`WPHX3401`, severity
+  `info`), so a later `wphx build` or `wphx check` of the same PHP reuses it
+  instead of running the tools.
+- **When the gate fails:** the dev site keeps running that PHP. wphx prints
+  `WPHX3400` as a warning between two rules, with the tool's findings, and
+  repeats it after each later build until a gate passes for newer PHP. It
+  stores no result, so `wphx build` and `wphx check` run the gate and refuse
+  that PHP.
+- **When a newer publish replaces the PHP while a gate still runs:** wphx
+  stops that run and its PHP processes. A stopped run, or one whose PHP is no
+  longer live, stores nothing and reports nothing. Ctrl-C stops a running
+  gate too.
+
+So the dev site can run PHP that has not passed the full gate yet. Generated
+PHP that fails it is a WordPressHx bug. The failures that can break the site
+are a syntax error, which the lint before publishing catches, and a duplicate
+symbol or a class missing from the private autoloader, which the background
+gate reports.
+PHPStan, WPCS and PHP 7.4 compatibility findings do not stop a PHP 8 dev site.
+A ZIP for release comes from `wphx build`, never from `dist/` during
+`wphx dev`. `packages/cli/scripts/test-dev-php-quality.py` checks each case;
+it seeds a real `php -l` syntax error and a real PHPStan finding into what
+the tools check.
+
+When a build or a background gate in `wphx dev` passes, wphx keeps the passing
 result in `.wphx/runtime/php-quality-reuse.json`, which the managed
 `.gitignore` already excludes. The record's key is made of:
 

@@ -70,7 +70,7 @@ class PluginBuildPublisher {
 		}
 		final paths = OwnershipPaths.plugin(context.bootstrap, emission.plan.slug);
 		final metadataRoot = requiredRoot(context, paths.metadataRootId);
-		final pluginPrefix = requiredRoot(context, "wordpress").path + "/" + emission.plan.slug + "/";
+		final pluginPrefix = pluginPrefix(context, emission.plan.slug);
 		final liveFiles = new Map<String, String>();
 		var livePluginFiles = 0;
 		for (file in live.files) {
@@ -111,7 +111,17 @@ class PluginBuildPublisher {
 		return Unchanged(live.manifestDigest);
 	}
 
-	public static function publish(context:ProjectContext, emission:PluginEmission, quality:PluginPhpQualityResult):ProjectBuildResult {
+	/** Where the plugin folder's files live in the ownership manifest: `<wordpress output root>/<slug>/`. */
+	public static function pluginPrefix(context:ProjectContext, slug:String):String {
+		return requiredRoot(context, "wordpress").path + "/" + slug + "/";
+	}
+
+	/**
+		Publish `emission`. Without a `quality` result (a `wphx dev` build whose
+		PHP quality gate runs after publication), the generation carries no PHP
+		quality report and its manifest names no PHP quality validator.
+	**/
+	public static function publish(context:ProjectContext, emission:PluginEmission, quality:Null<PluginPhpQualityResult>):ProjectBuildResult {
 		final generation = prepare(context, emission, quality);
 		final temporaryRoot = Fs.mkdtempSync(Path.join(Os.tmpdir(), TEMPORARY_PREFIX));
 		final stageRoot = Path.join(temporaryRoot, "stage");
@@ -133,12 +143,15 @@ class PluginBuildPublisher {
 				{
 					validatorId: "wphx.plugin-public-php",
 					run: root -> validatePluginStage(root, generation.pluginBase, emission)
-				},
-				{
-					validatorId: "wphx.plugin-php-quality",
-					run: root -> validateQualityStage(root, generation.pluginBase, generation.qualityPath, emission, quality)
 				}
 			];
+			final checked = quality;
+			if (checked != null) {
+				validators.push({
+					validatorId: "wphx.plugin-php-quality",
+					run: root -> validateQualityStage(root, generation.pluginBase, generation.qualityPath, emission, checked)
+				});
+			}
 			if (emission.plan.hasPrivateRuntime()) {
 				validators.push({
 					validatorId: "wphx.plugin-private-php",
@@ -150,7 +163,13 @@ class PluginBuildPublisher {
 			PluginArtifactPermissions.enforce(context.bootstrap.root, generation.pluginBase, emission.files);
 			final digest = manifestDigest(generation.manifest);
 			removeTemporary(temporaryRoot);
-			return {outcome: outcome, manifestDigest: digest, reload: true};
+			return {
+				outcome: outcome,
+				manifestDigest: digest,
+				reload: true,
+				deferredQuality: null,
+				phpStage: null
+			};
 		} catch (failure:OwnershipFailure) {
 			removeTemporary(temporaryRoot);
 			// A file wphx does not own is in the way, for example a hand-made ZIP at

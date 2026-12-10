@@ -26,11 +26,14 @@ messages, and `wphx dev` must keep its last plugin; every other step must
 publish. When a step leaves the plugin files, ZIP, plan and emission record as
 they were, `wphx dev` writes nothing and reports the build as published with
 the reason `unchanged`; the test says by hand which steps those are (marked
-"unchanged" below). In those steps the files that record the build's inputs,
-not its output, keep the inputs of the generation `wphx dev` last published,
-so the comparison leaves out exactly those two: the effective inputs
-`.wphx/effective-inputs.json` and the ownership manifest
-`_GeneratedFiles.json`. Every other step compares them too.
+"unchanged" below). The comparison leaves out exactly three files, which
+record how a build was made rather than what it compiled: the effective
+inputs `.wphx/effective-inputs.json` (after an unchanged step they still name
+the source `wphx dev` last published), the PHP quality report
+`.wphx/php-quality.json` and the ownership manifest `_GeneratedFiles.json`
+(`wphx dev` runs the full PHP quality gate after publishing, so its plugin
+carries that report, and its manifest the gate's validator, only when it
+could reuse a passing result).
 
 The steps, in order:
 
@@ -415,13 +418,12 @@ class Checks:
             timeout=900,
         )
 
-    def compare(self, unchanged: bool = False) -> list[str]:
-        """The whole output root (the plugin folder, the plan `.wphx/plugin-plan.json` and the emission record) and the ZIP.
-        `unchanged`: wphx dev published nothing in this step, so the two files that record the inputs of a build, not its
-        output, still record the generation it last published, while the cold build records this step's source."""
+    def compare(self) -> list[str]:
+        """The whole output root (the plugin folder, the plan `.wphx/plugin-plan.json` and the emission record) and the ZIP."""
         assert self.cold is not None
         problems = []
-        provenance = ["-x", "effective-inputs.json", "-x", "_GeneratedFiles.json"] if unchanged else []
+        # Left out by name: the files that record how a build was made, not what it compiled (see the module comment).
+        provenance = ["-x", "effective-inputs.json", "-x", "php-quality.json", "-x", "_GeneratedFiles.json"]
         tree = subprocess.run(
             ["diff", "-r", *provenance, str(self.dev / OUTPUT), str(self.cold / OUTPUT)], text=True, capture_output=True, check=False
         )
@@ -502,7 +504,7 @@ class Checks:
             elif cold.returncode != 0:
                 problems.append(f"wphx dev published, but the cold wphx build exited {cold.returncode}: {cold.stderr.strip()[:2000]}")
             else:
-                problems.extend(self.compare(unchanged))
+                problems.extend(self.compare())
         else:
             if outcome.get("event") != "build-retained":
                 problems.append("wphx dev published a source that does not compile")

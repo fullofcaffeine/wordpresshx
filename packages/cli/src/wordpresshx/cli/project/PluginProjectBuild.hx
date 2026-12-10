@@ -5,19 +5,21 @@ import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.CliJson;
 import wordpresshx.cli.project.PluginBuildPublisher.PluginGenerationChange;
 import wordpresshx.cli.project.PluginEditorBuild.PluginEditorCompilation;
+import wordpresshx.cli.project.PluginPhpQuality.PluginPhpQualityPlan;
 import wordpresshx.plan.PluginPlan;
 
 /** Complete stages after Haxe has collected one typed plugin definition. */
 class PluginProjectBuild {
 	static inline final QUALITY_PASSED = "pinned lint, formatter, WPCS, compatibility, PHPStan, symbol, and autoload gates passed";
 	static inline final QUALITY_REUSED = "reused the last passing PHP quality result (same generated PHP, policy, tools, PHP and wphx)";
+	static inline final QUALITY_DEFERRED = "; wphx dev runs the full PHP quality gate after publishing";
 	static inline final UNCHANGED = "unchanged: the plugin files, ZIP, plan and emission record are the live generation's bytes, so nothing was written";
 
 	public static function finish(context:ProjectContext, plan:PluginPlan, events:CliEventStream, mode:String, buildId:String, publish:Bool, dryRun:Bool,
-			generation:Int):Null<ProjectBuildResult> {
+			generation:Int, development:Bool):Null<ProjectBuildResult> {
 		final editor = PluginCompilationRegistry.editor(context.bootstrap.root);
 		try {
-			final result = run(context, plan, editor, events, mode, buildId, publish, dryRun, generation);
+			final result = run(context, plan, editor, events, mode, buildId, publish, dryRun, generation, development);
 			PluginCompilationRegistry.discardEditor(context.bootstrap.root);
 			return result;
 		} catch (failure:haxe.Exception) {
@@ -30,7 +32,7 @@ class PluginProjectBuild {
 	}
 
 	static function run(context:ProjectContext, plan:PluginPlan, editor:Null<PluginEditorCompilation>, events:CliEventStream, mode:String, buildId:String,
-			publish:Bool, dryRun:Bool, generation:Int):Null<ProjectBuildResult> {
+			publish:Bool, dryRun:Bool, generation:Int, development:Bool):Null<ProjectBuildResult> {
 		final payload = () -> CliJson.object(["mode" => CliJson.text(mode), "buildId" => CliJson.text(buildId)]);
 		final reason = (text:String) -> CliJson.object([
 			"mode" => CliJson.text(mode),
@@ -62,14 +64,33 @@ class PluginProjectBuild {
 		PluginBuildPublisher.plan(context, phpEmission);
 		events.stageCompleted(ProjectBuild.STAGES[3], payload());
 		events.stageStarted(ProjectBuild.STAGES[4], payload());
-		final quality = PluginPhpQuality.validate(context, phpEmission);
-		events.stageCompleted(ProjectBuild.STAGES[4], CliJson.object([
-			"mode" => CliJson.text(mode),
-			"buildId" => CliJson.text(buildId),
-			"reason" => CliJson.text(quality.reused ? QUALITY_REUSED : QUALITY_PASSED),
-			"policySha256" => CliJson.text(quality.policySha256),
-			"reportSha256" => CliJson.text(quality.reportSha256)
-		]), quality.reused ? QUALITY_REUSED : null);
+		final qualityPlan = development
+			&& publish
+			&& !dryRun ? PluginPhpQuality.planForDevelopment(context, phpEmission) : Checked(PluginPhpQuality.validate(context, phpEmission));
+		final quality:Null<PluginPhpQualityResult> = switch qualityPlan {
+			case Checked(checked):
+				events.stageCompleted(ProjectBuild.STAGES[4], CliJson.object([
+					"mode" => CliJson.text(mode),
+					"buildId" => CliJson.text(buildId),
+					"reason" => CliJson.text(checked.reused ? QUALITY_REUSED : QUALITY_PASSED),
+					"policySha256" => CliJson.text(checked.policySha256),
+					"reportSha256" => CliJson.text(checked.reportSha256)
+				]), checked.reused ? QUALITY_REUSED : null);
+				checked;
+			case Deferred(deferred):
+				final summary = "php -l passed for "
+					+ deferred.lintedFiles
+					+ " changed PHP file"
+					+ (deferred.lintedFiles == 1 ? "" : "s")
+					+ QUALITY_DEFERRED;
+				events.stageCompleted(ProjectBuild.STAGES[4], reason(summary), summary);
+				null;
+		};
+		final deferredQuality = switch qualityPlan {
+			case Deferred(deferred): deferred;
+			case Checked(_): null;
+		};
+		final phpStage = PluginPhpQuality.stageIdentity(phpEmission);
 		final emission = if (editor == null) {
 			events.stageSkipped(ProjectBuild.STAGES[5], "plugin declares no blocks and no editor entries", mode);
 			phpEmission;
@@ -110,7 +131,9 @@ class PluginProjectBuild {
 		final change = mode == "rebuild" ? PluginBuildPublisher.compareWithLive(context, emission) : PluginFilesChanged;
 		switch change {
 			case Unchanged(liveDigest):
-				PluginPhpQuality.remember(context, quality);
+				if (quality != null) {
+					PluginPhpQuality.remember(context, quality);
+				}
 				events.stageCompleted(ProjectBuild.STAGES[7], reason(UNCHANGED));
 				events.emit("build-published", ProjectBuild.STAGES[7], "passed", CliJson.object([
 					"mode" => CliJson.text(mode),
@@ -120,11 +143,19 @@ class PluginProjectBuild {
 					"manifestDigest" => CliJson.text(liveDigest),
 					"reason" => CliJson.text("unchanged")
 				]));
-				return {manifestDigest: liveDigest, outcome: "unchanged", reload: false};
+				return {
+					manifestDigest: liveDigest,
+					outcome: "unchanged",
+					reload: false,
+					deferredQuality: deferredQuality,
+					phpStage: phpStage
+				};
 			case _:
 		}
 		final publication = PluginBuildPublisher.publish(context, emission, quality);
-		PluginPhpQuality.remember(context, quality);
+		if (quality != null) {
+			PluginPhpQuality.remember(context, quality);
+		}
 		events.stageCompleted(ProjectBuild.STAGES[7], reason(publication.outcome));
 		events.emit("build-published", ProjectBuild.STAGES[7], "passed", CliJson.object([
 			"mode" => CliJson.text(mode),
@@ -133,7 +164,13 @@ class PluginProjectBuild {
 			"generation" => CliJson.number(generation),
 			"manifestDigest" => CliJson.text(publication.manifestDigest)
 		]));
-		return {manifestDigest: publication.manifestDigest, outcome: publication.outcome, reload: change.match(PluginFilesChanged)};
+		return {
+			manifestDigest: publication.manifestDigest,
+			outcome: publication.outcome,
+			reload: change.match(PluginFilesChanged),
+			deferredQuality: deferredQuality,
+			phpStage: phpStage
+		};
 	}
 
 	/**
