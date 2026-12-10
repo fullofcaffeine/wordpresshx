@@ -47,7 +47,8 @@ haxe -cp "${package_root}/src" -cp "${package_root}/test/supported-toolchain/src
 digest_check="$(mktemp -d "$(cd "${TMPDIR:-/tmp}" && pwd -P)/wordpresshx-digest-check.XXXXXX")"
 (
   cd "${package_root}"
-  haxe -D no-deprecation-warnings -lib hxnodejs -cp src -cp test/digests/src -main digests.CheckDigests -js "${digest_check}/check.js"
+  # The Lix haxe resolves -lib hxnodejs from packages/cli/haxe_libraries, as the CLI build does.
+  "${lix_haxe}" -D no-deprecation-warnings -lib hxnodejs -cp src -cp test/digests/src -main digests.CheckDigests -js "${digest_check}/check.js"
 )
 node "${digest_check}/check.js"
 case "${digest_check}" in
