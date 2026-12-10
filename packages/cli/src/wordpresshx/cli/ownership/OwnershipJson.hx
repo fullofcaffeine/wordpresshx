@@ -1,9 +1,9 @@
 package wordpresshx.cli.ownership;
 
 import haxe.Json;
-import haxe.crypto.Sha256;
 import js.Syntax;
 import js.node.Buffer;
+import wordpresshx.cli.Sha256Digest;
 import wordpresshx.cli.closedjson.JsonParser;
 import wordpresshx.cli.closedjson.JsonParser.JsonParseError;
 import wordpresshx.cli.closedjson.JsonValue;
@@ -42,7 +42,7 @@ class OwnershipJson {
 	}
 
 	public static function digest(buffer:Buffer):String {
-		return Sha256.make(buffer.hxToBytes()).toHex().toLowerCase();
+		return Sha256Digest.ofBytes(buffer);
 	}
 
 	public static function digestValue(value:JsonValue):String {

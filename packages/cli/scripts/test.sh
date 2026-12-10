@@ -42,6 +42,17 @@ haxe -cp "${package_root}/src" -cp "${package_root}/test/supported-toolchain/src
   cd "${package_root}"
   lix --silent download
 )
+# The CLI's native SHA-256 against the published test vectors and the pure
+# Haxe implementation it replaced, including text with unpaired surrogates.
+digest_check="$(mktemp -d "$(cd "${TMPDIR:-/tmp}" && pwd -P)/wordpresshx-digest-check.XXXXXX")"
+(
+  cd "${package_root}"
+  haxe -D no-deprecation-warnings -lib hxnodejs -cp src -cp test/digests/src -main digests.CheckDigests -js "${digest_check}/check.js"
+)
+node "${digest_check}/check.js"
+case "${digest_check}" in
+  */wordpresshx-digest-check.*) rm -rf -- "${digest_check}" ;;
+esac
 haxelib run formatter --check -s "${package_root}/src"
 bash "${package_root}/scripts/check-trace-haxe.sh"
 
