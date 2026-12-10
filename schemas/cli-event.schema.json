@@ -232,6 +232,10 @@
                 "type": "string",
                 "minLength": 1
               },
+              "reference": {
+                "type": "string",
+                "minLength": 1
+              },
               "source": {
                 "$ref": "#/$defs/source"
               }

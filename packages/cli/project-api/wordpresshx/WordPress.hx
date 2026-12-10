@@ -973,11 +973,11 @@ final class WordPress {
 		final profile = requiredDefine("wordpress-hx-profile", position);
 		if (profile != "wp70-release") {
 			PluginErrors.WrongProfile.fail("The project's `profile.id` is `"
-				+ shown(profile)
+				+ PluginError.quote(profile)
 				+ "`, but `WordPress.plugin` builds plugins for WordPress 7.0 only", position);
 		}
 		if (!PluginPlanRules.validSlug(slug)) {
-			PluginErrors.InvalidProjectId.fail("`projectId` `" + shown(slug) + "` " + slugRule(slug), suggestedSlug(slug), position);
+			PluginErrors.InvalidProjectId.fail("`projectId` `" + PluginError.quote(slug) + "` " + slugRule(slug), suggestedSlug(slug), position);
 		}
 		// wphx compiles the entry point again to check the plan against this declaration (checkPlannedPlugin).
 		final entryPoint = Context.definedValue("wordpress-hx-entry-point");
@@ -2376,7 +2376,7 @@ final class WordPress {
 				final text = arguments.length == 0 ? null : constantString(arguments[0]);
 				PluginErrors.TranslatedSaveView.fail(label
 					+ " translates "
-					+ (text == null ? "its text" : "`\"" + shown(text) + "\"`")
+					+ (text == null ? "its text" : "`\"" + PluginError.quote(text) + "\"`")
 					+ "; the saved HTML would hold the editor's language, and readers of another language would see the block as invalid",
 					expression.pos);
 			case TField(_, FStatic(owner, member)) if (read.indexOf(owner.toString() + "." + member.toString()) < 0):
@@ -2449,14 +2449,14 @@ final class WordPress {
 					}
 					if (pluginOptions().indexOf(field.field) < 0) {
 						PluginErrors.UnknownOption.fail("`WordPress.plugin` has no option `" + field.field + "`", field.field,
-							PluginError.nearest(field.field, pluginOptions()), field.expr.pos);
+							PluginError.optionChoice(field.field, pluginOptions(), "WordPress.plugin"), field.expr.pos);
 					}
 					final value = switch field.expr.expr {
 						case EConst(CString(source, _)): source;
 						case _: PluginErrors.NotStringLiteral.fail("`WordPress.plugin` `"
 								+ field.field
 								+ "` is `"
-								+ shown(ExprTools.toString(field.expr))
+								+ PluginError.quote(ExprTools.toString(field.expr))
 								+ "`, not a string literal",
 								field.field
 								+ ": \""
@@ -2466,7 +2466,7 @@ final class WordPress {
 					if (field.field == "updateUri" && !PluginPlanRules.validUpdateUri(value)) {
 						final secure = StringTools.startsWith(value, "http://") ? "https://" + value.substr("http://".length) : "";
 						PluginErrors.UpdateUriNotHttps.fail("`updateUri` is `"
-							+ shown(value)
+							+ PluginError.quote(value)
 							+ "`, which "
 							+ (StringTools.startsWith(value, "https://") ? "has no valid host after `https://`" : "does not start with `https://`"),
 							PluginPlanRules.validUpdateUri(secure) ? secure : exampleUpdateUri(), field.expr.pos);
@@ -2539,12 +2539,9 @@ final class WordPress {
 			case EConst(CIdent("null")):
 				noOptions();
 			case _:
-				PluginErrors.OptionsNotObject.fail("`WordPress.plugin` options are `"
-					+ shown(ExprTools.toString(options))
+				PluginErrors.OptionsNotObject.fail("`WordPress.plugin` options are `" + PluginError.quote(ExprTools.toString(options))
 					+ "`, not an object literal",
-					"WordPress.plugin({name: \""
-					+ values.get("name")
-					+ "\"})", options.pos);
+					"WordPress.plugin({name: \"" + values.get("name") + "\"})", options.pos);
 		};
 	}
 
@@ -2601,7 +2598,7 @@ final class WordPress {
 		final keepData = keep == null ? false : switch keep.expr {
 			case EConst(CIdent("true")): true;
 			case EConst(CIdent("false")): false;
-			case _: PluginErrors.KeepDataNotLiteral.fail("`keepDataOnUninstall` is `" + shown(ExprTools.toString(keep))
+			case _: PluginErrors.KeepDataNotLiteral.fail("`keepDataOnUninstall` is `" + PluginError.quote(ExprTools.toString(keep))
 					+ "`, not the literal `true` or `false`", keep.pos);
 		};
 		if (keep != null && keepData && !hasSettings) {
@@ -3000,8 +2997,7 @@ final class WordPress {
 	public static function checkPlannedPlugin():Void {
 		final entryPoint = Context.definedValue("wordpress-hx-entry-point");
 		if (entryPoint == null || Context.definedValue("wordpress-hx-planned-settings") == null) {
-			PluginErrors.NotBuiltByWphx.fatal("`WordPress.checkPlannedPlugin` runs without the entry point and the settings pages that wphx passes to it",
-				Context.currentPos());
+			PluginErrors.NotBuiltByWphx.fatal("Haxe was started without the entry point and settings pages that wphx passes to it", Context.currentPos());
 		}
 		Context.onAfterTyping(types -> {
 			if (collected != null) {
@@ -6387,12 +6383,12 @@ final class WordPress {
 		}
 		final version = required(values, "version", position);
 		if (!PluginPlanRules.validVersion(version)) {
-			PluginErrors.InvalidVersion.fail("`version` is `" + shown(version) + "`, not a version such as `1.2.0`", position);
+			PluginErrors.InvalidVersion.fail("`version` is `" + PluginError.quote(version) + "`, not a version such as `1.2.0`", position);
 		}
 		final namespace = required(values, "namespace", position);
 		if (!PhpTargetRules.validNamespace(namespace)) {
-			PluginErrors.InvalidPhpNamespace.fail("`namespace` `" + shown(namespace) + "` " + namespaceRule(namespace), suggestedNamespace(namespace),
-				position);
+			PluginErrors.InvalidPhpNamespace.fail("`namespace` `" + PluginError.quote(namespace) + "` " + namespaceRule(namespace),
+				suggestedNamespace(namespace), position);
 		}
 	}
 
@@ -6565,7 +6561,7 @@ final class WordPress {
 				return "has the capital letter `" + character + "`";
 			}
 			if (!(character >= "a" && character <= "z") && !(character >= "0" && character <= "9") && character != "-") {
-				return "has the character `" + shown(character) + "`";
+				return "has the character `" + PluginError.quote(character) + "`";
 			}
 		}
 		return StringTools.startsWith(slug, "-") ? "starts with a hyphen" : StringTools.endsWith(slug, "-") ? "ends with a hyphen" : "has two hyphens in a row";
@@ -6593,7 +6589,7 @@ final class WordPress {
 		for (index in 0...value.length) {
 			final code = value.charCodeAt(index);
 			if (code < 0x20 || code > 0x7e) {
-				return shown(value.charAt(index));
+				return PluginError.quote(value.charAt(index));
 			}
 		}
 		return "";
@@ -6604,7 +6600,7 @@ final class WordPress {
 		for (index in 0...namespace.length) {
 			final character = namespace.charAt(index);
 			if (!~/^[A-Za-z0-9_\\]$/.match(character)) {
-				return "has the character `" + shown(character) + "`";
+				return "has the character `" + PluginError.quote(character) + "`";
 			}
 		}
 		if (StringTools.startsWith(namespace, "\\")) {

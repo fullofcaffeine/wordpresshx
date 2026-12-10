@@ -145,13 +145,14 @@ final class I18n {
 		if (count != null) {
 			final countType = Context.typeof(count);
 			if (!isExactly(countType, "Int")) {
-				PluginErrors.PluralCountType.fail("`trn` count `" + ExprTools.toString(count) + "` is a `" + haxe.macro.TypeTools.toString(countType)
-					+ "`, not an `Int`", count.pos);
+				PluginErrors.PluralCountType.fail("`trn` count `" + PluginError.quote(ExprTools.toString(count)) + "` is a `"
+					+ haxe.macro.TypeTools.toString(countType) + "`, not an `Int`",
+					count.pos);
 			}
 			if (isNullable(countType)) {
-				PluginErrors.NullablePluralCount.fail("`trn` count `" + ExprTools.toString(count) + "` has type `"
+				PluginErrors.NullablePluralCount.fail("`trn` count `" + PluginError.quote(ExprTools.toString(count)) + "` has type `"
 					+ haxe.macro.TypeTools.toString(countType) + "`, so it may be null",
-					ExprTools.toString(count), count.pos);
+					PluginError.quote(ExprTools.toString(count)), count.pos);
 			}
 			countExpr = count;
 		}
@@ -267,8 +268,9 @@ final class I18n {
 								+ "` "
 								+ (value.length == 0 ? "is empty" : "has a line break or another control character"),
 								example, field.expr.pos);
-						case _: PluginErrors.NotStringLiteral.fail("`" + label + "` `" + field.field + "` is `" + ExprTools.toString(field.expr)
-								+ "`, not a string literal", example, field.expr.pos);
+						case _: PluginErrors.NotStringLiteral.fail("`" + label + "` `" + field.field + "` is `"
+								+ PluginError.quote(ExprTools.toString(field.expr)) + "`, not a string literal",
+								example, field.expr.pos);
 					};
 					if (field.field == "comment" && text.indexOf("*/") >= 0) {
 						PluginErrors.TranslatorCommentEndsComment.fail("`"
@@ -279,12 +281,13 @@ final class I18n {
 						case "context": context = text;
 						case "comment": comment = text;
 						case _: PluginErrors.UnknownOption.fail("`" + label + "` has no option `" + field.field + "`", field.field,
-								PluginError.nearest(field.field, ["context", "comment"]), field.expr.pos);
+								PluginError.optionChoice(field.field, ["context", "comment"], label), field.expr.pos);
 					}
 				}
 			case _:
-				PluginErrors.OptionsNotObject.fail("`" + label + "` options are `" + ExprTools.toString(options) + "`, not an object literal",
-					"{context: \"verb\"}", options.pos);
+				PluginErrors.OptionsNotObject.fail("`" + label + "` options are `" + PluginError.quote(ExprTools.toString(options))
+					+ "`, not an object literal", "{context: \"verb\"}",
+					options.pos);
 		}
 		return {context: context, comment: comment};
 	}
@@ -296,7 +299,7 @@ final class I18n {
 			case _: PluginErrors.NotStringLiteral.fail("`"
 					+ label
 					+ "` text is `"
-					+ ExprTools.toString(text)
+					+ PluginError.quote(ExprTools.toString(text))
 					+ "`, not a string literal, so translators and WordPress's extractors cannot read it",
 					label == "tr" ? "tr('Open $title')" : "trn(count, '$count dish', '$count dishes')", text.pos);
 		};
@@ -330,8 +333,9 @@ final class I18n {
 				final inner = close < 0 ? "" : value.substring(index + 2, close);
 				if (close < 0 || !FIELD_CHAIN.match(inner)) {
 					final written = close < 0 ? value.substr(index) : "${" + inner + "}";
-					PluginErrors.TranslationComputedValue.fail("`" + label + "` text holds `" + written + "`, which is not a name or a field read",
-						close < 0 ? value.substr(index + 2) : inner, text.pos);
+					PluginErrors.TranslationComputedValue.fail("`" + label + "` text holds `" + PluginError.quote(written)
+						+ "`, which is not a name or a field read",
+						PluginError.quote(close < 0 ? value.substr(index + 2) : inner), text.pos);
 				}
 				key = inner;
 				index = close + 1;
@@ -371,8 +375,8 @@ final class I18n {
 			}
 		}
 		if (!hasText) {
-			PluginErrors.TranslationWithoutWords.fail("`" + label + "` text `" + source.value + "` holds only values and no words to translate", label,
-				text.pos);
+			PluginErrors.TranslationWithoutWords.fail("`" + label + "` text `" + PluginError.quote(source.value)
+				+ "` holds only values and no words to translate", label, text.pos);
 		}
 		return parts;
 	}

@@ -207,7 +207,7 @@ class CliEventStream {
 		}
 	}
 
-	/** One compiler error for machine output: its message, the code, problem and fix of a compile-time check, and its position. */
+	/** One compiler error for machine output: its message, the code, problem, fix and README reference of a compile-time check, and its position. */
 	static function errorJson(error:HaxeError):JsonValue {
 		final fields:Map<String, JsonValue> = ["message" => CliJson.text(error.message)];
 		final code = error.code;
@@ -215,6 +215,7 @@ class CliEventStream {
 		if (code != null) {
 			fields.set("code", CliJson.text(code));
 			fields.set("problem", CliJson.text(error.problem));
+			fields.set("reference", CliJson.text(CHECK_REFERENCE + code.toLowerCase()));
 		}
 		if (fix != null) {
 			fields.set("fix", CliJson.text(fix));

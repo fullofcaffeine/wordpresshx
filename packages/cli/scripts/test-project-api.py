@@ -234,6 +234,19 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     # The Update URI header names the plugin's own update server. WordPress 5.8+
     # sends every installed plugin to the WordPress.org update check, and
     # WordPress.org skips a plugin whose Update URI is not its wordpress.org page.
+    # An unknown option close to a known one is taken for a misspelling; any other is referred to the README,
+    # because WordPress.plugin has too many options to list in one line.
+    "PluginOptionMisspelled": (
+        6,
+        '"Hook Tracer"',
+        "WPHX7007: `WordPress.plugin` has no option `nmae`. Fix: Rename `nmae` to `name`, or remove it.",
+    ),
+    "PluginOptionUnknown": (
+        6,
+        '"red"',
+        "WPHX7007: `WordPress.plugin` has no option `colour`. Fix: Rename `colour` to one of the options that the CLI "
+        "README lists for `WordPress.plugin`, or remove it.",
+    ),
     "UpdateUriNotHttps": (
         6,
         '"http://updates.example.com/hook-tracer/"',
@@ -2050,14 +2063,14 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         6,
         "fixture.markup.GreetingIntro.render",
         "WPHX7020: `onUninstall` callback `fixture.markup.GreetingIntro.render` is in the markup package `fixture.markup`, "
-        "which only renders HTML. Fix: Move `fixture.markup.GreetingIntro.render` to a class outside `fixture.markup`.",
+        "which only renders HTML. Fix: Move `fixture.markup.GreetingIntro.render` out of `fixture.markup`.",
     ),
     "LifecycleEditorPackage": (
         6,
         "negative.editor.EditorCleanup.cleanup",
         "WPHX7021: `onUninstall` callback `negative.editor.EditorCleanup.cleanup` is in the editor package "
-        "`negative.editor`, which runs in the browser. Fix: Move `negative.editor.EditorCleanup.cleanup` to a class "
-        "outside `negative.editor`.",
+        "`negative.editor`, which runs in the browser. Fix: Move `negative.editor.EditorCleanup.cleanup` out of "
+        "`negative.editor`.",
     ),
     "LifecycleAdapterCollision": (
         8,
@@ -2094,8 +2107,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         12,
         "'Ratio $ratio'",
         "WPHX7862: `tr` value `$ratio` is a `Float`, whose digits translators cannot see. Fix: Format `ratio` as a "
-        "`String` with the digits you want first, such as `final text = Std.string(Math.round(ratio * 100) / 100);`, "
-        "and write `$text`.",
+        "`String` first, such as `final text = Std.string(Math.round(ratio * 100) / 100);`, and write `$text`.",
     ),
     "TrComputedValue": (
         12,
@@ -2120,12 +2132,17 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         'WPHX7008: `tr` `context` is `title`, not a string literal. Fix: Write it as a string literal in quotes, such as '
         '`context: "verb"`.',
     ),
-    "TrUnknownOption": (11, '"other"', "WPHX7007: `tr` has no option `domain`. Fix: Rename `domain` to `comment`."),
+    # domain is far from both options, so the fix lists them instead of guessing one.
+    "TrUnknownOption": (
+        11,
+        '"other"',
+        "WPHX7007: `tr` has no option `domain`. Fix: Rename `domain` to `context` or `comment`, or remove it.",
+    ),
     "TrControlCharacter": (
         11,
         '"Line\\nbreak"',
-        "WPHX7858: `tr` text contains the control character `\\n`. Fix: Split the text at `\\n` into texts of one line "
-        "each.",
+        "WPHX7858: `tr` text contains the control character `\\n`. Fix: Remove `\\n` from the text; translate each line "
+        "as its own text.",
     ),
     "TrTooManyValues": (
         15,
@@ -2158,6 +2175,16 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "'Hi $name'",
         "WPHX7861: `tr` value `$name` has type `Null<String>`, so it may be null. Fix: Read the value into a local with "
         'a default first, such as `final name = name ?? "";`, and write that local in the text.',
+    ),
+    # A count written over several lines is quoted on one line, its line breaks escaped and cut after 60
+    # characters, so the report stays one line and wphx can read its code and fix back.
+    "TrnCountMultiLine": (
+        10,
+        "lines 10-13",
+        re.compile(
+            r"WPHX7853: `trn` count `switch title \{\\n[^`]{44}\.\.\.` is a `String`, not an `Int`\. "
+            r"Fix: Pass an `Int` as the count, such as `items\.length`\."
+        ),
     ),
     "TrnNullableCount": (
         12,
@@ -2423,7 +2450,7 @@ BLOCK_ROOT_POSITIVE = ("OneRoot", "EmptyOrRoot")
 BLOCK_ROOT_MESSAGE = (
     "WPHX7401: `blockroots.markup.{name}.render` returns {returned} here, but the dynamic block `probe/card` needs one "
     "element at the top to carry its wrapper attributes. Fix: Wrap what this `return` gives in one element, such as "
-    "`<section>...</section>`."
+    "`<section>...</section>`, or return `Markup.empty()` to render nothing."
 )
 # What each refused return gives, as the report names it.
 BLOCK_ROOT_RETURNED = {

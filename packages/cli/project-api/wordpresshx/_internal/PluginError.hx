@@ -8,8 +8,9 @@ import haxe.macro.Expr.Position;
 /**
 	One mistake that the project API refuses at compile time: its stable
 	`WPHX7nnn` code, a one-line summary for the documentation, and the fix,
-	a template in which `{0}` and `{1}` stand for names that the place that
-	reports the error passes. `PluginErrors` lists them all; `PluginError0`,
+	a template in which a name in braces, such as `{option}`, stands for a
+	name that the place that reports the error passes, in the order the
+	placeholders first appear. `PluginErrors` lists them all; `PluginError0`,
 	`PluginError1` and `PluginError2` take that many names, so a report
 	cannot leave a name out.
 
@@ -19,50 +20,116 @@ import haxe.macro.Expr.Position;
 	Haxe's report and puts them in its diagnostic.
 **/
 class PluginError {
+	static final PLACEHOLDER = ~/\{([a-z][A-Za-z0-9]*)\}/;
+
+	/** The longest piece of author code that a report quotes, before `...`. */
+	static inline final QUOTE_LENGTH = 60;
+
+	/** The most options a fix lists by name; a longer list is referred to the CLI README. */
+	static inline final LISTED_OPTIONS = 6;
+
+	/** The largest edit distance at which an unknown name is taken for a misspelling of a known one. */
+	static inline final MISSPELLING = 2;
+
 	public final code:String;
 
 	/** What the mistake is, for the table of codes in the CLI README; one sentence without its final period. */
 	public final summary:String;
 
-	/** One action, as an instruction, that removes the mistake; one sentence without its final period, with `{0}` and `{1}` for names. */
+	/** One action, as an instruction, that removes the mistake; one sentence without its final period, with placeholders such as `{option}`. */
 	public final fix:String;
+
+	/** The placeholders of `fix`, in the order they first appear: the order of the names a report passes. */
+	final placeholders:Array<String>;
 
 	function new(code:String, summary:String, fix:String, names:Int) {
 		this.code = code;
 		this.summary = summary;
 		this.fix = fix;
-		for (index in 0...3) {
-			if ((fix.indexOf("{" + index + "}") >= 0) != (index < names)) {
-				throw code + ": the fix must use exactly the names {0} to {" + (names - 1) + "}: " + fix;
+		this.placeholders = [];
+		var rest = fix;
+		while (PLACEHOLDER.match(rest)) {
+			if (placeholders.indexOf(PLACEHOLDER.matched(1)) < 0) {
+				placeholders.push(PLACEHOLDER.matched(1));
 			}
+			rest = PLACEHOLDER.matchedRight();
 		}
-	}
-
-	/** The text Haxe prints: the code, `problem` (one sentence without its final period), and the fix with `names` filled in. */
-	function message(problem:String, names:Array<String>):String {
-		var filled = fix;
-		for (index => name in names) {
-			filled = filled.split("{" + index + "}").join(name);
+		if (placeholders.length != names) {
+			throw code
+				+ ": the fix must have "
+				+ names
+				+ (names == 1 ? " placeholder" : " placeholders")
+				+ ", not "
+				+ placeholders.length
+				+ ": "
+				+ fix;
 		}
-		return code + ": " + problem + ". Fix: " + filled + ".";
 	}
 
 	/**
-		The candidate closest to `name` by edit distance (the fewest letters
-		added, removed or changed), the first of them on a tie; for a fix such
-		as "Rename `titel` to `title`".
+		The text Haxe prints: the code, `problem` (one sentence without its
+		final period), and the fix with `names` in its placeholders. Each
+		placeholder is replaced once, so a name that holds `{option}` stays as
+		it is.
 	**/
-	public static function nearest(name:String, candidates:Array<String>):String {
-		var best = candidates[0];
+	function message(problem:String, names:Array<String>):String {
+		final filled = new StringBuf();
+		var rest = fix;
+		while (PLACEHOLDER.match(rest)) {
+			filled.add(PLACEHOLDER.matchedLeft());
+			filled.add(names[placeholders.indexOf(PLACEHOLDER.matched(1))]);
+			rest = PLACEHOLDER.matchedRight();
+		}
+		filled.add(rest);
+		return code + ": " + problem + ". Fix: " + filled.toString() + ".";
+	}
+
+	/**
+		Author code or a value as a report quotes it: on one line, each line
+		break, tab or other control character written as an escape such as
+		`\n`, and at most `QUOTE_LENGTH` characters before `...`. A report is
+		one line, so that wphx can read its code and fix back.
+	**/
+	public static function quote(text:String):String {
+		final escaped = new StringBuf();
+		for (index in 0...text.length) {
+			final code = text.charCodeAt(index);
+			escaped.add(switch code {
+				case 0x0a: "\\n";
+				case 0x0d: "\\r";
+				case 0x09: "\\t";
+				case _ if (code < 0x20 || code == 0x7f): "\\u" + StringTools.hex(code, 4);
+				case _: text.charAt(index);
+			});
+		}
+		final result = escaped.toString();
+		return result.length <= QUOTE_LENGTH ? result : result.substr(0, QUOTE_LENGTH) + "...";
+	}
+
+	/**
+		What to rename an unknown option `name` to, for a fix such as "Rename
+		`titel` to `title`, or remove it": the closest of `options` when it is
+		a likely misspelling, else the options themselves, or for a long list
+		the place in the CLI README that lists the options of `owner`.
+	**/
+	public static function optionChoice(name:String, options:Array<String>, owner:String):String {
+		var best = options[0];
 		var bestDistance = distance(name, best);
-		for (candidate in candidates) {
-			final candidateDistance = distance(name, candidate);
-			if (candidateDistance < bestDistance) {
-				best = candidate;
-				bestDistance = candidateDistance;
+		for (option in options) {
+			final optionDistance = distance(name, option);
+			if (optionDistance < bestDistance) {
+				best = option;
+				bestDistance = optionDistance;
 			}
 		}
-		return best;
+		if (bestDistance <= MISSPELLING) {
+			return "`" + best + "`";
+		}
+		if (options.length > LISTED_OPTIONS) {
+			return "one of the options that the CLI README lists for `" + owner + "`";
+		}
+		final quoted = [for (option in options) "`" + option + "`"];
+		return quoted.length == 1 ? quoted[0] : quoted.slice(0, quoted.length - 1).join(", ") + " or " + quoted[quoted.length - 1];
 	}
 
 	static function distance(left:String, right:String):Int {
@@ -119,33 +186,33 @@ final class PluginError0 extends PluginError {
 	#end
 }
 
-/** A mistake whose fix names one thing, `{0}`. **/
+/** A mistake whose fix has one placeholder. **/
 final class PluginError1 extends PluginError {
 	public function new(code:String, summary:String, fix:String) {
 		super(code, summary, fix, 1);
 	}
 
 	#if macro
-	/** Stop typing at `position` with this error, `name` filled in for `{0}`, as `Context.error` does. */
+	/** Stop typing at `position` with this error, `name` in its placeholder, as `Context.error` does. */
 	public function fail<T>(problem:String, name:String, position:Position):T {
 		return stop(message(problem, [name]), position);
 	}
 
-	/** Stop the whole compile at `position` with this error, `name` filled in for `{0}`, as `Context.fatalError` does. */
+	/** Stop the whole compile at `position` with this error, `name` in its placeholder, as `Context.fatalError` does. */
 	public function fatal<T>(problem:String, name:String, position:Position):T {
 		return stopAll(message(problem, [name]), position);
 	}
 	#end
 }
 
-/** A mistake whose fix names two things, `{0}` and `{1}`. **/
+/** A mistake whose fix has two placeholders, filled in the order they first appear. **/
 final class PluginError2 extends PluginError {
 	public function new(code:String, summary:String, fix:String) {
 		super(code, summary, fix, 2);
 	}
 
 	#if macro
-	/** Stop typing at `position` with this error, `first` and `second` filled in for `{0}` and `{1}`, as `Context.error` does. */
+	/** Stop typing at `position` with this error, `first` and `second` in its placeholders in the order they first appear, as `Context.error` does. */
 	public function fail<T>(problem:String, first:String, second:String, position:Position):T {
 		return stop(message(problem, [first, second]), position);
 	}

@@ -396,7 +396,16 @@ class Checks:
             expected_fields={
                 "problem": problem,
                 "reference": CHECK_REFERENCE + "wphx7009",
-                "errors": [{"message": f"WPHX7009: {problem} Fix: {fix}", "code": "WPHX7009", "problem": problem, "fix": fix, "source": uri}],
+                "errors": [
+                    {
+                        "message": f"WPHX7009: {problem} Fix: {fix}",
+                        "code": "WPHX7009",
+                        "problem": problem,
+                        "fix": fix,
+                        "reference": CHECK_REFERENCE + "wphx7009",
+                        "source": uri,
+                    }
+                ],
             },
         )
         # Two errors with codes: each shows its own problem and fix under it, the second with its code, and the JSON
@@ -426,6 +435,7 @@ class Checks:
                         "code": "WPHX7006",
                         "problem": "`WordPress.plugin` sets `hooks` twice.",
                         "fix": "Remove one of the two `hooks` fields.",
+                        "reference": CHECK_REFERENCE + "wphx7006",
                         "source": first,
                     },
                     {
@@ -433,6 +443,7 @@ class Checks:
                         "code": "WPHX7011",
                         "problem": "`WordPress.plugin` sets `restNamespace` but declares no routes.",
                         "fix": "Remove `restNamespace`.",
+                        "reference": CHECK_REFERENCE + "wphx7011",
                         "source": second,
                     },
                 ],
