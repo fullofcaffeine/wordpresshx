@@ -39,7 +39,9 @@ warm = quality.warm
 
 
 def main() -> None:
-    executable = [sys.argv[1]] if len(sys.argv) > 1 else ["node", str(quality.PACKAGE / "build/wphx.js")]
+    # wphx runs in the test's projects, so a path relative to the current directory is made absolute.
+    argument = sys.argv[1] if len(sys.argv) > 1 else None
+    executable = ["node", str(quality.PACKAGE / "build/wphx.js")] if argument is None else [str(Path(argument).resolve()) if os.sep in argument else argument]
     temporary_parent = Path(os.environ.get("TMPDIR", "/tmp")).resolve()
     failures: list[str] = []
 
