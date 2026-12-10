@@ -1,7 +1,6 @@
 package todo.lab;
 
-import todo.lab.editor.TodoPanel;
-import todo.lab.editor.TodoStore;
+import todo.lab.editor.*;
 import wordpresshx.WordPress;
 
 /**

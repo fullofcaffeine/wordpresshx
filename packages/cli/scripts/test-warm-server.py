@@ -5,9 +5,9 @@ Run it after `npm --prefix packages/cli run build`:
 
     python3 packages/cli/scripts/test-warm-server.py [<wphx executable>]
 
-The default executable is packages/cli/build/wphx.js, run with node.
-`scripts/examples/test-quick-start.sh` runs this script with the wphx it
-builds and links.
+The default executable is packages/cli/build/wphx.js, run with node. CI runs
+this script in the plugins-rest-settings lane, with the wphx that the editor
+examples step builds.
 
 `wphx dev --services=none` types the plugin, checks its settings and compiles
 its private PHP through one `haxe --wait` server for the whole session. Haxe
@@ -320,8 +320,10 @@ def requests(log: Path, start: int) -> list[dict[str, object]]:
 
 
 def modules(root: Path) -> list[str]:
-    """The Haxe module of each .hx file below a class path root."""
-    return sorted(path.relative_to(root).with_suffix("").as_posix().replace("/", ".") for path in root.rglob("*.hx"))
+    """The Haxe module of each .hx file below a class path root; an `import.hx` holds a package's imports and is no module."""
+    return sorted(
+        path.relative_to(root).with_suffix("").as_posix().replace("/", ".") for path in root.rglob("*.hx") if path.name != "import.hx"
+    )
 
 
 class Checks:

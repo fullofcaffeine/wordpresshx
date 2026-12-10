@@ -85,6 +85,15 @@ the same files under other rules, to show how much the rule moves the ratio:
 - no-imports: the default rule without import lines, the lines whose first
   token is `import`, `using`, `use` or `require_once`.
 
+Even split
+----------
+Each lane's import.hx, and Site.hx's wildcard import of each lane, serve
+several capabilities, so they count in "plugin". The tables also show them
+divided evenly instead: SHARED names each such file or line and the package
+whose modules it serves, and each module takes an equal share for its
+capability. The script fails when a SHARED pattern matches nothing, when a
+shared line is not in "plugin", or when the package has no module.
+
 Parts
 -----
 A part starts on the line of the first non-blank character of the first text
@@ -155,6 +164,10 @@ SIDES = {
             "src/recipe/cards/LatestRecipes.hx": "loaded",
             "src/recipe/cards/editor/LatestRecipesEditor.hx": "loaded",
             "src/recipe/cards/markup/LatestRecipesList.hx": "loaded",
+            # One import.hx per lane holds the imports of every module of its package, which
+            # serve several capabilities, so they count as shared code, as "plugin".
+            "src/recipe/cards/markup/import.hx": "plugin",
+            "src/recipe/cards/editor/import.hx": "plugin",
             "wordpress-hx.json": "config",
             "package.json": "config",
             ".haxerc": "config",
@@ -193,7 +206,6 @@ TWINS = ("twin", "single")
 # (file, capability, pattern where the part starts, kind); see "Parts".
 PARTS = {
     "haxe": (
-        ("src/recipe/cards/Site.hx", "settings", r"^import recipe\.cards\.markup\.SettingsIntro;", "declaration"),
         ("src/recipe/cards/Site.hx", "hooks", r"^\s*hooks:", "declaration"),
         ("src/recipe/cards/Site.hx", "rest", r"^\s*routes:", "declaration"),
         # The three routes that read WordPress, inside routes:, picked by handler.
@@ -201,17 +213,12 @@ PARTS = {
         ("src/recipe/cards/Site.hx", "data", r"Rest\.get\([^\n]*\bKitchen\.drafts\)", "call"),
         ("src/recipe/cards/Site.hx", "data", r"Rest\.get\([^\n]*\bKitchen\.post\)", "call"),
         ("src/recipe/cards/Site.hx", "settings", r"^\s*settings:", "declaration"),
-        # The block's entry in WordPress.plugin and the imports of its edit view and render function.
+        # The block's entry in WordPress.plugin. Site.hx imports the editor and markup packages with
+        # one wildcard each, which several capabilities share, so they stay in "plugin".
         ("src/recipe/cards/Site.hx", "block", r"^\s*blocks:", "declaration"),
-        ("src/recipe/cards/Site.hx", "block", r"^import recipe\.cards\.editor\.RecipeEditor;", "declaration"),
-        # The latest recipes block's entry, inside blocks:, with its loader, and the imports of its views.
+        # The latest recipes block's entry, inside blocks:, with its loader.
         ("src/recipe/cards/Site.hx", "loaded", r"Blocks\.dynamicBlock\(LatestRecipes,", "call"),
-        ("src/recipe/cards/Site.hx", "loaded", r"^import recipe\.cards\.editor\.LatestRecipesEditor;", "declaration"),
-        ("src/recipe/cards/Site.hx", "loaded", r"^import recipe\.cards\.markup\.LatestRecipesList;", "declaration"),
-        ("src/recipe/cards/Site.hx", "block", r"^import recipe\.cards\.markup\.RecipeCard;", "declaration"),
-        ("src/recipe/cards/Kitchen.hx", "data", r"^import wordpresshx\.api\.Post;", "declaration"),
-        ("src/recipe/cards/Kitchen.hx", "data", r"^import wordpresshx\.api\.Posts;", "declaration"),
-        ("src/recipe/cards/Kitchen.hx", "data", r"^import wordpresshx\.api\.SiteInfo;", "declaration"),
+        ("src/recipe/cards/Kitchen.hx", "data", r"^import wordpresshx\.api\.\*;", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "rest", r"^typedef Conversion\b", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "rest", r"^typedef KitchenStatus\b", "declaration"),
         ("src/recipe/cards/Kitchen.hx", "data", r"^typedef LatestPosts\b", "declaration"),
@@ -262,6 +269,18 @@ EXCLUDED = {
     },
     "single": {},
 }
+
+# Haxe import code that "plugin" counts because it serves several capabilities:
+# (file, pattern of its one line or None for the whole file, the package whose
+# modules it serves). The even-split view divides the tokens of each entry
+# evenly among the modules of that package, each module counting for its
+# capability in SIDES.
+SHARED = (
+    ("src/recipe/cards/markup/import.hx", None, "src/recipe/cards/markup/"),
+    ("src/recipe/cards/editor/import.hx", None, "src/recipe/cards/editor/"),
+    ("src/recipe/cards/Site.hx", r"^import recipe\.cards\.editor\.\*;", "src/recipe/cards/editor/"),
+    ("src/recipe/cards/Site.hx", r"^import recipe\.cards\.markup\.\*;", "src/recipe/cards/markup/"),
+)
 
 # Code that one side writes and the other does not, for --scope: (group,
 # side, file, what, pattern). The tokens of every match of the pattern
@@ -726,6 +745,32 @@ def measure(rule: str = "tokens") -> dict[str, object]:
     return {"rule": rule, "sides": sides}
 
 
+def even_split(result: dict[str, object]) -> dict[str, float]:
+    """The Haxe tokens of each capability with the SHARED imports divided evenly among the modules they serve."""
+    files = SIDES["haxe"]["files"]
+    split = {name: float(result["sides"]["haxe"]["capabilities"][name]["tokens"]) for name in CAPABILITIES}
+    for path, pattern, package in SHARED:
+        text = (ROOT / repository_path("haxe", path)).read_text(encoding="utf-8")
+        tokens = tokenize(text, language(path))
+        lines = {line for line, _ in tokens}
+        if pattern is not None:
+            match = re.search(pattern, text, re.MULTILINE)
+            if match is None:
+                raise ValueError(f"{repository_path('haxe', path)}: nothing matches the shared import {pattern!r}")
+            lines = {text.count("\n", 0, match.start()) + 1}
+        owner = owners("haxe", path, text, tokens)
+        if any(owner.get(line, files[path]) != "plugin" for line in lines):
+            raise ValueError(f"{repository_path('haxe', path)}: a shared import is not in plugin")
+        served = [capability for module, capability in files.items() if module.startswith(package) and posixpath.basename(module) != "import.hx"]
+        if not served:
+            raise ValueError(f"{package}: a shared import serves no module")
+        count = sum(1 for line, _ in tokens if line in lines)
+        split["plugin"] -= count
+        for capability in served:
+            split[capability] += count / len(served)
+    return split
+
+
 def ratio(haxe: int, twin: int) -> float:
     return round(haxe / twin, 2)
 
@@ -776,6 +821,20 @@ def print_tables(result: dict[str, object], results: dict[str, dict[str, object]
     print("Files: the twin as written. 1 file: the same PHP in one file. Ratio: Haxe / twin.")
     imports = [f"{SIDES[side]['title']} {value['tokens']} tokens on {value['lines']} lines" for side, value in ((side, result["sides"][side]["imports"]) for side in SIDES)]
     print("Import lines, included above: " + ", ".join(imports) + ".\n")
+    split = even_split(result)
+    sides = result["sides"]
+    print("Even split: the shared imports in Plugin declaration (each import.hx, and Site.hx's")
+    print("wildcard imports of the lanes) divided evenly among the modules they serve.")
+    header = f"{'Tokens':<24}{'Haxe':>7}{'Files':>8}{'Ratio':>7}{'1 file':>8}{'Ratio':>7}"
+    print(header)
+    print("-" * len(header))
+    for name in CODE:
+        haxe = sides["haxe"]["capabilities"][name]["tokens"]
+        if round(split[name], 6) == haxe:
+            continue
+        twin, single = (sides[side]["capabilities"][name]["tokens"] for side in TWINS)
+        print(f"{TITLES[name]:<24}{split[name]:>7.0f}{twin:>8}{split[name] / twin:>7.2f}{single:>8}{split[name] / single:>7.2f}")
+    print()
     header = f"{'Counting rule':<30}{'Code: files':>12}{'1 file':>8}{'Total: files':>14}{'1 file':>8}"
     print(header)
     print("-" * len(header))
@@ -895,6 +954,7 @@ def main() -> None:
             for key in ("tokens", "lines")
         }
         result["rules"] = rule_rows(results)
+        result["evenSplit"] = {name: round(value, 1) for name, value in even_split(result).items()}
         result["scope"] = scope()
         print(json.dumps(result, indent=2, sort_keys=True))
         return

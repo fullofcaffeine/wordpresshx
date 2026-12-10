@@ -1698,6 +1698,26 @@ def run(runtime_root: Path) -> dict[str, object]:
         assert_php_quality_event(first_build)
         assert_php_quality_event(second_build)
         assert output_snapshot(first) == output_snapshot(second)
+        # The scaffold writes one import.hx for the markup package and one for the editor
+        # package, author-owned. A package directory that holds only its import.hx is no
+        # package yet: the build has no markup compile, editor script, or markup classes.
+        scaffold_paths = {item["path"]: item for item in first_plan["files"]}
+        for lane in ("editor", "markup"):
+            prelude = scaffold_paths[f"src/typed/news/{lane}/import.hx"]
+            assert prelude["ownership"] == "authored", prelude
+            assert sorted(path.name for path in (first / f"src/typed/news/{lane}").iterdir()) == ["import.hx"]
+        fresh_emission = json.loads((first / "build/wordpress/.wphx/plugin-emission.json").read_text())
+        assert fresh_emission["markup"] is None, fresh_emission["markup"]
+        assert not (first / "build/wordpress/typed-news/editor").exists()
+        # Files that are not Haxe modules, such as a .DS_Store or a README, make no package either.
+        stray = [first / "src/typed/news/markup/.DS_Store", first / "src/typed/news/markup/README.md"]
+        stray[0].write_bytes(b"\x00\x00\x00\x01Bud1")
+        stray[1].write_text("Server HXX for this plugin goes here.\n")
+        before_stray = output_snapshot(first)
+        runtime.command(first, "check")
+        assert output_snapshot(first) == before_stray
+        for path in stray:
+            path.unlink()
 
         plugin = first / "build/wordpress/typed-news"
         root_php = plugin / "typed-news.php"

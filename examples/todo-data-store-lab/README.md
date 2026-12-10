@@ -54,6 +54,11 @@ reloads.
   sidebar's content as HXX.
 - [`src/todo/lab/editor/DataStoreStyles.hx`](src/todo/lab/editor/DataStoreStyles.hx):
   the sidebar's CSS.
+- [`src/todo/lab/editor/import.hx`](src/todo/lab/editor/import.hx): the
+  imports of every module in the editor package: the store API, the
+  components, the React types, `__`, and `TodoDomain`, whose state, action
+  and status types both modules use (see
+  [Project layout](../../packages/cli/README.md#project-layout)).
 - [`test/todo/lab/TodoDomainTest.hx`](test/todo/lab/TodoDomainTest.hx): tests
   of the reducer and the selector, with hand-written expected values.
 - [`DataStore.hx`](../../packages/gutenberg/src/wordpress/hx/gutenberg/data/DataStore.hx),
