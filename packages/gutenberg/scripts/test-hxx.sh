@@ -118,6 +118,10 @@ expect_compile_failure "invalid_button_type" "WPX3229"
 expect_compile_failure "invalid_component_return" "WPX3209"
 expect_compile_failure "wrong_event" "ReactMouseEvent<"
 expect_compile_failure "wrong_ref" "String should be wordpress.hx.gutenberg.react.HtmlButtonElement"
+# A child that the component's children type rejects fails at the child, with
+# the message of Genes's children check; the lowerer has no check of its own.
+expect_compile_failure "wrong_child_type" \
+  "test-negative-hxx/wrong_child_type/Main.hx:12: characters 25-49 : [GTS-HXX-CHILD-003] component \`Caption\` child expects \`String\` but received \`genes.react.Element\`."
 
 # Catalogs compose: a compile may select several, and two catalogs may admit
 # the same component only with identical entries. wphx's editor compile

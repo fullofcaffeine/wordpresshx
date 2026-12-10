@@ -244,16 +244,16 @@ class BrowserHxxLowerer {
 			}
 		}
 
-		final childrenProp = findProp(contract.props, "children");
+		// The lowerer checks whether children are allowed or required. Genes
+		// checks that a child's type fits the `children` prop, after typing and
+		// at the child (GTS-HXX-CHILD-003): React passes one child as itself
+		// and several as an array, and Genes applies that rule without changing
+		// the generated code.
 		if (children.length > 0) {
 			if (contract.children == "forbidden") {
 				Context.error('WPX3212: <${contract.displayName}> does not accept children.', nodePosition);
 			}
 			present["children"] = true;
-			if (childrenProp != null) {
-				final childValue = children.length == 1 ? children[0] : fragment(children, nodePosition);
-				checked(childValue, childrenProp.type, !childrenProp.required);
-			}
 		} else if (contract.children == "required") {
 			Context.error('WPX3215: <${contract.displayName}> requires children.', nodePosition);
 		}
