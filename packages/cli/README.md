@@ -613,8 +613,9 @@ remain environment-only; private Compose/bootstrap files remain `0600`. The
 provider performs a private fresh install and activation and
 exposes readiness only after the plugin is active. A generated healthcheck
 also gates the installer on the complete pinned-image core, MU-adapter, and
-plugin file set, so process creation alone is never treated as distribution
-readiness. The ready
+plugin file set, and on a `wp-config.php` that ends with its `wp-settings.php`
+require (the image writes that file after copying WordPress), so process
+creation alone is never treated as distribution readiness. The ready
 event then requires the flushed installer sentinel, HTTP `2xx`, and the exact
 active-plugin response header at WordPress's `send_headers` boundary. Timeout
 diagnostics report only redacted condition state. Haxe also derives the locked

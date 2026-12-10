@@ -5,6 +5,26 @@ class WordPressBootstrapAdapter {
 	/** The user name of the administrator that the installer creates. */
 	public static inline final ADMIN_USER = "wordpresshx_admin";
 
+	/**
+		A PHP expression that is true once the WordPress image has finished
+		putting the site in /var/www/html: the files that the installer and the
+		developer plugin need exist, and wp-config.php ends with its last
+		statement, the wp-settings.php require. The image copies WordPress first
+		and then writes wp-config.php with awk, so that file exists, empty or
+		partial, before it is complete. `pluginFile` is a PHP expression for the
+		path of the plugin's main file. The compose health check and the
+		bootstrap below both wait for this condition.
+	**/
+	public static function siteComplete(pluginFile:String):String {
+		return "is_file('/var/www/html/wp-load.php') && is_file('/var/www/html/wp-settings.php') "
+			+ "&& is_file('/var/www/html/wp-includes/version.php') && is_file('/var/www/html/wp-admin/includes/upgrade.php') "
+			+ "&& is_file('/var/www/html/wp-admin/includes/plugin.php') "
+			+ "&& is_file('/var/www/html/wp-content/mu-plugins/wordpresshx-dev-reload.php') && is_file("
+			+ pluginFile
+			+ ") && is_file('/var/www/html/wp-config.php') "
+			+ "&& str_ends_with(rtrim((string) file_get_contents('/var/www/html/wp-config.php')), \"require_once ABSPATH . 'wp-settings.php';\")";
+	}
+
 	public static function source():String {
 		return [
 			"<?php",
@@ -32,26 +52,9 @@ class WordPressBootstrapAdapter {
 			"$_SERVER['SERVER_PORT'] = (string) $wordpresshx_url['port'];",
 			"$_SERVER['SERVER_PROTOCOL'] = 'HTTP/1.1';",
 			"",
-			"$wordpresshx_required_files = [",
-			"	'/var/www/html/wp-load.php',",
-			"	'/var/www/html/wp-config.php',",
-			"	'/var/www/html/wp-settings.php',",
-			"	'/var/www/html/wp-includes/version.php',",
-			"	'/var/www/html/wp-admin/includes/upgrade.php',",
-			"	'/var/www/html/wp-admin/includes/plugin.php',",
-			"	'/var/www/html/wp-content/mu-plugins/wordpresshx-dev-reload.php',",
-			"	'/var/www/html/wp-content/plugins/' . $wordpresshx_plugin,",
-			"];",
 			"$wordpresshx_deadline = microtime(true) + 120.0;",
 			"while (true) {",
-			"	$wordpresshx_complete = true;",
-			"	foreach ($wordpresshx_required_files as $wordpresshx_required_file) {",
-			"		if (!is_file($wordpresshx_required_file)) {",
-			"			$wordpresshx_complete = false;",
-			"			break;",
-			"		}",
-			"	}",
-			"	if ($wordpresshx_complete) {",
+			"	if (" + siteComplete("'/var/www/html/wp-content/plugins/' . $wordpresshx_plugin") + ") {",
 			"		break;",
 			"	}",
 			"	if (microtime(true) >= $wordpresshx_deadline) {",
