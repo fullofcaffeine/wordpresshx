@@ -18,7 +18,7 @@
     "callbackForm": "public-static-primary-project-class-method-reference",
     "callbackIdentityResolution": "typed-Haxe-AST-at-compile-time",
     "callbackSourceRangeRecorded": true,
-    "inlineLambdaDisposition": "compile-time-rejected-WPHX2002",
+    "inlineLambdaDisposition": "compile-time-rejected-WPHX7026",
     "derivedWithoutUserConfiguration": [
       "authoritative-classmap",
       "autoload-root",

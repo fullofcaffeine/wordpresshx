@@ -17,7 +17,10 @@ which prints that list, and this script checks that:
   (`PluginErrors.<Name>` outside the list), and no place names an entry that
   the list does not have;
 - the table in packages/cli/README.md between its two markers is the table
-  made from the list, with an anchor for each code and the retired codes.
+  made from the list, with an anchor for each code and the retired codes;
+- no code in project-api outside PluginError.hx calls `Context.error`,
+  `Context.fatalError`, `Context.reportError` or `Context.warning` itself,
+  so every compile-time error goes through an entry of the list.
 
     python3 packages/cli/scripts/plugin-error-codes.py           # check
     python3 packages/cli/scripts/plugin-error-codes.py --write   # rewrite the README table
@@ -49,6 +52,9 @@ JARGON = re.compile(
 # The plugin plan is the one internal name an author meets, when it differs from the source; the README explains it.
 ALLOWED = {"WPHX7005": {"plugin plan"}}
 CODED = re.compile(r"^(WPHX[0-9]{4}): ")
+# The one file that may report through haxe.macro.Context itself.
+REPORTER = API / "wordpresshx/_internal/PluginError.hx"
+RAW_CALL = re.compile(r"\bContext\.(?:error|fatalError|reportError|warning)\s*\(")
 
 
 def jargon(code: str, text: str) -> str | None:
@@ -58,6 +64,38 @@ def jargon(code: str, text: str) -> str | None:
         if match.group(0).lower() not in ALLOWED.get(code, set()):
             return match.group(0)
     return None
+
+
+def code_only(text: str) -> str:
+    """`text`, Haxe source, with its comments blanked out; strings and line breaks stay, so line numbers do not move."""
+    out = []
+    index = 0
+    while index < len(text):
+        if text.startswith("//", index):
+            end = text.find("\n", index)
+            index = len(text) if end < 0 else end
+        elif text.startswith("/*", index):
+            end = text.find("*/", index + 2)
+            end = len(text) if end < 0 else end + 2
+            out.append("\n" * text.count("\n", index, end))
+            index = end
+        elif text[index] in "\"'":
+            quote = text[index]
+            end = index + 1
+            while end < len(text) and text[end] != quote:
+                end += 2 if text[end] == "\\" else 1
+            out.append(text[index : end + 1])
+            index = end + 1
+        else:
+            out.append(text[index])
+            index += 1
+    return "".join(out)
+
+
+def raw_calls(path: Path, text: str) -> list[str]:
+    """The places in `text`, the source of `path`, that call Context's reporting functions themselves."""
+    code = code_only(text)
+    return [f"{path.relative_to(PACKAGE)}:{code.count(chr(10), 0, match.start()) + 1}" for match in RAW_CALL.finditer(code)]
 
 
 def registry() -> tuple[list[tuple[str, str, str]], list[str]]:
@@ -123,6 +161,11 @@ def problems_of(entries: list[tuple[str, str, str]], retired: list[str]) -> list
     for name, code in declared:
         if not uses[name]:
             problems.append(f"PluginErrors.{name} ({code}) is reported from no place")
+    # Every compile-time error goes through PluginError, so that it has a code and a fix.
+    for path in sorted(API.rglob("*.hx")):
+        if path != REPORTER:
+            for where in raw_calls(path, path.read_text(encoding="utf-8")):
+                problems.append(f"{where} calls Context's error reporting itself; report a PluginErrors entry instead")
     return problems
 
 
@@ -140,6 +183,10 @@ def main() -> None:
     write = sys.argv[1:] == ["--write"]
     if sys.argv[1:] not in ([], ["--write"]):
         raise SystemExit("usage: plugin-error-codes.py [--write]")
+    # The comment stripping must keep a call and drop a mention in a comment.
+    sample = 'a(); // Context.error(x)\n/* Context.warning(y) */ Context.fatalError("// not a comment", p);\n'
+    if raw_calls(API / "Sample.hx", sample) != ["project-api/Sample.hx:2"]:
+        raise SystemExit(f"raw_calls misreads its sample: {raw_calls(API / 'Sample.hx', sample)}")
     entries, retired = registry()
     problems = problems_of(entries, retired)
     if problems:

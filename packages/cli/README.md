@@ -853,11 +853,10 @@ such as a project macro or `#if php`, or when WordPressHx has a defect.
 `project-api/wordpresshx/_internal/PluginErrors.hx` gives each code its
 summary and fix, and `scripts/plugin-error-codes.py --write` writes the table
 below from it. `scripts/test-project-api.py` fails when the table differs
-from `PluginErrors`, when nothing reports a code, or when a summary, fix or
-expected message uses a word for WordPressHx internals. The mistakes of
-settings pages, blocks, loaders, editor entries and the markup package get
-their codes in a following change (`wordpresshx-khj.1.15`); until then they
-fail with the code of their compile, such as `WPHX2002`.
+from `PluginErrors`, when nothing reports a code, when a summary, fix or
+expected message uses a word for WordPressHx internals, or when code in
+`project-api` reports an error through Haxe's `Context` itself instead of
+through an entry of `PluginErrors`.
 
 <!-- BEGIN plugin-error-codes: written by packages/cli/scripts/plugin-error-codes.py --write -->
 | Code | Meaning | Fix |
@@ -921,6 +920,8 @@ fail with the code of their compile, such as `WPHX2002`.
 | <a id="wphx7057"></a>`WPHX7057` | A field of a settings class or a block's attributes class has no default. | Write its default as the initializer, such as `{example}`. |
 | <a id="wphx7058"></a>`WPHX7058` | The default of a field of a settings class or a block's attributes class is not a literal or an inline constant. | Write the default of `{field}` as a literal, such as `{example}`. |
 | <a id="wphx7059"></a>`WPHX7059` | A render function or a settings page intro returns another type than exactly `ServerMarkup`. | Change the return type of `{function}` to `ServerMarkup`. |
+| <a id="wphx7060"></a>`WPHX7060` | A declaration does not set an option that it needs, such as `edit` of a block or `title` of a sidebar. | Add `{option}` to the options, such as `{example}`. |
+| <a id="wphx7061"></a>`WPHX7061` | A callback or a settings class is declared outside the project's source roots, which wphx compiles and packages. | Use a function or class declared under `{root}` in place of `{declaration}`. |
 | <a id="wphx7101"></a>`WPHX7101` | A hook is registered or declared as an action when it is a filter, or as a filter when it is an action. | Replace `{used}` with `{other}`. |
 | <a id="wphx7102"></a>`WPHX7102` | One callback is registered twice on one hook at one priority. | Remove this registration of `{callback}`. |
 | <a id="wphx7103"></a>`WPHX7103` | A hook priority is not an `Int` literal or a `Priority` constant. | Replace `{priority}` with an `Int` literal or a `Priority` constant, such as `20` or `Priority.Late`. |
@@ -991,15 +992,27 @@ fail with the code of their compile, such as `WPHX2002`.
 | <a id="wphx7401"></a>`WPHX7401` | A dynamic block's render function returns something other than one element. | Wrap what this `return` gives in one element, such as `<section>...</section>`, or return `Markup.empty()` to render nothing. |
 | <a id="wphx7402"></a>`WPHX7402` | `Blocks.deprecated` is called outside the `deprecations` of a `Blocks.staticBlock`. | Move this `Blocks.deprecated` call into the `deprecations` array of the `Blocks.staticBlock` whose earlier saved form it describes. |
 | <a id="wphx7403"></a>`WPHX7403` | A static block sets `render` or `load`, or a dynamic block sets `save` or `deprecations`, which only the other kind of block takes. | Declare the block with `{other}`, or remove `{option}`. |
-| <a id="wphx7404"></a>`WPHX7404` | A block does not set `edit`, or a dynamic block `render`, or a static block `save`. | Add `{option}` to the options, such as `{example}`. |
-| <a id="wphx7405"></a>`WPHX7405` | Two blocks have one name, one part after the `/`, which names their directory, or names that give the generated PHP one render method. | Give this block another name, such as `name: "{name}"`. |
-| <a id="wphx7406"></a>`WPHX7406` | A block name is not a namespace and a name joined by one `/`, each a lowercase letter followed by lowercase letters, digits or hyphens. | Name the block with `name: "{name}"`. |
-| <a id="wphx7407"></a>`WPHX7407` | A block name is in the namespace `core`, which belongs to WordPress's own blocks. | Name the block with `name: "{name}"`. |
-| <a id="wphx7408"></a>`WPHX7408` | An attribute of a dynamic block has the name of a PHP superglobal, or of a variable that the generated PHP of its render function uses itself. | Rename `{field}`, such as to `{name}`. |
-| <a id="wphx7409"></a>`WPHX7409` | A dynamic block's render function does not take the block's attributes class first and then, when the block has `load`, what `load` returns. | Change the parameters of `{callback}` to start with `{parameters}`. |
+| <a id="wphx7404"></a>`WPHX7404` | Two blocks have one name, one part after the `/`, which names their directory, or names that give the generated PHP one render method. | Give this block another name, such as `name: "{name}"`. |
+| <a id="wphx7405"></a>`WPHX7405` | A block name is not a namespace and a name joined by one `/`, each a lowercase letter followed by lowercase letters, digits or hyphens. | Name the block with `name: "{name}"`. |
+| <a id="wphx7406"></a>`WPHX7406` | A block name is in the namespace `core`, which belongs to WordPress's own blocks. | Name the block with `name: "{name}"`. |
+| <a id="wphx7407"></a>`WPHX7407` | An attribute of a dynamic block has the name of a PHP superglobal, or of a variable that the generated PHP of its render function uses itself. | Rename `{field}`, such as to `{name}`. |
+| <a id="wphx7408"></a>`WPHX7408` | A dynamic block's render function does not take the block's attributes class first and then, when the block has `load`, what `load` returns. | Change the parameters of `{callback}` to start with `{parameters}`. |
+| <a id="wphx7409"></a>`WPHX7409` | A block declaration reads a local variable of the code around `WordPress.plugin`, which the browser script that registers the block does not have. | Replace `{local}` with a static field or a literal. |
 | <a id="wphx7501"></a>`WPHX7501` | A loader's result holds an abstract other than an enum abstract, such as `ServerMarkup` or `ValidatedUrl`, which markup would trust without checking it again. | Change `{type}` to `{underlying}`. |
 | <a id="wphx7502"></a>`WPHX7502` | A loader returns `Void`, one value, or an `Array` of something other than records, where markup takes a record or an `Array` of records. | Change the return type of `{loader}` to a record or an `Array` of records, such as `{example}`. |
 | <a id="wphx7503"></a>`WPHX7503` | A record in a loader's result has a field that holds a record or an `Array`. | Replace `{field}` with fields of type `String`, `Int`, `Bool` or an enum abstract over `String` or `Int`. |
+| <a id="wphx7601"></a>`WPHX7601` | Server code uses a module of the editor package, which runs in the browser, or browser code uses a module of the markup package. | Move `{module}` out of `{package}`, next to the entry point class. |
+| <a id="wphx7602"></a>`WPHX7602` | A block view or an `Editor` entry names a member of a class outside the editor package, whose code runs in the browser. | Move `{member}` into `{editor}`. |
+| <a id="wphx7603"></a>`WPHX7603` | A sidebar name is not two or more words of lowercase letters and digits joined by hyphens, starting with a letter. | Name the sidebar with `name: "{name}"`. |
+| <a id="wphx7604"></a>`WPHX7604` | Two sidebars have one name. | Give this sidebar another name, such as `name: "{name}"`. |
+| <a id="wphx7605"></a>`WPHX7605` | Two `Editor.store` or two `Editor.onLoad` entries name one member. | Remove this `{entry}` entry. |
+| <a id="wphx7606"></a>`WPHX7606` | A sidebar title is empty, has more than 100 characters, has a line break or another control character, or has a space at one end. | Write it as `"{text}"`. |
+| <a id="wphx7607"></a>`WPHX7607` | A sidebar's `postTypes` is not an array literal. | Write `postTypes` as an array literal of post type names, such as `{example}`. |
+| <a id="wphx7608"></a>`WPHX7608` | A sidebar's `postTypes` lists no post type, where leaving it out shows the sidebar in every block editor. | Remove `postTypes`. |
+| <a id="wphx7609"></a>`WPHX7609` | A post type name is not a lowercase letter followed by up to 19 lowercase letters, digits or underscores. | Rename the post type to `{name}`. |
+| <a id="wphx7610"></a>`WPHX7610` | A sidebar's `postTypes` lists one post type twice. | Remove one of the two `{postType}` entries. |
+| <a id="wphx7701"></a>`WPHX7701` | Code outside the markup package uses a module of it, other than in a registration of `WordPress.plugin`. | Use `{module}` only in a `WordPress.plugin` registration, or move what this code needs out of `{markup}`. |
+| <a id="wphx7702"></a>`WPHX7702` | Code in the markup package uses `wordpresshx.api`, directly or through other project code, but markup only renders the values it is given. | Call `{api}` in a loader instead, and take what it returns as a parameter of the render function or intro. |
 | <a id="wphx7801"></a>`WPHX7801` | `keepDataOnUninstall` is not the literal `true` or `false`. | Write `keepDataOnUninstall: true` or `keepDataOnUninstall: false`. |
 | <a id="wphx7802"></a>`WPHX7802` | `keepDataOnUninstall` is set, but the plugin has no settings to keep. | Remove `keepDataOnUninstall`. |
 | <a id="wphx7803"></a>`WPHX7803` | The `onUninstall` callback takes parameters. | Remove the parameters of `{callback}`. |
@@ -1700,8 +1713,9 @@ Plain `wphx build` (and `check` and `build --dry-run`) then:
 2. compiles the editor views with the Gutenberg Genes profile from a packaged
    entry module, `wordpresshx.EditorEntry`, whose `main` registers each block
    in declaration order. It types the same `blocks` list of `Site.hx` again,
-   so its errors point at the declaration too, and fail as `WPHX2002`. The
-   plan and this compile must agree on every block's name, order, kind, and
+   so its errors point at the declaration too: a check of the project API
+   fails with its own `WPHX7nnn` code, and any other typing error as
+   `WPHX2002`. The plan and this compile must agree on every block's name, order, kind, and
    attributes class, or the build fails as `WPHX3301`;
 3. emits `blocks/<name>/block.json` for each block;
 4. bundles the strict TSX with the pinned `@wordpress/scripts` 31.5.0 build in
@@ -1799,10 +1813,9 @@ not at all. A project macro on the entry point class, such as a `@:build`,
 runs in both compiles; only the server compile writes the plugin plan.
 
 A stand-in class is never typed against the real one, so any other use of it is
-refused after typing, at the use, with an error such as
-`typed.cards.Kitchen uses typed.cards.editor.CardEditor, which is browser code
-that only the editor compile types; if both sides need it, move it next to the
-entry point class typed.cards.Site`. The member names come from reading the
+refused after typing, at the use, with [`WPHX7601`](#wphx7601), such as
+"`typed.cards.Kitchen` uses `typed.cards.editor.CardEditor` of the editor
+package `typed.cards.editor`, whose code runs in the browser". The member names come from reading the
 file's text for `static` declarations, so a member written differently (with
 `static` and `function` on two lines) gets Haxe's own "has no field" error
 instead, still at the use. The check covers every place a type can appear: a
@@ -2034,8 +2047,10 @@ attributes, with the same types, of the block's `block.json`. Then:
    settings, on its module's primary class, which is neither extern nor
    generic. The adapter calls the PHP class and method named after the Haxe
    path, so neither may be renamed with `@:native`, and no other class or
-   method may take those names with `@:native`. Otherwise the build fails as
-   `WPHX2002` at that method. The same check applies to hook callbacks of the
+   method may take those names with `@:native`. Otherwise the build fails at
+   that method: as [`WPHX7028`](#wphx7028) for `@:native` or a modifier such
+   as `inline`, and as [`WPHX7005`](#wphx7005), a plan that differs from the
+   source, for any other difference. The same check applies to hook callbacks of the
    markup package. The same compile also requires that every `return` of the
    render function gives one element at the top of its markup, or
    `Markup.empty()` to render nothing (see
@@ -2402,7 +2417,7 @@ checked where it is produced. The plugin plan comes from the stock typing
 compile, which saw only signatures, and a project macro can rewrite it.
 Inside the reflaxe.php compile, every markup callback in the plan must be a
 public static method that returns exactly `ServerMarkup` and takes exactly the
-planned parameters, or the build fails as `WPHX2002` at that method. Neither an
+planned parameters, or the build fails as [`WPHX7005`](#wphx7005) at that method. Neither an
 `#if` that gives a callback another return type in the reflaxe.php compile nor
 a rewritten plan can wire the adapter to a function that returns a plain
 `String`. In that compile the project's source root has the lowest class-path
@@ -2415,7 +2430,7 @@ The markup package compiles only through reflaxe.php; nothing falls back to
 stock Haxe. Code that reflaxe.php does not compile yet fails as `WPHX2002` at
 its position. Stock Haxe code (other hook callbacks, route handlers, and their
 helpers) may not use the markup package: a call, a reference, a subclass, or a
-static initializer that uses it also fails as `WPHX2002` at that position, and
+static initializer that uses it also fails as [`WPHX7701`](#wphx7701) at that position, and
 markup-package classes are excluded from stock output, which is also checked
 to contain none (`WPHX5200`). A callback in the package must return `ServerMarkup`, a callback outside
 it may not, a REST handler may not live in it, and no hook callback may take a
@@ -2674,7 +2689,7 @@ in the markup package ([`WPHX7037`](#wphx7037)), does not return exactly
 does not take exactly the page's settings class ([`WPHX7323`](#wphx7323)).
 The plan reader rechecks a rewritten plan, and the reflaxe.php compile
 of the markup package checks the function again, so an `#if` that makes it
-return a `String` there fails as `WPHX2002` at the function. Limits: the
+return a `String` there fails as [`WPHX7005`](#wphx7005) at the function. Limits: the
 intro is the only server HXX on the page; the fields still render through the
 Settings API, so a page whose whole body is HXX is not available; and `wphx
 dev` with an intro is untested.
@@ -2797,14 +2812,14 @@ plugin, at most once). The reflaxe.php compile of the markup package checks
 the whole render signature, and the private stock compile checks each hook
 callback and route handler, so a plan rewritten to pass a settings object
 where WordPress passes a value, or another settings class, fails there at the
-method (`WPHX2002` or `WPHX5200`).
+method ([`WPHX7005`](#wphx7005)).
 
 Limits: only these three entry points take settings; helper code and static
 initializers have no adapter and cannot read them. Only text and checkbox
 settings exist, with no description, sections, custom slug, menu title, or
 capability. Settings cannot be written from Haxe, and markup code reads them
 only as a parameter. `wphx dev` with settings is untested.
-`packages/cli/scripts/test-project-api.py` checks the recorded plan, 71
+`packages/cli/scripts/test-project-api.py` checks the recorded plan, the
 positioned compile errors about settings (also the private compile's and
 the plan check's), and, against stand-ins for the WordPress functions, the generated
 page, sanitize callbacks with and without a Haxe method, readers that give the
@@ -2867,7 +2882,7 @@ deletes every option of the plugin's settings with `delete_option`:
   (`PluginPlanRules.coreOption`; case does not matter). A name that core
   builds another way, or that a later WordPress adds, is not covered. The
   macro and the plan reader both check every name, the private compile
-  compares the plan's settings with the source (`WPHX5200`), so a rewritten
+  compares the plan's settings with the source ([`WPHX7005`](#wphx7005)), so a rewritten
   plan cannot add a name, and the emitter checks again before it writes the
   file. It never deletes every option that starts with the prefix: a plugin
   whose slug extends this one's, such as `recipe-cards-pro` for
@@ -2959,7 +2974,7 @@ callback:
 needs settings to keep. The plan reader checks the lifecycle again; the
 private stock compile checks each callback's signature against the plan,
 and the plan's settings, whose options `uninstall.php` deletes, against the
-source (`WPHX5200`).
+source ([`WPHX7005`](#wphx7005)).
 
 `packages/cli/scripts/test-project-api.py` checks the recorded plan, nine
 compile errors, and the generated `uninstall.php` against a hand-written copy

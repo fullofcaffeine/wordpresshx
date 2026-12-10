@@ -122,13 +122,13 @@ NEGATIVE_CASES: dict[str, tuple[tuple[str, str], str, int]] = {
     # leading digit, but the editor would then refuse the block.
     "leading digit name": (
         ("Blocks.staticBlock(Note, {\n", 'Blocks.staticBlock(Note, {\n\t\t\t\tname: "typed-news/2note",\n'),
-        "WPHX7406: `Blocks.staticBlock` name `typed-news/2note` has the part `2note`, which does not start with a "
+        "WPHX7405: `Blocks.staticBlock` name `typed-news/2note` has the part `2note`, which does not start with a "
         'lowercase letter. Fix: Name the block with `name: "typed-news/note"`.',
         12,
     ),
     "uppercase name": (
         ("Blocks.staticBlock(Note, {\n", 'Blocks.staticBlock(Note, {\n\t\t\t\tname: "typed-news/Note",\n'),
-        "WPHX7406: `Blocks.staticBlock` name `typed-news/Note` has the character `N`. Fix: Name the block with "
+        "WPHX7405: `Blocks.staticBlock` name `typed-news/Note` has the character `N`. Fix: Name the block with "
         '`name: "typed-news/note"`.',
         12,
     ),

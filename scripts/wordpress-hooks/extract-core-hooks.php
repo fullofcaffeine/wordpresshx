@@ -577,7 +577,7 @@ foreach ($byName as $name => $sites) {
 			}
 			$filterReason = $param['variadic'] ? 'the filtered value is variadic' : 'the filtered value is documented as ' . type_group($param['type']);
 			if ($position === 0 && !$param['variadic'] && never_matches($param['type'])) {
-				$refusal = "WordPress 7.0 documents its filtered value as `{$param['type']}`, which is never a String, Int or Bool";
+				$refusal = "WordPress 7.0 documents its filtered value as `{$param['type']}`, which is never a `String`, `Int` or `Bool`";
 			}
 			break;
 		}

@@ -952,10 +952,10 @@ COMPILE_TAMPERING = (
                 '"response":{"items":"String"}',
             )
         ],
-        "WPHX5200",
+        "WPHX7005",
         f"src/typed/rest/Todos.hx:{ALL_LINE}:",
-        "The plugin plan has the REST adapter check typed.rest.Todos.all for the answer Array<String>, but "
-        "typed.rest.Todos.all returns Array<{done:Bool,id:Int,title:String}>; ",
+        "WPHX7005: The plugin plan checks that `typed.rest.Todos.all` answers `Array<String>`, but `typed.rest.Todos.all` "
+        "returns `Array<{done:Bool,id:Int,title:String}>`. Fix: ",
     ),
     # The constants of an enum abstract in a planned answer change; the
     # private compile reads them from the handler's real return type. The
@@ -969,10 +969,10 @@ COMPILE_TAMPERING = (
                 '{"name":"shade","type":{"strings":["light","faded"]}}]}',
             )
         ],
-        "WPHX5200",
+        "WPHX7005",
         f"src/typed/rest/Todos.hx:{FADED_LINE}:",
-        'The plugin plan has the REST adapter check typed.rest.Todos.faded for the answer Array<{name:String,shade:String in ["light","faded"]}>, '
-        'but typed.rest.Todos.faded returns Array<{name:String,shade:String in ["light","dusk\\u003b late"]}>; ',
+        'WPHX7005: The plugin plan checks that `typed.rest.Todos.faded` answers `Array<{name:String,shade:String in ["light","faded"]}>`, '
+        'but `typed.rest.Todos.faded` returns `Array<{name:String,shade:String in ["light","dusk\\u003b late"]}>`. Fix: ',
     ),
     # The callback parameter is renamed; its type still fits the contract.
     (
@@ -982,10 +982,10 @@ COMPILE_TAMPERING = (
                 '"methodName":"titleWithSaves","parameters":[{"name":"title","type":"String"},{"name":"todo","type":"Int"}]',
             )
         ],
-        "WPHX5200",
+        "WPHX7005",
         f"src/typed/rest/Todos.hx:{TITLE_LINE}:",
-        "The plugin plan has the adapter call typed.rest.Todos.titleWithSaves(title:String, todo:Int), but "
-        "typed.rest.Todos.titleWithSaves is (title : String, todoId : Int) -> String; ",
+        "WPHX7005: The plugin plan calls `typed.rest.Todos.titleWithSaves(title:String, todo:Int)`, but the source declares "
+        "`typed.rest.Todos.titleWithSaves` as `(title : String, todoId : Int) -> String`. Fix: ",
     ),
     # The declared filter becomes an action: the contract kind and the
     # registration kind change together, and the callback's result becomes
@@ -996,10 +996,10 @@ COMPILE_TAMPERING = (
             ('"hook":"typed_rest_todo_title","kind":"filter"', '"hook":"typed_rest_todo_title","kind":"action"'),
             ('"returnType":"String"', '"returnType":"Void"'),
         ],
-        "WPHX5200",
+        "WPHX7005",
         f"src/typed/rest/Todos.hx:{TITLE_LINE}:",
-        "The plugin plan has the adapter call typed.rest.Todos.titleWithSaves(title:String, todoId:Int) for a Void result, "
-        "but typed.rest.Todos.titleWithSaves is (title : String, todoId : Int) -> String; ",
+        "WPHX7005: The plugin plan calls `typed.rest.Todos.titleWithSaves(title:String, todoId:Int)` for a `Void` result, "
+        "but the source declares `typed.rest.Todos.titleWithSaves` as `(title : String, todoId : Int) -> String`. Fix: ",
     ),
 )
 

@@ -97,7 +97,7 @@ NEGATIVE_CASES: dict[str, tuple[str, tuple[str, str], str, str]] = {
     "render takes an attribute instead of the record": (
         "markup/CardView.hx",
         (RENDER_FROM, RENDER_FROM.replace("card:Card", "title:String")),
-        "WPHX7409: `typed-cards/card` render function `typed.cards.markup.CardView.render` takes `(title:String)`, not "
+        "WPHX7408: `typed-cards/card` render function `typed.cards.markup.CardView.render` takes `(title:String)`, not "
         "the block's attributes class `Card` first. Fix: Change the parameters of `typed.cards.markup.CardView.render` "
         "to start with `card:Card`.",
         "render: CardView.render",
@@ -123,20 +123,21 @@ NEGATIVE_CASES: dict[str, tuple[str, tuple[str, str], str, str]] = {
     "edit view in the markup package": (
         "Site.hx",
         (EDIT_LINE, "\t\t\t\tedit: CardView.render,\n"),
-        "edit names typed.cards.markup.CardView, which is server code that the editor compile does not type; a view is a "
-        "public static function of a class in the editor package typed.cards.editor",
+        "WPHX7602: `typed-cards/card` edit view `typed.cards.markup.CardView.render` is in the markup package "
+        "`typed.cards.markup`, whose code runs only on the server. Fix: Move `typed.cards.markup.CardView.render` into "
+        "`typed.cards.editor`.",
         "edit: CardView.render",
     ),
 }
 
 
-# The cases that a check with its own code refuses (wordpresshx._internal.PluginErrors); the others fail as the
-# compile's WPHX2002.
+# The code of each case: every check here has its own (wordpresshx._internal.PluginErrors).
 NEGATIVE_CODES = {
     "render returns String": "WPHX7059",
-    "render takes an attribute instead of the record": "WPHX7409",
+    "render takes an attribute instead of the record": "WPHX7408",
     "render renamed with @:native": "WPHX7028",
     "render in the editor package": "WPHX7021",
+    "edit view in the markup package": "WPHX7602",
 }
 
 

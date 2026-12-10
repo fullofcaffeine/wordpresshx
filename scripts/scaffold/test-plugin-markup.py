@@ -135,7 +135,7 @@ IFDEF_TO = (
     '\t\treturn title + "#" + Std.string(postId);\n\t}'
 )
 IFDEF_LINE = 14
-SIGNATURE_MISMATCH = "but reflaxe.php compiles typed.news.markup.TitleBadge.{method} as"
+SIGNATURE_MISMATCH = "but the markup package declares `typed.news.markup.TitleBadge.{method}` as"
 
 # A String helper in the markup package that a rewritten plan could point the adapter at.
 RAW_HELPER = '\tpublic static function raw(title:String, postId:Int):String {\n\t\treturn title + "#" + Std.string(postId);\n\t}\n\n'
@@ -215,7 +215,8 @@ def expect_typing_failure(
     before = output_snapshot(project)
     failure = diagnostic(runtime.command(project, "build", expected=6))
     assert failure["code"] == code, failure
-    if code != "WPHX2002":
+    # A Haxe error, with or without a check's own WPHX7nnn code, names its position in the message.
+    if code != "WPHX2002" and not code.startswith("WPHX7"):
         assert failure["source"]["path"] == located, failure
         located = ""
     message = str(failure["message"])
@@ -362,7 +363,7 @@ def reject_rewired_callback(runtime: Runtime, project: Path) -> None:
     try:
         failure = diagnostic(runtime.command(project, "build", expected=6))
         message = str(failure["message"])
-        assert failure["code"] == "WPHX2002", failure
+        assert failure["code"] == "WPHX7005", failure
         assert f"src/typed/news/markup/TitleBadge.hx:{RAW_LINE}:" in message and SIGNATURE_MISMATCH.format(method="raw") in message, message
         assert output_snapshot(project) == before
         runtime.no_write += 1
@@ -439,7 +440,9 @@ def run(shared_runtime: Path) -> dict[str, object]:
             first / "src/typed/news/markup/Latest.hx",
             API_USE_SOURCE,
             f"src/typed/news/markup/Latest.hx:{API_USE_LINE}:",
-            "typed.news.markup.Latest uses wordpresshx.api.Posts, but reflaxe.php compiles typed.news.markup.Latest into the plugin's public PHP",
+            "WPHX7702: `typed.news.markup.Latest` uses `wordpresshx.api.Posts`, which reads WordPress, but code in the markup "
+            "package only renders the values it is given",
+            code="WPHX7702",
         )
         # The refusal is the first error, and reflaxe.php reports nothing after it.
         assert api_use.splitlines()[0].startswith(f"src/typed/news/markup/Latest.hx:{API_USE_LINE}: characters 16-25 : "), api_use
@@ -450,7 +453,9 @@ def run(shared_runtime: Path) -> dict[str, object]:
             first / "src/typed/news/Site.hx",
             CROSS_LANE_SITE_SOURCE,
             f"src/typed/news/Site.hx:{CROSS_LANE_LINE}:",
-            "typed.news.Site uses typed.news.markup.TitleBadge, but the markup package typed.news.markup is compiled by reflaxe.php",
+            "WPHX7701: `typed.news.Site` uses `typed.news.markup.TitleBadge` of the markup package `typed.news.markup`, which "
+            "the plugin's other code cannot use",
+            code="WPHX7701",
         )
         badge_path = first / "src/typed/news/markup/TitleBadge.hx"
         drift = expect_typing_failure(
@@ -460,6 +465,7 @@ def run(shared_runtime: Path) -> dict[str, object]:
             badge_path.read_text().replace(IFDEF_FROM, IFDEF_TO),
             f"src/typed/news/markup/TitleBadge.hx:{IFDEF_LINE}:",
             SIGNATURE_MISMATCH.format(method="decorate"),
+            code="WPHX7005",
         )
         shadow = expect_typing_failure(
             runtime,

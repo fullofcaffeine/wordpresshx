@@ -461,7 +461,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         6,
         '"body_class"',
         "WPHX7108: `body_class` cannot be declared: WordPress 7.0 documents its filtered value as `string[]`, which is "
-        "never a String, Int or Bool. Fix: Remove this declaration of `body_class`.",
+        "never a `String`, `Int` or `Bool`. Fix: Remove this declaration of `body_class`.",
     ),
     "CoreTooManyArguments": (
         7,
@@ -616,7 +616,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "OutsideSourceRoot": (
         6,
         "StringTools.trim",
-        "Hook.filter callback StringTools.trim must be declared in a project source root (src)",
+        "WPHX7061: `Hook.filter` callback `StringTools.trim` is declared outside the project's source root `src`. "
+        "Fix: Use a function or class declared under `src` in place of `StringTools.trim`.",
     ),
     # REST routes: Rest.get(path, permission, handler). WordPress 5.5+ reports a
     # route without permission_callback; each {value} of the path template
@@ -1041,28 +1042,32 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "MarkupCrossLane": (
         10,
         "Badge.plain",
-        "negative.MarkupCrossLane uses fixture.markup.Badge, but the markup package fixture.markup is compiled by reflaxe.php into "
-        "the plugin's public PHP; only a hook registration in WordPress.plugin and code inside fixture.markup may use it",
+        "WPHX7701: `negative.MarkupCrossLane` uses `fixture.markup.Badge` of the markup package `fixture.markup`, "
+        "which the plugin's other code cannot use. Fix: Use `fixture.markup.Badge` only in a `WordPress.plugin` "
+        "registration, or move what this code needs out of `fixture.markup`.",
     ),
     # An inline markup function would copy its signature-only body into the
     # stock caller; the stock compile drops `inline` so the use is still found.
     "MarkupInlineCrossLane": (
         10,
         "Badge.label",
-        "negative.MarkupInlineCrossLane uses fixture.markup.Badge, but the markup package fixture.markup is compiled by reflaxe.php "
-        "into the plugin's public PHP; only a hook registration in WordPress.plugin and code inside fixture.markup may use it",
+        "WPHX7701: `negative.MarkupInlineCrossLane` uses `fixture.markup.Badge` of the markup package "
+        "`fixture.markup`, which the plugin's other code cannot use. Fix: Use `fixture.markup.Badge` only in a "
+        "`WordPress.plugin` registration, or move what this code needs out of `fixture.markup`.",
     ),
     "MarkupSubclass": (
         5,
         "lines 5-7",
-        "negative.MarkupSubclass uses fixture.markup.Base, but the markup package fixture.markup is compiled by reflaxe.php into "
-        "the plugin's public PHP; only a hook registration in WordPress.plugin and code inside fixture.markup may use it",
+        "WPHX7701: `negative.MarkupSubclass` uses `fixture.markup.Base` of the markup package `fixture.markup`, "
+        "which the plugin's other code cannot use. Fix: Use `fixture.markup.Base` only in a `WordPress.plugin` "
+        "registration, or move what this code needs out of `fixture.markup`.",
     ),
     "MarkupInit": (
         9,
         "fixture.markup.Badge.plain",
-        "negative.MarkupInit uses fixture.markup.Badge, but the markup package fixture.markup is compiled by reflaxe.php into "
-        "the plugin's public PHP; only a hook registration in WordPress.plugin and code inside fixture.markup may use it",
+        "WPHX7701: `negative.MarkupInit` uses `fixture.markup.Badge` of the markup package `fixture.markup`, "
+        "which the plugin's other code cannot use. Fix: Use `fixture.markup.Badge` only in a `WordPress.plugin` "
+        "registration, or move what this code needs out of `fixture.markup`.",
     ),
     "RouteNullableParameter": (
         7,
@@ -1075,9 +1080,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "PrivateReturnChanged": (
         10,
         "lines 10-12",
-        "The plugin plan has the adapter call negative.PrivateReturnChanged.decorate(title:String) for a Void result, but "
-        "negative.PrivateReturnChanged.decorate is (title : String) -> String; a filter adapter returns the callback's "
-        "result and an action adapter drops it, so the return type must match the plan",
+        "WPHX7005: The plugin plan calls `negative.PrivateReturnChanged.decorate(title:String)` for a `Void` "
+        "result, but the source declares `negative.PrivateReturnChanged.decorate` as `(title : String) -> String`" + PLANNED,
     ),
     # A settings class (WordPress.SettingsPage.of) is a final @:structInit class, alone in its
     # module, whose public final String or Bool fields with constant initializers are the
@@ -1499,20 +1503,20 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "BlocksDuplicateName": (
         17,
         "Note",
-        "WPHX7405: Two blocks are named `hook-tracer/note`, and WordPress registers one block per name. Fix: Give "
+        "WPHX7404: Two blocks are named `hook-tracer/note`, and WordPress registers one block per name. Fix: Give "
         'this block another name, such as `name: "hook-tracer/note-2"`.',
     ),
     "BlocksSameDirectory": (
         18,
         '"other-plugin/note"',
-        "WPHX7405: Blocks `hook-tracer/note` and `other-plugin/note` both end in `note`, which names the block's "
+        "WPHX7404: Blocks `hook-tracer/note` and `other-plugin/note` both end in `note`, which names the block's "
         'directory `blocks/note`. Fix: Give this block another name, such as `name: "other-plugin/note-2"`.',
     ),
     # my-card and mycard both get renderMyCard, and PHP method names ignore case.
     "BlocksRenderAdapterClash": (
         20,
         '"hook-tracer/mycard"',
-        "WPHX7405: The dynamic blocks `hook-tracer/my-card` and `hook-tracer/mycard` would both be rendered by the "
+        "WPHX7404: The dynamic blocks `hook-tracer/my-card` and `hook-tracer/mycard` would both be rendered by the "
         "method `renderMycard` of the generated PHP, which ignores letter case in method names. Fix: Give this "
         'block another name, such as `name: "hook-tracer/mycard-2"`.',
     ),
@@ -1670,7 +1674,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "RenderMissingLoaded": (
         18,
         "NegativeViews.card",
-        "WPHX7409: `hook-tracer/card` render function `fixture.markup.NegativeViews.card` takes "
+        "WPHX7408: `hook-tracer/card` render function `fixture.markup.NegativeViews.card` takes "
         "`(card:negative.blocks.Card)`, but the block passes it `Card` and then what "
         "`negative.RenderMissingLoaded.posts` returns. Fix: Change the parameters of "
         "`fixture.markup.NegativeViews.card` to start with `card:Card, data:Array<wordpresshx.api.Post>`.",
@@ -1678,7 +1682,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "RenderLoadedAfterSettings": (
         18,
         "NegativeViews.loadedAfterSettings",
-        "WPHX7409: `hook-tracer/card` render function `fixture.markup.NegativeViews.loadedAfterSettings` takes "
+        "WPHX7408: `hook-tracer/card` render function `fixture.markup.NegativeViews.loadedAfterSettings` takes "
         "`(card:negative.blocks.Card, settings:negative.settings.Advan...`, but the block passes it `Card` and "
         "then what `negative.RenderLoadedAfterSettings.posts` returns. Fix: Change the parameters of "
         "`fixture.markup.NegativeViews.loadedAfterSettings` to start with `card:Card, "
@@ -1742,7 +1746,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "BlocksRenderFirstParameter": (
         16,
         "NegativeViews.titled",
-        "WPHX7409: `hook-tracer/card` render function `fixture.markup.NegativeViews.titled` takes "
+        "WPHX7408: `hook-tracer/card` render function `fixture.markup.NegativeViews.titled` takes "
         "`(title:String)`, not the block's attributes class `Card` first. Fix: Change the parameters of "
         "`fixture.markup.NegativeViews.titled` to start with `card:Card`.",
     ),
@@ -1768,7 +1772,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "BlocksMissingRender": (
         11,
         '{title: "Card", category: Widgets, edit: NoteViews.edit}',
-        "WPHX7404: `Blocks.dynamicBlock` sets no `render`, the markup function that writes the block's HTML. Fix: "
+        "WPHX7060: `Blocks.dynamicBlock` sets no `render`, the markup function that writes the block's HTML. Fix: "
         "Add `render` to the options, such as `render: CardViews.render`.",
     ),
     "BlocksDeprecatedOutside": (
@@ -1783,90 +1787,111 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "EditorEntryNotCall": (
         10,
         "Board.watch",
-        "Each WordPress.plugin editor entry must be exactly one Editor.sidebar, Editor.store or Editor.onLoad call",
+        "WPHX7024: `editor` entry `Board.watch` is not an `Editor.sidebar`, `Editor.store` or `Editor.onLoad` "
+        "call. Fix: Write the entry as one call, such as `Editor.sidebar(Readiness.render, {title: "
+        '"Readiness"})`.',
     ),
     "EditorNotArray": (
         10,
         "Board.entries",
-        "WordPress.plugin editor must be an inline array of Editor.sidebar, Editor.store and Editor.onLoad calls",
+        "WPHX7023: `editor` is `Board.entries`, not an array literal. Fix: Write `editor` as an array literal in "
+        'the call, such as `editor: [Editor.sidebar(Readiness.render, {title: "Readiness"})]`.',
     ),
-    "EditorOutsidePlugin": (9, "Editor.onLoad(Board.watch)", "Editor.onLoad must be listed in WordPress.plugin({editor: [...]})"),
+    "EditorOutsidePlugin": (
+        9,
+        "Editor.onLoad(Board.watch)",
+        "WPHX7025: `Editor.onLoad` is called outside the `editor` of `WordPress.plugin`, so it adds nothing to "
+        "the editor. Fix: Move this `Editor.onLoad` call into the `editor` array of `WordPress.plugin`.",
+    ),
     "EditorMemberOutsideEditor": (
         10,
         "NegativeTitles.decorate",
-        "Editor.onLoad names browser code: the function must be a public static function () -> Void of a class in the "
-        "editor package, which only the editor compile types",
+        "WPHX7602: `Editor.onLoad` function `negative.NegativeTitles.decorate` is outside the editor package "
+        "`fixture.editor`, whose code runs in the browser. Fix: Move `negative.NegativeTitles.decorate` into "
+        "`fixture.editor`.",
     ),
     "EditorSidebarViewNotMember": (
         10,
         "() -> null",
-        "Editor.sidebar names browser code: its view must be a public static function () -> ReactNode of a class in "
-        "the editor package, which only the editor compile types",
+        "WPHX7026: `Editor.sidebar` view is the anonymous function `() -> null`, which has no name that the "
+        "editor script can register. Fix: Declare the callback as a named `public static function` and pass its "
+        "name.",
     ),
     "EditorStoreTwice": (
         10,
         "Board.store",
-        "Editor.store lists fixture.editor.Board.store twice; WordPress's data registry registers a store once",
+        "WPHX7605: `Editor.store` names `fixture.editor.Board.store` twice, and WordPress's data registry "
+        "registers a store once. Fix: Remove this `Editor.store(Board.store)` entry.",
     ),
     "EditorOnLoadTwice": (
         10,
         "Board.watch",
-        "Editor.onLoad lists fixture.editor.Board.watch twice; the editor script would call it twice",
+        "WPHX7605: `Editor.onLoad` names `fixture.editor.Board.watch` twice, so the editor script would call it "
+        "twice. Fix: Remove this `Editor.onLoad(Board.watch)` entry.",
     ),
     "EditorSidebarDuplicateName": (
         12,
         "Readiness.compact",
-        "Two sidebars are named hook-tracer-readiness; WordPress registers one editor plugin per name, so give one of "
-        'them another name with name: "..."',
+        "WPHX7604: Two sidebars are named `hook-tracer-readiness`, and WordPress registers one editor plugin per "
+        'name. Fix: Give this sidebar another name, such as `name: "hook-tracer-readiness-2"`.',
     ),
     "EditorSidebarNoTitle": (
         10,
         '{postTypes: ["post"]}',
-        "Editor.sidebar needs title, the literal text that heads the sidebar and labels its entry in the editor's "
-        "Options menu",
+        "WPHX7060: `Editor.sidebar` sets no `title`, the text that heads the sidebar and names it in the editor's "
+        'Options menu. Fix: Add `title` to the options, such as `title: "Readiness"`.',
     ),
     "EditorSidebarTitleNotLiteral": (
         10,
         "Board.title",
-        "Editor.sidebar title must be a literal string; the editor script translates it with the plugin's text domain",
+        "WPHX7008: `Editor.sidebar` `title` is `Board.title`, not a string literal, so the editor script cannot "
+        'translate it. Fix: Write it as a string literal in quotes, such as `title: "Readiness"`.',
     ),
     "EditorSidebarTitleSpaces": (
         10,
         '"Readiness "',
-        "Editor.sidebar title must be 1 to 100 characters, without line breaks, other control characters, or spaces "
-        "at either end",
+        'WPHX7606: `Editor.sidebar` title `Readiness ` has a space at one end. Fix: Write it as `"Readiness"`.',
     ),
-    "EditorSidebarUnknownOption": (10, '"yes"', "Editor.sidebar has no option icon; its options are title, postTypes and name"),
+    "EditorSidebarUnknownOption": (
+        10,
+        '"yes"',
+        "WPHX7007: `Editor.sidebar` has no option `icon`. Fix: Rename `icon` to `title`, `postTypes` or `name`, "
+        "or remove it.",
+    ),
     "EditorSidebarNameOneWord": (
         10,
         '"readiness"',
-        "Editor.sidebar name readiness must be two or more words of lowercase letters and digits joined by hyphens, "
-        'starting with a letter, such as "hook-tracer-readiness"',
+        "WPHX7603: `Editor.sidebar` name `readiness` is one word. Fix: Name the sidebar with `name: "
+        '"hook-tracer-readiness"`.',
     ),
     "EditorSidebarNameNotLiteral": (
         10,
         "Board.title",
-        'Editor.sidebar name must be a literal string, such as "hook-tracer-readiness"',
+        "WPHX7008: `Editor.sidebar` `name` is `Board.title`, not a string literal. Fix: Write it as a string "
+        'literal in quotes, such as `name: "hook-tracer-readiness"`.',
     ),
     "EditorSidebarDerivedNameInvalid": (
         10,
         "Readiness.render",
-        "Editor.sidebar would name the sidebar 2fa-tools-readiness from the plugin slug and the class name Readiness, "
-        "but a sidebar name is two or more words of lowercase letters and digits joined by hyphens, starting with a "
-        'letter; give the sidebar a name, such as name: "my-2fa-tools-readiness"',
+        "WPHX7603: `Editor.sidebar` would name the sidebar `2fa-tools-readiness` from the plugin slug `2fa-tools` "
+        "and the class `Readiness`, and that name does not start with a lowercase letter. Fix: Name the sidebar "
+        'with `name: "my-2fa-tools-readiness"`.',
     ),
     "EditorSidebarPostTypesEmpty": (
         10,
         "[]",
-        "Editor.sidebar postTypes lists no post type; leave it out to show the sidebar in every block editor",
+        "WPHX7608: `Editor.sidebar` `postTypes` lists no post type. Fix: Remove `postTypes`.",
     ),
     "EditorSidebarPostTypeInvalid": (
         11,
         '"Page"',
-        "Editor.sidebar post type Page is not a post type name: a lowercase letter, then up to 19 lowercase letters, "
-        "digits or underscores",
+        "WPHX7609: `Editor.sidebar` post type `Page` has the character `P`. Fix: Rename the post type to `page`.",
     ),
-    "EditorSidebarPostTypeTwice": (11, '"post"', "Editor.sidebar postTypes lists post twice"),
+    "EditorSidebarPostTypeTwice": (
+        11,
+        '"post"',
+        "WPHX7610: `Editor.sidebar` `postTypes` lists `post` twice. Fix: Remove one of the two `post` entries.",
+    ),
     "BlocksEntryNotCall": (
         9,
         "banner",
@@ -1885,7 +1910,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "BlocksDerivedNameInvalid": (
         11,
         "Note",
-        "WPHX7406: `Blocks.staticBlock` would name the block `2fa-tools/note` from the plugin slug `2fa-tools` "
+        "WPHX7405: `Blocks.staticBlock` would name the block `2fa-tools/note` from the plugin slug `2fa-tools` "
         "and the class `Note`, and that name has the part `2fa-tools`, which does not start with a lowercase "
         'letter. Fix: Name the block with `name: "my-2fa-tools/note"`.',
     ),
@@ -1893,28 +1918,28 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "BlocksDerivedNameUnderscore": (
         11,
         "My_Card",
-        "WPHX7406: `Blocks.staticBlock` would name the block `hook-tracer/my_-card` from the plugin slug "
+        "WPHX7405: `Blocks.staticBlock` would name the block `hook-tracer/my_-card` from the plugin slug "
         "`hook-tracer` and the class `My_Card`, and that name has the character `_`. Fix: Name the block with "
         '`name: "hook-tracer/my-card"`.',
     ),
     "BlocksNameCore": (
         12,
         '"core/note"',
-        "WPHX7407: `Blocks.staticBlock` name `core/note` is in the namespace `core`, which belongs to WordPress's "
+        "WPHX7406: `Blocks.staticBlock` name `core/note` is in the namespace `core`, which belongs to WordPress's "
         'own blocks. Fix: Name the block with `name: "hook-tracer/note"`.',
     ),
     # Compiled as the project core (PROJECT_IDS).
     "BlocksDerivedNameCore": (
         11,
         "Note",
-        "WPHX7407: `Blocks.staticBlock` would name the block `core/note` from the plugin slug `core` and the "
+        "WPHX7406: `Blocks.staticBlock` would name the block `core/note` from the plugin slug `core` and the "
         "class `Note`, but the namespace `core` belongs to WordPress's own blocks. Fix: Name the block with "
         '`name: "core-blocks/note"`.',
     ),
     "BlocksNameInvalid": (
         12,
         '"hook-tracer/Note"',
-        "WPHX7406: `Blocks.staticBlock` name `hook-tracer/Note` has the character `N`. Fix: Name the block with "
+        "WPHX7405: `Blocks.staticBlock` name `hook-tracer/Note` has the character `N`. Fix: Name the block with "
         '`name: "hook-tracer/note"`.',
     ),
     "BlocksAttributesMarkupField": (
@@ -1981,14 +2006,14 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "BlocksAttributesSuperglobal": (
         6,
         'public final GLOBALS = "";',
-        "WPHX7408: Attribute `SuperglobalCard.GLOBALS` has the name of the PHP superglobal `$GLOBALS`, and the "
+        "WPHX7407: Attribute `SuperglobalCard.GLOBALS` has the name of the PHP superglobal `$GLOBALS`, and the "
         "generated PHP stores each attribute in a variable of its name. Fix: Rename `GLOBALS`, such as to "
         "`globals`.",
     ),
     "BlocksAttributesAdapterVariable": (
         6,
         'public final block_attributes = "";',
-        "WPHX7408: Attribute `ShadowCard.block_attributes` has the name of the variable `$block_attributes` that "
+        "WPHX7407: Attribute `ShadowCard.block_attributes` has the name of the variable `$block_attributes` that "
         "the generated PHP of the render function uses itself. Fix: Rename `block_attributes`, such as to "
         "`blockAttributes`.",
     ),
@@ -2010,33 +2035,38 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "BlocksStubUse": (
         11,
         "Helpers.label",
-        "negative.BlocksStubUse uses fixture.editor.Helpers, which is browser code that only the editor compile types; "
-        "if both sides need it, move it next to the entry point class",
+        "WPHX7601: `negative.BlocksStubUse` uses `fixture.editor.Helpers` of the editor package `fixture.editor`, "
+        "whose code runs in the browser. Fix: Move `fixture.editor.Helpers` out of `fixture.editor`, next to the "
+        "entry point class.",
     ),
     # A stub named only as a type, with no call: a catch, a field type, a type parameter, an enum argument.
     "BlocksStubCatch": (
         13,
         "lines 13-15",
-        "negative.BlocksStubCatch uses fixture.editor.Helpers, which is browser code that only the editor compile types; "
-        "if both sides need it, move it next to the entry point class",
+        "WPHX7601: `negative.BlocksStubCatch` uses `fixture.editor.Helpers` of the editor package "
+        "`fixture.editor`, whose code runs in the browser. Fix: Move `fixture.editor.Helpers` out of "
+        "`fixture.editor`, next to the entry point class.",
     ),
     "BlocksStubFieldType": (
         10,
         "public static var current:Null<Helpers> = null;",
-        "negative.BlocksStubFieldType uses fixture.editor.Helpers, which is browser code that only the editor compile "
-        "types; if both sides need it, move it next to the entry point class",
+        "WPHX7601: `negative.BlocksStubFieldType` uses `fixture.editor.Helpers` of the editor package "
+        "`fixture.editor`, whose code runs in the browser. Fix: Move `fixture.editor.Helpers` out of "
+        "`fixture.editor`, next to the entry point class.",
     ),
     "BlocksStubTypeParameter": (
         10,
         "public static final all:Array<Helpers> = [];",
-        "negative.BlocksStubTypeParameter uses fixture.editor.Helpers, which is browser code that only the editor "
-        "compile types; if both sides need it, move it next to the entry point class",
+        "WPHX7601: `negative.BlocksStubTypeParameter` uses `fixture.editor.Helpers` of the editor package "
+        "`fixture.editor`, whose code runs in the browser. Fix: Move `fixture.editor.Helpers` out of "
+        "`fixture.editor`, next to the entry point class.",
     ),
     "BlocksStubEnumArgument": (
         12,
         "Shown(helpers:Helpers);",
-        "negative.StubState uses fixture.editor.Helpers, which is browser code that only the editor compile types; if "
-        "both sides need it, move it next to the entry point class",
+        "WPHX7601: `negative.StubState` uses `fixture.editor.Helpers` of the editor package `fixture.editor`, "
+        "whose code runs in the browser. Fix: Move `fixture.editor.Helpers` out of `fixture.editor`, next to the "
+        "entry point class.",
     ),
     # A member that the stub scan missed (`static` and `function` on two lines): Haxe's own error, still positioned.
     "BlocksStubMissedMember": (11, "split", "Class<fixture.editor.Helpers> has no field split"),
@@ -2116,11 +2146,9 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "PrivateArgumentRenamed": (
         10,
         "lines 10-12",
-        "The plugin plan has the adapter call "
-        "negative.PrivateArgumentRenamed.noteMenu(context:negative.settings.GreetingSettings), but "
-        "negative.PrivateArgumentRenamed.noteMenu is (context : String) -> Void; the adapter passes each "
-        "WordPress value and then each settings object in the planned order, so the parameters must match in "
-        "name, type, and order",
+        "WPHX7005: The plugin plan calls "
+        "`negative.PrivateArgumentRenamed.noteMenu(context:negative.settings.GreetingSettings)`, but the source "
+        "declares `negative.PrivateArgumentRenamed.noteMenu` as `(context : String) -> Void`" + PLANNED,
     ),
     # The private compile also types the plugin declaration and compares its
     # settings with the plan's (FIXTURE_DEFINES: the planned text, written by
@@ -2144,32 +2172,29 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "PrivateResponseChanged": (
         9,
         "lines 9-11",
-        "The plugin plan has the REST adapter check negative.PrivateResponseChanged.all for the answer Array<String>, "
-        "but negative.PrivateResponseChanged.all returns Array<{id:Int,title:String}>; the adapter checks each answer "
-        "against the planned type, so it must be the type the method returns",
+        "WPHX7005: The plugin plan checks that `negative.PrivateResponseChanged.all` answers `Array<String>`, but "
+        "`negative.PrivateResponseChanged.all` returns `Array<{id:Int,title:String}>`" + PLANNED,
     ),
     # The markup side of a rewritten plan: the reflaxe.php compile checks the parameter
     # that takes the loader's result against wordpress-hx-markup-loaded ...
     "MarkupLoadedNarrowed": (
         26,
         "lines 26-28",
-        "The dynamic block hook-tracer/card renders with fixture.markup.NegativeViews.loaded(card:negative.blocks.Card, "
-        'posts:Array<{id:Int,slug:String,status:String in ["publish"],title:String,type:String in ["post","page"]}>):'
-        "ServerMarkup, but reflaxe.php types parameter posts as "
-        'Array<{id:Int,slug:String,status:String in ["publish","future","draft","pending","private"],title:String,'
-        'type:String in ["post","page"]}>; the adapter passes '
-        "the loader's result rebuilt as the planned type, so the parameter must have that type",
+        "WPHX7005: The plugin plan renders the block `hook-tracer/card` with "
+        "`fixture.markup.NegativeViews.loaded(card:negative.blocks.Card, "
+        'posts:Array<{id:Int,slug:String,status:String in ["publish"],title:String,type:String in '
+        '["post","page"]}>):ServerMarkup`, but the markup package declares its parameter `posts` as '
+        "`Array<{id:Int,slug:String,status:String in "
+        '["publish","future","draft","pending","private"],title:String,type:String in ["post","page"]}>`' + PLANNED,
     ),
     # ... and a plan without the loader no longer passes the posts the render function takes.
     "MarkupLoaderDropped": (
         26,
         "lines 26-28",
-        "The dynamic block hook-tracer/card renders with fixture.markup.NegativeViews.loaded(card:negative.blocks.Card):"
-        "ServerMarkup, but reflaxe.php compiles fixture.markup.NegativeViews.loaded as (card : negative.blocks.Card, "
-        "posts : Array<wordpresshx.api.Post>) -> wordpress.hx.hxx.ServerMarkup; the render adapter passes it the "
-        "block's attributes as one record of the attributes class and returns its result to WordPress unchanged, so it "
-        "must be a public static method that returns ServerMarkup and takes that record and then each settings class "
-        "the plugin plan records for it",
+        "WPHX7005: The plugin plan renders the block `hook-tracer/card` with "
+        "`fixture.markup.NegativeViews.loaded(card:negative.blocks.Card):ServerMarkup`, but the markup package "
+        "declares `fixture.markup.NegativeViews.loaded` as `(card : negative.blocks.Card, posts : "
+        "Array<wordpresshx.api.Post>) -> wordpress.hx.hxx.ServerMarkup`" + PLANNED,
     ),
     # Generated PHP calls every callback by name, so none may be inline. The stock
     # compile removes inline from markup functions (WordPress.markupSignatures) but
@@ -2203,26 +2228,23 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "MarkupInlinePlanned": (
         13,
         "lines 13-15",
-        "The dynamic block hook-tracer/card renders with fixture.markup.InlineViews.card(card:negative.blocks.Card):"
-        "ServerMarkup, but fixture.markup.InlineViews.card must be a normal static method, not inline: the generated "
-        "PHP calls it by name; remove inline from its declaration",
+        "WPHX7028: Markup function `fixture.markup.InlineViews.card` is `inline`, so the generated PHP cannot "
+        "call it by its name. Fix: Remove `inline` from the declaration of `fixture.markup.InlineViews.card`.",
     ),
     # A loader's planned result is checked the same way (wordpress-hx-private-loader-results).
     "PrivateLoaderResultChanged": (
         9,
         "lines 9-11",
-        "The plugin plan has the markup adapter check the loader negative.PrivateLoaderResultChanged.newest for the "
-        "result Array<String>, but negative.PrivateLoaderResultChanged.newest returns Array<{id:Int,title:String}>; the "
-        "adapter checks each answer against the planned type, so it must be the type the method returns",
+        "WPHX7005: The plugin plan checks that the loader `negative.PrivateLoaderResultChanged.newest` returns "
+        "`Array<String>`, but `negative.PrivateLoaderResultChanged.newest` returns `Array<{id:Int,title:String}>`" + PLANNED,
     ),
     # The planned constants of an enum abstract are part of the answer.
     "PrivateResponseEnumChanged": (
         15,
         "lines 15-17",
-        "The plugin plan has the REST adapter check negative.PrivateResponseEnumChanged.shades for the answer "
-        'Array<String in ["light"]>, but negative.PrivateResponseEnumChanged.shades returns '
-        'Array<String in ["light","dark"]>; the adapter checks each answer against the planned type, so it must be '
-        "the type the method returns",
+        "WPHX7005: The plugin plan checks that `negative.PrivateResponseEnumChanged.shades` answers `Array<String "
+        'in ["light"]>`, but `negative.PrivateResponseEnumChanged.shades` returns `Array<String in '
+        '["light","dark"]>`' + PLANNED,
     ),
     # The plan check compiles the configured entry point (FIXTURE_DEFINES), which
     # must hold the declaration.
@@ -2241,11 +2263,10 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "PrivateSettingsClass": (
         11,
         "lines 11-13",
-        "The plugin plan has the adapter call "
-        "negative.PrivateSettingsClass.note(settings:negative.settings.AdvancedSettings), but "
-        "negative.PrivateSettingsClass.note is (settings : negative.settings.GreetingSettings) -> Void; the "
-        "adapter passes each WordPress value and then each settings object in the planned order, so the "
-        "parameters must match in name, type, and order",
+        "WPHX7005: The plugin plan calls "
+        "`negative.PrivateSettingsClass.note(settings:negative.settings.AdvancedSettings)`, but the source "
+        "declares `negative.PrivateSettingsClass.note` as `(settings : negative.settings.GreetingSettings) -> "
+        "Void`" + PLANNED,
     ),
     # Lifecycle callbacks. WordPress 7.0 activate_plugin() fires do_action( "activate_{$plugin}", $network_wide )
     # and deactivate_plugins() do_action( "deactivate_{$plugin}", $network_deactivating ), both bool;
@@ -4749,7 +4770,11 @@ def check_uninstall_adapter(scratch: Path) -> None:
             raise SystemExit(f"uninstall.php {index} behaved unexpectedly ({scenario}):\n{executed.stdout}{executed.stderr}")
 
 
-STUB_RULE = "which is browser code that only the editor compile types; if both sides need it, move it next to the entry point class"
+# A server module that uses a module of the editor package stubfix.editor; {0} uses {1}.
+STUB_RULE = (
+    "WPHX7601: `{0}` uses `{1}` of the editor package `stubfix.editor`, whose code runs in the browser. Fix: Move `{1}` "
+    "out of `stubfix.editor`, next to the entry point class."
+)
 
 # The stub scan of WordPress.stubPackage, which stands in for Haxe's module
 # resolution: test/project-api/stubs has two source roots, a and b. Each case:
@@ -4757,15 +4782,15 @@ STUB_RULE = "which is browser code that only the editor compile types; if both s
 # The fixture compiles with -cp b -cp a: Haxe searches the last -cp first, so a.
 STUB_SCAN_CASES = (
     # Views is in both roots; Haxe and the scan read a's, which declares alpha.
-    ("UsesAlpha", 8, "Views.alpha", f"stubfix.UsesAlpha uses stubfix.editor.Views, {STUB_RULE}"),
+    ("UsesAlpha", 8, "Views.alpha", STUB_RULE.format("stubfix.UsesAlpha", "stubfix.editor.Views")),
     # b's Views declares beta; neither Haxe nor the scan read it, so Haxe reports the missing field.
     ("UsesBeta", 8, "beta", "Class<stubfix.editor.Views> has no field beta"),
     # A module in a sub-package of the editor package.
-    ("UsesPanel", 8, "Panel.open", f"stubfix.UsesPanel uses stubfix.editor.parts.Panel, {STUB_RULE}"),
+    ("UsesPanel", 8, "Panel.open", STUB_RULE.format("stubfix.UsesPanel", "stubfix.editor.parts.Panel")),
     # A module with only Only.js.hx is a module too.
-    ("UsesOnly", 8, "Only.run", f"stubfix.UsesOnly uses stubfix.editor.Only, {STUB_RULE}"),
+    ("UsesOnly", 8, "Only.run", STUB_RULE.format("stubfix.UsesOnly", "stubfix.editor.Only")),
     # Both.hx and Both.js.hx: a server compile reads Both.hx, so the stub has fromPlain and not fromJs.
-    ("UsesPlain", 8, "Both.fromPlain", f"stubfix.UsesPlain uses stubfix.editor.Both, {STUB_RULE}"),
+    ("UsesPlain", 8, "Both.fromPlain", STUB_RULE.format("stubfix.UsesPlain", "stubfix.editor.Both")),
     ("UsesJs", 8, "fromJs", "Class<stubfix.editor.Both> has no field fromJs"),
 )
 
@@ -4773,7 +4798,7 @@ STUB_SCAN_CASES = (
 # The same uses with -cp a -cp b, where Haxe searches b first: b's Views is the stub.
 STUB_ORDER_CASES = (
     ("UsesAlpha", 8, "alpha", "Class<stubfix.editor.Views> has no field alpha"),
-    ("UsesBeta", 8, "Views.beta", f"stubfix.UsesBeta uses stubfix.editor.Views, {STUB_RULE}"),
+    ("UsesBeta", 8, "Views.beta", STUB_RULE.format("stubfix.UsesBeta", "stubfix.editor.Views")),
 )
 
 

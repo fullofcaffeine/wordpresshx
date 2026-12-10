@@ -1057,14 +1057,13 @@ final class WordPress {
 					field.expr();
 				}
 			case _:
-				Context.error("The entry point " + entryPoint + " is not a class", position);
+				PluginErrors.EntryPointWithoutPlugin.fail("The entry point `" + entryPoint + "` is not a class, so it declares no `WordPress.plugin`",
+					entryPoint, position);
 		}
 		final registrations = isExtensionsCompile() ? editorEntries : editorBlocks;
 		if (registrations.length == 0) {
-			Context.error("The entry point "
-				+ entryPoint
-				+ (isExtensionsCompile() ? " declares no editor entries" : " declares no blocks")
-				+ " in WordPress.plugin, so this editor compile has nothing to register",
+			PluginErrors.PlanDiffers.fail("The plugin plan lists " + (isExtensionsCompile() ? "editor entries" : "blocks") + ", but `WordPress.plugin` in `"
+				+ entryPoint + "` declares none",
 				position);
 		}
 		if (isExtensionsCompile()) {
@@ -1382,19 +1381,11 @@ final class WordPress {
 	}
 
 	static function refuseStub(ownerPath:String, module:String, position:Position):Void {
-		Context.error(ownerPath + " uses " + stubDescription(module) + "; if both sides need it, move it next to " + entryClassText(), position);
-	}
-
-	/** What a stubbed module is, for errors: browser code that only the editor compile types, or server code it does not type. */
-	static function stubDescription(module:String):String {
-		return isEditorCompile() ? module + ", which is server code that the editor compile does not type" : module
-			+ ", which is browser code that only the editor compile types";
-	}
-
-	/** The entry point class, for messages that tell where shared code belongs. */
-	static function entryClassText():String {
-		final entryPoint = Context.definedValue("wordpress-hx-entry-point");
-		return entryPoint == null || entryPoint.length == 0 ? "the entry point class" : "the entry point class " + entryPoint;
+		final pack = Lambda.find(stubbedPackages, candidate -> StringTools.startsWith(module, candidate + ".")) ?? module.substr(0, module.lastIndexOf("."));
+		final side = isEditorCompile() ? "of the markup package `" + pack + "`, whose code runs only on the server" : "of the editor package `"
+			+ pack
+			+ "`, whose code runs in the browser";
+		PluginErrors.OtherSideCode.fail("`" + ownerPath + "` uses `" + module + "` " + side, module, pack, position);
 	}
 
 	static function isEditorCompile():Bool {
@@ -1530,7 +1521,7 @@ final class WordPress {
 		];
 		for (option in ["edit"].concat((isDynamic ? ["render"] : ["save"]))) {
 			if (!fields.exists(option)) {
-				PluginErrors.BlockOptionMissing.fail("`"
+				PluginErrors.OptionMissing.fail("`"
 					+ label
 					+ "` sets no `"
 					+ option
@@ -1887,7 +1878,7 @@ final class WordPress {
 	**/
 	static function renderCall(expression:Expr, owner:ClassType, block:String, loadExpr:Null<Expr>):PluginRenderCall {
 		final role = "`" + block + "` render function";
-		final method = staticMethod(expression, "The render function of " + block, role);
+		final method = staticMethod(expression, role);
 		final subject = role + " `" + method.display + "`";
 		final pack = markupPackage();
 		if (pack == null || !inMarkupPackage(method.className)) {
@@ -2001,7 +1992,7 @@ final class WordPress {
 		names the loader in a report, such as "`acme/card` loader".
 	**/
 	static function loaderCall(expression:Expr, owner:Null<ClassType>, loaderRole:String, ?pageClass:String):LoadedCall {
-		final method = staticMethod(expression, loaderRole, loaderRole);
+		final method = staticMethod(expression, loaderRole);
 		final role = loaderRole + " `" + method.display + "`";
 		if (inMarkupPackage(method.className)) {
 			final pack = markupPackage() ?? defaultMarkupPackage();
@@ -2116,25 +2107,32 @@ final class WordPress {
 		final editor = editorPackage(optionsExpr.pos);
 		for (view in (isDynamic ? ["edit"] : ["edit", "save"])) {
 			final viewExpr = fields.get(view);
-			final owner = switch unwrap(Context.typeExpr(viewExpr)).expr {
-				case TField(_, FStatic(reference, _)): reference.get();
-				case _: null;
+			final typedView = unwrap(Context.typeExpr(viewExpr));
+			final role = "`" + name + "` " + view + " view";
+			final member = switch typedView.expr {
+				case TField(_, FStatic(reference, field)): {
+						owner: reference.get(),
+						path: reference.get().pack.concat([reference.get().name, field.get().name]).join(".")
+					};
+				case TFunction(_):
+					PluginErrors.CallbackNotStaticMethod.fail(role + " is the anonymous function `" + PluginError.quote(ExprTools.toString(viewExpr))
+						+ "`, which has no name that the editor script can register",
+						viewExpr.pos);
+				case _:
+					PluginErrors.CallbackNotStaticMethod.fail(role + " `" + PluginError.quote(ExprTools.toString(viewExpr))
+						+ "` is not the name of a static method", viewExpr.pos);
 			};
-			final stub = owner == null ? null : stubModule(owner);
+			final owner = member.owner;
+			final subject = role + " `" + member.path + "`";
+			final stub = stubModule(owner);
 			if (stub != null) {
-				Context.error(view
-					+ " names "
-					+ stubDescription(stub)
-					+ "; a view is a public static function of a class in the editor package "
-					+ editor,
-					viewExpr.pos);
+				final pack = Lambda.find(stubbedPackages, candidate -> StringTools.startsWith(stub, candidate + ".")) ?? owner.pack.join(".");
+				PluginErrors.EditorMemberOutsidePackage.fail(subject + " is in the markup package `" + pack + "`, whose code runs only on the server",
+					member.path, editor, viewExpr.pos);
 			}
-			if (owner == null || !StringTools.startsWith(owner.module, editor + ".")) {
-				Context.error(view
-					+ " must be a public static function of a class in the editor package "
-					+ editor
-					+ ", the browser code that only the editor compile types",
-					viewExpr.pos);
+			if (!StringTools.startsWith(owner.module, editor + ".")) {
+				PluginErrors.EditorMemberOutsidePackage.fail(subject + " is outside the editor package `" + editor + "`, whose code runs in the browser",
+					member.path, editor, viewExpr.pos);
 			}
 		}
 		final options:Array<ObjectField> = [
@@ -2162,13 +2160,12 @@ final class WordPress {
 		final typed = Context.typeExpr(call);
 		final captured = outerLocal(typed);
 		if (captured != null) {
-			Context.error("The block "
+			PluginErrors.BlockReadsLocal.fail("Block `"
 				+ name
-				+ " uses the local variable "
+				+ "` reads the local variable `"
 				+ captured.name
-				+
-				" of the code around WordPress.plugin; the editor script registers the block from its own entry, where that variable does not exist, so use a static field or a literal instead",
-				captured.position);
+				+ "` of the code around `WordPress.plugin`, which the browser script that registers the block does not have",
+				captured.name, captured.position);
 		}
 		return Context.storeTypedExpr(typed);
 	}
@@ -2221,10 +2218,12 @@ final class WordPress {
 		compile also types its registration for the editor script.
 	**/
 	static function collectEditor(expression:Expr):Array<Collected<PluginEditorExtension>> {
-		final message = "Each WordPress.plugin editor entry must be exactly one Editor.sidebar, Editor.store or Editor.onLoad call";
 		final entries = switch expression.expr {
 			case EArrayDecl(values): values;
-			case _: Context.error("WordPress.plugin editor must be an inline array of Editor.sidebar, Editor.store and Editor.onLoad calls", expression.pos);
+			case _:
+				final written = PluginError.quote(ExprTools.toString(expression));
+				PluginErrors.ListNotArrayLiteral.fail("`editor` is `" + written + "`, not an array literal", "editor", "editor: [" + EDITOR_EXAMPLE + "]",
+					expression.pos);
 		};
 		final collected:Array<Collected<PluginEditorExtension>> = [];
 		for (entry in entries) {
@@ -2238,10 +2237,16 @@ final class WordPress {
 					continue;
 				}
 			}
-			Context.error(message, entry.pos);
+			PluginErrors.ListEntryNotDeclaration.fail("`editor` entry `"
+				+ PluginError.quote(ExprTools.toString(entry))
+				+ "` is not an `Editor.sidebar`, `Editor.store` or `Editor.onLoad` call",
+				EDITOR_EXAMPLE, entry.pos);
 		}
 		return collected;
 	}
+
+	/** An editor entry to show in a fix. */
+	static inline final EDITOR_EXAMPLE = "Editor.sidebar(Readiness.render, {title: \"Readiness\"})";
 
 	static function isEditorCall(expression:Expr):Bool {
 		return switch expression.expr {
@@ -2270,7 +2275,8 @@ final class WordPress {
 		final label = "Editor." + kind;
 		final entries = editorCollection;
 		if (entries == null) {
-			Context.error(label + " must be listed in WordPress.plugin({editor: [...]})", Context.currentPos());
+			PluginErrors.DeclarationOutsideList.fail("`" + label + "` is called outside the `editor` of `WordPress.plugin`, so it adds nothing to the editor",
+				label, "editor", Context.currentPos());
 		}
 		final member = editorMember(target, label, kind);
 		var name = member.path;
@@ -2278,50 +2284,46 @@ final class WordPress {
 		var registration:Null<Expr> = null;
 		switch kind {
 			case Sidebar:
-				final sidebar = sidebarOptions(optionsExpr, label);
+				final sidebar = sidebarOptions(optionsExpr, label, member.className);
 				final slug = requiredDefine("wordpress-hx-project-id", target.pos);
 				final nameExpr = sidebar.name;
 				if (nameExpr != null) {
 					name = switch nameExpr.expr {
 						case EConst(CString(text, _)): text;
-						case _: Context.error(label
-								+ " name must be a literal string, such as \""
+						case _:
+							PluginErrors.NotStringLiteral.fail("`"
+								+ label
+								+ "` `name` is `"
+								+ PluginError.quote(ExprTools.toString(nameExpr))
+								+ "`, not a string literal",
+								"name: \""
 								+ PluginPlanRules.suggestedEditorPluginName(slug, member.className)
-								+ "\"",
-								nameExpr.pos);
+								+ "\"", nameExpr.pos);
 					};
 					namePosition = nameExpr.pos;
 					if (!PluginPlanRules.validEditorPluginName(name)) {
-						Context.error(label
-							+ " name "
-							+ name
-							+ " must be two or more words of lowercase letters and digits joined by hyphens, starting with a letter, such as \""
-							+ PluginPlanRules.suggestedEditorPluginName(slug, member.className)
-							+ "\"",
-							nameExpr.pos);
+						PluginErrors.InvalidSidebarName.fail("`" + label + "` name `" + PluginError.quote(name) + "` " + sidebarNameRule(name),
+							PluginPlanRules.suggestedEditorPluginName(slug, member.className), nameExpr.pos);
 					}
 				} else {
 					name = PluginPlanRules.editorPluginName(slug, member.className);
 					if (!PluginPlanRules.validEditorPluginName(name)) {
-						Context.error(label
-							+ " would name the sidebar "
-							+ name
-							+ " from the plugin slug and the class name "
-							+ member.className
-							+
-							", but a sidebar name is two or more words of lowercase letters and digits joined by hyphens, starting with a letter; give the sidebar a name, such as name: \""
-							+ PluginPlanRules.suggestedEditorPluginName(slug, member.className)
-							+ "\"",
-							target.pos);
+						PluginErrors.InvalidSidebarName.fail("`" + label + "` would name the sidebar `" + PluginError.quote(name)
+							+ "` from the plugin slug `" + slug + "` and the class `" + member.className + "`, and that name " + sidebarNameRule(name),
+							PluginPlanRules.suggestedEditorPluginName(slug, member.className), target.pos);
 					}
 				}
-				for (existing in entries) {
-					if (existing.value.kind == Sidebar && existing.value.name == name) {
-						Context.error("Two sidebars are named "
-							+ name
-							+ "; WordPress registers one editor plugin per name, so give one of them another name with name: \"...\"",
-							namePosition);
+				final sidebarNames = [
+					for (existing in entries)
+						if (existing.value.kind == Sidebar) existing.value.name
+				];
+				if (sidebarNames.indexOf(name) >= 0) {
+					var number = 2;
+					while (sidebarNames.indexOf(name + "-" + number) >= 0) {
+						number++;
 					}
+					PluginErrors.SidebarNameTwice.fail("Two sidebars are named `" + name + "`, and WordPress registers one editor plugin per name",
+						name + "-" + number, namePosition);
 				}
 				if (isEditorCompile()) {
 					final postTypes:Array<Expr> = [
@@ -2337,7 +2339,15 @@ final class WordPress {
 			case Store:
 				for (existing in entries) {
 					if (existing.value.kind == Store && existing.value.name == name) {
-						Context.error(label + " lists " + name + " twice; WordPress's data registry registers a store once", target.pos);
+						PluginErrors.EditorEntryTwice.fail("`"
+							+ label
+							+ "` names `"
+							+ name
+							+ "` twice, and WordPress's data registry registers a store once",
+							label
+							+ "("
+							+ PluginError.quote(ExprTools.toString(target))
+							+ ")", target.pos);
 					}
 				}
 				if (isEditorCompile()) {
@@ -2346,7 +2356,15 @@ final class WordPress {
 			case OnLoad:
 				for (existing in entries) {
 					if (existing.value.kind == OnLoad && existing.value.name == name) {
-						Context.error(label + " lists " + name + " twice; the editor script would call it twice", target.pos);
+						PluginErrors.EditorEntryTwice.fail("`"
+							+ label
+							+ "` names `"
+							+ name
+							+ "` twice, so the editor script would call it twice",
+							label
+							+ "("
+							+ PluginError.quote(ExprTools.toString(target))
+							+ ")", target.pos);
 					}
 				}
 				if (isEditorCompile()) {
@@ -2376,40 +2394,63 @@ final class WordPress {
 		editor code.
 	**/
 	static function editorMember(target:Expr, label:String, kind:PluginEditorKind):{className:String, path:String} {
+		// The editor package of the entry point, or else the one that the server compile sees as stand-ins.
 		final entryPoint = Context.definedValue("wordpress-hx-entry-point");
-		final editor = entryPoint == null
-			|| entryPoint.length == 0 ? "the editor package" : "the editor package " + editorPackage(target.pos);
-		final role = switch kind {
-			case Sidebar: "its view must be a public static function () -> ReactNode";
-			case Store: "the store must be a public static field of type TypedDataStore";
-			case OnLoad: "the function must be a public static function () -> Void";
-		};
-		final rule = label + " names browser code: " + role + " of a class in " + editor + ", which only the editor compile types";
-		final resolved = switch unwrap(Context.typeExpr(target)).expr {
+		final local = Context.getLocalClass();
+		final fallback = stubbedPackages.length > 0 ? stubbedPackages[0] : (local == null ? [] : local.get().pack).concat(["editor"]).join(".");
+		final editor = isEditorCompile() || (entryPoint != null && entryPoint.length > 0) ? editorPackage(target.pos) : fallback;
+		final role = "`" + label + "` " + (switch kind {
+			case Sidebar: "view";
+			case Store: "store";
+			case OnLoad: "function";
+		});
+		final typed = unwrap(Context.typeExpr(target));
+		final written = PluginError.quote(ExprTools.toString(target));
+		final resolved = switch typed.expr {
 			case TField(_, FStatic(reference, field)): {owner: reference.get(), field: field.get()};
-			case _: null;
+			case TFunction(_) if (kind != Store):
+				PluginErrors.CallbackNotStaticMethod.fail(role + " is the anonymous function `" + written
+					+ "`, which has no name that the editor script can register", target.pos);
+			case _ if (kind != Store):
+				PluginErrors.CallbackNotStaticMethod.fail(role + " `" + written + "` is not the name of a static method", target.pos);
+			case _:
+				PluginErrors.EditorMemberOutsidePackage.fail(role + " `" + written + "` is not a static field of a class", written, editor, target.pos);
 		};
-		final stub = resolved == null ? null : stubModule(resolved.owner);
-		if (resolved != null && isEditorCompile() && stub != null) {
-			Context.error(label + " names " + stubDescription(stub) + "; " + role + " of a class in " + editor, target.pos);
+		final path = resolved.owner.pack.concat([resolved.owner.name, resolved.field.name]).join(".");
+		final subject = role + " `" + path + "`";
+		final stub = stubModule(resolved.owner);
+		if (isEditorCompile() && stub != null) {
+			final pack = Lambda.find(stubbedPackages, candidate -> StringTools.startsWith(stub, candidate + ".")) ?? resolved.owner.pack.join(".");
+			PluginErrors.EditorMemberOutsidePackage.fail(subject + " is in the markup package `" + pack + "`, whose code runs only on the server", path,
+				editor, target.pos);
 		}
 		// The server compiles see only the editor package as stand-ins.
-		final inEditor = resolved != null
-			&& (isEditorCompile() ? StringTools.startsWith(resolved.owner.module, editorPackage(target.pos) + ".") : stub != null);
-		if (resolved == null || !inEditor || !resolved.field.isPublic) {
-			Context.error(rule, target.pos);
+		final inEditor = isEditorCompile() ? StringTools.startsWith(resolved.owner.module, editor + ".") : stub != null;
+		if (!inEditor) {
+			PluginErrors.EditorMemberOutsidePackage.fail(subject + " is outside the editor package `" + editor + "`, whose code runs in the browser", path,
+				editor, target.pos);
+		}
+		if (!resolved.field.isPublic) {
+			PluginErrors.CallbackNotPublic.fail(subject + " is not `public`", resolved.field.name, target.pos);
 		}
 		final owner = resolved.owner;
 		return {className: owner.name, path: owner.pack.concat([owner.name, resolved.field.name]).join(".")};
 	}
 
-	/** A sidebar's options: `title`, and optionally `postTypes` and `name`. */
-	static function sidebarOptions(expression:Null<Expr>,
-			label:String):{title:{text:String, position:Position}, postTypes:Array<{name:String, position:Position}>, name:Null<Expr>} {
+	/** The options of `Editor.sidebar`. */
+	static final SIDEBAR_OPTIONS = ["title", "postTypes", "name"];
+
+	/** A sidebar's options: `title`, and optionally `postTypes` and `name`; `className` is the class of its view, for a fix. */
+	static function sidebarOptions(expression:Null<Expr>, label:String,
+			className:String):{title:{text:String, position:Position}, postTypes:Array<{name:String, position:Position}>, name:Null<Expr>} {
 		final position = expression == null ? Context.currentPos() : expression.pos;
+		final titleExample = "title: \"" + className + "\"";
 		final entries = expression == null ? [] : switch expression.expr {
 			case EObjectDecl(entries): entries;
-			case _: Context.error(label + " options must be an inline object, such as {title: \"Readiness\"}", position);
+			case _:
+				PluginErrors.OptionsNotObject.fail("`" + label + "` options are `" + PluginError.quote(ExprTools.toString(expression))
+					+ "`, not an object literal",
+					"{" + titleExample + "}", position);
 		};
 		var title:Null<{text:String, position:Position}> = null;
 		var postTypes:Null<Array<{name:String, position:Position}>> = null;
@@ -2417,45 +2458,52 @@ final class WordPress {
 		final seen = new Map<String, Bool>();
 		for (entry in entries) {
 			if (seen.exists(entry.field)) {
-				Context.error(label + " option " + entry.field + " may be given once", entry.expr.pos);
+				PluginErrors.OptionTwice.fail("`" + label + "` sets `" + entry.field + "` twice", entry.field, entry.expr.pos);
 			}
 			seen.set(entry.field, true);
 			switch entry.field {
 				case "title":
 					final text = switch entry.expr.expr {
 						case EConst(CString(text, _)): text;
-						case _: Context.error(label + " title must be a literal string; the editor script translates it with the plugin's text domain",
-								entry.expr.pos);
+						case _:
+							PluginErrors.NotStringLiteral.fail("`"
+								+ label
+								+ "` `title` is `"
+								+ PluginError.quote(ExprTools.toString(entry.expr))
+								+ "`, not a string literal, so the editor script cannot translate it",
+								titleExample, entry.expr.pos);
 					};
 					if (!PluginPlanRules.validSidebarTitle(text)) {
-						Context.error(label + " title must be 1 to 100 characters, without line breaks, other control characters, or spaces at either end",
-							entry.expr.pos);
+						PluginErrors.InvalidSidebarTitle.fail("`" + label + "` title `" + PluginError.quote(text) + "` " + sidebarTitleRule(text),
+							suggestedSidebarTitle(text, className), entry.expr.pos);
 					}
 					title = {text: text, position: entry.expr.pos};
 				case "postTypes":
 					final values = switch entry.expr.expr {
 						case EArrayDecl(values): values;
-						case _: Context.error(label
-								+ " postTypes must be an inline array of post type names, such as [\"post\", \"page\"]", entry.expr.pos);
+						case _:
+							PluginErrors.PostTypesNotArrayLiteral.fail("`" + label + "` `postTypes` is `"
+								+ PluginError.quote(ExprTools.toString(entry.expr)) + "`, not an array literal",
+								"postTypes: [\"post\", \"page\"]", entry.expr.pos);
 					};
 					if (values.length == 0) {
-						Context.error(label + " postTypes lists no post type; leave it out to show the sidebar in every block editor", entry.expr.pos);
+						PluginErrors.PostTypesEmpty.fail("`" + label + "` `postTypes` lists no post type", entry.expr.pos);
 					}
 					final names:Array<{name:String, position:Position}> = [];
 					for (value in values) {
 						final postType = switch value.expr {
 							case EConst(CString(text, _)): text;
-							case _: Context.error(label + " postTypes entries must be literal post type names, such as \"post\"", value.pos);
+							case _:
+								PluginErrors.NotStringLiteral.fail("`" + label + "` post type `" + PluginError.quote(ExprTools.toString(value))
+									+ "` is not a string literal", "\"post\"",
+									value.pos);
 						};
 						if (!PluginPlanRules.validPostType(postType)) {
-							Context.error(label
-								+ " post type "
-								+ postType
-								+ " is not a post type name: a lowercase letter, then up to 19 lowercase letters, digits or underscores",
-								value.pos);
+							PluginErrors.InvalidPostType.fail("`" + label + "` post type `" + PluginError.quote(postType) + "` " + postTypeRule(postType),
+								suggestedPostType(postType), value.pos);
 						}
 						if (Lambda.exists(names, existing -> existing.name == postType)) {
-							Context.error(label + " postTypes lists " + postType + " twice", value.pos);
+							PluginErrors.PostTypeTwice.fail("`" + label + "` `postTypes` lists `" + postType + "` twice", postType, value.pos);
 						}
 						names.push({name: postType, position: value.pos});
 					}
@@ -2463,13 +2511,81 @@ final class WordPress {
 				case "name":
 					name = entry.expr;
 				case _:
-					Context.error(label + " has no option " + entry.field + "; its options are title, postTypes and name", entry.expr.pos);
+					PluginErrors.UnknownOption.fail("`" + label + "` has no option `" + entry.field + "`", entry.field,
+						PluginError.optionChoice(entry.field, SIDEBAR_OPTIONS, label), entry.expr.pos);
 			}
 		}
 		if (title == null) {
-			Context.error(label + " needs title, the literal text that heads the sidebar and labels its entry in the editor's Options menu", position);
+			PluginErrors.OptionMissing.fail("`" + label + "` sets no `title`, the text that heads the sidebar and names it in the editor's Options menu",
+				"title", titleExample, position);
 		}
 		return {title: title, postTypes: postTypes == null ? [] : postTypes, name: name};
+	}
+
+	/**
+		Which part of the sidebar name rule `value` breaks: two or more words
+		of lowercase letters and digits joined by hyphens, starting with a
+		letter.
+	**/
+	static function sidebarNameRule(value:String):String {
+		for (index in 0...value.length) {
+			final character = value.charAt(index);
+			if (!~/^[a-z0-9-]$/.match(character)) {
+				return "has the character `" + PluginError.quote(character) + "`";
+			}
+		}
+		if (!~/^[a-z]/.match(value)) {
+			return "does not start with a lowercase letter";
+		}
+		if (value.indexOf("-") < 0) {
+			return "is one word";
+		}
+		return "has two hyphens in a row or a hyphen at its end";
+	}
+
+	/** Which part of the sidebar title rule `value` breaks: 1 to 100 characters without control characters or spaces at either end. */
+	static function sidebarTitleRule(value:String):String {
+		if (value.length == 0) {
+			return "is empty";
+		}
+		if (value.length > PluginPlanRules.MAX_SIDEBAR_TITLE) {
+			return "has " + value.length + " characters, more than " + PluginPlanRules.MAX_SIDEBAR_TITLE;
+		}
+		for (index in 0...value.length) {
+			final code = StringTools.fastCodeAt(value, index);
+			if (code < 0x20 || code == 0x7f) {
+				return "has the control character `" + PluginError.quote(value.charAt(index)) + "`";
+			}
+		}
+		return "has a space at one end";
+	}
+
+	/** A sidebar title to suggest for `value`: without control characters or spaces at either end, cut to the longest title, or `className`. */
+	static function suggestedSidebarTitle(value:String, className:String):String {
+		final plain = StringTools.trim(~/[\x00-\x1f\x7f]+/g.replace(value, " "));
+		final cut = StringTools.trim(plain.substr(0, PluginPlanRules.MAX_SIDEBAR_TITLE));
+		return PluginError.quote(cut.length == 0 ? className : cut);
+	}
+
+	/** Which part of the post type rule `value` breaks: a lowercase letter, then up to 19 lowercase letters, digits or underscores. */
+	static function postTypeRule(value:String):String {
+		for (index in 0...value.length) {
+			final character = value.charAt(index);
+			if (!~/^[a-z0-9_]$/.match(character)) {
+				return "has the character `" + PluginError.quote(character) + "`";
+			}
+		}
+		if (!~/^[a-z]/.match(value)) {
+			return value.length == 0 ? "is empty" : "does not start with a lowercase letter";
+		}
+		return "has " + value.length + " characters, more than " + PluginPlanRules.MAX_POST_TYPE;
+	}
+
+	/** A post type name to suggest for `value`: lowercase, every other character as `_`, starting with a letter, at most 20 characters. */
+	static function suggestedPostType(value:String):String {
+		final words = ~/^[^a-z]+/.replace(~/[^a-z0-9_]/g.replace(value.toLowerCase(), "_"), "");
+		final name = words.substr(0, PluginPlanRules.MAX_POST_TYPE);
+		return PluginPlanRules.validPostType(name) ? name : "post";
 	}
 
 	/**
@@ -2483,7 +2599,8 @@ final class WordPress {
 			return;
 		}
 		if (FileSystem.exists(path)) {
-			Context.error("The editor plan " + path + " exists already", position);
+			PluginErrors.WordPressHxDefect.fail("wphx asked Haxe to list the editor entries in `" + PluginError.quote(path) + "`, which exists already",
+				position);
 		}
 		File.saveContent(path, [for (entry in editorPlan) entry + "\n"].join(""));
 	}
@@ -2801,9 +2918,8 @@ final class WordPress {
 		uninstall.php passes an uninstall callback nothing (`argument` null).
 	**/
 	static function lifecycleCallback(expression:Expr, option:String, argument:Null<String>):PluginHookCallback {
-		final label = "WordPress.plugin " + option;
 		final role = "`" + option + "` callback";
-		final method = staticMethod(expression, label + " callback", role);
+		final method = staticMethod(expression, role);
 		final subject = role + " `" + method.display + "`";
 		final markup = markupPackage();
 		if (markup != null && inMarkupPackage(method.className)) {
@@ -3368,7 +3484,7 @@ final class WordPress {
 			final other = Lambda.find([for (type in moduleTypes) moduleTypeName(type)], name -> name != owner.name) ?? owner.name;
 			PluginErrors.SettingsModuleShared.fail(subject + " shares its module with `" + other + "`", other, other + ".hx", owner.pos);
 		}
-		requireProjectSource(sourceLocation(owner.pos).path, "Settings class " + className, expression.pos);
+		requireProjectSource(sourceLocation(owner.pos).path, subject, className, expression.pos);
 		final markup = markupPackage();
 		if (markup != null && inMarkupPackage(className)) {
 			PluginErrors.CallbackInMarkupPackage.fail(subject + " is in the markup package `" + markup + "`, which the plugin's other code cannot use",
@@ -3714,8 +3830,7 @@ final class WordPress {
 		(checkMarkupCallbacks).
 	**/
 	static function settingsIntro(expression:Expr, className:String, loaded:Null<LoadedCall>):PluginHookCallback {
-		final label = "SettingsPage.of intro";
-		final method = staticMethod(expression, label, "`SettingsPage.of` intro");
+		final method = staticMethod(expression, "`SettingsPage.of` intro");
 		final subject = "`SettingsPage.of` intro `" + method.display + "`";
 		if (!inMarkupPackage(method.className)) {
 			final pack = markupPackage() ?? defaultMarkupPackage();
@@ -3759,14 +3874,13 @@ final class WordPress {
 
 	/** The name of an intro's second parameter, which takes its loader's result; settingsIntro checked that it has one. */
 	static function introLoadedName(expression:Expr):String {
-		return staticMethod(expression, "SettingsPage.of intro", "`SettingsPage.of` intro").arguments[1].name;
+		return staticMethod(expression, "`SettingsPage.of` intro").arguments[1].name;
 	}
 
 	/** A sanitize callback has the shape `(value:T) -> T`, with T the type of the settings field `field`. */
 	static function sanitizer(expression:Expr, field:String, type:PluginHookValue):PluginHookCallback {
-		final label = "SettingsPage.of sanitize " + field;
 		final role = "`" + field + "` sanitize callback";
-		final method = staticMethod(expression, label + " callback", role);
+		final method = staticMethod(expression, role);
 		final subject = role + " `" + method.display + "`";
 		final markup = markupPackage();
 		if (markup != null && inMarkupPackage(method.className)) {
@@ -4723,7 +4837,7 @@ final class WordPress {
 	}
 
 	static function routeHandler(expression:Expr, label:String, template:String, parts:Array<RestTemplatePart>, pathPosition:Position):PluginRouteHandler {
-		final method = staticMethod(expression, label + " handler", "`" + label + "` handler");
+		final method = staticMethod(expression, "`" + label + "` handler");
 		final role = "`" + label + "` handler `" + method.display + "`";
 		final markup = markupPackage();
 		if (markup != null && inMarkupPackage(method.className)) {
@@ -5181,7 +5295,7 @@ final class WordPress {
 		requireProjectSource reports. Only the server compiles resolve
 		callbacks, so a stand-in class here is one of the editor package.
 	**/
-	static function staticMethod(expression:Expr, label:String, role:String):StaticMethod {
+	static function staticMethod(expression:Expr, role:String):StaticMethod {
 		final typed = Context.typeExpr(expression);
 		return switch unwrap(typed).expr {
 			case TField(_, FStatic(ownerReference, fieldReference)):
@@ -5235,7 +5349,7 @@ final class WordPress {
 						PluginErrors.CallbackModifier.fail(subject + " is `" + modifier + "`" + unnamed, modifier, display, expression.pos);
 				}
 				final location = sourceLocation(field.pos);
-				requireProjectSource(location.path, label + " " + className + "." + field.name, expression.pos);
+				requireProjectSource(location.path, subject, display, expression.pos);
 				final methodName = field.name;
 				if (PhpTargetRules.reservedAdapterMethod(methodName)) {
 					final magic = StringTools.startsWith(methodName, "__");
@@ -5811,7 +5925,7 @@ final class WordPress {
 
 	static function staticCallback(expression:Expr, contract:HookContract, label:String):PluginHookCallback {
 		final role = "`" + label + "` callback";
-		final method = staticMethod(expression, label + " callback", role);
+		final method = staticMethod(expression, role);
 		final checked = checkParameters(method.arguments, contract, role, method.display, expression.pos);
 		return {
 			className: method.className,
@@ -5917,7 +6031,8 @@ final class WordPress {
 		final planned = hooks.concat([for (entry in renders.concat(intros)) withLoaded(entry, loaded)]);
 		for (key in loaded.keys()) {
 			if (!Lambda.exists(planned, entry -> entry.loaded != null && loadedKey(entry.caller) == key)) {
-				Context.fatalError("wordpress-hx-markup-loaded names " + key + ", which renders or prints no markup function", Context.currentPos());
+				PluginErrors.WordPressHxDefect.fatal("wphx gave Haxe the result of a loader for `" + PluginError.quote(key)
+					+ "`, but no markup function takes it", Context.currentPos());
 			}
 		}
 		if (planned.length == 0) {
@@ -5953,7 +6068,8 @@ final class WordPress {
 			final valid = (StringTools.startsWith(key, "block:") && PluginPlanRules.validBlockName(key.substr("block:".length)))
 				|| (StringTools.startsWith(key, "intro:") && PluginPlanRules.validSlug(key.substr("intro:".length)));
 			if (!valid || !PluginPlanRules.haxeIdentifier(name) || colon == rest.length - 1 || result.exists(key)) {
-				Context.fatalError("wordpress-hx-markup-loaded has an invalid entry: " + entry, Context.currentPos());
+				PluginErrors.WordPressHxDefect.fatal("wphx gave Haxe the loader result entry `" + PluginError.quote(entry) + "`, which it cannot read",
+					Context.currentPos());
 			}
 			result.set(key, {name: name, signature: rest.substr(colon + 1)});
 		}
@@ -6072,35 +6188,29 @@ final class WordPress {
 		if (used != null) {
 			final usedPath = used.pack.concat([used.name]).join(".");
 			if (isApiPath(usedPath)) {
-				Context.fatalError(ownerPath
-					+ " uses "
-					+ usedPath
-					+ ", but reflaxe.php compiles "
+				PluginErrors.ApiInMarkup.fatal("`"
 					+ ownerPath
-					+ " into the plugin's public PHP, and wordpresshx.api runs only in code that stock Haxe compiles. "
-					+ "Call it from a loader, hook callback, route handler or settings sanitizer; a markup function receives WordPress data "
-					+ "as parameters: block attributes, settings, and the result of a block's or intro's loader (load:)",
-					expression.pos);
+					+ "` uses `"
+					+ usedPath
+					+ "`, which reads WordPress, but code in the markup package only renders the values it is given",
+					usedPath, expression.pos);
 			}
 			if (project.exists(usedPath) && !StringTools.startsWith(usedPath, markupPackage + ".")) {
 				final use = apiUse(usedPath, project, reached);
 				if (use != null) {
 					final location = PositionTools.toLocation(use.position);
-					Context.fatalError(ownerPath
-						+ " uses "
+					PluginErrors.ApiInMarkup.fatal("`"
+						+ ownerPath
+						+ "` uses `"
 						+ usedPath
-						+ ", which uses "
+						+ "`, which uses `"
 						+ use.api
-						+ " ("
-						+ use.owner
-						+ ", line "
+						+ "` at line "
 						+ location.range.start.line
-						+ "). reflaxe.php compiles everything a markup-package function uses into the plugin's public PHP, and "
-						+ "wordpresshx.api runs only in code that stock Haxe compiles. Do not call "
-						+ usedPath
-						+ " from the markup package; call it from a loader (load:), whose result a render function or intro "
-						+ "takes as a parameter, as it takes block attributes and settings",
-						expression.pos);
+						+ " of `"
+						+ use.owner
+						+ "`, but code in the markup package only renders the values it is given",
+						usedPath, expression.pos);
 				}
 			}
 		}
@@ -6179,7 +6289,8 @@ final class WordPress {
 				final prefix = matched ? pattern.matched(1) : null;
 				final result = matched ? pattern.matched(5) : null;
 				if (!matched || (prefix != null) != (key != null) || (key != null && !key(prefix)) || (result != null && !results)) {
-					Context.fatalError(define + " has an invalid entry: " + entry, Context.currentPos());
+					PluginErrors.WordPressHxDefect.fatal("wphx gave Haxe the callback entry `" + PluginError.quote(entry) + "`, which it cannot read",
+						Context.currentPos());
 				}
 				final listed = pattern.matched(4);
 				final parameters:Array<PluginHookParameter> = [];
@@ -6189,7 +6300,9 @@ final class WordPress {
 						final parts = parameter.split(":");
 						switch parts[1] {
 							case "String" | "Int" | "Bool" if (settings.length > 0):
-								Context.fatalError(define + " lists a WordPress value after a settings object in " + entry, Context.currentPos());
+								PluginErrors.WordPressHxDefect.fatal("wphx gave Haxe the callback entry `" + PluginError.quote(entry)
+									+ "`, which lists a WordPress value after a settings object",
+									Context.currentPos());
 							case "String":
 								parameters.push({name: parts[0], type: HookString});
 							case "Int":
@@ -6199,7 +6312,9 @@ final class WordPress {
 							case other if (PluginPlanRules.whole(typePath, other)):
 								settings.push({name: parts[0], className: other});
 							case other:
-								Context.fatalError(define + " has an invalid type " + other + " in " + entry, Context.currentPos());
+								PluginErrors.WordPressHxDefect.fatal("wphx gave Haxe the callback entry `" + PluginError.quote(entry)
+									+ "`, whose parameter type `" + other + "` it cannot read",
+									Context.currentPos());
 						}
 					}
 				}
@@ -6215,7 +6330,9 @@ final class WordPress {
 						case "Int": HookInt;
 						case "Bool": HookBool;
 						case "Void": HookVoid;
-						case other: Context.fatalError(define + " has an invalid result type " + other + " in " + entry, Context.currentPos());
+						case other: PluginErrors.WordPressHxDefect.fatal("wphx gave Haxe the callback entry `" + PluginError.quote(entry)
+								+ "`, whose result type `" + other + "` it cannot read",
+								Context.currentPos());
 					},
 					loaded: null
 				};
@@ -6276,12 +6393,13 @@ final class WordPress {
 		final className = planned.className;
 		final methodName = planned.methodName;
 		final parameters = planned.parameters;
-		final signature = className + "." + methodName + plannedSignature(planned) + ":ServerMarkup";
+		final signature = "`" + className + "." + methodName + plannedSignature(planned) + ":ServerMarkup`";
 		final subject = switch planned.caller {
-			case HookCaller: "The plugin plan wires the hook callback " + signature;
-			case BlockCaller(block): "The dynamic block " + block + " renders with " + signature;
-			case SettingsPageCaller(slug): "The settings page " + slug + " prints its intro with " + signature;
+			case HookCaller: "The plugin plan has the hook callback " + signature;
+			case BlockCaller(block): "The plugin plan renders the block `" + block + "` with " + signature;
+			case SettingsPageCaller(slug): "The plugin plan prints the intro of the settings page `" + slug + "` with " + signature;
 		};
+		final display = className + "." + methodName;
 		var owner:Null<ClassType> = null;
 		for (type in types) {
 			switch type {
@@ -6291,41 +6409,47 @@ final class WordPress {
 			}
 		}
 		if (owner == null) {
-			Context.error(subject + ", but the markup package has no class " + className, Context.currentPos());
-			return;
+			PluginErrors.PlanDiffers.fail(subject + ", but the markup package has no class `" + className + "`", Context.currentPos());
 		}
 		final field = Lambda.find(owner.statics.get(), candidate -> candidate.name == methodName);
 		if (field == null) {
-			Context.error(subject + ", but " + className + " has no static method " + methodName, owner.pos);
-			return;
+			PluginErrors.PlanDiffers.fail(subject + ", but `" + className + "` has no static method `" + methodName + "`", owner.pos);
 		}
 		// The adapter calls the PHP class and method named after the Haxe path, so
 		// nothing may rename either one (the stock compile applies the same rules to
 		// hook callbacks it types; a render function is typed only here).
 		if (owner.module != className || owner.isPrivate || owner.isExtern || owner.params.length != 0 || owner.meta.has(":native")
 			|| field.params.length != 0 || field.meta.has(":native")) {
-			Context.error(subject
-				+ ", but "
-				+ className
-				+ "."
-				+ methodName
-				+ " is not a method of a primary, non-extern, non-generic class without @:native, so the generated PHP may not name it as the adapter does",
+			PluginErrors.PlanDiffers.fail(subject
+				+ ", but `"
+				+ display
+				+ "` is not a method of the main class of its module, without type parameters, `extern` or `@:native`",
 				field.pos);
-			return;
 		}
 		for (type in types) {
 			switch type {
 				case TClassDecl(reference):
 					final other = reference.get();
 					if (other != owner && nativeName(other.meta) == className) {
-						Context.error(subject + ", but another class takes the name " + className + " with @:native", other.pos);
+						final otherPath = other.pack.concat([other.name]).join(".");
+						PluginErrors.CallbackModifier.fail("`"
+							+ otherPath
+							+ "` takes the PHP name of the markup class `"
+							+ className
+							+ "` with `@:native`, so the generated PHP would call the wrong class",
+							"@:native", otherPath, other.pos);
 					}
 					if (other == owner) {
 						for (candidate in other.statics.get().concat(other.fields.get())) {
 							final renamed = nativeName(candidate.meta);
 							if (candidate != field && renamed != null && renamed.toLowerCase() == methodName.toLowerCase()) {
-								Context.error(subject + ", but " + className + "." + candidate.name + " takes the PHP name " + methodName + " with @:native",
-									candidate.pos);
+								final renamedPath = className + "." + candidate.name;
+								PluginErrors.CallbackModifier.fail("`"
+									+ renamedPath
+									+ "` takes the PHP name of the markup function `"
+									+ display
+									+ "` with `@:native`, so the generated PHP would call the wrong method",
+									"@:native", renamedPath, candidate.pos);
 							}
 						}
 					}
@@ -6334,8 +6458,11 @@ final class WordPress {
 		}
 		final modifier = methodModifier(field);
 		if (modifier != null) {
-			Context.error(subject + ", but " + className + "." + methodName + " " + normalMethodRule(modifier), field.pos);
-			return;
+			if (modifier == "var") {
+				PluginErrors.CallbackNotStaticMethod.fail("Markup function `" + display + "` is a variable, not a method", field.pos);
+			}
+			PluginErrors.CallbackModifier.fail("Markup function `" + display + "` is `" + modifier + "`, so the generated PHP cannot call it by its name",
+				modifier, display, field.pos);
 		}
 		final matches = switch Context.follow(field.type) {
 			case TFun(arguments, result) if (field.isPublic && exactly(result, isServerMarkup)):
@@ -6343,27 +6470,19 @@ final class WordPress {
 			case _: false;
 		};
 		if (!matches) {
-			final rule = switch planned.caller {
-				case HookCaller: "; the adapter returns its result to WordPress unchanged, so it must be a public static method that returns ServerMarkup with exactly these parameters";
-				case BlockCaller(_): "; the render adapter passes it the block's attributes as one record of the attributes class and returns its result to WordPress unchanged, so it must be a public static method that returns ServerMarkup and takes that record and then each settings class the plugin plan records for it";
-				case SettingsPageCaller(_): "; the page passes it the page's settings object and prints its result unchanged, so it must be a public static method that returns ServerMarkup and takes exactly the page's settings class";
-			};
-			Context.error(subject + ", but reflaxe.php compiles " + className + "." + methodName + " as " + TypeTools.toString(field.type) + rule, field.pos);
-			return;
+			PluginErrors.PlanDiffers.fail(subject + ", but the markup package declares `" + display + "` as `" + (field.isPublic ? "" : "private ")
+				+ TypeTools.toString(field.type) + "`",
+				field.pos);
 		}
 		final loaded = planned.loaded;
 		if (loaded != null) {
 			switch Context.follow(field.type) {
 				case TFun(arguments, _):
-					final actual = RestRules.responseSignature(loaderValue(arguments[1].t, subject + ", but parameter " + loaded.name,
-						className + "." + methodName, null, field.pos, true), false);
+					final actual = RestRules.responseSignature(loaderValue(arguments[1].t,
+						"Markup function `" + display + "` parameter `" + loaded.name + "`", display, null, field.pos, true),
+						false);
 					if (actual != loaded.signature) {
-						Context.error(subject
-							+ ", but reflaxe.php types parameter "
-							+ loaded.name
-							+ " as "
-							+ actual
-							+ "; the adapter passes the loader's result rebuilt as the planned type, so the parameter must have that type",
+						PluginErrors.PlanDiffers.fail(subject + ", but the markup package declares its parameter `" + loaded.name + "` as `" + actual + "`",
 							field.pos);
 					}
 				case _:
@@ -6371,11 +6490,9 @@ final class WordPress {
 		}
 		for (parameter in parameters) {
 			if (PhpTargetRules.isSuperglobal(parameter.name)) {
-				Context.error(subject
-					+ ", but parameter "
-					+ parameter.name
-					+ " has the name of a PHP superglobal, which PHP does not allow as a parameter; rename it",
-					field.pos);
+				PluginErrors.SuperglobalParameter.fail("Markup function `" + display + "` parameter `" + parameter.name
+					+ "` has the name of the PHP superglobal `$" + parameter.name + "`, which PHP does not allow as a parameter name",
+					parameter.name, StringTools.replace(parameter.name, "_", "").toLowerCase(), field.pos);
 			}
 		}
 	}
@@ -6430,7 +6547,8 @@ final class WordPress {
 			for (entry in value.split(";")) {
 				final split = entry.indexOf("=");
 				if (split < 1 || !PluginPlanRules.haxeTypePath(entry.substring(0, split))) {
-					Context.fatalError(define + " has an invalid entry: " + entry, Context.currentPos());
+					PluginErrors.WordPressHxDefect.fatal("wphx gave Haxe the answer entry `" + PluginError.quote(entry) + "`, which it cannot read",
+						Context.currentPos());
 				}
 				{handler: entry.substring(0, split), answer: entry.substring(split + 1)};
 			}
@@ -6447,13 +6565,11 @@ final class WordPress {
 		final split = handler.lastIndexOf(".");
 		final className = handler.substring(0, split);
 		final methodName = handler.substring(split + 1);
-		final subject = loader ? "The plugin plan has the markup adapter check the loader "
+		final subject = loader ? "The plugin plan checks that the loader `" + handler + "` returns `" + answer + "`" : "The plugin plan checks that `"
 			+ handler
-			+ " for the result "
-			+ answer : "The plugin plan has the REST adapter check "
-			+ handler
-			+ " for the answer "
-			+ answer;
+			+ "` answers `"
+			+ answer
+			+ "`";
 		var owner:Null<ClassType> = null;
 		for (type in types) {
 			switch type {
@@ -6463,40 +6579,31 @@ final class WordPress {
 			}
 		}
 		if (owner == null) {
-			Context.error(subject + ", but the private compile has no class " + className, Context.currentPos());
-			return;
+			PluginErrors.PlanDiffers.fail(subject + ", but the source has no class `" + className + "`", Context.currentPos());
 		}
 		final field = Lambda.find(owner.statics.get(), candidate -> candidate.name == methodName);
 		if (field == null) {
-			Context.error(subject + ", but " + className + " has no static method " + methodName, owner.pos);
-			return;
+			PluginErrors.PlanDiffers.fail(subject + ", but `" + className + "` has no static method `" + methodName + "`", owner.pos);
 		}
 		final result = switch Context.follow(field.type) {
 			case TFun(_, returned): returned;
-			case _:
-				Context.error(subject + ", but " + handler + " is not a function", field.pos);
-				return;
+			case _: PluginErrors.PlanDiffers.fail(subject + ", but `" + handler + "` is not a function", field.pos);
 		};
 		final actual = if (loader) {
-			RestRules.responseSignature(loaderValue(result, "The loader " + handler, handler, null, field.pos, false), false);
+			RestRules.responseSignature(loaderValue(result, "Loader `" + handler + "`", handler, null, field.pos, false), false);
 		} else {
 			final real = routeResult(result, "`Rest.get` handler `" + handler + "`", handler, field.pos);
 			RestRules.responseSignature(real.response, real.nullable);
 		};
 		if (actual != answer) {
-			Context.error(subject
-				+ ", but "
-				+ handler
-				+ " returns "
-				+ actual
-				+ "; the adapter checks each answer against the planned type, so it must be the type the method returns",
-				field.pos);
+			PluginErrors.PlanDiffers.fail(subject + ", but `" + handler + "` returns `" + actual + "`", field.pos);
 		}
 	}
 
 	static function checkPrivateCallback(planned:PlannedMarkupFunction, types:Array<ModuleType>):Void {
 		final signature = planned.className + "." + planned.methodName + plannedSignature(planned);
-		final subject = "The plugin plan has the adapter call " + signature;
+		final subject = "The plugin plan calls `" + signature + "`";
+		final display = planned.className + "." + planned.methodName;
 		var owner:Null<ClassType> = null;
 		for (type in types) {
 			switch type {
@@ -6506,30 +6613,18 @@ final class WordPress {
 			}
 		}
 		if (owner == null) {
-			Context.error(subject + ", but the private compile has no class " + planned.className, Context.currentPos());
-			return;
+			PluginErrors.PlanDiffers.fail(subject + ", but the source has no class `" + planned.className + "`", Context.currentPos());
 		}
 		final field = Lambda.find(owner.statics.get(), candidate -> candidate.name == planned.methodName);
 		if (field == null) {
-			Context.error(subject + ", but " + planned.className + " has no static method " + planned.methodName, owner.pos);
-			return;
+			PluginErrors.PlanDiffers.fail(subject + ", but `" + planned.className + "` has no static method `" + planned.methodName + "`", owner.pos);
 		}
 		final matches = switch Context.follow(field.type) {
 			case TFun(arguments, _): takesPlanned(arguments, planned);
 			case _: false;
 		};
 		if (!matches) {
-			Context.error(subject
-				+ ", but "
-				+ planned.className
-				+ "."
-				+ planned.methodName
-				+ " is "
-				+ TypeTools.toString(field.type)
-				+
-				"; the adapter passes each WordPress value and then each settings object in the planned order, so the parameters must match in name, type, and order",
-				field.pos);
-			return;
+			PluginErrors.PlanDiffers.fail(subject + ", but the source declares `" + display + "` as `" + TypeTools.toString(field.type) + "`", field.pos);
 		}
 		final result = planned.result;
 		final returns = switch Context.follow(field.type) {
@@ -6537,17 +6632,8 @@ final class WordPress {
 			case _: false;
 		};
 		if (!returns) {
-			Context.error(subject
-				+ " for a "
-				+ result
-				+ " result, but "
-				+ planned.className
-				+ "."
-				+ planned.methodName
-				+ " is "
-				+ TypeTools.toString(field.type)
-				+ "; a filter adapter returns the callback's result and an action adapter drops it, so the return type must match the plan",
-				field.pos);
+			PluginErrors.PlanDiffers.fail(subject + " for a `" + result + "` result, but the source declares `" + display + "` as `"
+				+ TypeTools.toString(field.type) + "`", field.pos);
 		}
 	}
 
@@ -6631,17 +6717,6 @@ final class WordPress {
 			case FMethod(MethMacro): "macro";
 			case FVar(_, _): "var";
 		};
-	}
-
-	static function normalMethodRule(modifier:String):String {
-		if (modifier == "var") {
-			return "must be a normal static method, not a variable: the generated PHP calls it by name; declare it as a static function";
-		}
-		return "must be a normal static method, not "
-			+ modifier
-			+ ": the generated PHP calls it by name; remove "
-			+ modifier
-			+ " from its declaration";
 	}
 
 	static function checkMarkupBoundary(pack:String, types:Array<ModuleType>):Void {
@@ -6728,14 +6803,8 @@ final class WordPress {
 	}
 
 	static function rejectMarkup(pack:String, ownerPath:String, usedPath:String, position:Position):Void {
-		Context.error(ownerPath
-			+ " uses "
-			+ usedPath
-			+ ", but the markup package "
-			+ pack
-			+ " is compiled by reflaxe.php into the plugin's public PHP; only a hook registration in WordPress.plugin and code inside "
-			+ pack
-			+ " may use it",
+		PluginErrors.MarkupUsedOutside.fail("`" + ownerPath + "` uses `" + usedPath + "` of the markup package `" + pack
+			+ "`, which the plugin's other code cannot use", usedPath, pack,
 			position);
 	}
 
@@ -6744,10 +6813,13 @@ final class WordPress {
 	}
 
 	/** Callbacks must live in a project source root, where the wphx build compiles and packages them. */
-	static function requireProjectSource(path:String, subject:String, position:Position):Void {
+	static function requireProjectSource(path:String, subject:String, declaration:String, position:Position):Void {
 		final roots = requiredDefine("wordpress-hx-source-roots", position).split(",");
 		if (!inSourceRoot(path, roots)) {
-			Context.error(subject + " must be declared in a project source root (" + roots.join(", ") + ")", position);
+			final shown = listed([for (root in roots) "`" + root + "`"], "and");
+			PluginErrors.OutsideSourceRoots.fail(subject + " is declared outside the project's " + (roots.length == 1 ? "source root " : "source roots ")
+				+ shown, roots[0], declaration,
+				position);
 		}
 	}
 

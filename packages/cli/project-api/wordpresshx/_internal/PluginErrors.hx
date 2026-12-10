@@ -234,6 +234,14 @@ final class PluginErrors {
 	public static final MarkupResultType = entry1("WPHX7059", "A render function or a settings page intro returns another type than exactly `ServerMarkup`",
 		"Change the return type of `{function}` to `ServerMarkup`");
 
+	public static final OptionMissing = entry2("WPHX7060",
+		"A declaration does not set an option that it needs, such as `edit` of a block or `title` of a sidebar",
+		"Add `{option}` to the options, such as `{example}`");
+
+	public static final OutsideSourceRoots = entry2("WPHX7061",
+		"A callback or a settings class is declared outside the project's source roots, which wphx compiles and packages",
+		"Use a function or class declared under `{root}` in place of `{declaration}`");
+
 	// WPHX71nn: hooks.
 	public static final HookOtherKind = entry2("WPHX7101",
 		"A hook is registered or declared as an action when it is a filter, or as a filter when it is an action", "Replace `{used}` with `{other}`");
@@ -461,27 +469,28 @@ final class PluginErrors {
 		"A static block sets `render` or `load`, or a dynamic block sets `save` or `deprecations`, which only the other kind of block takes",
 		"Declare the block with `{other}`, or remove `{option}`");
 
-	public static final BlockOptionMissing = entry2("WPHX7404", "A block does not set `edit`, or a dynamic block `render`, or a static block `save`",
-		"Add `{option}` to the options, such as `{example}`");
-
-	public static final BlockNameTaken = entry1("WPHX7405",
+	public static final BlockNameTaken = entry1("WPHX7404",
 		"Two blocks have one name, one part after the `/`, which names their directory, or names that give the generated PHP one render method",
 		"Give this block another name, such as `name: \"{name}\"`");
 
-	public static final InvalidBlockName = entry1("WPHX7406",
+	public static final InvalidBlockName = entry1("WPHX7405",
 		"A block name is not a namespace and a name joined by one `/`, each a lowercase letter followed by lowercase letters, digits or hyphens",
 		"Name the block with `name: \"{name}\"`");
 
-	public static final CoreBlockNamespace = entry1("WPHX7407", "A block name is in the namespace `core`, which belongs to WordPress's own blocks",
+	public static final CoreBlockNamespace = entry1("WPHX7406", "A block name is in the namespace `core`, which belongs to WordPress's own blocks",
 		"Name the block with `name: \"{name}\"`");
 
-	public static final AttributeNameTaken = entry2("WPHX7408",
+	public static final AttributeNameTaken = entry2("WPHX7407",
 		"An attribute of a dynamic block has the name of a PHP superglobal, or of a variable that the generated PHP of its render function uses itself",
 		"Rename `{field}`, such as to `{name}`");
 
-	public static final RenderParameters = entry2("WPHX7409",
+	public static final RenderParameters = entry2("WPHX7408",
 		"A dynamic block's render function does not take the block's attributes class first and then, when the block has `load`, what `load` returns",
 		"Change the parameters of `{callback}` to start with `{parameters}`");
+
+	public static final BlockReadsLocal = entry1("WPHX7409",
+		"A block declaration reads a local variable of the code around `WordPress.plugin`, which the browser script that registers the block does not have",
+		"Replace `{local}` with a static field or a literal");
 
 	// WPHX75nn: loaders.
 	public static final TrustedTypeInLoaderResult = entry2("WPHX7501",
@@ -494,6 +503,48 @@ final class PluginErrors {
 
 	public static final NestedLoaderField = entry1("WPHX7503", "A record in a loader's result has a field that holds a record or an `Array`",
 		"Replace `{field}` with fields of type `String`, `Int`, `Bool` or an enum abstract over `String` or `Int`");
+
+	// WPHX76nn: editor entries and browser code.
+	public static final OtherSideCode = entry2("WPHX7601",
+		"Server code uses a module of the editor package, which runs in the browser, or browser code uses a module of the markup package",
+		"Move `{module}` out of `{package}`, next to the entry point class");
+
+	public static final EditorMemberOutsidePackage = entry2("WPHX7602",
+		"A block view or an `Editor` entry names a member of a class outside the editor package, whose code runs in the browser",
+		"Move `{member}` into `{editor}`");
+
+	public static final InvalidSidebarName = entry1("WPHX7603",
+		"A sidebar name is not two or more words of lowercase letters and digits joined by hyphens, starting with a letter",
+		"Name the sidebar with `name: \"{name}\"`");
+
+	public static final SidebarNameTwice = entry1("WPHX7604", "Two sidebars have one name", "Give this sidebar another name, such as `name: \"{name}\"`");
+
+	public static final EditorEntryTwice = entry1("WPHX7605", "Two `Editor.store` or two `Editor.onLoad` entries name one member",
+		"Remove this `{entry}` entry");
+
+	public static final InvalidSidebarTitle = entry1("WPHX7606",
+		"A sidebar title is empty, has more than 100 characters, has a line break or another control character, or has a space at one end",
+		"Write it as `\"{text}\"`");
+
+	public static final PostTypesNotArrayLiteral = entry1("WPHX7607", "A sidebar's `postTypes` is not an array literal",
+		"Write `postTypes` as an array literal of post type names, such as `{example}`");
+
+	public static final PostTypesEmpty = entry0("WPHX7608",
+		"A sidebar's `postTypes` lists no post type, where leaving it out shows the sidebar in every block editor", "Remove `postTypes`");
+
+	public static final InvalidPostType = entry1("WPHX7609",
+		"A post type name is not a lowercase letter followed by up to 19 lowercase letters, digits or underscores", "Rename the post type to `{name}`");
+
+	public static final PostTypeTwice = entry1("WPHX7610", "A sidebar's `postTypes` lists one post type twice", "Remove one of the two `{postType}` entries");
+
+	// WPHX77nn: the markup package.
+	public static final MarkupUsedOutside = entry2("WPHX7701",
+		"Code outside the markup package uses a module of it, other than in a registration of `WordPress.plugin`",
+		"Use `{module}` only in a `WordPress.plugin` registration, or move what this code needs out of `{markup}`");
+
+	public static final ApiInMarkup = entry1("WPHX7702",
+		"Code in the markup package uses `wordpresshx.api`, directly or through other project code, but markup only renders the values it is given",
+		"Call `{api}` in a loader instead, and take what it returns as a parameter of the render function or intro");
 
 	// WPHX7800-7849: activation, deactivation and uninstall.
 	public static final KeepDataNotLiteral = entry0("WPHX7801", "`keepDataOnUninstall` is not the literal `true` or `false`",

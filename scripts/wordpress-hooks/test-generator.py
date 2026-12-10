@@ -124,8 +124,8 @@ EXPECTED_FILTERS_WITHOUT_CONTRACT = [
 # that is never a String, Int or Bool), and those whose contract the override
 # list removes, with its reason.
 EXPECTED_REFUSED_FILTERS = [
-    '"sample_classes: WordPress 7.0 documents its filtered value as `string[]`, which is never a String, Int or Bool",',
-    '"sample_map: WordPress 7.0 documents its filtered value as `array<string, string|bool>|null`, which is never a String, Int or Bool",',
+    '"sample_classes: WordPress 7.0 documents its filtered value as `string[]`, which is never a `String`, `Int` or `Bool`",',
+    '"sample_map: WordPress 7.0 documents its filtered value as `array<string, string|bool>|null`, which is never a `String`, `Int` or `Bool`",',
 ]
 EXPECTED_OVERRIDDEN_FILTERS = [
     '"sample_filter_removed: a test removes the filtered value.",',

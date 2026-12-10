@@ -28,7 +28,7 @@ final class PluginPlanRules {
 	static final DISPLAY_TEXT = ~/^[A-Za-z0-9 .,:;!?()'_\/-]+$/;
 	static final BLOCK_NAME = ~/^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/;
 	static final EDITOR_PLUGIN_NAME = ~/^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/;
-	static final POST_TYPE = ~/^[a-z][a-z0-9_]{0,19}$/;
+	static final POST_TYPE = new EReg("^[a-z][a-z0-9_]{0," + (MAX_POST_TYPE - 1) + "}$", "");
 	static final UPDATE_URI = ~/^https:\/\/[A-Za-z0-9.-]+(?::[0-9]+)?(?:[\/?#][!-~]*)?$/;
 
 	/** The capabilities a settings page may require, of `wordpresshx.WordPress.Capability`: options.php checks manage_options. */
@@ -337,10 +337,16 @@ final class PluginPlanRules {
 		return StringTools.replace(suggestedBlockName(slug, className), "/", "-");
 	}
 
+	/** The longest post type name that WordPress registers. */
+	public static inline final MAX_POST_TYPE = 20;
+
 	/** A post type name as WordPress's `register_post_type` accepts it: a lowercase letter, then up to 19 lowercase letters, digits or underscores. */
 	public static function validPostType(value:String):Bool {
 		return whole(POST_TYPE, value);
 	}
+
+	/** The longest sidebar title. */
+	public static inline final MAX_SIDEBAR_TITLE = 100;
 
 	/**
 		A sidebar title: 1 to 100 characters without control characters or
@@ -349,7 +355,7 @@ final class PluginPlanRules {
 		entry in the Options menu.
 	**/
 	public static function validSidebarTitle(value:String):Bool {
-		if (value.length == 0 || value.length > 100 || StringTools.trim(value) != value) {
+		if (value.length == 0 || value.length > MAX_SIDEBAR_TITLE || StringTools.trim(value) != value) {
 			return false;
 		}
 		for (index in 0...value.length) {
