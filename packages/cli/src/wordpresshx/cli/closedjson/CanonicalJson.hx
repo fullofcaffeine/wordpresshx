@@ -1,8 +1,7 @@
 package wordpresshx.cli.closedjson;
 
 import haxe.Exception;
-import haxe.crypto.Sha256;
-import haxe.io.Bytes;
+import wordpresshx.cli.Sha256Digest;
 import wordpresshx.cli.closedjson.JsonValue.JsonField;
 
 /** Canonical JSON v1 encoder for authenticated CLI data. */
@@ -12,7 +11,7 @@ class CanonicalJson {
 	}
 
 	public static function digest(value:JsonValue):String {
-		return Sha256.make(Bytes.ofString(encode(value))).toHex().toLowerCase();
+		return Sha256Digest.ofText(encode(value));
 	}
 
 	public static function withoutField(value:JsonValue, name:String):JsonValue {

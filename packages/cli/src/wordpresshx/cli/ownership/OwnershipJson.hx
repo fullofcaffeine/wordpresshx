@@ -41,6 +41,12 @@ class OwnershipJson {
 		return JsonParser.parse(encode(value));
 	}
 
+	/**
+		SHA-256 in pure Haxe, not Node's hash (Sha256Digest): this module is part
+		of the ownership runtime, whose emitted imports
+		scripts/ownership/check-isolation.py audits, and Node's crypto is not
+		among the imports allowed here.
+	**/
 	public static function digest(buffer:Buffer):String {
 		return Sha256.make(buffer.hxToBytes()).toHex().toLowerCase();
 	}
