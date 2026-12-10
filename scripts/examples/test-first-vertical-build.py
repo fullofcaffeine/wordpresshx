@@ -206,8 +206,8 @@ DRIFT_MESSAGE = (
 ROOT_FROM = ('return <section class="latest-recipes">', "</section>;")
 ROOT_TO = ('return <><p class="latest-recipes__lead">New</p><section class="latest-recipes">', "</section></>;")
 ROOT_MESSAGE = (
-    "The dynamic block recipe-cards/latest-recipes renders with recipe.cards.markup.LatestRecipesList.render, which "
-    "returns here something other than one element"
+    "WPHX7401: `recipe.cards.markup.LatestRecipesList.render` returns 2 elements at the top of its markup here, but the "
+    "dynamic block `recipe-cards/latest-recipes` needs one element at the top to carry its wrapper attributes"
 )
 
 
@@ -256,7 +256,8 @@ def reject_loader_rewrites(runtime: plugin_production.Runtime, project: Path) ->
         diagnostic = next(value for value in documents if value.get("event") == "diagnostic")["payload"]["diagnostic"]
         text = str(diagnostic["message"])
         line = good_view[: good_view.index(ROOT_FROM[0])].count("\n") + 1
-        assert diagnostic["code"] == "WPHX2002", diagnostic
+        # The block wrapper rule's own code (PluginErrors.BlockRootNotOneElement), in place of the compile's WPHX2002.
+        assert diagnostic["code"] == "WPHX7401", diagnostic
         assert f"src/recipe/cards/markup/LatestRecipesList.hx:{line}:" in text and ROOT_MESSAGE in text, text
         assert plugin_production.output_snapshot(project) == before
     finally:

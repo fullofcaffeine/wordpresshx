@@ -5,7 +5,8 @@ import wordpresshx.cli.SourcePosition;
 import wordpresshx.cli.SourcePosition.SourceOrigin;
 
 /**
-	Prints what HaxeReport reads from hand-written Haxe 4.3 output, for
+	Prints what HaxeReport reads from hand-written Haxe 4.3 output, with the
+	code, problem and fix of an error that has a code, for
 	packages/cli/scripts/test-diagnostic-positions.py to compare with
 	test/haxe-report/expected/reports.txt. The locator stands in for
 	CompilerOutput: the project is /project, its state root .wphx, a build
@@ -53,6 +54,11 @@ final class PrintReports {
 			+ "/project/.wphx/bootstrap/project.hxml:2: characters 1-5 : WPHX2000 unknown flag\n"
 			+ "/stage/source/wordpresshx/WordPress.hx:120: characters 5-9 : generated\n"
 			+ "/opt/haxe/haxe_libraries/tink_core/src/tink/core/Future.hx:30: characters 2-12 : external\n"},
+		{name: "the code and the fix of a WordPressHx compile-time check, and messages that only look like one",
+			output: "/project/src/a/Site.hx:6: characters 3-40 : WPHX7009: WordPress.plugin updateUri `http://a` is not an https URI. Fix: Use an https URI. Fix: or none.\n"
+			+ "/project/src/a/Site.hx:7: characters 3-10 : WPHX7031: A check without a fix.\n"
+			+ "/project/src/a/Site.hx:8: characters 3-10 : WPHX70310: five digits. Fix: no code.\n"
+			+ "/project/src/a/Site.hx:9: characters 3-10 : Error WPHX7001: not at the start. Fix: no code.\n"},
 		{
 			name: "a Windows drive letter in the path",
 			output: "C:\\work\\src\\a\\Main.hx:5: characters 2-4 : Unknown identifier : x\n"
@@ -97,6 +103,11 @@ final class PrintReports {
 			for (error in HaxeReport.read(item.output, locate)) {
 				lines.push(describe(error.position));
 				lines.push("  " + error.message);
+				if (error.code != null) {
+					lines.push("  code=" + error.code);
+					lines.push("  problem=" + error.problem);
+					lines.push("  fix=" + error.fix);
+				}
 				for (note in error.notes) {
 					lines.push("  ... " + note.message);
 					lines.push("      at " + describe(note.position));
