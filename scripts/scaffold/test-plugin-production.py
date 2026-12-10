@@ -2015,8 +2015,9 @@ def real_wordpress_site_kept(runtime: Runtime, project: Path, site: KeptSite) ->
         finally:
             session.stop(timeout=60)
         assert_site_kept(site.compose_project, site.volume_names)
+        assert not site_file.exists(), "wphx dev wrote new site passwords after WPHX2334"
     finally:
-        hidden.rename(site_file)
+        hidden.replace(site_file)
 
     # What a wphx dev that was killed leaves: its lock, naming a process that
     # has ended, and its Compose file. Neither may stop the next start.

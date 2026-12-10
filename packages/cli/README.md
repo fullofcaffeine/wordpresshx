@@ -729,8 +729,8 @@ and serves the post and the file; a second `wphx dev` in the project gets
 `WPHX2333` while the site keeps running. `wphx dev --fresh` prints a new
 password, refuses the old one, and finds neither the post nor the file. The
 `service-ready` events are checked against `schemas/cli-event.schema.json`.
-Not tested: setting a changed password back, and a change of the pinned
-WordPress or MariaDB image.
+Not tested: setting a changed password back, a `--fresh` start that is tried
+again after a failure, and a change of the pinned WordPress or MariaDB image.
 
 ### Project layout
 
