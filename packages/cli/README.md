@@ -312,7 +312,8 @@ save wait for it would make a one-line change cost that long:
 - **Otherwise, before publishing:** each PHP file that differs from the live
   plugin (every PHP file when no plugin is live) must pass `php -l`. It runs
   with the same `php` on the PATH that runs the gate. A syntax error fails the
-  build with `WPHX3400`, and nothing is published.
+  build with `WPHX3400`, and nothing is published; so does a missing `php`,
+  which the message names as such.
 - **After publishing:** the full gate runs in the background on exactly the
   published PHP. Meanwhile the generation carries no PHP quality report, and
   its manifest names no PHP quality validator.
@@ -324,10 +325,15 @@ save wait for it would make a one-line change cost that long:
   repeats it after each later build until a gate passes for newer PHP. It
   stores no result, so `wphx build` and `wphx check` run the gate and refuse
   that PHP.
+- **When the gate does not finish:** if it runs past its 120 s limit, or
+  `php` cannot start, there is no verdict. wphx prints `WPHX3402` as a
+  warning, not as a finding, and runs the gate again after the next build.
 - **When a newer publish replaces the PHP while a gate still runs:** wphx
-  stops that run and its PHP processes. A stopped run, or one whose PHP is no
-  longer live, stores nothing and reports nothing. Ctrl-C stops a running
-  gate too.
+  stops that run and its PHP processes (SIGTERM, then SIGKILL after 3 s). A
+  stopped run, or one whose PHP is no longer live, stores nothing and reports
+  nothing. Ctrl-C stops a running gate too. A run keeps every temporary file,
+  also those of the PHP tools, in one private directory that wphx removes when
+  the run ends, however it ends.
 
 So the dev site can run PHP that has not passed the full gate yet. Generated
 PHP that fails it is a WordPressHx bug. The failures that can break the site
@@ -380,6 +386,13 @@ project-bound Haxe wait cache when its lease is safe, watches the authenticated
 effective-input graph, and serializes coalesced rebuilds. Failed rebuilds keep
 the exact last-good manifest live. `wphx dev --services=none` is the explicit
 compile/watch-only form.
+
+A new file-system subscription can miss a change made in its first moments
+(on macOS, FSEvents starts delivering a little after the subscription is
+made). So whenever `wphx dev` adds subscriptions, it reads its inputs again
+once they are in place and once more a second later, and builds a change it
+finds there as if the watcher had reported it. A save made right after
+`watch-ready` is therefore built.
 
 After each rebuild, `wphx dev` compares what it built with the live
 generation (whose bytes it first checks against the manifest):

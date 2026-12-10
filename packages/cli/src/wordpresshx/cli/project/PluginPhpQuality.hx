@@ -1,5 +1,6 @@
 package wordpresshx.cli.project;
 
+import haxe.DynamicAccess;
 import haxe.Exception;
 import haxe.Resource;
 import js.lib.Error;
@@ -140,17 +141,36 @@ class PluginPhpQuality {
 		final emission = deferred.emission;
 		final temporaryRoot = Fs.mkdtempSync(Path.join(Os.tmpdir(), TEMPORARY_PREFIX));
 		final pluginRoot = stage(temporaryRoot, emission);
+		// run.php and the tools it starts create their own temporary files (a formatter copy of the PHP, the PHPStan
+		// autoloader, PHPCS caches) below TMPDIR; pointing it into this run's private directory removes them with it, also
+		// when a run is cancelled or stopped before run.php cleans up.
+		final environment = new DynamicAccess<String>();
+		for (name => value in NodeGlobals.process().env) {
+			environment.set(name, value);
+		}
+		for (name in ["TMPDIR", "TMP", "TEMP"]) {
+			environment.set(name, temporaryRoot);
+		}
 		final run = new DeferredPhpQualityRun(ChildProcess.spawn("php", [Path.join(gate.toolRoot, "run.php"), pluginRoot], {
 			cwd: gate.toolRoot,
+			env: environment,
 			// Its own process group, so that a cancelled run stops the PHP tools that run.php starts too.
 			detached: NodeGlobals.process().platform != "win32",
 			stdio: ["ignore", "pipe", "pipe"]
 		}), deferred.stage, GATE_TIMEOUT_MS);
 		run.cleanup = () -> removeTemporary(temporaryRoot);
-		run.finished = (status, stdout, stderr) -> {
+		run.finished = (status, stdout, stderr, startError) -> {
 			if (run.timedOut) {
-				done(Failed(qualityFailure("the pinned PHP quality process did not finish within " + Std.string(Std.int(GATE_TIMEOUT_MS / 1000)) + " s",
-					context, gate.toolRoot, temporaryRoot)));
+				done(Unfinished(unfinished("the PHP quality gate did not finish within " + Std.string(Std.int(GATE_TIMEOUT_MS / 1000))
+					+ " s, so it was stopped")));
+				return;
+			}
+			if (startError != null) {
+				done(Unfinished(unfinished("could not start `php` from PATH to run the PHP quality gate (" + startError + ")")));
+				return;
+			}
+			if (status == null) {
+				done(Unfinished(unfinished("the PHP quality process was stopped by a signal before it finished")));
 				return;
 			}
 			if (status != 0) {
@@ -170,6 +190,12 @@ class PluginPhpQuality {
 			}
 		};
 		return run;
+	}
+
+	static function unfinished(message:String):CliFailure {
+		return new CliFailure("WPHX3402", message, 0, "format-and-static-check", null, [
+			"There is no verdict yet: wphx dev runs the gate again after the next build, and wphx build runs it and waits for it."
+		]);
 	}
 
 	/** The identity of the PHP that the gate checks: each staged file's path and SHA-256. */
@@ -247,7 +273,15 @@ class PluginPhpQuality {
 					timeout: 30000,
 					stdio: ["ignore", "pipe", "pipe"]
 				});
-				if (result.error != null || result.status != 0) {
+				if (result.error != null) {
+					// No exit status: `php` did not run at all, usually because it is not on PATH.
+					throw new CliFailure("WPHX3400",
+						"could not run `php -l` to check the generated PHP before publishing: `php` did not start (" + result.error.message + ")", 6,
+						"format-and-static-check", null, [
+							"Put PHP 8 on PATH as `php` (the PHP that also runs the PHP quality gate), then save again. Nothing was published; the last plugin stays live."
+						]);
+				}
+				if (result.status != 0) {
 					final transcript = StringTools.trim(Std.string(result.stdout) + "\n" + Std.string(result.stderr));
 					final redacted = StringTools.replace(transcript, Path.join(temporaryRoot, file.relativePath), file.relativePath);
 					throw new CliFailure("WPHX3400",

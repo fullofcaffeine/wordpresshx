@@ -1,5 +1,6 @@
 package wordpresshx.cli.project;
 
+import haxe.Exception;
 import haxe.Timer;
 import js.lib.Error;
 import js.node.child_process.ChildProcess as NodeChildProcess;
@@ -28,27 +29,38 @@ class DeferredPhpQuality {
 	}
 }
 
-/** The verdict of a deferred gate that ran to the end. */
+/** How a background gate run ended, unless it was cancelled. */
 enum DeferredPhpQualityOutcome {
 	/** The gate passed; the result carries the receipt to store. */
 	Passed(result:PluginPhpQualityResult);
 
-	/** The gate failed or did not finish in time; the failure names the tool's findings. */
+	/** The gate ran to the end and failed; the failure carries the tools' findings. */
 	Failed(failure:CliFailure);
+
+	/**
+		There is no verdict: the gate did not finish within its time limit, or
+		its process could not start or was stopped by a signal. `wphx dev` runs
+		it again after the next build.
+	**/
+	Unfinished(failure:CliFailure);
 }
 
 /**
 	One background run of the pinned gate. `finished` is called once when
-	the process ends, with its exit status (-1 when it could not start or was
-	stopped by a signal) and its output, unless the run was cancelled first.
+	the process ends, with its exit status (null when it could not start or
+	was stopped by a signal), its output and, when it could not start, why;
+	unless the run was cancelled first.
 **/
 class DeferredPhpQualityRun {
+	/** How long a stopped run's processes get to exit on SIGTERM before SIGKILL. */
+	static inline final STOP_GRACE_MS = 3000;
+
 	/** The identity of the PHP this run checks (`DeferredPhpQuality.stage`). */
 	public final stage:String;
 
-	public var finished:Null<(status:Int, stdout:String, stderr:String) -> Void> = null;
+	public var finished:Null<(status:Null<Int>, stdout:String, stderr:String, startError:Null<String>) -> Void> = null;
 
-	/** Called once when the process ends, also after a cancel: removes the run's private files. */
+	/** Called when the process ends, also after a cancel: removes the run's private files (retried once if it fails). */
 	public var cleanup:Null<Void->Void> = null;
 
 	public var timedOut(default, null) = false;
@@ -56,8 +68,10 @@ class DeferredPhpQualityRun {
 
 	final child:NodeChildProcess;
 	final timer:Timer;
+	var killTimer:Null<Timer> = null;
 	var stdout = "";
 	var stderr = "";
+	var startError:Null<String> = null;
 	var ended = false;
 
 	public function new(child:NodeChildProcess, stage:String, timeoutMs:Int) {
@@ -68,8 +82,11 @@ class DeferredPhpQualityRun {
 		child.stdout.on(dataEvent, chunk -> stdout += chunk);
 		child.stderr.setEncoding("utf8");
 		child.stderr.on(dataEvent, chunk -> stderr += chunk);
-		child.once(ChildProcessEvent.Error, (_:Error) -> end(-1));
-		child.once(ChildProcessEvent.Close, (code:Null<Int>, _:Null<String>) -> end(code == null ? -1 : code));
+		child.once(ChildProcessEvent.Error, (error:Error) -> {
+			startError = error.message;
+			end(null);
+		});
+		child.once(ChildProcessEvent.Close, (code:Null<Int>, _:Null<String>) -> end(code));
 		timer = Timer.delay(() -> {
 			timedOut = true;
 			stop();
@@ -85,33 +102,58 @@ class DeferredPhpQualityRun {
 		stop();
 	}
 
+	/** SIGTERM to the run's process group, then SIGKILL to what is left of it after a grace period, as ManagedCompiler does. */
 	function stop():Void {
+		signal("SIGTERM");
+		if (killTimer == null) {
+			killTimer = Timer.delay(() -> signal("SIGKILL"), STOP_GRACE_MS);
+		}
+	}
+
+	function signal(name:String):Void {
 		final pid = child.pid;
 		try {
 			if (NodeGlobals.process().platform != "win32" && pid != null) {
-				// The run has its own process group: stop run.php and the tools it started.
-				NodeGlobals.process().kill(-pid, "SIGTERM");
+				// The run has its own process group: reach run.php and the tools it started.
+				NodeGlobals.process().kill(-pid, name);
 			} else {
-				child.kill("SIGTERM");
+				child.kill(name);
 			}
 		} catch (_:Error) {
 			// The group has already exited.
 		}
 	}
 
-	function end(status:Int):Void {
+	function end(status:Null<Int>):Void {
 		if (ended) {
 			return;
 		}
 		ended = true;
 		timer.stop();
-		final remove = cleanup;
-		if (remove != null) {
-			remove();
-		}
+		removeFiles(true);
 		final callback = finished;
 		if (!cancelled && callback != null) {
-			callback(status, stdout, stderr);
+			callback(status, stdout, stderr, startError);
+		}
+	}
+
+	/** A tool that is still exiting can write while the files are removed; then they are removed once more after the grace period. */
+	function removeFiles(retry:Bool):Void {
+		final remove = cleanup;
+		if (remove == null) {
+			return;
+		}
+		final again = () -> {
+			if (retry) {
+				Timer.delay(() -> removeFiles(false), STOP_GRACE_MS + 500);
+			}
+		};
+		try {
+			remove();
+		} catch (_:Exception) {
+			again();
+		} catch (_:Error) {
+			again();
 		}
 	}
 }

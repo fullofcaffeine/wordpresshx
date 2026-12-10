@@ -129,9 +129,21 @@ not project configuration. The CLI embeds the exact policy files, verifies the
 installed tool bundle beside its executable byte-for-byte, writes the complete
 in-memory emission into a private stage, and runs syntax lint, formatter
 stability, WordPress Coding Standards and security sniffs, PHP 7.4
-compatibility, PHPStan, duplicate-symbol, classmap, and autoload checks. A
-failed check returns `WPHX3400`, redacts private paths, and never gives the
-artifact owner publication authority.
+compatibility, PHPStan, duplicate-symbol, classmap, and autoload checks. In
+`wphx build`, `wphx build --dry-run` and `wphx check`, a failed check returns
+`WPHX3400`, redacts private paths, and never gives the artifact owner
+publication authority.
+
+`wphx dev` blocks publication only on syntax: unless a passing result for the
+same PHP is stored, it runs `php -l` on each PHP file that differs from the
+live plugin (a syntax error is `WPHX3400` and publishes nothing), publishes,
+and then runs the full gate in the background on exactly the published PHP. A
+pass stores the reuse receipt (`WPHX3401`); a failure is a `WPHX3400` warning
+that repeats after each build while that PHP is live and stores nothing; a run
+that times out or cannot start (`WPHX3402`) runs again after the next build.
+Until a passing result exists, the dev generation carries no
+`php-quality.json` and names no `wphx.plugin-php-quality` validator, so the
+two paragraphs below describe what `wphx build` publishes.
 
 Public native PHP uses WordPress 7.0 stubs and PHPStan level 6. Private
 compiler-runtime PHP uses level 0 plus an authoritative declaration-matching

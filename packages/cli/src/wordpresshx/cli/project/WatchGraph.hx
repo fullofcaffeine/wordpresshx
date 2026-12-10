@@ -31,9 +31,10 @@ class WatchGraph {
 		this.onProblem = onProblem;
 	}
 
-	public function refresh(context:ProjectContext):Void {
+	/** Subscribe to the effective inputs of `context`; true when a new subscription was made (see DevEngine.scheduleInputCheck). */
+	public function refresh(context:ProjectContext):Bool {
 		if (closed) {
-			return;
+			return false;
 		}
 		rules = readRules(context.effectiveInputs);
 		restartFiles = readRestartFiles(context.effectiveInputs);
@@ -66,6 +67,7 @@ class WatchGraph {
 			addWatcher(absolute);
 		}
 		refreshPollers();
+		return additions.length > 0;
 	}
 
 	public function close():Void {
