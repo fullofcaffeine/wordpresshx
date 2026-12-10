@@ -359,6 +359,13 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WPHX7121: `Hook.filter` registers no callback on `Hooks.theTitle`. Fix: Pass the public static method that "
         "WordPress calls as the second argument, such as `Hook.filter(Hooks.theTitle, Titles.decorate)`.",
     ),
+    # The fix keeps the priority that the entry was written with.
+    "HookWithoutCallbackPriority": (
+        6,
+        "Hook.filter(Hooks.theTitle, null, Priority.Late)",
+        "WPHX7121: `Hook.filter` registers no callback on `Hooks.theTitle`. Fix: Pass the public static method that "
+        "WordPress calls as the second argument, such as `Hook.filter(Hooks.theTitle, Titles.decorate, Priority.Late)`.",
+    ),
     "RuntimePriority": (
         8,
         "late",

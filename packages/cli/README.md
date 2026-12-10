@@ -765,8 +765,8 @@ checked by hand on 2026-12-09, with scratch projects; no test covers them.
 
 An editor asks Haxe about the code at the cursor with display requests
 (`haxe --display`): hover, completion, signature help, go to definition,
-and the usages of a name. Inside `WordPress.plugin` they answer for the
-hooks, the route, the settings page and the options:
+and the usages of a name. Inside `WordPress.plugin` they answer in the
+`hooks`, `routes` and `settings` entries and in the option names:
 
 - Hover on the hook or the callback of any `hooks` entry shows its type,
   as on a route handler or a sanitize method.
@@ -777,6 +777,12 @@ hooks, the route, the settings page and the options:
   documentation of `Hook.filter`.
 - Go to definition and the usages of a callback or of a `Priority`
   constant, such as `Priority.Late`, find them in the entries.
+
+An editor gets these answers only when its Haxe configuration has the
+project API on the class path and the `wordpress-hx-*` defines that wphx
+passes. wphx does not write that configuration yet
+(`wordpresshx-khj.1.12`); until it does, a test sends the requests, not a
+real editor session.
 
 A display request is a compile that does not inline. Except for usages and
 implementations, it also does not type the bodies and field initializers of
@@ -797,9 +803,10 @@ resolves, such as `category: Widgets`, and an editor entry have their types
 in an editor compile; in the server compile a request there answers with
 nothing.
 
-The callback of `Hook.action` and `Hook.filter` is an optional argument, so
-that Haxe accepts an entry that is still being typed. An entry without a
-callback is an error ([`WPHX7121`](#wphx7121)). `Blocks.dynamicBlock`,
+The callback of `Hook.action` and `Hook.filter` is optional in the
+signature only, so that Haxe accepts an entry that is still being typed. A
+build still requires it: an entry without a callback is an error
+([`WPHX7121`](#wphx7121)). `Blocks.dynamicBlock`,
 `Blocks.staticBlock` and `Editor.sidebar` still require their options, so
 completion in their first argument fails with Haxe's "Not enough
 arguments" until the options are written (`wordpresshx-sdk-plan.6.52`).
@@ -809,12 +816,9 @@ requests in the JSON-RPC form that the VS Code Haxe extension uses, each to
 its own Haxe process, to a plugin with five `hooks` entries, a route, a
 settings page and an activation callback, and to the blocks and the
 sidebar of `test/editor-entry` in the server compile and the editor
-compiles. It compares each answer
-with a hand-written one, checks that no display request writes the plugin
-plan, and checks that the diagnostics request reports a filter callback
-without the filtered value. An editor still needs the project API on its
-class path and the `wordpress-hx-*` defines that wphx passes; the project
-does not write that configuration yet (`wordpresshx-khj.1.12`).
+compiles. It compares each answer with a hand-written one, checks that no
+display request writes the plugin plan, and checks that the diagnostics
+request reports a filter callback without the filtered value.
 
 ### Diagnostics and source positions
 

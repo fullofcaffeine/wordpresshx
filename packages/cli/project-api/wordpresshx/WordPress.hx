@@ -450,7 +450,8 @@ final class Hook {
 		```
 
 		`hook` is a field of `Hooks` or `CoreHooks`, or one that
-		`Hook.declareAction` initializes. `callback` is a public static method
+		`Hook.declareAction` initializes. `callback` is required: an entry
+		without one is the error `WPHX7121`. It is a public static method
 		that takes the action's arguments, or only the first ones, then
 		optionally settings classes, and returns `Void`. `priority` is an
 		`Int` literal or a `Priority` constant; it is `Priority.Default`, 10,
@@ -469,7 +470,8 @@ final class Hook {
 		```
 
 		`hook` is a field of `Hooks` or `CoreHooks`, or one that
-		`Hook.declareFilter` initializes. `callback` is a public static method
+		`Hook.declareFilter` initializes. `callback` is required: an entry
+		without one is the error `WPHX7121`. It is a public static method
 		that takes the filtered value, then the filter's other arguments or
 		only the first ones, then optionally settings classes, and returns the
 		filtered value's type. `priority` is an `Int` literal or a `Priority`
@@ -4402,7 +4404,10 @@ final class WordPress {
 		}
 		if (callback == null || isNullLiteral(callback)) {
 			final written = PluginError.quote(ExprTools.toString(hook));
-			final example = label + "(" + written + ", " + (isFilter ? "Titles.decorate" : "Site.onInit") + ")";
+			// The fix keeps a priority that the author wrote.
+			final writtenPriority = priority == null
+				|| isNullLiteral(priority) ? "" : ", " + PluginError.quote(ExprTools.toString(priority));
+			final example = label + "(" + written + ", " + (isFilter ? "Titles.decorate" : "Site.onInit") + writtenPriority + ")";
 			PluginErrors.HookWithoutCallback.fail("`" + label + "` registers no callback on `" + written + "`", example, position);
 		}
 		final contract = hookContract(hook, isFilter, label);
