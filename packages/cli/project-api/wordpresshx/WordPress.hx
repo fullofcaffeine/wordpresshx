@@ -1802,7 +1802,8 @@ final class WordPress {
 				className: method.className,
 				methodName: method.methodName,
 				attributesName: first.name,
-				settings: settingsParameters(method.arguments.slice(1), label, "the block's attributes", expression.pos),
+				settings: settingsParameters(method.arguments.slice(1), "`" + block + "` render function", method.display, "the block's attributes",
+					expression.pos),
 				loader: null,
 				location: method.location
 			};
@@ -1814,7 +1815,8 @@ final class WordPress {
 			className: method.className,
 			methodName: method.methodName,
 			attributesName: first.name,
-			settings: settingsParameters(method.arguments.slice(2), label, "the block's attributes and the loader's result", expression.pos),
+			settings: settingsParameters(method.arguments.slice(2), "`" + block + "` render function", method.display,
+				"the block's attributes and the loader's result", expression.pos),
 			loader: loaded.loader(second.name),
 			location: method.location
 		};
@@ -1897,7 +1899,7 @@ final class WordPress {
 				}
 				{name: argument.name, className: pageClass};
 			}
-		] : settingsParameters(rest, role, "the attributes record", expression.pos);
+		] : settingsParameters(rest, loaderRole, method.display, "the block's attributes", expression.pos);
 		if (isVoid(method.result)) {
 			Context.error(role + " returns Void; it returns the data the markup function takes: " + LOADER_SHAPES, expression.pos);
 		}
@@ -2663,7 +2665,7 @@ final class WordPress {
 			result: Context.getType("Void"),
 			declaration: null
 		};
-		final checked = checkParameters(method.arguments, contract, label, role, method.display, expression.pos);
+		final checked = checkParameters(method.arguments, contract, role, method.display, expression.pos);
 		return {
 			className: method.className,
 			methodName: method.methodName,
@@ -2802,14 +2804,22 @@ final class WordPress {
 		return null;
 	}
 
+	/** A settings page to show in a fix. */
+	static inline final SETTINGS_EXAMPLE = "SettingsPage.of(CardSettings)";
+
+	/** The options of `SettingsPage.of`. */
+	static final SETTINGS_PAGE_OPTIONS = ["title", "sanitize", "intro", "load"];
+
 	/** Type each listed settings page in source order; that order is the Settings menu order. */
 	static function collectSettingsPages(expression:Expr):Array<Collected<PluginSettingsPage>> {
 		final entries = switch expression.expr {
 			case EArrayDecl(values): values;
-			case _: Context.error("WordPress.plugin settings must be an inline array of SettingsPage.of calls", expression.pos);
+			case _:
+				final written = PluginError.quote(ExprTools.toString(expression));
+				PluginErrors.ListNotArrayLiteral.fail("`settings` is `" + written + "`, not an array literal", "settings",
+					"settings: [" + SETTINGS_EXAMPLE + "]", expression.pos);
 		};
 		final pages:Array<Collected<PluginSettingsPage>> = [];
-		final message = "Each WordPress.plugin settings entry must be exactly one SettingsPage.of call";
 		for (entry in entries) {
 			// One report for both refusals: an entry that is not such a call, and one that types without collecting exactly one.
 			final before = pages.length;
@@ -2821,7 +2831,8 @@ final class WordPress {
 					continue;
 				}
 			}
-			Context.error(message, entry.pos);
+			PluginErrors.ListEntryNotDeclaration.fail("`settings` entry `" + PluginError.quote(ExprTools.toString(entry)) +
+				"` is not a `SettingsPage.of` call", SETTINGS_EXAMPLE, entry.pos);
 		}
 		return pages;
 	}
@@ -2830,74 +2841,70 @@ final class WordPress {
 		final position = Context.currentPos();
 		final pages = settingsPageCollection;
 		if (pages == null) {
-			Context.error("SettingsPage.of must be listed in WordPress.plugin({settings: [...]})", position);
+			PluginErrors.DeclarationOutsideList.fail("`SettingsPage.of` is called outside the `settings` of `WordPress.plugin`, so it adds no page",
+				"SettingsPage.of", "settings", position);
 		}
 		final owner = settingsClass(settingsExpr);
 		final className = owner.pack.concat([owner.name]).join(".");
+		final subject = "Settings class `" + className + "`";
+		// The class as the author wrote it, for a fix.
+		final written = PluginError.quote(ExprTools.toString(settingsExpr));
 		final pluginSlug = requiredDefine("wordpress-hx-project-id", position);
 		for (existing in pages) {
 			if (existing.value.className == className) {
-				Context.error("Settings class " + className + " is listed twice; each settings class is one page", settingsExpr.pos);
+				PluginErrors.SettingsClassListedTwice.fail(subject + " is listed twice in `settings`, and each settings class is one page",
+					"SettingsPage.of(" + written + ")", settingsExpr.pos);
 			}
 		}
 		final slug = PluginPlanRules.settingsPageSlug(pluginSlug, className, pages.length == 0);
 		if (slug == null) {
-			Context.error("Settings class "
-				+ className
-				+
-				" is not the first settings page, so its page slug is the plugin slug followed by its name without a final `Settings`, which is empty; name it after what it holds, such as AdvancedSettings for the page `"
-				+ pluginSlug
-				+ "-advanced`",
-				settingsExpr.pos);
+			final problem = subject + " is not the first settings page, so its page slug is the plugin slug and its name without `Settings`, which is empty";
+			PluginErrors.SettingsPageSlugEmpty.fail(problem, className, pluginSlug + "-advanced", settingsExpr.pos);
 		}
 		if (!PluginPlanRules.validSlug(slug)) {
-			Context.error("Settings class "
-				+ className
-				+ " gives the page slug `"
-				+ slug
-				+ "`, which is not lowercase words of letters and digits joined by hyphens; name the class in PascalCase letters and digits",
-				settingsExpr.pos);
+			PluginErrors.SettingsPageSlugCharacter.fail(subject + " gives the page slug `" + PluginError.quote(slug) + "`, which " + slugRule(slug),
+				className, settingsClassName(owner.name, pluginSlug), settingsExpr.pos);
 		}
 		if (PluginPlanRules.coreSettingsGroups().indexOf(slug) >= 0) {
-			Context.error("Settings class "
-				+ className
+			final problem = subject
 				+ " gives the page slug `"
 				+ slug
-				+ "`, a WordPress settings group; saving the page would also save every core option in that group, so the plugin needs another slug",
-				settingsExpr.pos);
+				+ "`, a settings group of WordPress itself, so saving the page would also save that group";
+			PluginErrors.PluginSlugTaken.fail(problem, freeSlug(pluginSlug), settingsExpr.pos);
 		}
 		for (existing in pages) {
 			if (existing.value.slug == slug) {
-				Context.error("Settings classes "
-					+ existing.value.className
-					+ " and "
-					+ className
-					+ " both give the page slug `"
-					+ slug
-					+ "`; WordPress keeps one admin page and one settings group per slug, so rename one of them",
-					settingsExpr.pos);
+				// The class's package names it apart from the other class.
+				final renamed = (owner.pack.length == 0 ? "Other" : upperFirst(owner.pack[owner.pack.length - 1])) + owner.name;
+				final problem = "Settings classes `" + existing.value.className + "` and `" + className + "` both give the page slug `" + slug
+					+ "`, and WordPress keeps one page per slug";
+				PluginErrors.SettingsPageSlugTwice.fail(problem, className, renamed, settingsExpr.pos);
 			}
 		}
+		// The title a page of this class could have, for a fix.
+		final classTitle = PluginPlanRules.settingLabel(owner.name);
 		final values = new Map<String, Expr>();
 		if (options != null && !isNullLiteral(options)) {
 			switch options.expr {
 				case EObjectDecl(fields):
 					for (field in fields) {
-						if (["title", "sanitize", "intro", "load"].indexOf(field.field) < 0) {
-							Context.error("Unknown SettingsPage.of option " + field.field + "; a settings page takes title, sanitize, intro, and load",
-								field.expr.pos);
+						if (SETTINGS_PAGE_OPTIONS.indexOf(field.field) < 0) {
+							PluginErrors.UnknownOption.fail("`SettingsPage.of` has no option `" + field.field + "`", field.field,
+								PluginError.optionChoice(field.field, SETTINGS_PAGE_OPTIONS, "SettingsPage.of"), field.expr.pos);
 						}
 						if (values.exists(field.field)) {
-							Context.error("SettingsPage.of option " + field.field + " may be given once", field.expr.pos);
+							PluginErrors.OptionTwice.fail("`SettingsPage.of` sets `" + field.field + "` twice", field.field, field.expr.pos);
 						}
 						values.set(field.field, field.expr);
 					}
 				case _:
-					Context.error("SettingsPage.of options must be an inline object with title, sanitize, intro, or load", options.pos);
+					PluginErrors.OptionsNotObject.fail("`SettingsPage.of` options are `" + PluginError.quote(ExprTools.toString(options))
+						+ "`, not an object literal",
+						"SettingsPage.of(" + written + ", {title: \"" + classTitle + "\"})", options.pos);
 			}
 		}
 		final collected = settingsFields(owner, className, pluginSlug);
-		final sanitizers = sanitizerExprs(values.get("sanitize"), collected);
+		final sanitizers = sanitizerExprs(values.get("sanitize"), collected, owner.name);
 		final settings:Array<PluginSetting> = [];
 		for (entry in collected) {
 			final setting = entry.value;
@@ -2914,53 +2921,41 @@ final class WordPress {
 			for (existing in pages) {
 				for (other in existing.value.settings) {
 					if (other.name == setting.name) {
-						Context.error("Settings fields "
-							+ simpleName(existing.value.className)
-							+ "."
-							+ other.field
-							+ " and "
-							+ owner.name
-							+ "."
-							+ setting.field
-							+ " both store the option "
-							+ setting.name
-							+ "; WordPress stores one option per name, so rename one field or name its option with @:option(\"...\")",
-							entry.position);
+						final taken = [for (page in pages) for (stored in page.value.settings) stored.name];
+						final prefix = PluginPlanRules.optionPrefix(pluginSlug);
+						final stem = PluginPlanRules.settingOptionName(pluginSlug, lowerFirst(settingsStem(owner.name))).substr(prefix.length);
+						PluginErrors.SettingsOptionTwice.fail("Settings fields `" + simpleName(existing.value.className) + "." + other.field + "` and `"
+							+ owner.name + "." + setting.field + "` both store the option `" + setting.name + "`; WordPress keeps one value per option",
+							setting.field, freeOption([
+								PluginPlanRules.settingOptionName(pluginSlug, setting.field),
+								prefix + stem + "_" + snakeCase(setting.field)
+							], prefix, taken), entry.position);
 					}
 				}
 			}
 		}
 		final titleExpr = values.get("title");
 		final title = if (titleExpr != null) {
-			displayText(titleExpr, "SettingsPage.of title");
+			pageTitle(titleExpr, classTitle);
 		} else if (PluginPlanRules.validDisplayText(pluginName)) {
 			pluginName;
 		} else {
-			Context.error("The plugin name `"
-				+ shown(pluginName)
-				+
-				"` cannot be the settings page title, which WordPress prints as HTML; give the page a title of 1 to 100 letters, digits, spaces, or . , : ; ! ? ( ) ' _ / -",
-				settingsExpr.pos);
+			PluginErrors.TitleFromPluginName.fail(subject + " has no `title`, and the plugin name `" + PluginError.quote(pluginName)
+				+ "`, its title by default, " + displayRule(pluginName),
+				written, plainText(pluginName, classTitle), settingsExpr.pos);
 		};
 		for (existing in pages) {
 			if (existing.value.title == title) {
-				Context.error("Settings pages "
-					+ existing.value.className
-					+ " and "
-					+ className
-					+ " both have the title `"
-					+ title
-					+ "`, so their Settings menu entries would look alike; give "
-					+ (titleExpr == null ? "this page" : "one of them")
-					+ " another title",
-					titleExpr == null ? settingsExpr.pos : titleExpr.pos);
+				final other = classTitle == title ? title + " 2" : classTitle;
+				final problem = "Settings pages `" + existing.value.className + "` and `" + className + "` both have the title `" + PluginError.quote(title)
+					+ "`, so their Settings menu entries would look alike";
+				PluginErrors.SettingsTitleTwice.fail(problem, className, other, titleExpr == null ? settingsExpr.pos : titleExpr.pos);
 			}
 		}
 		final introExpr = values.get("intro");
 		final loadExpr = values.get("load");
 		if (loadExpr != null && introExpr == null) {
-			Context.error("SettingsPage.of load gives the intro its data, but this page has no intro; add intro: with a function of the markup package, or remove load",
-				loadExpr.pos);
+			PluginErrors.LoadWithoutIntro.fail("`SettingsPage.of` sets `load` but no `intro`, and only an intro takes what `load` returns", loadExpr.pos);
 		}
 		final loaded = loadExpr == null ? null : loaderCall(loadExpr, null, "SettingsPage.of load", "`SettingsPage.of` loader", className);
 		final intro = introExpr == null ? null : settingsIntro(introExpr, className, loaded);
@@ -2981,6 +2976,64 @@ final class WordPress {
 		]);
 		pages.push({value: page, position: settingsExpr.pos});
 		return macro wordpresshx.WordPress.SettingsPageRegistration.collected;
+	}
+
+	/**
+		A name for the settings class `name` whose page slug keeps the rules,
+		for a fix: its letters and digits, with the letter after a removed
+		character in capitals, such as `ExtraSettings` for `Extra_Settings`.
+	**/
+	static function settingsClassName(name:String, pluginSlug:String):String {
+		final kept = new StringBuf();
+		var capital = false;
+		for (index in 0...name.length) {
+			final character = name.charAt(index);
+			if (~/^[A-Za-z0-9]$/.match(character)) {
+				kept.add(capital ? character.toUpperCase() : character);
+				capital = false;
+			} else {
+				capital = true;
+			}
+		}
+		final suggestion = upperFirst(kept.toString());
+		final slug = PluginPlanRules.settingsPageSlug(pluginSlug, suggestion, false);
+		return slug != null && PluginPlanRules.validSlug(slug) ? suggestion : "AdvancedSettings";
+	}
+
+	/**
+		A plugin slug like `slug` whose settings page slug and option prefix
+		are not names that WordPress uses itself, for a fix.
+	**/
+	static function freeSlug(slug:String):String {
+		for (candidate in [slug + "-plugin", "my-" + slug]) {
+			if (PluginPlanRules.coreSettingsGroups().indexOf(candidate) < 0
+				&& PluginPlanRules.coreOptionStart(PluginPlanRules.optionPrefix(candidate)) == null) {
+				return candidate;
+			}
+		}
+		return "my-plugin";
+	}
+
+	/** The first of `candidates` that is an option of the plugin (its prefix is `prefix`), not in `taken`, and not used by WordPress; else the last. */
+	static function freeOption(candidates:Array<String>, prefix:String, taken:Array<String>):String {
+		for (candidate in candidates) {
+			if (PluginPlanRules.validOptionName(candidate, prefix)
+				&& taken.indexOf(candidate) < 0
+				&& !PluginPlanRules.coreOption(candidate)) {
+				return candidate;
+			}
+		}
+		return candidates[candidates.length - 1];
+	}
+
+	/** A settings field `name` in snake case, as its option writes it after the plugin's prefix: each capital as `_` and its lowercase letter. */
+	static function snakeCase(name:String):String {
+		return PluginPlanRules.settingOptionName("x", name).substr(PluginPlanRules.optionPrefix("x").length);
+	}
+
+	/** A settings class name without a final `Settings`, as a later page's slug uses it. */
+	static function settingsStem(name:String):String {
+		return StringTools.endsWith(name, "Settings") ? name.substr(0, name.length - "Settings".length) : name;
 	}
 
 	/**
@@ -3100,182 +3153,199 @@ final class WordPress {
 	static function settingsClass(expression:Expr):ClassType {
 		final owner = switch unwrap(Context.typeExpr(expression)).expr {
 			case TTypeExpr(TClassDecl(reference)): reference.get();
-			case _: Context.error("SettingsPage.of takes a settings class, such as SettingsPage.of(CardSettings)", expression.pos);
+			case _:
+				// A class name written in quotes is the one class the author meant.
+				final named = switch expression.expr {
+					case EConst(CString(name, _)) if (PluginPlanRules.whole(~/[A-Za-z_][A-Za-z0-9_.]*/, name)): name;
+					case _: "CardSettings";
+				};
+				final problem = "`SettingsPage.of` is given `" + PluginError.quote(ExprTools.toString(expression)) + "`, not the name of a class";
+				PluginErrors.NotAClass.fail(problem, "SettingsPage.of(" + PluginError.quote(named) + ")", expression.pos);
 		};
 		final className = owner.pack.concat([owner.name]).join(".");
-		final subject = "Settings class " + className;
+		final subject = "Settings class `" + className + "`";
 		final stub = stubModule(owner);
 		if (stub != null) {
-			Context.error("SettingsPage.of names "
-				+ stubDescription(stub)
-				+ "; settings are read on the server, so move the class next to "
-				+ entryClassText(),
+			// Only the server compiles collect settings pages, so a stand-in class here is one of the editor package.
+			final editor = Lambda.find(stubbedPackages, pack -> StringTools.startsWith(stub, pack + ".")) ?? owner.pack.join(".");
+			PluginErrors.CallbackInEditorPackage.fail(subject + " is in the editor package `" + editor + "`, which runs in the browser", className, editor,
 				expression.pos);
 		}
 		if (owner.isExtern || owner.isInterface) {
-			Context.error(subject + " must be an ordinary class, not an extern class or an interface", owner.pos);
+			PluginErrors.RecordClassForm.fail(subject + (owner.isInterface ? " is an interface" : " is an `extern` class"), owner.name, owner.pos);
 		}
-		if (owner.module != className || owner.isPrivate) {
-			Context.error(subject + " must be the primary type of its module, " + className.split(".").join("/") + ".hx", owner.pos);
+		if (owner.module != className) {
+			PluginErrors.CallbackClassNotMain.fail(subject + " is not the main class of its module `" + owner.module + "`", owner.name, owner.name + ".hx",
+				owner.pos);
+		}
+		if (owner.isPrivate) {
+			PluginErrors.CallbackModifier.fail(subject + " is `private`, so the generated PHP cannot build it", "private", className, owner.pos);
 		}
 		if (owner.meta.has(":native")) {
-			Context.error(subject
-				+
-				" must not have @:native: the generated adapter names its PHP class after the Haxe path, and reflaxe.php reads it as a record only without one",
+			PluginErrors.CallbackModifier.fail(subject + " has `@:native`, which renames the PHP class that the generated PHP builds", "@:native", className,
 				owner.pos);
 		}
-		if (Context.getModule(owner.module).length != 1) {
-			Context.error(subject + " must be the only type of its module: its module holds the settings and nothing else", owner.pos);
+		final moduleTypes = Context.getModule(owner.module);
+		if (moduleTypes.length != 1) {
+			final other = Lambda.find([for (type in moduleTypes) moduleTypeName(type)], name -> name != owner.name) ?? owner.name;
+			PluginErrors.SettingsModuleShared.fail(subject + " shares its module with `" + other + "`", other, other + ".hx", owner.pos);
 		}
-		requireProjectSource(sourceLocation(owner.pos).path, subject, expression.pos);
+		requireProjectSource(sourceLocation(owner.pos).path, "Settings class " + className, expression.pos);
 		final markup = markupPackage();
 		if (markup != null && inMarkupPackage(className)) {
-			Context.error(subject
-				+ " is in the markup package "
-				+ markup
-				+ ", which reflaxe.php compiles for server HXX, but the private runtime builds settings objects too; declare it outside "
-				+ markup,
-				owner.pos);
+			PluginErrors.CallbackInMarkupPackage.fail(subject + " is in the markup package `" + markup + "`, which the plugin's other code cannot use",
+				className, markup, owner.pos);
 		}
 		final local = Context.getLocalClass();
 		final editor = local == null ? null : local.get().pack.concat(["editor"]).join(".");
 		if (editor != null && StringTools.startsWith(className, editor + ".")) {
-			Context.error(subject
-				+ " is in the editor package "
-				+ editor
-				+ ", which compiles to the browser; settings are read on the server, so declare it outside "
-				+ editor,
+			PluginErrors.CallbackInEditorPackage.fail(subject + " is in the editor package `" + editor + "`, which runs in the browser", className, editor,
 				owner.pos);
 		}
 		if (!owner.meta.has(":structInit")) {
-			Context.error(subject
-				+
-				" needs @:structInit: the generated adapter builds it with the constructor @:structInit gives it, and a test builds one as an object literal such as {footer: \"Fresh\"}, where left-out fields keep their defaults",
+			PluginErrors.RecordClassForm.fail(subject + " has no `@:structInit`, which gives it the constructor that builds the settings", owner.name,
 				owner.pos);
 		}
 		if (!owner.isFinal) {
-			Context.error(subject + " must be final: a settings class holds exactly its settings", owner.pos);
+			PluginErrors.RecordClassForm.fail(subject + " is not `final`", owner.name, owner.pos);
 		}
-		if (owner.superClass != null || owner.interfaces.length != 0) {
-			Context.error(subject + " must not extend or implement another type: a settings class holds exactly its settings", owner.pos);
+		final parent = owner.superClass;
+		if (parent != null) {
+			final extended = parent.t.get();
+			final path = extended.pack.concat([extended.name]).join(".");
+			PluginErrors.RecordClassParent.fail(subject + " extends `" + path + "`", "extends " + extended.name, className, owner.pos);
+		}
+		if (owner.interfaces.length != 0) {
+			final implemented = owner.interfaces[0].t.get();
+			final path = implemented.pack.concat([implemented.name]).join(".");
+			PluginErrors.RecordClassParent.fail(subject + " implements `" + path + "`", "implements " + implemented.name, className, owner.pos);
 		}
 		if (owner.params.length != 0) {
-			Context.error(subject + " must not have type parameters", owner.pos);
+			final parameters = typeParameters(owner.params);
+			PluginErrors.RecordClassParent.fail(subject + " has the type parameters `" + parameters + "`", parameters, className, owner.pos);
 		}
 		final constructor = owner.constructor;
 		if (constructor != null && !constructor.get().meta.has(":compilerGenerated")) {
-			Context.error(subject + " must not declare a constructor: @:structInit generates the one the adapter calls, which only sets the fields",
-				constructor.get().pos);
+			PluginErrors.SettingsConstructor.fail(subject + " declares its own constructor, where `@:structInit` gives one that only sets the fields",
+				className, constructor.get().pos);
 		}
 		for (field in owner.statics.get()) {
-			Context.error(subject
-				+ " has the static member "
-				+ field.name
-				+ "; a settings class holds only its settings, so move it to another class",
-				field.pos);
+			PluginErrors.RecordClassMember.fail(subject + " has the static member `" + field.name + "`, and a settings class holds only its settings",
+				field.name, field.pos);
 		}
 		if (owner.fields.get().length == 0) {
-			Context.error(subject + " has no fields; each public final field is one setting", owner.pos);
+			PluginErrors.RecordClassEmpty.fail(subject + " has no fields", className, "public final greeting = \"\";", owner.pos);
 		}
 		return owner;
 	}
+
+	/** The name of a type that a module declares. */
+	static function moduleTypeName(type:Type):String {
+		return switch type {
+			case TInst(reference, _): reference.get().name;
+			case TEnum(reference, _): reference.get().name;
+			case TType(reference, _): reference.get().name;
+			case TAbstract(reference, _): reference.get().name;
+			case _: TypeTools.toString(type);
+		};
+	}
+
+	/** The metadata that a settings field takes. */
+	static final SETTING_METADATA = ["@:label", "@:option"];
 
 	/** The settings of a settings class, in declaration order, without their sanitize callbacks; each position is the field's. */
 	static function settingsFields(owner:ClassType, className:String, pluginSlug:String):Array<Collected<PluginSetting>> {
 		final fields = owner.fields.get().copy();
 		fields.sort((left, right) -> Context.getPosInfos(left.pos).min - Context.getPosInfos(right.pos).min);
 		final prefix = PluginPlanRules.optionPrefix(pluginSlug);
+		final stem = PluginPlanRules.settingOptionName(pluginSlug, lowerFirst(settingsStem(owner.name))).substr(prefix.length);
 		final settings:Array<Collected<PluginSetting>> = [];
 		for (field in fields) {
-			final role = "Settings field " + owner.name + "." + field.name;
+			// The field as a report names it, and its name as a fix names it.
+			final shownField = PluginError.quote(owner.name + "." + field.name);
+			final role = "Settings field `" + shownField + "`";
+			final name = PluginError.quote(field.name);
 			for (entry in field.meta.get()) {
 				// Haxe itself records a field's initializer as @:value.
 				if (entry.name != ":label" && entry.name != ":option" && entry.name != ":value") {
-					Context.error("Unknown settings metadata @" + entry.name + " on " + owner.name + "." + field.name
-						+ "; a setting takes @:label(\"...\") and @:option(\"...\")",
-						entry.pos);
+					final metadata = "@" + entry.name;
+					PluginErrors.UnknownSettingMetadata.fail(role + " has the metadata `" + metadata + "`, which a setting does not take", metadata,
+						PluginError.optionChoice(metadata, SETTING_METADATA, owner.name), entry.pos);
 				}
 			}
 			switch field.kind {
 				case FMethod(_):
-					Context.error(role + " is a method; a settings class holds only its settings", field.pos);
+					final problem = "Settings class `" + className + "` has the method `" + field.name + "`, and a settings class holds only its settings";
+					PluginErrors.RecordClassMember.fail(problem, name, field.pos);
 				case FVar(AccNormal, AccCtor | AccNever) if (field.isFinal):
 				case FVar(_, _):
-					Context.error(role + " must be final: settings are read-only where code receives them", field.pos);
+					PluginErrors.RecordFieldNotPublicFinal.fail(role + " is not `final`", name, field.pos);
 			}
 			if (!field.isPublic) {
-				Context.error(role + " must be public: every field of a settings class is a setting", field.pos);
+				PluginErrors.RecordFieldNotPublicFinal.fail(role + " is not `public`", name, field.pos);
 			}
-			checkSettingFieldName(field, role);
-			final type = settingType(field.type, role, field.pos);
+			checkSettingFieldName(field, role, pluginSlug);
+			final type = settingType(field.type, role, name, field.pos);
+			// A default of the field's type, for a fix.
+			final example = type == HookBool ? "false" : "\"\"";
 			final initializer = field.expr();
 			if (initializer == null) {
-				Context.error(role
-					+ " needs a default: write it as the initializer, such as `public final "
-					+ field.name
-					+ " = "
-					+ (type == HookBool ? "false" : "\"\"")
-					+ ";`",
-					field.pos);
+				PluginErrors.RecordFieldWithoutDefault.fail(role + " has no default", "public final " + name + " = " + example + ";", field.pos);
 			}
 			final kind = switch [unwrap(initializer).expr, type] {
 				case [TConst(TString(text)), HookString] if (!PluginPlanRules.printableAscii(text)):
-					// The plan receipt that wphx publishes beside the plugin is canonical printable-ASCII JSON.
-					Context.error(role
-						+
-						"'s default must be printable ASCII in the current profile: the characters from space to ~, so no accented letters, line breaks, or tabs",
-						initializer.pos);
+					final character = firstNonAscii(text);
+					final problem = "The default of settings field `" + shownField + "` has the character `" + character
+						+ "`, which WordPressHx does not write into a default yet";
+					PluginErrors.SettingDefaultNotAscii.fail(problem, character, name, initializer.pos);
 				case [TConst(TString(text)), HookString]: TextSetting(text);
 				case [TConst(TBool(checked)), HookBool]: CheckboxSetting(checked);
-				case _: Context.error(role
-						+ "'s default must be a literal or an inline constant: the plan records it, and WordPress uses it before the option is saved",
-						initializer.pos);
+				case _:
+					final written = PluginError.quote(TypedExprTools.toString(initializer, true));
+					final problem = "The default of settings field `" + shownField + "` is `" + written + "`, not a literal or an inline constant";
+					PluginErrors.RecordDefaultNotConstant.fail(problem, name, example, initializer.pos);
 			};
-			final optionText = metaText(field, ":option", role);
-			final name = optionText == null ? PluginPlanRules.settingOptionName(pluginSlug, field.name) : optionText;
-			if (!PluginPlanRules.validOptionName(name, prefix)) {
-				Context.error(optionText == null ? role
-					+ " stores the option "
-					+ name
-					+ ", which is longer than WordPress's 191 characters; name a shorter option with @:option(\"...\")" : role
-					+ " @:option `"
-					+ shown(name)
-					+ "` must start with `"
-					+ prefix
-					+
-					"` (the plugin slug), use lowercase letters, digits, and underscores, and have at most 191 characters: WordPress asks plugins to prefix the options they own",
-					optionText == null ? field.pos : metaPosition(field, ":option"));
+			final derived = PluginPlanRules.settingOptionName(pluginSlug, field.name);
+			final optionText = metaText(field, ":option", role, "@:option(\"" + derived + "\")");
+			final option = optionText == null ? derived : optionText;
+			final optionPosition = optionText == null ? field.pos : metaPosition(field, ":option");
+			// The options of the fields before this one.
+			final taken = [for (setting in settings) setting.value.name];
+			if (!PluginPlanRules.validOptionName(option, prefix)) {
+				final quoted = PluginError.quote(option);
+				final stored = optionText == null ? "stores the option `" + quoted + "`" : "has `@:option(\"" + quoted + "\")`";
+				PluginErrors.SettingOptionName.fail(role + " " + stored + ", which " + optionRule(option, prefix), name,
+					suggestedOption(option, prefix, field.name), optionPosition);
 			}
-			if (PluginPlanRules.coreOption(name)) {
-				Context.error(role
-					+ " stores the option "
-					+ name
-					+ ", which WordPress itself uses"
-					+ (StringTools.endsWith(name, "user_roles") ? " for the user roles of a site whose table prefix is "
-						+ name.substr(0, name.length - "user_roles".length) : "")
-					+
-					"; saving the page would overwrite it and deleting the plugin would delete it, so rename the field or name another option with @:option(\"...\")",
-					optionText == null ? field.pos : metaPosition(field, ":option"));
+			if (PluginPlanRules.coreOption(option)) {
+				final reserved = PluginPlanRules.coreOptionStart(prefix);
+				if (reserved != null) {
+					final problem = role + " stores the option `" + option + "`, and every option of the plugin `" + pluginSlug + "` starts with `"
+						+ reserved + "`, a start that WordPress keeps for its own options";
+					PluginErrors.PluginSlugTaken.fail(problem, freeSlug(pluginSlug), optionPosition);
+				}
+				final problem = role + " stores the option `" + option + "`, which WordPress itself uses" + coreOptionUse(option);
+				PluginErrors.SettingCoreOption.fail(problem, name, freeOption([derived, derived + "_setting"], prefix, taken), optionPosition);
 			}
 			for (existing in settings) {
-				if (existing.value.name == name) {
-					Context.error("Settings fields " + owner.name + "." + existing.value.field + " and " + owner.name + "." + field.name
-						+ " both store the option " + name + "; WordPress stores one option per name",
-						optionText == null ? field.pos : metaPosition(field, ":option"));
+				if (existing.value.name == option) {
+					final problem = "Settings fields `" + owner.name + "." + existing.value.field + "` and `" + shownField + "` both store the option `"
+						+ option + "`; WordPress keeps one value per option";
+					final other = freeOption([derived, prefix + stem + "_" + snakeCase(field.name)], prefix, taken);
+					PluginErrors.SettingsOptionTwice.fail(problem, name, other, optionPosition);
 				}
 			}
-			final labelText = metaText(field, ":label", role);
-			final label = labelText == null ? PluginPlanRules.settingLabel(field.name) : labelText;
+			final derivedLabel = PluginPlanRules.settingLabel(field.name);
+			final labelText = metaText(field, ":label", role, "@:label(\"" + derivedLabel + "\")");
+			final label = labelText == null ? derivedLabel : labelText;
 			if (!PluginPlanRules.validDisplayText(label)) {
-				Context.error(role
-					+
-					" @:label is printed by WordPress as HTML; use 1 to 100 letters, digits, spaces, or . , : ; ! ? ( ) ' _ / -, with no leading or trailing space",
-					metaPosition(field, ":label"));
+				final problem = "The label `" + PluginError.quote(label) + "` of settings field `" + shownField + "` " + displayRule(label);
+				PluginErrors.DisplayTextNotPlain.fail(problem, plainText(label, derivedLabel), metaPosition(field, ":label"));
 			}
 			settings.push({
 				value: {
 					field: field.name,
-					name: name,
+					name: option,
 					namedOption: optionText != null,
 					label: label,
 					kind: kind,
@@ -3288,47 +3358,133 @@ final class WordPress {
 		return settings;
 	}
 
+	/** How WordPress uses its own option `option`, to follow "which WordPress itself uses" in a report. */
+	static function coreOptionUse(option:String):String {
+		if (!StringTools.endsWith(option, "user_roles")) {
+			return ", so saving the page would overwrite it";
+		}
+		return " for the user roles of a site whose table prefix is `" + option.substr(0, option.length - "user_roles".length) + "`";
+	}
+
+	/** Which rule of an option name `name` of the plugin whose option prefix is `prefix` breaks (PluginPlanRules.validOptionName). */
+	static function optionRule(name:String, prefix:String):String {
+		for (index in 0...name.length) {
+			final character = name.charAt(index);
+			if (!~/^[a-z0-9_]$/.match(character)) {
+				return "has `" + PluginError.quote(character) + "`, which is not a lowercase letter, a digit or `_`";
+			}
+		}
+		if (!StringTools.startsWith(name, prefix)) {
+			return "does not start with the plugin's option prefix `" + prefix + "`";
+		}
+		if (name.length == prefix.length) {
+			return "is only the plugin's option prefix";
+		}
+		if (!~/^[a-z]/.match(name)) {
+			return "starts with `" + name.charAt(0) + "`, not a lowercase letter";
+		}
+		return "has " + name.length + " characters, more than the " + PluginPlanRules.MAX_OPTION_NAME + " that WordPress stores";
+	}
+
+	/** The most characters after the plugin's prefix that a suggested option name has. */
+	static inline final OPTION_SUGGESTION_LENGTH = 40;
+
+	/**
+		An option name for the settings field `field` that keeps the rules,
+		for a fix: `written` in lowercase, with each other character as `_`,
+		after the plugin's prefix `prefix` unless it starts with it, and at
+		most `OPTION_SUGGESTION_LENGTH` characters after the prefix.
+	**/
+	static function suggestedOption(written:String, prefix:String, field:String):String {
+		var rest = ~/[^a-z0-9_]/g.replace(written.toLowerCase(), "_");
+		if (StringTools.startsWith(rest, prefix)) {
+			rest = rest.substr(prefix.length);
+		}
+		rest = ~/_+/g.replace(rest, "_");
+		if (rest.length > OPTION_SUGGESTION_LENGTH) {
+			rest = rest.substr(0, OPTION_SUGGESTION_LENGTH);
+		}
+		rest = ~/^_+|_+$/g.replace(rest, "");
+		return prefix + (rest.length == 0 ? snakeCase(field) : rest);
+	}
+
 	/**
 		A settings field's option is its name in snake case, each capital
 		written as `_` and its lowercase letter, so a name is letters only
 		and never has two capitals in a row: otherwise two fields could store
 		one option, or the option would not read back as the field.
 	**/
-	static function checkSettingFieldName(field:ClassField, role:String):Void {
+	static function checkSettingFieldName(field:ClassField, role:String, pluginSlug:String):Void {
 		final name = field.name;
-		if (~/[0-9]/.match(name)) {
-			Context.error(role + " has a digit in its name; its option is its name in snake case, so a settings field name uses letters only", field.pos);
+		if (PluginPlanRules.validSettingField(name)) {
+			return;
 		}
-		if (~/[A-Z][A-Z]/.match(name)) {
-			// An acronym keeps its first capital, and a capital that starts the next word stays: showURL reads showUrl, HTMLParser HtmlParser.
-			final suggestion = ~/([A-Z])([A-Z]+)(?![a-z])|([A-Z])([A-Z]+)(?=[A-Z][a-z])/g.map(name, run -> {
-				final first = run.matched(1) == null ? run.matched(3) : run.matched(1);
-				final rest = run.matched(2) == null ? run.matched(4) : run.matched(2);
-				return first + rest.toLowerCase();
-			});
-			Context.error(role
-				+ " has two capitals in a row; write "
-				+ suggestion
-				+ ", because its option writes each capital as `_` and its lowercase letter",
-				field.pos);
-		}
-		if (!PluginPlanRules.validSettingField(name)) {
-			Context.error(role + " must be a camelCase name of letters that starts with a lowercase letter", field.pos);
-		}
+		final digit = ~/[0-9]/;
+		final rule = if (digit.match(name)) {
+			"has the digit `" + digit.matched(0) + "`, and a settings field name has letters only";
+		} else if (~/[A-Z][A-Z]/.match(name)) {
+			"has two capitals in a row, which would give it the option `" + PluginError.quote(PluginPlanRules.settingOptionName(pluginSlug, name)) + "`";
+		} else if (!~/^[a-z]/.match(name)) {
+			"starts with `" + PluginError.quote(name.charAt(0)) + "`, not a lowercase letter";
+		} else {
+			"has `" + PluginError.quote(~/[A-Za-z]/g.replace(name, "").charAt(0)) + "`, and a settings field name has letters only";
+		};
+		PluginErrors.SettingFieldName.fail(role + " " + rule, PluginError.quote(name), settingFieldName(name), field.pos);
 	}
 
-	/** The single literal string of a field's `@:label` or `@:option`, or null without one. */
-	static function metaText(field:ClassField, name:String, role:String):Null<String> {
+	/** The digits as a settings field name spells them. */
+	static final DIGIT_WORDS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
+
+	/**
+		A settings field name like `name` that keeps the rules, for a fix:
+		each digit as a word, each character other than a letter left out,
+		with the letter after it in capitals, a run of capitals as one
+		capital and lowercase letters (an acronym keeps its first capital,
+		and a capital that starts the next word stays: `showURL` gives
+		`showUrl`, `HTMLParser` gives `htmlParser`), and the first letter in
+		lowercase.
+	**/
+	static function settingFieldName(name:String):String {
+		final words = new StringBuf();
+		var capital = false;
+		for (index in 0...name.length) {
+			final character = name.charAt(index);
+			final digit = "0123456789".indexOf(character);
+			if (digit >= 0) {
+				words.add(DIGIT_WORDS[digit]);
+				capital = false;
+			} else if (~/^[A-Za-z]$/.match(character)) {
+				words.add(capital ? character.toUpperCase() : character);
+				capital = false;
+			} else {
+				capital = true;
+			}
+		}
+		final collapsed = ~/([A-Z])([A-Z]+)(?![a-z])|([A-Z])([A-Z]+)(?=[A-Z][a-z])/g.map(words.toString(), run -> {
+			final first = run.matched(1) == null ? run.matched(3) : run.matched(1);
+			final rest = run.matched(2) == null ? run.matched(4) : run.matched(2);
+			return first + rest.toLowerCase();
+		});
+		final suggestion = lowerFirst(collapsed);
+		return PluginPlanRules.validSettingField(suggestion) ? suggestion : "setting";
+	}
+
+	/** The single literal string of a field's `@:label` or `@:option`, or null without one; `example` is one to show in a fix. */
+	static function metaText(field:ClassField, name:String, role:String, example:String):Null<String> {
 		final entries = field.meta.extract(name);
 		if (entries.length == 0) {
 			return null;
 		}
+		final metadata = "@" + name;
 		if (entries.length > 1) {
-			Context.error(role + " has @" + name + " more than once", entries[1].pos);
+			PluginErrors.SettingMetadataTwice.fail(role + " has `" + metadata + "` twice", metadata, entries[1].pos);
 		}
 		return switch entries[0].params {
 			case [{expr: EConst(CString(value, _))}]: value;
-			case _: Context.error(role + " @" + name + " takes one literal string", entries[0].pos);
+			case params:
+				final written = metadata + "(" + [for (param in params) ExprTools.toString(param)].join(", ") + ")";
+				PluginErrors.NotStringLiteral.fail(role + " has `" + PluginError.quote(written) + "`, whose value is not one string literal",
+					PluginError.quote(example), entries[0].pos);
 		};
 	}
 
@@ -3337,27 +3493,32 @@ final class WordPress {
 		return entries.length == 0 ? field.pos : entries[0].pos;
 	}
 
-	/** The `sanitize` object of a settings page: one field per setting it sanitizes, named after the settings field. */
-	static function sanitizerExprs(expression:Null<Expr>, settings:Array<Collected<PluginSetting>>):Map<String, Expr> {
+	/** The `sanitize` object of a settings page: one field per setting it sanitizes, named after the settings field. `owner` names the settings class. */
+	static function sanitizerExprs(expression:Null<Expr>, settings:Array<Collected<PluginSetting>>, owner:String):Map<String, Expr> {
 		final result = new Map<String, Expr>();
 		if (expression == null) {
 			return result;
 		}
+		final names = [for (setting in settings) setting.value.field];
 		final fields = switch expression.expr {
 			case EObjectDecl(values): values;
-			case _: Context.error("SettingsPage.of sanitize must be an inline object that maps settings fields to methods, such as {footer: Kitchen.cleanFooter}",
+			case _:
+				final written = PluginError.quote(ExprTools.toString(expression));
+				// A method that the author named stays the method of the example.
+				final method = switch expression.expr {
+					case EField(_, _) | EConst(CIdent(_)): written;
+					case _: "Sanitizers.clean" + upperFirst(names[0]);
+				};
+				PluginErrors.SanitizeNotObject.fail("`sanitize` is `" + written + "`, not an object literal", "sanitize: {" + names[0] + ": " + method + "}",
 					expression.pos);
 		};
 		for (field in fields) {
-			if (!Lambda.exists(settings, setting -> setting.value.field == field.field)) {
-				Context.error("SettingsPage.of sanitize names "
-					+ field.field
-					+ ", which is not a field of the settings class; its fields are "
-					+ [for (setting in settings) setting.value.field].join(", "),
-					field.expr.pos);
+			if (names.indexOf(field.field) < 0) {
+				PluginErrors.SanitizeUnknownField.fail("`sanitize` names `" + field.field + "`, which is not a field of `" + owner + "`", field.field,
+					PluginError.nameChoice(field.field, names), field.expr.pos);
 			}
 			if (result.exists(field.field)) {
-				Context.error("SettingsPage.of sanitize names " + field.field + " twice", field.expr.pos);
+				PluginErrors.OptionTwice.fail("`sanitize` sets `" + field.field + "` twice", field.field, field.expr.pos);
 			}
 			result.set(field.field, field.expr);
 		}
@@ -3377,27 +3538,16 @@ final class WordPress {
 	static function settingsIntro(expression:Expr, className:String, loaded:Null<LoadedCall>):PluginHookCallback {
 		final label = "SettingsPage.of intro";
 		final method = staticMethod(expression, label, "`SettingsPage.of` intro");
+		final subject = "`SettingsPage.of` intro `" + method.display + "`";
 		if (!inMarkupPackage(method.className)) {
-			final pack = markupPackage();
-			Context.error(label
-				+ " "
-				+ method.display
-				+ " must be in the markup package"
-				+ (pack == null ? ", and this build has none" : " " + pack)
-				+ ": only that package compiles server HXX, which escapes every value the page prints",
-				expression.pos);
+			final pack = markupPackage() ?? defaultMarkupPackage();
+			PluginErrors.MarkupOutsidePackage.fail(subject + " is outside the markup package `" + pack + "`, whose markup escapes every value it prints",
+				method.display, pack, expression.pos);
 		}
 		final expected = "(settings:" + simpleName(className) + (loaded == null ? "" : ", data:" + loaded.shown) + "):ServerMarkup";
 		if (!exactly(method.result, isServerMarkup)) {
-			Context.error(label
-				+ " "
-				+ method.display
-				+ " returns "
-				+ TypeTools.toString(method.result)
-				+ ", but the page prints the intro as HTML without escaping it again, so it must return ServerMarkup: "
-				+ method.display
-				+ expected,
-				expression.pos);
+			final problem = subject + " returns `" + TypeTools.toString(method.result) + "`, but the page prints the intro as HTML as it is";
+			PluginErrors.MarkupResultType.fail(problem, method.display, expression.pos);
 		}
 		final arguments = method.arguments;
 		final count = loaded == null ? 1 : 2;
@@ -3406,17 +3556,13 @@ final class WordPress {
 				for (argument in arguments)
 					(argument.opt ? "?" : "") + argument.name + ":" + TypeTools.toString(argument.t)
 			].join(", ") + ")";
-			Context.error(label
-				+ " "
-				+ method.display
-				+ " takes "
-				+ actual
-				+ ", but the page passes its settings object"
-				+ (loaded == null ? "" : " and then the result of its loader " + loaded.display)
-				+ ": "
-				+ method.display
-				+ expected,
-				expression.pos);
+			// The author's own parameter names where the intro has them.
+			final settingsName = arguments.length > 0 ? arguments[0].name : "settings";
+			final dataName = arguments.length > 1 ? arguments[1].name : "data";
+			final parameters = "(" + settingsName + ":" + simpleName(className) + (loaded == null ? "" : ", " + dataName + ":" + loaded.shown) + ")";
+			final passed = "`" + simpleName(className) + "`" + (loaded == null ? "" : " and then what `" + loaded.display + "` returns");
+			PluginErrors.IntroParameters.fail(subject + " takes `" + PluginError.quote(actual) + "`, but the page passes it " + passed, method.display,
+				parameters, expression.pos);
 		}
 		if (loaded != null) {
 			takesLoaded(arguments[1], loaded, label + " " + method.display, method.display, method.display + expected, expression.pos);
@@ -3436,45 +3582,43 @@ final class WordPress {
 		return staticMethod(expression, "SettingsPage.of intro", "`SettingsPage.of` intro").arguments[1].name;
 	}
 
-	/** A sanitize callback has the shape `(value:T) -> T`, with T the settings field's type. */
+	/** A sanitize callback has the shape `(value:T) -> T`, with T the type of the settings field `field`. */
 	static function sanitizer(expression:Expr, field:String, type:PluginHookValue):PluginHookCallback {
 		final label = "SettingsPage.of sanitize " + field;
-		final method = staticMethod(expression, label + " callback", "`" + field + "` sanitize callback");
-		if (inMarkupPackage(method.className)) {
-			Context.error(label
-				+ " callback "
-				+ method.display
-				+ " is in the markup package "
-				+ markupPackage()
-				+ ", which reflaxe.php compiles for server HXX; a sanitize callback returns the value to store, so declare it outside "
-				+ markupPackage(),
+		final role = "`" + field + "` sanitize callback";
+		final method = staticMethod(expression, label + " callback", role);
+		final subject = role + " `" + method.display + "`";
+		final markup = markupPackage();
+		if (markup != null && inMarkupPackage(method.className)) {
+			PluginErrors.CallbackInMarkupPackage.fail(subject + " is in the markup package `" + markup + "`, which only renders HTML", method.display, markup,
 				expression.pos);
 		}
-		if (method.arguments.length != 1) {
-			Context.error(label
-				+ " callback "
-				+ method.display
-				+ " must accept exactly one parameter, the submitted value, and return the value to store",
-				expression.pos);
+		if (method.arguments.length == 0) {
+			PluginErrors.SanitizeWithoutValue.fail(subject + " takes no parameters, but WordPress passes it the submitted value", "value:" + type,
+				method.display, expression.pos);
+		}
+		if (method.arguments.length > 1) {
+			final extra = [for (argument in method.arguments.slice(1)) "`" + argument.name + "`"];
+			final problem = subject + " takes " + count(method.arguments.length, "parameter") + ", but WordPress passes only the submitted value";
+			PluginErrors.TooManyParameters.fail(problem, listed(extra, "and"), method.display, expression.pos);
 		}
 		final argument = method.arguments[0];
+		final parameter = subject + " parameter `" + argument.name + "`";
 		if (argument.opt) {
-			Context.error(label + " callback " + method.display + " parameter " + argument.name + " must be required", expression.pos);
+			PluginErrors.OptionalParameter.fail(parameter + " is optional, but WordPress always passes the submitted value", argument.name, expression.pos);
 		}
 		if (PhpTargetRules.isSuperglobal(argument.name)) {
-			Context.error(label
-				+ " callback "
-				+ method.display
-				+ " parameter "
-				+ argument.name
-				+ " has the name of a PHP superglobal, which PHP does not allow as a parameter; rename it",
+			PluginErrors.SuperglobalParameter.fail(parameter + " has the name of the PHP superglobal `$" + argument.name
+				+ "`, which PHP does not allow as a parameter name", argument.name,
+				StringTools.replace(argument.name, "_", "").toLowerCase(), expression.pos);
+		}
+		final holds = "`" + field + "` holds " + article(type) + " `" + type + "`";
+		if (sanitizeType(argument.t, found -> parameter + " has type `" + found + "`", method.display, expression.pos) != type) {
+			PluginErrors.ParameterTypeDiffers.fail(parameter + " has type `" + TypeTools.toString(argument.t) + "`, but " + holds, argument.name, type,
 				expression.pos);
 		}
-		final accepted = settingType(argument.t, label + " callback " + method.display + " parameter " + argument.name, expression.pos);
-		final result = settingType(method.result, label + " callback " + method.display + " return", expression.pos);
-		if (accepted != type || result != type) {
-			Context.error(label + " callback " + method.display + " is (" + argument.name + ":" + accepted + ") -> " + result + ", but " + field + " is "
-				+ type + ": it must accept and return the " + type + " value to store",
+		if (sanitizeType(method.result, found -> subject + " returns `" + found + "`", method.display, expression.pos) != type) {
+			PluginErrors.SanitizeResultType.fail(subject + " returns `" + TypeTools.toString(method.result) + "`, but " + holds, method.display, type,
 				expression.pos);
 		}
 		return {
@@ -3487,28 +3631,74 @@ final class WordPress {
 		};
 	}
 
-	/** The setting types this profile stores and renders. Typedefs are followed one level at a time, so `Null` is seen before it is unwrapped. */
-	static function settingType(type:Type, role:String, position:Position):PluginHookValue {
+	/**
+		The setting type of a sanitize callback's parameter or result, or
+		null for another type. `has` gives a report its subject and the type
+		it found; a nullable or not yet inferred type fails here.
+	**/
+	static function sanitizeType(type:Type, has:String->String, callback:String, position:Position):Null<PluginHookValue> {
 		return switch type {
-			case TAbstract(reference, _) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
-				Context.error(role + " must not be nullable", position);
+			case TAbstract(reference, [inner]) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
+				PluginErrors.NullableValue.fail(has(TypeTools.toString(type)) + ", which may be null", TypeTools.toString(type), TypeTools.toString(inner),
+					position);
 			case TMono(reference):
 				final bound = reference.get();
-				bound == null ? Context.error(role + " type is not known yet; annotate it", position) : settingType(bound, role, position);
+				bound == null ? PluginErrors.TypeNotKnown.fail(has(TypeTools.toString(type)) + ", which Haxe has not inferred yet", callback,
+					position) : sanitizeType(bound, has, callback, position);
 			case TLazy(resolve):
-				settingType(resolve(), role, position);
+				sanitizeType(resolve(), has, callback, position);
 			case TType(_, _):
-				settingType(Context.follow(type, true), role, position);
+				sanitizeType(Context.follow(type, true), has, callback, position);
+			case _:
+				knownSettingType(type);
+		};
+	}
+
+	/** The types that a setting holds: a text field's `String` and a checkbox's `Bool`. */
+	static final SETTING_TYPES = [HookString, HookBool];
+
+	/** The setting type that `type` is, through typedefs, or null; `Null<T>` is not one. */
+	static function knownSettingType(type:Type):Null<PluginHookValue> {
+		return switch type {
+			case TMono(_) | TLazy(_) | TType(_, _):
+				final next = Context.follow(type, true);
+				next == type ? null : knownSettingType(next);
 			case TInst(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "String"):
 				HookString;
 			case TAbstract(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "Bool"):
 				HookBool;
-			case other:
-				Context.error(role
-					+ " has type "
-					+ TypeTools.toString(other)
-					+ ", which is not a setting type in this profile; use String for a text field or Bool for a checkbox",
-					position);
+			case _:
+				null;
+		};
+	}
+
+	/**
+		The setting type of the settings field that `role` names, whose name
+		`field` a fix names. Typedefs are followed one level at a time, so
+		`Null` is seen before it is unwrapped.
+	**/
+	static function settingType(type:Type, role:String, field:String, position:Position):PluginHookValue {
+		final choices = listed([for (value in SETTING_TYPES) "`" + value + "`"], "or");
+		return switch type {
+			case TAbstract(reference, [inner]) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
+				final known = knownSettingType(inner);
+				PluginErrors.RecordFieldType.fail(role + " has type `" + TypeTools.toString(type) + "`, which may be null", field,
+					known == null ? choices : "`" + known + "`", position);
+			case TMono(reference):
+				final bound = reference.get();
+				bound == null ? PluginErrors.RecordFieldType.fail(role + " has a type that Haxe has not inferred yet", field, choices,
+					position) : settingType(bound, role, field, position);
+			case TLazy(resolve):
+				settingType(resolve(), role, field, position);
+			case TType(_, _):
+				settingType(Context.follow(type, true), role, field, position);
+			case _:
+				final known = knownSettingType(type);
+				if (known == null) {
+					final problem = role + " has type `" + TypeTools.toString(type) + "`, which a settings page has no input for";
+					PluginErrors.RecordFieldType.fail(problem, field, choices, position);
+				}
+				known;
 		};
 	}
 
@@ -3534,34 +3724,65 @@ final class WordPress {
 		};
 	}
 
-	static function literalText(expression:Expr, label:String):String {
-		return switch expression.expr {
+	/**
+		A settings page's `title`: a string literal of text that WordPress
+		may print as HTML (PluginPlanRules.validDisplayText). `fallback` is a
+		title to show in a fix.
+	**/
+	static function pageTitle(expression:Expr, fallback:String):String {
+		final value = switch expression.expr {
 			case EConst(CString(value, _)): value;
-			case _: Context.error(label + " must be a literal string", expression.pos);
+			case _:
+				final problem = "The page title is `" + PluginError.quote(ExprTools.toString(expression)) + "`, not a string literal";
+				PluginErrors.NotStringLiteral.fail(problem, "title: \"" + fallback + "\"", expression.pos);
 		};
-	}
-
-	/** WordPress prints menu titles and field labels as HTML, so they are plain text in a closed alphabet. */
-	static function displayText(expression:Expr, label:String):String {
-		final value = literalText(expression, label);
 		if (!PluginPlanRules.validDisplayText(value)) {
-			Context.error(label
-				+ " is printed by WordPress as HTML; use 1 to 100 letters, digits, spaces, or . , : ; ! ? ( ) ' _ / -, with no leading or trailing space",
+			PluginErrors.DisplayTextNotPlain.fail("The page title `" + PluginError.quote(value) + "` " + displayRule(value), plainText(value, fallback),
 				expression.pos);
 		}
 		return value;
 	}
 
-	/** A rejected value as it appears in a one-line diagnostic: backslashes and line breaks written as escapes. */
-	static function shown(value:String):String {
-		return value.split("\\")
-			.join("\\\\")
-			.split("\n")
-			.join("\\n")
-			.split("\r")
-			.join("\\r")
-			.split("\t")
-			.join("\\t");
+	/** Which rule of the text that WordPress prints as HTML `value` breaks (PluginPlanRules.validDisplayText). */
+	static function displayRule(value:String):String {
+		if (value.length == 0) {
+			return "is empty";
+		}
+		for (index in 0...value.length) {
+			final character = value.charAt(index);
+			if (character != " " && !PluginPlanRules.validDisplayText(character)) {
+				final code = value.charCodeAt(index);
+				final reason = code < 0x20 || code > 0x7e ? "is outside printable ASCII" : "WordPress would print as HTML";
+				return "has `" + PluginError.quote(character) + "`, which " + reason;
+			}
+		}
+		if (StringTools.startsWith(value, " ")) {
+			return "starts with a space";
+		}
+		if (StringTools.endsWith(value, " ")) {
+			return "ends with a space";
+		}
+		return "has " + value.length + " characters, more than " + PluginPlanRules.MAX_DISPLAY_TEXT;
+	}
+
+	/**
+		Text like `value` that WordPress may print as HTML, for a fix: without
+		HTML tags, `&` as `and`, each other character outside the alphabet as
+		a space, with single spaces and at most `PluginPlanRules.MAX_DISPLAY_TEXT`
+		characters; `fallback` when no such text is left.
+	**/
+	static function plainText(value:String, fallback:String):String {
+		final words = StringTools.replace(~/<[^>]*>/g.replace(value, " "), "&", " and ");
+		final kept = new StringBuf();
+		for (index in 0...words.length) {
+			final character = words.charAt(index);
+			kept.add(PluginPlanRules.validDisplayText(character) ? character : " ");
+		}
+		var text = StringTools.trim(~/ +/g.replace(kept.toString(), " "));
+		if (text.length > PluginPlanRules.MAX_DISPLAY_TEXT) {
+			text = StringTools.trim(text.substr(0, PluginPlanRules.MAX_DISPLAY_TEXT));
+		}
+		return PluginPlanRules.validDisplayText(text) ? text : fallback;
 	}
 
 	static function isCall(expression:Expr, method:String):Bool {
@@ -4373,7 +4594,7 @@ final class WordPress {
 			className: method.className,
 			methodName: method.methodName,
 			parameters: parameters,
-			settings: settingsParameters(method.arguments.slice(pathArguments), label + " handler " + method.display, "the route's path values",
+			settings: settingsParameters(method.arguments.slice(pathArguments), "`" + label + "` handler", method.display, "the route's path values",
 				expression.pos),
 			response: result.response,
 			nullable: result.nullable,
@@ -5421,7 +5642,7 @@ final class WordPress {
 	static function staticCallback(expression:Expr, contract:HookContract, label:String):PluginHookCallback {
 		final role = "`" + label + "` callback";
 		final method = staticMethod(expression, label + " callback", role);
-		final checked = checkParameters(method.arguments, contract, label, role, method.display, expression.pos);
+		final checked = checkParameters(method.arguments, contract, role, method.display, expression.pos);
 		return {
 			className: method.className,
 			methodName: method.methodName,
@@ -6363,10 +6584,9 @@ final class WordPress {
 	/**
 		A hook callback takes a prefix of the hook's arguments, then the
 		settings classes it reads (settingsParameters). `role` names the
-		callback in a report, such as "`Hook.filter` callback"; `label` is the
-		older name that settingsParameters reports.
+		callback in a report, such as "`Hook.filter` callback".
 	**/
-	static function checkParameters(arguments:Array<{name:String, opt:Bool, t:Type}>, contract:HookContract, label:String, role:String, display:String,
+	static function checkParameters(arguments:Array<{name:String, opt:Bool, t:Type}>, contract:HookContract, role:String, display:String,
 			position:Position):{parameters:Array<PluginHookParameter>, settings:Array<PluginSettingsParameter>} {
 		final subject = role + " `" + display + "`";
 		final hookArguments = settingsSplit(arguments);
@@ -6418,7 +6638,7 @@ final class WordPress {
 		}
 		return {
 			parameters: parameters,
-			settings: settingsParameters(arguments.slice(hookArguments), label + " callback " + display, "the hook's own arguments", position)
+			settings: settingsParameters(arguments.slice(hookArguments), role, display, "the hook's own arguments", position)
 		};
 	}
 
@@ -6447,45 +6667,54 @@ final class WordPress {
 	}
 
 	/**
-		The settings objects a hook callback, route handler, or render
-		function takes after the values WordPress passes: each a required,
+		The settings objects a hook callback, route handler, render function
+		or loader takes after the values WordPress passes: each a required,
 		non-null parameter of one of the plugin's settings classes, at most
 		once per class. An unknown class, another type, or `Null` fails here.
+		`role` and `display` name the callback, such as "`Hook.filter`
+		callback" and its method; `leading` names what comes first, such as
+		"the hook's own arguments".
 	**/
-	static function settingsParameters(arguments:Array<{name:String, opt:Bool, t:Type}>, role:String, leading:String,
+	static function settingsParameters(arguments:Array<{name:String, opt:Bool, t:Type}>, role:String, display:String, leading:String,
 			position:Position):Array<PluginSettingsParameter> {
 		final settings:Array<PluginSettingsParameter> = [];
 		for (index in 0...arguments.length) {
 			final argument = arguments[index];
-			final subject = role + " parameter " + argument.name;
+			final parameter = role + " `" + display + "` parameter `" + argument.name + "`";
+			final shownType = TypeTools.toString(argument.t);
 			if (!isObjectType(argument.t)) {
-				Context.error(subject
-					+ (index == 0 ? " has type " + TypeTools.toString(argument.t) + ", which is not a settings class" : " follows the settings parameter "
-						+ arguments[0].name)
-					+ "; "
-					+ leading
-					+ " come first and the settings classes after them",
-					position);
+				if (index == 0) {
+					PluginErrors.TooManyParameters.fail(parameter
+						+ ", after "
+						+ leading
+						+ ", has type `"
+						+ shownType
+						+ "`, which is not a settings class",
+						"`"
+						+ argument.name
+						+ "`", display, position);
+				}
+				final problem = parameter + " comes after the settings parameter `" + arguments[0].name + "`, but " + leading + " come first";
+				PluginErrors.SettingsBeforeValue.fail(problem, argument.name, arguments[0].name, position);
 			}
 			final className = classPath(argument.t);
 			if (!Lambda.exists(declaredPages, page -> page.className == className)) {
-				final known = [for (page in declaredPages) page.className];
-				Context.error(subject
-					+ " has type "
-					+ TypeTools.toString(argument.t)
-					+ ", which is not a settings class of the plugin; "
-					+ (known.length == 0 ? "WordPress.plugin lists no settings" : "its settings classes are " + known.join(", "))
-					+ ", and a callback receives only those after the values WordPress passes",
-					position);
+				final known = [for (page in declaredPages) "`" + page.className + "`"];
+				final problem = parameter + " has type `" + shownType + "`, which is not a settings class that `WordPress.plugin` lists";
+				final choice = known.length == 0 ? "a settings class that `WordPress.plugin` lists in `settings`" : listed(known, "or");
+				PluginErrors.SettingsClassNotListed.fail(problem, argument.name, choice, position);
 			}
 			if (argument.opt) {
-				Context.error(subject + " must be required, without a default: the generated adapter always passes the settings", position);
+				PluginErrors.OptionalParameter.fail(parameter + " is optional, but the generated PHP always passes the settings", argument.name, position);
 			}
 			if (!exactly(argument.t, type -> classPath(type) == className)) {
-				Context.error(subject + " must not be nullable: the generated adapter always passes the settings", position);
+				PluginErrors.NullableValue.fail(parameter + " has type `" + shownType + "`, which may be null", shownType, className, position);
 			}
-			if (Lambda.exists(settings, setting -> setting.className == className)) {
-				Context.error(subject + " takes the settings class " + className + " a second time; take it once", position);
+			for (setting in settings) {
+				if (setting.className == className) {
+					PluginErrors.SettingsClassTwice.fail(parameter + " takes `" + className + "` a second time, after `" + setting.name + "`", argument.name,
+						display, position);
+				}
 			}
 			settings.push({name: argument.name, className: className});
 		}

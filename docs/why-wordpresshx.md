@@ -269,7 +269,7 @@ The build writes the WordPress Settings API calls: `add_options_page`, `register
 Unknown metadata on a field, a default that is not a constant, a type other than `String` or `Bool`, two fields that store one option, a field name that would not read back from its option, a sanitize method of the wrong type, and a callback that takes a settings class the plugin does not list are compile errors (`packages/cli/scripts/test-project-api.py`). For example:
 
 ```text
-Settings field AcronymSettings.showURL has two capitals in a row; write showUrl, because its option writes each capital as `_` and its lowercase letter
+WPHX7314: Settings field `AcronymSettings.showURL` has two capitals in a row, which would give it the option `hook_tracer_show_u_r_l`. Fix: Rename `showURL` to `showUrl`.
 ```
 
 `scripts/scaffold/test-plugin-settings.py` checks a settings page in WordPress 7.0 over HTTP: as an administrator and as a subscriber, with a valid and a forged nonce, with the defaults before any save, with a hostile stored value, and with values of another PHP type stored directly. `scripts/examples/test-first-vertical.sh` checks that Recipe Cards' block and `card` route show the saved footer, escaped, and that the cooking time toggles ([Recipe Cards README](../examples/first-vertical/README.md#what-is-checked-and-by-which-command), "What is checked", step 5). Limits today: text fields and checkboxes only, on a page under the Settings menu.

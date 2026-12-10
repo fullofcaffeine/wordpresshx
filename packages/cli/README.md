@@ -889,8 +889,8 @@ fail with the code of their compile, such as `WPHX2002`.
 | <a id="wphx7025"></a>`WPHX7025` | A declaration call is outside the `WordPress.plugin` option that lists it. | Move this `{call}` call into the `{option}` array of `WordPress.plugin`. |
 | <a id="wphx7026"></a>`WPHX7026` | A callback is an anonymous function, a variable, a method of an `extern` class or another expression instead of a named static method. | Declare the callback as a named `public static function` and pass its name. |
 | <a id="wphx7027"></a>`WPHX7027` | A callback is not `public`. | Declare it as `public static function {name}`. |
-| <a id="wphx7028"></a>`WPHX7028` | A callback, or its class, has a modifier, such as `inline`, `private` or `@:native`, that keeps the generated PHP from calling it by its name. | Remove `{modifier}` from the declaration of `{declaration}`. |
-| <a id="wphx7029"></a>`WPHX7029` | A callback is in a class that is not the main class of its module, the class named after its file. | Move the class `{class}` into its own file, `{file}`. |
+| <a id="wphx7028"></a>`WPHX7028` | A callback, its class or a settings class has a modifier, such as `inline`, `private` or `@:native`, that keeps the generated PHP from using it by its name. | Remove `{modifier}` from the declaration of `{declaration}`. |
+| <a id="wphx7029"></a>`WPHX7029` | The class of a callback, or a settings class, is not the main class of its module, the class named after its file. | Move the class `{class}` into its own file, `{file}`. |
 | <a id="wphx7030"></a>`WPHX7030` | A callback, or its class, has type parameters. | Remove the type parameters from `{declaration}`. |
 | <a id="wphx7031"></a>`WPHX7031` | A callback has the name of a method that the generated PHP declares itself, in any letter case, or a name that starts with `__`. | Rename `{method}`. |
 | <a id="wphx7032"></a>`WPHX7032` | Two different callbacks have one name in any letter case, and the generated PHP needs a method of that name for each. | Rename `{method}`. |
@@ -911,6 +911,16 @@ fail with the code of their compile, such as `WPHX2002`.
 | <a id="wphx7047"></a>`WPHX7047` | A record in a route's answer or a loader's result has an optional field. | Remove the `?` or `@:optional` of `{field}`. |
 | <a id="wphx7048"></a>`WPHX7048` | A record in a route's answer or a loader's result has a property or a method. | Declare `{field}` as a plain `var` or `final` field. |
 | <a id="wphx7049"></a>`WPHX7049` | A route's answer or a loader's result has a type that contains itself, directly or through a generic typedef that grows at each level. | Return a flat `Array` whose items name their parent by ID, instead of nesting `{type}` in itself. |
+| <a id="wphx7050"></a>`WPHX7050` | A declaration that takes a class, such as `SettingsPage.of`, is given something other than the name of a class. | Pass the class by its name, such as `{example}`. |
+| <a id="wphx7051"></a>`WPHX7051` | A settings class or a block's attributes class is not declared as a `@:structInit final class`. | Declare it as `@:structInit final class {name}`. |
+| <a id="wphx7052"></a>`WPHX7052` | A settings class or a block's attributes class extends a class, implements an interface or has type parameters. | Remove `{clause}` from `{class}`. |
+| <a id="wphx7053"></a>`WPHX7053` | A settings class or a block's attributes class has a method or a static member. | Move `{member}` to another class. |
+| <a id="wphx7054"></a>`WPHX7054` | A settings class or a block's attributes class has no fields. | Add a field to `{class}`, such as `{example}`. |
+| <a id="wphx7055"></a>`WPHX7055` | A field of a settings class or a block's attributes class is not `public final`. | Declare it as `public final {field}`. |
+| <a id="wphx7056"></a>`WPHX7056` | A field of a settings class or a block's attributes class has a type that its setting or attribute cannot hold. | Give `{field}` the type {choices}. |
+| <a id="wphx7057"></a>`WPHX7057` | A field of a settings class or a block's attributes class has no default. | Write its default as the initializer, such as `{example}`. |
+| <a id="wphx7058"></a>`WPHX7058` | The default of a field of a settings class or a block's attributes class is not a literal or an inline constant. | Write the default of `{field}` as a literal, such as `{example}`. |
+| <a id="wphx7059"></a>`WPHX7059` | A render function or a settings page intro returns another type than exactly `ServerMarkup`. | Change the return type of `{function}` to `ServerMarkup`. |
 | <a id="wphx7101"></a>`WPHX7101` | A hook is registered or declared as an action when it is a filter, or as a filter when it is an action. | Replace `{used}` with `{other}`. |
 | <a id="wphx7102"></a>`WPHX7102` | One callback is registered twice on one hook at one priority. | Remove this registration of `{callback}`. |
 | <a id="wphx7103"></a>`WPHX7103` | A hook priority is not an `Int` literal or a `Priority` constant. | Replace `{priority}` with an `Int` literal or a `Priority` constant, such as `20` or `Priority.Late`. |
@@ -952,6 +962,32 @@ fail with the code of their compile, such as `WPHX2002`.
 | <a id="wphx7219"></a>`WPHX7219` | A route handler parameter has the name of a variable that the generated PHP of the route uses. | Rename `{parameter}` and its path value, such as to `{name}`. |
 | <a id="wphx7220"></a>`WPHX7220` | A route handler returns something other than a record or an `Array`, which WordPress sends as a JSON object or array. | Change the return type of `{handler}` to a record, such as `{example}`. |
 | <a id="wphx7221"></a>`WPHX7221` | A route's answer holds a settings object, which the route would send to anyone it answers. | Replace `{field}` with fields that hold only the settings the route needs. |
+| <a id="wphx7301"></a>`WPHX7301` | A settings class is listed twice in `settings`. | Remove this `{entry}` entry. |
+| <a id="wphx7302"></a>`WPHX7302` | A settings class after the first is named only `Settings`, so its page slug adds nothing to the plugin slug. | Rename `{class}` after what its page holds, such as `AdvancedSettings` for the page slug `{slug}`. |
+| <a id="wphx7303"></a>`WPHX7303` | A settings class's name gives a page slug with a character other than a lowercase letter, a digit or a hyphen. | Rename `{class}` to `{name}`. |
+| <a id="wphx7304"></a>`WPHX7304` | The plugin slug, which is the slug of the first settings page and the start of every option, is a name that WordPress uses for its own settings. | Set `projectId` in `wordpress-hx.json` to `{slug}`. |
+| <a id="wphx7305"></a>`WPHX7305` | Two settings classes give one page slug. | Rename `{class}`, such as to `{name}`. |
+| <a id="wphx7306"></a>`WPHX7306` | A settings page has no `title`, and the plugin name, its title by default, is not text that a title can hold. | Give the page a title, such as `SettingsPage.of({class}, {title: "{text}"})`. |
+| <a id="wphx7307"></a>`WPHX7307` | Two settings pages have one title. | Give `{class}` another title, such as `title: "{text}"`. |
+| <a id="wphx7308"></a>`WPHX7308` | A settings page title or a field label is empty, has a space at one end, has more than 100 characters, or has a character other than an ASCII letter, a digit, a space or one of `. , : ; ! ? ( ) ' _ / -`. | Write it as `"{text}"`. |
+| <a id="wphx7309"></a>`WPHX7309` | A settings page sets `load` but no `intro`, the only function that takes what `load` returns. | Remove `load`. |
+| <a id="wphx7310"></a>`WPHX7310` | A settings class shares its module with another type. | Move `{type}` into its own file, `{file}`. |
+| <a id="wphx7311"></a>`WPHX7311` | A settings class declares its own constructor. | Remove the constructor of `{class}`. |
+| <a id="wphx7312"></a>`WPHX7312` | A settings field has metadata other than `@:label` and `@:option`. | Rename `{metadata}` to {choice}, or remove it. |
+| <a id="wphx7313"></a>`WPHX7313` | A settings field has `@:label` or `@:option` twice. | Remove one of the two `{metadata}`. |
+| <a id="wphx7314"></a>`WPHX7314` | A settings field name has a digit, two capitals in a row or a character other than a letter, or does not start with a lowercase letter. | Rename `{field}` to `{name}`. |
+| <a id="wphx7315"></a>`WPHX7315` | A text setting's default has a character outside printable ASCII. | Replace `{character}` in the default of `{field}` with printable ASCII characters. |
+| <a id="wphx7316"></a>`WPHX7316` | A setting's option name is not the plugin's option prefix followed by lowercase letters, digits and `_`, at most 191 characters in all. | Name the option of `{field}` with `@:option("{option}")`. |
+| <a id="wphx7317"></a>`WPHX7317` | A setting stores an option that WordPress itself uses. | Store `{field}` in another option, such as with `@:option("{option}")`. |
+| <a id="wphx7318"></a>`WPHX7318` | Two settings fields store one option. | Store `{field}` in another option, such as with `@:option("{option}")`. |
+| <a id="wphx7319"></a>`WPHX7319` | A settings page's `sanitize` is not an object literal that maps settings fields to methods. | Write `sanitize` as an object literal, such as `{example}`. |
+| <a id="wphx7320"></a>`WPHX7320` | A settings page's `sanitize` names a field that its settings class does not have. | Rename `{field}` to {choice}, or remove it. |
+| <a id="wphx7321"></a>`WPHX7321` | A sanitize callback takes no parameter for the submitted value. | Add `{parameter}` as the parameter of `{callback}`. |
+| <a id="wphx7322"></a>`WPHX7322` | A sanitize callback returns another type than the setting it sanitizes holds. | Change the return type of `{callback}` to `{type}`. |
+| <a id="wphx7323"></a>`WPHX7323` | A settings page intro does not take exactly the page's settings class and then, when the page has `load`, what `load` returns. | Change the parameters of `{callback}` to `{parameters}`. |
+| <a id="wphx7324"></a>`WPHX7324` | A callback takes a value that WordPress passes after a settings parameter. | Move `{parameter}` before `{settings}`. |
+| <a id="wphx7325"></a>`WPHX7325` | A callback takes an object whose class is not a settings class that `WordPress.plugin` lists. | Change the type of `{parameter}` to {choice}. |
+| <a id="wphx7326"></a>`WPHX7326` | A callback takes one settings class twice. | Remove `{parameter}` from `{callback}`. |
 | <a id="wphx7401"></a>`WPHX7401` | A dynamic block's render function returns something other than one element. | Wrap what this `return` gives in one element, such as `<section>...</section>`, or return `Markup.empty()` to render nothing. |
 | <a id="wphx7801"></a>`WPHX7801` | `keepDataOnUninstall` is not the literal `true` or `false`. | Write `keepDataOnUninstall: true` or `keepDataOnUninstall: false`. |
 | <a id="wphx7802"></a>`WPHX7802` | `keepDataOnUninstall` is set, but the plugin has no settings to keep. | Remove `keepDataOnUninstall`. |
@@ -2480,21 +2516,33 @@ an object literal, where left-out fields keep their defaults:
 The stock typing compile fails at the class, the field, or the `SettingsPage.of`
 call for:
 
-- unknown metadata on a field (such as `@:lable`), metadata given twice, or
-  metadata that is not one literal string;
-- a field without an initializer, an initializer that is not a constant, a
-  type other than `String` or `Bool` (also `Null<String>`), a field that is
-  not `public final`, a method, a static member, or a constructor of its own;
-- a class that is not `@:structInit`, not final, generic, extends or
-  implements another type, has `@:native`, has no fields, shares its module,
-  or is in the markup or editor package;
-- a text default outside printable ASCII, such as one with a line break (the
-  plan receipt that wphx publishes beside the plugin is printable-ASCII JSON);
-- a field name with a digit or two capitals in a row (`showURL`: the message
-  says to write `showUrl`), or an option name over WordPress's 191
-  characters; an `@:option` without the plugin's prefix;
-- an option that WordPress itself uses, derived or named with `@:option`,
-  in any case: one that the WordPress 7.0 source names literally in an option
+- unknown metadata on a field (such as `@:lable`; [`WPHX7312`](#wphx7312)),
+  metadata given twice ([`WPHX7313`](#wphx7313)), or metadata that is not one
+  literal string ([`WPHX7008`](#wphx7008));
+- a field without an initializer ([`WPHX7057`](#wphx7057)), an initializer
+  that is not a constant ([`WPHX7058`](#wphx7058)), a type other than
+  `String` or `Bool` (also `Null<String>`; [`WPHX7056`](#wphx7056)), a field
+  that is not `public final` ([`WPHX7055`](#wphx7055)), a method or a static
+  member ([`WPHX7053`](#wphx7053)), or a constructor of its own
+  ([`WPHX7311`](#wphx7311));
+- a class that is not `@:structInit` or not final, or is an interface
+  ([`WPHX7051`](#wphx7051)), is generic or extends or implements another type
+  ([`WPHX7052`](#wphx7052)), has `@:native` ([`WPHX7028`](#wphx7028)), has no
+  fields ([`WPHX7054`](#wphx7054)), is not the main class of its module
+  ([`WPHX7029`](#wphx7029)) or shares it ([`WPHX7310`](#wphx7310)), or is in
+  the markup or editor package ([`WPHX7020`](#wphx7020),
+  [`WPHX7021`](#wphx7021)); and a `SettingsPage.of` given something other
+  than a class ([`WPHX7050`](#wphx7050));
+- a text default outside printable ASCII, such as one with a line break
+  ([`WPHX7315`](#wphx7315); the plan receipt that wphx publishes beside the
+  plugin is printable-ASCII JSON);
+- a field name with a digit or two capitals in a row, or that does not start
+  with a lowercase letter ([`WPHX7314`](#wphx7314); for `showURL` the fix
+  says to rename it to `showUrl`), or an option name over WordPress's 191
+  characters or an `@:option` without the plugin's prefix
+  ([`WPHX7316`](#wphx7316); the fix names an option that keeps the rules);
+- an option that WordPress itself uses ([`WPHX7317`](#wphx7317)), derived or
+  named with `@:option`, in any case: one that the WordPress 7.0 source names literally in an option
   function or `populate_options()` (`CoreOptions.hx`, 256 names generated
   from the pinned image; plugin `page` with the field `onFront` would store
   `page_on_front`, and plugin `ftp` with the field `credentials` core's
@@ -2504,15 +2552,32 @@ call for:
   the roles after the site's table prefix (plugin `wp` with
   `@:option("wp_user_roles")`). Saving the page would overwrite such an
   option, and deleting the plugin would delete it. A name that core builds
-  another way is not covered;
-- two fields, in one class or two, that store one option;
-- a class listed twice, two classes that give one page slug (one class name
-  in two packages, or a later class named only `Settings`), a slug that is a
-  WordPress settings group, or two pages with one title;
-- an unknown option, a `sanitize` entry for a field the class does not have,
-  or a sanitize method of another type, in the markup package, or with more
-  than one parameter;
-- a page title or label that WordPress would print as HTML.
+  another way is not covered. When the plugin's option prefix itself starts
+  with `widget_` or `theme_mods_`, no option can avoid it, and the error is
+  [`WPHX7304`](#wphx7304), whose fix names another `projectId`;
+- two fields, in one class or two, that store one option
+  ([`WPHX7318`](#wphx7318));
+- a class listed twice ([`WPHX7301`](#wphx7301)), two classes that give one
+  page slug ([`WPHX7305`](#wphx7305); one class name in two packages), a later
+  class named only `Settings` ([`WPHX7302`](#wphx7302)) or whose name gives a
+  slug with `_` ([`WPHX7303`](#wphx7303)), a first page whose slug, the plugin
+  slug, is a WordPress settings group ([`WPHX7304`](#wphx7304)), or two pages
+  with one title ([`WPHX7307`](#wphx7307));
+- `settings` that is not an array literal ([`WPHX7023`](#wphx7023)), an entry
+  that is not one `SettingsPage.of` call ([`WPHX7024`](#wphx7024)), or a
+  `SettingsPage.of` outside it ([`WPHX7025`](#wphx7025));
+- an unknown option ([`WPHX7007`](#wphx7007)), an option given twice
+  ([`WPHX7006`](#wphx7006)), options or a `sanitize` that are not an object
+  literal ([`WPHX7012`](#wphx7012), [`WPHX7319`](#wphx7319)), a `sanitize`
+  entry for a field the class does not have ([`WPHX7320`](#wphx7320)), or a
+  sanitize method whose parameter or return type is not its field's
+  ([`WPHX7036`](#wphx7036), [`WPHX7322`](#wphx7322)), is nullable
+  ([`WPHX7039`](#wphx7039)), is in the markup package
+  ([`WPHX7020`](#wphx7020)), or that takes no parameter or more than one
+  ([`WPHX7321`](#wphx7321), [`WPHX7033`](#wphx7033));
+- a page title or label that WordPress would print as HTML
+  ([`WPHX7308`](#wphx7308); the fix gives plain text to use instead), or no
+  `title` when the plugin name cannot be one ([`WPHX7306`](#wphx7306)).
 
 The plugin plan records each page's class, and for each setting its field,
 option, kind and default, and its sanitize method. The plan reader checks a
@@ -2526,7 +2591,7 @@ page by page and field by field. The adapter builds settings objects from the
 plan's fields in order, registers the plan's defaults, and calls the plan's
 sanitize methods, so a plan rewritten to swap two fields, change a default or
 a kind, drop or replace a sanitize method, or remove a page fails at the field,
-the `sanitize` entry, or the page (`WPHX5200`). So `WordPress.plugin` must be
+the `sanitize` entry, or the page ([`WPHX7005`](#wphx7005)). So `WordPress.plugin` must be
 declared in the entry point class, the plan must name that file, and the
 check fails when the entry point declares no plugin. The check catches plan
 drift: a stale, edited, or rewritten plan file, or a plan writer that
@@ -2593,9 +2658,10 @@ generated public PHP (`server-hxx-settings-intro` in
 `tooling/php-quality/toolchain.json`).
 
 The stock typing compile fails at the `intro:` value when the function is not
-in the markup package, does not return exactly `ServerMarkup` (a
-`Null<ServerMarkup>` does not), or does not take exactly the page's settings
-class. The plan reader rechecks a rewritten plan, and the reflaxe.php compile
+in the markup package ([`WPHX7037`](#wphx7037)), does not return exactly
+`ServerMarkup` (a `Null<ServerMarkup>` does not; [`WPHX7059`](#wphx7059)), or
+does not take exactly the page's settings class ([`WPHX7323`](#wphx7323)).
+The plan reader rechecks a rewritten plan, and the reflaxe.php compile
 of the markup package checks the function again, so an `#if` that makes it
 return a `String` there fails as `WPHX2002` at the function. Limits: the
 intro is the only server HXX on the page; the fields still render through the
@@ -2606,7 +2672,8 @@ With `load` beside `intro`, the intro also takes the result of a loader, a
 function of the private runtime that may read WordPress, after the settings
 object: `SettingsPage.of(GreetingSettings, {intro: GreetingPage.intro, load: Greeting.recent})`
 with `intro(settings:GreetingSettings, recent:Array<Post>)`. The loader takes
-nothing or the page's settings class. When its result does not match its
+nothing or the page's settings class. A page with `load` but no `intro` is a
+compile error ([`WPHX7309`](#wphx7309)). When its result does not match its
 declared type, the page prints no intro, still prints its form, and reports
 it through `_doing_it_wrong()`. See
 [Data from WordPress: loaders](#data-from-wordpress-loaders).
@@ -2701,12 +2768,14 @@ only path values from the request.
 The stock typing compile fails at the callback or handler reference, or at
 the render function, when a settings parameter:
 
-- has a class that the plugin does not list in `settings` (the message lists
-  the settings classes);
-- comes before a WordPress value, or stands in a filter's first place, where
-  the filtered value must be;
-- is optional, has a default, or is `Null<T>`; or
-- repeats a settings class.
+- has a class that the plugin does not list in `settings`
+  ([`WPHX7325`](#wphx7325); the fix names the settings classes);
+- comes before a WordPress value ([`WPHX7324`](#wphx7324)), or stands in a
+  filter's first place, where the filtered value must be
+  ([`WPHX7117`](#wphx7117));
+- is optional or has a default ([`WPHX7034`](#wphx7034)), or is `Null<T>`
+  ([`WPHX7039`](#wphx7039)); or
+- repeats a settings class ([`WPHX7326`](#wphx7326)).
 
 A route's answer cannot hold a settings object, which it would send to anyone
 it answers: that field is a compile error too ([`WPHX7221`](#wphx7221)).

@@ -1086,74 +1086,72 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "SettingsAcronymField": (
         4,
         "public final showURL = false;",
-        "Settings field AcronymSettings.showURL has two capitals in a row; write showUrl, because its option "
-        "writes each capital as `_` and its lowercase letter",
+        "WPHX7314: Settings field `AcronymSettings.showURL` has two capitals in a row, which would give it the option "
+        "`hook_tracer_show_u_r_l`. Fix: Rename `showURL` to `showUrl`.",
     ),
     "SettingsBadOption": (
         4,
         "@:option",
-        "Settings field BadOptionSettings.siteName @:option `blogname` must start with `hook_tracer_` (the "
-        "plugin slug), use lowercase letters, digits, and underscores, and have at most 191 characters: "
-        "WordPress asks plugins to prefix the options they own",
+        'WPHX7316: Settings field `BadOptionSettings.siteName` has `@:option("blogname")`, which does not start with the '
+        'plugin\'s option prefix `hook_tracer_`. Fix: Name the option of `siteName` with `@:option("hook_tracer_blogname")`.',
     ),
     "SettingsComputedDefault": (
         4,
         "negative.NegativeSettings.defaultText()",
-        "Settings field ComputedDefaultSettings.greeting's default must be a literal or an inline constant: "
-        "the plan records it, and WordPress uses it before the option is saved",
+        "WPHX7058: The default of settings field `ComputedDefaultSettings.greeting` is `negative.NegativeSettings.defaultText()`, "
+        'not a literal or an inline constant. Fix: Write the default of `greeting` as a literal, such as `""`.',
     ),
     "SettingsConstructor": (
         6,
         "lines 6-8",
-        "Settings class negative.settings.ConstructorSettings must not declare a constructor: @:structInit "
-        "generates the one the adapter calls, which only sets the fields",
+        "WPHX7311: Settings class `negative.settings.ConstructorSettings` declares its own constructor, where `@:structInit` "
+        "gives one that only sets the fields. Fix: Remove the constructor of `negative.settings.ConstructorSettings`.",
     ),
     "SettingsDigitField": (
         4,
         'public final line2 = "";',
-        "Settings field DigitSettings.line2 has a digit in its name; its option is its name in snake case, "
-        "so a settings field name uses letters only",
+        "WPHX7314: Settings field `DigitSettings.line2` has the digit `2`, and a settings field name has letters only. "
+        "Fix: Rename `line2` to `lineTwo`.",
     ),
     "SettingsInEditor": (
         4,
         "lines 4-6",
-        "Settings class negative.editor.EditorSettings is in the editor package negative.editor, which "
-        "compiles to the browser; settings are read on the server, so declare it outside negative.editor",
+        "WPHX7021: Settings class `negative.editor.EditorSettings` is in the editor package `negative.editor`, which runs in "
+        "the browser. Fix: Move `negative.editor.EditorSettings` out of `negative.editor`.",
     ),
     "SettingsInMarkup": (
         4,
         "lines 4-6",
-        "Settings class fixture.markup.MarkupSettings is in the markup package fixture.markup, which "
-        "reflaxe.php compiles for server HXX, but the private runtime builds settings objects too; declare "
-        "it outside fixture.markup",
+        "WPHX7020: Settings class `fixture.markup.MarkupSettings` is in the markup package `fixture.markup`, which the "
+        "plugin's other code cannot use. Fix: Move `fixture.markup.MarkupSettings` out of `fixture.markup`.",
     ),
     "SettingsIntField": (
         4,
         "public final count = 3;",
-        "Settings field CountSettings.count has type Int, which is not a setting type in this profile; use "
-        "String for a text field or Bool for a checkbox",
+        "WPHX7056: Settings field `CountSettings.count` has type `Int`, which a settings page has no input for. Fix: Give "
+        "`count` the type `String` or `Bool`.",
     ),
     "SettingsInterface": (
         3,
         "lines 3-5",
-        "Settings class negative.settings.InterfaceSettings must not extend or implement another type: a "
-        "settings class holds exactly its settings",
+        "WPHX7052: Settings class `negative.settings.InterfaceSettings` implements `negative.settings.Titled`. Fix: Remove "
+        "`implements Titled` from `negative.settings.InterfaceSettings`.",
     ),
     # Options that WordPress itself uses (populate_options in WordPress 7.0's
     # wp-admin/includes/schema.php, and WP_Roles's <table prefix>user_roles).
     "SettingsCoreOption": (
         4,
         'public final onFront = "";',
-        "Settings field FrontSettings.onFront stores the option page_on_front, which WordPress itself uses; saving the "
-        "page would overwrite it and deleting the plugin would delete it, so rename the field or name another option "
-        'with @:option("...")',
+        "WPHX7317: Settings field `FrontSettings.onFront` stores the option `page_on_front`, which WordPress itself uses, so "
+        "saving the page would overwrite it. Fix: Store `onFront` in another option, such as with "
+        '`@:option("page_on_front_setting")`.',
     ),
     "SettingsCoreOptionNamed": (
         4,
         "@:option",
-        "Settings field RolesSettings.roles stores the option wp_user_roles, which WordPress itself uses for the user "
-        "roles of a site whose table prefix is wp_; saving the page would overwrite it and deleting the plugin would "
-        'delete it, so rename the field or name another option with @:option("...")',
+        "WPHX7317: Settings field `RolesSettings.roles` stores the option `wp_user_roles`, which WordPress itself uses for the "
+        "user roles of a site whose table prefix is `wp_`. Fix: Store `roles` in another option, such as with "
+        '`@:option("wp_roles")`.',
     ),
     # update_option( 'ftp_credentials', ... ) in WordPress 7.0's
     # wp-admin/includes/file.php (request_filesystem_credentials), outside
@@ -1161,139 +1159,149 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "SettingsCoreOptionFtp": (
         4,
         'public final credentials = "";',
-        "Settings field CredentialsSettings.credentials stores the option ftp_credentials, which WordPress itself uses; "
-        "saving the page would overwrite it and deleting the plugin would delete it, so rename the field or name "
-        'another option with @:option("...")',
+        "WPHX7317: Settings field `CredentialsSettings.credentials` stores the option `ftp_credentials`, which WordPress "
+        "itself uses, so saving the page would overwrite it. Fix: Store `credentials` in another option, such as with "
+        '`@:option("ftp_credentials_setting")`.',
     ),
     # A text default is printable ASCII: the plan receipt beside the plugin is
     # canonical printable-ASCII JSON.
     "SettingsDefaultLineBreak": (
         4,
         '"Hello\\nthere"',
-        "Settings field BrokenDefaultSettings.greeting's default must be printable ASCII in the current profile: the "
-        "characters from space to ~, so no accented letters, line breaks, or tabs",
+        "WPHX7315: The default of settings field `BrokenDefaultSettings.greeting` has the character `\\n`, which "
+        "WordPressHx does not write into a default yet. Fix: Replace `\\n` in the default of `greeting` with printable "
+        "ASCII characters.",
     ),
     "SettingsDefaultNonAscii": (
         4,
         '"Caf\u00e9"',
-        "Settings field AccentSettings.greeting's default must be printable ASCII in the current profile: the "
-        "characters from space to ~, so no accented letters, line breaks, or tabs",
+        "WPHX7315: The default of settings field `AccentSettings.greeting` has the character `\u00e9`, which WordPressHx "
+        "does not write into a default yet. Fix: Replace `\u00e9` in the default of `greeting` with printable ASCII "
+        "characters.",
     ),
     # Names WordPress builds: <taxonomy>_children (wp-includes/taxonomy.php) and
     # widget_<id base> (wp-includes/class-wp-widget.php).
     "SettingsCoreOptionChildren": (
         4,
         'public final children = "";',
-        "Settings field ChildrenSettings.children stores the option category_children, which WordPress itself uses; "
-        "saving the page would overwrite it and deleting the plugin would delete it, so rename the field or name "
-        'another option with @:option("...")',
+        "WPHX7317: Settings field `ChildrenSettings.children` stores the option `category_children`, which WordPress itself "
+        "uses, so saving the page would overwrite it. Fix: Store `children` in another option, such as with "
+        '`@:option("category_children_setting")`.',
     ),
     "SettingsCoreOptionWidget": (
         4,
         'public final title = "";',
-        "Settings field WidgetTitleSettings.title stores the option widget_title, which WordPress itself uses; saving "
-        "the page would overwrite it and deleting the plugin would delete it, so rename the field or name another "
-        'option with @:option("...")',
+        "WPHX7304: Settings field `WidgetTitleSettings.title` stores the option `widget_title`, and every option of the "
+        "plugin `widget` starts with `widget_`, a start that WordPress keeps for its own options. Fix: Set `projectId` in "
+        "`wordpress-hx.json` to `my-widget`.",
     ),
     "SettingsNative": (
         4,
         "lines 4-6",
-        "Settings class negative.settings.NativeSettings must not have @:native: the generated adapter names its PHP "
-        "class after the Haxe path, and reflaxe.php reads it as a record only without one",
+        "WPHX7028: Settings class `negative.settings.NativeSettings` has `@:native`, which renames the PHP class that the "
+        "generated PHP builds. Fix: Remove `@:native` from the declaration of `negative.settings.NativeSettings`.",
     ),
     "SettingsLongOption": (
         4,
         'public final ' + "a" * 185 + ' = "";',
-        "Settings field LongSettings." + "a" * 185 + " stores the option hook_tracer_" + "a" * 185 + ", which is longer "
-        "than WordPress's 191 characters; name a shorter option with @:option(\"...\")",
+        "WPHX7316: Settings field `LongSettings." + "a" * 47 + "...` stores the option `hook_tracer_" + "a" * 48 + "...`, "
+        "which has 197 characters, more than the 191 that WordPress stores. Fix: Name the option of `" + "a" * 60 + "...` "
+        'with `@:option("hook_tracer_' + "a" * 40 + '")`.',
     ),
     "SettingsMarkupLabel": (
         4,
         "@:label",
-        "Settings field MarkupLabelSettings.greeting @:label is printed by WordPress as HTML; use 1 to 100 "
-        "letters, digits, spaces, or . , : ; ! ? ( ) ' _ / -, with no leading or trailing space",
+        "WPHX7308: The label `<b>Greeting</b>` of settings field `MarkupLabelSettings.greeting` has `<`, which WordPress "
+        'would print as HTML. Fix: Write it as `"Greeting"`.',
     ),
     "SettingsMethod": (
         6,
         "lines 6-8",
-        "Settings field MethodSettings.shouted is a method; a settings class holds only its settings",
+        "WPHX7053: Settings class `negative.settings.MethodSettings` has the method `shouted`, and a settings class holds "
+        "only its settings. Fix: Move `shouted` to another class.",
     ),
     "SettingsMissingDefault": (
         4,
         "public final greeting:String;",
-        "Settings field MissingDefaultSettings.greeting needs a default: write it as the initializer, such "
-        'as `public final greeting = "";`',
+        "WPHX7057: Settings field `MissingDefaultSettings.greeting` has no default. Fix: Write its default as the "
+        'initializer, such as `public final greeting = "";`.',
     ),
     "SettingsMutableField": (
         4,
         'public var greeting = "Hello";',
-        "Settings field MutableSettings.greeting must be final: settings are read-only where code receives "
-        "them",
+        "WPHX7055: Settings field `MutableSettings.greeting` is not `final`. Fix: Declare it as `public final greeting`.",
     ),
     "SettingsNoFields": (
         3,
         "class EmptySettings {}",
-        "Settings class negative.settings.EmptySettings has no fields; each public final field is one setting",
+        "WPHX7054: Settings class `negative.settings.EmptySettings` has no fields. Fix: Add a field to "
+        '`negative.settings.EmptySettings`, such as `public final greeting = "";`.',
     ),
     "SettingsNoStructInit": (
         3,
         "lines 3-5",
-        "Settings class negative.settings.PlainSettings needs @:structInit: the generated adapter builds it "
-        "with the constructor @:structInit gives it, and a test builds one as an object literal such as "
-        '{footer: "Fresh"}, where left-out fields keep their defaults',
+        "WPHX7051: Settings class `negative.settings.PlainSettings` has no `@:structInit`, which gives it the constructor "
+        "that builds the settings. Fix: Declare it as `@:structInit final class PlainSettings`.",
     ),
     "SettingsNotFinal": (
         3,
         "lines 3-5",
-        "Settings class negative.settings.OpenSettings must be final: a settings class holds exactly its "
-        "settings",
+        "WPHX7051: Settings class `negative.settings.OpenSettings` is not `final`. Fix: Declare it as "
+        "`@:structInit final class OpenSettings`.",
     ),
     "SettingsNullableField": (
         4,
         'public final note:Null<String> = "x";',
-        "Settings field NullableSettings.note must not be nullable",
+        "WPHX7056: Settings field `NullableSettings.note` has type `Null<String>`, which may be null. Fix: Give `note` the "
+        "type `String`.",
     ),
     "SettingsOptionCollision": (
         5,
         "@:option",
-        "Settings fields CollidingSettings.greeting and CollidingSettings.salutation both store the option "
-        "hook_tracer_greeting; WordPress stores one option per name",
+        "WPHX7318: Settings fields `CollidingSettings.greeting` and `CollidingSettings.salutation` both store the option "
+        "`hook_tracer_greeting`; WordPress keeps one value per option. Fix: Store `salutation` in another option, such as "
+        'with `@:option("hook_tracer_salutation")`.',
     ),
     "SettingsOptionCollisionAcross": (
         5,
         'public final greeting = "";',
-        "Settings fields GreetingSettings.greeting and EchoSettings.greeting both store the option "
-        "hook_tracer_greeting; WordPress stores one option per name, so rename one field or name its option "
-        'with @:option("...")',
+        "WPHX7318: Settings fields `GreetingSettings.greeting` and `EchoSettings.greeting` both store the option "
+        "`hook_tracer_greeting`; WordPress keeps one value per option. Fix: Store `greeting` in another option, such as "
+        'with `@:option("hook_tracer_echo_greeting")`.',
     ),
     "SettingsPrivateField": (
         4,
         'final secret = "x";',
-        "Settings field PrivateFieldSettings.secret must be public: every field of a settings class is a "
-        "setting",
+        "WPHX7055: Settings field `PrivateFieldSettings.secret` is not `public`. Fix: Declare it as `public final secret`.",
     ),
     "SettingsSharedModule": (
         3,
         "lines 3-5",
-        "Settings class negative.settings.SharedSettings must be the only type of its module: its module "
-        "holds the settings and nothing else",
+        "WPHX7310: Settings class `negative.settings.SharedSettings` shares its module with `SharedNote`. Fix: Move "
+        "`SharedNote` into its own file, `SharedNote.hx`.",
     ),
     "SettingsStaticMember": (
         4,
         "public static final LIMIT = 3;",
-        "Settings class negative.settings.StaticSettings has the static member LIMIT; a settings class holds "
-        "only its settings, so move it to another class",
+        "WPHX7053: Settings class `negative.settings.StaticSettings` has the static member `LIMIT`, and a settings class "
+        "holds only its settings. Fix: Move `LIMIT` to another class.",
     ),
     "SettingsTypeParameter": (
         3,
         "lines 3-5",
-        "Settings class negative.settings.GenericSettings must not have type parameters",
+        "WPHX7052: Settings class `negative.settings.GenericSettings` has the type parameters `<T>`. Fix: Remove `<T>` from "
+        "`negative.settings.GenericSettings`.",
     ),
     "SettingsUnknownMetadata": (
         5,
         "@:lable",
-        'Unknown settings metadata @:lable on LabelTypoSettings.greeting; a setting takes @:label("...") and '
-        '@:option("...")',
+        "WPHX7312: Settings field `LabelTypoSettings.greeting` has the metadata `@:lable`, which a setting does not take. "
+        "Fix: Rename `@:lable` to `@:label`, or remove it.",
+    ),
+    "SettingsMetadataTwice": (
+        4,
+        "@:label",
+        "WPHX7313: Settings field `TwiceLabelSettings.greeting` has `@:label` twice. Fix: Remove one of the two `@:label`.",
     ),
     # A settings page: listed once in WordPress.plugin, with a slug, title, options, and
     # sanitize methods WordPress accepts, and adapter names that do not collide.
@@ -1307,44 +1315,47 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "SettingsCoreGroup": (
         9,
         "GreetingSettings",
-        "Settings class negative.settings.GreetingSettings gives the page slug `media`, a WordPress settings "
-        "group; saving the page would also save every core option in that group, so the plugin needs another "
-        "slug",
+        "WPHX7304: Settings class `negative.settings.GreetingSettings` gives the page slug `media`, a settings group of "
+        "WordPress itself, so saving the page would also save that group. Fix: Set `projectId` in `wordpress-hx.json` to "
+        "`media-plugin`.",
     ),
     "SettingsDuplicateTitle": (
         11,
         "negative.settings.AdvancedSettings",
-        "Settings pages negative.settings.GreetingSettings and negative.settings.AdvancedSettings both have "
-        "the title `Hook Tracer`, so their Settings menu entries would look alike; give this page another "
-        "title",
+        "WPHX7307: Settings pages `negative.settings.GreetingSettings` and `negative.settings.AdvancedSettings` both have "
+        "the title `Hook Tracer`, so their Settings menu entries would look alike. Fix: Give "
+        '`negative.settings.AdvancedSettings` another title, such as `title: "Advanced settings"`.',
     ),
     "SettingsEmptyStem": (
         11,
         "negative.settings.Settings",
-        "Settings class negative.settings.Settings is not the first settings page, so its page slug is the "
-        "plugin slug followed by its name without a final `Settings`, which is empty; name it after what it "
-        "holds, such as AdvancedSettings for the page `hook-tracer-advanced`",
+        "WPHX7302: Settings class `negative.settings.Settings` is not the first settings page, so its page slug is the plugin "
+        "slug and its name without `Settings`, which is empty. Fix: Rename `negative.settings.Settings` after what its page "
+        "holds, such as `AdvancedSettings` for the page slug `hook-tracer-advanced`.",
     ),
     "SettingsListedTwice": (
         11,
         "GreetingSettings",
-        "Settings class negative.settings.GreetingSettings is listed twice; each settings class is one page",
+        "WPHX7301: Settings class `negative.settings.GreetingSettings` is listed twice in `settings`, and each settings "
+        "class is one page. Fix: Remove this `SettingsPage.of(GreetingSettings)` entry.",
     ),
     "SettingsMarkupTitle": (
         9,
         '"Greeting & more"',
-        "SettingsPage.of title is printed by WordPress as HTML; use 1 to 100 letters, digits, spaces, or . , "
-        ": ; ! ? ( ) ' _ / -, with no leading or trailing space",
+        "WPHX7308: The page title `Greeting & more` has `&`, which WordPress would print as HTML. Fix: Write it as "
+        '`"Greeting and more"`.',
     ),
     "SettingsNotAClass": (
         9,
         '"GreetingSettings"',
-        "SettingsPage.of takes a settings class, such as SettingsPage.of(CardSettings)",
+        'WPHX7050: `SettingsPage.of` is given `"GreetingSettings"`, not the name of a class. Fix: Pass the class by its '
+        "name, such as `SettingsPage.of(GreetingSettings)`.",
     ),
     "SettingsOutsidePlugin": (
         8,
         "SettingsPage.of(GreetingSettings)",
-        "SettingsPage.of must be listed in WordPress.plugin({settings: [...]})",
+        "WPHX7025: `SettingsPage.of` is called outside the `settings` of `WordPress.plugin`, so it adds no page. Fix: Move "
+        "this `SettingsPage.of` call into the `settings` array of `WordPress.plugin`.",
     ),
     "SettingsRouteCollision": (
         9,
@@ -1356,21 +1367,33 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "SettingsSanitizeArity": (
         10,
         "NegativeSettings.cleanWith",
-        "SettingsPage.of sanitize GreetingSettings.greeting callback negative.NegativeSettings.cleanWith "
-        "must accept exactly one parameter, the submitted value, and return the value to store",
+        "WPHX7033: `GreetingSettings.greeting` sanitize callback `negative.NegativeSettings.cleanWith` takes 2 parameters, "
+        "but WordPress passes only the submitted value. Fix: Remove `suffix` from `negative.NegativeSettings.cleanWith`.",
+    ),
+    "SettingsSanitizeNoValue": (
+        10,
+        "NegativeSettings.defaultText",
+        "WPHX7321: `GreetingSettings.greeting` sanitize callback `negative.NegativeSettings.defaultText` takes no "
+        "parameters, but WordPress passes it the submitted value. Fix: Add `value:String` as the parameter of "
+        "`negative.NegativeSettings.defaultText`.",
+    ),
+    "SettingsSanitizeNotObject": (
+        9,
+        "NegativeSettings.cleanText",
+        "WPHX7319: `sanitize` is `NegativeSettings.cleanText`, not an object literal. Fix: Write `sanitize` as an object "
+        "literal, such as `sanitize: {greeting: NegativeSettings.cleanText}`.",
     ),
     "SettingsSanitizeMarkup": (
         10,
         "fixture.markup.Badge.plain",
-        "SettingsPage.of sanitize GreetingSettings.greeting callback fixture.markup.Badge.plain is in the "
-        "markup package fixture.markup, which reflaxe.php compiles for server HXX; a sanitize callback "
-        "returns the value to store, so declare it outside fixture.markup",
+        "WPHX7020: `GreetingSettings.greeting` sanitize callback `fixture.markup.Badge.plain` is in the markup package "
+        "`fixture.markup`, which only renders HTML. Fix: Move `fixture.markup.Badge.plain` out of `fixture.markup`.",
     ),
     "SettingsSanitizeNullable": (
         10,
         "NegativeSettings.maybeText",
-        "SettingsPage.of sanitize GreetingSettings.greeting callback negative.NegativeSettings.maybeText "
-        "parameter value must not be nullable",
+        "WPHX7039: `GreetingSettings.greeting` sanitize callback `negative.NegativeSettings.maybeText` parameter `value` has "
+        "type `Null<String>`, which may be null. Fix: Change `Null<String>` to `String`.",
     ),
     "SettingsSanitizeReserved": (
         10,
@@ -1381,34 +1404,48 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "SettingsSanitizeReturnType": (
         10,
         "NegativeSettings.isLong",
-        "SettingsPage.of sanitize GreetingSettings.greeting callback negative.NegativeSettings.isLong is "
-        "(value:String) -> Bool, but GreetingSettings.greeting is String: it must accept and return the "
-        "String value to store",
+        "WPHX7322: `GreetingSettings.greeting` sanitize callback `negative.NegativeSettings.isLong` returns `Bool`, but "
+        "`GreetingSettings.greeting` holds a `String`. Fix: Change the return type of `negative.NegativeSettings.isLong` "
+        "to `String`.",
     ),
     "SettingsSanitizeType": (
         10,
         "NegativeSettings.cleanText",
-        "SettingsPage.of sanitize GreetingSettings.shout callback negative.NegativeSettings.cleanText is "
-        "(value:String) -> String, but GreetingSettings.shout is Bool: it must accept and return the Bool "
-        "value to store",
+        "WPHX7036: `GreetingSettings.shout` sanitize callback `negative.NegativeSettings.cleanText` parameter `value` has "
+        "type `String`, but `GreetingSettings.shout` holds a `Bool`. Fix: Change the type of `value` to `Bool`.",
     ),
     "SettingsSanitizeUnknownField": (
         10,
         "NegativeSettings.cleanText",
-        "SettingsPage.of sanitize names greting, which is not a field of the settings class; its fields are "
-        "greeting, shout",
+        "WPHX7320: `sanitize` names `greting`, which is not a field of `GreetingSettings`. Fix: Rename `greting` to "
+        "`greeting`, or remove it.",
     ),
     "SettingsSlugCollision": (
         12,
         "negative.other.AdvancedSettings",
-        "Settings classes negative.settings.AdvancedSettings and negative.other.AdvancedSettings both give "
-        "the page slug `hook-tracer-advanced`; WordPress keeps one admin page and one settings group per "
-        "slug, so rename one of them",
+        "WPHX7305: Settings classes `negative.settings.AdvancedSettings` and `negative.other.AdvancedSettings` both give the "
+        "page slug `hook-tracer-advanced`, and WordPress keeps one page per slug. Fix: Rename "
+        "`negative.other.AdvancedSettings`, such as to `OtherAdvancedSettings`.",
+    ),
+    # A later page's slug is the plugin slug, `-`, and its class name in lowercase words.
+    "SettingsSlugCharacter": (
+        11,
+        "negative.settings.Extra_Settings",
+        "WPHX7303: Settings class `negative.settings.Extra_Settings` gives the page slug `hook-tracer-extra_`, which has "
+        "the character `_`. Fix: Rename `negative.settings.Extra_Settings` to `ExtraSettings`.",
+    ),
+    # Without a title, the page takes the plugin name, which may have a character that a title cannot.
+    "SettingsTitleFromName": (
+        10,
+        "GreetingSettings",
+        "WPHX7306: Settings class `negative.settings.GreetingSettings` has no `title`, and the plugin name `Tom & Jerry`, "
+        "its title by default, has `&`, which WordPress would print as HTML. Fix: Give the page a title, such as "
+        '`SettingsPage.of(GreetingSettings, {title: "Tom and Jerry"})`.',
     ),
     "SettingsUnknownOption": (
         9,
         "fixture.markup.GreetingIntro.render",
-        "Unknown SettingsPage.of option intros; a settings page takes title, sanitize, intro, and load",
+        "WPHX7007: `SettingsPage.of` has no option `intros`. Fix: Rename `intros` to `intro`, or remove it.",
     ),
     # Callbacks take settings classes by type, after the values WordPress passes; a misspelled
     # field is Haxe's own error where it is read.
@@ -1420,9 +1457,9 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "SettingsParameterBeforeArgument": (
         9,
         "noteMenu",
-        "Hook.action callback negative.SettingsParameterBeforeArgument.noteMenu parameter context follows "
-        "the settings parameter settings; the hook's own arguments come first and the settings classes after "
-        "them",
+        "WPHX7324: `Hook.action` callback `negative.SettingsParameterBeforeArgument.noteMenu` parameter `context` comes "
+        "after the settings parameter `settings`, but the hook's own arguments come first. Fix: Move `context` before "
+        "`settings`.",
     ),
     "SettingsParameterFiltered": (
         9,
@@ -1434,28 +1471,29 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "SettingsParameterNullable": (
         9,
         "decorate",
-        "Hook.filter callback negative.SettingsParameterNullable.decorate parameter settings must not be "
-        "nullable: the generated adapter always passes the settings",
+        "WPHX7039: `Hook.filter` callback `negative.SettingsParameterNullable.decorate` parameter `settings` has type "
+        "`Null<negative.settings.GreetingSettings>`, which may be null. Fix: Change "
+        "`Null<negative.settings.GreetingSettings>` to `negative.settings.GreetingSettings`.",
     ),
     "SettingsParameterOptional": (
         9,
         "decorate",
-        "Hook.filter callback negative.SettingsParameterOptional.decorate parameter settings must be "
-        "required, without a default: the generated adapter always passes the settings",
+        "WPHX7034: `Hook.filter` callback `negative.SettingsParameterOptional.decorate` parameter `settings` is optional, "
+        "but the generated PHP always passes the settings. Fix: Remove the `?` or the default value of `settings`.",
     ),
     "SettingsParameterTwice": (
         9,
         "decorate",
-        "Hook.filter callback negative.SettingsParameterTwice.decorate parameter second takes the settings "
-        "class negative.settings.GreetingSettings a second time; take it once",
+        "WPHX7326: `Hook.filter` callback `negative.SettingsParameterTwice.decorate` parameter `second` takes "
+        "`negative.settings.GreetingSettings` a second time, after `first`. Fix: Remove `second` from "
+        "`negative.SettingsParameterTwice.decorate`.",
     ),
     "SettingsParameterUnlisted": (
         10,
         "decorate",
-        "Hook.filter callback negative.SettingsParameterUnlisted.decorate parameter settings has type "
-        "negative.settings.AdvancedSettings, which is not a settings class of the plugin; its settings "
-        "classes are negative.settings.GreetingSettings, and a callback receives only those after the values "
-        "WordPress passes",
+        "WPHX7325: `Hook.filter` callback `negative.SettingsParameterUnlisted.decorate` parameter `settings` has type "
+        "`negative.settings.AdvancedSettings`, which is not a settings class that `WordPress.plugin` lists. Fix: Change "
+        "the type of `settings` to `negative.settings.GreetingSettings`.",
     ),
     # Blocks: names, the render function, and the dynamic block's attributes record.
     "BlocksDuplicateName": (
@@ -1554,9 +1592,9 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "RenderSecondLoaded": (
         18,
         "NegativeViews.loadedTwice",
-        "The render function of hook-tracer/card parameter more has type Array<wordpresshx.api.Post>, which is not a "
-        "settings class; the block's attributes and the loader's result come first and the settings classes after "
-        "them",
+        "WPHX7033: `hook-tracer/card` render function `fixture.markup.NegativeViews.loadedTwice` parameter `more`, after the "
+        "block's attributes and the loader's result, has type `Array<wordpresshx.api.Post>`, which is not a settings "
+        "class. Fix: Remove `more` from `fixture.markup.NegativeViews.loadedTwice`.",
     ),
     "LoaderReturnsStringList": (
         16,
@@ -1669,8 +1707,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "IntroLoadWithoutIntro": (
         9,
         "IntroLoadWithoutIntro.titles",
-        "SettingsPage.of load gives the intro its data, but this page has no intro; add intro: with a function of the "
-        "markup package, or remove load",
+        "WPHX7309: `SettingsPage.of` sets `load` but no `intro`, and only an intro takes what `load` returns. Fix: Remove "
+        "`load`.",
     ),
     "IntroLoaderOtherClass": (
         11,
@@ -1682,9 +1720,10 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "IntroLoadedMissing": (
         10,
         "fixture.markup.GreetingIntro.render",
-        "SettingsPage.of intro fixture.markup.GreetingIntro.render takes (settings:fixture.settings.GreetingSettings), "
-        "but the page passes its settings object and then the result of its loader negative.IntroLoadedMissing.titles: "
-        "fixture.markup.GreetingIntro.render(settings:GreetingSettings, data:Array<fixture.settings.Signature>):ServerMarkup",
+        "WPHX7323: `SettingsPage.of` intro `fixture.markup.GreetingIntro.render` takes "
+        "`(settings:fixture.settings.GreetingSettings)`, but the page passes it `GreetingSettings` and then what "
+        "`negative.IntroLoadedMissing.titles` returns. Fix: Change the parameters of `fixture.markup.GreetingIntro.render` "
+        "to `(settings:GreetingSettings, data:Array<fixture.settings.Signature>)`.",
     ),
     "BlocksRenderHookClash": (
         13,
@@ -1993,15 +2032,15 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "SettingsInEditorStub": (
         9,
         "FAQItem",
-        "SettingsPage.of names fixture.editor.FAQItem, which is browser code that only the editor compile types; "
-        "settings are read on the server, so move the class next to the entry point class",
+        "WPHX7021: Settings class `fixture.editor.FAQItem` is in the editor package `fixture.editor`, which runs in the "
+        "browser. Fix: Move `fixture.editor.FAQItem` out of `fixture.editor`.",
     ),
     "SettingsRenderUnlisted": (
         18,
         "NegativeViews.unlisted",
-        "The render function of hook-tracer/card parameter settings has type negative.settings.AdvancedSettings, "
-        "which is not a settings class of the plugin; its settings classes are negative.settings.GreetingSettings, "
-        "and a callback receives only those after the values WordPress passes",
+        "WPHX7325: `hook-tracer/card` render function `fixture.markup.NegativeViews.unlisted` parameter `settings` has type "
+        "`negative.settings.AdvancedSettings`, which is not a settings class that `WordPress.plugin` lists. Fix: Change "
+        "the type of `settings` to `negative.settings.GreetingSettings`.",
     ),
     "SettingsResponseField": (
         9,
@@ -2015,43 +2054,43 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "SettingsIntroNone": (
         9,
         "fixture.markup.GreetingIntro.none",
-        "SettingsPage.of intro fixture.markup.GreetingIntro.none takes (), but the page passes its settings "
-        "object: fixture.markup.GreetingIntro.none(settings:GreetingSettings):ServerMarkup",
+        "WPHX7323: `SettingsPage.of` intro `fixture.markup.GreetingIntro.none` takes `()`, but the page passes it "
+        "`GreetingSettings`. Fix: Change the parameters of `fixture.markup.GreetingIntro.none` to "
+        "`(settings:GreetingSettings)`.",
     ),
     "SettingsIntroNullable": (
         9,
         "fixture.markup.GreetingIntro.maybe",
-        "SettingsPage.of intro fixture.markup.GreetingIntro.maybe returns "
-        "Null<wordpress.hx.hxx.ServerMarkup>, but the page prints the intro as HTML without escaping it "
-        "again, so it must return ServerMarkup: "
-        "fixture.markup.GreetingIntro.maybe(settings:GreetingSettings):ServerMarkup",
+        "WPHX7059: `SettingsPage.of` intro `fixture.markup.GreetingIntro.maybe` returns "
+        "`Null<wordpress.hx.hxx.ServerMarkup>`, but the page prints the intro as HTML as it is. Fix: Change the return "
+        "type of `fixture.markup.GreetingIntro.maybe` to `ServerMarkup`.",
     ),
     "SettingsIntroOptional": (
         10,
         "fixture.markup.GreetingIntro.optional",
-        "SettingsPage.of intro fixture.markup.GreetingIntro.optional takes "
-        "(?settings:Null<fixture.settings.GreetingSettings>), but the page passes its settings object: "
-        "fixture.markup.GreetingIntro.optional(settings:GreetingSettings):ServerMarkup",
+        "WPHX7323: `SettingsPage.of` intro `fixture.markup.GreetingIntro.optional` takes "
+        "`(?settings:Null<fixture.settings.GreetingSettings>)`, but the page passes it `GreetingSettings`. Fix: Change the "
+        "parameters of `fixture.markup.GreetingIntro.optional` to `(settings:GreetingSettings)`.",
     ),
     "SettingsIntroOtherClass": (
         10,
         "fixture.markup.GreetingIntro.advanced",
-        "SettingsPage.of intro fixture.markup.GreetingIntro.advanced takes "
-        "(settings:fixture.settings.AdvancedSettings), but the page passes its settings object: "
-        "fixture.markup.GreetingIntro.advanced(settings:GreetingSettings):ServerMarkup",
+        "WPHX7323: `SettingsPage.of` intro `fixture.markup.GreetingIntro.advanced` takes "
+        "`(settings:fixture.settings.AdvancedSettings)`, but the page passes it `GreetingSettings`. Fix: Change the "
+        "parameters of `fixture.markup.GreetingIntro.advanced` to `(settings:GreetingSettings)`.",
     ),
     "SettingsIntroOutsidePackage": (
         10,
         "render",
-        "SettingsPage.of intro negative.SettingsIntroOutsidePackage.render must be in the markup package "
-        "fixture.markup: only that package compiles server HXX, which escapes every value the page prints",
+        "WPHX7037: `SettingsPage.of` intro `negative.SettingsIntroOutsidePackage.render` is outside the markup package "
+        "`fixture.markup`, whose markup escapes every value it prints. Fix: Move "
+        "`negative.SettingsIntroOutsidePackage.render` into `fixture.markup`.",
     ),
     "SettingsIntroReturnType": (
         9,
         "fixture.markup.GreetingIntro.plain",
-        "SettingsPage.of intro fixture.markup.GreetingIntro.plain returns String, but the page prints the "
-        "intro as HTML without escaping it again, so it must return ServerMarkup: "
-        "fixture.markup.GreetingIntro.plain(settings:GreetingSettings):ServerMarkup",
+        "WPHX7059: `SettingsPage.of` intro `fixture.markup.GreetingIntro.plain` returns `String`, but the page prints the "
+        "intro as HTML as it is. Fix: Change the return type of `fixture.markup.GreetingIntro.plain` to `ServerMarkup`.",
     ),
     # The private stock compile checks the planned methods by name and type
     # (WordPress.checkPrivateCallbacks), so a rewritten plan cannot turn a WordPress argument
@@ -2410,6 +2449,7 @@ NEGATIVE_PATHS = {
     "SettingsDefaultNonAscii": "src/negative/settings/AccentSettings.hx",
     "SettingsNative": "src/negative/settings/NativeSettings.hx",
     "SettingsMarkupLabel": "src/negative/settings/MarkupLabelSettings.hx",
+    "SettingsMetadataTwice": "src/negative/settings/TwiceLabelSettings.hx",
     "SettingsMethod": "src/negative/settings/MethodSettings.hx",
     "SettingsMissingDefault": "src/negative/settings/MissingDefaultSettings.hx",
     "SettingsMutableField": "src/negative/settings/MutableSettings.hx",

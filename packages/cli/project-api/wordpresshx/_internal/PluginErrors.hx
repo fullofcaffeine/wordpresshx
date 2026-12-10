@@ -131,11 +131,11 @@ final class PluginErrors {
 	public static final CallbackNotPublic = entry1("WPHX7027", "A callback is not `public`", "Declare it as `public static function {name}`");
 
 	public static final CallbackModifier = entry2("WPHX7028",
-		"A callback, or its class, has a modifier, such as `inline`, `private` or `@:native`, that keeps the generated PHP from calling it by its name",
+		"A callback, its class or a settings class has a modifier, such as `inline`, `private` or `@:native`, that keeps the generated PHP from using it by its name",
 		"Remove `{modifier}` from the declaration of `{declaration}`");
 
 	public static final CallbackClassNotMain = entry2("WPHX7029",
-		"A callback is in a class that is not the main class of its module, the class named after its file",
+		"The class of a callback, or a settings class, is not the main class of its module, the class named after its file",
 		"Move the class `{class}` into its own file, `{file}`");
 
 	public static final CallbackTypeParameters = entry1("WPHX7030", "A callback, or its class, has type parameters",
@@ -201,6 +201,38 @@ final class PluginErrors {
 	public static final TypeContainsItself = entry1("WPHX7049",
 		"A route's answer or a loader's result has a type that contains itself, directly or through a generic typedef that grows at each level",
 		"Return a flat `Array` whose items name their parent by ID, instead of nesting `{type}` in itself");
+
+	public static final NotAClass = entry1("WPHX7050",
+		"A declaration that takes a class, such as `SettingsPage.of`, is given something other than the name of a class",
+		"Pass the class by its name, such as `{example}`");
+
+	public static final RecordClassForm = entry1("WPHX7051", "A settings class or a block's attributes class is not declared as a `@:structInit final class`",
+		"Declare it as `@:structInit final class {name}`");
+
+	public static final RecordClassParent = entry2("WPHX7052",
+		"A settings class or a block's attributes class extends a class, implements an interface or has type parameters", "Remove `{clause}` from `{class}`");
+
+	public static final RecordClassMember = entry1("WPHX7053", "A settings class or a block's attributes class has a method or a static member",
+		"Move `{member}` to another class");
+
+	public static final RecordClassEmpty = entry2("WPHX7054", "A settings class or a block's attributes class has no fields",
+		"Add a field to `{class}`, such as `{example}`");
+
+	public static final RecordFieldNotPublicFinal = entry1("WPHX7055", "A field of a settings class or a block's attributes class is not `public final`",
+		"Declare it as `public final {field}`");
+
+	public static final RecordFieldType = entry2("WPHX7056",
+		"A field of a settings class or a block's attributes class has a type that its setting or attribute cannot hold", "Give `{field}` the type {choices}");
+
+	public static final RecordFieldWithoutDefault = entry1("WPHX7057", "A field of a settings class or a block's attributes class has no default",
+		"Write its default as the initializer, such as `{example}`");
+
+	public static final RecordDefaultNotConstant = entry2("WPHX7058",
+		"The default of a field of a settings class or a block's attributes class is not a literal or an inline constant",
+		"Write the default of `{field}` as a literal, such as `{example}`");
+
+	public static final MarkupResultType = entry1("WPHX7059", "A render function or a settings page intro returns another type than exactly `ServerMarkup`",
+		"Change the return type of `{function}` to `ServerMarkup`");
 
 	// WPHX71nn: hooks.
 	public static final HookOtherKind = entry2("WPHX7101",
@@ -335,6 +367,87 @@ final class PluginErrors {
 
 	public static final SettingsInAnswer = entry1("WPHX7221", "A route's answer holds a settings object, which the route would send to anyone it answers",
 		"Replace `{field}` with fields that hold only the settings the route needs");
+
+	// WPHX73nn: settings pages.
+	public static final SettingsClassListedTwice = entry1("WPHX7301", "A settings class is listed twice in `settings`", "Remove this `{entry}` entry");
+
+	public static final SettingsPageSlugEmpty = entry2("WPHX7302",
+		"A settings class after the first is named only `Settings`, so its page slug adds nothing to the plugin slug",
+		"Rename `{class}` after what its page holds, such as `AdvancedSettings` for the page slug `{slug}`");
+
+	public static final SettingsPageSlugCharacter = entry2("WPHX7303",
+		"A settings class's name gives a page slug with a character other than a lowercase letter, a digit or a hyphen", "Rename `{class}` to `{name}`");
+
+	public static final PluginSlugTaken = entry1("WPHX7304",
+		"The plugin slug, which is the slug of the first settings page and the start of every option, is a name that WordPress uses for its own settings",
+		"Set `projectId` in `wordpress-hx.json` to `{slug}`");
+
+	public static final SettingsPageSlugTwice = entry2("WPHX7305", "Two settings classes give one page slug", "Rename `{class}`, such as to `{name}`");
+
+	public static final TitleFromPluginName = entry2("WPHX7306",
+		"A settings page has no `title`, and the plugin name, its title by default, is not text that a title can hold",
+		"Give the page a title, such as `SettingsPage.of({class}, {title: \"{text}\"})`");
+
+	public static final SettingsTitleTwice = entry2("WPHX7307", "Two settings pages have one title",
+		"Give `{class}` another title, such as `title: \"{text}\"`");
+
+	public static final DisplayTextNotPlain = entry1("WPHX7308",
+		"A settings page title or a field label is empty, has a space at one end, has more than 100 characters, or has a character other than an ASCII letter, a digit, a space or one of `. , : ; ! ? ( ) ' _ / -`",
+		"Write it as `\"{text}\"`");
+
+	public static final LoadWithoutIntro = entry0("WPHX7309", "A settings page sets `load` but no `intro`, the only function that takes what `load` returns",
+		"Remove `load`");
+
+	public static final SettingsModuleShared = entry2("WPHX7310", "A settings class shares its module with another type",
+		"Move `{type}` into its own file, `{file}`");
+
+	public static final SettingsConstructor = entry1("WPHX7311", "A settings class declares its own constructor", "Remove the constructor of `{class}`");
+
+	public static final UnknownSettingMetadata = entry2("WPHX7312", "A settings field has metadata other than `@:label` and `@:option`",
+		"Rename `{metadata}` to {choice}, or remove it");
+
+	public static final SettingMetadataTwice = entry1("WPHX7313", "A settings field has `@:label` or `@:option` twice", "Remove one of the two `{metadata}`");
+
+	public static final SettingFieldName = entry2("WPHX7314",
+		"A settings field name has a digit, two capitals in a row or a character other than a letter, or does not start with a lowercase letter",
+		"Rename `{field}` to `{name}`");
+
+	public static final SettingDefaultNotAscii = entry2("WPHX7315", "A text setting's default has a character outside printable ASCII",
+		"Replace `{character}` in the default of `{field}` with printable ASCII characters");
+
+	public static final SettingOptionName = entry2("WPHX7316",
+		"A setting's option name is not the plugin's option prefix followed by lowercase letters, digits and `_`, at most 191 characters in all",
+		"Name the option of `{field}` with `@:option(\"{option}\")`");
+
+	public static final SettingCoreOption = entry2("WPHX7317", "A setting stores an option that WordPress itself uses",
+		"Store `{field}` in another option, such as with `@:option(\"{option}\")`");
+
+	public static final SettingsOptionTwice = entry2("WPHX7318", "Two settings fields store one option",
+		"Store `{field}` in another option, such as with `@:option(\"{option}\")`");
+
+	public static final SanitizeNotObject = entry1("WPHX7319", "A settings page's `sanitize` is not an object literal that maps settings fields to methods",
+		"Write `sanitize` as an object literal, such as `{example}`");
+
+	public static final SanitizeUnknownField = entry2("WPHX7320", "A settings page's `sanitize` names a field that its settings class does not have",
+		"Rename `{field}` to {choice}, or remove it");
+
+	public static final SanitizeWithoutValue = entry2("WPHX7321", "A sanitize callback takes no parameter for the submitted value",
+		"Add `{parameter}` as the parameter of `{callback}`");
+
+	public static final SanitizeResultType = entry2("WPHX7322", "A sanitize callback returns another type than the setting it sanitizes holds",
+		"Change the return type of `{callback}` to `{type}`");
+
+	public static final IntroParameters = entry2("WPHX7323",
+		"A settings page intro does not take exactly the page's settings class and then, when the page has `load`, what `load` returns",
+		"Change the parameters of `{callback}` to `{parameters}`");
+
+	public static final SettingsBeforeValue = entry2("WPHX7324", "A callback takes a value that WordPress passes after a settings parameter",
+		"Move `{parameter}` before `{settings}`");
+
+	public static final SettingsClassNotListed = entry2("WPHX7325",
+		"A callback takes an object whose class is not a settings class that `WordPress.plugin` lists", "Change the type of `{parameter}` to {choice}");
+
+	public static final SettingsClassTwice = entry2("WPHX7326", "A callback takes one settings class twice", "Remove `{parameter}` from `{callback}`");
 
 	// WPHX74nn: blocks, and the root element of a dynamic block's markup.
 	public static final BlockRootNotOneElement = entry0("WPHX7401", "A dynamic block's render function returns something other than one element",

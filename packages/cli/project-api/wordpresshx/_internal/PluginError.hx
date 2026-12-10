@@ -113,22 +113,43 @@ class PluginError {
 		the place in the CLI README that lists the options of `owner`.
 	**/
 	public static function optionChoice(name:String, options:Array<String>, owner:String):String {
-		var best = options[0];
-		var bestDistance = distance(name, best);
-		for (option in options) {
-			final optionDistance = distance(name, option);
-			if (optionDistance < bestDistance) {
-				best = option;
-				bestDistance = optionDistance;
-			}
-		}
-		if (bestDistance <= MISSPELLING) {
-			return "`" + best + "`";
+		final close = misspelled(name, options);
+		if (close != null) {
+			return "`" + close + "`";
 		}
 		if (options.length > LISTED_OPTIONS) {
 			return "one of the options that the CLI README lists for `" + owner + "`";
 		}
-		final quoted = [for (option in options) "`" + option + "`"];
+		return choices(options);
+	}
+
+	/**
+		What to rename an unknown name `name` to when `names` are all the
+		names it may be, such as the fields of a settings class: the closest
+		of them when it is a likely misspelling, else all of them.
+	**/
+	public static function nameChoice(name:String, names:Array<String>):String {
+		final close = misspelled(name, names);
+		return close == null ? choices(names) : "`" + close + "`";
+	}
+
+	/** The closest of `names` to `name` when it is a likely misspelling of it, else null. */
+	static function misspelled(name:String, names:Array<String>):Null<String> {
+		var best = names[0];
+		var bestDistance = distance(name, best);
+		for (candidate in names) {
+			final candidateDistance = distance(name, candidate);
+			if (candidateDistance < bestDistance) {
+				best = candidate;
+				bestDistance = candidateDistance;
+			}
+		}
+		return bestDistance <= MISSPELLING ? best : null;
+	}
+
+	/** `names` in backticks, joined as `a`, `b` or `c`. */
+	static function choices(names:Array<String>):String {
+		final quoted = [for (name in names) "`" + name + "`"];
 		return quoted.length == 1 ? quoted[0] : quoted.slice(0, quoted.length - 1).join(", ") + " or " + quoted[quoted.length - 1];
 	}
 

@@ -130,9 +130,15 @@ final class PluginPlanRules {
 		return pluginSlug.split("-").join("_") + "_";
 	}
 
-	/** An option the plugin owns: lowercase letters, digits, and underscores after its prefix, at most 191 characters. */
+	/** The longest option name that WordPress stores: `option_name` is a `varchar(191)` column. */
+	public static inline final MAX_OPTION_NAME = 191;
+
+	/** An option the plugin owns: lowercase letters, digits, and underscores after its prefix, at most `MAX_OPTION_NAME` characters. */
 	public static function validOptionName(name:String, prefix:String):Bool {
-		return whole(OPTION_NAME, name) && StringTools.startsWith(name, prefix) && name.length > prefix.length && name.length <= 191;
+		return whole(OPTION_NAME, name)
+			&& StringTools.startsWith(name, prefix)
+			&& name.length > prefix.length
+			&& name.length <= MAX_OPTION_NAME;
 	}
 
 	/**
@@ -217,9 +223,12 @@ final class PluginPlanRules {
 		return pluginSlug + "-" + kebab.toString();
 	}
 
-	/** Text that WordPress prints as HTML (page titles, menu titles, field labels): 1 to 100 characters of a plain-text alphabet. */
+	/** The most characters of text that WordPress prints as HTML, such as a page title or a field label. */
+	public static inline final MAX_DISPLAY_TEXT = 100;
+
+	/** Text that WordPress prints as HTML (page titles, menu titles, field labels): 1 to `MAX_DISPLAY_TEXT` characters of a plain-text alphabet. */
 	public static function validDisplayText(value:String):Bool {
-		return StringTools.trim(value) == value && value.length > 0 && value.length <= 100 && whole(DISPLAY_TEXT, value);
+		return StringTools.trim(value) == value && value.length > 0 && value.length <= MAX_DISPLAY_TEXT && whole(DISPLAY_TEXT, value);
 	}
 
 	/**
@@ -370,8 +379,18 @@ final class PluginPlanRules {
 		final lower = name.toLowerCase();
 		return Lambda.exists(CoreOptions.NAMES, core -> core.toLowerCase() == lower)
 			|| PROPERTY_OPTIONS.indexOf(lower) >= 0
-			|| Lambda.exists(CORE_OPTION_PREFIXES, prefix -> StringTools.startsWith(lower, prefix))
+			|| coreOptionStart(name) != null
 			|| Lambda.exists(CORE_OPTION_SUFFIXES, suffix -> StringTools.endsWith(lower, suffix));
+	}
+
+	/**
+		The start of `name`, ignoring case, from which WordPress 7.0 builds
+		option names of its own (`CORE_OPTION_PREFIXES`), or null. When the
+		plugin's option prefix has one, every option of the plugin has it.
+	**/
+	public static function coreOptionStart(name:String):Null<String> {
+		final lower = name.toLowerCase();
+		return Lambda.find(CORE_OPTION_PREFIXES, prefix -> StringTools.startsWith(lower, prefix));
 	}
 
 	/**
