@@ -10,6 +10,7 @@ import js.node.Os;
 import js.node.Path;
 import wordpress.hx.compiler.php.profile.WordPressRestArgument;
 import wordpresshx.cli.CliFailure;
+import wordpresshx.cli.MachinePaths;
 import wordpresshx.cli.NodeGlobals;
 import wordpresshx.cli.closedjson.JsonParser;
 import wordpresshx.cli.closedjson.JsonReader;
@@ -352,15 +353,13 @@ class PluginEditorBuild {
 				for (line in (Std.string(result.stderr) + "\n" + Std.string(result.stdout)).split("\n"))
 					if (StringTools.trim(line).length > 0 && line.indexOf(" : Warning : ") < 0) line
 			];
-			final transcript = redact(context, sdk, root, errors.join("\n"));
+			final paths = editorPaths(context, sdk, root);
+			final transcript = CompilerOutput.transcript(context, errors.join("\n"));
 			final hints = serverModuleHints(context, entry, transcript);
 			// The hints name project files relative to the project root; CompilerOutput finds them there.
-			final positioned = CompilerOutput.errors(context, hints.concat([Std.string(result.stderr)]).join("\n"), Path.join(sdk, "packages/gutenberg"), [
-				CompilerOutput.root(root, "<editor-build>", SourceOrigin.Generated),
-				CompilerOutput.root(sdk, "<browser-sdk>", SourceOrigin.External)
-			]);
+			final positioned = CompilerOutput.errors(paths, hints.concat([Std.string(result.stderr)]).join("\n"), Path.join(sdk, "packages/gutenberg"));
 			throw new CliFailure("WPHX2002", transcript.length == 0 ? "editor compile typing failed" : hints.concat([transcript]).join("\n"), 6,
-				"haxe-typing-and-plan", entry, ["Fix the reported Haxe source error and rerun the command."], null, positioned);
+				"haxe-typing-and-plan", entry, ["Fix the reported Haxe source error and rerun the command."], null, positioned, paths);
 		}
 		// A compile-server request can end with status 0 without compiling: the Lix shim prints some
 		// connection failures as text (CompilerRunner.serverVersion). This script's directory was emptied
@@ -521,9 +520,10 @@ class PluginEditorBuild {
 			stdio: ["ignore", "pipe", "pipe"]
 		});
 		if (result.error != null || result.status != 0) {
-			final transcript = redact(context, sdk, compilation.root, StringTools.trim(Std.string(result.stdout) + "\n" + Std.string(result.stderr)));
+			final paths = editorPaths(context, sdk, compilation.root);
+			final transcript = CompilerOutput.transcript(context, StringTools.trim(Std.string(result.stdout) + "\n" + Std.string(result.stderr)));
 			throw new CliFailure("WPHX3503", "the official WordPress editor bundle failed: " + transcript, 6, "asset-build", compilation.entryPath,
-				["Rerun wphx build; report the transcript if the generated TSX does not bundle."]);
+				["Rerun wphx build; report the transcript if the generated TSX does not bundle."], null, null, paths);
 		}
 		validateBundleInventory(bundleRoot, part.entry, compilation.entryPath);
 		return {
@@ -936,16 +936,12 @@ class PluginEditorBuild {
 		return null;
 	}
 
-	static function redact(context:ProjectContext, sdk:String, root:String, text:String):String {
-		var result = text;
-		for (replacement in [
-			{from: context.bootstrap.root + "/", to: ""},
-			{from: sdk + "/", to: "<browser-sdk>/"},
-			{from: root + "/", to: "<editor-build>/"}
-		]) {
-			result = StringTools.replace(result, replacement.from, replacement.to);
-		}
-		return result;
+	/** How machine output names the files of an editor compile whose stage is `root` (MachinePaths). */
+	static function editorPaths(context:ProjectContext, sdk:String, root:String):MachinePaths {
+		return CompilerOutput.paths(context, [
+			CompilerOutput.root(root, "<editor-build>", SourceOrigin.Generated),
+			CompilerOutput.root(sdk, "<browser-sdk>", SourceOrigin.External)
+		]);
 	}
 
 	static function readText(path:String, label:String, stage:String):String {

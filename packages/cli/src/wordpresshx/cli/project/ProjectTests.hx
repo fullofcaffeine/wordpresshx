@@ -161,7 +161,8 @@ class ProjectTests {
 
 	/** A compile error, or an exception outside a test, such as in a static initializer. */
 	static function haxeError(context:ProjectContext, raw:String, stderr:String, apiRoot:String):CliFailure {
-		final redacted = StringTools.trim(StringTools.replace(raw, context.bootstrap.root + "/", ""));
+		final paths = CompilerOutput.paths(context, [CompilerOutput.root(apiRoot, "<wphx-api>", SourceOrigin.Generated)]);
+		final redacted = StringTools.trim(CompilerOutput.transcript(context, raw));
 		if (MISSING_BODY.match(redacted)) {
 			return new CliFailure("WPHX2002",
 				"the tests call "
@@ -174,8 +175,7 @@ class ProjectTests {
 				]);
 		}
 		return new CliFailure("WPHX2002", redacted.length == 0 ? "the tests did not compile or stopped before they finished" : redacted, 5, STAGE, null,
-			["Fix the reported Haxe error and rerun the command."], null,
-			CompilerOutput.errors(context, stderr, context.bootstrap.root, [CompilerOutput.root(apiRoot, "<wphx-api>", SourceOrigin.Generated)]));
+			["Fix the reported Haxe error and rerun the command."], null, CompilerOutput.errors(paths, stderr, context.bootstrap.root), paths);
 	}
 
 	static function failedRun(message:String, remediation:String):CliFailure {
@@ -188,7 +188,7 @@ class ProjectTests {
 			return prepare();
 		} catch (failure:CliFailure) {
 			throw new CliFailure(failure.code, failure.message, failure.exitCode, STAGE, failure.relativePath, failure.remediations, null,
-				failure.compilerErrors);
+				failure.compilerErrors, failure.paths);
 		}
 	}
 }

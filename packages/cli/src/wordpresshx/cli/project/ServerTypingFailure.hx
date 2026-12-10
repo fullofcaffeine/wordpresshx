@@ -10,6 +10,7 @@ import wordpresshx.cli.CliFailure;
 **/
 class ServerTypingFailure extends CliFailure {
 	public function new(failure:CliFailure) {
-		super(failure.code, failure.message, failure.exitCode, failure.stage, failure.relativePath, failure.remediations, failure, failure.compilerErrors);
+		super(failure.code, failure.message, failure.exitCode, failure.stage, failure.relativePath, failure.remediations, failure, failure.compilerErrors,
+			failure.paths);
 	}
 }

@@ -16,7 +16,9 @@ from ADR-016's exit codes and from the Haxe source of the case. Two projects
 are used: a plugin that `wphx new plugin` creates, and a copy of the files Git
 tracks in examples/first-vertical, which has a markup package. Each JSON run
 must also pass the repository's closed validator for
-schemas/cli-event.schema.json.
+schemas/cli-event.schema.json, and no string in it may hold an absolute path,
+the home folder or the test's temporary folder (ADR-016,
+`validate_no_machine_paths` in scripts/project-cli/test-contract.py).
 """
 
 from __future__ import annotations
@@ -71,21 +73,23 @@ final class TraceTest {
 """
 
 
-def load_validator():
+def load_contract():
     spec = importlib.util.spec_from_file_location("project_cli_contract", REPOSITORY / "scripts/project-cli/test-contract.py")
     if spec is None or spec.loader is None:
         raise SystemExit("cannot load scripts/project-cli/test-contract.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    schema = json.loads((REPOSITORY / "schemas/cli-event.schema.json").read_text())
-    return module.ClosedSchemaValidator(schema)
+    return module
 
 
 class Runner:
     def __init__(self, executable: list[str], scratch: Path) -> None:
         self.executable = executable
         self.scratch = scratch
-        self.validator = load_validator()
+        self.contract = load_contract()
+        self.validator = self.contract.ClosedSchemaValidator(json.loads((REPOSITORY / "schemas/cli-event.schema.json").read_text()))
+        # Folders of this machine that no JSON event may name.
+        self.machine_roots = (str(Path.home()), str(scratch))
         self.failures: list[str] = []
         self.plugin = scratch / "template-plugin"
         self.example = scratch / "template-example"
@@ -172,6 +176,7 @@ class Runner:
             try:
                 event = json.loads(line)
                 self.validator.validate(event)
+                self.contract.validate_no_machine_paths(event, f"--json line {number}", self.machine_roots)
                 events.append(event)
             except Exception as error:  # report every invalid line, then continue
                 problems.append(f"--json line {number} is not a valid cli-event: {error}")

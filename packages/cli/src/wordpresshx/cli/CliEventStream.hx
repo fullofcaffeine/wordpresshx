@@ -5,7 +5,15 @@ import wordpresshx.cli.HaxeReport.HaxeError;
 import wordpresshx.cli.SourcePosition.SourceOrigin;
 import wordpresshx.cli.closedjson.JsonValue;
 
-/** Canonical JSONL event stream with a compact human rendering. */
+/**
+	Canonical JSONL event stream with a compact human rendering.
+
+	No string of a JSON event holds an absolute path of this machine
+	(ADR-016): each is named as `MachinePaths` names it, with the project
+	once the configuration is read and, for a failed compile, that compile's
+	named roots. The human rendering keeps absolute paths, so that a terminal
+	or an editor can open them.
+**/
 class CliEventStream {
 	/** Where the CLI README explains each code of the compile-time checks; the code in lowercase is its anchor. */
 	public static inline final CHECK_REFERENCE = "https://github.com/fullofcaffeine/wordpresshx/blob/main/packages/cli/README.md#";
@@ -19,18 +27,29 @@ class CliEventStream {
 	/** The project's state root (`paths.stateRoot`), once the configuration is read; a failure's file below it is generated. */
 	var stateRoot:Null<String> = null;
 
+	/** How the events name a file of this machine: without a project until the configuration is read. */
+	var paths:PathNames;
+
 	public function new(command:String, json:Bool) {
 		this.command = command;
 		this.json = json;
 		this.runId = "run/" + Crypto.randomBytes(12).toString("hex");
 		this.started = Date.now().getTime();
+		this.paths = new MachinePaths(null, null, []);
 	}
 
-	public function useStateRoot(path:String):Void {
-		stateRoot = path;
+	/** The project's root and its state root (`paths.stateRoot`), once the configuration is read. */
+	public function useProject(root:String, stateRoot:String):Void {
+		this.stateRoot = stateRoot;
+		this.paths = new MachinePaths(root, stateRoot, []);
 	}
 
 	public function emit(event:String, stage:String, status:String, payload:JsonValue, ?note:String):Void {
+		write(event, stage, status, payload, note, paths);
+	}
+
+	/** An event whose JSON names files as `machine` does. */
+	function write(event:String, stage:String, status:String, payload:JsonValue, note:Null<String>, machine:PathNames):Void {
 		sequence++;
 		final value = CliJson.object([
 			"schema" => CliJson.text("wordpress-hx.cli-event.v1"),
@@ -41,7 +60,7 @@ class CliEventStream {
 			"event" => CliJson.text(event),
 			"stage" => CliJson.text(stage),
 			"status" => CliJson.text(status),
-			"payload" => payload
+			"payload" => json ? machine.json(payload) : payload
 		]);
 		if (json) {
 			NodeGlobals.process().stdout.write(CanonicalJson.encode(value) + "\n");
@@ -102,11 +121,17 @@ class CliEventStream {
 	public function failure(failure:CliFailure, profile:String):Void {
 		diagnostic(failure, profile);
 		if (json) {
-			emit("command-completed", "command", "failed", CliJson.object([
+			write("command-completed", "command", "failed", CliJson.object([
 				"exitCode" => CliJson.number(failure.exitCode),
 				"reason" => CliJson.text(failure.code + ": " + failure.message)
-			]));
+			]), null, machinePaths(failure));
 		}
+	}
+
+	/** How the events of `failure` name files: with the named roots of the compile that failed, if one did. */
+	function machinePaths(failure:CliFailure):PathNames {
+		final compile = failure.paths;
+		return compile == null ? paths : compile;
 	}
 
 	/**
@@ -161,7 +186,7 @@ class CliEventStream {
 			if (buildId != null) {
 				payload.set("buildId", CliJson.text(buildId));
 			}
-			emit("diagnostic", failure.stage, severity == "error" ? "failed" : "running", CliJson.object(payload));
+			write("diagnostic", failure.stage, severity == "error" ? "failed" : "running", CliJson.object(payload), null, machinePaths(failure));
 			return;
 		}
 		final stderr = NodeGlobals.process().stderr;

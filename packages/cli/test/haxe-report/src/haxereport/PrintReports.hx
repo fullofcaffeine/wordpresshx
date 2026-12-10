@@ -1,6 +1,7 @@
 package haxereport;
 
 import wordpresshx.cli.HaxeReport;
+import wordpresshx.cli.PathText;
 import wordpresshx.cli.SourcePosition;
 import wordpresshx.cli.SourcePosition.SourceOrigin;
 
@@ -9,10 +10,19 @@ import wordpresshx.cli.SourcePosition.SourceOrigin;
 	code, problem and fix of an error that has a code, for
 	packages/cli/scripts/test-diagnostic-positions.py to compare with
 	test/haxe-report/expected/reports.txt. The locator stands in for
-	CompilerOutput: the project is /project, its state root .wphx, a build
+	MachinePaths.locate: the project is /project, its state root .wphx, a build
 	stage /stage (named `<wphx-api>` in machine output); any other absolute
 	file is external, named by its file name; a relative file is a project
 	file.
+
+	Then it prints how PathText rewrites the absolute paths in hand-written
+	messages. The namer stands in for MachinePaths: the project is /project,
+	a build stage /stage (`<wphx-api>`), a home folder with a space in its
+	name /work/John Smith (a home folder, as the namer sees it), whose
+	haxe/std directory is Haxe's standard
+	library (`<haxe-std>`), and `~/` is that home folder; any other file
+	below /opt, on a drive or on a UNC share is named by its file name, and
+	any other path, such as a REST route, gets no name.
 **/
 final class PrintReports {
 	static final CASES:Array<{name:String, output:String}> = [
@@ -65,6 +75,49 @@ final class PrintReports {
 		}
 	];
 
+	static final TEXT_ROOTS = ["/project", "/stage", "/work/John Smith"];
+
+	static final TEXTS:Array<{name:String, text:String}> = [
+		{name: "a project file in Haxe's report", text: "/project/src/a/Main.hx:7: characters 8-10 : Int should be String"},
+		{name: "a home folder with a space in its name", text: "/work/John Smith/haxe/std/StdTypes.hx:12: characters 1-5 : ... Base field is defined here"},
+		{name: "a path that ends a sentence", text: "macro failed reading /stage/source/wordpresshx/WordPress.hx."},
+		{name: "paths in quotes, brackets and after =", text: "open '/opt/tool/bin/php' (/project/build/x.php) --cwd=/project/src"},
+		{name: "the project root itself", text: "the project /project has no plugin"},
+		{name: "a drive and a UNC share", text: "C:\\work\\src\\Main.hx:5: x and \\\\srv\\share\\StdTypes.hx"},
+		{
+			name: "a haxelib version directory with commas, and paths in a list",
+			text: "/opt/haxelib/foo/1,2,3/src/Foo.hx:3: x, then /opt/b/c.hx, /opt/d/e.hx,/opt/f/g.hx"
+		},
+		{name: "paths after a colon", text: "PATH=/opt/a/bin:/opt/b/bin"},
+		{name: "a file URL", text: "at file:///project/src/a/Main.hx:1:2"},
+		{name: "a path from the home folder", text: "npm log in ~/haxe/std/StdTypes.hx"},
+		{
+			name: "text that holds no path of this machine",
+			text: "http://127.0.0.1:8888/wp-admin/, src/a/B.hx, <haxe-std>/StdTypes.hx, a/b, /wp-json/acme/v1 and /projectx/src/A.hx"
+		}
+	];
+
+	/** The name MachinePaths would give `path`, or null for a path that names no file of this machine. */
+	static function name(found:String):Null<String> {
+		final path = StringTools.startsWith(found, "~/") ? "/work/John Smith" + found.substr(1) : found;
+		if (path == "/project") {
+			return ".";
+		}
+		if (StringTools.startsWith(path, "/project/")) {
+			return path.substr("/project/".length);
+		}
+		if (StringTools.startsWith(path, "/stage/")) {
+			return "<wphx-api>/" + path.substr("/stage/".length);
+		}
+		if (StringTools.startsWith(path, "/work/John Smith/haxe/std/")) {
+			return "<haxe-std>/" + path.substr("/work/John Smith/haxe/std/".length);
+		}
+		if (StringTools.startsWith(path, "/opt/") || path.indexOf(":\\") == 1 || StringTools.startsWith(path, "\\\\")) {
+			return "<external>/" + path.split("\\").join("/").split("/").pop();
+		}
+		return null;
+	}
+
 	static function locate(file:String):HaxeLocation {
 		if (StringTools.startsWith(file, "/project/.wphx/")) {
 			final path = file.substr("/project/".length);
@@ -113,6 +166,11 @@ final class PrintReports {
 					lines.push("      at " + describe(note.position));
 				}
 			}
+		}
+		for (item in TEXTS) {
+			lines.push("# PathText: " + item.name);
+			lines.push("  in:  " + item.text);
+			lines.push("  out: " + PathText.rewrite(item.text, TEXT_ROOTS, name));
 		}
 		Sys.print(lines.join("\n") + "\n");
 	}

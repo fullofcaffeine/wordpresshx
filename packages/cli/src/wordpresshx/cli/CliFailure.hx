@@ -12,6 +12,10 @@ import wordpresshx.cli.SourcePosition.SourceOrigin;
 	see `HaxeError`), the failure has that code and that fix in place of the
 	ones its stage gives, whichever compile reported it; its exit code and
 	stage stay the stage's.
+
+	A failed compile also passes its `paths` (MachinePaths), with the named
+	roots of that compile, so that machine output names the files in the
+	failure's message, notes and fixes as it names its `source`.
 **/
 class CliFailure extends haxe.Exception {
 	public final code:String;
@@ -32,12 +36,16 @@ class CliFailure extends haxe.Exception {
 	/** Where the failure is: the primary compiler error's position; null for a positionless failure. */
 	public final position:Null<SourcePosition>;
 
+	/** How machine output names the files of the compile that failed; null for a failure that no compile reported. */
+	public final paths:Null<PathNames>;
+
 	public function new(code:String, message:String, exitCode:Int, stage:String, ?relativePath:String, ?remediations:Array<String>, ?previous:haxe.Exception,
-			?compilerErrors:Array<HaxeError>) {
+			?compilerErrors:Array<HaxeError>, ?paths:PathNames) {
 		super(message, previous);
 		this.exitCode = exitCode;
 		this.stage = stage;
 		this.relativePath = relativePath;
+		this.paths = paths;
 		this.compilerErrors = compilerErrors == null ? [] : compilerErrors;
 		this.primary = primaryError(this.compilerErrors);
 		final primary = this.primary;

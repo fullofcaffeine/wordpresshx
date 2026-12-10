@@ -66,3 +66,36 @@ project src/a/Site.hx display=src/a/Site.hx line=9 column=3 endLine=9 endColumn=
 # a Windows drive letter in the path
 external <external>/Main.hx display=C:\work\src\a\Main.hx line=5 column=2 endLine=5 endColumn=4
   Unknown identifier : x
+# PathText: a project file in Haxe's report
+  in:  /project/src/a/Main.hx:7: characters 8-10 : Int should be String
+  out: src/a/Main.hx:7: characters 8-10 : Int should be String
+# PathText: a home folder with a space in its name
+  in:  /work/John Smith/haxe/std/StdTypes.hx:12: characters 1-5 : ... Base field is defined here
+  out: <haxe-std>/StdTypes.hx:12: characters 1-5 : ... Base field is defined here
+# PathText: a path that ends a sentence
+  in:  macro failed reading /stage/source/wordpresshx/WordPress.hx.
+  out: macro failed reading <wphx-api>/source/wordpresshx/WordPress.hx.
+# PathText: paths in quotes, brackets and after =
+  in:  open '/opt/tool/bin/php' (/project/build/x.php) --cwd=/project/src
+  out: open '<external>/php' (build/x.php) --cwd=src
+# PathText: the project root itself
+  in:  the project /project has no plugin
+  out: the project . has no plugin
+# PathText: a drive and a UNC share
+  in:  C:\work\src\Main.hx:5: x and \\srv\share\StdTypes.hx
+  out: <external>/Main.hx:5: x and <external>/StdTypes.hx
+# PathText: a haxelib version directory with commas, and paths in a list
+  in:  /opt/haxelib/foo/1,2,3/src/Foo.hx:3: x, then /opt/b/c.hx, /opt/d/e.hx,/opt/f/g.hx
+  out: <external>/Foo.hx:3: x, then <external>/c.hx, <external>/e.hx,<external>/g.hx
+# PathText: paths after a colon
+  in:  PATH=/opt/a/bin:/opt/b/bin
+  out: PATH=<external>/bin:<external>/bin
+# PathText: a file URL
+  in:  at file:///project/src/a/Main.hx:1:2
+  out: at src/a/Main.hx:1:2
+# PathText: a path from the home folder
+  in:  npm log in ~/haxe/std/StdTypes.hx
+  out: npm log in <haxe-std>/StdTypes.hx
+# PathText: text that holds no path of this machine
+  in:  http://127.0.0.1:8888/wp-admin/, src/a/B.hx, <haxe-std>/StdTypes.hx, a/b, /wp-json/acme/v1 and /projectx/src/A.hx
+  out: http://127.0.0.1:8888/wp-admin/, src/a/B.hx, <haxe-std>/StdTypes.hx, a/b, /wp-json/acme/v1 and /projectx/src/A.hx

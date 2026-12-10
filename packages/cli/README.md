@@ -759,17 +759,30 @@ each note with its own `source`:
   relative to the project root. `generated`: a file that wphx wrote, below the
   state root (`paths.stateRoot`, relative) or in a temporary build stage.
   `external`: a file outside the project, such as a Haxe library.
-- `source` and `notes[].source` never carry an absolute path
-  ([ADR-016](../../docs/adr/016-project-and-cli-configuration.md)); the JSON
-  `message` keeps Haxe's text, absolute paths included, for now
-  (`wordpresshx-sdk-plan.6.29`). In `source`, a file outside the project is
-  named below a root: `<wphx-api>/` (the
+- No string in a JSON event holds an absolute path of your machine
+  ([ADR-016](../../docs/adr/016-project-and-cli-configuration.md)). This
+  covers `source` and `notes[].source`, and also the text fields: `message`,
+  `problem`, `remediations`, `notes[].message`, each `errors[]` entry's
+  `message`, `problem` and `fix`, the `reason` of `command-completed`, and the
+  strings of every other event. The same applies to `wphx doctor --json` and
+  to the JSON error that a command prints before it finds a project. A file
+  of the project has its project-relative path (the project root itself is
+  `.`). A file outside the project is named below a root: `<wphx-api>/` (the
   compile-time API that wphx stages for a compile), `<editor-build>/` and
   `<markup-build>/` (the editor and markup compiles' stages), `<browser-sdk>/`
   (the SDK checkout), `<reflaxe>/`, `<haxe-std>/` (Haxe's standard library),
   `<haxelib:NAME>/` (the Haxe library NAME, from the directory that holds its
   `haxelib.json`), or `<external>/` with the file name alone for any other
-  file. The terminal shows the absolute path instead, where an editor opens it.
+  file. A text names a file the same way that `source` does, so Haxe's
+  `.../haxe/versions/4.3.7/std/haxe/ds/StringMap.hx:46:` becomes
+  `<haxe-std>/haxe/ds/StringMap.hx:46:` in `message`. A `~/` path and a
+  `file://` URL of a path are named the same way. In a text, an absolute path
+  is a file of your machine when it is below the project, a named root, your
+  home folder or the temporary folder, when it has two segments or more and
+  exists, or when it has three segments or more and its parent folder exists.
+  Every other absolute path, such as a REST route (`/wp-json/acme/v1`,
+  `/users/me`), stays as it is, and so does a URL. The terminal shows absolute
+  paths instead, where an editor opens them.
 - The diagnostic points at the first error in a project file, or else at the
   first error with a position. Warnings, and the `... ` lines that continue a
   warning, are not errors. Lines that Haxe prints on stdout, such as `trace`
@@ -779,23 +792,32 @@ each note with its own `source`:
   A failure with no file, such as a Haxe error without a position
   (`Type not found : a.Nope`), has no `source`: wphx never points at an
   invented line.
-- The JSON `message` is still Haxe's report as Haxe printed it, every error
-  and note, with the project root removed from paths; `source` and `notes` are
-  its structured form. Codes that the Gutenberg profile puts in its messages,
-  such as `WPX3207`, stay in the message.
+- The JSON `message` is Haxe's report, every error and note, with each path
+  named as above; `source`, `notes` and `errors` are its structured form.
+  Codes that the Gutenberg profile puts in its messages, such as `WPX3207`,
+  stay in the message.
 - Compatibility: this changed `wordpress-hx.cli-event.v1` incompatibly while
   wphx is still 0.0.0 and unpublished. Before, every diagnostic had a
   `source`, with `line` 1 and `column` 0. Now `source` is optional, `column`
   and `endColumn` are 1 or more, `origin` is required, and `notes` is new.
 
 `packages/cli/scripts/test-diagnostic-positions.py` checks this: Haxe output
-written by hand, read by the parser on the Haxe interpreter, and nine real
+written by hand, read by the parser on the Haxe interpreter, messages written
+by hand whose absolute paths the interpreter rewrites, and twelve real
 compiles (a type error, a `WordPress.plugin` macro error, a `WordPress.plugin`
-check with its own code, a parse error, a macro's two-line warning before its
-error, an override whose note is in the standard library, code that only the
-private PHP compile sees, an error in the editor package and code that
-reflaxe.php refuses), each with a hand-written position in `source`, in the
-notes and on the terminal lines.
+check with its own code, two checks with codes, a parse error, a macro's
+two-line warning before its error, an override whose note is in the standard
+library, a macro exception that quotes absolute paths, code that only the
+private PHP compile sees, an error in the editor package, an override in the
+editor package whose note is in a Haxe library, and code that reflaxe.php
+refuses), each with a hand-written position in `source`, in the notes and on
+the terminal lines. In each run, no string of any JSON event may hold an
+absolute path, the home folder or the test's temporary folder, and the same
+holds for `wphx doctor --json`, the JSON error of a command outside a project,
+and every `wphx test --json` run of `test-wphx-test.py`
+(`validate_no_machine_paths` in `scripts/project-cli/test-contract.py`, which
+also checks the contract's event fixtures and refuses eight events that leak
+a path).
 `packages/cli/scripts/test-wphx-test.py` checks the `source` of `wphx test`
 failures, including a static initializer that prints a `trace` before it
 throws.

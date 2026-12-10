@@ -13,6 +13,7 @@ import reflaxe.php.ir.PhpStmt;
 import reflaxe.php.print.PhpPrinter;
 import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.HaxeReport.HaxeError;
+import wordpresshx.cli.MachinePaths;
 import wordpresshx.cli.Content;
 import wordpresshx.cli.closedjson.JsonValue;
 import wordpresshx.cli.scaffold.ScaffoldJson;
@@ -879,19 +880,19 @@ class PluginPrivateRuntimeCompiler {
 		return left < right ? -1 : left > right ? 1 : 0;
 	}
 
-	static function invalid<T>(message:String, ?compilerErrors:Array<HaxeError>):T {
+	static function invalid<T>(message:String, ?compilerErrors:Array<HaxeError>, ?paths:MachinePaths):T {
 		throw new CliFailure("WPHX5200", message, 6, "private-php-emission", null, [
 			"Keep each hook callback and route handler a public static Haxe method with the documented types, then rebuild.",
 			"If the bounded stock closure changed, migrate the behavior to the native compiler instead of weakening isolation."
-		], null, compilerErrors);
+		], null, compilerErrors, paths);
 	}
 
 	/** A failed private compile, with the positions of its errors (CompilerOutput). */
 	static function compileFailure<T>(context:ProjectContext, result:ChildProcessSpawnSyncResult, workingDirectory:String, root:String, fallback:String):T {
-		final transcript = StringTools.trim(Std.string(result.stdout) + Std.string(result.stderr));
-		final redacted = StringTools.replace(transcript, context.bootstrap.root + "/", "");
-		return invalid(redacted.length == 0 ? fallback : redacted, CompilerOutput.errors(context, Std.string(result.stderr), workingDirectory, [
+		final paths = CompilerOutput.paths(context, [
 			CompilerOutput.root(Path.join(root, "source"), "<wphx-api>", SourceOrigin.Generated)
-		]));
+		]);
+		final redacted = CompilerOutput.transcript(context, StringTools.trim(Std.string(result.stdout) + Std.string(result.stderr)));
+		return invalid(redacted.length == 0 ? fallback : redacted, CompilerOutput.errors(paths, Std.string(result.stderr), workingDirectory), paths);
 	}
 }
