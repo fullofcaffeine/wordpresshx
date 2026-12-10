@@ -38,7 +38,8 @@ strict TSX and classic JavaScript must both observe
 
 SDK-025 establishes the [`cli`](cli/README.md) build source for
 `@wordpress-hx/cli`. Its PHP trace application is authored in Haxe and compiled
-to Node ESM by immutable Genes 1.38.0. It validates exact package indexes and
+to Node ESM by the repository's one pinned Genes release (the `compiler` entry
+of `gutenberg/dependency-lock.json`). It validates exact package indexes and
 PHP range maps offline, preserves native frames, emits stable text or canonical
 JSON, and consumes separately retained debug companions. Browser trace
 correlation remains SDK-034 work. No Genes source change, sibling checkout, or

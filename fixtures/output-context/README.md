@@ -43,7 +43,8 @@ Run the complete proof from the repository root:
 bash scripts/output-context/test.sh
 ```
 
-The gate requires Haxe 4.3.7 through the Lix shim, Genes 1.38.0, TypeScript
-5.9.3, Node 22.17.0, PHP 8.4.7, Docker, and the repository's pinned
-WordPress/MariaDB images. It creates only temporary outputs and removes its
+The gate requires Haxe 4.3.7 through the Lix shim, the repository's pinned
+Genes (`packages/gutenberg/dependency-lock.json`), TypeScript 5.9.3, Node
+22.17.0, PHP 8.4.7, Docker, and the repository's pinned WordPress/MariaDB
+images. It creates only temporary outputs and removes its
 Compose project on exit.

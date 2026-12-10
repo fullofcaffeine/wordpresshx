@@ -72,7 +72,7 @@ haxe_library_cache="$(
     );
   '
 )"
-genes_root="${haxe_library_cache}/genes-ts/1.38.0/github/122162abefc2035b307508e521348ea4fb36dab7/src"
+genes_root="$(python3 "${repository_root}/scripts/lib/genes_pin.py" source-root "${haxe_library_cache}")"
 haxe_stdlib_root="${lix_haxe_root}/versions/4.3.7/std"
 if [[ ! -f "${genes_root}/genes/Register.hx" ]] \
   || [[ ! -f "${haxe_stdlib_root}/StdTypes.hx" ]]; then

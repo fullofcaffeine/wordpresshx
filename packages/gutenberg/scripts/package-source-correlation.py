@@ -11,12 +11,17 @@ import posixpath
 import re
 import shutil
 import stat
+import sys
 import zipfile
 from pathlib import Path, PurePosixPath
 
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY_ROOT = PACKAGE_ROOT.parents[1]
+sys.path.insert(0, str(REPOSITORY_ROOT / "scripts/lib"))
+import genes_pin  # noqa: E402
+
+GENES = genes_pin.load()
 TOOLS_PATH = (
     REPOSITORY_ROOT
     / "scripts/source-correlation/source_map_v3.py"
@@ -37,8 +42,6 @@ safe_logical_path = TOOLS.safe_logical_path
 
 FIXED_TIME = (1980, 1, 1, 0, 0, 0)
 STABLE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@+\-]{0,255}$")
-GENES_COMMIT = "98a51bdb7a5a1e31002b9ba47855d41905ea48ef"
-GENES_VERSION = "1.41.4"
 PROOF_RECEIPT = "G2.4-WORDPRESS-SCRIPTS-SOURCE-CORRELATION"
 WEBPACK_PREFIX = "webpack://@wordpress-hx/sdk-033-build-tooling/"
 HAXE_CLASSPATH_PREFIX = "haxe://classpath/"
@@ -323,10 +326,7 @@ class PackageBuilder:
         if raw_payload.startswith(HAXE_CLASSPATH_PREFIX):
             return self.classify_haxe_classpath_uri(raw_payload)
         payload = posixpath.normpath(raw_payload)
-        genes_marker = (
-            f"genes-ts/{GENES_VERSION}/github/"
-            f"{GENES_COMMIT}/src/"
-        )
+        genes_marker = f"{GENES.library_path}/src/"
         stdlib_marker = "versions/4.3.7/std/"
         if genes_marker in payload:
             relative = safe_logical_path(payload.split(genes_marker, 1)[1])
@@ -691,7 +691,7 @@ class PackageBuilder:
             "profile": "wp70-release",
             "entry": "src/editor.tsx",
             "modes": ["development", "production"],
-            "genes": {"version": GENES_VERSION, "commit": GENES_COMMIT},
+            "genes": {"version": GENES.version, "commit": GENES.commit},
             "assetPlanSha256": digest(read_utf8(self.plan_path)),
             "webpackConfigSha256": digest(
                 read_utf8(PACKAGE_ROOT / "build-tooling/webpack.config.cjs")

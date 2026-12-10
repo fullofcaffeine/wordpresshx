@@ -43,8 +43,6 @@ def main() -> None:
     assert expected["profileId"] == "wp70-release"
     assert expected["compilerProvenance"] == {
         "name": "genes-ts",
-        "version": "1.41.4",
-        "commit": "98a51bdb7a5a1e31002b9ba47855d41905ea48ef",
         "referenceFixture": {
             "path": "tests/genes-ts/snapshot/react/src/DualJsxMain.hx",
             "blob": "eb27affc2acea430120308cd262a4d31b0ac4edb",
@@ -63,9 +61,8 @@ def main() -> None:
         },
     }
     compiler = dependency_lock["compiler"]
+    # The Genes version and commit come from the one pin in dependency-lock.json.
     assert compiler["name"] == expected["compilerProvenance"]["name"]
-    assert compiler["version"] == expected["compilerProvenance"]["version"]
-    assert compiler["commit"] == expected["compilerProvenance"]["commit"]
     assert dependency_lock["policy"]["mutableSiblingCheckoutAllowed"] is False
     assert dependency_lock["policy"]["wordpressSpecificGenesPatchAllowed"] is False
     genes_hxml = (PACKAGE_ROOT / "haxe_libraries/genes-ts.hxml").read_text(

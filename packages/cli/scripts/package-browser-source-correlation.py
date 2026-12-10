@@ -10,16 +10,20 @@ import os
 import posixpath
 import re
 import stat
+import sys
 import zipfile
 from pathlib import Path, PurePosixPath
 
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY_ROOT = PACKAGE_ROOT.parents[1]
+sys.path.insert(0, str(REPOSITORY_ROOT / "scripts/lib"))
+import genes_pin  # noqa: E402
+
+GENES = genes_pin.load()
 FIXED_TIME = (1980, 1, 1, 0, 0, 0)
 BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 STABLE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@+\-]{0,255}$")
-GENES_COMMIT = "122162abefc2035b307508e521348ea4fb36dab7"
 HAXE_CLASSPATH_PREFIX = "haxe://classpath/"
 
 
@@ -302,9 +306,7 @@ class PackageBuilder:
         ):
             raise ValueError(f"unsafe composed source reference: {source_reference}")
         normalized = posixpath.normpath(source_reference)
-        genes_marker = (
-            f"haxe/haxe_libraries/genes-ts/1.38.0/github/{GENES_COMMIT}/src/"
-        )
+        genes_marker = f"haxe/haxe_libraries/{GENES.library_path}/src/"
         stdlib_marker = "haxe/versions/4.3.7/std/"
         if genes_marker in normalized:
             logical = normalized.split(genes_marker, 1)[1]
@@ -535,7 +537,7 @@ class PackageBuilder:
         toolchain = json.loads(read_utf8(self.bundle_root / "toolchain.json"))
         build_inputs = {
             "toolchain": toolchain,
-            "genes": {"version": "1.38.0", "commit": GENES_COMMIT},
+            "genes": {"version": GENES.version, "commit": GENES.commit},
             "fixtureSha256": digest(
                 read_utf8(
                     PACKAGE_ROOT

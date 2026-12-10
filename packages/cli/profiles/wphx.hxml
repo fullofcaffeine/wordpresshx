@@ -4,6 +4,7 @@
 -cp project-api
 -main wordpresshx.cli.WphxMain
 -resource assets/development-reload-client.js@wordpresshx-development-reload-client
+-resource ../gutenberg/dependency-lock.json@wordpresshx-genes-lock
 -resource project-api/wordpresshx/WordPress.hx@wordpresshx-project-api/wordpresshx/WordPress.hx
 -resource project-api/wordpresshx/CoreHooks.hx@wordpresshx-project-api/wordpresshx/CoreHooks.hx
 -resource project-api/wordpresshx/I18n.hx@wordpresshx-project-api/wordpresshx/I18n.hx

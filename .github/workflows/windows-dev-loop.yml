@@ -49,10 +49,12 @@ jobs:
           haxelib.exe install formatter 1.18.0 --quiet
           haxelib.exe install helder.set 0.3.1 --quiet
           haxelib.exe install hxnodejs 10.0.0 --quiet
-          haxelib.exe git genes-ts https://github.com/fullofcaffeine/genes-ts.git 122162abefc2035b307508e521348ea4fb36dab7 --quiet --skip-dependencies
+          # The one Genes pin: the compiler entry of packages/gutenberg/dependency-lock.json.
+          $genes = (Get-Content packages/gutenberg/dependency-lock.json -Raw | ConvertFrom-Json).compiler
+          haxelib.exe git genes-ts "$($genes.repository).git" $genes.commit --quiet --skip-dependencies
           $genesPath = (haxelib.exe libpath genes-ts).Trim()
-          if ((git -C $genesPath rev-parse HEAD).Trim() -ne "122162abefc2035b307508e521348ea4fb36dab7") {
-            throw "Genes checkout does not match the exact CLI dependency lock"
+          if ((git -C $genesPath rev-parse HEAD).Trim() -ne $genes.commit) {
+            throw "Genes checkout does not match the Genes pin in packages/gutenberg/dependency-lock.json"
           }
           python.exe packages/cli/scripts/verify-dependency-lock.py
           Push-Location packages/cli

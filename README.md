@@ -376,14 +376,14 @@ They pin Haxe Formatter 1.18.0 and Gitleaks 8.30.0, format staged Haxe, reject m
 - Browser: use the sibling genes-ts project as the compiler authority. Any required change must be generalized in an isolated upstream worktree, protected by a non-WordPress regression fixture and the relevant full upstream suite, and submitted upstream before this repository pins it.
 
 The browser-compiler selection baseline is the immutable genes-ts `v1.33.0`
-release. SDK-031 preserves the historical `v1.36.3` strict-fixture evidence,
-G2.5 preserves the `v1.38.0` typed-linked-carrier adoption, and the active
-Gutenberg/browser package now pins `v1.41.4` with the generalized React/hook
-foundation from upstream PR #74. Exact commits, trees, package digests,
-upstream PR/CI, and clean replays are recorded in the
-[browser compiler pin](docs/architecture/browser-compiler.md). These are
-compiler-input and bounded fixture claims, not yet a complete WordPress browser
-support claim.
+release. SDK-031 preserves the historical `v1.36.3` strict-fixture evidence
+and G2.5 the `v1.38.0` typed-linked-carrier adoption. Every Genes build in this
+repository, the wphx CLI and the Gutenberg/browser package alike, now uses one
+pin: the `compiler` entry of
+[`packages/gutenberg/dependency-lock.json`](packages/gutenberg/dependency-lock.json).
+The [browser compiler pin](docs/architecture/browser-compiler.md) explains how
+it is checked and how to move it. These are compiler-input and bounded fixture
+claims, not yet a complete WordPress browser support claim.
 
 SDK-032 now layers typed Haxe inline markup over that boundary for the exact
 `wp70-release` React/Gutenberg profile. Its Haxe-only registration-proof page

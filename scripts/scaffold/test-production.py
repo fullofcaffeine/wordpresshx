@@ -318,10 +318,16 @@ def run(runtime_root: Path) -> dict[str, object]:
         assert 'public static inline final id = "acme-observatory";' in site_source
         assert 'public static inline final profile = "wp70-release";' in site_source
         scaffold_lock = json.loads((first / ".wphx/project.lock.json").read_text())
-        canonical_lock = json.loads(
-            (ROOT / "fixtures/project-cli/project/.wphx/project.lock.json").read_text()
-        )
-        assert scaffold_lock["components"] == canonical_lock["components"]
+        # The committed project locks pin the same toolchain that wphx scaffolds
+        # today, Genes included (its pin is packages/gutenberg/dependency-lock.json).
+        for committed in (
+            ROOT / "fixtures/project-cli/project/.wphx/project.lock.json",
+            *sorted((ROOT / "examples").glob("*/.wphx/project.lock.json")),
+        ):
+            committed_lock = json.loads(committed.read_text())
+            assert scaffold_lock["components"] == committed_lock["components"], (
+                f"{committed.relative_to(ROOT)} locks other components than wphx scaffolds"
+            )
 
         before_doctor = snapshot(first)
         doctor_documents = runtime.project_command(first, "doctor")
