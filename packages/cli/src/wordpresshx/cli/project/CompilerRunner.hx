@@ -129,13 +129,13 @@ class CompilerRunner {
 		}
 		if (result.status != 0) {
 			final raw = Std.string(result.stderr);
-			final errors = CompilerOutput.errors(context, raw, context.bootstrap.root,
-				[CompilerOutput.root(invocation.sourceRoot, "<wphx-api>", SourceOrigin.Generated)]);
+			final paths = CompilerOutput.paths(context, [CompilerOutput.root(invocation.sourceRoot, "<wphx-api>", SourceOrigin.Generated)]);
+			final errors = CompilerOutput.errors(paths, raw, context.bootstrap.root);
+			final redacted = StringTools.trim(paths.text(raw));
 			PluginMacroRuntime.discard(invocation);
-			final redacted = StringTools.replace(raw, context.bootstrap.root + "/", "");
-			final message = StringTools.trim(redacted).length == 0 ? "Haxe typing failed" : StringTools.trim(redacted);
+			final message = redacted.length == 0 ? "Haxe typing failed" : redacted;
 			final failure = new CliFailure("WPHX2002", message, 6, "haxe-typing-and-plan", null,
-				["Fix the reported Haxe source error and rerun the command."], null, errors);
+				["Fix the reported Haxe source error and rerun the command."], null, errors, paths);
 			// Only the server's Haxe compile failing is marked: wphx dev checks it with a direct compile after reporting it
 			// (DirectTypingCheck), which compares Haxe's result, not the plan reader's or the session's.
 			throw session == null ? failure : new ServerTypingFailure(failure);

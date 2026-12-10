@@ -74,7 +74,10 @@ class WphxMain {
 
 	static function standaloneFailure(failure:CliFailure, json:Bool):Void {
 		if (json) {
-			NodeGlobals.process().stderr.write(OwnershipJson.encode(OwnershipJson.object([
+			// Outside a project, machine output still names a file of this machine without its absolute path (MachinePaths).
+			final compile = failure.paths;
+			final paths:PathNames = compile == null ? new MachinePaths(null, null, []) : compile;
+			NodeGlobals.process().stderr.write(OwnershipJson.encode(paths.json(OwnershipJson.object([
 				"schema" => "wordpress-hx.cli-diagnostic.v1",
 				"code" => failure.code,
 				"exitCode" => failure.exitCode,
@@ -82,7 +85,7 @@ class WphxMain {
 				"message" => failure.message,
 				"path" => OwnershipJson.nullableText(failure.relativePath),
 				"remediations" => failure.remediations
-			])) + "\n");
+			]))) + "\n");
 			return;
 		}
 		NodeGlobals.process().stderr.write("wphx " + failure.code + " [" + failure.stage + "]: " + failure.message + "\n");

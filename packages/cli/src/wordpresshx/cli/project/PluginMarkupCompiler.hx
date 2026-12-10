@@ -283,16 +283,17 @@ class PluginMarkupCompiler {
 					for (line in (Std.string(result.stderr) + "\n" + Std.string(result.stdout)).split("\n"))
 						if (StringTools.trim(line).length > 0 && line.indexOf(" : Warning : ") < 0) line
 				];
-				final transcript = redact(context, sdk, reflaxe, temporaryRoot, errors.join("\n"));
-				final positioned = CompilerOutput.errors(context, Std.string(result.stderr), Path.join(sdk, "packages/hxx"), [
+				final paths = CompilerOutput.paths(context, [
 					CompilerOutput.root(temporaryRoot, "<markup-build>", SourceOrigin.Generated),
 					CompilerOutput.root(sdk, "<browser-sdk>", SourceOrigin.External),
 					CompilerOutput.root(reflaxe, "<reflaxe>", SourceOrigin.External)
 				]);
+				final transcript = paths.text(errors.join("\n"));
+				final positioned = CompilerOutput.errors(paths, Std.string(result.stderr), Path.join(sdk, "packages/hxx"));
 				throw new CliFailure("WPHX2002", transcript.length == 0 ? "markup package typing failed" : transcript, 6, "haxe-typing-and-plan",
 					markupDirectory, [
 						"Fix the reported Haxe source error; code in the markup package must be code reflaxe.php compiles."
-					], null, positioned);
+					], null, positioned, paths);
 			}
 			final compilation:PluginMarkupCompilation = {packageName: packageName, namespace: namespace, files: readGraph(context, graphRoot, namespace)};
 			for (callback in plan.markupCallbacks()) {
@@ -556,19 +557,6 @@ class PluginMarkupCompiler {
 			throw missingSdk("the installed reflaxe haxelib.json is invalid");
 		}
 		return root;
-	}
-
-	static function redact(context:ProjectContext, sdk:String, reflaxe:String, temporaryRoot:String, text:String):String {
-		var result = text;
-		for (replacement in [
-			{from: temporaryRoot + "/", to: "<markup-build>/"},
-			{from: context.bootstrap.root + "/", to: ""},
-			{from: sdk + "/", to: "<browser-sdk>/"},
-			{from: Path.join(reflaxe, "/"), to: "<reflaxe>/"}
-		]) {
-			result = StringTools.replace(result, replacement.from, replacement.to);
-		}
-		return result;
 	}
 
 	static function missingSdk(message:String):CliFailure {

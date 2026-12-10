@@ -1380,11 +1380,87 @@ def validate_source_path_pattern(schema: dict[str, object]) -> None:
             raise ContractError(f"the diagnostic source path pattern refuses {path!r}")
 
 
+# An absolute path of a machine inside any string of a JSON event (ADR-016).
+# (The samples below split such paths in two literals, so that this file passes
+# the repository's machine-local path guard.)
+# a POSIX path below one of the usual top-level directories of a machine (a
+# home folder such as /Users/<name> or /home/<name>, /private, /var, /tmp,
+# /opt, /usr, a CI workspace, ...), a Windows drive path (C:\ or C:/), a UNC
+# path (\\server\share\), a path from a home folder (~/) and a file URL. A URL
+# (http://host/path), a project-relative path, a path below a named root
+# (<haxe-std>/...) and a REST route such as /wp-json/ are not machine paths.
+MACHINE_PATH_RE = re.compile(
+    r"(?<![\w.~<>/\\-])/(?:Users|home|root|private|var|tmp|opt|usr|etc|Library|Applications|System|Volumes"
+    r"|mnt|media|nix|snap|srv|run|workspace|github|__w)(?![\w.-])"
+    r"|(?<![\w])[A-Za-z]:[\\/]"
+    r"|(?<![\w\\])\\\\[^\\\s]+\\"
+    r"|(?<![\w.~/])~[/\\]"
+    r"|\bfile:/"
+)
+
+
+def json_strings(value: object, location: str) -> list[tuple[str, str]]:
+    """Every string value in a JSON value, with where it is; field names are not values."""
+    if isinstance(value, str):
+        return [(location, value)]
+    if isinstance(value, dict):
+        return [found for name, item in value.items() for found in json_strings(item, f"{location}.{name}")]
+    if isinstance(value, list):
+        return [found for index, item in enumerate(value) for found in json_strings(item, f"{location}[{index}]")]
+    return []
+
+
+def validate_no_machine_paths(value: object, location: str = "event", machine_roots: tuple[str, ...] = ()) -> None:
+    """No string in `value` holds an absolute path of a machine (ADR-016): every
+    file is project-relative or below a named root. `machine_roots` are folders
+    of the machine that ran the command, such as its home folder and the test's
+    temporary folder, which must not appear in any form."""
+    for where, text in json_strings(value, location):
+        match = MACHINE_PATH_RE.search(text)
+        if match is not None:
+            raise ContractError(f"{where} holds an absolute machine path ({match.group(0)!r}...): {text[:200]!r}")
+        if any(root and root in text for root in machine_roots):
+            raise ContractError(f"{where} holds a folder of the machine that ran the command")
+
+
+def validate_machine_path_detector() -> None:
+    """MACHINE_PATH_RE finds the absolute forms and leaves URLs, relative paths, named roots and routes alone."""
+    for text in (
+        "/Us" "ers/dev/haxe/versions/4.3.7/std/StdTypes.hx:12: characters 1-5 : x",
+        "Base field in /ho" "me/runner/haxe/haxe_libraries/tink_core/2.1.1/haxelib/src/tink/core/Error.hx",
+        "(/private/var/fol" "ders/xy/T/wphx-editor-1/src/Main.hx)",
+        "'/tmp/stage/Site.hx'",
+        "/opt/hostedtoolcache/haxe/4.3.7/x64/std/StdTypes.hx",
+        "C:\\Us" "ers\\dev\\project\\src\\Site.hx",
+        "c:/haxe/std/StdTypes.hx",
+        "\\\\build\\share\\haxe\\std\\StdTypes.hx",
+        "open ~/haxe/versions/4.3.7/std/StdTypes.hx",
+        "file:///Us" "ers/dev/project/src/Site.hx",
+        "/Users",
+    ):
+        if MACHINE_PATH_RE.search(text) is None:
+            raise ContractError(f"the machine path check misses {text!r}")
+    for text in (
+        "src/acme/site/Site.hx:31: characters 3-17 : Int should be String",
+        "<haxe-std>/haxe/ds/StringMap.hx:46: characters 11-14 : ... Base field is defined here",
+        "<haxelib:tink_core>/src/tink/core/Error.hx",
+        "an absolute URL path such as /wp-json/",
+        "route /wp-json/acme/v1/recipes/(?P<id>\\d+)",
+        "http://127.0.0.1:8888/wp-admin/",
+        "https://github.com/fullofcaffeine/wordpresshx/blob/main/packages/cli/README.md#wphx7009",
+        "<external>/Users.hx and src/var/tmp/Site.hx",
+        "Prefix the readiness path with / and save the Haxe source.",
+    ):
+        if MACHINE_PATH_RE.search(text) is not None:
+            raise ContractError(f"the machine path check refuses {text!r}")
+
+
 def validate_events(events: list[dict[str, object]], validator: ClosedSchemaValidator) -> None:
     if not events:
         raise ContractError("event stream is empty")
     for item in events:
         validator.validate(item)
+        validate_no_machine_paths(item, f"event {item.get('sequence')} ({item.get('event')})")
         payload = item["payload"]
         assert isinstance(payload, dict)
         diagnostic = payload.get("diagnostic")
@@ -1950,6 +2026,142 @@ def run_negative_matrix(
                 ),
             ),
             (
+                "home folder path in a diagnostic message",
+                lambda: validate_events(
+                    [
+                        clone_and_mutate(
+                            item,
+                            lambda value: value["payload"]["diagnostic"].update(
+                                {"message": "Int should be String\n/Us" "ers/dev/haxe/versions/4.3.7/std/StdTypes.hx:12: characters 1-5 : ... here"}
+                            )
+                            if value["event"] == "diagnostic"
+                            else None,
+                        )
+                        for item in dev_events
+                    ],
+                    validators["event"],
+                ),
+            ),
+            (
+                "Linux home folder path in a diagnostic problem",
+                lambda: validate_events(
+                    [
+                        clone_and_mutate(
+                            item,
+                            lambda value: value["payload"]["diagnostic"].update(
+                                {"problem": "Uncaught exception reading /ho" "me/runner/haxe/std/StdTypes.hx."}
+                            )
+                            if value["event"] == "diagnostic"
+                            else None,
+                        )
+                        for item in dev_events
+                    ],
+                    validators["event"],
+                ),
+            ),
+            (
+                "Windows drive path in a remediation",
+                lambda: validate_events(
+                    [
+                        clone_and_mutate(
+                            item,
+                            lambda value: value["payload"]["diagnostic"].update(
+                                {"remediations": ["Open C:\\Us" "ers\\dev\\project\\src\\Site.hx and fix it."]}
+                            )
+                            if value["event"] == "diagnostic"
+                            else None,
+                        )
+                        for item in dev_events
+                    ],
+                    validators["event"],
+                ),
+            ),
+            (
+                "UNC path in a diagnostic note",
+                lambda: validate_events(
+                    [
+                        clone_and_mutate(
+                            item,
+                            lambda value: value["payload"]["diagnostic"].update(
+                                {"notes": [{"message": "Base field is defined in \\\\build\\share\\haxe\\std\\StdTypes.hx"}]}
+                            )
+                            if value["event"] == "diagnostic"
+                            else None,
+                        )
+                        for item in dev_events
+                    ],
+                    validators["event"],
+                ),
+            ),
+            (
+                "home folder path in a compiler error's fix",
+                lambda: validate_events(
+                    [
+                        clone_and_mutate(
+                            item,
+                            lambda value: value["payload"]["diagnostic"].update(
+                                {
+                                    "errors": [
+                                        {
+                                            "message": "WPHX7009: `updateUri` is not https.",
+                                            "code": "WPHX7009",
+                                            "problem": "`updateUri` is not https.",
+                                            "fix": "Read ~/notes/updates.txt.",
+                                        }
+                                    ]
+                                }
+                            )
+                            if value["event"] == "diagnostic"
+                            else None,
+                        )
+                        for item in dev_events
+                    ],
+                    validators["event"],
+                ),
+            ),
+            (
+                "temporary folder path in a watch reason",
+                lambda: validate_events(
+                    [
+                        clone_and_mutate(
+                            item,
+                            lambda value: value["payload"].update({"reason": "watching /private/var/fol" "ders/xy/T/wphx-stage"})
+                            if value["event"] == "watch-ready"
+                            else None,
+                        )
+                        for item in dev_events
+                    ],
+                    validators["event"],
+                ),
+            ),
+            (
+                "file URL in a command reason",
+                lambda: validate_events(
+                    [
+                        clone_and_mutate(
+                            item,
+                            lambda value: value["payload"].update({"reason": "see file:///srv/agent/project/src/Site.hx"})
+                            if value["event"] == "command-completed"
+                            else None,
+                        )
+                        for item in dev_events
+                    ],
+                    validators["event"],
+                ),
+            ),
+            (
+                "a folder of the machine that ran the command",
+                lambda: validate_no_machine_paths(
+                    clone_and_mutate(
+                        next(item for item in dev_events if item["event"] == "diagnostic"),
+                        lambda value: value["payload"]["diagnostic"].update(
+                            {"message": "Int should be String in /build/agent-7/src/Site.hx"}
+                        ),
+                    ),
+                    machine_roots=("/build/agent-7",),
+                ),
+            ),
+            (
                 "credential-bearing non-loopback service URL",
                 lambda: validate_events(
                     [
@@ -1985,6 +2197,7 @@ def main() -> None:
         require_closed_schema(schema, f"{name} schema")
     validators = {name: ClosedSchemaValidator(schema) for name, schema in schemas.items()}
     validate_source_path_pattern(schemas["event"])
+    validate_machine_path_detector()
 
     config = read_json(CONFIG_PATH, "project configuration")
     lock = read_json(LOCK_PATH, "project lock")

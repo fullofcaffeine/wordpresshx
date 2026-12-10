@@ -12,10 +12,11 @@ builds and links.
 First, the parser on its own: the Haxe interpreter runs
 test/haxe-report/src/haxereport/PrintReports.hx, which reads hand-written
 Haxe 4.3 output (notes, multi-line messages, `lines a-b`, a positionless
-error, codes in messages, generated and external files), and its output must
+error, codes in messages, generated and external files) and rewrites the
+absolute paths in hand-written messages (PathText), and its output must
 equal test/haxe-report/expected/reports.txt.
 
-Then ten real compiles, each a `wphx check` that fails, run once with
+Then twelve real compiles, each a `wphx check` that fails, run once with
 `--json` and once for a terminal:
 
 - a type error in a project file, with Haxe's note about the argument;
@@ -30,13 +31,17 @@ Then ten real compiles, each a `wphx check` that fails, run once with
 - a parse error;
 - a project macro's warning of two lines, then its error at another place;
 - an override whose note points into Haxe's standard library;
+- a macro whose exception quotes the absolute paths of a standard-library
+  file and of a project file;
 - code that only the private PHP compile sees (WPHX5200);
 - an error in the editor package, which Genes compiles;
+- an override in the editor package whose note points into a Haxe library
+  (tink_core);
 - code in the markup package that reflaxe.php refuses.
 
-The first eight change files of a plugin that `wphx new plugin` creates; the
-last two add a module the test owns to a copy of the files Git tracks in
-examples/first-vertical (the editor case also imports it in RecipeEditor.hx,
+The first nine change files of a plugin that `wphx new plugin` creates; the
+last three add a module the test owns to a copy of the files Git tracks in
+examples/first-vertical (the editor cases also import it in RecipeEditor.hx,
 after the package line), so edits to the example cannot move them.
 Each expected position is written here by hand from the source line the case
 writes (Haxe counts columns from 1, in code points, a tab as one column, and
@@ -44,9 +49,13 @@ the end column is the one after the range). The JSON diagnostic must carry
 that position in `source`, and its notes their own positions, pass the closed
 validator for schemas/cli-event.schema.json and the path rules of
 scripts/project-cli/test-contract.py (no absolute path: a standard-library
-file is `<haxe-std>/...`), and the terminal output must be exactly the
-hand-written lines, which start with `path:line:column:`; there, a file
-outside the project keeps its absolute path.
+file is `<haxe-std>/...`). No string of any JSON event of the run, its
+`message`, `problem`, `errors`, notes and remediations included, may hold an
+absolute path, the home folder or the test's temporary folder: the paths in
+a message are named as `source` names them. The terminal output must be
+exactly the hand-written lines, which start with `path:line:column:`; there,
+a file outside the project, and an absolute path that a message quotes, keep
+their absolute paths.
 """
 
 from __future__ import annotations
@@ -154,6 +163,28 @@ STD_OVERRIDE = SITE_HEADER + (
     "\t}\n"
     "}\n"
 )
+MACRO_EXCEPTION = SITE_HEADER + (
+    "\tpublic static final definition = WordPress.plugin();\n"
+    "\n"
+    "\tstatic function use():Void {\n"
+    "\t\tBoom.go();\n"
+    "\t}\n"
+    "}\n"
+)
+# A macro whose exception quotes two absolute paths: Haxe's StdTypes.hx and a project file.
+BOOM_MACRO = (
+    "package pos.check;\n"
+    "\n"
+    "import haxe.macro.Context;\n"
+    "import haxe.macro.Expr;\n"
+    "\n"
+    "final class Boom {\n"
+    "\tpublic static macro function go():Expr {\n"
+    '\t\tfinal std = sys.FileSystem.fullPath(Context.resolvePath("StdTypes.hx"));\n'
+    '\t\tthrow new haxe.Exception("macro failed reading " + std + " and " + sys.FileSystem.fullPath("src/pos/check/Site.hx"));\n'
+    "\t}\n"
+    "}\n"
+)
 PHP_ONLY_ERROR = SITE_HEADER + (
     "\tpublic static final definition = WordPress.plugin({hooks: [Hook.action(Hooks.init, Site.start)]});\n"
     "\n"
@@ -182,6 +213,18 @@ EDITOR_PROBE = (
     "\t}\n"
     "}\n"
 )
+# An override in the editor package of a method of tink_core 2.1.1, the version
+# that packages/gutenberg/haxe_libraries/tink_core.hxml pins.
+LIBRARY_PROBE = (
+    "package recipe.cards.editor;\n"
+    "\n"
+    "/** Written by test-diagnostic-positions.py: an override whose base field is in a Haxe library. */\n"
+    "class PositionProbe extends tink.core.Error.TypedError<Int> {\n"
+    "\toverride public function toString():Int {\n"
+    "\t\treturn 1;\n"
+    "\t}\n"
+    "}\n"
+)
 MARKUP_PROBE = (
     "package recipe.cards.markup;\n"
     "\n"
@@ -194,12 +237,20 @@ MARKUP_PROBE = (
 )
 
 
-def line_matches(line: str, expected: str | re.Pattern[str]) -> bool:
-    """An exact line, or a pattern whose group is the absolute path of Haxe's standard library (it holds StdTypes.hx)."""
+def line_matches(line: str, expected: str | re.Pattern[str], root: Path) -> bool:
+    """An exact line, or a pattern whose named groups are absolute paths: `std` Haxe's standard library (it holds
+    StdTypes.hx), `library` a Haxe library (it holds haxelib.json), `project` the project of the case."""
     if isinstance(expected, str):
         return line == expected
     match = expected.fullmatch(line)
-    return match is not None and (Path(match.group(1)) / "StdTypes.hx").is_file()
+    if match is None:
+        return False
+    groups = match.groupdict()
+    return (
+        ("std" not in groups or (Path(groups["std"]) / "StdTypes.hx").is_file())
+        and ("library" not in groups or (Path(groups["library"]) / "haxelib.json").is_file())
+        and ("project" not in groups or Path(groups["project"]) == root)
+    )
 
 
 def load_contract():
@@ -250,6 +301,8 @@ class Checks:
             raise SystemExit("wphx new plugin failed:\n" + created.stdout + created.stderr)
         self.plugin = scratch / "pos-check"
         self.example = scratch / "example"
+        # Folders of this machine that no JSON event may name.
+        self.machine_roots = (str(Path.home()), str(scratch))
         tracked = subprocess.run(
             ["git", "-C", str(REPOSITORY), "ls-files", "-z", "--", "examples/first-vertical"],
             capture_output=True,
@@ -291,7 +344,7 @@ class Checks:
         code: str = "WPHX2002",
         stage: str = STAGE,
     ) -> None:
-        """`expected_stderr` lines are exact text, or a pattern for a line that holds a machine's absolute path."""
+        """`expected_stderr` lines are exact text, or a pattern for a line that holds a machine's absolute paths (line_matches)."""
         written = {root / relative: source} | {root / name_: text for name_, text in (extra_files or {}).items()}
         originals = {path: path.read_text(encoding="utf-8") if path.exists() else None for path in written}
         for path, text in written.items():
@@ -331,11 +384,16 @@ class Checks:
             for field, value in (expected_fields or {}).items():
                 if diagnostic.get(field) != value:
                     problems.append(f"{field} is {diagnostic.get(field)!r}, expected {value!r}")
+        for item in events:
+            try:
+                self.contract.validate_no_machine_paths(item, f"event {item.get('sequence')} ({item.get('event')})", self.machine_roots)
+            except Exception as error:  # the contract module's ContractError
+                problems.append(str(error))
         if human_run.returncode != 6:
             problems.append(f"wphx check exited {human_run.returncode}, expected 6")
         lines = human_run.stderr.splitlines()
         if len(lines) != len(expected_stderr) or not all(
-            line_matches(line, expected) for line, expected in zip(lines, expected_stderr)
+            line_matches(line, expected, root) for line, expected in zip(lines, expected_stderr)
         ):
             problems.append(f"terminal output is {lines!r}, expected {expected_stderr!r}")
         if problems:
@@ -508,6 +566,43 @@ class Checks:
                 {"message": "have: (...) -> Null<...>", "source": own},
                 {"message": "want: (...) -> Null<...>", "source": own},
             ],
+            # The message is Haxe's report with each file named as `source` names it.
+            expected_fields={
+                "message": f"{site}:10: characters 27-30 : Field get overrides parent class with different or incomplete type\n"
+                "<haxe-std>/haxe/ds/StringMap.hx:46: characters 11-14 : ... Base field is defined here\n"
+                f"{site}:10: characters 27-30 : ... error: Null<String> should be Null<Int>\n"
+                f"{site}:10: characters 27-30 : ... have: (...) -> Null<...>\n"
+                f"{site}:10: characters 27-30 : ... want: (...) -> Null<...>"
+            },
+        )
+        # Boom.hx line 9 is "\t\tthrow new haxe.Exception(...);": throw takes columns 3 to 7. Site.hx line 9 is
+        # "\t\tBoom.go();": the call takes columns 3 to 11. The exception's text quotes the absolute paths of
+        # StdTypes.hx and of Site.hx: JSON names them <haxe-std>/StdTypes.hx and src/pos/check/Site.hx in
+        # `problem`, `errors` and `message`; the terminal keeps them absolute.
+        boom = "src/pos/check/Boom.hx"
+        thrown = {"path": boom, "origin": "project", "line": 9, "column": 3, "endLine": 9, "endColumn": 8}
+        called = {"path": site, "origin": "project", "line": 9, "column": 3, "endLine": 9, "endColumn": 12}
+        quoted = f"Uncaught exception macro failed reading <haxe-std>/StdTypes.hx and {site}"
+        self.case(
+            "a macro exception that quotes absolute paths",
+            self.plugin,
+            site,
+            MACRO_EXCEPTION,
+            thrown,
+            [
+                re.compile(
+                    rf"{re.escape(boom)}:9:3: wphx WPHX2002 \[{STAGE}\]: Uncaught exception macro failed reading "
+                    rf"(?P<std>/\S+/std)/StdTypes\.hx and (?P<project>/\S+)/{re.escape(site)}"
+                ),
+                f"{site}:9:3: Called from here",
+                FIX,
+            ],
+            expected_fields={
+                "problem": quoted,
+                "errors": [{"message": quoted, "source": thrown}, {"message": "Called from here", "source": called}],
+                "message": f"{boom}:9: characters 3-8 : {quoted}\n{site}:9: characters 3-12 : Called from here",
+            },
+            extra_files={"src/pos/check/Boom.hx": BOOM_MACRO},
         )
         # Line 10 is "\t\tfinal count:Int = \"three\";", which only the private PHP
         # compile types (#if php): the declaration takes columns 3 to 28.
@@ -537,6 +632,50 @@ class Checks:
             EDITOR_PROBE,
             {"path": editor, "origin": "project", "line": 6, "column": 3, "endLine": 6, "endColumn": 29},
             [f"{editor}:6:3: wphx WPHX2002 [{STAGE}]: Int should be String", FIX],
+            extra_files={views: package_line + "\nimport recipe.cards.editor.PositionProbe;\n" + views_source[len(package_line):]},
+        )
+        # PositionProbe.hx line 5 is "\toverride public function toString():Int {":
+        # toString takes columns 27 to 34. tink_core 2.1.1's src/tink/core/Error.hx
+        # has "  public function toString() {" on line 75: toString takes columns
+        # 19 to 26. The library's haxelib.json is in the directory above src, so
+        # JSON names the file <haxelib:tink_core>/src/tink/core/Error.hx, in the
+        # note and in the message; the terminal shows its absolute path.
+        own = {"path": editor, "origin": "project", "line": 5, "column": 27, "endLine": 5, "endColumn": 35}
+        base = {
+            "path": "<haxelib:tink_core>/src/tink/core/Error.hx",
+            "origin": "external",
+            "line": 75,
+            "column": 19,
+            "endLine": 75,
+            "endColumn": 27,
+        }
+        self.case(
+            "an override in the editor package whose note is in a Haxe library",
+            self.example,
+            editor,
+            LIBRARY_PROBE,
+            own,
+            [
+                f"{editor}:5:27: wphx WPHX2002 [{STAGE}]: Field toString overrides parent class with different or incomplete type",
+                re.compile(r"  \.\.\. (?P<library>/\S+)/src/tink/core/Error\.hx:75:19: Base field is defined here"),
+                "  ... error: Int should be String",
+                "  ... have: (...) -> Int",
+                "  ... want: (...) -> String",
+                FIX,
+            ],
+            expected_notes=[
+                {"message": "Base field is defined here", "source": base},
+                {"message": "error: Int should be String", "source": own},
+                {"message": "have: (...) -> Int", "source": own},
+                {"message": "want: (...) -> String", "source": own},
+            ],
+            expected_fields={
+                "message": f"{editor}:5: characters 27-35 : Field toString overrides parent class with different or incomplete type\n"
+                "<haxelib:tink_core>/src/tink/core/Error.hx:75: characters 19-27 : ... Base field is defined here\n"
+                f"{editor}:5: characters 27-35 : ... error: Int should be String\n"
+                f"{editor}:5: characters 27-35 : ... have: (...) -> Int\n"
+                f"{editor}:5: characters 27-35 : ... want: (...) -> String"
+            },
             extra_files={views: package_line + "\nimport recipe.cards.editor.PositionProbe;\n" + views_source[len(package_line):]},
         )
         # PositionProbe.hx line 6 is "\t\treturn dish.toUpperCase();": the call

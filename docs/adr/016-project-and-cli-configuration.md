@@ -255,6 +255,16 @@ it. Each `... ` note that Haxe attaches to an error keeps its own position by
 the same rule. A diagnostic without a position has no `source` instead of
 line 1.
 
+Amended 2026-12-10 (`wordpresshx-sdk-plan.6.29`): the rule covers every
+string of the JSON output, not only `source`. That is a diagnostic's
+`message`, `problem`, `remediations`, notes and `errors` (with their `fix`),
+the `reason` of `command-completed`, every other event, `doctor --json`, and
+the JSON error of a command that has not found a project yet. A path in such
+a text is named as `source` names it, with the named roots of the compile
+that failed, so Haxe's report in `message` says `<haxe-std>/...` where Haxe
+printed the absolute path of its standard library. An absolute path that
+names no file of the machine, such as a REST route, stays as it is.
+
 Exit-code families are stable:
 
 - `0`: requested bounded work completed successfully;
