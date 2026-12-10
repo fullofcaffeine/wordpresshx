@@ -34,6 +34,19 @@ class PluginMacroRuntime {
 
 	static inline final TEMPORARY_PREFIX = "wordpresshx-plugin-plan-";
 
+	/**
+		The UTF-8 bytes of each packaged module this process has read, by
+		resource name. A resource is part of the running wphx and never
+		changes while it runs, but decoding one (Base64, then UTF-8) is slow:
+		`wphx dev` writes the whole compile-time API before each of the three
+		compile-server requests of a build, which cost about 80 ms of every
+		save before the decoded bytes were kept.
+	**/
+	static final packagedBytes:Map<String, Buffer> = [];
+
+	/** The packaged module names of the compile-time API, read once (see `apiModules`). */
+	static var packagedModules:Null<Array<String>> = null;
+
 	public static function prepare(context:ProjectContext):PluginMacroInvocation {
 		return materialize(context, false, context.bootstrap.sourceRoots.copy(), context.bootstrap.testRoots.copy());
 	}
@@ -81,7 +94,7 @@ class PluginMacroRuntime {
 		if (withTestRunner) {
 			final runnerPath = Path.join(sourceRoot, TEST_RUNNER_MODULE);
 			ensureDirectory(Path.dirname(runnerPath));
-			Fs.writeFileSync(runnerPath, testRunnerSource(), {flag: "wx", mode: 0x1a4});
+			Fs.writeFileSync(runnerPath, packaged(TEST_RUNNER_RESOURCE_ID, "packaged Haxe test runner resource is missing"), {flag: "wx", mode: 0x1a4});
 		}
 		return {
 			temporaryRoot: temporaryRoot,
@@ -108,15 +121,11 @@ class PluginMacroRuntime {
 	**/
 	public static function syncEditorApi(root:String):Void {
 		syncProjectApi(root);
-		CompileServerSession.writeIfChanged(Path.join(root, EDITOR_ENTRY_MODULE), Buffer.from(editorEntrySource(), "utf8"));
+		CompileServerSession.writeIfChanged(Path.join(root, EDITOR_ENTRY_MODULE), editorEntrySource());
 	}
 
-	static function editorEntrySource():String {
-		final source = Resource.getString(EDITOR_ENTRY_RESOURCE_ID);
-		if (source == null || source.length == 0) {
-			throw new CliFailure("WPHX3300", "packaged Haxe editor entry resource is missing", 70, "haxe-typing-and-plan");
-		}
-		return source;
+	static function editorEntrySource():Buffer {
+		return packaged(EDITOR_ENTRY_RESOURCE_ID, "packaged Haxe editor entry resource is missing");
 	}
 
 	/** Write every module of the compile-time API below a new class path root. */
@@ -135,12 +144,16 @@ class PluginMacroRuntime {
 	**/
 	public static function syncProjectApi(root:String):Void {
 		for (module in apiModules()) {
-			CompileServerSession.writeIfChanged(Path.join(root, module), Buffer.from(projectApiSource(module), "utf8"));
+			CompileServerSession.writeIfChanged(Path.join(root, module), projectApiSource(module));
 		}
 	}
 
 	/** The packaged modules of the compile-time API, as paths below a class path root, in name order. */
 	static function apiModules():Array<String> {
+		final known = packagedModules;
+		if (known != null) {
+			return known.copy();
+		}
 		final modules = [
 			for (name in Resource.listNames())
 				if (StringTools.startsWith(name, RESOURCE_PREFIX)) name.substr(RESOURCE_PREFIX.length)
@@ -149,23 +162,31 @@ class PluginMacroRuntime {
 		if (modules.indexOf(API_PACKAGE + "/WordPress.hx") < 0) {
 			throw new CliFailure("WPHX3300", "packaged Haxe project API resource is missing", 70, "haxe-typing-and-plan");
 		}
-		return modules;
+		packagedModules = modules;
+		return modules.copy();
 	}
 
-	static function testRunnerSource():String {
-		final source = Resource.getString(TEST_RUNNER_RESOURCE_ID);
-		if (source == null || source.length == 0) {
-			throw new CliFailure("WPHX3300", "packaged Haxe test runner resource is missing", 70, "haxe-typing-and-plan");
-		}
-		return source;
+	static function projectApiSource(module:String):Buffer {
+		return packaged(RESOURCE_PREFIX + module, "packaged Haxe project API resource is missing: " + module);
 	}
 
-	static function projectApiSource(module:String):String {
-		final source = Resource.getString(RESOURCE_PREFIX + module);
-		if (source == null || source.length == 0) {
-			throw new CliFailure("WPHX3300", "packaged Haxe project API resource is missing: " + module, 70, "haxe-typing-and-plan");
+	/**
+		The UTF-8 bytes of the packaged text resource `name`, decoded on first
+		use and kept for the rest of the process (`packagedBytes`). Callers
+		write the bytes and never change them.
+	**/
+	static function packaged(name:String, missing:String):Buffer {
+		final known = packagedBytes.get(name);
+		if (known != null) {
+			return known;
 		}
-		return source;
+		final source = Resource.getString(name);
+		if (source == null || source.length == 0) {
+			throw new CliFailure("WPHX3300", missing, 70, "haxe-typing-and-plan");
+		}
+		final bytes = Buffer.from(source, "utf8");
+		packagedBytes.set(name, bytes);
+		return bytes;
 	}
 
 	public static function compilerArguments(invocation:PluginMacroInvocation):Array<String> {
