@@ -79,7 +79,7 @@ class CompilerRunner {
 		// The blocks and editor entries are browser Haxe: Genes types them, as the entry
 		// point declares them, in the same stage.
 		if (plan.blocks.length > 0 || plan.editor.length > 0) {
-			PluginCompilationRegistry.putEditor(context.bootstrap.root, PluginEditorBuild.compile(context, plan));
+			PluginCompilationRegistry.putEditor(context.bootstrap.root, PluginEditorBuild.compile(context, plan, session));
 		}
 		try {
 			// The markup package is server HXX: reflaxe.php types and compiles it in the

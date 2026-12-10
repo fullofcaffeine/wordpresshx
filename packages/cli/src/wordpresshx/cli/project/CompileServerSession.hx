@@ -32,16 +32,25 @@ class CompileServerSession {
 	/** The executable that sends this server's requests: the Haxe binary that the Lix shim runs, or `haxe` from PATH (ManagedCompiler.resolveClient). */
 	public final haxe:String;
 
+	/**
+		Whether the server runs behind the Lix shim, because `haxe` on PATH,
+		which starts it, is the shim or a script that starts it. A request sent
+		through the shim names its Haxe version with `--haxe-version`, which
+		only the shim's server reads; a plain Haxe server refuses it.
+	**/
+	public final lixServer:Bool;
+
 	final root:String;
 
-	function new(port:Int, haxe:String, root:String) {
+	function new(port:Int, haxe:String, lixServer:Bool, root:String) {
 		this.port = port;
 		this.haxe = haxe;
+		this.lixServer = lixServer;
 		this.root = root;
 	}
 
-	public static function create(port:Int, haxe:String):CompileServerSession {
-		return new CompileServerSession(port, haxe, Fs.mkdtempSync(Path.join(Os.tmpdir(), TEMPORARY_PREFIX)));
+	public static function create(port:Int, haxe:String, lixServer:Bool):CompileServerSession {
+		return new CompileServerSession(port, haxe, lixServer, Fs.mkdtempSync(Path.join(Os.tmpdir(), TEMPORARY_PREFIX)));
 	}
 
 	/**

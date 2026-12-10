@@ -101,6 +101,30 @@ class BrowserHxxProfile {
 		return resolved;
 	}
 
+	/**
+		Make the module being typed depend on the profile's data files: the
+		base catalog and each selected catalog. Call it after `current()`,
+		which checked the defines and found the files.
+
+		`current()` reads the files once per compile and registers them only
+		for the module that asks first. A compile server (`haxe --wait`)
+		reuses a cached module unless one of its own dependencies changed, so
+		every module whose HXX the profile lowered must name the files, or a
+		changed catalog would leave that module's lowering as it was.
+	**/
+	public static function registerProfileFiles():Void {
+		final selected = Context.definedValue("wordpress_hx_profile");
+		final selectedCatalog = Context.definedValue("wordpress_hx_browser_hxx_catalog");
+		final resources = ['wordpress/hx/gutenberg/profile/${selected}.browser-hxx.json'];
+		for (catalogId in (selectedCatalog == null ? [] : selectedCatalog.split(","))) {
+			resources.push('wordpress/hx/gutenberg/profile/${selected}.${catalogId}.browser-hxx.json');
+		}
+		final module = Context.getLocalModule();
+		for (resource in resources) {
+			Context.registerModuleDependency(module, Context.resolvePath(resource));
+		}
+	}
+
 	public static function component(profile:BrowserHxxProfileData, tag:String):Null<BrowserHxxComponentProfile> {
 		for (component in profile.components) {
 			if (component.tag == tag) {
