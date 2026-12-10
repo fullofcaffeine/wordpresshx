@@ -15,11 +15,15 @@ reuses the typed module of a file whose time, in whole seconds, has not
 changed, and does not run that module's macros again, so a cached module must
 never change what a build writes. The test makes one plugin with `wphx new
 plugin` (a hook callback, a REST route and a settings page), starts `wphx dev`,
-and edits it step by step. After each step it copies the source into a second
-project and runs a cold `wphx build` there (no server). The published plugin
-folders and ZIPs of both must be the same bytes (`diff -r`, `cmp`). A step
-whose source does not compile must fail in both with the same messages, and
-`wphx dev` must keep its last plugin; every other step must publish.
+and edits it step by step. After each step it builds the same source with a
+cold `wphx build` (no server) in a new copy of the project made before any
+build; only the PHP quality receipt of the previous cold build comes along, as
+it decides whether the PHP tools run, never what is published. The output
+roots of both builds (the plugin folder, the plan `.wphx/plugin-plan.json` and
+the emission record) and their ZIPs must be the same bytes (`diff -r`, `cmp`).
+A step whose source does not compile must fail in both with the same
+messages, and `wphx dev` must keep its last plugin; every other step must
+publish.
 
 The steps, in order:
 
@@ -31,22 +35,26 @@ The steps, in order:
 5. another code change in the callback, after which the test sets the file's
    modification time back to the one it had: an edit within the same second.
    A server that reused that module would compile the old code;
-6. a second hook; 7. that hook removed again;
-8. a markup package with a server HXX hook callback;
-9. an asset again. A server that reused the markup class would find it extern,
-   which the boundary check made it after the earlier typing, and would refuse
-   it as a hook callback;
-10. an error in the markup function's body, which only the reflaxe.php compile
-    types, then 11. its fix. The build of step 10 stops after a passing typing
+6. a code change in a helper that only the callback module uses, and 7. a
+   change in it within the same second;
+8. a second hook; 9. that hook removed again;
+10. the settings class: a default, 11. a label, 12. a new field;
+13. a comment in a test, 14. a type error in it, then 15. its fix;
+16. a markup package with a server HXX hook callback;
+17. an asset again. A server that reused the markup class would find it
+    extern, which the boundary check made it after the earlier typing, and
+    would refuse it as a hook callback;
+18. an error in the markup function's body, which only the reflaxe.php compile
+    types, then 19. its fix. The build of step 18 stops after a passing typing
     request (the test checks that it is the only request), so the typing
-    request of step 11 is the next request in the same cache. A server that
+    request of step 19 is the next request in the same cache. A server that
     kept the macro statics of the previous request fails there with "A project
     may declare exactly one WordPress plugin". (When the settings check and the
     private PHP compile run in between, as in every passing build, Haxe gives
     the macro classes new static storage.)
-12. the callback class renamed (file, class and its uses in the entry point);
-13. a type error, then 14. its fix;
-15. the compile server is stopped, then a comment: `wphx dev` starts a new
+20. the callback class renamed (file, class and its uses in the entry point);
+21. a type error, then 22. its fix;
+23. the compile server is stopped, then a comment: `wphx dev` starts a new
     server in a new private directory. In every other step it must keep its
     server; a new one would start with an empty cache and hide what the step
     checks.
@@ -81,7 +89,9 @@ from pathlib import Path
 PACKAGE = Path(__file__).resolve().parents[1]
 SLUG = "warm-check"
 SOURCE = Path("src/warm/check")
-PLUGIN = Path("build/wordpress") / SLUG
+OUTPUT = Path("build/wordpress")
+PLUGIN = OUTPUT / SLUG
+RECEIPT = Path(".wphx/runtime/php-quality-reuse.json")
 ZIP = Path("dist") / f"{SLUG}.zip"
 
 SITE = """package warm.check;
@@ -112,7 +122,17 @@ final class Kitchen {
 \t}
 
 \tpublic static function count(items:Int):Count {
-\t\treturn {items: items};
+\t\treturn {items: Counter.scale(items)};
+\t}
+}
+"""
+
+COUNTER = """package warm.check;
+
+/** A helper that only Kitchen uses: the entry point reaches it through Kitchen. */
+final class Counter {
+\tpublic static function scale(items:Int):Int {
+\t\treturn items * 1;
 \t}
 }
 """
@@ -215,14 +235,12 @@ class Session:
         """Wait for the outcome of every rebuild that edits since `after` scheduled; return the index of the last outcome."""
         outcome = self.wait_for(lambda value: value.get("event") in ("build-published", "build-retained"), after)
         while True:
-            # A rebuild that starts after this one ends (an edit seen late) has its own outcome.
+            # A rebuild that starts after this one ends (an edit seen late) has its own outcome. A
+            # file event that leaves the inputs as they were is only reported (change-detected,
+            # then stage-skipped) and starts no build, so only rebuild-scheduled counts.
             time.sleep(1.5)
             with self.condition:
-                later = [
-                    index
-                    for index in range(outcome + 1, len(self.events))
-                    if self.events[index].get("event") in ("rebuild-scheduled", "change-detected")
-                ]
+                later = [index for index in range(outcome + 1, len(self.events)) if self.events[index].get("event") == "rebuild-scheduled"]
             if not later:
                 return outcome
             outcome = self.wait_for(lambda value: value.get("event") in ("build-published", "build-retained"), later[0])
@@ -332,8 +350,12 @@ class Checks:
         write(self.dev / SOURCE / "Kitchen.hx", KITCHEN)
         write(self.dev / SOURCE / "Shelf.hx", SHELF)
         write(self.dev / SOURCE / "Notes.hx", NOTES)
-        self.cold = scratch / "cold" / SLUG
-        shutil.copytree(self.dev, self.cold, symlinks=True)
+        write(self.dev / SOURCE / "Counter.hx", COUNTER)
+        # A copy before any build: every cold build starts from a new copy of it.
+        self.template = scratch / "template" / SLUG
+        shutil.copytree(self.dev, self.template, symlinks=True)
+        self.cold: Path | None = None
+        self.cold_builds = 0
 
     def check(self, name: str, problems: list[str]) -> None:
         if problems:
@@ -343,14 +365,27 @@ class Checks:
             print(f"✓ {name}", flush=True)
 
     def cold_build(self) -> subprocess.CompletedProcess[str]:
-        """Copy the dev project's source into the cold project and build it there without a server."""
+        """Build the dev project's current source without a server, in a new copy of the project made before any build."""
+        previous = self.cold
+        self.cold_builds += 1
+        cold = self.scratch / f"cold-{self.cold_builds}" / SLUG
+        shutil.copytree(self.template, cold, symlinks=True)
         for relative in ("src", "test", "assets"):
-            shutil.rmtree(self.cold / relative, ignore_errors=True)
+            shutil.rmtree(cold / relative, ignore_errors=True)
             if (self.dev / relative).exists():
-                shutil.copytree(self.dev / relative, self.cold / relative, symlinks=True)
+                shutil.copytree(self.dev / relative, cold / relative, symlinks=True)
+        if previous is not None:
+            # Only the PHP quality receipt comes along: it decides whether the PHP tools run again,
+            # never what is published, and running them for every step would take minutes.
+            receipt = previous / RECEIPT
+            if receipt.is_file():
+                (cold / RECEIPT).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(receipt, cold / RECEIPT)
+            shutil.rmtree(previous.parent)
+        self.cold = cold
         return subprocess.run(
             self.executable + ["build", "--json"],
-            cwd=self.cold,
+            cwd=cold,
             env=self.environment,
             text=True,
             capture_output=True,
@@ -359,10 +394,12 @@ class Checks:
         )
 
     def compare(self) -> list[str]:
+        """The whole output root (the plugin folder, the plan `.wphx/plugin-plan.json` and the emission record) and the ZIP."""
+        assert self.cold is not None
         problems = []
-        tree = subprocess.run(["diff", "-r", str(self.dev / PLUGIN), str(self.cold / PLUGIN)], text=True, capture_output=True, check=False)
+        tree = subprocess.run(["diff", "-r", str(self.dev / OUTPUT), str(self.cold / OUTPUT)], text=True, capture_output=True, check=False)
         if tree.returncode != 0:
-            problems.append("diff -r of the plugin folders:\n" + (tree.stdout + tree.stderr)[:3000])
+            problems.append("diff -r of the output roots:\n" + (tree.stdout + tree.stderr)[:3000])
         archive = subprocess.run(["cmp", str(self.dev / ZIP), str(self.cold / ZIP)], text=True, capture_output=True, check=False)
         if archive.returncode != 0:
             problems.append("cmp of the ZIPs: " + (archive.stdout + archive.stderr).strip())
@@ -501,6 +538,15 @@ class Checks:
                 os.utime(path, ns=(kept.st_atime_ns, kept.st_mtime_ns))
 
             self.step(session, "a code change that keeps the file's time", same_second)
+            self.step(session, "a code change in a helper that only Kitchen uses", lambda: replace(source / "Counter.hx", "items * 1", "items * 2"))
+
+            def helper_same_second() -> None:
+                path = source / "Counter.hx"
+                kept = path.stat()
+                replace(path, "items * 2", "items * 3")
+                os.utime(path, ns=(kept.st_atime_ns, kept.st_mtime_ns))
+
+            self.step(session, "a change in that helper that keeps the file's time", helper_same_second)
 
             def add_hook() -> None:
                 replace(source / "Kitchen.hx", "\t}\n}\n", "\t}\n" + OPEN_METHOD + "}\n")
@@ -512,6 +558,24 @@ class Checks:
 
             self.step(session, "a second hook", add_hook, fresh=("private PHP",))
             self.step(session, "the second hook removed", remove_hook)
+            self.step(session, "a settings default", lambda: replace(source / "Shelf.hx", '= "Fresh";', '= "Ripe";'))
+            self.step(session, "a settings label", lambda: replace(source / "Shelf.hx", '@:label("Shelf label")', '@:label("Shelf name")'))
+            self.step(
+                session,
+                "a settings field",
+                lambda: replace(source / "Shelf.hx", '= "Ripe";\n', '= "Ripe";\n\n\t@:label("Shelf size") public final size = 3;\n'),
+            )
+            test = self.dev / "test/warm/check/SiteTest.hx"
+            self.step(session, "a comment in a test", lambda: replace(test, "package warm.check;\n", "package warm.check;\n\n// test note\n"))
+            test_error = 'public static function targetIsTyped():Void {\n\t\tfinal broken:Int = "test";'
+            self.step(
+                session,
+                "an error in a test",
+                lambda: replace(test, "public static function targetIsTyped():Void {", test_error),
+                fails=True,
+                only_typing=True,
+            )
+            self.step(session, "the test error fixed", lambda: replace(test, test_error, "public static function targetIsTyped():Void {"))
 
             def add_markup() -> None:
                 write(source / "markup/Badge.hx", BADGE)

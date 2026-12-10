@@ -96,23 +96,31 @@ class PluginPrivateRuntimeCompiler {
 		final identity = PluginPrivateRuntimeIdentity.derive(plan);
 		final session = PluginCompilationRegistry.server(context.bootstrap.root);
 		final root = compileRoot(session, "private");
-		final outputRoot = Path.join(root, "output");
+		// The output is a new directory for every compile, also through the server: `-php` is no
+		// define, so it keeps the server's cache, and a server still writing for a client that
+		// gave up cannot put its files into this compile's output.
+		final outputParent = session == null ? root : Fs.mkdtempSync(Path.join(Os.tmpdir(), TEMPORARY_PREFIX));
+		final outputRoot = Path.join(outputParent, "output");
 		final planOutput = Path.join(root, "private-plugin-plan.json");
+		final release = () -> {
+			releaseRoot(session, root, [planOutput]);
+			if (session != null) {
+				removeTemporary(outputParent);
+			}
+		};
 		try {
 			final sourceRoot = Path.join(root, "source");
 			PluginMacroRuntime.syncProjectApi(sourceRoot);
 			CompileServerSession.writeIfChanged(Path.join(sourceRoot, ENTRY_PATH), Buffer.from(entrySource(callbacks), "utf8"));
-			// Haxe writes every output file again; a file left from an earlier compile would be packaged.
-			CompileServerSession.removePath(outputRoot);
 			compileStock(context, session, plan, identity, sourceRoot, outputRoot, root, planOutput, callbacks);
 			final runtime = packageOutput(context, plan, callbacks, identity, outputRoot);
-			releaseRoot(session, root, [outputRoot, planOutput]);
+			release();
 			return runtime;
 		} catch (failure:haxe.Exception) {
-			releaseRoot(session, root, [outputRoot, planOutput]);
+			release();
 			throw failure;
 		} catch (failure:Error) {
-			releaseRoot(session, root, [outputRoot, planOutput]);
+			release();
 			throw failure;
 		}
 	}
@@ -176,6 +184,9 @@ class PluginPrivateRuntimeCompiler {
 		}
 		arguments.push("-dce");
 		arguments.push("full");
+		// First of the init macros, as in the typing compile: no other one may load a project module before.
+		arguments.push("--macro");
+		arguments.push("wordpresshx.WordPress.retypeProjectSources()");
 		for (argument in CompilerRunner.serverArguments(context)) {
 			arguments.push(argument);
 		}
@@ -211,8 +222,6 @@ class PluginPrivateRuntimeCompiler {
 		}
 		arguments.push("--macro");
 		arguments.push("wordpresshx.WordPress.checkPrivateCallbacks()");
-		arguments.push("--macro");
-		arguments.push("wordpresshx.WordPress.retypeProjectSources()");
 		final workingDirectory = emptyWorkingDirectory(context, root);
 		final result = CompilerRunner.compileHaxe(session, arguments, workingDirectory, 120000);
 		if (result.error != null) {
@@ -698,13 +707,14 @@ class PluginPrivateRuntimeCompiler {
 				arguments.push("-D");
 				arguments.push(define);
 			}
+			// First of the init macros, as in the typing compile: no other one may load a project module before.
+			arguments.push("--macro");
+			arguments.push("wordpresshx.WordPress.retypeProjectSources()");
 			for (argument in CompilerRunner.serverArguments(context)) {
 				arguments.push(argument);
 			}
 			arguments.push("--macro");
 			arguments.push("wordpresshx.WordPress.checkPlannedPlugin()");
-			arguments.push("--macro");
-			arguments.push("wordpresshx.WordPress.retypeProjectSources()");
 			arguments.push(PluginMacroRuntime.entryPoint(context));
 			arguments.push("--no-output");
 			final workingDirectory = emptyWorkingDirectory(context, root);
