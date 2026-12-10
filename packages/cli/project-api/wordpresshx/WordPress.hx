@@ -6375,8 +6375,8 @@ final class WordPress {
 		Make Haxe type every module of the project's source and test roots
 		again in this compile, as a compile without a server does; the standard
 		library, this API and the SDK libraries stay cached. wphx passes this
-		macro to its typing compile, settings check and private PHP compile,
-		with the roots in `wordpress-hx-source-roots` and
+		macro to its typing compile, settings check, private PHP compile and
+		editor compiles, with the roots in `wordpress-hx-source-roots` and
 		`wordpress-hx-test-roots`.
 
 		A compile server (`haxe --wait`) reuses the typed module of a file
@@ -6386,6 +6386,10 @@ final class WordPress {
 		their macros again: `WordPress.plugin` writes the plugin plan while
 		Haxe types the entry point, and `markupLane` makes the markup
 		package's classes extern after typing, which a cached class would keep.
+		In an editor compile, `WordPress.plugin` collects the registrations
+		that `EditorEntry` replays, and the Gutenberg block builder writes the
+		block plan and each `block.json` only for the blocks typed in that
+		compile.
 	**/
 	public static function retypeProjectSources():Void {
 		final files:Array<String> = [];

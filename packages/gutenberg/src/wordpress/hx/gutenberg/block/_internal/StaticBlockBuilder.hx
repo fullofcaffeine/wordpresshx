@@ -56,9 +56,16 @@ class StaticBlockBuilder {
 	static final PROFILE_DEFINE = "wordpress_hx_block_profile";
 	static final PROFILE_RESOURCE = "wordpress/hx/gutenberg/profile/wp70-release.block-metadata.json";
 	static final OUTPUT_DEFINE = "wordpress_hx_static_block_output";
+
+	/*
+		Each static that holds one compile's state has an initializer. A
+		compile server (`haxe --wait`) keeps the macro interpreter between
+		requests and resets only the statics that have one, so `profile`
+		would otherwise keep the profile file as an earlier request read it.
+	 */
 	static var callbackInstalled = false;
 	static var plans:Array<StaticPlan> = [];
-	static var profile:Null<BlockProfile>;
+	static var profile:Null<BlockProfile> = null;
 
 	public static function register(attributeShape:Expr, options:Expr):Expr {
 		final currentOwner = shapeOwner(attributeShape);

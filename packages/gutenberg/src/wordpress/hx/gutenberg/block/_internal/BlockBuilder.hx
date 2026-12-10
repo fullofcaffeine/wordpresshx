@@ -13,8 +13,15 @@ class BlockBuilder {
 	static final PROFILE_DEFINE = "wordpress_hx_block_profile";
 	static final ASSETS_DEFINE = "wordpress_hx_block_assets";
 	static final OUTPUT_DEFINE = "wordpress_hx_block_output";
+
+	/*
+		Both statics have an initializer: a compile server (`haxe --wait`)
+		keeps the macro interpreter between requests and resets only the
+		statics that have one, so `active` would otherwise keep an earlier
+		request's session, unfinished when that request failed.
+	 */
 	static var generation = 0;
-	static var active:Null<BlockSession>;
+	static var active:Null<BlockSession> = null;
 
 	public static function install():Expr {
 		generation++;
