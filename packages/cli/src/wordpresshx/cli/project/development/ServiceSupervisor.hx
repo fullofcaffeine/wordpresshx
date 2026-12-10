@@ -6,6 +6,7 @@ import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.CliEventStream;
 import wordpresshx.cli.project.development.DevelopmentPlan.DevelopmentReloadKind;
 import wordpresshx.cli.project.development.DevelopmentPlan.DevelopmentService;
+import wordpresshx.cli.project.development.DevelopmentPlan.DevelopmentServiceKind;
 
 /** Dependency-ordered owned-process lifecycle for validated development plans. */
 class ServiceSupervisor {
@@ -24,9 +25,18 @@ class ServiceSupervisor {
 	var restartTransition = false;
 	var stopping = false;
 
-	public function new(eventStream:CliEventStream, onFatal:CliFailure->Void) {
+	/**
+		Set by `wphx dev --fresh` until a WordPress service of the session has
+		started, so a later restart does not delete the site again. A start
+		that fails (Docker not running, the site locked by another wphx dev)
+		keeps it set, and the next attempt deletes the site.
+	**/
+	var freshSite:Bool;
+
+	public function new(eventStream:CliEventStream, onFatal:CliFailure->Void, freshSite:Bool) {
 		events = new DevelopmentEvents(eventStream);
 		this.onFatal = onFatal;
+		this.freshSite = freshSite;
 	}
 
 	public function reconcile(nextProject:DevelopmentProject, nextPlan:DevelopmentPlan, callback:Null<CliFailure>->Void):Void {
@@ -120,7 +130,10 @@ class ServiceSupervisor {
 			return;
 		}
 		final service = ordered[index];
-		allocator.allocate(service, (port, portFailure) -> {
+		// A kept WordPress site keeps its address, so its links and login cookie stay valid.
+		final storedPort = service.kind == WordPress
+			&& currentProject.deployablePlugin != null ? WordPressSite.storedPort(currentProject, service) : null;
+		allocator.allocate(service, storedPort, (port, portFailure) -> {
 			if (!currentTransition(token)) {
 				return;
 			}
@@ -141,8 +154,12 @@ class ServiceSupervisor {
 				}
 				events.starting(service);
 				var started:RunningService;
+				final fresh = freshSite && service.kind == WordPress;
 				try {
-					started = RunningService.start(currentProject, service, port, reload, events, serviceFailure);
+					started = RunningService.start(currentProject, service, port, reload, events, serviceFailure, fresh);
+					if (fresh) {
+						freshSite = false;
+					}
 				} catch (failure:CliFailure) {
 					reloads.remove(service.id);
 					allocator.release(port);

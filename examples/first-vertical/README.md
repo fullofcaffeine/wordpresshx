@@ -156,15 +156,15 @@ interpreter, and prints `5 passed, 0 failed`. A test that throws makes it
 exit with status 5. It needs no WordPress and no PHP.
 
 `wphx dev`, run in the same directory, also needs Docker with Compose v2. It
-builds the plugin, starts a fresh WordPress 7.0/MariaDB site with the plugin
-active, and prints `✓ wordpress ready at http://127.0.0.1:8888/` (or the next
+builds the plugin, starts a WordPress 7.0/MariaDB site with the plugin
+active (installed on the first start), and prints `✓ wordpress ready at http://127.0.0.1:8888/` (or the next
 free port), then the `wp-admin` address, the user `wordpresshx_admin` and a
-password made for this site. `/?rest_route=/recipe-cards/v1/convert/250` at
+password kept for this site. `/?rest_route=/recipe-cards/v1/convert/250` at
 that address answers `{"grams":250,"ounces":9}`. Log in to add the Recipe
 card block to a post and to open Settings > Recipe Cards (see
 [Not covered](#not-covered) for what is checked there). Ctrl-C stops it and
-removes the site with its content; the next start makes a new site and a new
-password (`wordpresshx-sdk-plan.6.7`).
+keeps the site: the next start has the same content and password.
+`wphx dev --fresh` replaces it with a new, empty site and a new password.
 
 ## What is checked, and by which command
 
@@ -293,7 +293,8 @@ from WordPress 7.0 behavior. In order, it:
 - `wphx dev` with this example is checked only up to its ready line and
   login, one route answer, a login with the printed password, the settings
   page as the administrator, and a Ctrl-C exit that removes the site's Docker
-  resources (`scripts/examples/test-quick-start.sh`, in the `haxe (cli)` CI
+  containers and network and keeps its volumes
+  (`scripts/examples/test-quick-start.sh`, in the `haxe (cli)` CI
   job, which also runs `npm test` here). Rebuilds after a source change, the block, and
   saving the settings under `wphx dev` are not checked.
 - `npm test` runs the tests on the Haxe interpreter, not as PHP in WordPress.

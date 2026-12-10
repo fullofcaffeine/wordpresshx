@@ -107,7 +107,7 @@ class WphxMain {
 				+ '  inspect            Explain project, inputs, build, or provenance\n'
 				+ '  clean              Remove only exact manifest-owned files\n'
 				+ '  doctor             Diagnose exact pins without mutation\n'
-				+ '  dev                One-command development loop (SDK-044 engine)\n'
+				+ '  dev [--fresh]      Development loop with a kept WordPress site; --fresh starts a new site\n'
 				+ '  generated-output   Explicit per-root Git deployment policy\n'
 				+ '  trace              Correlate PHP or browser stacks to Haxe\n\n'
 				+ 'Options: --project <path> --profile <id> --json\n');
