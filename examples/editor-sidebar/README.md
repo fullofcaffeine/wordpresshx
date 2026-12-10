@@ -40,6 +40,10 @@ the [Todo data-store lab](../todo-data-store-lab/README.md).
   button.
 - [`src/todo/readiness/editor/EditorStyles.hx`](src/todo/readiness/editor/EditorStyles.hx)
   is the sidebar's CSS, rendered in a `<style>` element.
+- [`src/todo/readiness/editor/import.hx`](src/todo/readiness/editor/import.hx)
+  holds the imports of every module in the editor package: the components,
+  the React types and `useState`, and `tr` (see
+  [Project layout](../../packages/cli/README.md#project-layout)).
 
 `Editor.sidebar` adds what the earlier, hand-wired version of this example
 wrote itself: the editor plugin name and the sidebar name (both

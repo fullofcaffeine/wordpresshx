@@ -14,6 +14,28 @@ import wordpresshx.cli.project.SupportedToolchain;
 
 /** Render the complete minimal site tree from one validated slug. */
 class ScaffoldRenderer {
+	/**
+		The editor package's prelude: the browser half's block, component, React
+		and translation API. The React lines import modules, not packages:
+		`ReactNode` and `useState` are declared inside `ReactTypes` and `Hooks`.
+	**/
+	static inline final EDITOR_IMPORTS = "// Imports for every module of the editor package: browser code that Genes compiles to JavaScript.\n"
+		+ "// A type imported here wins over a class of the same name in your plugin.\n"
+		+ "import wordpress.hx.gutenberg.block.*;\n"
+		+ "import wordpress.hx.gutenberg.browser.*;\n"
+		+ "import wordpress.hx.gutenberg.components.*;\n"
+		+ "import wordpress.hx.gutenberg.react.DomTypes;\n"
+		+ "import wordpress.hx.gutenberg.react.Hooks;\n"
+		+ "import wordpress.hx.gutenberg.react.ReactTypes;\n"
+		+ "import wordpresshx.I18n.*;\n";
+
+	/** The markup package's prelude: server HXX's types, translations, and the record types of `wordpresshx.api`. */
+	static inline final MARKUP_IMPORTS = "// Imports for every module of the markup package: server HXX that reflaxe.php compiles to PHP.\n"
+		+ "// A type imported here wins over a class of the same name in your plugin.\n"
+		+ "import wordpress.hx.hxx.*;\n"
+		+ "import wordpresshx.I18n.*;\n"
+		+ "import wordpresshx.api.*;\n";
+
 	public static function plan(request:ScaffoldRequest, cwd:String):ScaffoldPlan {
 		final selected = request.projectPath == null ? cwd : request.projectPath;
 		final selectedRoot = Path.resolve(selected);
@@ -51,6 +73,13 @@ class ScaffoldRenderer {
 			new ScaffoldFile("test/" + packageName.split(".").join("/") + "/SiteTest.hx", siteTestSource(request.kind, packageName), Authored, Create),
 			new ScaffoldFile("wordpress-hx.json", ScaffoldJson.document(config, true), CliOwned, Create)
 		];
+		if (request.kind == Plugin) {
+			// One import.hx per lane: Haxe adds its imports to every module of the package, so the
+			// plugin's markup and editor modules start without import lines.
+			final packagePath = "src/" + packageName.split(".").join("/");
+			files.push(new ScaffoldFile(packagePath + "/editor/import.hx", EDITOR_IMPORTS, Authored, Create));
+			files.push(new ScaffoldFile(packagePath + "/markup/import.hx", MARKUP_IMPORTS, Authored, Create));
+		}
 		return new ScaffoldPlan(request.mode, request.kind, projectId, ScaffoldIdentity.displayName(projectId), packageName, entryPoint, request.profile,
 			targetRoot, projectId, files);
 	}
@@ -231,9 +260,14 @@ class ScaffoldRenderer {
 			case Site:
 				"Pre-release limitation: native site/plugin/block producers and public package installation are not registered yet, so the current build proves only the typed project and deterministic ownership foundation.\n";
 			case Plugin:
-				"The zero-argument `WordPress.plugin()` declaration derives conventional plugin metadata from the project identity. Pass an inline typed options object only for metadata or behavior you need to override. `hooks: [Hook.action(Hooks.init, Site.onInit), Hook.filter(Hooks.theTitle, Site.filterTitle)]` registers public static Haxe methods as native WordPress actions and filters; Haxe checks each callback against the hook's arguments and return value, and the build compiles the methods into an isolated private PHP closure behind generated `add_action`/`add_filter` adapters. Plain `wphx dev` also derives a fresh WordPress runtime, installs and activates the generated plugin, prints that site's admin user and password, and reloads only after complete builds; use `wphx dev --services=none` for compile/watch-only work. `wphx build` also writes `dist/" +
-				projectId +
-				".zip`, an ordinary plugin ZIP that a site owner uploads through Plugins > Add New Plugin > Upload Plugin. Hooks beyond the reviewed `Hooks` list, lifecycle APIs, and public package installation remain dependency-gated.\n";
+				"The zero-argument `WordPress.plugin()` declaration derives conventional plugin metadata from the project identity. Pass an inline typed options object only for metadata or behavior you need to override. `hooks: [Hook.action(Hooks.init, Site.onInit), Hook.filter(Hooks.theTitle, Site.filterTitle)]` registers public static Haxe methods as native WordPress actions and filters; Haxe checks each callback against the hook's arguments and return value, and the build compiles the methods into an isolated private PHP closure behind generated `add_action`/`add_filter` adapters. Plain `wphx dev` also derives a fresh WordPress runtime, installs and activates the generated plugin, prints that site's admin user and password, and reloads only after complete builds; use `wphx dev --services=none` for compile/watch-only work. `wphx build` also writes `dist/"
+				+ projectId
+				+
+				".zip`, an ordinary plugin ZIP that a site owner uploads through Plugins > Add New Plugin > Upload Plugin. Hooks beyond the reviewed `Hooks` list, lifecycle APIs, and public package installation remain dependency-gated.\n\n"
+				+ "`src/"
+				+ ScaffoldIdentity.packageName(projectId).split(".").join("/")
+				+
+				"/markup/import.hx` and `editor/import.hx` beside it hold the imports of every module in the markup package (server HXX, compiled to PHP) and the editor package (block views, compiled to JavaScript), so those modules start without import lines; add an import there when the package's modules need it. Haxe finds the plugin's own classes, such as a block's attributes class next to `Site.hx`, from these packages without an import.\n";
 		};
 		return "# "
 			+ ScaffoldIdentity.displayName(projectId)

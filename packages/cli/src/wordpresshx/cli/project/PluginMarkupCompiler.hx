@@ -111,13 +111,24 @@ class PluginMarkupCompiler {
 		return parts.concat(["markup"]).join(".");
 	}
 
-	/** The project source root that holds the markup package directory, or null when the project has none. */
+	/**
+		The project source root whose markup package directory holds a Haxe
+		module, or null when the project has none. A directory without a
+		module is no package yet, whatever else it holds: `wphx new plugin`
+		writes `markup/import.hx` before the plugin has markup, and a file
+		such as `.DS_Store` or a README is not code.
+	**/
 	public static function sourceRoot(context:ProjectContext):Null<String> {
-		final relative = packageName(context).split(".").join("/");
+		final pack = packageName(context);
+		final relative = pack.split(".").join("/");
 		final roots:Array<String> = [];
 		for (root in context.bootstrap.sourceRoots) {
 			final directory = Path.resolve(context.bootstrap.root, root, relative);
+			final found:Array<String> = [];
 			if (Fs.existsSync(directory) && Fs.lstatSync(directory).isDirectory()) {
+				collectModules(directory, pack, found);
+			}
+			if (found.length > 0) {
 				roots.push(root);
 			}
 		}
@@ -171,11 +182,8 @@ class PluginMarkupCompiler {
 		}
 		final packageName = packageName(context);
 		final markupDirectory = root + "/" + packageName.split(".").join("/");
+		// sourceRoot found at least one module there.
 		final modules = modules(context, markupDirectory, packageName);
-		if (modules.length == 0) {
-			throw new CliFailure("WPHX3600", "the markup package " + packageName + " has no Haxe modules", 6, "haxe-typing-and-plan", markupDirectory,
-				["Add a module to the markup package or remove its directory."]);
-		}
 		requireNoReservedModules(context);
 		final sdk = requireSdk(context);
 		final haxe = PluginEditorBuild.lixHaxeShim();
@@ -441,7 +449,11 @@ class PluginMarkupCompiler {
 			final stats = Fs.lstatSync(path);
 			if (stats.isDirectory() && MODULE_SEGMENT.match(name)) {
 				collectModules(path, prefix + "." + name, result);
-			} else if (stats.isFile() && StringTools.endsWith(name, ".hx") && MODULE_SEGMENT.match(name.substr(0, name.length - 3))) {
+			} else if (stats.isFile()
+				&& StringTools.endsWith(name, ".hx")
+				&& name != "import.hx"
+				&& MODULE_SEGMENT.match(name.substr(0, name.length - 3))) {
+				// `import.hx` is not a module: Haxe adds its imports to every module of its directory and below.
 				result.push(prefix + "." + name.substr(0, name.length - 3));
 			}
 		}

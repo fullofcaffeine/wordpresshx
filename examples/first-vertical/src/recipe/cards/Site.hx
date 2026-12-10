@@ -1,10 +1,7 @@
 package recipe.cards;
 
-import recipe.cards.editor.LatestRecipesEditor;
-import recipe.cards.editor.RecipeEditor;
-import recipe.cards.markup.LatestRecipesList;
-import recipe.cards.markup.RecipeCard;
-import recipe.cards.markup.SettingsIntro;
+import recipe.cards.editor.*;
+import recipe.cards.markup.*;
 import wordpresshx.WordPress;
 
 /**

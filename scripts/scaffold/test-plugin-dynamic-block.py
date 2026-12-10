@@ -33,7 +33,11 @@ test checks:
   position in Site.hx and change no output;
 - a server class that Site.hx imports for a hook, with an unguarded
   `Sys.time()`, fails the editor compile with an error at its import in
-  Site.hx before Haxe's own error, and changes no output.
+  Site.hx before Haxe's own error, and changes no output;
+- an import of a missing type that only the server compiles would read, in
+  the editor package's import.hx, and one that only the editor compile would
+  read, in the markup package's, pass `wphx check`; swapped, each fails at
+  its import.hx (no lane reads the other lane's import.hx).
 
 `test-plugin-blocks.py` calls `build` and installs the plugin in the same
 WordPress 7.0 site as the static block plugins
@@ -254,6 +258,44 @@ def expect_server_module_hint(runtime: Runtime, project: Path) -> str:
     return lines[0]
 
 
+def check_lane_preludes(runtime: Runtime, project: Path) -> None:
+    """Each lane's import.hx reaches only its own lane's compiles.
+
+    `wphx new plugin` wrote editor/import.hx and markup/import.hx, and Site.hx
+    imports views of the one and the render function of the other. An import
+    of a missing type that only a server compile reads (`#if !js`) goes into
+    the editor package's file, and one that only the editor compile, which
+    targets JavaScript, reads (`#if js`) into the markup package's: `wphx check`
+    passes. Swapped, each fails at its own import.hx, so each file is read by
+    its own lane.
+    """
+    package = project / "src/typed/cards"
+    editor, markup = package / "editor/import.hx", package / "markup/import.hx"
+    originals = {path: path.read_text() for path in (editor, markup)}
+    server_only = "#if !js\nimport does.not.ExistServer;\n#end\n"
+    browser_only = "#if js\nimport does.not.ExistBrowser;\n#end\n"
+    before = output_snapshot(project)
+    try:
+        editor.write_text(originals[editor] + server_only)
+        markup.write_text(originals[markup] + browser_only)
+        runtime.command(project, "check")
+        for lane, path, probe, missing in (
+            ("editor", editor, browser_only, "does.not.ExistBrowser"),
+            ("markup", markup, server_only, "does.not.ExistServer"),
+        ):
+            for other, text in originals.items():
+                other.write_text(text)
+            path.write_text(originals[path] + probe)
+            failure = diagnostic(runtime.command(project, "check", expected=6))
+            assert failure["code"] == "WPHX2002" and missing in str(failure["message"]), failure
+            assert f"src/typed/cards/{lane}/import.hx" in json.dumps(failure), failure
+    finally:
+        for path, text in originals.items():
+            path.write_text(text)
+    assert output_snapshot(project) == before, "a check with a probe in an import.hx changed the output"
+    runtime.no_write += 1
+
+
 def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
     """Build the dynamic block plugin, check it, and return what the WordPress lane needs."""
     expected_asset = json.loads((FIXTURE / "expected/editor-asset.json").read_text())
@@ -334,6 +376,7 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
     quality = json.loads((project / "build/wordpress/.wphx/php-quality.json").read_text())
     assert quality["checks"]["publicPhpFileCount"] == 6 and quality["checks"]["privatePhpFileCount"] == 0, quality["checks"]
 
+    check_lane_preludes(runtime, project)
     negatives = {case: expect_typing_failure(runtime, project, case) for case in NEGATIVE_CASES}
     negatives["render adapter name taken by a hook callback"] = expect_adapter_name_collision(runtime, project)
     negatives["unguarded system code in a server module that Site.hx imports"] = expect_server_module_hint(runtime, project)

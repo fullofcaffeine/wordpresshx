@@ -96,6 +96,15 @@ The source you edit:
 - [`src/recipe/cards/editor/RecipeEditor.hx`](src/recipe/cards/editor/RecipeEditor.hx)
   and [`src/recipe/cards/editor/LatestRecipesEditor.hx`](src/recipe/cards/editor/LatestRecipesEditor.hx):
   the blocks' edit views, compiled to the editor script with Genes.
+- [`src/recipe/cards/markup/import.hx`](src/recipe/cards/markup/import.hx)
+  and [`src/recipe/cards/editor/import.hx`](src/recipe/cards/editor/import.hx):
+  the imports of every module in the markup package and in the editor
+  package, so those modules have no import lines. They are the files that
+  `wphx new plugin` writes, without the editor file's React imports, which
+  the block views do not use. The modules use `Recipe`,
+  `CardSettings` and `LatestRecipes` without an import, because Haxe looks
+  for a type in the parent packages too (see
+  [Project layout](../../packages/cli/README.md#project-layout)).
 - [`test/recipe/cards/KitchenTest.hx`](test/recipe/cards/KitchenTest.hx):
   tests of `Kitchen`'s route handlers, filter and footer sanitizer, which
   `npm test` (`wphx test`) runs on the Haxe interpreter. `cardReadsTheSettings`
