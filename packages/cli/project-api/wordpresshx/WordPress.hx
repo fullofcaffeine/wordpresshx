@@ -3667,12 +3667,20 @@ final class WordPress {
 		return macro wordpresshx.WordPress.HookRegistration.collected;
 	}
 
+	/** A route to show in a fix. */
+	static inline final ROUTE_EXAMPLE = "Rest.get(\"/todos/{id}\", UserCan(EditPosts), Todos.show)";
+
+	/** A path to show in a fix, with a value of each kind. */
+	static inline final PATH_EXAMPLE = "/todos/{id}/{slug:[a-z-]+}";
+
 	/** Type each listed route in source order; that order is the native registration order. */
 	static function collectRoutes(expression:Expr):Array<Collected<PluginRoute>> {
-		final message = "Each WordPress.plugin routes entry must be exactly one Rest.get call";
 		final entries = switch expression.expr {
 			case EArrayDecl(values): values;
-			case _: Context.error("WordPress.plugin routes must be an inline array of Rest.get calls", expression.pos);
+			case _:
+				final written = PluginError.quote(ExprTools.toString(expression));
+				PluginErrors.ListNotArrayLiteral.fail("`routes` is `" + written + "`, not an array literal", "routes", "routes: [" + ROUTE_EXAMPLE + "]",
+					expression.pos);
 		};
 		final routes:Array<Collected<PluginRoute>> = [];
 		for (entry in entries) {
@@ -3686,7 +3694,8 @@ final class WordPress {
 					continue;
 				}
 			}
-			Context.error(message, entry.pos);
+			PluginErrors.ListEntryNotDeclaration.fail("`routes` entry `" + PluginError.quote(ExprTools.toString(entry)) + "` is not a `Rest.get` call",
+				ROUTE_EXAMPLE, entry.pos);
 		}
 		return routes;
 	}
@@ -3712,40 +3721,38 @@ final class WordPress {
 		final position = Context.currentPos();
 		final routes = routeCollection;
 		if (routes == null) {
-			Context.error(label + " must be listed in WordPress.plugin({routes: [...]})", position);
+			PluginErrors.DeclarationOutsideList.fail("`" + label + "` is called outside the `routes` of `WordPress.plugin`, so it registers no route", label,
+				"routes", position);
 		}
 		final template = switch pathExpr.expr {
 			case EConst(CString(value, _)): value;
-			case EObjectDecl(_):
-				Context.error(label
-					+ " takes the path, the permission, and the handler, such as "
-					+ label
-					+ "(\"/todos/{id}\", UserCan(EditPosts), Todos.show); the namespace is the plugin's restNamespace",
-					pathExpr.pos);
-			case _: Context.error(label + " path must be a literal string, such as \"/todos/{id}\"", pathExpr.pos);
+			case EObjectDecl(fields):
+				final names = [for (field in fields) field.field].join(", ");
+				PluginErrors.RouteArgumentsObject.fail("`" + label + "` is given the object `{" + PluginError.quote(names) + "}` in place of its arguments",
+					routeArguments(label, fields), pathExpr.pos);
+			case _: PluginErrors.NotStringLiteral.fail("`" + label + "` path is `" + PluginError.quote(ExprTools.toString(pathExpr))
+					+ "`, not a string literal", "\"/todos/{id}\"", pathExpr.pos);
 		};
+		// The path as messages show it.
+		final shownPath = "`" + label + "` path `" + PluginError.quote(template) + "`";
 		final parts = switch RestRules.template(template) {
 			case ValidTemplate(parts): parts;
-			case InvalidTemplate(reason): Context.error(label + " path " + template + " " + reason, pathExpr.pos);
+			case InvalidTemplate(problem): refuseTemplate(shownPath, template, problem, pathExpr.pos);
 		};
-		final display = method + " " + restNamespace + template;
+		final display = PluginError.quote(method + " " + restNamespace + template);
+		final route = "`" + label + "` route `" + display + "`";
+		// The call as a fix writes it, with the path as written.
+		final call = label + "(\"" + PluginError.quote(template) + "\", ";
 		final noHandler = handlerExpr == null || isNullLiteral(handlerExpr);
 		if (permissionExpr == null || isNullLiteral(permissionExpr) || (noHandler && !isPermissionExpr(permissionExpr))) {
-			Context.error(label
-				+ " route "
-				+ display
-				+ " must declare a permission: WordPress requires a permission_callback for every route. Write "
-				+ label
-				+ "(path, permission, handler), with Public for a route anyone may call or UserCan(EditPosts) for users with that capability",
-				position);
+			// With two arguments and the second not a permission, the handler is in the permission's place.
+			final handlerArgument = noHandler ? permissionExpr : handlerExpr;
+			final handlerText = handlerArgument == null
+				|| isNullLiteral(handlerArgument) ? "Todos.show" : PluginError.quote(ExprTools.toString(handlerArgument));
+			PluginErrors.RouteWithoutPermission.fail(route + " declares no permission", call + "UserCan(EditPosts), " + handlerText + ")", position);
 		}
 		if (noHandler) {
-			Context.error(label
-				+ " route "
-				+ display
-				+ " needs a handler, a public static method that serves it: "
-				+ label
-				+ "(path, permission, handler)",
+			PluginErrors.RouteWithoutHandler.fail(route + " has no handler", call + PluginError.quote(ExprTools.toString(permissionExpr)) + ", Todos.show)",
 				position);
 		}
 		final permission = routePermission(permissionExpr, label);
@@ -3756,13 +3763,13 @@ final class WordPress {
 		});
 		final groups = switch RestRules.check(path) {
 			case ValidPath(groups): groups;
-			case InvalidPath(reason): Context.error(label + " path " + template + " " + reason, pathExpr.pos);
+			case InvalidPath(problem): refusePath(shownPath, template, path, problem, pathExpr.pos);
 		};
 		if (Lambda.exists(parts, part -> switch part {
 			case Value(_, own): own != null;
 			case Literal(_): false;
 		})) {
-			checkRoutePattern(label + " path " + template, "/" + restNamespace + path, pathExpr.pos);
+			checkRoutePattern(shownPath, template, "/" + restNamespace + path, pathExpr.pos);
 		}
 		final names = [
 			for (part in parts)
@@ -3774,7 +3781,9 @@ final class WordPress {
 				}
 		];
 		if (groups.join(",") != names.join(",")) {
-			Context.error(label + " path " + template + " has a pattern with a named group; the value is the group, so use (?:...) inside it", pathExpr.pos);
+			// The template check refuses a named group in a value's own pattern, so the groups are the values.
+			PluginErrors.WordPressHxDefect.fail(shownPath + " gives the route pattern the groups `" + groups.join(", ") + "` for the values `"
+				+ names.join(", ") + "`", pathExpr.pos);
 		}
 		final key = RestRules.routeKey(restNamespace, path);
 		final shape:RouteShape = {display: display, segments: routeSegments(parts, handler.parameters)};
@@ -3782,21 +3791,15 @@ final class WordPress {
 			final existing = routes[index];
 			final existingShape = routeShapes[index];
 			if (RestRules.routeKey(existing.value.namespace, existing.value.path) == key) {
-				Context.error("Duplicate REST route "
-					+ display
-					+ ": "
-					+ existingShape.display
-					+ " above matches the same requests, and WordPress would call only the handler registered first",
-					position);
+				PluginErrors.DuplicateRoute.fail(route + " matches the same requests as `" + existingShape.display
+					+ "` above, and WordPress calls only the first", position);
 			}
 			if (covers(existingShape.segments, shape.segments)) {
-				Context.error(label
-					+ " route "
-					+ display
-					+ " is unreachable: "
+				final problem = route
+					+ " is unreachable: `"
 					+ existingShape.display
-					+ " above matches every request it matches, and WordPress calls the first route that matches; declare it first",
-					position);
+					+ "` above matches every request that it matches, and WordPress calls the first route that matches";
+				PluginErrors.UnreachableRoute.fail(problem, display, existingShape.display, position);
 			}
 		}
 		routeShapes.push(shape);
@@ -3822,18 +3825,15 @@ final class WordPress {
 		`x{2,1}` preg_match fails on every request, so the route would never
 		match. Skipped while an editor asks for completion.
 	**/
-	static function checkRoutePattern(subject:String, route:String, position:Position):Void {
+	static function checkRoutePattern(shownPath:String, template:String, route:String, position:Position):Void {
 		if (Context.defined("display")) {
 			return;
 		}
+		final subject = shownPath + " has a pattern of its own, which the build compiles with `php` as WordPress does, but `php`";
 		final process = try {
 			new Process("php", ["-n", "-r", PREG_CHECK, "--", route]);
 		} catch (failure:haxe.Exception) {
-			Context.error(subject
-				+ " has a pattern of its own, which the build compiles with PHP's preg_match as WordPress does, but php did not start ("
-				+ failure.message
-				+ "); put php on the PATH",
-				position);
+			PluginErrors.PhpNotRunnable.fail(subject + " did not start: " + PluginError.quote(failure.message), position);
 		}
 		final output = process.stdout.readAll().toString();
 		final errors = process.stderr.readAll().toString();
@@ -3843,19 +3843,12 @@ final class WordPress {
 			return;
 		}
 		if (code == 0 && StringTools.startsWith(output, PREG_REFUSED)) {
-			Context.error(subject
-				+ " gives WordPress the route pattern ^"
-				+ route
-				+ "$, which PHP's PCRE refuses: "
-				+ output.substr(PREG_REFUSED.length),
-				position);
+			PluginErrors.PatternRefused.fail(shownPath + " gives WordPress the route pattern `" + PluginError.quote("^" + route + "$")
+				+ "`, which PHP's PCRE refuses: " + PluginError.quote(output.substr(PREG_REFUSED.length)),
+				PluginError.quote(template), position);
 		}
-		Context.error(subject
-			+ " has a pattern of its own, which the build compiles with PHP's preg_match as WordPress does, but php exited with code "
-			+ code
-			+ (StringTools.trim(errors + output).length == 0 ? "" : ": " + StringTools.trim(errors + output))
-			+ "; put php on the PATH",
-			position);
+		final printed = StringTools.trim(errors + output);
+		PluginErrors.PhpNotRunnable.fail(subject + " exited with code " + code + (printed.length == 0 ? "" : ": " + PluginError.quote(printed)), position);
 	}
 
 	/**
@@ -3870,36 +3863,179 @@ final class WordPress {
 	static inline final PREG_VALID = "valid";
 	static inline final PREG_REFUSED = "refused: ";
 
+	/**
+		The arguments of a route written as one object, as the call takes
+		them: its `path`, `permission` and `handler`, each as written, and an
+		example for each one that it lacks.
+	**/
+	static function routeArguments(label:String, fields:Array<ObjectField>):String {
+		final written = [
+			for (field in fields)
+				field.field => PluginError.quote(ExprTools.toString(field.expr))
+		];
+		return label + "(" + (written.get("path") ?? "\"/todos/{id}\"") + ", " + (written.get("permission") ?? "UserCan(EditPosts)") + ", "
+			+ (written.get("handler") ?? "Todos.show") + ")";
+	}
+
+	/** Report the first rule of a path template that `template` breaks; `shownPath` names it, such as "`Rest.get` path `/todos/{id`". */
+	static function refuseTemplate<T>(shownPath:String, template:String, problem:RestTemplateProblem, position:Position):T {
+		final syntax = switch problem {
+			case ValueTwice(name):
+				return PluginErrors.PathValueTwice.fail(shownPath + " names `{" + name + "}` twice", "{" + name + "}", position);
+			case PatternProblem(name, pattern):
+				return refusePattern(shownPath, template, "{" + name + "}", pattern, position);
+			case NoLeadingSlash: "does not start with `/`";
+			case ValueWithoutName: "has `{` without a value name after it";
+			case UnclosedValue(name): "leaves `{" + name + "` open";
+			case ValueCharacter(name, character): "has `" + PluginError.quote(character) + "` after `{" + name + "`, not `}` or `:`";
+			case UnclosedPattern(name): "leaves the pattern of `{" + name + ":` open";
+			case EmptyPattern(name): "gives `{" + name + ":}` an empty pattern";
+			case CloseWithoutOpen: "has `}` without `{`";
+			case LiteralCharacter(character):
+				"has `" + PluginError.quote(character) + "` outside braces, where text is literal: letters, digits, `/`, `-`, `_`, `.` and `~`";
+		};
+		return PluginErrors.RoutePathSyntax.fail(shownPath + " " + syntax, PATH_EXAMPLE, position);
+	}
+
+	/** Report why the own pattern of `value`, such as `{id}`, cannot stand on its own as the value's group. */
+	static function refusePattern<T>(shownPath:String, template:String, value:String, problem:RestPatternProblem, position:Position):T {
+		final subject = shownPath + " gives `" + value + "` a pattern";
+		return switch problem {
+			case NamedGroup(opening):
+				PluginErrors.PatternNamesGroup.fail(subject + " with the named group `" + PluginError.quote(opening) + "`, but the value is itself the group",
+					PluginError.quote(opening), value, position);
+			case UnopenedGroup:
+				PluginErrors.PatternUnbalanced.fail(subject + " that closes a group that it did not open, which would end the value early", value, position);
+			case OpenGroup:
+				PluginErrors.PatternUnbalanced.fail(subject + " that leaves a group open", value, position);
+			case OpenClass:
+				PluginErrors.PatternUnbalanced.fail(subject + " that leaves a character class open", value, position);
+			case ControlEscape:
+				PluginErrors.PatternRefused.fail(subject + " that uses `\\c`, which PCRE reads together with the next character as one control character",
+					PluginError.quote(template), position);
+		};
+	}
+
+	/**
+		Report the first rule of a route pattern that `path`, the pattern of
+		`template`, breaks. The template check admits literal text that keeps
+		every rule, so apart from the length and the slashes at either end,
+		the rule is broken by a value's own pattern.
+	**/
+	static function refusePath<T>(shownPath:String, template:String, path:String, problem:RestPathProblem, position:Position):T {
+		final rule = switch problem {
+			case PathLength:
+				final found = path.length < 2 ? "is `/` alone, without a route after the namespace" : "gives a route pattern of "
+					+ path.length
+					+ " characters, more than the 240 that a route pattern may hold";
+				return PluginErrors.RoutePathSyntax.fail(shownPath + " " + found, PATH_EXAMPLE, position);
+			case EdgeSlash:
+				final found = StringTools.endsWith(path, "/") ? "ends with `/`" : "starts with `//`";
+				return PluginErrors.RoutePathSyntax.fail(shownPath + " " + found + ", a slash that WordPress removes when it registers the route",
+					PATH_EXAMPLE, position);
+			case NotPrintable(" "): "holds a space";
+			case NotPrintable(character): "holds `" + PluginError.quote(character) + "`, which is not printable ASCII";
+			case AtSign: "holds `@`, which WordPress uses to delimit the route pattern";
+			case LoneBackslash: "ends with a lone `\\`";
+			case QuotedText: "quotes text with `\\Q...\\E`";
+			case PathControlEscape: "uses `\\c`, which PCRE reads together with the next character as one control character";
+			case PosixClass: "uses a POSIX class such as `[:alpha:]`";
+			case GroupName: "names a group with a name that is not an identifier";
+			case GroupTwice(name): "names the group `" + name + "` twice";
+			case GroupKind(opening): "opens the group `" + PluginError.quote(opening) + "`, which is not `(...)`, `(?:...)` or a lookaround group";
+			case PathUnopenedGroup: "closes a group that it did not open";
+			case OptionalGroup: "makes a named group optional";
+			case PathOpenClass: "leaves a character class open";
+			case PathOpenGroup: "leaves a group open";
+		};
+		return PluginErrors.PatternRefused.fail(shownPath + " has a pattern that " + rule, PluginError.quote(template), position);
+	}
+
 	/** The `restNamespace` option: a literal plugin/version prefix outside WordPress's own namespaces. */
 	static function checkedRestNamespace(expression:Expr):String {
 		final namespace = switch expression.expr {
 			case EConst(CString(value, _)): value;
-			case _: Context.error("WordPress.plugin restNamespace must be a literal string, such as \"recipe-cards/v1\"", expression.pos);
+			case _: PluginErrors.NotStringLiteral.fail("`WordPress.plugin` `restNamespace` is `" + PluginError.quote(ExprTools.toString(expression))
+					+ "`, not a string literal",
+					"restNamespace: \"" + pluginRestNamespace() + "\"", expression.pos);
 		};
 		if (!RestRules.validNamespace(namespace)) {
-			Context.error("WordPress.plugin restNamespace `"
-				+ shown(namespace)
-				+
-				"` must be lowercase words joined by hyphens, a /, and a version such as v1, as in \"recipe-cards/v1\"; WordPress puts it before every route path",
-				expression.pos);
+			PluginErrors.InvalidRestNamespace.fail("`restNamespace` `" + PluginError.quote(namespace) + "` " + restNamespaceRule(namespace),
+				suggestedRestNamespace(namespace), expression.pos);
 		}
 		if (RestRules.coreNamespace(namespace)) {
-			Context.error("WordPress.plugin restNamespace `"
-				+ namespace
-				+
-				"` is a namespace in which WordPress 7.0 registers its own routes (wp, oembed, wp-site-health, wp-block-editor, wp-abilities, batch/v1); use one unique to the plugin, such as its slug and /v1",
-				expression.pos);
+			PluginErrors.RestNamespaceTaken.fail("`restNamespace` `" + namespace + "` is a namespace in which WordPress 7.0 registers its own routes",
+				pluginRestNamespace(), expression.pos);
 		}
 		return namespace;
 	}
 
+	/**
+		A REST namespace of the plugin's own, for a fix: the plugin slug and
+		`/v1`, or for a slug that WordPress registers routes under, the slug,
+		`-plugin` and `/v1`.
+	**/
+	static function pluginRestNamespace():String {
+		final slug = Context.definedValue("wordpress-hx-project-id") ?? "plugin";
+		final namespace = RestRules.defaultNamespace(slug);
+		return RestRules.coreNamespace(namespace) ? slug + "-plugin/v1" : namespace;
+	}
+
+	/** Which rule of a REST namespace `namespace` breaks: lowercase words joined by hyphens, a `/` and a version such as `v1`. */
+	static function restNamespaceRule(namespace:String):String {
+		final slash = namespace.indexOf("/");
+		final vendor = slash < 0 ? namespace : namespace.substr(0, slash);
+		for (index in 0...vendor.length) {
+			final character = vendor.charAt(index);
+			if (character >= "A" && character <= "Z") {
+				return "has the capital letter `" + character + "`";
+			}
+			if (!(character >= "a" && character <= "z") && !(character >= "0" && character <= "9") && character != "-") {
+				return "has the character `" + PluginError.quote(character) + "`";
+			}
+		}
+		if (vendor.length == 0) {
+			return slash < 0 ? "is empty" : "starts with `/`";
+		}
+		if (StringTools.startsWith(vendor, "-")) {
+			return "starts with a hyphen";
+		}
+		if (StringTools.endsWith(vendor, "-")) {
+			return slash < 0 ? "ends with a hyphen" : "has a hyphen before `/`";
+		}
+		if (vendor.indexOf("--") >= 0) {
+			return "has two hyphens in a row";
+		}
+		if (slash < 0) {
+			return "has no `/` and version after its name, such as `/v1`";
+		}
+		final version = namespace.substr(slash + 1);
+		return version.length == 0 ? "ends with `/`, without a version such as `v1`" : "ends with `"
+			+ PluginError.quote(version)
+			+ "`, not a version such as `v1`";
+	}
+
+	/** `namespace` as a REST namespace: the words of its first part, lowercase and joined by hyphens, and its version or `v1`. */
+	static function suggestedRestNamespace(namespace:String):String {
+		final slash = namespace.indexOf("/");
+		final words = [
+			for (word in ~/[^a-z0-9]+/g.split((slash < 0 ? namespace : namespace.substr(0, slash)).toLowerCase()))
+				if (word.length > 0) word
+		];
+		final version = slash < 0 ? "" : namespace.substr(slash + 1);
+		final suggested = words.join("-") + "/" + (~/^v[0-9]+$/.match(version) ? version : "v1");
+		return words.length == 0 || RestRules.coreNamespace(suggested) ? pluginRestNamespace() : suggested;
+	}
+
 	static function routePermission(expression:Expr, label:String):PluginRoutePermission {
-		final message = label + " permission must be written in place as Public or UserCan(<capability>), such as UserCan(EditPosts)";
+		final written = PluginError.quote(ExprTools.toString(expression));
 		final castAt = castPosition(expression);
 		if (castAt != null) {
-			Context.error(label
-				+
-				" permission may not convert a value to a Capability, which would admit any capability name; write a Capability constant, such as UserCan(EditPosts), or UserCan(Capability.custom(\"manage_recipes\"))",
+			PluginErrors.PermissionNotInPlace.fail("`"
+				+ label
+				+ "` permission `"
+				+ written
+				+ "` converts a value to `Capability`, which would admit any capability name", "UserCan(EditPosts)",
 				castAt);
 		}
 		final typed = Context.typeExpr({expr: ECheckType(expression, macro :wordpresshx.WordPress.Permission), pos: expression.pos});
@@ -3909,62 +4045,127 @@ final class WordPress {
 				RoutePublic;
 			case TCall({expr: TField(_, FEnum(owner, field))}, [argument])
 				if (isApiType(owner.get().module, owner.get().name, "Permission") && field.name == "UserCan"):
-				RouteCapability(routeCapability(argument));
+				RouteCapability(routeCapability(argument, permissionArgument(expression)));
 			case _:
-				Context.error(message, expression.pos);
+				PluginErrors.PermissionNotInPlace.fail("`" + label + "` permission `" + written + "` is not `Public` or `UserCan(...)` written in the call",
+					"UserCan(EditPosts)", expression.pos);
 		};
 	}
 
-	/** The name of a `Capability` constant, or of a `Capability.custom` call with a literal name outside the refused names. */
-	static function routeCapability(argument:TypedExpr):String {
-		final constant = constantString(argument);
-		final name = if (constant != null) {
-			if (capabilityConstants().indexOf(constant) < 0) {
-				// A value converted to Capability elsewhere, such as an inline constant that a
-				// conversion made. Suggest Capability.custom only for a name that it would accept.
-				final refused = RestRules.validCapability(constant) ? RestRules.refusedCapability(constant) : "it is not a WordPress capability name of lowercase letters, digits, and underscores";
-				Context.error("UserCan needs a Capability constant, such as UserCan(EditPosts), "
-					+ (refused == null ? "or Capability.custom(\"" + shown(constant) + "\") for a capability that the constants do not list" : "and `"
-						+ shown(constant)
-						+ "` is none; nor can Capability.custom name it: "
-						+ refused),
-					argument.pos);
-			}
-			constant;
-		} else {
-			switch unwrap(argument).expr {
-				case TCall({expr: TField(_, FStatic(owner, field))}, [custom])
-					if (isApiType(owner.get().module, owner.get().name, "Capability_Impl_") && field.get().name == "custom"):
-					final literal = constantString(custom);
-					if (literal == null) {
-						Context.error("Capability.custom needs a literal capability name, such as Capability.custom(\"manage_recipes\")", custom.pos);
-					}
-					literal;
-				case _:
-					Context.error("UserCan needs a Capability written in place, such as UserCan(EditPosts) or UserCan(Capability.custom(\"manage_recipes\"))",
-						argument.pos);
-			}
+	/** The argument of a permission written as a call, such as `EditPosts` in `UserCan(EditPosts)`, or null. */
+	static function permissionArgument(expression:Expr):Null<Expr> {
+		return switch expression.expr {
+			case EParenthesis(inner): permissionArgument(inner);
+			case ECall(_, [argument]): argument;
+			case _: null;
 		};
+	}
+
+	/**
+		The name of a `Capability` constant, or of a `Capability.custom` call
+		with a literal name outside the refused names. `written` is the
+		argument of `UserCan` as the source writes it, for reports.
+	**/
+	static function routeCapability(argument:TypedExpr, written:Null<Expr>):String {
+		final shownCapability = PluginError.quote(written == null ? TypedExprTools.toString(argument, true) : ExprTools.toString(written));
+		final constant = constantString(argument);
+		if (constant != null) {
+			final subject = "`" + shownCapability + "` is the capability `" + PluginError.quote(constant) + "`";
+			checkCapabilityName(subject, constant, argument.pos);
+			if (!capabilityConstants().exists(constant)) {
+				// A value converted to Capability elsewhere, such as an inline constant that a conversion made.
+				final example = "UserCan(Capability.custom(\"" + constant + "\"))";
+				PluginErrors.PermissionNotInPlace.fail(subject + ", not a `Capability` constant or a `Capability.custom` call", example, argument.pos);
+			}
+			return constant;
+		}
+		return switch unwrap(argument).expr {
+			case TCall({expr: TField(_, FStatic(owner, field))}, [custom])
+				if (isApiType(owner.get().module, owner.get().name, "Capability_Impl_") && field.get().name == "custom"):
+				final literal = constantString(custom);
+				if (literal == null) {
+					final name = switch written == null ? null : permissionArgument(written) {
+						case null: TypedExprTools.toString(custom, true);
+						case nameExpr: ExprTools.toString(nameExpr);
+					};
+					PluginErrors.NotStringLiteral.fail("`Capability.custom` name is `" + PluginError.quote(name) + "`, not a string literal",
+						"Capability.custom(\"manage_recipes\")", custom.pos);
+				}
+				checkCapabilityName("`Capability.custom` names `" + PluginError.quote(literal) + "`", literal, argument.pos);
+				literal;
+			case _:
+				PluginErrors.PermissionNotInPlace.fail("The capability of `UserCan` is `"
+					+ shownCapability
+					+ "`, not a `Capability` constant or a `Capability.custom` call written in place",
+					"UserCan(EditPosts)", argument.pos);
+		};
+	}
+
+	/**
+		Refuse a capability name outside the alphabet of capability names, or
+		one that may not guard a route (`RestRules.capabilityRefusal`).
+		`subject` names the capability, such as "`Capability.custom` names
+		`exist`".
+	**/
+	static function checkCapabilityName(subject:String, name:String, position:Position):Void {
 		if (!RestRules.validCapability(name)) {
-			Context.error("Capability.custom needs a WordPress capability name of lowercase letters, digits, and underscores, such as \"manage_recipes\", not `"
-				+ shown(name)
-				+ "`",
-				argument.pos);
+			PluginErrors.InvalidCapabilityName.fail(subject + ", which " + capabilityRule(name), suggestedCapability(name), position);
 		}
-		final refused = RestRules.refusedCapability(name);
-		if (refused != null) {
-			Context.error("Capability.custom(\"" + name + "\") is refused: " + refused, argument.pos);
+		switch RestRules.capabilityRefusal(name) {
+			case null:
+			case EveryUser:
+				PluginErrors.CapabilityRefused.fail(subject + ", which every user has, so the route would be public", "`Public`", position);
+			case NoUser:
+				PluginErrors.CapabilityRefused.fail(subject + ", which no user has, so nobody could call the route",
+					"`UserCan` with a capability that some users have, such as `UserCan(ManageOptions)`", position);
+			case ObjectCapability:
+				PluginErrors.CapabilityRefused.fail(subject
+					+ ", which WordPress checks for one object, whose ID a route's permission check does not pass, so the check always fails",
+					"`UserCan` with a capability that needs no object, such as `UserCan(EditPosts)`", position);
+			case PrimitiveWithoutObject(primitive):
+				final required = capabilityConstants().get(primitive) ?? "Capability.custom(\"" + primitive + "\")";
+				PluginErrors.CapabilityRefused.fail(subject
+					+ ", which WordPress checks for one object; without an object ID it checks `"
+					+ primitive
+					+ "`",
+					"`UserCan("
+					+ required
+					+ ")`", position);
 		}
-		return name;
+	}
+
+	/** Which rule of a capability name `name` breaks: lowercase letters, digits and underscores that start with a letter. */
+	static function capabilityRule(name:String):String {
+		if (name.length == 0) {
+			return "is empty";
+		}
+		for (index in 0...name.length) {
+			final character = name.charAt(index);
+			if (character >= "A" && character <= "Z") {
+				return "has the capital letter `" + character + "`";
+			}
+			if (!(character >= "a" && character <= "z") && !(character >= "0" && character <= "9") && character != "_") {
+				return character == " " ? "has a space" : "has the character `" + PluginError.quote(character) + "`";
+			}
+		}
+		return "starts with `" + name.charAt(0) + "`, not a lowercase letter";
+	}
+
+	/** `name` as a capability name: its words of letters and digits, lowercase and joined by `_`, after a letter. */
+	static function suggestedCapability(name:String):String {
+		final words = [for (word in ~/[^a-z0-9]+/g.split(name.toLowerCase())) if (word.length > 0) word];
+		final suggested = words.join("_");
+		final slug = Context.definedValue("wordpress-hx-project-id") ?? "plugin";
+		return suggested.length == 0 ? "manage_" + slug.split("-").join("_") : RestRules.validCapability(suggested) ? suggested : "manage_" + suggested;
 	}
 
 	/** How many typedefs one answer may nest: a backstop against a generic typedef that grows without repeating. */
 	static inline final MAX_TYPEDEF_DEPTH = 32;
 
 	/**
-		The start of a place in an answer, such as `response field next item
-		field next ...`: at the depth limit the place repeats one step per
-		typedef, so it is cut after `PLACE_LENGTH` characters, at a space.
+		The start of a place in an answer, such as "response field `next`
+		item field `next` ...": at the depth limit the place repeats one step
+		per typedef, so it is cut after `PLACE_LENGTH` characters, at a space.
 	**/
 	static function shortPlace(place:String):String {
 		final cut = place.lastIndexOf(" ", PLACE_LENGTH);
@@ -3996,25 +4197,23 @@ final class WordPress {
 		return full.split("\\").join("/");
 	}
 
-	/** The values of the `Capability` constants, read from the enum abstract itself. */
-	static function capabilityConstants():Array<String> {
-		return switch Context.getType("wordpresshx.WordPress.Capability") {
+	/** The `Capability` constants by their values, such as `edit_posts` => `EditPosts`, read from the enum abstract itself. */
+	static function capabilityConstants():Map<String, String> {
+		final constants = new Map<String, String>();
+		switch Context.getType("wordpresshx.WordPress.Capability") {
 			case TAbstract(reference, _):
 				final impl = reference.get().impl;
-				impl == null ? [] : [
-					for (field in impl.get().statics.get())
-						if (field.meta.has(":enum")) {
-							final value = field.expr();
-							final name = value == null ? null : constantString(value);
-							if (name == null) {
-								continue;
-							}
-							name;
-						}
-				];
+				final statics = impl == null ? [] : impl.get().statics.get();
+				for (field in statics) {
+					final value = field.meta.has(":enum") ? field.expr() : null;
+					final name = value == null ? null : constantString(value);
+					if (name != null) {
+						constants.set(name, field.name);
+					}
+				}
 			case _:
-				[];
-		};
+		}
+		return constants;
 	}
 
 	/** The position of the first type conversion (an `ECast` node) in an expression, or null. */
@@ -4124,13 +4323,10 @@ final class WordPress {
 
 	static function routeHandler(expression:Expr, label:String, template:String, parts:Array<RestTemplatePart>, pathPosition:Position):PluginRouteHandler {
 		final method = staticMethod(expression, label + " handler", "`" + label + "` handler");
-		final role = label + " handler " + method.display;
-		if (inMarkupPackage(method.className)) {
-			Context.error(role
-				+ " is in the markup package "
-				+ markupPackage()
-				+ ", which reflaxe.php compiles for server HXX; a REST handler returns a record, so declare it outside "
-				+ markupPackage(),
+		final role = "`" + label + "` handler `" + method.display + "`";
+		final markup = markupPackage();
+		if (markup != null && inMarkupPackage(method.className)) {
+			PluginErrors.CallbackInMarkupPackage.fail(role + " is in the markup package `" + markup + "`, which only renders HTML", method.display, markup,
 				expression.pos);
 		}
 		final pathArguments = settingsSplit(method.arguments);
@@ -4145,79 +4341,84 @@ final class WordPress {
 		];
 		for (name in names) {
 			if (!Lambda.exists(method.arguments.slice(0, pathArguments), argument -> argument.name == name)) {
-				final known = [for (argument in method.arguments.slice(0, pathArguments)) argument.name];
-				Context.error(label
-					+ " path "
-					+ template
-					+ " names {"
-					+ name
-					+ "}, but "
-					+ role
-					+ " has no parameter "
-					+ name
-					+ "; "
-					+ (known.length == 0 ? "it takes no path values" : "its path values are " + known.join(", ")),
-					pathPosition);
+				PluginErrors.PathValueWithoutParameter.fail("`" + label + "` path `" + PluginError.quote(template) + "` names `{" + name + "}`, but " + role
+					+ " takes no parameter `" + name + "`",
+					name + ":String", method.display, pathPosition);
 			}
 		}
 		final parameters:Array<PluginHookParameter> = [];
 		for (argument in method.arguments.slice(0, pathArguments)) {
+			final parameter = role + " parameter `" + argument.name + "`";
 			if (names.indexOf(argument.name) < 0) {
-				Context.error(role + " parameter " + argument.name + " is not in the path " + template + "; add {" + argument.name
-					+ "} to the path, or remove the parameter",
-					expression.pos);
+				final value = "{" + argument.name + "}";
+				final extended = PluginError.quote(StringTools.endsWith(template, "/") ? template : template + "/") + value;
+				PluginErrors.ParameterNotInPath.fail(parameter + " is not in the path `" + PluginError.quote(template) + "`", value, extended, expression.pos);
 			}
 			if (argument.opt) {
-				Context.error(role + " parameter " + argument.name + " must be required; WordPress passes every value of the route path", expression.pos);
+				PluginErrors.OptionalParameter.fail(parameter + " is optional, but the path always holds its value", argument.name, expression.pos);
 			}
 			if (PhpTargetRules.isSuperglobal(argument.name)) {
-				Context.error(role + " parameter " + argument.name + " has the name of a PHP superglobal; rename it and its path value", expression.pos);
+				PluginErrors.SuperglobalParameter.fail(parameter + " has the name of the PHP superglobal `$" + argument.name
+					+ "`, which PHP does not allow as a parameter name", argument.name,
+					StringTools.replace(argument.name, "_", "").toLowerCase(), expression.pos);
 			}
 			if (PhpTargetRules.REST_ADAPTER_VARIABLES.indexOf(argument.name) >= 0) {
-				Context.error(role + " parameter " + argument.name + " is a variable of the generated PHP adapter; rename it and its path value",
-					expression.pos);
+				final problem = parameter + " has the name of `$" + argument.name + "`, a variable that the generated PHP of the route already uses";
+				PluginErrors.ParameterNameTaken.fail(problem, argument.name, argument.name + "Value", expression.pos);
 			}
-			parameters.push({name: argument.name, type: pathParameterType(argument.t, role + " parameter " + argument.name, expression.pos)});
+			parameters.push({name: argument.name, type: pathParameterType(argument.t, parameter, method.display, expression.pos)});
 		}
-		final result = routeResult(method.result, role, expression.pos);
+		final result = routeResult(method.result, role, method.display, expression.pos);
 		return {
 			className: method.className,
 			methodName: method.methodName,
 			parameters: parameters,
-			settings: settingsParameters(method.arguments.slice(pathArguments), role, "the route's path values", expression.pos),
+			settings: settingsParameters(method.arguments.slice(pathArguments), label + " handler " + method.display, "the route's path values",
+				expression.pos),
 			response: result.response,
 			nullable: result.nullable,
 			location: method.location
 		};
 	}
 
-	/** A route path carries text, so a handler parameter is a non-null `Int` or `String`. */
-	static function pathParameterType(type:Type, role:String, position:Position):PluginHookValue {
+	/** The types that a route path value has, for a fix. */
+	static inline final PATH_VALUE_TYPES = "`Int` or `String`";
+
+	/**
+		A route path carries text, so a handler parameter is a non-null `Int`
+		or `String`. `parameter` names it in reports; `handler` is the
+		handler's name.
+	**/
+	static function pathParameterType(type:Type, parameter:String, handler:String, position:Position):PluginHookValue {
 		return switch type {
-			case TAbstract(reference, _) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
-				Context.error(role + " must not be nullable in this profile", position);
+			case TAbstract(reference, [inner]) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
+				PluginErrors.NullableValue.fail(parameter + " has type `" + TypeTools.toString(type) + "`, which may be null", TypeTools.toString(type),
+					TypeTools.toString(inner), position);
 			case TMono(reference):
 				final bound = reference.get();
-				bound == null ? Context.error(role + " type is not known yet; annotate it", position) : pathParameterType(bound, role, position);
+				bound == null ? PluginErrors.TypeNotKnown.fail(parameter + " has type `" + TypeTools.toString(type) + "`, which Haxe has not inferred yet",
+					handler, position) : pathParameterType(bound, parameter, handler, position);
 			case TLazy(resolve):
-				pathParameterType(resolve(), role, position);
+				pathParameterType(resolve(), parameter, handler, position);
 			case TType(_, _):
-				pathParameterType(Context.follow(type, true), role, position);
+				pathParameterType(Context.follow(type, true), parameter, handler, position);
 			case TInst(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "String"):
 				HookString;
 			case TAbstract(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "Int"):
 				HookInt;
 			case _:
-				Context.error(role + " has type " + TypeTools.toString(type) + ", which a route path cannot carry in this profile; use Int or String",
-					position);
+				PluginErrors.UnsupportedValueType.fail(parameter + " has type `" + TypeTools.toString(type) + "`, which a route path cannot carry",
+					TypeTools.toString(type), PATH_VALUE_TYPES, position);
 		};
 	}
 
 	/**
 		What a route handler returns, and whether it may return null: a
-		handler that returns `Null<Record>` answers 404 for null.
+		handler that returns `Null<Record>` answers 404 for null. `role`
+		names the handler in reports, such as "`Rest.get` handler
+		`Todos.show`", and `handler` is its name.
 	**/
-	static function routeResult(result:Type, role:String, position:Position, ?shownResult:String,
+	static function routeResult(result:Type, role:String, handler:String, position:Position, ?shownResult:String,
 			?visiting:Array<String>):{response:PluginResponse, nullable:Bool} {
 		// Messages show the return type as written, such as Null<Int>.
 		final written = shownResult == null ? TypeTools.toString(result) : shownResult;
@@ -4225,94 +4426,90 @@ final class WordPress {
 		final stack = visiting == null ? [] : visiting;
 		return switch result {
 			case TAbstract(reference, [inner]) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
-				final response = handlerResponse(inner, role, position, written, stack);
+				final response = handlerResponse(inner, role, handler, position, written, true, stack);
 				switch response {
 					case ResponseRecord(_):
 					case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseList(_):
-						Context.error(role
-							+ " returns "
-							+ written
-							+ ", but only a record may be null, which answers 404; return the Array itself, which WordPress sends as [] when it is empty",
-							position);
+						PluginErrors.NullableValue.fail(role + " returns `" + written + "`, but only a record may be null, which answers 404", written,
+							TypeTools.toString(inner), position);
 				}
 				{response: response, nullable: true};
 			case TMono(reference) if (reference.get() != null):
-				routeResult(reference.get(), role, position, written, stack);
+				routeResult(reference.get(), role, handler, position, written, stack);
 			case TLazy(resolve):
-				routeResult(resolve(), role, position, written, stack);
+				routeResult(resolve(), role, handler, position, written, stack);
 			case TType(_, _):
-				routeResult(Context.follow(result, true), role, position, written, stack.concat([TypeTools.toString(result)]));
+				routeResult(Context.follow(result, true), role, handler, position, written, stack.concat([TypeTools.toString(result)]));
 			case _:
-				{response: handlerResponse(result, role, position, written, stack), nullable: false};
-		};
-	}
-
-	/** What a route handler returns: a record or an Array, which WordPress sends as a JSON object or array. `written` is its type as written. */
-	static function handlerResponse(result:Type, role:String, position:Position, written:String, stack:Array<String>):PluginResponse {
-		final response = responseType(result, role, null, position, written, stack);
-		return switch response {
-			case ResponseRecord(_) | ResponseList(_):
-				response;
-			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_):
-				Context.error(role
-					+ " returns "
-					+ written
-					+ "; return a record (an anonymous structure, usually a typedef) or an Array, which WordPress sends as a JSON object or array",
-					position);
+				{response: handlerResponse(result, role, handler, position, written, false, stack), nullable: false};
 		};
 	}
 
 	/**
+		What a route handler returns: a record or an Array, which WordPress
+		sends as a JSON object or array. `written` is its type as written, and
+		`nullable` whether it is `Null` of `result`.
+	**/
+	static function handlerResponse(result:Type, role:String, handler:String, position:Position, written:String, nullable:Bool,
+			stack:Array<String>):PluginResponse {
+		final response = responseType(result, role, handler, null, position, written, stack);
+		return switch response {
+			case ResponseRecord(_) | ResponseList(_):
+				response;
+			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_):
+				// A record with one field named after the method, which holds the value.
+				final field = "{" + handler.substr(handler.lastIndexOf(".") + 1) + ":" + TypeTools.toString(result) + "}";
+				PluginErrors.ResultNotRecordOrArray.fail(role + " returns `" + written + "`, not a record or an `Array`", handler,
+					nullable ? "Null<" + field + ">" : field, position);
+		};
+	}
+
+	/** The value types that a route's answer holds, for a fix. */
+	static inline final ANSWER_TYPES = "`String`, `Int`, `Bool`, an enum abstract over `String` or `Int`, a record or an `Array`";
+
+	/**
 		The JSON value of one type in a route response. `place` names it in
-		messages, such as "response field posts item", and is null for the
+		messages, such as "response field `posts` item", and is null for the
 		handler's whole result. Records keep their fields in declaration
 		order; an enum abstract over `String` or `Int` is sent as its value,
 		which must be one of its constants. Hook arguments and path values
 		never take this route, so they stay `String`, `Int`, and `Bool`.
 	**/
-	static function responseType(type:Type, role:String, place:Null<String>, position:Position, ?written:String, ?visiting:Array<String>):PluginResponse {
+	static function responseType(type:Type, role:String, handler:String, place:Null<String>, position:Position, ?written:String,
+			?visiting:Array<String>):PluginResponse {
 		// The typedefs being expanded, outermost first: a typedef that contains
 		// itself would expand without end.
 		final stack = visiting == null ? [] : visiting;
-		final subject = place == null ? role + " returns " + (written == null ? TypeTools.toString(type) : written) + "," : role
-			+ " "
-			+ place
-			+ " type "
-			+ TypeTools.toString(type);
-		final unencodable = place == null ? subject
-			+
-			" which has no JSON encoding in this profile; return a record (an anonymous structure, usually a typedef) or an Array of String, Int, Bool, enum abstracts over String or Int, records, and Arrays" : subject
-			+ " has no JSON encoding in this profile; use String, Int, Bool, an enum abstract over String or Int, a record, or an Array of them";
+		final shown = written == null ? TypeTools.toString(type) : written;
+		final subject = place == null ? role + " returns `" + shown + "`" : role + " " + place + " has type `" + TypeTools.toString(type) + "`";
 		return switch type {
-			case TAbstract(reference, _) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
-				Context.error(place == null ? role + " return may be nullable only once, as Null<Record>; a null result answers 404" : role
-					+ " "
-					+ place
-					+ " must not be nullable; only the whole result may be null, as Null<Record>, which answers 404",
-					position);
+			case TAbstract(reference, [inner]) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
+				// The handler's own Null was taken off by routeResult, so a Null at the top is a second one.
+				place == null ? PluginErrors.NullableValue.fail(subject + ", which is nullable twice", shown, TypeTools.toString(type),
+					position) : PluginErrors.NullableValue.fail(subject + ", which may be null", TypeTools.toString(type), TypeTools.toString(inner), position);
 			case TMono(reference) if (reference.get() == null):
-				Context.error(role + " return type is not known yet; annotate it", position);
+				PluginErrors.TypeNotKnown.fail(subject + ", which Haxe has not inferred yet", handler, position);
 			case TMono(reference):
-				responseType(reference.get(), role, place, position, written, stack);
+				responseType(reference.get(), role, handler, place, position, written, stack);
 			case TLazy(resolve):
-				responseType(resolve(), role, place, position, written, stack);
-			case TType(_, _):
+				responseType(resolve(), role, handler, place, position, written, stack);
+			case TType(definition, _):
 				// The applied type, such as Box<Box<Int>>: a generic typedef may hold itself with other parameters.
 				final name = TypeTools.toString(type);
+				final declared = definition.get().pack.concat([definition.get().name]).join(".");
 				if (stack.length >= MAX_TYPEDEF_DEPTH) {
-					Context.error(role + " answers typedefs nested more than " + MAX_TYPEDEF_DEPTH + " deep"
-						+ (place == null ? "" : " at " + shortPlace(place)) + "; a REST answer may not grow without end",
-						position);
+					// The place repeats one step per typedef, so only its start is shown.
+					PluginErrors.TypeContainsItself.fail(role + " answers" + (place == null ? "" : ", at " + shortPlace(place) + ",")
+						+ " typedefs nested more than " + MAX_TYPEDEF_DEPTH + " deep",
+						declared, position);
 				}
 				if (stack.indexOf(name) >= 0) {
-					Context.error(role
-						+ " answers "
-						+ stack.slice(stack.indexOf(name)).concat([name]).join(", which contains ")
-						+ (place == null ? "" : " at " + place)
-						+ "; a REST answer may not contain its own type",
-						position);
+					PluginErrors.TypeContainsItself.fail(role + " answers " + [
+						for (entry in stack.slice(stack.indexOf(name)).concat([name]))
+							"`" + entry + "`"
+					].join(", which contains ") + (place == null ? "" : " at " + place), declared, position);
 				}
-				responseType(Context.follow(type, true), role, place, position, written, stack.concat([name]));
+				responseType(Context.follow(type, true), role, handler, place, position, written, stack.concat([name]));
 			case TInst(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "String"):
 				ResponseValue(HookString);
 			case TAbstract(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "Int"):
@@ -4322,26 +4519,21 @@ final class WordPress {
 			case TAbstract(reference, []) if (reference.get().meta.has(":enum")):
 				final enumType = reference.get();
 				final over = TypeTools.toString(enumType.type);
-				final value = responseType(enumType.type, role, place, position, null, stack);
+				final abstractName = enumType.pack.concat([enumType.name]).join(".");
+				final value = responseType(enumType.type, role, handler, place, position, null, stack);
 				switch value {
 					case ResponseValue(HookString) | ResponseValue(HookInt):
 					case _:
-						Context.error(subject + " is an enum abstract over " + over + "; a response sends an enum abstract over String or Int as its value",
-							position);
+						PluginErrors.EnumAbstractUnderlyingType.fail(subject + ", an enum abstract over `" + over + "`", abstractName, position);
 				}
-				// The adapter answers 500 for a value that is none of the constants, so
+				// The generated PHP answers 500 for a value that is none of the constants, so
 				// a type that admits any value of its underlying type is refused here.
 				for (conversion in enumType.from) {
 					if (conversion.field == null) {
 						final from = TypeTools.toString(conversion.t);
-						Context.error(subject
-							+ " is an enum abstract that converts from "
-							+ from
-							+ ", so it can hold a value that is none of its constants; remove `from "
-							+ from
-							+ "`, or answer "
-							+ over,
-							position);
+						PluginErrors.EnumAbstractFromUnderlying.fail(subject + ", an enum abstract that converts `from " + from
+							+ "`, so it can hold a value that is none of its constants", from,
+							abstractName, position);
 					}
 				}
 				switch value {
@@ -4351,23 +4543,26 @@ final class WordPress {
 						ResponseIntEnum(enumConstants(enumType, constantInt, subject, position));
 				}
 			case TInst(reference, [item]) if (reference.get().pack.length == 0 && reference.get().name == "Array"):
-				ResponseList(responseType(item, role, place == null ? "response item" : place + " item", position, null, stack));
+				ResponseList(responseType(item, role, handler, place == null ? "response item" : place + " item", position, null, stack));
 			case TAnonymous(anonymous):
-				ResponseRecord(responseFields(anonymous.get().fields.copy(), role, place, position, stack));
+				ResponseRecord(responseFields(anonymous.get().fields.copy(), role, handler, place, position, stack));
 			case _:
-				Context.error(unencodable, position);
+				PluginErrors.UnsupportedValueType.fail(subject + ", which has no JSON encoding", TypeTools.toString(type),
+					place == null ? "a record or an `Array`" : ANSWER_TYPES, position);
 		};
 	}
 
 	/**
 		The values of an enum abstract's constants, in declaration order and
-		each once, which the REST adapter compares each answered value with.
-		`subject` names the abstract in messages.
+		each once, which the generated PHP compares each answered value with.
+		`subject` names the abstract in reports, such as "`Rest.get` handler
+		`Todos.show` response field `tone` has type `Tone`".
 	**/
 	static function enumConstants<T>(enumType:AbstractType, literal:TypedExpr->Null<T>, subject:String, position:Position):Array<T> {
 		final values:Array<T> = [];
 		final impl = enumType.impl;
 		final statics = impl == null ? [] : impl.get().statics.get();
+		final abstractName = enumType.pack.concat([enumType.name]).join(".");
 		for (field in statics) {
 			if (!field.meta.has(":enum")) {
 				continue;
@@ -4375,18 +4570,20 @@ final class WordPress {
 			final expression = field.expr();
 			final value = expression == null ? null : literal(expression);
 			if (value == null) {
-				Context.error(subject
-					+ " has the constant "
+				final example = "final "
 					+ field.name
-					+ ", whose value is not a literal; a response checks each value against the constants, so write each as a literal",
-					position);
+					+ " = "
+					+ (TypeTools.toString(enumType.type) == "String" ? "\"" + field.name.toLowerCase() + "\"" : "1")
+					+ ";";
+				PluginErrors.EnumConstantNotLiteral.fail(subject + ", whose constant `" + field.name + "` has a value that is not a literal",
+					abstractName + "." + field.name, example, position);
 			}
 			if (values.indexOf(value) < 0) {
 				values.push(value);
 			}
 		}
 		if (values.length == 0) {
-			Context.error(subject + " is an enum abstract without constants, so no answer could pass the adapter's check", position);
+			PluginErrors.EnumAbstractWithoutConstants.fail(subject + ", an enum abstract without constants", abstractName, position);
 		}
 		return values;
 	}
@@ -4544,11 +4741,11 @@ final class WordPress {
 		The fields of one record of a route response, in declaration order.
 		WordPress encodes the generated PHP array as a JSON object.
 	**/
-	static function responseFields(fields:Array<ClassField>, role:String, place:Null<String>, position:Position,
+	static function responseFields(fields:Array<ClassField>, role:String, handler:String, place:Null<String>, position:Position,
 			stack:Array<String>):Array<PluginResponseField> {
 		if (fields.length == 0) {
-			Context.error((place == null ? role + " returns a record" : role + " " + place + " is a record")
-				+ " without fields; WordPress would send an empty PHP array as [] instead of an object",
+			PluginErrors.EmptyRecord.fail((place == null ? role + " returns a record" : role + " " + place + " is a record")
+				+ " without fields, which WordPress would send as `[]`, not as an object",
 				position);
 		}
 		// Declaration order within a file. Fields from several files, as in
@@ -4566,26 +4763,22 @@ final class WordPress {
 		});
 		final response:Array<PluginResponseField> = [];
 		for (field in fields) {
-			final fieldPlace = (place == null ? "response field " : place + " field ") + field.name;
+			final fieldPlace = (place == null ? "response field `" : place + " field `") + field.name + "`";
 			if (field.meta.has(":optional")) {
-				Context.error(role + " " + fieldPlace + " must not be optional", position);
+				PluginErrors.OptionalField.fail(role + " " + fieldPlace + " is optional, but the route always sends every field", field.name, position);
 			}
 			switch field.kind {
 				case FVar(AccNormal, _):
 				case _:
-					Context.error(role + " " + fieldPlace + " must be a plain field, not a property or method", position);
+					PluginErrors.FieldNotPlain.fail(role + " " + fieldPlace + " is a property or a method, not a plain field", field.name, position);
 			}
 			final settingsClass = classPath(field.type);
 			if (settingsClass != null && Lambda.exists(declaredPages, page -> page.className == settingsClass)) {
-				Context.error(role
-					+ " "
-					+ fieldPlace
-					+ " is the settings class "
-					+ settingsClass
-					+ ", which the route would send as JSON to anyone it answers; return the fields the route needs instead",
+				PluginErrors.SettingsInAnswer.fail(role + " " + fieldPlace + " is the settings class `" + settingsClass
+					+ "`, which the route would send to anyone it answers", field.name,
 					position);
 			}
-			response.push({name: field.name, type: responseType(field.type, role, fieldPlace, position, null, stack)});
+			response.push({name: field.name, type: responseType(field.type, role, handler, fieldPlace, position, null, stack)});
 		}
 		return response;
 	}
@@ -5896,7 +6089,7 @@ final class WordPress {
 		final actual = if (loader) {
 			RestRules.responseSignature(loaderValue(result, "The loader " + handler, null, field.pos, false), false);
 		} else {
-			final real = routeResult(result, "Rest.get handler " + handler, field.pos);
+			final real = routeResult(result, "`Rest.get` handler `" + handler + "`", handler, field.pos);
 			RestRules.responseSignature(real.response, real.nullable);
 		};
 		if (actual != answer) {

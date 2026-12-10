@@ -173,7 +173,7 @@ class PluginPlanTools {
 	public static function groups(route:PluginRoute):Array<String> {
 		return switch RestRules.check(route.path) {
 			case ValidPath(names): names;
-			case InvalidPath(reason): throw new CliFailure("WPHX5200", "REST route path " + reason, 6, "private-php-emission");
+			case InvalidPath(problem): throw new CliFailure("WPHX5200", "REST route path " + RestRules.pathReason(problem), 6, "private-php-emission");
 		};
 	}
 

@@ -220,14 +220,24 @@ PLANNED = (
 def pcre_refusal(path: str, pattern: str, reason: str) -> re.Pattern[str]:
     """The message for a route pattern that PHP's PCRE refuses.
 
-    WordPressHx writes the path, the route pattern, and "which PHP's PCRE
-    refuses:" exactly. What follows is PCRE2's own reason and offset, which
-    differ between the PCRE2 versions that PHP releases bundle (the same
-    [z-a] is at offset 34 on one and 35 on another), so `reason` is a regular
-    expression for its shape.
+    WordPressHx writes the path, the route pattern, "which PHP's PCRE
+    refuses:" and the fix exactly. Between them is PCRE2's own reason and
+    offset, which differ between the PCRE2 versions that PHP releases bundle
+    (the same [z-a] is at offset 34 on one and 35 on another), so `reason` is
+    a regular expression for its shape.
     """
-    written = f"Rest.get path {path} gives WordPress the route pattern {pattern}, which PHP's PCRE refuses: "
-    return re.compile(re.escape(written) + reason)
+    written = f"WPHX7208: `Rest.get` path `{path}` gives WordPress the route pattern `{pattern}`, which PHP's PCRE refuses: "
+    fix = (
+        f". Fix: Rewrite the pattern in `{path}` with characters, escapes such as `\\xHH`, classes such as `[a-z-]`, "
+        "`(?:...)` groups and quantifiers."
+    )
+    return re.compile(re.escape(written) + reason + re.escape(fix))
+
+
+# The fix of every route path that is not literal text and values in braces.
+PATH_FIX = (
+    "Fix: Write the path as a `/` followed by literal text and values in braces, such as `/todos/{id}/{slug:[a-z-]+}`."
+)
 
 
 TR_INITIALIZER = (
@@ -614,106 +624,113 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "RouteMissingPermission": (
         7,
         'Rest.get("/todos/{id}", NegativeTodos.show)',
-        "Rest.get route GET hook-tracer/v1/todos/{id} must declare a permission: WordPress requires a "
-        "permission_callback for every route. Write Rest.get(path, permission, handler), with Public for a route "
-        "anyone may call or UserCan(EditPosts) for users with that capability",
+        "WPHX7202: `Rest.get` route `GET hook-tracer/v1/todos/{id}` declares no permission. Fix: Pass `Public` or "
+        '`UserCan` as the second argument, such as `Rest.get("/todos/{id}", UserCan(EditPosts), NegativeTodos.show)`.',
     ),
     "RouteObjectForm": (
         9,
         "lines 9-13",
-        'Rest.get takes the path, the permission, and the handler, such as Rest.get("/todos/{id}", UserCan(EditPosts), '
-        "Todos.show); the namespace is the plugin's restNamespace",
+        "WPHX7201: `Rest.get` is given the object `{path, permission, handler}` in place of its arguments. Fix: Pass "
+        'the path, the permission and the handler as three arguments, such as `Rest.get("/todos/{id}", Public, '
+        'NegativeTodos.show)`.',
     ),
     "RouteParameterType": (
         7,
         "show",
-        "Rest.get handler negative.RouteParameterType.show parameter id has type Float, which a route path "
-        "cannot carry in this profile; use Int or String",
+        "WPHX7041: `Rest.get` handler `negative.RouteParameterType.show` parameter `id` has type `Float`, which a route "
+        "path cannot carry. Fix: Change `Float` to `Int` or `String`.",
     ),
     # A template value without a handler parameter, and a handler parameter
     # without a template value, fail at the side that has the extra name.
     "RouteUnknownPathValue": (
         7,
         '"/todos/{id}/{slug}"',
-        "Rest.get path /todos/{id}/{slug} names {slug}, but Rest.get handler negative.NegativeTodos.show has no "
-        "parameter slug; its path values are id",
+        "WPHX7217: `Rest.get` path `/todos/{id}/{slug}` names `{slug}`, but `Rest.get` handler "
+        "`negative.NegativeTodos.show` takes no parameter `slug`. Fix: Add the parameter `slug:String` to "
+        "`negative.NegativeTodos.show`.",
     ),
     "RouteParameterNotInPath": (
         7,
         "show",
-        "Rest.get handler negative.RouteParameterNotInPath.show parameter todoId is not in the path /todos; add "
-        "{todoId} to the path, or remove the parameter",
+        "WPHX7218: `Rest.get` handler `negative.RouteParameterNotInPath.show` parameter `todoId` is not in the path "
+        "`/todos`. Fix: Add `{todoId}` to the path, such as `/todos/{todoId}`, or remove the parameter.",
     ),
     "DuplicateRoute": (
         9,
         'Rest.get("/todos/{id}", UserCan(Read), NegativeTodos.show)',
-        "Duplicate REST route GET hook-tracer/v1/todos/{id}: GET hook-tracer/v1/todos/{id} above matches the same "
-        "requests, and WordPress would call only the handler registered first",
+        "WPHX7209: `Rest.get` route `GET hook-tracer/v1/todos/{id}` matches the same requests as "
+        "`GET hook-tracer/v1/todos/{id}` above, and WordPress calls only the first. Fix: Remove this route, or give it "
+        "a path that the route above does not match.",
     ),
     # Two templates that differ only in the value's name match the same requests.
     "DuplicateRouteRenamed": (
         10,
         'Rest.get("/todos/{key}", Public, byKey)',
-        "Duplicate REST route GET hook-tracer/v1/todos/{key}: GET hook-tracer/v1/todos/{id} above matches the same "
-        "requests, and WordPress would call only the handler registered first",
+        "WPHX7209: `Rest.get` route `GET hook-tracer/v1/todos/{key}` matches the same requests as "
+        "`GET hook-tracer/v1/todos/{id}` above, and WordPress calls only the first. Fix: Remove this route, or give it "
+        "a path that the route above does not match.",
     ),
     # WordPress calls the first route that matches: a later route that an
     # earlier template matches entirely never runs.
     "RouteShadowed": (
         10,
         'Rest.get("/todos/latest", Public, latest)',
-        "Rest.get route GET hook-tracer/v1/todos/latest is unreachable: GET hook-tracer/v1/todos/{name} above matches every "
-        "request it matches, and WordPress calls the first route that matches; declare it first",
+        "WPHX7210: `Rest.get` route `GET hook-tracer/v1/todos/latest` is unreachable: `GET hook-tracer/v1/todos/{name}` "
+        "above matches every request that it matches, and WordPress calls the first route that matches. Fix: Declare "
+        "`GET hook-tracer/v1/todos/latest` before `GET hook-tracer/v1/todos/{name}`.",
     ),
     "RouteShadowedNumber": (
         10,
         'Rest.get("/todos/7", Public, seven)',
-        "Rest.get route GET hook-tracer/v1/todos/7 is unreachable: GET hook-tracer/v1/todos/{id} above matches every "
-        "request it matches, and WordPress calls the first route that matches; declare it first",
+        "WPHX7210: `Rest.get` route `GET hook-tracer/v1/todos/7` is unreachable: `GET hook-tracer/v1/todos/{id}` above "
+        "matches every request that it matches, and WordPress calls the first route that matches. Fix: Declare "
+        "`GET hook-tracer/v1/todos/7` before `GET hook-tracer/v1/todos/{id}`.",
     ),
     "RouteUnencodableReturn": (
         7,
         "score",
-        "Rest.get handler negative.RouteUnencodableReturn.score returns Float, which has no JSON encoding in this "
-        "profile; return a record (an anonymous structure, usually a typedef) or an Array of String, Int, Bool, enum "
-        "abstracts over String or Int, records, and Arrays",
+        "WPHX7041: `Rest.get` handler `negative.RouteUnencodableReturn.score` returns `Float`, which has no JSON "
+        "encoding. Fix: Change `Float` to a record or an `Array`.",
     ),
     # A response is a record or an Array, which WordPress sends as an object or an array.
     "RouteScalarReturn": (
         7,
         "name",
-        "Rest.get handler negative.RouteScalarReturn.name returns String; return a record (an anonymous structure, "
-        "usually a typedef) or an Array, which WordPress sends as a JSON object or array",
+        "WPHX7220: `Rest.get` handler `negative.RouteScalarReturn.name` returns `String`, not a record or an `Array`. "
+        "Fix: Change the return type of `negative.RouteScalarReturn.name` to a record, such as `{name:String}`.",
     ),
     "RouteNullableArray": (
         8,
         "all",
-        "Rest.get handler negative.RouteNullableArray.all returns Null<Array<negative.NegativeTodo>>, but only a record "
-        "may be null, which answers 404; return the Array itself, which WordPress sends as [] when it is empty",
+        "WPHX7039: `Rest.get` handler `negative.RouteNullableArray.all` returns `Null<Array<negative.NegativeTodo>>`, "
+        "but only a record may be null, which answers 404. Fix: Change `Null<Array<negative.NegativeTodo>>` to "
+        "`Array<negative.NegativeTodo>`.",
     ),
     "RouteNestedNullable": (
         7,
         "show",
-        "Rest.get handler negative.RouteNestedNullable.show response field note must not be nullable; only the whole "
-        "result may be null, as Null<Record>, which answers 404",
+        "WPHX7039: `Rest.get` handler `negative.RouteNestedNullable.show` response field `note` has type `Null<String>`, "
+        "which may be null. Fix: Change `Null<String>` to `String`.",
     ),
     "RouteNestedEmptyRecord": (
         7,
         "show",
-        "Rest.get handler negative.RouteNestedEmptyRecord.show response field meta is a record without fields; WordPress "
-        "would send an empty PHP array as [] instead of an object",
+        "WPHX7046: `Rest.get` handler `negative.RouteNestedEmptyRecord.show` response field `meta` is a record without "
+        "fields, which WordPress would send as `[]`, not as an object. Fix: Add a field to the record.",
     ),
     "RouteArrayItemType": (
         7,
         "scores",
-        "Rest.get handler negative.RouteArrayItemType.scores response item type Float has no JSON encoding in this "
-        "profile; use String, Int, Bool, an enum abstract over String or Int, a record, or an Array of them",
+        "WPHX7041: `Rest.get` handler `negative.RouteArrayItemType.scores` response item has type `Float`, which has no "
+        "JSON encoding. Fix: Change `Float` to `String`, `Int`, `Bool`, an enum abstract over `String` or `Int`, a "
+        "record or an `Array`.",
     ),
     "RouteBoolEnumAbstract": (
         13,
         "show",
-        "Rest.get handler negative.RouteBoolEnumAbstract.show response field power type negative.Switch is an enum "
-        "abstract over Bool; a response sends an enum abstract over String or Int as its value",
+        "WPHX7042: `Rest.get` handler `negative.RouteBoolEnumAbstract.show` response field `power` has type "
+        "`negative.Switch`, an enum abstract over `Bool`. Fix: Change the underlying type of `negative.Switch` to "
+        "`String` or `Int`.",
     ),
     # The adapter answers 500 for an enum abstract's value that is none of its
     # constants, so the build refuses a type that admits other values and
@@ -721,29 +738,30 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "RouteEnumFromUnderlying": (
         13,
         "show",
-        "Rest.get handler negative.RouteEnumFromUnderlying.show response field mood type negative.Mood is an enum "
-        "abstract that converts from String, so it can hold a value that is none of its constants; remove "
-        "`from String`, or answer String",
+        "WPHX7043: `Rest.get` handler `negative.RouteEnumFromUnderlying.show` response field `mood` has type "
+        "`negative.Mood`, an enum abstract that converts `from String`, so it can hold a value that is none of its "
+        "constants. Fix: Remove `from String` from `negative.Mood`.",
     ),
     "RouteEnumWithoutConstants": (
         10,
         "all",
-        "Rest.get handler negative.RouteEnumWithoutConstants.all response item type negative.Nothing is an enum "
-        "abstract without constants, so no answer could pass the adapter's check",
+        "WPHX7045: `Rest.get` handler `negative.RouteEnumWithoutConstants.all` response item has type "
+        "`negative.Nothing`, an enum abstract without constants. Fix: Add a constant to `negative.Nothing`.",
     ),
     "RouteEnumComputedConstant": (
         13,
         "show",
-        "Rest.get handler negative.RouteEnumComputedConstant.show response field tone type negative.Tone has the "
-        "constant Bold, whose value is not a literal; a response checks each value against the constants, so write "
-        "each as a literal",
+        "WPHX7044: `Rest.get` handler `negative.RouteEnumComputedConstant.show` response field `tone` has type "
+        "`negative.Tone`, whose constant `Bold` has a value that is not a literal. Fix: Write the value of "
+        '`negative.Tone.Bold` as a literal, such as `final Bold = "bold";`.',
     ),
     # A typedef that contains itself would expand without end.
     "RouteRecursiveType": (
         13,
         "tree",
-        "Rest.get handler negative.RouteRecursiveType.tree answers negative.Node, which contains negative.Node at response "
-        "field children item; a REST answer may not contain its own type",
+        "WPHX7049: `Rest.get` handler `negative.RouteRecursiveType.tree` answers `negative.Node`, which contains "
+        "`negative.Node` at response field `children` item. Fix: Return a flat `Array` whose items name their parent "
+        "by ID, instead of nesting `negative.Node` in itself.",
     ),
     # A generic typedef that holds itself with a longer parameter never repeats
     # a type; the depth limit stops it, and the message shows only the start
@@ -751,16 +769,17 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "RouteGrowingType": (
         13,
         "grow",
-        "Rest.get handler negative.RouteGrowingType.grow answers typedefs nested more than 32 deep at response field next "
-        "item field next item field next item ...; a REST answer may not grow without end",
+        "WPHX7049: `Rest.get` handler `negative.RouteGrowingType.grow` answers, at response field `next` item field "
+        "`next` item field `next` ..., typedefs nested more than 32 deep. Fix: Return a flat `Array` whose items name "
+        "their parent by ID, instead of nesting `negative.Grow` in itself.",
     ),
     # Enum abstracts are admitted in responses only: path values and hook
     # arguments stay String, Int, and Bool.
     "RouteEnumParameter": (
         13,
         "show",
-        "Rest.get handler negative.RouteEnumParameter.show parameter shade has type negative.Shade, which a route path "
-        "cannot carry in this profile; use Int or String",
+        "WPHX7041: `Rest.get` handler `negative.RouteEnumParameter.show` parameter `shade` has type `negative.Shade`, "
+        "which a route path cannot carry. Fix: Change `negative.Shade` to `Int` or `String`.",
     ),
     "DeclaredEnumArgument": (
         12,
@@ -771,39 +790,39 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "RouteUnencodableField": (
         12,
         "score",
-        "Rest.get handler negative.RouteUnencodableField.score response field value type Float has no JSON encoding "
-        "in this profile; use String, Int, Bool, an enum abstract over String or Int, a record, or an Array of them",
+        "WPHX7041: `Rest.get` handler `negative.RouteUnencodableField.score` response field `value` has type `Float`, "
+        "which has no JSON encoding. Fix: Change `Float` to `String`, `Int`, `Bool`, an enum abstract over `String` or "
+        "`Int`, a record or an `Array`.",
     ),
     # Null<Record> answers 404 for null; a second Null has no meaning.
     "RouteNullableTwice": (
         9,
         "show",
-        "Rest.get handler negative.RouteNullableTwice.show return may be nullable only once, as Null<Record>; a null "
-        "result answers 404",
+        "WPHX7039: `Rest.get` handler `negative.RouteNullableTwice.show` returns `Null<negative.MaybeTodo>`, which is "
+        "nullable twice. Fix: Change `Null<negative.MaybeTodo>` to `Null<negative.NegativeTodo>`.",
     ),
     "RouteOutsidePlugin": (
         7,
         'Rest.get("/todos/{id}", Public, NegativeTodos.show)',
-        "Rest.get must be listed in WordPress.plugin({routes: [...]})",
+        "WPHX7025: `Rest.get` is called outside the `routes` of `WordPress.plugin`, so it registers no route. Fix: Move "
+        "this `Rest.get` call into the `routes` array of `WordPress.plugin`.",
     ),
     "RouteInvalidNamespace": (
         7,
         '"Todo"',
-        "WordPress.plugin restNamespace `Todo` must be lowercase words joined by hyphens, a /, and a version such as v1, "
-        'as in "recipe-cards/v1"; WordPress puts it before every route path',
+        "WPHX7212: `restNamespace` `Todo` has the capital letter `T`. Fix: Set `restNamespace` to `todo/v1`.",
     ),
     "RouteVersionlessNamespace": (
         7,
         '"recipes/latest"',
-        "WordPress.plugin restNamespace `recipes/latest` must be lowercase words joined by hyphens, a /, and a version "
-        'such as v1, as in "recipe-cards/v1"; WordPress puts it before every route path',
+        "WPHX7212: `restNamespace` `recipes/latest` ends with `latest`, not a version such as `v1`. Fix: Set "
+        "`restNamespace` to `recipes/v1`.",
     ),
     "RouteCoreNamespace": (
         7,
         '"wp-site-health/v1"',
-        "WordPress.plugin restNamespace `wp-site-health/v1` is a namespace in which WordPress 7.0 registers its own "
-        "routes (wp, oembed, wp-site-health, wp-block-editor, wp-abilities, batch/v1); use one unique to the plugin, "
-        "such as its slug and /v1",
+        "WPHX7213: `restNamespace` `wp-site-health/v1` is a namespace in which WordPress 7.0 registers its own routes. "
+        "Fix: Set `restNamespace` to `hook-tracer/v1`.",
     ),
     # Compiled as the plugins wp and oembed (PROJECT_IDS): the default namespace,
     # which the author did not write, is checked where the routes are.
@@ -828,34 +847,37 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "RouteNamedGroupSyntax": (
         8,
         '"/todos/(?P<id>\\\\d+)"',
-        "Rest.get path /todos/(?P<id>\\d+) has `(` outside braces; text outside braces is literal and uses letters, "
-        "digits, /, -, _, . and ~, so write a pattern as {name:pattern}",
+        "WPHX7204: `Rest.get` path `/todos/(?P<id>\\d+)` has `(` outside braces, where text is literal: letters, "
+        "digits, `/`, `-`, `_`, `.` and `~`. " + PATH_FIX,
     ),
     "RouteOptionalGroup": (
         8,
         '"/todos/{id}?"',
-        "Rest.get path /todos/{id}? has `?` outside braces; text outside braces is literal and uses letters, digits, "
-        "/, -, _, . and ~, so write a pattern as {name:pattern}",
+        "WPHX7204: `Rest.get` path `/todos/{id}?` has `?` outside braces, where text is literal: letters, digits, `/`, "
+        "`-`, `_`, `.` and `~`. " + PATH_FIX,
     ),
     "RoutePatternNamedGroup": (
         7,
         '"/todos/{id:(?P<digits>\\\\d+)}"',
-        "Rest.get path /todos/{id:(?P<digits>\\d+)} gives {id} a pattern that names a group; the value is the group, "
-        "so use (?:...) inside it",
+        "WPHX7206: `Rest.get` path `/todos/{id:(?P<digits>\\d+)}` gives `{id}` a pattern with the named group "
+        "`(?P<digits>`, but the value is itself the group. Fix: Write `(?P<digits>` as `(?:` in the pattern of `{id}`.",
     ),
     "RoutePatternUnbalanced": (
         8,
         '"/todos/{id:\\\\d+)(x}"',
-        "Rest.get path /todos/{id:\\d+)(x} gives {id} a pattern that closes a group that it did not open, which would "
-        "end the value early",
+        "WPHX7207: `Rest.get` path `/todos/{id:\\d+)(x}` gives `{id}` a pattern that closes a group that it did not "
+        "open, which would end the value early. Fix: Balance the brackets in the pattern of `{id}`, escaping a literal "
+        "one such as `\\)`.",
     ),
     # PCRE reads \c and the next character as one control character, so the
     # balance check above could not see where the value's group ends.
     "RoutePatternControlEscape": (
         8,
         '"/todos/{id:\\\\c(\\\\d+)(x\\\\c)}"',
-        "Rest.get path /todos/{id:\\c(\\d+)(x\\c)} gives {id} a pattern that uses \\c, which PCRE reads together with "
-        "the next character as one control character, so the ( of \\c( opens no group; write the character as \\xHH",
+        "WPHX7208: `Rest.get` path `/todos/{id:\\c(\\d+)(x\\c)}` gives `{id}` a pattern that uses `\\c`, which PCRE "
+        "reads together with the next character as one control character. Fix: Rewrite the pattern in "
+        "`/todos/{id:\\c(\\d+)(x\\c)}` with characters, escapes such as `\\xHH`, classes such as `[a-z-]`, `(?:...)` "
+        "groups and quantifiers.",
     ),
     # The build compiles a route with a pattern of its own with PHP's
     # preg_match, as WordPress 7.0 matches it. The reason is PCRE2's, matched
@@ -878,74 +900,86 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
             r"numbers out of order in \{\} quantifier at offset \d+",
         ),
     ),
-    "RouteDuplicateValue": (7, '"/todos/{id}/{id}"', "Rest.get path /todos/{id}/{id} names {id} twice"),
-    "RouteUnbalancedPath": (7, '"/todos/{id"', "Rest.get path /todos/{id leaves {id open; close it with }"),
+    "RouteDuplicateValue": (
+        7,
+        '"/todos/{id}/{id}"',
+        "WPHX7205: `Rest.get` path `/todos/{id}/{id}` names `{id}` twice. Fix: Rename one of the two `{id}` values.",
+    ),
+    "RouteUnbalancedPath": (7, '"/todos/{id"', "WPHX7204: `Rest.get` path `/todos/{id` leaves `{id` open. " + PATH_FIX),
     "RoutePathTrailingSlash": (
         7,
         '"/todos/{id}/"',
-        "Rest.get path /todos/{id}/ must not start with // or end with /; WordPress removes those slashes when it "
-        "registers the route",
+        "WPHX7204: `Rest.get` path `/todos/{id}/` ends with `/`, a slash that WordPress removes when it registers the "
+        "route. " + PATH_FIX,
     ),
     "RouteReservedParameter": (
         7,
         "show",
-        "Rest.get handler negative.RouteReservedParameter.show parameter request is a variable of the generated "
-        "PHP adapter; rename it and its path value",
+        "WPHX7219: `Rest.get` handler `negative.RouteReservedParameter.show` parameter `request` has the name of "
+        "`$request`, a variable that the generated PHP of the route already uses. Fix: Rename `request` and its path "
+        "value, such as to `requestValue`.",
     ),
     # A capability is a Capability constant or Capability.custom with a literal name.
     "RouteCapabilityNotLiteral": (
         8,
         "capability",
-        'UserCan needs a Capability written in place, such as UserCan(EditPosts) or UserCan(Capability.custom("manage_recipes"))',
+        "WPHX7214: The capability of `UserCan` is `capability`, not a `Capability` constant or a `Capability.custom` "
+        "call written in place. Fix: Write the permission and its capability in the `Rest.get` call, such as "
+        "`UserCan(EditPosts)`.",
     ),
     "RouteCustomCapabilityNotLiteral": (
         8,
         "name",
-        'Capability.custom needs a literal capability name, such as Capability.custom("manage_recipes")',
+        "WPHX7008: `Capability.custom` name is `name`, not a string literal. Fix: Write it as a string literal in "
+        'quotes, such as `Capability.custom("manage_recipes")`.',
     ),
     # exist makes a route public; an object capability always fails without its object ID.
     "RouteCapabilityExist": (
         7,
         'Capability.custom("exist")',
-        'Capability.custom("exist") is refused: every user has it, so the route would be public; use Public',
+        "WPHX7216: `Capability.custom` names `exist`, which every user has, so the route would be public. Fix: Change "
+        "the permission to `Public`.",
     ),
     "RouteCapabilityObject": (
         9,
         'Capability.custom("edit_post")',
-        'Capability.custom("edit_post") is refused: WordPress checks it for one object, whose ID a route\'s permission '
-        "check does not pass, so the check always fails",
+        "WPHX7216: `Capability.custom` names `edit_post`, which WordPress checks for one object, whose ID a route's "
+        "permission check does not pass, so the check always fails. Fix: Change the permission to `UserCan` with a "
+        "capability that needs no object, such as `UserCan(EditPosts)`.",
     ),
     # Without a user ID, map_meta_cap checks edit_users for edit_user; the message names it.
     "RouteCapabilityPrimitive": (
         9,
         'Capability.custom("edit_user")',
-        'Capability.custom("edit_user") is refused: WordPress checks it for one object, whose ID a route\'s permission '
-        "check does not pass; without one it checks the primitive capability edit_users, so require edit_users instead",
+        "WPHX7216: `Capability.custom` names `edit_user`, which WordPress checks for one object; without an object ID "
+        'it checks `edit_users`. Fix: Change the permission to `UserCan(Capability.custom("edit_users"))`.',
     ),
     # The wp_template post type's meta capability, which map_meta_cap reads as edit_post.
     "RouteCapabilityTemplate": (
         9,
         'Capability.custom("edit_template")',
-        'Capability.custom("edit_template") is refused: WordPress checks it for one object, whose ID a route\'s '
-        "permission check does not pass, so the check always fails",
+        "WPHX7216: `Capability.custom` names `edit_template`, which WordPress checks for one object, whose ID a route's "
+        "permission check does not pass, so the check always fails. Fix: Change the permission to `UserCan` with a "
+        "capability that needs no object, such as `UserCan(EditPosts)`.",
     ),
     "RouteMissingHandler": (
         7,
         'Rest.get("/todos/{id}", Public)',
-        "Rest.get route GET hook-tracer/v1/todos/{id} needs a handler, a public static method that serves it: "
-        "Rest.get(path, permission, handler)",
+        "WPHX7203: `Rest.get` route `GET hook-tracer/v1/todos/{id}` has no handler. Fix: Pass the public static method "
+        'that serves the route as the third argument, such as `Rest.get("/todos/{id}", Public, Todos.show)`.',
     ),
     "RouteNullableScalar": (
         7,
         "show",
-        "Rest.get handler negative.RouteNullableScalar.show returns Null<Int>; return a record (an anonymous structure, "
-        "usually a typedef) or an Array, which WordPress sends as a JSON object or array",
+        "WPHX7220: `Rest.get` handler `negative.RouteNullableScalar.show` returns `Null<Int>`, not a record or an "
+        "`Array`. Fix: Change the return type of `negative.RouteNullableScalar.show` to a record, such as "
+        "`Null<{show:Int}>`.",
     ),
     "RouteCapabilityAlphabet": (
         8,
         'Capability.custom("Edit Posts")',
-        "Capability.custom needs a WordPress capability name of lowercase letters, digits, and underscores, such as "
-        '"manage_recipes", not `Edit Posts`',
+        "WPHX7215: `Capability.custom` names `Edit Posts`, which has the capital letter `E`. Fix: Rename the capability "
+        "to `edit_posts`.",
     ),
     "RouteHandlerCollision": (
         8,
@@ -962,13 +996,20 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "RouteEmptyRecord": (
         7,
         "show",
-        "Rest.get handler negative.RouteEmptyRecord.show returns a record without fields; WordPress would send an "
-        "empty PHP array as [] instead of an object",
+        "WPHX7046: `Rest.get` handler `negative.RouteEmptyRecord.show` returns a record without fields, which WordPress "
+        "would send as `[]`, not as an object. Fix: Add a field to the record.",
     ),
     "RouteOptionalField": (
         7,
         "show",
-        "Rest.get handler negative.RouteOptionalField.show response field note must not be optional",
+        "WPHX7047: `Rest.get` handler `negative.RouteOptionalField.show` response field `note` is optional, but the "
+        "route always sends every field. Fix: Remove the `?` or `@:optional` of `note`.",
+    ),
+    "RouteFieldNotPlain": (
+        8,
+        "show",
+        "WPHX7048: `Rest.get` handler `negative.RouteFieldNotPlain.show` response field `count` is a property or a "
+        "method, not a plain field. Fix: Declare `count` as a plain `var` or `final` field.",
     ),
     # Server HXX: a hook callback in the markup package returns ServerMarkup,
     # which WordPress receives as the escaped string. A foreign PHP caller can
@@ -994,8 +1035,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "MarkupRouteHandler": (
         7,
         "fixture.markup.Badge.respond",
-        "Rest.get handler fixture.markup.Badge.respond is in the markup package fixture.markup, which reflaxe.php compiles for "
-        "server HXX; a REST handler returns a record, so declare it outside fixture.markup",
+        "WPHX7020: `Rest.get` handler `fixture.markup.Badge.respond` is in the markup package `fixture.markup`, which "
+        "only renders HTML. Fix: Move `fixture.markup.Badge.respond` out of `fixture.markup`.",
     ),
     "MarkupCrossLane": (
         10,
@@ -1026,7 +1067,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "RouteNullableParameter": (
         7,
         "show",
-        "Rest.get handler negative.RouteNullableParameter.show parameter id must not be nullable in this profile",
+        "WPHX7039: `Rest.get` handler `negative.RouteNullableParameter.show` parameter `id` has type `Null<Int>`, which "
+        "may be null. Fix: Change `Null<Int>` to `Int`.",
     ),
     # A rewritten plan that turns a filter callback into an action plans a Void
     # result; the private compile compares it with the real method.
@@ -1964,9 +2006,9 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "SettingsResponseField": (
         9,
         "SettingsResponseField.show",
-        "Rest.get handler negative.SettingsResponseField.show response field settings is the settings class "
-        "negative.settings.GreetingSettings, which the route would send as JSON to anyone it answers; return "
-        "the fields the route needs instead",
+        "WPHX7221: `Rest.get` handler `negative.SettingsResponseField.show` response field `settings` is the settings "
+        "class `negative.settings.GreetingSettings`, which the route would send to anyone it answers. Fix: Replace "
+        "`settings` with fields that hold only the settings the route needs.",
     ),
     # A settings page intro is server HXX that the page prints without escaping it again: a
     # markup-package function that returns exactly ServerMarkup and takes its page's class.
@@ -2403,8 +2445,9 @@ GENERATED_NEGATIVES = {
     "RouteCapabilityCast": (
         7,
         'cast "edit_posts"',
-        "Rest.get permission may not convert a value to a Capability, which would admit any capability name; write a "
-        'Capability constant, such as UserCan(EditPosts), or UserCan(Capability.custom("manage_recipes"))',
+        'WPHX7214: `Rest.get` permission `UserCan(cast "edit_posts")` converts a value to `Capability`, which would '
+        "admit any capability name. Fix: Write the permission and its capability in the `Rest.get` call, such as "
+        "`UserCan(EditPosts)`.",
         """package negative;
 
 import wordpresshx.WordPress;
@@ -2421,12 +2464,12 @@ final class RouteCapabilityCast {
 """,
     ),
     # An inline constant made with cast is not a Capability constant, and
-    # Capability.custom would refuse its name, so the message does not suggest it.
+    # Capability.custom would refuse its name, so the message gives the refusal.
     "RouteCapabilityInlineCast": (
         8,
         "Everyone",
-        "UserCan needs a Capability constant, such as UserCan(EditPosts), and `exist` is none; nor can Capability.custom "
-        "name it: every user has it, so the route would be public; use Public",
+        "WPHX7216: `Everyone` is the capability `exist`, which every user has, so the route would be public. Fix: "
+        "Change the permission to `Public`.",
         """package negative;
 
 import wordpresshx.WordPress;

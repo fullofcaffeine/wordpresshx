@@ -854,10 +854,10 @@ such as a project macro or `#if php`, or when WordPressHx has a defect.
 summary and fix, and `scripts/plugin-error-codes.py --write` writes the table
 below from it. `scripts/test-project-api.py` fails when the table differs
 from `PluginErrors`, when nothing reports a code, or when a summary, fix or
-expected message uses a word for WordPressHx internals. The mistakes of hooks,
-REST routes, settings pages, blocks, loaders, editor entries and the markup
-package get their codes in a following change (`wordpresshx-khj.1.15`);
-until then they fail with the code of their compile, such as `WPHX2002`.
+expected message uses a word for WordPressHx internals. The mistakes of
+settings pages, blocks, loaders, editor entries and the markup package get
+their codes in a following change (`wordpresshx-khj.1.15`); until then they
+fail with the code of their compile, such as `WPHX2002`.
 
 <!-- BEGIN plugin-error-codes: written by packages/cli/scripts/plugin-error-codes.py --write -->
 | Code | Meaning | Fix |
@@ -903,6 +903,14 @@ until then they fail with the code of their compile, such as `WPHX2002`.
 | <a id="wphx7039"></a>`WPHX7039` | A callback parameter or result is nullable where WordPress passes or takes a value that is never null. | Change `{type}` to `{inner}`. |
 | <a id="wphx7040"></a>`WPHX7040` | A callback's parameter or return type is not written, and Haxe has not inferred it yet. | Write the parameter types and the return type of `{callback}`. |
 | <a id="wphx7041"></a>`WPHX7041` | A value that WordPress passes to a callback, or takes back from it, has a type that the generated PHP cannot pass. | Change `{type}` to {choices}. |
+| <a id="wphx7042"></a>`WPHX7042` | An enum abstract in a route's answer or a loader's result is over another type than `String` or `Int`. | Change the underlying type of `{abstract}` to `String` or `Int`. |
+| <a id="wphx7043"></a>`WPHX7043` | An enum abstract in a route's answer or a loader's result converts `from` another type, so it can hold a value that is none of its constants. | Remove `from {type}` from `{abstract}`. |
+| <a id="wphx7044"></a>`WPHX7044` | An enum abstract in a route's answer or a loader's result has a constant whose value is not a literal. | Write the value of `{constant}` as a literal, such as `{example}`. |
+| <a id="wphx7045"></a>`WPHX7045` | An enum abstract in a route's answer or a loader's result has no constants. | Add a constant to `{abstract}`. |
+| <a id="wphx7046"></a>`WPHX7046` | A record in a route's answer or a loader's result has no fields. | Add a field to the record. |
+| <a id="wphx7047"></a>`WPHX7047` | A record in a route's answer or a loader's result has an optional field. | Remove the `?` or `@:optional` of `{field}`. |
+| <a id="wphx7048"></a>`WPHX7048` | A record in a route's answer or a loader's result has a property or a method. | Declare `{field}` as a plain `var` or `final` field. |
+| <a id="wphx7049"></a>`WPHX7049` | A route's answer or a loader's result has a type that contains itself, directly or through a generic typedef that grows at each level. | Return a flat `Array` whose items name their parent by ID, instead of nesting `{type}` in itself. |
 | <a id="wphx7101"></a>`WPHX7101` | A hook is registered or declared as an action when it is a filter, or as a filter when it is an action. | Replace `{used}` with `{other}`. |
 | <a id="wphx7102"></a>`WPHX7102` | One callback is registered twice on one hook at one priority. | Remove this registration of `{callback}`. |
 | <a id="wphx7103"></a>`WPHX7103` | A hook priority is not an `Int` literal or a `Priority` constant. | Replace `{priority}` with an `Int` literal or a `Priority` constant, such as `20` or `Priority.Late`. |
@@ -923,6 +931,27 @@ until then they fail with the code of their compile, such as `WPHX2002`.
 | <a id="wphx7118"></a>`WPHX7118` | A filter callback returns another type than the value it filters. | Change the return type of `{callback}` to `{type}`. |
 | <a id="wphx7119"></a>`WPHX7119` | A declaration replaces the contract that `CoreHooks` gives a WordPress hook. | Use `{field}` in place of this declaration if its contract fits the plugin. |
 | <a id="wphx7120"></a>`WPHX7120` | A declared WordPress hook has no contract in `CoreHooks`, because WordPress passes it values of other types than it documents. | Check that this contract fits every call of `{hook}`. |
+| <a id="wphx7201"></a>`WPHX7201` | `Rest.get` is given one object in place of its path, permission and handler. | Pass the path, the permission and the handler as three arguments, such as `{example}`. |
+| <a id="wphx7202"></a>`WPHX7202` | A route declares no permission, which WordPress requires of every route. | Pass `Public` or `UserCan` as the second argument, such as `{example}`. |
+| <a id="wphx7203"></a>`WPHX7203` | A route declares no handler. | Pass the public static method that serves the route as the third argument, such as `{example}`. |
+| <a id="wphx7204"></a>`WPHX7204` | A route path is not a `/` followed by literal text and values in braces, such as `{id}` or `{name:pattern}`. | Write the path as a `/` followed by literal text and values in braces, such as `{example}`. |
+| <a id="wphx7205"></a>`WPHX7205` | A route path names one value twice. | Rename one of the two `{value}` values. |
+| <a id="wphx7206"></a>`WPHX7206` | A value's own pattern in a route path names a group, but the value is itself the group. | Write `{group}` as `(?:` in the pattern of `{value}`. |
+| <a id="wphx7207"></a>`WPHX7207` | A value's own pattern in a route path closes a group that it did not open, or leaves a group or a character class open. | Balance the brackets in the pattern of `{value}`, escaping a literal one such as `\)`. |
+| <a id="wphx7208"></a>`WPHX7208` | A value's own pattern in a route path uses something that WordPress cannot match as one value, or PHP's PCRE refuses it. | Rewrite the pattern in `{path}` with characters, escapes such as `\xHH`, classes such as `[a-z-]`, `(?:...)` groups and quantifiers. |
+| <a id="wphx7209"></a>`WPHX7209` | Two routes match the same requests, and WordPress calls only the first. | Remove this route, or give it a path that the route above does not match. |
+| <a id="wphx7210"></a>`WPHX7210` | A route above another matches every request that the other matches, so WordPress never calls the other. | Declare `{route}` before `{other}`. |
+| <a id="wphx7211"></a>`WPHX7211` | `php`, which the build runs to compile each route's own pattern as WordPress does, did not start or failed. | Put `php` 7.4 or later on the `PATH`. |
+| <a id="wphx7212"></a>`WPHX7212` | `restNamespace` is not lowercase words joined by hyphens, a `/` and a version such as `v1`. | Set `restNamespace` to `{namespace}`. |
+| <a id="wphx7213"></a>`WPHX7213` | `restNamespace` is a namespace in which WordPress registers its own routes. | Set `restNamespace` to `{namespace}`. |
+| <a id="wphx7214"></a>`WPHX7214` | A route's permission is not `Public`, or `UserCan` with a `Capability` constant or a `Capability.custom` call, written in the `Rest.get` call. | Write the permission and its capability in the `Rest.get` call, such as `{example}`. |
+| <a id="wphx7215"></a>`WPHX7215` | A capability name is not lowercase letters, digits and underscores that start with a letter. | Rename the capability to `{name}`. |
+| <a id="wphx7216"></a>`WPHX7216` | A route's capability is one that every user has, that no user has, or that WordPress checks for one object. | Change the permission to {permission}. |
+| <a id="wphx7217"></a>`WPHX7217` | A route path names a value that its handler takes no parameter for. | Add the parameter `{parameter}` to `{handler}`. |
+| <a id="wphx7218"></a>`WPHX7218` | A route handler takes a parameter, before its settings, that its path does not name. | Add `{value}` to the path, such as `{path}`, or remove the parameter. |
+| <a id="wphx7219"></a>`WPHX7219` | A route handler parameter has the name of a variable that the generated PHP of the route uses. | Rename `{parameter}` and its path value, such as to `{name}`. |
+| <a id="wphx7220"></a>`WPHX7220` | A route handler returns something other than a record or an `Array`, which WordPress sends as a JSON object or array. | Change the return type of `{handler}` to a record, such as `{example}`. |
+| <a id="wphx7221"></a>`WPHX7221` | A route's answer holds a settings object, which the route would send to anyone it answers. | Replace `{field}` with fields that hold only the settings the route needs. |
 | <a id="wphx7401"></a>`WPHX7401` | A dynamic block's render function returns something other than one element. | Wrap what this `return` gives in one element, such as `<section>...</section>`, or return `Markup.empty()` to render nothing. |
 | <a id="wphx7801"></a>`WPHX7801` | `keepDataOnUninstall` is not the literal `true` or `false`. | Write `keepDataOnUninstall: true` or `keepDataOnUninstall: false`. |
 | <a id="wphx7802"></a>`WPHX7802` | `keepDataOnUninstall` is set, but the plugin has no settings to keep. | Remove `keepDataOnUninstall`. |
@@ -1466,49 +1495,70 @@ in declaration order, and the private compile checks them against the
 handler's real type too. Enum abstracts are admitted in answers only: a path
 value and a hook argument are still a `String`, `Int` or `Bool`.
 
-Compile errors, each at the line that causes it:
+Compile errors, each at the line that causes it, with its code:
 
-- a route without a permission, or in the object form of earlier versions;
-- a path value without a handler parameter, or a handler parameter that the
-  path does not name;
-- a path whose literal text holds a pattern character, such as `(` or `?`, a
-  value named twice, an unclosed `{`, an empty or group-naming pattern, a
-  pattern that uses `\c`, a pattern that PHP's PCRE refuses (the message
-  quotes PCRE's reason and its offset in the route pattern it shows), or a
-  trailing `/`;
-- a duplicate route, also when two paths differ only in the names of their
-  values (`/todos/{id}` and `/todos/{key}` match the same requests, and
-  WordPress calls only the first);
-- an unreachable route: one that an earlier route matches entirely, such as
-  `/todos/latest` after `/todos/{name}`, or `/todos/7` after `/todos/{id}`
-  with an `Int` id. WordPress calls the first route that matches, so declare
-  the literal route first. Routes with a `{name:pattern}` of their own are
-  not compared. A segment that mixes literal text and values, such as
-  `v{id}`, is matched by a `{name}` `String` value in the same place, and
-  otherwise only by an identical segment;
-- an invalid `restNamespace` (a version `v<digits>` is required), a core
-  namespace written or derived from the slug, or `restNamespace` without
-  routes;
-- a route without a handler;
-- a capability that is not a `Capability` constant or `Capability.custom`
-  with a literal (a `cast` included), a custom name outside the alphabet, and
-  `Capability.custom` of `exist`, `do_not_allow`, or a meta capability that
-  WordPress 7.0 checks for one object, such as `edit_post`, or
-  `edit_block` and `edit_template` of reusable blocks and templates. For one
-  that WordPress turns into a primitive capability when it gets no object,
-  the message names that capability: `edit_users` for `edit_user` and the
-  application password capabilities, `activate_plugins` for
-  `activate_plugin`;
-- a parameter type other than `Int` and `String` (an enum abstract
-  included), a nullable parameter, an answer that is neither a record nor an
-  `Array`, `Null<Array<T>>` (an empty array is `[]`), a value type with no
-  JSON encoding such as `Float`, an enum abstract over another type, an
-  enum abstract that converts `from` its underlying type (it can hold a
-  value that is none of its constants), has no constants, or has a
-  constant whose value is not a literal, a nullable value inside the answer, an optional field, an empty record at
-  any depth, a type that contains itself (a typedef whose field holds it),
-  and a handler whose PHP adapter method name collides with another callback,
-  a generated permission check, or the adapter's `haxe_items`.
+- a route without a permission ([`WPHX7202`](#wphx7202)), in the object
+  form of earlier versions ([`WPHX7201`](#wphx7201)), or without a handler
+  ([`WPHX7203`](#wphx7203));
+- a path value without a handler parameter ([`WPHX7217`](#wphx7217)), or a
+  handler parameter that the path does not name ([`WPHX7218`](#wphx7218));
+- a path whose literal text holds a pattern character, such as `(` or `?`, an
+  unclosed `{`, an empty pattern or a trailing `/` ([`WPHX7204`](#wphx7204)),
+  a value named twice ([`WPHX7205`](#wphx7205)), a pattern that names a group
+  ([`WPHX7206`](#wphx7206)) or does not close what it opens
+  ([`WPHX7207`](#wphx7207)), and a pattern that uses `\c` or that PHP's PCRE
+  refuses ([`WPHX7208`](#wphx7208); the message quotes PCRE's reason and its
+  offset in the route pattern it shows). When `php` does not start or fails,
+  the build stops with [`WPHX7211`](#wphx7211);
+- a duplicate route ([`WPHX7209`](#wphx7209)), also when two paths differ
+  only in the names of their values (`/todos/{id}` and `/todos/{key}` match
+  the same requests, and WordPress calls only the first);
+- an unreachable route ([`WPHX7210`](#wphx7210)): one that an earlier route
+  matches entirely, such as `/todos/latest` after `/todos/{name}`, or
+  `/todos/7` after `/todos/{id}` with an `Int` id. WordPress calls the first
+  route that matches, so declare the literal route first. Routes with a
+  `{name:pattern}` of their own are not compared. A segment that mixes
+  literal text and values, such as `v{id}`, is matched by a `{name}` `String`
+  value in the same place, and otherwise only by an identical segment;
+- an invalid `restNamespace` ([`WPHX7212`](#wphx7212); a version
+  `v<digits>` is required), a core namespace written
+  ([`WPHX7213`](#wphx7213)) or derived from the slug
+  ([`WPHX7010`](#wphx7010)), or `restNamespace` without routes
+  ([`WPHX7011`](#wphx7011));
+- a permission or capability that is not written in the call: a
+  `Capability` value made another way, a `cast` included
+  ([`WPHX7214`](#wphx7214)), or `Capability.custom` without a literal
+  ([`WPHX7008`](#wphx7008)); a custom name outside the alphabet
+  ([`WPHX7215`](#wphx7215)); and `Capability.custom` of `exist`,
+  `do_not_allow`, or a meta capability that WordPress 7.0 checks for one
+  object, such as `edit_post`, or `edit_block` and `edit_template` of
+  reusable blocks and templates ([`WPHX7216`](#wphx7216)). For one that
+  WordPress turns into a primitive capability when it gets no object, the
+  message names that capability and the fix requires it: `edit_users` for
+  `edit_user` and the application password capabilities,
+  `activate_plugins` for `activate_plugin`;
+- a handler in the markup package ([`WPHX7020`](#wphx7020)), a parameter
+  type other than `Int` and `String`, an enum abstract included
+  ([`WPHX7041`](#wphx7041)), a nullable parameter ([`WPHX7039`](#wphx7039)),
+  an optional one ([`WPHX7034`](#wphx7034)), and a parameter named like a PHP
+  superglobal ([`WPHX7035`](#wphx7035)) or like a variable of the generated
+  PHP, such as `request` ([`WPHX7219`](#wphx7219));
+- an answer that is neither a record nor an `Array`
+  ([`WPHX7220`](#wphx7220)), `Null<Array<T>>` (an empty array is `[]`) and a
+  nullable value inside the answer ([`WPHX7039`](#wphx7039)), a value type
+  with no JSON encoding such as `Float` ([`WPHX7041`](#wphx7041)), an enum
+  abstract over another type ([`WPHX7042`](#wphx7042)), an enum abstract
+  that converts `from` its underlying type, so that it can hold a value that
+  is none of its constants ([`WPHX7043`](#wphx7043)), that has a constant
+  whose value is not a literal ([`WPHX7044`](#wphx7044)), or that has no
+  constants ([`WPHX7045`](#wphx7045)), an empty record at any depth
+  ([`WPHX7046`](#wphx7046)), an optional field ([`WPHX7047`](#wphx7047)), a
+  property or method ([`WPHX7048`](#wphx7048)), a type that contains itself,
+  such as a typedef whose field holds it ([`WPHX7049`](#wphx7049)), and a
+  settings object ([`WPHX7221`](#wphx7221));
+- a handler whose PHP adapter method name collides with another callback
+  ([`WPHX7032`](#wphx7032)), a generated permission check, or the adapter's
+  `haxe_items` ([`WPHX7031`](#wphx7031)).
 
 `packages/cli/scripts/test-project-api.py` compiles each mistake and checks
 the message and its position, checks the plan of a positive fixture against
@@ -2659,7 +2709,7 @@ the render function, when a settings parameter:
 - repeats a settings class.
 
 A route's answer cannot hold a settings object, which it would send to anyone
-it answers: that field is a compile error too.
+it answers: that field is a compile error too ([`WPHX7221`](#wphx7221)).
 
 The plugin plan records the settings classes each callback, handler and
 render function takes. The plan reader checks each again (a class of the

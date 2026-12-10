@@ -153,7 +153,7 @@ public static function convert(grams:Int):Conversion {
 The handler does not read a request array. The route's path, `"/convert/{grams}"`, names the value `grams`, and it must name a parameter of the handler, so the `gram` mistake from section 1 does not compile. In the test's version of that mistake the path names `{slug}` and the handler takes only `id`, and the compiler prints the file, the line and the columns of the path:
 
 ```text
-src/negative/RouteUnknownPathValue.hx:7: characters 21-41 : Rest.get path /todos/{id}/{slug} names {slug}, but Rest.get handler negative.NegativeTodos.show has no parameter slug; its path values are id
+src/negative/RouteUnknownPathValue.hx:7: characters 21-41 : WPHX7217: `Rest.get` path `/todos/{id}/{slug}` names `{slug}`, but `Rest.get` handler `negative.NegativeTodos.show` takes no parameter `slug`. Fix: Add the parameter `slug:String` to `negative.NegativeTodos.show`.
 ```
 
 A handler parameter that the path does not name fails the same way, at the handler. The parameter's type gives the pattern that WordPress matches, `\d+` for an `Int`, so no regular expression is written by hand; `{name:pattern}` gives another one where a path needs it. The namespace, `recipe-cards/v1`, is the plugin slug and `/v1` unless the plugin sets `restNamespace`.
@@ -165,7 +165,7 @@ The generated PHP declares `grams` to WordPress as an integer argument and check
 ### A route without a permission does not compile
 
 ```text
-Rest.get route GET hook-tracer/v1/todos/{id} must declare a permission: WordPress requires a permission_callback for every route. Write Rest.get(path, permission, handler), with Public for a route anyone may call or UserCan(EditPosts) for users with that capability
+WPHX7202: `Rest.get` route `GET hook-tracer/v1/todos/{id}` declares no permission. Fix: Pass `Public` or `UserCan` as the second argument, such as `Rest.get("/todos/{id}", UserCan(EditPosts), NegativeTodos.show)`.
 ```
 
 A public route is still possible. You have to write `Public`, so it is a decision that a reviewer can see. The build then writes the `permission_callback` itself: `__return_true` for `Public`, and a `current_user_can` check for `UserCan`. `Capability` is one closed type of reviewed capabilities, such as `EditPosts`, shared with settings pages, so a misspelt capability does not compile; `Capability.custom("manage_recipes")` names one that the type does not list. The expected PHP lines are written by hand in `scripts/scaffold/test-plugin-rest.py`, which also calls the routes over HTTP. For Recipe Cards, `/kitchen` answers 401 to a visitor, 403 to a subscriber and `{"open":true}` to an administrator ([Recipe Cards README](../examples/first-vertical/README.md#what-is-checked-and-by-which-command), "What is checked", step 3).

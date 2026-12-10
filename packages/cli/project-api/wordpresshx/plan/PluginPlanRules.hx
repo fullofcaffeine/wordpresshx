@@ -431,8 +431,59 @@ enum RestTemplateCheck {
 	/** The parts, in path order. */
 	ValidTemplate(parts:Array<RestTemplatePart>);
 
-	/** Why the template is not valid, written to follow the word "path". */
-	InvalidTemplate(reason:String);
+	/** The first rule of a template that the path breaks. */
+	InvalidTemplate(problem:RestTemplateProblem);
+}
+
+/** A rule of a route path template that a path breaks; `RestRules.template` checks them in path order. */
+enum RestTemplateProblem {
+	/** The path does not start with `/`. */
+	NoLeadingSlash;
+
+	/** A `{` is not followed by a value name. */
+	ValueWithoutName;
+
+	/** `{name` reaches the end of the path. */
+	UnclosedValue(name:String);
+
+	/** `{name` is followed by `character`, which is neither `}` nor `:`. */
+	ValueCharacter(name:String, character:String);
+
+	/** Two values have the name `name`. */
+	ValueTwice(name:String);
+
+	/** No `}` closes the pattern of `{name:`. */
+	UnclosedPattern(name:String);
+
+	/** `{name:}` has an empty pattern. */
+	EmptyPattern(name:String);
+
+	/** The pattern of `{name:...}` cannot stand on its own as the value's group. */
+	PatternProblem(name:String, problem:RestPatternProblem);
+
+	/** A `}` without a `{` before it. */
+	CloseWithoutOpen;
+
+	/** `character`, outside braces, is not in the alphabet of literal text. */
+	LiteralCharacter(character:String);
+}
+
+/** Why a value's own pattern cannot stand on its own as the value's group. */
+enum RestPatternProblem {
+	/** It uses `\c`, which PCRE reads together with the next character as one control character. */
+	ControlEscape;
+
+	/** It names a group, which starts with `opening`, such as `(?P<digits>`; the value is itself the group. */
+	NamedGroup(opening:String);
+
+	/** It closes a group that it did not open, which would end the value early. */
+	UnopenedGroup;
+
+	/** It leaves a character class open. */
+	OpenClass;
+
+	/** It leaves a group open. */
+	OpenGroup;
 }
 
 /** The result of checking one route path against the rules of this profile. */
@@ -440,8 +491,71 @@ enum RestPathCheck {
 	/** The named groups, in pattern order. */
 	ValidPath(groups:Array<String>);
 
-	/** Why the path is outside this profile, written to follow the word "path". */
-	InvalidPath(reason:String);
+	/** The first rule that the path breaks; `RestRules.pathReason` words it to follow the word "path". */
+	InvalidPath(problem:RestPathProblem);
+}
+
+/** A rule of a route path, the regular expression that WordPress matches, that a path breaks. */
+enum RestPathProblem {
+	/** It does not start with `/`, or it holds fewer than 2 or more than 240 characters. */
+	PathLength;
+
+	/** It starts with `//` or ends with `/`, which WordPress removes when it registers the route. */
+	EdgeSlash;
+
+	/** It holds `character`, a space or a character outside printable ASCII. */
+	NotPrintable(character:String);
+
+	/** It holds `@`, which WordPress uses to delimit the route pattern. */
+	AtSign;
+
+	/** It ends with a backslash that escapes nothing. */
+	LoneBackslash;
+
+	/** It quotes text with `\Q...\E`. */
+	QuotedText;
+
+	/** It uses `\c`, which PCRE reads together with the next character as one control character. */
+	PathControlEscape;
+
+	/** It uses a POSIX class, such as `[:alpha:]`. */
+	PosixClass;
+
+	/** A named group's name is not an identifier. */
+	GroupName;
+
+	/** It names the group `name` twice. */
+	GroupTwice(name:String);
+
+	/** It opens a group, starting with `opening`, other than `(?P<name>...)`, `(...)`, `(?:...)` and the lookaround groups. */
+	GroupKind(opening:String);
+
+	/** It closes a group that it never opened. */
+	PathUnopenedGroup;
+
+	/** A named group may not capture on every match: after `|`, under `?`, `*` or `{0`, or inside a negative lookaround. */
+	OptionalGroup;
+
+	/** It leaves a character class open. */
+	PathOpenClass;
+
+	/** It leaves a group open. */
+	PathOpenGroup;
+}
+
+/** Why a capability may not guard a route. */
+enum RestCapabilityRefusal {
+	/** `exist`: every user has it, so the route would be public. */
+	EveryUser;
+
+	/** `do_not_allow`: no user has it, so nobody could call the route. */
+	NoUser;
+
+	/** A meta capability that WordPress checks for one object, whose ID a route's permission check does not pass, so the check always fails. */
+	ObjectCapability;
+
+	/** A meta capability that WordPress checks for one object, and as the primitive capability `primitive` without one. */
+	PrimitiveWithoutObject(primitive:String);
 }
 
 /** WordPress REST route rules. */
@@ -598,25 +712,35 @@ final class RestRules {
 		Why a capability name may not guard a route, or null: one that every
 		user has, one that no user has, or one that needs an object ID.
 	**/
-	public static function refusedCapability(name:String):Null<String> {
+	public static function capabilityRefusal(name:String):Null<RestCapabilityRefusal> {
 		if (name == "exist") {
-			return "every user has it, so the route would be public; use Public";
+			return EveryUser;
 		}
 		if (name == "do_not_allow") {
-			return "no user has it, so nobody could call the route";
+			return NoUser;
 		}
 		if (OBJECT_CAPABILITIES.indexOf(name) >= 0) {
-			return "WordPress checks it for one object, whose ID a route's permission check does not pass, so the check always fails";
+			return ObjectCapability;
 		}
 		final primitive = PRIMITIVE_CAPABILITIES.get(name);
-		if (primitive != null) {
-			return "WordPress checks it for one object, whose ID a route's permission check does not pass; without one it checks the primitive capability "
+		return primitive == null ? null : PrimitiveWithoutObject(primitive);
+	}
+
+	/** `capabilityRefusal` in words that follow "is refused: ", or null. */
+	public static function refusedCapability(name:String):Null<String> {
+		return switch capabilityRefusal(name) {
+			case null: null;
+			case EveryUser: "every user has it, so the route would be public; use Public";
+			case NoUser: "no user has it, so nobody could call the route";
+			case ObjectCapability:
+				"WordPress checks it for one object, whose ID a route's permission check does not pass, so the check always fails";
+			case PrimitiveWithoutObject(primitive):
+				"WordPress checks it for one object, whose ID a route's permission check does not pass; without one it checks the primitive capability "
 				+ primitive
 				+ ", so require "
 				+ primitive
 				+ " instead";
-		}
-		return null;
+		};
 	}
 
 	/**
@@ -628,7 +752,7 @@ final class RestRules {
 	**/
 	public static function template(path:String):RestTemplateCheck {
 		if (!StringTools.startsWith(path, "/")) {
-			return InvalidTemplate("must start with /");
+			return InvalidTemplate(NoLeadingSlash);
 		}
 		final parts:Array<RestTemplatePart> = [];
 		final names:Array<String> = [];
@@ -643,35 +767,31 @@ final class RestRules {
 				}
 				final name = path.substring(index + 1, end);
 				if (!PluginPlanRules.whole(IDENTIFIER, name)) {
-					return InvalidTemplate("has { without a value name; write {name} or {name:pattern}, with a Haxe identifier as the name");
+					return InvalidTemplate(ValueWithoutName);
 				}
 				if (end >= path.length) {
-					return InvalidTemplate("leaves {" + name + " open; close it with }");
+					return InvalidTemplate(UnclosedValue(name));
 				}
 				if (path.charAt(end) != "}" && path.charAt(end) != ":") {
-					return InvalidTemplate("has `"
-						+ path.charAt(end)
-						+ "` in {"
-						+ name
-						+ "...}; write {name} or {name:pattern}, with a Haxe identifier as the name");
+					return InvalidTemplate(ValueCharacter(name, path.charAt(end)));
 				}
 				if (names.indexOf(name) >= 0) {
-					return InvalidTemplate("names {" + name + "} twice");
+					return InvalidTemplate(ValueTwice(name));
 				}
 				names.push(name);
 				var pattern:Null<String> = null;
 				if (path.charAt(end) == ":") {
 					final close = patternEnd(path, end + 1);
 					if (close < 0) {
-						return InvalidTemplate("leaves {" + name + ": open; close the pattern with }");
+						return InvalidTemplate(UnclosedPattern(name));
 					}
 					pattern = path.substring(end + 1, close);
 					if (pattern.length == 0) {
-						return InvalidTemplate("gives {" + name + ":} an empty pattern; write {" + name + "} for the pattern of its type");
+						return InvalidTemplate(EmptyPattern(name));
 					}
 					final problem = patternProblem(pattern);
 					if (problem != null) {
-						return InvalidTemplate("gives {" + name + "} a pattern that " + problem);
+						return InvalidTemplate(PatternProblem(name, problem));
 					}
 					end = close;
 				}
@@ -684,12 +804,10 @@ final class RestRules {
 				continue;
 			}
 			if (character == "}") {
-				return InvalidTemplate("has } without {");
+				return InvalidTemplate(CloseWithoutOpen);
 			}
 			if (!LITERAL.match(character)) {
-				return InvalidTemplate("has `"
-					+ character
-					+ "` outside braces; text outside braces is literal and uses letters, digits, /, -, _, . and ~, so write a pattern as {name:pattern}");
+				return InvalidTemplate(LiteralCharacter(character));
 			}
 			literal.add(character);
 			index++;
@@ -727,7 +845,7 @@ final class RestRules {
 		`\c`, which PCRE reads with the character after it as one control
 		character, so `\c(` would hide a `(` from this check.
 	**/
-	static function patternProblem(pattern:String):Null<String> {
+	static function patternProblem(pattern:String):Null<RestPatternProblem> {
 		var depth = 0;
 		var inClass = false;
 		var index = 0;
@@ -735,7 +853,7 @@ final class RestRules {
 			final character = pattern.charAt(index);
 			if (character == "\\") {
 				if (pattern.charAt(index + 1) == "c") {
-					return "uses " + CONTROL_ESCAPE;
+					return ControlEscape;
 				}
 				index += 2;
 				continue;
@@ -760,23 +878,25 @@ final class RestRules {
 				case "(":
 					final rest = pattern.substr(index);
 					if (StringTools.startsWith(rest, "(?P<") || StringTools.startsWith(rest, "(?'") || NAMED_GROUP.match(rest)) {
-						return "names a group; the value is the group, so use (?:...) inside it";
+						// The group's opening up to the end of its name: `(?P<digits>`, `(?<digits>` or `(?'digits'`.
+						final close = StringTools.startsWith(rest, "(?'") ? rest.indexOf("'", 3) : rest.indexOf(">");
+						return NamedGroup(close < 0 ? rest.substr(0, 4) : rest.substr(0, close + 1));
 					}
 					depth++;
 				case ")":
 					depth--;
 					if (depth < 0) {
-						return "closes a group that it did not open, which would end the value early";
+						return UnopenedGroup;
 					}
 				case _:
 			}
 			index++;
 		}
 		if (inClass) {
-			return "leaves a character class open";
+			return OpenClass;
 		}
 		if (depth != 0) {
-			return "leaves a group open";
+			return OpenGroup;
 		}
 		return null;
 	}
@@ -852,6 +972,27 @@ final class RestRules {
 		return key.toString();
 	}
 
+	/** `problem` in words that follow the word "path", as the plan reader reports a planned route. */
+	public static function pathReason(problem:RestPathProblem):String {
+		return switch problem {
+			case PathLength: "must start with / and hold 2 to 240 characters";
+			case EdgeSlash: "must not start with // or end with /; WordPress removes those slashes when it registers the route";
+			case NotPrintable(_): "must use printable ASCII without spaces";
+			case AtSign: "must not contain @: WordPress uses @ to delimit the route pattern";
+			case LoneBackslash: "must not end with a lone backslash";
+			case QuotedText: "must not quote text with \\Q...\\E; escape each character instead";
+			case PathControlEscape: "must not use " + CONTROL_ESCAPE;
+			case PosixClass: "must not use POSIX classes such as [:alpha:]; list the characters instead";
+			case GroupName: "group names must be identifiers, as in (?P<id>\\d+)";
+			case GroupTwice(name): "names the group " + name + " twice";
+			case GroupKind(_): "may use only (?P<name>...), (...), (?:...), and lookaround groups";
+			case PathUnopenedGroup: "closes a group that it never opened";
+			case OptionalGroup: OPTIONAL_GROUP;
+			case PathOpenClass: "leaves a character class open";
+			case PathOpenGroup: "leaves a group open";
+		};
+	}
+
 	/**
 		Check a route pattern and return its named groups. WordPress matches the
 		pattern with `preg_match( '@^' . $route . '$@i', ... )` and passes each
@@ -863,18 +1004,18 @@ final class RestRules {
 	**/
 	public static function check(path:String):RestPathCheck {
 		if (path.length < 2 || path.length > 240 || !StringTools.startsWith(path, "/")) {
-			return InvalidPath("must start with / and hold 2 to 240 characters");
+			return InvalidPath(PathLength);
 		}
 		if (StringTools.startsWith(path, "//") || StringTools.endsWith(path, "/")) {
-			return InvalidPath("must not start with // or end with /; WordPress removes those slashes when it registers the route");
+			return InvalidPath(EdgeSlash);
 		}
 		for (index in 0...path.length) {
 			final code = path.charCodeAt(index);
 			if (code <= 32 || code >= 127) {
-				return InvalidPath("must use printable ASCII without spaces");
+				return InvalidPath(NotPrintable(path.charAt(index)));
 			}
 			if (code == "@".code) {
-				return InvalidPath("must not contain @: WordPress uses @ to delimit the route pattern");
+				return InvalidPath(AtSign);
 			}
 		}
 		final groups:Array<String> = [];
@@ -887,20 +1028,20 @@ final class RestRules {
 			final rest = path.substr(index);
 			if (character == "\\") {
 				if (index + 1 >= path.length) {
-					return InvalidPath("must not end with a lone backslash");
+					return InvalidPath(LoneBackslash);
 				}
 				if (rest.charAt(1) == "Q" || rest.charAt(1) == "E") {
-					return InvalidPath("must not quote text with \\Q...\\E; escape each character instead");
+					return InvalidPath(QuotedText);
 				}
 				if (rest.charAt(1) == "c") {
-					return InvalidPath("must not use " + CONTROL_ESCAPE);
+					return InvalidPath(PathControlEscape);
 				}
 				index += 2;
 				continue;
 			}
 			if (inClass) {
 				if (character == "[" && rest.length > 1 && ":.=".indexOf(rest.charAt(1)) >= 0) {
-					return InvalidPath("must not use POSIX classes such as [:alpha:]; list the characters instead");
+					return InvalidPath(PosixClass);
 				}
 				if (character == "]") {
 					inClass = false;
@@ -924,10 +1065,10 @@ final class RestRules {
 						final end = path.indexOf(">", index + 4);
 						final name = end < 0 ? "" : path.substring(index + 4, end);
 						if (!IDENTIFIER.match(name)) {
-							return InvalidPath("group names must be identifiers, as in (?P<id>\\d+)");
+							return InvalidPath(GroupName);
 						}
 						if (groups.indexOf(name) >= 0) {
-							return InvalidPath("names the group " + name + " twice");
+							return InvalidPath(GroupTwice(name));
 						}
 						groups.push(name);
 						frames.push(new RestPathFrame(true, false));
@@ -945,7 +1086,7 @@ final class RestRules {
 						frames.push(new RestPathFrame(false, true));
 						index += 4;
 					} else if (StringTools.startsWith(rest, "(?") || StringTools.startsWith(rest, "(*")) {
-						return InvalidPath("may use only (?P<name>...), (...), (?:...), and lookaround groups");
+						return InvalidPath(GroupKind(rest.substr(0, 3)));
 					} else {
 						frames.push(new RestPathFrame(false, false));
 						index++;
@@ -953,7 +1094,7 @@ final class RestRules {
 				case ")":
 					final frame = frames.pop();
 					if (frame == null || frames.length == 0) {
-						return InvalidPath("closes a group that it never opened");
+						return InvalidPath(PathUnopenedGroup);
 					}
 					index++;
 					final quantifier = path.substr(index);
@@ -963,10 +1104,10 @@ final class RestRules {
 						|| StringTools.startsWith(quantifier, "{,");
 					final holdsNamed = frame.named || frame.containsNamed;
 					if (holdsNamed && (optional || frame.negative)) {
-						return InvalidPath(OPTIONAL_GROUP);
+						return InvalidPath(OptionalGroup);
 					}
 					if (frame.alternation && frame.containsNamed) {
-						return InvalidPath(OPTIONAL_GROUP);
+						return InvalidPath(OptionalGroup);
 					}
 					if (holdsNamed) {
 						frames[frames.length - 1].containsNamed = true;
@@ -979,13 +1120,13 @@ final class RestRules {
 			}
 		}
 		if (inClass) {
-			return InvalidPath("leaves a character class open");
+			return InvalidPath(PathOpenClass);
 		}
 		if (frames.length != 1) {
-			return InvalidPath("leaves a group open");
+			return InvalidPath(PathOpenGroup);
 		}
 		if (frames[0].alternation && frames[0].containsNamed) {
-			return InvalidPath(OPTIONAL_GROUP);
+			return InvalidPath(OptionalGroup);
 		}
 		return ValidPath(groups);
 	}

@@ -175,6 +175,33 @@ final class PluginErrors {
 	public static final UnsupportedValueType = entry2("WPHX7041",
 		"A value that WordPress passes to a callback, or takes back from it, has a type that the generated PHP cannot pass", "Change `{type}` to {choices}");
 
+	public static final EnumAbstractUnderlyingType = entry1("WPHX7042",
+		"An enum abstract in a route's answer or a loader's result is over another type than `String` or `Int`",
+		"Change the underlying type of `{abstract}` to `String` or `Int`");
+
+	public static final EnumAbstractFromUnderlying = entry2("WPHX7043",
+		"An enum abstract in a route's answer or a loader's result converts `from` another type, so it can hold a value that is none of its constants",
+		"Remove `from {type}` from `{abstract}`");
+
+	public static final EnumConstantNotLiteral = entry2("WPHX7044",
+		"An enum abstract in a route's answer or a loader's result has a constant whose value is not a literal",
+		"Write the value of `{constant}` as a literal, such as `{example}`");
+
+	public static final EnumAbstractWithoutConstants = entry1("WPHX7045", "An enum abstract in a route's answer or a loader's result has no constants",
+		"Add a constant to `{abstract}`");
+
+	public static final EmptyRecord = entry0("WPHX7046", "A record in a route's answer or a loader's result has no fields", "Add a field to the record");
+
+	public static final OptionalField = entry1("WPHX7047", "A record in a route's answer or a loader's result has an optional field",
+		"Remove the `?` or `@:optional` of `{field}`");
+
+	public static final FieldNotPlain = entry1("WPHX7048", "A record in a route's answer or a loader's result has a property or a method",
+		"Declare `{field}` as a plain `var` or `final` field");
+
+	public static final TypeContainsItself = entry1("WPHX7049",
+		"A route's answer or a loader's result has a type that contains itself, directly or through a generic typedef that grows at each level",
+		"Return a flat `Array` whose items name their parent by ID, instead of nesting `{type}` in itself");
+
 	// WPHX71nn: hooks.
 	public static final HookOtherKind = entry2("WPHX7101",
 		"A hook is registered or declared as an action when it is a filter, or as a filter when it is an action", "Replace `{used}` with `{other}`");
@@ -239,6 +266,75 @@ final class PluginErrors {
 	public static final UncheckedCoreHook = entry1("WPHX7120",
 		"A declared WordPress hook has no contract in `CoreHooks`, because WordPress passes it values of other types than it documents",
 		"Check that this contract fits every call of `{hook}`");
+
+	// WPHX72nn: REST routes.
+	public static final RouteArgumentsObject = entry1("WPHX7201", "`Rest.get` is given one object in place of its path, permission and handler",
+		"Pass the path, the permission and the handler as three arguments, such as `{example}`");
+
+	public static final RouteWithoutPermission = entry1("WPHX7202", "A route declares no permission, which WordPress requires of every route",
+		"Pass `Public` or `UserCan` as the second argument, such as `{example}`");
+
+	public static final RouteWithoutHandler = entry1("WPHX7203", "A route declares no handler",
+		"Pass the public static method that serves the route as the third argument, such as `{example}`");
+
+	public static final RoutePathSyntax = entry1("WPHX7204",
+		"A route path is not a `/` followed by literal text and values in braces, such as `{id}` or `{name:pattern}`",
+		"Write the path as a `/` followed by literal text and values in braces, such as `{example}`");
+
+	public static final PathValueTwice = entry1("WPHX7205", "A route path names one value twice", "Rename one of the two `{value}` values");
+
+	public static final PatternNamesGroup = entry2("WPHX7206", "A value's own pattern in a route path names a group, but the value is itself the group",
+		"Write `{group}` as `(?:` in the pattern of `{value}`");
+
+	public static final PatternUnbalanced = entry1("WPHX7207",
+		"A value's own pattern in a route path closes a group that it did not open, or leaves a group or a character class open",
+		"Balance the brackets in the pattern of `{value}`, escaping a literal one such as `\\)`");
+
+	public static final PatternRefused = entry1("WPHX7208",
+		"A value's own pattern in a route path uses something that WordPress cannot match as one value, or PHP's PCRE refuses it",
+		"Rewrite the pattern in `{path}` with characters, escapes such as `\\xHH`, classes such as `[a-z-]`, `(?:...)` groups and quantifiers");
+
+	public static final DuplicateRoute = entry0("WPHX7209", "Two routes match the same requests, and WordPress calls only the first",
+		"Remove this route, or give it a path that the route above does not match");
+
+	public static final UnreachableRoute = entry2("WPHX7210",
+		"A route above another matches every request that the other matches, so WordPress never calls the other", "Declare `{route}` before `{other}`");
+
+	public static final PhpNotRunnable = entry0("WPHX7211",
+		"`php`, which the build runs to compile each route's own pattern as WordPress does, did not start or failed", "Put `php` 7.4 or later on the `PATH`");
+
+	public static final InvalidRestNamespace = entry1("WPHX7212",
+		"`restNamespace` is not lowercase words joined by hyphens, a `/` and a version such as `v1`", "Set `restNamespace` to `{namespace}`");
+
+	public static final RestNamespaceTaken = entry1("WPHX7213", "`restNamespace` is a namespace in which WordPress registers its own routes",
+		"Set `restNamespace` to `{namespace}`");
+
+	public static final PermissionNotInPlace = entry1("WPHX7214",
+		"A route's permission is not `Public`, or `UserCan` with a `Capability` constant or a `Capability.custom` call, written in the `Rest.get` call",
+		"Write the permission and its capability in the `Rest.get` call, such as `{example}`");
+
+	public static final InvalidCapabilityName = entry1("WPHX7215",
+		"A capability name is not lowercase letters, digits and underscores that start with a letter", "Rename the capability to `{name}`");
+
+	public static final CapabilityRefused = entry1("WPHX7216",
+		"A route's capability is one that every user has, that no user has, or that WordPress checks for one object", "Change the permission to {permission}");
+
+	public static final PathValueWithoutParameter = entry2("WPHX7217", "A route path names a value that its handler takes no parameter for",
+		"Add the parameter `{parameter}` to `{handler}`");
+
+	public static final ParameterNotInPath = entry2("WPHX7218", "A route handler takes a parameter, before its settings, that its path does not name",
+		"Add `{value}` to the path, such as `{path}`, or remove the parameter");
+
+	public static final ParameterNameTaken = entry2("WPHX7219",
+		"A route handler parameter has the name of a variable that the generated PHP of the route uses",
+		"Rename `{parameter}` and its path value, such as to `{name}`");
+
+	public static final ResultNotRecordOrArray = entry2("WPHX7220",
+		"A route handler returns something other than a record or an `Array`, which WordPress sends as a JSON object or array",
+		"Change the return type of `{handler}` to a record, such as `{example}`");
+
+	public static final SettingsInAnswer = entry1("WPHX7221", "A route's answer holds a settings object, which the route would send to anyone it answers",
+		"Replace `{field}` with fields that hold only the settings the route needs");
 
 	// WPHX74nn: blocks, and the root element of a dynamic block's markup.
 	public static final BlockRootNotOneElement = entry0("WPHX7401", "A dynamic block's render function returns something other than one element",
