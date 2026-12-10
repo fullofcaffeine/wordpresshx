@@ -109,7 +109,9 @@ without asking application authors for filesystem setup. It installs WordPress
 and activates the plugin before readiness can pass. The installer starts only
 after an exec-form healthcheck proves the pinned image has completed the
 required WordPress core, include, configuration, MU-adapter, and plugin-entry
-files in that shared volume. It passes
+files in that shared volume; the configuration counts as complete only once
+`wp-config.php` ends with its `wp-settings.php` require, because the image
+creates that file empty and fills it after copying WordPress. It passes
 database and administrator secrets through required environment interpolation,
 never embeds secret values in the file, passes only a closed Docker CLI
 host-environment allowlist, runs Compose without a shell, and removes its
