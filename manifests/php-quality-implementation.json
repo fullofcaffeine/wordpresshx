@@ -18,8 +18,20 @@
       "wphx check",
       "wphx dev"
     ],
+    "commandsBlockingOnTheFullGate": [
+      "wphx build",
+      "wphx build --dry-run",
+      "wphx check"
+    ],
     "failureDiagnostic": "WPHX3400",
-    "failurePublicationAuthority": false
+    "failurePublicationAuthority": false,
+    "developmentLoop": {
+      "beforePublication": "php -l of each PHP file that differs from the live plugin, with the php on PATH that runs the gate; a syntax error is WPHX3400 and has no publication authority",
+      "afterPublication": "the full gate runs in the background on exactly the published PHP; a failure is a WPHX3400 warning repeated after each build while that PHP is live, and stores no reuse receipt",
+      "publishedWithoutVerdict": "until a passing result for the same PHP exists, the generation carries no php-quality.json and its manifest names no wphx.plugin-php-quality validator",
+      "noVerdict": "a run that times out or cannot start reports WPHX3402 and runs again after the next build",
+      "passDiagnostic": "WPHX3401"
+    }
   },
   "genericCompilerSupport": {
     "package": "compiler/reflaxe.php",

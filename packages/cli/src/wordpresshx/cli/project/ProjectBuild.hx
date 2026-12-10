@@ -20,8 +20,13 @@ class ProjectBuild {
 	/** Whether this process has reported a Node or npm outside the supported range (WPHX1018). */
 	static var toolchainWarned = false;
 
+	/**
+		`development`: a `wphx dev` build, which runs only `php -l` on changed PHP
+		before publishing and leaves the full PHP quality gate to run after it
+		(see `PluginPhpQuality.planForDevelopment`).
+	**/
 	public static function run(context:ProjectContext, events:CliEventStream, mode:String, buildId:String, compile:ProjectContext->Void, publish:Bool,
-			dryRun:Bool, generation:Int):Null<ProjectBuildResult> {
+			dryRun:Bool, generation:Int, development:Bool = false):Null<ProjectBuildResult> {
 		if (publish) {
 			BuildPublisher.recover(context);
 		}
@@ -50,7 +55,7 @@ class ProjectBuild {
 		events.stageCompleted(STAGES[0], stagePayload());
 		final pluginPlan = PluginCompilationRegistry.get(context.bootstrap.root);
 		if (pluginPlan != null) {
-			return PluginProjectBuild.finish(context, pluginPlan, events, mode, buildId, publish, dryRun, generation);
+			return PluginProjectBuild.finish(context, pluginPlan, events, mode, buildId, publish, dryRun, generation, development);
 		}
 		events.stageSkipped(STAGES[1], "no PHP target producer is registered in the current build graph", mode);
 		events.stageSkipped(STAGES[2], "no browser target producer is registered in the current build graph", mode);
@@ -92,7 +97,13 @@ class ProjectBuild {
 			"generation" => CliJson.number(generation),
 			"manifestDigest" => CliJson.text(manifestDigest)
 		]));
-		return {manifestDigest: manifestDigest, outcome: publication.outcome, reload: true};
+		return {
+			manifestDigest: manifestDigest,
+			outcome: publication.outcome,
+			reload: true,
+			deferredQuality: null,
+			phpStage: null
+		};
 	}
 
 	static function assertInputsStable(context:ProjectContext):Void {

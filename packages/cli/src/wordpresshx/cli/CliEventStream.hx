@@ -105,6 +105,23 @@ class CliEventStream {
 		}
 	}
 
+	/**
+		A warning that must not be missed, such as a dev plugin that fails the
+		PHP quality gate after it was published: in the terminal it stands
+		between two rules; with `--json` it is an ordinary warning diagnostic.
+	**/
+	public function attention(failure:CliFailure, profile:String, ?buildId:String):Void {
+		if (json) {
+			diagnostic(failure, profile, buildId, "warning");
+			return;
+		}
+		final rule = StringTools.lpad("", "━", 72) + "\n";
+		final stderr = NodeGlobals.process().stderr;
+		stderr.write("\n" + rule);
+		diagnostic(failure, profile, buildId, "warning");
+		stderr.write(rule + "\n");
+	}
+
 	public function diagnostic(failure:CliFailure, profile:String, ?buildId:String, severity:String = "error"):Void {
 		final remediations = failure.remediations.length == 0 ? ["Run wphx doctor for the exact failing contract."] : failure.remediations;
 		if (json) {
