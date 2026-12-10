@@ -378,7 +378,7 @@ routes, settings page, and block in the editor and on the front end.
 `bash scripts/examples/test-quick-start.sh` runs the root README's quick start
 on the same example: the documented CLI build and `npm link`, `wphx build`,
 and `wphx dev` until its ready line, one public route over HTTP, and a clean
-Ctrl-C exit. It does not exercise rebuilds, the block, or the settings page
+Ctrl-C exit that keeps the site's volumes. It does not exercise rebuilds, the block, or the settings page
 under `wphx dev`.
 
 Typed internationalization has one cross-layer system owner:

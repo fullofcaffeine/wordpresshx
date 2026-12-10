@@ -14,8 +14,9 @@ class PortAllocator {
 
 	public function new() {}
 
-	public function allocate(service:DevelopmentService, callback:(Null<Int>, Null<CliFailure>) -> Void):Void {
-		attempt(service, service.port.preferred, 0, callback);
+	/** Tries `preferred`, or the service's preferred port when it is null, then (unless strict) the next ones. **/
+	public function allocate(service:DevelopmentService, preferred:Null<Int>, callback:(Null<Int>, Null<CliFailure>) -> Void):Void {
+		attempt(service, preferred == null ? service.port.preferred : preferred, 0, callback);
 	}
 
 	public function release(port:Int):Void {

@@ -35,9 +35,14 @@ set -euo pipefail
 # in to wp-admin over HTTP with the printed user and password, the way the
 # login form does, and loads Settings > Recipe Cards as that administrator.
 # It stops `wphx dev` with SIGINT, as Ctrl-C does. `wphx dev` must then exit
-# with status 130 and leave none of the site's Docker containers, networks or
-# volumes (found by the Compose project of its .wphx/runtime file). Expected
+# with status 130 and leave none of the site's Docker containers or networks
+# (found by the Compose project of its .wphx/runtime file), but keep its
+# volumes, which hold the site's content for the next `wphx dev`. Expected
 # values are written here by hand from the example's source.
+#
+# A site that `wphx dev` keeps would make the next run of this test start
+# from an old site, so the test deletes the example's kept sites, their
+# volumes and stored passwords, before `wphx dev` and when it ends.
 #
 # The README says the quick start takes under five minutes. The test prints
 # how long each README command took (for `wphx dev`, until the ready line)
@@ -59,12 +64,27 @@ cleanup() {
     kill -INT "${dev_pid}" 2>/dev/null || true
     wait "${dev_pid}" 2>/dev/null || true
   fi
+  remove_kept_sites
   case "${test_root}" in
     "${temporary_parent}"/wordpresshx-quick-start.*) rm -rf -- "${test_root}" ;;
     *) echo "refusing to remove unexpected quick-start test path" >&2 ;;
   esac
 }
 trap cleanup EXIT
+
+# remove_kept_sites: delete each site that `wphx dev` keeps for the example,
+# found by its stored-password file .wphx/runtime/<Compose project>.site.json.
+remove_kept_sites() {
+  local site name
+  for site in "${example_root}"/.wphx/runtime/wphx-*.site.json; do
+    [[ -f "${site}" ]] || continue
+    name="$(basename "${site}" .site.json)"
+    # Compose finds the site's containers and volumes by their project label;
+    # the runtime directory holds no Compose file that it would read instead.
+    (cd "${example_root}/.wphx/runtime" && docker compose --project-name "${name}" down --volumes --remove-orphans >/dev/null 2>&1) || true
+    rm -f -- "${site}"
+  done
+}
 
 for command_name in curl docker npm; do
   if ! command -v "${command_name}" >/dev/null 2>&1; then
@@ -190,6 +210,7 @@ python3 "${repository_root}/packages/cli/scripts/test-diagnostic-positions.py" "
 
 output="${test_root}/dev-output.txt"
 errors="${test_root}/dev-errors.txt"
+remove_kept_sites
 dev_started="${SECONDS}"
 wphx dev >"${output}" 2>"${errors}" &
 dev_pid=$!
@@ -288,14 +309,14 @@ if ((${#compose_files[@]} != 1)) || [[ ! -f "${compose_files[0]}" ]]; then
   exit 1
 fi
 compose_project="$(basename "${compose_files[0]}" .compose.json)"
-docker_resources() {
-  local filter="label=com.docker.compose.project=${compose_project}"
+filter="label=com.docker.compose.project=${compose_project}"
+docker_runtime() {
   docker ps --all --quiet --filter "${filter}"
   docker network ls --quiet --filter "${filter}"
-  docker volume ls --quiet --filter "${filter}"
 }
-if [[ -z "$(docker_resources)" ]]; then
-  echo "found no Docker resources of the running site (${compose_project})" >&2
+volumes_before="$(docker volume ls --quiet --filter "${filter}" | sort)"
+if [[ -z "$(docker_runtime)" ]] || [[ -z "${volumes_before}" ]]; then
+  echo "found no Docker containers, network or volumes of the running site (${compose_project})" >&2
   exit 1
 fi
 
@@ -310,14 +331,19 @@ if ((dev_status != 130)); then
   show_dev_output
   exit 1
 fi
-leftover="$(docker_resources)"
+leftover="$(docker_runtime)"
 if [[ -n "${leftover}" ]]; then
-  echo "Docker resources of ${compose_project} survived Ctrl-C:" >&2
+  echo "Docker containers or networks of ${compose_project} survived Ctrl-C:" >&2
   echo "${leftover}" >&2
+  exit 1
+fi
+volumes_after="$(docker volume ls --quiet --filter "${filter}" | sort)"
+if [[ "${volumes_after}" != "${volumes_before}" ]]; then
+  echo "Ctrl-C did not keep the volumes of ${compose_project}: before ${volumes_before//$'\n'/ }; after ${volumes_after//$'\n'/ }" >&2
   exit 1
 fi
 if ((quick_start_seconds > budget_seconds)); then
   echo "the README commands took ${quick_start_seconds} s, more than the ${budget_seconds} s the README promises" >&2
   exit 1
 fi
-echo "quick start passed in ${quick_start_seconds} s of README commands: wphx built and linked; Recipe Cards built and tested; a new plugin's tests run and fail when a test throws; Recipe Cards served by wphx dev at ${site_url}, its settings page loaded as the printed admin, and the site removed on Ctrl-C"
+echo "quick start passed in ${quick_start_seconds} s of README commands: wphx built and linked; Recipe Cards built and tested; a new plugin's tests run and fail when a test throws; Recipe Cards served by wphx dev at ${site_url}, its settings page loaded as the printed admin, and its containers stopped and its volumes kept on Ctrl-C"

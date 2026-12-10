@@ -284,7 +284,7 @@ const composePath = args[fileIndex + 1];
 trace = path.join(path.dirname(composePath), 'docker-events.jsonl');
 const command = args.includes('up') ? 'up' : args.includes('down') ? 'down' : '';
 if (command === 'down') {
-  record('down', {composePath});
+  record('down', {composePath, volumes: args.includes('--volumes')});
   process.exit(0);
 }
 if (command !== 'up') process.exit(64);
@@ -1980,6 +1980,8 @@ def run_wordpress_service_case(
             "stopped",
             "down",
         ]
+        # wphx does not install an explicit Dev.wordpress() site, so it does not keep it.
+        assert docker_trace(project)[-1]["volumes"] is True
         assert not list((project / ".wphx/runtime").glob("wphx-*.compose.json"))
         assert not list((project / ".wphx/runtime").glob("wphx-*.mu-plugins"))
         assert not session.stderr_lines

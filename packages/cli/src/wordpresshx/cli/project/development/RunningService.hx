@@ -52,14 +52,15 @@ class RunningService {
 	var forceSent = false;
 	var hostAlive = true;
 
+	/** `freshSite` deletes the kept WordPress site before a WordPress service starts (`wphx dev --fresh`). **/
 	public static function start(project:DevelopmentProject, service:DevelopmentService, port:Int, reload:Null<WordPressReloadAdapter>,
-			events:DevelopmentEvents, onFailure:RunningService->CliFailure->Void):RunningService {
+			events:DevelopmentEvents, onFailure:RunningService->CliFailure->Void, freshSite:Bool):RunningService {
 		final environment = environmentFor(project, service, port);
 		final workingDirectory = service.workingDirectory == "." ? project.root : ProjectFiles.requireDirectory(project.root, service.workingDirectory,
 			"development service working directory", "service-start");
 		final launch = switch service.kind {
 			case External: externalLaunch(service, port, workingDirectory, environment);
-			case WordPress: WordPressProvider.launch(project, service, port, workingDirectory, environment, reload);
+			case WordPress: WordPressProvider.launch(project, service, port, workingDirectory, environment, reload, freshSite);
 		};
 		final treeOwned = launch.ownership == OwnedProcessTree;
 		final nodeProcess = NodeGlobals.process();

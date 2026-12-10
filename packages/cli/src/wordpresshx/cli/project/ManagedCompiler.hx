@@ -1,7 +1,6 @@
 package wordpresshx.cli.project;
 
 import haxe.Timer;
-import js.Syntax;
 import js.node.Buffer;
 import js.node.ChildProcess;
 import js.node.Fs;
@@ -343,7 +342,7 @@ class ManagedCompiler {
 				return false;
 			}
 			final ownerPid = ProjectContract.integer(existing, "ownerPid", "compiler server lease");
-			if (processAlive(ownerPid)) {
+			if (ProcessLiveness.alive(ownerPid)) {
 				warning("another live development command owns the project Haxe cache lease; this session will compile directly");
 				return false;
 			}
@@ -488,14 +487,5 @@ class ManagedCompiler {
 
 	static function rootDigest(context:ProjectContext):String {
 		return OwnershipJson.digest(Buffer.from(context.bootstrap.root, "utf8"));
-	}
-
-	static function processAlive(pid:Int):Bool {
-		try {
-			Syntax.code("process.kill({0}, 0)", pid);
-			return true;
-		} catch (_:haxe.Exception) {
-			return false;
-		}
 	}
 }

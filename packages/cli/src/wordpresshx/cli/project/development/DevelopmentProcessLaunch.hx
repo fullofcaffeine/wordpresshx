@@ -16,8 +16,9 @@ typedef DevelopmentProcessLaunch = {
 }
 
 /**
-	The administrator of a development WordPress site. The password is new
-	for each site, and the site listens on 127.0.0.1 only.
+	The administrator of a development WordPress site. The site keeps the
+	password until `wphx dev --fresh` (WordPressSite), and listens on
+	127.0.0.1 only.
 **/
 typedef WordPressAdminLogin = {
 	final user:String;
