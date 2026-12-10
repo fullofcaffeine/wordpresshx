@@ -21,6 +21,22 @@ import wordpresshx.plan.PluginPlan;
 
 using wordpresshx.cli.project.PluginPlanTools;
 
+/** How a plugin generation differs from the live one (see `PluginBuildPublisher.compareWithLive`). */
+enum PluginGenerationChange {
+	/** No live generation, or one with other plugin files: publish, then reload. */
+	PluginFilesChanged;
+
+	/**
+		The same plugin files, but another plan, emission record or ZIP, as when
+		an added comment line moves the source positions the plan records:
+		publish, without a reload.
+	**/
+	RecordsChanged;
+
+	/** The same plugin files, ZIP, plan and emission record as the live generation, whose manifest digest this is: nothing to publish. */
+	Unchanged(manifestDigest:String);
+}
+
 /** Publish one native plugin generation through the established owner protocol. */
 class PluginBuildPublisher {
 	static inline final TEMPORARY_PREFIX = "wordpresshx-plugin-build-";
@@ -32,6 +48,67 @@ class PluginBuildPublisher {
 			throw new CliFailure("WPHX3306", failure.message, 5, stage, failure.relativePath,
 				["The typed plugin generation was rejected before staging or publication."], failure);
 		}
+	}
+
+	/**
+		Compare `emission` with the live generation, whose owned bytes are
+		checked against its manifest first (WPHX1032 when they differ).
+
+		The comparison covers what the build compiles: the plugin folder, its
+		ZIP, the plan and the emission record. It leaves out the files that
+		record the inputs, not the output: the effective inputs
+		(`.wphx/effective-inputs.json`, with the source fingerprint), the
+		reproducibility report beside the ZIP, the PHP quality report and the
+		ownership manifest itself. `wphx dev` publishes nothing for an
+		`Unchanged` generation, so those files keep naming the inputs of the
+		last generation it published until the next publish or `wphx build`.
+	**/
+	public static function compareWithLive(context:ProjectContext, emission:PluginEmission):PluginGenerationChange {
+		final live = OwnershipPreflight.inspect(context);
+		if (live == null) {
+			return PluginFilesChanged;
+		}
+		final paths = OwnershipPaths.plugin(context.bootstrap, emission.plan.slug);
+		final metadataRoot = requiredRoot(context, paths.metadataRootId);
+		final pluginPrefix = requiredRoot(context, "wordpress").path + "/" + emission.plan.slug + "/";
+		final liveFiles = new Map<String, String>();
+		var livePluginFiles = 0;
+		for (file in live.files) {
+			liveFiles.set(file.path, file.contentSha256);
+			if (StringTools.startsWith(file.path, pluginPrefix)) {
+				livePluginFiles++;
+			}
+		}
+		if (livePluginFiles != emission.files.length) {
+			return PluginFilesChanged;
+		}
+		for (file in emission.files) {
+			if (liveFiles.get(pluginPrefix + file.relativePath) != file.sha256) {
+				return PluginFilesChanged;
+			}
+		}
+		final provenance = [
+			paths.metadataPath,
+			paths.reproducibilityPath,
+			metadataRoot.path + "/.wphx/php-quality.json"
+		];
+		final compiled = [
+			metadataRoot.path + "/.wphx/plugin-plan.json" => emission.planSha256,
+			metadataRoot.path + "/.wphx/plugin-emission.json" => emission.resultSha256,
+			paths.archivePath => OwnershipJson.digest(ReproducibleBuild.create(context, zipPayloads(emission), false).archiveBytes)
+		];
+		for (path => digest in compiled) {
+			if (liveFiles.get(path) != digest) {
+				return RecordsChanged;
+			}
+		}
+		for (path in liveFiles.keys()) {
+			if (!StringTools.startsWith(path, pluginPrefix) && !compiled.exists(path) && provenance.indexOf(path) < 0) {
+				// A file this build would not write, such as one of another lane: publishing removes it.
+				return RecordsChanged;
+			}
+		}
+		return Unchanged(live.manifestDigest);
 	}
 
 	public static function publish(context:ProjectContext, emission:PluginEmission, quality:PluginPhpQualityResult):ProjectBuildResult {
@@ -73,7 +150,7 @@ class PluginBuildPublisher {
 			PluginArtifactPermissions.enforce(context.bootstrap.root, generation.pluginBase, emission.files);
 			final digest = manifestDigest(generation.manifest);
 			removeTemporary(temporaryRoot);
-			return {outcome: outcome, manifestDigest: digest};
+			return {outcome: outcome, manifestDigest: digest, reload: true};
 		} catch (failure:OwnershipFailure) {
 			removeTemporary(temporaryRoot);
 			// A file wphx does not own is in the way, for example a hand-made ZIP at
@@ -100,10 +177,7 @@ class PluginBuildPublisher {
 		// The installable ZIP holds exactly the emitted plugin files below one
 		// top-level <slug>/ folder. It is built from this in-memory emission, never
 		// from the live build tree, so hand-added or stale files cannot enter it.
-		final packagePayloads:Array<ReproduciblePayload> = [
-			for (file in emission.files)
-				{path: emission.plan.slug + "/" + file.relativePath, bytes: file.bytes}
-		];
+		final packagePayloads = zipPayloads(emission);
 		final reproducible = ReproducibleBuild.create(context, packagePayloads, false);
 		final commonValidators = ["wphx.deterministic-archive", "wphx.plugin-public-php"];
 		if (quality != null) {
@@ -184,6 +258,14 @@ class PluginBuildPublisher {
 			effectiveBytes: effectiveBytes,
 			manifest: manifest(context, emission, paths, artifacts, quality)
 		};
+	}
+
+	/** The ZIP's entries: exactly the emitted plugin files, below one top-level `<slug>/` folder. */
+	static function zipPayloads(emission:PluginEmission):Array<ReproduciblePayload> {
+		return [
+			for (file in emission.files)
+				{path: emission.plan.slug + "/" + file.relativePath, bytes: file.bytes}
+		];
 	}
 
 	static function manifest(context:ProjectContext, emission:PluginEmission, paths:ProjectOwnershipPaths, artifacts:Array<PreparedArtifact>,

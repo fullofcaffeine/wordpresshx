@@ -3,6 +3,7 @@ package wordpresshx.cli.project;
 import wordpresshx.cli.CliEventStream;
 import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.CliJson;
+import wordpresshx.cli.project.PluginBuildPublisher.PluginGenerationChange;
 import wordpresshx.cli.project.PluginEditorBuild.PluginEditorCompilation;
 import wordpresshx.plan.PluginPlan;
 
@@ -10,6 +11,7 @@ import wordpresshx.plan.PluginPlan;
 class PluginProjectBuild {
 	static inline final QUALITY_PASSED = "pinned lint, formatter, WPCS, compatibility, PHPStan, symbol, and autoload gates passed";
 	static inline final QUALITY_REUSED = "reused the last passing PHP quality result (same generated PHP, policy, tools, PHP and wphx)";
+	static inline final UNCHANGED = "unchanged: the plugin files, ZIP, plan and emission record are the live generation's bytes, so nothing was written";
 
 	public static function finish(context:ProjectContext, plan:PluginPlan, events:CliEventStream, mode:String, buildId:String, publish:Bool, dryRun:Bool,
 			generation:Int):Null<ProjectBuildResult> {
@@ -103,6 +105,24 @@ class PluginProjectBuild {
 			return null;
 		}
 		events.stageStarted(ProjectBuild.STAGES[7], payload());
+		// Only a `wphx dev` rebuild compares with the live generation: its first
+		// build, `wphx build` and `check` publish as before.
+		final change = mode == "rebuild" ? PluginBuildPublisher.compareWithLive(context, emission) : PluginFilesChanged;
+		switch change {
+			case Unchanged(liveDigest):
+				PluginPhpQuality.remember(context, quality);
+				events.stageCompleted(ProjectBuild.STAGES[7], reason(UNCHANGED));
+				events.emit("build-published", ProjectBuild.STAGES[7], "passed", CliJson.object([
+					"mode" => CliJson.text(mode),
+					"buildId" => CliJson.text(buildId),
+					"fingerprint" => CliJson.text(context.fingerprint()),
+					"generation" => CliJson.number(generation),
+					"manifestDigest" => CliJson.text(liveDigest),
+					"reason" => CliJson.text("unchanged")
+				]));
+				return {manifestDigest: liveDigest, outcome: "unchanged", reload: false};
+			case _:
+		}
 		final publication = PluginBuildPublisher.publish(context, emission, quality);
 		PluginPhpQuality.remember(context, quality);
 		events.stageCompleted(ProjectBuild.STAGES[7], reason(publication.outcome));
@@ -113,7 +133,7 @@ class PluginProjectBuild {
 			"generation" => CliJson.number(generation),
 			"manifestDigest" => CliJson.text(publication.manifestDigest)
 		]));
-		return publication;
+		return {manifestDigest: publication.manifestDigest, outcome: publication.outcome, reload: change.match(PluginFilesChanged)};
 	}
 
 	/**

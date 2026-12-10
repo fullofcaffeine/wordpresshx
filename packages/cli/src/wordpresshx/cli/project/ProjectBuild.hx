@@ -92,7 +92,7 @@ class ProjectBuild {
 			"generation" => CliJson.number(generation),
 			"manifestDigest" => CliJson.text(manifestDigest)
 		]));
-		return {manifestDigest: manifestDigest, outcome: publication.outcome};
+		return {manifestDigest: manifestDigest, outcome: publication.outcome, reload: true};
 	}
 
 	static function assertInputsStable(context:ProjectContext):Void {
