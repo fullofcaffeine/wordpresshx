@@ -3,7 +3,16 @@ package wordpresshx.cli;
 import wordpresshx.cli.HaxeReport.HaxeError;
 import wordpresshx.cli.SourcePosition.SourceOrigin;
 
-/** Stable, redacted command failure suitable for human or JSON diagnostics. **/
+/**
+	Stable, redacted command failure suitable for human or JSON diagnostics.
+
+	A failed Haxe compile passes its errors as `compilerErrors`. When the
+	primary error comes from a compile-time check of WordPressHx, which writes
+	its own code and fix into its message (`WPHX7001: <problem>. Fix: <fix>.`,
+	see `HaxeError`), the failure has that code and that fix in place of the
+	ones its stage gives, whichever compile reported it; its exit code and
+	stage stay the stage's.
+**/
 class CliFailure extends haxe.Exception {
 	public final code:String;
 	public final exitCode:Int;
@@ -26,15 +35,17 @@ class CliFailure extends haxe.Exception {
 	public function new(code:String, message:String, exitCode:Int, stage:String, ?relativePath:String, ?remediations:Array<String>, ?previous:haxe.Exception,
 			?compilerErrors:Array<HaxeError>) {
 		super(message, previous);
-		this.code = code;
 		this.exitCode = exitCode;
 		this.stage = stage;
 		this.relativePath = relativePath;
-		this.remediations = remediations == null ? [] : remediations;
 		this.compilerErrors = compilerErrors == null ? [] : compilerErrors;
 		this.primary = primaryError(this.compilerErrors);
 		final primary = this.primary;
 		this.position = primary == null ? null : primary.position;
+		final checkCode = primary == null ? null : primary.code;
+		final checkFix = primary == null ? null : primary.fix;
+		this.code = checkCode == null ? code : checkCode;
+		this.remediations = checkCode != null && checkFix != null ? [checkFix] : remediations == null ? [] : remediations;
 	}
 
 	static function primaryError(errors:Array<HaxeError>):Null<HaxeError> {

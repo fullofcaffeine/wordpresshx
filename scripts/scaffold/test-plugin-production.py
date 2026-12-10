@@ -1542,13 +1542,14 @@ def real_wordpress_dev_cycle(
         failed_start = len(session.events)
         source_path.write_text(failed_source)
         session.wait_for("change-detected", after=failed_start, timeout=30)
+        # An unknown WordPress.plugin option: the check reports its own code (PluginErrors.UnknownPluginOption).
         session.wait_for(
             "diagnostic",
             after=failed_start,
             predicate=lambda value: value["payload"]
             .get("diagnostic", {})
             .get("code")
-            == "WPHX2002",
+            == "WPHX7007",
             timeout=60,
         )
         retained_index, _ = session.wait_for(
@@ -1814,53 +1815,78 @@ def run(runtime_root: Path) -> dict[str, object]:
 
         good_source = source_path.read_text()
         good_outputs = output_snapshot(first)
+        # (source, the diagnostic code): a check of the project API with a stable code reports it (PluginErrors).
         invalid_sources = (
-            source.replace("WordPress.plugin();", 'WordPress.plugin({unknown: "no"});'),
-            source.replace("WordPress.plugin();", 'WordPress.plugin({version: "latest"});'),
-            source.replace(
-                "WordPress.plugin();",
-                "WordPress.plugin({hooks: [Hook.filter(Hooks.theTitle, (title, postId) -> title)]});",
+            (
+                source.replace("WordPress.plugin();", 'WordPress.plugin({unknown: "no"});'),
+                "WPHX7007",
             ),
-            source.replace(
-                "\tpublic static final definition = WordPress.plugin();",
-                "\tpublic static final definition = WordPress.plugin({hooks: [Hook.filter(Hooks.theTitle, invalidFilter)]});\n\n"
-                "\tstatic function invalidFilter(title:String, postId:Int):String {\n"
-                "\t\treturn title;\n"
-                "\t}",
+            (
+                source.replace("WordPress.plugin();", 'WordPress.plugin({version: "latest"});'),
+                "WPHX7018",
             ),
-            source.replace(
-                "\tpublic static final definition = WordPress.plugin();",
-                "\tpublic static final definition = WordPress.plugin({hooks: [Hook.filter(Hooks.theTitle, invalidFilter)]});\n\n"
-                "\tpublic static function invalidFilter<T>(title:String, postId:Int):String {\n"
-                "\t\treturn title;\n"
-                "\t}",
+            (
+                source.replace(
+                    "WordPress.plugin();",
+                    "WordPress.plugin({hooks: [Hook.filter(Hooks.theTitle, (title, postId) -> title)]});",
+                ),
+                "WPHX2002",
             ),
-            source.replace(
-                "\tpublic static final definition = WordPress.plugin();",
-                "\tpublic static final definition = WordPress.plugin({hooks: [Hook.filter(Hooks.theTitle, invalidFilter)]});\n\n"
-                "\tpublic static function invalidFilter(title:String):Int {\n"
-                "\t\treturn title.length;\n"
-                "\t}",
+            (
+                source.replace(
+                    "\tpublic static final definition = WordPress.plugin();",
+                    "\tpublic static final definition = WordPress.plugin({hooks: [Hook.filter(Hooks.theTitle, invalidFilter)]});\n\n"
+                    "\tstatic function invalidFilter(title:String, postId:Int):String {\n"
+                    "\t\treturn title;\n"
+                    "\t}",
+                ),
+                "WPHX2002",
             ),
-            source.replace(
-                "\tpublic static final definition = WordPress.plugin();",
-                "\tpublic static final definition = WordPress.plugin({hooks: [Hook.filter(Hooks.theTitle, invalidFilter)]});\n\n"
-                "\t@:native(\"renamed\")\n"
-                "\tpublic static function invalidFilter(title:String, postId:Int):String {\n"
-                "\t\treturn title;\n"
-                "\t}",
+            (
+                source.replace(
+                    "\tpublic static final definition = WordPress.plugin();",
+                    "\tpublic static final definition = WordPress.plugin({hooks: [Hook.filter(Hooks.theTitle, invalidFilter)]});\n\n"
+                    "\tpublic static function invalidFilter<T>(title:String, postId:Int):String {\n"
+                    "\t\treturn title;\n"
+                    "\t}",
+                ),
+                "WPHX2002",
             ),
-            source.replace(
-                "\tpublic static final definition = WordPress.plugin();",
-                "\tpublic static final definition = WordPress.plugin();\n"
-                "\tpublic static final duplicate = WordPress.plugin();",
+            (
+                source.replace(
+                    "\tpublic static final definition = WordPress.plugin();",
+                    "\tpublic static final definition = WordPress.plugin({hooks: [Hook.filter(Hooks.theTitle, invalidFilter)]});\n\n"
+                    "\tpublic static function invalidFilter(title:String):Int {\n"
+                    "\t\treturn title.length;\n"
+                    "\t}",
+                ),
+                "WPHX2002",
+            ),
+            (
+                source.replace(
+                    "\tpublic static final definition = WordPress.plugin();",
+                    "\tpublic static final definition = WordPress.plugin({hooks: [Hook.filter(Hooks.theTitle, invalidFilter)]});\n\n"
+                    "\t@:native(\"renamed\")\n"
+                    "\tpublic static function invalidFilter(title:String, postId:Int):String {\n"
+                    "\t\treturn title;\n"
+                    "\t}",
+                ),
+                "WPHX2002",
+            ),
+            (
+                source.replace(
+                    "\tpublic static final definition = WordPress.plugin();",
+                    "\tpublic static final definition = WordPress.plugin();\n"
+                    "\tpublic static final duplicate = WordPress.plugin();",
+                ),
+                "WPHX7001",
             ),
         )
-        for invalid_source in invalid_sources:
+        for invalid_source, code in invalid_sources:
             source_path.write_text(invalid_source)
             documents = runtime.command(first, "build", expected=6)
             diagnostic = next(value for value in documents if value.get("event") == "diagnostic")
-            assert diagnostic["payload"]["diagnostic"]["code"] == "WPHX2002"
+            assert diagnostic["payload"]["diagnostic"]["code"] == code, (code, diagnostic)
             assert output_snapshot(first) == good_outputs
             runtime.no_write += 1
         source_path.write_text(good_source)
