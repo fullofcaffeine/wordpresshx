@@ -8,6 +8,8 @@ Run it after `npm --prefix packages/cli run build`:
 The default executable is packages/cli/build/wphx.js, run with node.
 CI runs this script in the dev-warm lane of the haxe job and in the
 node-range job; test-dev-php-quality-timeout.py checks the gate's time limit.
+After its own checks it runs those of test-dev-php-probe.py: how often
+`wphx dev` asks `php` about itself for the key of the stored result.
 
 `wphx build` and `wphx check` run the pinned PHP quality gate (formatter,
 WPCS, PHP compatibility, PHPStan, symbols, autoload) before they publish; it
@@ -510,3 +512,5 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+    # A dedicated CI step would be cleaner; until the workflow has one, this script's step runs it.
+    import_module("test-dev-php-probe").main()
