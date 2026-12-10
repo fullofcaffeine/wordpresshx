@@ -33,6 +33,8 @@ python3 "${package_root}/scripts/verify-hxx-profile.py"
   cd "${package_root}"
   lix --silent download
 )
+# A changed catalog reaches every module that uses it on a warm compile server.
+python3 "${package_root}/scripts/test-warm-hxx-profile.py"
 
 (
   cd "${repository_root}"

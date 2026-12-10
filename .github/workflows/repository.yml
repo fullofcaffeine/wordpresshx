@@ -194,7 +194,7 @@ jobs:
         run: bash scripts/security/run-local-path-audit.sh
 
   haxe:
-    # Six lanes run in parallel. Each lane keeps its steps in their original
+    # Seven lanes run in parallel. Each lane keeps its steps in their original
     # order and builds its own inputs, so no lane needs another lane's output.
     # The PHP trace CLI test used to rely on the compiler lane having pulled the
     # PHP Docker image first (wordpresshx-4uh.13); it now pulls the image itself.
@@ -204,7 +204,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [compiler, cli, scaffold, plugins-rest-settings, plugins-blocks-markup, gutenberg]
+        lane: [compiler, cli, scaffold, plugins-rest-settings, plugins-blocks-markup, gutenberg, editor-dev]
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -350,6 +350,17 @@ jobs:
       - name: Test deterministic build and unsigned archive replay
         if: matrix.lane == 'scaffold'
         run: bash scripts/determinism/test-production.sh
+
+      # editor-dev lane: wphx dev sends the editor (Genes) compiles to its warm
+      # compile server. After each edit of Recipe Cards, the plugin that wphx
+      # dev publishes must equal a cold wphx build of the same source.
+      - name: Build wphx with the README's build command
+        if: matrix.lane == 'editor-dev'
+        run: npm --prefix packages/cli run build
+      - name: Check that warm wphx dev editor builds match cold wphx builds
+        if: matrix.lane == 'editor-dev'
+        timeout-minutes: 12
+        run: python3 packages/cli/scripts/test-warm-editor.py --dev packages/cli/build/wphx.js
 
       # gutenberg lane
       - name: Test typed compile-time HXX parser prototype
