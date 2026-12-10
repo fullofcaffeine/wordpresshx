@@ -342,7 +342,32 @@ build.
 project-bound Haxe wait cache when its lease is safe, watches the authenticated
 effective-input graph, and serializes coalesced rebuilds. Failed rebuilds keep
 the exact last-good manifest live. `wphx dev --services=none` is the explicit
-compile/watch-only form. External service trees are owned as one unit: POSIX
+compile/watch-only form.
+
+`wphx dev` sends its requests to the compile server (typing, the settings
+check and the private PHP compile) with the Haxe binary itself when `haxe` on
+PATH is the Lix shim installed by npm, a link to Lix's `haxeshim.js`. The
+shim is a Node program, and starting it costs about 0.3 s for each request on
+a busy machine. wphx finds the binary the way the shim does: the nearest
+`.haxerc`, then `versions/<version>/haxe` below `HAXE_ROOT`, `HAXESHIM_ROOT`
+or `~/haxe`. It uses that binary only when it reports the Haxe version of the
+project lock. Builds are the same either way. Otherwise the requests start
+`haxe` from PATH, and `wphx dev` says why once per session:
+
+- When `haxe` is a script that starts the shim, as pnpm installs Lix, and as
+  npm does on Windows with its `.cmd` and shell wrappers, `wphx dev` prints
+  one information line (`WPHX2103`, severity `info`). Each request then
+  starts the shim.
+- When the binary that `.haxerc` names is missing or reports another version,
+  `wphx dev` prints a warning (`WPHX2100`).
+
+A `haxe` that is not the Lix shim, such as a Haxe installed without Lix, is
+used as it is, with no message. `packages/cli/scripts/test-haxe-client.py`
+checks the three cases. In every step of
+`packages/cli/scripts/test-warm-server.py`, no request may go through `haxe`
+on PATH.
+
+External service trees are owned as one unit: POSIX
 uses an SDK sentinel and process group, while Windows uses a packaged native
 adapter with a private hidden console that assigns the still-suspended service
 to a kill-on-close Job Object before user code starts. Graceful shutdown is

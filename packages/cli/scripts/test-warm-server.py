@@ -59,8 +59,12 @@ The steps, in order:
     server; a new one would start with an empty cache and hide what the step
     checks.
 
-The test also reads the server's own log (it starts the server through a
-`haxe` on PATH that adds `-v`). Every request must reuse cached modules and
+The `haxe` on PATH is a link to a `haxeshim.js` of the test's own, so wphx dev
+takes it for the Lix shim and sends its requests with the Haxe binary that
+the shim runs; the script records each call, adds `-v` when it starts the
+server, and runs the real Lix shim. In every step, no compile-server request
+(`--connect`) may go through it: the server's requests come from the binary.
+The test also reads the server's own log. Every request must reuse cached modules and
 type again only the project's own modules (and the private entry that imports
 them), except a request whose defines changed in that step, which starts a new
 cache: the private PHP compile when the planned callbacks change, all three
@@ -267,8 +271,10 @@ def replace(path: Path, old: str, new: str) -> None:
     path.write_text(text.replace(old, new), encoding="utf-8")
 
 
-def tools(directory: Path, log: Path) -> Path:
-    """A `haxe` that starts the compile server with -v, writing its log to `log`, next to the real `lix` and `haxelib`."""
+def tools(directory: Path, log: Path, calls: Path) -> Path:
+    """`haxe`, a link to a `haxeshim.js` that records each call in `calls` and starts the compile server with -v,
+    writing its log to `log`, next to the real `lix` and `haxelib`. As a link to `haxeshim.js` it is the Lix shim
+    for wphx dev, which then sends its requests with the Haxe binary instead."""
     real_lix = shutil.which("lix")
     if real_lix is None or not (Path(real_lix).parent / "haxe").exists():
         raise SystemExit("the warm server check requires lix and its haxe shim on PATH")
@@ -276,15 +282,17 @@ def tools(directory: Path, log: Path) -> Path:
     haxe = Path(real_lix).parent / "haxe"
     haxelib = Path(real_lix).parent / "haxelib"
     directory.mkdir()
-    wrapper = directory / "haxe"
+    wrapper = directory / "haxeshim.js"
     wrapper.write_text(
         "#!/bin/sh\n"
+        f'printf \'%s\\n\' "$*" >>{shlex.quote(str(calls))}\n'
         'if [ "$1" = --wait ]; then\n'
         f'  exec {shlex.quote(str(haxe))} -v "$@" >>{shlex.quote(str(log))} 2>&1\n'
         "fi\n"
         f'exec {shlex.quote(str(haxe))} "$@"\n'
     )
     wrapper.chmod(0o755)
+    (directory / "haxe").symlink_to(wrapper)
     (directory / "lix").symlink_to(real_lix)
     if haxelib.exists():
         (directory / "haxelib").symlink_to(haxelib)
@@ -333,9 +341,11 @@ class Checks:
         self.failures: list[str] = []
         self.log = scratch / "haxe-server.log"
         self.log.touch()
+        self.calls = scratch / "path-haxe.log"
+        self.calls.touch()
         self.environment = {
             **os.environ,
-            "PATH": str(tools(scratch / "tools", self.log)) + os.pathsep + os.environ.get("PATH", ""),
+            "PATH": str(tools(scratch / "tools", self.log, self.calls)) + os.pathsep + os.environ.get("PATH", ""),
         }
         (scratch / "dev").mkdir()
         created = subprocess.run(
@@ -407,6 +417,12 @@ class Checks:
             problems.append("cmp of the ZIPs: " + (archive.stdout + archive.stderr).strip())
         return problems
 
+    def requests_through_path(self, start: int) -> list[str]:
+        """Problems if a compile-server request after call `start` went through `haxe` on PATH, not the Haxe binary."""
+        calls = self.calls.read_text(encoding="utf-8").splitlines()[start:]
+        connected = [call for call in calls if "--connect" in call.split()]
+        return [f"{len(connected)} compile-server requests went through `haxe` on PATH, not the Haxe binary"] if connected else []
+
     def snapshot(self) -> dict[str, bytes]:
         root = self.dev / PLUGIN
         return {path.relative_to(root).as_posix(): path.read_bytes() for path in sorted(root.rglob("*")) if path.is_file()}
@@ -427,6 +443,7 @@ class Checks:
         `new_server`: the step stops the server, so wphx dev must start exactly one new one; in any other step it must keep it."""
         before = len(session.events)
         log_start = len(self.log.read_text(encoding="utf-8", errors="replace").splitlines())
+        calls_start = len(self.calls.read_text(encoding="utf-8").splitlines())
         published_before = self.snapshot()
         started = time.monotonic()
         edit()
@@ -472,6 +489,7 @@ class Checks:
                 problems.append(f"wphx dev reported {messages}, the cold build {cold_messages}")
             if self.snapshot() != published_before:
                 problems.append("wphx dev changed its published plugin although the build failed")
+        problems.extend(self.requests_through_path(calls_start))
         served = requests(self.log, log_start)
         kinds = [str(request["kind"]) for request in served]
         if only_typing and kinds != ["typing"]:
@@ -519,6 +537,7 @@ class Checks:
                 problems.append("wphx dev did not start its compile server")
             if not any(value.get("event") == "build-published" for value in initial):
                 problems.append("the initial build did not publish")
+            problems.extend(self.requests_through_path(0))
             self.check("wphx dev starts its compile server and publishes", problems)
             if problems:
                 return
