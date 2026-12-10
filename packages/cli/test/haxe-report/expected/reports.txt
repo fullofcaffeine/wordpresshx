@@ -48,6 +48,21 @@ generated <wphx-api>/wordpresshx/WordPress.hx display=/stage/source/wordpresshx/
   generated
 external <external>/Future.hx display=/opt/haxe/haxe_libraries/tink_core/src/tink/core/Future.hx line=30 column=2 endLine=30 endColumn=12
   external
+# the code and the fix of a WordPressHx compile-time check, and messages that only look like one
+project src/a/Site.hx display=src/a/Site.hx line=6 column=3 endLine=6 endColumn=40
+  WPHX7009: WordPress.plugin updateUri `http://a` is not an https URI. Fix: Use an https URI. Fix: or none.
+  code=WPHX7009
+  problem=WordPress.plugin updateUri `http://a` is not an https URI. Fix: Use an https URI.
+  fix=or none.
+project src/a/Site.hx display=src/a/Site.hx line=7 column=3 endLine=7 endColumn=10
+  WPHX7031: A check without a fix.
+  code=WPHX7031
+  problem=A check without a fix.
+  fix=null
+project src/a/Site.hx display=src/a/Site.hx line=8 column=3 endLine=8 endColumn=10
+  WPHX70310: five digits. Fix: no code.
+project src/a/Site.hx display=src/a/Site.hx line=9 column=3 endLine=9 endColumn=10
+  Error WPHX7001: not at the start. Fix: no code.
 # a Windows drive letter in the path
 external <external>/Main.hx display=C:\work\src\a\Main.hx line=5 column=2 endLine=5 endColumn=4
   Unknown identifier : x
