@@ -46,7 +46,9 @@ The steps, in order:
    reused the entry point's typed module would not run `WordPress.plugin`,
    would write no plugin plan, and wphx would publish the project as one
    without a plugin;
-2. a comment in the callback module, rewritten in place (unchanged); 3. a
+2. a comment in the callback module, rewritten in place (unchanged): only a
+   line comment's text changed, so wphx dev must compile nothing and send no
+   request (test-dev-comment-saves.py checks that rule in detail); 3. a
    module the entry point does not import (unchanged); 4. a code change in
    the callback;
 5. another code change in the callback, after which the test sets the file's
@@ -58,7 +60,9 @@ The steps, in order:
 10. the settings class: a default, 11. a label, 12. a new field;
 13. a comment in a test (unchanged), 14. a type error in it, then 15. its fix
     (unchanged);
-16. a markup package with a server HXX hook callback;
+16. a markup package with a server HXX hook callback. Its reflaxe.php
+    compile reads more of the source than its tokens, so from here on wphx
+    dev compiles every save, also the comment saves below;
 17. an asset again (unchanged). A server that reused the markup class would
     find it extern, which the boundary check made it after the earlier
     typing, and would refuse it as a hook callback;
@@ -555,6 +559,7 @@ class Checks:
         dropped: str | None = None,
         wrong: bool = False,
         archive: Path = ZIP,
+        comments_only: bool = False,
     ) -> None:
         """One edit. `fails`: the source does not compile. `fresh`: requests whose defines change, so they start a new cache.
         `exact`: the typing request must type again exactly the project's modules. `only_typing`: the build stops after typing.
@@ -565,7 +570,9 @@ class Checks:
         same error and keep the server. `dropped`: the step breaks the server, so wphx dev must warn once with this code,
         drop the server and compile directly (the next step then starts a new one). `wrong` (with `dropped`): the server reports
         a typing error that the source does not have; wphx dev must show it, then find it wrong with its background direct
-        compile and build again directly. `archive`: the ZIP to compare, which a project without a plugin names differently."""
+        compile and build again directly. `archive`: the ZIP to compare, which a project without a plugin names differently.
+        `comments_only` (with `unchanged`): the save changes only the text of line comments, so wphx dev must compile nothing,
+        send the server no request, and report the detail `comments-only` (test-dev-comment-saves.py checks more cases)."""
         before = len(session.events)
         log_start = len(self.log.read_text(encoding="utf-8", errors="replace").splitlines())
         calls_start = len(self.calls.read_text(encoding="utf-8").splitlines())
@@ -618,6 +625,8 @@ class Checks:
                 problems.append(f"wphx dev did not publish: {messages}")
             elif unchanged and reason != "unchanged":
                 problems.append("wphx dev published a generation that should equal the live one")
+            elif comments_only != (outcome.get("payload", {}).get("detail") == "comments-only"):
+                problems.append(f"expected {'the' if comments_only else 'no'} detail comments-only, got {outcome.get('payload', {}).get('detail')}")
             elif not unchanged and reason == "unchanged":
                 problems.append("wphx dev published nothing for a step that changes the generation")
             elif cold.returncode != 0:
@@ -638,6 +647,10 @@ class Checks:
         served = [] if dropped is not None else requests(self.log, log_start)
         kinds = [str(request["kind"]) for request in served]
         if dropped is not None:
+            pass
+        elif comments_only and kinds:
+            problems.append(f"a comments-only save sent the requests {kinds}")
+        elif comments_only:
             pass
         elif only_typing and kinds != ["typing"]:
             problems.append(f"expected only a typing request, found {kinds}")
@@ -695,7 +708,7 @@ class Checks:
             )
             source = self.dev / SOURCE
             self.step(session, "an asset only", lambda: write(self.dev / "assets/brand.txt", "brand 1\n"), exact=True, unchanged=True)
-            self.step(session, "a comment", lambda: replace(source / "Kitchen.hx", "// note 0", "// note 1"), unchanged=True)
+            self.step(session, "a comment", lambda: replace(source / "Kitchen.hx", "// note 0", "// note 1"), unchanged=True, comments_only=True)
             self.step(
                 session, "a module the entry point does not import", lambda: replace(source / "Notes.hx", "return 1;", "return 2;"), unchanged=True
             )

@@ -168,7 +168,8 @@ class PluginBuildPublisher {
 				manifestDigest: digest,
 				reload: true,
 				deferredQuality: null,
-				phpStage: null
+				phpStage: null,
+				commentBlind: false
 			};
 		} catch (failure:OwnershipFailure) {
 			removeTemporary(temporaryRoot);

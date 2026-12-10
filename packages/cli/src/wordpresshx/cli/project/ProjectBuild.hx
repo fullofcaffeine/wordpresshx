@@ -17,6 +17,8 @@ class ProjectBuild {
 		"ownership-publish"
 	];
 
+	static inline final COMMENTS_ONLY = "only line comments changed since the live generation; nothing to compile";
+
 	/** Whether this process has reported a Node or npm outside the supported range (WPHX1018). */
 	static var toolchainWarned = false;
 
@@ -27,28 +29,7 @@ class ProjectBuild {
 	**/
 	public static function run(context:ProjectContext, events:CliEventStream, mode:String, buildId:String, compile:ProjectContext->Void, publish:Bool,
 			dryRun:Bool, generation:Int, development:Bool = false):Null<ProjectBuildResult> {
-		if (publish) {
-			BuildPublisher.recover(context);
-		}
-		final diagnosis = Doctor.inspect(context);
-		if (!diagnosis.passed) {
-			throw new CliFailure("WPHX1200", "toolchain/ownership preflight failed; run wphx doctor for the exact mismatch", 7, "configuration", null, [
-				"Restore the exact project-local tools and authenticated owned files reported by wphx doctor."
-			]);
-		}
-		// A Node or npm outside the supported range runs, with one warning per
-		// process: once for `wphx build` or `check`, once per `wphx dev` session,
-		// even when its first builds fail.
-		if (!toolchainWarned) {
-			final warnings = [for (check in diagnosis.checks) if (check.warning != null) check];
-			if (warnings.length > 0) {
-				toolchainWarned = true;
-				events.diagnostic(new CliFailure("WPHX1018", [for (check in warnings) check.warning].join(", and ") + "; the command continues.", 0,
-					"configuration", null, [warnings[0].remediation]),
-					context.profileId(), buildId, "warning");
-			}
-		}
-		OwnershipPreflight.inspect(context);
+		preflight(context, events, buildId, publish);
 		final stagePayload = () -> CliJson.object(["mode" => CliJson.text(mode), "buildId" => CliJson.text(buildId)]);
 		events.stageStarted(STAGES[0], stagePayload());
 		compile(context);
@@ -102,8 +83,69 @@ class ProjectBuild {
 			outcome: publication.outcome,
 			reload: true,
 			deferredQuality: null,
-			phpStage: null
+			phpStage: null,
+			commentBlind: false
 		};
+	}
+
+	/**
+		A `wphx dev` rebuild of a save that changed only the text of line
+		comments since the live generation (CommentBlindInputs): every compile
+		would read the same tokens, so the live generation is already what
+		the build would publish. The checks of every build still run (the
+		tools, and the published files against what wphx owns, WPHX1200);
+		then nothing is compiled or written, and the build reports
+		`build-published` with the reason `unchanged` and the detail
+		`comments-only`. `pendingQuality` is the PHP quality gate of the live
+		PHP that has no verdict yet, which runs again as after any build.
+	**/
+	public static function commentsOnly(context:ProjectContext, events:CliEventStream, buildId:String, generation:Int, liveManifestDigest:String,
+			livePhpStage:Null<String>, pendingQuality:Null<DeferredPhpQuality>):ProjectBuildResult {
+		preflight(context, events, buildId, true);
+		events.stageSkipped(STAGES[0], COMMENTS_ONLY, "rebuild");
+		events.emit("build-published", STAGES[7], "passed", CliJson.object([
+			"mode" => CliJson.text("rebuild"),
+			"buildId" => CliJson.text(buildId),
+			"fingerprint" => CliJson.text(context.fingerprint()),
+			"generation" => CliJson.number(generation),
+			"manifestDigest" => CliJson.text(liveManifestDigest),
+			"reason" => CliJson.text("unchanged"),
+			"detail" => CliJson.text("comments-only")
+		]));
+		return {
+			manifestDigest: liveManifestDigest,
+			outcome: "unchanged",
+			reload: false,
+			deferredQuality: pendingQuality,
+			phpStage: livePhpStage,
+			commentBlind: true
+		};
+	}
+
+	/** What every build checks first: an interrupted publication is recovered, then the tools and the owned files are checked. */
+	static function preflight(context:ProjectContext, events:CliEventStream, buildId:String, publish:Bool):Void {
+		if (publish) {
+			BuildPublisher.recover(context);
+		}
+		final diagnosis = Doctor.inspect(context);
+		if (!diagnosis.passed) {
+			throw new CliFailure("WPHX1200", "toolchain/ownership preflight failed; run wphx doctor for the exact mismatch", 7, "configuration", null, [
+				"Restore the exact project-local tools and authenticated owned files reported by wphx doctor."
+			]);
+		}
+		// A Node or npm outside the supported range runs, with one warning per
+		// process: once for `wphx build` or `check`, once per `wphx dev` session,
+		// even when its first builds fail.
+		if (!toolchainWarned) {
+			final warnings = [for (check in diagnosis.checks) if (check.warning != null) check];
+			if (warnings.length > 0) {
+				toolchainWarned = true;
+				events.diagnostic(new CliFailure("WPHX1018", [for (check in warnings) check.warning].join(", and ") + "; the command continues.", 0,
+					"configuration", null, [warnings[0].remediation]),
+					context.profileId(), buildId, "warning");
+			}
+		}
+		OwnershipPreflight.inspect(context);
 	}
 
 	static function assertInputsStable(context:ProjectContext):Void {

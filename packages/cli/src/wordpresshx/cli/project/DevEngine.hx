@@ -8,6 +8,7 @@ import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.CliInvocation;
 import wordpresshx.cli.CliJson;
 import wordpresshx.cli.NodeGlobals;
+import wordpresshx.cli.project.development.CommentBlindInputs;
 import wordpresshx.cli.project.development.DevelopmentPlanReader;
 import wordpresshx.cli.project.development.DevelopmentProject;
 import wordpresshx.cli.project.development.EffectiveInputSnapshot;
@@ -54,6 +55,23 @@ class DevEngine {
 	/** The failing verdict of the background gate about the live PHP, repeated after each build until it is replaced or a later gate passes. */
 	var qualityFailure:Null<{stage:String, findings:String, buildId:String}> = null;
 
+	/**
+		The background PHP quality gate of the live PHP that has no verdict
+		yet (the last build left it to run, and it has not passed or failed),
+		or null. A save that changed only line comments runs it again, as any
+		other build would.
+	**/
+	var pendingQuality:Null<DeferredPhpQuality> = null;
+
+	/**
+		`CommentBlindInputs.identity` of the inputs of the live generation,
+		or null: before the first successful build, after a failed one, or
+		when the last build ran an editor or markup compile. A save whose
+		inputs have the same identity changed only line comments, and its
+		build stands on the live generation (ProjectBuild.commentsOnly).
+	**/
+	var liveBlind:Null<String> = null;
+
 	public static function start(context:ProjectContext, invocation:CliInvocation, events:CliEventStream):Void {
 		if (active != null) {
 			throw new CliFailure("WPHX2101", "a development engine is already active in this process", 7, "watching");
@@ -96,10 +114,12 @@ class DevEngine {
 		final buildId = nextBuildId();
 		try {
 			prepareServicePlan(attempt);
+			final blind = CommentBlindInputs.identity(attempt);
 			final result = ProjectBuild.run(attempt, events, "initial", buildId, compiler.typeProject, true, false, generation + 1, true);
 			if (result != null) {
 				generation++;
 				lastManifestDigest = result.manifestDigest;
+				liveBlind = result.commentBlind ? blind : null;
 				settleQuality(result);
 				reconcileServices(attempt, buildId, false, () -> {
 					activateWatcher(attempt);
@@ -219,12 +239,23 @@ class DevEngine {
 	}
 
 	function rebuild(attempt:ProjectContext, buildId:String):Void {
+		final blindLive = liveBlind;
+		// Until this build succeeds, the live generation stands for no inputs a later save could match.
+		liveBlind = null;
 		try {
 			prepareServicePlan(attempt);
-			final result = ProjectBuild.run(attempt, events, "rebuild", buildId, compiler.typeProject, true, false, generation + 1, true);
+			final blind = CommentBlindInputs.identity(attempt);
+			final live = lastManifestDigest;
+			final result = if (blind != null && blind == blindLive && live != null) {
+				// Only the text of line comments changed since the live generation was built.
+				ProjectBuild.commentsOnly(attempt, events, buildId, generation + 1, live, livePhpStage, pendingQuality);
+			} else {
+				ProjectBuild.run(attempt, events, "rebuild", buildId, compiler.typeProject, true, false, generation + 1, true);
+			};
 			if (result != null) {
 				generation++;
 				lastManifestDigest = result.manifestDigest;
+				liveBlind = result.commentBlind ? blind : null;
 				settleQuality(result);
 				if (!result.reload) {
 					// WordPress would load the same plugin files: a reload would only cost the developer the page's state.
@@ -312,6 +343,7 @@ class DevEngine {
 	**/
 	function settleQuality(result:ProjectBuildResult):Void {
 		livePhpStage = result.phpStage;
+		pendingQuality = result.deferredQuality;
 		final running = qualityRun;
 		if (running != null && running.stage != livePhpStage) {
 			running.cancel();
@@ -348,6 +380,7 @@ class DevEngine {
 			case Passed(result):
 				PluginPhpQuality.remember(attempt, result);
 				qualityFailure = null;
+				pendingQuality = null;
 				events.diagnostic(new CliFailure("WPHX3401",
 					"the PHP quality gate passed for the plugin that " + buildId + " published; wphx build and wphx check reuse this result", 0,
 					"format-and-static-check", null, ["No action required."]),
@@ -370,6 +403,7 @@ class DevEngine {
 					+ failure.message,
 					6, "format-and-static-check", null, [QUALITY_REMEDIATION]);
 				qualityFailure = {stage: stage, findings: failure.message, buildId: buildId};
+				pendingQuality = null;
 				events.attention(reported, attempt.profileId(), buildId);
 		}
 	}
