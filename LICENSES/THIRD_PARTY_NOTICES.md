@@ -9,7 +9,7 @@ The complete lock-derived observation set lives in
 
 The generated inventory currently covers 23 tracked lock/manifests, 3,825
 component observations, and 1,781 exact normalized components. Six components
-have no license declaration in their lock metadata: Genes 1.38.0 and five npm
+have no license declaration in their lock metadata: the pinned Genes and five npm
 build dependencies. Each now binds exact source or package-artifact license
 evidence in `evidence/component-license-evidence.json`; the lock omissions are
 not silently treated as license conclusions. OCI images are classified as
@@ -21,7 +21,7 @@ fixture-only.
 | WordPress 7.0 | exact profile/runtime authority | exact GPL-2.0-or-later text and notices preserved at `evidence/licenses/wordpress-7.0-license.txt` | every catalog field is classified and upstream identifiers have exact spans; distribution review pending |
 | Gutenberg embedded and 23.4.0 | exact editor profile authorities | exact project GPL and post-2021 contribution dual-license statement preserved at `evidence/licenses/gutenberg-23.4.0-LICENSE.md` | keep profiles separate; every catalog field is classified; distribution review pending |
 | `wordpresshx-port` compiler origin | copied/generalized PHP compiler seed | GPL-2.0-or-later exact source grant and file-level provenance | preserve attribution/grant; final repository treatment pending |
-| Genes 1.33.0 and active 1.38.0 | generic browser compiler inputs | both exact source revisions have content-bound MIT evidence; release archives remain separate notice boundaries | build input; future output audit required |
+| Genes 1.33.0 and the active pin (`packages/gutenberg/dependency-lock.json`) | generic browser compiler inputs | both exact source revisions have content-bound MIT evidence; release archives remain separate notice boundaries | build input; future output audit required |
 | Haxe 4.3.7 | compiler and standard-library input | exact combined compiler GPL-2.0-or-later and standard-library MIT text is preserved at `evidence/licenses/haxe-4.3.7-LICENSE.txt` | build provenance plus per-target copied-output audit |
 | `tink_hxx` 0.25.1 | compile-time parser | metadata says MIT; exact source LICENSE is Unlicense; archive omits license | unresolved conflict; publication blocked |
 | `tink_anon` 0.7.0 | compile-time parser dependency | exact manifest says MIT; exact LICENSE is Unlicense | unresolved conflict; publication blocked |

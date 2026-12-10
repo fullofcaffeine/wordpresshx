@@ -1,7 +1,12 @@
 package wordpresshx.cli.scaffold;
 
+import haxe.Exception;
+import haxe.Resource;
+import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.Content;
 import wordpresshx.cli.closedjson.CanonicalJson;
+import wordpresshx.cli.closedjson.JsonParser;
+import wordpresshx.cli.closedjson.JsonReader;
 import wordpresshx.cli.closedjson.JsonValue;
 
 private typedef ScaffoldComponentDefinition = {
@@ -14,6 +19,8 @@ private typedef ScaffoldComponentDefinition = {
 
 /** Exact pre-release component closure used by the repository consumer fixture. */
 class ScaffoldToolchain {
+	static inline final GENES_LOCK_RESOURCE = "wordpresshx-genes-lock";
+
 	public static function lock(projectId:String, profile:String, config:JsonValue, manifestPath:String, manifestContent:String, lockfilePath:String,
 			lockfileContent:String):String {
 		final fields = lockFields(projectId, profile, config, manifestPath, manifestContent, lockfilePath, lockfileContent);
@@ -75,15 +82,36 @@ class ScaffoldToolchain {
 		return ScaffoldJson.object(fields);
 	}
 
-	static function definitions():Array<ScaffoldComponentDefinition> {
-		return [
-			{
+	/**
+		The Genes that builds the browser half: the `compiler` entry of
+		packages/gutenberg/dependency-lock.json, which profiles/wphx.hxml embeds.
+		That entry is the repository's only Genes pin.
+	**/
+	static function genes():ScaffoldComponentDefinition {
+		final source = Resource.getString(GENES_LOCK_RESOURCE);
+		if (source == null || source.length == 0) {
+			throw new CliFailure("WPHX3012", "the packaged Genes pin is missing", 70, "scaffold-plan");
+		}
+		try {
+			final compiler = JsonReader.from(JsonParser.parse(source), "Genes dependency lock", "WPHX3012").object("compiler", "WPHX3012");
+			final repository = compiler.string("repository", "WPHX3012");
+			final commit = compiler.string("commit", "WPHX3012");
+			final tree = compiler.string("tree", "WPHX3012");
+			return {
 				id: "compiler.genes",
 				role: "compiler",
-				version: "1.38.0",
+				version: compiler.string("version", "WPHX3012"),
 				source: "git-source",
-				identity: "git:https://github.com/fullofcaffeine/genes-ts@122162abefc2035b307508e521348ea4fb36dab7#tree=739500b4f4f2513adc3d993cdab6e0e7620965a3"
-			},
+				identity: "git:" + repository + "@" + commit + "#tree=" + tree
+			};
+		} catch (error:Exception) {
+			throw new CliFailure("WPHX3012", "the packaged Genes pin is invalid: " + error.message, 70, "scaffold-plan");
+		}
+	}
+
+	static function definitions():Array<ScaffoldComponentDefinition> {
+		return [
+			genes(),
 			{
 				id: "compiler.haxe",
 				role: "compiler",

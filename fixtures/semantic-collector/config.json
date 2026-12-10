@@ -16,7 +16,7 @@
   },
   "toolchainLock": {
     "path": "fixtures/project-cli/project/.wphx/project.lock.json",
-    "sha256": "b71260d6cee03dff576bc6d240410c16f372ff21eb4b3b01b6c84784ec400de1"
+    "sha256": "3d50f9272752637b5a86cf16c0e655c3dc43284edbf7fb9da88ab3f823813117"
   },
   "resourceRoots": [
     "fixtures/semantic-collector/assets"

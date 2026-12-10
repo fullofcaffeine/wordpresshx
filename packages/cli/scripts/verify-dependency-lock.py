@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Verify the immutable Genes/Node CLI closure without consulting sibling paths."""
+"""Verify the immutable Node CLI closure and its use of the one Genes pin."""
 
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY_ROOT = ROOT.parents[1]
+sys.path.insert(0, str(REPOSITORY_ROOT / "scripts/lib"))
+import genes_pin  # noqa: E402
 
 
 def main() -> None:
@@ -16,28 +19,13 @@ def main() -> None:
     assert lock["schemaVersion"] == 1
     assert lock["profile"] == "classic-genes-node-esm"
 
-    compiler = lock["compiler"]
-    assert compiler == {
-        "name": "genes-ts",
-        "version": "1.38.0",
-        "repository": "https://github.com/fullofcaffeine/genes-ts",
-        "commit": "122162abefc2035b307508e521348ea4fb36dab7",
-        "tree": "739500b4f4f2513adc3d993cdab6e0e7620965a3",
-        "dependency": {"name": "helder.set", "version": "0.3.1"},
-        "sourceChanged": False,
-        "pullRequest": {
-            "number": 42,
-            "url": "https://github.com/fullofcaffeine/genes-ts/pull/42",
-            "wordpressSpecific": False,
-        },
-    }
-    genes_hxml = (ROOT / "haxe_libraries/genes-ts.hxml").read_text(
-        encoding="utf-8"
-    )
-    assert compiler["commit"] in genes_hxml
-    assert f"genes-ts={compiler['version']}" in genes_hxml
-    assert "-lib helder.set" in genes_hxml
-    assert "../genes" not in genes_hxml
+    # Genes is pinned once, in packages/gutenberg/dependency-lock.json; this
+    # package's Lix library file is generated from that entry.
+    assert "compiler" not in lock
+    genes = genes_pin.load()
+    assert ROOT / "haxe_libraries/genes-ts.hxml" not in genes_pin.stale_library_files(
+        genes
+    ), "packages/cli/haxe_libraries/genes-ts.hxml differs from the Genes pin"
 
     externs = lock["nodeExterns"]
     assert externs["name"] == "hxnodejs"
@@ -73,7 +61,7 @@ def main() -> None:
         "authoringLanguage": "Haxe",
         "source": "packages/cli/dev-reload-client/src/wordpresshx/cli/development/browser/ReloadClient.hx",
         "profile": "packages/cli/profiles/development-reload-client.hxml",
-        "compiler": "genes-ts@1.38.0",
+        "compiler": "genes-ts",
         "bundler": "esbuild@0.27.2",
         "asset": "packages/cli/assets/development-reload-client.js",
         "transport": "loopback-capability-sse",
@@ -196,7 +184,7 @@ def main() -> None:
     }
 
     print(
-        "CLI dependency lock passed: Genes 1.38.0, hxnodejs 10.0.0, "
+        f"CLI dependency lock passed: Genes {genes.version}, hxnodejs 10.0.0, "
         "Node 22.17.0, esbuild 0.27.2, Playwright/Chromium 1.58.2"
     )
 

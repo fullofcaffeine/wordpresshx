@@ -56,31 +56,6 @@
       "distributionConclusion": "build-input-only-not-known-to-be-redistributed"
     },
     {
-      "id": "genes-ts-1.38.0",
-      "match": {
-        "ecosystem": "haxelib",
-        "name": "genes-ts",
-        "version": "1.38.0",
-        "resolution": "git:122162abefc2035b307508e521348ea4fb36dab7#tree=739500b4f4f2513adc3d993cdab6e0e7620965a3"
-      },
-      "artifact": {
-        "url": "https://github.com/fullofcaffeine/genes-ts/releases/download/v1.38.0/submit.zip",
-        "sha256": "d5abd09c3f0d1479095efe91518df3e902a2f6d04ff91a1f99b09c9d076282ab",
-        "packageMetadataSha256": null
-      },
-      "licenseEvidence": {
-        "artifactPath": "https://github.com/fullofcaffeine/genes-ts/blob/122162abefc2035b307508e521348ea4fb36dab7/LICENSE",
-        "sourceSha256": "db06c7b27c072c83ad42ec1826ea0e2e28485222b1e047a92e411552079a7c2d",
-        "snapshotPath": "LICENSES/evidence/licenses/genes-ts-1.38.0-LICENSE",
-        "snapshotSha256": "a93bc9bb0d10dbd48382d4c7dad2ba9e6e852f4269b8c0f96018588392d1249f",
-        "normalization": "one-final-lf-appended",
-        "observedExpression": "MIT"
-      },
-      "metadataObservation": "The exact active compiler source carries the MIT text; the release archive remains a separate notice-boundary input.",
-      "evidenceConclusion": "exact-source-license-text-recorded",
-      "distributionConclusion": "build-input-and-compiler-output-origin-review-required"
-    },
-    {
       "id": "genes-ts-1.41.4",
       "match": {
         "ecosystem": "haxelib",

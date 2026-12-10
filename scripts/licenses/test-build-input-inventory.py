@@ -12,6 +12,9 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts/lib"))
+import genes_pin  # noqa: E402
+
 GENERATOR = ROOT / "scripts/licenses/generate-build-input-inventory.py"
 INVENTORY = ROOT / "LICENSES/inventory/build-inputs.json"
 SBOM = ROOT / "LICENSES/sbom/build-inputs.spdx.json"
@@ -121,8 +124,11 @@ def main() -> int:
         for value in inventory["components"]
         if value["name"] == "genes-ts"
     }
+    baseline_genes = json.loads(
+        (ROOT / "manifests/upstream.lock.json").read_text(encoding="utf-8")
+    )["entries"]["genes-ts"]["version"]
     expect(
-        {"1.33.0", "1.38.0"}.issubset(genes_versions),
+        {baseline_genes, genes_pin.load().version}.issubset(genes_versions),
         "inventory must expose both baseline and active Genes identities",
     )
 

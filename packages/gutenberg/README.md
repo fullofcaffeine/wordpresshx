@@ -20,17 +20,30 @@ historical evidence:
 - an ordinary JavaScript caller of both bundled outputs.
 
 The SDK-030 Genes v1.33.0 receipt remains the historical compiler-selection
-baseline. This package's dependency lock records the later baseline -> fix ->
-merge -> release chain; it does not rewrite that earlier receipt or read from a
-mutable sibling checkout.
+baseline. Every later pin must descend from that audited commit; the network
+mode of `scripts/verify-dependency-lock.py` checks it. The pin never reads from
+a mutable sibling checkout.
 
 The upstream and package checks run as `bash packages/gutenberg/scripts/test.sh`.
 
 G2.5 preserves the exact Genes v1.38.0 adoption that removed the legacy JSX
-carriers. The active package pin is now Genes v1.41.4 at release commit
-`98a51bdb7a5a1e31002b9ba47855d41905ea48ef`. It retains the linked-carrier and
-native-property fixes and adds the generalized React/hook foundation from
-upstream PR #74.
+carriers; v1.41.4 added the generalized React/hook foundation from upstream PR
+#74. The `compiler` entry of [`dependency-lock.json`](dependency-lock.json) is
+the repository's one Genes pin: the version, tag, commit, tree and release
+archive digest that the wphx CLI, the editor builds of plugins and these
+package tests all use. The Lix files `haxe_libraries/genes-ts.hxml` here and in
+`packages/cli` are generated from it:
+
+```sh
+python3 scripts/lib/genes_pin.py set vX.Y.Z   # point the pin at a Genes release (network)
+python3 scripts/lib/genes_pin.py write        # regenerate the Lix files from the lock
+python3 scripts/lib/genes_pin.py check        # run by scripts/check-repository.sh
+```
+
+`set` reads the tag's commit, tree and release archive from GitHub and refuses
+on any mismatch, including a tag that does not descend from the SDK-030 audit
+commit. A new Genes source also needs its license evidence in
+`LICENSES/evidence/component-license-evidence.json`; `set` prints the steps.
 
 WordPressHx reuses that release's context, dependency-list, and state-tuple
 contracts. It deliberately retains its local React-node, object-ref,
@@ -138,7 +151,7 @@ release adoption and upstream provenance.
 
 SDK-035 adds a deliberately small cross-printer contract on top of the SDK-032
 compile-time HXX lowerer. One Haxe facade exports typed summary functions and a
-hook-driven counter that returns inline markup. The active Genes 1.41.4 source
+hook-driven counter that returns inline markup. The pinned Genes source
 is compiled twice: strict split-ESM TSX, and classic split-ESM JavaScript with
 adjacent declarations. The SDK parser has already produced typed Genes JSX
 intent, so both profiles set `genes.react.no_inline_markup`; running Genes'

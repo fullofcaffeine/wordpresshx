@@ -81,7 +81,8 @@ An independent TypeScript parser observes the JavaScript module without
 execution and compares its exports and formals with the checked contract,
 capability set, and generated Haxe surface.
 It uses CPython 3.14.5, Haxe 4.3.7, TypeScript 5.9.3, Node 22.17.0, and PHP 8.4.7.
-The exact Genes version and commit come from `packages/cli/dependency-lock.json`.
+The exact Genes version and commit come from the repository's one Genes pin,
+the `compiler` entry of `packages/gutenberg/dependency-lock.json`.
 The exact Python runtime and hosted installer come from
 `manifests/adoption-contract-toolchain.lock.json`. The gate rejects a different
 Python implementation or version before it runs project Python code.

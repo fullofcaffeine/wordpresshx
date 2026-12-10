@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the immutable G2.5 compiler and TypeScript tooling closure."""
+"""Verify the immutable Genes pin and TypeScript tooling closure."""
 
 from __future__ import annotations
 
@@ -8,10 +8,8 @@ import hashlib
 import io
 import json
 import re
-import subprocess
 import sys
 import tarfile
-import tempfile
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -20,12 +18,11 @@ from pathlib import Path
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY_ROOT = PACKAGE_ROOT.parents[1]
 sys.path.insert(0, str(REPOSITORY_ROOT / "scripts/lib"))
-import fixture_git  # noqa: E402
+import genes_pin  # noqa: E402
 LOCK_PATH = PACKAGE_ROOT / "dependency-lock.json"
 ARCHITECTURE_PATH = REPOSITORY_ROOT / "manifests/browser-build-architecture.json"
 UPSTREAM_LOCK_PATH = REPOSITORY_ROOT / "manifests/upstream.lock.json"
 
-SHA1 = re.compile(r"[0-9a-f]{40}\Z")
 SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 NPM_INTEGRITY = re.compile(r"sha512-[A-Za-z0-9+/]+={0,2}\Z")
 
@@ -36,10 +33,6 @@ def digest(data: bytes) -> str:
 
 def load_json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
-
-
-def assert_exact_keys(value: dict, keys: set[str], label: str) -> None:
-    assert set(value) == keys, f"{label} keys changed: {sorted(value)}"
 
 
 def hxml_lines(path: Path) -> list[str]:
@@ -73,118 +66,12 @@ def verify_metadata(lock: dict) -> None:
     assert SHA256.fullmatch(lix_artifact["sha256"])
     assert NPM_INTEGRITY.fullmatch(lix_artifact["npmIntegrity"])
 
-    compiler = lock["compiler"]
-    assert_exact_keys(
-        compiler,
-        {
-            "name",
-            "version",
-            "tag",
-            "repository",
-            "commit",
-            "tree",
-            "releaseArtifact",
-            "admission",
-        },
-        "compiler",
+    # The compiler entry is the repository's one Genes pin (scripts/lib/genes_pin.py).
+    genes = genes_pin.from_lock(lock)
+    assert not genes_pin.stale_library_files(genes), (
+        "a haxe_libraries/genes-ts.hxml differs from the Genes pin: "
+        "run python3 scripts/lib/genes_pin.py write"
     )
-    assert compiler["name"] == "genes-ts"
-    assert compiler["version"] == "1.41.4"
-    assert compiler["tag"] == "v1.41.4"
-    assert compiler["repository"] == "https://github.com/fullofcaffeine/genes-ts"
-    assert SHA1.fullmatch(compiler["commit"])
-    assert SHA1.fullmatch(compiler["tree"])
-    release_artifact = compiler["releaseArtifact"]
-    assert_exact_keys(
-        release_artifact,
-        {"name", "url", "sizeBytes", "sha256"},
-        "compiler release artifact",
-    )
-    assert release_artifact["name"] == f"genes-ts-{compiler['version']}.zip"
-    assert release_artifact["url"] == (
-        f"{compiler['repository']}/releases/download/{compiler['tag']}/"
-        f"{release_artifact['name']}"
-    )
-    assert release_artifact["sizeBytes"] > 0
-    assert SHA256.fullmatch(release_artifact["sha256"])
-
-    admission = compiler["admission"]
-    assert_exact_keys(
-        admission,
-        {"kind", "baseline", "change", "adoption", "sharedReactUpgrade"},
-        "admission",
-    )
-    assert admission["kind"] == "generalized-upstream-fix-release"
-    assert admission["baseline"] == {
-        "receiptId": "SDK-030-GENES-TS-V1.33.0",
-        "version": "1.33.0",
-        "tag": "v1.33.0",
-        "commit": "7999b7cff09f78ebb8e09c3db6e221beb141b67b",
-        "tree": "5ec14a28160ae676d24e6092ace8f1d2a4ad6dc5",
-        "releaseArtifactSha256": (
-            "4bf2d2d1046ee5a99830ef31158a90033bfa521da12eb1d5ecd136b35b4fd145"
-        ),
-    }
-    assert admission["change"] == {
-        "pullRequest": {
-            "number": 3,
-            "url": "https://github.com/fullofcaffeine/genes-ts/pull/3",
-        },
-        "fixCommit": "77aa609279886fd8f53f48e0d2b751f898489930",
-        "fixTree": "987359de08e83b4159aefc1a7987aa4146285037",
-        "mergeCommit": "e5f2cc146eaf6e5e8d89ceae4f6c544e07ff2d58",
-    }
-    assert compiler["commit"] != admission["baseline"]["commit"]
-    assert admission["adoption"] == {
-        "receiptId": "G2.5-TYPED-LINKED-JSX-CARRIER-ADOPTION",
-        "previous": {
-            "version": "1.36.3",
-            "tag": "v1.36.3",
-            "commit": "c59ecb361fd91418584487c2138bae8d3d3a3961",
-            "tree": "be1a96453ac97e6f80916b415deff0d0ad3f18a6",
-            "releaseArtifactSha256": (
-                "992c5de0aa2b234d023c360c4e75e94a"
-                "7eb7b04c18bbbe0e26d9ef475639aa1b"
-            ),
-        },
-        "linkedCarrier": {
-            "pullRequest": 10,
-            "firstRelease": "v1.37.0",
-        },
-        "nativePropertyCompatibility": {
-            "pullRequest": 42,
-            "url": "https://github.com/fullofcaffeine/genes-ts/pull/42",
-            "reviewedTip": "5de91a0d9616560d8ecc19f3aa2fca13912dee10",
-            "mergeCommit": "d0e9d392811d18eef42e3bfc3c0ce1ec2a6abbf7",
-            "mergeTree": "9ab74f5d25af85701dfec5917fdf3ea3a25d5184",
-        },
-    }
-    shared_react_upgrade = admission["sharedReactUpgrade"]
-    assert shared_react_upgrade["previous"] == {
-        "version": "1.38.0",
-        "tag": "v1.38.0",
-        "commit": "122162abefc2035b307508e521348ea4fb36dab7",
-        "tree": "739500b4f4f2513adc3d993cdab6e0e7620965a3",
-        "releaseArtifactSha256": (
-            "d5abd09c3f0d1479095efe91518df3e902a2f6d04ff91a1f99b09c9d076282ab"
-        ),
-    }
-    assert shared_react_upgrade["reactFoundation"] == {
-        "pullRequest": 74,
-        "url": "https://github.com/fullofcaffeine/genes-ts/pull/74",
-        "reviewedTip": "8b19bc9b5363a4a0719a488042387cdfbc3414f2",
-        "mergeCommit": "332456f54c695a16a7313d48dbc1d96e28ed7297",
-        "wordpressSpecific": False,
-    }
-    assert shared_react_upgrade["releaseHead"] == {
-        "pullRequest": 106,
-        "url": "https://github.com/fullofcaffeine/genes-ts/pull/106",
-        "reviewedTip": "c2c5b896d341f89375c50888e27866528d038a85",
-        "mergeCommit": "98a51bdb7a5a1e31002b9ba47855d41905ea48ef",
-        "scope": "general-direct-module-functions-not-required-by-this-adoption",
-        "wordpressSpecific": False,
-    }
-    assert compiler["commit"] == shared_react_upgrade["releaseHead"]["mergeCommit"]
 
     assert len(lock["dependencies"]) == 1
     dependency = lock["dependencies"][0]
@@ -209,13 +96,6 @@ def verify_metadata(lock: dict) -> None:
     scoped_hxml = "\n".join(
         path.read_text(encoding="utf-8")
         for path in sorted((PACKAGE_ROOT / "haxe_libraries").glob("*.hxml"))
-    )
-    assert (
-        'gh://github.com/fullofcaffeine/genes-ts#'
-        + compiler["commit"]
-    ) in scoped_hxml
-    assert (
-        f"genes-ts/{compiler['version']}/github/{compiler['commit']}" in scoped_hxml
     )
     assert 'haxelib:/helder.set#0.3.1' in scoped_hxml
     assert "=dev" not in scoped_hxml
@@ -280,15 +160,20 @@ def verify_metadata(lock: dict) -> None:
             f"invalid npm integrity: {package_path}"
         )
 
+    # The architecture manifest and the upstream lock both record the SDK-030
+    # Genes audit; every pin must descend from that commit (checked online).
     architecture = load_json(ARCHITECTURE_PATH)
     assert architecture["profile"]["id"] == lock["profile"]
-    baseline = admission["baseline"]
-    assert architecture["compiler"]["name"] == compiler["name"]
-    for field in ("version", "tag", "commit", "tree"):
-        assert architecture["compiler"][field] == baseline[field]
-    assert architecture["compiler"]["artifactSha256"] == baseline[
-        "releaseArtifactSha256"
-    ]
+    upstream = load_json(UPSTREAM_LOCK_PATH)["entries"]["genes-ts"]
+    assert architecture["compiler"]["name"] == genes_pin.NAME
+    assert architecture["compiler"]["version"] == upstream["version"]
+    assert architecture["compiler"]["tag"] == upstream["releaseTag"]
+    assert architecture["compiler"]["commit"] == upstream["commit"]
+    assert architecture["compiler"]["tree"] == upstream["tree"]
+    assert (
+        architecture["compiler"]["artifactSha256"]
+        == upstream["releaseArtifact"]["sha256"]
+    )
     assert architecture["compiler"]["mutableSiblingBuildInputAllowed"] is False
     sdk_toolchain = architecture["toolchains"]["sdkProject"]
     assert sdk_toolchain["node"]["version"] == toolchain["node"]["version"]
@@ -308,16 +193,6 @@ def verify_metadata(lock: dict) -> None:
         "skipLibCheck": False,
         "jsx": "react-jsx",
     }
-
-    upstream = load_json(UPSTREAM_LOCK_PATH)["entries"]["genes-ts"]
-    assert upstream["version"] == baseline["version"]
-    assert upstream["releaseTag"] == baseline["tag"]
-    assert upstream["commit"] == baseline["commit"]
-    assert upstream["tree"] == baseline["tree"]
-    assert (
-        upstream["releaseArtifact"]["sha256"]
-        == baseline["releaseArtifactSha256"]
-    )
 
 
 def download(url: str) -> bytes:
@@ -348,160 +223,18 @@ def read_tgz_json(data: bytes, path: str) -> dict:
         return json.load(member)
 
 
-def resolve_tag(repository: str, tag: str) -> set[str]:
-    tag_ref = f"refs/tags/{tag}"
-    tag_output = subprocess.check_output(
-        [
-            "git",
-            "ls-remote",
-            "--tags",
-            repository,
-            tag_ref,
-            f"{tag_ref}^{{}}",
-        ],
-        text=True,
-    ).splitlines()
-    return {line.split()[0] for line in tag_output}
-
-
-def verify_genes_git(compiler: dict) -> None:
-    # The temporary repository below must never resolve to this checkout.
-    fixture_git.drop_local_variables()
-    admission = compiler["admission"]
-    baseline = admission["baseline"]
-    change = admission["change"]
-    shared_react_upgrade = admission["sharedReactUpgrade"]
-    previous = shared_react_upgrade["previous"]
-    react_foundation = shared_react_upgrade["reactFoundation"]
-    assert compiler["commit"] in resolve_tag(
-        compiler["repository"], compiler["tag"]
-    ), "active Genes tag does not resolve to commit"
-    assert baseline["commit"] in resolve_tag(
-        compiler["repository"], baseline["tag"]
-    ), "baseline Genes tag does not resolve to commit"
-    assert previous["commit"] in resolve_tag(
-        compiler["repository"], previous["tag"]
-    ), "previous Genes tag does not resolve to commit"
-
-    with tempfile.TemporaryDirectory(prefix="wordpresshx-sdk031-genes-") as root:
-        subprocess.run(["git", "init", "--quiet", root], check=True)
-        subprocess.run(
-            [
-                "git",
-                "-C",
-                root,
-                "fetch",
-                "--quiet",
-                "--no-tags",
-                "--no-auto-maintenance",
-                compiler["repository"],
-                (
-                    f"refs/tags/{baseline['tag']}:"
-                    "refs/tags/wordpresshx-sdk031-baseline"
-                ),
-                (
-                    f"refs/tags/{compiler['tag']}:"
-                    "refs/tags/wordpresshx-sdk031-active"
-                ),
-                (
-                    f"refs/tags/{previous['tag']}:"
-                    "refs/tags/wordpresshx-shared-react-previous"
-                ),
-            ],
-            check=True,
-        )
-        baseline_commit = subprocess.check_output(
-            [
-                "git",
-                "-C",
-                root,
-                "rev-parse",
-                "refs/tags/wordpresshx-sdk031-baseline^{commit}",
-            ],
-            text=True,
-        ).strip()
-        commit = subprocess.check_output(
-            [
-                "git",
-                "-C",
-                root,
-                "rev-parse",
-                "refs/tags/wordpresshx-sdk031-active^{commit}",
-            ],
-            text=True,
-        ).strip()
-        previous_commit = subprocess.check_output(
-            [
-                "git",
-                "-C",
-                root,
-                "rev-parse",
-                "refs/tags/wordpresshx-shared-react-previous^{commit}",
-            ],
-            text=True,
-        ).strip()
-        tree = subprocess.check_output(
-            ["git", "-C", root, "rev-parse", f"{commit}^{{tree}}"], text=True
-        ).strip()
-        baseline_tree = subprocess.check_output(
-            ["git", "-C", root, "rev-parse", f"{baseline_commit}^{{tree}}"],
-            text=True,
-        ).strip()
-        fix_tree = subprocess.check_output(
-            ["git", "-C", root, "rev-parse", f"{change['fixCommit']}^{{tree}}"],
-            text=True,
-        ).strip()
-        for ancestor, descendant, label in (
-            (baseline_commit, change["fixCommit"], "baseline -> fix"),
-            (change["fixCommit"], change["mergeCommit"], "fix -> merge"),
-            (change["mergeCommit"], commit, "merge -> release"),
-            (
-                previous_commit,
-                react_foundation["mergeCommit"],
-                "previous -> React foundation",
-            ),
-            (
-                react_foundation["mergeCommit"],
-                commit,
-                "React foundation -> active release",
-            ),
-        ):
-            ancestry = subprocess.run(
-                ["git", "-C", root, "merge-base", "--is-ancestor", ancestor, descendant]
-            )
-            assert ancestry.returncode == 0, f"Genes ancestry failed: {label}"
-        haxelib = json.loads(
-            subprocess.check_output(
-                ["git", "-C", root, "show", f"{commit}:haxelib.json"],
-                text=True,
-            )
-        )
-    assert baseline_commit == baseline["commit"]
-    assert baseline_tree == baseline["tree"]
-    assert previous_commit == previous["commit"]
-    assert commit == compiler["commit"]
-    assert tree == compiler["tree"]
-    assert fix_tree == change["fixTree"]
-    assert haxelib["name"] == compiler["name"]
-    # The Git source manifest intentionally remains a development manifest.
-    # Release packaging injects the immutable version checked in verify_network.
-    assert haxelib["version"] == "0.0.0"
-    assert haxelib["dependencies"] == {"helder.set": "0.3.1"}
-
-
 def verify_network(lock: dict) -> None:
     lix_data = verify_artifact("Lix", lock["toolchain"]["lix"]["artifact"])
     lix_manifest = read_tgz_json(lix_data, "package/package.json")
     assert lix_manifest["name"] == "lix"
     assert lix_manifest["version"] == lock["toolchain"]["lix"]["version"]
 
-    compiler = lock["compiler"]
-    genes_data = verify_artifact("Genes", compiler["releaseArtifact"])
-    genes_manifest = read_zip_json(genes_data, "haxelib.json")
-    assert genes_manifest["name"] == compiler["name"]
-    assert genes_manifest["version"] == compiler["version"]
-    assert genes_manifest["dependencies"] == {"helder.set": "0.3.1"}
-    verify_genes_git(compiler)
+    # Read the pinned tag from GitHub: commit, tree, release archive, Haxe
+    # dependencies and descent from the SDK-030 audit commit must all agree.
+    genes = genes_pin.from_lock(lock)
+    assert genes_pin.resolve(genes, genes.tag) == genes, (
+        "the Genes pin differs from its GitHub release"
+    )
 
     dependency = lock["dependencies"][0]
     dependency_data = verify_artifact(dependency["name"], dependency["artifact"])

@@ -8,13 +8,11 @@ The SDK's browser compiler authority is the separate, generic [genes-ts reposito
 
 The machine-readable lock is [`manifests/upstream.lock.json`](../../manifests/upstream.lock.json).
 
-SDK-031's active Gutenberg/browser package uses the later immutable
-`genes-ts` `v1.36.3` release. Its package-local
-[`dependency-lock.json`](../../packages/gutenberg/dependency-lock.json) records
-the complete SDK-030 baseline -> generalized fix -> reviewed merge -> release
-lineage. Keeping both records is intentional: SDK-030 explains the compiler
-selection, while SDK-031 proves the exact compiler version used by the strict
-WordPress browser fixture.
+SDK-031's Gutenberg/browser package used the later immutable `genes-ts`
+`v1.36.3` release, admitted through the generalized Array-index fix of
+upstream PR #3. Keeping both records is intentional: SDK-030 explains the
+compiler selection, while SDK-031 proved the exact compiler version used by
+the strict WordPress browser fixture.
 The admission, strict-output, DCE, runtime, and reproducibility checks run as
 `bash packages/gutenberg/scripts/test.sh`.
 
@@ -25,16 +23,45 @@ an empty SDK-owned weak-type inventory, and fresh replays of every affected
 browser/CLI gate. The baseline selection in `manifests/upstream.lock.json`
 remains `v1.33.0`.
 
-The active Gutenberg package pin is now immutable Genes `v1.41.4`, release
-commit `98a51bdb7a5a1e31002b9ba47855d41905ea48ef`, tree
-`9c62fb279029eeafbf18a37cbab632b46ecd96bc`, and release artifact SHA-256
-`355d7b8cb29da9652b2dd07f15e0acb360d17d26f8de5683e6ef5bfe0b5a6dab`.
-It contains the generalized React/hook foundation merged in upstream PR #74.
+Genes `v1.41.4` (release commit `98a51bdb7a5a1e31002b9ba47855d41905ea48ef`)
+added the generalized React/hook foundation merged in upstream PR #74.
 WordPressHx consumes the shared context, dependency-list, and state-tuple
 contracts while retaining React 18 or WordPress-specific adapters whose
 semantics are not identical. `@wordpress/element` remains the runtime provider.
-The current pin is recorded in
-[`packages/gutenberg/dependency-lock.json`](../../packages/gutenberg/dependency-lock.json).
+
+## One pin
+
+Since `wordpresshx-sdk-plan.7.1` (December 2026) the repository has one Genes
+pin: the `compiler` entry of
+[`packages/gutenberg/dependency-lock.json`](../../packages/gutenberg/dependency-lock.json),
+which names the release's version, tag, commit, tree, and release archive size
+and SHA-256. Before that, the wphx CLI built with Genes 1.38.0 while the editor
+half and the Gutenberg package used 1.41.4, and project locks recorded the
+1.38.0 identity for builds that compiled with 1.41.4. Everything else derives
+from the entry:
+
+- `scripts/lib/genes_pin.py write` generates the Lix files
+  `packages/cli/haxe_libraries/genes-ts.hxml` and
+  `packages/gutenberg/haxe_libraries/genes-ts.hxml`, and
+  `scripts/check-repository.sh` fails when either was not regenerated;
+- the CLI embeds the entry (`profiles/wphx.hxml`) and writes it as
+  `compiler.genes` into the project lock of every new project, and the scaffold
+  test requires the committed example and fixture locks to match;
+- the test, source-correlation and adoption scripts, and the Windows workflow,
+  read the entry instead of repeating its values;
+- `packages/gutenberg/scripts/verify-dependency-lock.py` (network mode) reads
+  the tag from GitHub and requires the same commit, tree, archive and Haxe
+  dependencies, and that the commit descends from the SDK-030 audit commit.
+
+`python3 scripts/lib/genes_pin.py set vX.Y.Z` moves the pin to another
+release with the same network checks. A new Genes source also needs its
+license evidence in `LICENSES/evidence/component-license-evidence.json`.
+
+The lock used to carry the admission history of each pin (the SDK-030
+baseline, upstream PRs #3, #10, #42, #74 and #106, and the previous releases)
+as hand-typed values that the verifier compared with copies of themselves. That
+history now lives in Git and in this document; only the descent from the
+SDK-030 audit commit is still checked.
 
 SDK-035 originally closed the representative React differential with immutable
 Genes 1.36.3; G2.5 replayed and extended it under Genes 1.38.0, and GXR-01

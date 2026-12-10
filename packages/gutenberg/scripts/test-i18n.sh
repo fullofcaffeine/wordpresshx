@@ -53,7 +53,7 @@ haxe_library_cache="$(node -e '
 		path.join(haxeRoot, "haxe_libraries")
 	);
 ')"
-genes_root="${haxe_library_cache}/genes-ts/1.41.4/github/98a51bdb7a5a1e31002b9ba47855d41905ea48ef/src"
+genes_root="$(python3 "${repository_root}/scripts/lib/genes_pin.py" source-root "${haxe_library_cache}")"
 helder_root="${haxe_library_cache}/helder.set/0.3.1/haxelib/src"
 if [[ ! -f "${genes_root}/genes/Register.hx" ]] \
 	|| [[ ! -f "${helder_root}/helder/Set.hx" ]]; then

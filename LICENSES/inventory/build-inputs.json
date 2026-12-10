@@ -86,7 +86,7 @@
     {
       "path": "packages/cli/dependency-lock.json",
       "parser": "haxe-or-browser-dependency-lock",
-      "componentObservationCount": 1
+      "componentObservationCount": 0
     },
     {
       "path": "packages/cli/package-lock.json",
@@ -764,31 +764,6 @@
           "declaredLicenses": [
             "MIT"
           ]
-        }
-      ]
-    },
-    {
-      "id": "haxelib:genes-ts@1.38.0#b93378543cd12212",
-      "ecosystem": "haxelib",
-      "name": "genes-ts",
-      "version": "1.38.0",
-      "resolution": "git:122162abefc2035b307508e521348ea4fb36dab7#tree=739500b4f4f2513adc3d993cdab6e0e7620965a3",
-      "declaredLicenses": [
-        "MIT"
-      ],
-      "licenseEvidenceStatus": "exact-component-license-evidence-recorded",
-      "distributionClass": "repository-build-input",
-      "publicationDecision": "not-a-final-artifact-conclusion",
-      "reviewBindings": [],
-      "exactLicenseEvidenceIds": [
-        "genes-ts-1.38.0"
-      ],
-      "observedIn": [
-        {
-          "source": "packages/cli/dependency-lock.json",
-          "locator": "/compiler",
-          "scope": "compiler",
-          "declaredLicenses": []
         }
       ]
     },
@@ -79273,11 +79248,11 @@
       ]
     },
     {
-      "id": "wordpresshx-project-lock:compiler.genes@1.38.0#14ec065b9926111f",
+      "id": "wordpresshx-project-lock:compiler.genes@1.41.4#e7289738bb0cf5da",
       "ecosystem": "wordpresshx-project-lock",
       "name": "compiler.genes",
-      "version": "1.38.0",
-      "resolution": "git:https://github.com/fullofcaffeine/genes-ts@122162abefc2035b307508e521348ea4fb36dab7#tree=739500b4f4f2513adc3d993cdab6e0e7620965a3",
+      "version": "1.41.4",
+      "resolution": "git:https://github.com/fullofcaffeine/genes-ts@98a51bdb7a5a1e31002b9ba47855d41905ea48ef#tree=9c62fb279029eeafbf18a37cbab632b46ecd96bc",
       "declaredLicenses": [
         "NOASSERTION"
       ],
@@ -79604,8 +79579,8 @@
   "unresolvedLicenseEvidence": [],
   "summary": {
     "sourceCount": 28,
-    "componentObservationCount": 5437,
-    "uniqueComponentCount": 2117,
+    "componentObservationCount": 5436,
+    "uniqueComponentCount": 2116,
     "unresolvedLicenseEvidenceCount": 0
   }
 }

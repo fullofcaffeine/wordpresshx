@@ -16,6 +16,9 @@ from abi_model import AbiModel, merge_model
 
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts/lib"))
+import genes_pin  # noqa: E402
+
 FIXTURE = ROOT / "fixtures/adoption-contract"
 INPUT_ROOT = FIXTURE / "inputs"
 CONTRACT_ROOT = FIXTURE / "contract"
@@ -1072,11 +1075,11 @@ def validate_architecture(
             raise ValidationError(f"architecture {field} is stale")
 
     cli_lock = strict_json(CLI_LOCK_PATH)
-    compiler = require_dict(cli_lock.get("compiler"), "CLI dependency lock.compiler")
     runtime = require_dict(cli_lock.get("runtime"), "CLI dependency lock.runtime")
     haxe = require_dict(cli_lock.get("haxe"), "CLI dependency lock.haxe")
-    genes_version = require_string(compiler.get("version"), "compiler.version")
-    genes_commit = require_string(compiler.get("commit"), "compiler.commit")
+    genes = genes_pin.load()
+    genes_version = genes.version
+    genes_commit = genes.commit
     node_version = require_string(runtime.get("version"), "runtime.version")
     haxe_version = require_string(haxe.get("version"), "haxe.version")
     npm_lock = strict_json(NPM_LOCK_PATH)

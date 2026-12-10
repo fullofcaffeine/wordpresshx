@@ -1121,7 +1121,7 @@ def build_event_fixtures(effective: dict[str, object]) -> tuple[list[dict[str, o
                     "severity": "error",
                     "message": "Development service readinessPath must begin with a slash.",
                     "profile": "wp70-release",
-                    "source": {"path": "src/acme/site/Site.hx", "line": 31, "column": 18},
+                    "source": {"path": "src/acme/site/Site.hx", "origin": "project", "line": 31, "column": 18},
                     "expected": "an absolute URL path such as /wp-json/",
                     "actual": "wp-json/",
                     "remediations": ["Prefix the readiness path with / and save the Haxe source."],

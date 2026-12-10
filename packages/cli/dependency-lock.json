@@ -1,23 +1,6 @@
 {
   "schemaVersion": 1,
   "profile": "classic-genes-node-esm",
-  "compiler": {
-    "name": "genes-ts",
-    "version": "1.38.0",
-    "repository": "https://github.com/fullofcaffeine/genes-ts",
-    "commit": "122162abefc2035b307508e521348ea4fb36dab7",
-    "tree": "739500b4f4f2513adc3d993cdab6e0e7620965a3",
-    "dependency": {
-      "name": "helder.set",
-      "version": "0.3.1"
-    },
-    "sourceChanged": false,
-    "pullRequest": {
-      "number": 42,
-      "url": "https://github.com/fullofcaffeine/genes-ts/pull/42",
-      "wordpressSpecific": false
-    }
-  },
   "nodeExterns": {
     "name": "hxnodejs",
     "version": "10.0.0",
@@ -41,7 +24,7 @@
     "authoringLanguage": "Haxe",
     "source": "packages/cli/dev-reload-client/src/wordpresshx/cli/development/browser/ReloadClient.hx",
     "profile": "packages/cli/profiles/development-reload-client.hxml",
-    "compiler": "genes-ts@1.38.0",
+    "compiler": "genes-ts",
     "bundler": "esbuild@0.27.2",
     "asset": "packages/cli/assets/development-reload-client.js",
     "transport": "loopback-capability-sse",

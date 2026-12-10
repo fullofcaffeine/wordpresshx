@@ -25,6 +25,12 @@ python3 scripts/profiles/validate-profile-schema.py
 python3 scripts/source-correlation/validate-contracts.py
 python3 scripts/project-cli/test-contract.py
 
+# Genes is pinned once, in packages/gutenberg/dependency-lock.json. The Lix
+# library files of packages/cli and packages/gutenberg are generated from that
+# entry; this fails when one of them was not regenerated.
+python3 scripts/lib/genes_pin.py self-test
+python3 scripts/lib/genes_pin.py check
+
 # The density benchmark (benchmarks/README.md): the tokenizer rules, and a
 # count that fails when a file of either side has no place in its file table.
 python3 benchmarks/count-density.py --self-test

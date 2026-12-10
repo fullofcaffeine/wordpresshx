@@ -405,7 +405,8 @@ The production ADR-007 owner captures the manifest and every staged byte once.
 Validators receive immutable snapshot copies, and publication installs those
 same captured buffers. The proof covers no-op regeneration, updates, manual
 edits, removal, crash recovery, and provider-owned files.
-The exact Genes identity comes from `packages/cli/dependency-lock.json`.
+The exact Genes identity comes from the repository's one Genes pin, the
+`compiler` entry of `packages/gutenberg/dependency-lock.json`.
 The exact CPython 3.14.5 evidence runtime and hosted installer come from
 `manifests/adoption-contract-toolchain.lock.json`.
 
