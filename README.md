@@ -117,7 +117,7 @@ How long it takes, from `git clone` to the `wphx dev` ready line, measured on 20
 CI runs the same commands from a fresh checkout and fails if they take more than 300 s (see below); on its runners, which start with nothing cached and pull the images, they took 97 s when the check was added. The first run downloads:
 
 - the Haxe libraries that `packages/cli`, `packages/gutenberg` and `packages/hxx` pin, through Lix, and reflaxe 4.0.0-beta through haxelib;
-- the Gutenberg build tooling: 1,619 npm packages, about 730 MB in `packages/gutenberg/build-tooling/node_modules`, most of them pulled in by `@wordpress/scripts`;
+- the part of the Gutenberg build tooling that a plugin build needs (the `dependencies` of `packages/gutenberg/build-tooling`, installed with `npm ci --omit=dev`): 1,506 npm packages, about 560 MB in `packages/gutenberg/build-tooling/node_modules`, nearly all of them pulled in by `@wordpress/scripts`. On the same Mac on 2026-12-10, `npm ci` installed them in about 16 s with a warm npm cache and 19 s with an empty one, while the first command compiles `wphx`; that whole command took 26 to 28 s with warm caches. The repository's own checks install the tooling's devDependencies too: 1,734 packages, about 1 GB;
 - Composer 2.10.2 and the 10 Composer packages of the PHP quality tools, about 60 MB in `tooling/php-quality`;
 - on the first `wphx dev`, the two Docker images.
 
