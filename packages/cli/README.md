@@ -786,112 +786,120 @@ throws.
 ### Codes of the compile-time checks
 
 `WordPress.plugin`, `tr`, `trn` and the other compile-time parts of the
-project API report each broken rule as a Haxe error at the place in your
-source to change. Each of these errors has a stable code from `WPHX7000` to
-`WPHX7999`, a problem that names your own types and members, and one fix:
+project API report each mistake as a Haxe error at the place in your source
+to change. Each of these errors has a stable code from `WPHX7000` to
+`WPHX7999`, a problem that names what you wrote, and one fix with your own
+names in it:
 
 ```text
-src/recipe/cards/Site.hx:6:64: wphx WPHX7009 [haxe-typing-and-plan]: WordPress.plugin updateUri `http://updates.example.com/recipe-cards/` is not an https URI with a host; without updateUri the plugin header says `Update URI: false`, which stops WordPress.org from offering a plugin with the same slug as an update.
-  fix: Use an https URI with a host, such as https://updates.example.com/my-plugin/, or remove updateUri.
+src/recipe/cards/Site.hx:6:64: wphx WPHX7009 [haxe-typing-and-plan]: `updateUri` is `http://updates.example.com/recipe-cards/`, which does not start with `https://`.
+  fix: Set `updateUri` to `https://updates.example.com/recipe-cards/`.
 ```
 
 Haxe prints the error itself as `WPHX7009: <problem>. Fix: <fix>.`, so an
 editor that runs Haxe shows the same text. wphx reads the code and the fix
-back from Haxe's report, whichever compile reported the error. With `--json`,
-the diagnostic's `code` is the check's code instead of the code of the failing
-compile (`WPHX2002` for a typing error, `WPHX5200` for the private PHP
-compile), and `remediations` holds the check's fix alone. The exit code, the
-stage and the JSON `message` (Haxe's report) do not change.
+back from Haxe's report, whichever compile reported the error:
 
-A code keeps its meaning and is never reused for another check. The hundreds
-group the checks:
+- In a terminal, each error with a code prints its own `fix:` line under it.
+  The first error's code is in the heading; a later error shows its code
+  before its problem.
+- With `--json`, the diagnostic's `code` is the code of the error it points
+  at, instead of the code of the failing compile (`WPHX2002` for a typing
+  error, `WPHX5200` for the private PHP compile). `problem` is that error's
+  problem without the code and the fix, `remediations` holds its fix alone,
+  and `reference` is the link to its row in the table below. `errors` lists
+  every error of the compile with its `message` and `source`, and, for an
+  error with a code, its `code`, `problem` and `fix`.
+- The exit code, the stage and the JSON `message` (Haxe's report) do not
+  change.
 
-| Codes | Checks |
+A code names one mistake, wherever it is made: `WPHX7006` is any option set
+twice, in `WordPress.plugin` or in another declaration, and its fix names the
+option. The table shows each fix as a template, where `{0}` and `{1}` stand
+for the names that the error fills in. A code keeps its meaning and is never
+given to another mistake; a code that the project API no longer reports is
+listed as retired. For an unknown option (`WPHX7007`) the fix names the
+nearest option. `WordPress.plugin` takes `name`, `description`, `version`,
+`author`, `license`, `updateUri`, `namespace`, `restNamespace`, `settings`,
+`hooks`, `routes`, `blocks`, `editor`, `onActivate`, `onDeactivate`,
+`onUninstall` and `keepDataOnUninstall`; `tr` and `trn` take `context` and
+`comment`. The hundreds group the codes:
+
+| Codes | Mistakes |
 | --- | --- |
-| `WPHX70nn` | `WordPress.plugin`, its options, and the plugin plan |
+| `WPHX70nn` | `WordPress.plugin` and its options, and what every declaration shares: options, string literals, callbacks, the plugin plan |
 | `WPHX71nn` | hooks |
 | `WPHX72nn` | REST routes |
 | `WPHX73nn` | settings pages |
 | `WPHX74nn` | blocks, and the root element of a dynamic block's markup |
 | `WPHX75nn` | loaders |
 | `WPHX76nn` | editor entries and browser code |
-| `WPHX77nn` | the markup package (server HXX) |
+| `WPHX77nn` | the markup package |
 | `WPHX7800`-`WPHX7849` | activation, deactivation and uninstall |
 | `WPHX7850`-`WPHX7899` | translations: `tr` and `trn` |
 | `WPHX79nn` | the program that `wphx test` runs |
 
-`project-api/wordpresshx/_internal/PluginErrors.hx` gives each check its code
-and fix, and `scripts/plugin-error-codes.py --write` writes the table below
-from it. `scripts/test-project-api.py` fails when the table differs from
-`PluginErrors`, when two places in the project API report one code, or when
-nothing reports a code. The checks of hooks, REST routes, settings pages,
-blocks, loaders, editor entries and the markup package get their codes in a
-following change (`wordpresshx-khj.1.15`); until then they fail with the code
-of their compile, such as `WPHX2002`.
+The plugin plan in `WPHX7005` is what `WordPress.plugin` records while Haxe
+types the project; wphx generates the plugin's PHP from it and compiles the
+entry point again to check that the declaration still says the same. They
+differ only when something changes the declaration between the two builds,
+such as a project macro or `#if php`, or when WordPressHx has a defect.
+
+`project-api/wordpresshx/_internal/PluginErrors.hx` gives each code its
+summary and fix, and `scripts/plugin-error-codes.py --write` writes the table
+below from it. `scripts/test-project-api.py` fails when the table differs
+from `PluginErrors`, when nothing reports a code, or when a summary, fix or
+expected message uses a word for WordPressHx internals. The mistakes of hooks,
+REST routes, settings pages, blocks, loaders, editor entries and the markup
+package get their codes in a following change (`wordpresshx-khj.1.15`);
+until then they fail with the code of their compile, such as `WPHX2002`.
 
 <!-- BEGIN plugin-error-codes: written by packages/cli/scripts/plugin-error-codes.py --write -->
 | Code | Meaning | Fix |
 | --- | --- | --- |
-| `WPHX7001` | A project declares WordPress.plugin more than once. | Remove this WordPress.plugin call and keep the one in the entry point class. |
-| `WPHX7002` | WordPress.plugin is compiled without the settings that wphx passes to Haxe. | Build the project with wphx build or wphx check instead of running haxe yourself. |
-| `WPHX7003` | The projectId in wordpress-hx.json cannot be a WordPress plugin slug. | Set projectId in wordpress-hx.json to lowercase words of letters and digits joined by hyphens, such as recipe-cards. |
-| `WPHX7004` | WordPress.plugin is declared outside the project's entry point class. | Move the WordPress.plugin call into the entry point class, or set entryPoint in wordpress-hx.json to the class that declares it. |
-| `WPHX7005` | The plugin plan lists more settings pages than WordPress.plugin declares. | Remove the project macro or tool that rewrites the plugin plan, then build again. |
-| `WPHX7006` | WordPress.plugin sets restNamespace twice. | Remove one of the two restNamespace fields. |
-| `WPHX7007` | WordPress.plugin has an option that does not exist. | Use one of the options name, description, version, author, license, updateUri, namespace, restNamespace, settings, hooks, routes, blocks, editor, onActivate, onDeactivate, onUninstall and keepDataOnUninstall, or remove it. |
-| `WPHX7008` | A plugin header option of WordPress.plugin is not a string literal. | Write the value as a string literal in quotes, such as name: "Recipe Cards". |
-| `WPHX7009` | WordPress.plugin updateUri is not an https URI with a host. | Use an https URI with a host, such as https://updates.example.com/my-plugin/, or remove updateUri. |
-| `WPHX7010` | WordPress.plugin lists settings twice. | Put every settings page in one settings array. |
-| `WPHX7011` | WordPress.plugin lists hooks twice. | Put every hook in one hooks array. |
-| `WPHX7012` | WordPress.plugin lists routes twice. | Put every route in one routes array. |
-| `WPHX7013` | The plugin's default REST namespace is one in which WordPress registers its own routes. | Set restNamespace in WordPress.plugin to a namespace unique to the plugin, such as its slug followed by -plugin/v1. |
-| `WPHX7014` | WordPress.plugin lists blocks twice. | Put every block in one blocks array. |
-| `WPHX7015` | WordPress.plugin lists editor entries twice. | Put every editor entry in one editor array. |
-| `WPHX7016` | WordPress.plugin sets restNamespace but declares no routes. | Remove restNamespace, or add the routes that belong in it. |
-| `WPHX7017` | WordPress.plugin options are not an object literal. | Write the options in the call, as in WordPress.plugin({name: "Recipe Cards", hooks: [...]}). |
-| `WPHX7018` | The plugin plan check runs without the values that wphx passes to it. | Run the check with wphx build or wphx check instead of running haxe yourself. |
-| `WPHX7019` | The entry point class declares no WordPress.plugin. | Declare the plugin with WordPress.plugin in the entry point class, or set entryPoint in wordpress-hx.json to the class that declares it. |
-| `WPHX7020` | wphx cannot read the settings pages that it wrote for the plugin plan check. | Report this to WordPressHx with the plugin plan, because it is a defect in wphx and not in the plugin. |
-| `WPHX7021` | The plugin plan lists fewer settings pages than WordPress.plugin declares. | Remove the project macro or tool that rewrites the plugin plan, then build again. |
-| `WPHX7022` | The plugin plan describes a settings page differently from the source. | Remove the project macro or tool that rewrites the plugin plan, then build again. |
-| `WPHX7023` | The plugin plan lists fewer settings than the settings class declares. | Remove the project macro or tool that rewrites the plugin plan, then build again. |
-| `WPHX7024` | The plugin plan describes a setting differently from the settings class. | Remove the project macro or tool that rewrites the plugin plan, then build again. |
-| `WPHX7025` | The plugin plan names a different sanitize method for a setting than the source. | Remove the project macro or tool that rewrites the plugin plan, then build again. |
-| `WPHX7026` | The plugin plan lists more settings than the settings class declares. | Remove the project macro or tool that rewrites the plugin plan, then build again. |
-| `WPHX7027` | A plugin header value of WordPress.plugin is empty, has a space at one end, or contains `*/`. | Give a value with no space at either end and without `*/`. |
-| `WPHX7028` | A plugin header value of WordPress.plugin has characters other than printable ASCII. | Use only the characters from space to ~, so no accented letters, line breaks or tabs. |
-| `WPHX7029` | WordPress.plugin version is not a semantic version. | Write the version as major.minor.patch, such as 1.2.0, with an optional suffix such as -beta.1. |
-| `WPHX7030` | WordPress.plugin namespace is not a PHP namespace without a leading backslash. | Write capitalized PHP names joined by backslashes, such as RecipeCards or Acme\RecipeCards, with no backslash at the start. |
-| `WPHX7031` | WordPress.plugin finished without recording the plugin. | Report this to WordPressHx with the entry point class, because it is a defect in WordPressHx and not in the plugin. |
-| `WPHX7032` | The compile lacks a value that wphx passes to Haxe. | Build the project with wphx build or wphx check instead of running haxe yourself. |
-| `WPHX7033` | WordPress.plugin has no value for a plugin header field. | Report this to WordPressHx with the WordPress.plugin call, because it is a defect in WordPressHx and not in the plugin. |
-| `WPHX7401` | A dynamic block's render function returns something other than one element. | Return one element at the top of the markup, with text, other elements, `<if>`, `<for>` and calls of other markup functions inside it, or Markup.empty() to render nothing. |
-| `WPHX7801` | WordPress.plugin sets a lifecycle option twice. | Remove one of the two fields. |
-| `WPHX7802` | WordPress.plugin keepDataOnUninstall is not the literal true or false. | Write true or false itself, not a variable or an expression. |
-| `WPHX7803` | WordPress.plugin keepDataOnUninstall is set, but the plugin has no settings to keep. | Remove keepDataOnUninstall. |
-| `WPHX7804` | A lifecycle callback is in the markup package. | Move the callback to a class outside the markup package. |
-| `WPHX7805` | A lifecycle callback is in the editor package. | Move the callback to a class outside the editor package. |
-| `WPHX7806` | A lifecycle callback returns a value. | Make the callback return Void. |
-| `WPHX7807` | The onUninstall callback takes parameters. | Remove the callback's parameters. |
-| `WPHX7851` | tr or trn runs in a field initializer or `__init__`, before WordPress may load translations. | Call tr or trn in a hook callback, route handler or render function instead. |
-| `WPHX7852` | A translated text holds more than four values. | Split the text into shorter texts, so that each holds at most four values. |
-| `WPHX7853` | The count of trn is not an Int, or may be null. | Pass an Int that cannot be null as the count. |
-| `WPHX7854` | tr or trn is compiled without the plugin's slug, its text domain. | Build the project with wphx build or wphx check instead of running haxe yourself. |
-| `WPHX7855` | An option of tr or trn is not a non-empty string literal on one line. | Write the option as a non-empty string literal without line breaks. |
-| `WPHX7856` | A comment for translators contains `*/`. | Remove `*/` from the comment. |
-| `WPHX7857` | tr or trn has an option that does not exist. | Use only the options context and comment. |
-| `WPHX7858` | The options of tr or trn are not an object literal. | Write the options as an object literal, such as {context: "verb"}. |
-| `WPHX7859` | A translated text is not a string literal. | Write the text as a string literal, with each value in it as $name. |
-| `WPHX7860` | A translated text holds a value that is not a name or a chain of field reads. | Compute the value into a local variable first, and write that variable as $name. |
-| `WPHX7861` | A translated text contains a line break or another control character. | Remove the control character, or translate each line as its own text. |
-| `WPHX7862` | A translated text contains a printf conversion such as %s. | Write the value as $name instead, and tr numbers the placeholders itself. |
-| `WPHX7863` | A translated text holds only values and no words. | Add the words around the values, or print the value without tr. |
-| `WPHX7864` | A value in a translated text may be null. | Give a value whose type is not Null, such as a local variable with a default. |
-| `WPHX7865` | A value in a translated text is a Float. | Format the Float as a String first, choosing its digits, and write that String as the value. |
-| `WPHX7866` | A value in a translated text is neither a String nor an Int. | Convert the value to a String or an Int first. |
-| `WPHX7867` | A static block's save view translates its text. | Store the text in a block attribute instead of translating it in the save view. |
-| `WPHX7901` | The test program was compiled without test classes. | Run the tests with wphx test, which finds the `*Test.hx` modules of the test roots. |
-| `WPHX7902` | A test module declares its main type as something other than a class. | Declare a class named like its `*Test.hx` module, with public static test functions. |
+| <a id="wphx7001"></a>`WPHX7001` | A project declares `WordPress.plugin` twice. | Remove this `WordPress.plugin` call. |
+| <a id="wphx7002"></a>`WPHX7002` | The project's `profile.id` is not a WordPress version that `WordPress.plugin` builds for. | Set `profile.id` in `wordpress-hx.json` to `wp70-release`. |
+| <a id="wphx7003"></a>`WPHX7003` | The `projectId` in `wordpress-hx.json` cannot be a WordPress plugin slug. | Set `projectId` in `wordpress-hx.json` to `{0}`. |
+| <a id="wphx7004"></a>`WPHX7004` | `WordPress.plugin` is declared outside the project's entry point class. | Move this `WordPress.plugin` call into `{0}`. |
+| <a id="wphx7005"></a>`WPHX7005` | The plugin plan differs from the `WordPress.plugin` declaration it was written from. | Remove any project macro or `#if` that changes `WordPress.plugin` between builds; if there is none, report it at https://github.com/fullofcaffeine/wordpresshx/issues. |
+| <a id="wphx7006"></a>`WPHX7006` | A declaration sets one option twice. | Remove one of the two `{0}` fields. |
+| <a id="wphx7007"></a>`WPHX7007` | A declaration has an option that does not exist. | Rename `{0}` to `{1}`. |
+| <a id="wphx7008"></a>`WPHX7008` | A value that wphx reads while it builds is not a string literal. | Write it as a string literal in quotes, such as `{0}`. |
+| <a id="wphx7009"></a>`WPHX7009` | `WordPress.plugin` `updateUri` is not an https address with a host. | Set `updateUri` to `{0}`. |
+| <a id="wphx7010"></a>`WPHX7010` | The plugin's default REST namespace is one in which WordPress registers its own routes. | Add `restNamespace: "{0}"` to `WordPress.plugin`. |
+| <a id="wphx7011"></a>`WPHX7011` | `WordPress.plugin` sets `restNamespace` but declares no routes. | Remove `restNamespace`. |
+| <a id="wphx7012"></a>`WPHX7012` | The options of a declaration are not an object literal. | Write the options as an object literal in the call, such as `{0}`. |
+| <a id="wphx7013"></a>`WPHX7013` | The project is compiled without the values that wphx passes to Haxe. | Build the project with `wphx build`, `wphx check` or `wphx test` instead of running `haxe` yourself. |
+| <a id="wphx7014"></a>`WPHX7014` | The project's entry point class declares no `WordPress.plugin`. | Declare the plugin in `{0}`, such as `public static final definition = WordPress.plugin();`. |
+| <a id="wphx7015"></a>`WPHX7015` | A check inside WordPressHx failed, which is a defect in WordPressHx and not in the plugin. | Report this message at https://github.com/fullofcaffeine/wordpresshx/issues. |
+| <a id="wphx7016"></a>`WPHX7016` | A plugin header value is empty, has a space at one end, or contains `*/`. | Write `{0}` with no space at either end and without `*/`. |
+| <a id="wphx7017"></a>`WPHX7017` | A plugin header value has a character outside printable ASCII. | Replace `{0}` in `{1}` with ASCII characters. |
+| <a id="wphx7018"></a>`WPHX7018` | `WordPress.plugin` `version` is not a semantic version. | Set `version` to a version such as `1.0.0` or `1.0.0-beta.1`. |
+| <a id="wphx7019"></a>`WPHX7019` | `WordPress.plugin` `namespace` is not a PHP namespace. | Set `namespace` to `{0}`. |
+| <a id="wphx7020"></a>`WPHX7020` | A server callback is in the markup package. | Move `{0}` to a class outside `{1}`. |
+| <a id="wphx7021"></a>`WPHX7021` | A server callback is in the editor package. | Move `{0}` to a class outside `{1}`. |
+| <a id="wphx7022"></a>`WPHX7022` | A callback returns a value that WordPress ignores. | Change the return type of `{0}` to `Void`. |
+| <a id="wphx7401"></a>`WPHX7401` | A dynamic block's render function returns something other than one element. | Wrap what this `return` gives in one element, such as `<section>...</section>`. |
+| <a id="wphx7801"></a>`WPHX7801` | `keepDataOnUninstall` is not the literal `true` or `false`. | Write `keepDataOnUninstall: true` or `keepDataOnUninstall: false`. |
+| <a id="wphx7802"></a>`WPHX7802` | `keepDataOnUninstall` is set, but the plugin has no settings to keep. | Remove `keepDataOnUninstall`. |
+| <a id="wphx7803"></a>`WPHX7803` | The `onUninstall` callback takes parameters. | Remove the parameters of `{0}`. |
+| <a id="wphx7851"></a>`WPHX7851` | `tr` or `trn` runs where a class loads, before WordPress may load translations. | Move the `{0}` call into a hook callback, route handler or render function. |
+| <a id="wphx7852"></a>`WPHX7852` | A translated text holds more values than `tr` takes. | Split the text into two texts. |
+| <a id="wphx7853"></a>`WPHX7853` | The count of `trn` is not an `Int`. | Pass an `Int` as the count, such as `items.length`. |
+| <a id="wphx7854"></a>`WPHX7854` | The count of `trn` may be null. | Pass `{0} ?? 0` as the count. |
+| <a id="wphx7855"></a>`WPHX7855` | An option of `tr` or `trn` is empty or has a line break. | Write the option as one line of text, such as `{0}`. |
+| <a id="wphx7856"></a>`WPHX7856` | A comment for translators contains `*/`. | Remove `*/` from the comment. |
+| <a id="wphx7857"></a>`WPHX7857` | A translated text holds a value that is not a name or a field read. | Assign `{0}` to a local first, such as `final value = {0};`, and write `$value` in the text. |
+| <a id="wphx7858"></a>`WPHX7858` | A translated text contains a line break or another control character. | Split the text at `{0}` into texts of one line each. |
+| <a id="wphx7859"></a>`WPHX7859` | A translated text contains a `printf` conversion such as `%s`. | Replace `{0}` with a value written as `$name`. |
+| <a id="wphx7860"></a>`WPHX7860` | A translated text holds only values and no words. | Print the value without `{0}`. |
+| <a id="wphx7861"></a>`WPHX7861` | A value in a translated text may be null. | Read the value into a local with a default first, such as `{0}`, and write that local in the text. |
+| <a id="wphx7862"></a>`WPHX7862` | A value in a translated text is a `Float`. | Format `{0}` as a `String` with the digits you want first, such as `final text = Std.string(Math.round({0} * 100) / 100);`, and write `$text`. |
+| <a id="wphx7863"></a>`WPHX7863` | A value in a translated text is neither a `String` nor an `Int`. | Convert `{0}` to a `String` or an `Int` in a local first, and write that local in the text. |
+| <a id="wphx7864"></a>`WPHX7864` | A static block's save view translates its text. | Make the text the default of a block attribute, and print that attribute in the save view. |
+| <a id="wphx7901"></a>`WPHX7901` | A test module's main type is not a class. | Declare `{0}` as a class with public static test functions. |
+
+Retired codes: none.
 <!-- END plugin-error-codes -->
 
 ## Hooks

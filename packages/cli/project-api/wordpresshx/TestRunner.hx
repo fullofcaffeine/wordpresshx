@@ -48,14 +48,14 @@ class TestRunner {
 	static macro function runAll():ExprOf<Int> {
 		final listed = Context.definedValue("wordpress-hx-test-classes");
 		if (listed == null || listed.length == 0) {
-			PluginErrors.NoTestClasses.fatal("The test program was compiled without wordpress-hx-test-classes, the test classes that wphx test names",
+			PluginErrors.NotBuiltByWphx.fatal("Haxe was started without `wordpress-hx-test-classes`, the test classes that `wphx test` passes",
 				Context.currentPos());
 		}
 		final calls:Array<Expr> = [];
 		for (className in listed.split(",")) {
 			final statics = switch Context.getType(className) {
 				case TInst(reference, _): reference.get().statics.get();
-				case _: PluginErrors.TestTypeNotClass.fatal("wphx test runs " + className + ", which is not a class", Context.currentPos());
+				case _: PluginErrors.TestTypeNotClass.fatal("`" + className + "` is not a class", className, Context.currentPos());
 			};
 			for (field in statics) {
 				if (!field.isPublic) {

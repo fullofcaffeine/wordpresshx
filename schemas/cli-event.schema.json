@@ -196,11 +196,47 @@
           "type": "string",
           "minLength": 1
         },
+        "problem": {
+          "type": "string",
+          "minLength": 1
+        },
         "profile": {
           "$ref": "#/$defs/stableId"
         },
         "source": {
           "$ref": "#/$defs/source"
+        },
+        "errors": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "minLength": 1
+              },
+              "code": {
+                "type": "string",
+                "pattern": "^WPHX[0-9]{4}$"
+              },
+              "problem": {
+                "type": "string",
+                "minLength": 1
+              },
+              "fix": {
+                "type": "string",
+                "minLength": 1
+              },
+              "source": {
+                "$ref": "#/$defs/source"
+              }
+            }
+          }
         },
         "notes": {
           "type": "array",

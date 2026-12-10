@@ -206,8 +206,8 @@ DRIFT_MESSAGE = (
 ROOT_FROM = ('return <section class="latest-recipes">', "</section>;")
 ROOT_TO = ('return <><p class="latest-recipes__lead">New</p><section class="latest-recipes">', "</section></>;")
 ROOT_MESSAGE = (
-    "The dynamic block recipe-cards/latest-recipes renders with recipe.cards.markup.LatestRecipesList.render, which "
-    "returns here something other than one element"
+    "WPHX7401: `recipe.cards.markup.LatestRecipesList.render` returns 2 elements at the top of its markup here, but the "
+    "dynamic block `recipe-cards/latest-recipes` needs one element at the top to carry its wrapper attributes"
 )
 
 
