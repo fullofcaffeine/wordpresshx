@@ -70,8 +70,11 @@ the server with -v and records every call), and edits it step by step. After
 each step it builds the same source with a cold `wphx build` in a new copy of
 the project made before any build (only the PHP quality receipt comes along),
 and requires the published plugin folder and the ZIP to be the same bytes
-(`diff -r`, `cmp`); a step that does not compile must fail in both with the
-same messages, and wphx dev must keep its plugin. In every step each editor
+(`diff -r`, `cmp`), leaving out what test-warm-server.py leaves out (the PHP
+quality gate's report and manifest entries, which wphx dev writes after
+publishing, and after an unchanged step the record of the inputs); a step
+that does not compile must fail in both with the same messages, and wphx dev
+must keep its plugin. In every step each editor
 compile must be a compile-server request (the Lix shim with `--connect`),
 one for each script the plugin has, that reuses cached modules and types
 again only the project's modules and `EditorEntry`, except a script whose
@@ -508,17 +511,28 @@ class DevChecks:
         self.cold = cold
         return subprocess.run(self.wphx + ["build", "--json"], cwd=cold, env=self.environment, text=True, capture_output=True, timeout=900)
 
-    def compare(self, unchanged: bool = False) -> list[str]:
-        """The output root and the ZIP. `unchanged`: wphx dev published nothing new, so the two files that record a build's
-        inputs, not its output, still record the generation it last published, while the cold build records this source."""
+    def compare(self, unchanged: bool) -> list[str]:
+        """The output root and the ZIP, leaving out what test-warm-server.py leaves out: wphx dev runs the full PHP quality gate
+        after publishing, so its plugin may lack the gate's report and its ownership manifest the gate's entries; and after an
+        unchanged step, the files that record a build's inputs still name the source wphx dev last published."""
         assert self.cold is not None
         problems = []
-        provenance = ["-x", "effective-inputs.json", "-x", "_GeneratedFiles.json"] if unchanged else []
+        skipped = ["-x", "php-quality.json", "-x", "_GeneratedFiles.json"]
+        if unchanged:
+            skipped += ["-x", "effective-inputs.json"]
         tree = subprocess.run(
-            ["diff", "-r", *provenance, str(self.dev / OUTPUT), str(self.cold / OUTPUT)], text=True, capture_output=True, check=False
+            ["diff", "-r", *skipped, str(self.dev / OUTPUT), str(self.cold / OUTPUT)], text=True, capture_output=True, check=False
         )
         if tree.returncode != 0:
             problems.append("diff -r of the output roots:\n" + (tree.stdout + tree.stderr)[:3000])
+        report = OUTPUT / ".wphx/php-quality.json"
+        if (self.dev / report).exists() and (self.dev / report).read_bytes() != (self.cold / report).read_bytes():
+            problems.append("wphx dev published a PHP quality report that differs from the cold build's")
+        if not unchanged:
+            manifest = OUTPUT / "_GeneratedFiles.json"
+            dev, cold = (self.warm_server.without_quality_gate(json.loads((root / manifest).read_text(encoding="utf-8"))) for root in (self.dev, self.cold))
+            if dev != cold:
+                problems.append("the ownership manifests differ beyond the PHP quality gate's entries")
         archive = subprocess.run(["cmp", str(self.dev / ZIP), str(self.cold / ZIP)], text=True, capture_output=True, check=False)
         if archive.returncode != 0:
             problems.append("cmp of the ZIPs: " + (archive.stdout + archive.stderr).strip())
@@ -621,7 +635,7 @@ class DevChecks:
             if cold.returncode != 0:
                 problems.append(f"the cold wphx build failed: {(cold.stdout + cold.stderr)[-2000:]}")
             else:
-                problems.extend(self.compare())
+                problems.extend(self.compare(False))
             served = editor_requests(self.log, 0)
             if [request["script"] for request in served] != ["blocks"]:
                 problems.append(f"the initial build's editor requests: {[request['script'] for request in served]}")
