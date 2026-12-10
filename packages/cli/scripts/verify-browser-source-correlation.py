@@ -19,10 +19,14 @@ EXPECTED_SOURCE = {
     "line": 12,
     "column": 8,
 }
+# The runtime position of `new` in `throw new globalThis.Error(...)` in each
+# bundle. The minified column moves whenever Genes emits the code before it
+# differently (Genes 1.41.4 dropped `Register.unsafeCast` wrappers from its
+# runtime: 2976 -> 2906); EXPECTED_SOURCE, the Haxe token, must not move.
 EXPECTED_FRAME = {
     "development": (319, 11, "mapped-composed"),
-    "production": (1, 2976, "mapped-composed"),
-    "two-stage": (1, 2976, "mapped-two-stage"),
+    "production": (1, 2906, "mapped-composed"),
+    "two-stage": (1, 2906, "mapped-two-stage"),
 }
 EXPECTED_BROWSER_VERSIONS = {
     "linux/amd64": "145.0.7632.6",
