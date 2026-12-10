@@ -90,7 +90,7 @@ class BlockWrapperRoot {
 	static function returned(value:Expr):String {
 		final markup = markupLiteral(value);
 		if (markup == null) {
-			return "`" + ExprTools.toString(value) + "`";
+			return "`" + PluginError.quote(ExprTools.toString(value)) + "`";
 		}
 		var items = significant(HxxParserAdapter.parseSyntax(markup));
 		// A fragment at the top is not an element: what it holds is at the top.
