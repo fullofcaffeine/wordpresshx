@@ -18,7 +18,7 @@ fi
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 if [[ ! -f "${repository_root}/packages/gutenberg/build-tooling/node_modules/@wordpress/scripts/bin/wp-scripts.js" ]]; then
-  echo "install the Gutenberg build tooling first: npm --prefix packages/gutenberg/build-tooling ci --omit=dev --ignore-scripts" >&2
+  echo "install the Gutenberg build tooling first: bash packages/gutenberg/scripts/install-build-tooling.sh" >&2
   exit 1
 fi
 

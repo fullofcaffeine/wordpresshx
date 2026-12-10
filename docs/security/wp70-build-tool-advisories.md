@@ -22,7 +22,11 @@ the development server).
 
 - `dependencies`: what `wphx build` runs, `@wordpress/scripts@31.5.0` and the
   webpack, Babel and dependency-extraction packages it uses. `npm --prefix
-  packages/cli run build` installs only these, with `npm ci --omit=dev`.
+  packages/cli run build` installs only these, with `npm ci --omit=dev`,
+  through `packages/gutenberg/scripts/install-build-tooling.sh`. That script
+  installs again whenever `package-lock.json` changed since the last completed
+  install, so an existing checkout picks up a lock with fixed advisories on
+  its next build.
 - `devDependencies`: what only the repository's checks use, such as the exact
   WordPress 7.0 provider packages whose types the strict TSX checks compile
   against. The checks install the complete graph with `npm ci`.

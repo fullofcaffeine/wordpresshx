@@ -78,7 +78,7 @@ if (( ${#plugin_dirs[@]} == 0 )); then
   exit 2
 fi
 if [[ ! -f "${node_modules}/playwright/package.json" ]]; then
-  echo "install the Gutenberg build tooling first: npm --prefix packages/gutenberg/build-tooling ci --ignore-scripts" >&2
+  echo "install the Gutenberg build tooling first: bash packages/gutenberg/scripts/install-build-tooling.sh" >&2
   exit 1
 fi
 for command_name in docker python3; do

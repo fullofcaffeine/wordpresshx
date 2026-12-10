@@ -25,6 +25,11 @@ python3 scripts/profiles/validate-profile-schema.py
 python3 scripts/source-correlation/validate-contracts.py
 python3 scripts/project-cli/test-contract.py
 
+# The Gutenberg build tooling installer runs npm ci only when no completed
+# install of the current lock is there (a stub npm records the calls, so
+# nothing is downloaded).
+bash packages/gutenberg/scripts/test-install-build-tooling.sh
+
 # Genes is pinned once, in packages/gutenberg/dependency-lock.json. The Lix
 # library files of packages/cli and packages/gutenberg are generated from that
 # entry; this fails when one of them was not regenerated.

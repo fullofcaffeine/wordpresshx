@@ -54,8 +54,8 @@ Python 3 and curl, and it does three things:
 1. It installs what a plugin build needs: the pinned Haxe libraries of
    `packages/cli`, `packages/gutenberg` and `packages/hxx` (`lix download`),
    reflaxe 4.0.0-beta with the `haxelib` next to the Lix shim if it is
-   missing, the Gutenberg build tooling if it is missing (only its
-   `dependencies`, with `npm ci --omit=dev`; [the advisories
+   missing, the Gutenberg build tooling (only its `dependencies`, with
+   `npm ci --omit=dev`; [the advisories
    page](../../docs/security/wp70-build-tool-advisories.md) explains the
    split), and the exact PHP quality tools
    (`scripts/php-quality/install.sh`, which also runs `composer audit` and so
@@ -69,6 +69,14 @@ Python 3 and curl, and it does three things:
    under the install's name, and a failed install fails the build. When the
    build stops early, it waits for the running installs to finish, so that it
    never leaves a half-written `node_modules` or `vendor` directory behind.
+   The build tooling install
+   (`packages/gutenberg/scripts/install-build-tooling.sh`) writes
+   `node_modules/.wphx-installed-lock`, with the `package-lock.json` digest
+   and the install command, only after `npm ci` succeeds. A later build skips
+   the install only when that marker matches the current lock, so a checkout
+   whose lock changed, or whose install was interrupted, is installed again.
+   A complete install for the repository's checks (`install-build-tooling.sh
+   --full`, devDependencies included) also counts.
 3. It links two directories next to `build/wphx.js`, where wphx looks for
    them: `build/php-quality` to `tooling/php-quality`, the PHP quality gate
    that `check` and `build` run (without it they fail with `WPHX3400`), and

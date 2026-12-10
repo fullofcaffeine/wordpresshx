@@ -93,9 +93,7 @@ if [[ ! -f "$("${lix_haxelib}" libpath reflaxe:4.0.0-beta 2>/dev/null)haxelib.js
   echo "SDK-045 production scaffold gate requires: ${lix_haxelib} install reflaxe 4.0.0-beta" >&2
   exit 1
 fi
-if [[ ! -f "${repository_root}/packages/gutenberg/build-tooling/node_modules/@wordpress/scripts/bin/wp-scripts.js" ]]; then
-  npm --prefix "${repository_root}/packages/gutenberg/build-tooling" ci --ignore-scripts --no-audit --no-fund
-fi
+bash "${repository_root}/packages/gutenberg/scripts/install-build-tooling.sh" --full
 # Every lane runs this wphx build.
 mkdir -p "${test_root}/runtime-a"
 (

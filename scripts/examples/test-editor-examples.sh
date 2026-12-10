@@ -32,9 +32,6 @@ bash "${repository_root}/packages/gutenberg/scripts/test-missing-build-package.s
 # The same build tooling's playwright and axe-core packages drive the editor.
 # @wordpress/scripts brings both into its "dependencies" closure, so the
 # install of the build above is enough.
-if [[ ! -f "${repository_root}/packages/gutenberg/build-tooling/node_modules/playwright/package.json" ]]; then
-  npm --prefix "${repository_root}/packages/gutenberg/build-tooling" ci --ignore-scripts --no-audit --no-fund
-fi
 
 python3 "${repository_root}/scripts/examples/test-editor-examples.py" "${package_root}/build/wphx.js"
 echo "editor examples WordPress check passed"

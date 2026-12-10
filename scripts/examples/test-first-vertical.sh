@@ -25,11 +25,9 @@ done
 docker info >/dev/null
 docker compose version >/dev/null
 
+# The build installs the Gutenberg build tooling (or finds a completed install
+# of its current lock); that tooling's playwright package drives the editor.
 npm --prefix "${package_root}" run build
-# The same build tooling's playwright package drives the editor.
-if [[ ! -f "${repository_root}/packages/gutenberg/build-tooling/node_modules/playwright/package.json" ]]; then
-  npm --prefix "${repository_root}/packages/gutenberg/build-tooling" ci --ignore-scripts --no-audit --no-fund
-fi
 
 python3 "${repository_root}/scripts/examples/test-first-vertical.py" "${package_root}/build/wphx.js"
 echo "first-vertical WordPress check passed"

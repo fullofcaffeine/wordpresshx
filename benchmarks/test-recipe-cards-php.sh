@@ -61,9 +61,7 @@ fi
 )
 
 # The editor check uses the Gutenberg build tooling's playwright package.
-if [[ ! -f "${repository_root}/packages/gutenberg/build-tooling/node_modules/playwright/package.json" ]]; then
-  npm --prefix "${repository_root}/packages/gutenberg/build-tooling" ci --ignore-scripts --no-audit --no-fund
-fi
+bash "${repository_root}/packages/gutenberg/scripts/install-build-tooling.sh"
 
 python3 "${repository_root}/scripts/examples/test-first-vertical.py" --twin "${scratch}/${twin}/recipe-cards.zip"
 echo "Recipe Cards twin WordPress check passed (${layout} layout)"
