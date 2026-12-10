@@ -657,7 +657,9 @@ def source_line(source: str, text: str) -> int:
 
 # (text in the SDK-written plan, replacement, diagnostic code, error position,
 # start of the message). Each rewrite passes the plan reader, so a compile that
-# sees the real methods refuses it at the method and publishes nothing.
+# sees the real methods refuses it at the method and publishes nothing. The
+# code is the check's own (wordpresshx._internal.PluginErrors) where it has one,
+# else the failing compile's.
 COMPILE_TAMPERING = (
     # A rewritten render entry that names another settings class of the plugin:
     # the reflaxe.php compile checks the whole signature.
@@ -703,14 +705,14 @@ COMPILE_TAMPERING = (
     # methods. Two fields swapped, with their options:
     (
         SWAP_TEXT_AND_SHOUT,
-        "WPHX5200",
+        "WPHX7024",
         f"src/greeting/settings/GreetingSettings.hx:{source_line(GREETING_SETTINGS_SOURCE, TEXT_FIELD)}:",
         'The plugin plan records setting 1 of greeting.settings.GreetingSettings as {"field":"shout",',
     ),
     # The text's sanitize method dropped. The @:build line moves Site.hx down one line.
     (
         pattern(r'"sanitize":\{"className":"greeting\.settings\.Greeting",[^\]]*\][^\]]*\][^}]*\}', '"sanitize":null'),
-        "WPHX5200",
+        "WPHX7025",
         f"src/greeting/settings/Site.hx:{source_line(SITE_SOURCE, GREETING_PAGE_ENTRY) + 1}:",
         "The plugin plan records the sanitize method of GreetingSettings.text as null, but the source declares "
         '{"className":"greeting.settings.Greeting","methodName":"cleanText",',
@@ -718,14 +720,14 @@ COMPILE_TAMPERING = (
     # A changed default.
     (
         install('"kind":{"default":"Hello","type":"text"}', '"kind":{"default":"Howdy","type":"text"}'),
-        "WPHX5200",
+        "WPHX7024",
         f"src/greeting/settings/GreetingSettings.hx:{source_line(GREETING_SETTINGS_SOURCE, TEXT_FIELD)}:",
         'The plugin plan records setting 1 of greeting.settings.GreetingSettings as {"field":"text","kind":{"default":"Howdy",',
     ),
     # A text setting without a sanitize method turned into a checkbox.
     (
         install('"field":"signature","kind":{"default":"","type":"text"}', '"field":"signature","kind":{"default":false,"type":"checkbox"}'),
-        "WPHX5200",
+        "WPHX7024",
         f"src/greeting/settings/SignatureSettings.hx:{source_line(SIGNATURE_SETTINGS_SOURCE, SIGNATURE_FIELD)}:",
         'The plugin plan records setting 1 of greeting.settings.SignatureSettings as {"field":"signature","kind":{"default":false,',
     ),
@@ -905,9 +907,9 @@ def build_settings_only(cli: list[str], parent: Path) -> None:
     position = f"src/notes/page/Site.hx:{source_line(tampered, chr(9) + 'public static final definition')}:"
     if (
         result.returncode != 6
-        or [item["code"] for item in diagnostics] != ["WPHX5200"]
+        or [item["code"] for item in diagnostics] != ["WPHX7021"]
         or position not in message
-        or "The plugin plan records 0 settings pages, but the source lists notes.page.NoteSettings as page 1" not in message
+        or "WPHX7021: The plugin plan records 0 settings pages, but the source lists notes.page.NoteSettings as page 1" not in message
     ):
         raise SystemExit(f"a plan without the settings page was not refused at {position}:\n{result.stdout}\n{result.stderr}")
     if tree(project / "build") != published:

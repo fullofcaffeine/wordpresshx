@@ -4,6 +4,7 @@ package wordpresshx;
 import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
+import wordpresshx._internal.PluginErrors;
 #end
 
 /**
@@ -122,11 +123,9 @@ final class I18n {
 		// In JavaScript, WordPress prints the script's translations (setLocaleData) before the
 		// bundle runs, so a field initializer there already sees them.
 		if (!Context.defined("js") && inInitializer()) {
-			Context.error(label
-				+
-				" is in a field initializer or __init__, which can run when its class loads, before WordPress may load translations (WordPress 7.0 reports that loading them \"was triggered too early\"); call "
-				+ label
-				+ " from a hook callback, route handler or render function",
+			PluginErrors.TranslationInInitializer.fail(label
+				+ " is in a field initializer or __init__, which can run when its class loads, before WordPress may load translations "
+				+ "(WordPress 7.0 reports that loading them \"was triggered too early\")",
 				position);
 		}
 		final parsedOptions = readOptions(options, label);
@@ -134,7 +133,8 @@ final class I18n {
 		final values:Array<{key:String, expr:Expr, kind:String}> = [];
 		final parsed = [for (text in texts) parse(text, values, label)];
 		if (values.length > MOST_VALUES) {
-			Context.error(label + " text holds " + values.length + " values; at most " + MOST_VALUES + " are allowed", texts[0].pos);
+			PluginErrors.TooManyTranslationValues.fail(label + " text holds " + values.length + " values, but at most " + MOST_VALUES + " are allowed",
+				texts[0].pos);
 		}
 		final formatted = values.length > 0;
 		final messages = [for (segments in parsed) message(segments, values, formatted)];
@@ -142,7 +142,7 @@ final class I18n {
 		if (count != null) {
 			final countType = Context.typeof(count);
 			if (isNullable(countType) || !isExactly(countType, "Int")) {
-				Context.error("trn count must be an Int, not " + haxe.macro.TypeTools.toString(countType), count.pos);
+				PluginErrors.PluralCountNotInt.fail("trn count must be an Int, not " + haxe.macro.TypeTools.toString(countType), count.pos);
 			}
 			countExpr = count;
 		}
@@ -219,7 +219,7 @@ final class I18n {
 	static function domain(label:String, position:Position):String {
 		final slug = Context.definedValue("wordpress-hx-project-id");
 		if (slug == null || slug.length == 0) {
-			Context.error(label + " needs the plugin's slug as its text domain; build the project with wphx", position);
+			PluginErrors.TranslationWithoutSlug.fail(label + " needs the plugin's slug as its text domain, but this compile has none", position);
 		}
 		return slug;
 	}
@@ -249,19 +249,21 @@ final class I18n {
 				for (field in fields) {
 					final text = switch field.expr.expr {
 						case EConst(CString(value, _)) if (value.length > 0 && !hasControl(value)): value;
-						case _: Context.error(label + " " + field.field + " must be a non-empty literal string on one line", field.expr.pos);
+						case _: PluginErrors.TranslationOptionNotLiteral.fail(label + " " + field.field + " must be a non-empty string literal on one line",
+								field.expr.pos);
 					};
 					if (field.field == "comment" && text.indexOf("*/") >= 0) {
-						Context.error(label + " comment must not contain */, which would end the PHP comment it is printed in", field.expr.pos);
+						PluginErrors.TranslatorCommentEndsComment.fail(label + " comment contains */, which would end the PHP comment it is printed in",
+							field.expr.pos);
 					}
 					switch field.field {
 						case "context": context = text;
 						case "comment": comment = text;
-						case _: Context.error(label + " takes only the options context and comment", field.expr.pos);
+						case _: PluginErrors.UnknownTranslationOption.fail(label + " has no option " + field.field, field.expr.pos);
 					}
 				}
 			case _:
-				Context.error(label + " options must be an object literal, such as {context: \"verb\"}", options.pos);
+				PluginErrors.TranslationOptionsNotObject.fail(label + " takes its options as an object literal written in the call", options.pos);
 		}
 		return {context: context, comment: comment};
 	}
@@ -270,7 +272,8 @@ final class I18n {
 	static function parse(text:Expr, values:Array<{key:String, expr:Expr, kind:String}>, label:String):Array<TextPart> {
 		final source = switch text.expr {
 			case EConst(CString(value, kind)): {value: value, interpolated: kind == SingleQuotes};
-			case _: Context.error(label + " text must be a string literal: translators and WordPress's extractors need the text itself", text.pos);
+			case _: PluginErrors.TranslationTextNotLiteral.fail(label
+					+ " text must be a string literal: translators and WordPress's extractors need the text itself", text.pos);
 		};
 		final parts:Array<TextPart> = [];
 		var literal = new StringBuf();
@@ -301,7 +304,7 @@ final class I18n {
 				final close = value.indexOf("}", index + 2);
 				final inner = close < 0 ? "" : value.substring(index + 2, close);
 				if (close < 0 || !FIELD_CHAIN.match(inner)) {
-					Context.error(label + " text may hold only $name and ${a.b} values, a name or a chain of field reads; compute other values first",
+					PluginErrors.TranslationComputedValue.fail(label + " text may hold only $name and ${a.b} values, a name or a chain of field reads",
 						text.pos);
 				}
 				key = inner;
@@ -327,14 +330,10 @@ final class I18n {
 			switch part {
 				case Literal(segment):
 					if (hasControl(segment)) {
-						Context.error(label + " text must not contain control characters such as line breaks", text.pos);
+						PluginErrors.TranslationControlCharacter.fail(label + " text contains a control character, such as a line break", text.pos);
 					}
 					if (CONVERSION.match(segment)) {
-						Context.error(label
-							+ " text contains the printf conversion "
-							+ CONVERSION.matched(0)
-							+ "; write a value as $name instead, and tr numbers the placeholders",
-							text.pos);
+						PluginErrors.HandWrittenConversion.fail(label + " text contains the printf conversion " + CONVERSION.matched(0), text.pos);
 					}
 					if (StringTools.trim(segment).length > 0) {
 						hasText = true;
@@ -343,7 +342,7 @@ final class I18n {
 			}
 		}
 		if (!hasText) {
-			Context.error(label + " text must hold words to translate, not only values", text.pos);
+			PluginErrors.TranslationWithoutWords.fail(label + " text holds only values and no words to translate", text.pos);
 		}
 		return parts;
 	}
@@ -357,13 +356,12 @@ final class I18n {
 		final expr = Context.parseInlineString(key, position);
 		final type = Context.typeof(expr);
 		if (isNullable(type)) {
-			Context.error(label
+			PluginErrors.NullableTranslationValue.fail(label
 				+ " value $"
 				+ key
 				+ " may be null ("
 				+ haxe.macro.TypeTools.toString(type)
-				+
-				"); null prints as \"null\" in the Haxe interpreter but as nothing in PHP, and the same code may compile to both, so give a value that cannot be null",
+				+ "); null prints as \"null\" in the Haxe interpreter but as nothing in PHP, and the same code may compile to both",
 				position);
 		}
 		final kind = if (isExactly(type, "String")) {
@@ -371,13 +369,10 @@ final class I18n {
 		} else if (isExactly(type, "Int")) {
 			"d";
 		} else if (isExactly(type, "Float")) {
-			Context.error(label
-				+ " value $"
-				+ key
-				+ " is a Float; format it as a String first, choosing its digits, because translators cannot see how a Float prints",
-				position);
+			PluginErrors.FloatTranslationValue.fail(label + " value $" + key + " is a Float, and translators cannot see how a Float prints", position);
 		} else {
-			Context.error(label + " value $" + key + " has type " + haxe.macro.TypeTools.toString(type) + "; a value must be a String or an Int", position);
+			PluginErrors.TranslationValueType.fail(label + " value $" + key + " has type " + haxe.macro.TypeTools.toString(type)
+				+ ", but a value must be a String or an Int", position);
 		};
 		values.push({key: key, expr: expr, kind: kind});
 		return values.length;

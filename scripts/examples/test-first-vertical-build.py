@@ -256,7 +256,8 @@ def reject_loader_rewrites(runtime: plugin_production.Runtime, project: Path) ->
         diagnostic = next(value for value in documents if value.get("event") == "diagnostic")["payload"]["diagnostic"]
         text = str(diagnostic["message"])
         line = good_view[: good_view.index(ROOT_FROM[0])].count("\n") + 1
-        assert diagnostic["code"] == "WPHX2002", diagnostic
+        # The block wrapper rule's own code (PluginErrors.BlockRootNotOneElement), in place of the compile's WPHX2002.
+        assert diagnostic["code"] == "WPHX7401", diagnostic
         assert f"src/recipe/cards/markup/LatestRecipesList.hx:{line}:" in text and ROOT_MESSAGE in text, text
         assert plugin_production.output_snapshot(project) == before
     finally:

@@ -15,11 +15,14 @@ Haxe 4.3 output (notes, multi-line messages, `lines a-b`, a positionless
 error, codes in messages, generated and external files), and its output must
 equal test/haxe-report/expected/reports.txt.
 
-Then eight real compiles, each a `wphx check` that fails, run once with
+Then nine real compiles, each a `wphx check` that fails, run once with
 `--json` and once for a terminal:
 
 - a type error in a project file, with Haxe's note about the argument;
 - an error that the WordPress.plugin macro reports (an inline hook callback);
+- a WordPress.plugin check with its own code (an http updateUri): the
+  diagnostic's `code` is that code and its only remediation is the check's
+  fix, in JSON and on the terminal;
 - a parse error;
 - a project macro's warning of two lines, then its error at another place;
 - an override whose note points into Haxe's standard library;
@@ -27,7 +30,7 @@ Then eight real compiles, each a `wphx check` that fails, run once with
 - an error in the editor package, which Genes compiles;
 - code in the markup package that reflaxe.php refuses.
 
-The first six change files of a plugin that `wphx new plugin` creates; the
+The first seven change files of a plugin that `wphx new plugin` creates; the
 last two add a module the test owns to a copy of the files Git tracks in
 examples/first-vertical (the editor case also imports it in RecipeEditor.hx,
 after the package line), so edits to the example cannot move them.
@@ -76,6 +79,10 @@ MACRO_ERROR = SITE_HEADER + (
     "\tpublic static final definition = WordPress.plugin({hooks: [Hook.action(Hooks.init, Site.ping)]});\n"
     "\n"
     "\tpublic static inline function ping():Void {}\n"
+    "}\n"
+)
+CODED_ERROR = SITE_HEADER + (
+    '\tpublic static final definition = WordPress.plugin({updateUri: "http://updates.example.com/pos-check/"});\n'
     "}\n"
 )
 PARSE_ERROR = SITE_HEADER + (
@@ -249,6 +256,7 @@ class Checks:
         expected_stderr: list[str | re.Pattern[str]],
         *,
         expected_notes: list[dict[str, object]] | None = None,
+        expected_remediations: list[str] | None = None,
         extra_files: dict[str, str] | None = None,
         code: str = "WPHX2002",
         stage: str = STAGE,
@@ -288,6 +296,8 @@ class Checks:
                 problems.append(f"source is {diagnostic.get('source')!r}, expected {expected_source!r}")
             if expected_notes is not None and diagnostic.get("notes") != expected_notes:
                 problems.append(f"notes are {diagnostic.get('notes')!r}, expected {expected_notes!r}")
+            if expected_remediations is not None and diagnostic.get("remediations") != expected_remediations:
+                problems.append(f"remediations are {diagnostic.get('remediations')!r}, expected {expected_remediations!r}")
         if human_run.returncode != 6:
             problems.append(f"wphx check exited {human_run.returncode}, expected 6")
         lines = human_run.stderr.splitlines()
@@ -333,6 +343,26 @@ class Checks:
                 f"{site}:6:85: wphx WPHX2002 [{STAGE}]: Hook.action callback pos.check.Site.ping must be a normal static "
                 "method, not inline: the generated PHP calls it by name; remove inline from its declaration",
                 FIX,
+            ],
+        )
+        # A check of the project API with a stable code (wordpresshx._internal.PluginErrors): the diagnostic takes
+        # its code, and its fix is the only remediation. Line 6: the URI literal starts after one tab and 62
+        # characters, at column 64, and its closing quote is column 102.
+        self.case(
+            "a WordPress.plugin check with its own code and fix",
+            self.plugin,
+            site,
+            CODED_ERROR,
+            {"path": site, "origin": "project", "line": 6, "column": 64, "endLine": 6, "endColumn": 103},
+            [
+                f"{site}:6:64: wphx WPHX7009 [{STAGE}]: WordPress.plugin updateUri `http://updates.example.com/pos-check/` is not "
+                "an https URI with a host; without updateUri the plugin header says `Update URI: false`, which stops "
+                "WordPress.org from offering a plugin with the same slug as an update.",
+                "  fix: Use an https URI with a host, such as https://updates.example.com/my-plugin/, or remove updateUri.",
+            ],
+            code="WPHX7009",
+            expected_remediations=[
+                "Use an https URI with a host, such as https://updates.example.com/my-plugin/, or remove updateUri."
             ],
         )
         # Line 9 is "\t\tvar count = ;": Haxe stops at the semicolon, column 15.

@@ -88,6 +88,12 @@ keepDataOnUninstall without settings or as a non-literal. The generated
 uninstall.php must be the hand-written test/uninstall-adapter/expected text and
 behave as UNINSTALL_BEHAVIOR says against recording WordPress stand-ins.
 
+A check of the project API that has a stable code (wordpresshx._internal.PluginErrors)
+writes its message as `WPHX7nnn: <problem>. Fix: <fix>.`; each such expected
+message is written by hand with its code and fix, and none may use the internal
+words that scripts/plugin-error-codes.py refuses. That script, run first, checks
+the codes themselves and the table of them in packages/cli/README.md.
+
 The plan's JSON comes from one definition, wordpresshx.plan.PluginPlanCodec,
 which the macro runs in the Haxe interpreter to write a plan and wphx runs in
 Node to read it. test/project-api/codec/PlanRoundTrip.hx reads each
@@ -198,7 +204,10 @@ CONSTANT_PRIORITY = (
 
 # case: (line, source text under the error range or "lines A-B", message)
 # The end of every message about a plan that differs from the source it was written from.
-PLANNED = "; the generated PHP follows the plan, so wphx refuses a plan that does not describe the source"
+PLANNED = (
+    "; wphx generates the PHP from the plan, so the plan must match the source. "
+    "Fix: Remove the project macro or tool that rewrites the plugin plan, then build again."
+)
 
 
 def pcre_refusal(path: str, pattern: str, reason: str) -> re.Pattern[str]:
@@ -215,10 +224,11 @@ def pcre_refusal(path: str, pattern: str, reason: str) -> re.Pattern[str]:
 
 
 TR_INITIALIZER = (
-    'tr is in a field initializer or __init__, which can run when its class loads, before WordPress may load '
-    'translations (WordPress 7.0 reports that loading them "was triggered too early"); call tr from a hook callback, '
-    "route handler or render function"
+    "WPHX7851: tr is in a field initializer or __init__, which can run when its class loads, before WordPress may load "
+    'translations (WordPress 7.0 reports that loading them "was triggered too early"). '
+    "Fix: Call tr or trn in a hook callback, route handler or render function instead."
 )
+TR_CONVERSION = "WPHX7862: tr text contains the printf conversion {}. Fix: Write the value as $name instead, and tr numbers the placeholders itself."
 
 NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     # The Update URI header names the plugin's own update server. WordPress 5.8+
@@ -227,9 +237,10 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "UpdateUriNotHttps": (
         6,
         '"http://updates.example.com/hook-tracer/"',
-        "WordPress.plugin updateUri must be an https URI with a host, such as https://updates.example.com/my-plugin/. "
-        "Leave it out to emit `Update URI: false`, which stops WordPress.org from offering a plugin with the same slug "
-        "as an update",
+        "WPHX7009: WordPress.plugin updateUri `http://updates.example.com/hook-tracer/` is not an https URI with a host; "
+        "without updateUri the plugin header says `Update URI: false`, which stops WordPress.org from offering a plugin "
+        "with the same slug as an update. Fix: Use an https URI with a host, such as "
+        "https://updates.example.com/my-plugin/, or remove updateUri.",
     ),
     "FilterWrongReturn": (
         6,
@@ -671,20 +682,22 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "RouteDefaultNamespaceWp": (
         8,
         '[Rest.get("/todos/{id}", Public, NegativeTodos.show)]',
-        "WordPress.plugin routes would be in the REST namespace `wp/v1`, the plugin slug followed by /v1, but WordPress "
-        '7.0 registers its own routes there; set restNamespace to one unique to the plugin, such as "wp-plugin/v1"',
+        "WPHX7013: The plugin's routes would be in the REST namespace `wp/v1`, its slug followed by /v1, where WordPress "
+        "7.0 registers its own routes; `wp-plugin/v1` would be free. Fix: Set restNamespace in WordPress.plugin to a "
+        "namespace unique to the plugin, such as its slug followed by -plugin/v1.",
     ),
     "RouteDefaultNamespaceOembed": (
         8,
         '[Rest.get("/todos/{id}", Public, NegativeTodos.show)]',
-        "WordPress.plugin routes would be in the REST namespace `oembed/v1`, the plugin slug followed by /v1, but "
-        "WordPress 7.0 registers its own routes there; set restNamespace to one unique to the plugin, such as "
-        '"oembed-plugin/v1"',
+        "WPHX7013: The plugin's routes would be in the REST namespace `oembed/v1`, its slug followed by /v1, where "
+        "WordPress 7.0 registers its own routes; `oembed-plugin/v1` would be free. Fix: Set restNamespace in "
+        "WordPress.plugin to a namespace unique to the plugin, such as its slug followed by -plugin/v1.",
     ),
     "RouteNamespaceWithoutRoutes": (
         7,
         '"todo/v1"',
-        "WordPress.plugin restNamespace is the namespace of the plugin's routes, but it declares none; remove it or add routes",
+        "WPHX7016: WordPress.plugin sets restNamespace, the namespace of the plugin's routes, but declares no routes. "
+        "Fix: Remove restNamespace, or add the routes that belong in it.",
     ),
     # Text outside braces is literal: a raw PCRE group or an optional value is refused.
     "RouteNamedGroupSyntax": (
@@ -1892,14 +1905,14 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "PlannedSanitizeDropped": (
         14,
         "NegativeSettings.cleanText",
-        "The plugin plan records the sanitize method of GreetingSettings.greeting as null, but the source declares "
+        "WPHX7025: The plugin plan records the sanitize method of GreetingSettings.greeting as null, but the source declares "
         '{"className":"negative.NegativeSettings","methodName":"cleanText","parameters":[{"name":"value","type":"String"}],'
         '"returnType":"String","settings":[]}' + PLANNED,
     ),
     "PlannedDefaultChanged": (
         5,
         'public final greeting = "Hello";',
-        "The plugin plan records setting 1 of negative.settings.GreetingSettings as "
+        "WPHX7024: The plugin plan records setting 1 of negative.settings.GreetingSettings as "
         '{"field":"greeting","kind":{"default":"Howdy","type":"text"},"label":"Greeting","name":"hook_tracer_greeting",'
         '"namedOption":false}, but the source declares {"field":"greeting","kind":{"default":"Hello","type":"text"},'
         '"label":"Greeting","name":"hook_tracer_greeting","namedOption":false}' + PLANNED,
@@ -1993,14 +2006,17 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "EntryPointElsewhere": (
         8,
         "lines 8-10",
-        "WordPress.plugin must be declared in the project's entry point class negative.Site (`entryPoint` in "
-        "wordpress-hx.json): wphx compiles that class again to check the plugin plan against this declaration",
+        "WPHX7004: WordPress.plugin is declared in negative.EntryPointElsewhere, but the project's entry point class is "
+        "negative.Site (entryPoint in wordpress-hx.json); wphx compiles that class again to check the plugin plan "
+        "against this declaration. Fix: Move the WordPress.plugin call into the entry point class, or set entryPoint in "
+        "wordpress-hx.json to the class that declares it.",
     ),
     "PlannedNoPlugin": (
         7,
         "lines 7-9",
-        "The entry point negative.PlannedNoPlugin declares no WordPress.plugin, so wphx cannot check the plugin plan "
-        "against the source",
+        "WPHX7019: The entry point class negative.PlannedNoPlugin declares no WordPress.plugin, so wphx cannot check the "
+        "plugin plan against the source. Fix: Declare the plugin with WordPress.plugin in the entry point class, or set "
+        "entryPoint in wordpress-hx.json to the class that declares it.",
     ),
     "PrivateSettingsClass": (
         11,
@@ -2029,28 +2045,29 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "LifecycleReturnsValue": (
         6,
         "activate",
-        "WordPress.plugin onActivate callback negative.LifecycleReturnsValue.activate must return Void: "
-        "WordPress ignores what a lifecycle callback returns",
+        "WPHX7806: WordPress.plugin onActivate callback negative.LifecycleReturnsValue.activate returns Bool, but "
+        "WordPress ignores what a lifecycle callback returns. Fix: Make the callback return Void.",
     ),
     "LifecycleUninstallArgument": (
         6,
         "cleanup",
-        "WordPress.plugin onUninstall callback negative.LifecycleUninstallArgument.cleanup takes 1 parameter, but "
-        "uninstall.php calls it with none: it runs once on each site, before the plugin's options are deleted",
+        "WPHX7807: WordPress.plugin onUninstall callback negative.LifecycleUninstallArgument.cleanup takes 1 parameter, but "
+        "uninstall.php calls it with none: it runs once on each site, before the plugin's options are deleted. "
+        "Fix: Remove the callback's parameters.",
     ),
     "LifecycleMarkupPackage": (
         6,
         "fixture.markup.GreetingIntro.render",
-        "WordPress.plugin onUninstall callback fixture.markup.GreetingIntro.render is in the markup package "
-        "fixture.markup, which reflaxe.php compiles for server HXX; a lifecycle callback runs in the plugin's Haxe "
-        "runtime and prints nothing, so move it out of fixture.markup",
+        "WPHX7804: WordPress.plugin onUninstall callback fixture.markup.GreetingIntro.render is in the markup package "
+        "fixture.markup, which holds server HXX; a lifecycle callback runs with the plugin's other server code and "
+        "prints nothing. Fix: Move the callback to a class outside the markup package.",
     ),
     "LifecycleEditorPackage": (
         6,
         "negative.editor.EditorCleanup.cleanup",
-        "WordPress.plugin onUninstall callback negative.editor.EditorCleanup.cleanup is in the editor package "
-        "negative.editor, which compiles to the browser; WordPress runs a lifecycle callback on the server, so move it "
-        "out of negative.editor",
+        "WPHX7805: WordPress.plugin onUninstall callback negative.editor.EditorCleanup.cleanup is in the editor package "
+        "negative.editor, which compiles to JavaScript for the browser, but WordPress runs a lifecycle callback on the "
+        "server. Fix: Move the callback to a class outside the editor package.",
     ),
     "LifecycleAdapterCollision": (
         8,
@@ -2061,67 +2078,109 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "KeepDataWithoutSettings": (
         6,
         "true",
-        "WordPress.plugin keepDataOnUninstall keeps the options of the plugin's settings when the plugin is deleted, "
-        "but it declares no settings; remove it",
+        "WPHX7803: WordPress.plugin keepDataOnUninstall keeps the options of the plugin's settings when the plugin is "
+        "deleted, but the plugin declares no settings. Fix: Remove keepDataOnUninstall.",
     ),
-    "KeepDataNotLiteral": (9, "KEEP", "WordPress.plugin keepDataOnUninstall must be the literal true or false"),
+    "KeepDataNotLiteral": (
+        9,
+        "KEEP",
+        "WPHX7802: WordPress.plugin keepDataOnUninstall must be the literal true or false, which wphx reads while it "
+        "compiles. Fix: Write true or false itself, not a variable or an expression.",
+    ),
     # Translatable text (wordpresshx.I18n): tr and trn refuse what translators
     # or WordPress's extractors cannot use, at the call.
     "TrNotLiteral": (
         11,
         "title",
-        "tr text must be a string literal: translators and WordPress's extractors need the text itself",
+        "WPHX7859: tr text must be a string literal: translators and WordPress's extractors need the text itself. "
+        "Fix: Write the text as a string literal, with each value in it as $name.",
     ),
     "TrPrintfConversion": (
         11,
         '"Open %s"',
-        "tr text contains the printf conversion %s; write a value as $name instead, and tr numbers the placeholders",
+        TR_CONVERSION.format("%s"),
     ),
     "TrFloatValue": (
         12,
         "'Ratio $ratio'",
-        "tr value $ratio is a Float; format it as a String first, choosing its digits, because translators cannot see "
-        "how a Float prints",
+        "WPHX7865: tr value $ratio is a Float, and translators cannot see how a Float prints. Fix: Format the Float as a "
+        "String first, choosing its digits, and write that String as the value.",
     ),
     "TrComputedValue": (
         12,
         "'Total ${count + 1}'",
-        "tr text may hold only $name and ${a.b} values, a name or a chain of field reads; compute other values first",
+        "WPHX7860: tr text may hold only $name and ${a.b} values, a name or a chain of field reads. Fix: Compute the "
+        "value into a local variable first, and write that variable as $name.",
     ),
-    "TrOnlyValues": (11, "'$title'", "tr text must hold words to translate, not only values"),
-    "TrBoolValue": (12, "'Long: $long'", "tr value $long has type Bool; a value must be a String or an Int"),
-    "TrContextNotLiteral": (11, "title", "tr context must be a non-empty literal string on one line"),
-    "TrUnknownOption": (11, '"other"', "tr takes only the options context and comment"),
-    "TrControlCharacter": (11, '"Line\\nbreak"', "tr text must not contain control characters such as line breaks"),
-    "TrTooManyValues": (15, "'$a and $b and $c and $d and $title'", "tr text holds 5 values; at most 4 are allowed"),
-    "TrnCountNotInt": (11, "title", "trn count must be an Int, not String"),
+    "TrOnlyValues": (
+        11,
+        "'$title'",
+        "WPHX7863: tr text holds only values and no words to translate. Fix: Add the words around the values, or print "
+        "the value without tr.",
+    ),
+    "TrBoolValue": (
+        12,
+        "'Long: $long'",
+        "WPHX7866: tr value $long has type Bool, but a value must be a String or an Int. Fix: Convert the value to a "
+        "String or an Int first.",
+    ),
+    "TrContextNotLiteral": (
+        11,
+        "title",
+        "WPHX7855: tr context must be a non-empty string literal on one line. Fix: Write the option as a non-empty "
+        "string literal without line breaks.",
+    ),
+    "TrUnknownOption": (11, '"other"', "WPHX7857: tr has no option domain. Fix: Use only the options context and comment."),
+    "TrControlCharacter": (
+        11,
+        '"Line\\nbreak"',
+        "WPHX7861: tr text contains a control character, such as a line break. Fix: Remove the control character, or "
+        "translate each line as its own text.",
+    ),
+    "TrTooManyValues": (
+        15,
+        "'$a and $b and $c and $d and $title'",
+        "WPHX7852: tr text holds 5 values, but at most 4 are allowed. Fix: Split the text into shorter texts, so that "
+        "each holds at most four values.",
+    ),
+    "TrnCountNotInt": (
+        11,
+        "title",
+        "WPHX7853: trn count must be an Int, not String. Fix: Pass an Int that cannot be null as the count.",
+    ),
     "TrPrintfFlags": (
         11,
         '"Total %5s"',
-        "tr text contains the printf conversion %5s; write a value as $name instead, and tr numbers the placeholders",
+        TR_CONVERSION.format("%5s"),
     ),
     "TrPrintfLeftAlign": (
         11,
         '"Code %-3d"',
-        "tr text contains the printf conversion %-3d; write a value as $name instead, and tr numbers the placeholders",
+        TR_CONVERSION.format("%-3d"),
     ),
     "TrPrintfPrecision": (
         11,
         '"Price %.2f"',
-        "tr text contains the printf conversion %.2f; write a value as $name instead, and tr numbers the placeholders",
+        TR_CONVERSION.format("%.2f"),
     ),
     # A null value prints as "null" on the Haxe interpreter but as nothing in PHP.
     "TrNullableValue": (
         12,
         "'Hi $name'",
-        'tr value $name may be null (Null<String>); null prints as "null" in the Haxe interpreter but as nothing in '
-        "PHP, and the same code may compile to both, so give a value that cannot be null",
+        'WPHX7864: tr value $name may be null (Null<String>); null prints as "null" in the Haxe interpreter but as '
+        "nothing in PHP, and the same code may compile to both. Fix: Give a value whose type is not Null, such as a "
+        "local variable with a default.",
     ),
-    "TrnNullableCount": (12, "count", "trn count must be an Int, not Null<Int>"),
+    "TrnNullableCount": (
+        12,
+        "count",
+        "WPHX7853: trn count must be an Int, not Null<Int>. Fix: Pass an Int that cannot be null as the count.",
+    ),
     "TrCommentEndsComment": (
         11,
         '"a */ b"',
-        "tr comment must not contain */, which would end the PHP comment it is printed in",
+        "WPHX7856: tr comment contains */, which would end the PHP comment it is printed in. Fix: Remove `*/` from the "
+        "comment.",
     ),
     # WordPress 7.0 _load_textdomain_just_in_time() reports translations loaded
     # before after_setup_theme: a field initializer (static, instance, or a
@@ -2374,10 +2433,10 @@ def compile_fixture(
 BLOCK_ROOTS = PACKAGE / "test/block-roots/src"
 BLOCK_ROOT_POSITIVE = ("OneRoot", "EmptyOrRoot")
 BLOCK_ROOT_MESSAGE = (
-    "The dynamic block probe/card renders with blockroots.markup.{name}.render, which returns here something other than "
-    "one element: the generated adapter adds core's block wrapper attributes (get_block_wrapper_attributes()) to the root "
-    "element of the markup, as a render.php does, so each return gives one element at the top of its markup, or "
-    "Markup.empty() to render nothing; put text, several elements, <if>, <for>, and calls of other markup functions inside that element"
+    "WPHX7401: The dynamic block probe/card renders with blockroots.markup.{name}.render, which returns here something "
+    "other than one element: the generated PHP adds core's block wrapper attributes (get_block_wrapper_attributes()) to "
+    "the root element of the markup, as a render.php does. Fix: Return one element at the top of the markup, with text, "
+    "other elements, `<if>`, `<for>` and calls of other markup functions inside it, or Markup.empty() to render nothing."
 )
 # (line, text the error range covers)
 BLOCK_ROOT_NEGATIVE = {
@@ -4575,6 +4634,21 @@ def check_i18n_fallback() -> None:
         raise SystemExit(f"tr compiled to JavaScript did not write __ with the text and the slug:\n{browser.stderr}{generated}")
 
 
+def check_error_codes() -> None:
+    """The registry of codes and the README table (plugin-error-codes.py), then the wording of every coded expectation."""
+    result = subprocess.run([sys.executable, str(PACKAGE / "scripts/plugin-error-codes.py")], text=True, capture_output=True, check=False)
+    if result.returncode != 0:
+        raise SystemExit(f"plugin-error-codes.py failed:\n{result.stdout}{result.stderr}")
+    jargon = re.compile(r"\b(?:profiles?|planned|lanes?|wp70\S*|stubs?|adapters?)\b", re.IGNORECASE)
+    expected = [message for _, _, message in NEGATIVE_CASES.values()]
+    expected += [message for _, _, message, _ in GENERATED_NEGATIVES.values()]
+    expected.append(BLOCK_ROOT_MESSAGE)
+    for message in expected:
+        text = message.pattern if isinstance(message, re.Pattern) else message
+        if text.startswith("WPHX") and jargon.search(text):
+            raise SystemExit(f"a coded message uses the internal word {jargon.search(text).group(0)!r}: {text}")
+
+
 def check_negative(
     scratch: Path, case: str, line: int, token: str, message: str | re.Pattern[str], root: Path = FIXTURES
 ) -> None:
@@ -4610,6 +4684,7 @@ def main() -> None:
         raise SystemExit(f"negative fixture files and expectations differ: {fixtures} vs {sorted(NEGATIVE_CASES)}")
     with tempfile.TemporaryDirectory(prefix="wordpresshx-project-api-") as raw:
         scratch = Path(raw)
+        check_error_codes()
         check_contract_table()
         check_core_contracts()
         check_adapter_shapes(scratch)

@@ -286,7 +286,9 @@ def check_translated_saves(runtime: Runtime, project: Path) -> list[str]:
         event = next(value for value in runtime.command(project, "build", expected=6) if value.get("event") == "diagnostic")
         failure = event["payload"]["diagnostic"]
         assert message in failure["message"], (case, failure)
-        assert "store the text in an attribute, or use Blocks.dynamicBlock" in failure["message"], (case, failure)
+        # The check's own code and fix (PluginErrors.TranslatedSaveView).
+        assert failure["code"] == "WPHX7867", (case, failure)
+        assert failure["remediations"] == ["Store the text in a block attribute instead of translating it in the save view."], (case, failure)
         assert f"src/typed/news/editor/NoteViews.hx:{line}:" in failure["message"], (case, failure)
         assert output_snapshot(project) == before, f"{case} changed the generated output"
         runtime.no_write += 1

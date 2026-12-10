@@ -51,7 +51,7 @@ class BlockWrapperRoot {
 					returns(fn.expr, value -> if (!wrapperRoot(value)) broken.push(value));
 					// Reported, not thrown: a thrown error would add a "Build failure" line at the rule's install site.
 					if (broken.length > 0) {
-						Context.reportError(message(block, className), broken[0].pos);
+						PluginErrors.BlockRootNotOneElement.report(problem(block, className), broken[0].pos);
 					}
 				case _:
 			}
@@ -79,13 +79,13 @@ class BlockWrapperRoot {
 		return markup != null && oneRoot(HxxParserAdapter.parseSyntax(markup));
 	}
 
-	static function message(block:String, renderFunction:String):String {
+	static function problem(block:String, renderFunction:String):String {
 		return "The dynamic block "
 			+ block
 			+ " renders with "
 			+ renderFunction
-			+
-			", which returns here something other than one element: the generated adapter adds core's block wrapper attributes (get_block_wrapper_attributes()) to the root element of the markup, as a render.php does, so each return gives one element at the top of its markup, or Markup.empty() to render nothing; put text, several elements, <if>, <for>, and calls of other markup functions inside that element";
+			+ ", which returns here something other than one element: the generated PHP adds core's block wrapper attributes "
+			+ "(get_block_wrapper_attributes()) to the root element of the markup, as a render.php does";
 	}
 
 	/**

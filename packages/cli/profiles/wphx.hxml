@@ -10,6 +10,8 @@
 -resource project-api/wordpresshx/I18n.hx@wordpresshx-project-api/wordpresshx/I18n.hx
 -resource project-api/wordpresshx/_internal/BlockWrapperRoot.hx@wordpresshx-project-api/wordpresshx/_internal/BlockWrapperRoot.hx
 -resource project-api/wordpresshx/_internal/PhpGettext.hx@wordpresshx-project-api/wordpresshx/_internal/PhpGettext.hx
+-resource project-api/wordpresshx/_internal/PluginError.hx@wordpresshx-project-api/wordpresshx/_internal/PluginError.hx
+-resource project-api/wordpresshx/_internal/PluginErrors.hx@wordpresshx-project-api/wordpresshx/_internal/PluginErrors.hx
 -resource project-api/wordpresshx/_internal/TextFormat.hx@wordpresshx-project-api/wordpresshx/_internal/TextFormat.hx
 -resource project-api/wordpresshx/plan/PluginPlan.hx@wordpresshx-project-api/wordpresshx/plan/PluginPlan.hx
 -resource project-api/wordpresshx/plan/PluginPlanCodec.hx@wordpresshx-project-api/wordpresshx/plan/PluginPlanCodec.hx

@@ -163,10 +163,13 @@ class CliEventStream {
 		final errors = failure.compilerErrors;
 		if (errors.length > 0) {
 			// One line per compiler error, `path:line:column: message`, so terminals and editors link it.
+			// The heading carries the failure's code, so the first error shows its problem without its own code and fix,
+			// which the `fix:` line below repeats.
 			for (index in 0...errors.length) {
 				final error = errors[index];
 				final position = error.position;
-				stderr.write((position == null ? "" : position.label() + ": ") + (index == 0 ? heading : "") + error.message + "\n");
+				final text = index == 0 && error.code == failure.code ? error.problem : error.message;
+				stderr.write((position == null ? "" : position.label() + ": ") + (index == 0 ? heading : "") + text + "\n");
 				for (note in error.notes) {
 					// A note at another place, such as `Base field is defined here`, keeps its own position.
 					final at = note.position;

@@ -13,6 +13,7 @@ import haxe.macro.TypedExprTools;
 import sys.FileSystem;
 import sys.io.File;
 import sys.io.Process;
+import wordpresshx._internal.PluginErrors;
 import wordpresshx.plan.PhpTargetRules;
 import wordpresshx.plan.PluginPlan;
 import wordpresshx.plan.PluginPlanCodec;
@@ -954,23 +955,31 @@ final class WordPress {
 			return editorPlugin(options, position);
 		}
 		if (collected != null) {
-			Context.error("A project may declare exactly one WordPress plugin", position);
+			PluginErrors.SecondPlugin.fail("This is a second WordPress.plugin declaration, but a project builds exactly one plugin", position);
 		}
 		final slug = requiredDefine("wordpress-hx-project-id", position);
 		final profile = requiredDefine("wordpress-hx-profile", position);
 		if (profile != "wp70-release") {
-			Context.error("WordPress.plugin requires the exact wp70-release profile", position);
+			PluginErrors.PluginOutsideWphx.fail("WordPress.plugin builds a plugin for WordPress 7.0 as wphx compiles it, but this compile targets `"
+				+ shown(profile)
+				+ "`", position);
 		}
 		if (!PluginPlanRules.validSlug(slug)) {
-			Context.error("WordPress.plugin requires a lowercase portable project slug", position);
+			PluginErrors.InvalidProjectId.fail("The projectId `"
+				+ shown(slug)
+				+ "` cannot be a WordPress plugin slug, which is lowercase words of letters and digits joined by hyphens",
+				position);
 		}
 		// wphx compiles the entry point again to check the plan against this declaration (checkPlannedPlugin).
 		final entryPoint = Context.definedValue("wordpress-hx-entry-point");
 		final local = Context.getLocalClass();
-		if (entryPoint != null && (local == null || local.get().pack.concat([local.get().name]).join(".") != entryPoint)) {
-			Context.error("WordPress.plugin must be declared in the project's entry point class "
+		final declaredIn = local == null ? null : local.get().pack.concat([local.get().name]).join(".");
+		if (entryPoint != null && declaredIn != entryPoint) {
+			PluginErrors.PluginOutsideEntryPoint.fail("WordPress.plugin is declared in "
+				+ (declaredIn == null ? "no class" : declaredIn)
+				+ ", but the project's entry point class is "
 				+ entryPoint
-				+ " (`entryPoint` in wordpress-hx.json): wphx compiles that class again to check the plugin plan against this declaration",
+				+ " (entryPoint in wordpress-hx.json); wphx compiles that class again to check the plugin plan against this declaration",
 				position);
 		}
 
@@ -991,8 +1000,8 @@ final class WordPress {
 		final declared:CollectedOptions = options == null ? noOptions() : readOptions(options, values);
 		final planned = plannedSettings(position);
 		if (planned != null && planned.length > declared.settingsPages.length) {
-			Context.error("The plugin plan records " + count(planned.length, "settings page") + ", but the source lists " + declared.settingsPages.length
-				+ PLANNED_RULE,
+			PluginErrors.PlanHasExtraSettingsPages.fail("The plugin plan records " + count(planned.length, "settings page")
+				+ ", but WordPress.plugin lists " + declared.settingsPages.length + PLAN_RULE,
 				position);
 		}
 		validate(values, position);
@@ -2360,9 +2369,9 @@ final class WordPress {
 		switch expression.expr {
 			case TCall({expr: TField(_, FStatic(owner, member))}, _)
 				if (GETTEXT.indexOf(member.toString()) >= 0 && owner.get().module == "wordpress.hx.gutenberg.i18n.I18n"):
-				Context.error(label
-					+
-					" translates its text (tr, trn or __): the editor would store its language in the post's HTML, and a reader with another language, or a later language pack, would see the block as invalid; store the text in an attribute, or use Blocks.dynamicBlock, which translates on the server",
+				PluginErrors.TranslatedSaveView.fail(label
+					+ " translates its text (tr, trn or __): the editor would store its language in the post's HTML, and a reader with another language, "
+					+ "or a later language pack, would see the block as invalid (a Blocks.dynamicBlock translates on the server instead)",
 					expression.pos);
 			case TField(_, FStatic(owner, member)) if (read.indexOf(owner.toString() + "." + member.toString()) < 0):
 				// A static field the save view reads: its initializer runs once, but its value lands in the saved HTML.
@@ -2418,7 +2427,7 @@ final class WordPress {
 				for (field in fields) {
 					if (field.field == "restNamespace") {
 						if (namespaceExpr != null) {
-							Context.error("WordPress.plugin restNamespace may be declared once", field.expr.pos);
+							PluginErrors.RestNamespaceTwice.fail("WordPress.plugin sets restNamespace a second time here", field.expr.pos);
 						}
 						namespaceExpr = field.expr;
 						restNamespace = checkedRestNamespace(field.expr);
@@ -2433,15 +2442,20 @@ final class WordPress {
 						continue;
 					}
 					if (!values.exists(field.field)) {
-						Context.error("Unknown WordPress.plugin option " + field.field, field.expr.pos);
+						PluginErrors.UnknownPluginOption.fail("WordPress.plugin has no option " + field.field, field.expr.pos);
 					}
 					final value = switch field.expr.expr {
 						case EConst(CString(source, _)): source;
-						case _: Context.error("WordPress.plugin options must be literal strings", field.expr.pos);
+						case _: PluginErrors.HeaderOptionNotLiteral.fail("WordPress.plugin "
+								+ field.field
+								+ " is not a string literal, but wphx writes it into the plugin header while it compiles",
+								field.expr.pos);
 					};
 					if (field.field == "updateUri" && !PluginPlanRules.validUpdateUri(value)) {
-						Context.error("WordPress.plugin updateUri must be an https URI with a host, such as https://updates.example.com/my-plugin/. "
-							+ "Leave it out to emit `Update URI: false`, which stops WordPress.org from offering a plugin with the same slug as an update",
+						PluginErrors.UpdateUriNotHttps.fail("WordPress.plugin updateUri `"
+							+ shown(value)
+							+ "` is not an https URI with a host; without updateUri the plugin header says `Update URI: false`, "
+							+ "which stops WordPress.org from offering a plugin with the same slug as an update",
 							field.expr.pos);
 					}
 					values.set(field.field, value);
@@ -2450,7 +2464,7 @@ final class WordPress {
 				for (field in fields) {
 					if (field.field == "settings") {
 						if (settingsPages != null) {
-							Context.error("WordPress.plugin settings may be declared once", field.expr.pos);
+							PluginErrors.SettingsListedTwice.fail("WordPress.plugin lists settings a second time here", field.expr.pos);
 						}
 						settingsPages = collectSettingsPages(field.expr);
 						declaredPages = [for (page in settingsPages) page.value];
@@ -2459,21 +2473,20 @@ final class WordPress {
 				for (field in fields) {
 					if (field.field == "hooks") {
 						if (hooks != null) {
-							Context.error("WordPress.plugin hooks may be declared once", field.expr.pos);
+							PluginErrors.HooksListedTwice.fail("WordPress.plugin lists hooks a second time here", field.expr.pos);
 						}
 						hooks = collectHooks(field.expr);
 					}
 					if (field.field == "routes") {
 						if (routes != null) {
-							Context.error("WordPress.plugin routes may be declared once", field.expr.pos);
+							PluginErrors.RoutesListedTwice.fail("WordPress.plugin lists routes a second time here", field.expr.pos);
 						}
 						if (namespaceExpr == null && RestRules.coreNamespace(restNamespace)) {
-							Context.error("WordPress.plugin routes would be in the REST namespace `"
+							PluginErrors.CoreRestNamespace.fail("The plugin's routes would be in the REST namespace `"
 								+ restNamespace
-								+
-								"`, the plugin slug followed by /v1, but WordPress 7.0 registers its own routes there; set restNamespace to one unique to the plugin, such as \""
+								+ "`, its slug followed by /v1, where WordPress 7.0 registers its own routes; `"
 								+ restNamespace.split("/")[0]
-								+ "-plugin/v1\"",
+								+ "-plugin/v1` would be free",
 								field.expr.pos);
 						}
 						routes = collectRoutes(field.expr);
@@ -2483,7 +2496,7 @@ final class WordPress {
 				for (field in fields) {
 					if (field.field == "blocks") {
 						if (blocks != null) {
-							Context.error("WordPress.plugin blocks may be declared once", field.expr.pos);
+							PluginErrors.BlocksListedTwice.fail("WordPress.plugin lists blocks a second time here", field.expr.pos);
 						}
 						blocks = collectBlocks(field.expr);
 					}
@@ -2492,13 +2505,13 @@ final class WordPress {
 				for (field in fields) {
 					if (field.field == "editor") {
 						if (editor != null) {
-							Context.error("WordPress.plugin editor may be declared once", field.expr.pos);
+							PluginErrors.EditorListedTwice.fail("WordPress.plugin lists editor entries a second time here", field.expr.pos);
 						}
 						editor = collectEditor(field.expr);
 					}
 				}
 				if (namespaceExpr != null && (routes == null || routes.length == 0)) {
-					Context.error("WordPress.plugin restNamespace is the namespace of the plugin's routes, but it declares none; remove it or add routes",
+					PluginErrors.RestNamespaceWithoutRoutes.fail("WordPress.plugin sets restNamespace, the namespace of the plugin's routes, but declares no routes",
 						namespaceExpr.pos);
 				}
 				final lifecycle = collectLifecycle(fields, declaredPages.length > 0);
@@ -2514,7 +2527,8 @@ final class WordPress {
 			case EConst(CIdent("null")):
 				noOptions();
 			case _:
-				Context.error("WordPress.plugin options must be an inline typed object", options.pos);
+				PluginErrors.PluginOptionsNotObject.fail("WordPress.plugin takes its options as an object literal written in the call, which wphx reads while it compiles",
+					options.pos);
 		};
 	}
 
@@ -2549,7 +2563,7 @@ final class WordPress {
 		for (field in fields) {
 			if (LIFECYCLE_OPTIONS.indexOf(field.field) >= 0) {
 				if (declared.exists(field.field)) {
-					Context.error("WordPress.plugin " + field.field + " may be declared once", field.expr.pos);
+					PluginErrors.LifecycleOptionTwice.fail("WordPress.plugin sets " + field.field + " a second time here", field.expr.pos);
 				}
 				declared.set(field.field, field.expr);
 			}
@@ -2571,10 +2585,11 @@ final class WordPress {
 		final keepData = keep == null ? false : switch keep.expr {
 			case EConst(CIdent("true")): true;
 			case EConst(CIdent("false")): false;
-			case _: Context.error("WordPress.plugin keepDataOnUninstall must be the literal true or false", keep.pos);
+			case _: PluginErrors.KeepDataNotLiteral.fail("WordPress.plugin keepDataOnUninstall must be the literal true or false, which wphx reads while it compiles",
+					keep.pos);
 		};
 		if (keep != null && keepData && !hasSettings) {
-			Context.error("WordPress.plugin keepDataOnUninstall keeps the options of the plugin's settings when the plugin is deleted, but it declares no settings; remove it",
+			PluginErrors.KeepDataWithoutSettings.fail("WordPress.plugin keepDataOnUninstall keeps the options of the plugin's settings when the plugin is deleted, but the plugin declares no settings",
 				keep.pos);
 		}
 		return {
@@ -2601,29 +2616,28 @@ final class WordPress {
 		final subject = label + " callback " + method.display;
 		final markup = markupPackage();
 		if (markup != null && inMarkupPackage(method.className)) {
-			Context.error(subject
+			PluginErrors.LifecycleInMarkupPackage.fail(subject
 				+ " is in the markup package "
 				+ markup
-				+ ", which reflaxe.php compiles for server HXX; a lifecycle callback runs in the plugin's Haxe runtime and prints nothing, so move it out of "
-				+ markup,
+				+ ", which holds server HXX; a lifecycle callback runs with the plugin's other server code and prints nothing",
 				expression.pos);
 		}
 		final local = Context.getLocalClass();
 		final editor = local == null ? null : local.get().pack.concat(["editor"]).join(".");
 		if (editor != null && StringTools.startsWith(method.className, editor + ".")) {
-			Context.error(subject
+			PluginErrors.LifecycleInEditorPackage.fail(subject
 				+ " is in the editor package "
 				+ editor
-				+ ", which compiles to the browser; WordPress runs a lifecycle callback on the server, so move it out of "
-				+ editor,
+				+ ", which compiles to JavaScript for the browser, but WordPress runs a lifecycle callback on the server",
 				expression.pos);
 		}
 		if (!isVoid(method.result)) {
-			Context.error(subject + " must return Void: WordPress ignores what a lifecycle callback returns", expression.pos);
+			PluginErrors.LifecycleReturnsValue.fail(subject + " returns " + TypeTools.toString(method.result)
+				+ ", but WordPress ignores what a lifecycle callback returns", expression.pos);
 		}
 		if (argument == null) {
 			if (method.arguments.length > 0) {
-				Context.error(subject
+				PluginErrors.UninstallTakesParameters.fail(subject
 					+ " takes "
 					+ count(method.arguments.length, "parameter")
 					+ ", but uninstall.php calls it with none: it runs once on each site, before the plugin's options are deleted",
@@ -2965,7 +2979,7 @@ final class WordPress {
 		return macro wordpresshx.WordPress.SettingsPageRegistration.collected;
 	}
 
-	static inline final PLANNED_RULE = "; the generated PHP follows the plan, so wphx refuses a plan that does not describe the source";
+	static inline final PLAN_RULE = "; wphx generates the PHP from the plan, so the plan must match the source";
 
 	/**
 		The plan check that wphx runs on every plugin build: a compile of the
@@ -2982,7 +2996,8 @@ final class WordPress {
 	public static function checkPlannedPlugin():Void {
 		final entryPoint = Context.definedValue("wordpress-hx-entry-point");
 		if (entryPoint == null || Context.definedValue("wordpress-hx-planned-settings") == null) {
-			Context.fatalError("the plan check needs wordpress-hx-entry-point and wordpress-hx-planned-settings", Context.currentPos());
+			PluginErrors.PlanCheckOutsideWphx.fatal("The plugin plan check runs without the entry point class and the plan's settings pages that wphx passes to it",
+				Context.currentPos());
 		}
 		Context.onAfterTyping(types -> {
 			if (collected != null) {
@@ -2996,7 +3011,7 @@ final class WordPress {
 					case _:
 				}
 			}
-			Context.error("The entry point "
+			PluginErrors.PlanCheckWithoutPlugin.fail("The entry point class "
 				+ entryPoint
 				+ " declares no WordPress.plugin, so wphx cannot check the plugin plan against the source", position);
 		});
@@ -3014,7 +3029,8 @@ final class WordPress {
 		}
 		final pages = PluginPlanCodec.readSettingsText(File.getContent(path));
 		if (pages == null) {
-			Context.fatalError("wordpress-hx-planned-settings does not hold settings pages as PluginPlanCodec.settingsText writes them", position);
+			PluginErrors.PlanSettingsUnreadable.fatal("The settings pages that wphx wrote for the plugin plan check are not in the format wphx writes",
+				position);
 		}
 		return pages;
 	}
@@ -3037,39 +3053,39 @@ final class WordPress {
 		}
 		final declared = PluginPlanCodec.settingsLines([page])[0];
 		if (index >= planned.length) {
-			Context.error("The plugin plan records " + count(planned.length, "settings page") + ", but the source lists " + page.className + " as page "
-				+ (index + 1) + PLANNED_RULE,
+			PluginErrors.PlanLacksSettingsPage.fail("The plugin plan records " + count(planned.length, "settings page") + ", but the source lists "
+				+ page.className + " as page " + (index + 1) + PLAN_RULE,
 				position);
 		}
 		final expected = planned[index];
 		if (expected.page != declared.page) {
-			Context.error("The plugin plan records settings page " + (index + 1) + " as " + expected.page + ", but the source declares " + declared.page
-				+ PLANNED_RULE,
+			PluginErrors.PlanChangedSettingsPage.fail("The plugin plan records settings page " + (index + 1) + " as " + expected.page
+				+ ", but the source declares " + declared.page + PLAN_RULE,
 				position);
 		}
 		final owner = simpleName(page.className);
 		for (settingIndex in 0...declared.settings.length) {
 			final field = owner + "." + page.settings[settingIndex].field;
 			if (settingIndex >= expected.settings.length) {
-				Context.error("The plugin plan records " + count(expected.settings.length, "setting") + " for " + page.className
-					+ ", but the source declares the field " + field + " after them" + PLANNED_RULE,
+				PluginErrors.PlanLacksSetting.fail("The plugin plan records " + count(expected.settings.length, "setting") + " for " + page.className
+					+ ", but the source declares the field " + field + " after them" + PLAN_RULE,
 					fieldPositions[settingIndex]);
 			}
 			final setting = expected.settings[settingIndex];
 			if (setting.setting != declared.settings[settingIndex].setting) {
-				Context.error("The plugin plan records setting " + (settingIndex + 1) + " of " + page.className + " as " + setting.setting
-					+ ", but the source declares " + declared.settings[settingIndex].setting + PLANNED_RULE,
+				PluginErrors.PlanChangedSetting.fail("The plugin plan records setting " + (settingIndex + 1) + " of " + page.className + " as "
+					+ setting.setting + ", but the source declares " + declared.settings[settingIndex].setting + PLAN_RULE,
 					fieldPositions[settingIndex]);
 			}
 			if (setting.sanitize != declared.settings[settingIndex].sanitize) {
-				Context.error("The plugin plan records the sanitize method of " + field + " as " + setting.sanitize + ", but the source declares "
-					+ declared.settings[settingIndex].sanitize + PLANNED_RULE,
+				PluginErrors.PlanChangedSanitize.fail("The plugin plan records the sanitize method of " + field + " as " + setting.sanitize
+					+ ", but the source declares " + declared.settings[settingIndex].sanitize + PLAN_RULE,
 					sanitizePositions[settingIndex]);
 			}
 		}
 		if (expected.settings.length > declared.settings.length) {
-			Context.error("The plugin plan records " + count(expected.settings.length, "setting") + " for " + page.className + ", but the class declares "
-				+ count(declared.settings.length, "field") + PLANNED_RULE,
+			PluginErrors.PlanHasExtraSettings.fail("The plugin plan records " + count(expected.settings.length, "setting") + " for " + page.className
+				+ ", but the class declares " + count(declared.settings.length, "field") + PLAN_RULE,
 				position);
 		}
 	}
@@ -6357,17 +6373,31 @@ final class WordPress {
 		for (name in ["name", "description", "author", "license"]) {
 			final value = required(values, name, position);
 			if (!PluginPlanRules.safeHeaderValue(value)) {
-				Context.error("WordPress.plugin " + name + " is not a safe header value", position);
+				PluginErrors.UnsafeHeaderValue.fail("WordPress.plugin "
+					+ name
+					+ " `"
+					+ shown(value)
+					+ "` cannot be written into the plugin header: it is empty, has a space at one end, or contains `*/`",
+					position);
 			}
 			if (!PluginPlanRules.printableAscii(value)) {
-				Context.error("WordPress.plugin " + name + " must use printable ASCII in the current profile", position);
+				PluginErrors.HeaderValueNotAscii.fail("WordPress.plugin "
+					+ name
+					+ " `"
+					+ shown(value)
+					+ "` has characters other than printable ASCII, which WordPressHx does not write into a plugin header yet",
+					position);
 			}
 		}
-		if (!PluginPlanRules.validVersion(required(values, "version", position))) {
-			Context.error("WordPress.plugin version must be an exact semantic version", position);
+		final version = required(values, "version", position);
+		if (!PluginPlanRules.validVersion(version)) {
+			PluginErrors.InvalidVersion.fail("WordPress.plugin version `" + shown(version) + "` is not a semantic version such as 1.2.0 or 1.2.0-beta.1",
+				position);
 		}
-		if (!PhpTargetRules.validNamespace(required(values, "namespace", position))) {
-			Context.error("WordPress.plugin namespace must be a relative PHP namespace", position);
+		final namespace = required(values, "namespace", position);
+		if (!PhpTargetRules.validNamespace(namespace)) {
+			PluginErrors.InvalidPhpNamespace.fail("WordPress.plugin namespace `" + shown(namespace) + "` is not a PHP namespace without a leading backslash",
+				position);
 		}
 	}
 
@@ -6444,7 +6474,7 @@ final class WordPress {
 		Context.onAfterTyping(_ -> {
 			final plugin = collected;
 			if (plugin == null) {
-				Context.error("WordPress.plugin collection completed without a definition", position);
+				PluginErrors.PluginNotRecorded.fail("WordPress.plugin was typed, but no plugin was recorded for the plugin plan", position);
 			}
 			final output = requiredDefine("wordpress-hx-plan-output", position);
 			File.saveContent(output, PluginPlanCodec.write(plugin) + "\n");
@@ -6500,7 +6530,7 @@ final class WordPress {
 	static function requiredDefine(name:String, position:Position):String {
 		final value = Context.definedValue(name);
 		if (value == null || value.length == 0) {
-			Context.error("WordPressHx compiler define is missing: " + name, position);
+			PluginErrors.MissingCompilerValue.fail("This compile lacks " + name + ", which wphx passes to the Haxe compiler", position);
 		}
 		return value;
 	}
@@ -6508,7 +6538,7 @@ final class WordPress {
 	static function required(values:Map<String, String>, name:String, position:Position):String {
 		final value = values.get(name);
 		if (value == null) {
-			Context.error("WordPress.plugin option is missing: " + name, position);
+			PluginErrors.MissingPluginValue.fail("WordPress.plugin has no value for the plugin header field " + name, position);
 		}
 		return value;
 	}
