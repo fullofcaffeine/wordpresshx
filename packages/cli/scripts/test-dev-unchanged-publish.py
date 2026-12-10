@@ -6,8 +6,8 @@ Run it after `npm --prefix packages/cli run build`:
     python3 packages/cli/scripts/test-dev-unchanged-publish.py [<wphx executable>]
 
 The default executable is packages/cli/build/wphx.js, run with node.
-`scripts/examples/test-quick-start.sh` runs this script with the wphx it
-builds and links.
+CI runs this script in the dev-warm lane of the haxe job and in the
+node-range job.
 
 A comment or whitespace change in a Haxe file changes the source, so `wphx dev`
 builds again, but the generated plugin is usually the same bytes. After each

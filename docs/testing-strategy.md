@@ -329,8 +329,9 @@ job logs.
 The current R2/R4 topology is evidence-heavy but safe: no affected selector can
 skip a job. Optimization begins with attribution and observation, not removal.
 
-The `haxe` job in `repository.yml` runs six lanes in parallel, each with a
-15-minute timeout. Three of them share `scripts/scaffold/test-production.sh`,
+The `haxe` job in `repository.yml` runs eight lanes in parallel, each with a
+15-minute timeout; on a slow runner each should still finish in about 11
+minutes. Three of them share `scripts/scaffold/test-production.sh`,
 which takes lane names (`checks`, `core`, `rest`, `blocks`, `settings`,
 `markup`; no name runs all of them) and prints the setup time and each lane's
 time. `haxe (scaffold)` runs `checks core`, `haxe (plugins-rest-settings)` runs
@@ -338,14 +339,16 @@ time. `haxe (scaffold)` runs `checks core`, `haxe (plugins-rest-settings)` runs
 job repeats the shared setup (tools, downloads and one `wphx` build, about one
 minute), and every check runs in exactly one job. When one of these jobs
 nears its timeout, pair the lanes again from the printed times before raising
-the timeout.
+the timeout. `haxe (editor-dev)` and `haxe (dev-warm)` build `wphx` once each
+and run the checks of `wphx dev` that need no Docker, one step per check.
 
 Every job runs Node 22.17.0, the floor of the supported Node range. The
 `node-range` job runs `node (24.24.0)` and `node (26.1.0)` in parallel: each
 runs the README quick start on that Node with its npm 11, then
 `scripts/examples/test-node-range.py`, which compares Recipe Cards built there
 with a build on 22.17.0, byte for byte, and checks that Node 22.14.0, outside
-the range, gets a warning and not a failure.
+the range, gets a warning and not a failure. Then it runs four of the `wphx
+dev` checks of the dev lanes on that Node.
 
 ## Executable examples
 

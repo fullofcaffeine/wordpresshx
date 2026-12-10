@@ -21,17 +21,11 @@ set -euo pipefail
 # packages/cli/scripts/test-wphx-test.py then checks the other results of
 # `wphx test` with the same wphx, and
 # packages/cli/scripts/test-php-quality-reuse.py checks when `wphx build`
-# reuses the last passing PHP quality result,
+# reuses the last passing PHP quality result, and
 # packages/cli/scripts/test-diagnostic-positions.py that a Haxe error is
-# reported at its real file, line and column,
-# packages/cli/scripts/test-haxe-client.py that `wphx dev` sends its
-# compile-server requests with the Haxe binary behind the Lix shim,
-# packages/cli/scripts/test-dev-doctor.py that `wphx dev` checks its tools'
-# versions once, and again only when what they depend on changes,
-# packages/cli/scripts/test-dev-unchanged-publish.py that `wphx dev` publishes
-# nothing, and asks for no reload, when a save leaves the generation as it was,
-# and packages/cli/scripts/test-dev-php-quality.py that `wphx dev` lints
-# changed PHP before publishing and runs the full PHP quality gate after it.
+# reported at its real file, line and column. The checks of `wphx dev` that
+# need no Docker run as their own CI steps (the editor-dev and dev-warm lanes
+# of the haxe job, and the node-range job).
 #
 # `wphx dev` runs until it prints `✓ wordpress ready at <url>` and the admin
 # login under it. Its first build must say that it reused the PHP quality
@@ -48,7 +42,7 @@ set -euo pipefail
 # The README says the quick start takes under five minutes. The test prints
 # how long each README command took (for `wphx dev`, until the ready line)
 # and fails when they add up to more than 300 s. The checks the README does
-# not ask the reader to run (the new plugin, the four Python checks, the HTTP
+# not ask the reader to run (the new plugin, the three Python checks, the HTTP
 # checks and the cleanup) are not counted. The check runs once; it has no
 # retries.
 #
@@ -193,10 +187,6 @@ HAXE
 python3 "${repository_root}/packages/cli/scripts/test-wphx-test.py" "$(command -v wphx)"
 python3 "${repository_root}/packages/cli/scripts/test-php-quality-reuse.py" "$(command -v wphx)"
 python3 "${repository_root}/packages/cli/scripts/test-diagnostic-positions.py" "$(command -v wphx)"
-python3 "${repository_root}/packages/cli/scripts/test-haxe-client.py" "$(command -v wphx)"
-python3 "${repository_root}/packages/cli/scripts/test-dev-doctor.py" "$(command -v wphx)"
-python3 "${repository_root}/packages/cli/scripts/test-dev-unchanged-publish.py" "$(command -v wphx)"
-python3 "${repository_root}/packages/cli/scripts/test-dev-php-quality.py" "$(command -v wphx)"
 
 output="${test_root}/dev-output.txt"
 errors="${test_root}/dev-errors.txt"
