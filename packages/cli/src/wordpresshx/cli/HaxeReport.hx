@@ -13,16 +13,52 @@ class HaxeNote {
 	}
 }
 
-/** One error of a Haxe compiler's report: its position, if Haxe gave one, its message, and the `... ` lines that follow it. **/
+/**
+	One error of a Haxe compiler's report: its position, if Haxe gave one, its
+	message, and the `... ` lines that follow it.
+
+	A compile-time check of WordPressHx (`wordpresshx._internal.PluginErrors`)
+	writes its message as `WPHX7001: <problem>. Fix: <fix>.`; such an error
+	also has its `code`, its `problem` without the code and the fix, and its
+	`fix`. Only a message that starts with `WPHX`, four digits, a colon and a
+	space has a code; any other code-like text, such as the Gutenberg
+	profile's `WPX3207: ...`, stays part of the message.
+**/
 class HaxeError {
+	static final CODED = ~/^(WPHX[0-9]{4}): (.+)$/;
+	static inline final FIX = ". Fix: ";
+
 	public final position:Null<SourcePosition>;
+
+	/** The message as Haxe printed it. */
 	public final message:String;
+
+	/** The `WPHXnnnn` code at the start of the message, or null. */
+	public final code:Null<String>;
+
+	/** The message without its code and fix, ending with the problem's period; the whole message when it has no code. */
+	public final problem:String;
+
+	/** The sentence after `. Fix: ` in a message with a code, or null. */
+	public final fix:Null<String>;
+
 	public final notes:Array<HaxeNote>;
 
 	public function new(position:Null<SourcePosition>, message:String) {
 		this.position = position;
 		this.message = message;
 		this.notes = [];
+		if (CODED.match(message)) {
+			final rest = CODED.matched(2);
+			final fixAt = rest.lastIndexOf(FIX);
+			this.code = CODED.matched(1);
+			this.problem = fixAt < 0 ? rest : rest.substr(0, fixAt + 1);
+			this.fix = fixAt < 0 ? null : rest.substr(fixAt + FIX.length);
+		} else {
+			this.code = null;
+			this.problem = message;
+			this.fix = null;
+		}
 	}
 }
 

@@ -238,7 +238,7 @@ TRANSLATED_SAVES: dict[str, tuple[list[tuple[str, str]], list[tuple[str, str]], 
     "save view": (
         [TR_IMPORT, (SAVED_MESSAGE, '<p class="typed-note__message">{tr("Note")}</p>')],
         [],
-        "The save view of the block typed-news/note translates its text (tr, trn or __)",
+        'The save view of `typed-news/note` translates `"Note"`; the saved HTML would hold the editor\'s language',
         '{tr("Note")}',
     ),
     "deprecated save": (
@@ -248,7 +248,7 @@ TRANSLATED_SAVES: dict[str, tuple[list[tuple[str, str]], list[tuple[str, str]], 
             "\t\t\t\tsave: NoteViews.save,\n\t\t\t\tdeprecations: [\n\t\t\t\t\tBlocks.deprecated(Note, {version: \"0.9.0\", "
             "save: NoteViews.oldSave, migrate: (old:Note) -> old})\n\t\t\t\t]\n",
         )],
-        "A deprecated save view of the block typed-news/note translates its text (tr, trn or __)",
+        'A deprecated save view of `typed-news/note` translates `"Old note"`; the saved HTML would hold the editor\'s language',
         '{tr("Old note")}',
     ),
     # Editor code may call tr in an initializer, but the value would land in the saved HTML.
@@ -259,7 +259,7 @@ TRANSLATED_SAVES: dict[str, tuple[list[tuple[str, str]], list[tuple[str, str]], 
             (SAVED_MESSAGE, '<p class="typed-note__message">{LABEL}</p>'),
         ],
         [],
-        "The save view of the block typed-news/note reads NoteViews.LABEL, whose initializer translates its text (tr, trn or __)",
+        'The save view of `typed-news/note` reads `NoteViews.LABEL`, whose initializer translates `"Static label"`',
         'tr("Static label")',
     ),
 }
@@ -286,7 +286,11 @@ def check_translated_saves(runtime: Runtime, project: Path) -> list[str]:
         event = next(value for value in runtime.command(project, "build", expected=6) if value.get("event") == "diagnostic")
         failure = event["payload"]["diagnostic"]
         assert message in failure["message"], (case, failure)
-        assert "store the text in an attribute, or use Blocks.dynamicBlock" in failure["message"], (case, failure)
+        # The check's own code and fix (PluginErrors.TranslatedSaveView).
+        assert failure["code"] == "WPHX7864", (case, failure)
+        assert failure["remediations"] == [
+            "Make the text the default of a block attribute, and print that attribute in the save view."
+        ], (case, failure)
         assert f"src/typed/news/editor/NoteViews.hx:{line}:" in failure["message"], (case, failure)
         assert output_snapshot(project) == before, f"{case} changed the generated output"
         runtime.no_write += 1

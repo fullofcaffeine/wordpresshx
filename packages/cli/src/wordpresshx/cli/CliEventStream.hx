@@ -1,11 +1,15 @@
 package wordpresshx.cli;
 
 import js.node.Crypto;
+import wordpresshx.cli.HaxeReport.HaxeError;
 import wordpresshx.cli.SourcePosition.SourceOrigin;
 import wordpresshx.cli.closedjson.JsonValue;
 
 /** Canonical JSONL event stream with a compact human rendering. */
 class CliEventStream {
+	/** Where the CLI README explains each code of the compile-time checks; the code in lowercase is its anchor. */
+	public static inline final CHECK_REFERENCE = "https://github.com/fullofcaffeine/wordpresshx/blob/main/packages/cli/README.md#";
+
 	final command:String;
 	final json:Bool;
 	final runId:String;
@@ -124,20 +128,27 @@ class CliEventStream {
 
 	public function diagnostic(failure:CliFailure, profile:String, ?buildId:String, severity:String = "error"):Void {
 		final remediations = failure.remediations.length == 0 ? ["Run wphx doctor for the exact failing contract."] : failure.remediations;
+		final primary = failure.primary;
+		final primaryCode = primary == null ? null : primary.code;
+		// A compile-time check of the project API wrote its code and fix into its report, and the failure took them (CliFailure).
+		final checked = primary != null && primaryCode != null && primary.fix != null;
 		if (json) {
 			final fields:Map<String, JsonValue> = [
 				"code" => CliJson.text(failure.code),
 				"severity" => CliJson.text(severity),
 				"message" => CliJson.text(failure.message),
+				"problem" => CliJson.text(primary == null ? failure.message : primary.problem),
 				"profile" => CliJson.text(profile),
 				"remediations" => CliJson.texts(remediations),
-				"reference" => CliJson.text("wphx doctor")
+				"reference" => CliJson.text(primaryCode != null ? CHECK_REFERENCE + primaryCode.toLowerCase() : "wphx doctor")
 			];
 			final source = sourceJson(failure);
 			if (source != null) {
 				fields.set("source", source);
 			}
-			final primary = failure.primary;
+			if (failure.compilerErrors.length > 0) {
+				fields.set("errors", CliJson.array([for (error in failure.compilerErrors) errorJson(error)]));
+			}
 			if (primary != null && primary.notes.length > 0) {
 				fields.set("notes", CliJson.array([
 					for (note in primary.notes) {
@@ -162,16 +173,24 @@ class CliEventStream {
 		final heading = label + failure.code + " [" + failure.stage + "]: ";
 		final errors = failure.compilerErrors;
 		if (errors.length > 0) {
-			// One line per compiler error, `path:line:column: message`, so terminals and editors link it.
+			// One line per compiler error, `path:line:column: message`, so terminals and editors link it. An error with a
+			// code shows its problem, with the code where the heading does not give it, and its own fix under it.
 			for (index in 0...errors.length) {
 				final error = errors[index];
 				final position = error.position;
-				stderr.write((position == null ? "" : position.label() + ": ") + (index == 0 ? heading : "") + error.message + "\n");
+				final code = error.code;
+				final text = code == null ? error.message : index == 0
+					&& code == failure.code ? error.problem : code + ": " + error.problem;
+				stderr.write((position == null ? "" : position.label() + ": ") + (index == 0 ? heading : "") + text + "\n");
 				for (note in error.notes) {
 					// A note at another place, such as `Base field is defined here`, keeps its own position.
 					final at = note.position;
 					final shown = at != null && (position == null || !at.equals(position));
 					stderr.write("  ... " + (shown ? at.label() + ": " : "") + note.message + "\n");
+				}
+				final fix = error.fix;
+				if (fix != null) {
+					stderr.write("  fix: " + fix + "\n");
 				}
 			}
 		} else {
@@ -180,9 +199,32 @@ class CliEventStream {
 				stderr.write("  at " + failure.relativePath + "\n");
 			}
 		}
-		for (remediation in remediations) {
-			stderr.write("  fix: " + remediation + "\n");
+		// A check's fix is printed under its error above; any other failure ends with its stage's fixes.
+		if (!checked) {
+			for (remediation in remediations) {
+				stderr.write("  fix: " + remediation + "\n");
+			}
 		}
+	}
+
+	/** One compiler error for machine output: its message, the code, problem, fix and README reference of a compile-time check, and its position. */
+	static function errorJson(error:HaxeError):JsonValue {
+		final fields:Map<String, JsonValue> = ["message" => CliJson.text(error.message)];
+		final code = error.code;
+		final fix = error.fix;
+		if (code != null) {
+			fields.set("code", CliJson.text(code));
+			fields.set("problem", CliJson.text(error.problem));
+			fields.set("reference", CliJson.text(CHECK_REFERENCE + code.toLowerCase()));
+		}
+		if (fix != null) {
+			fields.set("fix", CliJson.text(fix));
+		}
+		final position = error.position;
+		if (position != null) {
+			fields.set("source", positionJson(position));
+		}
+		return CliJson.object(fields);
 	}
 
 	/**
