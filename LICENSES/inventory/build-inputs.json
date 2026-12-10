@@ -768,11 +768,11 @@
       ]
     },
     {
-      "id": "haxelib:genes-ts@1.41.4#bb6930d3ad5d9c0f",
+      "id": "haxelib:genes-ts@2.4.0#63c15fad16ac1d42",
       "ecosystem": "haxelib",
       "name": "genes-ts",
-      "version": "1.41.4",
-      "resolution": "git:98a51bdb7a5a1e31002b9ba47855d41905ea48ef#tree=9c62fb279029eeafbf18a37cbab632b46ecd96bc",
+      "version": "2.4.0",
+      "resolution": "git:1514054e6b4f2f27c27f7175e74bb8353eceb98f#tree=c78a6d28eaf53b649932f12e44a259638cdaf24c",
       "declaredLicenses": [
         "MIT"
       ],
@@ -781,7 +781,7 @@
       "publicationDecision": "not-a-final-artifact-conclusion",
       "reviewBindings": [],
       "exactLicenseEvidenceIds": [
-        "genes-ts-1.41.4"
+        "genes-ts-2.4.0"
       ],
       "observedIn": [
         {
@@ -79248,11 +79248,11 @@
       ]
     },
     {
-      "id": "wordpresshx-project-lock:compiler.genes@1.41.4#e7289738bb0cf5da",
+      "id": "wordpresshx-project-lock:compiler.genes@2.4.0#06898fafe2f71987",
       "ecosystem": "wordpresshx-project-lock",
       "name": "compiler.genes",
-      "version": "1.41.4",
-      "resolution": "git:https://github.com/fullofcaffeine/genes-ts@98a51bdb7a5a1e31002b9ba47855d41905ea48ef#tree=9c62fb279029eeafbf18a37cbab632b46ecd96bc",
+      "version": "2.4.0",
+      "resolution": "git:https://github.com/fullofcaffeine/genes-ts@1514054e6b4f2f27c27f7175e74bb8353eceb98f#tree=c78a6d28eaf53b649932f12e44a259638cdaf24c",
       "declaredLicenses": [
         "NOASSERTION"
       ],
