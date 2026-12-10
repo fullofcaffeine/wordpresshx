@@ -93,12 +93,14 @@ class WatchGraph {
 		Call `callback` once the subscriptions report events.
 
 		On macOS, Node watches every directory through one FSEvents stream per
-		process. Each subscription made or closed makes libuv stop that stream
-		and start a new one on another thread, after `fs.watch` has returned.
-		Until the new stream runs, no subscription reports anything, and a
-		change made in that time raises no event at all. The gap is usually a
-		few milliseconds, but under heavy load a save made about a second
-		after the subscriptions was lost, and nothing reports the gap's end.
+		process. Each new subscription makes libuv stop that stream and start a
+		new one on another thread, after `fs.watch` has returned (closing a
+		subscription restarts it too, but before `close` returns). Until the
+		new stream runs, no subscription reports anything, and a change made in
+		that time raises no event at all. The gap is usually a few milliseconds
+		(up to about 70 ms measured on a loaded Mac), but under heavy load a
+		save made about a second after the subscriptions was lost, and nothing
+		reports the gap's end.
 
 		So the check subscribes, after every other subscription, to a new
 		directory of its own outside the project, and writes a file there until
@@ -110,18 +112,17 @@ class WatchGraph {
 		confirms it.
 
 		When the check cannot run, or sees nothing after 500 writes (10 s while
-		wphx dev is idle), `callback` runs anyway; a check that sees nothing
-		reports the problem.
+		wphx dev is idle), `callback` runs anyway and the problem is reported.
 	**/
 	public function whenLive(callback:Void->Void):Void {
 		if (closed) {
 			return;
 		}
 		liveCallbacks.push(callback);
-		startProbe();
+		startProbe(true);
 	}
 
-	function startProbe():Void {
+	function startProbe(retry:Bool):Void {
 		stopProbe(true);
 		probeSequence++;
 		final sequence = probeSequence;
@@ -130,7 +131,7 @@ class WatchGraph {
 			probeRoot = parent;
 			if (StringTools.startsWith(Fs.realpathSync(parent) + Path.sep, Fs.realpathSync(root) + Path.sep)) {
 				// Inside the project, a stream from before the latest subscription also watches the check's directory.
-				live();
+				unconfirmed("the temporary directory is inside the project");
 				return;
 			}
 			final directory = Path.join(parent, Std.string(sequence));
@@ -140,9 +141,9 @@ class WatchGraph {
 					live();
 				}
 			});
-			watcher.on(FSWatcherEvent.Error, _ -> {
+			watcher.on(FSWatcherEvent.Error, error -> {
 				if (sequence == probeSequence) {
-					live();
+					unconfirmed(error.message);
 				}
 			});
 			probeWatcher = watcher;
@@ -153,7 +154,7 @@ class WatchGraph {
 				try {
 					Fs.writeFileSync(file, Std.string(writes));
 				} catch (_:haxe.Exception) {
-					live();
+					unconfirmed("its file could not be written");
 				}
 			};
 			final timer = new Timer(PROBE_INTERVAL_MS);
@@ -163,13 +164,27 @@ class WatchGraph {
 					write();
 					return;
 				}
-				onProblem("file events did not arrive within 10 s of new watch subscriptions; a save made before they arrive may go unnoticed");
-				live();
+				unconfirmed("no file event arrived within 10 s");
 			};
 			write();
 		} catch (_:haxe.Exception) {
-			live();
+			// A cleaner of temporary files may have removed the check's directory: make a new one, once.
+			stopProbe(true);
+			removeProbeRoot();
+			if (retry) {
+				startProbe(false);
+			} else {
+				unconfirmed("a temporary directory could not be watched");
+			}
 		}
+	}
+
+	/** Run the waiting callbacks without a confirmed event, and say so. */
+	function unconfirmed(reason:String):Void {
+		onProblem("wphx dev could not confirm that its new watch subscriptions report file events ("
+			+ reason
+			+ "); a save made in the next moments may go unnoticed");
+		live();
 	}
 
 	/** The check is over: run the waiting callbacks. The check's subscription stays until the next check, since closing it would restart the stream. */
@@ -179,6 +194,16 @@ class WatchGraph {
 		liveCallbacks = [];
 		for (callback in callbacks) {
 			callback();
+		}
+	}
+
+	function removeProbeRoot():Void {
+		final parent = probeRoot;
+		if (parent != null) {
+			try {
+				Fs.rmdirSync(parent);
+			} catch (_:haxe.Exception) {}
+			probeRoot = null;
 		}
 	}
 
@@ -219,13 +244,7 @@ class WatchGraph {
 		closed = true;
 		liveCallbacks = [];
 		stopProbe(true);
-		final parent = probeRoot;
-		if (parent != null) {
-			try {
-				Fs.rmdirSync(parent);
-			} catch (_:haxe.Exception) {}
-			probeRoot = null;
-		}
+		removeProbeRoot();
 		final paths = [for (absolute in watchers.keys()) absolute];
 		paths.sort(ProjectJson.compareText);
 		for (absolute in paths) {

@@ -419,15 +419,16 @@ A new file-system subscription does not report changes at once. On macOS,
 Node watches all directories through one FSEvents stream, and each new
 subscription restarts that stream after the call returns. Until the stream
 runs again, a save raises no event at all. The gap is usually a few
-milliseconds, but under heavy load a save made about a second after
-`watch-ready` was lost. So whenever `wphx dev` changes its subscriptions, it
-writes a file in a private temporary directory that it also watches, until
-that subscription reports the write. Then it reads its inputs again, and
-builds a change it finds there as if the watcher had reported it.
-`watch-ready` comes only after that check, so the watcher reports a save made
-after it. If no event arrives within 10 s, `wphx dev` warns (`WPHX2100`) and
-goes on. `packages/cli/scripts/test-dev-watch-start.py` checks this with a
-stand-in for `fs.watch` whose gap lasts 5 s.
+milliseconds (up to about 70 ms measured on a loaded Mac), but under heavy
+load a save made about a second after `watch-ready` was lost. So whenever
+`wphx dev` changes its subscriptions, it writes a file in a private temporary
+directory that it also watches, until that subscription reports the write.
+Then it reads its inputs again, and builds a change it finds there as if the
+watcher had reported it. `watch-ready` comes only after that check, so a save
+made after it is built: the watcher reports it, or the next such read finds
+it. If the check cannot run, or sees no event within 10 s, `wphx dev` warns
+(`WPHX2100`) and goes on. `packages/cli/scripts/test-dev-watch-start.py`
+checks this with a stand-in for `fs.watch` whose gap lasts 5 s.
 
 After each rebuild, `wphx dev` compares what it built with the live
 generation (whose bytes it first checks against the manifest):

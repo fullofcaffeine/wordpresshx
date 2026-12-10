@@ -184,7 +184,7 @@ class DevEngine {
 		try {
 			attempt = ProjectLoader.resolve(ProjectLoader.discover(context.bootstrap.root), invocation.profile);
 			if (watcher.refresh(attempt)) {
-				// A save made from the read above until the changed subscriptions report events raised no event.
+				// A save made from the read above until the changed subscriptions report events may have raised no event.
 				watcher.whenLive(checkInputs);
 			}
 		} catch (failure:CliFailure) {
@@ -454,7 +454,7 @@ class DevEngine {
 		try {
 			final latest = ProjectLoader.resolve(ProjectLoader.discover(attempt.bootstrap.root), invocation.profile);
 			if (watcher.refresh(latest)) {
-				// A save made from the read above until the changed subscriptions report events raised no event.
+				// A save made from the read above until the changed subscriptions report events may have raised no event.
 				watcher.whenLive(checkInputs);
 			}
 			if (latest.fingerprint() != attempt.fingerprint()) {
@@ -466,7 +466,9 @@ class DevEngine {
 			}
 		} catch (_:Exception) {
 			try {
-				watcher.refresh(attempt);
+				if (watcher.refresh(attempt)) {
+					watcher.whenLive(checkInputs);
+				}
 			} catch (_:Exception) {}
 		}
 		building = false;
@@ -493,7 +495,9 @@ class DevEngine {
 				schedulePending();
 			}
 		} catch (_:Exception) {
-			// The next file event or build reports the problem.
+			// A save that broke the project may have raised no event: build it as a change, so that flush reports the problem.
+			pending.set("wordpress-hx.json", true);
+			schedulePending();
 		}
 	}
 
