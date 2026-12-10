@@ -11,6 +11,8 @@ import js.node.Crypto;
 	times per build; `haxe.crypto.Sha256`, a pure JavaScript implementation,
 	cost about 30 ms of each `wphx dev` save on a small plugin, plus garbage
 	collection. The digests are the same bytes as before (see `ofText`).
+	The ownership runtime (OwnershipJson) keeps `haxe.crypto.Sha256`: its
+	imports are an audited boundary (scripts/ownership/check-isolation.py).
 **/
 class Sha256Digest {
 	public static function ofBytes(bytes:Buffer):String {

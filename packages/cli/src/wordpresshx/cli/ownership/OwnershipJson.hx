@@ -1,9 +1,9 @@
 package wordpresshx.cli.ownership;
 
 import haxe.Json;
+import haxe.crypto.Sha256;
 import js.Syntax;
 import js.node.Buffer;
-import wordpresshx.cli.Sha256Digest;
 import wordpresshx.cli.closedjson.JsonParser;
 import wordpresshx.cli.closedjson.JsonParser.JsonParseError;
 import wordpresshx.cli.closedjson.JsonValue;
@@ -41,8 +41,14 @@ class OwnershipJson {
 		return JsonParser.parse(encode(value));
 	}
 
+	/**
+		SHA-256 in pure Haxe, not Node's hash (Sha256Digest): this module is part
+		of the ownership runtime, whose emitted imports
+		scripts/ownership/check-isolation.py audits, and Node's crypto is not
+		among the imports allowed here.
+	**/
 	public static function digest(buffer:Buffer):String {
-		return Sha256Digest.ofBytes(buffer);
+		return Sha256.make(buffer.hxToBytes()).toHex().toLowerCase();
 	}
 
 	public static function digestValue(value:JsonValue):String {
