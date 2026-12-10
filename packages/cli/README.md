@@ -788,10 +788,14 @@ type what is written; they check, collect and write nothing. The editor's
 diagnostics request is a full compile: it runs every check and reports a
 mistake with its `WPHX7nnn` code, as `wphx check` does.
 
-The editor compile, which Genes runs for the `blocks` and `editor` lists,
-types those entries through the Gutenberg builder as in a build, so a name
-that only a block's own type resolves, such as `category: Widgets`, has its
-type there. In the server compile that name has no type.
+The server compile types only what it owns: all of a hook, a route or a
+settings page, and a block's attributes class and its `render` and `load`
+functions. The editor compiles, which Genes runs for the `blocks` and
+`editor` lists, type those entries through the Gutenberg builder as in a
+build. So a block's edit view, a name that only a block's own type
+resolves, such as `category: Widgets`, and an editor entry have their types
+in an editor compile; in the server compile a request there answers with
+nothing.
 
 The callback of `Hook.action` and `Hook.filter` is an optional argument, so
 that Haxe accepts an entry that is still being typed. An entry without a
@@ -803,8 +807,9 @@ arguments" until the options are written (`wordpresshx-sdk-plan.6.52`).
 What checks it: `packages/cli/scripts/test-display-requests.py` sends these
 requests in the JSON-RPC form that the VS Code Haxe extension uses, each to
 its own Haxe process, to a plugin with five `hooks` entries, a route, a
-settings page and an activation callback, and to the blocks and editor
-entries of `test/editor-entry` in both compiles. It compares each answer
+settings page and an activation callback, and to the blocks and the
+sidebar of `test/editor-entry` in the server compile and the editor
+compiles. It compares each answer
 with a hand-written one, checks that no display request writes the plugin
 plan, and checks that the diagnostics request reports a filter callback
 without the filtered value. An editor still needs the project API on its

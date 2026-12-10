@@ -1283,6 +1283,10 @@ final class WordPress {
 		stubbed module.
 	**/
 	static function checkStubUse(types:Array<ModuleType>):Void {
+		// A display request that finds nothing at the cursor, and every usages request, reach this with code typed as written.
+		if (isDisplayRequest()) {
+			return;
+		}
 		final roots = Context.definedValue("wordpress-hx-source-roots");
 		final sourceRoots = roots == null ? [] : roots.split(",");
 		for (type in types) {
@@ -1450,11 +1454,13 @@ final class WordPress {
 	/**
 		`WordPress.plugin` in a display request of a server compile: the
 		options typed as `PluginOptions`, so that the editor completes option
-		names and each declaration in a list types its arguments
-		(`displayed`); nothing is collected, checked or written. The editor
-		compile keeps `editorPlugin`, which types the `blocks` and `editor`
-		entries through the Gutenberg builder, so that their options have
-		their types there.
+		names, and each declaration in a list types the arguments that the
+		server compile owns (`displayed`): all of a hook, route or settings
+		page, a block's attributes class and its `render` and `load`, and
+		nothing of an editor entry. Nothing is collected, checked or
+		written. The editor compile keeps `editorPlugin`, which types the
+		`blocks` and `editor` entries through the Gutenberg builder, so that
+		their options have their types there.
 	**/
 	static function displayedPlugin(options:Null<Expr>):Expr {
 		final definition = macro({target: wordpresshx.WordPress.WordPressTarget.Plugin} : wordpresshx.WordPress.PluginDefinition);
@@ -1480,6 +1486,15 @@ final class WordPress {
 		];
 		statements.push(marker);
 		return macro $b{statements};
+	}
+
+	/** The values of the fields `names` of `options`, an object literal; none for options of another shape. */
+	static function optionValues(options:Null<Expr>, names:Array<String>):Array<Null<Expr>> {
+		return switch options == null ? null : options.expr {
+			case EObjectDecl(fields): [for (field in fields) if (names.indexOf(field.field) >= 0) field.expr];
+			case EDisplay(inner, _) | EParenthesis(inner): optionValues(inner, names);
+			case _: [];
+		};
 	}
 
 	/** `<entry package>.editor`, the browser package of the views. */
@@ -1597,7 +1612,8 @@ final class WordPress {
 	**/
 	public static function collectBlock(isDynamic:Bool, attributesExpr:Expr, optionsExpr:Expr):Expr {
 		if (isDisplayRequest() && !isEditorCompile()) {
-			return displayed([attributesExpr, optionsExpr], macro wordpresshx.WordPress.BlockRegistration.collected);
+			// What the server compile owns: the attributes and the server functions. The editor compile types the rest.
+			return displayed([attributesExpr].concat(optionValues(optionsExpr, ["render", "load"])), macro wordpresshx.WordPress.BlockRegistration.collected);
 		}
 		final label = isDynamic ? "Blocks.dynamicBlock" : "Blocks.staticBlock";
 		final blocks = blockCollection;
@@ -2380,7 +2396,8 @@ final class WordPress {
 	**/
 	public static function collectEditorEntry(kind:PluginEditorKind, target:Expr, optionsExpr:Null<Expr>):Expr {
 		if (isDisplayRequest() && !isEditorCompile()) {
-			return displayed([target, optionsExpr], macro wordpresshx.WordPress.EditorRegistration.collected);
+			// An editor entry is browser code, which only the editor compile types.
+			return macro wordpresshx.WordPress.EditorRegistration.collected;
 		}
 		final label = "Editor." + kind;
 		final entries = editorCollection;
@@ -6982,6 +6999,10 @@ final class WordPress {
 	}
 
 	static function checkMarkupBoundary(pack:String, types:Array<ModuleType>):Void {
+		// A display request that finds nothing at the cursor, and every usages request, reach this with code typed as written.
+		if (isDisplayRequest()) {
+			return;
+		}
 		final roots = Context.definedValue("wordpress-hx-source-roots");
 		final sourceRoots = roots == null ? [] : roots.split(",");
 		for (type in types) {

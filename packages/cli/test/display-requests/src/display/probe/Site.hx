@@ -6,8 +6,9 @@ import wordpresshx.WordPress;
 /**
 	The plugin that test-display-requests.py asks about, as an editor does:
 	hover, completion, signature help, definitions and usages in the entries
-	of its hooks list. The other options are there so that a display request
-	types every kind of declaration.
+	of its hooks list. The route, the settings page and the activation
+	callback are there so that a display request types those declarations
+	too; test/editor-entry has the blocks and editor entries.
 **/
 final class Site {
 	public static final definition = WordPress.plugin({

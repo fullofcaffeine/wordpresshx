@@ -53,11 +53,16 @@ both of wphx's compiles of it:
 - the server typing compile, with the markup package's signatures and the
   editor package as stand-ins (CompilerRunner.serverArguments): hover on a
   hook callback and on a block's render function, and completion after
-  `Blocks.`;
-- the editor compile, with test-editor-entry.py's arguments, which are
-  PluginEditorBuild.compile's: hover on a block's edit view and on its
-  `category`, which only the block's own type resolves, and the definition
-  of that category.
+  `Blocks.`. Hover on what only the editor compile types (blank space and
+  `category: Widgets` inside a block's options, and an editor entry's view)
+  answers with no item and no error: it reaches the checks that run after
+  typing, and those of the stand-ins and the markup package must not report
+  code that a display request typed as written;
+- the two editor compiles, with test-editor-entry.py's arguments, which are
+  PluginEditorBuild.compile's: in the block script's, hover on a block's
+  edit view and on its `category`, which only the block's own type resolves,
+  and the definition of that category; in the editor extensions script's,
+  hover on a sidebar's view.
 """
 
 from __future__ import annotations
@@ -301,6 +306,11 @@ class Requests:
             actual = (field["name"], shown(field["type"])) if field is not None else (item["kind"], json.dumps(item.get("args"))[:200])
         self.expect(name, actual, expected, output)
 
+    def nothing(self, compile: Compile, name: str, offset: int) -> None:
+        """A hover that finds nothing at the cursor: Haxe answers with no item, and prints no error."""
+        result, output = self.rpc(compile, "display/hover", offset)
+        self.expect(name, result, None, output)
+
     def completion(self, compile: Compile, name: str, offset: int, expected: set[str], contents: str | None = None) -> None:
         result, output = self.rpc(compile, "display/completion", offset, contents)
         actual = None if result is None else {item["args"]["field"]["name"] for item in result["items"] if item["kind"] == "ClassField"}
@@ -468,6 +478,9 @@ def check_blocks(requests: Requests, scratch: Path) -> None:
     requests.completion(
         server, "server compile: completion after `Blocks.`", at("Blocks.dynamicBlock(Banner", "dynamicBlock", 0, SHOP_SOURCE), BLOCKS_MEMBERS
     )
+    requests.nothing(server, "server compile: hover on blank space in a block's options", at('\t\t\t\ttitle: "Banner"', "title", -1, SHOP_SOURCE))
+    requests.nothing(server, "server compile: hover on a block's category", at("category: Widgets", "Widgets", 3, SHOP_SOURCE))
+    requests.nothing(server, "server compile: hover on an editor entry's view", at("Editor.sidebar(Panel.render", "render", 2, SHOP_SOURCE))
     exists = plan.exists()
     requests.expect("server compile: no display request writes the plugin plan", exists, False, "")
 
@@ -488,6 +501,18 @@ def check_blocks(requests: Requests, scratch: Path) -> None:
     )
     requests.hover(
         editor, "editor compile: hover on a block's category", at(category, "Widgets", 3, SHOP_SOURCE), ("Widgets", "wordpress.hx.gutenberg.block.BlockCategory")
+    )
+    extensions_output = scratch / "extensions"
+    (extensions_output / "tsx").mkdir(parents=True)
+    (extensions_output / "metadata").mkdir()
+    extensions = Compile(
+        editor_entry.lix_haxe(), lambda retype: editor_entry.arguments("shop.Site", api, extensions_output, True), GUTENBERG, SHOP_SITE
+    )
+    requests.hover(
+        extensions,
+        "editor extensions compile: hover on a sidebar's view",
+        at("Editor.sidebar(Panel.render", "render", 2, SHOP_SOURCE),
+        ("render", "() -> wordpress.hx.gutenberg.react.ReactNode"),
     )
     requests.locations(
         editor,
