@@ -313,7 +313,9 @@ final class Blocks {
 
 	/** An earlier saved form of a static block, listed only in its `deprecations`. */
 	public static macro function deprecated(attributes:Expr, options:Expr):Expr {
-		return Context.error("Blocks.deprecated is listed only in the deprecations of a Blocks.staticBlock", Context.currentPos());
+		return
+			PluginErrors.DeprecatedOutsideStaticBlock.fail("`Blocks.deprecated` is called outside the `deprecations` of a `Blocks.staticBlock`, so it describes no block",
+				Context.currentPos());
 	}
 }
 
@@ -1442,11 +1444,16 @@ final class WordPress {
 		return Context.defined("wordpress-hx-editor-extensions");
 	}
 
+	/** A block declaration to show in a fix. */
+	static inline final BLOCK_EXAMPLE = "Blocks.staticBlock(Note, {title: \"Note\", category: Text, edit: NoteViews.edit, save: NoteViews.save})";
+
 	static function collectBlocks(expression:Expr):Array<Collected<PluginBlock>> {
-		final message = "Each WordPress.plugin blocks entry must be exactly one Blocks.dynamicBlock or Blocks.staticBlock call";
 		final entries = switch expression.expr {
 			case EArrayDecl(values): values;
-			case _: Context.error("WordPress.plugin blocks must be an inline array of Blocks.dynamicBlock and Blocks.staticBlock calls", expression.pos);
+			case _:
+				final written = PluginError.quote(ExprTools.toString(expression));
+				PluginErrors.ListNotArrayLiteral.fail("`blocks` is `" + written + "`, not an array literal", "blocks", "blocks: [" + BLOCK_EXAMPLE + "]",
+					expression.pos);
 		};
 		final blocks:Array<Collected<PluginBlock>> = [];
 		for (entry in entries) {
@@ -1460,7 +1467,10 @@ final class WordPress {
 					continue;
 				}
 			}
-			Context.error(message, entry.pos);
+			PluginErrors.ListEntryNotDeclaration.fail("`blocks` entry `"
+				+ PluginError.quote(ExprTools.toString(entry))
+				+ "` is not a `Blocks.dynamicBlock` or `Blocks.staticBlock` call",
+				BLOCK_EXAMPLE, entry.pos);
 		}
 		return blocks;
 	}
@@ -1490,51 +1500,63 @@ final class WordPress {
 	**/
 	public static function collectBlock(isDynamic:Bool, attributesExpr:Expr, optionsExpr:Expr):Expr {
 		final label = isDynamic ? "Blocks.dynamicBlock" : "Blocks.staticBlock";
+		final other = isDynamic ? "Blocks.staticBlock" : "Blocks.dynamicBlock";
 		final blocks = blockCollection;
 		if (blocks == null) {
-			Context.error(label + " must be listed in WordPress.plugin({blocks: [...]})", Context.currentPos());
+			PluginErrors.DeclarationOutsideList.fail("`" + label + "` is called outside the `blocks` of `WordPress.plugin`, so it registers no block", label,
+				"blocks", Context.currentPos());
 		}
-		final fields = blockOptionFields(optionsExpr, label);
-		final staticLoad = isDynamic ? null : fields.get("load");
-		if (staticLoad != null) {
-			Context.error(label
-				+
-				" has no load: a static block shows the HTML its save view stored in the post, so the server reads no data for it; use Blocks.dynamicBlock with load and render",
-				staticLoad.pos);
-		}
-		for (name in (isDynamic ? ["save", "deprecations"] : ["render"])) {
-			final misplaced = fields.get(name);
+		// The attributes class as written, which names the views in a fix.
+		final className = writtenName(attributesExpr, "Card");
+		final fields = blockOptionFields(optionsExpr, label, isDynamic, className);
+		final misplacedReasons = isDynamic ? [
+			"save" => "WordPress renders a dynamic block on every page view, so it saves no HTML",
+			"deprecations" => "WordPress renders a dynamic block on every page view, so it saves no HTML"
+		] : [
+			"load" => "a static block shows the HTML that its save view stored in the post, so the server reads no data for it",
+			"render" => "a static block shows the HTML that its save view stored in the post"
+			];
+		for (option in (isDynamic ? ["save", "deprecations"] : ["load", "render"])) {
+			final misplaced = fields.get(option);
 			if (misplaced != null) {
-				Context.error(isDynamic ? label
-					+ " has no "
-					+ name
-					+
-					": the server renders a dynamic block on every page view, so it saves no HTML; use Blocks.staticBlock for a block that saves its HTML" : label
-					+ " has no render: a static block shows the HTML its save view stored in the post; use Blocks.dynamicBlock for a block the server renders",
+				PluginErrors.OptionOfOtherBlockKind.fail("`" + label + "` sets `" + option + "`, but " + misplacedReasons.get(option), other, option,
 					misplaced.pos);
 			}
 		}
-		for (name in ["edit"].concat((isDynamic ? ["render"] : ["save"]))) {
-			if (!fields.exists(name)) {
-				Context.error(label + " needs " + name + (name == "render" ? ", the markup function that writes the block's HTML on the server" : ""),
-					optionsExpr.pos);
+		final required = [
+			"edit" => "the view that the editor shows",
+			"render" => "the markup function that writes the block's HTML",
+			"save" => "the view that writes the HTML stored in the post"
+		];
+		for (option in ["edit"].concat((isDynamic ? ["render"] : ["save"]))) {
+			if (!fields.exists(option)) {
+				PluginErrors.BlockOptionMissing.fail("`"
+					+ label
+					+ "` sets no `"
+					+ option
+					+ "`, "
+					+ required.get(option), option,
+					option
+					+ ": "
+					+ className
+					+ "Views."
+					+ option, optionsExpr.pos);
 			}
 		}
 		final owner = blockAttributesClass(attributesExpr, label, isDynamic);
 		final nameExpr = fields.get("name");
 		final name = blockName(owner, attributesExpr, nameExpr, label);
 		final namePosition = nameExpr == null ? attributesExpr.pos : nameExpr.pos;
-		final directory = name.substr(name.indexOf("/") + 1);
+		final directory = blockDirectory(name);
 		for (existing in blocks) {
 			if (existing.value.name == name) {
-				Context.error("Two blocks are named " + name + "; WordPress registers one block per name, so give one of them another name with name: \"...\"",
-					namePosition);
+				PluginErrors.BlockNameTaken.fail("Two blocks are named `" + name + "`, and WordPress registers one block per name",
+					freeBlockName(blocks, name), namePosition);
 			}
-			final existingDirectory = existing.value.name.substr(existing.value.name.indexOf("/") + 1);
-			if (existingDirectory == directory) {
-				Context.error("The blocks " + existing.value.name + " and " + name + " would share the directory blocks/" + directory
-					+ "; give one of them another name after the slash",
-					namePosition);
+			if (blockDirectory(existing.value.name) == directory) {
+				PluginErrors.BlockNameTaken.fail("Blocks `" + existing.value.name + "` and `" + name + "` both end in `" + directory
+					+ "`, which names the block's directory `blocks/" + directory + "`",
+					freeBlockName(blocks, name), namePosition);
 			}
 		}
 		var attributes:Array<PluginHookParameter> = [];
@@ -1548,14 +1570,14 @@ final class WordPress {
 			for (existing in blocks) {
 				if (existing.value.render != null
 					&& PhpTargetRules.adapterMethodKey(PhpTargetRules.renderMethod(existing.value.name)) == method) {
-					Context.error("The dynamic blocks "
+					PluginErrors.BlockNameTaken.fail("The dynamic blocks `"
 						+ existing.value.name
-						+ " and "
+						+ "` and `"
 						+ name
-						+ " would share the PHP render adapter "
+						+ "` would both be rendered by the method `"
 						+ PhpTargetRules.renderMethod(name)
-						+ "; PHP method names are case-insensitive, so give one of them another name",
-						namePosition);
+						+ "` of the generated PHP, which ignores letter case in method names",
+						freeBlockName(blocks, name), namePosition);
 				}
 			}
 		}
@@ -1572,6 +1594,37 @@ final class WordPress {
 		return macro wordpresshx.WordPress.BlockRegistration.collected;
 	}
 
+	/** The last name in `expression` as written, such as `Card` in `blocks.Card`, or `fallback` when it is no name. */
+	static function writtenName(expression:Expr, fallback:String):String {
+		return switch expression.expr {
+			case EConst(CIdent(name)) | EField(_, name): name;
+			case EParenthesis(inner): writtenName(inner, fallback);
+			case _: fallback;
+		};
+	}
+
+	/** The part of a block name after its `/`, which names the block's directory. */
+	static function blockDirectory(name:String):String {
+		return name.substr(name.indexOf("/") + 1);
+	}
+
+	/**
+		A name to suggest for a block whose name `name` collides with one of
+		`blocks`: `name` and `-2`, `-3` and so on, the first whose directory
+		and render method no block of `blocks` has.
+	**/
+	static function freeBlockName(blocks:Array<Collected<PluginBlock>>, name:String):String {
+		final renderKey = (candidate:String) -> PhpTargetRules.adapterMethodKey(PhpTargetRules.renderMethod(candidate));
+		final taken = (candidate:String) -> Lambda.exists(blocks,
+			existing -> blockDirectory(existing.value.name) == blockDirectory(candidate)
+				|| renderKey(existing.value.name) == renderKey(candidate));
+		var number = 2;
+		while (taken(name + "-" + number)) {
+			number++;
+		}
+		return name + "-" + number;
+	}
+
 	/**
 		The block's attributes class. The server reads a dynamic block's
 		attributes as a record, so that class is typed by both compiles and
@@ -1582,37 +1635,54 @@ final class WordPress {
 	static function blockAttributesClass(expression:Expr, label:String, isDynamic:Bool):ClassType {
 		final owner = switch unwrap(Context.typeExpr(expression)).expr {
 			case TTypeExpr(TClassDecl(reference)): reference.get();
-			case _: Context.error(label + " takes the block's attributes class first, such as " + label + "(Recipe, {...})", expression.pos);
+			case _:
+				final problem = "`" + label + "` is given `" + PluginError.quote(ExprTools.toString(expression)) + "`, not the name of a class";
+				PluginErrors.NotAClass.fail(problem, label + "(Card, {title: \"Card\"})", expression.pos);
 		};
 		final path = owner.pack.concat([owner.name]).join(".");
 		final stub = stubModule(owner);
-		final sharedRule = "; the attributes are data that the editor and the server both read, so move the class next to " + entryClassText();
+		final subject = "Attributes class `" + path + "` of `" + label + "`";
 		if (stub != null && (isEditorCompile() || isDynamic)) {
-			Context.error(label + " names " + stubDescription(stub) + ", as its attributes class" + sharedRule, expression.pos);
+			// The browser code sees the markup package as stand-ins, and the server code the editor package.
+			final pack = Lambda.find(stubbedPackages, candidate -> StringTools.startsWith(stub, candidate + ".")) ?? owner.pack.join(".");
+			if (isEditorCompile()) {
+				PluginErrors.CallbackInMarkupPackage.fail(subject + " is in the markup package `" + pack + "`, which the browser code cannot use", path, pack,
+					expression.pos);
+			}
+			PluginErrors.CallbackInEditorPackage.fail(subject + " is in the editor package `" + pack + "`, which runs in the browser", path, pack,
+				expression.pos);
 		}
 		if (!isEditorCompile() && inMarkupPackage(path)) {
-			Context.error(label
-				+ " names "
-				+ path
-				+ ", which is server code that the editor compile does not type, as its attributes class"
-				+ sharedRule,
+			final markup = markupPackage() ?? defaultMarkupPackage();
+			PluginErrors.CallbackInMarkupPackage.fail(subject + " is in the markup package `" + markup + "`, which the browser code cannot use", path, markup,
 				expression.pos);
 		}
 		return owner;
 	}
 
-	static function blockOptionFields(expression:Expr, label:String):Map<String, Expr> {
+	/** The options of a block declaration by name; `className` is its attributes class as written, for a fix. */
+	static function blockOptionFields(expression:Expr, label:String, isDynamic:Bool, className:String):Map<String, Expr> {
 		final fields = new Map<String, Expr>();
 		switch expression.expr {
 			case EObjectDecl(entries):
 				for (entry in entries) {
 					if (fields.exists(entry.field)) {
-						Context.error(label + " option " + entry.field + " may be given once", entry.expr.pos);
+						PluginErrors.OptionTwice.fail("`" + label + "` sets `" + entry.field + "` twice", entry.field, entry.expr.pos);
 					}
 					fields.set(entry.field, entry.expr);
 				}
 			case _:
-				Context.error(label + " options must be an inline object", expression.pos);
+				final views = className + "Views";
+				final example = "{title: \""
+					+ className
+					+ "\", category: "
+					+ (isDynamic ? "Widgets" : "Text")
+					+ ", edit: "
+					+ views
+					+ ".edit, "
+					+ (isDynamic ? "render: " + views + ".render}" : "save: " + views + ".save}");
+				PluginErrors.OptionsNotObject.fail("`" + label + "` options are `" + PluginError.quote(ExprTools.toString(expression))
+					+ "`, not an object literal", example, expression.pos);
 		}
 		return fields;
 	}
@@ -1622,51 +1692,72 @@ final class WordPress {
 		attributes class name in lowercase words joined by hyphens.
 	**/
 	static function blockName(owner:ClassType, attributesExpr:Expr, nameExpr:Null<Expr>, label:String):String {
+		// A valid name in a namespace other than `core`, for a fix.
+		final suggested = () -> {
+			final slug = requiredDefine("wordpress-hx-project-id", attributesExpr.pos);
+			PluginPlanRules.suggestedBlockName(slug == "core" ? "core-blocks" : slug, owner.name);
+		};
 		if (nameExpr != null) {
 			final value = switch nameExpr.expr {
 				case EConst(CString(text, _)): text;
-				case _: Context.error(label + " name must be a literal string, such as \"recipe-cards/recipe\"", nameExpr.pos);
+				case _:
+					PluginErrors.NotStringLiteral.fail("`" + label + "` `name` is `" + PluginError.quote(ExprTools.toString(nameExpr))
+						+ "`, not a string literal",
+						"name: \"" + suggested() + "\"", nameExpr.pos);
 			};
 			if (!PluginPlanRules.validBlockName(value)) {
-				Context.error(label
-					+
-					" name must be a namespace and a name, each a lowercase letter followed by lowercase letters, digits or hyphens, joined by one slash, such as \"recipe-cards/recipe\"",
+				final lower = value.toLowerCase();
+				PluginErrors.InvalidBlockName.fail("`" + label + "` name `" + PluginError.quote(value) + "` " +
+					blockNameRule(value), PluginPlanRules.validBlockName(lower) && !StringTools.startsWith(lower, "core/") ? lower : suggested(),
 					nameExpr.pos);
 			}
 			if (StringTools.startsWith(value, "core/")) {
-				Context.error(label
-					+ " name "
+				PluginErrors.CoreBlockNamespace.fail("`"
+					+ label
+					+ "` name `"
 					+ value
-					+ " uses the namespace core, which belongs to WordPress's own blocks; give the block a namespace of its own, such as the plugin slug",
-					nameExpr.pos);
+					+ "` is in the namespace `core`, which belongs to WordPress's own blocks", suggested(), nameExpr.pos);
 			}
 			return value;
 		}
 		final slug = requiredDefine("wordpress-hx-project-id", attributesExpr.pos);
 		final value = slug + "/" + PluginPlanRules.blockSlug(owner.name);
+		final derived = "`" + label + "` would name the block `" + PluginError.quote(value) + "` from the plugin slug `" + slug + "` and the class `"
+			+ owner.name + "`";
 		if (slug == "core") {
-			Context.error(label
-				+ " would name the block "
-				+ value
-				+
-				" after the plugin slug core, but the namespace core belongs to WordPress's own blocks; give the block a name in another namespace, such as name: \""
-				+ PluginPlanRules.suggestedBlockName("core-blocks", owner.name)
-				+ "\"",
-				attributesExpr.pos);
+			PluginErrors.CoreBlockNamespace.fail(derived + ", but the namespace `core` belongs to WordPress's own blocks", suggested(), attributesExpr.pos);
 		}
 		if (!PluginPlanRules.validBlockName(value)) {
-			Context.error(label
-				+ " would name the block "
-				+ value
-				+ " from the plugin slug and the class name "
-				+ owner.name
-				+
-				", but a block namespace and name are each a lowercase letter followed by lowercase letters, digits or hyphens; give the block a name, such as name: \""
-				+ PluginPlanRules.suggestedBlockName(slug, owner.name)
-				+ "\"",
-				attributesExpr.pos);
+			PluginErrors.InvalidBlockName.fail(derived + ", and that name " + blockNameRule(value), suggested(), attributesExpr.pos);
 		}
 		return value;
+	}
+
+	/**
+		Which part of the block name rule `value` breaks: one `/` between a
+		namespace and a name, each a lowercase letter followed by lowercase
+		letters, digits or hyphens.
+	**/
+	static function blockNameRule(value:String):String {
+		final parts = value.split("/");
+		if (parts.length != 2) {
+			return parts.length == 1 ? "has no `/`" : "has more than one `/`";
+		}
+		for (index in 0...value.length) {
+			final character = value.charAt(index);
+			if (!~/^[a-z0-9\/-]$/.match(character)) {
+				return "has the character `" + PluginError.quote(character) + "`";
+			}
+		}
+		for (part in parts) {
+			if (part.length == 0) {
+				return part == parts[0] ? "has nothing before the `/`" : "has nothing after the `/`";
+			}
+			if (!~/^[a-z]/.match(part)) {
+				return "has the part `" + part + "`, which does not start with a lowercase letter";
+			}
+		}
+		return "is not a valid block name";
 	}
 
 	/**
@@ -1681,76 +1772,111 @@ final class WordPress {
 	**/
 	static function recordFields(owner:ClassType):Array<PluginHookParameter> {
 		final path = owner.pack.concat([owner.name]).join(".");
-		final role = "The attributes class " + path + " of a dynamic block";
-		if (!owner.isFinal || !owner.meta.has(":structInit") || owner.isInterface || owner.isExtern) {
-			Context.error(role + " must be a `@:structInit final class`: its render function takes it as one record, as a settings class is taken", owner.pos);
+		final subject = "Attributes class `" + path + "`";
+		if (owner.isExtern || owner.isInterface) {
+			PluginErrors.RecordClassForm.fail(subject + (owner.isInterface ? " is an interface" : " is an `extern` class"), owner.name, owner.pos);
 		}
-		if (owner.params.length > 0 || owner.superClass != null || owner.interfaces.length > 0) {
-			Context.error(role + " must extend and implement nothing and have no type parameters", owner.pos);
+		if (!owner.meta.has(":structInit")) {
+			PluginErrors.RecordClassForm.fail(subject + " has no `@:structInit`, which gives it the constructor that builds the attributes", owner.name,
+				owner.pos);
+		}
+		if (!owner.isFinal) {
+			PluginErrors.RecordClassForm.fail(subject + " is not `final`", owner.name, owner.pos);
+		}
+		final parent = owner.superClass;
+		if (parent != null) {
+			final extended = parent.t.get();
+			PluginErrors.RecordClassParent.fail(subject + " extends `" + extended.pack.concat([extended.name]).join(".") + "`", "extends " + extended.name,
+				path, owner.pos);
+		}
+		if (owner.interfaces.length != 0) {
+			final implemented = owner.interfaces[0].t.get();
+			PluginErrors.RecordClassParent.fail(subject
+				+ " implements `"
+				+ implemented.pack.concat([implemented.name]).join(".")
+				+ "`",
+				"implements "
+				+ implemented.name, path, owner.pos);
+		}
+		if (owner.params.length != 0) {
+			final parameters = typeParameters(owner.params);
+			PluginErrors.RecordClassParent.fail(subject + " has the type parameters `" + parameters + "`", parameters, path, owner.pos);
 		}
 		for (field in owner.statics.get()) {
-			Context.error(role + " has the static member " + field.name + "; it may hold only the attributes", field.pos);
+			PluginErrors.RecordClassMember.fail(subject + " has the static member `" + field.name + "`, and an attributes class holds only the attributes",
+				field.name, field.pos);
 		}
 		final fields = owner.fields.get().copy();
 		fields.sort((left, right) -> Context.getPosInfos(left.pos).min - Context.getPosInfos(right.pos).min);
 		final attributes:Array<PluginHookParameter> = [];
 		for (field in fields) {
-			final subject = "Field " + field.name + " of the attributes class " + path + " of a dynamic block";
+			final role = "Attribute `" + PluginError.quote(owner.name + "." + field.name) + "`";
+			final name = PluginError.quote(field.name);
 			switch field.kind {
 				case FMethod(_):
-					Context.error(subject + " is a method: in the editor the attributes are a plain object, so a method cannot be called on them", field.pos);
+					PluginErrors.RecordClassMember.fail(subject
+						+ " has the method `"
+						+ field.name
+						+ "`, and in the editor the attributes are a plain object without methods", name, field.pos);
 				case FVar(AccNormal, AccCtor | AccNever) if (field.isFinal):
 				case FVar(_, _):
-					Context.error(subject + " must be final: the attributes are read-only where render receives them", field.pos);
+					PluginErrors.RecordFieldNotPublicFinal.fail(role + " is not `final`", name, field.pos);
 			}
 			if (!field.isPublic) {
-				Context.error(subject + " must be public: every field is one attribute that WordPress stores and render reads", field.pos);
+				PluginErrors.RecordFieldNotPublicFinal.fail(role + " is not `public`", name, field.pos);
 			}
-			// The render adapter stores each attribute in a PHP variable of its name.
+			// The generated PHP of the render function stores each attribute in a PHP variable of its name.
 			if (PhpTargetRules.isSuperglobal(field.name)) {
-				Context.error(subject
-					+ " is named like the PHP superglobal $"
+				PluginErrors.AttributeNameTaken.fail(role
+					+ " has the name of the PHP superglobal `$"
 					+ field.name
-					+ ", and the render adapter stores each attribute in a PHP variable of its name; rename it",
-					field.pos);
+					+ "`, and the generated PHP stores each attribute in a variable of its name",
+					name, variableName(field.name), field.pos);
 			}
 			if (PhpTargetRules.BLOCK_RENDER_VARIABLES.indexOf(field.name) >= 0) {
-				Context.error(subject
-					+ " is named like the render adapter's own variable $"
+				PluginErrors.AttributeNameTaken.fail(role
+					+ " has the name of the variable `$"
 					+ field.name
-					+ ", and the adapter stores each attribute in a PHP variable of its name; rename it",
-					field.pos);
+					+ "` that the generated PHP of the render function uses itself", name,
+					variableName(field.name), field.pos);
 			}
 			final type = markupParameterType(field.type);
 			if (type == null || !exactly(field.type, candidate -> markupParameterType(candidate) == type)) {
-				Context.error(subject
-					+ " has type "
-					+ TypeTools.toString(field.type)
-					+ "; an attribute of a dynamic block is String, Int or Bool, the values the server can check in what a post stores",
+				PluginErrors.RecordFieldType.fail(role + " has type `" + TypeTools.toString(field.type)
+					+ "`, which the server cannot check in what a post stores", name, passedTypes(),
 					field.pos);
 			}
+			// A default of the field's type, for a fix.
+			final example = type == HookBool ? "false" : type == HookInt ? "0" : "\"\"";
 			final initializer = field.expr();
 			if (initializer == null) {
-				Context.error(subject
-					+ " needs a default: write it as the initializer, such as `public final "
-					+ field.name
-					+ " = "
-					+ (type == HookBool ? "false" : type == HookInt ? "0" : "\"\"")
-					+ ";`",
-					field.pos);
+				PluginErrors.RecordFieldWithoutDefault.fail(role + " has no default", "public final " + name + " = " + example + ";", field.pos);
 			}
 			switch unwrap(initializer).expr {
 				case TConst(TString(_) | TInt(_) | TBool(_)):
 				case _:
-					Context.error(subject
-						+ "'s default must be a literal or an inline constant: it is the attribute's default in block.json", initializer.pos);
+					final written = PluginError.quote(TypedExprTools.toString(initializer, true));
+					PluginErrors.RecordDefaultNotConstant.fail("The default of attribute `" + PluginError.quote(owner.name + "." + field.name) + "` is `"
+						+ written + "`, not a literal or an inline constant",
+						name, example, initializer.pos);
 			}
 			attributes.push({name: field.name, type: type});
 		}
 		if (attributes.length == 0) {
-			Context.error(role + " has no fields; give the block at least one attribute", owner.pos);
+			PluginErrors.RecordClassEmpty.fail(subject + " has no fields", path, "public final title = \"\";", owner.pos);
 		}
 		return attributes;
+	}
+
+	/**
+		A name to suggest in place of `name`, a PHP superglobal or a variable
+		of the generated PHP: its words in lowercase, joined in camel case,
+		such as `globals` for `GLOBALS` and `blockAttributes` for
+		`block_attributes`.
+	**/
+	static function variableName(name:String):String {
+		final words = [for (word in name.toLowerCase().split("_")) if (word.length > 0) word];
+		return words.length == 0 ? "value" : words[0] + [for (word in words.slice(1)) word.charAt(0).toUpperCase() + word.substr(1)].join("");
 	}
 
 	/**
@@ -1760,86 +1886,107 @@ final class WordPress {
 		classes, and returns `ServerMarkup`.
 	**/
 	static function renderCall(expression:Expr, owner:ClassType, block:String, loadExpr:Null<Expr>):PluginRenderCall {
-		final label = "The render function of " + block;
-		final method = staticMethod(expression, label, "`" + block + "` render function");
+		final role = "`" + block + "` render function";
+		final method = staticMethod(expression, "The render function of " + block, role);
+		final subject = role + " `" + method.display + "`";
 		final pack = markupPackage();
 		if (pack == null || !inMarkupPackage(method.className)) {
-			Context.error(label
-				+ " must be in the markup package "
-				+ (pack == null ? "<entry package>.markup" : pack)
-				+ ", which reflaxe.php compiles with escaping server HXX; "
-				+ method.display
-				+ " is not",
-				expression.pos);
+			final markup = pack ?? defaultMarkupPackage();
+			PluginErrors.MarkupOutsidePackage.fail(subject + " is outside the markup package `" + markup + "`, whose markup escapes every value it prints",
+				method.display, markup, expression.pos);
 		}
 		final path = owner.pack.concat([owner.name]).join(".");
-		final shown = method.display + "(" + [
-			for (argument in method.arguments)
-				argument.name + ":" + TypeTools.toString(argument.t)
-		].join(", ") + "):" + TypeTools.toString(method.result);
-		final first = method.arguments[0];
-		if (first == null || first.opt || !exactly(first.t, type -> classPath(type) == path)) {
-			Context.error(label + " takes the block's attributes first, as one " + owner.name + ", such as render(" + lowerFirst(owner.name) + ":"
-				+ owner.name + "):ServerMarkup, and then settings classes; " + shown + " does not",
-				expression.pos);
+		final arguments = method.arguments;
+		final first = arguments[0];
+		// The parameters as the function declares them, and the attributes parameter as a fix writes it.
+		final taken = "(" + [
+			for (argument in arguments)
+				(argument.opt ? "?" : "") + argument.name + ":" + TypeTools.toString(argument.t)
+		].join(", ") + ")";
+		final attributesParameter = lowerFirst(owner.name) + ":" + owner.name;
+		if (first == null || classPath(first.t) != path) {
+			PluginErrors.RenderParameters.fail(subject + " takes `" + PluginError.quote(taken) + "`, not the block's attributes class `" + owner.name
+				+ "` first", method.display,
+				attributesParameter, expression.pos);
+		}
+		if (first.opt) {
+			PluginErrors.OptionalParameter.fail(subject + " parameter `" + first.name + "` is optional, but the block always passes its attributes",
+				first.name, expression.pos);
+		}
+		if (!exactly(first.t, type -> classPath(type) == path)) {
+			PluginErrors.NullableValue.fail(subject
+				+ " parameter `"
+				+ first.name
+				+ "` has type `"
+				+ TypeTools.toString(first.t)
+				+ "`, which may be null, but the block always passes its attributes",
+				TypeTools.toString(first.t), owner.name, expression.pos);
 		}
 		if (!isServerMarkup(method.result)) {
-			Context.error(label + " must return ServerMarkup, the escaped HTML of server HXX; " + shown + " does not", expression.pos);
+			final problem = subject
+				+ " returns `"
+				+ TypeTools.toString(method.result)
+				+ "`, but WordPress prints what a render function returns as HTML as it is";
+			PluginErrors.MarkupResultType.fail(problem, method.display, expression.pos);
 		}
-		final second = method.arguments[1];
+		final second = arguments[1];
 		if (loadExpr == null) {
 			if (second != null && !isObjectType(second.t)) {
-				Context.error(label
-					+ " takes "
+				PluginErrors.TooManyParameters.fail(subject
+					+ " parameter `"
 					+ second.name
-					+ ":"
+					+ "` has type `"
 					+ TypeTools.toString(second.t)
-					+ " after the attributes, but the block has no load: only a loader's result or a settings class may follow the attributes. "
-					+ "Add load: with a function of the private runtime that returns it, or remove the parameter",
-					expression.pos);
+					+ "`, which is not a settings class, and the block has no `load` to pass it",
+					"`"
+					+ second.name
+					+ "`", method.display, expression.pos);
 			}
 			return {
 				className: method.className,
 				methodName: method.methodName,
 				attributesName: first.name,
-				settings: settingsParameters(method.arguments.slice(1), "`" + block + "` render function", method.display, "the block's attributes",
-					expression.pos),
+				settings: settingsParameters(arguments.slice(1), role, method.display, "the block's attributes", expression.pos),
 				loader: null,
 				location: method.location
 			};
 		}
-		final loaded = loaderCall(loadExpr, owner, "The loader of " + block, "`" + block + "` loader");
-		final expected = "render(" + lowerFirst(owner.name) + ":" + owner.name + ", " + "data:" + loaded.shown + ", ...settings):ServerMarkup";
-		takesLoaded(second, loaded, label, shown, expected, expression.pos);
+		final loaded = loaderCall(loadExpr, owner, "`" + block + "` loader");
+		if (second == null || isObjectType(second.t)) {
+			// The author's own name for the loader's result where a later parameter has one.
+			final named = Lambda.find(arguments.slice(1), argument -> !isObjectType(argument.t));
+			final parameters = first.name + ":" + owner.name + ", " + (named == null ? "data" : named.name) + ":" + loaded.shown;
+			PluginErrors.RenderParameters.fail(subject + " takes `" + PluginError.quote(taken) + "`, but the block passes it `" + owner.name
+				+ "` and then what `" + loaded.display + "` returns",
+				method.display, parameters, expression.pos);
+		}
+		takesLoaded(second, loaded, subject, method.display, expression.pos);
 		return {
 			className: method.className,
 			methodName: method.methodName,
 			attributesName: first.name,
-			settings: settingsParameters(method.arguments.slice(2), "`" + block + "` render function", method.display,
-				"the block's attributes and the loader's result", expression.pos),
+			settings: settingsParameters(arguments.slice(2), role, method.display, "the block's attributes and the loader's result", expression.pos),
 			loader: loaded.loader(second.name),
 			location: method.location
 		};
 	}
 
 	/**
-		Check that a markup function's parameter `parameter` takes a loader's
-		result: required, and of the type the loader returns, compared as the
-		adapter rebuilds it (`loaderValue`), field by field.
+		Check that a markup function's parameter `parameter`, which `subject`
+		names with its function, takes a loader's result: required, and of the
+		type the loader returns, compared as the generated PHP rebuilds it
+		(`loaderValue`), field by field.
 	**/
-	static function takesLoaded(parameter:Null<{name:String, opt:Bool, t:Type}>, loaded:LoadedCall, label:String, shown:String, expected:String,
-			position:Position):Void {
-		if (parameter == null || isObjectType(parameter.t)) {
-			Context.error(label + " must take the result of its loader " + loaded.display + " next, as " + expected + "; " + shown + " does not", position);
-		}
+	static function takesLoaded(parameter:{name:String, opt:Bool, t:Type}, loaded:LoadedCall, subject:String, callback:String, position:Position):Void {
+		final role = subject + " parameter `" + parameter.name + "`";
 		if (parameter.opt) {
-			Context.error(label + " parameter " + parameter.name + " must be required: the adapter always passes the loader's result", position);
+			PluginErrors.OptionalParameter.fail(role + " is optional, but what `" + loaded.display + "` returns is always passed", parameter.name, position);
 		}
-		final actual = loaderValue(parameter.t, label + " parameter " + parameter.name, null, position, true);
+		final actual = loaderValue(parameter.t, role, callback, null, position, true);
 		if (RestRules.responseSignature(actual, false) != RestRules.responseSignature(loaded.result, false)) {
-			Context.error(label + " parameter " + parameter.name + " has type " + TypeTools.toString(parameter.t) + ", but its loader " + loaded.display
-				+ " returns " + loaded.shown + "; they must be the same type, as in " + expected,
-				position);
+			PluginErrors.ParameterTypeDiffers.fail(role + " has type `" + TypeTools.toString(parameter.t) + "`, but `" + loaded.display + "` returns `"
+				+ loaded.shown + "`", parameter.name,
+				loaded.shown, position);
 		}
 	}
 
@@ -1851,19 +1998,14 @@ final class WordPress {
 		settings class (`pageClass`) or nothing; then a block's loader takes
 		settings classes. It returns a record or an Array that markup can
 		take (`loaderValue`, `PluginPlanRules.markupValue`). `loaderRole`
-		names the loader as staticMethod reports it.
+		names the loader in a report, such as "`acme/card` loader".
 	**/
-	static function loaderCall(expression:Expr, owner:Null<ClassType>, label:String, loaderRole:String, ?pageClass:String):LoadedCall {
-		final method = staticMethod(expression, label, loaderRole);
-		final role = label + " " + method.display;
-		final pack = markupPackage();
+	static function loaderCall(expression:Expr, owner:Null<ClassType>, loaderRole:String, ?pageClass:String):LoadedCall {
+		final method = staticMethod(expression, loaderRole, loaderRole);
+		final role = loaderRole + " `" + method.display + "`";
 		if (inMarkupPackage(method.className)) {
-			Context.error(role
-				+ " is in the markup package "
-				+ pack
-				+
-				", which reflaxe.php compiles into the plugin's public PHP and which cannot read WordPress. A loader runs in the private runtime, where it may use wordpresshx.api, so declare it outside "
-				+ pack,
+			final pack = markupPackage() ?? defaultMarkupPackage();
+			PluginErrors.CallbackInMarkupPackage.fail(role + " is in the markup package `" + pack + "`, which cannot read WordPress", method.display, pack,
 				expression.pos);
 		}
 		final arguments = method.arguments;
@@ -1871,42 +2013,61 @@ final class WordPress {
 		var rest = arguments;
 		final ownerPath = owner == null ? null : owner.pack.concat([owner.name]).join(".");
 		if (ownerPath != null && arguments.length > 0 && classPath(arguments[0].t) == ownerPath) {
-			if (arguments[0].opt || !exactly(arguments[0].t, type -> classPath(type) == ownerPath)) {
-				Context.error(role + " parameter " + arguments[0].name + " must be required and not nullable: the adapter always passes the attributes",
-					expression.pos);
-			}
+			requiredParameter(arguments[0], ownerPath, owner.name, role, "the block always passes its attributes", expression.pos);
 			attributesName = arguments[0].name;
 			rest = arguments.slice(1);
 		}
-		final takes = owner == null ? "an intro's loader takes nothing, or the page's settings class "
-			+ pageClass : "a block's loader takes the attributes record "
+		final takes = owner == null ? "an intro's loader takes only the page's settings class `"
+			+ simpleName(pageClass)
+			+ "`" : "a block's loader takes only the attributes class `"
 			+ owner.name
-			+ " first, if it needs it, and then settings classes of the plugin";
+			+ "` and settings classes";
 		for (index in 0...rest.length) {
 			final argument = rest[index];
+			final parameter = role + " parameter `" + argument.name + "`";
 			final path = classPath(argument.t);
+			final shown = "`" + TypeTools.toString(argument.t) + "`";
 			if (!isObjectType(argument.t)
-				|| (ownerPath != null && path == ownerPath)
-				|| (owner == null && (path != pageClass || index > 0))) {
-				Context.error(role + " parameter " + argument.name + " has type " + TypeTools.toString(argument.t) + "; " + takes, expression.pos);
+				|| (owner == null && index > 0)
+				|| (ownerPath != null && path == ownerPath && attributesName != null)) {
+				PluginErrors.TooManyParameters.fail(parameter + " has type " + shown + ", but " + takes, "`" + argument.name + "`", method.display,
+					expression.pos);
+			}
+			if (ownerPath != null && path == ownerPath) {
+				PluginErrors.SettingsBeforeValue.fail(parameter
+					+ " takes the attributes after the settings parameter `"
+					+ rest[0].name + "`, but the block passes the attributes first",
+					argument.name, rest[0].name, expression.pos);
+			}
+			if (owner == null && path != pageClass) {
+				PluginErrors.ParameterTypeDiffers.fail(parameter + " has type " + shown + ", but the page passes its settings class `" + pageClass + "`",
+					argument.name, simpleName(pageClass), expression.pos);
 			}
 		}
 		final settings:Array<PluginSettingsParameter> = owner == null ? [
 			for (argument in rest) {
-				if (argument.opt || !exactly(argument.t, type -> classPath(type) == pageClass)) {
-					Context.error(role + " parameter " + argument.name + " must be required and not nullable: the adapter always passes the settings",
-						expression.pos);
-				}
+				requiredParameter(argument, pageClass, simpleName(pageClass), role, "the page always passes its settings", expression.pos);
 				{name: argument.name, className: pageClass};
 			}
 		] : settingsParameters(rest, loaderRole, method.display, "the block's attributes", expression.pos);
+		final example = "Array<{final title:String;}>";
 		if (isVoid(method.result)) {
-			Context.error(role + " returns Void; it returns the data the markup function takes: " + LOADER_SHAPES, expression.pos);
+			PluginErrors.LoaderResultShape.fail(role + " returns `Void`, but markup takes what its loader returns", method.display, example, expression.pos);
 		}
-		final result = loaderValue(method.result, role, null, expression.pos, false);
-		final refused = PluginPlanRules.markupValue(result);
-		if (refused != null) {
-			Context.error(role + " returns " + TypeTools.toString(method.result) + ", but " + refused + "; " + LOADER_SHAPES, expression.pos);
+		final result = loaderValue(method.result, role, method.display, null, expression.pos, false);
+		if (PluginPlanRules.markupValue(result) != null) {
+			final returned = role + " returns `" + PluginError.quote(TypeTools.toString(method.result)) + "`";
+			switch result {
+				case ResponseRecord(fields) | ResponseList(ResponseRecord(fields)):
+					final nested = Lambda.find(fields, field -> PluginPlanRules.markupValue(ResponseRecord([field])) != null) ?? fields[0];
+					PluginErrors.NestedLoaderField.fail(returned + ", whose field `" + nested.name + "` holds a record or an `Array`", nested.name,
+						expression.pos);
+				case ResponseList(_):
+					PluginErrors.LoaderResultShape.fail(returned + ", an `Array` whose items are not records", method.display, example, expression.pos);
+				case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_):
+					PluginErrors.LoaderResultShape.fail(returned + ", one value rather than a record or an `Array` of records", method.display, example,
+						expression.pos);
+			}
 		}
 		return {
 			display: method.display,
@@ -1922,6 +2083,23 @@ final class WordPress {
 				location: method.location
 			}
 		};
+	}
+
+	/**
+		Refuse a parameter, which `role` names with its function, that is
+		optional or nullable where `passer` always passes a `className`, whose
+		short name is `shortName`.
+	**/
+	static function requiredParameter(argument:{name:String, opt:Bool, t:Type}, className:String, shortName:String, role:String, passer:String,
+			position:Position):Void {
+		final parameter = role + " parameter `" + argument.name + "`";
+		if (argument.opt) {
+			PluginErrors.OptionalParameter.fail(parameter + " is optional, but " + passer, argument.name, position);
+		}
+		if (!exactly(argument.t, type -> classPath(type) == className)) {
+			PluginErrors.NullableValue.fail(parameter + " has type `" + TypeTools.toString(argument.t) + "`, which may be null, but " + passer,
+				TypeTools.toString(argument.t), shortName, position);
+		}
 	}
 
 	static function lowerFirst(value:String):String {
@@ -2957,7 +3135,7 @@ final class WordPress {
 		if (loadExpr != null && introExpr == null) {
 			PluginErrors.LoadWithoutIntro.fail("`SettingsPage.of` sets `load` but no `intro`, and only an intro takes what `load` returns", loadExpr.pos);
 		}
-		final loaded = loadExpr == null ? null : loaderCall(loadExpr, null, "SettingsPage.of load", "`SettingsPage.of` loader", className);
+		final loaded = loadExpr == null ? null : loaderCall(loadExpr, null, "`SettingsPage.of` loader", className);
 		final intro = introExpr == null ? null : settingsIntro(introExpr, className, loaded);
 		final page:PluginSettingsPage = {
 			className: className,
@@ -3544,14 +3722,16 @@ final class WordPress {
 			PluginErrors.MarkupOutsidePackage.fail(subject + " is outside the markup package `" + pack + "`, whose markup escapes every value it prints",
 				method.display, pack, expression.pos);
 		}
-		final expected = "(settings:" + simpleName(className) + (loaded == null ? "" : ", data:" + loaded.shown) + "):ServerMarkup";
 		if (!exactly(method.result, isServerMarkup)) {
 			final problem = subject + " returns `" + TypeTools.toString(method.result) + "`, but the page prints the intro as HTML as it is";
 			PluginErrors.MarkupResultType.fail(problem, method.display, expression.pos);
 		}
 		final arguments = method.arguments;
 		final count = loaded == null ? 1 : 2;
-		if (arguments.length != count || arguments[0].opt || !exactly(arguments[0].t, type -> classPath(type) == className)) {
+		if (arguments.length != count
+			|| arguments[0].opt
+			|| !exactly(arguments[0].t, type -> classPath(type) == className)
+			|| (loaded != null && isObjectType(arguments[1].t))) {
 			final actual = "(" + [
 				for (argument in arguments)
 					(argument.opt ? "?" : "") + argument.name + ":" + TypeTools.toString(argument.t)
@@ -3565,7 +3745,7 @@ final class WordPress {
 				parameters, expression.pos);
 		}
 		if (loaded != null) {
-			takesLoaded(arguments[1], loaded, label + " " + method.display, method.display, method.display + expected, expression.pos);
+			takesLoaded(arguments[1], loaded, subject, method.display, expression.pos);
 		}
 		return {
 			className: method.className,
@@ -4810,50 +4990,55 @@ final class WordPress {
 	}
 
 	/**
-		A loader's result, or a part of it, as the adapter rebuilds it for a
-		markup function: the shapes of a REST answer (`responseType`), with
-		messages about markup. The result comes from the private runtime,
+		A loader's result, or a part of it, as the generated PHP rebuilds it
+		for a markup function: the shapes of a REST answer (`responseType`),
+		with messages about markup. The result comes from the private runtime,
 		which stock Haxe compiles, where an unchecked conversion can turn any
 		String into any abstract over String. So no abstract other than an
 		enum abstract may be in it: markup trusts `ServerMarkup` as escaped
 		HTML and `ValidatedUrl` as a checked URL, and would trust a loader's
 		value just as much. Untrusted text, such as a post title, reaches
 		markup as String, which server HXX escapes where it is written.
-		`parameter` is true for the markup function's parameter that takes
-		the result, whose messages say what it takes rather than returns.
+		`role` names the loader, or the markup function's parameter that takes
+		the result when `parameter` is true, in a report; `callback` is the
+		function whose types a fix asks the author to write.
 	**/
-	static function loaderValue(type:Type, role:String, place:Null<String>, position:Position, parameter:Bool, ?written:String,
+	static function loaderValue(type:Type, role:String, callback:String, place:Null<String>, position:Position, parameter:Bool, ?written:String,
 			?visiting:Array<String>):PluginResponse {
 		final stack = visiting == null ? [] : visiting;
 		final shown = written == null ? TypeTools.toString(type) : written;
-		final subject = place == null ? role + (parameter ? " has type " : " returns ") + shown : role
+		final subject = place == null ? role + (parameter ? " has type `" : " returns `") + shown + "`" : role
 			+ " "
 			+ place
-			+ " has type "
-			+ TypeTools.toString(type);
-		// A markup function's parameter is fixed by taking what the loader returns; a loader by returning something else.
-		final verb = parameter ? "take" : "return";
+			+ " has type `"
+			+ TypeTools.toString(type)
+			+ "`";
 		return switch type {
-			case TAbstract(reference, _) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
-				Context.error(subject
-					+ ", but a markup function takes no null; "
-					+
-					(parameter ? "take exactly the type the loader returns, which holds no null" : place == null ? "return an empty Array, or a record with a Bool field that says whether there is a value" : "give the field a value"),
-					position);
+			case TAbstract(reference, [inner]) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
+				final reason = parameter ? ", which may be null, but a loader's result is never null" : ", which may be null, but markup takes no `null`";
+				PluginErrors.NullableValue.fail(subject + reason, TypeTools.toString(type), TypeTools.toString(inner), position);
 			case TMono(reference) if (reference.get() == null):
-				Context.error(role + (parameter ? " type" : " return type") + " is not known yet; annotate it", position);
+				PluginErrors.TypeNotKnown.fail(subject + ", which Haxe has not inferred yet", callback, position);
 			case TMono(reference):
-				loaderValue(reference.get(), role, place, position, parameter, written, stack);
+				loaderValue(reference.get(), role, callback, place, position, parameter, written, stack);
 			case TLazy(resolve):
-				loaderValue(resolve(), role, place, position, parameter, written, stack);
-			case TType(_, _):
+				loaderValue(resolve(), role, callback, place, position, parameter, written, stack);
+			case TType(definition, _):
 				final name = TypeTools.toString(type);
-				if (stack.length >= MAX_TYPEDEF_DEPTH || stack.indexOf(name) >= 0) {
-					Context.error(role + (parameter ? " has a type" : " returns a type") + " that contains itself"
-						+ (place == null ? "" : " at " + shortPlace(place)) + "; a loader's result may not grow without end",
-						position);
+				final declared = definition.get().pack.concat([definition.get().name]).join(".");
+				if (stack.length >= MAX_TYPEDEF_DEPTH) {
+					// The place repeats one step per typedef, so only its start is shown.
+					PluginErrors.TypeContainsItself.fail(role + (parameter ? " takes" : " returns")
+						+ (place == null ? "" : ", at " + shortPlace(place) + ",") + " typedefs nested more than " + MAX_TYPEDEF_DEPTH + " deep",
+						declared, position);
 				}
-				loaderValue(Context.follow(type, true), role, place, position, parameter, written, stack.concat([name]));
+				if (stack.indexOf(name) >= 0) {
+					PluginErrors.TypeContainsItself.fail(role + (parameter ? " takes " : " returns ") + [
+						for (entry in stack.slice(stack.indexOf(name)).concat([name]))
+							"`" + entry + "`"
+					].join(", which contains ") + (place == null ? "" : " at " + place), declared, position);
+				}
+				loaderValue(Context.follow(type, true), role, callback, place, position, parameter, written, stack.concat([name]));
 			case TInst(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "String"):
 				ResponseValue(HookString);
 			case TAbstract(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "Int"):
@@ -4863,21 +5048,18 @@ final class WordPress {
 			case TAbstract(reference, []) if (reference.get().meta.has(":enum")):
 				final enumType = reference.get();
 				final over = TypeTools.toString(enumType.type);
-				final value = loaderValue(enumType.type, role, place, position, parameter, null, stack);
+				final abstractName = enumType.pack.concat([enumType.name]).join(".");
+				final value = loaderValue(enumType.type, role, callback, place, position, parameter, null, stack);
 				switch value {
 					case ResponseValue(HookString) | ResponseValue(HookInt):
 					case _:
-						Context.error(subject + ", an enum abstract over " + over + "; markup takes an enum abstract over String or Int", position);
+						PluginErrors.EnumAbstractUnderlyingType.fail(subject + ", an enum abstract over `" + over + "`", abstractName, position);
 				}
 				for (conversion in enumType.from) {
-					Context.error(subject
-						+ ", an enum abstract that converts from "
-						+ TypeTools.toString(conversion.t)
-						+ ", so it can hold a value that is none of its constants; remove the conversion, or "
-						+ verb
-						+ " "
-						+ over,
-						position);
+					final from = TypeTools.toString(conversion.t);
+					PluginErrors.EnumAbstractFromUnderlying.fail(subject + ", an enum abstract that converts `from " + from
+						+ "`, so it can hold a value that is none of its constants", from,
+						abstractName, position);
 				}
 				switch value {
 					case ResponseValue(HookString):
@@ -4886,51 +5068,39 @@ final class WordPress {
 						ResponseIntEnum(enumConstants(enumType, constantInt, subject, position));
 				}
 			case TAbstract(reference, _) if (!reference.get().meta.has(":coreType")):
-				Context.error(subject + ", " + brandReason(reference.get(), verb), position);
+				final abstractType = reference.get();
+				PluginErrors.TrustedTypeInLoaderResult.fail(subject + ", " + trustedReason(abstractType), TypeTools.toString(type),
+					TypeTools.toString(abstractType.type), position);
 			case TInst(reference, [item]) if (reference.get().pack.length == 0 && reference.get().name == "Array"):
-				ResponseList(loaderValue(item, role, place == null ? "item" : place + " item", position, parameter, null, stack));
+				ResponseList(loaderValue(item, role, callback, place == null ? "item" : place + " item", position, parameter, null, stack));
 			case TAnonymous(anonymous):
-				ResponseRecord(loaderFields(anonymous.get().fields.copy(), role, place, position, parameter, stack));
+				ResponseRecord(loaderFields(anonymous.get().fields.copy(), role, callback, place, position, parameter, stack));
 			case _:
-				Context.error(subject + ", which cannot reach markup; " + LOADER_SHAPES, position);
+				final choices = place == null ? "a record or an `Array` of records" : place == "item" ? "a record" : "`String`, `Int`, `Bool` or an enum abstract over `String` or `Int`";
+				PluginErrors.UnsupportedValueType.fail(subject + ", which markup cannot take", TypeTools.toString(type), choices, position);
 		};
 	}
 
-	static inline final LOADER_SHAPES = "a loader returns a record (an anonymous structure, usually a typedef) whose fields are String, Int, Bool, or enum abstracts over String or Int, or an Array of such records";
-
-	/** Why a loader's result cannot hold this abstract, and what to `verb` (return, or take as a parameter) instead. */
-	static function brandReason(abstractType:AbstractType, verb:String):String {
-		final path = abstractType.pack.concat([abstractType.name]).join(".");
-		final trusted = "which a loader's result cannot hold: the result comes from the private runtime, where stock Haxe can turn any String into "
-			+ abstractType.name
-			+ " with an unchecked conversion, and ";
-		return switch path {
-			case "wordpress.hx.hxx.ServerMarkup":
-				trusted
-				+ "markup would print it without escaping it again; "
-				+ verb
-				+ " the text as String, which server HXX escapes where markup writes it";
-			case "wordpress.hx.output.ValidatedUrl":
-				trusted
-				+ "markup would write it in a URL position without the check Url.literal makes; "
-				+ verb
-				+ " the URL as String";
-			case "wordpress.hx.output.KsesHtml":
-				trusted
-				+ "markup would trust it as HTML for its KSES policy; "
-				+ verb
-				+ " the text as String";
-			case _:
-				trusted + "markup would trust it as that type; " + verb + " its underlying value, or use an enum abstract";
+	/**
+		Why markup would trust a value of this abstract from a loader's result
+		without checking it again: stock Haxe can turn any value of its
+		underlying type into it with an unchecked conversion.
+	**/
+	static function trustedReason(abstractType:AbstractType):String {
+		return switch abstractType.pack.concat([abstractType.name]).join(".") {
+			case "wordpress.hx.hxx.ServerMarkup": "which markup would print without escaping it again";
+			case "wordpress.hx.output.ValidatedUrl": "which markup would write as a URL without the check that `Url.literal` makes";
+			case "wordpress.hx.output.KsesHtml": "which markup would trust as HTML for its KSES policy";
+			case _: "which markup would trust as `" + abstractType.name + "` without checking it";
 		};
 	}
 
 	/** The fields of one record of a loader's result, in the order `responseFields` gives a REST answer's. */
-	static function loaderFields(fields:Array<ClassField>, role:String, place:Null<String>, position:Position, parameter:Bool,
+	static function loaderFields(fields:Array<ClassField>, role:String, callback:String, place:Null<String>, position:Position, parameter:Bool,
 			stack:Array<String>):Array<PluginResponseField> {
 		if (fields.length == 0) {
-			Context.error((place == null ? role + (parameter ? " takes a record" : " returns a record") : role + " " + place + " is a record")
-				+ " without fields, which markup cannot take",
+			PluginErrors.EmptyRecord.fail((place == null ? role + (parameter ? " takes a record" : " returns a record") : role + " " + place + " is a record")
+				+ " without fields, which gives markup nothing to read",
 				position);
 		}
 		final keys = [
@@ -4944,16 +5114,16 @@ final class WordPress {
 		});
 		final result:Array<PluginResponseField> = [];
 		for (field in fields) {
-			final fieldPlace = (place == null ? "field " : place + " field ") + field.name;
+			final fieldPlace = (place == null ? "field `" : place + " field `") + field.name + "`";
 			if (field.meta.has(":optional")) {
-				Context.error(role + " " + fieldPlace + " must not be optional: markup reads every field", position);
+				PluginErrors.OptionalField.fail(role + " " + fieldPlace + " is optional, but markup reads every field", field.name, position);
 			}
 			switch field.kind {
 				case FVar(AccNormal, _):
 				case _:
-					Context.error(role + " " + fieldPlace + " must be a plain field, not a property or method", position);
+					PluginErrors.FieldNotPlain.fail(role + " " + fieldPlace + " is a property or a method, not a plain field", field.name, position);
 			}
-			result.push({name: field.name, type: loaderValue(field.type, role, fieldPlace, position, parameter, null, stack)});
+			result.push({name: field.name, type: loaderValue(field.type, role, callback, fieldPlace, position, parameter, null, stack)});
 		}
 		return result;
 	}
@@ -6185,8 +6355,8 @@ final class WordPress {
 		if (loaded != null) {
 			switch Context.follow(field.type) {
 				case TFun(arguments, _):
-					final actual = RestRules.responseSignature(loaderValue(arguments[1].t, subject + ", but parameter " + loaded.name, null, field.pos, true),
-						false);
+					final actual = RestRules.responseSignature(loaderValue(arguments[1].t, subject + ", but parameter " + loaded.name,
+						className + "." + methodName, null, field.pos, true), false);
 					if (actual != loaded.signature) {
 						Context.error(subject
 							+ ", but reflaxe.php types parameter "
@@ -6308,7 +6478,7 @@ final class WordPress {
 				return;
 		};
 		final actual = if (loader) {
-			RestRules.responseSignature(loaderValue(result, "The loader " + handler, null, field.pos, false), false);
+			RestRules.responseSignature(loaderValue(result, "The loader " + handler, handler, null, field.pos, false), false);
 		} else {
 			final real = routeResult(result, "`Rest.get` handler `" + handler + "`", handler, field.pos);
 			RestRules.responseSignature(real.response, real.nullable);

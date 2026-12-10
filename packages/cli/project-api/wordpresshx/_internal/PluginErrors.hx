@@ -453,6 +453,48 @@ final class PluginErrors {
 	public static final BlockRootNotOneElement = entry0("WPHX7401", "A dynamic block's render function returns something other than one element",
 		"Wrap what this `return` gives in one element, such as `<section>...</section>`, or return `Markup.empty()` to render nothing");
 
+	public static final DeprecatedOutsideStaticBlock = entry0("WPHX7402",
+		"`Blocks.deprecated` is called outside the `deprecations` of a `Blocks.staticBlock`",
+		"Move this `Blocks.deprecated` call into the `deprecations` array of the `Blocks.staticBlock` whose earlier saved form it describes");
+
+	public static final OptionOfOtherBlockKind = entry2("WPHX7403",
+		"A static block sets `render` or `load`, or a dynamic block sets `save` or `deprecations`, which only the other kind of block takes",
+		"Declare the block with `{other}`, or remove `{option}`");
+
+	public static final BlockOptionMissing = entry2("WPHX7404", "A block does not set `edit`, or a dynamic block `render`, or a static block `save`",
+		"Add `{option}` to the options, such as `{example}`");
+
+	public static final BlockNameTaken = entry1("WPHX7405",
+		"Two blocks have one name, one part after the `/`, which names their directory, or names that give the generated PHP one render method",
+		"Give this block another name, such as `name: \"{name}\"`");
+
+	public static final InvalidBlockName = entry1("WPHX7406",
+		"A block name is not a namespace and a name joined by one `/`, each a lowercase letter followed by lowercase letters, digits or hyphens",
+		"Name the block with `name: \"{name}\"`");
+
+	public static final CoreBlockNamespace = entry1("WPHX7407", "A block name is in the namespace `core`, which belongs to WordPress's own blocks",
+		"Name the block with `name: \"{name}\"`");
+
+	public static final AttributeNameTaken = entry2("WPHX7408",
+		"An attribute of a dynamic block has the name of a PHP superglobal, or of a variable that the generated PHP of its render function uses itself",
+		"Rename `{field}`, such as to `{name}`");
+
+	public static final RenderParameters = entry2("WPHX7409",
+		"A dynamic block's render function does not take the block's attributes class first and then, when the block has `load`, what `load` returns",
+		"Change the parameters of `{callback}` to start with `{parameters}`");
+
+	// WPHX75nn: loaders.
+	public static final TrustedTypeInLoaderResult = entry2("WPHX7501",
+		"A loader's result holds an abstract other than an enum abstract, such as `ServerMarkup` or `ValidatedUrl`, which markup would trust without checking it again",
+		"Change `{type}` to `{underlying}`");
+
+	public static final LoaderResultShape = entry2("WPHX7502",
+		"A loader returns `Void`, one value, or an `Array` of something other than records, where markup takes a record or an `Array` of records",
+		"Change the return type of `{loader}` to a record or an `Array` of records, such as `{example}`");
+
+	public static final NestedLoaderField = entry1("WPHX7503", "A record in a loader's result has a field that holds a record or an `Array`",
+		"Replace `{field}` with fields of type `String`, `Int`, `Bool` or an enum abstract over `String` or `Int`");
+
 	// WPHX7800-7849: activation, deactivation and uninstall.
 	public static final KeepDataNotLiteral = entry0("WPHX7801", "`keepDataOnUninstall` is not the literal `true` or `false`",
 		"Write `keepDataOnUninstall: true` or `keepDataOnUninstall: false`");

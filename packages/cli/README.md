@@ -989,6 +989,17 @@ fail with the code of their compile, such as `WPHX2002`.
 | <a id="wphx7325"></a>`WPHX7325` | A callback takes an object whose class is not a settings class that `WordPress.plugin` lists. | Change the type of `{parameter}` to {choice}. |
 | <a id="wphx7326"></a>`WPHX7326` | A callback takes one settings class twice. | Remove `{parameter}` from `{callback}`. |
 | <a id="wphx7401"></a>`WPHX7401` | A dynamic block's render function returns something other than one element. | Wrap what this `return` gives in one element, such as `<section>...</section>`, or return `Markup.empty()` to render nothing. |
+| <a id="wphx7402"></a>`WPHX7402` | `Blocks.deprecated` is called outside the `deprecations` of a `Blocks.staticBlock`. | Move this `Blocks.deprecated` call into the `deprecations` array of the `Blocks.staticBlock` whose earlier saved form it describes. |
+| <a id="wphx7403"></a>`WPHX7403` | A static block sets `render` or `load`, or a dynamic block sets `save` or `deprecations`, which only the other kind of block takes. | Declare the block with `{other}`, or remove `{option}`. |
+| <a id="wphx7404"></a>`WPHX7404` | A block does not set `edit`, or a dynamic block `render`, or a static block `save`. | Add `{option}` to the options, such as `{example}`. |
+| <a id="wphx7405"></a>`WPHX7405` | Two blocks have one name, one part after the `/`, which names their directory, or names that give the generated PHP one render method. | Give this block another name, such as `name: "{name}"`. |
+| <a id="wphx7406"></a>`WPHX7406` | A block name is not a namespace and a name joined by one `/`, each a lowercase letter followed by lowercase letters, digits or hyphens. | Name the block with `name: "{name}"`. |
+| <a id="wphx7407"></a>`WPHX7407` | A block name is in the namespace `core`, which belongs to WordPress's own blocks. | Name the block with `name: "{name}"`. |
+| <a id="wphx7408"></a>`WPHX7408` | An attribute of a dynamic block has the name of a PHP superglobal, or of a variable that the generated PHP of its render function uses itself. | Rename `{field}`, such as to `{name}`. |
+| <a id="wphx7409"></a>`WPHX7409` | A dynamic block's render function does not take the block's attributes class first and then, when the block has `load`, what `load` returns. | Change the parameters of `{callback}` to start with `{parameters}`. |
+| <a id="wphx7501"></a>`WPHX7501` | A loader's result holds an abstract other than an enum abstract, such as `ServerMarkup` or `ValidatedUrl`, which markup would trust without checking it again. | Change `{type}` to `{underlying}`. |
+| <a id="wphx7502"></a>`WPHX7502` | A loader returns `Void`, one value, or an `Array` of something other than records, where markup takes a record or an `Array` of records. | Change the return type of `{loader}` to a record or an `Array` of records, such as `{example}`. |
+| <a id="wphx7503"></a>`WPHX7503` | A record in a loader's result has a field that holds a record or an `Array`. | Replace `{field}` with fields of type `String`, `Int`, `Bool` or an enum abstract over `String` or `Int`. |
 | <a id="wphx7801"></a>`WPHX7801` | `keepDataOnUninstall` is not the literal `true` or `false`. | Write `keepDataOnUninstall: true` or `keepDataOnUninstall: false`. |
 | <a id="wphx7802"></a>`WPHX7802` | `keepDataOnUninstall` is set, but the plugin has no settings to keep. | Remove `keepDataOnUninstall`. |
 | <a id="wphx7803"></a>`WPHX7803` | The `onUninstall` callback takes parameters. | Remove the parameters of `{callback}`. |

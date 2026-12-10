@@ -88,17 +88,18 @@ NEGATIVE_CASES: dict[str, tuple[str, tuple[str, str], str, str]] = {
             "\tpublic static function render(card:Card):String {\n\t\treturn card.title;\n\t}\n\n"
             + RENDER_FROM.replace("function render(", "function markup("),
         ),
-        "The render function of typed-cards/card must return ServerMarkup, the escaped HTML of server HXX; "
-        "typed.cards.markup.CardView.render(card:typed.cards.Card):String does not",
+        "WPHX7059: `typed-cards/card` render function `typed.cards.markup.CardView.render` returns `String`, but "
+        "WordPress prints what a render function returns as HTML as it is. Fix: Change the return type of "
+        "`typed.cards.markup.CardView.render` to `ServerMarkup`.",
         "render: CardView.render",
     ),
     # One parameter per attribute is the old form: render takes the record.
     "render takes an attribute instead of the record": (
         "markup/CardView.hx",
         (RENDER_FROM, RENDER_FROM.replace("card:Card", "title:String")),
-        "The render function of typed-cards/card takes the block's attributes first, as one Card, such as "
-        "render(card:Card):ServerMarkup, and then settings classes; "
-        "typed.cards.markup.CardView.render(title:String):wordpress.hx.hxx.ServerMarkup does not",
+        "WPHX7409: `typed-cards/card` render function `typed.cards.markup.CardView.render` takes `(title:String)`, not "
+        "the block's attributes class `Card` first. Fix: Change the parameters of `typed.cards.markup.CardView.render` "
+        "to start with `card:Card`.",
         "render: CardView.render",
     ),
     # @:native would make the PHP method the adapter calls differ from the checked Haxe method.
@@ -131,7 +132,12 @@ NEGATIVE_CASES: dict[str, tuple[str, tuple[str, str], str, str]] = {
 
 # The cases that a check with its own code refuses (wordpresshx._internal.PluginErrors); the others fail as the
 # compile's WPHX2002.
-NEGATIVE_CODES = {"render renamed with @:native": "WPHX7028", "render in the editor package": "WPHX7021"}
+NEGATIVE_CODES = {
+    "render returns String": "WPHX7059",
+    "render takes an attribute instead of the record": "WPHX7409",
+    "render renamed with @:native": "WPHX7028",
+    "render in the editor package": "WPHX7021",
+}
 
 
 # A hook callback whose PHP adapter method takes the render adapter's name.

@@ -122,12 +122,14 @@ NEGATIVE_CASES: dict[str, tuple[tuple[str, str], str, int]] = {
     # leading digit, but the editor would then refuse the block.
     "leading digit name": (
         ("Blocks.staticBlock(Note, {\n", 'Blocks.staticBlock(Note, {\n\t\t\t\tname: "typed-news/2note",\n'),
-        "Blocks.staticBlock name must be a namespace and a name, each a lowercase letter followed by lowercase letters",
+        "WPHX7406: `Blocks.staticBlock` name `typed-news/2note` has the part `2note`, which does not start with a "
+        'lowercase letter. Fix: Name the block with `name: "typed-news/note"`.',
         12,
     ),
     "uppercase name": (
         ("Blocks.staticBlock(Note, {\n", 'Blocks.staticBlock(Note, {\n\t\t\t\tname: "typed-news/Note",\n'),
-        "Blocks.staticBlock name must be a namespace and a name, each a lowercase letter followed by lowercase letters",
+        "WPHX7406: `Blocks.staticBlock` name `typed-news/Note` has the character `N`. Fix: Name the block with "
+        '`name: "typed-news/note"`.',
         12,
     ),
     # tr and trn translate with the plugin slug, and WordPress gives the block's
@@ -417,7 +419,9 @@ def expect_typing_failure(runtime: Runtime, project: Path, entry: Path, good: st
     before = output_snapshot(project)
     documents = runtime.command(project, "build", expected=6)
     failure = next(value for value in documents if value.get("event") == "diagnostic")["payload"]["diagnostic"]
-    assert failure["code"] == "WPHX2002", (case, failure)
+    # A check with its own code (wordpresshx._internal.PluginErrors) starts its message with it; others fail as WPHX2002.
+    coded = re.match(r"(WPHX7[0-9]{3}): ", diagnostic)
+    assert failure["code"] == (coded.group(1) if coded else "WPHX2002"), (case, failure)
     message = failure["message"]
     assert diagnostic in message, (case, message)
     assert f"src/typed/news/Site.hx:{line}:" in message, (case, message)

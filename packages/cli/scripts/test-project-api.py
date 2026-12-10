@@ -1499,21 +1499,22 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "BlocksDuplicateName": (
         17,
         "Note",
-        'Two blocks are named hook-tracer/note; WordPress registers one block per name, so give one of them another '
-        'name with name: "..."',
+        "WPHX7405: Two blocks are named `hook-tracer/note`, and WordPress registers one block per name. Fix: Give "
+        'this block another name, such as `name: "hook-tracer/note-2"`.',
     ),
     "BlocksSameDirectory": (
         18,
         '"other-plugin/note"',
-        "The blocks hook-tracer/note and other-plugin/note would share the directory blocks/note; give one of them "
-        "another name after the slash",
+        "WPHX7405: Blocks `hook-tracer/note` and `other-plugin/note` both end in `note`, which names the block's "
+        'directory `blocks/note`. Fix: Give this block another name, such as `name: "other-plugin/note-2"`.',
     ),
     # my-card and mycard both get renderMyCard, and PHP method names ignore case.
     "BlocksRenderAdapterClash": (
         20,
         '"hook-tracer/mycard"',
-        "The dynamic blocks hook-tracer/my-card and hook-tracer/mycard would share the PHP render adapter renderMycard; "
-        "PHP method names are case-insensitive, so give one of them another name",
+        "WPHX7405: The dynamic blocks `hook-tracer/my-card` and `hook-tracer/mycard` would both be rendered by the "
+        "method `renderMycard` of the generated PHP, which ignores letter case in method names. Fix: Give this "
+        'block another name, such as `name: "hook-tracer/mycard-2"`.',
     ),
     # Loaders (load:): a function of the private runtime whose result a
     # render function or intro takes. A result never holds an abstract
@@ -1523,55 +1524,59 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "LoaderOnStaticBlock": (
         18,
         "LoaderOnStaticBlock.posts",
-        "Blocks.staticBlock has no load: a static block shows the HTML its save view stored in the post, so the server "
-        "reads no data for it; use Blocks.dynamicBlock with load and render",
+        "WPHX7403: `Blocks.staticBlock` sets `load`, but a static block shows the HTML that its save view stored "
+        "in the post, so the server reads no data for it. Fix: Declare the block with `Blocks.dynamicBlock`, or "
+        "remove `load`.",
     ),
     "LoaderInMarkup": (
         16,
         "NegativeViews.titles",
-        "The loader of hook-tracer/card fixture.markup.NegativeViews.titles is in the markup package fixture.markup, "
-        "which reflaxe.php compiles into the plugin's public PHP and which cannot read WordPress. A loader runs in the "
-        "private runtime, where it may use wordpresshx.api, so declare it outside fixture.markup",
+        "WPHX7020: `hook-tracer/card` loader `fixture.markup.NegativeViews.titles` is in the markup package "
+        "`fixture.markup`, which cannot read WordPress. Fix: Move `fixture.markup.NegativeViews.titles` out of "
+        "`fixture.markup`.",
     ),
     "LoaderBadParameter": (
         17,
         "LoaderBadParameter.posts",
-        "The loader of hook-tracer/card negative.LoaderBadParameter.posts parameter title has type String; a block's "
-        "loader takes the attributes record Card first, if it needs it, and then settings classes of the plugin",
+        "WPHX7033: `hook-tracer/card` loader `negative.LoaderBadParameter.posts` parameter `title` has type "
+        "`String`, but a block's loader takes only the attributes class `Card` and settings classes. Fix: Remove "
+        "`title` from `negative.LoaderBadParameter.posts`.",
     ),
     "LoaderAttributesNotFirst": (
         18,
         "LoaderAttributesNotFirst.posts",
-        "The loader of hook-tracer/card negative.LoaderAttributesNotFirst.posts parameter card has type "
-        "negative.blocks.Card; a block's loader takes the attributes record Card first, if it needs it, and then "
-        "settings classes of the plugin",
+        "WPHX7324: `hook-tracer/card` loader `negative.LoaderAttributesNotFirst.posts` parameter `card` takes the "
+        "attributes after the settings parameter `settings`, but the block passes the attributes first. Fix: Move "
+        "`card` before `settings`.",
     ),
     "LoaderOptionalAttributes": (
         17,
         "LoaderOptionalAttributes.posts",
-        "The loader of hook-tracer/card negative.LoaderOptionalAttributes.posts parameter card must be required and "
-        "not nullable: the adapter always passes the attributes",
+        "WPHX7034: `hook-tracer/card` loader `negative.LoaderOptionalAttributes.posts` parameter `card` is "
+        "optional, but the block always passes its attributes. Fix: Remove the `?` or the default value of "
+        "`card`.",
     ),
     "LoaderReturnsVoid": (
         16,
         "LoaderReturnsVoid.nothing",
-        "The loader of hook-tracer/card negative.LoaderReturnsVoid.nothing returns Void; it returns the data the "
-        "markup function takes: a loader returns a record (an anonymous structure, usually a typedef) whose fields are "
-        "String, Int, Bool, or enum abstracts over String or Int, or an Array of such records",
+        "WPHX7502: `hook-tracer/card` loader `negative.LoaderReturnsVoid.nothing` returns `Void`, but markup "
+        "takes what its loader returns. Fix: Change the return type of `negative.LoaderReturnsVoid.nothing` to a "
+        "record or an `Array` of records, such as `Array<{final title:String;}>`.",
     ),
     "LoaderReturnsNull": (
         17,
         "LoaderReturnsNull.first",
-        "The loader of hook-tracer/card negative.LoaderReturnsNull.first returns Null<wordpresshx.api.Post>, but a "
-        "markup function takes no null; return an empty Array, or a record with a Bool field that says whether there "
-        "is a value",
+        "WPHX7039: `hook-tracer/card` loader `negative.LoaderReturnsNull.first` returns "
+        "`Null<wordpresshx.api.Post>`, which may be null, but markup takes no `null`. Fix: Change "
+        "`Null<wordpresshx.api.Post>` to `wordpresshx.api.Post`.",
     ),
     "LoaderReturnsScalar": (
         16,
         "LoaderReturnsScalar.title",
-        "The loader of hook-tracer/card negative.LoaderReturnsScalar.title returns String, but a loader returns a "
-        "record or an Array; a loader returns a record (an anonymous structure, usually a typedef) whose fields are "
-        "String, Int, Bool, or enum abstracts over String or Int, or an Array of such records",
+        "WPHX7502: `hook-tracer/card` loader `negative.LoaderReturnsScalar.title` returns `String`, one value "
+        "rather than a record or an `Array` of records. Fix: Change the return type of "
+        "`negative.LoaderReturnsScalar.title` to a record or an `Array` of records, such as `Array<{final "
+        "title:String;}>`.",
     ),
     # reflaxe.php declares an Array<String> parameter without a PHPDoc value type, which
     # the plugin's PHPStan level 6 gate refuses, so a loader returns records instead.
@@ -1586,8 +1591,9 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "RenderLoadedNullable": (
         18,
         "NegativeViews.loadedNullable",
-        "The render function of hook-tracer/card parameter posts has type Null<Array<wordpresshx.api.Post>>, but a "
-        "markup function takes no null; take exactly the type the loader returns, which holds no null",
+        "WPHX7039: `hook-tracer/card` render function `fixture.markup.NegativeViews.loadedNullable` parameter "
+        "`posts` has type `Null<Array<wordpresshx.api.Post>>`, which may be null, but a loader's result is never "
+        "null. Fix: Change `Null<Array<wordpresshx.api.Post>>` to `Array<wordpresshx.api.Post>`.",
     ),
     "RenderSecondLoaded": (
         18,
@@ -1599,104 +1605,98 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "LoaderReturnsStringList": (
         16,
         "LoaderReturnsStringList.titles",
-        "The loader of hook-tracer/card negative.LoaderReturnsStringList.titles returns Array<String>, but an Array "
-        "holds records, and an Array<String> is not supported yet: return an Array of records, such as "
-        "Array<{final title:String;}>; a loader returns a record (an anonymous structure, usually a typedef) whose "
-        "fields are String, Int, Bool, or enum abstracts over String or Int, or an Array of such records",
+        "WPHX7502: `hook-tracer/card` loader `negative.LoaderReturnsStringList.titles` returns `Array<String>`, "
+        "an `Array` whose items are not records. Fix: Change the return type of "
+        "`negative.LoaderReturnsStringList.titles` to a record or an `Array` of records, such as `Array<{final "
+        "title:String;}>`.",
     ),
     "LoaderReturnsNested": (
         16,
         "LoaderReturnsNested.authored",
-        "The loader of hook-tracer/card negative.LoaderReturnsNested.authored returns Array<{ title : String, author : "
-        "{ name : String } }>, but field author of a record is a record or an Array, and a record holds String, Int, "
-        "Bool, and enum abstract values; a loader returns a record (an anonymous structure, usually a typedef) whose "
-        "fields are String, Int, Bool, or enum abstracts over String or Int, or an Array of such records",
+        "WPHX7503: `hook-tracer/card` loader `negative.LoaderReturnsNested.authored` returns `Array<{ title : "
+        "String, author : { name : String } }>`, whose field `author` holds a record or an `Array`. Fix: Replace "
+        "`author` with fields of type `String`, `Int`, `Bool` or an enum abstract over `String` or `Int`.",
     ),
     "LoaderReturnsFloat": (
         16,
         "LoaderReturnsFloat.ratios",
-        "The loader of hook-tracer/card negative.LoaderReturnsFloat.ratios item field ratio has type Float, which "
-        "cannot reach markup; a loader returns a record (an anonymous structure, usually a typedef) whose fields are "
-        "String, Int, Bool, or enum abstracts over String or Int, or an Array of such records",
+        "WPHX7041: `hook-tracer/card` loader `negative.LoaderReturnsFloat.ratios` item field `ratio` has type "
+        "`Float`, which markup cannot take. Fix: Change `Float` to `String`, `Int`, `Bool` or an enum abstract "
+        "over `String` or `Int`.",
     ),
     "LoaderReturnsMarkup": (
         17,
         "LoaderReturnsMarkup.badges",
-        "The loader of hook-tracer/card negative.LoaderReturnsMarkup.badges item field badge has type "
-        "wordpress.hx.hxx.ServerMarkup, which a loader's result cannot hold: the result comes from the private "
-        "runtime, where stock Haxe can turn any String into ServerMarkup with an unchecked conversion, and markup "
-        "would print it without escaping it again; return the text as String, which server HXX escapes where markup "
-        "writes it",
+        "WPHX7501: `hook-tracer/card` loader `negative.LoaderReturnsMarkup.badges` item field `badge` has type "
+        "`wordpress.hx.hxx.ServerMarkup`, which markup would print without escaping it again. Fix: Change "
+        "`wordpress.hx.hxx.ServerMarkup` to `String`.",
     ),
     "LoaderReturnsMarkupAlias": (
         17,
         "LoaderReturnsMarkupAlias.badge",
-        "The loader of hook-tracer/card negative.LoaderReturnsMarkupAlias.badge field html has type "
-        "wordpress.hx.hxx.ServerMarkup, which a loader's result cannot hold: the result comes from the private "
-        "runtime, where stock Haxe can turn any String into ServerMarkup with an unchecked conversion, and markup "
-        "would print it without escaping it again; return the text as String, which server HXX escapes where markup "
-        "writes it",
+        "WPHX7501: `hook-tracer/card` loader `negative.LoaderReturnsMarkupAlias.badge` field `html` has type "
+        "`wordpress.hx.hxx.ServerMarkup`, which markup would print without escaping it again. Fix: Change "
+        "`wordpress.hx.hxx.ServerMarkup` to `String`.",
     ),
     "LoaderReturnsUrl": (
         17,
         "LoaderReturnsUrl.links",
-        "The loader of hook-tracer/card negative.LoaderReturnsUrl.links item field url has type "
-        "wordpress.hx.output.ValidatedUrl, which a loader's result cannot hold: the result comes from the private "
-        "runtime, where stock Haxe can turn any String into ValidatedUrl with an unchecked conversion, and markup "
-        "would write it in a URL position without the check Url.literal makes; return the URL as String",
+        "WPHX7501: `hook-tracer/card` loader `negative.LoaderReturnsUrl.links` item field `url` has type "
+        "`wordpress.hx.output.ValidatedUrl`, which markup would write as a URL without the check that "
+        "`Url.literal` makes. Fix: Change `wordpress.hx.output.ValidatedUrl` to `String`.",
     ),
     "LoaderReturnsKses": (
         18,
         "LoaderReturnsKses.content",
-        "The loader of hook-tracer/card negative.LoaderReturnsKses.content field html has type "
-        "wordpress.hx.output.KsesHtml<wordpress.hx.output.PostContentPolicy>, which a loader's result cannot hold: the "
-        "result comes from the private runtime, where stock Haxe can turn any String into KsesHtml with an unchecked "
-        "conversion, and markup would trust it as HTML for its KSES policy; return the text as String",
+        "WPHX7501: `hook-tracer/card` loader `negative.LoaderReturnsKses.content` field `html` has type "
+        "`wordpress.hx.output.KsesHtml<wordpress.hx.output.PostContentPolicy>`, which markup would trust as HTML "
+        "for its KSES policy. Fix: Change `wordpress.hx.output.KsesHtml<wordpress.hx.output.PostContentPolicy>` "
+        "to `String`.",
     ),
     "LoaderReturnsStringAbstract": (
         16,
         "LoaderReturnsStringAbstract.labels",
-        "The loader of hook-tracer/card negative.LoaderReturnsStringAbstract.labels item field label has type "
-        "negative.Label, which a loader's result cannot hold: the result comes from the private runtime, where stock "
-        "Haxe can turn any String into Label with an unchecked conversion, and markup would trust it as that type; "
-        "return its underlying value, or use an enum abstract",
+        "WPHX7501: `hook-tracer/card` loader `negative.LoaderReturnsStringAbstract.labels` item field `label` has "
+        "type `negative.Label`, which markup would trust as `Label` without checking it. Fix: Change "
+        "`negative.Label` to `String`.",
     ),
     "LoaderReturnsOpenEnum": (
         16,
         "LoaderReturnsOpenEnum.states",
-        "The loader of hook-tracer/card negative.LoaderReturnsOpenEnum.states item field state has type "
-        "negative.State, an enum abstract that converts from String, so it can hold a value that is none of its "
-        "constants; remove the conversion, or return String",
+        "WPHX7043: `hook-tracer/card` loader `negative.LoaderReturnsOpenEnum.states` item field `state` has type "
+        "`negative.State`, an enum abstract that converts `from String`, so it can hold a value that is none of "
+        "its constants. Fix: Remove `from String` from `negative.State`.",
     ),
     "RenderMissingLoaded": (
         18,
         "NegativeViews.card",
-        "The render function of hook-tracer/card must take the result of its loader negative.RenderMissingLoaded.posts "
-        "next, as render(card:Card, data:Array<wordpresshx.api.Post>, ...settings):ServerMarkup; "
-        "fixture.markup.NegativeViews.card(card:negative.blocks.Card):wordpress.hx.hxx.ServerMarkup does not",
+        "WPHX7409: `hook-tracer/card` render function `fixture.markup.NegativeViews.card` takes "
+        "`(card:negative.blocks.Card)`, but the block passes it `Card` and then what "
+        "`negative.RenderMissingLoaded.posts` returns. Fix: Change the parameters of "
+        "`fixture.markup.NegativeViews.card` to start with `card:Card, data:Array<wordpresshx.api.Post>`.",
     ),
     "RenderLoadedAfterSettings": (
         18,
         "NegativeViews.loadedAfterSettings",
-        "The render function of hook-tracer/card must take the result of its loader "
-        "negative.RenderLoadedAfterSettings.posts next, as render(card:Card, data:Array<wordpresshx.api.Post>, "
-        "...settings):ServerMarkup; fixture.markup.NegativeViews.loadedAfterSettings(card:negative.blocks.Card, "
-        "settings:negative.settings.AdvancedSettings, posts:Array<wordpresshx.api.Post>):wordpress.hx.hxx.ServerMarkup "
-        "does not",
+        "WPHX7409: `hook-tracer/card` render function `fixture.markup.NegativeViews.loadedAfterSettings` takes "
+        "`(card:negative.blocks.Card, settings:negative.settings.Advan...`, but the block passes it `Card` and "
+        "then what `negative.RenderLoadedAfterSettings.posts` returns. Fix: Change the parameters of "
+        "`fixture.markup.NegativeViews.loadedAfterSettings` to start with `card:Card, "
+        "posts:Array<wordpresshx.api.Post>`.",
     ),
     "RenderLoadedTypeDiffers": (
         18,
         "NegativeViews.loadedTitles",
-        "The render function of hook-tracer/card parameter titles has type Array<String>, but its loader "
-        "negative.RenderLoadedTypeDiffers.posts returns Array<wordpresshx.api.Post>; they must be the same type, as in "
-        "render(card:Card, data:Array<wordpresshx.api.Post>, ...settings):ServerMarkup",
+        "WPHX7036: `hook-tracer/card` render function `fixture.markup.NegativeViews.loadedTitles` parameter "
+        "`titles` has type `Array<String>`, but `negative.RenderLoadedTypeDiffers.posts` returns "
+        "`Array<wordpresshx.api.Post>`. Fix: Change the type of `titles` to `Array<wordpresshx.api.Post>`.",
     ),
     "RenderLoadedWithoutLoad": (
         16,
         "NegativeViews.loaded",
-        "The render function of hook-tracer/card takes posts:Array<wordpresshx.api.Post> after the attributes, but the "
-        "block has no load: only a loader's result or a settings class may follow the attributes. Add load: with a "
-        "function of the private runtime that returns it, or remove the parameter",
+        "WPHX7033: `hook-tracer/card` render function `fixture.markup.NegativeViews.loaded` parameter `posts` has "
+        "type `Array<wordpresshx.api.Post>`, which is not a settings class, and the block has no `load` to pass "
+        "it. Fix: Remove `posts` from `fixture.markup.NegativeViews.loaded`.",
     ),
     "LoaderHookClash": (
         14,
@@ -1713,9 +1713,9 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "IntroLoaderOtherClass": (
         11,
         "IntroLoaderOtherClass.titles",
-        "SettingsPage.of load negative.IntroLoaderOtherClass.titles parameter settings has type "
-        "fixture.settings.AdvancedSettings; an intro's loader takes nothing, or the page's settings class "
-        "fixture.settings.GreetingSettings",
+        "WPHX7036: `SettingsPage.of` loader `negative.IntroLoaderOtherClass.titles` parameter `settings` has type "
+        "`fixture.settings.AdvancedSettings`, but the page passes its settings class "
+        "`fixture.settings.GreetingSettings`. Fix: Change the type of `settings` to `GreetingSettings`.",
     ),
     "IntroLoadedMissing": (
         10,
@@ -1735,38 +1735,48 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "BlocksRenderNotMarkup": (
         15,
         "BlocksRenderNotMarkup.show",
-        "The render function of hook-tracer/card must be in the markup package fixture.markup, which reflaxe.php "
-        "compiles with escaping server HXX; negative.BlocksRenderNotMarkup.show is not",
+        "WPHX7037: `hook-tracer/card` render function `negative.BlocksRenderNotMarkup.show` is outside the markup "
+        "package `fixture.markup`, whose markup escapes every value it prints. Fix: Move "
+        "`negative.BlocksRenderNotMarkup.show` into `fixture.markup`.",
     ),
     "BlocksRenderFirstParameter": (
         16,
         "NegativeViews.titled",
-        "The render function of hook-tracer/card takes the block's attributes first, as one Card, such as "
-        "render(card:Card):ServerMarkup, and then settings classes; "
-        "fixture.markup.NegativeViews.titled(title:String):wordpress.hx.hxx.ServerMarkup does not",
+        "WPHX7409: `hook-tracer/card` render function `fixture.markup.NegativeViews.titled` takes "
+        "`(title:String)`, not the block's attributes class `Card` first. Fix: Change the parameters of "
+        "`fixture.markup.NegativeViews.titled` to start with `card:Card`.",
     ),
     "BlocksRenderResult": (
         16,
         "NegativeViews.plain",
-        "The render function of hook-tracer/card must return ServerMarkup, the escaped HTML of server HXX; "
-        "fixture.markup.NegativeViews.plain(card:negative.blocks.Card):String does not",
+        "WPHX7059: `hook-tracer/card` render function `fixture.markup.NegativeViews.plain` returns `String`, but "
+        "WordPress prints what a render function returns as HTML as it is. Fix: Change the return type of "
+        "`fixture.markup.NegativeViews.plain` to `ServerMarkup`.",
     ),
     "BlocksStaticWithRender": (
         17,
         "NegativeViews.card",
-        "Blocks.staticBlock has no render: a static block shows the HTML its save view stored in the post; use "
-        "Blocks.dynamicBlock for a block the server renders",
+        "WPHX7403: `Blocks.staticBlock` sets `render`, but a static block shows the HTML that its save view "
+        "stored in the post. Fix: Declare the block with `Blocks.dynamicBlock`, or remove `render`.",
     ),
     "BlocksDynamicWithSave": (
         16,
         "NoteViews.save",
-        "Blocks.dynamicBlock has no save: the server renders a dynamic block on every page view, so it saves no HTML; "
-        "use Blocks.staticBlock for a block that saves its HTML",
+        "WPHX7403: `Blocks.dynamicBlock` sets `save`, but WordPress renders a dynamic block on every page view, "
+        "so it saves no HTML. Fix: Declare the block with `Blocks.staticBlock`, or remove `save`.",
     ),
     "BlocksMissingRender": (
         11,
         '{title: "Card", category: Widgets, edit: NoteViews.edit}',
-        "Blocks.dynamicBlock needs render, the markup function that writes the block's HTML on the server",
+        "WPHX7404: `Blocks.dynamicBlock` sets no `render`, the markup function that writes the block's HTML. Fix: "
+        "Add `render` to the options, such as `render: CardViews.render`.",
+    ),
+    "BlocksDeprecatedOutside": (
+        11,
+        'Blocks.deprecated(Card, {version: "1.0.0", save: NoteViews.save})',
+        "WPHX7402: `Blocks.deprecated` is called outside the `deprecations` of a `Blocks.staticBlock`, so it describes no "
+        "block. Fix: Move this `Blocks.deprecated` call into the `deprecations` array of the `Blocks.staticBlock` whose "
+        "earlier saved form it describes.",
     ),
     # Editor entries (Editor.sidebar, Editor.store, Editor.onLoad) in the
     # server compile, which sees the editor package fixture.editor as stubs.
@@ -1860,103 +1870,110 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "BlocksEntryNotCall": (
         9,
         "banner",
-        "Each WordPress.plugin blocks entry must be exactly one Blocks.dynamicBlock or Blocks.staticBlock call",
+        "WPHX7024: `blocks` entry `banner` is not a `Blocks.dynamicBlock` or `Blocks.staticBlock` call. Fix: "
+        'Write the entry as one call, such as `Blocks.staticBlock(Note, {title: "Note", category: Text, edit: '
+        "NoteViews.edit, save: NoteViews.save})`.",
     ),
-    "BlocksOptionsNotObject": (10, "options", "Blocks.staticBlock options must be an inline object"),
+    "BlocksOptionsNotObject": (
+        10,
+        "options",
+        "WPHX7012: `Blocks.staticBlock` options are `options`, not an object literal. Fix: Write the options as "
+        'an object literal in the call, such as `{title: "Note", category: Text, edit: NoteViews.edit, save: '
+        "NoteViews.save}`.",
+    ),
     # Compiled as the project 2fa-tools (PROJECT_IDS).
     "BlocksDerivedNameInvalid": (
         11,
         "Note",
-        "Blocks.staticBlock would name the block 2fa-tools/note from the plugin slug and the class name Note, but a "
-        "block namespace and name are each a lowercase letter followed by lowercase letters, digits or hyphens; give "
-        'the block a name, such as name: "my-2fa-tools/note"',
+        "WPHX7406: `Blocks.staticBlock` would name the block `2fa-tools/note` from the plugin slug `2fa-tools` "
+        "and the class `Note`, and that name has the part `2fa-tools`, which does not start with a lowercase "
+        'letter. Fix: Name the block with `name: "my-2fa-tools/note"`.',
     ),
     # An underscore stays in the derived name; the suggestion turns it into a hyphen.
     "BlocksDerivedNameUnderscore": (
         11,
         "My_Card",
-        "Blocks.staticBlock would name the block hook-tracer/my_-card from the plugin slug and the class name My_Card, "
-        "but a block namespace and name are each a lowercase letter followed by lowercase letters, digits or hyphens; "
-        'give the block a name, such as name: "hook-tracer/my-card"',
+        "WPHX7406: `Blocks.staticBlock` would name the block `hook-tracer/my_-card` from the plugin slug "
+        "`hook-tracer` and the class `My_Card`, and that name has the character `_`. Fix: Name the block with "
+        '`name: "hook-tracer/my-card"`.',
     ),
     "BlocksNameCore": (
         12,
         '"core/note"',
-        "Blocks.staticBlock name core/note uses the namespace core, which belongs to WordPress's own blocks; give the "
-        "block a namespace of its own, such as the plugin slug",
+        "WPHX7407: `Blocks.staticBlock` name `core/note` is in the namespace `core`, which belongs to WordPress's "
+        'own blocks. Fix: Name the block with `name: "hook-tracer/note"`.',
     ),
     # Compiled as the project core (PROJECT_IDS).
     "BlocksDerivedNameCore": (
         11,
         "Note",
-        "Blocks.staticBlock would name the block core/note after the plugin slug core, but the namespace core belongs "
-        'to WordPress\'s own blocks; give the block a name in another namespace, such as name: "core-blocks/note"',
+        "WPHX7407: `Blocks.staticBlock` would name the block `core/note` from the plugin slug `core` and the "
+        "class `Note`, but the namespace `core` belongs to WordPress's own blocks. Fix: Name the block with "
+        '`name: "core-blocks/note"`.',
     ),
     "BlocksNameInvalid": (
         12,
         '"hook-tracer/Note"',
-        "Blocks.staticBlock name must be a namespace and a name, each a lowercase letter followed by lowercase letters, "
-        'digits or hyphens, joined by one slash, such as "recipe-cards/recipe"',
+        "WPHX7406: `Blocks.staticBlock` name `hook-tracer/Note` has the character `N`. Fix: Name the block with "
+        '`name: "hook-tracer/note"`.',
     ),
     "BlocksAttributesMarkupField": (
         7,
         "public final html:ServerMarkup;",
-        "Field html of the attributes class negative.blocks.MarkupFieldCard of a dynamic block has type "
-        "wordpress.hx.hxx.ServerMarkup; an attribute of a dynamic block is String, Int or Bool, the values the server can check in what a post stores",
+        "WPHX7056: Attribute `MarkupFieldCard.html` has type `wordpress.hx.hxx.ServerMarkup`, which the server "
+        "cannot check in what a post stores. Fix: Give `html` the type `String`, `Int` or `Bool`.",
     ),
     "BlocksAttributesAliasField": (
         9,
         "public final html:Html;",
-        "Field html of the attributes class negative.blocks.AliasFieldCard of a dynamic block has type "
-        "negative.blocks.Html; an attribute of a dynamic block is String, Int or Bool, the values the server can check in what a post stores",
+        "WPHX7056: Attribute `AliasFieldCard.html` has type `negative.blocks.Html`, which the server cannot check "
+        "in what a post stores. Fix: Give `html` the type `String`, `Int` or `Bool`.",
     ),
     "BlocksAttributesAbstractField": (
         7,
         "public final headline:Headline;",
-        "Field headline of the attributes class negative.blocks.AbstractFieldCard of a dynamic block has type "
-        "negative.blocks.Headline; an attribute of a dynamic block is String, Int or Bool, the values the server can check in what a post stores",
+        "WPHX7056: Attribute `AbstractFieldCard.headline` has type `negative.blocks.Headline`, which the server "
+        "cannot check in what a post stores. Fix: Give `headline` the type `String`, `Int` or `Bool`.",
     ),
     "BlocksAttributesPrivateField": (
         7,
         'final secret = "";',
-        "Field secret of the attributes class negative.blocks.PrivateFieldCard of a dynamic block must be public: "
-        "every field is one attribute that WordPress stores and render reads",
+        "WPHX7055: Attribute `PrivateFieldCard.secret` is not `public`. Fix: Declare it as `public final secret`.",
     ),
     "BlocksAttributesNoDefault": (
         5,
         "public final title:String;",
-        "Field title of the attributes class negative.blocks.NoDefaultCard of a dynamic block needs a default: write "
-        'it as the initializer, such as `public final title = "";`',
+        "WPHX7057: Attribute `NoDefaultCard.title` has no default. Fix: Write its default as the initializer, "
+        'such as `public final title = "";`.',
     ),
     "BlocksAttributesMethod": (
         7,
         "lines 7-9",
-        "Field shout of the attributes class negative.blocks.MethodCard of a dynamic block is a method: in the editor "
-        "the attributes are a plain object, so a method cannot be called on them",
+        "WPHX7053: Attributes class `negative.blocks.MethodCard` has the method `shout`, and in the editor the "
+        "attributes are a plain object without methods. Fix: Move `shout` to another class.",
     ),
     "BlocksAttributesEnumField": (
         10,
         "public final tone = Tone.Info;",
-        "Field tone of the attributes class negative.blocks.EnumFieldCard of a dynamic block has type "
-        "negative.blocks.Tone; an attribute of a dynamic block is String, Int or Bool, the values the server can check in what a post stores",
+        "WPHX7056: Attribute `EnumFieldCard.tone` has type `negative.blocks.Tone`, which the server cannot check "
+        "in what a post stores. Fix: Give `tone` the type `String`, `Int` or `Bool`.",
     ),
     "BlocksAttributesNotStructInit": (
         4,
         "lines 4-6",
-        "The attributes class negative.blocks.PlainCard of a dynamic block must be a `@:structInit final class`: its "
-        "render function takes it as one record, as a settings class is taken",
+        "WPHX7051: Attributes class `negative.blocks.PlainCard` has no `@:structInit`, which gives it the "
+        "constructor that builds the attributes. Fix: Declare it as `@:structInit final class PlainCard`.",
     ),
     "BlocksAttributesStaticMember": (
         5,
         "public static final LIMIT = 3;",
-        "The attributes class negative.blocks.StaticCard of a dynamic block has the static member LIMIT; it may hold "
-        "only the attributes",
+        "WPHX7053: Attributes class `negative.blocks.StaticCard` has the static member `LIMIT`, and an attributes "
+        "class holds only the attributes. Fix: Move `LIMIT` to another class.",
     ),
     "BlocksAttributesMutable": (
         5,
         'public var title = "";',
-        "Field title of the attributes class negative.blocks.MutableCard of a dynamic block must be final: the "
-        "attributes are read-only where render receives them",
+        "WPHX7055: Attribute `MutableCard.title` is not `final`. Fix: Declare it as `public final title`.",
     ),
     # The render adapter stores each attribute in a PHP variable of its name
     # (PluginBlockRenderAdapter): assigning $GLOBALS does not compile, and
@@ -1964,30 +1981,30 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "BlocksAttributesSuperglobal": (
         6,
         'public final GLOBALS = "";',
-        "Field GLOBALS of the attributes class negative.blocks.SuperglobalCard of a dynamic block is named like the PHP "
-        "superglobal $GLOBALS, and the render adapter stores each attribute in a PHP variable of its name; rename it",
+        "WPHX7408: Attribute `SuperglobalCard.GLOBALS` has the name of the PHP superglobal `$GLOBALS`, and the "
+        "generated PHP stores each attribute in a variable of its name. Fix: Rename `GLOBALS`, such as to "
+        "`globals`.",
     ),
     "BlocksAttributesAdapterVariable": (
         6,
         'public final block_attributes = "";',
-        "Field block_attributes of the attributes class negative.blocks.ShadowCard of a dynamic block is named like the "
-        "render adapter's own variable $block_attributes, and the adapter stores each attribute in a PHP variable of its "
-        "name; rename it",
+        "WPHX7408: Attribute `ShadowCard.block_attributes` has the name of the variable `$block_attributes` that "
+        "the generated PHP of the render function uses itself. Fix: Rename `block_attributes`, such as to "
+        "`blockAttributes`.",
     ),
     # The editor package is stubs in the server compiles (WordPress.stubPackage).
     "BlocksDynamicAttributesInEditor": (
         12,
         "FAQItem",
-        "Blocks.dynamicBlock names fixture.editor.FAQItem, which is browser code that only the editor compile types, as "
-        "its attributes class; the attributes are data that the editor and the server both read, so move the class "
-        "next to the entry point class",
+        "WPHX7021: Attributes class `fixture.editor.FAQItem` of `Blocks.dynamicBlock` is in the editor package "
+        "`fixture.editor`, which runs in the browser. Fix: Move `fixture.editor.FAQItem` out of `fixture.editor`.",
     ),
     "BlocksAttributesInMarkup": (
         11,
         "Badge",
-        "Blocks.staticBlock names fixture.markup.Badge, which is server code that the editor compile does not type, as "
-        "its attributes class; the attributes are data that the editor and the server both read, so move the class "
-        "next to the entry point class",
+        "WPHX7020: Attributes class `fixture.markup.Badge` of `Blocks.staticBlock` is in the markup package "
+        "`fixture.markup`, which the browser code cannot use. Fix: Move `fixture.markup.Badge` out of "
+        "`fixture.markup`.",
     ),
     # A member that the stub scan saw: the call types against the stub, and the check after typing refuses it.
     "BlocksStubUse": (
