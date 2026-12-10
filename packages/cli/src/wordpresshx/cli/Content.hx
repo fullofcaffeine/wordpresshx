@@ -1,6 +1,5 @@
 package wordpresshx.cli;
 
-import haxe.crypto.Sha256;
 import haxe.io.Bytes;
 import wordpresshx.cli.closedjson.JsonValue;
 
@@ -22,7 +21,7 @@ class Content {
 	static final STABLE_ID = ~/^[A-Za-z0-9][A-Za-z0-9._:\/@+\-]{0,255}$/;
 
 	public static function digest(value:String):String {
-		return Sha256.make(Bytes.ofString(value)).toHex().toLowerCase();
+		return Sha256Digest.ofText(value);
 	}
 
 	public static function byteLength(value:String):Int {
