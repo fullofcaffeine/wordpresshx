@@ -1,10 +1,5 @@
 package recipe.cards.markup;
 
-import recipe.cards.LatestRecipes;
-import wordpress.hx.hxx.ServerMarkup;
-import wordpresshx.I18n.tr;
-import wordpresshx.api.Post;
-
 /**
 	The front end of the recipe-cards/latest-recipes block. WordPress calls
 	`render` for each page view with the block's attributes and the posts

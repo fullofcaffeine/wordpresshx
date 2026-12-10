@@ -1,11 +1,5 @@
 package recipe.cards.markup;
 
-import recipe.cards.CardSettings;
-import recipe.cards.Recipe;
-import wordpress.hx.hxx.ServerMarkup;
-import wordpresshx.I18n.tr;
-import wordpresshx.I18n.trn;
-
 /**
 	The front end of the recipe-cards/recipe block, rendered on the server.
 	wphx compiles this package to PHP through reflaxe.php, so every value is

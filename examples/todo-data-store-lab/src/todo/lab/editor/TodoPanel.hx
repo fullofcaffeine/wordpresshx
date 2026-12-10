@@ -1,16 +1,5 @@
 package todo.lab.editor;
 
-import todo.lab.TodoDomain.SyncResult;
-import todo.lab.TodoDomain.SyncStatus;
-import wordpress.hx.gutenberg.components.Button;
-import wordpress.hx.gutenberg.components.ButtonProps.ButtonVariant;
-import wordpress.hx.gutenberg.components.PanelBody;
-import wordpress.hx.gutenberg.components.ToggleControl;
-import wordpress.hx.gutenberg.i18n.I18n.__;
-import wordpress.hx.gutenberg.react.DomTypes.HtmlButtonElement;
-import wordpress.hx.gutenberg.react.ReactTypes.ReactMouseEvent;
-import wordpress.hx.gutenberg.react.ReactTypes.ReactNode;
-
 /**
 	The sidebar's content: three tasks, a review toggle, a run priority and a
 	rehearsed sync, all read from and sent to the typed store. Site.hx names

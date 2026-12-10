@@ -1,15 +1,5 @@
 package recipe.cards.editor;
 
-import recipe.cards.Recipe;
-import wordpress.hx.gutenberg.block.BlockProps;
-import wordpress.hx.gutenberg.block.EditAttributes;
-import wordpress.hx.gutenberg.block.EditProps;
-import wordpress.hx.gutenberg.block.PlainText;
-import wordpress.hx.gutenberg.browser.BrowserNode;
-import wordpress.hx.gutenberg.components.Button;
-import wordpresshx.I18n.tr;
-import wordpresshx.I18n.trn;
-
 /** The recipe card in the block editor, in the site's language. The server draws the front end (`RecipeCard.render`). */
 final class RecipeEditor {
 	public static function edit(props:EditProps<Recipe>):BrowserNode {

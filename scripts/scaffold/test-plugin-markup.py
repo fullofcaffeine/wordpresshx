@@ -8,6 +8,9 @@ generated adapter returns to WordPress. The test checks:
 
 - two fresh projects build byte-identical plugin trees and ZIPs, and a replay
   is an ownership no-op;
+- a third project whose markup module takes its imports from the package's
+  import.hx, which `wphx new plugin` writes, builds the same plugin folder and
+  ZIP, byte for byte (import.hx is not a module of the markup package);
 - dist/typed-news.zip holds exactly the published plugin folder, markup
   classes included, below one typed-news/ folder;
 - the markup classes, the loader, and the adapter equal the goldens reviewed
@@ -180,7 +183,8 @@ def install_markup(project: Path, package: str) -> None:
     """The fixture's markup package and shared helper, and a Site that registers the markup callback."""
     source = project / "src"
     markup = source / package.replace(".", "/") / "markup"
-    markup.mkdir(parents=True)
+    # wphx new plugin already wrote markup/import.hx.
+    markup.mkdir(parents=True, exist_ok=True)
     text = (FIXTURE / "src/markup/TitleBadge.hx").read_text()
     (markup / "TitleBadge.hx").write_text(text.replace("package typed.news.markup;", f"package {package}.markup;"))
     (source / "shared").mkdir()
@@ -224,6 +228,37 @@ def expect_typing_failure(
     else:
         path.write_text(original)
     return message
+
+
+def check_prelude(runtime: Runtime, evidence: Path, expected: Path) -> None:
+    """TitleBadge with its imports in markup/import.hx builds the plugin of `expected`, byte for byte.
+
+    Haxe adds the imports of a package's import.hx to every module of the
+    package. The scaffold writes markup/import.hx; the reflaxe.php compile
+    must not take it for a module of the markup package.
+    """
+    project = scaffold(runtime, evidence, "prelude", "typed-news", "typed.news")
+    markup = project / "src/typed/news/markup"
+    badge = markup / "TitleBadge.hx"
+    source = badge.read_text()
+    imports = [line for line in source.splitlines() if line.startswith("import ")]
+    assert imports == [
+        "import shared.Html;",
+        "import wordpress.hx.hxx.ServerMarkup;",
+        "import wordpress.hx.output.ValidatedUrl;",
+    ], imports
+    badge.write_text("".join(line + "\n" for line in source.splitlines() if not line.startswith("import ")))
+    prelude = markup / "import.hx"
+    # ServerMarkup comes from the scaffold's `import wordpress.hx.hxx.*;`.
+    assert "import wordpress.hx.hxx.*;\n" in prelude.read_text()
+    prelude.write_text(prelude.read_text() + "import shared.Html;\nimport wordpress.hx.output.ValidatedUrl;\n")
+    documents = runtime.command(project, "build")
+    assert any(value.get("event") == "build-published" for value in documents)
+    # The plugin and its ZIP; dist/wordpress-hx-build.json differs, because its fingerprint is that of the inputs.
+    plugin = "build/wordpress/typed-news"
+    assert plugin_production.snapshot(project / plugin) == plugin_production.snapshot(expected / plugin), "the plugin differs with the prelude"
+    archive = "dist/typed-news.zip"
+    assert (project / archive).read_bytes() == (expected / archive).read_bytes(), "the plugin ZIP differs with the prelude"
 
 
 def check_goldens(plugin: Path) -> None:
@@ -348,6 +383,7 @@ def run(shared_runtime: Path) -> dict[str, object]:
             documents = runtime.command(project, "build")
             assert any(value.get("event") == "build-published" for value in documents)
         assert output_snapshot(first) == output_snapshot(second), "two fresh builds differ"
+        check_prelude(runtime, evidence, first)
 
         plugin = first / "build/wordpress/typed-news"
         plugin_files = [
@@ -468,6 +504,7 @@ def run(shared_runtime: Path) -> dict[str, object]:
         return {
             "schema": "wordpress-hx.plugin-markup-summary.v1",
             "freshTreeReplay": "byte-identical",
+            "markupPrelude": "byte-identical",
             "buildReplay": "no-op-byte-identical",
             "unsupportedMarkup": unsupported.splitlines()[0],
             "crossLane": cross_lane.splitlines()[0],
