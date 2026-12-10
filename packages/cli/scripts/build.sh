@@ -89,9 +89,12 @@ finish_jobs() {
   return "${failed}"
 }
 
+# A plugin build needs only the build tooling's "dependencies" (the
+# @wordpress/scripts bundler closure). Its devDependencies serve the
+# repository's own checks, whose scripts install the complete tooling.
 if [[ ! -f "${repository_root}/packages/gutenberg/build-tooling/node_modules/@wordpress/scripts/bin/wp-scripts.js" ]]; then
-  start_job "Gutenberg build tooling (npm ci)" \
-    npm --prefix "${repository_root}/packages/gutenberg/build-tooling" ci --ignore-scripts --no-audit --no-fund
+  start_job "Gutenberg build tooling (npm ci --omit=dev)" \
+    npm --prefix "${repository_root}/packages/gutenberg/build-tooling" ci --omit=dev --ignore-scripts --no-audit --no-fund
 fi
 start_job "PHP quality tools (Composer)" bash "${repository_root}/scripts/php-quality/install.sh"
 

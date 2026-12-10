@@ -12,6 +12,57 @@ const transformTypeScript = projectRequire.resolve(
   "@babel/plugin-transform-typescript"
 );
 
+// wphx installs this directory with `npm ci --omit=dev`, so only the packages
+// under "dependencies" in its package.json are there. Webpack loads most
+// WordPress packages from WordPress itself, but bundles any other package the
+// generated code imports; such a package must be under "dependencies". When it
+// is missing, add an error that names it and says where it belongs.
+function importedPackageName(request) {
+  if (/^[./]/.test(request) || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(request) || request.includes("!")) {
+    return null;
+  }
+  const segments = request.split("/");
+  return request.startsWith("@") ? segments.slice(0, 2).join("/") : segments[0];
+}
+
+function missingPackageAdvice(name) {
+  const manifestPath = path.join(__dirname, "package.json");
+  const manifest = JSON.parse(require("node:fs").readFileSync(manifestPath, "utf8"));
+  const where = Object.hasOwn(manifest.devDependencies || {}, name)
+    ? `move "${name}" from "devDependencies" to "dependencies"`
+    : `add "${name}" to "dependencies"`;
+  return (
+    `WordPressHx build tooling: the bundle imports "${name}", which is not installed. ` +
+    `wphx installs packages/gutenberg/build-tooling with npm ci --omit=dev, so a package ` +
+    `that webpack bundles instead of loading it from WordPress must be under "dependencies": ` +
+    `${where} in packages/gutenberg/build-tooling/package.json, update its package-lock.json ` +
+    `with npm 10.9.2, then run npm --prefix packages/gutenberg/build-tooling ci --omit=dev.`
+  );
+}
+
+class MissingBuildPackageReport {
+  apply(compiler) {
+    compiler.hooks.afterCompile.tap("WordPressHxMissingBuildPackage", (compilation) => {
+      const names = new Set();
+      for (const error of compilation.errors) {
+        const match =
+          error && error.name === "ModuleNotFoundError"
+            ? /Can't resolve '([^']+)'/.exec(String(error.message))
+            : null;
+        const name = match ? importedPackageName(match[1]) : null;
+        if (name) {
+          names.add(name);
+        }
+      }
+      for (const name of names) {
+        compilation.errors.push(
+          new compiler.webpack.WebpackError(missingPackageAdvice(name))
+        );
+      }
+    });
+  }
+}
+
 function isBabelLoader(loader) {
   return (
     typeof loader === "string" &&
@@ -117,11 +168,14 @@ function enableExternalizedReport(configuration) {
         adaptRule(rule, state)
       ),
     },
-    plugins: plugins.map((plugin) =>
-      plugin === original
-        ? new DependencyExtractionWebpackPlugin({ externalizedReport: true })
-        : plugin
-    ),
+    plugins: [
+      ...plugins.map((plugin) =>
+        plugin === original
+          ? new DependencyExtractionWebpackPlugin({ externalizedReport: true })
+          : plugin
+      ),
+      new MissingBuildPackageReport(),
+    ],
   };
   if (state.babelLoaders !== 1) {
     throw new Error(

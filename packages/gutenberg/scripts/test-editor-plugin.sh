@@ -131,7 +131,7 @@ generate_root() {
     cd "${package_root}"
     "${lix_haxe}" profiles/editor-plugin-strict.hxml -js "${output_root}/editor.tsx"
   )
-  cp -f "${package_root}/editor-tooling/package.json" "${output_root}/package.json"
+  cp -f "${package_root}/build-tooling/package.json" "${output_root}/package.json"
 }
 
 generate_root "${build_root}"
@@ -166,8 +166,8 @@ expect_compile_failure missing_sidebar_title "WPX3216"
 expect_compile_failure private_component "WPX3207"
 expect_compile_failure wrong_identity_kind "PluginName"
 
-cp -f "${package_root}/editor-tooling/package.json" "${tooling_root}/package.json"
-cp -f "${package_root}/editor-tooling/package-lock.json" "${tooling_root}/package-lock.json"
+cp -f "${package_root}/build-tooling/package.json" "${tooling_root}/package.json"
+cp -f "${package_root}/build-tooling/package-lock.json" "${tooling_root}/package-lock.json"
 cp -f "${package_root}/build-tooling/webpack.config.cjs" "${tooling_root}/webpack.config.cjs"
 cp -f "${package_root}/scripts/verify-editor.mjs" "${tooling_root}/verify-editor.mjs"
 

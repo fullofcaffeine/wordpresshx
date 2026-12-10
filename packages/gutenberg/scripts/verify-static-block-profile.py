@@ -12,8 +12,8 @@ PROFILE_PATH = (
     PACKAGE_ROOT
     / "src/wordpress/hx/gutenberg/profile/wp70-release.static-block.browser-hxx.json"
 )
-MANIFEST_PATH = PACKAGE_ROOT / "editor-tooling/package.json"
-LOCK_PATH = PACKAGE_ROOT / "editor-tooling/package-lock.json"
+MANIFEST_PATH = PACKAGE_ROOT / "build-tooling/package.json"
+LOCK_PATH = PACKAGE_ROOT / "build-tooling/package-lock.json"
 
 
 def load(path: Path) -> dict[str, object]:

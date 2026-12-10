@@ -54,13 +54,16 @@ Python 3 and curl, and it does three things:
 1. It installs what a plugin build needs: the pinned Haxe libraries of
    `packages/cli`, `packages/gutenberg` and `packages/hxx` (`lix download`),
    reflaxe 4.0.0-beta with the `haxelib` next to the Lix shim if it is
-   missing, the Gutenberg build tooling (`npm ci`) if it is missing, and the
-   exact PHP quality tools (`scripts/php-quality/install.sh`, which also runs
-   `composer audit` and so needs the network).
+   missing, the Gutenberg build tooling if it is missing (only its
+   `dependencies`, with `npm ci --omit=dev`; [the advisories
+   page](../../docs/security/wp70-build-tool-advisories.md) explains the
+   split), and the exact PHP quality tools
+   (`scripts/php-quality/install.sh`, which also runs `composer audit` and so
+   needs the network).
 2. It compiles `profiles/wphx.hxml` with Genes into `build/wphx.js`, the file
    `package.json` names as the `wphx` bin, and makes it executable. The
    compile needs only the Haxe libraries of `packages/cli`, so the other
-   installs (`npm ci`, the PHP quality tools, and the libraries of
+   installs (`npm ci --omit=dev`, the PHP quality tools, and the libraries of
    `packages/gutenberg` and `packages/hxx` with reflaxe) run in the background
    while it runs. The output of each install is printed when the compile ends,
    under the install's name, and a failed install fails the build. When the

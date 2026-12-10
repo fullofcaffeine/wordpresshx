@@ -209,6 +209,7 @@ def main() -> None:
     assert "scripts" not in manifest
     assert lock["lockfileVersion"] == 3
     assert lock["requires"] is True
+    assert lock["packages"][""]["dependencies"] == manifest["dependencies"]
     assert lock["packages"][""]["devDependencies"] == manifest[
         "devDependencies"
     ]
