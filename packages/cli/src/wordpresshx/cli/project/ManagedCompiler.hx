@@ -34,6 +34,9 @@ class ManagedCompiler {
 	/** The executable for the requests of the server being started: see `resolveClient`. */
 	var client = "haxe";
 
+	/** Whether `haxe` on PATH, which starts the server, is the Lix shim: see `resolveClient`. */
+	var lixServer = false;
+
 	/** Whether this session reported why its requests cannot use the Lix shim's binary: once per session. */
 	var clientReported = false;
 
@@ -87,8 +90,9 @@ class ManagedCompiler {
 			// where the server types the compile-time API once again.
 			final port = current.port;
 			final haxe = current.haxe;
+			final throughShim = current.lixServer;
 			removeSession();
-			current = CompileServerSession.create(port, haxe);
+			current = CompileServerSession.create(port, haxe, throughShim);
 			session = current;
 		}
 		try {
@@ -181,7 +185,7 @@ class ManagedCompiler {
 				}
 				try {
 					writeLease(context, selected, digest, spawned.pid);
-					session = CompileServerSession.create(selected, client);
+					session = CompileServerSession.create(selected, client, lixServer);
 					ready = true;
 					fallbackDigest = null;
 					callback(true, true);
@@ -208,10 +212,17 @@ class ManagedCompiler {
 		an information line when `haxe` is a script that starts the shim (pnpm,
 		Windows). It is found again for each server, and a change of
 		`.haxerc` restarts the server (its role is a restart file of the
-		compile server), so a new version is found too.
+		compile server), so a new version is found too. It also records
+		whether the server starts behind the Lix shim, which the editor
+		compiles need (PluginEditorBuild).
 	**/
 	function resolveClient(context:ProjectContext):Void {
-		switch LixHaxeBinary.find(context) {
+		final found = LixHaxeBinary.find(context);
+		lixServer = switch found {
+			case NotShim: false;
+			case Found(_) | Wrapped(_) | NotFound(_): true;
+		};
+		switch found {
 			case Found(path):
 				client = path;
 			case NotShim:

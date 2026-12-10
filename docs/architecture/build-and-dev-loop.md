@@ -288,9 +288,11 @@ new one. The Lix shim sends each request (`--connect`), because it resolves
 `-lib genes-ts` and `-lib tink_hxx` from the browser SDK's `haxe_libraries`
 exactly as a direct compile does. A shim that cannot reach the server prints
 that and exits with status 0, so a request that wrote no TSX entry fails, and
-wphx dev checks the server and compiles directly when it is gone. The requests
-use the server only when the SDK's `.haxerc` names the Haxe version of the
-project lock, which the server runs. The webpack bundle of each script still
+wphx dev checks the server and compiles directly when it is gone. The shim
+adds `--haxe-version` to a request, which only a server started through the
+shim reads, so the requests use the server only when `haxe` on PATH is the Lix
+shim, and only when the SDK's `.haxerc` names the Haxe version of the project
+lock, which the server runs; otherwise the editor compiles run directly. The webpack bundle of each script still
 runs for every save.
 
 `packages/cli/scripts/test-warm-editor.py` checks both halves. Its default mode

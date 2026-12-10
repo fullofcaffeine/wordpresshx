@@ -195,16 +195,20 @@ class PluginEditorBuild {
 		compile does. Every path that a request names on the class path or in
 		a define comes from the session's `editor` directory, so the server
 		keeps its cache for these compiles between builds (Haxe keeps one cache
-		for each set of defines, beside the typing compile's). The server runs
-		the Haxe version of the project lock; when the SDK's `.haxerc` names
-		another one, the compiles run directly, as without a session.
+		for each set of defines, beside the typing compile's). The compiles run
+		directly, as without a session, when the server does not run behind
+		the Lix shim (a request through the shim carries `--haxe-version`,
+		which only the shim's server reads), or when the SDK's `.haxerc` names
+		another Haxe version than the project lock, which the server runs.
 	**/
 	public static function compile(context:ProjectContext, plan:PluginPlan, session:Null<CompileServerSession>):PluginEditorCompilation {
 		final sdk = sdkRoot();
 		final haxe = haxeShim();
 		final entryPoint = PluginMacroRuntime.entryPoint(context);
 		final entry = entryPath(context, entryPoint);
-		final server = session != null && sdkHaxeVersion(sdk) == LixHaxeBinary.lockedVersion(context) ? session : null;
+		final server = session != null
+			&& session.lixServer
+			&& sdkHaxeVersion(sdk) == LixHaxeBinary.lockedVersion(context) ? session : null;
 		// Genes refuses an output path below a symbolic link, such as macOS's /var/folders.
 		final root = server == null ? Fs.mkdtempSync(temporaryPrefix()) : Fs.realpathSync(server.directory("editor"));
 		final removable = server == null;
