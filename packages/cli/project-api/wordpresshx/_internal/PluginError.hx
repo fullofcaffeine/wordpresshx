@@ -169,6 +169,27 @@ class PluginError {
 	}
 
 	#if macro
+	/** The packages of the SDK types that an author imports by their short names. */
+	static final SHORT_TYPE_PACKAGES = ["wordpress.hx.hxx.", "wordpress.hx.output.", "wordpresshx.api."];
+
+	/**
+		A type as every report prints it: compact, as `Array<{title:String}>`
+		or `(title:String) -> Void`, and the SDK's own types by their short
+		names, such as `ServerMarkup`, `ValidatedUrl` and `Post`.
+	**/
+	public static function typeText(type:haxe.macro.Type):String {
+		return compactType(haxe.macro.TypeTools.toString(type));
+	}
+
+	/** `text`, a type as Haxe prints it, in the compact form of `typeText`. */
+	public static function compactType(text:String):String {
+		var result = StringTools.replace(StringTools.replace(StringTools.replace(text, " : ", ":"), "{ ", "{"), " }", "}");
+		for (pack in SHORT_TYPE_PACKAGES) {
+			result = StringTools.replace(result, pack, "");
+		}
+		return result;
+	}
+
 	function stop<T>(text:String, position:Position):T {
 		Context.error(text, position);
 		// Not reached, because Context.error throws; the throw gives the method its result type without a value.

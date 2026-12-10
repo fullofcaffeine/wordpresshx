@@ -212,7 +212,8 @@ ONE_CALL = (
 # case: (line, source text under the error range or "lines A-B", message)
 # The end of every message about a plan that differs from the source it was written from.
 PLANNED = (
-    ". Fix: Remove any project macro or `#if` that changes `WordPress.plugin` between builds; if there is none, report "
+    ". Fix: Remove any project macro or `#if` that changes `WordPress.plugin` or the functions it names between builds; "
+    "if there is none, report "
     "it at https://github.com/fullofcaffeine/wordpresshx/issues."
 )
 
@@ -310,8 +311,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "ActionWithArguments": (
         6,
         "boot",
-        "WPHX7033: `Hook.action` callback `negative.ActionWithArguments.boot` takes 1 parameter, but WordPress passes at "
-        "most 0 arguments to `init`: `()`. Fix: Remove `stage` from `negative.ActionWithArguments.boot`.",
+        "WPHX7033: `Hook.action` callback `negative.ActionWithArguments.boot` takes 1 parameter, but WordPress "
+        "passes no arguments to `init`. Fix: Remove `stage` from `negative.ActionWithArguments.boot`.",
     ),
     "WrongArgumentType": (
         6,
@@ -335,8 +336,9 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "SharedAdapterName": (
         9,
         "NegativeTitles.decorate",
-        "WPHX7032: Hook callbacks `negative.SharedAdapterName.decorate` and `negative.NegativeTitles.decorate` would "
-        "both become the method `decorate` of the generated PHP. Fix: Rename `negative.NegativeTitles.decorate`.",
+        "WPHX7032: Hook callbacks `negative.SharedAdapterName.decorate` and `negative.NegativeTitles.decorate` "
+        "would both become the method `decorate` of the generated PHP. Fix: Rename "
+        "`negative.NegativeTitles.decorate`, such as to `decorateCallback`.",
     ),
     "AnonymousCallback": (
         6,
@@ -378,8 +380,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "DeclaredReviewed": (
         6,
         '"the_title"',
-        "WPHX7109: `the_title` has the reviewed contract `Hooks.theTitle`, which a declaration cannot replace. Fix: Use "
-        "`Hooks.theTitle` in place of this declaration.",
+        "WPHX7109: `the_title` already has the contract `Hooks.theTitle`, which a declaration cannot replace. "
+        "Fix: Use `Hooks.theTitle` in place of this declaration.",
     ),
     "DeclaredArgumentType": (
         6,
@@ -466,9 +468,9 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "CoreTooManyArguments": (
         7,
         "saved",
-        "WPHX7033: `Hook.action` callback `negative.CoreTooManyArguments.saved` takes 2 parameters, but the generated "
-        "contract `CoreHooks.savePost` passes at most 1 argument to `save_post`: `(postId:Int)`. Fix: Remove `update` "
-        "from `negative.CoreTooManyArguments.saved`.",
+        "WPHX7033: `Hook.action` callback `negative.CoreTooManyArguments.saved` takes 2 parameters, but "
+        "`CoreHooks.savePost` passes at most 1 argument to `save_post`: `(postId:Int)`. Fix: Remove `update` from "
+        "`negative.CoreTooManyArguments.saved`.",
     ),
     "CoreKindMismatch": (
         7,
@@ -539,8 +541,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "CallbackUntypedParameter": (
         7,
         "decorate",
-        "WPHX7040: `Hook.filter` callback `negative.CallbackUntypedParameter.decorate` parameter `title` has type "
-        "`Unknown<0>`, which Haxe has not inferred yet. Fix: Write the parameter types and the return type of "
+        "WPHX7040: `Hook.filter` callback `negative.CallbackUntypedParameter.decorate` parameter `title` has no "
+        "written type. Fix: Write the parameter types and the return type of "
         "`negative.CallbackUntypedParameter.decorate`.",
     ),
     "CallbackVariable": (
@@ -690,8 +692,9 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "RouteUnencodableReturn": (
         7,
         "score",
-        "WPHX7041: `Rest.get` handler `negative.RouteUnencodableReturn.score` returns `Float`, which has no JSON "
-        "encoding. Fix: Change `Float` to a record or an `Array`.",
+        "WPHX7220: `Rest.get` handler `negative.RouteUnencodableReturn.score` returns `Float`, not a record or an "
+        "`Array`. Fix: Change the return type of `negative.RouteUnencodableReturn.score` to a record, such as "
+        "`{score:String}`.",
     ),
     # A response is a record or an Array, which WordPress sends as an object or an array.
     "RouteScalarReturn": (
@@ -722,9 +725,9 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "RouteArrayItemType": (
         7,
         "scores",
-        "WPHX7041: `Rest.get` handler `negative.RouteArrayItemType.scores` response item has type `Float`, which has no "
-        "JSON encoding. Fix: Change `Float` to `String`, `Int`, `Bool`, an enum abstract over `String` or `Int`, a "
-        "record or an `Array`.",
+        "WPHX7041: `Rest.get` handler `negative.RouteArrayItemType.scores` response item has type `Float`, which "
+        "a route's answer cannot hold. Fix: Change `Float` to `String`, `Int`, `Bool`, an enum abstract over "
+        "`String` or `Int`, a record or an `Array`.",
     ),
     "RouteBoolEnumAbstract": (
         13,
@@ -791,9 +794,9 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "RouteUnencodableField": (
         12,
         "score",
-        "WPHX7041: `Rest.get` handler `negative.RouteUnencodableField.score` response field `value` has type `Float`, "
-        "which has no JSON encoding. Fix: Change `Float` to `String`, `Int`, `Bool`, an enum abstract over `String` or "
-        "`Int`, a record or an `Array`.",
+        "WPHX7041: `Rest.get` handler `negative.RouteUnencodableField.score` response field `value` has type "
+        "`Float`, which a route's answer cannot hold. Fix: Change `Float` to `String`, `Int`, `Bool`, an enum "
+        "abstract over `String` or `Int`, a record or an `Array`.",
     ),
     # Null<Record> answers 404 for null; a second Null has no meaning.
     "RouteNullableTwice": (
@@ -985,14 +988,16 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "RouteHandlerCollision": (
         8,
         "NegativeTodos.show",
-        "WPHX7032: `negative.RouteHandlerCollision.show` and the REST handler `negative.NegativeTodos.show` would both "
-        "become the method `show` of the generated PHP. Fix: Rename `negative.NegativeTodos.show`.",
+        "WPHX7032: `negative.RouteHandlerCollision.show` and the REST handler `negative.NegativeTodos.show` would "
+        "both become the method `show` of the generated PHP. Fix: Rename `negative.NegativeTodos.show`, such as "
+        "to `showCallback`.",
     ),
     "RoutePermissionCollision": (
         7,
         "can_read",
         "WPHX7031: `negative.RoutePermissionCollision.can_read` has the name of `can_read`, the method that the "
-        "generated PHP declares to check the capability `read`. Fix: Rename `negative.RoutePermissionCollision.can_read`.",
+        "generated PHP declares to check the capability `read`. Fix: Rename "
+        "`negative.RoutePermissionCollision.can_read`, such as to `canRead`.",
     ),
     "RouteEmptyRecord": (
         7,
@@ -1081,7 +1086,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         10,
         "lines 10-12",
         "WPHX7005: The plugin plan calls `negative.PrivateReturnChanged.decorate(title:String)` for a `Void` "
-        "result, but the source declares `negative.PrivateReturnChanged.decorate` as `(title : String) -> String`" + PLANNED,
+        "result, but the source declares `negative.PrivateReturnChanged.decorate` as `(title:String) -> String`" + PLANNED,
     ),
     # A settings class (WordPress.SettingsPage.of) is a final @:structInit class, alone in its
     # module, whose public final String or Bool fields with constant initializers are the
@@ -1312,9 +1317,9 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "SettingsAdapterCollision": (
         9,
         "Register_Settings",
-        "WPHX7031: `negative.SettingsAdapterCollision.Register_Settings` has the name of `register_settings`, a method "
-        "that the generated PHP declares for the plugin's settings, and PHP method names ignore case. Fix: Rename "
-        "`negative.SettingsAdapterCollision.Register_Settings`.",
+        "WPHX7031: `negative.SettingsAdapterCollision.Register_Settings` has the name of `register_settings`, a "
+        "method that the generated PHP declares for the plugin's settings, and PHP method names ignore case. Fix: "
+        "Rename `negative.SettingsAdapterCollision.Register_Settings`, such as to `registerSettings`.",
     ),
     "SettingsCoreGroup": (
         9,
@@ -1364,9 +1369,9 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "SettingsRouteCollision": (
         9,
         "SettingsRouteCollision.render_hook_tracer",
-        "WPHX7031: `negative.SettingsRouteCollision.render_hook_tracer` has the name of `render_hook_tracer`, a method "
-        "that the generated PHP declares for the plugin's settings. Fix: Rename "
-        "`negative.SettingsRouteCollision.render_hook_tracer`.",
+        "WPHX7031: `negative.SettingsRouteCollision.render_hook_tracer` has the name of `render_hook_tracer`, a "
+        "method that the generated PHP declares for the plugin's settings. Fix: Rename "
+        "`negative.SettingsRouteCollision.render_hook_tracer`, such as to `renderHookTracer`.",
     ),
     "SettingsSanitizeArity": (
         10,
@@ -1402,8 +1407,9 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "SettingsSanitizeReserved": (
         10,
         "NegativeSettings.__trim",
-        "WPHX7031: `GreetingSettings.greeting` sanitize callback `negative.NegativeSettings.__trim` has a name that "
-        "starts with `__`, which PHP keeps for its magic methods. Fix: Rename `negative.NegativeSettings.__trim`.",
+        "WPHX7031: `GreetingSettings.greeting` sanitize callback `negative.NegativeSettings.__trim` has a name "
+        "that starts with `__`, which PHP keeps for its magic methods. Fix: Rename "
+        "`negative.NegativeSettings.__trim`, such as to `trim`.",
     ),
     "SettingsSanitizeReturnType": (
         10,
@@ -1529,8 +1535,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         18,
         "LoaderOnStaticBlock.posts",
         "WPHX7403: `Blocks.staticBlock` sets `load`, but a static block shows the HTML that its save view stored "
-        "in the post, so the server reads no data for it. Fix: Declare the block with `Blocks.dynamicBlock`, or "
-        "remove `load`.",
+        "in the post, so the server reads no data for it. Fix: Remove `load`.",
     ),
     "LoaderInMarkup": (
         16,
@@ -1565,22 +1570,21 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "LoaderReturnsVoid.nothing",
         "WPHX7502: `hook-tracer/card` loader `negative.LoaderReturnsVoid.nothing` returns `Void`, but markup "
         "takes what its loader returns. Fix: Change the return type of `negative.LoaderReturnsVoid.nothing` to a "
-        "record or an `Array` of records, such as `Array<{final title:String;}>`.",
+        "record or an `Array` of records, such as `Array<{title:String}>`.",
     ),
     "LoaderReturnsNull": (
         17,
         "LoaderReturnsNull.first",
-        "WPHX7039: `hook-tracer/card` loader `negative.LoaderReturnsNull.first` returns "
-        "`Null<wordpresshx.api.Post>`, which may be null, but markup takes no `null`. Fix: Change "
-        "`Null<wordpresshx.api.Post>` to `wordpresshx.api.Post`.",
+        "WPHX7039: `hook-tracer/card` loader `negative.LoaderReturnsNull.first` returns `Null<Post>`, which may "
+        "be null, but markup takes no `null`. Fix: Change `Null<Post>` to `Post`.",
     ),
     "LoaderReturnsScalar": (
         16,
         "LoaderReturnsScalar.title",
         "WPHX7502: `hook-tracer/card` loader `negative.LoaderReturnsScalar.title` returns `String`, one value "
         "rather than a record or an `Array` of records. Fix: Change the return type of "
-        "`negative.LoaderReturnsScalar.title` to a record or an `Array` of records, such as `Array<{final "
-        "title:String;}>`.",
+        "`negative.LoaderReturnsScalar.title` to a record or an `Array` of records, such as "
+        "`Array<{title:String}>`.",
     ),
     # reflaxe.php declares an Array<String> parameter without a PHPDoc value type, which
     # the plugin's PHPStan level 6 gate refuses, so a loader returns records instead.
@@ -1596,30 +1600,30 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         18,
         "NegativeViews.loadedNullable",
         "WPHX7039: `hook-tracer/card` render function `fixture.markup.NegativeViews.loadedNullable` parameter "
-        "`posts` has type `Null<Array<wordpresshx.api.Post>>`, which may be null, but a loader's result is never "
-        "null. Fix: Change `Null<Array<wordpresshx.api.Post>>` to `Array<wordpresshx.api.Post>`.",
+        "`posts` has type `Null<Array<Post>>`, which may be null, but a loader's result is never null. Fix: "
+        "Change `Null<Array<Post>>` to `Array<Post>`.",
     ),
     "RenderSecondLoaded": (
         18,
         "NegativeViews.loadedTwice",
-        "WPHX7033: `hook-tracer/card` render function `fixture.markup.NegativeViews.loadedTwice` parameter `more`, after the "
-        "block's attributes and the loader's result, has type `Array<wordpresshx.api.Post>`, which is not a settings "
-        "class. Fix: Remove `more` from `fixture.markup.NegativeViews.loadedTwice`.",
+        "WPHX7033: `hook-tracer/card` render function `fixture.markup.NegativeViews.loadedTwice` parameter "
+        "`more`, after the block's attributes and the loader's result, has type `Array<Post>`, which is not a "
+        "settings class. Fix: Remove `more` from `fixture.markup.NegativeViews.loadedTwice`.",
     ),
     "LoaderReturnsStringList": (
         16,
         "LoaderReturnsStringList.titles",
         "WPHX7502: `hook-tracer/card` loader `negative.LoaderReturnsStringList.titles` returns `Array<String>`, "
         "an `Array` whose items are not records. Fix: Change the return type of "
-        "`negative.LoaderReturnsStringList.titles` to a record or an `Array` of records, such as `Array<{final "
-        "title:String;}>`.",
+        "`negative.LoaderReturnsStringList.titles` to a record or an `Array` of records, such as "
+        "`Array<{title:String}>`.",
     ),
     "LoaderReturnsNested": (
         16,
         "LoaderReturnsNested.authored",
-        "WPHX7503: `hook-tracer/card` loader `negative.LoaderReturnsNested.authored` returns `Array<{ title : "
-        "String, author : { name : String } }>`, whose field `author` holds a record or an `Array`. Fix: Replace "
-        "`author` with fields of type `String`, `Int`, `Bool` or an enum abstract over `String` or `Int`.",
+        "WPHX7503: `hook-tracer/card` loader `negative.LoaderReturnsNested.authored` returns "
+        "`Array<{title:String, author:{name:String}}>`, whose field `author` holds a record or an `Array`. Fix: "
+        "Replace `author` with fields of type `String`, `Int`, `Bool` or an enum abstract over `String` or `Int`.",
     ),
     "LoaderReturnsFloat": (
         16,
@@ -1632,30 +1636,29 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         17,
         "LoaderReturnsMarkup.badges",
         "WPHX7501: `hook-tracer/card` loader `negative.LoaderReturnsMarkup.badges` item field `badge` has type "
-        "`wordpress.hx.hxx.ServerMarkup`, which markup would print without escaping it again. Fix: Change "
-        "`wordpress.hx.hxx.ServerMarkup` to `String`.",
+        "`ServerMarkup`, which markup would print without escaping it again. Fix: Change `ServerMarkup` to "
+        "`String`.",
     ),
     "LoaderReturnsMarkupAlias": (
         17,
         "LoaderReturnsMarkupAlias.badge",
         "WPHX7501: `hook-tracer/card` loader `negative.LoaderReturnsMarkupAlias.badge` field `html` has type "
-        "`wordpress.hx.hxx.ServerMarkup`, which markup would print without escaping it again. Fix: Change "
-        "`wordpress.hx.hxx.ServerMarkup` to `String`.",
+        "`ServerMarkup`, which markup would print without escaping it again. Fix: Change `ServerMarkup` to "
+        "`String`.",
     ),
     "LoaderReturnsUrl": (
         17,
         "LoaderReturnsUrl.links",
         "WPHX7501: `hook-tracer/card` loader `negative.LoaderReturnsUrl.links` item field `url` has type "
-        "`wordpress.hx.output.ValidatedUrl`, which markup would write as a URL without the check that "
-        "`Url.literal` makes. Fix: Change `wordpress.hx.output.ValidatedUrl` to `String`.",
+        "`ValidatedUrl`, which markup would write as a URL without the check that `Url.literal` makes. Fix: "
+        "Change `ValidatedUrl` to `String`.",
     ),
     "LoaderReturnsKses": (
         18,
         "LoaderReturnsKses.content",
         "WPHX7501: `hook-tracer/card` loader `negative.LoaderReturnsKses.content` field `html` has type "
-        "`wordpress.hx.output.KsesHtml<wordpress.hx.output.PostContentPolicy>`, which markup would trust as HTML "
-        "for its KSES policy. Fix: Change `wordpress.hx.output.KsesHtml<wordpress.hx.output.PostContentPolicy>` "
-        "to `String`.",
+        "`KsesHtml<PostContentPolicy>`, which markup would trust as HTML for its KSES policy. Fix: Change "
+        "`KsesHtml<PostContentPolicy>` to `String`.",
     ),
     "LoaderReturnsStringAbstract": (
         16,
@@ -1677,7 +1680,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WPHX7408: `hook-tracer/card` render function `fixture.markup.NegativeViews.card` takes "
         "`(card:negative.blocks.Card)`, but the block passes it `Card` and then what "
         "`negative.RenderMissingLoaded.posts` returns. Fix: Change the parameters of "
-        "`fixture.markup.NegativeViews.card` to start with `card:Card, data:Array<wordpresshx.api.Post>`.",
+        "`fixture.markup.NegativeViews.card` to start with `card:Card, data:Array<Post>`.",
     ),
     "RenderLoadedAfterSettings": (
         18,
@@ -1685,28 +1688,28 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WPHX7408: `hook-tracer/card` render function `fixture.markup.NegativeViews.loadedAfterSettings` takes "
         "`(card:negative.blocks.Card, settings:negative.settings.Advan...`, but the block passes it `Card` and "
         "then what `negative.RenderLoadedAfterSettings.posts` returns. Fix: Change the parameters of "
-        "`fixture.markup.NegativeViews.loadedAfterSettings` to start with `card:Card, "
-        "posts:Array<wordpresshx.api.Post>`.",
+        "`fixture.markup.NegativeViews.loadedAfterSettings` to start with `card:Card, posts:Array<Post>`.",
     ),
     "RenderLoadedTypeDiffers": (
         18,
         "NegativeViews.loadedTitles",
         "WPHX7036: `hook-tracer/card` render function `fixture.markup.NegativeViews.loadedTitles` parameter "
-        "`titles` has type `Array<String>`, but `negative.RenderLoadedTypeDiffers.posts` returns "
-        "`Array<wordpresshx.api.Post>`. Fix: Change the type of `titles` to `Array<wordpresshx.api.Post>`.",
+        "`titles` has type `Array<String>`, but `negative.RenderLoadedTypeDiffers.posts` returns `Array<Post>`. "
+        "Fix: Change the type of `titles` to `Array<Post>`.",
     ),
     "RenderLoadedWithoutLoad": (
         16,
         "NegativeViews.loaded",
         "WPHX7033: `hook-tracer/card` render function `fixture.markup.NegativeViews.loaded` parameter `posts` has "
-        "type `Array<wordpresshx.api.Post>`, which is not a settings class, and the block has no `load` to pass "
-        "it. Fix: Remove `posts` from `fixture.markup.NegativeViews.loaded`.",
+        "type `Array<Post>`, which is not a settings class, and the block has no `load` to pass it. Fix: Remove "
+        "`posts` from `fixture.markup.NegativeViews.loaded`.",
     ),
     "LoaderHookClash": (
         14,
         "Card",
-        "WPHX7031: `negative.LoaderHookClash.loadCard` has the name of `loadCard`, the method that the generated PHP "
-        "declares to call the loader of the block `hook-tracer/card`. Fix: Rename `negative.LoaderHookClash.loadCard`.",
+        "WPHX7031: `negative.LoaderHookClash.loadCard` has the name of `loadCard`, the method that the generated "
+        "PHP declares to call the loader of the block `hook-tracer/card`. Fix: Rename "
+        "`negative.LoaderHookClash.loadCard`, such as to `loadCardCallback`.",
     ),
     "IntroLoadWithoutIntro": (
         9,
@@ -1734,7 +1737,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "Card",
         "WPHX7031: `negative.BlocksRenderHookClash.renderCard` has the name of `renderCard`, the method that the "
         "generated PHP declares to render the block `hook-tracer/card`. Fix: Rename "
-        "`negative.BlocksRenderHookClash.renderCard`.",
+        "`negative.BlocksRenderHookClash.renderCard`, such as to `renderCardCallback`.",
     ),
     "BlocksRenderNotMarkup": (
         15,
@@ -1761,13 +1764,13 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         17,
         "NegativeViews.card",
         "WPHX7403: `Blocks.staticBlock` sets `render`, but a static block shows the HTML that its save view "
-        "stored in the post. Fix: Declare the block with `Blocks.dynamicBlock`, or remove `render`.",
+        "stored in the post. Fix: Remove `render`.",
     ),
     "BlocksDynamicWithSave": (
         16,
         "NoteViews.save",
         "WPHX7403: `Blocks.dynamicBlock` sets `save`, but WordPress renders a dynamic block on every page view, "
-        "so it saves no HTML. Fix: Declare the block with `Blocks.staticBlock`, or remove `save`.",
+        "so it saves no HTML. Fix: Remove `save`.",
     ),
     "BlocksMissingRender": (
         11,
@@ -1945,8 +1948,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "BlocksAttributesMarkupField": (
         7,
         "public final html:ServerMarkup;",
-        "WPHX7056: Attribute `MarkupFieldCard.html` has type `wordpress.hx.hxx.ServerMarkup`, which the server "
-        "cannot check in what a post stores. Fix: Give `html` the type `String`, `Int` or `Bool`.",
+        "WPHX7056: Attribute `MarkupFieldCard.html` has type `ServerMarkup`, which the server cannot check in "
+        "what a post stores. Fix: Give `html` the type `String`, `Int` or `Bool`.",
     ),
     "BlocksAttributesAliasField": (
         9,
@@ -2006,7 +2009,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "BlocksAttributesSuperglobal": (
         6,
         'public final GLOBALS = "";',
-        "WPHX7407: Attribute `SuperglobalCard.GLOBALS` has the name of the PHP superglobal `$GLOBALS`, and the "
+        "WPHX7035: Attribute `SuperglobalCard.GLOBALS` has the name of the PHP superglobal `$GLOBALS`, and the "
         "generated PHP stores each attribute in a variable of its name. Fix: Rename `GLOBALS`, such as to "
         "`globals`.",
     ),
@@ -2108,9 +2111,9 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "SettingsIntroNullable": (
         9,
         "fixture.markup.GreetingIntro.maybe",
-        "WPHX7059: `SettingsPage.of` intro `fixture.markup.GreetingIntro.maybe` returns "
-        "`Null<wordpress.hx.hxx.ServerMarkup>`, but the page prints the intro as HTML as it is. Fix: Change the return "
-        "type of `fixture.markup.GreetingIntro.maybe` to `ServerMarkup`.",
+        "WPHX7059: `SettingsPage.of` intro `fixture.markup.GreetingIntro.maybe` returns `Null<ServerMarkup>`, but "
+        "the page prints the intro as HTML as it is. Fix: Change the return type of "
+        "`fixture.markup.GreetingIntro.maybe` to `ServerMarkup`.",
     ),
     "SettingsIntroOptional": (
         10,
@@ -2148,7 +2151,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "lines 10-12",
         "WPHX7005: The plugin plan calls "
         "`negative.PrivateArgumentRenamed.noteMenu(context:negative.settings.GreetingSettings)`, but the source "
-        "declares `negative.PrivateArgumentRenamed.noteMenu` as `(context : String) -> Void`" + PLANNED,
+        "declares `negative.PrivateArgumentRenamed.noteMenu` as `(context:String) -> Void`" + PLANNED,
     ),
     # The private compile also types the plugin declaration and compares its
     # settings with the plan's (FIXTURE_DEFINES: the planned text, written by
@@ -2156,17 +2159,14 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "PlannedSanitizeDropped": (
         14,
         "NegativeSettings.cleanText",
-        "WPHX7005: The plugin plan has the sanitize method of `GreetingSettings.greeting` as `null`, but the source declares "
-        '`{"className":"negative.NegativeSettings","methodName":"cleanText","parameters":[{"name":"value","type":"String"}],'
-        '"returnType":"String","settings":[]}`' + PLANNED,
+        "WPHX7005: The plugin plan has no sanitize method for `GreetingSettings.greeting`, but the source "
+        "declares `negative.NegativeSettings.cleanText`" + PLANNED,
     ),
     "PlannedDefaultChanged": (
         5,
         'public final greeting = "Hello";',
-        "WPHX7005: The plugin plan has setting 1 of `negative.settings.GreetingSettings` as "
-        '`{"field":"greeting","kind":{"default":"Howdy","type":"text"},"label":"Greeting","name":"hook_tracer_greeting",'
-        '"namedOption":false}`, but the class declares `{"field":"greeting","kind":{"default":"Hello","type":"text"},'
-        '"label":"Greeting","name":"hook_tracer_greeting","namedOption":false}`' + PLANNED,
+        'WPHX7005: The plugin plan has the default of `GreetingSettings.greeting` as `"Howdy"`, but the class '
+        'declares `"Hello"`' + PLANNED,
     ),
     # A rewritten plan that changes a route's answer fails in the private compile, at the handler.
     "PrivateResponseChanged": (
@@ -2180,12 +2180,9 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "MarkupLoadedNarrowed": (
         26,
         "lines 26-28",
-        "WPHX7005: The plugin plan renders the block `hook-tracer/card` with "
-        "`fixture.markup.NegativeViews.loaded(card:negative.blocks.Card, "
-        'posts:Array<{id:Int,slug:String,status:String in ["publish"],title:String,type:String in '
-        '["post","page"]}>):ServerMarkup`, but the markup package declares its parameter `posts` as '
-        "`Array<{id:Int,slug:String,status:String in "
-        '["publish","future","draft","pending","private"],title:String,type:String in ["post","page"]}>`' + PLANNED,
+        "WPHX7005: The plugin plan passes `fixture.markup.NegativeViews.loaded` its parameter `posts` with the "
+        'field `status` as `String in ["publish"]`, but the markup package declares `String in '
+        '["publish","future","draft","pending","private"]`' + PLANNED,
     ),
     # ... and a plan without the loader no longer passes the posts the render function takes.
     "MarkupLoaderDropped": (
@@ -2193,8 +2190,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "lines 26-28",
         "WPHX7005: The plugin plan renders the block `hook-tracer/card` with "
         "`fixture.markup.NegativeViews.loaded(card:negative.blocks.Card):ServerMarkup`, but the markup package "
-        "declares `fixture.markup.NegativeViews.loaded` as `(card : negative.blocks.Card, posts : "
-        "Array<wordpresshx.api.Post>) -> wordpress.hx.hxx.ServerMarkup`" + PLANNED,
+        "declares `fixture.markup.NegativeViews.loaded` as `(card:negative.blocks.Card, posts:Array<Post>) -> "
+        "ServerMarkup`" + PLANNED,
     ),
     # Generated PHP calls every callback by name, so none may be inline. The stock
     # compile removes inline from markup functions (WordPress.markupSignatures) but
@@ -2265,8 +2262,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "lines 11-13",
         "WPHX7005: The plugin plan calls "
         "`negative.PrivateSettingsClass.note(settings:negative.settings.AdvancedSettings)`, but the source "
-        "declares `negative.PrivateSettingsClass.note` as `(settings : negative.settings.GreetingSettings) -> "
-        "Void`" + PLANNED,
+        "declares `negative.PrivateSettingsClass.note` as `(settings:negative.settings.GreetingSettings) -> Void`" + PLANNED,
     ),
     # Lifecycle callbacks. WordPress 7.0 activate_plugin() fires do_action( "activate_{$plugin}", $network_wide )
     # and deactivate_plugins() do_action( "deactivate_{$plugin}", $network_deactivating ), both bool;
@@ -2314,8 +2310,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         8,
         "decorate",
         "WPHX7032: `negative.NegativeTitles.decorate` and the lifecycle callback "
-        "`negative.LifecycleAdapterCollision.decorate` would both become the method `decorate` of the generated PHP. "
-        "Fix: Rename `negative.LifecycleAdapterCollision.decorate`.",
+        "`negative.LifecycleAdapterCollision.decorate` would both become the method `decorate` of the generated "
+        "PHP. Fix: Rename `negative.LifecycleAdapterCollision.decorate`, such as to `decorateCallback`.",
     ),
     "KeepDataWithoutSettings": (
         6,

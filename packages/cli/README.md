@@ -875,6 +875,18 @@ expected message uses a word for WordPressHx internals, or when code in
 `project-api` reports an error through Haxe's `Context` itself instead of
 through an entry of `PluginErrors`.
 
+Three fixes name two actions, because either one is right depending on what
+the code is for. [`WPHX7209`](#wphx7209): remove the route if it repeats the
+one above it, or give it another path if it should answer other requests.
+[`WPHX7218`](#wphx7218): add the value to the path if the handler reads it from
+the URL, or remove the parameter if it does not need it.
+[`WPHX7701`](#wphx7701): name a markup function only in a `WordPress.plugin`
+registration, or, if other code needs what the markup package holds, move that
+code out of the markup package.
+
+In the Fix column, a name in braces, such as `{option}`, stands for one of your
+own names; the error message fills it in.
+
 <!-- BEGIN plugin-error-codes: written by packages/cli/scripts/plugin-error-codes.py --write -->
 | Code | Meaning | Fix |
 | --- | --- | --- |
@@ -882,7 +894,7 @@ through an entry of `PluginErrors`.
 | <a id="wphx7002"></a>`WPHX7002` | The project's `profile.id` is not a WordPress version that `WordPress.plugin` builds for. | Set `profile.id` in `wordpress-hx.json` to `wp70-release`. |
 | <a id="wphx7003"></a>`WPHX7003` | The `projectId` in `wordpress-hx.json` cannot be a WordPress plugin slug. | Set `projectId` in `wordpress-hx.json` to `{slug}`. |
 | <a id="wphx7004"></a>`WPHX7004` | `WordPress.plugin` is declared outside the project's entry point class. | Move this `WordPress.plugin` call into `{entryPoint}`. |
-| <a id="wphx7005"></a>`WPHX7005` | The plugin plan differs from the `WordPress.plugin` declaration it was written from. | Remove any project macro or `#if` that changes `WordPress.plugin` between builds; if there is none, report it at https://github.com/fullofcaffeine/wordpresshx/issues. |
+| <a id="wphx7005"></a>`WPHX7005` | The plugin plan differs from the `WordPress.plugin` declaration, or the functions it names, that the plan was written from. | Remove any project macro or `#if` that changes `WordPress.plugin` or the functions it names between builds; if there is none, report it at https://github.com/fullofcaffeine/wordpresshx/issues. |
 | <a id="wphx7006"></a>`WPHX7006` | A declaration sets one option twice. | Remove one of the two `{option}` fields. |
 | <a id="wphx7007"></a>`WPHX7007` | A declaration has an option that does not exist. | Rename `{option}` to {choice}, or remove it. |
 | <a id="wphx7008"></a>`WPHX7008` | A value that wphx reads while it builds is not a string literal. | Write it as a string literal in quotes, such as `{example}`. |
@@ -908,11 +920,11 @@ through an entry of `PluginErrors`.
 | <a id="wphx7028"></a>`WPHX7028` | A callback, its class or a settings class has a modifier, such as `inline`, `private` or `@:native`, that keeps the generated PHP from using it by its name. | Remove `{modifier}` from the declaration of `{declaration}`. |
 | <a id="wphx7029"></a>`WPHX7029` | The class of a callback, or a settings class, is not the main class of its module, the class named after its file. | Move the class `{class}` into its own file, `{file}`. |
 | <a id="wphx7030"></a>`WPHX7030` | A callback, or its class, has type parameters. | Remove the type parameters from `{declaration}`. |
-| <a id="wphx7031"></a>`WPHX7031` | A callback has the name of a method that the generated PHP declares itself, in any letter case, or a name that starts with `__`. | Rename `{method}`. |
-| <a id="wphx7032"></a>`WPHX7032` | Two different callbacks have one name in any letter case, and the generated PHP needs a method of that name for each. | Rename `{method}`. |
+| <a id="wphx7031"></a>`WPHX7031` | A callback has the name of a method that the generated PHP declares itself, in any letter case, or a name that starts with `__`. | Rename `{method}`, such as to `{name}`. |
+| <a id="wphx7032"></a>`WPHX7032` | Two different callbacks have one name in any letter case, and the generated PHP needs a method of that name for each. | Rename `{method}`, such as to `{name}`. |
 | <a id="wphx7033"></a>`WPHX7033` | A callback takes more parameters than WordPress passes it. | Remove {parameters} from `{callback}`. |
 | <a id="wphx7034"></a>`WPHX7034` | A callback parameter that the generated PHP always passes is optional. | Remove the `?` or the default value of `{parameter}`. |
-| <a id="wphx7035"></a>`WPHX7035` | A callback parameter has the name of a PHP superglobal, which PHP does not allow as a parameter name. | Rename `{parameter}`, such as to `{name}`. |
+| <a id="wphx7035"></a>`WPHX7035` | A callback parameter or a block attribute has the name of a PHP superglobal, which the generated PHP cannot use as a variable name. | Rename `{parameter}`, such as to `{name}`. |
 | <a id="wphx7036"></a>`WPHX7036` | A callback parameter has another type than the value that WordPress passes in its place. | Change the type of `{parameter}` to `{type}`. |
 | <a id="wphx7037"></a>`WPHX7037` | A callback that returns `ServerMarkup` is outside the markup package. | Move `{callback}` into `{markup}`. |
 | <a id="wphx7038"></a>`WPHX7038` | A value that WordPress or another plugin passes in has the type `ServerMarkup`, which would trust unescaped HTML. | Change `ServerMarkup` to `String`. |
@@ -947,7 +959,7 @@ through an entry of `PluginErrors`.
 | <a id="wphx7106"></a>`WPHX7106` | `Hook.declareAction` or `Hook.declareFilter` initializes a field whose type does not give the hook's contract. | Give the field the hook's contract as its type, such as `{example}`. |
 | <a id="wphx7107"></a>`WPHX7107` | A declared hook name is empty or has a character other than a lowercase letter, a digit or `_`. | Rename the hook to `{name}`. |
 | <a id="wphx7108"></a>`WPHX7108` | A declared hook is one that `_doing_it_wrong()` fires, or a WordPress filter whose value is never a `String`, `Int` or `Bool`. | Remove this declaration of `{hook}`. |
-| <a id="wphx7109"></a>`WPHX7109` | A declared hook already has a reviewed contract in `Hooks`. | Use `{field}` in place of this declaration. |
+| <a id="wphx7109"></a>`WPHX7109` | A declared hook already has a contract in `Hooks`. | Use `{field}` in place of this declaration. |
 | <a id="wphx7110"></a>`WPHX7110` | Two fields declare one hook. | Register this callback on `{first}` instead of `{second}`. |
 | <a id="wphx7111"></a>`WPHX7111` | A hook contract is not a function type. | Write the contract as a function type, such as `{example}`. |
 | <a id="wphx7112"></a>`WPHX7112` | An argument of a hook contract has no name. | Name each argument of the contract, such as `{example}`. |
@@ -1008,11 +1020,11 @@ through an entry of `PluginErrors`.
 | <a id="wphx7326"></a>`WPHX7326` | A callback takes one settings class twice. | Remove `{parameter}` from `{callback}`. |
 | <a id="wphx7401"></a>`WPHX7401` | A dynamic block's render function returns something other than one element. | Wrap what this `return` gives in one element, such as `<section>...</section>`, or return `Markup.empty()` to render nothing. |
 | <a id="wphx7402"></a>`WPHX7402` | `Blocks.deprecated` is called outside the `deprecations` of a `Blocks.staticBlock`. | Move this `Blocks.deprecated` call into the `deprecations` array of the `Blocks.staticBlock` whose earlier saved form it describes. |
-| <a id="wphx7403"></a>`WPHX7403` | A static block sets `render` or `load`, or a dynamic block sets `save` or `deprecations`, which only the other kind of block takes. | Declare the block with `{other}`, or remove `{option}`. |
+| <a id="wphx7403"></a>`WPHX7403` | A static block sets `render` or `load`, or a dynamic block sets `save` or `deprecations`, which only the other kind of block takes. | Remove `{option}`. |
 | <a id="wphx7404"></a>`WPHX7404` | Two blocks have one name, one part after the `/`, which names their directory, or names that give the generated PHP one render method. | Give this block another name, such as `name: "{name}"`. |
 | <a id="wphx7405"></a>`WPHX7405` | A block name is not a namespace and a name joined by one `/`, each a lowercase letter followed by lowercase letters, digits or hyphens. | Name the block with `name: "{name}"`. |
 | <a id="wphx7406"></a>`WPHX7406` | A block name is in the namespace `core`, which belongs to WordPress's own blocks. | Name the block with `name: "{name}"`. |
-| <a id="wphx7407"></a>`WPHX7407` | An attribute of a dynamic block has the name of a PHP superglobal, or of a variable that the generated PHP of its render function uses itself. | Rename `{field}`, such as to `{name}`. |
+| <a id="wphx7407"></a>`WPHX7407` | An attribute of a dynamic block has the name of a variable that the generated PHP of its render function uses itself. | Rename `{field}`, such as to `{name}`. |
 | <a id="wphx7408"></a>`WPHX7408` | A dynamic block's render function does not take the block's attributes class first and then, when the block has `load`, what `load` returns. | Change the parameters of `{callback}` to start with `{parameters}`. |
 | <a id="wphx7409"></a>`WPHX7409` | A block declaration reads a local variable of the code around `WordPress.plugin`, which the browser script that registers the block does not have. | Replace `{local}` with a static field or a literal. |
 | <a id="wphx7501"></a>`WPHX7501` | A loader's result holds an abstract other than an enum abstract, such as `ServerMarkup` or `ValidatedUrl`, which markup would trust without checking it again. | Change `{type}` to `{underlying}`. |

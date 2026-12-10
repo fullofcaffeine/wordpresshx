@@ -1491,7 +1491,6 @@ final class WordPress {
 	**/
 	public static function collectBlock(isDynamic:Bool, attributesExpr:Expr, optionsExpr:Expr):Expr {
 		final label = isDynamic ? "Blocks.dynamicBlock" : "Blocks.staticBlock";
-		final other = isDynamic ? "Blocks.staticBlock" : "Blocks.dynamicBlock";
 		final blocks = blockCollection;
 		if (blocks == null) {
 			PluginErrors.DeclarationOutsideList.fail("`" + label + "` is called outside the `blocks` of `WordPress.plugin`, so it registers no block", label,
@@ -1510,8 +1509,7 @@ final class WordPress {
 		for (option in (isDynamic ? ["save", "deprecations"] : ["load", "render"])) {
 			final misplaced = fields.get(option);
 			if (misplaced != null) {
-				PluginErrors.OptionOfOtherBlockKind.fail("`" + label + "` sets `" + option + "`, but " + misplacedReasons.get(option), other, option,
-					misplaced.pos);
+				PluginErrors.OptionOfOtherBlockKind.fail("`" + label + "` sets `" + option + "`, but " + misplacedReasons.get(option), option, misplaced.pos);
 			}
 		}
 		final required = [
@@ -1818,7 +1816,7 @@ final class WordPress {
 			}
 			// The generated PHP of the render function stores each attribute in a PHP variable of its name.
 			if (PhpTargetRules.isSuperglobal(field.name)) {
-				PluginErrors.AttributeNameTaken.fail(role
+				PluginErrors.SuperglobalParameter.fail(role
 					+ " has the name of the PHP superglobal `$"
 					+ field.name
 					+ "`, and the generated PHP stores each attribute in a variable of its name",
@@ -1833,7 +1831,7 @@ final class WordPress {
 			}
 			final type = markupParameterType(field.type);
 			if (type == null || !exactly(field.type, candidate -> markupParameterType(candidate) == type)) {
-				PluginErrors.RecordFieldType.fail(role + " has type `" + TypeTools.toString(field.type)
+				PluginErrors.RecordFieldType.fail(role + " has type `" + PluginError.typeText(field.type)
 					+ "`, which the server cannot check in what a post stores", name, passedTypes(),
 					field.pos);
 			}
@@ -1892,7 +1890,7 @@ final class WordPress {
 		// The parameters as the function declares them, and the attributes parameter as a fix writes it.
 		final taken = "(" + [
 			for (argument in arguments)
-				(argument.opt ? "?" : "") + argument.name + ":" + TypeTools.toString(argument.t)
+				(argument.opt ? "?" : "") + argument.name + ":" + PluginError.typeText(argument.t)
 		].join(", ") + ")";
 		final attributesParameter = lowerFirst(owner.name) + ":" + owner.name;
 		if (first == null || classPath(first.t) != path) {
@@ -1909,14 +1907,14 @@ final class WordPress {
 				+ " parameter `"
 				+ first.name
 				+ "` has type `"
-				+ TypeTools.toString(first.t)
+				+ PluginError.typeText(first.t)
 				+ "`, which may be null, but the block always passes its attributes",
-				TypeTools.toString(first.t), owner.name, expression.pos);
+				PluginError.typeText(first.t), owner.name, expression.pos);
 		}
 		if (!isServerMarkup(method.result)) {
 			final problem = subject
 				+ " returns `"
-				+ TypeTools.toString(method.result)
+				+ PluginError.typeText(method.result)
 				+ "`, but WordPress prints what a render function returns as HTML as it is";
 			PluginErrors.MarkupResultType.fail(problem, method.display, expression.pos);
 		}
@@ -1927,7 +1925,7 @@ final class WordPress {
 					+ " parameter `"
 					+ second.name
 					+ "` has type `"
-					+ TypeTools.toString(second.t)
+					+ PluginError.typeText(second.t)
 					+ "`, which is not a settings class, and the block has no `load` to pass it",
 					"`"
 					+ second.name
@@ -1975,7 +1973,7 @@ final class WordPress {
 		}
 		final actual = loaderValue(parameter.t, role, callback, null, position, true);
 		if (RestRules.responseSignature(actual, false) != RestRules.responseSignature(loaded.result, false)) {
-			PluginErrors.ParameterTypeDiffers.fail(role + " has type `" + TypeTools.toString(parameter.t) + "`, but `" + loaded.display + "` returns `"
+			PluginErrors.ParameterTypeDiffers.fail(role + " has type `" + PluginError.typeText(parameter.t) + "`, but `" + loaded.display + "` returns `"
 				+ loaded.shown + "`", parameter.name,
 				loaded.shown, position);
 		}
@@ -2017,7 +2015,7 @@ final class WordPress {
 			final argument = rest[index];
 			final parameter = role + " parameter `" + argument.name + "`";
 			final path = classPath(argument.t);
-			final shown = "`" + TypeTools.toString(argument.t) + "`";
+			final shown = "`" + PluginError.typeText(argument.t) + "`";
 			if (!isObjectType(argument.t)
 				|| (owner == null && index > 0)
 				|| (ownerPath != null && path == ownerPath && attributesName != null)) {
@@ -2041,13 +2039,13 @@ final class WordPress {
 				{name: argument.name, className: pageClass};
 			}
 		] : settingsParameters(rest, loaderRole, method.display, "the block's attributes", expression.pos);
-		final example = "Array<{final title:String;}>";
+		final example = "Array<{title:String}>";
 		if (isVoid(method.result)) {
 			PluginErrors.LoaderResultShape.fail(role + " returns `Void`, but markup takes what its loader returns", method.display, example, expression.pos);
 		}
 		final result = loaderValue(method.result, role, method.display, null, expression.pos, false);
 		if (PluginPlanRules.markupValue(result) != null) {
-			final returned = role + " returns `" + PluginError.quote(TypeTools.toString(method.result)) + "`";
+			final returned = role + " returns `" + PluginError.quote(PluginError.typeText(method.result)) + "`";
 			switch result {
 				case ResponseRecord(fields) | ResponseList(ResponseRecord(fields)):
 					final nested = Lambda.find(fields, field -> PluginPlanRules.markupValue(ResponseRecord([field])) != null) ?? fields[0];
@@ -2062,7 +2060,7 @@ final class WordPress {
 		}
 		return {
 			display: method.display,
-			shown: TypeTools.toString(method.result),
+			shown: PluginError.typeText(method.result),
 			result: result,
 			loader: parameter -> {
 				className: method.className,
@@ -2088,8 +2086,8 @@ final class WordPress {
 			PluginErrors.OptionalParameter.fail(parameter + " is optional, but " + passer, argument.name, position);
 		}
 		if (!exactly(argument.t, type -> classPath(type) == className)) {
-			PluginErrors.NullableValue.fail(parameter + " has type `" + TypeTools.toString(argument.t) + "`, which may be null, but " + passer,
-				TypeTools.toString(argument.t), shortName, position);
+			PluginErrors.NullableValue.fail(parameter + " has type `" + PluginError.typeText(argument.t) + "`, which may be null, but " + passer,
+				PluginError.typeText(argument.t), shortName, position);
 		}
 	}
 
@@ -2933,7 +2931,7 @@ final class WordPress {
 				editor, expression.pos);
 		}
 		if (!isVoid(method.result)) {
-			PluginErrors.IgnoredResult.fail(subject + " returns `" + TypeTools.toString(method.result) + "`, which WordPress ignores", method.display,
+			PluginErrors.IgnoredResult.fail(subject + " returns `" + PluginError.typeText(method.result) + "`, which WordPress ignores", method.display,
 				expression.pos);
 		}
 		if (argument == null) {
@@ -3071,7 +3069,8 @@ final class WordPress {
 		final firstName = first.substr(first.lastIndexOf(".") + 1);
 		final secondName = second.substr(second.lastIndexOf(".") + 1);
 		final reason = firstName == secondName ? "" : ", because PHP method names ignore case";
-		PluginErrors.SameMethodName.fail(lead + " would both become the method `" + firstName + "` of the generated PHP" + reason, second, position);
+		PluginErrors.SameMethodName.fail(lead + " would both become the method `" + firstName + "` of the generated PHP" + reason, second,
+			renamedMethod(secondName), position);
 	}
 
 	/**
@@ -3080,7 +3079,18 @@ final class WordPress {
 	**/
 	static function refuseGeneratedMethodName(owner:String, method:String, what:String, position:Position):Void {
 		final reason = owner.substr(owner.lastIndexOf(".") + 1) == method ? "" : ", and PHP method names ignore case";
-		PluginErrors.MethodNameTaken.fail("`" + owner + "` has the name of `" + method + "`, " + what + reason, owner, position);
+		PluginErrors.MethodNameTaken.fail("`" + owner + "` has the name of `" + method + "`, " + what + reason, owner,
+			renamedMethod(owner.substr(owner.lastIndexOf(".") + 1)), position);
+	}
+
+	/**
+		A method name to suggest in place of `name`: its words in camel case
+		when it has underscores, such as `canRead` for `can_read`, else the
+		name and `Callback`, such as `renderCardCallback`.
+	**/
+	static function renamedMethod(name:String):String {
+		final camel = variableName(name);
+		return name.indexOf("_") >= 0 && camel.toLowerCase() != name.toLowerCase() ? camel : name + "Callback";
 	}
 
 	/** The reviewed `Hooks.restApiInit` contract that route registration relies on. */
@@ -3380,6 +3390,87 @@ final class WordPress {
 		return pages;
 	}
 
+	/** Words for the keys of the settings text and the parts of a value's shape that a report names. */
+	static final FACT_WORDS = [
+		"default" => "the default",
+		"type" => "the input type",
+		"label" => "the label",
+		"name" => "the option",
+		"namedOption" => "the `@:option` mark",
+		"field" => "the field name",
+		"title" => "the title",
+		"menuTitle" => "the menu title",
+		"slug" => "the page slug",
+		"capability" => "the capability",
+		"className" => "the class",
+		"methodName" => "the method",
+		"parameter" => "the parameter",
+		"parameters" => "the parameters",
+		"returnType" => "the return type",
+		"settings" => "the settings parameters",
+		"intro" => "the intro",
+		"introLoader" => "the loader of the intro"
+	];
+
+	/**
+		The first fact in which `planned` and `declared` differ, two lines of
+		the settings text (canonical JSON) or two value shapes such as
+		`Array<{id:Int,title:String}>`: the key nearest before the first
+		differing character, in words, and the value of that key in each, cut
+		as `PluginError.quote` cuts. Without such a key it is the whole value.
+	**/
+	static function differingPart(planned:String, declared:String):{subject:String, planned:String, declared:String} {
+		var index = 0;
+		while (index < planned.length && index < declared.length && planned.charAt(index) == declared.charAt(index)) {
+			index++;
+		}
+		final key = ~/"?([A-Za-z]+)"?:$/;
+		var start = index;
+		while (start > 0) {
+			if (key.match(planned.substr(0, start)) && valueEnd(planned, start) >= index) {
+				final name = key.matched(1);
+				final words = FACT_WORDS.get(name);
+				return {
+					subject: words == null ? "the field `" + name + "`" : words,
+					planned: PluginError.quote(planned.substring(start, valueEnd(planned, start))),
+					declared: PluginError.quote(declared.substring(start, valueEnd(declared, start)))
+				};
+			}
+			start--;
+		}
+		return {subject: "the value", planned: PluginError.quote(planned), declared: PluginError.quote(declared)};
+	}
+
+	/** Where the value that starts at `start` in `text` ends: before the `,` or the closing bracket at its own depth, outside strings. */
+	static function valueEnd(text:String, start:Int):Int {
+		var depth = 0;
+		var index = start;
+		var inString = false;
+		while (index < text.length) {
+			final character = text.charAt(index);
+			if (inString) {
+				if (character == "\\") {
+					index++;
+				} else if (character == "\"") {
+					inString = false;
+				}
+			} else if (character == "\"") {
+				inString = true;
+			} else if (character == "{" || character == "[" || character == "<") {
+				depth++;
+			} else if (character == "}" || character == "]" || character == ">") {
+				if (depth == 0) {
+					return index;
+				}
+				depth--;
+			} else if (character == "," && depth == 0) {
+				return index;
+			}
+			index++;
+		}
+		return index;
+	}
+
 	/**
 		In the private compile, which also types the plugin declaration, check
 		that the plan describes this page exactly as the source declares it:
@@ -3404,8 +3495,10 @@ final class WordPress {
 		}
 		final expected = planned[index];
 		if (expected.page != declared.page) {
-			PluginErrors.PlanDiffers.fail("The plugin plan has settings page " + (index + 1) + " as `" + expected.page + "`, but the source declares `"
-				+ declared.page + "`", position);
+			final fact = differingPart(expected.page, declared.page);
+			PluginErrors.PlanDiffers.fail("The plugin plan has " + fact.subject + " of settings page `" + page.className + "` as `" + fact.planned
+				+ "`, but the source declares `" + fact.declared + "`",
+				position);
 		}
 		final owner = simpleName(page.className);
 		for (settingIndex in 0...declared.settings.length) {
@@ -3417,14 +3510,30 @@ final class WordPress {
 			}
 			final setting = expected.settings[settingIndex];
 			if (setting.setting != declared.settings[settingIndex].setting) {
-				PluginErrors.PlanDiffers.fail("The plugin plan has setting " + (settingIndex + 1) + " of `" + page.className + "` as `" + setting.setting
-					+ "`, but the class declares `" + declared.settings[settingIndex].setting + "`",
+				final fact = differingPart(setting.setting, declared.settings[settingIndex].setting);
+				PluginErrors.PlanDiffers.fail("The plugin plan has " + fact.subject + " of `" + field + "` as `" + fact.planned
+					+ "`, but the class declares `" + fact.declared + "`",
 					fieldPositions[settingIndex]);
 			}
 			if (setting.sanitize != declared.settings[settingIndex].sanitize) {
-				PluginErrors.PlanDiffers.fail("The plugin plan has the sanitize method of `" + field + "` as `" + setting.sanitize
-					+ "`, but the source declares `" + declared.settings[settingIndex].sanitize + "`",
-					sanitizePositions[settingIndex]);
+				final source = page.settings[settingIndex].sanitize;
+				final shown = source == null ? null : source.className + "." + source.methodName;
+				final problem = if (setting.sanitize == "null") {
+					"The plugin plan has no sanitize method for `" + field + "`, but the source declares `" + shown + "`";
+				} else if (shown == null) {
+					"The plugin plan has a sanitize method for `" + field + "`, but the source declares none";
+				} else {final fact = differingPart(setting.sanitize, declared.settings[settingIndex].sanitize);
+					"The plugin plan has "
+					+ fact.subject
+					+ " of the sanitize method of `"
+					+ field
+					+ "` as `"
+					+ fact.planned
+					+ "`, but the source declares `"
+					+ fact.declared
+					+ "`";
+				};
+				PluginErrors.PlanDiffers.fail(problem, sanitizePositions[settingIndex]);
 			}
 		}
 		if (expected.settings.length > declared.settings.length) {
@@ -3540,7 +3649,7 @@ final class WordPress {
 			case TEnum(reference, _): reference.get().name;
 			case TType(reference, _): reference.get().name;
 			case TAbstract(reference, _): reference.get().name;
-			case _: TypeTools.toString(type);
+			case _: PluginError.typeText(type);
 		};
 	}
 
@@ -3838,7 +3947,7 @@ final class WordPress {
 				method.display, pack, expression.pos);
 		}
 		if (!exactly(method.result, isServerMarkup)) {
-			final problem = subject + " returns `" + TypeTools.toString(method.result) + "`, but the page prints the intro as HTML as it is";
+			final problem = subject + " returns `" + PluginError.typeText(method.result) + "`, but the page prints the intro as HTML as it is";
 			PluginErrors.MarkupResultType.fail(problem, method.display, expression.pos);
 		}
 		final arguments = method.arguments;
@@ -3849,7 +3958,7 @@ final class WordPress {
 			|| (loaded != null && isObjectType(arguments[1].t))) {
 			final actual = "(" + [
 				for (argument in arguments)
-					(argument.opt ? "?" : "") + argument.name + ":" + TypeTools.toString(argument.t)
+					(argument.opt ? "?" : "") + argument.name + ":" + PluginError.typeText(argument.t)
 			].join(", ") + ")";
 			// The author's own parameter names where the intro has them.
 			final settingsName = arguments.length > 0 ? arguments[0].name : "settings";
@@ -3908,11 +4017,11 @@ final class WordPress {
 		}
 		final holds = "`" + field + "` holds " + article(type) + " `" + type + "`";
 		if (sanitizeType(argument.t, found -> parameter + " has type `" + found + "`", method.display, expression.pos) != type) {
-			PluginErrors.ParameterTypeDiffers.fail(parameter + " has type `" + TypeTools.toString(argument.t) + "`, but " + holds, argument.name, type,
+			PluginErrors.ParameterTypeDiffers.fail(parameter + " has type `" + PluginError.typeText(argument.t) + "`, but " + holds, argument.name, type,
 				expression.pos);
 		}
 		if (sanitizeType(method.result, found -> subject + " returns `" + found + "`", method.display, expression.pos) != type) {
-			PluginErrors.SanitizeResultType.fail(subject + " returns `" + TypeTools.toString(method.result) + "`, but " + holds, method.display, type,
+			PluginErrors.SanitizeResultType.fail(subject + " returns `" + PluginError.typeText(method.result) + "`, but " + holds, method.display, type,
 				expression.pos);
 		}
 		return {
@@ -3933,11 +4042,11 @@ final class WordPress {
 	static function sanitizeType(type:Type, has:String->String, callback:String, position:Position):Null<PluginHookValue> {
 		return switch type {
 			case TAbstract(reference, [inner]) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
-				PluginErrors.NullableValue.fail(has(TypeTools.toString(type)) + ", which may be null", TypeTools.toString(type), TypeTools.toString(inner),
-					position);
+				PluginErrors.NullableValue.fail(has(PluginError.typeText(type)) + ", which may be null", PluginError.typeText(type),
+					PluginError.typeText(inner), position);
 			case TMono(reference):
 				final bound = reference.get();
-				bound == null ? PluginErrors.TypeNotKnown.fail(has(TypeTools.toString(type)) + ", which Haxe has not inferred yet", callback,
+				bound == null ? PluginErrors.TypeNotKnown.fail(noWrittenType(has(PluginError.typeText(type))), callback,
 					position) : sanitizeType(bound, has, callback, position);
 			case TLazy(resolve):
 				sanitizeType(resolve(), has, callback, position);
@@ -3976,7 +4085,7 @@ final class WordPress {
 		return switch type {
 			case TAbstract(reference, [inner]) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
 				final known = knownSettingType(inner);
-				PluginErrors.RecordFieldType.fail(role + " has type `" + TypeTools.toString(type) + "`, which may be null", field,
+				PluginErrors.RecordFieldType.fail(role + " has type `" + PluginError.typeText(type) + "`, which may be null", field,
 					known == null ? choices : "`" + known + "`", position);
 			case TMono(reference):
 				final bound = reference.get();
@@ -3989,7 +4098,7 @@ final class WordPress {
 			case _:
 				final known = knownSettingType(type);
 				if (known == null) {
-					final problem = role + " has type `" + TypeTools.toString(type) + "`, which a settings page has no input for";
+					final problem = role + " has type `" + PluginError.typeText(type) + "`, which a settings page has no input for";
 					PluginErrors.RecordFieldType.fail(problem, field, choices, position);
 				}
 				known;
@@ -4907,12 +5016,12 @@ final class WordPress {
 	static function pathParameterType(type:Type, parameter:String, handler:String, position:Position):PluginHookValue {
 		return switch type {
 			case TAbstract(reference, [inner]) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
-				PluginErrors.NullableValue.fail(parameter + " has type `" + TypeTools.toString(type) + "`, which may be null", TypeTools.toString(type),
-					TypeTools.toString(inner), position);
+				PluginErrors.NullableValue.fail(parameter + " has type `" + PluginError.typeText(type) + "`, which may be null", PluginError.typeText(type),
+					PluginError.typeText(inner), position);
 			case TMono(reference):
 				final bound = reference.get();
-				bound == null ? PluginErrors.TypeNotKnown.fail(parameter + " has type `" + TypeTools.toString(type) + "`, which Haxe has not inferred yet",
-					handler, position) : pathParameterType(bound, parameter, handler, position);
+				bound == null ? PluginErrors.TypeNotKnown.fail(parameter + " has no written type", handler,
+					position) : pathParameterType(bound, parameter, handler, position);
 			case TLazy(resolve):
 				pathParameterType(resolve(), parameter, handler, position);
 			case TType(_, _):
@@ -4922,8 +5031,8 @@ final class WordPress {
 			case TAbstract(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "Int"):
 				HookInt;
 			case _:
-				PluginErrors.UnsupportedValueType.fail(parameter + " has type `" + TypeTools.toString(type) + "`, which a route path cannot carry",
-					TypeTools.toString(type), PATH_VALUE_TYPES, position);
+				PluginErrors.UnsupportedValueType.fail(parameter + " has type `" + PluginError.typeText(type) + "`, which a route path cannot carry",
+					PluginError.typeText(type), PATH_VALUE_TYPES, position);
 		};
 	}
 
@@ -4936,7 +5045,7 @@ final class WordPress {
 	static function routeResult(result:Type, role:String, handler:String, position:Position, ?shownResult:String,
 			?visiting:Array<String>):{response:PluginResponse, nullable:Bool} {
 		// Messages show the return type as written, such as Null<Int>.
-		final written = shownResult == null ? TypeTools.toString(result) : shownResult;
+		final written = shownResult == null ? PluginError.typeText(result) : shownResult;
 		// The typedefs followed so far, for the recursive-type check of responseType.
 		final stack = visiting == null ? [] : visiting;
 		return switch result {
@@ -4946,7 +5055,7 @@ final class WordPress {
 					case ResponseRecord(_):
 					case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseList(_):
 						PluginErrors.NullableValue.fail(role + " returns `" + written + "`, but only a record may be null, which answers 404", written,
-							TypeTools.toString(inner), position);
+							PluginError.typeText(inner), position);
 				}
 				{response: response, nullable: true};
 			case TMono(reference) if (reference.get() != null):
@@ -4954,7 +5063,7 @@ final class WordPress {
 			case TLazy(resolve):
 				routeResult(resolve(), role, handler, position, written, stack);
 			case TType(_, _):
-				routeResult(Context.follow(result, true), role, handler, position, written, stack.concat([TypeTools.toString(result)]));
+				routeResult(Context.follow(result, true), role, handler, position, written, stack.concat([PluginError.typeText(result)]));
 			case _:
 				{response: handlerResponse(result, role, handler, position, written, false, stack), nullable: false};
 		};
@@ -4973,7 +5082,7 @@ final class WordPress {
 				response;
 			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_):
 				// A record with one field named after the method, which holds the value.
-				final field = "{" + handler.substr(handler.lastIndexOf(".") + 1) + ":" + TypeTools.toString(result) + "}";
+				final field = "{" + handler.substr(handler.lastIndexOf(".") + 1) + ":" + PluginError.typeText(result) + "}";
 				PluginErrors.ResultNotRecordOrArray.fail(role + " returns `" + written + "`, not a record or an `Array`", handler,
 					nullable ? "Null<" + field + ">" : field, position);
 		};
@@ -4995,22 +5104,28 @@ final class WordPress {
 		// The typedefs being expanded, outermost first: a typedef that contains
 		// itself would expand without end.
 		final stack = visiting == null ? [] : visiting;
-		final shown = written == null ? TypeTools.toString(type) : written;
-		final subject = place == null ? role + " returns `" + shown + "`" : role + " " + place + " has type `" + TypeTools.toString(type) + "`";
+		final shown = written == null ? PluginError.typeText(type) : written;
+		final subject = place == null ? role + " returns `" + shown + "`" : role
+			+ " "
+			+ place
+			+ " has type `"
+			+ PluginError.typeText(type)
+			+ "`";
 		return switch type {
 			case TAbstract(reference, [inner]) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
 				// The handler's own Null was taken off by routeResult, so a Null at the top is a second one.
-				place == null ? PluginErrors.NullableValue.fail(subject + ", which is nullable twice", shown, TypeTools.toString(type),
-					position) : PluginErrors.NullableValue.fail(subject + ", which may be null", TypeTools.toString(type), TypeTools.toString(inner), position);
+				place == null ? PluginErrors.NullableValue.fail(subject + ", which is nullable twice", shown, PluginError.typeText(type),
+					position) : PluginErrors.NullableValue.fail(subject + ", which may be null", PluginError.typeText(type), PluginError.typeText(inner),
+						position);
 			case TMono(reference) if (reference.get() == null):
-				PluginErrors.TypeNotKnown.fail(subject + ", which Haxe has not inferred yet", handler, position);
+				PluginErrors.TypeNotKnown.fail(noWrittenType(subject), handler, position);
 			case TMono(reference):
 				responseType(reference.get(), role, handler, place, position, written, stack);
 			case TLazy(resolve):
 				responseType(resolve(), role, handler, place, position, written, stack);
 			case TType(definition, _):
 				// The applied type, such as Box<Box<Int>>: a generic typedef may hold itself with other parameters.
-				final name = TypeTools.toString(type);
+				final name = PluginError.typeText(type);
 				final declared = definition.get().pack.concat([definition.get().name]).join(".");
 				if (stack.length >= MAX_TYPEDEF_DEPTH) {
 					// The place repeats one step per typedef, so only its start is shown.
@@ -5033,7 +5148,7 @@ final class WordPress {
 				ResponseValue(HookBool);
 			case TAbstract(reference, []) if (reference.get().meta.has(":enum")):
 				final enumType = reference.get();
-				final over = TypeTools.toString(enumType.type);
+				final over = PluginError.typeText(enumType.type);
 				final abstractName = enumType.pack.concat([enumType.name]).join(".");
 				final value = responseType(enumType.type, role, handler, place, position, null, stack);
 				switch value {
@@ -5045,7 +5160,7 @@ final class WordPress {
 				// a type that admits any value of its underlying type is refused here.
 				for (conversion in enumType.from) {
 					if (conversion.field == null) {
-						final from = TypeTools.toString(conversion.t);
+						final from = PluginError.typeText(conversion.t);
 						PluginErrors.EnumAbstractFromUnderlying.fail(subject + ", an enum abstract that converts `from " + from
 							+ "`, so it can hold a value that is none of its constants", from,
 							abstractName, position);
@@ -5061,9 +5176,13 @@ final class WordPress {
 				ResponseList(responseType(item, role, handler, place == null ? "response item" : place + " item", position, null, stack));
 			case TAnonymous(anonymous):
 				ResponseRecord(responseFields(anonymous.get().fields.copy(), role, handler, place, position, stack));
+			case _ if (place == null):
+				// The whole answer is one value of a type that no answer holds: a record of one `String` field named after the method.
+				final field = "{" + handler.substr(handler.lastIndexOf(".") + 1) + ":String}";
+				PluginErrors.ResultNotRecordOrArray.fail(role + " returns `" + shown + "`, not a record or an `Array`", handler,
+					StringTools.startsWith(shown, "Null<") ? "Null<" + field + ">" : field, position);
 			case _:
-				PluginErrors.UnsupportedValueType.fail(subject + ", which has no JSON encoding", TypeTools.toString(type),
-					place == null ? "a record or an `Array`" : ANSWER_TYPES, position);
+				PluginErrors.UnsupportedValueType.fail(subject + ", which a route's answer cannot hold", PluginError.typeText(type), ANSWER_TYPES, position);
 		};
 	}
 
@@ -5088,7 +5207,7 @@ final class WordPress {
 				final example = "final "
 					+ field.name
 					+ " = "
-					+ (TypeTools.toString(enumType.type) == "String" ? "\"" + field.name.toLowerCase() + "\"" : "1")
+					+ (PluginError.typeText(enumType.type) == "String" ? "\"" + field.name.toLowerCase() + "\"" : "1")
 					+ ";";
 				PluginErrors.EnumConstantNotLiteral.fail(subject + ", whose constant `" + field.name + "` has a value that is not a literal",
 					abstractName + "." + field.name, example, position);
@@ -5120,25 +5239,25 @@ final class WordPress {
 	static function loaderValue(type:Type, role:String, callback:String, place:Null<String>, position:Position, parameter:Bool, ?written:String,
 			?visiting:Array<String>):PluginResponse {
 		final stack = visiting == null ? [] : visiting;
-		final shown = written == null ? TypeTools.toString(type) : written;
+		final shown = written == null ? PluginError.typeText(type) : written;
 		final subject = place == null ? role + (parameter ? " has type `" : " returns `") + shown + "`" : role
 			+ " "
 			+ place
 			+ " has type `"
-			+ TypeTools.toString(type)
+			+ PluginError.typeText(type)
 			+ "`";
 		return switch type {
 			case TAbstract(reference, [inner]) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
 				final reason = parameter ? ", which may be null, but a loader's result is never null" : ", which may be null, but markup takes no `null`";
-				PluginErrors.NullableValue.fail(subject + reason, TypeTools.toString(type), TypeTools.toString(inner), position);
+				PluginErrors.NullableValue.fail(subject + reason, PluginError.typeText(type), PluginError.typeText(inner), position);
 			case TMono(reference) if (reference.get() == null):
-				PluginErrors.TypeNotKnown.fail(subject + ", which Haxe has not inferred yet", callback, position);
+				PluginErrors.TypeNotKnown.fail(noWrittenType(subject), callback, position);
 			case TMono(reference):
 				loaderValue(reference.get(), role, callback, place, position, parameter, written, stack);
 			case TLazy(resolve):
 				loaderValue(resolve(), role, callback, place, position, parameter, written, stack);
 			case TType(definition, _):
-				final name = TypeTools.toString(type);
+				final name = PluginError.typeText(type);
 				final declared = definition.get().pack.concat([definition.get().name]).join(".");
 				if (stack.length >= MAX_TYPEDEF_DEPTH) {
 					// The place repeats one step per typedef, so only its start is shown.
@@ -5161,7 +5280,7 @@ final class WordPress {
 				ResponseValue(HookBool);
 			case TAbstract(reference, []) if (reference.get().meta.has(":enum")):
 				final enumType = reference.get();
-				final over = TypeTools.toString(enumType.type);
+				final over = PluginError.typeText(enumType.type);
 				final abstractName = enumType.pack.concat([enumType.name]).join(".");
 				final value = loaderValue(enumType.type, role, callback, place, position, parameter, null, stack);
 				switch value {
@@ -5170,7 +5289,7 @@ final class WordPress {
 						PluginErrors.EnumAbstractUnderlyingType.fail(subject + ", an enum abstract over `" + over + "`", abstractName, position);
 				}
 				for (conversion in enumType.from) {
-					final from = TypeTools.toString(conversion.t);
+					final from = PluginError.typeText(conversion.t);
 					PluginErrors.EnumAbstractFromUnderlying.fail(subject + ", an enum abstract that converts `from " + from
 						+ "`, so it can hold a value that is none of its constants", from,
 						abstractName, position);
@@ -5183,15 +5302,15 @@ final class WordPress {
 				}
 			case TAbstract(reference, _) if (!reference.get().meta.has(":coreType")):
 				final abstractType = reference.get();
-				PluginErrors.TrustedTypeInLoaderResult.fail(subject + ", " + trustedReason(abstractType), TypeTools.toString(type),
-					TypeTools.toString(abstractType.type), position);
+				PluginErrors.TrustedTypeInLoaderResult.fail(subject + ", " + trustedReason(abstractType), PluginError.typeText(type),
+					PluginError.typeText(abstractType.type), position);
 			case TInst(reference, [item]) if (reference.get().pack.length == 0 && reference.get().name == "Array"):
 				ResponseList(loaderValue(item, role, callback, place == null ? "item" : place + " item", position, parameter, null, stack));
 			case TAnonymous(anonymous):
 				ResponseRecord(loaderFields(anonymous.get().fields.copy(), role, callback, place, position, parameter, stack));
 			case _:
 				final choices = place == null ? "a record or an `Array` of records" : place == "item" ? "a record" : "`String`, `Int`, `Bool` or an enum abstract over `String` or `Int`";
-				PluginErrors.UnsupportedValueType.fail(subject + ", which markup cannot take", TypeTools.toString(type), choices, position);
+				PluginErrors.UnsupportedValueType.fail(subject + ", which markup cannot take", PluginError.typeText(type), choices, position);
 		};
 	}
 
@@ -5354,11 +5473,11 @@ final class WordPress {
 				if (PhpTargetRules.reservedAdapterMethod(methodName)) {
 					final magic = StringTools.startsWith(methodName, "__");
 					final rule = magic ? "has a name that starts with `__`, which PHP keeps for its magic methods" : "has the name of a method that the generated PHP declares itself";
-					PluginErrors.MethodNameTaken.fail(subject + " " + rule, display, expression.pos);
+					PluginErrors.MethodNameTaken.fail(subject + " " + rule, display, renamedMethod(methodName), expression.pos);
 				}
 				final signature = switch Context.follow(field.type) {
 					case TFun(arguments, result): {arguments: arguments, result: result};
-					case _: PluginErrors.WordPressHxDefect.fail(subject + " has the type `" + TypeTools.toString(field.type) + "`, not a function type",
+					case _: PluginErrors.WordPressHxDefect.fail(subject + " has the type `" + PluginError.typeText(field.type) + "`, not a function type",
 							expression.pos);
 				};
 				{
@@ -5401,7 +5520,7 @@ final class WordPress {
 		};
 		final reference = fieldReference(source.field);
 		if (reference == null) {
-			final type = TypeTools.toString(source.field.type);
+			final type = PluginError.typeText(source.field.type);
 			PluginErrors.NotHookReference.fail("`" + label + "` names its hook with `" + written + "`, of type `" + type
 				+ "`, not an `ActionHook` or `FilterHook` field", written,
 				hookFieldFor(expression, isFilter), expression.pos);
@@ -5565,7 +5684,7 @@ final class WordPress {
 		final reviewed = reviewedField(name);
 		if (reviewed != null) {
 			final field = "Hooks." + reviewed;
-			PluginErrors.ReviewedHookDeclared.fatal("`" + name + "` has the reviewed contract `" + field + "`, which a declaration cannot replace", field,
+			PluginErrors.ReviewedHookDeclared.fatal("`" + name + "` already has the contract `" + field + "`, which a declaration cannot replace", field,
 				namePosition);
 		}
 		// A plugin may replace a generated contract with its own, with a warning;
@@ -5599,7 +5718,7 @@ final class WordPress {
 		final contract = "the `" + name + "` contract";
 		final signature = switch Context.follow(callbackType) {
 			case TFun(arguments, result): {arguments: arguments, result: result};
-			case _: PluginErrors.ContractNotFunction.fatal("The `" + name + "` contract is `" + TypeTools.toString(callbackType) + "`, not a function type",
+			case _: PluginErrors.ContractNotFunction.fatal("The `" + name + "` contract is `" + PluginError.typeText(callbackType) + "`, not a function type",
 					isFilter ? "(html:String) -> String" : "(orderId:Int) -> Void", position);
 		};
 		final names = new Map<String, Bool>();
@@ -5635,12 +5754,12 @@ final class WordPress {
 			final filteredType = declaredValueType(filtered.t, type -> "Argument `" + filtered.name + "` of " + contract + " has type `" + type + "`",
 				position);
 			if (!exactly(signature.result, type -> markupParameterType(type) == filteredType)) {
-				PluginErrors.ContractResultType.fatal("The `" + name + "` contract returns `" + TypeTools.toString(signature.result)
+				PluginErrors.ContractResultType.fatal("The `" + name + "` contract returns `" + PluginError.typeText(signature.result)
 					+ "`, but a filter returns its first argument, `" + filtered.name + ":" + filteredType + "`",
 					filteredType, position);
 			}
 		} else if (!isVoid(signature.result)) {
-			PluginErrors.ContractResultType.fatal("The `" + name + "` contract returns `" + TypeTools.toString(signature.result)
+			PluginErrors.ContractResultType.fatal("The `" + name + "` contract returns `" + PluginError.typeText(signature.result)
 				+ "`, but an action returns `Void`", "Void", position);
 		}
 		return {
@@ -5664,7 +5783,7 @@ final class WordPress {
 		if (isServerMarkup(type)) {
 			return PluginErrors.MarkupParameter.fatal(has("ServerMarkup") + ", but any plugin can pass any string to a hook", position);
 		}
-		return PluginErrors.UnsupportedValueType.fatal(has(TypeTools.toString(type)) + ", which the generated PHP cannot pass", TypeTools.toString(type),
+		return PluginErrors.UnsupportedValueType.fatal(has(PluginError.typeText(type)) + ", which the generated PHP cannot pass", PluginError.typeText(type),
 			passedTypes(), position);
 	}
 
@@ -5811,8 +5930,10 @@ final class WordPress {
 					field: field.name,
 					signature: switch callback.type {
 						case TFun(arguments, result):
-							"(" + [for (argument in arguments) argument.name + ":" + TypeTools.toString(argument.t)].join(", ") + ") -> " +
-								TypeTools.toString(result);
+							"(" + [
+								for (argument in arguments)
+									argument.name + ":" + PluginError.typeText(argument.t)
+							].join(", ") + ") -> " + PluginError.typeText(result);
 						case _: "";
 					},
 					isFilter: callback.isFilter,
@@ -5916,7 +6037,8 @@ final class WordPress {
 				&& reference.get().meta.has(":native")):
 				switch reference.get().meta.extract(":native")[0].params {
 					case [{expr: EConst(CString(name, _))}]: name;
-					case _: PluginErrors.WordPressHxDefect.fail(has(TypeTools.toString(type)) + ", whose `@:native` PHP class name is not a literal", position);
+					case _: PluginErrors.WordPressHxDefect.fail(has(PluginError.typeText(type)) + ", whose `@:native` PHP class name is not a literal",
+							position);
 				}
 			case _:
 				nativeType(type, has, owner, position);
@@ -6471,7 +6593,7 @@ final class WordPress {
 		};
 		if (!matches) {
 			PluginErrors.PlanDiffers.fail(subject + ", but the markup package declares `" + display + "` as `" + (field.isPublic ? "" : "private ")
-				+ TypeTools.toString(field.type) + "`",
+				+ PluginError.typeText(field.type) + "`",
 				field.pos);
 		}
 		final loaded = planned.loaded;
@@ -6482,7 +6604,9 @@ final class WordPress {
 						"Markup function `" + display + "` parameter `" + loaded.name + "`", display, null, field.pos, true),
 						false);
 					if (actual != loaded.signature) {
-						PluginErrors.PlanDiffers.fail(subject + ", but the markup package declares its parameter `" + loaded.name + "` as `" + actual + "`",
+						final fact = differingPart(loaded.signature, actual);
+						PluginErrors.PlanDiffers.fail("The plugin plan passes `" + display + "` its parameter `" + loaded.name + "` with " + fact.subject
+							+ " as `" + fact.planned + "`, but the markup package declares `" + fact.declared + "`",
 							field.pos);
 					}
 				case _:
@@ -6624,7 +6748,7 @@ final class WordPress {
 			case _: false;
 		};
 		if (!matches) {
-			PluginErrors.PlanDiffers.fail(subject + ", but the source declares `" + display + "` as `" + TypeTools.toString(field.type) + "`", field.pos);
+			PluginErrors.PlanDiffers.fail(subject + ", but the source declares `" + display + "` as `" + PluginError.typeText(field.type) + "`", field.pos);
 		}
 		final result = planned.result;
 		final returns = switch Context.follow(field.type) {
@@ -6633,7 +6757,7 @@ final class WordPress {
 		};
 		if (!returns) {
 			PluginErrors.PlanDiffers.fail(subject + " for a `" + result + "` result, but the source declares `" + display + "` as `"
-				+ TypeTools.toString(field.type) + "`", field.pos);
+				+ PluginError.typeText(field.type) + "`", field.pos);
 		}
 	}
 
@@ -6838,7 +6962,7 @@ final class WordPress {
 			final passer = if (declaration == null) {
 				"WordPress";
 			} else if (StringTools.startsWith(declaration, "wordpresshx.CoreHooks.")) {
-				"the generated contract `" + declaration.substr("wordpresshx.".length) + "`";
+				"`" + declaration.substr("wordpresshx.".length) + "`";
 			} else {
 				"the contract declared by `" + declaration + "`";
 			};
@@ -6846,12 +6970,18 @@ final class WordPress {
 				for (argument in arguments.slice(contract.arguments.length, hookArguments))
 					"`" + argument.name + "`"
 			];
-			PluginErrors.TooManyParameters.fail(subject + " takes " + count(hookArguments, "parameter") + ", but " + passer + " passes at most "
-				+ count(contract.arguments.length, "argument") + " to `" + contract.name + "`: `" + contractSignature(contract) + "`",
-				listed(extra, "and"), display, position);
+			final passes = contract.arguments.length == 0 ? " passes no arguments to `" + contract.name + "`" : " passes at most "
+				+ count(contract.arguments.length, "argument")
+				+ " to `"
+				+ contract.name
+				+ "`: `"
+				+ contractSignature(contract)
+				+ "`";
+			PluginErrors.TooManyParameters.fail(subject + " takes " + count(hookArguments, "parameter") + ", but " + passer + passes, listed(extra, "and"),
+				display, position);
 		}
 		if (contract.isFilter && hookArguments == 0) {
-			final filtered = contract.arguments[0].name + ":" + TypeTools.toString(contract.arguments[0].t);
+			final filtered = contract.arguments[0].name + ":" + PluginError.typeText(contract.arguments[0].t);
 			// A settings object cannot stand in for the filtered value.
 			final found = arguments.length > 0 ? "takes the settings object `" + arguments[0].name + "` first" : "takes no parameters";
 			PluginErrors.FilteredValueMissing.fail(subject + " " + found + ", but `" + contract.name + "` passes the filtered value `" + filtered + "` first",
@@ -6873,8 +7003,8 @@ final class WordPress {
 			final type = nativeType(argument.t, type -> parameter + " has type `" + type + "`", display, position);
 			if (!Context.unify(expected.t, argument.t)) {
 				PluginErrors.ParameterTypeDiffers.fail(parameter + " has type `" + type + "`, but `" + contract.name + "` passes `" + expected.name + ":"
-					+ TypeTools.toString(expected.t) + "` at position " + (index + 1),
-					argument.name, TypeTools.toString(expected.t), position);
+					+ PluginError.typeText(expected.t) + "` at position " + (index + 1),
+					argument.name, PluginError.typeText(expected.t), position);
 			}
 			parameters.push({name: argument.name, type: type});
 		}
@@ -6923,7 +7053,7 @@ final class WordPress {
 		for (index in 0...arguments.length) {
 			final argument = arguments[index];
 			final parameter = role + " `" + display + "` parameter `" + argument.name + "`";
-			final shownType = TypeTools.toString(argument.t);
+			final shownType = PluginError.typeText(argument.t);
 			if (!isObjectType(argument.t)) {
 				if (index == 0) {
 					PluginErrors.TooManyParameters.fail(parameter
@@ -6969,17 +7099,17 @@ final class WordPress {
 		final markup = isServerMarkup(result);
 		final pack = markupPackage();
 		if (markupLane && !markup && pack != null) {
-			final returned = TypeTools.toString(result);
+			final returned = PluginError.typeText(result);
 			PluginErrors.CallbackInMarkupPackage.fail(subject + " is in the markup package `" + pack + "`, but returns `" + returned + "`, not `ServerMarkup`",
 				display, pack, position);
 		}
 		if (!contract.isFilter) {
 			if (!isVoid(result)) {
-				PluginErrors.IgnoredResult.fail(subject + " returns `" + TypeTools.toString(result) + "`, which WordPress ignores", display, position);
+				PluginErrors.IgnoredResult.fail(subject + " returns `" + PluginError.typeText(result) + "`, which WordPress ignores", display, position);
 			}
 			return HookVoid;
 		}
-		final expected = TypeTools.toString(contract.result);
+		final expected = PluginError.typeText(contract.result);
 		final filters = "`" + contract.name + "` filters " + article(expected) + " `" + expected + "`";
 		if (isVoid(result)) {
 			PluginErrors.FilterResultType.fail(subject + " returns `Void`, but " + filters, display, expected, position);
@@ -7020,11 +7150,11 @@ final class WordPress {
 		}
 		return switch type {
 			case TAbstract(reference, [inner]) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
-				PluginErrors.NullableValue.fail(has(TypeTools.toString(type)) + ", which may be null", TypeTools.toString(type), TypeTools.toString(inner),
-					position);
+				PluginErrors.NullableValue.fail(has(PluginError.typeText(type)) + ", which may be null", PluginError.typeText(type),
+					PluginError.typeText(inner), position);
 			case TMono(reference):
 				final bound = reference.get();
-				bound == null ? PluginErrors.TypeNotKnown.fail(has(TypeTools.toString(type)) + ", which Haxe has not inferred yet", owner,
+				bound == null ? PluginErrors.TypeNotKnown.fail(noWrittenType(has(PluginError.typeText(type))), owner,
 					position) : nativeType(bound, has, owner, position);
 			case TLazy(resolve):
 				nativeType(resolve(), has, owner, position);
@@ -7037,9 +7167,23 @@ final class WordPress {
 			case TAbstract(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "Bool"):
 				HookBool;
 			case _:
-				PluginErrors.UnsupportedValueType.fail(has(TypeTools.toString(type)) + ", which the generated PHP cannot pass", TypeTools.toString(type),
+				PluginErrors.UnsupportedValueType.fail(has(PluginError.typeText(type)) + ", which the generated PHP cannot pass", PluginError.typeText(type),
 					passedTypes(), position);
 		};
+	}
+
+	/**
+		`described`, a report's "... has type `T`" or "... returns `T`" of a
+		type that Haxe has not inferred, such as `Unknown<0>`, as "... has no
+		written type" or "... has no written return type".
+	**/
+	static function noWrittenType(described:String):String {
+		final hasType = ~/ has type `[^`]*`$/;
+		if (hasType.match(described)) {
+			return hasType.matchedLeft() + " has no written type";
+		}
+		final returns = ~/ returns `[^`]*`$/;
+		return returns.match(described) ? returns.matchedLeft() + " has no written return type" : described;
 	}
 
 	/** The value types that nativeType admits, for a fix: "`String`, `Int` or `Bool`". */
@@ -7110,7 +7254,7 @@ final class WordPress {
 	static function contractSignature(contract:HookContract):String {
 		return "(" + [
 			for (argument in contract.arguments)
-				argument.name + ":" + TypeTools.toString(argument.t)
+				argument.name + ":" + PluginError.typeText(argument.t)
 		].join(", ") + ")";
 	}
 

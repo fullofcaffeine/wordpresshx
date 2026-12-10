@@ -215,7 +215,8 @@ def expect_adapter_name_collision(runtime: Runtime, project: Path) -> str:
     message = str(failure["message"])
     assert (
         "WPHX7031: `typed.cards.Titles.renderCard` has the name of `renderCard`, the method that the generated PHP "
-        "declares to render the block `typed-cards/card`. Fix: Rename `typed.cards.Titles.renderCard`." in message
+        "declares to render the block `typed-cards/card`. Fix: Rename `typed.cards.Titles.renderCard`, such as to "
+        "`renderCardCallback`." in message
     ), message
     assert f"src/typed/cards/Site.hx:{line}:" in message, message
     assert output_snapshot(project) == before, "the name collision changed the generated output"

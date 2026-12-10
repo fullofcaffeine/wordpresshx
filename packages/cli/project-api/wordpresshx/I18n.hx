@@ -146,12 +146,12 @@ final class I18n {
 			final countType = Context.typeof(count);
 			if (!isExactly(countType, "Int")) {
 				PluginErrors.PluralCountType.fail("`trn` count `" + PluginError.quote(ExprTools.toString(count)) + "` is a `"
-					+ haxe.macro.TypeTools.toString(countType) + "`, not an `Int`",
+					+ wordpresshx._internal.PluginError.typeText(countType) + "`, not an `Int`",
 					count.pos);
 			}
 			if (isNullable(countType)) {
 				PluginErrors.NullablePluralCount.fail("`trn` count `" + PluginError.quote(ExprTools.toString(count)) + "` has type `"
-					+ haxe.macro.TypeTools.toString(countType) + "`, so it may be null",
+					+ wordpresshx._internal.PluginError.typeText(countType) + "`, so it may be null",
 					PluginError.quote(ExprTools.toString(count)), count.pos);
 			}
 			countExpr = count;
@@ -391,7 +391,7 @@ final class I18n {
 		final type = Context.typeof(expr);
 		if (isNullable(type)) {
 			final local = key.substr(key.lastIndexOf(".") + 1);
-			PluginErrors.NullableTranslationValue.fail("`" + label + "` value `$" + key + "` has type `" + haxe.macro.TypeTools.toString(type)
+			PluginErrors.NullableTranslationValue.fail("`" + label + "` value `$" + key + "` has type `" + wordpresshx._internal.PluginError.typeText(type)
 				+ "`, so it may be null",
 				"final " + local + " = " + key + " ?? " + (isExactly(type, "Int") ? "0" : "\"\"") + ";", position);
 		}
@@ -402,8 +402,9 @@ final class I18n {
 		} else if (isExactly(type, "Float")) {
 			PluginErrors.FloatTranslationValue.fail("`" + label + "` value `$" + key + "` is a `Float`, whose digits translators cannot see", key, position);
 		} else {
-			PluginErrors.TranslationValueType.fail("`" + label + "` value `$" + key + "` has type `" + haxe.macro.TypeTools.toString(type)
-				+ "`, not `String` or `Int`", key, position);
+			PluginErrors.TranslationValueType.fail("`" + label + "` value `$" + key + "` has type `" + wordpresshx._internal.PluginError.typeText(type)
+				+ "`, not `String` or `Int`", key,
+				position);
 		};
 		values.push({key: key, expr: expr, kind: kind});
 		return values.length;

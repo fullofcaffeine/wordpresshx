@@ -66,8 +66,9 @@ final class PluginErrors {
 	public static final PluginOutsideEntryPoint = entry1("WPHX7004", "`WordPress.plugin` is declared outside the project's entry point class",
 		"Move this `WordPress.plugin` call into `{entryPoint}`");
 
-	public static final PlanDiffers = entry0("WPHX7005", "The plugin plan differs from the `WordPress.plugin` declaration it was written from",
-		"Remove any project macro or `#if` that changes `WordPress.plugin` between builds; if there is none, report it at " + ISSUES);
+	public static final PlanDiffers = entry0("WPHX7005",
+		"The plugin plan differs from the `WordPress.plugin` declaration, or the functions it names, that the plan was written from",
+		"Remove any project macro or `#if` that changes `WordPress.plugin` or the functions it names between builds; if there is none, report it at " + ISSUES);
 
 	public static final OptionTwice = entry1("WPHX7006", "A declaration sets one option twice", "Remove one of the two `{option}` fields");
 
@@ -141,11 +142,13 @@ final class PluginErrors {
 	public static final CallbackTypeParameters = entry1("WPHX7030", "A callback, or its class, has type parameters",
 		"Remove the type parameters from `{declaration}`");
 
-	public static final MethodNameTaken = entry1("WPHX7031",
-		"A callback has the name of a method that the generated PHP declares itself, in any letter case, or a name that starts with `__`", "Rename `{method}`");
+	public static final MethodNameTaken = entry2("WPHX7031",
+		"A callback has the name of a method that the generated PHP declares itself, in any letter case, or a name that starts with `__`",
+		"Rename `{method}`, such as to `{name}`");
 
-	public static final SameMethodName = entry1("WPHX7032",
-		"Two different callbacks have one name in any letter case, and the generated PHP needs a method of that name for each", "Rename `{method}`");
+	public static final SameMethodName = entry2("WPHX7032",
+		"Two different callbacks have one name in any letter case, and the generated PHP needs a method of that name for each",
+		"Rename `{method}`, such as to `{name}`");
 
 	public static final TooManyParameters = entry2("WPHX7033", "A callback takes more parameters than WordPress passes it",
 		"Remove {parameters} from `{callback}`");
@@ -154,7 +157,8 @@ final class PluginErrors {
 		"Remove the `?` or the default value of `{parameter}`");
 
 	public static final SuperglobalParameter = entry2("WPHX7035",
-		"A callback parameter has the name of a PHP superglobal, which PHP does not allow as a parameter name", "Rename `{parameter}`, such as to `{name}`");
+		"A callback parameter or a block attribute has the name of a PHP superglobal, which the generated PHP cannot use as a variable name",
+		"Rename `{parameter}`, such as to `{name}`");
 
 	public static final ParameterTypeDiffers = entry2("WPHX7036", "A callback parameter has another type than the value that WordPress passes in its place",
 		"Change the type of `{parameter}` to `{type}`");
@@ -270,7 +274,7 @@ final class PluginErrors {
 		"A declared hook is one that `_doing_it_wrong()` fires, or a WordPress filter whose value is never a `String`, `Int` or `Bool`",
 		"Remove this declaration of `{hook}`");
 
-	public static final ReviewedHookDeclared = entry1("WPHX7109", "A declared hook already has a reviewed contract in `Hooks`",
+	public static final ReviewedHookDeclared = entry1("WPHX7109", "A declared hook already has a contract in `Hooks`",
 		"Use `{field}` in place of this declaration");
 
 	public static final HookDeclaredTwice = entry2("WPHX7110", "Two fields declare one hook", "Register this callback on `{first}` instead of `{second}`");
@@ -465,9 +469,9 @@ final class PluginErrors {
 		"`Blocks.deprecated` is called outside the `deprecations` of a `Blocks.staticBlock`",
 		"Move this `Blocks.deprecated` call into the `deprecations` array of the `Blocks.staticBlock` whose earlier saved form it describes");
 
-	public static final OptionOfOtherBlockKind = entry2("WPHX7403",
+	public static final OptionOfOtherBlockKind = entry1("WPHX7403",
 		"A static block sets `render` or `load`, or a dynamic block sets `save` or `deprecations`, which only the other kind of block takes",
-		"Declare the block with `{other}`, or remove `{option}`");
+		"Remove `{option}`");
 
 	public static final BlockNameTaken = entry1("WPHX7404",
 		"Two blocks have one name, one part after the `/`, which names their directory, or names that give the generated PHP one render method",
@@ -481,7 +485,7 @@ final class PluginErrors {
 		"Name the block with `name: \"{name}\"`");
 
 	public static final AttributeNameTaken = entry2("WPHX7407",
-		"An attribute of a dynamic block has the name of a PHP superglobal, or of a variable that the generated PHP of its render function uses itself",
+		"An attribute of a dynamic block has the name of a variable that the generated PHP of its render function uses itself",
 		"Rename `{field}`, such as to `{name}`");
 
 	public static final RenderParameters = entry2("WPHX7408",

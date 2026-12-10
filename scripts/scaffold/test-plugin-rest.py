@@ -985,7 +985,7 @@ COMPILE_TAMPERING = (
         "WPHX7005",
         f"src/typed/rest/Todos.hx:{TITLE_LINE}:",
         "WPHX7005: The plugin plan calls `typed.rest.Todos.titleWithSaves(title:String, todo:Int)`, but the source declares "
-        "`typed.rest.Todos.titleWithSaves` as `(title : String, todoId : Int) -> String`. Fix: ",
+        "`typed.rest.Todos.titleWithSaves` as `(title:String, todoId:Int) -> String`. Fix: ",
     ),
     # The declared filter becomes an action: the contract kind and the
     # registration kind change together, and the callback's result becomes
@@ -999,7 +999,7 @@ COMPILE_TAMPERING = (
         "WPHX7005",
         f"src/typed/rest/Todos.hx:{TITLE_LINE}:",
         "WPHX7005: The plugin plan calls `typed.rest.Todos.titleWithSaves(title:String, todoId:Int)` for a `Void` result, "
-        "but the source declares `typed.rest.Todos.titleWithSaves` as `(title : String, todoId : Int) -> String`. Fix: ",
+        "but the source declares `typed.rest.Todos.titleWithSaves` as `(title:String, todoId:Int) -> String`. Fix: ",
     ),
 )
 

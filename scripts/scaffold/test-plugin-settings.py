@@ -684,7 +684,7 @@ COMPILE_TAMPERING = (
         "WPHX7005",
         f"src/greeting/settings/Greeting.hx:{source_line(GREETING_SOURCE, '\tpublic static function noteMenu(')}:",
         "WPHX7005: The plugin plan calls `greeting.settings.Greeting.noteMenu(context:greeting.settings.GreetingSettings)`, "
-        "but the source declares `greeting.settings.Greeting.noteMenu` as `(context : String) -> Void`. Fix: ",
+        "but the source declares `greeting.settings.Greeting.noteMenu` as `(context:String) -> Void`. Fix: ",
     ),
     # The two settings classes of noteSettings swapped: both belong to the plugin.
     (
@@ -698,7 +698,7 @@ COMPILE_TAMPERING = (
         f"src/greeting/settings/Greeting.hx:{source_line(GREETING_SOURCE, '\tpublic static function noteSettings(')}:",
         "WPHX7005: The plugin plan calls `greeting.settings.Greeting.noteSettings(greeting:greeting.settings.SignatureSettings, "
         "signature:greeting.settings.GreetingSettings)`, but the source declares `greeting.settings.Greeting.noteSettings` as "
-        "`(greeting : greeting.settings.GreetingSettings, signature : greeting.settings.SignatureSettings) -> Void`. Fix: ",
+        "`(greeting:greeting.settings.GreetingSettings, signature:greeting.settings.SignatureSettings) -> Void`. Fix: ",
     ),
     # The private compile also types the plugin declaration and compares the
     # plan's settings with it: the adapter builds settings objects from the
@@ -708,29 +708,29 @@ COMPILE_TAMPERING = (
         SWAP_TEXT_AND_SHOUT,
         "WPHX7005",
         f"src/greeting/settings/GreetingSettings.hx:{source_line(GREETING_SETTINGS_SOURCE, TEXT_FIELD)}:",
-        'WPHX7005: The plugin plan has setting 1 of `greeting.settings.GreetingSettings` as `{"field":"shout",',
+        'WPHX7005: The plugin plan has the field name of `GreetingSettings.text` as `"shout"`, but the class declares `"text"`',
     ),
     # The text's sanitize method dropped. The @:build line moves Site.hx down one line.
     (
         pattern(r'"sanitize":\{"className":"greeting\.settings\.Greeting",[^\]]*\][^\]]*\][^}]*\}', '"sanitize":null'),
         "WPHX7005",
         f"src/greeting/settings/Site.hx:{source_line(SITE_SOURCE, GREETING_PAGE_ENTRY) + 1}:",
-        "WPHX7005: The plugin plan has the sanitize method of `GreetingSettings.text` as `null`, but the source declares "
-        '`{"className":"greeting.settings.Greeting","methodName":"cleanText",',
+        "WPHX7005: The plugin plan has no sanitize method for `GreetingSettings.text`, but the source declares "
+        "`greeting.settings.Greeting.cleanText`",
     ),
     # A changed default.
     (
         install('"kind":{"default":"Hello","type":"text"}', '"kind":{"default":"Howdy","type":"text"}'),
         "WPHX7005",
         f"src/greeting/settings/GreetingSettings.hx:{source_line(GREETING_SETTINGS_SOURCE, TEXT_FIELD)}:",
-        'WPHX7005: The plugin plan has setting 1 of `greeting.settings.GreetingSettings` as `{"field":"text","kind":{"default":"Howdy",',
+        'WPHX7005: The plugin plan has the default of `GreetingSettings.text` as `"Howdy"`, but the class declares `"Hello"`',
     ),
     # A text setting without a sanitize method turned into a checkbox.
     (
         install('"field":"signature","kind":{"default":"","type":"text"}', '"field":"signature","kind":{"default":false,"type":"checkbox"}'),
         "WPHX7005",
         f"src/greeting/settings/SignatureSettings.hx:{source_line(SIGNATURE_SETTINGS_SOURCE, SIGNATURE_FIELD)}:",
-        'WPHX7005: The plugin plan has setting 1 of `greeting.settings.SignatureSettings` as `{"field":"signature","kind":{"default":false,',
+        'WPHX7005: The plugin plan has the default of `SignatureSettings.signature` as `false`, but the class declares `""`',
     ),
 )
 

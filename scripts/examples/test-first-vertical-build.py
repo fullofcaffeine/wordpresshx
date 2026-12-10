@@ -199,8 +199,8 @@ DRIFTED_RENDER_SIGNATURE = (
 )
 DRIFT_MESSAGE = (
     "WPHX7501: Markup function `recipe.cards.markup.LatestRecipesList.render` parameter `posts` item field `title` has "
-    "type `wordpress.hx.hxx.ServerMarkup`, which markup would print without escaping it again. Fix: Change "
-    "`wordpress.hx.hxx.ServerMarkup` to `String`."
+    "type `ServerMarkup`, which markup would print without escaping it again. Fix: Change `ServerMarkup` to "
+    "`String`."
 )
 
 # A render function whose markup has two elements at the top: the block wrapper
