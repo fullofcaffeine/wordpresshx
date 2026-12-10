@@ -1,6 +1,7 @@
 package wordpresshx.cli.project;
 
 import haxe.Resource;
+import js.node.Buffer;
 import js.node.Fs;
 import js.node.Os;
 import js.node.Path;
@@ -32,7 +33,32 @@ class PluginMacroRuntime {
 	static inline final TEMPORARY_PREFIX = "wordpresshx-plugin-plan-";
 
 	public static function prepare(context:ProjectContext):PluginMacroInvocation {
-		return materialize(context, false, context.bootstrap.sourceRoots.copy());
+		return materialize(context, false, context.bootstrap.sourceRoots.copy(), context.bootstrap.testRoots.copy());
+	}
+
+	/**
+		The invocation of a typing compile through the compile server: the API
+		and the plan at the fixed paths of the server's session, so that the
+		server reuses its cache (CompileServerSession). Only the plan, which
+		the compile writes again, is removed when the compile ends.
+	**/
+	public static function prepareServer(context:ProjectContext, session:CompileServerSession):PluginMacroInvocation {
+		assertNoProjectShadow(context);
+		final root = session.directory("typing");
+		final sourceRoot = Path.join(root, "source");
+		syncProjectApi(sourceRoot);
+		final planPath = Path.join(root, "plugin-plan.json");
+		CompileServerSession.removePath(planPath);
+		return {
+			temporaryRoot: null,
+			sourceRoot: sourceRoot,
+			planPath: planPath,
+			projectId: PluginPlanReader.configuredProjectId(context),
+			profileId: context.profileId(),
+			sourceRoots: context.bootstrap.sourceRoots.copy(),
+			testRoots: context.bootstrap.testRoots.copy(),
+			entryPoint: entryPoint(context)
+		};
 	}
 
 	/**
@@ -42,10 +68,10 @@ class PluginMacroRuntime {
 		already refuses a project module at `wordpresshx/TestRunner.hx`.
 	**/
 	public static function prepareTests(context:ProjectContext):PluginMacroInvocation {
-		return materialize(context, true, context.bootstrap.sourceRoots.concat(context.bootstrap.testRoots));
+		return materialize(context, true, context.bootstrap.sourceRoots.concat(context.bootstrap.testRoots), []);
 	}
 
-	static function materialize(context:ProjectContext, withTestRunner:Bool, sourceRoots:Array<String>):PluginMacroInvocation {
+	static function materialize(context:ProjectContext, withTestRunner:Bool, sourceRoots:Array<String>, testRoots:Array<String>):PluginMacroInvocation {
 		assertNoProjectShadow(context);
 		final temporaryRoot = Fs.mkdtempSync(Path.join(Os.tmpdir(), TEMPORARY_PREFIX));
 		final sourceRoot = Path.join(temporaryRoot, "source");
@@ -62,6 +88,7 @@ class PluginMacroRuntime {
 			projectId: PluginPlanReader.configuredProjectId(context),
 			profileId: context.profileId(),
 			sourceRoots: sourceRoots,
+			testRoots: testRoots,
 			entryPoint: entryPoint(context)
 		};
 	}
@@ -82,6 +109,17 @@ class PluginMacroRuntime {
 			final path = Path.join(root, module);
 			ensureDirectory(Path.dirname(path));
 			Fs.writeFileSync(path, projectApiSource(module), {flag: "wx", mode: 0x1a4});
+		}
+	}
+
+	/**
+		Write every module of the compile-time API below a class path root that
+		may already hold it, rewriting only a file whose bytes differ, so that
+		a compile server keeps the typed modules of the others.
+	**/
+	public static function syncProjectApi(root:String):Void {
+		for (module in apiModules()) {
+			CompileServerSession.writeIfChanged(Path.join(root, module), Buffer.from(projectApiSource(module), "utf8"));
 		}
 	}
 
@@ -115,6 +153,7 @@ class PluginMacroRuntime {
 	}
 
 	public static function compilerArguments(invocation:PluginMacroInvocation):Array<String> {
+		final testRoots = invocation.testRoots.length == 0 ? [] : ["-D", "wordpress-hx-test-roots=" + invocation.testRoots.join(",")];
 		return [
 			"-cp",
 			invocation.sourceRoot,
@@ -127,8 +166,10 @@ class PluginMacroRuntime {
 			"-D",
 			"wordpress-hx-plan-output=" + invocation.planPath,
 			"-D",
-			"wordpress-hx-entry-point=" + invocation.entryPoint
-		];
+			"wordpress-hx-entry-point=" + invocation.entryPoint,
+			"--macro",
+			"wordpresshx.WordPress.retypeProjectSources()"
+		].concat(testRoots);
 	}
 
 	/** The configured entry point class, which ProjectLoader checked is a Haxe type with a module in a source root. */
@@ -151,11 +192,16 @@ class PluginMacroRuntime {
 	}
 
 	public static function discard(invocation:PluginMacroInvocation):Void {
-		final expectedPrefix = Path.join(Os.tmpdir(), TEMPORARY_PREFIX);
-		if (!StringTools.startsWith(invocation.temporaryRoot, expectedPrefix) || !Fs.existsSync(invocation.temporaryRoot)) {
+		final temporaryRoot = invocation.temporaryRoot;
+		if (temporaryRoot == null) {
+			CompileServerSession.removePath(invocation.planPath);
 			return;
 		}
-		removeTree(invocation.temporaryRoot);
+		final expectedPrefix = Path.join(Os.tmpdir(), TEMPORARY_PREFIX);
+		if (!StringTools.startsWith(temporaryRoot, expectedPrefix) || !Fs.existsSync(temporaryRoot)) {
+			return;
+		}
+		removeTree(temporaryRoot);
 	}
 
 	/**

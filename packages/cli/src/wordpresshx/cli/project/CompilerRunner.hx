@@ -12,23 +12,39 @@ class CompilerRunner {
 	public static function typeProject(context:ProjectContext):Void {
 		ScaffoldProjection.validate(context);
 		validateBootstrap(context);
-		compile(context, [".wphx/bootstrap/project.hxml"]);
+		compile(context, null);
 	}
 
-	public static function typeProjectWithServer(context:ProjectContext, port:Int):Void {
+	/** Type the project through the compile server; the settings check and the private PHP compile of this build use it too. */
+	public static function typeProjectWithServer(context:ProjectContext, session:CompileServerSession):Void {
 		ScaffoldProjection.validate(context);
 		validateBootstrap(context);
-		compile(context, ["--connect", Std.string(port), ".wphx/bootstrap/project.hxml"]);
+		compile(context, session);
 	}
 
-	public static function probeServer(context:ProjectContext, port:Int):Bool {
-		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("haxe", ["--connect", Std.string(port), "-version"], {
+	/** Whether the server on `port` answers `haxe` within `timeout` milliseconds; a server that is gone fails at once. */
+	public static function probeServer(context:ProjectContext, haxe:String, port:Int, timeout:Int):Bool {
+		return serverVersion(context, haxe, port, timeout) != null;
+	}
+
+	/**
+		The Haxe version of the server on `port`, asked through `haxe` within
+		`timeout` milliseconds, or null when the server is not reachable. Only a
+		reply shaped like a version counts: the Lix shim prints a failure to
+		connect as plain text and still exits with status 0.
+	**/
+	public static function serverVersion(context:ProjectContext, haxe:String, port:Int, timeout:Int):Null<String> {
+		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(haxe, ["--connect", Std.string(port), "-version"], {
 			cwd: context.bootstrap.root,
 			encoding: "utf8",
-			timeout: 1000,
+			timeout: timeout,
 			stdio: ["ignore", "pipe", "pipe"]
 		});
-		return result.error == null && result.status == 0;
+		if (result.error != null || result.status != 0) {
+			return null;
+		}
+		final reply = StringTools.trim(Std.string(result.stdout) + Std.string(result.stderr));
+		return ~/^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.+-]+)?$/.match(reply) ? reply : null;
 	}
 
 	static function validateBootstrap(context:ProjectContext):Void {
@@ -48,10 +64,14 @@ class CompilerRunner {
 		}
 	}
 
-	static function compile(context:ProjectContext, baseArguments:Array<String>):Void {
+	static function compile(context:ProjectContext, session:Null<CompileServerSession>):Void {
 		final hxmlPath = ".wphx/bootstrap/project.hxml";
 		PluginCompilationRegistry.clear(context.bootstrap.root);
-		final plan = typePlugin(context, baseArguments, hxmlPath);
+		final baseArguments = session == null ? [hxmlPath] : ["--connect", Std.string(session.port), hxmlPath];
+		if (session != null) {
+			PluginCompilationRegistry.putServer(context.bootstrap.root, session);
+		}
+		final plan = typePlugin(context, session, baseArguments, hxmlPath);
 		if (plan == null) {
 			return;
 		}
@@ -90,10 +110,10 @@ class CompilerRunner {
 	}
 
 	/** The stock typing compile; returns the plugin plan, or null for a project that declares no plugin. */
-	static function typePlugin(context:ProjectContext, baseArguments:Array<String>, hxmlPath:String):Null<PluginPlan> {
-		final invocation = PluginMacroRuntime.prepare(context);
+	static function typePlugin(context:ProjectContext, session:Null<CompileServerSession>, baseArguments:Array<String>, hxmlPath:String):Null<PluginPlan> {
+		final invocation = session == null ? PluginMacroRuntime.prepare(context) : PluginMacroRuntime.prepareServer(context, session);
 		final arguments = PluginMacroRuntime.compilerArguments(invocation).concat(serverArguments(context)).concat(baseArguments);
-		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("haxe", arguments, {
+		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(session == null ? "haxe" : session.haxe, arguments, {
 			cwd: context.bootstrap.root,
 			encoding: "utf8",
 			timeout: 120000,
@@ -115,6 +135,24 @@ class CompilerRunner {
 				errors);
 		}
 		return PluginMacroRuntime.finish(invocation, context);
+	}
+
+	/**
+		One Haxe compile run in `cwd`: through the compile server when `session`
+		is given, else directly. There is no direct retry: the server may still
+		be writing this compile's files after the client gave up. A server that
+		stopped fails only this build; `ManagedCompiler` replaces a server that
+		exited, or compiles directly when the next typing request finds it
+		silent.
+	**/
+	public static function compileHaxe(session:Null<CompileServerSession>, arguments:Array<String>, cwd:String, timeout:Int):ChildProcessSpawnSyncResult {
+		final haxe = session == null ? "haxe" : session.haxe;
+		return ChildProcess.spawnSync(haxe, session == null ? arguments : ["--connect", Std.string(session.port)].concat(arguments), {
+			cwd: cwd,
+			encoding: "utf8",
+			timeout: timeout,
+			stdio: ["ignore", "pipe", "pipe"]
+		});
 	}
 
 	public static function version(command:String):Null<String> {
