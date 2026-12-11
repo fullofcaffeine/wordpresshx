@@ -190,6 +190,19 @@ class PluginError {
 		return result;
 	}
 
+	/**
+		Report `error` again, unchanged, at its position: an error that left a
+		macro's `Context.typeExpr`, which the outermost macro reports so that
+		Haxe lists it among an editor's diagnostics (`WordPress.plugin` with
+		`-D wordpress-hx-ide`). It already has its words, and, when it comes
+		from a PluginErrors entry, its code and fix.
+	**/
+	public static function reportAgain<T>(error:haxe.macro.Expr.Error):T {
+		Context.error(error.message, error.pos);
+		// Not reached, because Context.error throws; the throw gives the function its result type without a value.
+		throw error;
+	}
+
 	function stop<T>(text:String, position:Position):T {
 		Context.error(text, position);
 		// Not reached, because Context.error throws; the throw gives the method its result type without a value.

@@ -993,7 +993,7 @@ final class WordPress {
 		return try {
 			declarePlugin(options);
 		} catch (error:haxe.macro.Expr.Error) {
-			reportAgain(error);
+			PluginError.reportAgain(error);
 		}
 	}
 
@@ -1008,20 +1008,13 @@ final class WordPress {
 		such as a hook callback that does not fit its hook, is one: the macro
 		of the declaration reports it while `WordPress.plugin` types it. Haxe
 		lists an error that the outermost macro reports, so in this compile
-		`WordPress.plugin` reports such an error again (`reportAgain`), and
+		`WordPress.plugin` reports such an error again (`PluginError.reportAgain`), and
 		the compile goes on to the next one. wphx's own compiles do not define
 		it and stop at the first error. An error that `Context.fatalError`
 		raises cannot be caught, and stays unlisted. The editor compile's
 		`editorRegistrations` also checks no plan in this compile.
 	**/
 	static inline final IDE_DEFINE = "wordpress-hx-ide";
-
-	/** Report `error` at its position with Context.error, which Haxe lists among an editor's diagnostics; does not return. */
-	static function reportAgain<T>(error:haxe.macro.Expr.Error):T {
-		Context.error(error.message, error.pos);
-		// Not reached, because Context.error throws; the throw gives the function its result type without a value.
-		throw error;
-	}
 
 	static function declarePlugin(options:Null<ExprOf<PluginOptions>>):ExprOf<PluginDefinition> {
 		final position = Context.currentPos();
