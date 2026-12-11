@@ -1196,6 +1196,8 @@ final class WordPress {
 		anything; a use therefore types, and the check after typing reports it.
 		The names come from reading the file's text, not from Haxe, so a
 		member the scan misses gets Haxe's own "has no field" error instead.
+		The text of each line from its first `//` is left out
+		(withoutLineCommentText).
 	**/
 	public static function stubPackage(pack:String):Void {
 		final roots = Context.definedValue("wordpress-hx-source-roots");
@@ -1285,8 +1287,27 @@ final class WordPress {
 		}
 	}
 
+	/**
+		`source` without the text of each line from its first `//`, so that a
+		line comment never names a stand-in type or member (`// class Foo`).
+		A save that changes only the text of line comments, and no line
+		break, therefore leaves the names as they were, as wphx dev's
+		comment-only saves require (CommentBlindInputs): before a line's
+		first comment, its text is the same. A declaration that follows a
+		`//` inside a string on its line is missed, and Haxe reports its use
+		as a missing field.
+	**/
+	static function withoutLineCommentText(source:String):String {
+		return [
+			for (line in source.split("\n")) {
+				final comment = line.indexOf("//");
+				comment < 0 ? line : line.substr(0, comment);
+			}
+		].join("\n");
+	}
+
 	static function defineStub(module:String, file:String):Void {
-		final source = File.getContent(file);
+		final source = withoutLineCommentText(File.getContent(file));
 		final parts = module.split(".");
 		final mainType = parts.pop();
 		final typeNames = [mainType];

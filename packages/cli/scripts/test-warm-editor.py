@@ -80,7 +80,18 @@ one for each script the plugin has, that reuses cached modules and types
 again only the project's modules and `EditorEntry`, except a script whose
 defines are new to the server. The steps: an asset added, so no Haxe file
 changes; a comment and a text in a block view; another text within the same
-second; a block's title in the entry point; a sidebar added, so the plugin
+second; a block's title in the entry point; the text of line comments that
+the test put in a block view, a markup function, both packages' import.hx,
+an attributes class and the entry point before the first build, which wphx
+dev must not compile at all (no typing, no request, the detail
+`comments-only`); in one save, the text after `//` inside the markup of a
+markup function and of a block view, which is markup text, not a comment,
+so it must compile and publish; a block view that imports the text of a
+Haxe module into its markup through a `@:markup` string whose escapes spell
+`import` (tink_hxx's `{import "file"}`; the markup parser reads the string's
+value), then a comment in that module, which the markup holds, so it must
+compile and publish (these three steps check the new text in the published
+files instead of building cold); a sidebar added, so the plugin
 gets its editor extensions script; the sidebar's title; a text in the sidebar
 view within the same second; a type error in a block view, then its fix; the
 compile server stopped, then a comment, after which wphx dev must start
@@ -404,6 +415,35 @@ final class Pantry {
 }
 """
 
+# (file below src/recipe/cards, anchor, text with a comment or a `//` in markup): the test writes them before the first build.
+# A comment ends with " 0", which a step rewrites; a `//` in markup ends with "// note 0", which other steps rewrite.
+COMMENTS = (
+    ("editor/RecipeEditor.hx", "final attributes = props.attributes;", "final attributes = props.attributes; // view 0"),
+    ("editor/import.hx", "// A type imported here", "// imports 0. A type imported here"),
+    ("editor/LatestRecipesEditor.hx", "<p>Latest recipes: {attributes.count}</p>", "<p>Latest recipes: {attributes.count} // note 0</p>"),
+    ("markup/RecipeCard.hx", "settings:CardSettings):ServerMarkup {", "settings:CardSettings):ServerMarkup { // render 0"),
+    ("markup/RecipeCard.hx", "\t\t</article>;", "\t\t</article>; // after the markup 0"),
+    ("markup/RecipeCard.hx", "{recipe.dish}</h3>", "{recipe.dish} // note 0</h3>"),
+    ("markup/import.hx", "// A type imported here", "// imports 0. A type imported here"),
+    ("Recipe.hx", "public final minutes = 30;", "public final minutes = 30; // minutes 0"),
+    ("Site.hx", 'icon: "carrot",', 'icon: "carrot", // icon 0'),
+)
+
+# The class that reflaxe.php compiles from markup/RecipeCard.hx, below the plugin folder.
+RECIPE_CARD_CLASS = "includes/markup/modules/6_recipe/5_cards/6_markup/10_RecipeCard/10_RecipeCard.php"
+
+# A module whose text a block view imports into its markup (tink_hxx's `{import "file"}`): its comment is markup text there.
+SNIPPET = """package recipe.cards.snippets; // imported 0
+class Note {}
+"""
+
+# A function whose `@:markup` string imports SNIPPET's text: the markup parser reads the string's value, so `\x69` is an `i`.
+ESCAPED_IMPORT = """
+\tstatic function note():BrowserNode {
+\t\treturn @:markup "<span>{\\x69mport '../snippets/Note.hx'}</span>";
+\t}
+"""
+
 SIDEBAR_ENTRY = """\t\teditor: [
 \t\t\tEditor.sidebar(Pantry.render, {title: "Pantry", postTypes: ["post"]})
 \t\t],
@@ -546,9 +586,27 @@ class DevChecks:
             if value.get("event") == "diagnostic" and value.get("status") == "failed"
         )
 
-    def step(self, session, name: str, edit, scripts: tuple[str, ...], fails: bool = False, fresh: tuple[str, ...] = (), new_server: bool = False) -> None:
+    def step(
+        self,
+        session,
+        name: str,
+        edit,
+        scripts: tuple[str, ...],
+        fails: bool = False,
+        fresh: tuple[str, ...] = (),
+        new_server: bool = False,
+        comments_only: bool = False,
+        published: bool = False,
+        cold: bool = True,
+        published_texts: tuple[tuple[str, str], ...] = (),
+    ) -> None:
         """One edit. `scripts`: the editor compiles the build runs. `fresh`: scripts whose defines are new to the server, so their
-        request starts a new cache. `new_server`: the step stops the server, so wphx dev must start one new one."""
+        request starts a new cache. `new_server`: the step stops the server, so wphx dev must start one new one. `comments_only`:
+        the save changes only the text of line comments, so wphx dev must compile nothing (no typing stage, no server request)
+        and report the reason `unchanged` with the detail `comments-only`. `published`: the plugin's files change, so wphx dev
+        must publish (not report `unchanged`). `cold`: compare with a cold build; a step that only needs to show that wphx dev
+        compiled and published leaves it out (each costs a cold build of Recipe Cards) and names instead, in `published_texts`,
+        texts that files of the published plugin must hold (path below the plugin folder, text)."""
         before = len(session.events)
         log_start = len(self.log.read_text(encoding="utf-8", errors="replace").splitlines())
         calls_start = len(self.calls.read_text(encoding="utf-8").splitlines())
@@ -560,28 +618,49 @@ class DevChecks:
         messages = self.failed_messages(session.events[before:outcome_index + 1])
         # Before the cold build, whose own direct editor compile goes through the same `haxe` on PATH.
         calls = self.calls.read_text(encoding="utf-8").splitlines()[calls_start:]
-        cold = self.cold_build()
-        cold_messages = self.failed_messages(json.loads(line) for line in cold.stdout.splitlines() if line.startswith("{"))
+        cold_build = self.cold_build() if cold or fails else None
         problems: list[str] = []
+        payload = outcome.get("payload") if isinstance(outcome.get("payload"), dict) else {}
+        compiled = any(
+            value.get("event") == "stage-started" and value.get("stage") == "haxe-typing-and-plan" for value in session.events[before:outcome_index + 1]
+        )
+        server_requests = self.warm_server.requests(self.log, log_start)
+        if comments_only:
+            if (payload.get("reason"), payload.get("detail")) != ("unchanged", "comments-only"):
+                problems.append(f"expected the reason unchanged with the detail comments-only, got {payload.get('reason')} {payload.get('detail')}")
+            if compiled or server_requests:
+                problems.append(f"wphx dev compiled ({len(server_requests)} typing, settings or private PHP requests)")
+        elif payload.get("detail") == "comments-only":
+            problems.append("wphx dev compiled nothing for a save that is not only comment text")
+        if published and payload.get("reason") == "unchanged":
+            problems.append("expected a publish, wphx dev published nothing")
         replaced = [value for value in session.events[before:outcome_index + 1] if value.get("event") == "compiler-server-ready"]
         if new_server and len(replaced) != 1:
             problems.append(f"expected wphx dev to start one new compile server, it started {len(replaced)}")
         elif not new_server and replaced:
             problems.append("wphx dev replaced its compile server, whose new cache would hide what the step checks")
-        if fails:
+        if fails and cold_build is not None:
+            cold_messages = self.failed_messages(json.loads(line) for line in cold_build.stdout.splitlines() if line.startswith("{"))
             if outcome.get("event") != "build-retained":
                 problems.append("wphx dev published a source that does not compile")
-            if cold.returncode == 0:
+            if cold_build.returncode == 0:
                 problems.append("the cold wphx build passed a source that does not compile")
             if not messages or messages != cold_messages:
                 problems.append(f"wphx dev reported {messages}, the cold build {cold_messages}")
         elif outcome.get("event") != "build-published":
             problems.append(f"wphx dev did not publish: {messages}")
-        elif cold.returncode != 0:
-            problems.append(f"wphx dev published, but the cold wphx build exited {cold.returncode}: {(cold.stdout + cold.stderr)[-2000:]}")
+        elif cold_build is None:
+            plugin = self.dev / OUTPUT / DEV_SLUG
+            for relative, text in published_texts:
+                path = plugin / relative
+                if not path.is_file() or text not in path.read_text(encoding="utf-8"):
+                    problems.append(f"the published {relative} does not hold {text!r}")
+        elif cold_build.returncode != 0:
+            problems.append(
+                f"wphx dev published, but the cold wphx build exited {cold_build.returncode}: {(cold_build.stdout + cold_build.stderr)[-2000:]}"
+            )
         else:
-            payload = outcome.get("payload")
-            problems.extend(self.compare(isinstance(payload, dict) and payload.get("reason") == "unchanged"))
+            problems.extend(self.compare(payload.get("reason") == "unchanged"))
         # Every editor compile is a request to the server: the Lix shim on PATH sends it with --connect.
         direct = [call for call in calls if EDITOR_ENTRY in call and "--connect" not in call.split()]
         if direct:
@@ -625,6 +704,13 @@ class DevChecks:
 
     def run(self) -> None:
         source = self.dev / "src/recipe/cards"
+        # The line comments, and the `//` texts in markup, that steps below rewrite, in place before the first build.
+        for relative, old, new in COMMENTS:
+            path = source / relative
+            text = path.read_text(encoding="utf-8")
+            if text.count(old) != 1:
+                raise SystemExit(f"comment anchor {old!r} is not in {path} exactly once")
+            path.write_text(text.replace(old, new), encoding="utf-8")
         session = self.warm_server.Session(self.wphx, self.dev, self.environment)
         try:
             ready = session.wait_for(lambda value: value.get("event") == "watch-ready", 0)
@@ -679,6 +765,59 @@ class DevChecks:
             self.step(session, "another text in the block view, within the same second",
                       edit(view, 'tr("Add 5 minutes")', 'tr("Add ten minutes")', same_second=True), blocks)
             self.step(session, "a block's title in the entry point", edit(source / "Site.hx", 'title: "Recipe card",', 'title: "Recipe card, warm",'), blocks)
+
+            def rewrite_comments() -> None:
+                for relative, old, new in COMMENTS:
+                    if "// note 0" not in new:
+                        edit(source / relative, new, new.replace(" 0", " 1, now longer: é 日本"))()
+
+            self.step(
+                session,
+                "line comments in a block view, a markup function, both import.hx, an attributes class and the entry point",
+                rewrite_comments,
+                (),
+                comments_only=True,
+            )
+
+            def markup_texts() -> None:
+                edit(source / "markup/RecipeCard.hx", "{recipe.dish} // note 0</h3>", "{recipe.dish} // note 1</h3>")()
+                edit(source / "editor/LatestRecipesEditor.hx", "{attributes.count} // note 0</p>", "{attributes.count} // note 1</p>")()
+
+            self.step(
+                session,
+                "the text after // in the markup of a markup function and of a block view",
+                markup_texts,
+                blocks,
+                published=True,
+                cold=False,
+                published_texts=((RECIPE_CARD_CLASS, "// note 1"), ("editor/editor.js", "// note 1")),
+            )
+
+            def import_from_string() -> None:
+                (source / "snippets").mkdir()
+                (source / "snippets/Note.hx").write_text(SNIPPET, encoding="utf-8")
+                view = source / "editor/LatestRecipesEditor.hx"
+                edit(view, "// note 1</p>", "// note 1 {note()}</p>")()
+                edit(view, "final class LatestRecipesEditor {", "final class LatestRecipesEditor {" + ESCAPED_IMPORT)()
+
+            self.step(
+                session,
+                "a block view whose @:markup string imports a module's text, with escapes",
+                import_from_string,
+                blocks,
+                published=True,
+                cold=False,
+                published_texts=(("editor/editor.js", "// imported 0"),),
+            )
+            self.step(
+                session,
+                "a comment in the imported module, whose text the markup holds",
+                edit(source / "snippets/Note.hx", "// imported 0", "// imported 1"),
+                blocks,
+                published=True,
+                cold=False,
+                published_texts=(("editor/editor.js", "// imported 1"),),
+            )
             self.step(session, "a sidebar added (an editor entry and its view)", add_sidebar, both, fresh=("extensions",))
             self.step(session, "the sidebar's title in the editor entry", edit(source / "Site.hx", 'title: "Pantry"', 'title: "Pantry shelf"'), both)
             self.step(session, "a text in the sidebar view, within the same second",

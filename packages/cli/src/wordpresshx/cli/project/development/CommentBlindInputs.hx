@@ -5,8 +5,6 @@ import js.lib.Error;
 import js.node.Buffer;
 import wordpresshx.cli.Content;
 import wordpresshx.cli.closedjson.JsonValue;
-import wordpresshx.cli.project.PluginEditorBuild;
-import wordpresshx.cli.project.PluginMarkupCompiler;
 import wordpresshx.cli.project.ProjectContext;
 import wordpresshx.cli.project.ProjectContract;
 import wordpresshx.cli.project.ProjectFiles;
@@ -22,25 +20,39 @@ import wordpresshx.cli.project.development.HaxeLineComments.HaxeCommentScan;
 	It is the effective-input document without its fingerprint, in which
 	each Haxe source file that HaxeLineComments can scan stands for the
 	digest of its text without line comments. Every other input stands for
-	its own bytes, as in the fingerprint. Two projects with the same
-	identity give every compile the same tokens at the same lines and
-	columns, which is all that Haxe and the WordPressHx macros read of these
-	files:
+	its own bytes, as in the fingerprint, and so does a Haxe file that the
+	scan cannot classify, unless its text could hold a macro (below). Two
+	projects with the same identity give every compile the same tokens at
+	the same lines and columns, also inside inline markup, which the scan
+	keeps as it is. That is all that the compiles read of these files
+	(wordpresshx-sdk-plan.6.48 has the audit):
 
-	- WordPress.hx reads source files only to turn a position into a line and
-	  column (sourceLocation) and orders fields by position; its stub reader
-	  matches the raw text of the editor package with regular expressions,
-	  so files in the editor and markup packages stand for their own bytes;
-	- reflaxe.php reads and digests the raw text of every file it compiles,
-	  and the Genes editor compile is not part of this argument, so a build
-	  that ran a markup or an editor compile gives no identity (DevEngine
-	  compares only after a build without them);
+	- WordPress.hx reads source files to turn a position into a line and
+	  column (sourceLocation), orders a class's fields by position, and
+	  reads the names of the editor and markup packages' types for its
+	  stand-in classes with each line's text from its first `//` left out
+	  (stubPackage);
+	- reflaxe.php (the markup compile) reads and digests the raw text of
+	  every file it compiles, and records byte ranges, but only in its range
+	  maps and artifact manifest, which wphx does not publish; the PHP it
+	  prints holds no position;
+	- Genes (the editor compile) reads raw text only for source maps,
+	  incremental module requests and its compile-server guards, none of
+	  which the editor compile uses or publishes; `@wordpress/scripts`
+	  writes the bundle's source map apart, and wphx does not publish it;
 	- a project macro could read anything, so a project with one gives no
-	  identity: a Haxe file with the `macro` keyword or a build-macro
-	  metadata entry, or a Haxe file outside those two packages that the scan
-	  cannot classify (it might hold `#if macro`). The bootstrap HXML, which
-	  could add one, is checked byte for byte against what wphx writes before
-	  every compile (ScaffoldProjection), and its bytes are in the identity.
+	  identity: a Haxe file with the `macro` keyword, a build-macro metadata
+	  entry or `MacroType` (also in its inline markup), a string that the
+	  markup parser reads (`@:markup "..."`, `BrowserHxx.lower("...")`),
+	  whose escapes could hide either, or a file that the
+	  scan cannot classify and whose text holds one of them or a `#` (it
+	  might hold `#if macro`). The bootstrap HXML, which could add one, is
+	  checked byte for byte against what wphx writes before every compile
+	  (ScaffoldProjection), and its bytes are in the identity;
+	- the markup parser (tink_hxx) splices the raw text of a file that
+	  markup imports (`{import "file"}`), comments included, and browser HXX
+	  admits it; so a project with a `.hx` or `.hxx` file whose text could
+	  import one gives no identity either.
 
 	One limit: the typing compile runs in the project root, which Haxe
 	searches as a class path, so a macro module outside the source and test
@@ -48,15 +60,19 @@ import wordpresshx.cli.project.development.HaxeLineComments.HaxeCommentScan;
 	such a module either (wordpresshx-sdk-plan.6.49).
 **/
 class CommentBlindInputs {
-	/** The scan of each Haxe source this process has read, by the SHA-256 of its bytes; a file's scan depends on its bytes only. */
+	/**
+		What this process found in each Haxe file it has read, by the SHA-256
+		of its bytes (prefixed with `raw:` for a file it does not scan); it
+		depends on the bytes only.
+	**/
 	static final scans:Map<String, ScanSummary> = [];
 
 	/**
 		The identity of `context`'s effective inputs, or null when a save that
 		changes only line comments must still be built: the project has a
-		macro, an input cannot be read, or a file no longer holds the bytes
-		the effective inputs recorded (it changed again since they were
-		read).
+		macro or markup that imports a file, an input cannot be read, or a
+		file no longer holds the bytes the effective inputs recorded (it
+		changed again since they were read).
 	**/
 	public static function identity(context:ProjectContext):Null<String> {
 		try {
@@ -70,10 +86,6 @@ class CommentBlindInputs {
 
 	static function compute(context:ProjectContext):Null<String> {
 		final root = context.bootstrap.root;
-		final rawPackages = [
-			PluginEditorBuild.editorPackage(context).split(".").join("/") + "/",
-			PluginMarkupCompiler.packageName(context).split(".").join("/") + "/"
-		];
 		final classRoots = [
 			for (path in context.bootstrap.sourceRoots.concat(context.bootstrap.testRoots))
 				path + "/"
@@ -92,21 +104,21 @@ class CommentBlindInputs {
 				final path = ProjectContract.string(file, "path", "effective input");
 				final role = ProjectContract.string(file, "role", "effective input");
 				final sha256 = ProjectContract.string(file, "sha256", "effective input");
-				final relative = role == "haxe-source" && StringTools.endsWith(path, ".hx") ? belowRoot(path, classRoots) : null;
-				if (relative == null) {
+				if (!StringTools.endsWith(path, ".hx") && !StringTools.endsWith(path, ".hxx")) {
 					files.push(file);
 					continue;
 				}
-				if (Lambda.exists(rawPackages, prefix -> StringTools.startsWith(relative, prefix))) {
-					// The editor and markup packages stand for their bytes. Without an editor or markup compile no
-					// compile types them: the others see the editor package only through the stub reader.
-					files.push(file);
-					continue;
-				}
-				final summary = scanOf(root, path, sha256);
-				final stripped = summary.withoutLineComments;
-				if (stripped == null || summary.macros) {
+				// A Haxe source below a class path root is scanned; every other Haxe or markup file is only checked for imports.
+				final scanned = role == "haxe-source" && StringTools.endsWith(path, ".hx") && belowRoot(path, classRoots);
+				final summary = summaryOf(root, path, sha256, scanned);
+				if (summary.noIdentity) {
 					return null;
+				}
+				final stripped = summary.withoutLineComments;
+				if (stripped == null) {
+					// Not scanned, or the scan cannot classify it (and it could hold no macro): it stands for its bytes.
+					files.push(file);
+					continue;
 				}
 				files.push(ObjectValue([
 					for (entry in objectFields(file))
@@ -119,22 +131,37 @@ class CommentBlindInputs {
 		return OwnershipJson.digestValue(ObjectValue(fields));
 	}
 
-	/** The scan of the file at `path`, whose bytes must have the SHA-256 `sha256`. */
-	static function scanOf(root:String, path:String, sha256:String):ScanSummary {
-		final known = scans.get(sha256);
+	/**
+		What the file at `path`, whose bytes must have the SHA-256 `sha256`,
+		gives the identity: with `scanned`, its scan; otherwise only whether
+		it could import markup or, for a `.hx` file (which Haxe could still
+		load through the project root), hold a macro.
+	**/
+	static function summaryOf(root:String, path:String, sha256:String, scanned:Bool):ScanSummary {
+		final key = scanned ? sha256 : "raw:" + sha256;
+		final known = scans.get(key);
 		if (known != null) {
 			return known;
 		}
 		final bytes = read(root, path, sha256);
 		final source = bytes.toString("utf8");
+		final imports = HaxeLineComments.importsMarkup(source);
 		// Node replaces bytes that are not UTF-8 with U+FFFD, and Haxe refuses such a file: never scan the replacement.
-		final summary:ScanSummary = Buffer.compareBuffers(Buffer.from(source, "utf8"),
-			bytes) != 0 ? {withoutLineComments: null, macros: true} : switch HaxeLineComments.scan(source) {
-				case Scanned(text, macros): {withoutLineComments: Content.digest(text), macros: macros};
-				// An unclassified file may hold a macro (`#if macro`): count it as one.
-				case Unclassified(_): {withoutLineComments: null, macros: true};
+		final summary:ScanSummary = if (!scanned) {
+			{
+				withoutLineComments: null,
+				noIdentity: imports || (StringTools.endsWith(path, ".hx") && HaxeLineComments.mayHoldMacro(source))
 			};
-		scans.set(sha256, summary);
+		} else if (Buffer.compareBuffers(Buffer.from(source, "utf8"), bytes) != 0) {
+			{withoutLineComments: null, noIdentity: true};
+		} else {
+			switch HaxeLineComments.scan(source) {
+				case Scanned(text, macros): {withoutLineComments: Content.digest(text), noIdentity: macros || imports};
+				// An unclassified file may hold a macro (`#if macro`) where the scan stopped: count it as one if its text could.
+				case Unclassified(_): {withoutLineComments: null, noIdentity: imports || HaxeLineComments.mayHoldMacro(source)};
+			};
+		};
+		scans.set(key, summary);
 		return summary;
 	}
 
@@ -147,15 +174,9 @@ class CommentBlindInputs {
 		return bytes;
 	}
 
-	/** `path` below the deepest class path root that holds it (source roots may nest), or null. */
-	static function belowRoot(path:String, roots:Array<String>):Null<String> {
-		var found:Null<String> = null;
-		for (root in roots) {
-			if (StringTools.startsWith(path, root) && (found == null || root.length > found.length)) {
-				found = root;
-			}
-		}
-		return found == null ? null : path.substr(found.length);
+	/** Whether `path` is below one of the class path `roots`. */
+	static function belowRoot(path:String, roots:Array<String>):Bool {
+		return Lambda.exists(roots, root -> StringTools.startsWith(path, root));
 	}
 
 	/** Keep the scans of the files `context` has, so that the map does not grow with every save. */
@@ -164,9 +185,9 @@ class CommentBlindInputs {
 		for (file in arrayValues(ProjectContract.field(context.effectiveInputs, "files", "effective inputs"))) {
 			current.set(ProjectContract.string(file, "sha256", "effective input"), true);
 		}
-		for (sha256 in [for (key in scans.keys()) key]) {
-			if (!current.exists(sha256)) {
-				scans.remove(sha256);
+		for (key in [for (key in scans.keys()) key]) {
+			if (!current.exists(StringTools.startsWith(key, "raw:") ? key.substr(4) : key)) {
+				scans.remove(key);
 			}
 		}
 	}
@@ -190,5 +211,10 @@ private typedef ScanSummary = {
 	/** SHA-256 of the file's text without line comments, or null when the scan could not classify it. */
 	final withoutLineComments:Null<String>;
 
-	final macros:Bool;
+	/**
+		Whether a project with this file has no identity: the file declares,
+		applies or calls a macro, or could (the scan could not classify it,
+		or Haxe refuses its bytes), or its text could import markup.
+	**/
+	final noIdentity:Bool;
 }

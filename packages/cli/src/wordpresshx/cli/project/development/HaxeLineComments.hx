@@ -6,8 +6,14 @@ enum HaxeCommentScan {
 		`withoutLineComments` is the source with the text of every line
 		comment removed: each `//` and the line break after it stay, so every
 		other token keeps its line and column. `macros` says whether the file
-		declares a macro (the `macro` keyword) or applies a build macro
-		(`@:build`, `@:autoBuild`, `@:genericBuild`).
+		declares a macro (the `macro` keyword), applies a build macro
+		(`@:build`, `@:autoBuild`, `@:genericBuild`) or calls one from a type
+		(`MacroType`), also inside inline markup, whose expressions the markup
+		parser types; or whether it gives a string to the markup parser
+		(`@:markup "..."`, `@markup`, or a class of HXX that parses its
+		argument, such as `BrowserHxx.lower`), which reads the string's value,
+		after its escapes, where `\x69mport` or `ma\x63ro` would not show
+		(`HaxeLineComments.namesMacro`).
 	**/
 	Scanned(withoutLineComments:String, macros:Bool);
 
@@ -15,12 +21,21 @@ enum HaxeCommentScan {
 	Unclassified(reason:String);
 }
 
-/** The kind of the last token that is not a comment, for telling `<` (a comparison or type parameters) from inline markup. */
+/**
+	The last token that is not a comment, as far as it decides what a `<`
+	after it is: a comparison or type parameters, or the start of inline
+	markup (Haxe's parser reads markup where an expression starts).
+**/
 private enum Previous {
-	/** An identifier that starts with a capital letter (a type or a constant), a literal, `]`, or a `)` closing an expression. */
+	/**
+		An identifier that starts with a capital letter (a type or a
+		constant), a literal, `]`, a `)` that closes an expression, or a
+		field name after `.`: no expression starts after it, so `<` is a
+		comparison or type parameters.
+	**/
 	Value;
 
-	/** An identifier that starts with a lowercase letter or `_`: a variable, or one of Haxe's keywords, which are all lowercase. */
+	/** An identifier that starts with a lowercase letter or `_`, not after `.`: a variable, or one of Haxe's keywords, which are all lowercase. */
 	Word;
 
 	/** The name of a function in its declaration (`function name`), which type parameters may follow. */
@@ -32,13 +47,31 @@ private enum Previous {
 	/** A `.` right after a metadata name: the next identifier continues the name. */
 	MetaDot;
 
-	/** `>`, which can close type parameters before a declaration's arguments (`function f<T>(`). */
+	/** A single `.`: an identifier after it is a field name. */
+	Dot;
+
+	/** `>` on its own: the end of type parameters, or a comparison. */
 	Closing;
 
-	/** `:` outside metadata, after which a parenthesized type may follow (`function f():(String)`). */
+	/**
+		`:` outside metadata, `->` or `=>`: an expression starts after it (an
+		object field's value, a case body, the last part of `?:`, the body of
+		an arrow function, a map value), and so may a type, which can be
+		parenthesized (`function f():(String)`, `Int->(Int)`).
+	**/
 	Colon;
 
-	/** Every other operator or punctuation, and the start of the file. */
+	/** `}`: the end of a block, after which an expression starts, or of an object, after which none does. */
+	BraceClose;
+
+	/** A `)` whose `(` may open a parenthesized expression or a part after which an expression starts. */
+	Unknown;
+
+	/**
+		A token after which an expression starts: every other operator or
+		punctuation (`(`, `[`, `{`, `,`, `;`, `=`, `?`, `...`), the start of
+		the file, and the end of inline markup.
+	**/
 	Other;
 }
 
@@ -55,39 +88,78 @@ private enum Previous {
 
 	The scan has to find the same comments as Haxe's lexer: it skips strings
 	(double-quoted, and single-quoted with `${...}` interpolation, which may
-	hold strings of its own), regular expressions (`~/.../`) and block
-	comments, whose text it keeps. Whatever it cannot classify with
-	certainty makes the file Unclassified, and wphx dev then builds it as
-	usual:
+	hold strings of its own), regular expressions (`~/.../`), block comments
+	and inline markup, whose text it keeps. In markup, `//` is text.
+
+	Haxe reads inline markup where its parser starts an expression and finds
+	a `<` (grammar.mly, `expr`; parser.ml, handle_xml_literal). The lexer
+	then reads up to the tag that closes the first one, counting nested tags
+	of the same name; the name may be empty (lexer.ml, lex_xml and not_xml).
+	The scan reads it the same way where an expression certainly starts:
+	after an operator or punctuation, `:`, `->`, `=>`, the head of `if`,
+	`while`, `for`, `catch` or a function, and the keywords `return`,
+	`throw`, `else`, `do`, `try`, `in`, `case`, `switch` and `inline`. A
+	`<` is a comparison or type parameters after an identifier with a
+	capital letter, a literal, `]`, a `)` that closes an expression, a field
+	name, and the name of a function being declared. After any other
+	lowercase word (a variable, or a keyword that the list leaves out), `<` is a
+	comparison only when no markup name can follow it: such markup would
+	have an empty name, which Haxe refuses when no macro processes it ("Markup
+	literals must be processed by a macro"), and which the markup parser of
+	server and browser HXX (tink_hxx 0.25.1, Parser.parseChild) refuses too,
+	because a `<` must be followed by a name, `>` or `!--` there. Every other
+	`<` makes the file Unclassified.
+
+	Whatever the scan cannot classify with certainty makes the file
+	Unclassified, and wphx dev then builds it as usual:
 
 	- a `#` directive (`#if`, `#line`, `#error`...), or a `#!` header;
-	- a `<` that could open inline markup, which Haxe lexes as text (in
-	  which `//` is no comment). Markup starts with a `<` where an
-	  expression starts (lexer.ml, lex_xml; its name may be empty or start
-	  with `$`). A `<` is accepted where no expression starts: after an
-	  identifier with a capital letter (a type, as in `Array<Int>`), a
-	  literal, `]`, a `)` that closes a parenthesized expression, or the name
-	  of a function being declared. After any other token but a lowercase
-	  word it is refused. A lowercase word may be a variable (`i < n`) or a
-	  keyword (`return`); after it, `<` is accepted unless a name can follow
-	  it directly. These rules are extra caution, not the guarantee: they
-	  leave open at least a keyword followed by markup with an empty name.
-	  The guarantee is that such a file cannot build: Haxe refuses markup
-	  that no macro processes ("Markup literals must be processed by a
-	  macro"), and no compile that CommentBlindInputs stands for runs one
-	  (the editor and markup compiles, where HXX is processed, are
-	  excluded);
+	- a `<` that could be either a comparison or markup (above);
+	- markup that does not end, or whose tag names hold a character outside
+	  ASCII (this scan reads ASCII names only);
 	- a line break made of a lone `\r`;
 	- a `/` inside the code of a `${...}` interpolation;
 	- an unterminated string, block comment or regular expression, an
 	  unbalanced `)`, a character outside ASCII, or a control character,
-	  outside strings and comments.
+	  outside strings, comments and markup.
+
+	Markup that imports another file's text (tink_hxx's `{import "file"}`)
+	is read like any other here; CommentBlindInputs finds it in the raw text
+	(`importsMarkup`), because then that other file's comments are markup.
 **/
 class HaxeLineComments {
 	static final BUILD_METADATA = ["build", "autoBuild", "genericBuild"];
 
-	/** The keywords after whose parenthesized part an expression starts: `if (c) e`, `function (x) e`... */
-	public static final PARENTHESIZED_HEADS = ["if", "while", "for", "switch", "catch", "function"];
+	/** The keywords whose parenthesized part an expression follows: `if (c) e`, `function (x) e`... (not `switch`, whose parentheses are part of its expression). */
+	static final PARENTHESIZED_HEADS = ["if", "while", "for", "catch", "function"];
+
+	/** The keywords that an expression follows, and so markup may: `return <b/>` (grammar.mly, `expr`, and `in` in `expr_next`). */
+	static final EXPRESSION_KEYWORDS = ["return", "throw", "else", "do", "try", "in", "case", "switch", "inline"];
+
+	/**
+		A macro by name (the `macro` keyword, also in `haxe.macro`,
+		`MacroType`, a build-macro metadata entry), or code that gives a
+		string's value to the markup parser (MARKUP_READERS, `@:markup`).
+	**/
+	static final MACRO_TEXT = ~/\bmacro\b|\bMacroType\b|@\s*:\s*(?:build|autoBuild|genericBuild)\b|@\s*:?\s*markup\b|\b(?:BrowserHxx|ServerHxx|HxxParserAdapter)\b/;
+
+	/**
+		The classes of HXX whose macros give their argument, which may be a
+		string, to the markup parser: browser and server HXX, also their
+		prototypes, and the parser adapter they share.
+	**/
+	static final MARKUP_READERS = ["BrowserHxx", "ServerHxx", "HxxParserAdapter"];
+
+	/**
+		tink_hxx's `{import "file"}` (also `${import`), which splices another
+		file's text into the markup. Before `import`, tink_hxx skips white
+		space and HTML comments (Parser.parseChildren, `allow`): a `{` and an
+		HTML comment count when `import` follows anywhere later, which is
+		extra caution and keeps the check linear.
+	**/
+	static final MARKUP_IMPORT = ~/\{\s*import/;
+
+	static final MARKUP_IMPORT_AFTER_COMMENT = ~/\{\s*<!--/;
 
 	public static function scan(source:String):HaxeCommentScan {
 		return new LineCommentScanner(source).run();
@@ -95,6 +167,43 @@ class HaxeLineComments {
 
 	public static inline function isBuildMetadata(word:String):Bool {
 		return BUILD_METADATA.indexOf(word) >= 0;
+	}
+
+	public static inline function isParenthesizedHead(word:String):Bool {
+		return PARENTHESIZED_HEADS.indexOf(word) >= 0;
+	}
+
+	public static inline function isExpressionKeyword(word:String):Bool {
+		return EXPRESSION_KEYWORDS.indexOf(word) >= 0;
+	}
+
+	/** Whether `text` names a macro or gives a string to the markup parser (MACRO_TEXT). The scan checks the text of inline markup with it. */
+	public static function namesMacro(text:String):Bool {
+		return MACRO_TEXT.match(text);
+	}
+
+	public static inline function isMarkupReader(word:String):Bool {
+		return MARKUP_READERS.indexOf(word) >= 0;
+	}
+
+	/**
+		Whether the raw `text` of a file that the scan cannot classify could
+		hold a macro where the scan stopped: a `#` (`#if macro`), or a macro
+		by name (`namesMacro`).
+	**/
+	public static function mayHoldMacro(text:String):Bool {
+		return text.indexOf("#") >= 0 || namesMacro(text);
+	}
+
+	/**
+		Whether the raw `text` of a file could import markup from another
+		file (MARKUP_IMPORT), anywhere: in markup, but also in a comment or a
+		string, which is only extra caution.
+	**/
+	public static function importsMarkup(text:String):Bool {
+		return MARKUP_IMPORT.match(text)
+			|| MARKUP_IMPORT_AFTER_COMMENT.match(text)
+			&& text.indexOf("import", MARKUP_IMPORT_AFTER_COMMENT.matchedPos().pos) >= 0;
 	}
 }
 
@@ -112,8 +221,8 @@ private class LineCommentScanner {
 	/** The last identifier, while it is the last token (empty otherwise): `function` makes the next one a declared name. */
 	var lastWord = "";
 
-	/** For each open `(`: whether its `)` ends a value (a call or a parenthesized expression). */
-	final parentheses:Array<Bool> = [];
+	/** For each open `(`: what its `)` is (Value: it ends an expression; Other: an expression starts after it; Unknown). */
+	final parentheses:Array<Previous> = [];
 
 	public function new(source:String) {
 		this.source = source;
@@ -212,27 +321,33 @@ private class LineCommentScanner {
 			}
 			final word = source.substring(index, end);
 			copy(end);
+			if (word == "macro" || word == "MacroType" || HaxeLineComments.isMarkupReader(word)) {
+				macros = true;
+			}
 			if (wasMetadata > 0 || previous.match(MetaDot)) {
-				if (wasMetadata == 2 && HaxeLineComments.isBuildMetadata(word)) {
+				// `@:markup "..."` and `@markup` hand a string to the markup parser, which reads its value after its escapes.
+				if ((wasMetadata == 2 && HaxeLineComments.isBuildMetadata(word)) || (wasMetadata > 0 && word == "markup")) {
 					macros = true;
 				}
 				previous = MetaName;
+			} else if (previous.match(Dot)) {
+				// A field name, which may be a keyword (`x.new`): an expression ends with it.
+				previous = Value;
 			} else if (wordBefore == "function") {
 				previous = DeclaredName;
 			} else if (code >= "A".code && code <= "Z".code) {
 				previous = Value;
 			} else {
-				if (word == "macro") {
-					macros = true;
-				}
 				previous = Word;
 			}
 			lastWord = word;
 			return null;
 		}
 		if (isDigit(code)) {
+			// A number, up to `...` (`0...n`, an interval, after which an expression starts).
 			var end = index + 1;
-			while (end < length && (isIdentifierPart(at(end)) || at(end) == ".".code)) {
+			while (end < length
+				&& (isIdentifierPart(at(end)) || (at(end) == ".".code && (end + 1 >= length || at(end + 1) != ".".code)))) {
 				end++;
 			}
 			copy(end);
@@ -251,26 +366,29 @@ private class LineCommentScanner {
 				metadata = wasMetadata == 1 ? 2 : 0;
 				previous = wasMetadata == 1 ? Other : Colon;
 			case ".".code:
-				// A dotted metadata name goes on after the dot (`@:a.b`).
-				previous = previous.match(MetaName) ? MetaDot : Other;
+				// A dotted metadata name goes on after the dot (`@:a.b`); a second dot makes `...`.
+				previous = previous.match(MetaName) ? MetaDot : index > 0 && at(index - 1) == ".".code ? Other : Dot;
 			case "(".code:
-				// It closes to a value after a value or an operator (a call, or a parenthesized expression), and after a word
-				// unless the word is a keyword whose parentheses an expression follows (`if (c) <b/>`).
 				parentheses.push(switch previous {
-					case Word: HaxeLineComments.PARENTHESIZED_HEADS.indexOf(wordBefore) < 0;
-					case MetaName | MetaDot | DeclaredName | Closing | Colon: false;
-					case Value | Other: true;
+					case Word: HaxeLineComments.isParenthesizedHead(wordBefore) ? Other : Value;
+					case DeclaredName: Other;
+					case MetaName | MetaDot | Dot | Closing | Colon | Unknown: Unknown;
+					case Value | BraceClose | Other: Value;
 				});
 				previous = Other;
 			case ")".code:
-				if (parentheses.length == 0) {
+				final closed = parentheses.pop();
+				if (closed == null) {
 					return "an unbalanced )";
 				}
-				previous = parentheses.pop() ? Value : Other;
+				previous = closed;
 			case "]".code:
 				previous = Value;
+			case "}".code:
+				previous = BraceClose;
 			case ">".code:
-				previous = Closing;
+				final before = index > 0 ? at(index - 1) : -1;
+				previous = before == "-".code || before == "=".code ? Colon : Closing;
 			case "<".code:
 				if (next == "<".code || next == "=".code) {
 					// `<<`, `<<=` and `<=` are other tokens than `<`, never markup.
@@ -278,11 +396,27 @@ private class LineCommentScanner {
 					previous = Other;
 					return null;
 				}
-				switch previous {
-					case Value | DeclaredName:
-					case Word if (!startsMarkupName(next)):
-					case _:
-						return "a < that could open inline markup";
+				final markupStarts:Null<Bool> = switch previous {
+					case Value | DeclaredName: false;
+					case Word if (HaxeLineComments.isExpressionKeyword(wordBefore)): true;
+					case Word if (!startsMarkupName(next)): false;
+					case Other | Colon: true;
+					case Word | MetaName | MetaDot | Dot | Closing | BraceClose | Unknown: null;
+				};
+				if (markupStarts == null) {
+					return "a < that could be a comparison or open inline markup";
+				}
+				if (markupStarts) {
+					final end = markup(index);
+					if (end == -2) {
+						return "a markup tag name with a character outside ASCII";
+					}
+					if (end < 0) {
+						return "markup that does not end";
+					}
+					copy(end);
+					previous = Other;
+					return null;
 				}
 				previous = Other;
 			case "`".code | "\\".code:
@@ -292,6 +426,107 @@ private class LineCommentScanner {
 		}
 		copy(index + 1);
 		return null;
+	}
+
+	/**
+		The index after the inline markup whose `<` is at `start`, read as
+		Haxe's lexer reads it (lexer.ml, lex_xml and not_xml): the name after
+		the `<` (possibly empty) gives the opening `<name` and the closing
+		`</name>`; each `<name` of the same name opens one more level, `/>`
+		closes one when it comes before any other tag after such a `<name`
+		(or the first one), and the markup ends at the closing tag, or the
+		`/>`, that leaves no level open. Every other character is text,
+		quotes and braces too. -1 when it does not end, -2 when a tag name
+		meets a character outside ASCII.
+	**/
+	function markup(start:Int):Int {
+		final name = xmlName(start + 1);
+		if (name == null) {
+			return -2;
+		}
+		final openTag = "<" + name;
+		final closeTag = "</" + name + ">";
+		var depth = 0;
+		var inOpen = name.length > 0;
+		var position = start + 1 + name.length;
+		while (position < length) {
+			final code = at(position);
+			if (code == "<".code) {
+				if (position + 1 < length && at(position + 1) == "/".code) {
+					final closing = xmlName(position + 2);
+					if (closing == null) {
+						return -2;
+					}
+					final after = position + 2 + closing.length;
+					if (after < length && at(after) == ">".code) {
+						position = after + 1;
+						if ("</" + closing + ">" == closeTag) {
+							if (depth == 0) {
+								return ended(start, position);
+							}
+							depth--;
+						}
+						inOpen = false;
+						continue;
+					}
+				}
+				// Every other `<` starts a tag, whose name may be empty (`</x` without `>` too: `<` and an empty name).
+				final opening = xmlName(position + 1);
+				if (opening == null) {
+					return -2;
+				}
+				position += 1 + opening.length;
+				if ("<" + opening == openTag) {
+					depth++;
+					inOpen = true;
+				} else {
+					inOpen = false;
+				}
+				continue;
+			}
+			if (code == "/".code && position + 1 < length && at(position + 1) == ">".code) {
+				position += 2;
+				if (inOpen) {
+					depth--;
+					if (depth < 0) {
+						return ended(start, position);
+					}
+				}
+				inOpen = false;
+				continue;
+			}
+			// Text, line breaks, and a `/` or `>` on its own leave the state as it is.
+			position++;
+		}
+		return -1;
+	}
+
+	/**
+		`end`, the index after the markup that starts at `start`. The markup
+		parser types the expressions in it, so a macro named there counts.
+	**/
+	function ended(start:Int, end:Int):Int {
+		if (HaxeLineComments.namesMacro(source.substring(start, end))) {
+			macros = true;
+		}
+		return end;
+	}
+
+	/**
+		The markup name that starts at `position` (lexer.ml, xml_name),
+		possibly empty, or null when a character outside ASCII follows its
+		ASCII part: Haxe takes many such letters into names, and this scan
+		does not.
+	**/
+	function xmlName(position:Int):Null<String> {
+		var end = position;
+		if (end < length && isXmlNameStart(at(end))) {
+			end++;
+			while (end < length && (isXmlNameStart(at(end)) || isDigit(at(end)) || at(end) == "-".code || at(end) == ".".code)) {
+				end++;
+			}
+		}
+		return end < length && at(end) > 0x7e ? null : source.substring(position, end);
 	}
 
 	/** The index after the closing `"` of a string whose text starts at `start`, or -1. */
@@ -410,9 +645,19 @@ private class LineCommentScanner {
 		return StringTools.fastCodeAt(source, position);
 	}
 
-	/** Whether `code`, right after a `<`, could start the name of a markup element (lexer.ml, xml_name) or a fragment (`<>`). */
+	/**
+		Whether `code`, right after a `<`, could start markup that builds: a
+		markup name (lexer.ml, xml_name; a letter outside ASCII is refused
+		later as a token), a fragment (`<>`), a closing tag, or an HTML
+		comment (`<!--`), which tink_hxx accepts before any tag.
+	**/
 	static function startsMarkupName(code:Int):Bool {
-		return isIdentifierPart(code) || code == ">".code || code == ":".code || code == ".".code || code == "/".code || code == "-".code || code == "$".code;
+		return isIdentifierPart(code) || code == ">".code || code == ":".code || code == ".".code || code == "/".code || code == "-".code
+			|| code == "$".code || code == "!".code;
+	}
+
+	static inline function isXmlNameStart(code:Int):Bool {
+		return isIdentifierStart(code) || code == "$".code || code == ":".code;
 	}
 
 	static inline function isIdentifierStart(code:Int):Bool {

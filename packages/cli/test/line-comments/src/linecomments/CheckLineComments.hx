@@ -99,32 +99,73 @@ class CheckLineComments {
 		unclassified("x = a<b;", "a < right before a name after a variable");
 		// After the `)` of a call no expression starts, so `<` is a comparison.
 		stripped("x = foo(y)<z; // c", "x = foo(y)<z; //");
-		unclassified("throw <b>// x</b>;", "markup after throw");
-		unclassified("x = c ? a : b; y = else <b/>;", "markup after else");
 		unclassified("x = foo <b>// x</b>;", "markup after a lowercase word");
 		unclassified("x = a <1;", "a < right before a digit after a variable");
-		unclassified("final b = <$x> // hi </$x>;", "markup whose name starts with $");
-		unclassified("final a = < // hi </>;", "markup with an empty name after =");
-		unclassified("f(< // hi </>);", "markup with an empty name after (");
-		unclassified("while (x) < // hi </>;", "markup with an empty name after the head of while");
+		unclassified("x = foo <!-- // c -->;", "an HTML comment, which tink_hxx accepts, after a lowercase word");
+		unclassified("function <T>(x:T) return x;", "type parameters after function");
 		stripped("final ok = f(x) < 2 && g() < y; // c", "final ok = f(x) < 2 && g() < y; //");
-		unclassified("static function f():(String) <b>// x</b>;", "markup as the body after a parenthesized return type");
-		unclassified("static function F() <b>// y</b>;", "markup as the body of a function named with a capital letter");
+		stripped("x = s.length < 3 && a.b<c; // c", "x = s.length < 3 && a.b<c; //");
+		stripped("x = y.in<z; // a keyword as a field name", "x = y.in<z; //");
+		// `switch` takes an expression, whose parentheses are its own: `<` after them is a comparison.
+		stripped("switch (a) < b {} // c", "switch (a) < b {} //");
 		stripped("final x = c ? a : b; // c", "final x = c ? a : b; //");
 
-		// `<` where an expression starts could open inline markup.
-		unclassified("return <div>http://example.com</div>;", "markup after return");
-		unclassified("f(<b/>);", "markup after (");
-		unclassified("x = <b/>;", "markup after =");
-		unclassified("if (x) <b/>;", "markup after the condition of if");
-		unclassified("for (i in 0...3) <b/>;", "markup after the head of for");
+		// `<` where Haxe's parser certainly starts an expression opens inline markup, whose text is kept: `//` in it is text.
+		stripped("return <div>http://example.com</div>; // c", "return <div>http://example.com</div>; //");
+		stripped("throw <b>// x</b>; // c", "throw <b>// x</b>; //");
+		stripped("y = else <b>// x</b>;", "y = else <b>// x</b>;");
+		stripped("do <b/> while (x); try <b/> catch (e:E) <i/>;", "do <b/> while (x); try <b/> catch (e:E) <i/>;");
+		stripped("for (x in <b/>) {} switch <b/> {} x = inline <b/>;", "for (x in <b/>) {} switch <b/> {} x = inline <b/>;");
+		stripped("f(<b>// x</b>); x = [<b/>, <i/>]; // c", "f(<b>// x</b>); x = [<b/>, <i/>]; //");
+		stripped("x = <b/>; if (x) <b/>; while (x) <b/>; // c", "x = <b/>; if (x) <b/>; while (x) <b/>; //");
+		stripped("for (i in 0...3) <b/>; x = 0...<b/>; // c", "for (i in 0...3) <b/>; x = 0...<b/>; //");
+		stripped("function f() <b/>; static function F() <b>// y</b>;", "function f() <b/>; static function F() <b>// y</b>;");
+		stripped("case A: <b/>; x = c ? <a/> : <b/>; // c", "case A: <b/>; x = c ? <a/> : <b/>; //");
+		stripped("xs.map(x -> <li>// {x}</li>); [k => <b/>]; // c", "xs.map(x -> <li>// {x}</li>); [k => <b/>]; //");
+		stripped("[for (p in ps) <li>{p}</li>]; // c", "[for (p in ps) <li>{p}</li>]; //");
+		stripped("{ <a/> <b/> } // markup after markup, in a block", "{ <a/> <b/> } //");
+		stripped("x = <a b={c // d\n}/>; // e", "x = <a b={c // d\n}/>; //");
+		stripped("x = <p>Café // ü</p>; // c", "x = <p>Café // ü</p>; //");
+		stripped("x = <a href=\"#top\">t</a>; // c", "x = <a href=\"#top\">t</a>; //");
+		stripped("final b = <$x> // hi </$x>; // c", "final b = <$x> // hi </$x>; //");
+		// Nested tags of the same name, and `/>` right after the first tag or one of its name.
+		stripped("x = <div><div>// a</div>// b</div>; // c", "x = <div><div>// a</div>// b</div>; //");
+		stripped("x = <div><div/>// a</div>; // c", "x = <div><div/>// a</div>; //");
+		stripped("x = <a><b/>// t</a>; // c", "x = <a><b/>// t</a>; //");
+		stripped("x = <a/>\"// s\"; // c", "x = <a/>\"// s\"; //");
+		// An empty name: `<>`, or `<` before anything else; it ends at `</>`, and each `<` without a name opens a level.
+		stripped("return <>// a</>; // c", "return <>// a</>; //");
+		stripped("final a = < // hi </>; // c", "final a = < // hi </>; //");
+		stripped("x = <>a</x b</></>; // c", "x = <>a</x b</></>; //");
+		unclassified("x = <>a</x b</>; // c", "markup with an empty name that a </x without > leaves open");
+		// A `/>` inside an attribute's quotes still closes the first tag, as for Haxe's lexer: the rest is code.
+		unclassified("x = <a title=\"1/>2\"/>; // c", "a string that the markup's end leaves open");
+		unclassified("x = <div>a;", "markup that does not end");
+		unclassified("x = <é/>;", "a markup name outside ASCII");
+		unclassified("x = <p><ünd/></p>;", "a nested tag name outside ASCII");
+		// Markup is read as it is, also when it imports a file (CommentBlindInputs finds that in the raw text, below).
+		stripped("x = <div>{import \"card\"}</div>; // c", "x = <div>{import \"card\"}</div>; //");
+		// The markup parser types the expressions in markup: a macro named there counts.
+		stripped("x = <p>{(null : haxe.macro.MacroType<[G.make()]>)}</p>;", "x = <p>{(null : haxe.macro.MacroType<[G.make()]>)}</p>;", true);
+		stripped("x = <p>{MacroType}</p>;", "x = <p>{MacroType}</p>;", true);
+		stripped("x = <p a=\"#top\">{b}</p>; // a # in markup is text", "x = <p a=\"#top\">{b}</p>; //");
+		// A string that the markup parser reads: its value, after the escapes, could import a file or name a macro.
+		stripped("x = @:markup \"<span>{\\x69mport '../s/N.hx'}</span>\";", "x = @:markup \"<span>{\\x69mport '../s/N.hx'}</span>\";", true);
+		stripped("x = @:markup \"<p>{(null : MacroType<[G.make()]>)}</p>\";", "x = @:markup \"<p>{(null : MacroType<[G.make()]>)}</p>\";", true);
+		stripped("x = @markup '<p/>';", "x = @markup '<p/>';", true);
+		stripped("x = BrowserHxx.lower(\"<p/>\");", "x = BrowserHxx.lower(\"<p/>\");", true);
+		stripped("x = wordpress.hx.hxx.prototype.ServerHxx.render(\"<p/>\");", "x = wordpress.hx.hxx.prototype.ServerHxx.render(\"<p/>\");", true);
+		stripped("x = <p>{BrowserHxx.lower(\"<b/>\")}</p>;", "x = <p>{BrowserHxx.lower(\"<b/>\")}</p>;", true);
+		stripped("@:markupClass class A {} // c", "@:markupClass class A {} //");
+		stripped("@:a.markup class A {} // c", "@:a.markup class A {} //");
+		// Where either could start: refused.
+		unclassified("static function f():(String) <b>// x</b>;", "markup or a comparison after a parenthesized return type");
+		unclassified("x = a > (b) < c;", "a ( after > that may close type parameters");
 		unclassified("@:meta <b/>;", "markup after metadata");
 		unclassified("@:meta(1) <b/>;", "markup after metadata with arguments");
 		unclassified("x = a > <b/>;", "markup after >");
-		unclassified("function f() <b/>;", "markup as a function body");
 		unclassified("{ a(); } <b/>;", "markup after a block");
-		unclassified("x = [<b/>];", "markup after [");
-		unclassified("case A: <b/>;", "markup after :");
+		unclassified("x = new Array<Int>() < y;", "a < after the ( of type parameters");
 
 		// Macros.
 		stripped("macro function m() {} // c", "macro function m() {} //", true);
@@ -139,6 +180,7 @@ class CheckLineComments {
 		stripped("@build class A {} // user metadata, not a build macro", "@build class A {} //");
 		stripped("@:pure.build class A {}", "@:pure.build class A {}");
 		stripped("var macroName = 1; // c", "var macroName = 1; //");
+		stripped("typedef T = haxe.macro.MacroType<[A.b()]>;", "typedef T = haxe.macro.MacroType<[A.b()]>;", true);
 
 		// Characters outside printable ASCII are accepted only in strings and comments.
 		stripped("var s = \"é\"; // ü\n", "var s = \"é\"; //\n");
@@ -160,6 +202,30 @@ class CheckLineComments {
 		different("var s = \"// a\";", "var s = \"// b\";");
 		different("/** a */ class A {}", "/** b */ class A {}");
 		different("/* a */ x;", "/* b */ x;");
+		same("return <p>a</p>; // x", "return <p>a</p>; // y");
+		different("return <p>// a</p>;", "return <p>// b</p>;");
+
+		// The raw-text checks of CommentBlindInputs: a file that the scan cannot classify could hold a macro where it stopped,
+		// and a file that imports markup splices another file's text, comments included.
+		check("a # could hide a macro", HaxeLineComments.mayHoldMacro("var s = \"#fff\"; x = a<b;"));
+		check("macro could be one", HaxeLineComments.mayHoldMacro("x = a<b; // macro"));
+		check("haxe.macro names one", HaxeLineComments.mayHoldMacro("x = a<b; haxe.macro.Context.error();"));
+		check("@ :build names one", HaxeLineComments.mayHoldMacro("@ : build(B.b()) class A {} x = a<b;"));
+		check("MacroType names one", HaxeLineComments.mayHoldMacro("x = a<b; typedef T = MacroType<[A.b()]>;"));
+		check("@:markup gives a string to the markup parser", HaxeLineComments.mayHoldMacro("x = a<b; y = @:markup \"<p/>\";"));
+		check("@markup too", HaxeLineComments.mayHoldMacro("x = a<b; y = @ markup \"<p/>\";"));
+		check("BrowserHxx.lower too", HaxeLineComments.mayHoldMacro("x = a<b; y = BrowserHxx.lower(\"<p/>\");"));
+		check("markupless is no metadata", !HaxeLineComments.mayHoldMacro("x = a<b; var markupless = 1;"));
+		check("plain code holds none", !HaxeLineComments.mayHoldMacro("x = a<b; var macroName = 1; @:keep class A {}"));
+		check("{import imports", HaxeLineComments.importsMarkup("<p>{import \"card.hx\"}</p>"));
+		check("${import imports", HaxeLineComments.importsMarkup("<p>${import \"card\"}</p>"));
+		check("white space before import", HaxeLineComments.importsMarkup("<p>{ \n\timport \"card\"}</p>"));
+		check("an HTML comment before import", HaxeLineComments.importsMarkup("<p>{<!-- splice -->import \"card\"}</p>"));
+		check("comments and white space before import", HaxeLineComments.importsMarkup("<p>{ <!-- a --> <!-- b\n-->\timport \"card\"}</p>"));
+		check("an HTML comment after { without a later import is none", !HaxeLineComments.importsMarkup("import a.B;\n<p>{<!-- note -->x}</p>"));
+		// tink_hxx takes `import` as a prefix: `{imported}` starts an import for it too.
+		check("{imported} counts", HaxeLineComments.importsMarkup("<p>{imported}</p>"));
+		check("an expression is no import", !HaxeLineComments.importsMarkup("<p>{x.importance} {f(import_)}</p>"));
 
 		if (failures > 0) {
 			Sys.println(failures + " line-comment check(s) failed");
@@ -179,6 +245,12 @@ class CheckLineComments {
 				}
 			case Unclassified(reason):
 				fail("scan of " + show(source) + " refused (" + reason + "), expected " + show(expected));
+		}
+	}
+
+	static function check(name:String, holds:Bool):Void {
+		if (!holds) {
+			fail(name);
 		}
 	}
 

@@ -473,27 +473,43 @@ A save that changes only the text of `//` comments, and adds or removes no
 line break, is not compiled at all. Haxe's lexer drops that text before
 parsing, so every compile would read the same tokens at the same lines and
 columns, and the live generation is already what the build would publish.
-`wphx dev` still checks its tools and the published files (`WPHX1200`),
-and that the live generation is still the one it published (after a
-`wphx clean` or `wphx build` from another terminal it builds as usual). It
-then reports `build-published` with the reason `unchanged` and the detail
-`comments-only`, and asks for no reload. On a small plugin that takes about
-0.2 s, most of it the 100 ms that `wphx dev` waits for more saves.
+This holds for plugins with blocks and server markup too: the editor
+(Genes) and markup (reflaxe.php) compiles, and the editor bundle, publish
+nothing that depends on more than those tokens, and the stand-in classes of
+the editor and markup packages leave out each line's text from its first
+`//`. `wphx dev` still checks its tools and the published files
+(`WPHX1200`), and that the live generation is still the one it published
+(after a `wphx clean` or `wphx build` from another terminal it builds as
+usual). It then reports `build-published` with the reason `unchanged` and
+the detail `comments-only`, and asks for no reload. On a small plugin that
+takes about 0.2 s, most of it the 100 ms that `wphx dev` waits for more
+saves. On Recipe Cards (`examples/first-vertical`), whose builds compile a
+block script and markup and take 15–30 s on a busy machine, it takes about
+0.3 s too.
+
+In inline markup, `//` is text, not a comment: changing the text after it
+is built like any other change. The comment scan reads markup as Haxe's
+lexer does, up to the tag that closes the first one.
 
 The rule is conservative. `wphx dev` compiles the save as usual when it
 cannot be sure that only comment text changed:
 
 - block and doc comments (`/* */`, `/** */`): a block comment can sit
   inside a line, and a doc comment can reach the generated PHP;
-- `.hxx` files, and the editor and markup packages, whose raw text the stub
-  reader and reflaxe.php read;
-- a plugin whose last build ran an editor (Genes) or markup (reflaxe.php)
-  compile;
+- `.hxx` files;
 - a project with a macro of its own (the `macro` keyword, `@:build`,
-  `@:autoBuild`, `@:genericBuild`);
-- a file with `#if` or another `#` directive, a `<` where inline markup
-  could start, a line break made of a lone `\r`, bytes that are not
-  UTF-8, or anything else the comment scan cannot classify;
+  `@:autoBuild`, `@:genericBuild`, `MacroType`, also in inline markup), with
+  markup that imports a file (`{import "file"}`, which makes that file's
+  text, comments included, part of the markup), with a string that the
+  markup parser reads (`@:markup "..."`, `BrowserHxx.lower("...")`, whose
+  escapes could spell an import or a macro), or with a file that holds
+  bytes that are not UTF-8, or a `#if` or another `#` directive, which
+  could hide a macro: every save is built;
+- a file the comment scan cannot classify: a `<` where Haxe could read
+  either a comparison or inline markup (after `>`, `}` or metadata, or a
+  variable right before a name, as in `a<b`), markup whose tag names hold
+  a letter outside ASCII, or a line break made of a lone `\r`. That file
+  stands for its bytes, so any change to it is built;
 - the first save after a failed build.
 
 One limit: the typing compile runs in the project root, which Haxe searches
@@ -501,7 +517,8 @@ for modules, so a macro module outside the source and test roots is not
 seen by this rule (nor watched by `wphx dev`).
 
 `packages/cli/scripts/test-dev-comment-saves.py` checks each kind of save
-against a cold `wphx build`.
+against a cold `wphx build`, and `packages/cli/scripts/test-warm-editor.py
+--dev` checks comment saves in Recipe Cards' block views and markup.
 
 `wphx dev` sends its requests to the compile server (typing, the settings
 check and the private PHP compile) with the Haxe binary itself when `haxe` on
