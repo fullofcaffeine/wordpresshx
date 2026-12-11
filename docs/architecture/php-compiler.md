@@ -141,6 +141,12 @@ and then runs the full gate in the background on exactly the published PHP. A
 pass stores the reuse receipt (`WPHX3401`); a failure is a `WPHX3400` warning
 that repeats after each build while that PHP is live and stores nothing; a run
 that times out or cannot start (`WPHX3402`) runs again after the next build.
+In `wphx build` and `wphx check`, a run past the time limit (600 s, or
+`WPHX_PHP_QUALITY_TIMEOUT`) fails with `WPHX3402` instead of `WPHX3400`.
+`wphx build` and `wphx dev` keep PHPStan's tmpDir and a copy of the stage in
+`.wphx/runtime/php-quality`, so PHPStan's result cache serves the next run; a
+changed private file runs the public analysis in full, and a failing analysis
+is confirmed by a run from an empty cache (see the CLI README).
 Until a passing result exists, the dev generation carries no
 `php-quality.json` and names no `wphx.plugin-php-quality` validator, so the
 two paragraphs below describe what `wphx build` publishes.

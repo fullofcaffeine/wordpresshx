@@ -34,6 +34,13 @@ input:
   a corrupt record, run the tools and are replaced;
 - a failing gate run leaves the stored record as it was. It uses a `php`
   first on PATH that fails only for the gate's run.php.
+
+A build that runs the PHP tools also keeps PHPStan's cache in
+.wphx/runtime/php-quality: a copy of the checked plugin and a
+phpstan-<policy> directory with PHPStan's result cache. When that directory is
+deleted, the next build that runs the tools makes it again.
+(scripts/php-quality/test-cache.py checks that the cache never changes a
+verdict.)
 """
 
 from __future__ import annotations
@@ -52,6 +59,7 @@ from pathlib import Path
 PACKAGE = Path(__file__).resolve().parents[1]
 SLUG = "reuse-check"
 RECORD = Path(".wphx/runtime/php-quality-reuse.json")
+CACHE = Path(".wphx/runtime/php-quality")
 RAN_LINE = "✓ format-and-static-check"
 REUSED_REASON = "reused the last passing PHP quality result (same generated PHP, policy, tools, PHP and wphx)"
 REUSED_LINE = f"{RAN_LINE}: {REUSED_REASON}"
@@ -158,6 +166,16 @@ class Checks:
             problems.append(f"the reuse record has mode {mode:o}, expected 600")
         return problems
 
+    def cache_problems(self) -> list[str]:
+        cache = self.project / CACHE
+        problems = []
+        if not (cache / "stage" / f"{SLUG}.php").is_file():
+            problems.append("the PHP quality cache holds no copy of the plugin")
+        phpstan = [path for path in cache.glob("phpstan-*") if path.is_dir()]
+        if len(phpstan) != 1 or not (phpstan[0] / "result-public.php").is_file():
+            problems.append(f"expected one PHPStan cache with a result cache, found {phpstan}")
+        return problems
+
     def set_version(self, version: str) -> None:
         source = self.site.read_text()
         start = source.index("WordPress.plugin(")
@@ -173,6 +191,7 @@ class Checks:
     def run(self) -> None:
         self.expect_build("first build runs the PHP tools and stores the result", RAN_LINE)
         self.check("the stored record holds the key and a passing receipt", self.record_problems())
+        self.check("the build keeps PHPStan's cache in .wphx/runtime/php-quality", self.cache_problems())
         outputs = tree(self.project / "build")
         record = self.record.read_bytes()
 
@@ -201,8 +220,10 @@ class Checks:
         # The plugin header's version: 0.0.0 becomes 0.0.1, one byte of the root PHP file.
         before = self.root_php.read_bytes()
         stage_before = self.load_record()["key"]["stageSha256"]
+        shutil.rmtree(self.project / CACHE)
         self.set_version("0.0.1")
         self.expect_build("one changed byte in emitted PHP runs the PHP tools", RAN_LINE)
+        self.check("after the cache directory was deleted, the build makes it again", self.cache_problems())
         after = self.root_php.read_bytes()
         problems = []
         if len(before) != len(after) or sum(1 for a, b in zip(before, after) if a != b) != 1:

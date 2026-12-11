@@ -337,15 +337,17 @@ save wait for it would make a one-line change cost that long:
   repeats it after each later build until a gate passes for newer PHP. It
   stores no result, so `wphx build` and `wphx check` run the gate and refuse
   that PHP.
-- **When the gate does not finish:** if it runs past its 120 s limit, or
-  `php` cannot start, there is no verdict. wphx prints `WPHX3402` as a
+- **When the gate does not finish:** if it runs past its time limit (see
+  [The PHP quality cache and time limit](#the-php-quality-cache-and-time-limit)),
+  or `php` cannot start, there is no verdict. wphx prints `WPHX3402` as a
   warning, not as a finding, and runs the gate again after the next build.
 - **When a newer publish replaces the PHP while a gate still runs:** wphx
   stops that run and its PHP processes (SIGTERM, then SIGKILL after 3 s). A
   stopped run, or one whose PHP is no longer live, stores nothing and reports
-  nothing. Ctrl-C stops a running gate too. A run keeps every temporary file,
-  also those of the PHP tools, in one private directory that wphx removes when
-  the run ends, however it ends.
+  nothing. Ctrl-C stops a running gate too. Apart from the gate's cache in
+  `.wphx/runtime/php-quality`, a run keeps every temporary file, also those of
+  the PHP tools, in one private directory that wphx removes when the run ends,
+  however it ends.
 
 So the dev site can run PHP that has not passed the full gate yet. Generated
 PHP that fails it is a WordPressHx bug. The failures that can break the site
@@ -403,6 +405,93 @@ The key records the tools' versions, not the contents of `vendor/`, so an edit
 inside `vendor/` that keeps `installed.json` is not noticed. To run the PHP
 tools again anyway, delete `.wphx/runtime/php-quality-reuse.json`;
 `wphx clean` keeps it.
+
+#### The PHP quality cache and time limit
+
+When the gate runs its tools, PHPStan takes most of the time. Most of
+PHPStan's time goes to parsing the 5.5 MB WordPress stubs, and it can keep
+that work, and its results per file, in a cache. So `wphx build` and the
+background gate of `wphx dev` keep PHPStan's caches in the project, in
+`.wphx/runtime/php-quality`. The managed `.gitignore` already excludes
+`.wphx/runtime/`. `wphx check` and `wphx build --dry-run` write nothing in the
+project, so they run the gate without this cache, as before.
+
+The directory holds:
+
+- `stage/`: a copy of the plugin files that the gate checks. PHPStan records
+  its results by file path and file content, so the copy has a fixed path.
+- `phpstan-<policy>/`: PHPStan's own cache directory (`tmpDir`). It holds the
+  compiled PHPStan configuration, the parsed WordPress stubs, and the result
+  caches of the public and the private analysis. `<policy>` is the start of
+  the policy digest. A wphx with another policy never reads the directory,
+  and the gate removes it.
+- `phpstan-public.neon` and `phpstan-private.neon`: configurations that
+  include the pinned policy and point PHPStan at that directory.
+- `phpstan-autoload.php`: the file through which the public analysis finds
+  the private runtime classes.
+- `lock`: only one run uses the cache at a time.
+
+With a full cache, PHPStan analyses again only the files that changed and the
+files that use what changed. Timings for the first-vertical example (Recipe
+Cards: 11 public and 23 private PHP files), on a busy macOS host, before and
+after the cache:
+
+| PHPStan time | without the cache | with the cache |
+| --- | --- | --- |
+| cold PHPStan cache (first run in a project) | 107 s | 40 to 58 s |
+| nothing changed | 21 to 22 s | 3 to 4.5 s |
+| one changed public file | 17 s | 5.5 to 7 s |
+| one changed private file | 28 s | 12 to 21 s |
+
+The machine was shared (load average 24 to 36), so compare the rows, not the
+seconds. Without the cache, `wphx build` kept a warm PHPStan cache in the
+system's temporary directory, but each background gate of `wphx dev` gave
+PHPStan a new temporary directory, so it always ran cold. The rest of the
+gate (syntax lint, the formatter, WPCS, PHP compatibility, the autoload
+probe) took 13 to 20 s in each case; the cache does not change it.
+
+The cache never decides a verdict:
+
+- PHPStan analyses again every changed file and each file that uses a class
+  or function of a changed file. PHPStan follows only the files that it
+  analyses, and the public analysis reaches the private runtime classes
+  through the autoload file instead. So the autoload file names a digest of
+  the private files, and PHPStan's cache records the autoload file's hash: a
+  changed private file runs the public analysis in full. The private
+  analysis stays incremental.
+- A failing analysis that used the cache runs once more from an empty cache,
+  and that run's verdict counts. So a damaged or stale cache cannot fail the
+  gate, and a real finding costs a second, cold analysis. PHPStan itself
+  discards a result cache that does not load, and starts again when its
+  configuration, its version, the PHP version, the PHP extensions or the
+  stubs change.
+- A run locks the cache. The PHP tools that it starts keep the lock until
+  they end, also when they outlive the run. Another run waits up to 10 s for
+  the lock, then runs without the cache.
+- PHPStan does not follow every kind of use. A global constant defined in one
+  file and used in another is not followed, for example. PHPStan runs a full
+  analysis when its last one is more than 7 days old.
+
+wphx trusts the cache as it trusts the reuse record: PHPStan runs PHP files
+from it. To start from an empty cache, delete `.wphx/runtime/php-quality`.
+The next run of the tools makes it again; `wphx clean` keeps it.
+`scripts/php-quality/test-cache.py` checks that the verdict with the cache is
+the verdict without it, for changes that fail and fix a file that did not
+change itself.
+
+The gate may run for 600 s. A cold run of the first-vertical example took
+130 s on that busy host; the earlier limit of 120 s stopped such runs. To
+allow another time, set `WPHX_PHP_QUALITY_TIMEOUT` to a whole number of
+seconds from 1 to 86400, for example `WPHX_PHP_QUALITY_TIMEOUT=1200 wphx build`
+on a busy CI runner. A run past the limit is stopped and gives no verdict,
+which is not a finding about the PHP. `wphx build` and `wphx check` then fail
+with `WPHX3402` (exit 6) and publish nothing; `wphx dev` prints `WPHX3402` as a
+warning and runs the gate again after the next build. The message names the
+limit and the variable. An invalid value fails with `WPHX3403` (exit 2). When
+the limit stops the gate of `wphx build` or `wphx check`, wphx stops
+`run.php`, but the PHP tool that `run.php` was running at that moment goes on
+until it ends. `packages/cli/scripts/test-dev-php-quality-timeout.py` checks
+the time limit in `wphx dev` and in `wphx build`.
 
 The generic site lane still emits only effective-input metadata, a canonical
 reproducibility report, and a deterministic unsigned evidence ZIP; missing

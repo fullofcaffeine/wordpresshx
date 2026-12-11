@@ -366,13 +366,19 @@ jobs:
         if: matrix.lane == 'editor-dev'
         timeout-minutes: 12
         run: python3 packages/cli/scripts/test-warm-editor.py --dev "$PWD/packages/cli/build/wphx.js"
-      # wphx dev runs the PHP quality gate after it publishes. A gate past its
-      # 120 s limit gives no verdict and runs again after the next build; the
-      # check waits out that limit.
-      - name: Check that a timed-out background PHP quality gate runs again
+      # A PHP quality gate past its time limit gives no verdict: wphx dev runs
+      # it again after the next build, and wphx build fails with WPHX3402.
+      # The check sets short limits and waits them out.
+      - name: Check the PHP quality gate's time limit
         if: matrix.lane == 'editor-dev'
         timeout-minutes: 8
         run: python3 packages/cli/scripts/test-dev-php-quality-timeout.py "$PWD/packages/cli/build/wphx.js"
+      # wphx build and wphx dev keep PHPStan's result cache in the project;
+      # with it and without it, the gate must give the same verdict.
+      - name: Check that the PHP quality gate's cache never changes its verdict
+        if: matrix.lane == 'editor-dev'
+        timeout-minutes: 8
+        run: python3 scripts/php-quality/test-cache.py
       - name: Check which haxe sends the compile-server requests of wphx dev
         if: matrix.lane == 'editor-dev'
         run: python3 packages/cli/scripts/test-haxe-client.py "$PWD/packages/cli/build/wphx.js"

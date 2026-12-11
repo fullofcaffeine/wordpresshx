@@ -6,6 +6,7 @@ import haxe.Resource;
 import js.lib.Error;
 import js.node.Buffer;
 import js.node.ChildProcess;
+import js.node.ChildProcess.ChildProcessSpawnSyncOptions;
 import js.node.ChildProcess.ChildProcessSpawnSyncResult;
 import js.node.Crypto;
 import js.node.Fs;
@@ -33,7 +34,20 @@ class PluginPhpQuality {
 	static inline final REUSE_SCHEMA = "wordpress-hx.php-quality-reuse.v1";
 	static inline final REUSE_FILE = "php-quality-reuse.json";
 	static inline final REUSE_MAX_BYTES = 65536;
-	static inline final GATE_TIMEOUT_MS = 120000;
+
+	/** The gate's cache below the state root's runtime directory (see `cacheDirectory`). */
+	static inline final CACHE_DIRECTORY = "php-quality";
+
+	/**
+		How long the gate may run, in seconds, unless WPHX_PHP_QUALITY_TIMEOUT
+		says otherwise. A cold run (no PHPStan cache yet) of the first-vertical
+		example took 130 s on a macOS host at load average 36; the earlier
+		limit of 120 s stopped such runs (sdk-plan.6.23).
+	**/
+	static inline final DEFAULT_TIMEOUT_SECONDS = 600;
+
+	static inline final TIMEOUT_VARIABLE = "WPHX_PHP_QUALITY_TIMEOUT";
+	static inline final MAXIMUM_TIMEOUT_SECONDS = 86400;
 
 	/** The digest of the running wphx's JavaScript, computed once per process (see wphxDigest). */
 	static var runningWphxSha256:Null<String> = null;
@@ -56,8 +70,13 @@ class PluginPhpQuality {
 		project's other files: whoever can write it can also change the Haxe
 		code, macros included, that the build runs. It is not part of the
 		plugin, and the managed .gitignore keeps it out of Git.
+
+		With `useCache` (a build that may publish, not `check` or a dry run,
+		which write nothing in the project), the gate keeps PHPStan's caches in
+		the project's state root (`cacheDirectory`). The gate stops after the
+		time limit (`timeoutSeconds`) and then fails with WPHX3402.
 	**/
-	public static function validate(context:ProjectContext, emission:PluginEmission):PluginPhpQualityResult {
+	public static function validate(context:ProjectContext, emission:PluginEmission, useCache:Bool):PluginPhpQualityResult {
 		final gate = prepareGate(context, emission);
 		final reused = reusedResult(context, emission, gate);
 		if (reused != null) {
@@ -66,20 +85,26 @@ class PluginPhpQuality {
 		final temporaryRoot = PrivateTemporaryDirectory.create(TEMPORARY_PREFIX);
 		try {
 			final pluginRoot = stage(temporaryRoot, emission);
-			final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("php", [Path.join(gate.toolRoot, "run.php"), pluginRoot], {
+			final result = GateProcess.spawnSync("php", runArguments(context, gate, pluginRoot, useCache), {
 				cwd: gate.toolRoot,
 				encoding: "utf8",
-				timeout: GATE_TIMEOUT_MS,
+				timeout: gate.timeoutSeconds * 1000,
 				stdio: ["ignore", "pipe", "pipe"]
 			});
-			if (result.error != null || result.status != 0) {
-				final transcript = StringTools.trim(Std.string(result.stderr) + "\n" + Std.string(result.stdout));
+			final error = result.error;
+			if (error != null && error.code == "ETIMEDOUT") {
+				throw timedOut(gate.timeoutSeconds, "Nothing was published.");
+			}
+			final stdout = result.stdout == null ? "" : result.stdout;
+			final stderr = result.stderr == null ? "" : result.stderr;
+			if (error != null || result.status != 0) {
+				final transcript = StringTools.trim(stderr + "\n" + stdout);
 				throw qualityFailure(transcript.length == 0 ? "the pinned PHP quality process failed" : transcript, context, gate.toolRoot, temporaryRoot);
 			}
-			if (StringTools.trim(Std.string(result.stderr)).length != 0) {
+			if (StringTools.trim(stderr).length != 0) {
 				throw qualityFailure("the pinned PHP quality process wrote an unexpected error transcript", context, gate.toolRoot, temporaryRoot);
 			}
-			final passed = passedResult(Std.string(result.stdout), emission, gate);
+			final passed = passedResult(stdout, emission, gate);
 			removeTemporary(temporaryRoot);
 			return passed;
 		} catch (failure:CliFailure) {
@@ -133,7 +158,9 @@ class PluginPhpQuality {
 		Run the full gate of `deferred` in the background and call `done` with
 		its verdict, unless the returned run is cancelled first: a cancelled run
 		stops its PHP processes and never calls `done`. A run that does not
-		finish within the gate's time limit is stopped and reported as failed.
+		finish within the gate's time limit is stopped and reported as
+		unfinished (WPHX3402). The run uses the project's gate cache, as a
+		build does.
 	**/
 	public static function startDeferred(context:ProjectContext, deferred:DeferredPhpQuality, done:DeferredPhpQualityOutcome->Void):DeferredPhpQualityRun {
 		final gate = deferred.gate;
@@ -150,18 +177,17 @@ class PluginPhpQuality {
 		for (name in ["TMPDIR", "TMP", "TEMP"]) {
 			environment.set(name, temporaryRoot);
 		}
-		final run = new DeferredPhpQualityRun(ChildProcess.spawn("php", [Path.join(gate.toolRoot, "run.php"), pluginRoot], {
+		final run = new DeferredPhpQualityRun(ChildProcess.spawn("php", runArguments(context, gate, pluginRoot, true), {
 			cwd: gate.toolRoot,
 			env: environment,
 			// Its own process group, so that a cancelled run stops the PHP tools that run.php starts too.
 			detached: NodeGlobals.process().platform != "win32",
 			stdio: ["ignore", "pipe", "pipe"]
-		}), deferred.stage, GATE_TIMEOUT_MS);
+		}), deferred.stage, gate.timeoutSeconds * 1000);
 		run.cleanup = () -> removeTemporary(temporaryRoot);
 		run.finished = (status, stdout, stderr, startError) -> {
 			if (run.timedOut) {
-				done(Unfinished(unfinished("the PHP quality gate did not finish within " + Std.string(Std.int(GATE_TIMEOUT_MS / 1000))
-					+ " s, so it was stopped")));
+				done(Unfinished(timedOut(gate.timeoutSeconds, "wphx dev runs the gate again after the next build.")));
 				return;
 			}
 			if (startError != null) {
@@ -197,6 +223,97 @@ class PluginPhpQuality {
 		]);
 	}
 
+	/** The gate ran past its time limit and was stopped: no verdict, which is not a finding about the PHP. */
+	static function timedOut(timeoutSeconds:Int, outcome:String):CliFailure {
+		final limit = Std.string(timeoutSeconds);
+		final message = "the PHP quality gate did not finish within its time limit of " + limit + " s, so it was stopped; there is no verdict";
+		final remedy = outcome
+			+ " A busy machine can make the gate slow: run the command again, or allow more time with "
+			+ TIMEOUT_VARIABLE
+			+ "=<seconds> (now "
+			+ limit
+			+ "; the default is "
+			+ Std.string(DEFAULT_TIMEOUT_SECONDS)
+			+ ").";
+		return new CliFailure("WPHX3402", message, 6, "format-and-static-check", null, [remedy]);
+	}
+
+	/**
+		The time limit of a gate run in seconds: WPHX_PHP_QUALITY_TIMEOUT when
+		it is set (a whole number from 1 to 86400), otherwise the default.
+	**/
+	static function timeoutSeconds():Int {
+		final value = NodeGlobals.process().env.get(TIMEOUT_VARIABLE);
+		if (value == null || value.length == 0) {
+			return DEFAULT_TIMEOUT_SECONDS;
+		}
+		final parsed = ~/^[1-9][0-9]{0,4}$/.match(value) ? Std.parseInt(value) : null;
+		if (parsed == null || parsed > MAXIMUM_TIMEOUT_SECONDS) {
+			final message = TIMEOUT_VARIABLE + " must be a whole number of seconds from 1 to " + Std.string(MAXIMUM_TIMEOUT_SECONDS) + ", but it is \""
+				+ value + "\"";
+			final remedy = "Set "
+				+ TIMEOUT_VARIABLE
+				+ " to the number of seconds the PHP quality gate may run, or unset it for the default of "
+				+ Std.string(DEFAULT_TIMEOUT_SECONDS)
+				+ " s.";
+			throw new CliFailure("WPHX3403", message, 2, "format-and-static-check", null, [remedy]);
+		}
+		return parsed;
+	}
+
+	/** The arguments of run.php: the stage, and the project's gate cache when `useCache` and it can be used. */
+	static function runArguments(context:ProjectContext, gate:PluginPhpQualityGate, pluginRoot:String, useCache:Bool):Array<String> {
+		final arguments = [Path.join(gate.toolRoot, "run.php"), pluginRoot];
+		final cache = useCache ? cacheDirectory(context) : null;
+		if (cache != null) {
+			arguments.push("--cache=" + cache);
+		}
+		return arguments;
+	}
+
+	/**
+		`<state root>/runtime/php-quality`, created when missing, or null when it
+		cannot be used (then the gate runs without a cache, as `check` does).
+		run.php keeps a copy of the staged plugin and PHPStan's tmpDir there, so
+		PHPStan's result cache serves the next run; a lock in it lets one run
+		use it at a time. Like the reuse record, it is trusted as the project's
+		other files are, and the managed .gitignore keeps it out of Git.
+	**/
+	static function cacheDirectory(context:ProjectContext):Null<String> {
+		final runtime = runtimeDirectory(context);
+		if (runtime == null) {
+			return null;
+		}
+		try {
+			final cache = Path.join(runtime, CACHE_DIRECTORY);
+			if (!Fs.existsSync(cache)) {
+				Fs.mkdirSync(cache, 0x1c0);
+			}
+			final stats = Fs.lstatSync(cache);
+			return stats.isSymbolicLink() || !stats.isDirectory() ? null : cache;
+		} catch (_:Exception) {
+			return null;
+		} catch (_:Error) {
+			return null;
+		}
+	}
+
+	/** `<state root>/runtime`, created when missing, or null when it is not a real directory or cannot be created. */
+	static function runtimeDirectory(context:ProjectContext):Null<String> {
+		try {
+			final runtime = Path.join(context.bootstrap.root, context.bootstrap.stateRoot, "runtime");
+			if (!Fs.existsSync(runtime)) {
+				Fs.mkdirSync(runtime, 0x1c0);
+			}
+			final stats = Fs.lstatSync(runtime);
+			return stats.isSymbolicLink() || !stats.isDirectory() ? null : runtime;
+		} catch (_:Exception) {
+			return null;
+		} catch (_:Error) {
+			return null;
+		}
+	}
+
 	/** The identity of the PHP that the gate checks: each staged file's path and SHA-256. */
 	public static function stageIdentity(emission:PluginEmission):String {
 		final staged = [for (file in emission.files) if (file.lane != BlockAsset) file];
@@ -217,7 +334,8 @@ class PluginPhpQuality {
 			toolRoot: toolRoot,
 			policySha256: policySha256,
 			composerLockSha256: composerLockSha256,
-			key: reuseKey(toolRoot, emission, policySha256, composerLockSha256)
+			key: reuseKey(toolRoot, emission, policySha256, composerLockSha256),
+			timeoutSeconds: timeoutSeconds()
 		};
 	}
 
@@ -317,16 +435,12 @@ class PluginPhpQuality {
 		if (record == null) {
 			return;
 		}
+		final runtime = runtimeDirectory(context);
+		if (runtime == null) {
+			return;
+		}
 		var temporary:Null<String> = null;
 		try {
-			final runtime = Path.join(context.bootstrap.root, context.bootstrap.stateRoot, "runtime");
-			if (!Fs.existsSync(runtime)) {
-				Fs.mkdirSync(runtime, 0x1c0);
-			}
-			final stats = Fs.lstatSync(runtime);
-			if (stats.isSymbolicLink() || !stats.isDirectory()) {
-				return;
-			}
 			final target = Path.join(runtime, REUSE_FILE);
 			final candidate = target + "." + Std.string(NodeGlobals.process().pid) + ".tmp";
 			temporary = candidate;
@@ -795,12 +909,35 @@ enum PluginPhpQualityPlan {
 	Deferred(gate:DeferredPhpQuality);
 }
 
-/** The verified policy and tools of one gate run, and the reuse key of its emission (null when part of it cannot be read). */
+/**
+	The verified policy and tools of one gate run, the reuse key of its
+	emission (null when part of it cannot be read), and how long the run may take.
+**/
 typedef PluginPhpQualityGate = {
 	final toolRoot:String;
 	final policySha256:String;
 	final composerLockSha256:String;
 	final key:Null<JsonValue>;
+	final timeoutSeconds:Int;
+}
+
+/** Node's `child_process.spawnSync`, typed for the result fields that the gate reads. */
+@:jsRequire("child_process")
+private extern class GateProcess {
+	static function spawnSync(command:String, arguments:Array<String>, options:ChildProcessSpawnSyncOptions):GateProcessResult;
+}
+
+private typedef GateProcessResult = {
+	final status:Null<Int>;
+	final stdout:Null<String>;
+	final stderr:Null<String>;
+	final error:Null<GateProcessError>;
+}
+
+/** The error spawnSync reports: `ETIMEDOUT` when the time limit stopped the process, otherwise why it did not run. */
+@:native("Error")
+private extern class GateProcessError extends js.lib.Error {
+	final code:String;
 }
 
 private class PluginPhpQualityResource {

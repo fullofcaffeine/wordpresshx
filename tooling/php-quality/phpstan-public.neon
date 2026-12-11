@@ -5,3 +5,8 @@ parameters:
     reportUnmatchedIgnoredErrors: true
     scanFiles:
         - vendor/php-stubs/wordpress-stubs/wordpress-stubs.php
+    # One analysing process per analysis. A generated plugin's files make one
+    # or two of PHPStan's 20-file jobs, which one worker runs anyway; the cap
+    # keeps a large plugin from starting more workers on a busy machine.
+    parallel:
+        maximumNumberOfProcesses: 1

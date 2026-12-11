@@ -64,9 +64,10 @@ class PluginProjectBuild {
 		PluginBuildPublisher.plan(context, phpEmission);
 		events.stageCompleted(ProjectBuild.STAGES[3], payload());
 		events.stageStarted(ProjectBuild.STAGES[4], payload());
+		// Only a build that may publish keeps the gate's cache in the project: check and dry runs write nothing there.
+		final publishing = publish && !dryRun;
 		final qualityPlan = development
-			&& publish
-			&& !dryRun ? PluginPhpQuality.planForDevelopment(context, phpEmission) : Checked(PluginPhpQuality.validate(context, phpEmission));
+			&& publishing ? PluginPhpQuality.planForDevelopment(context, phpEmission) : Checked(PluginPhpQuality.validate(context, phpEmission, publishing));
 		final quality:Null<PluginPhpQualityResult> = switch qualityPlan {
 			case Checked(checked):
 				events.stageCompleted(ProjectBuild.STAGES[4], CliJson.object([
