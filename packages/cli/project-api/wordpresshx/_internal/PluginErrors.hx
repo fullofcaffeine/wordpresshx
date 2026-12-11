@@ -311,6 +311,9 @@ final class PluginErrors {
 		"A declared WordPress hook has no contract in `CoreHooks`, because WordPress passes it values of other types than it documents",
 		"Check that this contract fits every call of `{hook}`");
 
+	public static final HookWithoutCallback = entry1("WPHX7121", "A hook registration names no callback",
+		"Pass the public static method that WordPress calls as the second argument, such as `{example}`");
+
 	// WPHX72nn: REST routes.
 	public static final RouteArgumentsObject = entry1("WPHX7201", "`Rest.get` is given one object in place of its path, permission and handler",
 		"Pass the path, the permission and the handler as three arguments, such as `{example}`");

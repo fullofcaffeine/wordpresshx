@@ -17,6 +17,14 @@ final class PluginPlanRules {
 	/** The `Update URI` header that WordPress 5.8+ documents for a plugin that no update server may update. */
 	public static inline final NO_UPDATE_URI = "false";
 
+	/**
+		The longest post type name that WordPress registers. It comes before
+		`POST_TYPE`, which reads it: an editor's usages request types the
+		macro's modules without inlining, and the macro interpreter then sets
+		the statics in the order they are declared.
+	**/
+	public static inline final MAX_POST_TYPE = 20;
+
 	static final SLUG = ~/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 	static final VERSION = ~/^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$/;
 	static final SOURCE_PATH = ~/^[A-Za-z0-9._@+\/-]+$/;
@@ -336,9 +344,6 @@ final class PluginPlanRules {
 	public static function suggestedEditorPluginName(slug:String, className:String):String {
 		return StringTools.replace(suggestedBlockName(slug, className), "/", "-");
 	}
-
-	/** The longest post type name that WordPress registers. */
-	public static inline final MAX_POST_TYPE = 20;
 
 	/** A post type name as WordPress's `register_post_type` accepts it: a lowercase letter, then up to 19 lowercase letters, digits or underscores. */
 	public static function validPostType(value:String):Bool {

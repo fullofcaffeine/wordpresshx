@@ -1,0 +1,529 @@
+#!/usr/bin/env python3
+"""Ask Haxe about the code inside WordPress.plugin as an editor does.
+
+An editor learns about Haxe code from display requests: the Haxe language
+server of VS Code sends each one to Haxe as JSON-RPC, the argument of
+`--display`, such as `{"method": "display/hover", "params": {"file": ...,
+"offset": ...}}`. Haxe answers while it types the code at the cursor; a
+request whose compile fails answers with the error instead. The language
+server keeps a Haxe compile server; here each request runs in its own Haxe
+process.
+
+The hooks plugin is test/display-requests, laid out as `wphx new plugin`
+lays out a project (`src/<package>/Site.hx` and `test/`), with a hooks list
+of five entries, a route, a settings page and an activation callback. Its
+requests are compiled with the arguments of wphx's typing compile: those
+that CompilerRunner.typePlugin passes (PluginMacroRuntime.compilerArguments,
+with the project API from its source tree; the plugin has no markup or
+editor package, so CompilerRunner.serverArguments adds nothing) and the
+lines of the scaffold's `.wphx/bootstrap/project.hxml`
+(ScaffoldProjection.hxml).
+
+Every request must answer, and its answer must be the hand-written one
+below:
+
+- hover on the hook and the callback of entries after the first, on a
+  `Priority` constant, on the route handler and on the capability of its
+  permission, on a sanitize method of the settings page, and on an entry
+  after a mistake in the entry before it;
+- completion after `Hook.`, after `Hooks.` in the hook of an entry whose
+  callback follows, in an entry being typed that has no callback yet, and
+  of the option names of `WordPress.plugin`;
+- signature help inside `Hook.filter(`, in a written entry and in one being
+  typed;
+- go-to-definition of a callback and of a hook field;
+- the usages of a `Priority` constant, of a callback and of the activation
+  callback, asked in JSON-RPC and in the command-line form
+  `file@offset@usage`, in which Haxe defines no `display`, and once without
+  wphx's init macro (`WordPress.retypeProjectSources`), as a hand-written
+  editor configuration may leave it out: a usages request then types the
+  API's macro modules without inlining, and the macro interpreter sets their
+  statics in the order they are declared (PluginPlanRules.MAX_POST_TYPE).
+
+No display request may write the plugin plan. The editor's diagnostics
+request is a full compile: on the plugin it finds nothing, and on the
+plugin with a filter callback that does not take the filtered value it
+reports the hand-written WPHX7117 error at the callback, as `wphx check`
+does.
+
+The `blocks` and `editor` lists are asked about in test/editor-entry, a
+plugin with a dynamic block, a static block and three editor entries, in
+both of wphx's compiles of it:
+
+- the server typing compile, with the markup package's signatures and the
+  editor package as stand-ins (CompilerRunner.serverArguments): hover on a
+  hook callback and on a block's render function, and completion after
+  `Blocks.`. Hover on what only the editor compile types (blank space and
+  `category: Widgets` inside a block's options, and an editor entry's view)
+  answers with no item and no error: it reaches the checks that run after
+  typing, and those of the stand-ins and the markup package must not report
+  code that a display request typed as written;
+- the two editor compiles, with test-editor-entry.py's arguments, which are
+  PluginEditorBuild.compile's: in the block script's, hover on a block's
+  edit view and on its `category`, which only the block's own type resolves,
+  and the definition of that category; in the editor extensions script's,
+  hover on a sidebar's view.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from types import ModuleType
+from typing import Callable
+
+PACKAGE = Path(__file__).resolve().parents[1]
+REPOSITORY = PACKAGE.parents[1]
+API = PACKAGE / "project-api"
+GUTENBERG = REPOSITORY / "packages/gutenberg"
+ROOT = PACKAGE / "test/display-requests"
+SITE_PATH = "src/display/probe/Site.hx"
+SITE = ROOT / SITE_PATH
+SOURCE = SITE.read_text(encoding="utf-8")
+WORDPRESS = API / "wordpresshx/WordPress.hx"
+SHOP = PACKAGE / "test/editor-entry"
+SHOP_SITE = SHOP / "src/shop/Site.hx"
+SHOP_SOURCE = SHOP_SITE.read_text(encoding="utf-8")
+BLOCK_CATEGORY = GUTENBERG / "src/wordpress/hx/gutenberg/block/BlockCategory.hx"
+WIDGETS = 'var Widgets = "widgets";'
+
+# The entries of the hooks list and the other declarations, as written in Site.hx.
+ENTRY_2 = "Hook.filter(Hooks.theTitle, filterTitle)"
+ENTRY_3 = "Hook.filter(Hooks.theTitle, Titles.bracket, Priority.Late)"
+ENTRY_4 = "Hook.filter(CoreHooks.theContent, Titles.bracket, Priority.of(5))"
+ENTRY_5 = "Hook.action(orderPaid, Titles.notePaid, Priority.Late)"
+ROUTE = 'Rest.get("/titles/{id}", UserCan(EditPosts), Titles.show)'
+SETTINGS = "sanitize: {suffix: Titles.cleanSuffix}"
+ACTIVATE = "onActivate: Titles.activate"
+
+# `Hook.filter`'s declaration in WordPress.hx, as Haxe shows a macro's signature: the type parameter of each
+# `ExprOf` argument, and `haxe.macro.Expr` as its result.
+FILTER_SIGNATURE = (
+    "(hook:wordpresshx.FilterHook<haxe.Function>, ?callback:Null<haxe.Function>, ?priority:Null<wordpresshx.Priority>)"
+    " -> haxe.macro.Expr"
+)
+
+# Public static members of Hook, Hooks and Blocks in WordPress.hx; `contracts` is the macro that lists Hooks' contracts.
+HOOK_MEMBERS = {"action", "filter", "declareAction", "declareFilter"}
+HOOKS_MEMBERS = {"init", "theTitle", "restApiInit", "adminMenu", "adminInit", "contracts"}
+BLOCKS_MEMBERS = {"dynamicBlock", "staticBlock", "deprecated"}
+
+# PluginOptions in WordPress.hx, less `hooks`, `routes`, `settings` and `onActivate`, which Site.hx sets.
+OTHER_OPTIONS = {
+    "name",
+    "description",
+    "version",
+    "author",
+    "license",
+    "namespace",
+    "updateUri",
+    "restNamespace",
+    "onDeactivate",
+    "onUninstall",
+    "keepDataOnUninstall",
+    "blocks",
+    "editor",
+}
+
+# A filter callback that takes no parameters in place of filterTitle: PluginErrors.FilteredValueMissing.
+MISTAKE = "Hook.filter(Hooks.theTitle, countInit)"
+MISTAKE_MESSAGE = (
+    "WPHX7117: `Hook.filter` callback `display.probe.Site.countInit` takes no parameters, but `the_title` passes the "
+    "filtered value `title:String` first. Fix: Add `title:String` as the first parameter of `display.probe.Site.countInit`."
+)
+ERROR = re.compile(r"^(?P<path>[^:]+\.hx):(?P<line>\d+): characters (?P<start>\d+)-(?P<end>\d+) : (?P<message>.*)$")
+Location = tuple[str, int, str]
+
+
+def at(text: str, token: str, delta: int = 0, source: str = SOURCE) -> int:
+    """The offset `delta` characters into `token` inside `text`, which occurs once in `source`."""
+    if source.count(text) != 1 or text.count(token) != 1:
+        raise SystemExit(f"the display fixture must hold {text!r} once, with {token!r} once in it")
+    return source.index(text) + text.index(token) + delta
+
+
+def typing_arguments(plan: Path, retype: bool = True) -> list[str]:
+    """wphx's typing compile of the hooks plugin; without `retype`, the init macro that makes the macro interpreter load the API first."""
+    return [
+        "-cp",
+        str(API),
+        "-D",
+        "wordpress-hx-project-id=display-probe",
+        "-D",
+        "wordpress-hx-profile=wp70-release",
+        "-D",
+        "wordpress-hx-source-roots=src",
+        "-D",
+        f"wordpress-hx-plan-output={plan}",
+        "-D",
+        "wordpress-hx-entry-point=display.probe.Site",
+        *(["--macro", "wordpresshx.WordPress.retypeProjectSources()"] if retype else []),
+        "-D",
+        "wordpress-hx-test-roots=test",
+        "-cp",
+        "src",
+        "-cp",
+        "test",
+        "--macro",
+        "include('display.probe', true, ['display.probe.editor'])",
+        "-D",
+        "wordpress-hx",
+        "--no-output",
+    ]
+
+
+def shop_server_arguments(plan: Path) -> list[str]:
+    """wphx's typing compile of test/editor-entry, with the markup and editor packages as CompilerRunner.serverArguments gives them."""
+    return [
+        "-cp",
+        str(API),
+        "-D",
+        "wordpress-hx-project-id=shop",
+        "-D",
+        "wordpress-hx-profile=wp70-release",
+        "-D",
+        "wordpress-hx-source-roots=src",
+        "-D",
+        f"wordpress-hx-plan-output={plan}",
+        "-D",
+        "wordpress-hx-entry-point=shop.Site",
+        "--macro",
+        "wordpresshx.WordPress.retypeProjectSources()",
+        "-cp",
+        str(REPOSITORY / "packages/hxx/src"),
+        "-D",
+        "wordpress-hx-markup-package=shop.markup",
+        "--macro",
+        "wordpresshx.WordPress.markupLane()",
+        "--macro",
+        "wordpresshx.WordPress.stubPackage('shop.editor')",
+        "-cp",
+        "src",
+        "shop.Site",
+        "--no-output",
+    ]
+
+
+def shown(type_json: dict) -> str:
+    """A type of Haxe's JSON display protocol as Haxe writes it, with each argument's name and the type's package."""
+    kind = type_json["kind"]
+    args = type_json.get("args")
+    if kind == "TFun":
+        parameters = ", ".join(("?" if item["opt"] else "") + item["name"] + ":" + shown(item["t"]) for item in args["args"])
+        return f"({parameters}) -> {shown(args['ret'])}"
+    if kind in ("TInst", "TAbstract", "TType", "TEnum"):
+        path = args["path"]
+        name = ".".join(path["pack"] + [path["typeName"]])
+        params = args.get("params") or []
+        return name + ("<" + ", ".join(shown(param) for param in params) + ">" if params else "")
+    if kind == "TMono":
+        return "Unknown"
+    return kind
+
+
+def covered(file: str, span: dict) -> Location:
+    """A JSON range as (path below a fixture, the API or packages/gutenberg, 1-based line, the text it covers)."""
+    path = Path(file).resolve()
+    start, end = span["start"], span["end"]
+    if start["line"] != end["line"]:
+        return str(path), start["line"] + 1, f"<lines {start['line'] + 1}-{end['line'] + 1}>"
+    line = path.read_text(encoding="utf-8").splitlines()[start["line"]]
+    for base, name in ((ROOT, ""), (SHOP, "<shop>/"), (API, "<api>/"), (GUTENBERG, "<gutenberg>/")):
+        if path.is_relative_to(base):
+            return name + path.relative_to(base).as_posix(), start["line"] + 1, line[start["character"] : end["character"]]
+    return str(path), start["line"] + 1, line[start["character"] : end["character"]]
+
+
+def line_of(path: Path, text: str) -> int:
+    lines = path.read_text(encoding="utf-8").splitlines()
+    matches = [number for number, line in enumerate(lines, 1) if text in line]
+    if len(matches) != 1:
+        raise SystemExit(f"{path.name} must hold {text!r} on one line")
+    return matches[0]
+
+
+class Compile:
+    """One way of running Haxe on one plugin: its arguments before `--display`, its working directory, and the file asked about."""
+
+    def __init__(self, haxe: str, arguments: Callable[[bool], list[str]], cwd: Path, file: Path) -> None:
+        self.haxe = haxe
+        self.arguments = arguments
+        self.cwd = cwd
+        self.file = file
+
+
+class Requests:
+    def __init__(self) -> None:
+        self.failures: list[str] = []
+
+    def run(self, compile: Compile, display: str, retype: bool = True) -> subprocess.CompletedProcess[str]:
+        command = [compile.haxe, *compile.arguments(retype), "--display", display]
+        return subprocess.run(command, capture_output=True, text=True, cwd=compile.cwd, timeout=600)
+
+    def rpc(
+        self, compile: Compile, method: str, offset: int | None = None, contents: str | None = None, retype: bool = True
+    ) -> tuple[object, str]:
+        """The result of one JSON-RPC request, or None and Haxe's output when the request failed."""
+        params: dict[str, object] = {"file": str(compile.file)}
+        if offset is not None:
+            params["offset"] = offset
+        if contents is not None:
+            params["contents"] = contents
+        if method in ("display/completion", "display/signatureHelp"):
+            params["wasAutoTriggered"] = False
+        result = self.run(compile, json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}), retype)
+        # Haxe writes the JSON-RPC answer on stderr.
+        try:
+            answer = json.loads(result.stderr)
+        except json.JSONDecodeError:
+            return None, (result.stdout + result.stderr).strip()
+        if result.returncode != 0 or "result" not in answer:
+            return None, (result.stdout + result.stderr).strip()
+        return answer["result"]["result"], ""
+
+    def expect(self, name: str, actual: object, expected: object, output: str) -> None:
+        if output:
+            self.failures.append(f"{name}: the request failed:\n  {output[:600]}")
+            print(f"✗ {name}")
+        elif actual != expected:
+            self.failures.append(f"{name}:\n  actual:   {actual!r}\n  expected: {expected!r}")
+            print(f"✗ {name}")
+        else:
+            print(f"✓ {name}")
+
+    def hover(self, compile: Compile, name: str, offset: int, expected: tuple[str, str], contents: str | None = None) -> None:
+        result, output = self.rpc(compile, "display/hover", offset, contents)
+        actual = None
+        if result is not None:
+            item = result["item"]
+            field = item["args"].get("field") if isinstance(item.get("args"), dict) else None
+            actual = (field["name"], shown(field["type"])) if field is not None else (item["kind"], json.dumps(item.get("args"))[:200])
+        self.expect(name, actual, expected, output)
+
+    def nothing(self, compile: Compile, name: str, offset: int) -> None:
+        """A hover that finds nothing at the cursor: Haxe answers with no item, and prints no error."""
+        result, output = self.rpc(compile, "display/hover", offset)
+        self.expect(name, result, None, output)
+
+    def completion(self, compile: Compile, name: str, offset: int, expected: set[str], contents: str | None = None) -> None:
+        result, output = self.rpc(compile, "display/completion", offset, contents)
+        actual = None if result is None else {item["args"]["field"]["name"] for item in result["items"] if item["kind"] == "ClassField"}
+        self.expect(name, actual, expected, output)
+
+    def signature(self, compile: Compile, name: str, offset: int, expected: tuple[str, int], contents: str | None = None) -> None:
+        result, output = self.rpc(compile, "display/signatureHelp", offset, contents)
+        actual = None
+        if result is not None:
+            signature = result["signatures"][result["activeSignature"]]
+            label = shown({"kind": "TFun", "args": {"args": signature["args"], "ret": signature["ret"]}})
+            actual = (label, result["activeParameter"])
+            if not signature.get("documentation", "").strip().startswith("Pass the value that WordPress filters"):
+                actual = (label, result["activeParameter"], "no documentation")
+        self.expect(name, actual, expected, output)
+
+    def locations(self, compile: Compile, name: str, method: str, offset: int, expected: set[Location], retype: bool = True) -> None:
+        result, output = self.rpc(compile, method, offset, retype=retype)
+        actual = None if result is None else {covered(item["file"], item["range"]) for item in result}
+        self.expect(name, actual, expected, output)
+
+    def legacy_usages(self, compile: Compile, name: str, offset: int, expected: set[Location]) -> None:
+        """Usages in the command-line form, which defines no `display`; Haxe writes `<pos>path:line: characters a-b</pos>`."""
+        result = self.run(compile, f"{compile.file}@{offset}@usage")
+        positions = re.findall(r"<pos>(.+?):(\d+): characters (\d+)-(\d+)</pos>", result.stderr)
+        actual = None
+        if positions or result.returncode == 0:
+            actual = set()
+            for file, line, start, end in positions:
+                text = Path(file).resolve().read_text(encoding="utf-8").splitlines()[int(line) - 1]
+                actual.add((Path(file).resolve().relative_to(ROOT).as_posix(), int(line), text[int(start) - 1 : int(end) - 1]))
+        self.expect(name, actual, expected, "" if actual is not None else (result.stdout + result.stderr).strip())
+
+    def diagnostics(self, compile: Compile) -> None:
+        result, output = self.rpc(compile, "display/diagnostics")
+        self.expect("diagnostics: the plugin has no problem", result, [], output)
+        broken = SOURCE.replace(ENTRY_2, MISTAKE)
+        result, output = self.rpc(compile, "display/diagnostics", contents=broken)
+        first = ERROR.match(output.splitlines()[0]) if result is None and output else None
+        actual = None
+        if first is not None:
+            text = broken.splitlines()[int(first["line"]) - 1][int(first["start"]) - 1 : int(first["end"]) - 1]
+            actual = (first["path"], int(first["line"]), text, first["message"])
+        expected = (SITE_PATH, line_of(SITE, ENTRY_2), "countInit", MISTAKE_MESSAGE)
+        self.expect("diagnostics: a filter callback without the filtered value", actual, expected, "" if actual else output or repr(result))
+
+
+def load_editor_entry_test() -> ModuleType:
+    """test-editor-entry.py, whose `arguments` are PluginEditorBuild.compile's and whose `lix_haxe` resolves packages/gutenberg's libraries."""
+    spec = importlib.util.spec_from_file_location("editor_entry_test", PACKAGE / "scripts/test-editor-entry.py")
+    if spec is None or spec.loader is None:
+        raise SystemExit("test-editor-entry.py cannot be loaded")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def main() -> None:
+    version = subprocess.run(["haxe", "--version"], text=True, capture_output=True, check=True).stdout.strip()
+    if version != "4.3.7":
+        raise SystemExit(f"the display request test requires Haxe 4.3.7, found {version}")
+    requests = Requests()
+    with tempfile.TemporaryDirectory(prefix="wordpresshx-display-") as raw:
+        # Genes refuses an output path below a symbolic link, such as macOS's /var/folders.
+        scratch = Path(raw).resolve()
+        check_hooks(requests, scratch / "plugin-plan.json")
+        check_blocks(requests, scratch)
+    if requests.failures:
+        raise SystemExit("display requests failed:\n" + "\n".join(requests.failures))
+    print("WordPress.plugin display requests passed: hover, completion, signature help, definitions, usages and diagnostics")
+
+
+def check_hooks(requests: Requests, plan: Path) -> None:
+    probe = Compile("haxe", lambda retype: typing_arguments(plan, retype), ROOT, SITE)
+    site_line = lambda text: line_of(SITE, text)  # noqa: E731
+    filter_title = (SITE_PATH, site_line("public static function filterTitle"), "filterTitle")
+    the_title = ("<api>/wordpresshx/WordPress.hx", line_of(WORDPRESS, "public static final theTitle:"), "theTitle")
+    broken = SOURCE.replace(ENTRY_2, MISTAKE)
+
+    for name, offset, expected, contents in (
+        (
+            "the callback of the 2nd entry",
+            at(ENTRY_2, "filterTitle", 3),
+            ("filterTitle", "(title:String, postId:Int, settings:display.probe.TitleSettings) -> String"),
+            None,
+        ),
+        ("the hook of the 2nd entry", at(ENTRY_2, "theTitle", 3), ("theTitle", "wordpresshx.FilterHook<(title:String, postId:Int) -> String>"), None),
+        ("the callback of the 3rd entry", at(ENTRY_3, "bracket", 3), ("bracket", "(title:String) -> String"), None),
+        ("a Priority constant in the 3rd entry", at(ENTRY_3, "Late", 2), ("Late", "wordpresshx.Priority"), None),
+        ("the CoreHooks hook of the 4th entry", at(ENTRY_4, "theContent", 3), ("theContent", "wordpresshx.FilterHook<(content:String) -> String>"), None),
+        ("the declared hook of the 5th entry", at(ENTRY_5, "orderPaid", 3), ("orderPaid", "wordpresshx.ActionHook<(orderId:Int) -> Void>"), None),
+        ("the route handler", at(ROUTE, "show", 2), ("show", "(id:Int) -> display.probe.Shown"), None),
+        ("the capability of the route's permission", at(ROUTE, "EditPosts", 3), ("EditPosts", "wordpresshx.Capability"), None),
+        ("a sanitize method of the settings page", at(SETTINGS, "cleanSuffix", 3), ("cleanSuffix", "(value:String) -> String"), None),
+        (
+            "the 3rd entry after a callback that does not fit in the 2nd",
+            at(ENTRY_3, "bracket", 3, broken),
+            ("bracket", "(title:String) -> String"),
+            broken,
+        ),
+    ):
+        requests.hover(probe, "hover: " + name, offset, expected, contents)
+
+    requests.completion(probe, "completion: after `Hook.` in the 2nd entry", at(ENTRY_2, "filter(", 0), HOOK_MEMBERS)
+    requests.completion(probe, "completion: after `Hooks.` in the 3rd entry, before its callback", at(ENTRY_3, "theTitle", 0), HOOKS_MEMBERS)
+    typing = SOURCE.replace(ENTRY_3, "Hook.filter(Hooks.)")
+    requests.completion(
+        probe,
+        "completion: after `Hooks.` in an entry being typed, without a callback yet",
+        typing.index("Hook.filter(Hooks.)") + len("Hook.filter(Hooks."),
+        HOOKS_MEMBERS,
+        typing,
+    )
+    unset = SOURCE.replace("\t\tonActivate: Titles.activate\n", "\t\tonActivate: Titles.activate,\n\t\t\n")
+    requests.completion(
+        probe,
+        "completion: the option names that WordPress.plugin does not set yet",
+        unset.index("Titles.activate,\n") + len("Titles.activate,\n\t\t"),
+        OTHER_OPTIONS,
+        unset,
+    )
+
+    requests.signature(probe, "signature help: at the callback of the 2nd entry", at(ENTRY_2, "filterTitle", 0), (FILTER_SIGNATURE, 1))
+    opened = SOURCE.replace(ENTRY_3, "Hook.filter()")
+    requests.signature(
+        probe,
+        "signature help: right after `Hook.filter(` in an entry being typed",
+        opened.index("Hook.filter()") + len("Hook.filter("),
+        (FILTER_SIGNATURE, 0),
+        opened,
+    )
+
+    requests.locations(probe, "definition: the callback of the 2nd entry", "display/definition", at(ENTRY_2, "filterTitle", 3), {filter_title})
+    requests.locations(probe, "definition: the hook of the 3rd entry", "display/definition", at(ENTRY_3, "theTitle", 3), {the_title})
+
+    late = {(SITE_PATH, site_line(ENTRY_3), "Late"), (SITE_PATH, site_line(ENTRY_5), "Late")}
+    bracket = {(SITE_PATH, site_line(ENTRY_3), "bracket"), (SITE_PATH, site_line(ENTRY_4), "bracket")}
+    activate = {(SITE_PATH, site_line(ACTIVATE), "activate")}
+    requests.locations(probe, "usages: Priority.Late", "display/references", at(ENTRY_3, "Late", 2), late)
+    requests.locations(probe, "usages: Titles.bracket", "display/references", at(ENTRY_3, "bracket", 3), bracket)
+    requests.locations(probe, "usages: the activation callback", "display/references", at(ACTIVATE, "activate", 3), activate)
+    requests.legacy_usages(probe, "usages in the command-line form: Priority.Late", at(ENTRY_3, "Late", 2), late)
+    requests.locations(probe, "usages without wphx's init macro: Priority.Late", "display/references", at(ENTRY_3, "Late", 2), late, False)
+
+    exists = plan.exists()
+    requests.expect("no display request writes the plugin plan", exists, False, "")
+    requests.diagnostics(probe)
+
+
+def check_blocks(requests: Requests, scratch: Path) -> None:
+    plan = scratch / "shop-plan.json"
+    server = Compile("haxe", lambda retype: shop_server_arguments(plan), SHOP, SHOP_SITE)
+    requests.hover(
+        server,
+        "server compile: hover on the hook callback of a plugin with blocks and editor entries",
+        at("Hook.action(Hooks.init, Orders.sync)", "sync", 2, SHOP_SOURCE),
+        ("sync", "() -> Void"),
+    )
+    requests.hover(
+        server,
+        "server compile: hover on a dynamic block's render function",
+        at("render: BannerView.render", ".render", 3, SHOP_SOURCE),
+        ("render", "(banner:shop.Banner) -> wordpress.hx.hxx.ServerMarkup"),
+    )
+    requests.completion(
+        server, "server compile: completion after `Blocks.`", at("Blocks.dynamicBlock(Banner", "dynamicBlock", 0, SHOP_SOURCE), BLOCKS_MEMBERS
+    )
+    requests.nothing(server, "server compile: hover on blank space in a block's options", at('\t\t\t\ttitle: "Banner"', "title", -1, SHOP_SOURCE))
+    requests.nothing(server, "server compile: hover on a block's category", at("category: Widgets", "Widgets", 3, SHOP_SOURCE))
+    requests.nothing(server, "server compile: hover on an editor entry's view", at("Editor.sidebar(Panel.render", "render", 2, SHOP_SOURCE))
+    exists = plan.exists()
+    requests.expect("server compile: no display request writes the plugin plan", exists, False, "")
+
+    editor_entry = load_editor_entry_test()
+    # The project API and the editor entry, where wphx materializes them for the editor compile.
+    api = scratch / "api"
+    shutil.copytree(API, api)
+    output = scratch / "editor"
+    (output / "tsx").mkdir(parents=True)
+    (output / "metadata").mkdir()
+    editor = Compile(editor_entry.lix_haxe(), lambda retype: editor_entry.arguments("shop.Site", api, output, False), GUTENBERG, SHOP_SITE)
+    category = "category: Widgets"
+    requests.hover(
+        editor,
+        "editor compile: hover on a block's edit view",
+        at("edit: BannerEditor.edit", ".edit", 3, SHOP_SOURCE),
+        ("edit", "(props:wordpress.hx.gutenberg.block.EditProps<shop.Banner>) -> wordpress.hx.gutenberg.browser.BrowserNode"),
+    )
+    requests.hover(
+        editor, "editor compile: hover on a block's category", at(category, "Widgets", 3, SHOP_SOURCE), ("Widgets", "wordpress.hx.gutenberg.block.BlockCategory")
+    )
+    extensions_output = scratch / "extensions"
+    (extensions_output / "tsx").mkdir(parents=True)
+    (extensions_output / "metadata").mkdir()
+    extensions = Compile(
+        editor_entry.lix_haxe(), lambda retype: editor_entry.arguments("shop.Site", api, extensions_output, True), GUTENBERG, SHOP_SITE
+    )
+    requests.hover(
+        extensions,
+        "editor extensions compile: hover on a sidebar's view",
+        at("Editor.sidebar(Panel.render", "render", 2, SHOP_SOURCE),
+        ("render", "() -> wordpress.hx.gutenberg.react.ReactNode"),
+    )
+    requests.locations(
+        editor,
+        "editor compile: definition of a block's category",
+        "display/definition",
+        at(category, "Widgets", 3, SHOP_SOURCE),
+        # Haxe's range for an enum abstract value is its whole declaration.
+        {("<gutenberg>/src/wordpress/hx/gutenberg/block/BlockCategory.hx", line_of(BLOCK_CATEGORY, WIDGETS), WIDGETS)},
+    )
+
+
+if __name__ == "__main__":
+    main()
+    sys.exit(0)

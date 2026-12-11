@@ -53,9 +53,9 @@ declaration of the other kind, a callback that does not fit the contract, a
 duplicate registration, one hook declared by two fields, and a hook reference
 made without Hook.declareFilter, which the registration checks again. A
 registration also fails for a `hooks` value that is not an array literal, a
-hook field that is not a hook, and a callback that is a variable, is in a
-module's secondary class, has a type parameter, or has a parameter without a
-type.
+hook field that is not a hook, a missing callback, and a callback that is a
+variable, is in a module's secondary class, has a type parameter, or has a
+parameter without a type.
 
 Settings pages are checked the same way: the positive fixture must produce
 test/project-api/expected/settings-plan.json (two settings classes, one with
@@ -351,6 +351,20 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "decorate",
         "WPHX7027: `Hook.filter` callback `negative.PrivateCallback.decorate` is not `public`. Fix: Declare it as "
         "`public static function decorate`.",
+    ),
+    # The callback is optional in the macro's signature only so that an editor can complete an entry still being typed.
+    "HookWithoutCallback": (
+        6,
+        "Hook.filter(Hooks.theTitle)",
+        "WPHX7121: `Hook.filter` registers no callback on `Hooks.theTitle`. Fix: Pass the public static method that "
+        "WordPress calls as the second argument, such as `Hook.filter(Hooks.theTitle, Titles.decorate)`.",
+    ),
+    # The fix keeps the priority that the entry was written with.
+    "HookWithoutCallbackPriority": (
+        6,
+        "Hook.filter(Hooks.theTitle, null, Priority.Late)",
+        "WPHX7121: `Hook.filter` registers no callback on `Hooks.theTitle`. Fix: Pass the public static method that "
+        "WordPress calls as the second argument, such as `Hook.filter(Hooks.theTitle, Titles.decorate, Priority.Late)`.",
     ),
     "RuntimePriority": (
         8,

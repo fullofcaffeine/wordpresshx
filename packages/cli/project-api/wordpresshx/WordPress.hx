@@ -313,9 +313,7 @@ final class Blocks {
 
 	/** An earlier saved form of a static block, listed only in its `deprecations`. */
 	public static macro function deprecated(attributes:Expr, options:Expr):Expr {
-		return
-			PluginErrors.DeprecatedOutsideStaticBlock.fail("`Blocks.deprecated` is called outside the `deprecations` of a `Blocks.staticBlock`, so it describes no block",
-				Context.currentPos());
+		return WordPress.deprecatedOutsideBlock(attributes, options);
 	}
 }
 
@@ -444,11 +442,43 @@ final class HookRegistration {
 	accept a prefix of the hook's arguments.
 **/
 final class Hook {
-	public static macro function action(hook:Expr, callback:Expr, ?priority:Expr):ExprOf<HookRegistration> {
+	/**
+		Run `callback` when WordPress fires the action `hook`:
+
+		```haxe
+		Hook.action(Hooks.init, Site.onInit)
+		```
+
+		`hook` is a field of `Hooks` or `CoreHooks`, or one that
+		`Hook.declareAction` initializes. `callback` is required: an entry
+		without one is the error `WPHX7121`. It is a public static method
+		that takes the action's arguments, or only the first ones, then
+		optionally settings classes, and returns `Void`. `priority` is an
+		`Int` literal or a `Priority` constant; it is `Priority.Default`, 10,
+		when left out.
+	**/
+	public static macro function action(hook:ExprOf<ActionHook<haxe.Constraints.Function>>, ?callback:ExprOf<haxe.Constraints.Function>,
+			?priority:ExprOf<Priority>):ExprOf<HookRegistration> {
 		return WordPress.collectHook(false, hook, callback, priority);
 	}
 
-	public static macro function filter(hook:Expr, callback:Expr, ?priority:Expr):ExprOf<HookRegistration> {
+	/**
+		Pass the value that WordPress filters with `hook` through `callback`:
+
+		```haxe
+		Hook.filter(Hooks.theTitle, Titles.decorate, Priority.Late)
+		```
+
+		`hook` is a field of `Hooks` or `CoreHooks`, or one that
+		`Hook.declareFilter` initializes. `callback` is required: an entry
+		without one is the error `WPHX7121`. It is a public static method
+		that takes the filtered value, then the filter's other arguments or
+		only the first ones, then optionally settings classes, and returns the
+		filtered value's type. `priority` is an `Int` literal or a `Priority`
+		constant; it is `Priority.Default`, 10, when left out.
+	**/
+	public static macro function filter(hook:ExprOf<FilterHook<haxe.Constraints.Function>>, ?callback:ExprOf<haxe.Constraints.Function>,
+			?priority:ExprOf<Priority>):ExprOf<HookRegistration> {
 		return WordPress.collectHook(true, hook, callback, priority);
 	}
 
@@ -958,8 +988,13 @@ final class WordPress {
 	**/
 	public static macro function plugin(?options:ExprOf<PluginOptions>):ExprOf<PluginDefinition> {
 		final position = Context.currentPos();
+		// The editor compile reads only `blocks` and `editor`, also in a display request: it types their options
+		// through the Gutenberg builder, which gives them their types.
 		if (isEditorCompile()) {
 			return editorPlugin(options, position);
+		}
+		if (isDisplayRequest()) {
+			return displayedPlugin(options);
 		}
 		final local = Context.getLocalClass();
 		final declaredIn = local == null ? "" : local.get().pack.concat([local.get().name]).join(".");
@@ -1250,6 +1285,10 @@ final class WordPress {
 		stubbed module.
 	**/
 	static function checkStubUse(types:Array<ModuleType>):Void {
+		// A display request that finds nothing at the cursor, and every usages request, reach this with code typed as written.
+		if (isDisplayRequest()) {
+			return;
+		}
 		final roots = Context.definedValue("wordpress-hx-source-roots");
 		final sourceRoots = roots == null ? [] : roots.split(",");
 		for (type in types) {
@@ -1392,6 +1431,74 @@ final class WordPress {
 		return Context.defined("wordpress-hx-editor");
 	}
 
+	/**
+		Whether this compile answers an editor's display request (`haxe
+		--display`): hover, completion, signature help, a definition, or the
+		usages of a name. Such a compile does not inline (so `Priority.Late`
+		is a field access, not a constant), and except for usages and
+		implementations it stops once it has typed the expression at the
+		cursor and skips the bodies and field initializers of the other
+		modules (so `ClassField.expr()` is null there, as for every `Hooks`
+		field). The declarations of
+		`WordPress.plugin` therefore neither check nor collect in one
+		(`displayedPlugin`, `displayed`). A usages request defines no
+		`display` when it is written as `file@offset@usage`, so the request's
+		kind decides. The editor's diagnostics request has no kind: it is a
+		full compile, and runs every check, as `wphx check` does.
+	**/
+	static function isDisplayRequest():Bool {
+		return switch Context.getDisplayMode() {
+			case None: false;
+			case _: true;
+		};
+	}
+
+	/**
+		`WordPress.plugin` in a display request of a server compile: the
+		options typed as `PluginOptions`, so that the editor completes option
+		names, and each declaration in a list types the arguments that the
+		server compile owns (`displayed`): all of a hook, route or settings
+		page, a block's attributes class and its `render` and `load`, and
+		nothing of an editor entry. Nothing is collected, checked or
+		written. The editor compile keeps `editorPlugin`, which types the
+		`blocks` and `editor` entries through the Gutenberg builder, so that
+		their options have their types there.
+	**/
+	static function displayedPlugin(options:Null<Expr>):Expr {
+		final definition = macro({target: wordpresshx.WordPress.WordPressTarget.Plugin} : wordpresshx.WordPress.PluginDefinition);
+		if (options == null || isNullLiteral(options)) {
+			return definition;
+		}
+		return macro {
+			final options:wordpresshx.WordPress.PluginOptions = $options;
+			$definition;
+		};
+	}
+
+	/**
+		A declaration in a display request: each written argument typed as a
+		statement, then `marker`, the value the declaration has in a build.
+		The arguments keep the editor's cursor, so the request finds it in
+		any of them; an absent optional argument is left out.
+	**/
+	static function displayed(arguments:Array<Null<Expr>>, marker:Expr):Expr {
+		final statements = [
+			for (argument in arguments)
+				if (argument != null && !isNullLiteral(argument)) argument
+		];
+		statements.push(marker);
+		return macro $b{statements};
+	}
+
+	/** The values of the fields `names` of `options`, an object literal; none for options of another shape. */
+	static function optionValues(options:Null<Expr>, names:Array<String>):Array<Null<Expr>> {
+		return switch options == null ? null : options.expr {
+			case EObjectDecl(fields): [for (field in fields) if (names.indexOf(field.field) >= 0) field.expr];
+			case EDisplay(inner, _) | EParenthesis(inner): optionValues(inner, names);
+			case _: [];
+		};
+	}
+
 	/** `<entry package>.editor`, the browser package of the views. */
 	static function editorPackage(position:Position):String {
 		final parts = requiredDefine("wordpress-hx-entry-point", position).split(".");
@@ -1483,6 +1590,22 @@ final class WordPress {
 	}
 
 	/**
+		`Blocks.deprecated` typed as a macro call, which is outside the
+		`deprecations` of a `Blocks.staticBlock`: the editor compile replaces
+		each call there before typing (`deprecationsForBuilder`). In a display
+		request, where `deprecations` is typed as written, it types its
+		arguments.
+	**/
+	public static function deprecatedOutsideBlock(attributes:Expr, options:Expr):Expr {
+		if (isDisplayRequest()) {
+			return displayed([attributes, options], macro null);
+		}
+		return
+			PluginErrors.DeprecatedOutsideStaticBlock.fail("`Blocks.deprecated` is called outside the `deprecations` of a `Blocks.staticBlock`, so it describes no block",
+				Context.currentPos());
+	}
+
+	/**
 		One `Blocks.dynamicBlock` or `Blocks.staticBlock` call. Both compiles
 		read the attributes class and derive the name. The server compile also
 		reads the attributes as a record and the render function; the editor
@@ -1490,6 +1613,10 @@ final class WordPress {
 		the browser registration to the Gutenberg block builder.
 	**/
 	public static function collectBlock(isDynamic:Bool, attributesExpr:Expr, optionsExpr:Expr):Expr {
+		if (isDisplayRequest() && !isEditorCompile()) {
+			// What the server compile owns: the attributes and the server functions. The editor compile types the rest.
+			return displayed([attributesExpr].concat(optionValues(optionsExpr, ["render", "load"])), macro wordpresshx.WordPress.BlockRegistration.collected);
+		}
 		final label = isDynamic ? "Blocks.dynamicBlock" : "Blocks.staticBlock";
 		final blocks = blockCollection;
 		if (blocks == null) {
@@ -2270,6 +2397,10 @@ final class WordPress {
 		the editor script, where a wrong type is an error at the member.
 	**/
 	public static function collectEditorEntry(kind:PluginEditorKind, target:Expr, optionsExpr:Null<Expr>):Expr {
+		if (isDisplayRequest() && !isEditorCompile()) {
+			// An editor entry is browser code, which only the editor compile types.
+			return macro wordpresshx.WordPress.EditorRegistration.collected;
+		}
 		final label = "Editor." + kind;
 		final entries = editorCollection;
 		if (entries == null) {
@@ -3142,6 +3273,9 @@ final class WordPress {
 	}
 
 	public static function collectSettingsPage(settingsExpr:Expr, options:Null<Expr>):Expr {
+		if (isDisplayRequest()) {
+			return displayed([settingsExpr, options], macro wordpresshx.WordPress.SettingsPageRegistration.collected);
+		}
 		final position = Context.currentPos();
 		final pages = settingsPageCollection;
 		if (pages == null) {
@@ -4249,13 +4383,32 @@ final class WordPress {
 		};
 	}
 
-	public static function collectHook(isFilter:Bool, hook:Expr, callback:Expr, priority:Null<Expr>):Expr {
+	/**
+		One `Hook.action` or `Hook.filter` call. The callback is optional in
+		the macro's signature only so that an editor can complete the hook
+		while the entry has no callback yet: Haxe refuses a macro call that
+		lacks a required argument before the macro runs.
+	**/
+	public static function collectHook(isFilter:Bool, hook:Expr, callback:Null<Expr>, priority:Null<Expr>):Expr {
+		if (isDisplayRequest()) {
+			final typedPriority = priority == null
+				|| isNullLiteral(priority) ? null : macro @:pos(priority.pos) ($priority : wordpresshx.WordPress.Priority);
+			return displayed([hook, callback, typedPriority], macro wordpresshx.WordPress.HookRegistration.collected);
+		}
 		final label = isFilter ? "Hook.filter" : "Hook.action";
 		final position = Context.currentPos();
 		final hooks = hookCollection;
 		if (hooks == null) {
 			PluginErrors.DeclarationOutsideList.fail("`" + label + "` is called outside the `hooks` of `WordPress.plugin`, so it registers nothing", label,
 				"hooks", position);
+		}
+		if (callback == null || isNullLiteral(callback)) {
+			final written = PluginError.quote(ExprTools.toString(hook));
+			// The fix keeps a priority that the author wrote.
+			final writtenPriority = priority == null
+				|| isNullLiteral(priority) ? "" : ", " + PluginError.quote(ExprTools.toString(priority));
+			final example = label + "(" + written + ", " + (isFilter ? "Titles.decorate" : "Site.onInit") + writtenPriority + ")";
+			PluginErrors.HookWithoutCallback.fail("`" + label + "` registers no callback on `" + written + "`", example, position);
 		}
 		final contract = hookContract(hook, isFilter, label);
 		if (contract.isFilter != isFilter) {
@@ -4341,6 +4494,11 @@ final class WordPress {
 	}
 
 	public static function collectRoute(method:String, pathExpr:Expr, permissionExpr:Null<Expr>, handlerExpr:Null<Expr>):Expr {
+		if (isDisplayRequest()) {
+			final permission = permissionExpr == null
+				|| isNullLiteral(permissionExpr) ? null : macro @:pos(permissionExpr.pos) ($permissionExpr : wordpresshx.WordPress.Permission);
+			return displayed([pathExpr, permission, handlerExpr], macro wordpresshx.WordPress.RestRoute.collected);
+		}
 		final label = "Rest." + method.toLowerCase();
 		final position = Context.currentPos();
 		final routes = routeCollection;
@@ -4447,12 +4605,10 @@ final class WordPress {
 		PATH, which the build's PHP quality gate also runs. `RestRules.check`
 		reads the pattern's groups but not every PCRE rule: with `[z-a]` or
 		`x{2,1}` preg_match fails on every request, so the route would never
-		match. Skipped while an editor asks for completion.
+		match. An editor's display request collects no route, so it never
+		runs `php` (`isDisplayRequest`).
 	**/
 	static function checkRoutePattern(shownPath:String, template:String, route:String, position:Position):Void {
-		if (Context.defined("display")) {
-			return;
-		}
 		final subject = shownPath + " has a pattern of its own, which the build compiles with `php` as WordPress does, but `php`";
 		final process = try {
 			new Process("php", ["-n", "-r", PREG_CHECK, "--", route]);
@@ -5634,6 +5790,10 @@ final class WordPress {
 		the type of the initialized field gives, and make the hook reference.
 	**/
 	public static function declareHook(isFilter:Bool, name:Expr):Expr {
+		if (isDisplayRequest()) {
+			return
+				isFilter ? macro @:privateAccess new wordpresshx.WordPress.FilterHook($name) : macro @:privateAccess new wordpresshx.WordPress.ActionHook($name);
+		}
 		final label = isFilter ? "Hook.declareFilter" : "Hook.declareAction";
 		final other = isFilter ? "Hook.declareAction" : "Hook.declareFilter";
 		final position = Context.currentPos();
@@ -6844,6 +7004,10 @@ final class WordPress {
 	}
 
 	static function checkMarkupBoundary(pack:String, types:Array<ModuleType>):Void {
+		// A display request that finds nothing at the cursor, and every usages request, reach this with code typed as written.
+		if (isDisplayRequest()) {
+			return;
+		}
 		final roots = Context.definedValue("wordpress-hx-source-roots");
 		final sourceRoots = roots == null ? [] : roots.split(",");
 		for (type in types) {
