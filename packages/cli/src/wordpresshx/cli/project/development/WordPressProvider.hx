@@ -136,6 +136,13 @@ class WordPressProvider {
 					mode: PRIVATE_FILE_MODE,
 					flag: "wx"
 				});
+		} catch (failure:CliFailure) {
+			// Only the plugin copy reads project files (ProjectFiles) here.
+			removeRuntimeFiles(composePath, pluginPath, bootstrapPath, pluginDirectory, generationsDirectory);
+			if (site != null) {
+				site.release();
+			}
+			return invalid("could not copy the published plugin for the site: " + failure.message);
 		} catch (_:Exception) {
 			removeRuntimeFiles(composePath, pluginPath, bootstrapPath, pluginDirectory, generationsDirectory);
 			if (site != null) {
@@ -173,8 +180,8 @@ class WordPressProvider {
 				generationsDirectory, site, done),
 			leftWithoutCleanup: left,
 			adminLogin: adminLogin,
-			publishPlugin: live == null ? null : current -> publishPlugin(live, current)
-		};
+			publishPlugin: live == null
+			|| deployablePlugin == null ? null : current -> publishPlugin(live, deployablePlugin.entry, current)};
 	}
 
 	/**
@@ -182,10 +189,14 @@ class WordPressProvider {
 		(PluginGenerations), before the browser reloads. A failure leaves the
 		site on its previous copy.
 	**/
-	static function publishPlugin(generations:PluginGenerations, project:DevelopmentProject):Void {
+	static function publishPlugin(generations:PluginGenerations, entry:String, project:DevelopmentProject):Void {
 		final plugin = project.deployablePlugin;
 		if (plugin == null) {
 			throw PluginGenerations.failure("the project no longer declares the plugin that the site runs");
+		}
+		if (plugin.entry != entry) {
+			// The site links and activates the folder and main file it started with.
+			throw PluginGenerations.failure("the plugin's slug changed from the one the site started with; stop wphx dev and start it again");
 		}
 		try {
 			generations.deploy(project.root, plugin.relativeDirectory);

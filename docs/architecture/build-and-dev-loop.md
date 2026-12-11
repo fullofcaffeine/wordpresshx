@@ -280,10 +280,15 @@ opcache keys), so a request loads one copy throughout. WordPress supports
 symbolically linked plugins (`wp_register_plugin_realpath`), so plugin
 basenames, URLs and activation hooks stay those of `<slug>/<slug>.php`, and
 Apache serves static files through the link. A copy is removed a minute after
-a newer one replaced it, and the directory when the site stops. A failed copy
-leaves `current` unchanged, reports `WPHX2335`, and skips the reload. The
-ownership transaction, its journal and its recovery are unchanged; the copy is
-taken only from a committed generation.
+a newer one replaced it (by the first publish after that), and the directory
+when the site stops; a copy is renamed away before its removal, so a `g-` name
+always holds a complete copy. A failed copy leaves `current` unchanged,
+reports `WPHX2335`, skips the reload, and is tried again after the next build.
+The ownership transaction, its journal and its recovery are unchanged. The
+copy is read from `build/` after this `wphx dev`'s own publish has committed
+and `DevelopmentPlugin` has compared the plugin's PHP and `block.json` with
+the build's emission; a `wphx build` or `wphx clean` run from another terminal
+at that moment could still change what it reads.
 
 Rejected, with the evidence that decided:
 
@@ -307,8 +312,9 @@ Rejected, with the evidence that decided:
   started before the signal, and opcache still revalidates files one at a time.
 
 Without `opcache.revalidate_path`, opcache keeps the main file that it compiled
-through the old link target and never serves a newer copy; without clearing the
-realpath cache, each Apache worker keeps an older copy for up to two minutes.
+through the old link target and serves that copy until the copy is removed,
+after which loading the plugin fails; without clearing the realpath cache, each
+Apache worker keeps an older copy for up to two minutes.
 `packages/cli/scripts/test-dev-plugin-generations.py` checks the decision with
 the real deploy code and MU adapter in the pinned image under continuous
 requests, and `scripts/scaffold/test-plugin-production.py` checks the mounts,

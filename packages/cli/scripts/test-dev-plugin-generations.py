@@ -25,9 +25,13 @@ requests arrive without pause:
 
 It requires that every response names one generation in all five files, that
 each published generation reaches the requests that start a little later,
-that a failed copy leaves the previous generation live, that replaced copies
-are removed after their retention time, and that Apache serves the plugin's
-static files through the link. On the earlier wphx, which mounted
+that a copy that fails while reading, while writing the copy, or while
+replacing `current` leaves the previous generation live and nothing behind,
+that replaced copies are removed after their retention time, that a removal
+that fails neither fails the publish nor leaves a partial copy under a name a
+later publish reuses, and that Apache serves the plugin's static files
+through the link. Run it as a user other than root, for whom a read-only
+folder is read-only. On the earlier wphx, which mounted
 build/wordpress/<slug> and replaced its files one at a time, most requests
 made during a publish mixed two generations or failed.
 
@@ -56,7 +60,13 @@ WORDPRESS_IMAGE = (
 SLUG = "stand"
 CONTAINER_ROOT = "/opt/wordpresshx/plugin"
 PUBLISHES = 16
-FAILED_PUBLISH = 8  # this publish's folder holds a symbolic link, which the copy refuses
+# Publishes that must fail and leave the previous generation live: the step, what fails, and the plugin
+# generation that the step writes to the build folder.
+FAILED_PUBLISHES = {
+    6: ("the plugin folder holds a symbolic link, which the copy refuses before it writes", 6),
+    9: ("the copies' folder is read-only, so the new copy cannot be written", 9),
+    12: ("the copies' folder is read-only, so the file that names the live copy cannot be replaced", 10),
+}
 RETENTION_MS = 1500
 CLIENTS = 8
 VISIBLE_WITHIN = 2.0  # seconds after a deploy returns, every new request runs that generation
@@ -175,6 +185,15 @@ def generation_of(response: dict[str, object]) -> int:
     return int(str(response["main"])[1:])
 
 
+def assert_complete(copy: Path, generation: int) -> None:
+    """A copy holds exactly that generation's files, readable by the container's web server."""
+    assert sorted(str(path.relative_to(copy)) for path in copy.rglob("*") if path.is_file()) == sorted(plugin_files(generation)), copy.name
+    for relative, text in plugin_files(generation).items():
+        assert (copy / relative).read_text() == text, (copy.name, relative)
+    for path in [copy, *copy.rglob("*")]:
+        assert (path.stat().st_mode & 0o777) == (0o755 if path.is_dir() else 0o644), path
+
+
 def run(root: Path) -> dict[str, object]:
     program = root / "program/main.js"
     subprocess.run(
@@ -241,22 +260,34 @@ def run(root: Path) -> dict[str, object]:
         for thread in threads:
             thread.start()
         time.sleep(1.0)
-        requested: dict[int, float] = {}  # when the deploy began: no request before it runs that generation
-        deployed: dict[int, float] = {}  # when it returned
-        failed_reply = ""
-        for generation in range(1, PUBLISHES + 1):
-            write_plugin(project / plugin_folder, generation)
-            if generation == FAILED_PUBLISH:
-                os.symlink("render.php", project / plugin_folder / "linked.php")
-                failed_reply = deployer.deploy()
-                assert failed_reply.startswith("failed WPHX"), failed_reply
-                time.sleep(VISIBLE_WITHIN + 1.5)
+        deployed: dict[int, float] = {}  # when each deploy returned
+        failures: list[str] = []
+        last_live = 0
+        for step in range(1, PUBLISHES + 1):
+            failure = FAILED_PUBLISHES.get(step)
+            write_plugin(project / plugin_folder, step if failure is None else failure[1])
+            if failure is None:
+                names[step] = deployer.deploy()
+                deployed[step] = time.monotonic()
+                last_live = step
+                time.sleep(0.4)
                 continue
-            requested[generation] = time.monotonic()
-            names[generation] = deployer.deploy()
-            deployed[generation] = time.monotonic()
+            if step == 6:
+                os.symlink("render.php", project / plugin_folder / "linked.php")
+            else:
+                if step == 12:
+                    assert (generations / names[failure[1]]).is_dir(), "the copy of that generation should still exist"
+                generations.chmod(0o555)
+            try:
+                reply = deployer.deploy()
+            finally:
+                generations.chmod(0o755)
+            assert reply.startswith("failed "), (failure[0], reply)
+            assert (generations / "current").read_text() == names[last_live] + "\n", failure[0]
+            assert not [path.name for path in generations.iterdir() if path.name.startswith(".")], failure[0]
+            failures.append(reply)
             time.sleep(0.4)
-        time.sleep(VISIBLE_WITHIN + 0.5)
+        time.sleep(VISIBLE_WITHIN + 1.5)
         stop.set()
         for thread in threads:
             thread.join()
@@ -277,16 +308,12 @@ def run(root: Path) -> dict[str, object]:
             seen = {generation_of(response) for response in started_between(at + VISIBLE_WITHIN, float("inf"))}
             assert seen and min(seen) >= generation, f"g{generation} was not live {VISIBLE_WITHIN} s after its deploy: {sorted(seen)}"
 
-        def assert_settled(generation: int, start: float, end: float) -> None:
-            settled = started_between(start, end)
-            assert settled, f"no request started while g{generation} was live"
-            assert {generation_of(response) for response in settled} == {generation}, (generation, settled[:3])
-            assert {response["folder"] for response in settled} == {f"{CONTAINER_ROOT}/{names[generation]}"}, generation
-
-        # The failed copy left the previous generation live until the next deploy. A client thread notes the time
-        # before it sends, and may send a little later, so the window ends early.
-        assert_settled(FAILED_PUBLISH - 1, deployed[FAILED_PUBLISH - 1] + VISIBLE_WITHIN, requested[FAILED_PUBLISH + 1] - 0.5)
-        assert_settled(PUBLISHES, deployed[PUBLISHES] + VISIBLE_WITHIN, float("inf"))
+        # No request ran a generation whose publish failed.
+        served = {generation_of(response) for _, response in results}
+        assert not served & {6, 9}, sorted(served)
+        settled = started_between(deployed[PUBLISHES] + VISIBLE_WITHIN, float("inf"))
+        assert settled, "no request started after the last generation had become live"
+        assert {response["folder"] for response in settled} == {f"{CONTAINER_ROOT}/{names[PUBLISHES]}"}, settled[:3]
 
         live = names[PUBLISHES]
         assert (generations / "current").read_text() == live + "\n"
@@ -305,24 +332,48 @@ def run(root: Path) -> dict[str, object]:
         assert not [name for name in kept if name.startswith(".")], kept
         for generation, name in names.items():
             if name in kept:
-                copy = generations / name
-                assert sorted(str(path.relative_to(copy)) for path in copy.rglob("*") if path.is_file()) == sorted(plugin_files(generation)), name
-                for path in [copy, *copy.rglob("*")]:
-                    assert (path.stat().st_mode & 0o777) == (0o755 if path.is_dir() else 0o644), path
+                assert_complete(generations / name, generation)
+        replaced_kept = len([name for name in kept if name.startswith("g-")]) - 1
+
+        # A copy whose removal fails: the publish that removes it still succeeds, and the copy loses its name
+        # first, so that a later publish of the same files writes a complete copy again.
+        stubborn = generations / names[PUBLISHES - 1] / "includes"
+        stubborn.chmod(0o555)
+        write_plugin(project / plugin_folder, PUBLISHES + 1)
+        try:
+            names[PUBLISHES + 1] = deployer.deploy()
+            assert names[PUBLISHES + 1].startswith("g-"), names[PUBLISHES + 1]
+            assert (generations / "current").read_text() == names[PUBLISHES + 1] + "\n"
+            assert not (generations / names[PUBLISHES - 1]).exists()
+            leftovers = [path for path in generations.iterdir() if path.name.startswith(".remove-")]
+            assert len(leftovers) == 1, leftovers
+        finally:
+            for path in generations.glob(".remove-*/includes"):
+                path.chmod(0o755)
+            if stubborn.exists():
+                stubborn.chmod(0o755)
+        write_plugin(project / plugin_folder, PUBLISHES - 1)
+        assert deployer.deploy() == names[PUBLISHES - 1]
+        assert_complete(generations / names[PUBLISHES - 1], PUBLISHES - 1)
+        assert not [path.name for path in generations.iterdir() if path.name.startswith(".")]
+        reverted = fetch(url)
+        assert reverted.get("main") == f"g{PUBLISHES - 1}" and reverted.get("json") == f"g{PUBLISHES - 1}", reverted
         return {
             "requests": len(results),
-            "publishes": PUBLISHES - 1,
-            "failedPublish": failed_reply,
-            "replacedCopiesKept": len([name for name in kept if name.startswith("g-")]) - 1,
+            "publishes": PUBLISHES - len(FAILED_PUBLISHES),
+            "failedPublishes": failures,
+            "replacedCopiesKept": replaced_kept,
         }
     finally:
         stop.set()
         deployer.close()
-        docker("rm", "--force", container, check=False)
+        docker("rm", "--force", "--volumes", container, check=False)
         docker("volume", "rm", "--force", volume, check=False)
 
 
 def main() -> None:
+    if os.geteuid() == 0:
+        raise SystemExit("run this check as a user other than root: it makes folders read-only to make copies fail")
     parent = Path(tempfile.gettempdir()).resolve()
     root = Path(tempfile.mkdtemp(prefix="wordpresshx-plugin-generations.", dir=parent))
     try:

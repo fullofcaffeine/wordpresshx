@@ -32,9 +32,12 @@ import wordpresshx.cli.project.ProjectJson;
 	host until the folder is listed again, while it shows a replaced file at
 	once.
 
-	A copy is removed a minute (`retentionMs`) after a newer one replaced it,
-	so that a request still running on it can finish. The digest in the name covers each
-	file's path and bytes, so one name always holds the same files.
+	A replaced copy stays for a minute (`retentionMs`), so that a request still
+	running on it can finish; the first deploy after that removes it. The
+	digest in the name covers each file's path and bytes, and a folder holds a
+	`g-` name only while it is complete: it gets the name after its last file
+	is written and loses it, by a rename, before its removal starts. So a
+	deploy can reuse a copy of the same name.
 **/
 class PluginGenerations {
 	public static inline final CONTAINER_ROOT = "/opt/wordpresshx/plugin";
@@ -108,17 +111,31 @@ class PluginGenerations {
 		}
 		replaced.remove(name);
 		live = name;
-		final expired = [for (old => since in replaced) if (now - since >= retentionMs) old];
-		for (old in expired) {
-			replaced.remove(old);
-			CompileServerSession.removePath(Path.join(directory, old));
-		}
+		removeExpired(now);
 		return name;
 	}
 
-	/** Remove `directory` with every copy, once the site's containers have stopped. */
-	public function remove():Void {
-		CompileServerSession.removePath(directory);
+	/**
+		Remove the copies replaced at least `retentionMs` before `now`. The site
+		already runs the new copy, so a removal that fails is left for the next
+		deploy, or for the removal of the whole directory when the site stops.
+	**/
+	function removeExpired(now:Float):Void {
+		final expired = [for (old => since in replaced) if (now - since >= retentionMs) old];
+		for (old in expired) {
+			try {
+				Fs.renameSync(Path.join(directory, old), Path.join(directory, ".remove-" + Crypto.randomBytes(8).toString("hex")));
+				replaced.remove(old);
+			} catch (_:Exception) {}
+		}
+		final names:Array<String> = try Fs.readdirSync(directory) catch (_:Exception) [];
+		for (entry in names) {
+			if (StringTools.startsWith(entry, ".remove-")) {
+				try {
+					CompileServerSession.removePath(Path.join(directory, entry));
+				} catch (_:Exception) {}
+			}
+		}
 	}
 
 	static function makeParents(root:String, absolute:String):Void {
@@ -137,7 +154,7 @@ class PluginGenerations {
 	/** A deploy that failed: the site keeps its live copy. */
 	public static function failure(message:String):CliFailure {
 		return new CliFailure("WPHX2335", "Could not publish the plugin to the development WordPress site: " + message, 7, "watching", null, [
-			"The site still runs the previous plugin generation. Free disk space or fix the permissions of .wphx/runtime, then save again."
+			"The site still runs the previous plugin generation; wphx dev tries again after its next build. Free disk space or fix the permissions of .wphx/runtime, then save a change."
 		]);
 	}
 }

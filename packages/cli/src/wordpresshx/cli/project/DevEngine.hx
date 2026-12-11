@@ -805,7 +805,7 @@ class DevEngine {
 			services.reconcile(project, plan, failure -> {
 				if (failure != null) {
 					events.diagnostic(failure, attempt.profileId(), buildId);
-				} else if (reload && services.serviceCount() > 0) {
+				} else if ((reload || services.pluginBehind()) && services.serviceCount() > 0) {
 					final unpublished = services.requestReloads();
 					if (unpublished != null) {
 						events.diagnostic(unpublished, attempt.profileId(), buildId);

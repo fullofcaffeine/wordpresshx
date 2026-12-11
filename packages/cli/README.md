@@ -619,7 +619,7 @@ The CLI derives the typed WordPress defaults from the current compiler
 emission, and gives the exact generated plugin tree normal native-runtime
 `0755` directory and `0644` file modes after every publication or ownership
 no-op. It mounts read-only a private directory of complete copies of that
-tree, one for each published generation, with the same modes ([How the site
+tree, the live generation and the recently replaced ones, with the same modes ([How the site
 gets each published
 generation](#how-the-site-gets-each-published-generation)), mounts the
 generated development MU adapter as a private read-only directory, and gives
@@ -754,8 +754,10 @@ request, so each request loads all plugin files from one copy:
   or the whole new one, never a mix.
 - **A failed copy changes nothing.** If the copy fails, for example because the
   disk is full, `current` still names the previous copy and the site runs it.
-  `wphx dev` reports `WPHX2335` and does not ask the browser to reload; the
-  next publish tries again.
+  `wphx dev` reports `WPHX2335` and does not ask the browser to reload. It
+  tries again after its next build, also a build that leaves the plugin's
+  files as they were, so after you fix the cause, save a change. Saving a file
+  without a change starts no build.
 - **An ordinary linked plugin.** WordPress supports plugins whose folder is a
   symbolic link. `plugin_basename()`, `plugins_url()` and activation hooks use
   `<slug>/<slug>.php`, as for an installed plugin, and Apache serves the
@@ -763,12 +765,18 @@ request, so each request loads all plugin files from one copy:
 - **PHP's caches.** For each request, the mu-plugin also clears PHP's path
   cache and sets `opcache.revalidate_path`. Without them, PHP would keep using
   an older copy: each Apache worker for up to two minutes, and opcache's
-  compiled main file until the site restarts.
-- **Old copies.** `wphx dev` removes a copy one minute after a newer copy
-  replaced it, so that a request that still runs on it can finish. A request
-  that runs longer, for example one paused in a debugger, can fail to load a
-  file of its removed copy. Ctrl-C removes `.wphx/runtime/<site>.plugin/`
-  after the containers stop, and the next start begins with a new copy.
+  compiled main file until that copy is removed, after which loading the
+  plugin fails. Opcache keeps the compiled files of each copy until it is
+  full; after that, newer copies run without it, which is correct but slower.
+  Only a very long session gets there.
+- **Old copies.** A replaced copy stays for at least a minute, so that a
+  request that still runs on it can finish: the first publish after that
+  minute removes it, and so does Ctrl-C, which removes
+  `.wphx/runtime/<site>.plugin/` after the containers stop. A request that
+  runs longer, for example one paused in a debugger, can fail to load a file
+  of its removed copy. A copy loses its name before its removal starts, so a
+  removal that fails leaves no partial copy that a later publish would reuse;
+  the next publish tries the removal again.
 - **Why the link is in the container.** Docker Desktop's file sharing shows a
   replaced file at once, but it keeps showing a replaced symbolic link of the
   host until something lists the folder again. So `current` is a file, and
@@ -786,14 +794,19 @@ generation into its main file, a file that the main file requires, a helper
 whose file name changes, a render file that a request loads late, and a JSON
 file that a request reads late, as WordPress reads `block.json`. Each response
 must name one generation in all five files. Each published generation must
-reach every request that starts 2 s after the copy, a failed copy must leave
-the previous generation live, and Apache must serve the plugin's files through
-the link. When the site instead read a folder whose files the ownership
+reach every request that starts 2 s after the copy. A copy that fails while it
+reads the plugin, while it writes the copy, or while it replaces `current`
+must leave the previous generation live and nothing behind; a removal that
+fails must not fail the publish; and Apache must serve the plugin's files
+through the link. The test does not make a copy fail halfway through writing
+its files. When the site instead read a folder whose files the ownership
 transaction replaced one at a time, more than half of the requests made during
 the publishes mixed two generations or failed to load a file.
-`scripts/scaffold/test-plugin-production.py` checks the mounts, the link and a
-publish on real WordPress 7.0. Not tested: Windows hosts, and a request that
-runs longer than a minute while new generations are published.
+`scripts/scaffold/test-plugin-production.py` checks the mounts, the link, a
+publish, and a copy that fails (`WPHX2335`, no reload) and succeeds after the
+next build, on real WordPress 7.0. Not tested: Windows hosts, a request that
+runs longer than a minute while new generations are published, and a kept
+site whose `wp-content/plugins/<slug>` holds files.
 
 `scripts/scaffold/test-plugin-production.py` checks this with WordPress 7.0
 and MariaDB in Docker. With port 8888 taken, a first session gets another

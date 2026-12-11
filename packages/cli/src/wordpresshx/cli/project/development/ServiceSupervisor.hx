@@ -24,6 +24,7 @@ class ServiceSupervisor {
 	var transitioning = false;
 	var restartTransition = false;
 	var stopping = false;
+	var behind = false;
 
 	/**
 		Set by `wphx dev --fresh` until a WordPress service of the session has
@@ -62,7 +63,8 @@ class ServiceSupervisor {
 		After a build published other plugin files: give each running service
 		that plugin (`RunningService.publishPlugin`), then ask its pages to
 		reload. When a service cannot take the plugin, it keeps the one it had,
-		its pages do not reload, and the failure is returned.
+		its pages do not reload, and the failure is returned; `pluginBehind`
+		then asks for this again after the next build, whatever it changed.
 	**/
 	public function requestReloads():Null<CliFailure> {
 		final current = project;
@@ -82,7 +84,13 @@ class ServiceSupervisor {
 				events.reload(service.service, service.url);
 			}
 		}
+		behind = failed != null;
 		return failed;
+	}
+
+	/** Whether a running service still has an older plugin than the last build published (`requestReloads`). */
+	public function pluginBehind():Bool {
+		return behind;
 	}
 
 	public function shutdown(callback:Void->Void):Void {
@@ -128,6 +136,8 @@ class ServiceSupervisor {
 
 	function beginTransition(callback:Null<CliFailure>->Void, restart:Bool, stopReason:String):Void {
 		transitioning = true;
+		// Each service that starts gets the plugin of the last build.
+		behind = false;
 		restartTransition = restart;
 		transitionCallback = callback;
 		transitionToken++;
