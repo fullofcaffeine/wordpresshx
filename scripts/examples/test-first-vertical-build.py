@@ -322,6 +322,8 @@ def check_editor_configuration(project: Path) -> None:
     and only through it: the JSON-RPC requests of the VS Code Haxe extension, as test-display-requests.py sends them.
     Every expected answer is written by hand from the example's source.
     """
+    # The language server names files by the path it runs Haxe in; macOS reaches temporary directories through a link.
+    project = project.resolve()
     requests = display_requests.Requests()
     compile_with = display_requests.Compile
     site = project / "src/recipe/cards/Site.hx"
