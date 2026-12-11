@@ -100,16 +100,18 @@ Docker image choice is part of the common path: the CLI derives a private
 canonical mode-`0600` Compose configuration from typed compiler authority, the
 exact `wp70-release` image lock, and its allocated loopback port. For a plugin,
 the graph shares a named WordPress volume with a private installer, bind-mounts
-only the exact generated plugin read-only, and mounts the one-file development
-MU adapter through its own private read-only directory. The Haxe publication
-boundary automatically enforces mode `0755` on the exact generated plugin
-directories and `0644` on its files after every generation and ownership
-no-op. This keeps the native Linux Apache worker able to traverse the mount
-without asking application authors for filesystem setup. It installs WordPress
+read-only a private directory of complete copies of the published plugin (see
+"Publishing into the running site" below), and mounts the one-file development
+MU adapter through its own private read-only directory. The copies use mode
+`0755` for directories and `0644` for files, so the native Linux Apache worker
+can read them without asking application authors for filesystem setup; the
+Haxe publication boundary enforces the same modes on the generated plugin in
+`build/` after every generation and ownership no-op. It installs WordPress
 and activates the plugin before readiness can pass. The installer starts only
 after an exec-form healthcheck proves the pinned image has completed the
-required WordPress core, include, configuration, MU-adapter, and plugin-entry
-files in that shared volume; the configuration counts as complete only once
+required WordPress core, include, configuration, and MU-adapter files in that
+shared volume and the main file of the live plugin copy exists; the
+configuration counts as complete only once
 `wp-config.php` ends with its `wp-settings.php` require, because the image
 creates that file empty and fills it after copying WordPress. It passes
 database and administrator secrets through required environment interpolation,
@@ -249,6 +251,88 @@ whose names record the process that made them. The CLI README's "Stopping
 
 CI and one-shot `wphx build` use bounded direct compilation. They never start an
 unbounded watcher or inherit a developer's compilation server.
+
+### Publishing into the running site
+
+Decision (`wordpresshx-sdk-plan.6.8`): the plugin code that a request to the
+development site loads with `include` or `require`, and the plugin files it
+opens through `__DIR__` or `__FILE__`, come either all from the previous
+generation or all from the new one, never a mix; a failed publish leaves the
+previous generation live. A path that a request builds from `WP_PLUGIN_DIR`
+(`WP_PLUGIN_DIR . '/<slug>/...'`) goes through the link again, so a
+`file_exists()` or file read on it can see a copy that became live after the
+request started.
+
+The ownership transaction replaces the files of `build/wordpress/<slug>/` one
+at a time; its manifest is the commit marker, not a moment that readers can
+observe. While the site bind-mounted that folder, a request that arrived during
+a publish could load an old main file with a new helper, or a new `block.json`
+with an old render file. With the real `ArtifactOwner` and the pinned image,
+more than half of the requests made during a series of publishes mixed two
+generations or failed to load a file.
+
+The site therefore runs copies. After the ownership transaction commits, and
+before the browser reloads, `wphx dev` copies the plugin folder to
+`.wphx/runtime/<site>.plugin/g-<digest>/` (`PluginGenerations`), a folder that
+it never changes afterwards, and writes the copy's name to `current` beside it
+with one rename. The containers mount that directory read-only at
+`/opt/wordpresshx/plugin`. In the container, `wp-content/plugins/<slug>` is a
+symbolic link; the development MU adapter, which WordPress loads before
+plugins, points it at the copy that `current` names, clears PHP's realpath
+cache and sets `opcache.revalidate_path`. Requests change the link one at a
+time under an exclusive `flock` of `wp-content/plugins/.<slug>.lock`, each
+from a read of `current` made while it holds the lock; `current` only moves
+forward, so a request that read an older name cannot point the link back. PHP resolves the link once per
+request and gives every file the copy's real path (`__DIR__`, realpath cache,
+opcache keys), so a request loads one copy throughout. WordPress supports
+symbolically linked plugins (`wp_register_plugin_realpath`), so plugin
+basenames, URLs and activation hooks stay those of `<slug>/<slug>.php`, and
+Apache serves static files through the link. A copy is removed a minute after
+a newer one replaced it (by the first publish after that), and the directory
+when the site stops; a copy is renamed away before its removal, so a `g-` name
+always holds a complete copy. A failed copy leaves `current` unchanged,
+reports `WPHX2335`, skips the reload, and is tried again after the next build.
+The ownership transaction, its journal and its recovery are unchanged. The
+copy is read from `build/` after this `wphx dev`'s own publish has committed
+and `DevelopmentPlugin` has compared the plugin's PHP and `block.json` with
+the build's emission; a `wphx build` or `wphx clean` run from another terminal
+at that moment could still change what it reads.
+
+Rejected, with the evidence that decided:
+
+- Swapping `build/wordpress/<slug>/` (or a mounted copy of it) with a directory
+  rename: a bind mount keeps the old directory's inode, so the container never
+  sees the new one, and `build/` must stay a plain directory with the bytes the
+  build owns.
+- Mounting a parent folder and swapping a directory inside it: Docker Desktop
+  shows the swap within milliseconds, but the paths stay the same in each
+  generation, so a request that spans the swap, and opcache entries that
+  revalidate at different times, still mix generations.
+- Flipping a symbolic link on the host inside a mounted parent: Docker Desktop's
+  file sharing keeps the replaced link, and `readlink` returns `EINVAL` until
+  the folder is listed again. Replaced regular files are visible at once, which
+  is why `current` is a file and the link lives in the container.
+- A stable loader file at `wp-content/plugins/<slug>/<slug>.php` that requires
+  the live generation. The plugin's `__FILE__` points into the generation
+  folder in the chosen design too; the difference is what maps it back.
+  WordPress registers a realpath mapping (`wp_register_plugin_realpath`) only
+  for a plugin whose folder or main file is a link, so with a regular loader
+  file `plugin_basename()`, `plugins_url()` and activation hook names computed
+  from the real code's `__FILE__` would no longer be `<slug>/...`. The loader
+  would also have to repeat the plugin header, and the assets would need URLs
+  inside the generation folder, where the linked folder lets Apache serve them
+  at the installed URLs.
+- A maintenance or lock signal during the swap: it does not stop requests that
+  started before the signal, and opcache still revalidates files one at a time.
+
+Without `opcache.revalidate_path`, opcache keeps the main file that it compiled
+through the old link target and serves that copy until the copy is removed,
+after which loading the plugin fails; without clearing the realpath cache, each
+Apache worker keeps an older copy for up to two minutes.
+`packages/cli/scripts/test-dev-plugin-generations.py` checks the decision with
+the real deploy code and MU adapter in the pinned image under continuous
+requests, and `scripts/scaffold/test-plugin-production.py` checks the mounts,
+the link and a publish on real WordPress.
 
 ## Proven patterns and adaptation
 

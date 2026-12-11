@@ -25,6 +25,18 @@ class WordPressBootstrapAdapter {
 			+ "&& str_ends_with(rtrim((string) file_get_contents('/var/www/html/wp-config.php')), \"require_once ABSPATH . 'wp-settings.php';\")";
 	}
 
+	/**
+		A PHP expression for the path of the main file `mainFile` (a PHP
+		expression, such as `'typed-news.php'`) in the plugin copy that
+		`/opt/wordpresshx/plugin/current` names (PluginGenerations). Before
+		WordPress has served a request, `wp-content/plugins/<slug>` may not be
+		linked yet, so the health check and the installer look there.
+	**/
+	public static function livePluginFile(mainFile:String):String {
+		return "'" + PluginGenerations.CONTAINER_ROOT + "/' . rtrim((string) @file_get_contents('" + PluginGenerations.CONTAINER_ROOT + "/"
+			+ PluginGenerations.POINTER + "'), \"\\n\") . '/' . " + mainFile;
+	}
+
 	public static function source():String {
 		return [
 			"<?php",
@@ -54,7 +66,7 @@ class WordPressBootstrapAdapter {
 			"",
 			"$wordpresshx_deadline = microtime(true) + 120.0;",
 			"while (true) {",
-			"	if (" + siteComplete("'/var/www/html/wp-content/plugins/' . $wordpresshx_plugin") + ") {",
+			"	if (" + siteComplete(livePluginFile("basename($wordpresshx_plugin)")) + ") {",
 			"		break;",
 			"	}",
 			"	if (microtime(true) >= $wordpresshx_deadline) {",
@@ -65,6 +77,11 @@ class WordPressBootstrapAdapter {
 			"",
 			"define('WP_INSTALLING', true);",
 			"require_once '/var/www/html/wp-load.php';",
+			// Loading WordPress ran the reload mu-plugin, which links wp-content/plugins/<slug> to the live plugin copy.
+			"$wordpresshx_main = realpath(WP_PLUGIN_DIR . '/' . $wordpresshx_plugin);",
+			"if (!is_string($wordpresshx_main) || !str_starts_with($wordpresshx_main, '" + PluginGenerations.CONTAINER_ROOT + "/g-')) {",
+			"	throw new RuntimeException('wp-content/plugins/' . dirname($wordpresshx_plugin) . ' of the site is not the plugin that wphx dev publishes; move that folder away');",
+			"}",
 			"require_once ABSPATH . 'wp-admin/includes/upgrade.php';",
 			"require_once ABSPATH . 'wp-admin/includes/plugin.php';",
 			"add_filter('pre_wp_mail', static function () { return true; });",

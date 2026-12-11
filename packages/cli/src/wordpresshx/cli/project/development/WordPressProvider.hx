@@ -15,6 +15,7 @@ import wordpresshx.cli.NodeGlobals;
 import wordpresshx.cli.closedjson.CanonicalJson;
 import wordpresshx.cli.closedjson.JsonValue;
 import wordpresshx.cli.closedjson.JsonValue.JsonField;
+import wordpresshx.cli.project.CompileServerSession;
 import wordpresshx.cli.project.development.DevelopmentPlan.DevelopmentService;
 import wordpresshx.cli.project.development.DevelopmentProcessLaunch.DevelopmentProcessOwnership;
 import wordpresshx.cli.project.development.DevelopmentProcessLaunch.WordPressAdminLogin;
@@ -105,10 +106,14 @@ class WordPressProvider {
 		final pluginDirectory = Path.join(runtimeDirectory, projectName + ".mu-plugins");
 		final pluginPath = Path.join(pluginDirectory, "wordpresshx-dev-reload.php");
 		final bootstrapPath = Path.join(runtimeDirectory, projectName + ".bootstrap.php");
+		// The copies of the published plugin folder that the site runs (PluginGenerations).
+		final generationsDirectory = Path.join(runtimeDirectory, projectName + ".plugin");
+		var generations:Null<PluginGenerations> = null;
+		var copyFailure:Null<String> = null;
 		try {
 			if (site != null) {
 				// Files that a wphx dev which ended without stopping left; this one holds the site's lock.
-				removeRuntimeFiles(composePath, pluginPath, bootstrapPath, pluginDirectory);
+				removeRuntimeFiles(composePath, pluginPath, bootstrapPath, pluginDirectory, generationsDirectory);
 			}
 			Fs.mkdirSync(pluginDirectory, CONTAINER_READABLE_DIRECTORY_MODE);
 			Fs.writeFileSync(pluginPath, WordPressReloadAdapter.pluginSource(), {
@@ -122,19 +127,39 @@ class WordPressProvider {
 					mode: PRIVATE_FILE_MODE,
 					flag: "wx"
 				});
+				try {
+					final created = new PluginGenerations(generationsDirectory);
+					created.deploy(project.root, deployablePlugin.relativeDirectory);
+					generations = created;
+				} catch (failure:CliFailure) {
+					copyFailure = failure.message;
+					throw failure;
+				} catch (failure:Exception) {
+					copyFailure = PluginGenerations.cause(failure);
+					throw failure;
+				}
 			}
-			Fs.writeFileSync(composePath, CanonicalJson.encode(compose(project, service, port, environment, pluginDirectory, bootstrapPath)) + "\n", {
-				encoding: "utf8",
-				mode: PRIVATE_FILE_MODE,
-				flag: "wx"
-			});
+			Fs.writeFileSync(composePath,
+				CanonicalJson.encode(compose(project, service, port, environment, pluginDirectory, bootstrapPath, generationsDirectory)) + "\n", {
+					encoding: "utf8",
+					mode: PRIVATE_FILE_MODE,
+					flag: "wx"
+				});
 		} catch (_:Exception) {
-			removeRuntimeFiles(composePath, pluginPath, bootstrapPath, pluginDirectory);
+			removeRuntimeFiles(composePath, pluginPath, bootstrapPath, pluginDirectory, generationsDirectory);
 			if (site != null) {
 				site.release();
 			}
+			final copyCause = copyFailure;
+			if (copyCause != null) {
+				throw new CliFailure("WPHX2330", "SDK-owned WordPress development provider could not copy the published plugin for the site: " + copyCause, 7,
+					"service-start", null, [
+						"Free disk space or fix the permissions of .wphx/runtime and build/, then start wphx dev again."
+					]);
+			}
 			return invalid("could not create its private generated Compose configuration");
 		}
+		final live = generations;
 
 		final commonArguments = [
 			"compose",
@@ -160,16 +185,41 @@ class WordPressProvider {
 			workingDirectory: workingDirectory,
 			environment: environment,
 			ownership: DirectChild,
-			cleanup: done -> cleanup(commonArguments, workingDirectory, environment, composePath, pluginPath, bootstrapPath, pluginDirectory, site, done),
+			cleanup: done -> cleanup(commonArguments, workingDirectory, environment, composePath, pluginPath, bootstrapPath, pluginDirectory,
+				generationsDirectory, site, done),
 			leftWithoutCleanup: left,
-			adminLogin: adminLogin
-		};
+			adminLogin: adminLogin,
+			publishPlugin: live == null
+			|| deployablePlugin == null ? null : current -> publishPlugin(live, deployablePlugin.entry, current)};
+	}
+
+	/**
+		Copy the plugin folder that the current build published to the site
+		(PluginGenerations), before the browser reloads. A failure leaves the
+		site on its previous copy.
+	**/
+	static function publishPlugin(generations:PluginGenerations, entry:String, project:DevelopmentProject):Void {
+		final plugin = project.deployablePlugin;
+		if (plugin == null) {
+			throw PluginGenerations.failure("the project no longer declares the plugin that the site runs");
+		}
+		if (plugin.entry != entry) {
+			// The site links and activates the folder and main file it started with.
+			throw PluginGenerations.failure("the plugin's folder or main file changed from the ones the site started with; stop wphx dev and start it again");
+		}
+		try {
+			generations.deploy(project.root, plugin.relativeDirectory);
+		} catch (failure:CliFailure) {
+			throw PluginGenerations.failure(failure.message);
+		} catch (failure:Exception) {
+			throw PluginGenerations.failure(PluginGenerations.cause(failure));
+		}
 	}
 
 	static function compose(project:DevelopmentProject, service:DevelopmentService, port:Int, environment:DynamicAccess<String>, reloadDirectory:String,
-			bootstrapPath:String):JsonValue {
+			bootstrapPath:String, generationsDirectory:String):JsonValue {
 		if (project.deployablePlugin != null) {
-			return pluginCompose(project, service, port, reloadDirectory, bootstrapPath);
+			return pluginCompose(project, service, port, reloadDirectory, bootstrapPath, generationsDirectory);
 		}
 		final wordpressEnvironment:Array<JsonField> = [
 			field("WORDPRESS_DB_HOST", text("database:3306")),
@@ -237,7 +287,8 @@ class WordPressProvider {
 		]);
 	}
 
-	static function pluginCompose(project:DevelopmentProject, service:DevelopmentService, port:Int, reloadDirectory:String, bootstrapPath:String):JsonValue {
+	static function pluginCompose(project:DevelopmentProject, service:DevelopmentService, port:Int, reloadDirectory:String, bootstrapPath:String,
+			generationsDirectory:String):JsonValue {
 		final plugin = project.deployablePlugin;
 		if (plugin == null) {
 			return invalid("lost its compiler-derived plugin before composing the development provider");
@@ -269,6 +320,8 @@ class WordPressProvider {
 			field("WORDPRESS_DB_NAME", text("wordpresshx")),
 			field("WORDPRESS_DB_PASSWORD", interpolation(INTERNAL_PASSWORD)),
 			field("WORDPRESS_DB_USER", text("wordpresshx")),
+			// The reload mu-plugin links the plugin folder also while the installer loads WordPress.
+			field("WPHX_DEV_PLUGIN_ENTRY", interpolation(INTERNAL_PLUGIN_ENTRY)),
 			field("WPHX_INTERNAL_WORDPRESS_ADMIN_PASSWORD", interpolation(INTERNAL_ADMIN_PASSWORD)),
 			field("WPHX_INTERNAL_WORDPRESS_PLUGIN_ENTRY", interpolation(INTERNAL_PLUGIN_ENTRY)),
 			field("WPHX_INTERNAL_WORDPRESS_SITE_TITLE", interpolation(INTERNAL_SITE_TITLE)),
@@ -299,10 +352,11 @@ class WordPressProvider {
 			field("target", text("/var/www/html/wp-content/mu-plugins")),
 			field("type", text("bind"))
 		]);
+		// The copies of the published plugin folder; the reload mu-plugin links wp-content/plugins/<slug> to the live one.
 		final pluginVolume = object([
 			field("read_only", BoolValue(true)),
-			field("source", text(Path.resolve(project.root, plugin.relativeDirectory))),
-			field("target", text("/var/www/html/wp-content/plugins/" + plugin.slug)),
+			field("source", text(generationsDirectory)),
+			field("target", text(PluginGenerations.CONTAINER_ROOT)),
 			field("type", text("bind"))
 		]);
 		final bootstrapVolume = object([
@@ -319,7 +373,9 @@ class WordPressProvider {
 				text("CMD"),
 				text("php"),
 				text("-r"),
-				text("exit(" + WordPressBootstrapAdapter.siteComplete("'/var/www/html/wp-content/plugins/" + plugin.entry + "'") + " ? 0 : 1);")
+				text("exit("
+					+ WordPressBootstrapAdapter.siteComplete(WordPressBootstrapAdapter.livePluginFile("'" + Path.basename(plugin.entry) + "'"))
+					+ " ? 0 : 1);")
 			])),
 			field("timeout", text("2s"))
 		]);
@@ -382,7 +438,7 @@ class WordPressProvider {
 
 	/** Stops the site's containers; a kept site keeps its volumes and gives up its lock. **/
 	static function cleanup(commonArguments:Array<String>, workingDirectory:String, environment:DynamicAccess<String>, composePath:String, pluginPath:String,
-			bootstrapPath:String, pluginDirectory:String, site:Null<WordPressSite>, done:Void->Void):Void {
+			bootstrapPath:String, pluginDirectory:String, generationsDirectory:String, site:Null<WordPressSite>, done:Void->Void):Void {
 		var child:Null<NodeChildProcess> = null;
 		var timer:Null<Timer> = null;
 		var settled = false;
@@ -394,7 +450,7 @@ class WordPressProvider {
 			if (timer != null) {
 				timer.stop();
 			}
-			removeRuntimeFiles(composePath, pluginPath, bootstrapPath, pluginDirectory);
+			removeRuntimeFiles(composePath, pluginPath, bootstrapPath, pluginDirectory, generationsDirectory);
 			if (site != null) {
 				site.release();
 			}
@@ -421,7 +477,7 @@ class WordPressProvider {
 		}
 	}
 
-	static function removeRuntimeFiles(composePath:String, pluginPath:String, bootstrapPath:String, pluginDirectory:String):Void {
+	static function removeRuntimeFiles(composePath:String, pluginPath:String, bootstrapPath:String, pluginDirectory:String, generationsDirectory:String):Void {
 		try {
 			if (Fs.existsSync(composePath)) {
 				Fs.unlinkSync(composePath);
@@ -441,6 +497,9 @@ class WordPressProvider {
 			if (Fs.existsSync(pluginDirectory)) {
 				Fs.rmdirSync(pluginDirectory);
 			}
+		} catch (_:Exception) {}
+		try {
+			CompileServerSession.removePath(generationsDirectory);
 		} catch (_:Exception) {}
 	}
 
