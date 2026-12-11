@@ -43,14 +43,17 @@ machine.
 
 `php run.php <stage>` keeps no PHPStan result cache. `wphx build` and
 `wphx dev` call `php run.php <stage> --cache=<project>/.wphx/runtime/php-quality`.
-Then the runner locks that directory, copies the stage into it, and gives
-PHPStan a tmpDir there that is named after the policy digest, so PHPStan's
-result cache serves the next run. A changed private file runs the public
-analysis in full, because the public analysis reaches the private classes
-only through its autoload file, whose hash PHPStan records. A failing
-analysis runs once more from an empty cache, and that verdict counts. While
-another run holds the lock, a run waits up to 10 s and then runs without the
-cache. The CLI README describes the cache, and
+Then the runner locks that directory and copies the stage into it, and
+PHPStan analyses that copy with a tmpDir there that is named after the
+policy digest. Each analysis's result cache is used only for exactly the PHP
+files it was made from (the public analysis: every PHP file, since it
+reaches the private classes through its autoload file; the private
+analysis: the private files), so a verdict never rests on PHPStan's record
+of which file uses which. A failing cached analysis runs once more without
+the cache, and that verdict counts. While another run holds the lock, a run
+waits up to 10 s and then runs without the cache, as it does when the cache
+path holds a character that PHPStan's configuration would read (`%`, `*`,
+`?`, `[`, `]`). The CLI README describes the cache, and
 `scripts/php-quality/test-cache.py` checks that it never changes a verdict.
 
 Generated-code exceptions are versioned in `toolchain.json` and implemented by

@@ -93,7 +93,8 @@ class PluginPhpQuality {
 			});
 			final error = result.error;
 			if (error != null && error.code == "ETIMEDOUT") {
-				throw timedOut(gate.timeoutSeconds, "Nothing was published.");
+				// check and dry runs never publish; a build that may publish says that it did not.
+				throw timedOut(gate.timeoutSeconds, useCache ? "Nothing was published." : null);
 			}
 			final stdout = result.stdout == null ? "" : result.stdout;
 			final stderr = result.stderr == null ? "" : result.stderr;
@@ -187,7 +188,7 @@ class PluginPhpQuality {
 		run.cleanup = () -> removeTemporary(temporaryRoot);
 		run.finished = (status, stdout, stderr, startError) -> {
 			if (run.timedOut) {
-				done(Unfinished(timedOut(gate.timeoutSeconds, "wphx dev runs the gate again after the next build.")));
+				done(Unfinished(timedOut(gate.timeoutSeconds, "The published plugin stays live.")));
 				return;
 			}
 			if (startError != null) {
@@ -224,11 +225,11 @@ class PluginPhpQuality {
 	}
 
 	/** The gate ran past its time limit and was stopped: no verdict, which is not a finding about the PHP. */
-	static function timedOut(timeoutSeconds:Int, outcome:String):CliFailure {
+	static function timedOut(timeoutSeconds:Int, outcome:Null<String>):CliFailure {
 		final limit = Std.string(timeoutSeconds);
 		final message = "the PHP quality gate did not finish within its time limit of " + limit + " s, so it was stopped; there is no verdict";
-		final remedy = outcome
-			+ " A busy machine can make the gate slow: run the command again, or allow more time with "
+		final remedy = (outcome == null ? "" : outcome + " ")
+			+ "A busy machine can make the gate slow: run the command again, or allow more time with "
 			+ TIMEOUT_VARIABLE
 			+ "=<seconds> (now "
 			+ limit
@@ -937,7 +938,8 @@ private typedef GateProcessResult = {
 /** The error spawnSync reports: `ETIMEDOUT` when the time limit stopped the process, otherwise why it did not run. */
 @:native("Error")
 private extern class GateProcessError extends js.lib.Error {
-	final code:String;
+	/** Undefined for an error that is not a system error. */
+	final code:Null<String>;
 }
 
 private class PluginPhpQualityResource {

@@ -416,79 +416,93 @@ tools again anyway, delete `.wphx/runtime/php-quality-reuse.json`;
 
 #### The PHP quality cache and time limit
 
-When the gate runs its tools, PHPStan takes most of the time. Most of
-PHPStan's time goes to parsing the 5.5 MB WordPress stubs, and it can keep
-that work, and its results per file, in a cache. So `wphx build` and the
-background gate of `wphx dev` keep PHPStan's caches in the project, in
+When the gate runs its tools, PHPStan takes most of the time, and most of
+PHPStan's time goes to parsing the 5.5 MB WordPress stubs. PHPStan can keep
+that work, and its results, in a cache. So `wphx build` and the background
+gate of `wphx dev` keep PHPStan's caches in the project, in
 `.wphx/runtime/php-quality`. The managed `.gitignore` already excludes
 `.wphx/runtime/`. `wphx check` and `wphx build --dry-run` write nothing in the
 project, so they run the gate without this cache, as before.
 
 The directory holds:
 
-- `stage/`: a copy of the plugin files that the gate checks. PHPStan records
-  its results by file path and file content, so the copy has a fixed path.
+- `stage/`: a copy of the plugin files that PHPStan checks. PHPStan records
+  its results by file path, so the copy has a fixed path. The other tools
+  check the plugin where wphx stages it.
 - `phpstan-<policy>/`: PHPStan's own cache directory (`tmpDir`). It holds the
-  compiled PHPStan configuration, the parsed WordPress stubs, and the result
-  caches of the public and the private analysis. `<policy>` is the start of
-  the policy digest. A wphx with another policy never reads the directory,
-  and the gate removes it.
+  parsed WordPress stubs, the compiled PHPStan configuration, and the result
+  cache of the public and of the private analysis, each with a record of the
+  files it was made from. `<policy>` is the start of the policy digest. A
+  wphx with another policy never reads the directory, and the gate removes
+  it.
 - `phpstan-public.neon` and `phpstan-private.neon`: configurations that
   include the pinned policy and point PHPStan at that directory.
 - `phpstan-autoload.php`: the file through which the public analysis finds
   the private runtime classes.
 - `lock`: only one run uses the cache at a time.
 
-With a full cache, PHPStan analyses again only the files that changed and the
-files that use what changed. Timings for the first-vertical example (Recipe
-Cards: 11 public and 23 private PHP files), on a busy macOS host, before and
-after the cache:
+A result cache is used only for exactly the PHP files that it was made from:
+for the public analysis, every PHP file of the plugin (it reaches the private
+runtime classes through the autoload file); for the private analysis, the
+private files. After any other change, PHPStan analyses all files of that
+analysis again, with the parsed stubs and its compiled configuration still
+cached. PHPStan could analyse only the changed files and the files that it
+records as using them, but it does not record every use: a callable named in
+a string, or a global constant, for example. Then a cached result could pass
+PHP that fails without the cache. PHPStan time for the first-vertical
+example (Recipe Cards: 11 public and 23 private PHP files), before and after
+this cache, measured on a busy macOS host in two runs close in time (load
+average 18 to 30):
 
-| PHPStan time | without the cache | with the cache |
+| PHPStan time | before | after |
 | --- | --- | --- |
-| cold PHPStan cache (first run in a project) | 107 s | 40 to 58 s |
-| nothing changed | 21 to 22 s | 3 to 4.5 s |
-| one changed public file | 17 s | 5.5 to 7 s |
-| one changed private file | 28 s | 12 to 21 s |
+| cold PHPStan cache: the first run in a project | 28 s | 30 s |
+| nothing changed | 10 to 11 s | 2 s |
+| one changed public file (the private analysis is reused) | 9 s | 9 s |
+| one changed private file (both analyses run in full) | 8 s | 14 s |
 
-The machine was shared (load average 24 to 36), so compare the rows, not the
-seconds. Without the cache, `wphx build` kept a warm PHPStan cache in the
-system's temporary directory, but each background gate of `wphx dev` gave
-PHPStan a new temporary directory, so it always ran cold. The rest of the
-gate (syntax lint, the formatter, WPCS, PHP compatibility, the autoload
-probe) took 13 to 20 s in each case; the cache does not change it.
+The seconds follow the load more than the column: a full analysis of the
+public files took 7 to 9 s in each of four ways at load 37 (with or without
+`--debug`, the result cache, a worker process), so the last row is within
+noise. Before this cache, `wphx build` reused a warm PHPStan cache in the
+system's temporary directory when one was there, as in the "before" column;
+but each background gate of `wphx dev` gave PHPStan a new temporary
+directory, so it always ran cold (28 s here, 107 s in an earlier run at load
+36). With the cache, a changed file costs about what it cost `wphx build`
+with a warm system cache, and an analysis whose files did not change is
+answered from the cache in about a second. The rest of the gate (syntax lint, the formatter, WPCS, PHP
+compatibility, the autoload probe) took 4 to 20 s; the cache does not change
+it.
 
 The cache never decides a verdict:
 
-- PHPStan analyses again every changed file and each file that uses a class
-  or function of a changed file. PHPStan follows only the files that it
-  analyses, and the public analysis reaches the private runtime classes
-  through the autoload file instead. So the autoload file names a digest of
-  the private files, and PHPStan's cache records the autoload file's hash: a
-  changed private file runs the public analysis in full. The private
-  analysis stays incremental.
-- A failing analysis that used the cache runs once more from an empty cache,
-  and that run's verdict counts. So a damaged or stale cache cannot fail the
-  gate, and a real finding costs a second, cold analysis. PHPStan itself
-  discards a result cache that does not load, and starts again when its
-  configuration, its version, the PHP version, the PHP extensions or the
-  stubs change.
+- A result is reused only for the same PHP files, the same PHPStan
+  configuration and version, the same PHP version and extensions, and the
+  same stubs. PHPStan checks all but the files; run.php checks the files.
+- A failing analysis that used the cache runs once more without it, on the
+  plugin where wphx staged it, and that verdict counts. When that run
+  passes, the cache was wrong (for example a damaged compiled configuration,
+  for which PHPStan exits as for a finding), and the gate removes it. A real
+  finding costs a second analysis.
 - A run locks the cache. The PHP tools that it starts keep the lock until
   they end, also when they outlive the run. Another run waits up to 10 s for
-  the lock, then runs without the cache.
-- PHPStan does not follow every kind of use. A global constant defined in one
-  file and used in another is not followed, for example. PHPStan runs a full
-  analysis when its last one is more than 7 days old.
+  the lock, then runs without the cache. So delete the directory only while
+  no wphx command runs in the project.
+- When the cache cannot be used (its path holds `%`, `*`, `?`, `[` or `]`,
+  which PHPStan's configuration reads as a parameter or a pattern, or a file
+  in it cannot be written), the run goes on without it.
 
 wphx trusts the cache as it trusts the reuse record: PHPStan runs PHP files
 from it. To start from an empty cache, delete `.wphx/runtime/php-quality`.
 The next run of the tools makes it again; `wphx clean` keeps it.
 `scripts/php-quality/test-cache.py` checks that the verdict with the cache is
-the verdict without it, for changes that fail and fix a file that did not
-change itself.
+the verdict without it, among others for changes that make a file that did
+not change itself fail, through a class, a private class and a string
+callable.
 
-The gate may run for 600 s. A cold run of the first-vertical example took
-130 s on that busy host; the earlier limit of 120 s stopped such runs. To
+The gate may run for 600 s. A whole cold gate of the first-vertical example
+took 130 s on this host at load 36; the earlier limit of 120 s stopped such
+runs. To
 allow another time, set `WPHX_PHP_QUALITY_TIMEOUT` to a whole number of
 seconds from 1 to 86400, for example `WPHX_PHP_QUALITY_TIMEOUT=1200 wphx build`
 on a busy CI runner. A run past the limit is stopped and gives no verdict,
