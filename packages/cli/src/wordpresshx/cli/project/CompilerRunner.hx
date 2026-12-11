@@ -127,6 +127,11 @@ class CompilerRunner {
 			throw new CliFailure("WPHX2001", "could not start the exact Haxe compiler", 6, "haxe-typing-and-plan", hxmlPath,
 				["Run wphx doctor and restore the project-local Haxe/Lix installation."]);
 		}
+		final interruption = CompileInterrupted.signalOf(result);
+		if (interruption != null) {
+			PluginMacroRuntime.discard(invocation);
+			throw new CompileInterrupted("the typing compile", interruption, "haxe-typing-and-plan");
+		}
 		if (result.status != 0) {
 			final raw = Std.string(result.stderr);
 			final paths = CompilerOutput.paths(context, [CompilerOutput.root(invocation.sourceRoot, "<wphx-api>", SourceOrigin.Generated)]);
@@ -153,12 +158,15 @@ class CompilerRunner {
 	**/
 	public static function compileHaxe(session:Null<CompileServerSession>, arguments:Array<String>, cwd:String, timeout:Int):ChildProcessSpawnSyncResult {
 		final haxe = session == null ? "haxe" : session.haxe;
-		return ChildProcess.spawnSync(haxe, session == null ? arguments : ["--connect", Std.string(session.port)].concat(arguments), {
-			cwd: cwd,
-			encoding: "utf8",
-			timeout: timeout,
-			stdio: ["ignore", "pipe", "pipe"]
-		});
+		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(haxe,
+			session == null ? arguments : ["--connect", Std.string(session.port)].concat(arguments), {
+				cwd: cwd,
+				encoding: "utf8",
+				timeout: timeout,
+				stdio: ["ignore", "pipe", "pipe"]
+			});
+		CompileInterrupted.check(result, "a Haxe compile of this build", "haxe-typing-and-plan");
+		return result;
 	}
 
 	public static function version(command:String):Null<String> {

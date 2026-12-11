@@ -39,7 +39,8 @@ enum PluginGenerationChange {
 
 /** Publish one native plugin generation through the established owner protocol. */
 class PluginBuildPublisher {
-	static inline final TEMPORARY_PREFIX = "wordpresshx-plugin-build-";
+	/** The start of its temporary directories' names (PrivateTemporaryDirectory). */
+	public static inline final TEMPORARY_PREFIX = "wordpresshx-plugin-build-";
 
 	public static function plan(context:ProjectContext, emission:PluginEmission, stage:String = "metadata-emission"):Void {
 		try {
@@ -123,7 +124,7 @@ class PluginBuildPublisher {
 	**/
 	public static function publish(context:ProjectContext, emission:PluginEmission, quality:Null<PluginPhpQualityResult>):ProjectBuildResult {
 		final generation = prepare(context, emission, quality);
-		final temporaryRoot = Fs.mkdtempSync(Path.join(Os.tmpdir(), TEMPORARY_PREFIX));
+		final temporaryRoot = PrivateTemporaryDirectory.create(TEMPORARY_PREFIX);
 		final stageRoot = Path.join(temporaryRoot, "stage");
 		final manifestPath = Path.join(temporaryRoot, "next-manifest.json");
 		try {

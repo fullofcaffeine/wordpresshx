@@ -54,6 +54,13 @@ class ManagedCompiler {
 	var ready = false;
 	var stopping = false;
 	var childExited = false;
+
+	/** Servers being stopped (`terminate`), the current one or dropped ones. */
+	final terminating:Array<SpawnedProcess> = [];
+
+	/** What `shutdown` runs once no server is being stopped any more. */
+	var stoppedCallbacks:Array<Void->Void> = [];
+
 	var closed = false;
 
 	public function new(warning:String->Void, note:String->Void, wrong:String->Void) {
@@ -103,6 +110,10 @@ class ManagedCompiler {
 		}
 		try {
 			CompilerRunner.typeProjectWithServer(context, current);
+		} catch (failure:CompileInterrupted) {
+			// A signal ended the request, not the server: neither a probe nor a direct compile, which could take as
+			// long as the build that was stopped.
+			throw failure;
 		} catch (failure:haxe.Exception) {
 			// Most failures are the project's own errors, also from the markup or editor compile. The
 			// probe can go through the Lix shim, which can take a second on a busy machine, so a short
@@ -160,9 +171,34 @@ class ManagedCompiler {
 		return false;
 	}
 
+	/** Stop the server, and wait for the servers that were dropped earlier and are still being stopped. */
 	public function shutdown(callback:Void->Void):Void {
 		closed = true;
-		stopOwned(callback);
+		stopOwned(() -> {
+			if (terminating.length == 0) {
+				callback();
+			} else {
+				stoppedCallbacks.push(callback);
+			}
+		});
+	}
+
+	/**
+		Stop the server at once, for an exit that does not wait (a second
+		Ctrl-C): SIGKILL to its process group, then its lease and private
+		directory are removed.
+	**/
+	public function forceStop():Void {
+		closed = true;
+		final current = child;
+		if (current != null) {
+			signalServer(current, "SIGKILL");
+		}
+		for (server in terminating) {
+			signalServer(server, "SIGKILL");
+		}
+		cleanupLease();
+		clearServer();
 	}
 
 	public inline function ownsServer():Bool {
@@ -190,9 +226,19 @@ class ManagedCompiler {
 		try {
 			spawned = ChildProcess.spawn("haxe", ["--wait", Std.string(selected)], {
 				cwd: context.bootstrap.root,
+				// Outside Windows the server leads a process group of its own (signalServer), and a terminal's
+				// Ctrl-C reaches only wphx dev and its build, which then stops the server.
+				detached: NodeGlobals.process().platform != "win32",
 				stdio: "ignore"
 			});
 		} catch (_:haxe.Exception) {
+			fallback(context, digest, callback, "could not start the exact project Haxe cache");
+			return;
+		}
+		final serverPid:Null<Int> = spawned.pid;
+		if (serverPid == null) {
+			// Node reports this failure with an error event too, which needs a listener.
+			spawned.once(ChildProcessEvent.Error, _ -> {});
 			fallback(context, digest, callback, "could not start the exact project Haxe cache");
 			return;
 		}
@@ -200,11 +246,17 @@ class ManagedCompiler {
 		port = selected;
 		compatibilityDigest = digest;
 		childExited = false;
-		spawned.once(ChildProcessEvent.Error, _ -> childExited = true);
+		// The flag is the current server's: a dropped server can exit after the next one has started.
+		spawned.once(ChildProcessEvent.Error, _ -> if (child == spawned) childExited = true);
 		spawned.once(ChildProcessEvent.Exit, (_:Int, _:String) -> {
+			if (child != spawned) {
+				return;
+			}
 			childExited = true;
-			if (ready && !stopping && child == spawned) {
+			if (ready && !stopping) {
 				warning("the owned Haxe cache exited; the next rebuild will start a replacement or compile directly");
+				// The real Haxe server of a Lix shim that exited may still run.
+				signalServer(spawned, "SIGKILL");
 				cleanupLease();
 				removeSession();
 				child = null;
@@ -213,6 +265,15 @@ class ManagedCompiler {
 				ready = false;
 			}
 		});
+
+		// After the listeners: a failure stops the server, which may then report an error.
+		try {
+			// At once: a wphx dev killed while the server starts leaves it to the next start (claimLease).
+			writeLease(context, selected, digest, serverPid);
+		} catch (_:haxe.Exception) {
+			fallback(context, digest, callback, "could not authenticate the project-local Haxe cache lease");
+			return;
+		}
 
 		final startedAt = Date.now().getTime();
 		var probe:Void->Void = null;
@@ -234,14 +295,14 @@ class ManagedCompiler {
 					return;
 				}
 				try {
-					writeLease(context, selected, digest, spawned.pid);
 					session = CompileServerSession.create(selected, client, lixServer);
-					ready = true;
-					fallbackDigest = null;
-					callback(true, true);
 				} catch (_:haxe.Exception) {
-					fallback(context, digest, callback, "could not authenticate the project-local Haxe cache lease");
+					fallback(context, digest, callback, "could not create the private directory of the project Haxe cache");
+					return;
 				}
+				ready = true;
+				fallbackDigest = null;
+				callback(true, true);
 				return;
 			}
 			if (Date.now().getTime() - startedAt >= START_TIMEOUT_MS) {
@@ -346,6 +407,8 @@ class ManagedCompiler {
 				warning("another live development command owns the project Haxe cache lease; this session will compile directly");
 				return false;
 			}
+			stopAbandonedServer(ProjectContract.integer(existing, "serverPid", "compiler server lease"),
+				ProjectContract.integer(existing, "port", "compiler server lease"));
 			Fs.unlinkSync(cookiePath);
 			return true;
 		} catch (_:haxe.Exception) {
@@ -396,6 +459,46 @@ class ManagedCompiler {
 			return;
 		}
 		stopping = true;
+		terminate(current, childExited, () -> {
+			cleanupLease();
+			clearServer();
+			callback();
+		});
+	}
+
+	/**
+		Drop a server that stopped answering or answered wrongly, without
+		waiting for it: it stops as `stopOwned` stops one, and its private
+		directory is removed once it has exited, because a hung server may still
+		write into it.
+	**/
+	function abandon():Void {
+		final current = child;
+		final exited = childExited;
+		final directory = session;
+		session = null;
+		cleanupLease();
+		clearServer();
+		if (current == null) {
+			removeDirectory(directory);
+			return;
+		}
+		terminate(current, exited, () -> removeDirectory(directory));
+	}
+
+	/**
+		Stop `server` with its process group: SIGTERM, then SIGKILL once it
+		has exited (the Lix shim stops the real Haxe server it started, but
+		does not wait for it) or after STOP_TIMEOUT_MS; then `done`. Until then
+		the server is in `terminating`, which `forceStop` kills at once.
+	**/
+	function terminate(server:SpawnedProcess, exited:Bool, done:Void->Void):Void {
+		if (exited) {
+			signalServer(server, "SIGKILL");
+			done();
+			return;
+		}
+		terminating.push(server);
 		var completed = false;
 		var killTimer:Null<Timer> = null;
 		final finish = () -> {
@@ -403,38 +506,83 @@ class ManagedCompiler {
 				return;
 			}
 			completed = true;
+			terminating.remove(server);
 			if (killTimer != null) {
 				killTimer.stop();
 			}
-			cleanupLease();
-			clearServer();
-			callback();
+			done();
+			if (terminating.length == 0) {
+				final callbacks = stoppedCallbacks;
+				stoppedCallbacks = [];
+				for (stopped in callbacks) {
+					stopped();
+				}
+			}
 		};
-		current.once(ChildProcessEvent.Close, (_:Int, _:String) -> finish());
-		try {
-			current.kill("SIGTERM");
-		} catch (_:haxe.Exception) {
+		server.once(ChildProcessEvent.Close, (_:Int, _:String) -> {
+			signalServer(server, "SIGKILL");
 			finish();
-			return;
-		}
+		});
+		signalServer(server, "SIGTERM");
 		killTimer = Timer.delay(() -> {
 			if (!completed) {
-				try {
-					current.kill("SIGKILL");
-				} catch (_:haxe.Exception) {}
+				signalServer(server, "SIGKILL");
 				Timer.delay(finish, 50);
 			}
 		}, STOP_TIMEOUT_MS);
 	}
 
-	function abandon():Void {
-		final current = child;
-		cleanupLease();
-		clearServer();
-		if (current != null) {
+	/**
+		Send `signal` to the server. Outside Windows it goes to the server's
+		process group: `haxe` on PATH is often the Lix shim, a Node program that
+		starts the real Haxe server as its child, and a signal to the shim alone
+		can leave that child running. A group that is already gone is not an
+		error.
+	**/
+	static function signalServer(server:SpawnedProcess, signal:String):Void {
+		final pid:Null<Int> = server.pid;
+		try {
+			if (NodeGlobals.process().platform == "win32" || pid == null) {
+				server.kill(signal);
+			} else {
+				NodeGlobals.process().kill(-pid, signal);
+			}
+		} catch (_:haxe.Exception) {}
+	}
+
+	/**
+		Stop the server of a lease whose owner has ended without stopping it
+		(SIGKILL, a crash). The lease names the server's process ID, which
+		leads the server's process group outside Windows, and its port. The
+		group gets SIGKILL only while its leader is still that server: the
+		process with the lease's ID, running with `--wait <port>` at the end of
+		its command line, as `haxe --wait <port>` and the Lix shim do. Once the
+		server has ended, its ID can name a group of another program. When the
+		leader is gone but a process of the group still runs with `--wait`
+		(the real Haxe server of a shim that was killed alone), wphx dev warns
+		instead. A lease written by an earlier wphx, whose server led no group,
+		names no group.
+	**/
+	function stopAbandonedServer(serverPid:Int, serverPort:Int):Void {
+		if (NodeGlobals.process().platform == "win32" || serverPid <= 1 || !ProcessLiveness.alive(-serverPid)) {
+			return;
+		}
+		final members = ProcessLiveness.groupMembers(serverPid);
+		final waiting = ~/(^|\s)--wait(\s|$)/;
+		if (members != null
+			&& members.filter(member -> member.pid == serverPid
+				&& StringTools.endsWith(StringTools.rtrim(member.command), " --wait " + serverPort))
+				.length == 1) {
 			try {
-				current.kill("SIGTERM");
+				NodeGlobals.process().kill(-serverPid, "SIGKILL");
 			} catch (_:haxe.Exception) {}
+			return;
+		}
+		if (members == null || members.filter(member -> waiting.match(member.command)).length > 0) {
+			warning("a compile server of an earlier wphx dev in this project may still run in process group "
+				+ serverPid
+				+ ", which wphx could not confirm as that server; if it is, stop it with: kill -- -"
+				+ serverPid);
 		}
 	}
 
@@ -473,9 +621,13 @@ class ManagedCompiler {
 	function removeSession():Void {
 		final current = session;
 		session = null;
-		if (current != null) {
+		removeDirectory(current);
+	}
+
+	static function removeDirectory(directory:Null<CompileServerSession>):Void {
+		if (directory != null) {
 			try {
-				current.remove();
+				directory.remove();
 			} catch (_:haxe.Exception) {}
 		}
 	}

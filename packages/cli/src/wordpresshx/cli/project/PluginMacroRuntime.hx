@@ -32,7 +32,8 @@ class PluginMacroRuntime {
 
 	static inline final EDITOR_ENTRY_MODULE = "wordpresshx/EditorEntry.hx";
 
-	static inline final TEMPORARY_PREFIX = "wordpresshx-plugin-plan-";
+	/** The start of its temporary directories' names (PrivateTemporaryDirectory). */
+	public static inline final TEMPORARY_PREFIX = "wordpresshx-plugin-plan-";
 
 	/**
 		The UTF-8 bytes of each packaged module this process has read, by
@@ -110,7 +111,7 @@ class PluginMacroRuntime {
 
 	static function materialize(context:ProjectContext, withTestRunner:Bool, sourceRoots:Array<String>, testRoots:Array<String>):PluginMacroInvocation {
 		assertNoProjectShadow(context);
-		final temporaryRoot = Fs.mkdtempSync(Path.join(Os.tmpdir(), TEMPORARY_PREFIX));
+		final temporaryRoot = PrivateTemporaryDirectory.create(TEMPORARY_PREFIX);
 		final sourceRoot = Path.join(temporaryRoot, "source");
 		writeProjectApi(sourceRoot);
 		if (withTestRunner) {

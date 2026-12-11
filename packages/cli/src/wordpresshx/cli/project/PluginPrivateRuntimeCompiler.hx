@@ -50,7 +50,9 @@ private typedef PluginStockPhpFile = {
 
 /** Compile and audit one stock-Haxe closure behind the plugin's native hook adapter edge. */
 class PluginPrivateRuntimeCompiler {
-	static inline final TEMPORARY_PREFIX = "wordpresshx-private-php-";
+	/** The start of its temporary directories' names (PrivateTemporaryDirectory). */
+	public static inline final TEMPORARY_PREFIX = "wordpresshx-private-php-";
+
 	static inline final ENTRY_CLASS = "wordpresshx.privateentry.Entry";
 	static inline final ENTRY_PATH = "wordpresshx/privateentry/Entry.hx";
 	static inline final POLYFILL_SHA256 = "80f6c2172d93b501328e2c4fa131b81a186ff850e6a437e9068f9e842a6b3237";
@@ -100,7 +102,7 @@ class PluginPrivateRuntimeCompiler {
 		// The output is a new directory for every compile, also through the server: `-php` is no
 		// define, so it keeps the server's cache, and a server still writing for a client that
 		// gave up cannot put its files into this compile's output.
-		final outputParent = session == null ? root : Fs.mkdtempSync(Path.join(Os.tmpdir(), TEMPORARY_PREFIX));
+		final outputParent = session == null ? root : PrivateTemporaryDirectory.create(TEMPORARY_PREFIX);
 		final outputRoot = Path.join(outputParent, "output");
 		final planOutput = Path.join(root, "private-plugin-plan.json");
 		final release = () -> {
@@ -133,7 +135,7 @@ class PluginPrivateRuntimeCompiler {
 		directory.
 	**/
 	static function compileRoot(session:Null<CompileServerSession>, name:String):String {
-		return session == null ? Fs.mkdtempSync(Path.join(Os.tmpdir(), TEMPORARY_PREFIX)) : session.directory(name);
+		return session == null ? PrivateTemporaryDirectory.create(TEMPORARY_PREFIX) : session.directory(name);
 	}
 
 	/** Remove a temporary directory, or, in a session's directory, only the files this compile wrote. */
