@@ -23,10 +23,13 @@ final class PrintCoreContracts {
 	}
 
 	static macro function rows():ExprOf<Array<String>> {
-		final core = switch Context.getType("wordpresshx.CoreHooks") {
-			case TInst(reference, _): reference.get();
-			case _: Context.fatalError("wordpresshx.CoreHooks is not a class", Context.currentPos());
+		// The static fields of the abstract `CoreHooks` are its implementation class's.
+		final implementation = switch Context.getType("wordpresshx.CoreHooks") {
+			case TAbstract(reference, _): reference.get().impl;
+			case _: null;
 		};
+		final core = implementation == null ? Context.fatalError("wordpresshx.CoreHooks is not an abstract with static fields",
+			Context.currentPos()) : implementation.get();
 		final rows:Array<String> = [];
 		for (field in core.statics.get()) {
 			if (!field.isPublic) {
