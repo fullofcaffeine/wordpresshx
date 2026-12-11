@@ -25,7 +25,8 @@ import wordpresshx.cli.NodeGlobals;
 	request (`WordPress.retypeProjectSources`).
 **/
 class CompileServerSession {
-	static inline final TEMPORARY_PREFIX = "wordpresshx-compile-server-";
+	/** The start of the private directory's name; `PrivateTemporaryDirectory` adds the process ID. */
+	public static inline final TEMPORARY_PREFIX = "wordpresshx-compile-server-";
 
 	public final port:Int;
 
@@ -50,7 +51,7 @@ class CompileServerSession {
 	}
 
 	public static function create(port:Int, haxe:String, lixServer:Bool):CompileServerSession {
-		return new CompileServerSession(port, haxe, lixServer, Fs.mkdtempSync(Path.join(Os.tmpdir(), TEMPORARY_PREFIX)));
+		return new CompileServerSession(port, haxe, lixServer, PrivateTemporaryDirectory.create(TEMPORARY_PREFIX));
 	}
 
 	/**

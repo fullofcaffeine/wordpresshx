@@ -237,6 +237,16 @@ deployable site output. When isolation is not proven, every change takes the
 full atomic path. An optional Next.js package must bring its own typed adapter
 and evidence; core does not hard-code a Next provider or native-HMR claim.
 
+Shutdown (`wordpresshx-sdk-plan.6.6`, `.6.36` and `.6.53`): SIGHUP, from a
+closed terminal, runs the same shutdown as Ctrl-C and SIGTERM, and a failed
+write to the output does too. A second Ctrl-C or SIGTERM during the shutdown
+kills every owned process at once and names what may still run. The compile
+server leads its own process group, so a stop also reaches the real Haxe
+server that the Lix shim starts. What a killed `wphx dev` leaves is cleaned up
+by the next start: the server of its lease, and its temporary directories,
+whose names record the process that made them. The CLI README's "Stopping
+`wphx dev`" section has the details and the tests.
+
 CI and one-shot `wphx build` use bounded direct compilation. They never start an
 unbounded watcher or inherit a developer's compilation server.
 

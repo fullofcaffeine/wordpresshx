@@ -732,6 +732,92 @@ password, refuses the old one, and finds neither the post nor the file. The
 Not tested: setting a changed password back, a `--fresh` start that is tried
 again after a failure, and a change of the pinned WordPress or MariaDB image.
 
+### Stopping `wphx dev`
+
+- **Ctrl-C, SIGTERM, or closing the terminal.** `wphx dev` stops its
+  services (each service's whole process tree; for the WordPress site,
+  `docker compose down`, which keeps a kept site's volumes) and, at the same
+  time, its compile server. It removes the server's lease
+  (`.wphx/runtime/compiler-server.json`) and its temporary directories. It
+  exits 130 after Ctrl-C (SIGINT, or Ctrl-Break on Windows), 143 after
+  SIGTERM and 129 after SIGHUP. When a terminal closes, the shell sends SIGHUP
+  to every process of the job. `docker compose up` then ends at once and
+  leaves the containers running, so `wphx dev` runs `docker compose down`
+  itself. Its output can no longer be written by then; a write that fails
+  because the terminal or the reader of a pipe has gone also makes it stop
+  this way.
+- **Ctrl-C during a build.** A terminal's Ctrl-C also reaches the step of the
+  build that runs: a Haxe compile (typing, editor, markup or private PHP) or
+  `php -l`. The build stops at once with `WPHX2105`, which names that step,
+  publishes nothing, and the shutdown follows. A build runs synchronously,
+  so a signal sent to the `wphx dev` process alone (`kill -INT <pid>`) takes
+  effect only when the running step ends; each step has a time limit (120 s
+  for the typing compile).
+- **Ctrl-C during the shutdown** (or SIGTERM, for example a second Ctrl-C)
+  stops every process that `wphx dev` started at once with SIGKILL: the
+  compile server's process group, each service's process tree, and a
+  background PHP quality gate or typing check. It prints `WPHX2106` with what
+  may still run, and exits. The shutdown can wait up to 3 s for a service
+  that ignores SIGTERM, and up to 10 s for `docker compose down`. Only a
+  WordPress site's containers can remain; the message gives the command that
+  stops them. The next `wphx dev` in the project replaces the containers of a
+  kept site. The containers and volumes of a `Dev.wordpress()` site remain
+  until `docker compose --project-name <site> down --volumes`.
+- **The compile server** runs in a process group of its own outside Windows,
+  and every stop signals that whole group. `haxe` on PATH is often the Lix
+  shim: a Node program that listens on the server's port and starts the real
+  Haxe server as its own child, so stopping only the shim could leave that
+  child running. A terminal's Ctrl-C does not reach the server; `wphx dev`
+  stops it.
+- **`kill -9` or a crash.** Nothing runs the shutdown. Each external service
+  stops anyway, because its service host stops the service's process tree
+  when its connection to `wphx dev` closes. The compile server keeps running
+  until the next `wphx dev` in the project. That one finds it through the
+  lease and stops its process group with SIGKILL, but only while the group's
+  leader is still that server: the process the lease names, running with
+  `--wait <the lease's port>`. Once the server has ended, its process ID can
+  name a group of another program; when such a group still holds a process
+  that runs with `--wait`, `wphx dev` warns (`WPHX2100`) and gives the command
+  to stop it instead. A background PHP quality gate that was running finishes
+  or fails on its own. A kept WordPress site keeps running until the next
+  `wphx dev` with services in the project, which replaces its containers. A
+  `Dev.wordpress()` site keeps running until it is removed by hand, because
+  its Compose project is named after the process ID of the `wphx dev` that
+  started it.
+- **Temporary directories.** wphx makes its private directories in the
+  system temporary directory, named `wordpresshx-<kind>-<process ID>-XXXXXX`:
+  two for as long as `wphx dev` runs (`compile-server` for the compile
+  server's compiles and `watch-probe` for its watch check), and one for each
+  build step that needs one, such as the PHP quality gate. Each start of
+  `wphx dev` removes those that a wphx which ended without its cleanup left: a
+  real directory (no link is followed, also not inside it) that belongs to
+  this user, is closed to others (mode `0700`) and names a process that has
+  ended. A directory named without a process ID, as earlier versions of wphx
+  named them, is removed once it is older than a day. Whether a process runs
+  is checked among the processes that this `wphx dev` can see, so a wphx in a
+  container that shares this temporary directory could lose its directories.
+
+`packages/cli/scripts/test-dev-shutdown.py` checks this with the real Lix shim
+and Haxe 4.3.7. After `kill -9`, the next start stops the killed session's
+shim and real Haxe server and removes its directories. It removes stale
+directories while it keeps a live one, a new one without a process ID, one
+that others may read, a link and, where `sudo -n` works, one of another user.
+Ctrl-C during a build whose macro sleeps for 60 s exits 130 within 15 s with
+`WPHX2105`. A stale lease that names another program's `--wait` process group
+leaves that group running, with `WPHX2100`. Closing a pseudo-terminal with
+SIGHUP to the process group exits 129. Each time, no process of the server,
+no lease and no directory of the session remains.
+`scripts/dev-loop/test-production.py` checks that a second Ctrl-C, while the
+shutdown waits for a service that ignores SIGTERM, exits within 2 s with
+`WPHX2106` and leaves no process of the service or the server, and that SIGHUP
+to the process group stops both services and the server, with exit 129.
+`scripts/scaffold/test-plugin-production.py` sends SIGHUP to the process group
+of a session with a real WordPress 7.0 site: exit 129, the containers and
+network are gone, the volumes are kept and the lock is removed. Not tested:
+Windows, Ctrl-C during a step of a build other than the typing compile, a
+forced exit with a real WordPress site, and `kill -9` with a
+`Dev.wordpress()` site.
+
 ### Project layout
 
 A plugin keeps its code in three packages, one for each lane. For the entry
@@ -817,8 +903,7 @@ Good to know:
   `src/recipe/cards/markup/import.hx:5:8: wphx WPHX2002 [haxe-typing-and-plan]: Type not found : does.not.Exist`.
 - Haxe's display server (`haxe --display`) resolves the names that come from
   an `import.hx` or a parent package, for a hover type, go to definition and
-  completion. The project does not give editors a display configuration yet
-  (`wordpresshx-khj.1.12`).
+  completion; see [Editor setup](#editor-setup).
 - `wphx dev` rebuilds when an `import.hx` changes, also when the typing
   compile runs in the managed compile server.
 
@@ -833,6 +918,117 @@ the other lane would read passes `wphx check`, and fails in its own lane);
 and the three examples use one `import.hx` for each lane. The load order,
 the wildcard precedence, the display server and the `wphx dev` rebuild were
 checked by hand on 2026-12-09, with scratch projects; no test covers them.
+
+### Editor setup
+
+`wphx new` sets up a new project for the VS Code Haxe extension
+(`nadako.vshaxe`): install the extension, open the project's folder, and
+hover, completion, signature help, go to definition and diagnostics work in
+its Haxe files, `Site.hx` included. Nothing else needs to be set, with one
+exception: when you add the first Haxe module to the editor or markup
+package, run `wphx build` once, or keep `wphx dev` running, which writes the
+configuration again on its next build. Until then that package is typed
+with the configuration of a plugin that does not have it, and `Site.hx` and
+the new module can show false errors.
+
+wphx writes two things:
+
+- `.vscode/settings.json`, which `wphx new` writes once (and `wphx init`
+  only when the project has none); you own it. It gives the extension one
+  Haxe configuration for each compile of a plugin, and the extension uses
+  the first whose `files` pattern matches the file in the editor:
+  `wphx editor` in the editor package (`src/<package>/editor/`),
+  `wphx markup` in the markup package, and `wphx server` for every other
+  Haxe file. It also sets `haxe.diagnosticsForAllOpenFiles` to `false`, so
+  that the extension does not type an open file of one compile with another
+  compile's configuration, and `haxe.buildCompletionCache` to `false`: that
+  build is a compile that is not a display request, and in the editor
+  compile it would need the files that only a build writes. A site gets the
+  server configuration only.
+- `.wphx/runtime/ide/`: `server.hxml`, `editor.hxml` and `markup.hxml`, and
+  the WordPressHx API below `api/`. Each hxml holds the arguments of one of
+  wphx's compiles of the project, made by the same functions as the
+  compile's own arguments, less what only a build needs: the editor file is
+  the block script's compile without the files it writes, and the markup
+  file has no plugin plan, types the package with `include`, and names the
+  default PHP namespace. Haxe runs it in the project root; it names the SDK and its Haxe
+  libraries by absolute path, so it belongs to this machine, and the
+  `.gitignore` that `wphx new` writes already leaves `.wphx/runtime/` out
+  of Git. `wphx new` writes the files, and `wphx build` and `wphx dev` write
+  them again at the start of each typing compile, a file only when its
+  bytes change; `wphx check` writes nothing. While the editor or markup
+  package has no Haxe module, its file includes `server.hxml`, with a
+  comment that says why. The server and editor files define
+  `wordpress-hx-ide`, so that `WordPress.plugin` reports an error in one of
+  its declarations as a diagnostic: without it, Haxe 4.3.7 answers the
+  extension's diagnostics request with nothing when the error comes from
+  inside a macro that `WordPress.plugin` types.
+
+Another editor that runs the Haxe language server (the server of the VS
+Code extension, which other editors also use) can load the same files: give
+it `.wphx/runtime/ide/server.hxml` with the project root as its working
+directory, and the editor and markup files for those packages, and turn its
+completion cache build off. A Haxe display request of another kind, such as
+`haxe .wphx/runtime/ide/server.hxml --display <file>@<offset>`, answers too.
+
+What works, checked with the requests that the extension sends:
+
+- in `Site.hx` and other server code, through `server.hxml`: hover on hooks,
+  callbacks, route handlers and `Priority` constants, completion after
+  `Hook.` and `Hooks.` and of the option names of `WordPress.plugin`,
+  signature help inside `Hook.filter(`, go to definition and usages, and
+  diagnostics: none on a correct plugin, and a mistake such as a filter
+  callback without the filtered value shown as its `WPHX7117` error at the
+  callback, also through one Haxe compile server as the extension keeps;
+- in the editor package, through `editor.hxml`: hover and completion
+  outside HXX markup, such as on a block view's `props` or a sidebar view's
+  state, and no false diagnostics, also in a plugin with a sidebar and no
+  block;
+- in the markup package, through `markup.hxml`: hover outside HXX markup,
+  and a mistake inside it, such as a field that the attributes class does
+  not have, shown as Haxe's error at the field.
+
+Limits today:
+
+- Switching between files of two compiles switches the configuration, and
+  the extension restarts its Haxe server for each switch: the first request
+  after it waits until Haxe has typed that compile again.
+- Requests in the editor configuration are slow: each one types the
+  plugin's blocks and views again (`WordPress.retypeProjectSources`, as in
+  wphx's own compile on a compile server).
+- An error in a block view that a block names (such as `RecipeEditor.edit`)
+  shows no diagnostic in the editor; `wphx dev`, `wphx check` and a direct
+  `haxe .wphx/runtime/ide/editor.hxml --display ...` report it
+  (`wordpresshx-3jg`).
+- Inside HXX markup (`<div ...>`), hover and completion answer nothing.
+- In the server configuration, `Site.hx`'s `import <package>.editor.*;`
+  is marked unused (faded, with a fix that removes it). Keep it: the editor
+  compile names the block views through it (`wordpresshx-uie`).
+- The markup configuration has no plugin plan, so it does not check a
+  markup function's parameters against the plan, as `wphx check` does.
+
+What checks it: `packages/cli/scripts/test-display-requests.py`, given the
+wphx entry, makes a plugin with `wphx new plugin`, checks its
+`.vscode/settings.json` against a hand-written one, and sends every request
+of the next section through `.wphx/runtime/ide/server.hxml` alone, then
+through one compile server; `scripts/examples/test-first-vertical-build.py`
+asks Recipe Cards through each of the three files after `wphx build`, and
+`scripts/examples/test-editor-examples.py` asks the sidebar example through
+`editor.hxml`; `scripts/scaffold/test-production.py` checks that
+`wphx init` keeps a project's own `.vscode/settings.json`, and still
+publishes a project that wphx cannot load yet, without the configuration.
+
+The VS Code extension's own language server (vshaxe 2.34.1) was driven over
+its protocol by hand on 2026-12-10, on Recipe Cards, through the three
+configurations in turn. In `Site.hx` it showed the hover, completion after
+`Hooks.`, signature help, and the `WPHX7117` diagnostic at the callback,
+and cleared it after the fix; in the markup package, the hover and Haxe's
+error at the field; in a block view, the hover, and nothing for a mistake
+(`wordpresshx-3jg`). On a 12-core Mac at a load average of 30 to 40, a
+warm request in the server configuration took about 0.1 s and diagnostics
+0.2 to 0.6 s; the first request after a switch took about 19 s for the
+editor configuration and about 2 s for the markup one, and a later request
+in the editor configuration about 10 s.
 
 ### Editor requests inside `WordPress.plugin`
 
@@ -851,11 +1047,9 @@ and the usages of a name. Inside `WordPress.plugin` they answer in the
 - Go to definition and the usages of a callback or of a `Priority`
   constant, such as `Priority.Late`, find them in the entries.
 
-An editor gets these answers only when its Haxe configuration has the
-project API on the class path and the `wordpress-hx-*` defines that wphx
-passes. wphx does not write that configuration yet
-(`wordpresshx-khj.1.12`); until it does, a test sends the requests, not a
-real editor session.
+An editor gets these answers through the configuration that wphx writes
+([Editor setup](#editor-setup)), which has the project API on the class
+path and the `wordpress-hx-*` defines that wphx passes.
 
 A display request is a compile that does not inline. Except for usages and
 implementations, it also does not type the bodies and field initializers of
@@ -2057,13 +2251,13 @@ editor compile and `<Module>.hx` in the server compiles; and `import.hx` is not
 a module.
 
 Editors: `.wphx/bootstrap/project.hxml` still leaves the editor package out of
-its `include`, so a plain `haxe` run of it does not type browser code. It has
-no class path for the WordPressHx API yet, so a Haxe language server does not
-type `Site.hx` from it (`wordpresshx-khj.1.12`); opening a file of the editor
-package there shows unresolved Gutenberg imports. The per-lane display files
-that task adds must pass the same `WordPress.stubPackage` macro. Defining
-types from an init macro, as `stubPackage` does, is deprecated in Haxe 5, so
-the move to Haxe 5 will need another way to stand in for these modules.
+its `include`, so a plain `haxe` run of it does not type browser code. An
+editor uses the configuration that wphx writes instead
+([Editor setup](#editor-setup)): its server and editor files pass the same
+`WordPress.stubPackage` macro as these compiles, because they are made from
+their arguments. Defining types from an init macro, as `stubPackage` does,
+is deprecated in Haxe 5, so the move to Haxe 5 will need another way to
+stand in for these modules.
 
 A project whose editor package has Haxe modules but whose `WordPress.plugin`
 declares no blocks and no editor entries gets the warning `WPHX3507`: no

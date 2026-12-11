@@ -13,6 +13,7 @@ import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.closedjson.JsonParser;
 import wordpresshx.cli.closedjson.JsonReader;
 import wordpresshx.cli.closedjson.JsonValue;
+import wordpresshx.plan.PhpTargetRules;
 import wordpresshx.plan.PluginPlan;
 import wordpresshx.plan.PluginPlanRules.RestRules;
 import wordpresshx.cli.SourcePosition.SourceOrigin;
@@ -44,7 +45,9 @@ typedef PluginMarkupCompilation = {
 	package's signatures (`WordPress.markupLane`).
 **/
 class PluginMarkupCompiler {
-	static inline final TEMPORARY_PREFIX = "wordpresshx-markup-";
+	/** The start of its temporary directories' names (PrivateTemporaryDirectory). */
+	public static inline final TEMPORARY_PREFIX = "wordpresshx-markup-";
+
 	static inline final OUTPUT_DIRECTORY = "includes/markup/";
 	static inline final REFLAXE = "reflaxe:4.0.0-beta";
 	static inline final PROFILE = "php74-modern-v1";
@@ -167,6 +170,99 @@ class PluginMarkupCompiler {
 	}
 
 	/**
+		The reflaxe.php compile's arguments before the plan's checks and the
+		package's modules. `tinkHxx` puts the HXX parser's libraries on the
+		class path. Haxe searches the last class path first: the project's
+		source root comes first, so no project module can replace an SDK,
+		compiler, or parser module.
+	**/
+	static function laneArguments(context:ProjectContext, sourceRoot:String, tinkHxx:Array<String>, sdk:String, reflaxe:String, apiRoot:String,
+			graphRoot:String, namespace:String):Array<String> {
+		return ["-cp", sourceRoot].concat(tinkHxx).concat([
+			"-cp",
+			Path.join(sdk, "packages/hxx/src"),
+			"-cp",
+			Path.join(sdk, "compiler/reflaxe.php/src"),
+			"-cp",
+			Path.join(reflaxe, "src"),
+			"-cp",
+			apiRoot,
+			"-D",
+			"reflaxe=4.0.0-beta",
+			"--macro",
+			"nullSafety(\"reflaxe\")",
+			"--macro",
+			"reflaxe.ReflectCompiler.Start()",
+			"-D",
+			"reflaxe_php_profile=" + PROFILE,
+			"-D",
+			"reflaxe_php_source_root=" + sourceRoot,
+			"-D",
+			"reflaxe_php_output=" + graphRoot,
+			"-D",
+			"reflaxe_php_library",
+			"-D",
+			"reflaxe_php_namespace=" + namespace,
+			// The text domain of wordpresshx.I18n.tr and trn in the markup package; the plan's slug, which
+			// PluginPlanReader requires to be the configured project ID.
+			"-D",
+			"wordpress-hx-project-id=" + PluginPlanReader.configuredProjectId(context),
+			"--macro",
+			"wordpress.hx.hxx.ServerHxx.enable()",
+			"--macro",
+			"wordpresshx.WordPress.checkMarkupCallbacks()"
+		]);
+	}
+
+	/** The reflaxe.php compile's arguments after the package's modules. */
+	static function closingArguments(packageName:String):Array<String> {
+		return [
+			"--macro",
+			"reflaxe.php.compiler.CompilerInit.Start()",
+			// After CompilerInit: Haxe runs the after-typing callback registered last first,
+			// so the refusal of wordpresshx.api comes before reflaxe.php lowers that code.
+			"--macro",
+			"wordpresshx.WordPress.rejectApiInMarkup(\"" + packageName + "\")"
+		];
+	}
+
+	/** The reflaxe directory that `ideArguments` found for each Haxe shim, so that `wphx dev` asks haxelib once. */
+	static final ideReflaxeRoots:Map<String, String> = [];
+
+	/**
+		The markup compile as the project's editor configuration
+		(IdeConfiguration) gives it to a Haxe language server, which runs Haxe
+		in the project root, or null when the project has no markup package.
+		It has no plan, so it checks no hook callback, render function or
+		intro against one, and it types the package with `include`, which
+		finds a module added after wphx wrote the configuration. The PHP
+		namespace, which only names the generated classes, is the default one.
+		The parser's libraries are resolved here, so the language server
+		needs no Lix scope of the SDK. `apiRoot` and `graphRoot`, where
+		reflaxe.php writes when a compile is not a display request, are
+		relative to the project root.
+	**/
+	public static function ideArguments(context:ProjectContext, apiRoot:String, graphRoot:String):Null<Array<String>> {
+		final root = sourceRoot(context);
+		if (root == null) {
+			return null;
+		}
+		final sdk = requireSdk(context);
+		final haxe = PluginEditorBuild.lixHaxeShim();
+		if (haxe == null) {
+			throw missingSdk("no Lix Haxe shim is on PATH");
+		}
+		final pack = packageName(context);
+		final namespace = PhpTargetRules.defaultNamespace(PluginPlanReader.configuredProjectId(context)) + "\\Markup";
+		final tinkHxx = IdeConfiguration.resolveLibraries(haxe, Path.join(sdk, "packages/hxx"), ["-lib", "tink_hxx"]);
+		final known = ideReflaxeRoots.get(haxe);
+		final reflaxe = known == null ? reflaxeRoot(haxe) : known;
+		ideReflaxeRoots.set(haxe, reflaxe);
+		return laneArguments(context, root, tinkHxx, sdk, reflaxe, apiRoot, graphRoot,
+			namespace).concat(["--macro", "include('" + pack + "', true)"]).concat(closingArguments(pack)).concat(["--no-output"]);
+	}
+
+	/**
 		Compile the markup package, or return null when the project has none.
 		The render function of each dynamic block of the plan is in the
 		package, and this compile checks it.
@@ -193,51 +289,13 @@ class PluginMarkupCompiler {
 		final reflaxe = reflaxeRoot(haxe);
 		final namespace = plan.php.namespace + "\\Markup";
 		final sourceRoot = Path.join(context.bootstrap.root, root);
-		final temporaryRoot = Fs.mkdtempSync(Path.join(Fs.realpathSync(Os.tmpdir()), TEMPORARY_PREFIX));
+		final temporaryRoot = PrivateTemporaryDirectory.create(TEMPORARY_PREFIX, Fs.realpathSync(Os.tmpdir()));
 		try {
 			final graphRoot = Path.join(temporaryRoot, "graph");
 			final apiRoot = Path.join(temporaryRoot, "api");
 			Fs.mkdirSync(apiRoot, 0x1c0);
 			PluginMacroRuntime.writeProjectApi(apiRoot);
-			// Haxe searches the last class path first: the project's source root comes first,
-			// so no project module can replace an SDK, compiler, or parser module.
-			final arguments = [
-				"-cp",
-				sourceRoot,
-				"-lib",
-				"tink_hxx",
-				"-cp",
-				Path.join(sdk, "packages/hxx/src"),
-				"-cp",
-				Path.join(sdk, "compiler/reflaxe.php/src"),
-				"-cp",
-				Path.join(reflaxe, "src"),
-				"-cp",
-				apiRoot,
-				"-D",
-				"reflaxe=4.0.0-beta",
-				"--macro",
-				"nullSafety(\"reflaxe\")",
-				"--macro",
-				"reflaxe.ReflectCompiler.Start()",
-				"-D",
-				"reflaxe_php_profile=" + PROFILE,
-				"-D",
-				"reflaxe_php_source_root=" + sourceRoot,
-				"-D",
-				"reflaxe_php_output=" + graphRoot,
-				"-D",
-				"reflaxe_php_library",
-				"-D",
-				"reflaxe_php_namespace=" + namespace,
-				// The text domain of wordpresshx.I18n.tr and trn in the markup package.
-				"-D",
-				"wordpress-hx-project-id=" + plan.slug,
-				"--macro",
-				"wordpress.hx.hxx.ServerHxx.enable()",
-				"--macro",
-				"wordpresshx.WordPress.checkMarkupCallbacks()"
-			];
+			final arguments = laneArguments(context, sourceRoot, ["-lib", "tink_hxx"], sdk, reflaxe, apiRoot, graphRoot, namespace);
 			final callbacks = plan.markupCallbacks();
 			if (callbacks.length > 0) {
 				arguments.push("-D");
@@ -260,12 +318,9 @@ class PluginMarkupCompiler {
 			for (module in modules) {
 				arguments.push(module);
 			}
-			arguments.push("--macro");
-			arguments.push("reflaxe.php.compiler.CompilerInit.Start()");
-			// After CompilerInit: Haxe runs the after-typing callback registered last first,
-			// so the refusal of wordpresshx.api comes before reflaxe.php lowers that code.
-			arguments.push("--macro");
-			arguments.push("wordpresshx.WordPress.rejectApiInMarkup(\"" + packageName + "\")");
+			for (argument in closingArguments(packageName)) {
+				arguments.push(argument);
+			}
 			final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(haxe, arguments, {
 				cwd: Path.join(sdk, "packages/hxx"),
 				encoding: "utf8",
@@ -278,6 +333,7 @@ class PluginMarkupCompiler {
 						"Install the exact Lix package and run lix download in the SDK's packages/hxx directory."
 					]);
 			}
+			CompileInterrupted.check(result, "the markup compile", "haxe-typing-and-plan");
 			if (result.status != 0) {
 				final errors = [
 					for (line in (Std.string(result.stderr) + "\n" + Std.string(result.stdout)).split("\n"))

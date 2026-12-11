@@ -1,0 +1,33 @@
+{
+  "haxe.configurations": [
+    {
+      "label": "wphx editor",
+      "args": [
+        ".wphx/runtime/ide/editor.hxml"
+      ],
+      "files": [
+        "src/recipe/cards/editor/**/*.hx"
+      ]
+    },
+    {
+      "label": "wphx markup",
+      "args": [
+        ".wphx/runtime/ide/markup.hxml"
+      ],
+      "files": [
+        "src/recipe/cards/markup/**/*.hx"
+      ]
+    },
+    {
+      "label": "wphx server",
+      "args": [
+        ".wphx/runtime/ide/server.hxml"
+      ],
+      "files": [
+        "**/*.hx"
+      ]
+    }
+  ],
+  "haxe.diagnosticsForAllOpenFiles": false,
+  "haxe.buildCompletionCache": false
+}

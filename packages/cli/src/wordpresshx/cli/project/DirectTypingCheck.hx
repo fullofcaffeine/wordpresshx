@@ -61,6 +61,19 @@ class DirectTypingCheck {
 		timer = Timer.delay(stop, TIMEOUT_MS);
 	}
 
+	/**
+		SIGKILL to the check's process group at once, for an exit that does not wait for
+		the grace period of `cancel` (a second Ctrl-C). Nothing once it has ended: its group
+		ID may then name another program's group.
+	**/
+	public function kill():Void {
+		if (ended) {
+			return;
+		}
+		cancelled = true;
+		signal("SIGKILL");
+	}
+
 	/** Stop the check; `finished` is then never called. */
 	public function cancel():Void {
 		if (ended) {

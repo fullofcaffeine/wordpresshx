@@ -2,7 +2,6 @@ package wordpresshx.cli.project;
 
 import haxe.Timer;
 import js.node.Fs;
-import js.node.Os;
 import js.node.Path;
 import js.node.fs.FSWatcher;
 import js.node.fs.FSWatcher.FSWatcherEvent;
@@ -17,7 +16,9 @@ private typedef WatchRule = {
 
 /** Non-recursive portable subscriptions derived from the authenticated effective graph. **/
 class WatchGraph {
-	static inline final PROBE_PREFIX = "wordpresshx-watch-probe-";
+	/** The start of the event check directory's name; `PrivateTemporaryDirectory` adds the process ID. */
+	public static inline final PROBE_PREFIX = "wordpresshx-watch-probe-";
+
 	static inline final PROBE_FILE = "probe";
 	static inline final PROBE_INTERVAL_MS = 20;
 	// 10 s of writes while wphx dev is idle. Counted in writes, not in time: a build blocks the event loop, and the
@@ -128,7 +129,7 @@ class WatchGraph {
 		final sequence = probeSequence;
 		var file = "";
 		try {
-			final parent = probeRoot == null ? Fs.mkdtempSync(Path.join(Os.tmpdir(), PROBE_PREFIX)) : probeRoot;
+			final parent = probeRoot == null ? PrivateTemporaryDirectory.create(PROBE_PREFIX) : probeRoot;
 			probeRoot = parent;
 			// Inside the project, a stream from before the latest subscription also watches the check's directory.
 			if (!StringTools.startsWith(Fs.realpathSync(parent) + Path.sep, Fs.realpathSync(root) + Path.sep)) {

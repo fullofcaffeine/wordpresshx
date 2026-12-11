@@ -145,6 +145,15 @@ class WordPressProvider {
 			"--file",
 			composePath
 		];
+		final left = site != null ? "the containers of the development WordPress site (Docker Compose project "
+			+ projectName
+			+ "), which the next wphx dev in this project replaces; to stop them now: docker compose --project-name "
+			+ projectName
+			+ " stop" : "the containers and volumes of the development WordPress site (Docker Compose project "
+			+ projectName
+			+ "); to remove them: docker compose --project-name "
+			+ projectName
+			+ " down --volumes";
 		return {
 			executable: "docker",
 			arguments: commonArguments.concat(["up", "--abort-on-container-exit", "--force-recreate", "--remove-orphans"]),
@@ -152,6 +161,7 @@ class WordPressProvider {
 			environment: environment,
 			ownership: DirectChild,
 			cleanup: done -> cleanup(commonArguments, workingDirectory, environment, composePath, pluginPath, bootstrapPath, pluginDirectory, site, done),
+			leftWithoutCleanup: left,
 			adminLogin: adminLogin
 		};
 	}
