@@ -222,12 +222,11 @@ final class Editor {
 		when the class is renamed.
 
 		`view` and `options` are both required: a call without arguments is
-		the error `WPHX7062`, and one without options `WPHX7012`. They are
+		the error `WPHX7062`, and one without options `WPHX7063`. They are
 		optional in the signature only, so that an editor can complete the
 		view before the options are written.
 	**/
-	public static macro function sidebar(?view:ExprOf<haxe.Constraints.Function>,
-			?options:ExprOf<{title:String, ?postTypes:Array<String>, ?name:String}>):ExprOf<EditorRegistration> {
+	public static macro function sidebar(?view:ExprOf<haxe.Constraints.Function>, ?options:Expr):ExprOf<EditorRegistration> {
 		return WordPress.collectEditorEntry(wordpresshx.plan.PluginPlan.PluginEditorKind.Sidebar, view, options);
 	}
 
@@ -302,7 +301,7 @@ final class Blocks {
 
 		`attributes` and `options` are both required: a call without
 		arguments is the error `WPHX7062`, and one without options
-		`WPHX7012`. They are optional in the signature only, so that an
+		`WPHX7063`. They are optional in the signature only, so that an
 		editor can complete the attributes class before the options are
 		written.
 	**/
@@ -1630,7 +1629,8 @@ final class WordPress {
 				blockCollection = blocks;
 				final typed = Context.typeExpr(entry);
 				blockCollection = null;
-				if (blocks.length == before + 1 && isBlockMarker(typed)) {
+				// In a display request, an entry that is still being typed types as written and collects nothing (`collectBlock`).
+				if (isDisplayRequest() || blocks.length == before + 1 && isBlockMarker(typed)) {
 					continue;
 				}
 			}
@@ -1682,10 +1682,18 @@ final class WordPress {
 		the browser registration to the Gutenberg block builder.
 	**/
 	public static function collectBlock(isDynamic:Bool, attributesExpr:Null<Expr>, optionsExpr:Null<Expr>):Expr {
-		if (isDisplayRequest() && (!isEditorCompile() || isAbsent(optionsExpr))) {
-			// What the server compile owns: the attributes and the server functions. The editor compile types the rest, except in an
-			// entry that has no options yet, which it also types as written: its checks would refuse the entry before reaching the cursor.
-			return displayed([attributesExpr].concat(optionValues(optionsExpr, ["render", "load"])), macro wordpresshx.WordPress.BlockRegistration.collected);
+		final deprecations = deprecationCalls(optionsExpr);
+		final typing = isOmitted(optionsExpr) || Lambda.exists(deprecations, deprecation -> deprecation.arguments.length < 2);
+		if (isDisplayRequest() && (!isEditorCompile() || typing)) {
+			// What the server compile owns: the attributes classes, of the block and of its earlier saved forms, and the server
+			// functions. The editor compile types the rest, except in an entry that is still being typed, which it also types as
+			// written: its checks, and the Gutenberg builder, would refuse the entry before reaching the cursor.
+			final earlier = [
+				for (deprecation in deprecations)
+					if (deprecation.arguments.length > 0) deprecation.arguments[0]
+			];
+			return displayed([attributesExpr].concat(optionValues(optionsExpr, ["render", "load"])).concat(earlier),
+				macro wordpresshx.WordPress.BlockRegistration.collected);
 		}
 		final label = isDynamic ? "Blocks.dynamicBlock" : "Blocks.staticBlock";
 		final blocks = blockCollection;
@@ -1696,10 +1704,10 @@ final class WordPress {
 		refuseEmptyCall(label, [attributesExpr, optionsExpr], label + "(Card, " + blockOptionsExample("Card", isDynamic) + ")");
 		// The attributes class as written, which names the views in a fix.
 		final className = writtenName(attributesExpr, "Card");
-		if (isAbsent(optionsExpr)) {
-			PluginErrors.OptionsNotObject.fail("`"
+		if (isOmitted(optionsExpr)) {
+			PluginErrors.OptionsLeftOut.fail("`"
 				+ label
-				+ "` is given no options",
+				+ "` is called without options",
 				label
 				+ "("
 				+ PluginError.quote(ExprTools.toString(attributesExpr))
@@ -1742,9 +1750,6 @@ final class WordPress {
 					+ option, optionsExpr.pos);
 			}
 		}
-		if (!isDynamic && !isDisplayRequest()) {
-			refuseUnwrittenDeprecations(fields.get("deprecations"), className);
-		}
 		final owner = blockAttributesClass(attributesExpr, label, isDynamic);
 		final nameExpr = fields.get("name");
 		final name = blockName(owner, attributesExpr, nameExpr, label);
@@ -1760,6 +1765,9 @@ final class WordPress {
 					+ "`, which names the block's directory `blocks/" + directory + "`",
 					freeBlockName(blocks, name), namePosition);
 			}
+		}
+		if (!isDynamic) {
+			refuseUnwrittenDeprecations(deprecations, className);
 		}
 		var attributes:Array<PluginHookParameter> = [];
 		var render:Null<PluginRenderCall> = null;
@@ -1895,43 +1903,59 @@ final class WordPress {
 	}
 
 	/**
-		Refuse a `Blocks.deprecated` entry of a static block's `deprecations`
-		that has no arguments or no options; `className` is the block's
-		attributes class as written, for a fix. Only the editor compile reads
-		the entries otherwise, through the Gutenberg builder. Both compiles
-		check this, so that a build names the missing argument with its code,
-		as it does for the block itself. A display request skips it, as it
-		skips every check.
+		The `Blocks.deprecated` calls in the `deprecations` of `options`, an
+		object literal, each with its arguments as written; none for options
+		of another shape. Only the editor compile reads them otherwise, through
+		the Gutenberg builder.
 	**/
-	static function refuseUnwrittenDeprecations(deprecations:Null<Expr>, className:String):Void {
-		final entries = switch deprecations == null ? null : deprecations.expr {
-			case EArrayDecl(values): values;
-			case _: [];
-		};
-		for (entry in entries) {
-			switch entry.expr {
-				case ECall({expr: EField(_, "deprecated")}, arguments):
-					final attributes = arguments.length > 0 ? arguments[0] : null;
-					final options = arguments.length > 1 ? arguments[1] : null;
-					if (isAbsent(attributes) && isAbsent(options)) {
-						final earlier = "Old" + className;
-						PluginErrors.DeclarationWithoutArguments.fail("`Blocks.deprecated` is called without arguments",
-							"Blocks.deprecated("
-							+ earlier
-							+ ", "
-							+ deprecationOptionsExample(earlier)
-							+ ")", entry.pos);
-					}
-					if (isAbsent(options)) {
-						PluginErrors.OptionsNotObject.fail("`Blocks.deprecated` is given no options",
-							"Blocks.deprecated("
-							+ PluginError.quote(ExprTools.toString(attributes))
-							+ ", "
-							+ deprecationOptionsExample(writtenName(attributes, "Old" + className))
-							+ ")",
-							entry.pos);
+	static function deprecationCalls(options:Null<Expr>):Array<{call:Expr, arguments:Array<Expr>}> {
+		final calls:Array<{call:Expr, arguments:Array<Expr>}> = [];
+		for (deprecations in optionValues(options, ["deprecations"])) {
+			switch deprecations == null ? null : deprecations.expr {
+				case EArrayDecl(values):
+					for (value in values) {
+						switch value.expr {
+							case ECall({expr: EField(_, "deprecated")}, arguments):
+								calls.push({call: value, arguments: arguments});
+							case _:
+						}
 					}
 				case _:
+			}
+		}
+		return calls;
+	}
+
+	/**
+		Refuse a `Blocks.deprecated` entry of a static block's `deprecations`
+		that leaves out its arguments or its options; `className` is the
+		block's attributes class as written, for a fix. Both compiles check
+		this, so that a build names the missing argument with its code, as it
+		does for the block itself, and not with the Gutenberg builder's own
+		message in the editor compile alone. An entry is not a macro call
+		here, so a left-out argument is one that is not written; `null`
+		written in its place goes to the builder, as any other value does.
+	**/
+	static function refuseUnwrittenDeprecations(deprecations:Array<{call:Expr, arguments:Array<Expr>}>, className:String):Void {
+		for (deprecation in deprecations) {
+			final arguments = deprecation.arguments;
+			if (arguments.length == 0) {
+				final earlier = "Old" + className;
+				PluginErrors.DeclarationWithoutArguments.fail("`Blocks.deprecated` is called without arguments",
+					"Blocks.deprecated("
+					+ earlier
+					+ ", "
+					+ deprecationOptionsExample(earlier)
+					+ ")", deprecation.call.pos);
+			}
+			if (arguments.length == 1) {
+				PluginErrors.OptionsLeftOut.fail("`Blocks.deprecated` is called without options",
+					"Blocks.deprecated("
+					+ PluginError.quote(ExprTools.toString(arguments[0]))
+					+ ", "
+					+ deprecationOptionsExample(writtenName(arguments[0], "Old" + className))
+					+ ")",
+					deprecation.call.pos);
 			}
 		}
 	}
@@ -2497,7 +2521,8 @@ final class WordPress {
 				editorCollection = collected;
 				final typed = Context.typeExpr(entry);
 				editorCollection = null;
-				if (collected.length == before + 1 && isEditorMarker(typed)) {
+				// In a display request, an entry that is still being typed types as written and collects nothing (`collectEditorEntry`).
+				if (isDisplayRequest() || collected.length == before + 1 && isEditorMarker(typed)) {
 					continue;
 				}
 			}
@@ -2541,7 +2566,7 @@ final class WordPress {
 			// An editor entry is browser code, which only the editor compile types.
 			return marker;
 		}
-		if (isDisplayRequest() && (isAbsent(target) || kind == Sidebar && isAbsent(optionsExpr))) {
+		if (isDisplayRequest() && (isOmitted(target) || kind == Sidebar && isOmitted(optionsExpr))) {
 			// An entry that is still being typed: its checks would refuse it before reaching the cursor, so only what it has is typed.
 			return displayed([target], marker);
 		}
@@ -2562,10 +2587,10 @@ final class WordPress {
 		var registration:Null<Expr> = null;
 		switch kind {
 			case Sidebar:
-				if (isAbsent(optionsExpr)) {
-					PluginErrors.OptionsNotObject.fail("`"
+				if (isOmitted(optionsExpr)) {
+					PluginErrors.OptionsLeftOut.fail("`"
 						+ label
-						+ "` is given no options",
+						+ "` is called without options",
 						label
 						+ "("
 						+ PluginError.quote(ExprTools.toString(target))
@@ -7590,17 +7615,27 @@ final class WordPress {
 	}
 
 	/**
-		Whether a declaration's argument is left out. Haxe passes a left-out
-		optional argument of a macro as the literal `null`, which an author
-		may also write in its place, so both count as left out.
+		Whether a declaration's argument is left out of the macro call. Haxe
+		passes a left-out optional argument of a macro as the literal `null`
+		at the call's own position; a `null` that the author wrote has its own
+		position, and the checks of that argument report it as they report any
+		other value.
 	**/
-	static function isAbsent(argument:Null<Expr>):Bool {
-		return argument == null || isNullLiteral(argument);
+	static function isOmitted(argument:Null<Expr>):Bool {
+		if (argument == null) {
+			return true;
+		}
+		if (!isNullLiteral(argument)) {
+			return false;
+		}
+		final written = Context.getPosInfos(argument.pos);
+		final call = Context.getPosInfos(Context.currentPos());
+		return written.file == call.file && written.min == call.min && written.max == call.max;
 	}
 
 	/**
-		Refuse a declaration called without any of `arguments`, with `example`
-		as the fix. Every argument of a declaration is optional in its macro's
+		Refuse a declaration called without any of `arguments` (`isOmitted`),
+		with `example` as the fix. Every argument of a declaration is optional in its macro's
 		signature only: Haxe refuses a macro call that lacks a required
 		argument before the macro runs, with "Not enough arguments", so an
 		editor could not complete an entry that is still being typed, nor
@@ -7608,7 +7643,7 @@ final class WordPress {
 		each argument that is still missing with its own code.
 	**/
 	static function refuseEmptyCall(label:String, arguments:Array<Null<Expr>>, example:String):Void {
-		if (Lambda.exists(arguments, argument -> !isAbsent(argument))) {
+		if (Lambda.exists(arguments, argument -> !isOmitted(argument))) {
 			return;
 		}
 		PluginErrors.DeclarationWithoutArguments.fail("`" + label + "` is called without arguments", example, Context.currentPos());

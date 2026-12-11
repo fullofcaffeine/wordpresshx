@@ -1084,24 +1084,34 @@ optional in the signature only: `Hook.action`, `Hook.filter`, `Rest.get`,
 `SettingsPage.of`, `Blocks.dynamicBlock`, `Blocks.staticBlock`,
 `Blocks.deprecated`, `Editor.sidebar`, `Editor.store` and `Editor.onLoad`.
 Completion in `Blocks.staticBlock(No)` lists the imported `Note` before
-the options are written, and a hover on a hooks entry answers while the
-entry before it is still `Hook.filter()`. (Toplevel completion lists only
-the types that the file imports or that the compile has loaded, so an
-attributes class in the entry point's own package that nothing has loaded
-yet is not listed, with or without options.) The editor compiles also type only what a
-block or a sidebar has while it has no options yet, because their checks
-would refuse the entry before they reach the cursor.
+the options are written, as it does in a static block's `deprecations:
+[Blocks.deprecated(No)]`, and a hover on an entry answers while an entry
+before it is still `Hook.filter()` or `Blocks.dynamicBlock(Banner)`.
+
+The editor compiles type an entry that is still being typed only as it is
+written, as the server compile types every entry: a block or a sidebar
+without options yet, a block whose `Blocks.deprecated` entry has no
+options yet, and a declaration without arguments. Their checks, and the
+Gutenberg builder, would refuse such an entry before they reach the
+cursor. They still check the other entries, so a request inside an options
+object that is partly written can answer with an error such as
+[`WPHX7060`](#wphx7060). VS Code sends the entry point to the server
+configuration, which does not run these checks in a display request.
 
 A build still requires each argument, and names the one that is missing,
 with its fix:
 
 - a declaration called without arguments, such as `Hook.filter()`, is
   [`WPHX7062`](#wphx7062);
-- a hook registration without a callback is [`WPHX7121`](#wphx7121);
 - a block, a sidebar or a `Blocks.deprecated` entry without its options is
-  [`WPHX7012`](#wphx7012);
+  [`WPHX7063`](#wphx7063);
+- a hook registration without a callback is [`WPHX7121`](#wphx7121);
 - a route without a permission or a handler is [`WPHX7202`](#wphx7202) or
   [`WPHX7203`](#wphx7203).
+
+An argument written as `null` is not left out: it is checked as any other
+value, so options written as `null` are not an object literal
+([`WPHX7012`](#wphx7012)).
 
 A hook priority of another type than `Int` or `Priority`, such as
 `"late"`, is [`WPHX7103`](#wphx7103) at the priority, as a priority that
@@ -1324,7 +1334,7 @@ own names; the error message fills it in.
 | <a id="wphx7009"></a>`WPHX7009` | `WordPress.plugin` `updateUri` is not an https address with a host. | Set `updateUri` to `{uri}`. |
 | <a id="wphx7010"></a>`WPHX7010` | The plugin's default REST namespace is one in which WordPress registers its own routes. | Add `restNamespace: "{namespace}"` to `WordPress.plugin`. |
 | <a id="wphx7011"></a>`WPHX7011` | `WordPress.plugin` sets `restNamespace` but declares no routes. | Remove `restNamespace`. |
-| <a id="wphx7012"></a>`WPHX7012` | The options of a declaration are left out or are not an object literal. | Write the options as an object literal in the call, such as `{example}`. |
+| <a id="wphx7012"></a>`WPHX7012` | The options of a declaration are not an object literal. | Write the options as an object literal in the call, such as `{example}`. |
 | <a id="wphx7013"></a>`WPHX7013` | The project is compiled without the values that wphx passes to Haxe. | Build the project with `wphx build`, `wphx check` or `wphx test` instead of running `haxe` yourself. |
 | <a id="wphx7014"></a>`WPHX7014` | The project's entry point class declares no `WordPress.plugin`. | Declare the plugin in `{entryPoint}`, such as `public static final definition = WordPress.plugin();`. |
 | <a id="wphx7015"></a>`WPHX7015` | A check inside WordPressHx failed, which is a defect in WordPressHx and not in the plugin. | Report this message at https://github.com/fullofcaffeine/wordpresshx/issues. |
@@ -1374,7 +1384,8 @@ own names; the error message fills it in.
 | <a id="wphx7059"></a>`WPHX7059` | A render function or a settings page intro returns another type than exactly `ServerMarkup`. | Change the return type of `{function}` to `ServerMarkup`. |
 | <a id="wphx7060"></a>`WPHX7060` | A declaration does not set an option that it needs, such as `edit` of a block or `title` of a sidebar. | Add `{option}` to the options, such as `{example}`. |
 | <a id="wphx7061"></a>`WPHX7061` | A callback or a settings class is declared outside the project's source roots, which wphx compiles and packages. | Use a function or class declared under `{root}` in place of `{declaration}`. |
-| <a id="wphx7062"></a>`WPHX7062` | A declaration, such as `Hook.filter` or `Blocks.dynamicBlock`, is called without arguments. | Pass its arguments, such as `{example}`. |
+| <a id="wphx7062"></a>`WPHX7062` | A declaration, such as `Hook.filter` or `Blocks.dynamicBlock`, is called without arguments. | Complete the call, such as `{example}`. |
+| <a id="wphx7063"></a>`WPHX7063` | A declaration that takes options, such as a block or a sidebar, is called without them. | Pass the options as an object literal, such as `{example}`. |
 | <a id="wphx7101"></a>`WPHX7101` | A hook is registered or declared as an action when it is a filter, or as a filter when it is an action. | Replace `{used}` with `{other}`. |
 | <a id="wphx7102"></a>`WPHX7102` | One callback is registered twice on one hook at one priority. | Remove this registration of `{callback}`. |
 | <a id="wphx7103"></a>`WPHX7103` | A hook priority is not an `Int` literal or a `Priority` constant. | Replace `{priority}` with an `Int` literal or a `Priority` constant, such as `20` or `Priority.Late`. |

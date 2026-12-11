@@ -74,13 +74,18 @@ both of wphx's compiles of it:
   hover on a sidebar's view;
 - entries whose first argument is being typed before their options are
   written, as an editor shows them with the closing parenthesis it adds:
-  completion in `Blocks.dynamicBlock(Ban)` and `Blocks.staticBlock(No)`
-  lists the imported types in the server compile and in the block script's
-  compile; completion in `Editor.sidebar(Panel.)` lists the view's class
-  members in the editor extensions script's compile, and answers with no
-  result and no error in the server compile, which does not type an editor
-  entry. Haxe refused each of these before the macro ran while the options
-  were a required argument.
+  completion in `Blocks.dynamicBlock(Ban)`, `Blocks.staticBlock(No)` and a
+  static block's `deprecations: [Blocks.deprecated(No)]` lists the imported
+  types in the server compile and in the block script's compile;
+  completion in `Editor.sidebar(Panel.)` lists the view's class members in
+  the editor extensions script's compile, and answers with no result and no
+  error in the server compile, which does not type an editor entry. Haxe
+  refused the first three before the macro ran while the options were a
+  required argument, and the block script's compile refused the
+  deprecation; the server compile did not type a deprecation at all. A
+  hover on the static block's edit view while the dynamic block has no
+  options, and on the sidebar's view while `Editor.store()` has no
+  arguments, answers in the editor compiles.
 
 With the wphx entry as its argument (packages/cli/build/wphx.js, or the
 build in scripts/scaffold/test-production.sh), it also asks about the hooks
@@ -166,6 +171,9 @@ SIDEBAR = 'Editor.sidebar(Panel.render, {title: "Shop panel", postTypes: ["post"
 TYPED_DYNAMIC_BLOCK = "Blocks.dynamicBlock(Ban)"
 TYPED_STATIC_BLOCK = "Blocks.staticBlock(No)"
 TYPED_SIDEBAR = "Editor.sidebar(Panel.)"
+# The static block with an earlier saved form whose attributes class is being typed, before its options are written.
+TYPED_DEPRECATION = "Blocks.deprecated(No)"
+WITH_TYPED_DEPRECATION = STATIC_BLOCK.replace("save: NoteViews.save\n", "save: NoteViews.save,\n\t\t\t\tdeprecations: [" + TYPED_DEPRECATION + "]\n")
 WIDGETS = 'var Widgets = "widgets";'
 
 # The entries of the hooks list and the other declarations, as written in Site.hx.
@@ -231,7 +239,7 @@ MISTAKE_MESSAGE = (
 # A hooks entry with no arguments yet: PluginErrors.DeclarationWithoutArguments.
 EMPTY_ENTRY = "Hook.filter()"
 EMPTY_ENTRY_MESSAGE = (
-    "WPHX7062: `Hook.filter` is called without arguments. Fix: Pass its arguments, such as "
+    "WPHX7062: `Hook.filter` is called without arguments. Fix: Complete the call, such as "
     "`Hook.filter(Hooks.theTitle, Titles.decorate)`."
 )
 ERROR = re.compile(r"^(?P<path>[^:]+\.hx):(?P<line>\d+): characters (?P<start>\d+)-(?P<end>\d+) : (?P<message>.*)$")
@@ -717,17 +725,20 @@ def check_blocks(requests: Requests, scratch: Path) -> None:
     requests.nothing(server, "server compile: hover on an editor entry's view", at("Editor.sidebar(Panel.render", "render", 2, SHOP_SOURCE))
 
     # A block entry whose first argument is being typed, before its options are written, in both compiles that type it.
-    # Toplevel completion lists the types that Site.hx imports and those that the compile has loaded: `Note`, which it
-    # imports from the editor package, and for `Ban` the imported `BannerEditor` and `BannerView`, but not `shop.Banner`,
-    # which is in Site's own package and not loaded yet (also with the options written).
+    # In a compile of its own, as here, toplevel completion lists the types that Site.hx imports and those that the
+    # compile has loaded: `Note`, which it imports from the editor package, and for `Ban` the imported `BannerEditor` and
+    # `BannerView`, but not `shop.Banner`, which is in Site's own package and not loaded yet (also with the options
+    # written). A compile server, as an editor keeps one, lists it too.
     for compile, label in ((server, "server compile"), (editor, "editor compile")):
-        for typed, written, typing, expected in (
-            (TYPED_DYNAMIC_BLOCK, DYNAMIC_BLOCK, "Blocks.dynamicBlock(Ban", {"BannerEditor", "BannerView"}),
-            (TYPED_STATIC_BLOCK, STATIC_BLOCK, "Blocks.staticBlock(No", {"Note", "NoteViews"}),
+        # (the entry as written, the entry as it is being typed, the call that holds the cursor, the text before it)
+        for written, typed, call, typing, expected in (
+            (DYNAMIC_BLOCK, TYPED_DYNAMIC_BLOCK, TYPED_DYNAMIC_BLOCK, "Blocks.dynamicBlock(Ban", {"BannerEditor", "BannerView"}),
+            (STATIC_BLOCK, TYPED_STATIC_BLOCK, TYPED_STATIC_BLOCK, "Blocks.staticBlock(No", {"Note", "NoteViews"}),
+            (STATIC_BLOCK, WITH_TYPED_DEPRECATION, TYPED_DEPRECATION, "Blocks.deprecated(No", {"Note", "NoteViews"}),
         ):
             contents = SHOP_SOURCE.replace(written, typed)
             requests.types(
-                compile, f"{label}: completion in `{typing}` before the options are written", at(typed, typing, len(typing), contents), expected, contents
+                compile, f"{label}: completion in `{typing}` before the options are written", at(call, typing, len(typing), contents), expected, contents
             )
     # The same for a sidebar. The server compile does not type an editor entry's view, so it answers with no item.
     typing_sidebar = SHOP_SOURCE.replace(SIDEBAR, TYPED_SIDEBAR)
@@ -747,6 +758,23 @@ def check_blocks(requests: Requests, scratch: Path) -> None:
     )
     exists = plan.exists()
     requests.expect("server compile: no display request writes the plugin plan", exists, False, "")
+    # An entry that is still being typed does not keep the editor compiles from answering about a later entry.
+    unwritten = SHOP_SOURCE.replace(DYNAMIC_BLOCK, "Blocks.dynamicBlock(Banner)")
+    requests.hover(
+        editor,
+        "editor compile: hover on the static block's edit view while the dynamic block before it has no options",
+        at("edit: NoteViews.edit", ".edit", 3, unwritten),
+        ("edit", "(props:wordpress.hx.gutenberg.block.EditProps<shop.editor.Note>) -> wordpress.hx.gutenberg.browser.BrowserNode"),
+        unwritten,
+    )
+    empty_store = SHOP_SOURCE.replace("Editor.store(Counter.store)", "Editor.store()")
+    requests.hover(
+        extensions,
+        "editor extensions compile: hover on a sidebar's view while the store entry before it has no arguments",
+        at("Editor.sidebar(Panel.render", "render", 2, empty_store),
+        ("render", "() -> wordpress.hx.gutenberg.react.ReactNode"),
+        empty_store,
+    )
 
     category = "category: Widgets"
     requests.hover(

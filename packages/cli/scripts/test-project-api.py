@@ -61,8 +61,11 @@ Every argument of a declaration is optional in its macro's signature only, so
 that an editor can complete an entry that is still being typed. A call of
 `Hook.filter`, `Hook.action`, `Rest.get`, `SettingsPage.of`,
 `Blocks.dynamicBlock`, `Editor.sidebar`, `Editor.store` or `Editor.onLoad`
-without arguments, and a block or a sidebar without its options, must fail
-with a coded error at the call, not Haxe's "Not enough arguments".
+without arguments, a block or a sidebar without its options, and a
+`Blocks.deprecated` entry of a static block's `deprecations` without
+arguments or without options, must fail with a coded error at the call, not
+Haxe's "Not enough arguments" or nothing at all in the server compile. Options
+written as `null` keep the error they had before (WPHX7012 at the `null`).
 
 Settings pages are checked the same way: the positive fixture must produce
 test/project-api/expected/settings-plan.json (two settings classes, one with
@@ -378,13 +381,13 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "HookFilterWithoutArguments": (
         6,
         "Hook.filter()",
-        "WPHX7062: `Hook.filter` is called without arguments. Fix: Pass its arguments, such as "
+        "WPHX7062: `Hook.filter` is called without arguments. Fix: Complete the call, such as "
         "`Hook.filter(Hooks.theTitle, Titles.decorate)`.",
     ),
     "HookActionWithoutArguments": (
         6,
         "Hook.action()",
-        "WPHX7062: `Hook.action` is called without arguments. Fix: Pass its arguments, such as "
+        "WPHX7062: `Hook.action` is called without arguments. Fix: Complete the call, such as "
         "`Hook.action(Hooks.init, Site.onInit)`.",
     ),
     "RuntimePriority": (
@@ -1026,7 +1029,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "RouteWithoutArguments": (
         6,
         "Rest.get()",
-        "WPHX7062: `Rest.get` is called without arguments. Fix: Pass its arguments, such as "
+        "WPHX7062: `Rest.get` is called without arguments. Fix: Complete the call, such as "
         '`Rest.get("/todos/{id}", UserCan(EditPosts), Todos.show)`.',
     ),
     "RouteNullableScalar": (
@@ -1408,7 +1411,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "SettingsPageWithoutArguments": (
         6,
         "SettingsPage.of()",
-        "WPHX7062: `SettingsPage.of` is called without arguments. Fix: Pass its arguments, such as "
+        "WPHX7062: `SettingsPage.of` is called without arguments. Fix: Complete the call, such as "
         "`SettingsPage.of(CardSettings)`.",
     ),
     "SettingsMarkupTitle": (
@@ -1852,21 +1855,26 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "BlocksDynamicWithoutOptions": (
         9,
         "Blocks.dynamicBlock(Card)",
-        "WPHX7012: `Blocks.dynamicBlock` is given no options. Fix: Write the options as an object literal in the call, "
-        'such as `Blocks.dynamicBlock(Card, {title: "Card", category: Widgets, edit: CardViews.edit, render: '
-        "CardViews.render})`.",
+        "WPHX7063: `Blocks.dynamicBlock` is called without options. Fix: Pass the options as an object literal, such as "
+        '`Blocks.dynamicBlock(Card, {title: "Card", category: Widgets, edit: CardViews.edit, render: CardViews.render})`.',
     ),
     "BlocksStaticWithoutOptions": (
         9,
         "Blocks.staticBlock(Note)",
-        "WPHX7012: `Blocks.staticBlock` is given no options. Fix: Write the options as an object literal in the call, "
-        'such as `Blocks.staticBlock(Note, {title: "Note", category: Text, edit: NoteViews.edit, save: '
-        "NoteViews.save})`.",
+        "WPHX7063: `Blocks.staticBlock` is called without options. Fix: Pass the options as an object literal, such as "
+        '`Blocks.staticBlock(Note, {title: "Note", category: Text, edit: NoteViews.edit, save: NoteViews.save})`.',
+    ),
+    # Options written as `null` are written, and not an object literal, as before the options could be left out.
+    "BlocksOptionsNull": (
+        9,
+        "null",
+        "WPHX7012: `Blocks.dynamicBlock` options are `null`, not an object literal. Fix: Write the options as an object "
+        'literal in the call, such as `{title: "Card", category: Widgets, edit: CardViews.edit, render: CardViews.render}`.',
     ),
     "BlocksWithoutArguments": (
         8,
         "Blocks.dynamicBlock()",
-        "WPHX7062: `Blocks.dynamicBlock` is called without arguments. Fix: Pass its arguments, such as "
+        "WPHX7062: `Blocks.dynamicBlock` is called without arguments. Fix: Complete the call, such as "
         '`Blocks.dynamicBlock(Card, {title: "Card", category: Widgets, edit: CardViews.edit, render: CardViews.render})`.',
     ),
     # Both compiles check the deprecations' arguments, which only the editor compile reads otherwise; the fix names the
@@ -1874,13 +1882,13 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "BlocksDeprecationWithoutOptions": (
         17,
         "Blocks.deprecated(Card)",
-        "WPHX7012: `Blocks.deprecated` is given no options. Fix: Write the options as an object literal in the call, "
-        'such as `Blocks.deprecated(Card, {version: "1.0.0", save: CardViews.save, migrate: CardViews.migrate})`.',
+        "WPHX7063: `Blocks.deprecated` is called without options. Fix: Pass the options as an object literal, such as "
+        '`Blocks.deprecated(Card, {version: "1.0.0", save: CardViews.save, migrate: CardViews.migrate})`.',
     ),
     "BlocksDeprecationWithoutArguments": (
         16,
         "Blocks.deprecated()",
-        "WPHX7062: `Blocks.deprecated` is called without arguments. Fix: Pass its arguments, such as "
+        "WPHX7062: `Blocks.deprecated` is called without arguments. Fix: Complete the call, such as "
         '`Blocks.deprecated(OldNote, {version: "1.0.0", save: OldNoteViews.save, migrate: OldNoteViews.migrate})`.',
     ),
     # Outside the deprecations, where the call is, not its arguments, is the mistake.
@@ -1953,25 +1961,31 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "EditorSidebarWithoutOptions": (
         9,
         "Editor.sidebar(Readiness.render)",
-        "WPHX7012: `Editor.sidebar` is given no options. Fix: Write the options as an object literal in the call, such "
-        'as `Editor.sidebar(Readiness.render, {title: "Readiness"})`.',
+        "WPHX7063: `Editor.sidebar` is called without options. Fix: Pass the options as an object literal, such as "
+        '`Editor.sidebar(Readiness.render, {title: "Readiness"})`.',
+    ),
+    "EditorSidebarOptionsNull": (
+        9,
+        "null",
+        "WPHX7012: `Editor.sidebar` options are `null`, not an object literal. Fix: Write the options as an object "
+        'literal in the call, such as `{title: "Readiness"}`.',
     ),
     "EditorSidebarWithoutArguments": (
         8,
         "Editor.sidebar()",
-        "WPHX7062: `Editor.sidebar` is called without arguments. Fix: Pass its arguments, such as "
+        "WPHX7062: `Editor.sidebar` is called without arguments. Fix: Complete the call, such as "
         '`Editor.sidebar(Readiness.render, {title: "Readiness"})`.',
     ),
     "EditorStoreWithoutArguments": (
         7,
         "Editor.store()",
-        "WPHX7062: `Editor.store` is called without arguments. Fix: Pass its arguments, such as "
+        "WPHX7062: `Editor.store` is called without arguments. Fix: Complete the call, such as "
         "`Editor.store(TodoStore.store)`.",
     ),
     "EditorOnLoadWithoutArguments": (
         7,
         "Editor.onLoad()",
-        "WPHX7062: `Editor.onLoad` is called without arguments. Fix: Pass its arguments, such as "
+        "WPHX7062: `Editor.onLoad` is called without arguments. Fix: Complete the call, such as "
         "`Editor.onLoad(TodoStore.watch)`.",
     ),
     "EditorSidebarTitleNotLiteral": (
