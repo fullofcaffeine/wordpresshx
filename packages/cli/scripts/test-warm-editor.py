@@ -90,7 +90,8 @@ so it must compile and publish; a block view that imports the text of a
 Haxe module into its markup through a `@:markup` string whose escapes spell
 `import` (tink_hxx's `{import "file"}`; the markup parser reads the string's
 value), then a comment in that module, which the markup holds, so it must
-compile and publish; a sidebar added, so the plugin
+compile and publish (these three steps check the new text in the published
+files instead of building cold); a sidebar added, so the plugin
 gets its editor extensions script; the sidebar's title; a text in the sidebar
 view within the same second; a type error in a block view, then its fix; the
 compile server stopped, then a comment, after which wphx dev must start
@@ -428,6 +429,9 @@ COMMENTS = (
     ("Site.hx", 'icon: "carrot",', 'icon: "carrot", // icon 0'),
 )
 
+# The class that reflaxe.php compiles from markup/RecipeCard.hx, below the plugin folder.
+RECIPE_CARD_CLASS = "includes/markup/modules/6_recipe/5_cards/6_markup/10_RecipeCard/10_RecipeCard.php"
+
 # A module whose text a block view imports into its markup (tink_hxx's `{import "file"}`): its comment is markup text there.
 SNIPPET = """package recipe.cards.snippets; // imported 0
 class Note {}
@@ -593,12 +597,16 @@ class DevChecks:
         new_server: bool = False,
         comments_only: bool = False,
         published: bool = False,
+        cold: bool = True,
+        published_texts: tuple[tuple[str, str], ...] = (),
     ) -> None:
         """One edit. `scripts`: the editor compiles the build runs. `fresh`: scripts whose defines are new to the server, so their
         request starts a new cache. `new_server`: the step stops the server, so wphx dev must start one new one. `comments_only`:
         the save changes only the text of line comments, so wphx dev must compile nothing (no typing stage, no server request)
         and report the reason `unchanged` with the detail `comments-only`. `published`: the plugin's files change, so wphx dev
-        must publish (not report `unchanged`)."""
+        must publish (not report `unchanged`). `cold`: compare with a cold build; a step that only needs to show that wphx dev
+        compiled and published leaves it out (each costs a cold build of Recipe Cards) and names instead, in `published_texts`,
+        texts that files of the published plugin must hold (path below the plugin folder, text)."""
         before = len(session.events)
         log_start = len(self.log.read_text(encoding="utf-8", errors="replace").splitlines())
         calls_start = len(self.calls.read_text(encoding="utf-8").splitlines())
@@ -610,8 +618,7 @@ class DevChecks:
         messages = self.failed_messages(session.events[before:outcome_index + 1])
         # Before the cold build, whose own direct editor compile goes through the same `haxe` on PATH.
         calls = self.calls.read_text(encoding="utf-8").splitlines()[calls_start:]
-        cold = self.cold_build()
-        cold_messages = self.failed_messages(json.loads(line) for line in cold.stdout.splitlines() if line.startswith("{"))
+        cold_build = self.cold_build() if cold or fails else None
         problems: list[str] = []
         payload = outcome.get("payload") if isinstance(outcome.get("payload"), dict) else {}
         compiled = any(
@@ -632,17 +639,26 @@ class DevChecks:
             problems.append(f"expected wphx dev to start one new compile server, it started {len(replaced)}")
         elif not new_server and replaced:
             problems.append("wphx dev replaced its compile server, whose new cache would hide what the step checks")
-        if fails:
+        if fails and cold_build is not None:
+            cold_messages = self.failed_messages(json.loads(line) for line in cold_build.stdout.splitlines() if line.startswith("{"))
             if outcome.get("event") != "build-retained":
                 problems.append("wphx dev published a source that does not compile")
-            if cold.returncode == 0:
+            if cold_build.returncode == 0:
                 problems.append("the cold wphx build passed a source that does not compile")
             if not messages or messages != cold_messages:
                 problems.append(f"wphx dev reported {messages}, the cold build {cold_messages}")
         elif outcome.get("event") != "build-published":
             problems.append(f"wphx dev did not publish: {messages}")
-        elif cold.returncode != 0:
-            problems.append(f"wphx dev published, but the cold wphx build exited {cold.returncode}: {(cold.stdout + cold.stderr)[-2000:]}")
+        elif cold_build is None:
+            plugin = self.dev / OUTPUT / DEV_SLUG
+            for relative, text in published_texts:
+                path = plugin / relative
+                if not path.is_file() or text not in path.read_text(encoding="utf-8"):
+                    problems.append(f"the published {relative} does not hold {text!r}")
+        elif cold_build.returncode != 0:
+            problems.append(
+                f"wphx dev published, but the cold wphx build exited {cold_build.returncode}: {(cold_build.stdout + cold_build.stderr)[-2000:]}"
+            )
         else:
             problems.extend(self.compare(payload.get("reason") == "unchanged"))
         # Every editor compile is a request to the server: the Lix shim on PATH sends it with --connect.
@@ -767,7 +783,15 @@ class DevChecks:
                 edit(source / "markup/RecipeCard.hx", "{recipe.dish} // note 0</h3>", "{recipe.dish} // note 1</h3>")()
                 edit(source / "editor/LatestRecipesEditor.hx", "{attributes.count} // note 0</p>", "{attributes.count} // note 1</p>")()
 
-            self.step(session, "the text after // in the markup of a markup function and of a block view", markup_texts, blocks, published=True)
+            self.step(
+                session,
+                "the text after // in the markup of a markup function and of a block view",
+                markup_texts,
+                blocks,
+                published=True,
+                cold=False,
+                published_texts=((RECIPE_CARD_CLASS, "// note 1"), ("editor/editor.js", "// note 1")),
+            )
 
             def import_from_string() -> None:
                 (source / "snippets").mkdir()
@@ -776,13 +800,23 @@ class DevChecks:
                 edit(view, "// note 1</p>", "// note 1 {note()}</p>")()
                 edit(view, "final class LatestRecipesEditor {", "final class LatestRecipesEditor {" + ESCAPED_IMPORT)()
 
-            self.step(session, "a block view whose @:markup string imports a module's text, with escapes", import_from_string, blocks, published=True)
+            self.step(
+                session,
+                "a block view whose @:markup string imports a module's text, with escapes",
+                import_from_string,
+                blocks,
+                published=True,
+                cold=False,
+                published_texts=(("editor/editor.js", "// imported 0"),),
+            )
             self.step(
                 session,
                 "a comment in the imported module, whose text the markup holds",
                 edit(source / "snippets/Note.hx", "// imported 0", "// imported 1"),
                 blocks,
                 published=True,
+                cold=False,
+                published_texts=(("editor/editor.js", "// imported 1"),),
             )
             self.step(session, "a sidebar added (an editor entry and its view)", add_sidebar, both, fresh=("extensions",))
             self.step(session, "the sidebar's title in the editor entry", edit(source / "Site.hx", 'title: "Pantry"', 'title: "Pantry shelf"'), both)
