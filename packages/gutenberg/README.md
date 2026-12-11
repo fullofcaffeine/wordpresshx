@@ -456,9 +456,10 @@ DynamicBlock.register(CardAttributes, {
 });
 ```
 
-An edit view may use the two components that the `static-block` catalog
-admits: `PlainText` from `@wordpress/block-editor`, and `ToggleControl` from
-`@wordpress/components`, the switch WordPress uses for a `Bool` attribute:
+Besides the base catalog's `Button` and `Notice`, an edit view may use the
+two components that the `static-block` catalog admits: `PlainText` from
+`@wordpress/block-editor`, and `ToggleControl` from `@wordpress/components`,
+the switch WordPress uses for a `Bool` attribute:
 
 ```haxe
 <ToggleControl
@@ -469,12 +470,12 @@ admits: `PlainText` from `@wordpress/block-editor`, and `ToggleControl` from
 ```
 
 `ToggleControlProps` binds these props of the exact `@wordpress/components`
-32.2.0 types: `label` and `onChange` (`Bool -> Void`), which are required,
-and `checked`, `help`, `disabled` and `className`. It leaves out
+32.2.0 types: `label` and `onChange: Bool -> Void`, which are required, and
+`checked`, `help`, `disabled` and `className`, which are optional. It leaves out
 `__nextHasNoMarginBottom`, which 32.2.0 ignores, the function form of `help`,
 and the native `<input>` attributes. A value of the wrong type, such as
-`checked="yes"`, is a Haxe type error at the value, and a prop that the
-binding does not have is `WPX3226`. The edit view of
+`checked="yes"`, is a Haxe type error at the value, a missing required prop
+is `WPX3216`, and a prop that the binding does not have is `WPX3226`. The edit view of
 [`test/toggle-control-fixture`](test/toggle-control-fixture/src/toggle/RecipeEditor.hx)
 compiles with this catalog alone, and its TSX must equal the reviewed golden
 [`test/expected/toggle-control/RecipeEditor.tsx`](test/expected/toggle-control/RecipeEditor.tsx).

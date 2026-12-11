@@ -11,8 +11,8 @@ import wordpress.hx.gutenberg.components.ToggleControl;
 
 /**
 	A block edit view that shows a Bool attribute as the WordPress switch,
-	with each prop that ToggleControlProps binds: checked, help, label and
-	onChange.
+	with each prop that ToggleControlProps binds: checked, className,
+	disabled, help, label and onChange.
 **/
 final class RecipeEditor {
 	public static function edit(props:EditProps<Recipe>):BrowserNode {
@@ -20,6 +20,8 @@ final class RecipeEditor {
 		return <div {...BlockProps.edit({className: "toggle-recipe"})}>
 			<ToggleControl
 				checked={attributes.vegetarian}
+				className="toggle-recipe__vegetarian"
+				disabled={false}
 				help="Shown on the card as a tag."
 				label="Vegetarian"
 				onChange={next -> EditAttributes.set(props, {vegetarian: next})}

@@ -296,8 +296,10 @@ if ! diff -u "${package_root}/test/expected/toggle-control/RecipeEditor.tsx" "${
   echo "the ToggleControl edit view's TSX differs from test/expected/toggle-control/RecipeEditor.tsx" >&2
   exit 1
 fi
-# Each value is checked against its prop's type, and a prop that
-# ToggleControlProps does not bind is refused.
+# Each value is checked against its prop's type, a required prop (label and
+# onChange, as upstream) must be given, and a prop that ToggleControlProps
+# does not bind is refused.
+expect_compile_failure toggle_missing_label "test-negative-static-block/toggle_missing_label/Main.hx:13: characters 5-123 : WPX3216: <ToggleControl> is missing required prop label:wordpress.hx.gutenberg.react.ReactNode." "${toggle_arguments[@]}"
 expect_compile_failure toggle_wrong_checked "test-negative-static-block/toggle_wrong_checked/Main.hx:13: characters 28-31 : String should be Bool" "${toggle_arguments[@]}"
 expect_compile_failure toggle_wrong_on_change "test-negative-static-block/toggle_wrong_on_change/Main.hx:12: characters 86-105 : error: Bool should be String" "${toggle_arguments[@]}"
 expect_compile_failure toggle_unknown_prop "test-negative-static-block/toggle_unknown_prop/Main.hx:13: characters 19-28 : WPX3226: unknown prop isChecked on <ToggleControl>." "${toggle_arguments[@]}"

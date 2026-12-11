@@ -248,7 +248,8 @@ assert.equal(reloaded[0].attributes.title, hostileTitle);
 const canvas = page.frameLocator('iframe[name="editor-canvas"]');
 await canvas.getByLabel("Card title").fill(secondTitle);
 await canvas.getByRole("button", { name: "Add item" }).click();
-// The ToggleControl, from the editor-plugin catalog, with a label translated through @wordpress/i18n.
+// The ToggleControl, with a label translated through @wordpress/i18n (wp-i18n, which only the
+// editor-plugin and data-store catalogs map).
 await canvas.getByLabel("Highlighted").click();
 const edited = await page.evaluate(() => {
   const [block] = window.wp.data.select("core/block-editor").getBlocks();

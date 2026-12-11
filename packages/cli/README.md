@@ -2439,9 +2439,10 @@ What checks it:
   compile errors of the declaration; and
 - `scripts/scaffold/test-plugin-dynamic-block.py`, which it runs, builds a
   plugin with the dynamic card and a static note: the hand-reviewed goldens in
-  `test/plugin-dynamic-block` (the card's edit view has a `ToggleControl` from
-  the `editor-plugin` catalog with a label translated by `__`, so the editor
-  script depends on `wp-components` and `wp-i18n`), the ZIP, that no server
+  `test/plugin-dynamic-block` (the card's edit view has a `ToggleControl`
+  with a label translated by `__`, whose `wp-i18n` handle only the
+  `editor-plugin` and `data-store` catalogs map, so the editor script depends
+  on `wp-components` and `wp-i18n`), the ZIP, that no server
   code reaches `editor.js`, and the render compile errors in `Site.hx`. The blocks lane's
   WordPress 7.0 site then checks that WordPress registers both blocks of that
   plugin with one script, `wphx-typed-cards-editor` at its
