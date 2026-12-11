@@ -490,7 +490,9 @@ cannot be sure that only comment text changed:
 - a project with a macro of its own (the `macro` keyword, `@:build`,
   `@:autoBuild`, `@:genericBuild`, `MacroType`, also in inline markup), with
   markup that imports a file (`{import "file"}`, which makes that file's
-  text, comments included, part of the markup), or with a file that holds
+  text, comments included, part of the markup), with a string that the
+  markup parser reads (`@:markup "..."`, `BrowserHxx.lower("...")`, whose
+  escapes could spell an import or a macro), or with a file that holds
   bytes that are not UTF-8, or a `#if` or another `#` directive, which
   could hide a macro: every save is built;
 - a file the comment scan cannot classify: a `<` where Haxe could read

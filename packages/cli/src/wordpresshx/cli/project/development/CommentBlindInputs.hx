@@ -42,7 +42,9 @@ import wordpresshx.cli.project.development.HaxeLineComments.HaxeCommentScan;
 	  writes the bundle's source map apart, and wphx does not publish it;
 	- a project macro could read anything, so a project with one gives no
 	  identity: a Haxe file with the `macro` keyword, a build-macro metadata
-	  entry or `MacroType` (also in its inline markup), or a file that the
+	  entry or `MacroType` (also in its inline markup), a string that the
+	  markup parser reads (`@:markup "..."`, `BrowserHxx.lower("...")`),
+	  whose escapes could hide either, or a file that the
 	  scan cannot classify and whose text holds one of them or a `#` (it
 	  might hold `#if macro`). The bootstrap HXML, which could add one, is
 	  checked byte for byte against what wphx writes before every compile
@@ -132,7 +134,8 @@ class CommentBlindInputs {
 	/**
 		What the file at `path`, whose bytes must have the SHA-256 `sha256`,
 		gives the identity: with `scanned`, its scan; otherwise only whether
-		it could import markup.
+		it could import markup or, for a `.hx` file (which Haxe could still
+		load through the project root), hold a macro.
 	**/
 	static function summaryOf(root:String, path:String, sha256:String, scanned:Bool):ScanSummary {
 		final key = scanned ? sha256 : "raw:" + sha256;
@@ -145,7 +148,10 @@ class CommentBlindInputs {
 		final imports = HaxeLineComments.importsMarkup(source);
 		// Node replaces bytes that are not UTF-8 with U+FFFD, and Haxe refuses such a file: never scan the replacement.
 		final summary:ScanSummary = if (!scanned) {
-			{withoutLineComments: null, noIdentity: imports};
+			{
+				withoutLineComments: null,
+				noIdentity: imports || (StringTools.endsWith(path, ".hx") && HaxeLineComments.mayHoldMacro(source))
+			};
 		} else if (Buffer.compareBuffers(Buffer.from(source, "utf8"), bytes) != 0) {
 			{withoutLineComments: null, noIdentity: true};
 		} else {

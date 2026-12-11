@@ -9,7 +9,11 @@ enum HaxeCommentScan {
 		declares a macro (the `macro` keyword), applies a build macro
 		(`@:build`, `@:autoBuild`, `@:genericBuild`) or calls one from a type
 		(`MacroType`), also inside inline markup, whose expressions the markup
-		parser types (`HaxeLineComments.namesMacro`).
+		parser types; or whether it gives a string to the markup parser
+		(`@:markup "..."`, `@markup`, or a class of HXX that parses its
+		argument, such as `BrowserHxx.lower`), which reads the string's value,
+		after its escapes, where `\x69mport` or `ma\x63ro` would not show
+		(`HaxeLineComments.namesMacro`).
 	**/
 	Scanned(withoutLineComments:String, macros:Bool);
 
@@ -132,15 +136,30 @@ class HaxeLineComments {
 	/** The keywords that an expression follows, and so markup may: `return <b/>` (grammar.mly, `expr`, and `in` in `expr_next`). */
 	static final EXPRESSION_KEYWORDS = ["return", "throw", "else", "do", "try", "in", "case", "switch", "inline"];
 
-	/** A macro by name: the `macro` keyword (also in `haxe.macro`), `MacroType`, or a build-macro metadata entry. */
-	static final MACRO_TEXT = ~/\bmacro\b|\bMacroType\b|@\s*:\s*(?:build|autoBuild|genericBuild)\b/;
+	/**
+		A macro by name (the `macro` keyword, also in `haxe.macro`,
+		`MacroType`, a build-macro metadata entry), or code that gives a
+		string's value to the markup parser (MARKUP_READERS, `@:markup`).
+	**/
+	static final MACRO_TEXT = ~/\bmacro\b|\bMacroType\b|@\s*:\s*(?:build|autoBuild|genericBuild)\b|@\s*:?\s*markup\b|\b(?:BrowserHxx|ServerHxx|HxxParserAdapter)\b/;
+
+	/**
+		The classes of HXX whose macros give their argument, which may be a
+		string, to the markup parser: browser and server HXX, also their
+		prototypes, and the parser adapter they share.
+	**/
+	static final MARKUP_READERS = ["BrowserHxx", "ServerHxx", "HxxParserAdapter"];
 
 	/**
 		tink_hxx's `{import "file"}` (also `${import`), which splices another
-		file's text into the markup; tink_hxx skips white space and HTML
-		comments before `import` (Parser.parseChildren, `allow`).
+		file's text into the markup. Before `import`, tink_hxx skips white
+		space and HTML comments (Parser.parseChildren, `allow`): a `{` and an
+		HTML comment count when `import` follows anywhere later, which is
+		extra caution and keeps the check linear.
 	**/
-	static final MARKUP_IMPORT = ~/\{(?:\s|<!--[\s\S]*?-->)*import/;
+	static final MARKUP_IMPORT = ~/\{\s*import/;
+
+	static final MARKUP_IMPORT_AFTER_COMMENT = ~/\{\s*<!--/;
 
 	public static function scan(source:String):HaxeCommentScan {
 		return new LineCommentScanner(source).run();
@@ -158,9 +177,13 @@ class HaxeLineComments {
 		return EXPRESSION_KEYWORDS.indexOf(word) >= 0;
 	}
 
-	/** Whether `text` names a macro (MACRO_TEXT). The scan checks the text of inline markup with it. */
+	/** Whether `text` names a macro or gives a string to the markup parser (MACRO_TEXT). The scan checks the text of inline markup with it. */
 	public static function namesMacro(text:String):Bool {
 		return MACRO_TEXT.match(text);
+	}
+
+	public static inline function isMarkupReader(word:String):Bool {
+		return MARKUP_READERS.indexOf(word) >= 0;
 	}
 
 	/**
@@ -178,7 +201,9 @@ class HaxeLineComments {
 		string, which is only extra caution.
 	**/
 	public static function importsMarkup(text:String):Bool {
-		return MARKUP_IMPORT.match(text);
+		return MARKUP_IMPORT.match(text)
+			|| MARKUP_IMPORT_AFTER_COMMENT.match(text)
+			&& text.indexOf("import", MARKUP_IMPORT_AFTER_COMMENT.matchedPos().pos) >= 0;
 	}
 }
 
@@ -296,11 +321,12 @@ private class LineCommentScanner {
 			}
 			final word = source.substring(index, end);
 			copy(end);
-			if (word == "macro" || word == "MacroType") {
+			if (word == "macro" || word == "MacroType" || HaxeLineComments.isMarkupReader(word)) {
 				macros = true;
 			}
 			if (wasMetadata > 0 || previous.match(MetaDot)) {
-				if (wasMetadata == 2 && HaxeLineComments.isBuildMetadata(word)) {
+				// `@:markup "..."` and `@markup` hand a string to the markup parser, which reads its value after its escapes.
+				if ((wasMetadata == 2 && HaxeLineComments.isBuildMetadata(word)) || (wasMetadata > 0 && word == "markup")) {
 					macros = true;
 				}
 				previous = MetaName;

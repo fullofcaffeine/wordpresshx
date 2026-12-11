@@ -88,7 +88,10 @@ dev must not compile at all (no typing, no request, the detail
 and of a block view, which is markup text, not a comment, so each must
 compile and publish; a block view that imports the text of a Haxe file into
 its markup (tink_hxx's `{import "file"}`), then a comment in that file, which
-the markup holds, so it must compile and publish; a sidebar added, so the plugin
+the markup holds, so it must compile and publish; the import moved into a
+`@:markup` string whose escapes spell `import` (the markup parser reads the
+string's value), then that comment again, which must compile and publish; a
+sidebar added, so the plugin
 gets its editor extensions script; the sidebar's title; a text in the sidebar
 view within the same second; a type error in a block view, then its fix; the
 compile server stopped, then a comment, after which wphx dev must start
@@ -429,6 +432,13 @@ COMMENTS = (
 # A module whose text a block view imports into its markup (tink_hxx's `{import "file"}`): its comment is markup text there.
 SNIPPET = """package recipe.cards.snippets; // imported 0
 class Note {}
+"""
+
+# A function whose `@:markup` string imports SNIPPET's text: the markup parser reads the string's value, so `\x69` is an `i`.
+ESCAPED_IMPORT = """
+\tstatic function note():BrowserNode {
+\t\treturn @:markup "<span>{\\x69mport '../snippets/Note.hx'}</span>";
+\t}
 """
 
 SIDEBAR_ENTRY = """\t\teditor: [
@@ -778,6 +788,20 @@ class DevChecks:
                 session,
                 "a comment in the imported file, whose text the markup holds",
                 edit(source / "snippets/Note.hx", "// imported 0", "// imported 1"),
+                blocks,
+                published=True,
+            )
+
+            def import_from_string() -> None:
+                view = source / "editor/LatestRecipesEditor.hx"
+                edit(view, '// note 1 {import "../snippets/Note.hx"}</p>', "// note 1 {note()}</p>")()
+                edit(view, "final class LatestRecipesEditor {", "final class LatestRecipesEditor {" + ESCAPED_IMPORT)()
+
+            self.step(session, "the import moved into a @:markup string whose escapes spell import", import_from_string, blocks, published=True)
+            self.step(
+                session,
+                "that comment in the imported file again",
+                edit(source / "snippets/Note.hx", "// imported 1", "// imported 2"),
                 blocks,
                 published=True,
             )

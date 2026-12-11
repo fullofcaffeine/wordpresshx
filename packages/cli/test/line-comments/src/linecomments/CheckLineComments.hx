@@ -149,6 +149,15 @@ class CheckLineComments {
 		stripped("x = <p>{(null : haxe.macro.MacroType<[G.make()]>)}</p>;", "x = <p>{(null : haxe.macro.MacroType<[G.make()]>)}</p>;", true);
 		stripped("x = <p>{MacroType}</p>;", "x = <p>{MacroType}</p>;", true);
 		stripped("x = <p a=\"#top\">{b}</p>; // a # in markup is text", "x = <p a=\"#top\">{b}</p>; //");
+		// A string that the markup parser reads: its value, after the escapes, could import a file or name a macro.
+		stripped("x = @:markup \"<span>{\\x69mport '../s/N.hx'}</span>\";", "x = @:markup \"<span>{\\x69mport '../s/N.hx'}</span>\";", true);
+		stripped("x = @:markup \"<p>{(null : MacroType<[G.make()]>)}</p>\";", "x = @:markup \"<p>{(null : MacroType<[G.make()]>)}</p>\";", true);
+		stripped("x = @markup '<p/>';", "x = @markup '<p/>';", true);
+		stripped("x = BrowserHxx.lower(\"<p/>\");", "x = BrowserHxx.lower(\"<p/>\");", true);
+		stripped("x = wordpress.hx.hxx.prototype.ServerHxx.render(\"<p/>\");", "x = wordpress.hx.hxx.prototype.ServerHxx.render(\"<p/>\");", true);
+		stripped("x = <p>{BrowserHxx.lower(\"<b/>\")}</p>;", "x = <p>{BrowserHxx.lower(\"<b/>\")}</p>;", true);
+		stripped("@:markupClass class A {} // c", "@:markupClass class A {} //");
+		stripped("@:a.markup class A {} // c", "@:a.markup class A {} //");
 		// Where either could start: refused.
 		unclassified("static function f():(String) <b>// x</b>;", "markup or a comparison after a parenthesized return type");
 		unclassified("x = a > (b) < c;", "a ( after > that may close type parameters");
@@ -203,12 +212,17 @@ class CheckLineComments {
 		check("haxe.macro names one", HaxeLineComments.mayHoldMacro("x = a<b; haxe.macro.Context.error();"));
 		check("@ :build names one", HaxeLineComments.mayHoldMacro("@ : build(B.b()) class A {} x = a<b;"));
 		check("MacroType names one", HaxeLineComments.mayHoldMacro("x = a<b; typedef T = MacroType<[A.b()]>;"));
+		check("@:markup gives a string to the markup parser", HaxeLineComments.mayHoldMacro("x = a<b; y = @:markup \"<p/>\";"));
+		check("@markup too", HaxeLineComments.mayHoldMacro("x = a<b; y = @ markup \"<p/>\";"));
+		check("BrowserHxx.lower too", HaxeLineComments.mayHoldMacro("x = a<b; y = BrowserHxx.lower(\"<p/>\");"));
+		check("markupless is no metadata", !HaxeLineComments.mayHoldMacro("x = a<b; var markupless = 1;"));
 		check("plain code holds none", !HaxeLineComments.mayHoldMacro("x = a<b; var macroName = 1; @:keep class A {}"));
 		check("{import imports", HaxeLineComments.importsMarkup("<p>{import \"card.hx\"}</p>"));
 		check("${import imports", HaxeLineComments.importsMarkup("<p>${import \"card\"}</p>"));
 		check("white space before import", HaxeLineComments.importsMarkup("<p>{ \n\timport \"card\"}</p>"));
 		check("an HTML comment before import", HaxeLineComments.importsMarkup("<p>{<!-- splice -->import \"card\"}</p>"));
 		check("comments and white space before import", HaxeLineComments.importsMarkup("<p>{ <!-- a --> <!-- b\n-->\timport \"card\"}</p>"));
+		check("an HTML comment after { without a later import is none", !HaxeLineComments.importsMarkup("import a.B;\n<p>{<!-- note -->x}</p>"));
 		// tink_hxx takes `import` as a prefix: `{imported}` starts an import for it too.
 		check("{imported} counts", HaxeLineComments.importsMarkup("<p>{imported}</p>"));
 		check("an expression is no import", !HaxeLineComments.importsMarkup("<p>{x.importance} {f(import_)}</p>"));
