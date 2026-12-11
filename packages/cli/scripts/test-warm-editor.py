@@ -84,14 +84,13 @@ second; a block's title in the entry point; the text of line comments that
 the test put in a block view, a markup function, both packages' import.hx,
 an attributes class and the entry point before the first build, which wphx
 dev must not compile at all (no typing, no request, the detail
-`comments-only`); the text after `//` inside the markup of a markup function
-and of a block view, which is markup text, not a comment, so each must
-compile and publish; a block view that imports the text of a Haxe file into
-its markup (tink_hxx's `{import "file"}`), then a comment in that file, which
-the markup holds, so it must compile and publish; the import moved into a
-`@:markup` string whose escapes spell `import` (the markup parser reads the
-string's value), then that comment again, which must compile and publish; a
-sidebar added, so the plugin
+`comments-only`); in one save, the text after `//` inside the markup of a
+markup function and of a block view, which is markup text, not a comment,
+so it must compile and publish; a block view that imports the text of a
+Haxe module into its markup through a `@:markup` string whose escapes spell
+`import` (tink_hxx's `{import "file"}`; the markup parser reads the string's
+value), then a comment in that module, which the markup holds, so it must
+compile and publish; a sidebar added, so the plugin
 gets its editor extensions script; the sidebar's title; a text in the sidebar
 view within the same second; a type error in a block view, then its fix; the
 compile server stopped, then a comment, after which wphx dev must start
@@ -763,45 +762,25 @@ class DevChecks:
                 (),
                 comments_only=True,
             )
-            self.step(
-                session,
-                "the text after // in a markup function's markup",
-                edit(source / "markup/RecipeCard.hx", "{recipe.dish} // note 0</h3>", "{recipe.dish} // note 1</h3>"),
-                blocks,
-                published=True,
-            )
-            self.step(
-                session,
-                "the text after // in a block view's markup",
-                edit(source / "editor/LatestRecipesEditor.hx", "{attributes.count} // note 0</p>", "{attributes.count} // note 1</p>"),
-                blocks,
-                published=True,
-            )
 
-            def import_snippet() -> None:
-                (source / "snippets").mkdir()
-                (source / "snippets/Note.hx").write_text(SNIPPET, encoding="utf-8")
-                edit(source / "editor/LatestRecipesEditor.hx", "// note 1</p>", '// note 1 {import "../snippets/Note.hx"}</p>')()
+            def markup_texts() -> None:
+                edit(source / "markup/RecipeCard.hx", "{recipe.dish} // note 0</h3>", "{recipe.dish} // note 1</h3>")()
+                edit(source / "editor/LatestRecipesEditor.hx", "{attributes.count} // note 0</p>", "{attributes.count} // note 1</p>")()
 
-            self.step(session, "a block view that imports a Haxe file's text into its markup", import_snippet, blocks, published=True)
-            self.step(
-                session,
-                "a comment in the imported file, whose text the markup holds",
-                edit(source / "snippets/Note.hx", "// imported 0", "// imported 1"),
-                blocks,
-                published=True,
-            )
+            self.step(session, "the text after // in the markup of a markup function and of a block view", markup_texts, blocks, published=True)
 
             def import_from_string() -> None:
+                (source / "snippets").mkdir()
+                (source / "snippets/Note.hx").write_text(SNIPPET, encoding="utf-8")
                 view = source / "editor/LatestRecipesEditor.hx"
-                edit(view, '// note 1 {import "../snippets/Note.hx"}</p>', "// note 1 {note()}</p>")()
+                edit(view, "// note 1</p>", "// note 1 {note()}</p>")()
                 edit(view, "final class LatestRecipesEditor {", "final class LatestRecipesEditor {" + ESCAPED_IMPORT)()
 
-            self.step(session, "the import moved into a @:markup string whose escapes spell import", import_from_string, blocks, published=True)
+            self.step(session, "a block view whose @:markup string imports a module's text, with escapes", import_from_string, blocks, published=True)
             self.step(
                 session,
-                "that comment in the imported file again",
-                edit(source / "snippets/Note.hx", "// imported 1", "// imported 2"),
+                "a comment in the imported module, whose text the markup holds",
+                edit(source / "snippets/Note.hx", "// imported 0", "// imported 1"),
                 blocks,
                 published=True,
             )

@@ -54,15 +54,19 @@ The steps:
 12. a macro function added to a module (unchanged); 13. a comment while the
     project has a macro (unchanged); 14. the macro replaced by a `#if`
     block (unchanged); 15. a comment while a module has `#if` (unchanged);
-16. the `#if` block removed (unchanged); 17. `wphx clean` while `wphx dev`
-    runs, then a comment (published): the live output is no longer what
-    wphx dev published, so it builds and publishes again;
-18. a byte that is not UTF-8 in a comment (fails: Haxe refuses the file);
-    19. the comment restored (unchanged);
-20. a comment ended by a lone `\r`, which Haxe counts as a line break
-    (published: the plan's positions move); 21. its text changed
+16. the `#if` block replaced by a string that holds `{import` (unchanged);
+    17. a comment while a module's text could import markup (unchanged:
+    tink_hxx's `{import "file"}` would make another file's comments
+    markup, so such a project is always built); 18. `wphx clean` while
+    `wphx dev` runs, then that string removed and a comment changed
+    (published): the live output is no longer what wphx dev published, so
+    it builds and publishes again;
+19. a byte that is not UTF-8 in a comment (fails: Haxe refuses the file);
+    20. the comment restored (unchanged);
+21. a comment ended by a lone `\r`, which Haxe counts as a line break
+    (published: the plan's positions move); 22. its text changed
     (published: WordPress.hx counts columns across a lone `\r`, so the plan
-    changes, and the scan refuses such a file); 22. a comment in another file
+    changes, and the scan refuses such a file); 23. a comment in another file
     (comments-only): the file the scan refuses holds no macro, so it stands
     for its bytes and the rule still holds for the others.
 
@@ -88,6 +92,8 @@ PACKAGE = SCRIPT_DIRECTORY.parent
 UNCHANGED_NO_RELOAD = "nothing was published: the generation equals the live one; no reload"
 MACRO = "\n\tpublic static macro function answer() return macro 1;\n"
 CONDITIONAL = "\n#if php\nfinal class PhpOnly {}\n#end\n"
+# A string that holds tink_hxx's markup import syntax: a project whose text could import markup gets no comment fast path.
+IMPORT_TEXT = '\nfinal class Imports {\n\tpublic static final syntax = "{import \\"card\\"}";\n}\n'
 
 
 def main() -> None:
@@ -209,7 +215,8 @@ def main() -> None:
 
             step("the macro replaced by a #if block", macro_to_conditional, "unchanged")
             step("a comment while a module has #if", lambda: warm.replace(kitchen, "// why 5", "// why 6"), "unchanged")
-            step("the #if block removed", lambda: warm.replace(notes, CONDITIONAL, ""), "unchanged")
+            step("the #if block replaced by a string that holds {import", lambda: warm.replace(notes, CONDITIONAL, IMPORT_TEXT), "unchanged")
+            step("a comment while a module's text could import markup", lambda: warm.replace(kitchen, "// why 6", "// why 6b"), "unchanged")
 
             def clean_then_comment() -> None:
                 cleaned = subprocess.run(
@@ -217,9 +224,10 @@ def main() -> None:
                 )
                 if cleaned.returncode != 0:
                     raise SystemExit("wphx clean failed:\n" + cleaned.stdout + cleaned.stderr)
-                warm.replace(kitchen, "// why 6", "// why 7")
+                warm.replace(notes, IMPORT_TEXT, "")
+                warm.replace(kitchen, "// why 6b", "// why 7")
 
-            step("wphx clean while wphx dev runs, then a comment", clean_then_comment, "published")
+            step("wphx clean while wphx dev runs, then the string removed and a comment", clean_then_comment, "published")
 
             def latin1() -> None:
                 kitchen.write_bytes(kitchen.read_bytes().replace(b"// why 7", b"// why caf\xe9"))
