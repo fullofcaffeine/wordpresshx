@@ -171,6 +171,14 @@ implemented `wphx dev` last-known-good loop. SDK-044 supplies the long-running
 watcher, compiler server, typed services, readiness, WordPress reload, and
 shutdown engine.
 
+The transaction replaces the files in `build/` one at a time, so a program
+that reads `build/wordpress/<slug>/` during a publish can see old and new files
+together. The WordPress site of `wphx dev` does not read that folder: it runs a
+complete copy of each committed generation (see [How the site gets each
+published generation](#how-the-site-gets-each-published-generation)). A
+WordPress that you point at `build/wordpress/<slug>/` yourself has no such
+protection.
+
 ## Project commands
 
 Run commands from a directory at or below a generated `wordpress-hx.json`, or
@@ -444,8 +452,10 @@ generation (whose bytes it first checks against the manifest):
   `wphx dev` publishes, so diagnostics and source correlation keep the right
   positions, but it asks for no reload, because WordPress would load the
   same files.
-- **Other plugin files.** `wphx dev` publishes and asks its services to
-  reload, as before.
+- **Other plugin files.** `wphx dev` publishes, gives its WordPress site a
+  copy of the new generation ([How the site gets each published
+  generation](#how-the-site-gets-each-published-generation)), and asks its
+  services to reload, as before.
 
 After an `unchanged` rebuild, the files that record a build's inputs rather
 than its output still describe the generation `wphx dev` last published:
@@ -625,14 +635,18 @@ The CLI derives the typed WordPress defaults from the current compiler
 `PluginPlan`, validates the complete published plugin tree against the same
 emission, and gives the exact generated plugin tree normal native-runtime
 `0755` directory and `0644` file modes after every publication or ownership
-no-op. It mounts that tree read-only, mounts the generated development MU
-adapter as a private read-only directory, and gives the adapter's secret-free
-source the same container-readable modes. Runtime URLs and the reload capability
+no-op. It mounts read-only a private directory of complete copies of that
+tree, the live generation and the recently replaced ones, with the same modes ([How the site
+gets each published
+generation](#how-the-site-gets-each-published-generation)), mounts the
+generated development MU adapter as a private read-only directory, and gives
+the adapter's secret-free source the same container-readable modes. Runtime URLs and the reload capability
 remain environment-only; private Compose/bootstrap files remain `0600`. The
 provider installs the site privately on first use, activates the plugin on
 every start, and exposes readiness only after the plugin is active. A
 generated healthcheck also gates the installer on the complete pinned-image
-core, MU-adapter, and plugin file set, and on a `wp-config.php` that ends with
+core and MU-adapter file set, the main file of the live plugin copy, and on a
+`wp-config.php` that ends with
 its `wp-settings.php` require (the image writes that file after copying
 WordPress), so process creation alone is never treated as distribution
 readiness. The ready
@@ -732,6 +746,120 @@ directory, and a stop keeps it:
 A site declared with `Dev.wordpress()`, which wphx does not install, is not
 kept: it starts empty, with a new database password, and Ctrl-C deletes it
 with its volumes.
+
+### How the site gets each published generation
+
+A publish replaces the files of `build/wordpress/<slug>/` one at a time. If
+WordPress read that folder, a request that arrived during a publish could load
+old and new files together: an old main file that requires a helper that is
+already new, or a new `block.json` with an old render file. The result would be
+a fatal error or a wrong page for whoever refreshes at that moment.
+
+So the site never reads `build/wordpress/<slug>/`. After the ownership
+transaction has committed, and before it asks the browser to reload, `wphx dev`
+copies the plugin folder to `.wphx/runtime/<site>.plugin/g-<digest>/`, a folder
+that it never changes afterwards. The digest covers the path and the bytes of
+each file. Then it writes the name of the copy to
+`.wphx/runtime/<site>.plugin/current`, and replaces that file with one rename.
+The site's containers see `.wphx/runtime/<site>.plugin/` read-only at
+`/opt/wordpresshx/plugin`. In the container, `wp-content/plugins/<slug>` is a
+symbolic link. Before WordPress loads plugins, the reload mu-plugin points the
+link at the copy that `current` names. Requests change the link one at a time,
+under a lock (`wp-content/plugins/.<slug>.lock`), and each reads `current`
+again while it holds the lock, so a request that read an older name cannot
+point the link back. PHP resolves the link once for each request, so each
+request loads all plugin files from one copy:
+
+- **One generation per request.** The PHP that a request loads with `include`
+  or `require`, and the files it opens through `__DIR__` or `__FILE__`, come
+  from the whole previous generation or the whole new one, never a mix. A
+  path built from `WP_PLUGIN_DIR` (`WP_PLUGIN_DIR . '/<slug>/...'`) goes
+  through the link again, so a `file_exists()` or a file read on it can see a
+  copy that became live after the request started.
+- **A failed copy changes nothing.** If the copy fails, for example because the
+  disk is full, `current` still names the previous copy and the site runs it.
+  `wphx dev` reports `WPHX2335` and does not ask the browser to reload. It
+  tries again after its next build, also a build that leaves the plugin's
+  files as they were, so after you fix the cause, save a change. Saving a file
+  without a change starts no build.
+- **A linked plugin.** WordPress supports plugins whose folder is a symbolic
+  link: it records where the link points (`$wp_plugin_paths`), so
+  `plugin_basename()`, `plugins_url()` and activation hooks give
+  `<slug>/<slug>.php` and `/wp-content/plugins/<slug>/...`, and Apache serves
+  the plugin's scripts and styles through the link. Generated WordPressHx code
+  is not affected by the differences below: it requires its files relative to
+  `__DIR__`, and passes `__DIR__`-based paths only to WordPress functions that
+  map them back (`register_block_type()`, `plugins_url()`,
+  `register_activation_hook()` and the like).
+- **What differs from an installed plugin.** Hand-written PHP in the plugin, or
+  code that inspects it, can notice:
+  - `__FILE__` and `__DIR__` are `/opt/wordpresshx/plugin/g-<digest>/...`,
+    outside `WP_PLUGIN_DIR`, and change with every publish;
+  - `basename(__DIR__)` in the main file is `g-<digest>`, not the slug;
+  - `dirname(__DIR__)` in the main file is not the plugins folder, so a path
+    such as `__DIR__ . '/../other-plugin'` does not exist;
+  - a URL made with `str_replace(WP_CONTENT_DIR, WP_CONTENT_URL, __DIR__)` is
+    wrong;
+  - an absolute path stored in an option, a transient or the arguments of a
+    cron event stops working a minute after the next publish, when its copy
+    is removed;
+  - `debug.log`, stack traces and Xdebug path mappings show the copy's path,
+    which changes with every publish;
+  - Delete in wp-admin's plugin list fails, because the copies are mounted
+    read-only.
+- **PHP's caches.** For each request, the mu-plugin also clears PHP's path
+  cache and sets `opcache.revalidate_path`. Without them, PHP would keep using
+  an older copy: each Apache worker for up to two minutes, and opcache's
+  compiled main file until that copy is removed, after which loading the
+  plugin fails. Opcache keeps the compiled files of each copy until it is
+  full; after that, newer copies run without it, which is correct but slower.
+  The image's opcache holds about 7,900 files and WordPress uses several
+  hundred of them, so a plugin whose requests load 100 PHP files fills it
+  after about 70 publishes that change the plugin. Restart `wphx dev` to
+  empty it.
+- **Old copies.** A replaced copy stays for at least a minute, so that a
+  request that still runs on it can finish: the first publish after that
+  minute removes it, and so does Ctrl-C, which removes
+  `.wphx/runtime/<site>.plugin/` after the containers stop. A request that
+  runs longer, for example one paused in a debugger, can fail to load a file
+  of its removed copy. A copy loses its name before its removal starts, so a
+  removal that fails leaves no partial copy that a later publish would reuse;
+  the next publish tries the removal again.
+- **Why the link is in the container.** Docker Desktop's file sharing shows a
+  replaced file at once, but it keeps showing a replaced symbolic link of the
+  host until something lists the folder again. So `current` is a file, and
+  the link is made in the container.
+- **Sites from an earlier wphx.** An earlier wphx mounted the plugin folder
+  into a kept site, and Docker left an empty `wp-content/plugins/<slug>` folder
+  in the site's `wp-content` volume. The mu-plugin replaces that empty folder
+  with the link. If the folder holds files, the installer stops and names it.
+- **Going back to an earlier wphx.** The site's `wp-content` volume now holds
+  the link `wp-content/plugins/<slug>`, which points into `/opt/wordpresshx/`.
+  An earlier wphx mounts the plugin folder at that path and will probably fail
+  to start the site. Start it with `wphx dev --fresh`, which deletes the
+  site.
+
+`packages/cli/scripts/test-dev-plugin-generations.py` checks this. It runs the
+copy code of `wphx dev` and the real mu-plugin, and serves requests without
+pause from the pinned WordPress image with its own Apache, PHP and opcache
+settings and the mounts that `wphx dev` uses. The test plugin writes the
+generation into its main file, a file that the main file requires, a helper
+whose file name changes, a render file that a request loads late, and a JSON
+file that a request reads late, as WordPress reads `block.json`. Each response
+must name one generation in all five files. Each published generation must
+reach every request that starts 2 s after the copy. A copy that fails while it
+reads the plugin, while it writes the copy, or while it replaces `current`
+must leave the previous generation live and nothing behind; a removal that
+fails must not fail the publish; and Apache must serve the plugin's files
+through the link. The test does not make a copy fail halfway through writing
+its files. When the site instead read a folder whose files the ownership
+transaction replaced one at a time, more than half of the requests made during
+the publishes mixed two generations or failed to load a file.
+`scripts/scaffold/test-plugin-production.py` checks the mounts, the link, a
+publish, and a copy that fails (`WPHX2335`, no reload) and succeeds after the
+next build, on real WordPress 7.0. Not tested: Windows hosts, a request that
+runs longer than a minute while new generations are published, and a kept
+site whose `wp-content/plugins/<slug>` holds files.
 
 `scripts/scaffold/test-plugin-production.py` checks this with WordPress 7.0
 and MariaDB in Docker. With port 8888 taken, a first session gets another

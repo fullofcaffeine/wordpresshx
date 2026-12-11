@@ -20,6 +20,14 @@ typedef DevelopmentProcessLaunch = {
 
 	/** The admin account of a WordPress site that the provider installs, or null. */
 	final adminLogin:Null<WordPressAdminLogin>;
+
+	/**
+		Give the running service the plugin that the project's last build
+		published, before its pages reload (PluginGenerations); null when the
+		service runs no generated plugin. It throws a `CliFailure`, and the
+		service keeps the plugin it had, when that fails.
+	**/
+	final publishPlugin:Null<DevelopmentProject->Void>;
 }
 
 /**
