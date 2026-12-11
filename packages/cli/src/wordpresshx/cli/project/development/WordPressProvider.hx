@@ -109,6 +109,7 @@ class WordPressProvider {
 		// The copies of the published plugin folder that the site runs (PluginGenerations).
 		final generationsDirectory = Path.join(runtimeDirectory, projectName + ".plugin");
 		var generations:Null<PluginGenerations> = null;
+		var copyFailure:Null<String> = null;
 		try {
 			if (site != null) {
 				// Files that a wphx dev which ended without stopping left; this one holds the site's lock.
@@ -126,9 +127,17 @@ class WordPressProvider {
 					mode: PRIVATE_FILE_MODE,
 					flag: "wx"
 				});
-				final created = new PluginGenerations(generationsDirectory);
-				created.deploy(project.root, deployablePlugin.relativeDirectory);
-				generations = created;
+				try {
+					final created = new PluginGenerations(generationsDirectory);
+					created.deploy(project.root, deployablePlugin.relativeDirectory);
+					generations = created;
+				} catch (failure:CliFailure) {
+					copyFailure = failure.message;
+					throw failure;
+				} catch (failure:Exception) {
+					copyFailure = PluginGenerations.cause(failure);
+					throw failure;
+				}
 			}
 			Fs.writeFileSync(composePath,
 				CanonicalJson.encode(compose(project, service, port, environment, pluginDirectory, bootstrapPath, generationsDirectory)) + "\n", {
@@ -136,19 +145,19 @@ class WordPressProvider {
 					mode: PRIVATE_FILE_MODE,
 					flag: "wx"
 				});
-		} catch (failure:CliFailure) {
-			// Only the plugin copy reads project files (ProjectFiles) here.
-			removeRuntimeFiles(composePath, pluginPath, bootstrapPath, pluginDirectory, generationsDirectory);
-			if (site != null) {
-				site.release();
-			}
-			return invalid("could not copy the published plugin for the site: " + failure.message);
 		} catch (_:Exception) {
 			removeRuntimeFiles(composePath, pluginPath, bootstrapPath, pluginDirectory, generationsDirectory);
 			if (site != null) {
 				site.release();
 			}
-			return invalid("could not create its private generated Compose configuration or its copy of the plugin");
+			final copyCause = copyFailure;
+			if (copyCause != null) {
+				throw new CliFailure("WPHX2330", "SDK-owned WordPress development provider could not copy the published plugin for the site: " + copyCause, 7,
+					"service-start", null, [
+						"Free disk space or fix the permissions of .wphx/runtime and build/, then start wphx dev again."
+					]);
+			}
+			return invalid("could not create its private generated Compose configuration");
 		}
 		final live = generations;
 
@@ -196,14 +205,14 @@ class WordPressProvider {
 		}
 		if (plugin.entry != entry) {
 			// The site links and activates the folder and main file it started with.
-			throw PluginGenerations.failure("the plugin's slug changed from the one the site started with; stop wphx dev and start it again");
+			throw PluginGenerations.failure("the plugin's folder or main file changed from the ones the site started with; stop wphx dev and start it again");
 		}
 		try {
 			generations.deploy(project.root, plugin.relativeDirectory);
 		} catch (failure:CliFailure) {
 			throw PluginGenerations.failure(failure.message);
-		} catch (_:Exception) {
-			throw PluginGenerations.failure("the copy below .wphx/runtime failed");
+		} catch (failure:Exception) {
+			throw PluginGenerations.failure(PluginGenerations.cause(failure));
 		}
 	}
 

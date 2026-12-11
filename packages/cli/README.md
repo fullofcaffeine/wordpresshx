@@ -768,7 +768,10 @@ request, so each request loads all plugin files from one copy:
   compiled main file until that copy is removed, after which loading the
   plugin fails. Opcache keeps the compiled files of each copy until it is
   full; after that, newer copies run without it, which is correct but slower.
-  Only a very long session gets there.
+  The image's opcache holds about 7,900 files and WordPress uses several
+  hundred of them, so a plugin whose requests load 100 PHP files fills it
+  after about 70 publishes that change the plugin. Restart `wphx dev` to
+  empty it.
 - **Old copies.** A replaced copy stays for at least a minute, so that a
   request that still runs on it can finish: the first publish after that
   minute removes it, and so does Ctrl-C, which removes

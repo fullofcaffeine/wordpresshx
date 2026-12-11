@@ -136,8 +136,6 @@ class ServiceSupervisor {
 
 	function beginTransition(callback:Null<CliFailure>->Void, restart:Bool, stopReason:String):Void {
 		transitioning = true;
-		// Each service that starts gets the plugin of the last build.
-		behind = false;
 		restartTransition = restart;
 		transitionCallback = callback;
 		transitionToken++;
@@ -149,6 +147,8 @@ class ServiceSupervisor {
 		if (!currentTransition(token)) {
 			return;
 		}
+		// Each service that starts gets the plugin of the last build.
+		behind = false;
 		final currentPlan = plan;
 		final currentProject = project;
 		if (currentPlan == null || currentProject == null) {

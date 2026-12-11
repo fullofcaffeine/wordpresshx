@@ -128,9 +128,12 @@ class PluginGenerations {
 				replaced.remove(old);
 			} catch (_:Exception) {}
 		}
+		// Also what a copy or a pointer that failed left when its own cleanup failed; no deploy runs meanwhile.
 		final names:Array<String> = try Fs.readdirSync(directory) catch (_:Exception) [];
 		for (entry in names) {
-			if (StringTools.startsWith(entry, ".remove-")) {
+			if (StringTools.startsWith(entry, ".remove-")
+				|| StringTools.startsWith(entry, ".copy-")
+				|| StringTools.startsWith(entry, "." + POINTER + "-")) {
 				try {
 					CompileServerSession.removePath(Path.join(directory, entry));
 				} catch (_:Exception) {}
@@ -149,6 +152,17 @@ class PluginGenerations {
 	static function makeDirectory(absolute:String):Void {
 		Fs.mkdirSync(absolute, DIRECTORY_MODE);
 		Fs.chmodSync(absolute, DIRECTORY_MODE);
+	}
+
+	/**
+		What made a deploy fail: a `CliFailure`'s message, or the start of a
+		Node error's message (`ENOSPC: no space left on device`), without the
+		absolute path that follows it.
+	**/
+	public static function cause(failure:Exception):String {
+		final message = failure.message;
+		final comma = message.indexOf(", ");
+		return comma > 0 ? message.substr(0, comma) : message;
 	}
 
 	/** A deploy that failed: the site keeps its live copy. */

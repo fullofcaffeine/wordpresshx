@@ -1960,37 +1960,42 @@ def real_wordpress_dev_cycle(
 
         # A copy that fails (here, a read-only folder of copies) keeps the site on its copy, reports
         # WPHX2335 and asks for no reload. The next build, here one that changes no plugin file,
-        # copies the plugin again and reloads.
-        failing_source = stable_source.replace('version: "1.2.3"', 'version: "1.2.5"')
-        assert failing_source != stable_source
-        generations.chmod(0o555)
-        try:
-            failing_start = len(session.events)
-            source_path.write_text(failing_source)
-            session.wait_for(
-                "diagnostic",
-                after=failing_start,
-                predicate=lambda value: value["payload"].get("diagnostic", {}).get("code") == "WPHX2335",
-                timeout=60,
-            )
-            assert "Version: 1.2.5" in root_php.read_text()
-            assert (generations / "current").read_text() == changed_copy + "\n"
-            assert not [
-                value
-                for value in session.events[failing_start:]
-                if value["event"] == "reload-requested"
-            ]
-            reload_probe.assert_quiet(1.0)
-        finally:
-            generations.chmod(0o755)
-        retry_start = len(session.events)
-        source_path.write_text(failing_source + "\n// wphx dev copies the plugin again after this build\n")
-        session.wait_for("reload-requested", after=retry_start, timeout=60)
-        reload_probe.wait_reload()
-        with urllib.request.urlopen(urllib.request.Request(ready_url, headers={"Cache-Control": "no-cache"}), timeout=20) as response:
-            assert response.status == 200
-        retried_copy = assert_live_copy(generations, plugin, wordpress_container)
-        assert "Version: 1.2.5" in (generations / retried_copy / "typed-news.php").read_text()
+        # copies the plugin again and reloads. Root writes into a read-only folder, so root skips it.
+        if os.geteuid() != 0:
+            failing_source = stable_source.replace('version: "1.2.3"', 'version: "1.2.5"')
+            assert failing_source != stable_source
+            generations.chmod(0o555)
+            try:
+                failing_start = len(session.events)
+                source_path.write_text(failing_source)
+                session.wait_for(
+                    "diagnostic",
+                    after=failing_start,
+                    predicate=lambda value: value["payload"].get("diagnostic", {}).get("code") == "WPHX2335",
+                    timeout=60,
+                )
+                assert "Version: 1.2.5" in root_php.read_text()
+                assert (generations / "current").read_text() == changed_copy + "\n"
+                assert not [
+                    value
+                    for value in session.events[failing_start:]
+                    if value["event"] == "reload-requested"
+                ]
+                reload_probe.assert_quiet(1.0)
+            finally:
+                generations.chmod(0o755)
+            published_plugin = snapshot(plugin)
+            retry_start = len(session.events)
+            source_path.write_text(failing_source + "\n// wphx dev copies the plugin again after this build\n")
+            # The build changes no plugin file: only the earlier failure makes it copy and reload.
+            session.wait_for("build-published", after=retry_start, timeout=60)
+            assert snapshot(plugin) == published_plugin
+            session.wait_for("reload-requested", after=retry_start, timeout=60)
+            reload_probe.wait_reload()
+            with urllib.request.urlopen(urllib.request.Request(ready_url, headers={"Cache-Control": "no-cache"}), timeout=20) as response:
+                assert response.status == 200
+            retried_copy = assert_live_copy(generations, plugin, wordpress_container)
+            assert "Version: 1.2.5" in (generations / retried_copy / "typed-news.php").read_text()
         assert docker_resource_ids(compose_project, "container") == container_ids
         assert [
             value
