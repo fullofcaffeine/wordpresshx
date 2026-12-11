@@ -304,7 +304,7 @@ class DevEngine {
 				lastManifestDigest = result.manifestDigest;
 				liveBlind = result.commentBlind ? blind : null;
 				settleQuality(result);
-				if (!result.reload) {
+				if (!result.reload && !services.pluginBehind()) {
 					// WordPress would load the same plugin files: a reload would only cost the developer the page's state.
 					events.stageSkipped("watching", result.outcome == "unchanged" ? UNCHANGED_NO_RELOAD : RECORDS_NO_RELOAD, "rebuild");
 				}
@@ -805,8 +805,11 @@ class DevEngine {
 			services.reconcile(project, plan, failure -> {
 				if (failure != null) {
 					events.diagnostic(failure, attempt.profileId(), buildId);
-				} else if (reload && services.serviceCount() > 0) {
-					services.requestReloads();
+				} else if ((reload || services.pluginBehind()) && services.serviceCount() > 0) {
+					final unpublished = services.requestReloads();
+					if (unpublished != null) {
+						events.diagnostic(unpublished, attempt.profileId(), buildId);
+					}
 				} else if (reload) {
 					events.stageSkipped("watching", "published generation has no admitted reload adapter", "rebuild");
 				}

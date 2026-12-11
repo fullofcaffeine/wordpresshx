@@ -1423,6 +1423,58 @@ def reject_unowned_plugin_entry(
         unowned.unlink()
 
 
+# A page in the site's document root that loads WordPress and asks it for a plugin file's URL the way
+# generated code does for the scripts it enqueues: plugins_url($file, dirname(__DIR__) . '/<slug>.php')
+# from the plugin's includes/ folder, whose __DIR__ is the real path inside the live copy.
+PLUGIN_URL_PROBE = r"""<?php
+require __DIR__ . '/wp-load.php';
+$includes = realpath(WP_PLUGIN_DIR . '/typed-news/includes');
+$main = dirname($includes) . '/typed-news.php';
+header('Content-Type: application/json');
+echo json_encode(['main' => $main, 'basename' => plugin_basename($main), 'url' => plugins_url('includes/autoload.php', $main)]);
+"""
+
+
+def assert_plugin_url_served(wordpress_container: str, origin: str) -> None:
+    """WordPress maps the live copy's real paths back to wp-content/plugins/typed-news/, and Apache serves that URL through the link."""
+    probe = "/var/www/html/wordpresshx-plugin-url-probe.php"
+    subprocess.run(
+        ["docker", "exec", "-i", wordpress_container, "sh", "-c", f"cat >{probe} && chmod 0644 {probe}"],
+        input=PLUGIN_URL_PROBE,
+        text=True,
+        check=True,
+    )
+    try:
+        status, body = http_get(origin + "/wordpresshx-plugin-url-probe.php")
+        assert status == 200, (status, body)
+        mapped = json.loads(body)
+        assert re.fullmatch(r"/opt/wordpresshx/plugin/g-[0-9a-f]{16}/typed-news\.php", mapped["main"]), mapped
+        assert mapped["basename"] == "typed-news/typed-news.php", mapped
+        assert mapped["url"] == origin + "/wp-content/plugins/typed-news/includes/autoload.php", mapped
+        # Apache runs that file through the link: it prints nothing. A missing path would get a WordPress
+        # page instead, because the site's rewrite rules send it to index.php.
+        assert http_get(mapped["url"]) == (200, b"")
+    finally:
+        subprocess.run(["docker", "exec", wordpress_container, "rm", "-f", probe], check=True)
+
+
+def assert_live_copy(generations: Path, plugin: Path, wordpress_container: str) -> str:
+    """The copy that `current` names holds exactly the published plugin, and the site links its plugin folder to it."""
+    name = (generations / "current").read_text()
+    assert re.fullmatch(r"g-[0-9a-f]{16}\n", name) is not None, name
+    name = name.rstrip("\n")
+    copy = generations / name
+    assert snapshot(copy) == snapshot(plugin), "the site's copy differs from the published plugin"
+    link = subprocess.run(
+        ["docker", "exec", wordpress_container, "readlink", "/var/www/html/wp-content/plugins/typed-news"],
+        text=True,
+        capture_output=True,
+        check=True,
+    ).stdout
+    assert link == f"/opt/wordpresshx/plugin/{name}\n", link
+    return name
+
+
 def docker_resource_ids(project_name: str, kind: str) -> list[str]:
     if kind == "container":
         arguments = ["docker", "ps", "--all", "--quiet"]
@@ -1531,17 +1583,19 @@ def assert_docker_cleanup(project_name: str, volume_names: list[str]) -> None:
 # The WordPress image copies WordPress into /var/www/html and only then writes
 # wp-config.php: the shell creates the file empty and awk fills it while it
 # reads random bytes for each secret key. This shell script lays out such a
-# site in the image, with the developer plugin and the reload mu-plugin as
-# empty files, and runs the generated health check and the generated
+# site in the image, with the main file of the live plugin copy (below
+# /opt/wordpresshx/plugin, where wphx dev mounts the copies) and the reload
+# mu-plugin as empty files, and runs the generated health check and the generated
 # bootstrap against wp-config.php in each state. It prints one line per
 # observation. The bootstrap runs without a network, so once it stops waiting
 # it loads WordPress and stops at the database connection.
 CONFIG_READINESS_SCRIPT = r"""
 set -eu
 cp -a /usr/src/wordpress/. /var/www/html/
-mkdir -p /var/www/html/wp-content/mu-plugins "$(dirname "/var/www/html/wp-content/plugins/$WPHX_INTERNAL_WORDPRESS_PLUGIN_ENTRY")"
+mkdir -p /var/www/html/wp-content/mu-plugins /opt/wordpresshx/plugin/g-0123456789abcdef
 : >/var/www/html/wp-content/mu-plugins/wordpresshx-dev-reload.php
-: >"/var/www/html/wp-content/plugins/$WPHX_INTERNAL_WORDPRESS_PLUGIN_ENTRY"
+printf 'g-0123456789abcdef\n' >/opt/wordpresshx/plugin/current
+: >"/opt/wordpresshx/plugin/g-0123456789abcdef/$(basename "$WPHX_INTERNAL_WORDPRESS_PLUGIN_ENTRY")"
 template=/usr/src/wordpress/wp-config-docker.php
 config=/var/www/html/wp-config.php
 health() {
@@ -1767,9 +1821,12 @@ def real_wordpress_dev_cycle(
         compose_files = list(runtime_directory.glob("wphx-*.compose.json"))
         plugin_directories = list(runtime_directory.glob("wphx-*.mu-plugins"))
         bootstrap_files = list(runtime_directory.glob("wphx-*.bootstrap.php"))
+        generation_directories = list(runtime_directory.glob("wphx-*.plugin"))
         assert len(compose_files) == 1
         assert len(plugin_directories) == 1
         assert len(bootstrap_files) == 1
+        assert len(generation_directories) == 1
+        generations = generation_directories[0]
         compose_path = compose_files[0]
         private_directory = plugin_directories[0]
         reload_path = private_directory / "wordpresshx-dev-reload.php"
@@ -1812,7 +1869,9 @@ def real_wordpress_dev_cycle(
             "/var/www/html/wp-admin/includes/upgrade.php",
             "/var/www/html/wp-admin/includes/plugin.php",
             "/var/www/html/wp-content/mu-plugins/wordpresshx-dev-reload.php",
-            "/var/www/html/wp-content/plugins/typed-news/typed-news.php",
+            # The main file of the plugin copy that `current` names: the link in wp-content/plugins comes later.
+            "'/opt/wordpresshx/plugin/current'",
+            "'typed-news.php'",
         ):
             assert required_path in wordpress_health_source
         assert wordpress["environment"]["WORDPRESS_DB_PASSWORD"] == (
@@ -1823,14 +1882,21 @@ def real_wordpress_dev_cycle(
         ] == "${WPHX_INTERNAL_WORDPRESS_ADMIN_PASSWORD:?required}"
         wordpress_mounts = {value["target"]: value for value in wordpress["volumes"]}
         bootstrap_mounts = {value["target"]: value for value in bootstrap["volumes"]}
-        plugin_target = "/var/www/html/wp-content/plugins/typed-news"
+        # The site runs copies of the published plugin, never build/wordpress/typed-news itself, which a
+        # publish changes one file at a time.
+        assert "/var/www/html/wp-content/plugins/typed-news" not in wordpress_mounts
+        assert str(plugin.resolve()) not in [value.get("source") for value in wordpress["volumes"]]
+        plugin_target = "/opt/wordpresshx/plugin"
         assert wordpress_mounts[plugin_target] == {
             "read_only": True,
-            "source": str(plugin.resolve()),
+            "source": str(generations.resolve()),
             "target": plugin_target,
             "type": "bind",
         }
         assert bootstrap_mounts[plugin_target] == wordpress_mounts[plugin_target]
+        assert bootstrap["environment"]["WPHX_DEV_PLUGIN_ENTRY"] == (
+            "${WPHX_INTERNAL_WORDPRESS_PLUGIN_ENTRY:?required}"
+        )
         reload_target = "/var/www/html/wp-content/mu-plugins"
         assert wordpress_mounts[reload_target] == {
             "read_only": True,
@@ -1860,6 +1926,9 @@ def real_wordpress_dev_cycle(
         compose_project = compose_path.name.removesuffix(".compose.json")
         container_ids = docker_resource_ids(compose_project, "container")
         assert len(container_ids) == 3
+        wordpress_container = compose_project + "-wordpress-1"
+        initial_copy = assert_live_copy(generations, plugin, wordpress_container)
+        assert_plugin_url_served(wordpress_container, ready_url.rstrip("/"))
         assert len(docker_resource_ids(compose_project, "network")) == 1
         assert len(docker_resource_ids(compose_project, "volume")) >= 1
         volume_names = container_volume_names(container_ids)
@@ -1918,6 +1987,51 @@ def real_wordpress_dev_cycle(
         )
         reload_probe.wait_reload()
         assert "Version: 1.2.4" in root_php.read_text()
+        # The publish gave the site a new copy, which the next request links.
+        with urllib.request.urlopen(urllib.request.Request(ready_url, headers={"Cache-Control": "no-cache"}), timeout=20) as response:
+            assert response.status == 200
+        changed_copy = assert_live_copy(generations, plugin, wordpress_container)
+        assert changed_copy != initial_copy
+        assert "Version: 1.2.4" in (generations / changed_copy / "typed-news.php").read_text()
+
+        # A copy that fails (here, a read-only folder of copies) keeps the site on its copy, reports
+        # WPHX2335 and asks for no reload. The next build, here one that changes no plugin file,
+        # copies the plugin again and reloads. Root writes into a read-only folder, so root skips it.
+        if os.geteuid() != 0:
+            failing_source = stable_source.replace('version: "1.2.3"', 'version: "1.2.5"')
+            assert failing_source != stable_source
+            generations.chmod(0o555)
+            try:
+                failing_start = len(session.events)
+                source_path.write_text(failing_source)
+                session.wait_for(
+                    "diagnostic",
+                    after=failing_start,
+                    predicate=lambda value: value["payload"].get("diagnostic", {}).get("code") == "WPHX2335",
+                    timeout=60,
+                )
+                assert "Version: 1.2.5" in root_php.read_text()
+                assert (generations / "current").read_text() == changed_copy + "\n"
+                assert not [
+                    value
+                    for value in session.events[failing_start:]
+                    if value["event"] == "reload-requested"
+                ]
+                reload_probe.assert_quiet(1.0)
+            finally:
+                generations.chmod(0o755)
+            published_plugin = snapshot(plugin)
+            retry_start = len(session.events)
+            source_path.write_text(failing_source + "\n// wphx dev copies the plugin again after this build\n")
+            # The build changes no plugin file: only the earlier failure makes it copy and reload.
+            session.wait_for("build-published", after=retry_start, timeout=60)
+            assert snapshot(plugin) == published_plugin
+            session.wait_for("reload-requested", after=retry_start, timeout=60)
+            reload_probe.wait_reload()
+            with urllib.request.urlopen(urllib.request.Request(ready_url, headers={"Cache-Control": "no-cache"}), timeout=20) as response:
+                assert response.status == 200
+            retried_copy = assert_live_copy(generations, plugin, wordpress_container)
+            assert "Version: 1.2.5" in (generations / retried_copy / "typed-news.php").read_text()
         assert docker_resource_ids(compose_project, "container") == container_ids
         assert [
             value
