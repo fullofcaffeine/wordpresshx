@@ -53,9 +53,16 @@ declaration of the other kind, a callback that does not fit the contract, a
 duplicate registration, one hook declared by two fields, and a hook reference
 made without Hook.declareFilter, which the registration checks again. A
 registration also fails for a `hooks` value that is not an array literal, a
-hook field that is not a hook, a missing callback, and a callback that is a
-variable, is in a module's secondary class, has a type parameter, or has a
-parameter without a type.
+hook field that is not a hook, a missing callback, a priority that is a
+`String`, and a callback that is a variable, is in a module's secondary class,
+has a type parameter, or has a parameter without a type.
+
+Every argument of a declaration is optional in its macro's signature only, so
+that an editor can complete an entry that is still being typed. A call of
+`Hook.filter`, `Hook.action`, `Rest.get`, `SettingsPage.of`,
+`Blocks.dynamicBlock`, `Editor.sidebar`, `Editor.store` or `Editor.onLoad`
+without arguments, and a block or a sidebar without its options, must fail
+with a coded error at the call, not Haxe's "Not enough arguments".
 
 Settings pages are checked the same way: the positive fixture must produce
 test/project-api/expected/settings-plan.json (two settings classes, one with
@@ -366,11 +373,32 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WPHX7121: `Hook.filter` registers no callback on `Hooks.theTitle`. Fix: Pass the public static method that "
         "WordPress calls as the second argument, such as `Hook.filter(Hooks.theTitle, Titles.decorate, Priority.Late)`.",
     ),
+    # Every argument of a declaration is optional in the macro's signature only, so that an editor can complete an
+    # entry still being typed; a call without any is one mistake, whichever declaration it is.
+    "HookFilterWithoutArguments": (
+        6,
+        "Hook.filter()",
+        "WPHX7062: `Hook.filter` is called without arguments. Fix: Pass its arguments, such as "
+        "`Hook.filter(Hooks.theTitle, Titles.decorate)`.",
+    ),
+    "HookActionWithoutArguments": (
+        6,
+        "Hook.action()",
+        "WPHX7062: `Hook.action` is called without arguments. Fix: Pass its arguments, such as "
+        "`Hook.action(Hooks.init, Site.onInit)`.",
+    ),
     "RuntimePriority": (
         8,
         "late",
         "WPHX7103: Hook priority `late` is not a constant that wphx can read while it builds. Fix: Replace `late` with "
         "an `Int` literal or a `Priority` constant, such as `20` or `Priority.Late`.",
+    ),
+    # A priority of another type is the same mistake as one that is not a constant, reported at the priority.
+    "PriorityString": (
+        7,
+        '"late"',
+        'WPHX7103: Hook priority `"late"` is a `String`, not an `Int` or a `Priority`. Fix: Replace `"late"` with an '
+        "`Int` literal or a `Priority` constant, such as `20` or `Priority.Late`.",
     ),
     "KindMismatch": (
         6,
@@ -995,6 +1023,12 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WPHX7203: `Rest.get` route `GET hook-tracer/v1/todos/{id}` has no handler. Fix: Pass the public static method "
         'that serves the route as the third argument, such as `Rest.get("/todos/{id}", Public, Todos.show)`.',
     ),
+    "RouteWithoutArguments": (
+        6,
+        "Rest.get()",
+        "WPHX7062: `Rest.get` is called without arguments. Fix: Pass its arguments, such as "
+        '`Rest.get("/todos/{id}", UserCan(EditPosts), Todos.show)`.',
+    ),
     "RouteNullableScalar": (
         7,
         "show",
@@ -1370,6 +1404,12 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "GreetingSettings",
         "WPHX7301: Settings class `negative.settings.GreetingSettings` is listed twice in `settings`, and each settings "
         "class is one page. Fix: Remove this `SettingsPage.of(GreetingSettings)` entry.",
+    ),
+    "SettingsPageWithoutArguments": (
+        6,
+        "SettingsPage.of()",
+        "WPHX7062: `SettingsPage.of` is called without arguments. Fix: Pass its arguments, such as "
+        "`SettingsPage.of(CardSettings)`.",
     ),
     "SettingsMarkupTitle": (
         9,
@@ -1808,6 +1848,49 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "block. Fix: Move this `Blocks.deprecated` call into the `deprecations` array of the `Blocks.staticBlock` whose "
         "earlier saved form it describes.",
     ),
+    # The options are optional in the macro's signature only; the fix keeps the attributes class as written.
+    "BlocksDynamicWithoutOptions": (
+        9,
+        "Blocks.dynamicBlock(Card)",
+        "WPHX7012: `Blocks.dynamicBlock` is given no options. Fix: Write the options as an object literal in the call, "
+        'such as `Blocks.dynamicBlock(Card, {title: "Card", category: Widgets, edit: CardViews.edit, render: '
+        "CardViews.render})`.",
+    ),
+    "BlocksStaticWithoutOptions": (
+        9,
+        "Blocks.staticBlock(Note)",
+        "WPHX7012: `Blocks.staticBlock` is given no options. Fix: Write the options as an object literal in the call, "
+        'such as `Blocks.staticBlock(Note, {title: "Note", category: Text, edit: NoteViews.edit, save: '
+        "NoteViews.save})`.",
+    ),
+    "BlocksWithoutArguments": (
+        8,
+        "Blocks.dynamicBlock()",
+        "WPHX7062: `Blocks.dynamicBlock` is called without arguments. Fix: Pass its arguments, such as "
+        '`Blocks.dynamicBlock(Card, {title: "Card", category: Widgets, edit: CardViews.edit, render: CardViews.render})`.',
+    ),
+    # Both compiles check the deprecations' arguments, which only the editor compile reads otherwise; the fix names the
+    # earlier attributes class as written, or, without one, the block's own.
+    "BlocksDeprecationWithoutOptions": (
+        17,
+        "Blocks.deprecated(Card)",
+        "WPHX7012: `Blocks.deprecated` is given no options. Fix: Write the options as an object literal in the call, "
+        'such as `Blocks.deprecated(Card, {version: "1.0.0", save: CardViews.save, migrate: CardViews.migrate})`.',
+    ),
+    "BlocksDeprecationWithoutArguments": (
+        16,
+        "Blocks.deprecated()",
+        "WPHX7062: `Blocks.deprecated` is called without arguments. Fix: Pass its arguments, such as "
+        '`Blocks.deprecated(OldNote, {version: "1.0.0", save: OldNoteViews.save, migrate: OldNoteViews.migrate})`.',
+    ),
+    # Outside the deprecations, where the call is, not its arguments, is the mistake.
+    "BlocksDeprecatedOutsideWithoutOptions": (
+        10,
+        "Blocks.deprecated(Card)",
+        "WPHX7402: `Blocks.deprecated` is called outside the `deprecations` of a `Blocks.staticBlock`, so it describes no "
+        "block. Fix: Move this `Blocks.deprecated` call into the `deprecations` array of the `Blocks.staticBlock` whose "
+        "earlier saved form it describes.",
+    ),
     # Editor entries (Editor.sidebar, Editor.store, Editor.onLoad) in the
     # server compile, which sees the editor package fixture.editor as stubs.
     "EditorEntryNotCall": (
@@ -1866,6 +1949,30 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         '{postTypes: ["post"]}',
         "WPHX7060: `Editor.sidebar` sets no `title`, the text that heads the sidebar and names it in the editor's "
         'Options menu. Fix: Add `title` to the options, such as `title: "Readiness"`.',
+    ),
+    "EditorSidebarWithoutOptions": (
+        9,
+        "Editor.sidebar(Readiness.render)",
+        "WPHX7012: `Editor.sidebar` is given no options. Fix: Write the options as an object literal in the call, such "
+        'as `Editor.sidebar(Readiness.render, {title: "Readiness"})`.',
+    ),
+    "EditorSidebarWithoutArguments": (
+        8,
+        "Editor.sidebar()",
+        "WPHX7062: `Editor.sidebar` is called without arguments. Fix: Pass its arguments, such as "
+        '`Editor.sidebar(Readiness.render, {title: "Readiness"})`.',
+    ),
+    "EditorStoreWithoutArguments": (
+        7,
+        "Editor.store()",
+        "WPHX7062: `Editor.store` is called without arguments. Fix: Pass its arguments, such as "
+        "`Editor.store(TodoStore.store)`.",
+    ),
+    "EditorOnLoadWithoutArguments": (
+        7,
+        "Editor.onLoad()",
+        "WPHX7062: `Editor.onLoad` is called without arguments. Fix: Pass its arguments, such as "
+        "`Editor.onLoad(TodoStore.watch)`.",
     ),
     "EditorSidebarTitleNotLiteral": (
         10,

@@ -86,7 +86,7 @@ final class PluginErrors {
 	public static final RestNamespaceWithoutRoutes = entry0("WPHX7011", "`WordPress.plugin` sets `restNamespace` but declares no routes",
 		"Remove `restNamespace`");
 
-	public static final OptionsNotObject = entry1("WPHX7012", "The options of a declaration are not an object literal",
+	public static final OptionsNotObject = entry1("WPHX7012", "The options of a declaration are left out or are not an object literal",
 		"Write the options as an object literal in the call, such as `{example}`");
 
 	public static final NotBuiltByWphx = entry0("WPHX7013", "The project is compiled without the values that wphx passes to Haxe",
@@ -245,6 +245,9 @@ final class PluginErrors {
 	public static final OutsideSourceRoots = entry2("WPHX7061",
 		"A callback or a settings class is declared outside the project's source roots, which wphx compiles and packages",
 		"Use a function or class declared under `{root}` in place of `{declaration}`");
+
+	public static final DeclarationWithoutArguments = entry1("WPHX7062",
+		"A declaration, such as `Hook.filter` or `Blocks.dynamicBlock`, is called without arguments", "Pass its arguments, such as `{example}`");
 
 	// WPHX71nn: hooks.
 	public static final HookOtherKind = entry2("WPHX7101",
