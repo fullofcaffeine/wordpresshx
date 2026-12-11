@@ -105,11 +105,13 @@ echo "scaffold gate: setup took ${SECONDS} s"
 
 if selected_lane checks; then
   start_lane checks
-  haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter" -s "${package_root}/test/rest-adapter" -s "${package_root}/test/plugin-blocks" -s "${package_root}/test/settings-adapter" -s "${package_root}/test/uninstall-adapter" -s "${package_root}/test/plugin-markup" -s "${package_root}/test/plugin-dynamic-block" -s "${package_root}/test/wordpress-api" -s "${package_root}/test/editor-entry"
+  haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter" -s "${package_root}/test/rest-adapter" -s "${package_root}/test/plugin-blocks" -s "${package_root}/test/settings-adapter" -s "${package_root}/test/uninstall-adapter" -s "${package_root}/test/plugin-markup" -s "${package_root}/test/plugin-dynamic-block" -s "${package_root}/test/wordpress-api" -s "${package_root}/test/editor-entry" -s "${package_root}/test/display-requests"
   python3 "${package_root}/scripts/test-project-api.py"
   python3 "${package_root}/scripts/test-wordpress-api.py"
   # The editor half of WordPress.plugin's blocks, compiled with Genes as wphx does.
   python3 "${package_root}/scripts/test-editor-entry.py"
+  # Hover, completion, signature help, definitions and usages inside WordPress.plugin, asked as an editor asks.
+  python3 "${package_root}/scripts/test-display-requests.py"
 
   if ! python3 - \
 	"${package_root}/project-api" \
