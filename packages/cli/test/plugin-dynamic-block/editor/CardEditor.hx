@@ -13,8 +13,9 @@ import wordpress.hx.gutenberg.react.ReactTypes.ReactNode;
 
 /**
 	The card's editor view; CardView.render draws the front end on the server.
-	ToggleControl comes from the editor-plugin catalog and `__` from
-	@wordpress/i18n: the editor compile admits every catalog of the profile.
+	Its label is translated with `__` from @wordpress/i18n, whose script
+	handle only the editor-plugin and data-store catalogs map: the editor
+	compile admits every catalog of the profile.
 **/
 final class CardEditor {
 	public static function edit(props:EditProps<Card>):BrowserNode {
