@@ -485,7 +485,8 @@ the switch WordPress uses for a `Bool` attribute:
 `checked`, `help`, `disabled` and `className`, which are optional. It leaves out
 `__nextHasNoMarginBottom`, which 32.2.0 ignores, the function form of `help`,
 and the native `<input>` attributes. A value of the wrong type, such as
-`checked="yes"`, is a Haxe type error at the value, a missing required prop
+`checked="yes"`, is a Haxe type error at the value, `checked={null}` is
+`WPX3230` (leave `checked` out instead), a missing required prop
 is `WPX3216`, and a prop that the binding does not have is `WPX3226`. The edit view of
 [`test/toggle-control-fixture`](test/toggle-control-fixture/src/toggle/RecipeEditor.hx)
 compiles with this catalog alone, and its TSX must equal the reviewed golden

@@ -301,6 +301,9 @@ fi
 # does not bind is refused.
 expect_compile_failure toggle_missing_label "test-negative-static-block/toggle_missing_label/Main.hx:13: characters 5-123 : WPX3216: <ToggleControl> is missing required prop label:wordpress.hx.gutenberg.react.ReactNode." "${toggle_arguments[@]}"
 expect_compile_failure toggle_wrong_checked "test-negative-static-block/toggle_wrong_checked/Main.hx:13: characters 28-31 : String should be Bool" "${toggle_arguments[@]}"
+# Haxe would let null pass as Bool, and Genes would write
+# Register.unsafeCast<boolean>(null); checked?: boolean takes undefined, not null.
+expect_compile_failure toggle_null_checked "test-negative-static-block/toggle_null_checked/Main.hx:13: characters 28-32 : WPX3230: prop checked on <ToggleControl> takes Bool, not null; leave the prop out instead." "${toggle_arguments[@]}"
 expect_compile_failure toggle_wrong_on_change "test-negative-static-block/toggle_wrong_on_change/Main.hx:12: characters 86-105 : error: Bool should be String" "${toggle_arguments[@]}"
 expect_compile_failure toggle_unknown_prop "test-negative-static-block/toggle_unknown_prop/Main.hx:13: characters 19-28 : WPX3226: unknown prop isChecked on <ToggleControl>." "${toggle_arguments[@]}"
 
