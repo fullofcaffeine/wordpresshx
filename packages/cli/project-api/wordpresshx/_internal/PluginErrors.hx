@@ -246,6 +246,12 @@ final class PluginErrors {
 		"A callback or a settings class is declared outside the project's source roots, which wphx compiles and packages",
 		"Use a function or class declared under `{root}` in place of `{declaration}`");
 
+	public static final DeclarationWithoutArguments = entry1("WPHX7062",
+		"A declaration, such as `Hook.filter` or `Blocks.dynamicBlock`, is called without arguments", "Complete the call, such as `{example}`");
+
+	public static final OptionsLeftOut = entry1("WPHX7063", "A declaration that takes options, such as a block or a sidebar, is called without them",
+		"Pass the options as an object literal, such as `{example}`");
+
 	// WPHX71nn: hooks.
 	public static final HookOtherKind = entry2("WPHX7101",
 		"A hook is registered or declared as an action when it is a filter, or as a filter when it is an action", "Replace `{used}` with `{other}`");

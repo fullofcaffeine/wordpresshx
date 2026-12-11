@@ -24,8 +24,10 @@ below:
 
 - hover on the hook and the callback of entries after the first, on a
   `Priority` constant, on the route handler and on the capability of its
-  permission, on a sanitize method of the settings page, and on an entry
-  after a mistake in the entry before it;
+  permission, on a sanitize method of the settings page, on an entry after
+  a mistake in the entry before it, and on an entry after one that has no
+  arguments yet (`Hook.filter()`, which Haxe refused before the macro ran
+  while the hook was a required argument);
 - completion after `Hook.`, after `Hooks.` in the hook of an entry whose
   callback follows, in an entry being typed that has no callback yet, and
   of the option names of `WordPress.plugin`;
@@ -47,10 +49,11 @@ below:
   statics in the order they are declared (PluginPlanRules.MAX_POST_TYPE).
 
 No display request may write the plugin plan. The editor's diagnostics
-request is a full compile: on the plugin it finds nothing, and on the
-plugin with a filter callback that does not take the filtered value it
-reports the hand-written WPHX7117 error at the callback, as `wphx check`
-does.
+request is a full compile: on the plugin it finds nothing, on the plugin
+with a filter callback that does not take the filtered value it reports the
+hand-written WPHX7117 error at the callback, and on the plugin with an entry
+`Hook.filter()` the hand-written WPHX7062 error at that entry, as `wphx
+check` does.
 
 The `blocks` and `editor` lists are asked about in test/editor-entry, a
 plugin with a dynamic block, a static block and three editor entries, in
@@ -68,7 +71,22 @@ both of wphx's compiles of it:
   PluginEditorBuild.compile's: in the block script's, hover on a block's
   edit view and on its `category`, which only the block's own type resolves,
   and the definition of that category; in the editor extensions script's,
-  hover on a sidebar's view.
+  hover on a sidebar's view;
+- entries whose first argument is being typed before their options are
+  written, as an editor shows them with the closing parenthesis it adds:
+  completion in `Blocks.dynamicBlock(Ban)`, `Blocks.staticBlock(No)` and a
+  static block's `deprecations: [Blocks.deprecated(No)]` lists the imported
+  types in the server compile and in the block script's compile;
+  completion in `Editor.sidebar(Panel.)` lists the view's class members in
+  the editor extensions script's compile, and answers with no result and no
+  error in the server compile, which does not type an editor entry. Haxe
+  refused the first three before the macro ran while the options were a
+  required argument, and the block script's compile refused the
+  deprecation; the server compile did not type a deprecation at all. A
+  hover on the static block's edit view while the dynamic block has no
+  options, or while its own deprecation has no options, and on the
+  sidebar's view while `Editor.store()` has no arguments, answers in the
+  editor compiles.
 
 With the wphx entry as its argument (packages/cli/build/wphx.js, or the
 build in scripts/scaffold/test-production.sh), it also asks about the hooks
@@ -135,6 +153,28 @@ SHOP = PACKAGE / "test/editor-entry"
 SHOP_SITE = SHOP / "src/shop/Site.hx"
 SHOP_SOURCE = SHOP_SITE.read_text(encoding="utf-8")
 BLOCK_CATEGORY = GUTENBERG / "src/wordpress/hx/gutenberg/block/BlockCategory.hx"
+# The blocks and the sidebar of test/editor-entry's Site.hx, as written there.
+DYNAMIC_BLOCK = """Blocks.dynamicBlock(Banner, {
+				title: "Banner",
+				category: Widgets,
+				edit: BannerEditor.edit,
+				render: BannerView.render
+			})"""
+STATIC_BLOCK = """Blocks.staticBlock(Note, {
+				title: "Note",
+				category: Text,
+				edit: NoteViews.edit,
+				save: NoteViews.save
+			})"""
+SIDEBAR = 'Editor.sidebar(Panel.render, {title: "Shop panel", postTypes: ["post", "product"]})'
+# Each entry as an editor shows it while its first argument is being typed: the closing parenthesis that the editor
+# adds, and no options yet.
+TYPED_DYNAMIC_BLOCK = "Blocks.dynamicBlock(Ban)"
+TYPED_STATIC_BLOCK = "Blocks.staticBlock(No)"
+TYPED_SIDEBAR = "Editor.sidebar(Panel.)"
+# The static block with an earlier saved form whose attributes class is being typed, before its options are written.
+TYPED_DEPRECATION = "Blocks.deprecated(No)"
+WITH_TYPED_DEPRECATION = STATIC_BLOCK.replace("save: NoteViews.save\n", "save: NoteViews.save,\n\t\t\t\tdeprecations: [" + TYPED_DEPRECATION + "]\n")
 WIDGETS = 'var Widgets = "widgets";'
 
 # The entries of the hooks list and the other declarations, as written in Site.hx.
@@ -149,7 +189,7 @@ ACTIVATE = "onActivate: Titles.activate"
 # `Hook.filter`'s declaration in WordPress.hx, as Haxe shows a macro's signature: the type parameter of each
 # `ExprOf` argument, and `haxe.macro.Expr` as its result.
 FILTER_SIGNATURE = (
-    "(hook:wordpresshx.FilterHook<haxe.Function>, ?callback:Null<haxe.Function>, ?priority:Null<wordpresshx.Priority>)"
+    "(?hook:Null<wordpresshx.FilterHook<haxe.Function>>, ?callback:Null<haxe.Function>, ?priority:Null<wordpresshx.Priority>)"
     " -> haxe.macro.Expr"
 )
 
@@ -196,6 +236,12 @@ MISTAKE = "Hook.filter(Hooks.theTitle, countInit)"
 MISTAKE_MESSAGE = (
     "WPHX7117: `Hook.filter` callback `display.probe.Site.countInit` takes no parameters, but `the_title` passes the "
     "filtered value `title:String` first. Fix: Add `title:String` as the first parameter of `display.probe.Site.countInit`."
+)
+# A hooks entry with no arguments yet: PluginErrors.DeclarationWithoutArguments.
+EMPTY_ENTRY = "Hook.filter()"
+EMPTY_ENTRY_MESSAGE = (
+    "WPHX7062: `Hook.filter` is called without arguments. Fix: Complete the call, such as "
+    "`Hook.filter(Hooks.theTitle, Titles.decorate)`."
 )
 ERROR = re.compile(r"^(?P<path>[^:]+\.hx):(?P<line>\d+): characters (?P<start>\d+)-(?P<end>\d+) : (?P<message>.*)$")
 Location = tuple[str, int, str]
@@ -394,15 +440,24 @@ class Requests:
                 actual = (item["kind"], json.dumps(args)[:200])
         self.expect(name, actual, expected, output)
 
-    def nothing(self, compile: Compile, name: str, offset: int) -> None:
-        """A hover that finds nothing at the cursor: Haxe answers with no item, and prints no error."""
-        result, output = self.rpc(compile, "display/hover", offset)
+    def nothing(self, compile: Compile, name: str, offset: int, method: str = "display/hover", contents: str | None = None) -> None:
+        """A hover or a completion that finds nothing at the cursor: Haxe answers with no result, and prints no error."""
+        result, output = self.rpc(compile, method, offset, contents)
         self.expect(name, result, None, output)
 
     def completion(self, compile: Compile, name: str, offset: int, expected: set[str], contents: str | None = None) -> None:
         result, output = self.rpc(compile, "display/completion", offset, contents)
         actual = None if result is None else {item["args"]["field"]["name"] for item in result["items"] if item["kind"] == "ClassField"}
         self.expect(name, actual, expected, output)
+
+    def types(self, compile: Compile, name: str, offset: int, expected: set[str], contents: str | None = None) -> None:
+        """Toplevel completion, which lists every name in scope: the types it lists must include `expected`."""
+        result, output = self.rpc(compile, "display/completion", offset, contents)
+        actual = None
+        if result is not None:
+            listed = {item["args"]["path"]["typeName"] for item in result["items"] if item["kind"] == "Type"}
+            actual = {"missing": sorted(expected - listed)}
+        self.expect(name, actual, {"missing": []}, output)
 
     def core_completion(self, compile: Compile, name: str, offset: int) -> bool:
         """
@@ -506,6 +561,9 @@ class Requests:
         actual, output = self.first_error(compile, SOURCE.replace(ENTRY_2, MISTAKE))
         expected = (SITE_PATH, line_of(SITE, ENTRY_2), "countInit", MISTAKE_MESSAGE)
         self.expect(prefix + "diagnostics: a filter callback without the filtered value", actual, expected, output)
+        actual, output = self.first_error(compile, SOURCE.replace(ENTRY_2, EMPTY_ENTRY))
+        expected = (SITE_PATH, line_of(SITE, ENTRY_2), EMPTY_ENTRY, EMPTY_ENTRY_MESSAGE)
+        self.expect(prefix + "diagnostics: an entry without arguments", actual, expected, output)
 
 
 def load_editor_entry_test() -> ModuleType:
@@ -548,6 +606,7 @@ def check_hooks(requests: Requests, probe: Compile, plan: Path, prefix: str = ""
     the_title = ("<api>/wordpresshx/WordPress.hx", line_of(WORDPRESS, "public static final theTitle:"), "theTitle")
     the_content = ("<api>/wordpresshx/CoreHooks.hx", line_of(CORE_HOOKS, "public static final theContent:"), "theContent")
     broken = SOURCE.replace(ENTRY_2, MISTAKE)
+    empty = SOURCE.replace(ENTRY_2, EMPTY_ENTRY)
 
     for name, offset, expected, contents in (
         (
@@ -569,6 +628,12 @@ def check_hooks(requests: Requests, probe: Compile, plan: Path, prefix: str = ""
             at(ENTRY_3, "bracket", 3, broken),
             ("bracket", "(title:String) -> String"),
             broken,
+        ),
+        (
+            "the 3rd entry after a 2nd entry without arguments",
+            at(ENTRY_3, "bracket", 3, empty),
+            ("bracket", "(title:String) -> String"),
+            empty,
         ),
     ):
         requests.hover(probe, prefix + "hover: " + name, offset, expected, contents)
@@ -626,6 +691,21 @@ def check_hooks(requests: Requests, probe: Compile, plan: Path, prefix: str = ""
 def check_blocks(requests: Requests, scratch: Path) -> None:
     plan = scratch / "shop-plan.json"
     server = Compile("haxe", lambda retype: shop_server_arguments(plan), SHOP, SHOP_SITE)
+    editor_entry = load_editor_entry_test()
+    # The project API and the editor entry, where wphx materializes them for the editor compile.
+    api = scratch / "api"
+    shutil.copytree(API, api)
+    output = scratch / "editor"
+    (output / "tsx").mkdir(parents=True)
+    (output / "metadata").mkdir()
+    editor = Compile(editor_entry.lix_haxe(), lambda retype: editor_entry.arguments("shop.Site", api, output, False), GUTENBERG, SHOP_SITE)
+    extensions_output = scratch / "extensions"
+    (extensions_output / "tsx").mkdir(parents=True)
+    (extensions_output / "metadata").mkdir()
+    extensions = Compile(
+        editor_entry.lix_haxe(), lambda retype: editor_entry.arguments("shop.Site", api, extensions_output, True), GUTENBERG, SHOP_SITE
+    )
+
     requests.hover(
         server,
         "server compile: hover on the hook callback of a plugin with blocks and editor entries",
@@ -644,17 +724,68 @@ def check_blocks(requests: Requests, scratch: Path) -> None:
     requests.nothing(server, "server compile: hover on blank space in a block's options", at('\t\t\t\ttitle: "Banner"', "title", -1, SHOP_SOURCE))
     requests.nothing(server, "server compile: hover on a block's category", at("category: Widgets", "Widgets", 3, SHOP_SOURCE))
     requests.nothing(server, "server compile: hover on an editor entry's view", at("Editor.sidebar(Panel.render", "render", 2, SHOP_SOURCE))
+
+    # A block entry whose first argument is being typed, before its options are written, in both compiles that type it.
+    # In a compile of its own, as here, toplevel completion lists the types that Site.hx imports and those that the
+    # compile has loaded: `Note`, which it imports from the editor package, and for `Ban` the imported `BannerEditor` and
+    # `BannerView`, but not `shop.Banner`, which is in Site's own package and not loaded yet (also with the options
+    # written). A compile server, as an editor keeps one, lists it too.
+    for compile, label in ((server, "server compile"), (editor, "editor compile")):
+        # (the entry as written, the entry as it is being typed, the call that holds the cursor, the text before it)
+        for written, typed, call, typing, expected in (
+            (DYNAMIC_BLOCK, TYPED_DYNAMIC_BLOCK, TYPED_DYNAMIC_BLOCK, "Blocks.dynamicBlock(Ban", {"BannerEditor", "BannerView"}),
+            (STATIC_BLOCK, TYPED_STATIC_BLOCK, TYPED_STATIC_BLOCK, "Blocks.staticBlock(No", {"Note", "NoteViews"}),
+            (STATIC_BLOCK, WITH_TYPED_DEPRECATION, TYPED_DEPRECATION, "Blocks.deprecated(No", {"Note", "NoteViews"}),
+        ):
+            contents = SHOP_SOURCE.replace(written, typed)
+            requests.types(
+                compile, f"{label}: completion in `{typing}` before the options are written", at(call, typing, len(typing), contents), expected, contents
+            )
+    # The same for a sidebar. The server compile does not type an editor entry's view, so it answers with no item.
+    typing_sidebar = SHOP_SOURCE.replace(SIDEBAR, TYPED_SIDEBAR)
+    requests.nothing(
+        server,
+        "server compile: completion in `Editor.sidebar(Panel.` before the options are written",
+        at(TYPED_SIDEBAR, "Panel.", 6, typing_sidebar),
+        "display/completion",
+        typing_sidebar,
+    )
+    requests.completion(
+        extensions,
+        "editor extensions compile: completion in `Editor.sidebar(Panel.` before the options are written",
+        at(TYPED_SIDEBAR, "Panel.", 6, typing_sidebar),
+        {"render", "labelled"},
+        typing_sidebar,
+    )
     exists = plan.exists()
     requests.expect("server compile: no display request writes the plugin plan", exists, False, "")
+    # An entry that is still being typed does not keep the editor compiles from answering about a later entry.
+    unwritten = SHOP_SOURCE.replace(DYNAMIC_BLOCK, "Blocks.dynamicBlock(Banner)")
+    requests.hover(
+        editor,
+        "editor compile: hover on the static block's edit view while the dynamic block before it has no options",
+        at("edit: NoteViews.edit", ".edit", 3, unwritten),
+        ("edit", "(props:wordpress.hx.gutenberg.block.EditProps<shop.editor.Note>) -> wordpress.hx.gutenberg.browser.BrowserNode"),
+        unwritten,
+    )
+    # A deprecation without options yet leaves the rest of its block typed through the Gutenberg builder.
+    unwritten_deprecation = SHOP_SOURCE.replace(STATIC_BLOCK, WITH_TYPED_DEPRECATION.replace(TYPED_DEPRECATION, "Blocks.deprecated(Note)"))
+    requests.hover(
+        editor,
+        "editor compile: hover on a static block's edit view while its deprecation has no options",
+        at("edit: NoteViews.edit", ".edit", 3, unwritten_deprecation),
+        ("edit", "(props:wordpress.hx.gutenberg.block.EditProps<shop.editor.Note>) -> wordpress.hx.gutenberg.browser.BrowserNode"),
+        unwritten_deprecation,
+    )
+    empty_store = SHOP_SOURCE.replace("Editor.store(Counter.store)", "Editor.store()")
+    requests.hover(
+        extensions,
+        "editor extensions compile: hover on a sidebar's view while the store entry before it has no arguments",
+        at("Editor.sidebar(Panel.render", "render", 2, empty_store),
+        ("render", "() -> wordpress.hx.gutenberg.react.ReactNode"),
+        empty_store,
+    )
 
-    editor_entry = load_editor_entry_test()
-    # The project API and the editor entry, where wphx materializes them for the editor compile.
-    api = scratch / "api"
-    shutil.copytree(API, api)
-    output = scratch / "editor"
-    (output / "tsx").mkdir(parents=True)
-    (output / "metadata").mkdir()
-    editor = Compile(editor_entry.lix_haxe(), lambda retype: editor_entry.arguments("shop.Site", api, output, False), GUTENBERG, SHOP_SITE)
     category = "category: Widgets"
     requests.hover(
         editor,
@@ -664,12 +795,6 @@ def check_blocks(requests: Requests, scratch: Path) -> None:
     )
     requests.hover(
         editor, "editor compile: hover on a block's category", at(category, "Widgets", 3, SHOP_SOURCE), ("Widgets", "wordpress.hx.gutenberg.block.BlockCategory")
-    )
-    extensions_output = scratch / "extensions"
-    (extensions_output / "tsx").mkdir(parents=True)
-    (extensions_output / "metadata").mkdir()
-    extensions = Compile(
-        editor_entry.lix_haxe(), lambda retype: editor_entry.arguments("shop.Site", api, extensions_output, True), GUTENBERG, SHOP_SITE
     )
     requests.hover(
         extensions,

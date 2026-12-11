@@ -1076,13 +1076,48 @@ resolves, such as `category: Widgets`, and an editor entry have their types
 in an editor compile; in the server compile a request there answers with
 nothing.
 
-The callback of `Hook.action` and `Hook.filter` is optional in the
-signature only, so that Haxe accepts an entry that is still being typed. A
-build still requires it: an entry without a callback is an error
-([`WPHX7121`](#wphx7121)). `Blocks.dynamicBlock`,
-`Blocks.staticBlock` and `Editor.sidebar` still require their options, so
-completion in their first argument fails with Haxe's "Not enough
-arguments" until the options are written (`wordpresshx-sdk-plan.6.52`).
+Haxe refuses a macro call that lacks a required argument before the macro
+runs, with "Not enough arguments". The editor then gets no answer about
+that entry, and none about a later entry while that one is incomplete. So
+every argument of the declarations in the lists of `WordPress.plugin` is
+optional in the signature only: `Hook.action`, `Hook.filter`, `Rest.get`,
+`SettingsPage.of`, `Blocks.dynamicBlock`, `Blocks.staticBlock`,
+`Blocks.deprecated`, `Editor.sidebar`, `Editor.store` and `Editor.onLoad`.
+Completion in `Blocks.staticBlock(No)` lists the imported `Note` before
+the options are written, as it does in a static block's `deprecations:
+[Blocks.deprecated(No)]`, and a hover on an entry answers while an entry
+before it is still `Hook.filter()` or `Blocks.dynamicBlock(Banner)`.
+
+The editor compiles type an entry that is still being typed only as it is
+written, as the server compile types every entry: a block or a sidebar
+without options yet, and a declaration without arguments. Their checks
+would refuse such an entry before they reach the cursor. A
+`Blocks.deprecated` entry without options yet has its attributes class
+typed as written and is left out of what the Gutenberg builder gets, which
+types the rest of its block as in a build. The editor compiles still check
+the other entries, so a request inside an options object that is partly
+written can answer with an error such as [`WPHX7060`](#wphx7060). VS Code
+sends the entry point to the server configuration, which does not run
+these checks in a display request.
+
+A build still requires each argument, and names the one that is missing,
+with its fix:
+
+- a declaration called without arguments, such as `Hook.filter()`, is
+  [`WPHX7062`](#wphx7062);
+- a block, a sidebar or a `Blocks.deprecated` entry without its options is
+  [`WPHX7063`](#wphx7063);
+- a hook registration without a callback is [`WPHX7121`](#wphx7121);
+- a route without a permission or a handler is [`WPHX7202`](#wphx7202) or
+  [`WPHX7203`](#wphx7203).
+
+Options written as `null` are not left out: the options of a block, a
+sidebar or a `Blocks.deprecated` entry written as `null` are not an object
+literal ([`WPHX7012`](#wphx7012)).
+
+A hook priority of another type than `Int` or `Priority`, such as
+`"late"`, is [`WPHX7103`](#wphx7103) at the priority, as a priority that
+is not a constant is.
 
 What checks it: `packages/cli/scripts/test-display-requests.py` sends these
 requests in the JSON-RPC form that the VS Code Haxe extension uses, each to
@@ -1091,7 +1126,10 @@ settings page and an activation callback, and to the blocks and the
 sidebar of `test/editor-entry` in the server compile and the editor
 compiles. It compares each answer with a hand-written one, checks that no
 display request writes the plugin plan, and checks that the diagnostics
-request reports a filter callback without the filtered value.
+request reports a filter callback without the filtered value and an entry
+without arguments. `packages/cli/scripts/test-project-api.py` compiles each
+missing argument and a `String` priority, and compares the error with a
+hand-written one.
 
 ### Diagnostics and source positions
 
@@ -1348,6 +1386,8 @@ own names; the error message fills it in.
 | <a id="wphx7059"></a>`WPHX7059` | A render function or a settings page intro returns another type than exactly `ServerMarkup`. | Change the return type of `{function}` to `ServerMarkup`. |
 | <a id="wphx7060"></a>`WPHX7060` | A declaration does not set an option that it needs, such as `edit` of a block or `title` of a sidebar. | Add `{option}` to the options, such as `{example}`. |
 | <a id="wphx7061"></a>`WPHX7061` | A callback or a settings class is declared outside the project's source roots, which wphx compiles and packages. | Use a function or class declared under `{root}` in place of `{declaration}`. |
+| <a id="wphx7062"></a>`WPHX7062` | A declaration, such as `Hook.filter` or `Blocks.dynamicBlock`, is called without arguments. | Complete the call, such as `{example}`. |
+| <a id="wphx7063"></a>`WPHX7063` | A declaration that takes options, such as a block or a sidebar, is called without them. | Pass the options as an object literal, such as `{example}`. |
 | <a id="wphx7101"></a>`WPHX7101` | A hook is registered or declared as an action when it is a filter, or as a filter when it is an action. | Replace `{used}` with `{other}`. |
 | <a id="wphx7102"></a>`WPHX7102` | One callback is registered twice on one hook at one priority. | Remove this registration of `{callback}`. |
 | <a id="wphx7103"></a>`WPHX7103` | A hook priority is not an `Int` literal or a `Priority` constant. | Replace `{priority}` with an `Int` literal or a `Priority` constant, such as `20` or `Priority.Late`. |
