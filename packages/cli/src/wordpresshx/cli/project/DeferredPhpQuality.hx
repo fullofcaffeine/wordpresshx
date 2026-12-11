@@ -93,6 +93,19 @@ class DeferredPhpQualityRun {
 		}, timeoutMs);
 	}
 
+	/**
+		SIGKILL to the run's process group at once, for an exit that does not wait for
+		the grace period of `cancel` (a second Ctrl-C). Nothing once it has ended: its group
+		ID may then name another program's group.
+	**/
+	public function kill():Void {
+		if (ended) {
+			return;
+		}
+		cancelled = true;
+		signal("SIGKILL");
+	}
+
 	/** Stop the run and its PHP processes; `finished` is then never called. */
 	public function cancel():Void {
 		if (ended) {

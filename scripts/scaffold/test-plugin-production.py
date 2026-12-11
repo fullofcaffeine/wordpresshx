@@ -211,6 +211,8 @@ class DevSession:
             stderr=subprocess.PIPE,
             bufsize=1,
             env=runtime.environment,
+            # Its own process group, as a shell's job: hang_up signals the whole group.
+            start_new_session=True,
         )
         assert self.process.stdout is not None
         assert self.process.stderr is not None
@@ -279,6 +281,18 @@ class DevSession:
         self.stderr_thread.join(timeout=2)
         assert status == 130, (
             f"development process exited {status}\n"
+            f"stdout:{''.join(self.stdout_lines)}\n"
+            f"stderr:{''.join(self.stderr_lines)}"
+        )
+
+    def hang_up(self, *, timeout: float = 30.0) -> None:
+        """Close the terminal: a shell sends SIGHUP to the whole process group of each job."""
+        os.killpg(self.process.pid, signal.SIGHUP)
+        status = self.process.wait(timeout=timeout)
+        self.stdout_thread.join(timeout=2)
+        self.stderr_thread.join(timeout=2)
+        assert status == 129, (
+            f"development process exited {status} after SIGHUP\n"
             f"stdout:{''.join(self.stdout_lines)}\n"
             f"stderr:{''.join(self.stderr_lines)}"
         )
@@ -2060,8 +2074,13 @@ def real_wordpress_site_kept(runtime: Runtime, project: Path, site: KeptSite) ->
         finally:
             second.stop(timeout=60)
         assert http_get(origin + site.media_path) == (200, site.media_bytes)
+        # Closing the terminal also sends SIGHUP to `docker compose up`, which then ends at once and
+        # leaves the containers running: wphx dev must stop them itself.
+        session.hang_up(timeout=60)
     finally:
-        session.stop(timeout=60)
+        if session.process.poll() is None:
+            session.stop(timeout=60)
+    assert not (runtime_directory / f"{site.compose_project}.lock").exists(), "SIGHUP left the site's lock"
     assert_site_kept(site.compose_project, site.volume_names)
 
     session = DevSession(runtime, project, services=True, fresh=True)
