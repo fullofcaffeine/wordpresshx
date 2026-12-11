@@ -96,6 +96,22 @@
         "blob": "d28aabebf7a14008ed190f5e82d20723b9de94e0",
         "sha256": "e09c78584609cbf95f8d856f28c62b02f1aa0b2bd05c674214589f56b3f69969"
       }
+    },
+    {
+      "tag": "ToggleControl",
+      "haxeType": "wordpress.hx.gutenberg.components.ToggleControl",
+      "propsType": "wordpress.hx.gutenberg.components.ToggleControlProps",
+      "children": "forbidden",
+      "request": "@wordpress/components",
+      "export": "ToggleControl",
+      "source": {
+        "path": "packages/components/src/index.ts",
+        "blob": "07b1a6b7125c01bf2d3aca7fcddfa7956a364818",
+        "sha256": "314b658a422edb8132a87451fe663bd37d80d54d20023e20a10e0c99446c8d7d",
+        "propsPath": "packages/components/src/toggle-control/types.ts",
+        "propsBlob": "568c44fb64af071555dde842378152d08a2321a7",
+        "propsSha256": "d8eca9156a211b068728a026e13826b3f0462857a118eb368f9f5c40657fb44d"
+      }
     }
   ],
   "apis": [
@@ -124,6 +140,7 @@
   "mappings": [
     { "request": "@wordpress/block-editor", "handle": "wp-block-editor" },
     { "request": "@wordpress/blocks", "handle": "wp-blocks" },
+    { "request": "@wordpress/components", "handle": "wp-components" },
     { "request": "@wordpress/element", "handle": "wp-element" },
     { "request": "react/jsx-runtime", "handle": "react-jsx-runtime" }
   ],

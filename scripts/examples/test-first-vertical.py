@@ -716,12 +716,11 @@ GENERATED_MESSAGES = {
 }
 # The block's edit view, in the editor script: RecipeEditor.edit (tr and trn,
 # compiled by Genes) and the twin's index.js (__ and _n). Its cooking time is
-# the card's "Ready in" message, so make-pot merges the two.
+# the card's "Ready in" message and its Vegetarian switch's label is the card's
+# tag, so make-pot merges each pair.
 EDITOR_MESSAGES = {
     (None, "Dish", None),
     (None, "Add 5 minutes", None),
-    (None, "Vegetarian: yes", None),
-    (None, "Vegetarian: no", None),
 }
 # Only RecipeEditor's PlainText has a placeholder; the twin's TextControl has a label.
 GENERATED_EDITOR_MESSAGES = {(None, "Dish name", None)}

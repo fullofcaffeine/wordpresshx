@@ -9,7 +9,8 @@
 // - _n chooses the singular "Fertig in %1$d Minute" for one minute;
 // - "Add 5 minutes" is "<b>5</b> Minuten & mehr", which React prints as text,
 //   so the button holds no <b> element;
-// - "Vegetarian: yes" is "Vegetarisch: ja", and the dish field is "Gericht".
+// - the Vegetarian switch's label is "<b>Vegetarisch</b>", also printed as
+//   text, and the switch is on; the dish field is "Gericht".
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import process from "node:process";
@@ -24,6 +25,7 @@ assert.match(postId, /^[1-9][0-9]*$/);
 assert.match(blockName, /^[a-z][a-z0-9-]*\/recipe$/);
 assert.ok(evidencePath, "evidence path is required");
 const longer = "<b>5</b> Minuten & mehr";
+const vegetarianLabel = "<b>Vegetarisch</b>";
 
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -44,11 +46,19 @@ await page.locator(".edit-post-layout, .interface-interface-skeleton").first().w
 await page.waitForFunction((name) => window.wp?.blocks?.getBlockType(name) !== undefined, blockName, { timeout: 60_000 });
 await page.evaluate(() => window.wp.data.dispatch("core/preferences").set("core/edit-post", "welcomeGuide", false));
 // The script's translations are set before it runs: the edit view never shows English.
-assert.equal(await page.evaluate(() => window.wp.i18n.__("Vegetarian: yes", "recipe-cards")), "Vegetarisch: ja");
+assert.equal(await page.evaluate(() => window.wp.i18n.__("Vegetarian", "recipe-cards")), vegetarianLabel);
 
 const canvas = page.frameLocator('iframe[name="editor-canvas"]');
 await canvas.getByText("Fertig in 1 Minute", { exact: true }).waitFor({ state: "visible", timeout: 60_000 });
-await canvas.getByRole("button", { name: "Vegetarisch: ja" }).waitFor({ state: "visible" });
+const vegetarian = canvas.getByRole("checkbox", { name: vegetarianLabel, exact: true });
+await vegetarian.waitFor({ state: "visible" });
+assert.equal(await vegetarian.isChecked(), true, "the Vegetarian switch does not show the stored true");
+const label = canvas.getByText(vegetarianLabel, { exact: true });
+assert.deepEqual(
+  await label.evaluate((element) => ({ tag: element.tagName, markup: element.querySelector("b") !== null })),
+  { tag: "LABEL", markup: false },
+  "a translation's <b> reached the switch's label as markup",
+);
 await canvas.getByRole("textbox", { name: "Gericht" }).waitFor({ state: "visible" });
 const button = canvas.getByRole("button", { name: longer });
 await button.waitFor({ state: "visible" });

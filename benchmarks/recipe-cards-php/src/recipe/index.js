@@ -1,6 +1,6 @@
 import { registerBlockType } from '@wordpress/blocks';
 import { useBlockProps } from '@wordpress/block-editor';
-import { Button, TextControl } from '@wordpress/components';
+import { Button, TextControl, ToggleControl } from '@wordpress/components';
 import { __, _n, sprintf } from '@wordpress/i18n';
 
 import metadata from './block.json';
@@ -30,15 +30,11 @@ function Edit( { attributes, setAttributes } ) {
 			>
 				{ __( 'Add 5 minutes', 'recipe-cards' ) }
 			</Button>
-			<Button
-				variant="secondary"
-				isPressed={ vegetarian }
-				onClick={ () => setAttributes( { vegetarian: ! vegetarian } ) }
-			>
-				{ vegetarian
-					? __( 'Vegetarian: yes', 'recipe-cards' )
-					: __( 'Vegetarian: no', 'recipe-cards' ) }
-			</Button>
+			<ToggleControl
+				label={ __( 'Vegetarian', 'recipe-cards' ) }
+				checked={ vegetarian }
+				onChange={ ( value ) => setAttributes( { vegetarian: value } ) }
+			/>
 		</div>
 	);
 }

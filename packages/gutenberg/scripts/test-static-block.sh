@@ -112,6 +112,7 @@ haxelib run formatter --check \
   -s "${package_root}/test/static-block-fixture/src" \
   -s "${package_root}/test/dynamic-block-fixture/src" \
   -s "${package_root}/test/attribute-initializer-fixture/src" \
+  -s "${package_root}/test/toggle-control-fixture/src" \
   -s "${package_root}/test-negative-static-block"
 
 weak_type_guard="${repository_root}/scripts/lint/haxe-weak-type-guard.py"
@@ -123,6 +124,7 @@ python3 "${weak_type_guard}" \
   "${package_root}/test/static-block-fixture/src" \
   "${package_root}/test/dynamic-block-fixture/src" \
   "${package_root}/test/attribute-initializer-fixture/src" \
+  "${package_root}/test/toggle-control-fixture/src" \
   "${package_root}/test-negative-static-block"
 
 temporary_parent="${package_root}/.sdk061-tmp"
@@ -265,6 +267,42 @@ assert actual == json.dumps([expected["attributes"]], sort_keys=True), actual
 editor = (root / "initializers/Main.tsx").read_text()
 assert expected["editUpdate"] in editor, editor
 PY
+
+# The static-block catalog admits ToggleControl, the WordPress switch for a
+# Bool attribute, with the props ToggleControlProps binds. The fixture's edit
+# view compiles with this catalog alone, and its TSX equals the golden
+# test/expected/toggle-control/RecipeEditor.tsx, checked by hand against
+# ToggleControl's documented use: the native named import from
+# @wordpress/components, the authored props, and onChange taking a boolean.
+toggle_arguments=(-cp test/toggle-control-fixture/src)
+toggle_root="${negative_root}/toggle-control"
+mkdir -p "${toggle_root}"
+(
+  cd "${package_root}"
+  "${lix_haxe}" \
+    profiles/hxx-common.hxml \
+    -cp ../build/src \
+    -D wordpress_hx_browser_hxx_catalog=static-block \
+    "${toggle_arguments[@]}" \
+    -main toggle.Main \
+    -D "wordpress_hx_static_block_plan=${toggle_root}/static-block-plan.json" \
+    -js "${toggle_root}/editor.tsx"
+) >"${toggle_root}.txt" 2>&1 || {
+  echo "the ToggleControl fixture did not compile" >&2
+  sed -n '1,140p' "${toggle_root}.txt" >&2
+  exit 1
+}
+if ! diff -u "${package_root}/test/expected/toggle-control/RecipeEditor.tsx" "${toggle_root}/toggle/RecipeEditor.tsx"; then
+  echo "the ToggleControl edit view's TSX differs from test/expected/toggle-control/RecipeEditor.tsx" >&2
+  exit 1
+fi
+# Each value is checked against its prop's type, a required prop (label and
+# onChange, as upstream) must be given, and a prop that ToggleControlProps
+# does not bind is refused.
+expect_compile_failure toggle_missing_label "test-negative-static-block/toggle_missing_label/Main.hx:13: characters 5-123 : WPX3216: <ToggleControl> is missing required prop label:wordpress.hx.gutenberg.react.ReactNode." "${toggle_arguments[@]}"
+expect_compile_failure toggle_wrong_checked "test-negative-static-block/toggle_wrong_checked/Main.hx:13: characters 28-31 : String should be Bool" "${toggle_arguments[@]}"
+expect_compile_failure toggle_wrong_on_change "test-negative-static-block/toggle_wrong_on_change/Main.hx:12: characters 86-105 : error: Bool should be String" "${toggle_arguments[@]}"
+expect_compile_failure toggle_unknown_prop "test-negative-static-block/toggle_unknown_prop/Main.hx:13: characters 19-28 : WPX3226: unknown prop isChecked on <ToggleControl>." "${toggle_arguments[@]}"
 
 cp -f "${package_root}/build-tooling/package.json" "${tooling_root}/package.json"
 cp -f "${package_root}/build-tooling/package-lock.json" "${tooling_root}/package-lock.json"

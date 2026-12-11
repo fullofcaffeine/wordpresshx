@@ -14,7 +14,12 @@ final class RecipeEditor {
 			/>
 			<p className="recipe-card-editor__time">{trn(attributes.minutes, 'Ready in ${attributes.minutes} minute', 'Ready in ${attributes.minutes} minutes')}</p>
 			<Button className="recipe-card-editor__longer" onClick={_ -> EditAttributes.set(props, {minutes: attributes.minutes + 5})}>{tr("Add 5 minutes")}</Button>
-			<Button className="recipe-card-editor__vegetarian" onClick={_ -> EditAttributes.set(props, {vegetarian: !attributes.vegetarian})}>{attributes.vegetarian ? tr("Vegetarian: yes") : tr("Vegetarian: no")}</Button>
+			<ToggleControl
+				checked={attributes.vegetarian}
+				className="recipe-card-editor__vegetarian"
+				label={tr("Vegetarian")}
+				onChange={next -> EditAttributes.set(props, {vegetarian: next})}
+			/>
 		</div>;
 	}
 }
