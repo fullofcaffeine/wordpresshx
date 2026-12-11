@@ -8,7 +8,8 @@ enum HaxeCommentScan {
 		other token keeps its line and column. `macros` says whether the file
 		declares a macro (the `macro` keyword), applies a build macro
 		(`@:build`, `@:autoBuild`, `@:genericBuild`) or calls one from a type
-		(`MacroType`).
+		(`MacroType`), also inside inline markup, whose expressions the markup
+		parser types (`HaxeLineComments.namesMacro`).
 	**/
 	Scanned(withoutLineComments:String, macros:Bool);
 
@@ -97,7 +98,7 @@ private enum Previous {
 	`<` is a comparison or type parameters after an identifier with a
 	capital letter, a literal, `]`, a `)` that closes an expression, a field
 	name, and the name of a function being declared. After any other
-	lowercase word (a variable, or a keyword such as `break`), `<` is a
+	lowercase word (a variable, or a keyword that the list leaves out), `<` is a
 	comparison only when no markup name can follow it: such markup would
 	have an empty name, which Haxe refuses when no macro processes it ("Markup
 	literals must be processed by a macro"), and which the markup parser of
@@ -110,15 +111,17 @@ private enum Previous {
 
 	- a `#` directive (`#if`, `#line`, `#error`...), or a `#!` header;
 	- a `<` that could be either a comparison or markup (above);
-	- markup that does not end, whose tag names hold a character outside
-	  ASCII (this scan reads ASCII names only), or that imports markup from
-	  another file (tink_hxx's `{import "file"}`, which reads that file's
-	  text);
+	- markup that does not end, or whose tag names hold a character outside
+	  ASCII (this scan reads ASCII names only);
 	- a line break made of a lone `\r`;
 	- a `/` inside the code of a `${...}` interpolation;
 	- an unterminated string, block comment or regular expression, an
 	  unbalanced `)`, a character outside ASCII, or a control character,
 	  outside strings, comments and markup.
+
+	Markup that imports another file's text (tink_hxx's `{import "file"}`)
+	is read like any other here; CommentBlindInputs finds it in the raw text
+	(`importsMarkup`), because then that other file's comments are markup.
 **/
 class HaxeLineComments {
 	static final BUILD_METADATA = ["build", "autoBuild", "genericBuild"];
@@ -129,8 +132,15 @@ class HaxeLineComments {
 	/** The keywords that an expression follows, and so markup may: `return <b/>` (grammar.mly, `expr`, and `in` in `expr_next`). */
 	static final EXPRESSION_KEYWORDS = ["return", "throw", "else", "do", "try", "in", "case", "switch", "inline"];
 
-	/** tink_hxx's `{import "file"}` (also `${import`), which splices another file's text into the markup. */
-	static final MARKUP_IMPORT = ~/\{\s*import/;
+	/** A macro by name: the `macro` keyword (also in `haxe.macro`), `MacroType`, or a build-macro metadata entry. */
+	static final MACRO_TEXT = ~/\bmacro\b|\bMacroType\b|@\s*:\s*(?:build|autoBuild|genericBuild)\b/;
+
+	/**
+		tink_hxx's `{import "file"}` (also `${import`), which splices another
+		file's text into the markup; tink_hxx skips white space and HTML
+		comments before `import` (Parser.parseChildren, `allow`).
+	**/
+	static final MARKUP_IMPORT = ~/\{(?:\s|<!--[\s\S]*?-->)*import/;
 
 	public static function scan(source:String):HaxeCommentScan {
 		return new LineCommentScanner(source).run();
@@ -148,8 +158,27 @@ class HaxeLineComments {
 		return EXPRESSION_KEYWORDS.indexOf(word) >= 0;
 	}
 
-	public static inline function importsMarkup(markup:String):Bool {
-		return MARKUP_IMPORT.match(markup);
+	/** Whether `text` names a macro (MACRO_TEXT). The scan checks the text of inline markup with it. */
+	public static function namesMacro(text:String):Bool {
+		return MACRO_TEXT.match(text);
+	}
+
+	/**
+		Whether the raw `text` of a file that the scan cannot classify could
+		hold a macro where the scan stopped: a `#` (`#if macro`), or a macro
+		by name (`namesMacro`).
+	**/
+	public static function mayHoldMacro(text:String):Bool {
+		return text.indexOf("#") >= 0 || namesMacro(text);
+	}
+
+	/**
+		Whether the raw `text` of a file could import markup from another
+		file (MARKUP_IMPORT), anywhere: in markup, but also in a comment or a
+		string, which is only extra caution.
+	**/
+	public static function importsMarkup(text:String):Bool {
+		return MARKUP_IMPORT.match(text);
 	}
 }
 
@@ -356,9 +385,6 @@ private class LineCommentScanner {
 					if (end == -2) {
 						return "a markup tag name with a character outside ASCII";
 					}
-					if (end == -3) {
-						return "markup that imports another file";
-					}
 					if (end < 0) {
 						return "markup that does not end";
 					}
@@ -385,7 +411,7 @@ private class LineCommentScanner {
 		(or the first one), and the markup ends at the closing tag, or the
 		`/>`, that leaves no level open. Every other character is text,
 		quotes and braces too. -1 when it does not end, -2 when a tag name
-		meets a character outside ASCII, -3 when it imports another file.
+		meets a character outside ASCII.
 	**/
 	function markup(start:Int):Int {
 		final name = xmlName(start + 1);
@@ -449,9 +475,15 @@ private class LineCommentScanner {
 		return -1;
 	}
 
-	/** `end`, the index after the markup that starts at `start`, or -3 when it imports another file. */
+	/**
+		`end`, the index after the markup that starts at `start`. The markup
+		parser types the expressions in it, so a macro named there counts.
+	**/
 	function ended(start:Int, end:Int):Int {
-		return HaxeLineComments.importsMarkup(source.substring(start, end)) ? -3 : end;
+		if (HaxeLineComments.namesMacro(source.substring(start, end))) {
+			macros = true;
+		}
+		return end;
 	}
 
 	/**

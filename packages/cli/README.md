@@ -473,8 +473,9 @@ the editor and markup packages leave out each line's text from its first
 usual). It then reports `build-published` with the reason `unchanged` and
 the detail `comments-only`, and asks for no reload. On a small plugin that
 takes about 0.2 s, most of it the 100 ms that `wphx dev` waits for more
-saves; on Recipe Cards (`examples/first-vertical`), which compiles a block
-script and markup, TIMING_PLACEHOLDER.
+saves. On Recipe Cards (`examples/first-vertical`), whose builds compile a
+block script and markup and take 15–30 s on a busy machine, it takes about
+0.3 s too.
 
 In inline markup, `//` is text, not a comment: changing the text after it
 is built like any other change. The comment scan reads markup as Haxe's
@@ -485,17 +486,18 @@ cannot be sure that only comment text changed:
 
 - block and doc comments (`/* */`, `/** */`): a block comment can sit
   inside a line, and a doc comment can reach the generated PHP;
-- `.hxx` files, which markup can import;
+- `.hxx` files;
 - a project with a macro of its own (the `macro` keyword, `@:build`,
-  `@:autoBuild`, `@:genericBuild`, `MacroType`), or with a file that holds
+  `@:autoBuild`, `@:genericBuild`, `MacroType`, also in inline markup), with
+  markup that imports a file (`{import "file"}`, which makes that file's
+  text, comments included, part of the markup), or with a file that holds
   bytes that are not UTF-8, or a `#if` or another `#` directive, which
   could hide a macro: every save is built;
 - a file the comment scan cannot classify: a `<` where Haxe could read
   either a comparison or inline markup (after `>`, `}` or metadata, or a
-  variable right before a name, as in `a<b`), markup that imports a file
-  (`{import "file"}`) or whose tag names hold a letter outside ASCII, or a
-  line break made of a lone `\r`. That file stands for its bytes, so any
-  change to it is built;
+  variable right before a name, as in `a<b`), markup whose tag names hold
+  a letter outside ASCII, or a line break made of a lone `\r`. That file
+  stands for its bytes, so any change to it is built;
 - the first save after a failed build.
 
 One limit: the typing compile runs in the project root, which Haxe searches

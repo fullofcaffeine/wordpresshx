@@ -62,7 +62,9 @@ The steps:
 20. a comment ended by a lone `\r`, which Haxe counts as a line break
     (published: the plan's positions move); 21. its text changed
     (published: WordPress.hx counts columns across a lone `\r`, so the plan
-    changes, and the scan refuses such a file).
+    changes, and the scan refuses such a file); 22. a comment in another file
+    (comments-only): the file the scan refuses holds no macro, so it stands
+    for its bytes and the rule still holds for the others.
 
 test-dev-unchanged-publish.py runs these checks after its own; a dedicated
 CI step would be cleaner.
@@ -234,6 +236,7 @@ def main() -> None:
 
             step("a comment ended by a lone \\r", lambda: replace_bytes(site, b"final class Site {\n", b"final class Site {\n\t// lone 0\r"), "published")
             step("the text of that comment", lambda: replace_bytes(site, b"// lone 0\r", b"// lone 0, now longer\r"), "published")
+            step("a comment in another file while that one cannot be classified", lambda: warm.replace(kitchen, "// why 7", "// why 8"), "comments-only")
         finally:
             status = session.stop()
             checks.check("Ctrl-C stops wphx dev", [] if status == 130 else [f"wphx dev exited {status}"])

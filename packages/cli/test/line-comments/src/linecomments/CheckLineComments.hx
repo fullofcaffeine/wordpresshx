@@ -143,8 +143,12 @@ class CheckLineComments {
 		unclassified("x = <div>a;", "markup that does not end");
 		unclassified("x = <é/>;", "a markup name outside ASCII");
 		unclassified("x = <p><ünd/></p>;", "a nested tag name outside ASCII");
-		unclassified("x = <div>{import \"card\"}</div>;", "markup that imports a file");
-		unclassified("x = <div>${ import \"card\"}</div>;", "markup that imports a file, with ${");
+		// Markup is read as it is, also when it imports a file (CommentBlindInputs finds that in the raw text, below).
+		stripped("x = <div>{import \"card\"}</div>; // c", "x = <div>{import \"card\"}</div>; //");
+		// The markup parser types the expressions in markup: a macro named there counts.
+		stripped("x = <p>{(null : haxe.macro.MacroType<[G.make()]>)}</p>;", "x = <p>{(null : haxe.macro.MacroType<[G.make()]>)}</p>;", true);
+		stripped("x = <p>{MacroType}</p>;", "x = <p>{MacroType}</p>;", true);
+		stripped("x = <p a=\"#top\">{b}</p>; // a # in markup is text", "x = <p a=\"#top\">{b}</p>; //");
 		// Where either could start: refused.
 		unclassified("static function f():(String) <b>// x</b>;", "markup or a comparison after a parenthesized return type");
 		unclassified("x = a > (b) < c;", "a ( after > that may close type parameters");
@@ -192,6 +196,23 @@ class CheckLineComments {
 		same("return <p>a</p>; // x", "return <p>a</p>; // y");
 		different("return <p>// a</p>;", "return <p>// b</p>;");
 
+		// The raw-text checks of CommentBlindInputs: a file that the scan cannot classify could hold a macro where it stopped,
+		// and a file that imports markup splices another file's text, comments included.
+		check("a # could hide a macro", HaxeLineComments.mayHoldMacro("var s = \"#fff\"; x = a<b;"));
+		check("macro could be one", HaxeLineComments.mayHoldMacro("x = a<b; // macro"));
+		check("haxe.macro names one", HaxeLineComments.mayHoldMacro("x = a<b; haxe.macro.Context.error();"));
+		check("@ :build names one", HaxeLineComments.mayHoldMacro("@ : build(B.b()) class A {} x = a<b;"));
+		check("MacroType names one", HaxeLineComments.mayHoldMacro("x = a<b; typedef T = MacroType<[A.b()]>;"));
+		check("plain code holds none", !HaxeLineComments.mayHoldMacro("x = a<b; var macroName = 1; @:keep class A {}"));
+		check("{import imports", HaxeLineComments.importsMarkup("<p>{import \"card.hx\"}</p>"));
+		check("${import imports", HaxeLineComments.importsMarkup("<p>${import \"card\"}</p>"));
+		check("white space before import", HaxeLineComments.importsMarkup("<p>{ \n\timport \"card\"}</p>"));
+		check("an HTML comment before import", HaxeLineComments.importsMarkup("<p>{<!-- splice -->import \"card\"}</p>"));
+		check("comments and white space before import", HaxeLineComments.importsMarkup("<p>{ <!-- a --> <!-- b\n-->\timport \"card\"}</p>"));
+		// tink_hxx takes `import` as a prefix: `{imported}` starts an import for it too.
+		check("{imported} counts", HaxeLineComments.importsMarkup("<p>{imported}</p>"));
+		check("an expression is no import", !HaxeLineComments.importsMarkup("<p>{x.importance} {f(import_)}</p>"));
+
 		if (failures > 0) {
 			Sys.println(failures + " line-comment check(s) failed");
 			Sys.exit(1);
@@ -210,6 +231,12 @@ class CheckLineComments {
 				}
 			case Unclassified(reason):
 				fail("scan of " + show(source) + " refused (" + reason + "), expected " + show(expected));
+		}
+	}
+
+	static function check(name:String, holds:Bool):Void {
+		if (!holds) {
+			fail(name);
 		}
 	}
 
