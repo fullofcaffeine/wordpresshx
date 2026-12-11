@@ -43,6 +43,7 @@ python3 "${package_root}/scripts/test-warm-hxx-profile.py"
     -s "${package_root}/test/hxx-fixture/src" \
     -s "${package_root}/test/catalog-fixture/src" \
     -s "${package_root}/test/generic-children-fixture/src" \
+    -s "${package_root}/test/null-props-fixture/src" \
     -s "${package_root}/test-negative-hxx" \
     -s "${repository_root}/packages/hxx/src"
 )
@@ -55,6 +56,7 @@ python3 "${weak_type_guard}" \
   "${package_root}/test/hxx-fixture/src" \
   "${package_root}/test/catalog-fixture/src" \
   "${package_root}/test/generic-children-fixture/src" \
+  "${package_root}/test/null-props-fixture/src" \
   "${package_root}/test-negative-hxx"
 
 temporary_parent="${package_root}/.sdk032-tmp"
@@ -134,6 +136,31 @@ expect_compile_failure "wrong_child_type" \
     -cp test/generic-children-fixture/src \
     -main Main \
     -js "${tooling_root}/generic-children-fixture/index.tsx"
+)
+
+# Haxe on JavaScript lets null pass as Bool, String or an enum abstract, and
+# Genes would hide it from TypeScript behind Register.unsafeCast. The lowerer
+# rejects a null literal, also in a branch of a conditional, at the literal,
+# for a prop whose TypeScript type does not take null. These views are not
+# kept, so the error comes from typing, not from Genes's check of generated
+# code.
+expect_compile_failure "null_bool_prop" \
+  "test-negative-hxx/null_bool_prop/Main.hx:8: characters 28-32 : WPX3230: prop disabled on <Button> takes Bool, not null; leave the prop out instead."
+expect_compile_failure "null_enum_prop" \
+  "test-negative-hxx/null_enum_prop/Main.hx:8: characters 27-31 : WPX3230: prop variant on <Button> takes wordpress.hx.gutenberg.components.ButtonVariant, not null; leave the prop out instead."
+expect_compile_failure "null_ternary_prop" \
+  "test-negative-hxx/null_ternary_prop/Main.hx:8: characters 42-46 : WPX3230: prop disabled on <Button> takes Bool, not null; leave the prop out instead."
+expect_compile_failure "null_required_prop" \
+  "test-negative-hxx/null_required_prop/Main.hx:7: characters 30-34 : WPX3230: prop text on <Main.Caption> takes String, not null."
+# Props whose TypeScript type takes null keep taking it: an optional prop of a
+# Haxe function component, a required Null<T> prop, a ReactNode prop and key.
+(
+  cd "${package_root}"
+  "${lix_haxe}" \
+    profiles/hxx-common.hxml \
+    -cp test/null-props-fixture/src \
+    -main Main \
+    -js "${tooling_root}/null-props-fixture/index.tsx"
 )
 
 # Catalogs compose: a compile may select several, and two catalogs may admit
