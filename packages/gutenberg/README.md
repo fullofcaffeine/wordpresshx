@@ -119,6 +119,22 @@ the code it generates, so a view that the build drops as unused is not
 checked, and the editor's live diagnostics do not show this error.
 Typed Haxe function components are the reusable component escape hatch.
 
+A `null` that a prop's TypeScript type does not take also fails, with
+`WPX3230` at the `null`: `disabled={null}` on Button, `checked={null}` on
+ToggleControl, or `disabled={busy ? true : null}`. React and WordPress declare
+most optional props of a component or an HTML element as `prop?: T`, which
+takes `undefined` but not `null`, so leave the prop out to give it no value.
+The same holds for a function component whose props type names a TypeScript
+type with `@:ts.type`, such as `ButtonProps`, and for a field marked
+`@:ts.optional`. A `Null<T>` prop, a `ReactNode` prop, React's `key` and
+`ref`, and an optional prop of a typed Haxe function component whose props type
+Genes writes as `prop?: T | null` take `null`. (Genes itself rejects `null`
+for an optional `Undefinable<T>` field and a required field named `ref`, but
+only in the code it generates.) The check finds a `null` literal, not a value
+of type `Null<T>`: that value keeps its `T | null` type in the generated TSX,
+where TypeScript rejects it, but `wphx build` does not run TypeScript's type
+check (`wordpresshx-sdk-plan.7.16`).
+
 The registration-proof fixture in
 [`test/hxx-fixture`](test/hxx-fixture/src/sdk032/fixture/Main.hx) is a complete
 Haxe-authored responsive page. It uses live Gutenberg Button and Notice
@@ -474,7 +490,8 @@ the switch WordPress uses for a `Bool` attribute:
 `checked`, `help`, `disabled` and `className`, which are optional. It leaves out
 `__nextHasNoMarginBottom`, which 32.2.0 ignores, the function form of `help`,
 and the native `<input>` attributes. A value of the wrong type, such as
-`checked="yes"`, is a Haxe type error at the value, a missing required prop
+`checked="yes"`, is a Haxe type error at the value, `checked={null}` is
+`WPX3230` (leave `checked` out instead), a missing required prop
 is `WPX3216`, and a prop that the binding does not have is `WPX3226`. The edit view of
 [`test/toggle-control-fixture`](test/toggle-control-fixture/src/toggle/RecipeEditor.hx)
 compiles with this catalog alone, and its TSX must equal the reviewed golden
