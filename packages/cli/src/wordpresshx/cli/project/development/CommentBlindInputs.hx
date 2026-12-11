@@ -5,8 +5,6 @@ import js.lib.Error;
 import js.node.Buffer;
 import wordpresshx.cli.Content;
 import wordpresshx.cli.closedjson.JsonValue;
-import wordpresshx.cli.project.PluginEditorBuild;
-import wordpresshx.cli.project.PluginMarkupCompiler;
 import wordpresshx.cli.project.ProjectContext;
 import wordpresshx.cli.project.ProjectContract;
 import wordpresshx.cli.project.ProjectFiles;
@@ -22,25 +20,33 @@ import wordpresshx.cli.project.development.HaxeLineComments.HaxeCommentScan;
 	It is the effective-input document without its fingerprint, in which
 	each Haxe source file that HaxeLineComments can scan stands for the
 	digest of its text without line comments. Every other input stands for
-	its own bytes, as in the fingerprint. Two projects with the same
-	identity give every compile the same tokens at the same lines and
-	columns, which is all that Haxe and the WordPressHx macros read of these
-	files:
+	its own bytes, as in the fingerprint, and so does a Haxe file that the
+	scan cannot classify, unless its text could hold a macro (below). Two
+	projects with the same identity give every compile the same tokens at
+	the same lines and columns, also inside inline markup, which the scan
+	keeps as it is. That is all that the compiles read of these files
+	(wordpresshx-sdk-plan.6.48 has the audit):
 
-	- WordPress.hx reads source files only to turn a position into a line and
-	  column (sourceLocation) and orders fields by position; its stub reader
-	  matches the raw text of the editor package with regular expressions,
-	  so files in the editor and markup packages stand for their own bytes;
-	- reflaxe.php reads and digests the raw text of every file it compiles,
-	  and the Genes editor compile is not part of this argument, so a build
-	  that ran a markup or an editor compile gives no identity (DevEngine
-	  compares only after a build without them);
+	- WordPress.hx reads source files to turn a position into a line and
+	  column (sourceLocation), orders a class's fields by position, and
+	  reads the names of the editor and markup packages' types for its
+	  stand-in classes with each line's text from its first `//` left out
+	  (stubPackage);
+	- reflaxe.php (the markup compile) reads and digests the raw text of
+	  every file it compiles, and records byte ranges, but only in its range
+	  maps and artifact manifest, which wphx does not publish; the PHP it
+	  prints holds no position;
+	- Genes (the editor compile) reads raw text only for source maps,
+	  incremental module requests and its compile-server guards, none of
+	  which the editor compile uses or publishes; `@wordpress/scripts`
+	  writes the bundle's source map apart, and wphx does not publish it;
 	- a project macro could read anything, so a project with one gives no
-	  identity: a Haxe file with the `macro` keyword or a build-macro
-	  metadata entry, or a Haxe file outside those two packages that the scan
-	  cannot classify (it might hold `#if macro`). The bootstrap HXML, which
-	  could add one, is checked byte for byte against what wphx writes before
-	  every compile (ScaffoldProjection), and its bytes are in the identity.
+	  identity: a Haxe file with the `macro` keyword, a build-macro metadata
+	  entry or `MacroType`, or a file that the scan cannot classify and
+	  whose text holds one of them or a `#` (it might hold `#if macro`). The
+	  bootstrap HXML, which could add one, is checked byte for byte against
+	  what wphx writes before every compile (ScaffoldProjection), and its
+	  bytes are in the identity.
 
 	One limit: the typing compile runs in the project root, which Haxe
 	searches as a class path, so a macro module outside the source and test
@@ -50,6 +56,9 @@ import wordpresshx.cli.project.development.HaxeLineComments.HaxeCommentScan;
 class CommentBlindInputs {
 	/** The scan of each Haxe source this process has read, by the SHA-256 of its bytes; a file's scan depends on its bytes only. */
 	static final scans:Map<String, ScanSummary> = [];
+
+	/** Text that could make a file the scan cannot classify hold a macro: a `#` (`#if macro`), the `macro` keyword, a build-macro entry, `MacroType`. */
+	static final POSSIBLE_MACRO = ~/#|\bmacro\b|@\s*:\s*(?:build|autoBuild|genericBuild)\b|\bMacroType\b/;
 
 	/**
 		The identity of `context`'s effective inputs, or null when a save that
@@ -70,10 +79,6 @@ class CommentBlindInputs {
 
 	static function compute(context:ProjectContext):Null<String> {
 		final root = context.bootstrap.root;
-		final rawPackages = [
-			PluginEditorBuild.editorPackage(context).split(".").join("/") + "/",
-			PluginMarkupCompiler.packageName(context).split(".").join("/") + "/"
-		];
 		final classRoots = [
 			for (path in context.bootstrap.sourceRoots.concat(context.bootstrap.testRoots))
 				path + "/"
@@ -97,16 +102,15 @@ class CommentBlindInputs {
 					files.push(file);
 					continue;
 				}
-				if (Lambda.exists(rawPackages, prefix -> StringTools.startsWith(relative, prefix))) {
-					// The editor and markup packages stand for their bytes. Without an editor or markup compile no
-					// compile types them: the others see the editor package only through the stub reader.
+				final summary = scanOf(root, path, sha256);
+				if (summary.macros) {
+					return null;
+				}
+				final stripped = summary.withoutLineComments;
+				if (stripped == null) {
+					// The scan cannot classify it, and it holds no macro: it stands for its bytes.
 					files.push(file);
 					continue;
-				}
-				final summary = scanOf(root, path, sha256);
-				final stripped = summary.withoutLineComments;
-				if (stripped == null || summary.macros) {
-					return null;
 				}
 				files.push(ObjectValue([
 					for (entry in objectFields(file))
@@ -131,8 +135,8 @@ class CommentBlindInputs {
 		final summary:ScanSummary = Buffer.compareBuffers(Buffer.from(source, "utf8"),
 			bytes) != 0 ? {withoutLineComments: null, macros: true} : switch HaxeLineComments.scan(source) {
 				case Scanned(text, macros): {withoutLineComments: Content.digest(text), macros: macros};
-				// An unclassified file may hold a macro (`#if macro`): count it as one.
-				case Unclassified(_): {withoutLineComments: null, macros: true};
+				// An unclassified file may hold a macro (`#if macro`) where the scan stopped: count it as one if its text could.
+				case Unclassified(_): {withoutLineComments: null, macros: POSSIBLE_MACRO.match(source)};
 			};
 		scans.set(sha256, summary);
 		return summary;
@@ -190,5 +194,6 @@ private typedef ScanSummary = {
 	/** SHA-256 of the file's text without line comments, or null when the scan could not classify it. */
 	final withoutLineComments:Null<String>;
 
+	/** Whether the file declares or applies a macro, or could (the scan could not classify it, or Haxe refuses its bytes). */
 	final macros:Bool;
 }

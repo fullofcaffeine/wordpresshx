@@ -4804,6 +4804,8 @@ STUB_SCAN_CASES = (
     ("UsesAlpha", 8, "Views.alpha", STUB_RULE.format("stubfix.UsesAlpha", "stubfix.editor.Views")),
     # b's Views declares beta; neither Haxe nor the scan read it, so Haxe reports the missing field.
     ("UsesBeta", 8, "beta", "Class<stubfix.editor.Views> has no field beta"),
+    # a's Views names gamma only in a line comment, which the scan leaves out: Haxe reports the missing field.
+    ("UsesGamma", 8, "gamma", "Class<stubfix.editor.Views> has no field gamma"),
     # A module in a sub-package of the editor package.
     ("UsesPanel", 8, "Panel.open", STUB_RULE.format("stubfix.UsesPanel", "stubfix.editor.parts.Panel")),
     # A module with only Only.js.hx is a module too.

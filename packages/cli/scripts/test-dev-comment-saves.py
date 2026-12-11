@@ -15,10 +15,11 @@ tokens at the same lines and columns. `wphx dev` then compiles nothing: it
 still checks its tools and the published files, and reports
 `build-published` with the reason `unchanged` and the detail `comments-only`
 (CommentBlindInputs, HaxeLineComments). Every other save is built as before.
-The rule is conservative: block and doc comments, `.hxx` files, the editor
-and markup packages, a project with a macro or a markup or editor compile, a
-file with `#if` or with a `<` that could open inline markup, and a save after
-a failed build are always built.
+The rule is conservative: block and doc comments, `.hxx` files, a project
+with a macro, a file with `#if` or with a `<` that could be a comparison or
+open inline markup, and a save after a failed build are always built. Plugins
+with blocks and server markup (an editor and a markup compile) get the same
+rule; test-warm-editor.py --dev checks it on Recipe Cards.
 
 The test makes the plugin of test-warm-server.py (a hook callback, a REST
 route and a settings page) and adds comments to it, then runs `wphx dev
@@ -46,7 +47,7 @@ The steps:
    the private PHP keeps (published);
 6. the text after `//` inside the callback's string (published): a string
    is no comment; 7. a comment and code in one save (published);
-8. a comment in the editor package's import.hx (unchanged);
+8. a comment in the editor package's import.hx (comments-only);
 9. a type error (fails); 10. its fix together with a comment change
    (unchanged: after a failed build, a save is built); 11. a comment
    (comments-only);
@@ -187,7 +188,7 @@ def main() -> None:
             step(
                 "a comment in the editor package's import.hx",
                 lambda: warm.replace(editor_imports, "// Imports for every module", "// The imports for every module"),
-                "unchanged",
+                "comments-only",
             )
             step("a type error", lambda: warm.replace(kitchen, 'return "[" + title + "]";', "return 1;"), "fails")
 
