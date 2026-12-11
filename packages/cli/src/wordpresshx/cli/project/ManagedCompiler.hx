@@ -58,6 +58,9 @@ class ManagedCompiler {
 	/** Servers being stopped (`terminate`), the current one or dropped ones. */
 	final terminating:Array<SpawnedProcess> = [];
 
+	/** What `shutdown` runs once no server is being stopped any more. */
+	var stoppedCallbacks:Array<Void->Void> = [];
+
 	var closed = false;
 
 	public function new(warning:String->Void, note:String->Void, wrong:String->Void) {
@@ -168,9 +171,16 @@ class ManagedCompiler {
 		return false;
 	}
 
+	/** Stop the server, and wait for the servers that were dropped earlier and are still being stopped. */
 	public function shutdown(callback:Void->Void):Void {
 		closed = true;
-		stopOwned(callback);
+		stopOwned(() -> {
+			if (terminating.length == 0) {
+				callback();
+			} else {
+				stoppedCallbacks.push(callback);
+			}
+		});
 	}
 
 	/**
@@ -501,6 +511,13 @@ class ManagedCompiler {
 				killTimer.stop();
 			}
 			done();
+			if (terminating.length == 0) {
+				final callbacks = stoppedCallbacks;
+				stoppedCallbacks = [];
+				for (stopped in callbacks) {
+					stopped();
+				}
+			}
 		};
 		server.once(ChildProcessEvent.Close, (_:Int, _:String) -> {
 			signalServer(server, "SIGKILL");

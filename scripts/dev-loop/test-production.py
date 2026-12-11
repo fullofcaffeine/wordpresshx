@@ -222,7 +222,9 @@ if (args.length === 1 && args[0] === '--version') {
     });
     setTimeout(() => process.exit(0), 1000).unref();
   };
-  process.on('SIGTERM', () => stop('SIGTERM'));
+  // A server that ignores SIGTERM, so that wphx dev is still stopping it when a second Ctrl-C arrives.
+  const ignoreTerm = fs.existsSync('.wphx/runtime/server-ignores-term');
+  process.on('SIGTERM', () => ignoreTerm ? record('ignored-term', {port}) : stop('SIGTERM'));
   process.on('SIGINT', () => stop('SIGINT'));
   server.listen(port, '127.0.0.1', () => record('started', {port}));
   server.on('error', () => process.exit(69));
@@ -1824,19 +1826,20 @@ def compiler_server_pids(evidence: Path) -> list[int]:
 def run_second_interrupt_case(runtime: Path, parent: Path) -> dict[str, object]:
     """A second Ctrl-C while the shutdown waits exits at once and stops everything.
 
-    The slow-stop service ignores SIGTERM, so after the first SIGINT the
-    shutdown waits 3 s for the service's graceful stop, then for the compile
-    server. A second SIGINT within that wait must end wphx dev within 2 s with
-    exit 130, leave no process of the service or of the compile server, say
-    that nothing it started still runs (WPHX2106), and end the event stream
-    with command-completed. wphx dev runs on the host, where the test can see
-    those processes after it exits.
+    The slow-stop service and the fake compile server both ignore SIGTERM,
+    so after the first SIGINT the shutdown waits 3 s for the service's
+    graceful stop and 1.5 s for the server's. A second SIGINT within that wait
+    must end wphx dev within 2 s with exit 130, leave no process of the
+    service or of the compile server, say that nothing it started still runs
+    (WPHX2106), and end the event stream with command-completed. wphx dev runs
+    on the host, where the test can see those processes after it exits.
     """
     evidence, project, tools = prepare_service_case(parent, "services-second-interrupt")
     service_id = "slow-stop"
     mode_path = project / ".wphx/runtime/service-mode.txt"
     mode_path.parent.mkdir(parents=True, exist_ok=True)
     mode_path.write_text(service_id + "\n")
+    (project / ".wphx/runtime/server-ignores-term").write_text("ignore\n")
     session = LocalDevSession(runtime, evidence, project, tools, service_mode=service_id)
     try:
         session.wait_for(
@@ -1856,9 +1859,16 @@ def run_second_interrupt_case(runtime: Path, parent: Path) -> dict[str, object]:
         session.process.send_signal(signal.SIGINT)
         session.wait_for("shutdown-started", timeout=5)
         deadline = time.monotonic() + 5
-        while not any(value["event"] == "ignored-term" for value in service_trace(project)[traced:]):
-            assert time.monotonic() < deadline, "the service never received the graceful stop"
+        compiler_trace = evidence / "compiler-events.jsonl"
+        while not (
+            any(value["event"] == "ignored-term" for value in service_trace(project)[traced:])
+            and '"ignored-term"' in compiler_trace.read_text()
+        ):
+            assert time.monotonic() < deadline, "the service or the compile server never received its graceful stop"
             time.sleep(0.025)
+        # Both are still being stopped: wphx dev waits up to 3 s for the service and 1.5 s for the server.
+        assert process_group_alive(session, process_group_id)
+        assert not [pid for pid in servers if subprocess.run(["kill", "-0", str(pid)], capture_output=True).returncode != 0]
         second = time.monotonic()
         session.process.send_signal(signal.SIGINT)
         status = session.process.wait(timeout=15)

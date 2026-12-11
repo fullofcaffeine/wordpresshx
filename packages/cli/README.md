@@ -793,7 +793,9 @@ again after a failure, and a change of the pinned WordPress or MariaDB image.
   real directory (no link is followed, also not inside it) that belongs to
   this user, is closed to others (mode `0700`) and names a process that has
   ended. A directory named without a process ID, as earlier versions of wphx
-  named them, is removed once it is older than a day.
+  named them, is removed once it is older than a day. Whether a process runs
+  is checked among the processes that this `wphx dev` can see, so a wphx in a
+  container that shares this temporary directory could lose its directories.
 
 `packages/cli/scripts/test-dev-shutdown.py` checks this with the real Lix shim
 and Haxe 4.3.7. After `kill -9`, the next start stops the killed session's
