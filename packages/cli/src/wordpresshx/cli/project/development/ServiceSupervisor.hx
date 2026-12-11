@@ -58,16 +58,31 @@ class ServiceSupervisor {
 		beginTransition(callback, false, "validated service plan changed");
 	}
 
-	public function requestReloads():Void {
-		if (transitioning || stopping) {
-			return;
+	/**
+		After a build published other plugin files: give each running service
+		that plugin (`RunningService.publishPlugin`), then ask its pages to
+		reload. When a service cannot take the plugin, it keeps the one it had,
+		its pages do not reload, and the failure is returned.
+	**/
+	public function requestReloads():Null<CliFailure> {
+		final current = project;
+		if (transitioning || stopping || current == null) {
+			return null;
 		}
+		var failed:Null<CliFailure> = null;
 		for (service in running) {
+			try {
+				service.publishPlugin(current);
+			} catch (failure:CliFailure) {
+				failed = failure;
+				continue;
+			}
 			if (service.service.reload == FullPage) {
 				reloads.broadcast(service.service.id);
 				events.reload(service.service, service.url);
 			}
 		}
+		return failed;
 	}
 
 	public function shutdown(callback:Void->Void):Void {

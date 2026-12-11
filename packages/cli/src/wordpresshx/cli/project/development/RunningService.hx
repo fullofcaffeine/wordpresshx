@@ -44,6 +44,7 @@ class RunningService {
 	final onFailure:RunningService->CliFailure->Void;
 	final cleanup:Null<(Void->Void)->Void>;
 	final leftWithoutCleanup:Null<String>;
+	final pluginPublisher:Null<DevelopmentProject->Void>;
 	var logWindow = "";
 	var failureReported = false;
 	var cleanupStarted = false;
@@ -99,7 +100,7 @@ class RunningService {
 		try {
 			final plugin = project.deployablePlugin;
 			return new RunningService(service, port, child, treeOwned, windowsOwned, events, onFailure, launch.cleanup, launch.leftWithoutCleanup,
-				plugin == null ? null : plugin.entry, launch.adminLogin);
+				plugin == null ? null : plugin.entry, launch.adminLogin, launch.publishPlugin);
 		} catch (error:Exception) {
 			child.kill("SIGKILL");
 			throw error;
@@ -108,7 +109,7 @@ class RunningService {
 
 	function new(service:DevelopmentService, port:Int, child:NodeChildProcess, treeOwned:Bool, windowsOwned:Bool, events:DevelopmentEvents,
 			onFailure:RunningService->CliFailure->Void, cleanup:Null<(Void->Void)->Void>, leftWithoutCleanup:Null<String>, wordpressPluginEntry:Null<String>,
-			adminLogin:Null<WordPressAdminLogin>) {
+			adminLogin:Null<WordPressAdminLogin>, pluginPublisher:Null<DevelopmentProject->Void>) {
 		this.service = service;
 		this.port = port;
 		this.child = child;
@@ -120,6 +121,7 @@ class RunningService {
 		this.leftWithoutCleanup = leftWithoutCleanup;
 		this.wordpressPluginEntry = wordpressPluginEntry;
 		this.adminLogin = adminLogin;
+		this.pluginPublisher = pluginPublisher;
 		this.url = service.url.scheme + "://127.0.0.1:" + port + service.url.path;
 		capture(child.stdout);
 		capture(child.stderr);
@@ -129,6 +131,14 @@ class RunningService {
 		}
 		child.once(ChildProcessEvent.Error, processError);
 		child.once(ChildProcessEvent.Exit, processExit);
+	}
+
+	/** Give the service the plugin that `project`'s last build published (`DevelopmentProcessLaunch.publishPlugin`). */
+	public function publishPlugin(project:DevelopmentProject):Void {
+		final publisher = pluginPublisher;
+		if (publisher != null) {
+			publisher(project);
+		}
 	}
 
 	public function containsLog(text:String):Bool {
@@ -337,7 +347,8 @@ class RunningService {
 			ownership: OwnedProcessTree,
 			cleanup: null,
 			leftWithoutCleanup: null,
-			adminLogin: null
+			adminLogin: null,
+			publishPlugin: null
 		};
 	}
 

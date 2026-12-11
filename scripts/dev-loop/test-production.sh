@@ -116,3 +116,7 @@ docker run --rm --network none \
   node --version | grep -Fx 'v22.17.0' >/dev/null
 
 python3 "${repository_root}/scripts/dev-loop/test-production.py" "${test_root}/runtime-a" "${reload_tooling}"
+
+# Each request to the wphx dev site runs one whole plugin generation while
+# wphx dev publishes others (wordpresshx-sdk-plan.6.8).
+python3 "${package_root}/scripts/test-dev-plugin-generations.py"

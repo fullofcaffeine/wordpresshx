@@ -806,7 +806,10 @@ class DevEngine {
 				if (failure != null) {
 					events.diagnostic(failure, attempt.profileId(), buildId);
 				} else if (reload && services.serviceCount() > 0) {
-					services.requestReloads();
+					final unpublished = services.requestReloads();
+					if (unpublished != null) {
+						events.diagnostic(unpublished, attempt.profileId(), buildId);
+					}
 				} else if (reload) {
 					events.stageSkipped("watching", "published generation has no admitted reload adapter", "rebuild");
 				}
