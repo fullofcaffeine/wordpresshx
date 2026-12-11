@@ -1683,11 +1683,11 @@ final class WordPress {
 	**/
 	public static function collectBlock(isDynamic:Bool, attributesExpr:Null<Expr>, optionsExpr:Null<Expr>):Expr {
 		final deprecations = deprecationCalls(optionsExpr);
-		final typing = isOmitted(optionsExpr) || Lambda.exists(deprecations, deprecation -> deprecation.arguments.length < 2);
-		if (isDisplayRequest() && (!isEditorCompile() || typing)) {
+		if (isDisplayRequest() && (!isEditorCompile() || isOmitted(optionsExpr))) {
 			// What the server compile owns: the attributes classes, of the block and of its earlier saved forms, and the server
-			// functions. The editor compile types the rest, except in an entry that is still being typed, which it also types as
-			// written: its checks, and the Gutenberg builder, would refuse the entry before reaching the cursor.
+			// functions. The editor compile types the rest, except in an entry without options yet, which it also types as
+			// written: its checks would refuse the entry before reaching the cursor. A deprecation without options yet is left
+			// to `editorRegistration`, so that the rest of its block is still typed through the Gutenberg builder.
 			final earlier = [
 				for (deprecation in deprecations)
 					if (deprecation.arguments.length > 0) deprecation.arguments[0]
@@ -1707,14 +1707,12 @@ final class WordPress {
 		if (isOmitted(optionsExpr)) {
 			PluginErrors.OptionsLeftOut.fail("`"
 				+ label
-				+ "` is called without options",
-				label
-				+ "("
-				+ PluginError.quote(ExprTools.toString(attributesExpr))
+				+ "` is called without options", label
+				+ "(" // An attributes class written as `null` names none.
+				+ (isNullLiteral(attributesExpr) ? className : PluginError.quote(ExprTools.toString(attributesExpr)))
 				+ ", "
 				+ blockOptionsExample(className, isDynamic)
-				+ ")",
-				Context.currentPos());
+				+ ")", Context.currentPos());
 		}
 		final fields = blockOptionFields(optionsExpr, label, isDynamic, className);
 		final misplacedReasons = isDynamic ? [
@@ -1766,7 +1764,7 @@ final class WordPress {
 					freeBlockName(blocks, name), namePosition);
 			}
 		}
-		if (!isDynamic) {
+		if (!isDynamic && !isDisplayRequest()) {
 			refuseUnwrittenDeprecations(deprecations, className);
 		}
 		var attributes:Array<PluginHookParameter> = [];
@@ -1807,6 +1805,7 @@ final class WordPress {
 	/** The last name in `expression` as written, such as `Card` in `blocks.Card`, or `fallback` when it is no name. */
 	static function writtenName(expression:Expr, fallback:String):String {
 		return switch expression.expr {
+			case EConst(CIdent("null")): fallback;
 			case EConst(CIdent(name)) | EField(_, name): name;
 			case EParenthesis(inner): writtenName(inner, fallback);
 			case _: fallback;
@@ -1933,8 +1932,10 @@ final class WordPress {
 		this, so that a build names the missing argument with its code, as it
 		does for the block itself, and not with the Gutenberg builder's own
 		message in the editor compile alone. An entry is not a macro call
-		here, so a left-out argument is one that is not written; `null`
-		written in its place goes to the builder, as any other value does.
+		here, so a left-out argument is one that is not written. Options
+		that are written but are not an object literal, such as `null`, are
+		refused as a block's are (`blockOptionFields`). A display request skips
+		this check, as the server compile skips every check in one.
 	**/
 	static function refuseUnwrittenDeprecations(deprecations:Array<{call:Expr, arguments:Array<Expr>}>, className:String):Void {
 		for (deprecation in deprecations) {
@@ -1956,6 +1957,13 @@ final class WordPress {
 					+ deprecationOptionsExample(writtenName(arguments[0], "Old" + className))
 					+ ")",
 					deprecation.call.pos);
+			}
+			switch arguments[1].expr {
+				case EObjectDecl(_):
+				case _:
+					PluginErrors.OptionsNotObject.fail("`Blocks.deprecated` options are `" + PluginError.quote(ExprTools.toString(arguments[1]))
+						+ "`, not an object literal",
+						deprecationOptionsExample(writtenName(arguments[0], "Old" + className)), arguments[1].pos);
 			}
 		}
 	}
@@ -2441,6 +2449,15 @@ final class WordPress {
 		}
 		if (!isDynamic) {
 			refuseTranslatedSaves(name, fields.get("save"), fields.get("deprecations"));
+		}
+		if (isDisplayRequest()) {
+			// A deprecation without options yet, which the builder does not get (`deprecationsForBuilder`): its attributes class
+			// as written, where the editor's cursor may be.
+			for (deprecation in deprecationCalls(optionsExpr)) {
+				if (deprecation.arguments.length == 1) {
+					Context.typeExpr(deprecation.arguments[0]);
+				}
+			}
 		}
 		final builderOptions:Expr = {expr: EObjectDecl(options), pos: optionsExpr.pos};
 		final call = isDynamic ? macro @:pos(optionsExpr.pos) wordpress.hx.gutenberg.block.DynamicBlock.register($attributesExpr,
@@ -3018,6 +3035,9 @@ final class WordPress {
 					expr: EArrayDecl([
 						for (value in values)
 							switch value.expr {
+								// In a display request, an entry without options yet, which the builder would refuse (`editorRegistration`).
+								case ECall({expr: EField(_, "deprecated")}, arguments) if (arguments.length < 2 && isDisplayRequest()):
+									continue;
 								case ECall({expr: EField(_, "deprecated"), pos: calleePosition}, arguments):
 									{expr: ECall(macro @:pos(calleePosition) wordpress.hx.gutenberg.block.StaticBlock.deprecated, arguments), pos: value.pos};
 								case _:

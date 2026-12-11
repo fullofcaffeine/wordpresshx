@@ -65,7 +65,8 @@ without arguments, a block or a sidebar without its options, and a
 `Blocks.deprecated` entry of a static block's `deprecations` without
 arguments or without options, must fail with a coded error at the call, not
 Haxe's "Not enough arguments" or nothing at all in the server compile. Options
-written as `null` keep the error they had before (WPHX7012 at the `null`).
+written as `null` are not left out: block and sidebar options keep the error
+they had before (WPHX7012 at the `null`), and a deprecation's get the same.
 
 Settings pages are checked the same way: the positive fixture must produce
 test/project-api/expected/settings-plan.json (two settings classes, one with
@@ -1864,6 +1865,13 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WPHX7063: `Blocks.staticBlock` is called without options. Fix: Pass the options as an object literal, such as "
         '`Blocks.staticBlock(Note, {title: "Note", category: Text, edit: NoteViews.edit, save: NoteViews.save})`.',
     ),
+    # An attributes class written as `null` names no class to show in the fix.
+    "BlocksAttributesNullWithoutOptions": (
+        8,
+        "Blocks.staticBlock(null)",
+        "WPHX7063: `Blocks.staticBlock` is called without options. Fix: Pass the options as an object literal, such as "
+        '`Blocks.staticBlock(Card, {title: "Card", category: Text, edit: CardViews.edit, save: CardViews.save})`.',
+    ),
     # Options written as `null` are written, and not an object literal, as before the options could be left out.
     "BlocksOptionsNull": (
         9,
@@ -1884,6 +1892,12 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "Blocks.deprecated(Card)",
         "WPHX7063: `Blocks.deprecated` is called without options. Fix: Pass the options as an object literal, such as "
         '`Blocks.deprecated(Card, {version: "1.0.0", save: CardViews.save, migrate: CardViews.migrate})`.',
+    ),
+    "BlocksDeprecationOptionsNull": (
+        17,
+        "null",
+        "WPHX7012: `Blocks.deprecated` options are `null`, not an object literal. Fix: Write the options as an object "
+        'literal in the call, such as `{version: "1.0.0", save: CardViews.save, migrate: CardViews.migrate}`.',
     ),
     "BlocksDeprecationWithoutArguments": (
         16,

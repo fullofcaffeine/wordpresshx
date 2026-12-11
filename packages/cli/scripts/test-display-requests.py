@@ -84,8 +84,9 @@ both of wphx's compiles of it:
   required argument, and the block script's compile refused the
   deprecation; the server compile did not type a deprecation at all. A
   hover on the static block's edit view while the dynamic block has no
-  options, and on the sidebar's view while `Editor.store()` has no
-  arguments, answers in the editor compiles.
+  options, or while its own deprecation has no options, and on the
+  sidebar's view while `Editor.store()` has no arguments, answers in the
+  editor compiles.
 
 With the wphx entry as its argument (packages/cli/build/wphx.js, or the
 build in scripts/scaffold/test-production.sh), it also asks about the hooks
@@ -766,6 +767,15 @@ def check_blocks(requests: Requests, scratch: Path) -> None:
         at("edit: NoteViews.edit", ".edit", 3, unwritten),
         ("edit", "(props:wordpress.hx.gutenberg.block.EditProps<shop.editor.Note>) -> wordpress.hx.gutenberg.browser.BrowserNode"),
         unwritten,
+    )
+    # A deprecation without options yet leaves the rest of its block typed through the Gutenberg builder.
+    unwritten_deprecation = SHOP_SOURCE.replace(STATIC_BLOCK, WITH_TYPED_DEPRECATION.replace(TYPED_DEPRECATION, "Blocks.deprecated(Note)"))
+    requests.hover(
+        editor,
+        "editor compile: hover on a static block's edit view while its deprecation has no options",
+        at("edit: NoteViews.edit", ".edit", 3, unwritten_deprecation),
+        ("edit", "(props:wordpress.hx.gutenberg.block.EditProps<shop.editor.Note>) -> wordpress.hx.gutenberg.browser.BrowserNode"),
+        unwritten_deprecation,
     )
     empty_store = SHOP_SOURCE.replace("Editor.store(Counter.store)", "Editor.store()")
     requests.hover(

@@ -1090,13 +1090,15 @@ before it is still `Hook.filter()` or `Blocks.dynamicBlock(Banner)`.
 
 The editor compiles type an entry that is still being typed only as it is
 written, as the server compile types every entry: a block or a sidebar
-without options yet, a block whose `Blocks.deprecated` entry has no
-options yet, and a declaration without arguments. Their checks, and the
-Gutenberg builder, would refuse such an entry before they reach the
-cursor. They still check the other entries, so a request inside an options
-object that is partly written can answer with an error such as
-[`WPHX7060`](#wphx7060). VS Code sends the entry point to the server
-configuration, which does not run these checks in a display request.
+without options yet, and a declaration without arguments. Their checks
+would refuse such an entry before they reach the cursor. A
+`Blocks.deprecated` entry without options yet has its attributes class
+typed as written and is left out of what the Gutenberg builder gets, which
+types the rest of its block as in a build. The editor compiles still check
+the other entries, so a request inside an options object that is partly
+written can answer with an error such as [`WPHX7060`](#wphx7060). VS Code
+sends the entry point to the server configuration, which does not run
+these checks in a display request.
 
 A build still requires each argument, and names the one that is missing,
 with its fix:
@@ -1109,9 +1111,9 @@ with its fix:
 - a route without a permission or a handler is [`WPHX7202`](#wphx7202) or
   [`WPHX7203`](#wphx7203).
 
-An argument written as `null` is not left out: it is checked as any other
-value, so options written as `null` are not an object literal
-([`WPHX7012`](#wphx7012)).
+Options written as `null` are not left out: the options of a block, a
+sidebar or a `Blocks.deprecated` entry written as `null` are not an object
+literal ([`WPHX7012`](#wphx7012)).
 
 A hook priority of another type than `Int` or `Priority`, such as
 `"late"`, is [`WPHX7103`](#wphx7103) at the priority, as a priority that
