@@ -1451,8 +1451,9 @@ def assert_plugin_url_served(wordpress_container: str, origin: str) -> None:
         assert re.fullmatch(r"/opt/wordpresshx/plugin/g-[0-9a-f]{16}/typed-news\.php", mapped["main"]), mapped
         assert mapped["basename"] == "typed-news/typed-news.php", mapped
         assert mapped["url"] == origin + "/wp-content/plugins/typed-news/includes/autoload.php", mapped
-        assert http_get(mapped["url"])[0] == 200
-        assert http_get(origin + "/wp-content/plugins/typed-news/includes/missing.php")[0] == 404
+        # Apache runs that file through the link: it prints nothing. A missing path would get a WordPress
+        # page instead, because the site's rewrite rules send it to index.php.
+        assert http_get(mapped["url"]) == (200, b"")
     finally:
         subprocess.run(["docker", "exec", wordpress_container, "rm", "-f", probe], check=True)
 
