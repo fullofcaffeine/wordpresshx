@@ -27,6 +27,9 @@ private typedef PropContract = {
 	final type:Type;
 	final required:Bool;
 	final pos:Position;
+
+	/** The field has `@:ts.optional`: Genes declares it `prop?: T`, without null. */
+	final tsOptional:Bool;
 }
 
 private typedef ComponentContract = {
@@ -35,11 +38,13 @@ private typedef ComponentContract = {
 	final children:String;
 
 	/**
-	 * Whether an optional prop takes an authored `null`. Genes declares an
-	 * optional prop of a typed Haxe function component as `prop?: T | null`,
-	 * so it does. React and WordPress declare an optional prop of an HTML
-	 * element or a catalog component as `prop?: T`, which takes `undefined`
-	 * (the prop left out) but not `null`, so it does not.
+	 * Whether an optional prop takes an authored `null`. It does for a typed
+	 * Haxe function component whose props type Genes writes: Genes declares
+	 * an optional field as `prop?: T | null`, unless the field has
+	 * `@:ts.optional`. It does not for an HTML element, a catalog component,
+	 * or a props type that `@:ts.type` maps to a TypeScript type: those are
+	 * React and WordPress declarations, where an optional prop is `prop?: T`,
+	 * which takes `undefined` (the prop left out) but not `null`.
 	 */
 	final optionalPropsAcceptNull:Bool;
 }
@@ -206,7 +211,7 @@ class BrowserHxxLowerer {
 							displayName: name,
 							props: [],
 							children: "forbidden",
-							optionalPropsAcceptNull: true
+							optionalPropsAcceptNull: false
 						};
 					case [props]:
 						final fields = propsFromTypeValue(props.t, name, position);
@@ -215,7 +220,7 @@ class BrowserHxxLowerer {
 							displayName: name,
 							props: fields,
 							children: childField == null ? "forbidden" : childField.required ? "required" : "optional",
-							optionalPropsAcceptNull: true
+							optionalPropsAcceptNull: !hasTsType(props.t)
 						};
 					default:
 						Context.error('WPX3210: custom browser HXX component <$name> must take zero arguments or one closed props object.', position);
@@ -316,7 +321,8 @@ class BrowserHxxLowerer {
 				name: field.name,
 				type: field.type,
 				required: !field.meta.has(":optional"),
-				pos: field.pos
+				pos: field.pos,
+				tsOptional: field.meta.has(":ts.optional")
 			});
 		}
 		return output;
@@ -379,7 +385,8 @@ class BrowserHxxLowerer {
 					name: field.name,
 					type: field.type,
 					required: !field.meta.has(":optional"),
-					pos: field.pos
+					pos: field.pos,
+					tsOptional: field.meta.has(":ts.optional")
 				}
 		];
 		output.sort((left, right) -> compareText(left.name, right.name));
@@ -392,9 +399,9 @@ class BrowserHxxLowerer {
 	 * Haxe represents an optional structural field as `Null<T>` while retaining
 	 * `@:optional` separately. That outer `Null` means the field may be absent;
 	 * whether an authored `null` is allowed is decided by `rejectNull`. Genes
-	 * 1.37 checks those states separately, so the expression is contextualized
-	 * as `T`. A required field, including one explicitly declared `Null<T>`,
-	 * keeps its complete original type.
+	 * checks those states separately, so the expression is contextualized as
+	 * `T`. A required field, including one explicitly declared `Null<T>`, keeps
+	 * its complete original type.
 	 */
 	private function checked(value:Expr, expected:Type, optionalField:Bool = false):Expr {
 		final suppliedType = optionalField ? withoutOptionalNull(expected) : expected;
@@ -467,8 +474,9 @@ class BrowserHxxLowerer {
 	 * Rejects an authored `null` that the prop's TypeScript type does not take.
 	 *
 	 * Haxe on JavaScript lets `null` pass as `Bool`, `Int`, `String` or any
-	 * other type, so `checked` alone accepts `checked={null}`, and Genes then
-	 * writes `Register.unsafeCast<boolean>(null)`, which hides the null from
+	 * other type, so the `(value : T)` check that `checked()` builds accepts
+	 * `disabled={null}`, and Genes then writes
+	 * `Register.unsafeCast<boolean>(null)`, which hides the null from
 	 * TypeScript too. The value cannot be typed here, because the loop
 	 * variables of a view are not in scope yet, so this finds the `null`
 	 * literal that the value evaluates to. A value of type `Null<T>` stays
@@ -486,15 +494,33 @@ class BrowserHxxLowerer {
 
 	/**
 	 * Whether the prop's TypeScript type takes `null`: a `Null<T>` type does,
-	 * and so do React's `ReactNode` (a `@:genes.jsxNode` type), React's `key`,
-	 * and an optional prop when `optionalPropsAcceptNull` says so.
+	 * and so do React's `ReactNode` (a `@:genes.jsxNode` type), React's `key`
+	 * (`Key | null`) and `ref` (`LegacyRef<T>`, which includes null), and an
+	 * optional prop when `optionalPropsAcceptNull` says so and the field has
+	 * no `@:ts.optional`.
 	 */
 	private static function acceptsNull(prop:PropContract, contract:ComponentContract):Bool {
-		if (prop.name == "key") {
+		if (prop.name == "key" || prop.name == "ref") {
 			return true;
 		}
 		final supplied = prop.required ? prop.type : withoutOptionalNull(prop.type);
-		return isNullType(supplied) || isReactNode(supplied) || (!prop.required && contract.optionalPropsAcceptNull);
+		return isNullType(supplied) || isReactNode(supplied) || (!prop.required && contract.optionalPropsAcceptNull && !prop.tsOptional);
+	}
+
+	/** Whether a typedef on the way to this props type names its TypeScript type with `@:ts.type`. */
+	private static function hasTsType(type:Type):Bool {
+		return switch type {
+			case TType(reference, _) if (reference.get().meta.has(":ts.type")):
+				true;
+			case TType(_, _):
+				hasTsType(Context.follow(type, true));
+			case TLazy(resolve):
+				hasTsType(resolve());
+			case TMono(reference) if (reference.get() != null):
+				hasTsType(reference.get());
+			default:
+				false;
+		};
 	}
 
 	/** `Null<T>`, seen through typedefs, monomorphs, and lazy types but not through other abstracts. */

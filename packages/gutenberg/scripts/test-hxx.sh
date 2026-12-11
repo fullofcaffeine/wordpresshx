@@ -140,10 +140,13 @@ expect_compile_failure "wrong_child_type" \
 
 # Haxe on JavaScript lets null pass as Bool, String or an enum abstract, and
 # Genes would hide it from TypeScript behind Register.unsafeCast. The lowerer
-# rejects a null literal, also in a branch of a conditional, at the literal,
-# for a prop whose TypeScript type does not take null. These views are not
-# kept, so the error comes from typing, not from Genes's check of generated
-# code.
+# rejects a null literal, also in a branch of a conditional or a switch, at
+# the literal, for a prop whose TypeScript type does not take null: an
+# optional prop of a catalog component or an HTML element (prop?: T), any
+# prop of a function component whose props type @:ts.type names, an
+# @:ts.optional field, and a required prop that is not Null<T>. These views
+# are not kept, so the error comes from typing, not from Genes's check of
+# generated code.
 expect_compile_failure "null_bool_prop" \
   "test-negative-hxx/null_bool_prop/Main.hx:8: characters 28-32 : WPX3230: prop disabled on <Button> takes Bool, not null; leave the prop out instead."
 expect_compile_failure "null_enum_prop" \
@@ -152,8 +155,17 @@ expect_compile_failure "null_ternary_prop" \
   "test-negative-hxx/null_ternary_prop/Main.hx:8: characters 42-46 : WPX3230: prop disabled on <Button> takes Bool, not null; leave the prop out instead."
 expect_compile_failure "null_required_prop" \
   "test-negative-hxx/null_required_prop/Main.hx:7: characters 30-34 : WPX3230: prop text on <Main.Caption> takes String, not null."
+expect_compile_failure "null_html_prop" \
+  "test-negative-hxx/null_html_prop/Main.hx:7: characters 28-32 : WPX3230: prop disabled on <button> takes Bool, not null; leave the prop out instead."
+expect_compile_failure "null_wrapped_props" \
+  "test-negative-hxx/null_wrapped_props/Main.hx:13: characters 37-41 : WPX3230: prop disabled on <Main.SaveButton> takes Bool, not null; leave the prop out instead."
+expect_compile_failure "null_ts_optional_prop" \
+  "test-negative-hxx/null_ts_optional_prop/Main.hx:8: characters 30-34 : WPX3230: prop note on <Main.Caption> takes String, not null; leave the prop out instead."
+expect_compile_failure "null_switch_prop" \
+  "test-negative-hxx/null_switch_prop/Main.hx:11: characters 25-29 : WPX3230: prop disabled on <Button> takes Bool, not null; leave the prop out instead."
 # Props whose TypeScript type takes null keep taking it: an optional prop of a
-# Haxe function component, a required Null<T> prop, a ReactNode prop and key.
+# Haxe function component whose props type Genes writes, a required Null<T>
+# prop, a ReactNode prop, key and ref.
 (
   cd "${package_root}"
   "${lix_haxe}" \

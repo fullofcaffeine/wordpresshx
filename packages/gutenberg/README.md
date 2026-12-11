@@ -122,13 +122,16 @@ Typed Haxe function components are the reusable component escape hatch.
 A `null` that a prop's TypeScript type does not take also fails, with
 `WPX3230` at the `null`: `disabled={null}` on Button, `checked={null}` on
 ToggleControl, or `disabled={busy ? true : null}`. React and WordPress declare
-an optional prop of a component or an HTML element as `prop?: T`, which takes
-`undefined` but not `null`, so leave the prop out to give it no value. A
-`Null<T>` prop, a `ReactNode` prop, `key`, and an optional prop of a typed
-Haxe function component (which Genes declares as `prop?: T | null`) take
-`null`. The check finds a `null` literal, not a value of type `Null<T>`: that
-value keeps its `T | null` type in the generated TSX, where TypeScript rejects
-it, but `wphx build` does not run TypeScript's type check.
+most optional props of a component or an HTML element as `prop?: T`, which
+takes `undefined` but not `null`, so leave the prop out to give it no value.
+The same holds for a function component whose props type names a TypeScript
+type with `@:ts.type`, such as `ButtonProps`, and for a field marked
+`@:ts.optional`. A `Null<T>` prop, a `ReactNode` prop, `key`, `ref`, and any
+other optional prop of a typed Haxe function component (which Genes declares as
+`prop?: T | null`) take `null`. The check finds a `null` literal, not a value
+of type `Null<T>`: that value keeps its `T | null` type in the generated TSX,
+where TypeScript rejects it, but `wphx build` does not run TypeScript's type
+check (`wordpresshx-sdk-plan.7.16`).
 
 The registration-proof fixture in
 [`test/hxx-fixture`](test/hxx-fixture/src/sdk032/fixture/Main.hx) is a complete
