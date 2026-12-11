@@ -838,7 +838,12 @@ checked by hand on 2026-12-09, with scratch projects; no test covers them.
 `wphx new` sets up a new project for the VS Code Haxe extension
 (`nadako.vshaxe`): install the extension, open the project's folder, and
 hover, completion, signature help, go to definition and diagnostics work in
-its Haxe files, `Site.hx` included. Nothing else needs to be set.
+its Haxe files, `Site.hx` included. Nothing else needs to be set, with one
+exception: when you add the first Haxe module to the editor or markup
+package, run `wphx build` once, or keep `wphx dev` running, which writes the
+configuration again on its next build. Until then that package is typed
+with the configuration of a plugin that does not have it, and `Site.hx` and
+the new module can show false errors.
 
 wphx writes two things:
 
@@ -857,8 +862,10 @@ wphx writes two things:
 - `.wphx/runtime/ide/`: `server.hxml`, `editor.hxml` and `markup.hxml`, and
   the WordPressHx API below `api/`. Each hxml holds the arguments of one of
   wphx's compiles of the project, made by the same functions as the
-  compile's own arguments, so it does not drift from what `wphx build`
-  checks. Haxe runs it in the project root; it names the SDK and its Haxe
+  compile's own arguments, less what only a build needs: the editor file is
+  the block script's compile without the files it writes, and the markup
+  file has no plugin plan, types the package with `include`, and names the
+  default PHP namespace. Haxe runs it in the project root; it names the SDK and its Haxe
   libraries by absolute path, so it belongs to this machine, and the
   `.gitignore` that `wphx new` writes already leaves `.wphx/runtime/` out
   of Git. `wphx new` writes the files, and `wphx build` and `wphx dev` write
@@ -888,8 +895,9 @@ What works, checked with the requests that the extension sends:
   callback without the filtered value shown as its `WPHX7117` error at the
   callback, also through one Haxe compile server as the extension keeps;
 - in the editor package, through `editor.hxml`: hover and completion
-  outside HXX markup, such as on a block view's `props`, and no false
-  diagnostics;
+  outside HXX markup, such as on a block view's `props` or a sidebar view's
+  state, and no false diagnostics, also in a plugin with a sidebar and no
+  block;
 - in the markup package, through `markup.hxml`: hover outside HXX markup,
   and a mistake inside it, such as a field that the attributes class does
   not have, shown as Haxe's error at the field.
@@ -918,7 +926,11 @@ wphx entry, makes a plugin with `wphx new plugin`, checks its
 `.vscode/settings.json` against a hand-written one, and sends every request
 of the next section through `.wphx/runtime/ide/server.hxml` alone, then
 through one compile server; `scripts/examples/test-first-vertical-build.py`
-asks Recipe Cards through each of the three files after `wphx build`.
+asks Recipe Cards through each of the three files after `wphx build`, and
+`scripts/examples/test-editor-examples.py` asks the sidebar example through
+`editor.hxml`; `scripts/scaffold/test-production.py` checks that
+`wphx init` keeps a project's own `.vscode/settings.json`, and still
+publishes a project that wphx cannot load yet, without the configuration.
 
 The VS Code extension's own language server (vshaxe 2.34.1) was driven over
 its protocol by hand on 2026-12-10, on Recipe Cards, through the three

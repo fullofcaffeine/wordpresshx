@@ -66,9 +66,12 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/scaffold"))
 sys.path.insert(0, str(ROOT / "scripts/examples"))
 
+sys.path.insert(0, str(ROOT / "packages/cli/scripts"))
+
 plugin_production = import_module("test-plugin-production")
 plugin_blocks = import_module("test-plugin-blocks")
 wp_i18n = import_module("wp_i18n")
+display_requests = import_module("test-display-requests")
 
 COMPOSE_FILE = ROOT / "docker/wordpress/compose.yml"
 SERVICE = "wordpress-mysql"
@@ -192,7 +195,32 @@ def build_example(runtime: object, example: dict[str, object], scratch: Path) ->
     require(match is not None, f"{slug} extensions.asset.php is not the @wordpress/scripts dependency file")
     dependencies = [] if match["deps"] == "" else [value[1:-1] for value in match["deps"].split(", ")]
     require(dependencies == example["dependencies"], f"{slug} editor extensions script depends on {dependencies}")
+    if slug == "todo-readiness":
+        check_editor_configuration(project)
     return {"project": project, "plugin": plugin, "package": project / "dist" / f"{slug}.zip", "zipEntries": entries}
+
+
+def check_editor_configuration(project: Path) -> None:
+    """
+    The editor configuration that `wphx build` wrote for a plugin with a sidebar and no block (IdeConfiguration),
+    asked as the VS Code Haxe extension asks (test-display-requests.py). It is the block script's compile, which
+    checks that the plan's blocks are declared; the configuration has no plan, so diagnostics of the whole compile
+    (the extension's "Run Global Diagnostics") must report no error, also not WPHX7005 in wordpresshx/EditorEntry.hx.
+    Completion in the sidebar's view lists the members of genes.react.State, written here by hand from its source.
+    """
+    # Haxe names files by the resolved path; macOS reaches temporary directories through a link.
+    project = project.resolve()
+    view = project / "src/todo/readiness/editor/Runway.hx"
+    requests = display_requests.Requests()
+    editor = display_requests.Compile("haxe", lambda retype: [".wphx/runtime/ide/editor.hxml"], project, view)
+    result, output = requests.rpc(editor, "display/diagnostics")
+    errors = None if result is None else [item["args"] for entry in result for item in entry["diagnostics"] if item["severity"] == 1]
+    requests.expect("editor configuration of a plugin without blocks: global diagnostics find no error", errors, [], output)
+    source = view.read_text(encoding="utf-8")
+    requests.completion(
+        editor, "editor configuration: completion on a sidebar view's state", source.index("reviewState.value;") + len("reviewState."), {"set", "update", "value"}
+    )
+    require(not requests.failures, "editor configuration of todo-readiness:\n" + "\n".join(requests.failures))
 
 
 def lint_php(plugin: Path) -> int:

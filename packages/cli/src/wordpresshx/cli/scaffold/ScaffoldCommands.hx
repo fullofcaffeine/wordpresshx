@@ -1,5 +1,6 @@
 package wordpresshx.cli.scaffold;
 
+import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.project.IdeConfiguration;
 import wordpresshx.cli.project.ProjectLoader;
 
@@ -12,7 +13,15 @@ class ScaffoldCommands {
 		if (!request.dryRun) {
 			ScaffoldPublisher.publish(plan);
 			// Machine-local, so not in the plan: an editor opened on the new project finds its configuration.
-			IdeConfiguration.write(ProjectLoader.resolve(ProjectLoader.discover(plan.targetRoot)));
+			try {
+				IdeConfiguration.write(ProjectLoader.resolve(ProjectLoader.discover(plan.targetRoot)));
+			} catch (failure:CliFailure) {
+				// The scaffold is published; the first build reports the same problem, and writes the configuration once it is fixed.
+				NodeGlobals.process()
+					.stderr.write("wphx: the editor configuration was not written (" + failure.code + ": " + failure.message + "); wphx build writes it\n");
+			} catch (_:haxe.Exception) {
+				NodeGlobals.process().stderr.write("wphx: the editor configuration was not written; wphx build writes it\n");
+			}
 		}
 		if (request.json) {
 			NodeGlobals.process().stdout.write(ScaffoldJson.document(plan.json(request.dryRun, !request.dryRun), false));

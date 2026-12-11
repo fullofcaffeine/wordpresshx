@@ -3,6 +3,7 @@ package wordpresshx.cli.project;
 import js.node.Buffer;
 import js.node.ChildProcess;
 import js.node.ChildProcess.ChildProcessSpawnSyncResult;
+import js.node.Fs;
 import js.node.Path;
 import wordpresshx.cli.CliFailure;
 
@@ -71,8 +72,9 @@ class IdeConfiguration {
 	/** Write the editor configuration of `context`'s project. */
 	public static function write(context:ProjectContext):Void {
 		final root = context.bootstrap.root;
-		CompileServerSession.ensureDirectory(Path.join(root, ".wphx/runtime"));
-		CompileServerSession.ensureDirectory(Path.join(root, DIRECTORY));
+		for (directory in [".wphx/runtime", DIRECTORY, API]) {
+			requireDirectory(root, directory);
+		}
 		final invocation = PluginMacroRuntime.prepareIde(context, API, PLAN);
 		writeHxml(root, SERVER,
 			hxmlLines(IDE_DEFINE.concat(PluginMacroRuntime.compilerArguments(invocation))
@@ -80,6 +82,21 @@ class IdeConfiguration {
 				.concat([CompilerRunner.HXML_PATH])));
 		writeHxml(root, EDITOR, editorLines(context));
 		writeHxml(root, MARKUP, markupLines(context));
+	}
+
+	/** `relative` below the project root as a real directory, made when missing; a link or a file there fails as WPHX1008. */
+	static function requireDirectory(root:String, relative:String):Void {
+		final present = try {
+			Fs.lstatSync(Path.join(root, relative));
+			true;
+		} catch (_:haxe.Exception) {
+			false;
+		};
+		if (present) {
+			ProjectFiles.requireDirectory(root, relative, "the editor configuration directory", "haxe-typing-and-plan");
+		} else {
+			CompileServerSession.ensureDirectory(Path.join(root, relative));
+		}
 	}
 
 	static function editorLines(context:ProjectContext):Array<String> {

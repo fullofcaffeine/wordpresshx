@@ -312,6 +312,8 @@ class ScaffoldRenderer {
 				+ "/editor/`, to the markup configuration in `"
 				+ packagePath
 				+ "/markup/`, and to the server configuration elsewhere, and restarts its Haxe server for each switch. "
+				+
+				"After you add the first module to the editor or markup package, run `wphx build` once, or keep `wphx dev` running: until wphx writes the configurations again, the editor can show false errors there. "
 				+ "Two things it does not show yet: an error in a block view that a block names (`wphx dev` and `wphx check` report it), and that `import "
 				+ packageName
 				+ ".editor.*;` in `Site.hx` is used: the editor compile needs it, so keep it although the editor shows it faded.\n\n";
