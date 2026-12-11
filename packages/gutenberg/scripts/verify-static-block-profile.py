@@ -108,7 +108,7 @@ def main() -> None:
         assert locked["integrity"] == expected["integrity"]
 
     components = profile["components"]
-    assert isinstance(components, list) and len(components) == 1
+    assert isinstance(components, list) and len(components) == 2
     assert components[0]["tag"] == "PlainText"
     assert components[0]["haxeType"] == "wordpress.hx.gutenberg.block.PlainText"
     assert components[0]["propsType"] == (
@@ -117,6 +117,23 @@ def main() -> None:
     assert components[0]["children"] == "forbidden"
     assert components[0]["request"] == "@wordpress/block-editor"
     assert components[0]["export"] == "PlainText"
+    # The switch for a Bool attribute. The editor-plugin catalog admits the
+    # same component from the same @wordpress/components 32.2.0 source; a
+    # compile that selects both catalogs, as wphx does, needs one entry.
+    assert components[1]["tag"] == "ToggleControl"
+    assert components[1]["haxeType"] == (
+        "wordpress.hx.gutenberg.components.ToggleControl"
+    )
+    assert components[1]["propsType"] == (
+        "wordpress.hx.gutenberg.components.ToggleControlProps"
+    )
+    assert components[1]["children"] == "forbidden"
+    assert components[1]["request"] == "@wordpress/components"
+    assert components[1]["export"] == "ToggleControl"
+    editor = load(PROFILE_PATH.with_name("wp70-release.editor-plugin.browser-hxx.json"))
+    editor_components = editor["components"]
+    assert isinstance(editor_components, list)
+    assert [entry for entry in editor_components if entry["tag"] == "ToggleControl"] == [components[1]]
 
     capabilities = profile["admittedCapabilities"]
     assert isinstance(capabilities, list)
@@ -128,6 +145,7 @@ def main() -> None:
     assert profile["mappings"] == [
         {"request": "@wordpress/block-editor", "handle": "wp-block-editor"},
         {"request": "@wordpress/blocks", "handle": "wp-blocks"},
+        {"request": "@wordpress/components", "handle": "wp-components"},
         {"request": "@wordpress/element", "handle": "wp-element"},
         {"request": "react/jsx-runtime", "handle": "react-jsx-runtime"},
     ]

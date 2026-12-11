@@ -1998,13 +1998,14 @@ it.
 The editor compile types the views with every browser HXX catalog of the
 `wp70-release` profile in `packages/gutenberg` (each
 `wp70-release.<id>.browser-hxx.json` beside the base catalog): today the base
-catalog (`Button`, `Notice`), `static-block` (`PlainText`), `editor-plugin`
-and `data-store` (`PanelBody`, `ToggleControl`, `PluginSidebar`,
-`PluginSidebarMoreMenuItem`). So a block's `edit` view may use a
-`ToggleControl`, and `__` from `wordpress.hx.gutenberg.i18n.I18n`, as the
-dynamic block of the blocks lane does. Catalogs that admit the same component
-agree on its Haxe type, props, children and import; the Gutenberg profile
-refuses a compile whose catalogs disagree (`WPX3202`). A component that no
+catalog (`Button`, `Notice`), `static-block` (`PlainText`, `ToggleControl`),
+`editor-plugin` and `data-store` (`PanelBody`, `ToggleControl`,
+`PluginSidebar`, `PluginSidebarMoreMenuItem`). So a block's `edit` view may
+use a `ToggleControl`, as Recipe Cards does for its vegetarian flag, and `__`
+from `wordpress.hx.gutenberg.i18n.I18n`, as the dynamic block of the blocks
+lane does. Catalogs that admit the same component agree on its Haxe type,
+props, children and import; the Gutenberg profile refuses a compile whose
+catalogs disagree (`WPX3202`). A component that no
 catalog admits, or a private one, fails as `WPX3207` at the tag.
 
 The bundle may depend only on the script handles these catalogs admit: the

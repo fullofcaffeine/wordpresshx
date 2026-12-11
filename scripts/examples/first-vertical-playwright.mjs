@@ -35,14 +35,14 @@ const labelledTitle = "Lemon pancakes (recipe)";
 // them): the cooking time is shown and each card ends with the default footer.
 const footer = '<p class="recipe-card__footer">Cooked with Recipe Cards</p>';
 // Inserted with the defaults, then: dish typed, "Add 5 minutes" once (30 + 5),
-// and the vegetarian button once (false -> true).
+// and the Vegetarian switch (ToggleControl) turned on (false -> true).
 const firstContent = '<!-- wp:recipe-cards/recipe {"dish":"Lemon pancakes","minutes":35,"vegetarian":true} /-->';
 const firstCard =
   '<article class="recipe-card wp-block-recipe-cards-recipe" data-dish="Lemon pancakes"><h3 class="recipe-card__dish">Lemon pancakes</h3>' +
   '<p class="recipe-card__time">Ready in 35 minutes</p><p class="recipe-card__tag">Vegetarian</p>' + footer + '</article>';
 // Then: a dish with an ampersand, "Add 5 minutes" twice more (35 + 10), and
-// the vegetarian button again (true -> false, the default, so the comment
-// leaves it out).
+// the Vegetarian switch turned off again (true -> false, the default, so the
+// comment leaves it out).
 const secondDish = "Lemon & ricotta pancakes";
 const secondContent = '<!-- wp:recipe-cards/recipe {"dish":"Lemon \\u0026 ricotta pancakes","minutes":45} /-->';
 const secondCard =
@@ -121,8 +121,16 @@ assert.deepEqual(inserted, [
 
 await canvas.getByLabel("Dish").fill("Lemon pancakes");
 await canvas.getByRole("button", { name: "Add 5 minutes" }).click();
-await canvas.getByRole("button", { name: "Vegetarian: no" }).click();
-await canvas.getByRole("button", { name: "Vegetarian: yes" }).waitFor({ state: "visible" });
+// The switch is the checkbox that ToggleControl labels with its label prop. check()
+// clicks it and fails unless it ends up checked.
+const vegetarian = canvas.getByRole("checkbox", { name: "Vegetarian", exact: true });
+assert.equal(await vegetarian.isChecked(), false, "the Vegetarian switch does not start off");
+await vegetarian.check();
+await page.waitForFunction(
+  () => window.wp.data.select("core/block-editor").getBlocks()[0]?.attributes.vegetarian === true,
+  null,
+  { timeout: 10_000 },
+);
 const postId = await page.evaluate(() => {
   window.wp.data.dispatch("core/editor").editPost({ status: "publish" });
   return window.wp.data.select("core/editor").getCurrentPostId();
@@ -144,8 +152,13 @@ assert.deepEqual(reloaded, [
 await canvas.getByLabel("Dish").fill(secondDish);
 await canvas.getByRole("button", { name: "Add 5 minutes" }).click();
 await canvas.getByRole("button", { name: "Add 5 minutes" }).click();
-await canvas.getByRole("button", { name: "Vegetarian: yes" }).click();
-await canvas.getByRole("button", { name: "Vegetarian: no" }).waitFor({ state: "visible" });
+assert.equal(await vegetarian.isChecked(), true, "the Vegetarian switch does not show the stored true");
+await vegetarian.uncheck();
+await page.waitForFunction(
+  () => window.wp.data.select("core/block-editor").getBlocks()[0]?.attributes.vegetarian === false,
+  null,
+  { timeout: 10_000 },
+);
 const second = await save(postId);
 assert.equal(second.content, secondContent);
 const secondPage = await frontEnd(second.link);
