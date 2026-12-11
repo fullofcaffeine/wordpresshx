@@ -981,9 +981,10 @@ What works, checked with the requests that the extension sends:
   as a filter callback without the filtered value shown as its `WPHX7117`
   error at the callback, also through one Haxe compile server as the
   extension keeps. Completion after `CoreHooks.`, with its 1,494 fields,
-  answered in under 1 s warm through a compile server at a load average of
-  about 40; the extension asks for the documentation of the item that it
-  shows with a request of its own;
+  answered in 1 to 2 s warm through a compile server on a 12-core Mac at a
+  load average of 34 to 44, and the documentation of the item that the
+  editor shows, which the extension asks for with a request of its own, in
+  about 4 KB;
 - in the editor package, through `editor.hxml`: hover and completion
   outside HXX markup, such as on a block view's `props` or a sidebar view's
   state, and no false diagnostics, also in a plugin with a sidebar and no
@@ -1561,8 +1562,11 @@ and the arguments that the contract leaves out and why.
 
 `CoreHooks` is an abstract that holds only these static fields, not a class.
 Haxe 4.3.7 copies the whole class that owns a field, with every field and
-its documentation, into each completion item that it details; for a class
-with this many fields, completion after `CoreHooks.` did not answer.
+its documentation, into each completion item that it details. While
+`CoreHooks` was a class, that was about 1.9 MB per item: completion after
+`CoreHooks.` did not answer a client that asks for whole items, such as
+`haxe --display` with a JSON-RPC request, and each item whose documentation
+the VS Code extension showed cost 1.9 MB.
 
 **What the contracts are worth.** Contracts are core's docblocks, narrowed
 where core was seen or read to pass another type. An `Int` argument also

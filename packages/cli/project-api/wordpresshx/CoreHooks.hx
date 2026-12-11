@@ -7,7 +7,8 @@
 // puts the whole class that owns a field, with every field and its
 // documentation, into each completion item that it details. For the fields
 // below that is about 2 MB per item, and gigabytes for the list after
-// `CoreHooks.`. The items of an abstract carry no field list.
+// `CoreHooks.`. The items of an abstract carry no field list; the answer
+// still describes the fields once.
 package wordpresshx;
 
 import wordpresshx.WordPress;

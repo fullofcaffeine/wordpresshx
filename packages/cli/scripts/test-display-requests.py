@@ -29,14 +29,15 @@ below:
 - completion after `Hook.`, after `Hooks.` in the hook of an entry whose
   callback follows, in an entry being typed that has no callback yet, and
   of the option names of `WordPress.plugin`;
-- completion after `CoreHooks.`, the 1,494 generated core hook fields,
+- completion after `CoreHooks.`, its 1,494 core hook fields,
   within CORE_HOOKS_BOUND seconds: a few hand-picked fields, and none of the
   lists that the macro reads. While `CoreHooks` was a class, Haxe 4.3.7 put
   the whole class into each item, and this request did not answer in 30
   minutes;
 - signature help inside `Hook.filter(`, in a written entry and in one being
   typed;
-- go-to-definition of a callback and of a hook field;
+- go-to-definition of a callback and of a hook field of `Hooks` and of
+  `CoreHooks`;
 - the usages of a `Priority` constant, of a callback and of the activation
   callback, asked in JSON-RPC and in the command-line form
   `file@offset@usage`, in which Haxe defines no `display`, and once without
@@ -94,7 +95,10 @@ at all. Last, the server gets the `initialize` request that the extension
 their documentation, at most 1,000 of them, filtered by what is typed, and
 the editor asks for one item's documentation when it shows the item. So
 completion after `CoreHooks.theC` must list `theContent` within the bound,
-and resolving that item must give the summary of its WordPress docblock.
+and resolving that item must give the summary of its WordPress docblock in
+at most RESOLVED_ITEM_BOUND bytes. If completion after `CoreHooks.` does not
+answer in time, the server is still busy with it, and these requests are not
+asked.
 
 scripts/examples/test-first-vertical-build.py asks Recipe Cards through each
 of its three configurations after `wphx build`, with `Requests` from here.
@@ -126,6 +130,7 @@ SITE_PATH = "src/display/probe/Site.hx"
 SITE = ROOT / SITE_PATH
 SOURCE = SITE.read_text(encoding="utf-8")
 WORDPRESS = API / "wordpresshx/WordPress.hx"
+CORE_HOOKS = API / "wordpresshx/CoreHooks.hx"
 SHOP = PACKAGE / "test/editor-entry"
 SHOP_SITE = SHOP / "src/shop/Site.hx"
 SHOP_SOURCE = SHOP_SITE.read_text(encoding="utf-8")
@@ -154,12 +159,15 @@ HOOKS_MEMBERS = {"init", "theTitle", "restApiInit", "adminMenu", "adminInit", "c
 BLOCKS_MEMBERS = {"dynamicBlock", "staticBlock", "deprecated"}
 
 # Fields of CoreHooks, picked by hand from WordPress 7.0 core hooks: the_content, save_post, excerpt_length and
-# wp_head, and two reviewed hooks of Hooks. The lists that the macro reads are `@:noCompletion`.
+# wp_head, and two reviewed hooks of Hooks. The lists that the macro reads are private and `@:noCompletion`.
 CORE_HOOKS_SAMPLE = {"theContent", "savePost", "excerptLength", "wpHead", "theTitle", "init"}
 CORE_HOOKS_HIDDEN = {"refusedFilters", "overriddenFilters", "filtersWithoutContract", "actionsWithoutContract"}
-# Seconds that completion after `CoreHooks.` may take. It took about 2 s at a load average of 40 on a 12-core Mac; the
-# bound only has to tell that from no answer on a slow CI runner.
+# Seconds that completion after `CoreHooks.` may take. It took 1 to 2 s at a load average of 34 to 44 on a 12-core Mac;
+# the bound only has to tell that from no answer on a slow CI runner.
 CORE_HOOKS_BOUND = 60.0
+# Bytes that one resolved item of that completion may take as JSON. It is about 4 KB; while CoreHooks was a class,
+# each one held the whole class, 1.9 MB.
+RESOLVED_ITEM_BOUND = 65536
 # The summary of the_content's docblock in WordPress 7.0, wp-includes/post-template.php.
 THE_CONTENT_SUMMARY = "Filters the post content."
 # The `initialize` parameters of the VS Code Haxe extension (vshaxe 2.34.1) with its default settings, less `exclude`,
@@ -325,8 +333,12 @@ class Requests:
         process = subprocess.Popen(command, cwd=compile.cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
         try:
             stdout, stderr = process.communicate(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGKILL)
+        except BaseException:
+            # A timeout, or Ctrl-C, which does not reach a process in its own session.
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
             process.communicate()
             raise
         return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
@@ -392,23 +404,28 @@ class Requests:
         actual = None if result is None else {item["args"]["field"]["name"] for item in result["items"] if item["kind"] == "ClassField"}
         self.expect(name, actual, expected, output)
 
-    def core_completion(self, compile: Compile, name: str, offset: int) -> None:
-        """Completion after `CoreHooks.` within CORE_HOOKS_BOUND seconds: the hand-picked fields, and none of the hidden lists."""
+    def core_completion(self, compile: Compile, name: str, offset: int) -> bool:
+        """
+        Completion after `CoreHooks.` within CORE_HOOKS_BOUND seconds: the hand-picked fields, and none of the hidden
+        lists. False when it did not answer in time.
+        """
         started = time.monotonic()
         try:
             result, output = self.rpc(compile, "display/completion", offset, timeout=CORE_HOOKS_BOUND)
         except subprocess.TimeoutExpired:
             self.failures.append(f"{name}: no answer within {CORE_HOOKS_BOUND:.0f} s")
             print(f"✗ {name}")
-            return
+            return False
         names = None if result is None else {item["args"]["field"]["name"] for item in result["items"] if item["kind"] == "ClassField"}
         actual = None if names is None else {"missing": sorted(CORE_HOOKS_SAMPLE - names), "hidden": sorted(CORE_HOOKS_HIDDEN & names)}
         self.expect(f"{name} ({time.monotonic() - started:.1f} s)", actual, {"missing": [], "hidden": []}, output)
+        return True
 
     def extension_completion(self, compile: Compile, name: str, offset: int, field: str, summary: str) -> None:
         """
         Completion after the extension's `initialize`, each request within CORE_HOOKS_BOUND seconds: it lists `field`,
-        and resolving that item, as the editor does when it shows the item, gives documentation that starts with `summary`.
+        and resolving that item, as the editor does when it shows the item, gives documentation that starts with
+        `summary`, in at most RESOLVED_ITEM_BOUND bytes.
         """
         started = time.monotonic()
         try:
@@ -422,8 +439,12 @@ class Requests:
             print(f"✗ {name}")
             return
         documentation = None if not isinstance(resolved, dict) else resolved["item"]["args"]["field"]["doc"]
-        actual = {"listed": bool(items), "documentation": None if documentation is None else documentation.strip().startswith(summary)}
-        self.expect(f"{name} ({time.monotonic() - started:.1f} s)", actual, {"listed": True, "documentation": True}, output)
+        actual = {
+            "listed": bool(items),
+            "documentation": None if documentation is None else documentation.strip().startswith(summary),
+            "small": None if resolved is None else len(json.dumps(resolved)) <= RESOLVED_ITEM_BOUND,
+        }
+        self.expect(f"{name} ({time.monotonic() - started:.1f} s)", actual, {"listed": True, "documentation": True, "small": True}, output)
 
     def signature(self, compile: Compile, name: str, offset: int, expected: tuple[str, int], contents: str | None = None) -> None:
         result, output = self.rpc(compile, "display/signatureHelp", offset, contents)
@@ -525,6 +546,7 @@ def check_hooks(requests: Requests, probe: Compile, plan: Path, prefix: str = ""
     site_line = lambda text: line_of(SITE, text)  # noqa: E731
     filter_title = (SITE_PATH, site_line("public static function filterTitle"), "filterTitle")
     the_title = ("<api>/wordpresshx/WordPress.hx", line_of(WORDPRESS, "public static final theTitle:"), "theTitle")
+    the_content = ("<api>/wordpresshx/CoreHooks.hx", line_of(CORE_HOOKS, "public static final theContent:"), "theContent")
     broken = SOURCE.replace(ENTRY_2, MISTAKE)
 
     for name, offset, expected, contents in (
@@ -562,7 +584,7 @@ def check_hooks(requests: Requests, probe: Compile, plan: Path, prefix: str = ""
         typing,
     )
     requests.core_completion(probe, prefix + "completion: after `CoreHooks.` in the 4th entry", at(ENTRY_4, "theContent", 0))
-    unset =SOURCE.replace("\t\tonActivate: Titles.activate\n", "\t\tonActivate: Titles.activate,\n\t\t\n")
+    unset = SOURCE.replace("\t\tonActivate: Titles.activate\n", "\t\tonActivate: Titles.activate,\n\t\t\n")
     requests.completion(
         probe,
         prefix + "completion: the option names that WordPress.plugin does not set yet",
@@ -583,6 +605,7 @@ def check_hooks(requests: Requests, probe: Compile, plan: Path, prefix: str = ""
 
     requests.locations(probe, prefix + "definition: the callback of the 2nd entry", "display/definition", at(ENTRY_2, "filterTitle", 3), {filter_title})
     requests.locations(probe, prefix + "definition: the hook of the 3rd entry", "display/definition", at(ENTRY_3, "theTitle", 3), {the_title})
+    requests.locations(probe, prefix + "definition: the CoreHooks hook of the 4th entry", "display/definition", at(ENTRY_4, "theContent", 3), {the_content})
 
     late = {(SITE_PATH, site_line(ENTRY_3), "Late"), (SITE_PATH, site_line(ENTRY_5), "Late")}
     bracket = {(SITE_PATH, site_line(ENTRY_3), "bracket"), (SITE_PATH, site_line(ENTRY_4), "bracket")}
@@ -735,9 +758,15 @@ def check_compile_server(requests: Requests, project: Path) -> None:
         result, output = requests.rpc(compile, "display/diagnostics")
         requests.expect(prefix + "diagnostics: nothing again once the mistake is not in the editor", result, [], output)
         requests.completion(compile, prefix + "completion after `Hook.`", at(ENTRY_2, "filter(", 0), HOOK_MEMBERS)
-        requests.core_completion(compile, prefix + "completion after `CoreHooks.`", at(ENTRY_4, "theContent", 0))
+        if not requests.core_completion(compile, prefix + "completion after `CoreHooks.`", at(ENTRY_4, "theContent", 0)):
+            # The server still works on the request that its client gave up on, and would not answer the next one.
+            requests.failures.append(prefix + "the extension's requests: not asked, the server is still busy")
+            return
         # Last: the server keeps the setting for every later request, as the extension's server does.
-        result, output = requests.call(compile, "initialize", EXTENSION_INITIALIZE)
+        try:
+            result, output = requests.call(compile, "initialize", EXTENSION_INITIALIZE, timeout=CORE_HOOKS_BOUND)
+        except subprocess.TimeoutExpired:
+            result, output = None, f"no answer within {CORE_HOOKS_BOUND:.0f} s"
         requests.expect(prefix + "the extension's initialize", isinstance(result, dict) and "methods" in result, True, output)
         requests.extension_completion(
             compile,

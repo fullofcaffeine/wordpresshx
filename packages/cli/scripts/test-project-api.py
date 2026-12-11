@@ -525,6 +525,15 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "contract declared by `negative.DeclaredTooManyArguments.badge` passes at most 1 argument to "
         "`hook_tracer_badge`: `(label:String)`. Fix: Remove `count` from `negative.DeclaredTooManyArguments.decorate`.",
     ),
+    # A hook field of an abstract is named as it is written, not by the class that Haxe generates for the abstract
+    # (negative._DeclaredInAbstract.ShopHooks_Impl_).
+    "DeclaredInAbstract": (
+        11,
+        "paid",
+        "WPHX7033: `Hook.action` callback `negative.DeclaredInAbstract.paid` takes 2 parameters, but the contract "
+        "declared by `negative.ShopHooks.orderPaid` passes at most 1 argument to `woocommerce_payment_complete`: "
+        "`(orderId:Int)`. Fix: Remove `total` from `negative.DeclaredInAbstract.paid`.",
+    ),
     # A reference made with @:privateAccess instead of Hook.declareFilter gets
     # the same checks where it is registered.
     "DeclaredBypass": (
