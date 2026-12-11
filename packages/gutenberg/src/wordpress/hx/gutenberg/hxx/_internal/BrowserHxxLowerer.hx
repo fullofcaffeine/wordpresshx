@@ -27,12 +27,26 @@ private typedef PropContract = {
 	final type:Type;
 	final required:Bool;
 	final pos:Position;
+
+	/** The field has `@:ts.optional`: Genes declares it `prop?: T`, without null. */
+	final tsOptional:Bool;
 }
 
 private typedef ComponentContract = {
 	final displayName:String;
 	final props:Array<PropContract>;
 	final children:String;
+
+	/**
+	 * Whether an optional prop takes an authored `null`. It does for a typed
+	 * Haxe function component whose props type Genes writes: Genes declares
+	 * an optional field as `prop?: T | null`, unless the field has
+	 * `@:ts.optional`. It does not for an HTML element, a catalog component,
+	 * or a props type that `@:ts.type` maps to a TypeScript type: those are
+	 * React and WordPress declarations, where an optional prop is `prop?: T`,
+	 * which takes `undefined` (the prop left out) but not `null`.
+	 */
+	final optionalPropsAcceptNull:Bool;
 }
 
 /**
@@ -143,7 +157,8 @@ class BrowserHxxLowerer {
 		final contract:ComponentContract = {
 			displayName: node.name.value,
 			props: propsFromType(propsType, node.name.pos),
-			children: isVoid(node.name.value) ? "forbidden" : "optional"
+			children: isVoid(node.name.value) ? "forbidden" : "optional",
+			optionalPropsAcceptNull: false
 		};
 		final children = lowerChildren(node.children);
 		final tag = at(macro $v{node.name.value}, node.name.pos);
@@ -177,7 +192,8 @@ class BrowserHxxLowerer {
 		return {
 			displayName: component.tag,
 			props: propsFromType(component.propsType, position),
-			children: component.children
+			children: component.children,
+			optionalPropsAcceptNull: false
 		};
 	}
 
@@ -191,11 +207,21 @@ class BrowserHxxLowerer {
 				}
 				switch arguments {
 					case []:
-						{displayName: name, props: [], children: "forbidden"};
+						{
+							displayName: name,
+							props: [],
+							children: "forbidden",
+							optionalPropsAcceptNull: false
+						};
 					case [props]:
 						final fields = propsFromTypeValue(props.t, name, position);
 						final childField = findProp(fields, "children");
-						{displayName: name, props: fields, children: childField == null ? "forbidden" : childField.required ? "required" : "optional"};
+						{
+							displayName: name,
+							props: fields,
+							children: childField == null ? "forbidden" : childField.required ? "required" : "optional",
+							optionalPropsAcceptNull: !hasTsType(props.t)
+						};
 					default:
 						Context.error('WPX3210: custom browser HXX component <$name> must take zero arguments or one closed props object.', position);
 				}
@@ -239,6 +265,7 @@ class BrowserHxxLowerer {
 					final prop = requireProp(contract, resolved.haxeName, name.pos);
 					requireUnique(present, resolved.haxeName, contract.displayName, name.pos);
 					warnExplicitOverride(spreadNames, resolved.haxeName, contract.displayName, name.pos);
+					rejectNull(value, name.value, prop, contract);
 					present[resolved.haxeName] = true;
 					explicit.push(NamedProperty(resolved.targetName, checked(value, prop.type, !prop.required), name.pos));
 			}
@@ -294,7 +321,8 @@ class BrowserHxxLowerer {
 				name: field.name,
 				type: field.type,
 				required: !field.meta.has(":optional"),
-				pos: field.pos
+				pos: field.pos,
+				tsOptional: field.meta.has(":ts.optional")
 			});
 		}
 		return output;
@@ -357,7 +385,8 @@ class BrowserHxxLowerer {
 					name: field.name,
 					type: field.type,
 					required: !field.meta.has(":optional"),
-					pos: field.pos
+					pos: field.pos,
+					tsOptional: field.meta.has(":ts.optional")
 				}
 		];
 		output.sort((left, right) -> compareText(left.name, right.name));
@@ -369,10 +398,10 @@ class BrowserHxxLowerer {
 	 *
 	 * Haxe represents an optional structural field as `Null<T>` while retaining
 	 * `@:optional` separately. That outer `Null` means the field may be absent;
-	 * it does not permit an authored `null` value. Genes 1.37 correctly checks
-	 * those states separately, so the expression must be contextualized as `T`.
-	 * A required field, including one explicitly declared `Null<T>`, keeps its
-	 * complete original type.
+	 * whether an authored `null` is allowed is decided by `rejectNull`. Genes
+	 * checks those states separately, so the expression is contextualized as
+	 * `T`. A required field, including one explicitly declared `Null<T>`, keeps
+	 * its complete original type.
 	 */
 	private function checked(value:Expr, expected:Type, optionalField:Bool = false):Expr {
 		final suppliedType = optionalField ? withoutOptionalNull(expected) : expected;
@@ -439,6 +468,117 @@ class BrowserHxxLowerer {
 			default:
 				type;
 		};
+	}
+
+	/**
+	 * Rejects an authored `null` that the prop's TypeScript type does not take.
+	 *
+	 * Haxe on JavaScript lets `null` pass as `Bool`, `Int`, `String` or any
+	 * other type, so the `(value : T)` check that `checked()` builds accepts
+	 * `disabled={null}`, and Genes then writes
+	 * `Register.unsafeCast<boolean>(null)`, which hides the null from
+	 * TypeScript too. The value cannot be typed here, because the loop
+	 * variables of a view are not in scope yet, so this finds the `null`
+	 * literal that the value evaluates to. A value of type `Null<T>` stays
+	 * visible to TypeScript in the generated code.
+	 */
+	private static function rejectNull(value:Expr, authoredName:String, prop:PropContract, contract:ComponentContract):Void {
+		final literal = nullLiteral(value);
+		if (literal == null || acceptsNull(prop, contract)) {
+			return;
+		}
+		final supplied = TypeTools.toString(prop.required ? prop.type : withoutOptionalNull(prop.type));
+		final advice = prop.required ? "" : "; leave the prop out instead";
+		Context.error('WPX3230: prop ${authoredName} on <${contract.displayName}> takes ${supplied}, not null${advice}.', literal.pos);
+	}
+
+	/**
+	 * Whether the prop's TypeScript type takes `null`: a `Null<T>` type does,
+	 * and so do React's `ReactNode` (a `@:genes.jsxNode` type), React's `key`
+	 * (`Key | null`) and `ref` (`LegacyRef<T>`, which includes null), and an
+	 * optional prop when `optionalPropsAcceptNull` says so and the field has
+	 * no `@:ts.optional`.
+	 */
+	private static function acceptsNull(prop:PropContract, contract:ComponentContract):Bool {
+		if (prop.name == "key" || prop.name == "ref") {
+			return true;
+		}
+		final supplied = prop.required ? prop.type : withoutOptionalNull(prop.type);
+		return isNullType(supplied) || isReactNode(supplied) || (!prop.required && contract.optionalPropsAcceptNull && !prop.tsOptional);
+	}
+
+	/** Whether a typedef on the way to this props type names its TypeScript type with `@:ts.type`. */
+	private static function hasTsType(type:Type):Bool {
+		return switch type {
+			case TType(reference, _) if (reference.get().meta.has(":ts.type")):
+				true;
+			case TType(_, _):
+				hasTsType(Context.follow(type, true));
+			case TLazy(resolve):
+				hasTsType(resolve());
+			case TMono(reference) if (reference.get() != null):
+				hasTsType(reference.get());
+			default:
+				false;
+		};
+	}
+
+	/** `Null<T>`, seen through typedefs, monomorphs, and lazy types but not through other abstracts. */
+	private static function isNullType(type:Type):Bool {
+		return switch type {
+			case TAbstract(reference, [_]) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
+				true;
+			case TMono(reference) if (reference.get() != null):
+				isNullType(reference.get());
+			case TLazy(resolve):
+				isNullType(resolve());
+			case TType(_, _):
+				isNullType(Context.follow(type, true));
+			default:
+				false;
+		};
+	}
+
+	private static function isReactNode(type:Type):Bool {
+		return switch Context.follow(type) {
+			case TAbstract(reference, _): reference.get().meta.has(":genes.jsxNode");
+			case TInst(reference, _): reference.get().meta.has(":genes.jsxNode");
+			default: false;
+		};
+	}
+
+	/**
+	 * The `null` literal that a value evaluates to: the value itself, or a
+	 * branch of a conditional or a switch, seen through parentheses, metadata,
+	 * type checks and the last expression of a block.
+	 */
+	private static function nullLiteral(value:Expr):Null<Expr> {
+		return switch value.expr {
+			case EConst(CIdent("null")):
+				value;
+			case EParenthesis(inner) | EMeta(_, inner) | ECheckType(inner, _):
+				nullLiteral(inner);
+			case EBlock(expressions) if (expressions.length > 0):
+				nullLiteral(expressions[expressions.length - 1]);
+			case ETernary(_, consequent, alternative):
+				firstNullLiteral([consequent, alternative]);
+			case EIf(_, consequent, alternative):
+				firstNullLiteral([consequent, alternative]);
+			case ESwitch(_, cases, fallback):
+				firstNullLiteral([for (entry in cases) entry.expr].concat([fallback]));
+			default:
+				null;
+		};
+	}
+
+	private static function firstNullLiteral(values:Array<Null<Expr>>):Null<Expr> {
+		for (value in values) {
+			final literal = value == null ? null : nullLiteral(value);
+			if (literal != null) {
+				return literal;
+			}
+		}
+		return null;
 	}
 
 	/**

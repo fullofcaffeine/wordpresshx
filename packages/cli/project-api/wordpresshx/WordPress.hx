@@ -220,17 +220,23 @@ final class Editor {
 		also names the sidebar. WordPress stores which sidebar is open and
 		pinned under that name, so `name: "todo-readiness-runway"` keeps it
 		when the class is renamed.
+
+		`view` and `options` are both required: a call without arguments is
+		the error `WPHX7062`, and one without options `WPHX7063`. They are
+		optional in the signature only, so that an editor can complete the
+		view before the options are written.
 	**/
-	public static macro function sidebar(view:Expr, options:Expr):ExprOf<EditorRegistration> {
+	public static macro function sidebar(?view:ExprOf<haxe.Constraints.Function>, ?options:Expr):ExprOf<EditorRegistration> {
 		return WordPress.collectEditorEntry(wordpresshx.plan.PluginPlan.PluginEditorKind.Sidebar, view, options);
 	}
 
 	/**
 		A typed `@wordpress/data` store that the editor script registers with
 		WordPress's data registry: a public static field of type
-		`TypedDataStore<State, Action>` (from `DataStore.define`).
+		`TypedDataStore<State, Action>` (from `DataStore.define`). `store` is
+		required: a call without it is the error `WPHX7062`.
 	**/
-	public static macro function store(store:Expr):ExprOf<EditorRegistration> {
+	public static macro function store(?store:Expr):ExprOf<EditorRegistration> {
 		return WordPress.collectEditorEntry(wordpresshx.plan.PluginPlan.PluginEditorKind.Store, store, null);
 	}
 
@@ -238,9 +244,10 @@ final class Editor {
 		A public static function `() -> Void` that the editor script calls
 		once when it loads, for what the other entries do not declare: a
 		subscription, a filter of `@wordpress/hooks`, or another
-		registration.
+		registration. `callback` is required: a call without it is the error
+		`WPHX7062`.
 	**/
-	public static macro function onLoad(callback:Expr):ExprOf<EditorRegistration> {
+	public static macro function onLoad(?callback:ExprOf<() -> Void>):ExprOf<EditorRegistration> {
 		return WordPress.collectEditorEntry(wordpresshx.plan.PluginPlan.PluginEditorKind.OnLoad, callback, null);
 	}
 }
@@ -291,8 +298,14 @@ final class Blocks {
 		`ServerMarkup`. The attributes class is a `@:structInit final class`
 		whose fields are `String`, `Int` or `Bool`, as a settings class is.
 		The other fields are the block's `block.json` metadata.
+
+		`attributes` and `options` are both required: a call without
+		arguments is the error `WPHX7062`, and one without options
+		`WPHX7063`. They are optional in the signature only, so that an
+		editor can complete the attributes class before the options are
+		written.
 	**/
-	public static macro function dynamicBlock(attributes:Expr, options:Expr):ExprOf<BlockRegistration> {
+	public static macro function dynamicBlock(?attributes:Expr, ?options:Expr):ExprOf<BlockRegistration> {
 		return WordPress.collectBlock(true, attributes, options);
 	}
 
@@ -306,13 +319,20 @@ final class Blocks {
 
 		`deprecations` lists earlier saved forms as
 		`Blocks.deprecated(OldNote, {version: "1.0.0", save: ..., migrate: ...})`.
+
+		`attributes` and `options` are both required, as they are for
+		`dynamicBlock`.
 	**/
-	public static macro function staticBlock(attributes:Expr, options:Expr):ExprOf<BlockRegistration> {
+	public static macro function staticBlock(?attributes:Expr, ?options:Expr):ExprOf<BlockRegistration> {
 		return WordPress.collectBlock(false, attributes, options);
 	}
 
-	/** An earlier saved form of a static block, listed only in its `deprecations`. */
-	public static macro function deprecated(attributes:Expr, options:Expr):Expr {
+	/**
+		An earlier saved form of a static block, listed only in its
+		`deprecations`. `attributes` and `options` are both required, as they
+		are for `staticBlock`.
+	**/
+	public static macro function deprecated(?attributes:Expr, ?options:Expr):Expr {
 		return WordPress.deprecatedOutsideBlock(attributes, options);
 	}
 }
@@ -450,14 +470,17 @@ final class Hook {
 		```
 
 		`hook` is a field of `Hooks` or `CoreHooks`, or one that
-		`Hook.declareAction` initializes. `callback` is required: an entry
-		without one is the error `WPHX7121`. It is a public static method
-		that takes the action's arguments, or only the first ones, then
-		optionally settings classes, and returns `Void`. `priority` is an
-		`Int` literal or a `Priority` constant; it is `Priority.Default`, 10,
+		`Hook.declareAction` initializes. `callback` is a public static
+		method that takes the action's arguments, or only the first ones,
+		then optionally settings classes, and returns `Void`. Both are
+		required: an entry without arguments is the error `WPHX7062`, and
+		one without a callback `WPHX7121`; they are optional in the
+		signature only, so that an editor can complete an entry that is
+		still being typed. `priority` is an `Int` literal or a `Priority`
+		constant, else the error `WPHX7103`; it is `Priority.Default`, 10,
 		when left out.
 	**/
-	public static macro function action(hook:ExprOf<ActionHook<haxe.Constraints.Function>>, ?callback:ExprOf<haxe.Constraints.Function>,
+	public static macro function action(?hook:ExprOf<ActionHook<haxe.Constraints.Function>>, ?callback:ExprOf<haxe.Constraints.Function>,
 			?priority:ExprOf<Priority>):ExprOf<HookRegistration> {
 		return WordPress.collectHook(false, hook, callback, priority);
 	}
@@ -470,14 +493,17 @@ final class Hook {
 		```
 
 		`hook` is a field of `Hooks` or `CoreHooks`, or one that
-		`Hook.declareFilter` initializes. `callback` is required: an entry
-		without one is the error `WPHX7121`. It is a public static method
-		that takes the filtered value, then the filter's other arguments or
-		only the first ones, then optionally settings classes, and returns the
-		filtered value's type. `priority` is an `Int` literal or a `Priority`
-		constant; it is `Priority.Default`, 10, when left out.
+		`Hook.declareFilter` initializes. `callback` is a public static
+		method that takes the filtered value, then the filter's other
+		arguments or only the first ones, then optionally settings classes,
+		and returns the filtered value's type. Both are required: an entry
+		without arguments is the error `WPHX7062`, and one without a callback
+		`WPHX7121`; they are optional in the signature only, so that an
+		editor can complete an entry that is still being typed. `priority` is
+		an `Int` literal or a `Priority` constant, else the error `WPHX7103`;
+		it is `Priority.Default`, 10, when left out.
 	**/
-	public static macro function filter(hook:ExprOf<FilterHook<haxe.Constraints.Function>>, ?callback:ExprOf<haxe.Constraints.Function>,
+	public static macro function filter(?hook:ExprOf<FilterHook<haxe.Constraints.Function>>, ?callback:ExprOf<haxe.Constraints.Function>,
 			?priority:ExprOf<Priority>):ExprOf<HookRegistration> {
 		return WordPress.collectHook(true, hook, callback, priority);
 	}
@@ -675,8 +701,14 @@ final class Rest {
 		which WordPress sends as a JSON object with status 200. A handler that
 		returns `Null<Record>` may return null; the route then answers 404
 		with the error code `wordpresshx_not_found`.
+
+		The path, the permission and the handler are all required: a call
+		without arguments is the error `WPHX7062`, one without a permission
+		`WPHX7202`, and one without a handler `WPHX7203`. They are optional
+		in the signature only, so that an editor can complete a route that is
+		still being typed.
 	**/
-	public static macro function get(path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:Expr):ExprOf<RestRoute> {
+	public static macro function get(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>):ExprOf<RestRoute> {
 		return WordPress.collectRoute("GET", path, permission, handler);
 	}
 }
@@ -781,8 +813,12 @@ final class SettingsPage {
 		option of the page on each call; WordPress loads registered options
 		with the others, so for a hook that fires very often take only the
 		settings it needs.
+
+		`settings` is required: a call without it is the error `WPHX7062`.
+		It is optional in the signature only, so that an editor can complete
+		an entry that is still being typed.
 	**/
-	public static macro function of(settings:Expr, ?options:Expr):ExprOf<SettingsPageRegistration> {
+	public static macro function of(?settings:Expr, ?options:Expr):ExprOf<SettingsPageRegistration> {
 		return WordPress.collectSettingsPage(settings, options);
 	}
 }
@@ -1614,7 +1650,8 @@ final class WordPress {
 				blockCollection = blocks;
 				final typed = Context.typeExpr(entry);
 				blockCollection = null;
-				if (blocks.length == before + 1 && isBlockMarker(typed)) {
+				// In a display request, an entry that is still being typed types as written and collects nothing (`collectBlock`).
+				if (isDisplayRequest() || blocks.length == before + 1 && isBlockMarker(typed)) {
 					continue;
 				}
 			}
@@ -1649,7 +1686,7 @@ final class WordPress {
 		request, where `deprecations` is typed as written, it types its
 		arguments.
 	**/
-	public static function deprecatedOutsideBlock(attributes:Expr, options:Expr):Expr {
+	public static function deprecatedOutsideBlock(attributes:Null<Expr>, options:Null<Expr>):Expr {
 		if (isDisplayRequest()) {
 			return displayed([attributes, options], macro null);
 		}
@@ -1665,10 +1702,19 @@ final class WordPress {
 		compile reads the views and the metadata and leaves `block.json` and
 		the browser registration to the Gutenberg block builder.
 	**/
-	public static function collectBlock(isDynamic:Bool, attributesExpr:Expr, optionsExpr:Expr):Expr {
-		if (isDisplayRequest() && !isEditorCompile()) {
-			// What the server compile owns: the attributes and the server functions. The editor compile types the rest.
-			return displayed([attributesExpr].concat(optionValues(optionsExpr, ["render", "load"])), macro wordpresshx.WordPress.BlockRegistration.collected);
+	public static function collectBlock(isDynamic:Bool, attributesExpr:Null<Expr>, optionsExpr:Null<Expr>):Expr {
+		final deprecations = deprecationCalls(optionsExpr);
+		if (isDisplayRequest() && (!isEditorCompile() || isOmitted(optionsExpr))) {
+			// What the server compile owns: the attributes classes, of the block and of its earlier saved forms, and the server
+			// functions. The editor compile types the rest, except in an entry without options yet, which it also types as
+			// written: its checks would refuse the entry before reaching the cursor. A deprecation without options yet is left
+			// to `editorRegistration`, so that the rest of its block is still typed through the Gutenberg builder.
+			final earlier = [
+				for (deprecation in deprecations)
+					if (deprecation.arguments.length > 0) deprecation.arguments[0]
+			];
+			return displayed([attributesExpr].concat(optionValues(optionsExpr, ["render", "load"])).concat(earlier),
+				macro wordpresshx.WordPress.BlockRegistration.collected);
 		}
 		final label = isDynamic ? "Blocks.dynamicBlock" : "Blocks.staticBlock";
 		final blocks = blockCollection;
@@ -1676,8 +1722,19 @@ final class WordPress {
 			PluginErrors.DeclarationOutsideList.fail("`" + label + "` is called outside the `blocks` of `WordPress.plugin`, so it registers no block", label,
 				"blocks", Context.currentPos());
 		}
+		refuseEmptyCall(label, [attributesExpr, optionsExpr], label + "(Card, " + blockOptionsExample("Card", isDynamic) + ")");
 		// The attributes class as written, which names the views in a fix.
 		final className = writtenName(attributesExpr, "Card");
+		if (isOmitted(optionsExpr)) {
+			PluginErrors.OptionsLeftOut.fail("`"
+				+ label
+				+ "` is called without options", label
+				+ "(" // An attributes class written as `null` names none.
+				+ (isNullLiteral(attributesExpr) ? className : PluginError.quote(ExprTools.toString(attributesExpr)))
+				+ ", "
+				+ blockOptionsExample(className, isDynamic)
+				+ ")", Context.currentPos());
+		}
 		final fields = blockOptionFields(optionsExpr, label, isDynamic, className);
 		final misplacedReasons = isDynamic ? [
 			"save" => "WordPress renders a dynamic block on every page view, so it saves no HTML",
@@ -1728,6 +1785,9 @@ final class WordPress {
 					freeBlockName(blocks, name), namePosition);
 			}
 		}
+		if (!isDynamic && !isDisplayRequest()) {
+			refuseUnwrittenDeprecations(deprecations, className);
+		}
 		var attributes:Array<PluginHookParameter> = [];
 		var render:Null<PluginRenderCall> = null;
 		if (isEditorCompile()) {
@@ -1766,6 +1826,7 @@ final class WordPress {
 	/** The last name in `expression` as written, such as `Card` in `blocks.Card`, or `fallback` when it is no name. */
 	static function writtenName(expression:Expr, fallback:String):String {
 		return switch expression.expr {
+			case EConst(CIdent("null")): fallback;
 			case EConst(CIdent(name)) | EField(_, name): name;
 			case EParenthesis(inner): writtenName(inner, fallback);
 			case _: fallback;
@@ -1841,19 +1902,97 @@ final class WordPress {
 					fields.set(entry.field, entry.expr);
 				}
 			case _:
-				final views = className + "Views";
-				final example = "{title: \""
-					+ className
-					+ "\", category: "
-					+ (isDynamic ? "Widgets" : "Text")
-					+ ", edit: "
-					+ views
-					+ ".edit, "
-					+ (isDynamic ? "render: " + views + ".render}" : "save: " + views + ".save}");
 				PluginErrors.OptionsNotObject.fail("`" + label + "` options are `" + PluginError.quote(ExprTools.toString(expression))
-					+ "`, not an object literal", example, expression.pos);
+					+ "`, not an object literal",
+					blockOptionsExample(className, isDynamic), expression.pos);
 		}
 		return fields;
+	}
+
+	/** The options of a block whose attributes class is named `className`, to show in a fix. */
+	static function blockOptionsExample(className:String, isDynamic:Bool):String {
+		final views = className + "Views";
+		return "{title: \""
+			+ className
+			+ "\", category: "
+			+ (isDynamic ? "Widgets" : "Text")
+			+ ", edit: "
+			+ views
+			+ ".edit, "
+			+ (isDynamic ? "render: " + views + ".render}" : "save: " + views + ".save}");
+	}
+
+	/**
+		The `Blocks.deprecated` calls in the `deprecations` of `options`, an
+		object literal, each with its arguments as written; none for options
+		of another shape. Only the editor compile reads them otherwise, through
+		the Gutenberg builder.
+	**/
+	static function deprecationCalls(options:Null<Expr>):Array<{call:Expr, arguments:Array<Expr>}> {
+		final calls:Array<{call:Expr, arguments:Array<Expr>}> = [];
+		for (deprecations in optionValues(options, ["deprecations"])) {
+			switch deprecations == null ? null : deprecations.expr {
+				case EArrayDecl(values):
+					for (value in values) {
+						switch value.expr {
+							case ECall({expr: EField(_, "deprecated")}, arguments):
+								calls.push({call: value, arguments: arguments});
+							case _:
+						}
+					}
+				case _:
+			}
+		}
+		return calls;
+	}
+
+	/**
+		Refuse a `Blocks.deprecated` entry of a static block's `deprecations`
+		that leaves out its arguments or its options; `className` is the
+		block's attributes class as written, for a fix. Both compiles check
+		this, so that a build names the missing argument with its code, as it
+		does for the block itself, and not with the Gutenberg builder's own
+		message in the editor compile alone. An entry is not a macro call
+		here, so a left-out argument is one that is not written. Options
+		that are written but are not an object literal, such as `null`, are
+		refused as a block's are (`blockOptionFields`). A display request skips
+		this check, as the server compile skips every check in one.
+	**/
+	static function refuseUnwrittenDeprecations(deprecations:Array<{call:Expr, arguments:Array<Expr>}>, className:String):Void {
+		for (deprecation in deprecations) {
+			final arguments = deprecation.arguments;
+			if (arguments.length == 0) {
+				final earlier = "Old" + className;
+				PluginErrors.DeclarationWithoutArguments.fail("`Blocks.deprecated` is called without arguments",
+					"Blocks.deprecated("
+					+ earlier
+					+ ", "
+					+ deprecationOptionsExample(earlier)
+					+ ")", deprecation.call.pos);
+			}
+			if (arguments.length == 1) {
+				PluginErrors.OptionsLeftOut.fail("`Blocks.deprecated` is called without options",
+					"Blocks.deprecated("
+					+ PluginError.quote(ExprTools.toString(arguments[0]))
+					+ ", "
+					+ deprecationOptionsExample(writtenName(arguments[0], "Old" + className))
+					+ ")",
+					deprecation.call.pos);
+			}
+			switch arguments[1].expr {
+				case EObjectDecl(_):
+				case _:
+					PluginErrors.OptionsNotObject.fail("`Blocks.deprecated` options are `" + PluginError.quote(ExprTools.toString(arguments[1]))
+						+ "`, not an object literal",
+						deprecationOptionsExample(writtenName(arguments[0], "Old" + className)), arguments[1].pos);
+			}
+		}
+	}
+
+	/** The options of a `Blocks.deprecated` entry whose attributes class is named `className`, to show in a fix. */
+	static function deprecationOptionsExample(className:String):String {
+		final views = className + "Views";
+		return "{version: \"1.0.0\", save: " + views + ".save, migrate: " + views + ".migrate}";
 	}
 
 	/**
@@ -2332,6 +2471,15 @@ final class WordPress {
 		if (!isDynamic) {
 			refuseTranslatedSaves(name, fields.get("save"), fields.get("deprecations"));
 		}
+		if (isDisplayRequest()) {
+			// A deprecation without options yet, which the builder does not get (`deprecationsForBuilder`): its attributes class
+			// as written, where the editor's cursor may be.
+			for (deprecation in deprecationCalls(optionsExpr)) {
+				if (deprecation.arguments.length == 1) {
+					Context.typeExpr(deprecation.arguments[0]);
+				}
+			}
+		}
 		final builderOptions:Expr = {expr: EObjectDecl(options), pos: optionsExpr.pos};
 		final call = isDynamic ? macro @:pos(optionsExpr.pos) wordpress.hx.gutenberg.block.DynamicBlock.register($attributesExpr,
 			$builderOptions) : macro @:pos(optionsExpr.pos) wordpress.hx.gutenberg.block.StaticBlock.register($attributesExpr, $builderOptions);
@@ -2411,7 +2559,8 @@ final class WordPress {
 				editorCollection = collected;
 				final typed = Context.typeExpr(entry);
 				editorCollection = null;
-				if (collected.length == before + 1 && isEditorMarker(typed)) {
+				// In a display request, an entry that is still being typed types as written and collects nothing (`collectEditorEntry`).
+				if (isDisplayRequest() || collected.length == before + 1 && isEditorMarker(typed)) {
 					continue;
 				}
 			}
@@ -2449,10 +2598,15 @@ final class WordPress {
 		record the entry; the editor compile also types its registration in
 		the editor script, where a wrong type is an error at the member.
 	**/
-	public static function collectEditorEntry(kind:PluginEditorKind, target:Expr, optionsExpr:Null<Expr>):Expr {
+	public static function collectEditorEntry(kind:PluginEditorKind, target:Null<Expr>, optionsExpr:Null<Expr>):Expr {
+		final marker = macro wordpresshx.WordPress.EditorRegistration.collected;
 		if (isDisplayRequest() && !isEditorCompile()) {
 			// An editor entry is browser code, which only the editor compile types.
-			return macro wordpresshx.WordPress.EditorRegistration.collected;
+			return marker;
+		}
+		if (isDisplayRequest() && (isOmitted(target) || kind == Sidebar && isOmitted(optionsExpr))) {
+			// An entry that is still being typed: its checks would refuse it before reaching the cursor, so only what it has is typed.
+			return displayed([target], marker);
 		}
 		final label = "Editor." + kind;
 		final entries = editorCollection;
@@ -2460,12 +2614,28 @@ final class WordPress {
 			PluginErrors.DeclarationOutsideList.fail("`" + label + "` is called outside the `editor` of `WordPress.plugin`, so it adds nothing to the editor",
 				label, "editor", Context.currentPos());
 		}
+		refuseEmptyCall(label, [target, optionsExpr], switch kind {
+			case Sidebar: EDITOR_EXAMPLE;
+			case Store: "Editor.store(TodoStore.store)";
+			case OnLoad: "Editor.onLoad(TodoStore.watch)";
+		});
 		final member = editorMember(target, label, kind);
 		var name = member.path;
 		var namePosition = target.pos;
 		var registration:Null<Expr> = null;
 		switch kind {
 			case Sidebar:
+				if (isOmitted(optionsExpr)) {
+					PluginErrors.OptionsLeftOut.fail("`"
+						+ label
+						+ "` is called without options",
+						label
+						+ "("
+						+ PluginError.quote(ExprTools.toString(target))
+						+ ", {title: \""
+						+ member.className
+						+ "\"})", Context.currentPos());
+				}
 				final sidebar = sidebarOptions(optionsExpr, label, member.className);
 				final slug = requiredDefine("wordpress-hx-project-id", target.pos);
 				final nameExpr = sidebar.name;
@@ -2622,12 +2792,16 @@ final class WordPress {
 	/** The options of `Editor.sidebar`. */
 	static final SIDEBAR_OPTIONS = ["title", "postTypes", "name"];
 
-	/** A sidebar's options: `title`, and optionally `postTypes` and `name`; `className` is the class of its view, for a fix. */
-	static function sidebarOptions(expression:Null<Expr>, label:String,
+	/**
+		A sidebar's options, which the call has (`collectEditorEntry`): `title`,
+		and optionally `postTypes` and `name`; `className` is the class of its
+		view, for a fix.
+	**/
+	static function sidebarOptions(expression:Expr, label:String,
 			className:String):{title:{text:String, position:Position}, postTypes:Array<{name:String, position:Position}>, name:Null<Expr>} {
-		final position = expression == null ? Context.currentPos() : expression.pos;
+		final position = expression.pos;
 		final titleExample = "title: \"" + className + "\"";
-		final entries = expression == null ? [] : switch expression.expr {
+		final entries = switch expression.expr {
 			case EObjectDecl(entries): entries;
 			case _:
 				PluginErrors.OptionsNotObject.fail("`" + label + "` options are `" + PluginError.quote(ExprTools.toString(expression))
@@ -2882,6 +3056,9 @@ final class WordPress {
 					expr: EArrayDecl([
 						for (value in values)
 							switch value.expr {
+								// In a display request, an entry without options yet, which the builder would refuse (`editorRegistration`).
+								case ECall({expr: EField(_, "deprecated")}, arguments) if (arguments.length < 2 && isDisplayRequest()):
+									continue;
 								case ECall({expr: EField(_, "deprecated"), pos: calleePosition}, arguments):
 									{expr: ECall(macro @:pos(calleePosition) wordpress.hx.gutenberg.block.StaticBlock.deprecated, arguments), pos: value.pos};
 								case _:
@@ -3325,7 +3502,7 @@ final class WordPress {
 		return pages;
 	}
 
-	public static function collectSettingsPage(settingsExpr:Expr, options:Null<Expr>):Expr {
+	public static function collectSettingsPage(settingsExpr:Null<Expr>, options:Null<Expr>):Expr {
 		if (isDisplayRequest()) {
 			return displayed([settingsExpr, options], macro wordpresshx.WordPress.SettingsPageRegistration.collected);
 		}
@@ -3335,6 +3512,7 @@ final class WordPress {
 			PluginErrors.DeclarationOutsideList.fail("`SettingsPage.of` is called outside the `settings` of `WordPress.plugin`, so it adds no page",
 				"SettingsPage.of", "settings", position);
 		}
+		refuseEmptyCall("SettingsPage.of", [settingsExpr, options], SETTINGS_EXAMPLE);
 		final owner = settingsClass(settingsExpr);
 		final className = owner.pack.concat([owner.name]).join(".");
 		final subject = "Settings class `" + className + "`";
@@ -4437,12 +4615,11 @@ final class WordPress {
 	}
 
 	/**
-		One `Hook.action` or `Hook.filter` call. The callback is optional in
-		the macro's signature only so that an editor can complete the hook
-		while the entry has no callback yet: Haxe refuses a macro call that
-		lacks a required argument before the macro runs.
+		One `Hook.action` or `Hook.filter` call. Its arguments are optional in
+		the macro's signature only (`refuseEmptyCall`), so that an editor can
+		complete the hook while the entry has no callback yet.
 	**/
-	public static function collectHook(isFilter:Bool, hook:Expr, callback:Null<Expr>, priority:Null<Expr>):Expr {
+	public static function collectHook(isFilter:Bool, hook:Null<Expr>, callback:Null<Expr>, priority:Null<Expr>):Expr {
 		if (isDisplayRequest()) {
 			final typedPriority = priority == null
 				|| isNullLiteral(priority) ? null : macro @:pos(priority.pos) ($priority : wordpresshx.WordPress.Priority);
@@ -4455,6 +4632,7 @@ final class WordPress {
 			PluginErrors.DeclarationOutsideList.fail("`" + label + "` is called outside the `hooks` of `WordPress.plugin`, so it registers nothing", label,
 				"hooks", position);
 		}
+		refuseEmptyCall(label, [hook, callback, priority], label + (isFilter ? "(Hooks.theTitle, Titles.decorate)" : "(Hooks.init, Site.onInit)"));
 		if (callback == null || isNullLiteral(callback)) {
 			final written = PluginError.quote(ExprTools.toString(hook));
 			// The fix keeps a priority that the author wrote.
@@ -4546,7 +4724,7 @@ final class WordPress {
 		};
 	}
 
-	public static function collectRoute(method:String, pathExpr:Expr, permissionExpr:Null<Expr>, handlerExpr:Null<Expr>):Expr {
+	public static function collectRoute(method:String, pathExpr:Null<Expr>, permissionExpr:Null<Expr>, handlerExpr:Null<Expr>):Expr {
 		if (isDisplayRequest()) {
 			final permission = permissionExpr == null
 				|| isNullLiteral(permissionExpr) ? null : macro @:pos(permissionExpr.pos) ($permissionExpr : wordpresshx.WordPress.Permission);
@@ -4559,6 +4737,7 @@ final class WordPress {
 			PluginErrors.DeclarationOutsideList.fail("`" + label + "` is called outside the `routes` of `WordPress.plugin`, so it registers no route", label,
 				"routes", position);
 		}
+		refuseEmptyCall(label, [pathExpr, permissionExpr, handlerExpr], ROUTE_EXAMPLE);
 		final template = switch pathExpr.expr {
 			case EConst(CString(value, _)): value;
 			case EObjectDecl(fields):
@@ -7434,10 +7613,17 @@ final class WordPress {
 	}
 
 	static function constantPriority(expression:Expr):Int {
+		final written = PluginError.quote(ExprTools.toString(expression));
+		// A priority of another type, such as `"late"`, is the same mistake as one that is not a constant, not Haxe's "should be Priority".
+		final type = Context.typeof(expression);
+		if (!Context.unify(type, Context.getType("wordpresshx.WordPress.Priority"))) {
+			final shown = PluginError.typeText(type);
+			PluginErrors.PriorityNotConstant.fail("Hook priority `" + written + "` is " + article(shown) + " `" + shown + "`, not an `Int` or a `Priority`",
+				written, expression.pos);
+		}
 		final typed = Context.typeExpr({expr: ECheckType(expression, macro :wordpresshx.WordPress.Priority), pos: expression.pos});
 		final value = constantInt(typed);
 		if (value == null) {
-			final written = PluginError.quote(ExprTools.toString(expression));
 			PluginErrors.PriorityNotConstant.fail("Hook priority `" + written + "` is not a constant that wphx can read while it builds", written,
 				expression.pos);
 		}
@@ -7467,6 +7653,41 @@ final class WordPress {
 			case EConst(CIdent("null")): true;
 			case _: false;
 		};
+	}
+
+	/**
+		Whether a declaration's argument is left out of the macro call. Haxe
+		passes a left-out optional argument of a macro as the literal `null`
+		at the call's own position; a `null` that the author wrote has its own
+		position, and the checks of that argument report it as they report any
+		other value.
+	**/
+	static function isOmitted(argument:Null<Expr>):Bool {
+		if (argument == null) {
+			return true;
+		}
+		if (!isNullLiteral(argument)) {
+			return false;
+		}
+		final written = Context.getPosInfos(argument.pos);
+		final call = Context.getPosInfos(Context.currentPos());
+		return written.file == call.file && written.min == call.min && written.max == call.max;
+	}
+
+	/**
+		Refuse a declaration called without any of `arguments` (`isOmitted`),
+		with `example` as the fix. Every argument of a declaration is optional in its macro's
+		signature only: Haxe refuses a macro call that lacks a required
+		argument before the macro runs, with "Not enough arguments", so an
+		editor could not complete an entry that is still being typed, nor
+		answer about any other entry while one is incomplete. The build reports
+		each argument that is still missing with its own code.
+	**/
+	static function refuseEmptyCall(label:String, arguments:Array<Null<Expr>>, example:String):Void {
+		if (Lambda.exists(arguments, argument -> !isOmitted(argument))) {
+			return;
+		}
+		PluginErrors.DeclarationWithoutArguments.fail("`" + label + "` is called without arguments", example, Context.currentPos());
 	}
 
 	static function isApiType(module:String, name:String, expected:String):Bool {
