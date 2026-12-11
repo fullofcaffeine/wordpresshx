@@ -1448,10 +1448,7 @@ def run_process_tree_service_case(
         session.start_unrelated(unrelated_path)
         unrelated_host_path = project / unrelated_path
         deadline = time.monotonic() + 5
-        while not unrelated_host_path.exists() and time.monotonic() < deadline:
-            time.sleep(0.025)
-        assert unrelated_host_path.exists()
-        unrelated_pid = int(unrelated_host_path.read_text())
+        unrelated_pid = read_pid_file(unrelated_host_path, deadline)
 
         if service_probe:
             session.stop()
@@ -1571,10 +1568,7 @@ def run_rapid_leader_service_case(
         session.start_unrelated(unrelated_path)
         unrelated_host_path = project / unrelated_path
         deadline = time.monotonic() + 5
-        while not unrelated_host_path.exists() and time.monotonic() < deadline:
-            time.sleep(0.025)
-        assert unrelated_host_path.exists()
-        unrelated_pid = int(unrelated_host_path.read_text())
+        unrelated_pid = read_pid_file(unrelated_host_path, deadline)
 
         first_stop, _ = session.wait_for(
             "service-stopped",
@@ -1749,10 +1743,7 @@ def run_abrupt_supervisor_exit_case(
         session.start_unrelated(unrelated_path)
         unrelated_host_path = project / unrelated_path
         deadline = time.monotonic() + 5
-        while not unrelated_host_path.exists() and time.monotonic() < deadline:
-            time.sleep(0.025)
-        assert unrelated_host_path.exists()
-        unrelated_pid = int(unrelated_host_path.read_text())
+        unrelated_pid = read_pid_file(unrelated_host_path, deadline)
 
         session.process.kill()
         session.process.wait(timeout=10)
@@ -1794,6 +1785,30 @@ def run_abrupt_supervisor_exit_case(
         if unrelated_pid is not None:
             session.signal_pid(unrelated_pid)
         session.force_cleanup()
+
+
+def read_pid_file(path: Path, deadline: float) -> int:
+    """The process ID that a process writes to `path`; the file can exist before its content is written."""
+    while time.monotonic() < deadline:
+        text = path.read_text().strip() if path.exists() else ""
+        if text.isdigit():
+            return int(text)
+        time.sleep(0.025)
+    raise AssertionError(f"no process ID in {path}")
+
+
+def stop_fake_servers(evidence: Path) -> None:
+    """SIGKILL each fake compile server of the trace that still runs as one; an ended one's ID may name another program."""
+    trace = evidence / "compiler-events.jsonl"
+    if not trace.exists():
+        return
+    for pid in compiler_server_pids(evidence):
+        listing = subprocess.run(["ps", "-o", "args=", "-p", str(pid)], text=True, capture_output=True, check=False)
+        if "--wait" in listing.stdout.split():
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
 
 
 def compiler_server_pids(evidence: Path) -> list[int]:
@@ -1873,11 +1888,7 @@ def run_second_interrupt_case(runtime: Path, parent: Path) -> dict[str, object]:
         }
     finally:
         session.force_cleanup()
-        for pid in compiler_server_pids(evidence) if (evidence / "compiler-events.jsonl").exists() else []:
-            try:
-                os.killpg(pid, signal.SIGKILL)
-            except (ProcessLookupError, PermissionError):
-                pass
+        stop_fake_servers(evidence)
 
 
 def run_hangup_case(runtime: Path, parent: Path) -> dict[str, object]:
@@ -1909,11 +1920,7 @@ def run_hangup_case(runtime: Path, parent: Path) -> dict[str, object]:
         return {"exitCode": 129, "shutdownOrder": ["frontend", "api", "compiler"]}
     finally:
         session.force_cleanup()
-        for pid in compiler_server_pids(evidence) if (evidence / "compiler-events.jsonl").exists() else []:
-            try:
-                os.killpg(pid, signal.SIGKILL)
-            except (ProcessLookupError, PermissionError):
-                pass
+        stop_fake_servers(evidence)
 
 
 def run_wordpress_service_case(

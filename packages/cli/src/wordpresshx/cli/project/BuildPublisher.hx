@@ -21,6 +21,9 @@ typedef BuildPublication = {
 
 /** Foundation metadata emitter plus the sole live-tree publication boundary. **/
 class BuildPublisher {
+	/** The start of its temporary directories' names (PrivateTemporaryDirectory). */
+	public static inline final TEMPORARY_PREFIX = "wordpresshx-sdk042-build-";
+
 	public static function currentManifestDigest(context:ProjectContext):Null<String> {
 		final manifest = OwnershipPreflight.inspect(context);
 		return manifest == null ? null : manifest.manifestDigest;
@@ -46,7 +49,7 @@ class BuildPublisher {
 		final generation = prepare(context);
 		final paths = generation.paths;
 		final manifest = generation.manifest;
-		final temporaryRoot = Fs.mkdtempSync(Path.join(Os.tmpdir(), "wordpresshx-sdk042-build-"));
+		final temporaryRoot = PrivateTemporaryDirectory.create(TEMPORARY_PREFIX);
 		final stageRoot = Path.join(temporaryRoot, "stage");
 		final manifestPath = Path.join(temporaryRoot, "next-manifest.json");
 		var publication:Null<BuildPublication> = null;
@@ -278,7 +281,7 @@ class BuildPublisher {
 	}
 
 	static function removeTemporary(root:String):Void {
-		final prefix = Path.join(Os.tmpdir(), "wordpresshx-sdk042-build-");
+		final prefix = Path.join(Os.tmpdir(), TEMPORARY_PREFIX);
 		if (!StringTools.startsWith(root, prefix) || !Fs.existsSync(root)) {
 			return;
 		}

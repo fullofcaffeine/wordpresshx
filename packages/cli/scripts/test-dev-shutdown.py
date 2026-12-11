@@ -23,27 +23,36 @@ directory (TMPDIR) and finds the server's processes from the lease that
 Expected results, written by hand:
 
 1. A session ended with SIGKILL leaves its server (the shim and the real
-   Haxe server) and both directories; that is the precondition.
+   Haxe server) and both directories; that is the precondition. The test then
+   stops the killed session's other processes, such as its background PHP
+   quality gate, which would otherwise finish their run on their own and
+   write into the session's temporary directory meanwhile.
 2. The next session in the project stops both of those processes, starts its
-   own server, and removes both directories of the killed session.
+   own server, and removes every directory of the killed session
+   (`wordpresshx-*`).
 3. At that start it also removes these directories, which ended sessions
    left: one whose name records an ended process, a watch check directory
    like it, and one that records no process (as older wphx versions named
-   them) and is older than an hour. A link inside one of them is removed, not
+   them) and is older than a day. A link inside one of them is removed, not
    followed: the file it points to stays. It keeps: a directory whose name
    records a running process; one that records no process and is new; one
    that others may read (mode 0755); a link with such a name (and the
    directory it points to); and, when `sudo -n` works, one owned by another
    user.
 4. Ctrl-C (SIGINT to the session's process group, as a terminal sends it)
-   while a build runs a macro that sleeps for 60 s: `wphx dev` exits 130
-   within 15 s, and its server, its lease and its directories are gone.
-5. Closing the terminal: the session writes to a pseudo-terminal, the test
+   while a build runs a macro that sleeps for 60 s: `wphx dev` reports that
+   the typing compile was stopped (WPHX2105), exits 130 within 15 s, and its
+   server, its lease and its directories are gone.
+5. A lease of an ended session that names a process group which is not that
+   session's server: its leader runs with `--wait`, but not with the lease's
+   port. The next start leaves that group running and warns (WPHX2100) that
+   it could not confirm it.
+6. Closing the terminal: that session writes to a pseudo-terminal, the test
    closes it and sends SIGHUP to the session's process group, as a shell
    does to its jobs when its terminal closes. `wphx dev` exits 129, and its
    server, its lease and its directories are gone.
 
-The test stops every process it saw, whatever the result.
+At the end the test stops every process it started that still runs.
 """
 
 from __future__ import annotations
@@ -77,7 +86,8 @@ SLOW_S = 60
 INTERRUPT_LIMIT_S = 15.0
 EXIT_TIMEOUT_S = 45.0
 GONE_TIMEOUT_S = 10.0
-OLD = time.time() - 2 * 3600
+# Older than the day after which a directory named without a process ID counts as stale.
+OLD = time.time() - 2 * 86400
 
 SITE = """package shutdown.check;
 
@@ -169,7 +179,30 @@ def server(project: Path) -> tuple[int, int]:
 
 
 def directories(temporary: Path) -> list[str]:
-    return sorted(path.name for path in temporary.iterdir() if path.name.startswith((SERVER_PREFIX, PROBE_PREFIX)))
+    """The temporary directories of wphx in `temporary`."""
+    return sorted(path.name for path in temporary.iterdir() if path.name.startswith("wordpresshx-"))
+
+
+def command(pid: int) -> str | None:
+    entry = processes().get(pid)
+    return None if entry is None or "<defunct>" in entry[2] else entry[2]
+
+
+def stop_processes_naming(path: Path, keep: set[int]) -> None:
+    """SIGKILL the process groups of the processes whose command line names `path`, except `keep`, and wait until they are gone."""
+    found = [pid for pid, (_, _, line) in processes().items() if str(path) in line and pid != os.getpid() and pid not in keep]
+    for pid in found:
+        try:
+            group = os.getpgid(pid)
+            if group != os.getpgid(0) and group not in keep:
+                os.killpg(group, signal.SIGKILL)
+            else:
+                os.kill(pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+    left = wait_gone(found)
+    if left:
+        raise SystemExit(f"processes naming {path} did not stop: {left}")
 
 
 def tools(directory: Path) -> Path:
@@ -239,6 +272,7 @@ def main() -> None:
     failures: list[str] = []
     seen: list[int] = []
     sessions: list[subprocess.Popen[str] | subprocess.Popen[bytes]] = []
+    decoys: list[subprocess.Popen[bytes]] = []
 
     def check(name: str, problems: list[str]) -> None:
         if problems:
@@ -276,12 +310,15 @@ def main() -> None:
             if not any(value.get("event") == "compiler-server-ready" for value in first.events):
                 raise SystemExit("the first session started no compile server: the test would not exercise it")
             old_shim, old_real = serving(project)
-            killed_directories = directories(session_temporary)
+            old_lease = (project / LEASE).read_text(encoding="utf-8")
             os.kill(first.process.pid, signal.SIGKILL)
             first.process.wait()
             problems = []
             if not (alive(old_shim) and alive(old_real)):
                 problems.append(f"after SIGKILL of wphx dev, expected its shim {old_shim} and real server {old_real} to run on")
+            # Its other processes name the project or the temporary directory (the shim names the test's tools).
+            stop_processes_naming(scratch, {old_shim, old_real})
+            killed_directories = directories(session_temporary)
             if len([name for name in killed_directories if name.startswith(SERVER_PREFIX)]) != 1 or len(
                 [name for name in killed_directories if name.startswith(PROBE_PREFIX)]
             ) != 1:
@@ -321,8 +358,8 @@ def main() -> None:
             os.utime(link, (OLD, OLD), follow_symlinks=False)
             if sys.platform != "win32" and subprocess.run(["sudo", "-n", "true"], capture_output=True, check=False).returncode == 0:
                 other_user = session_temporary / f"{SERVER_PREFIX}{ended}-Other1"
-                for command in (["mkdir", str(other_user)], ["chown", "65534", str(other_user)], ["chmod", "700", str(other_user)], ["touch", "-t", "202001010000", str(other_user)]):
-                    subprocess.run(["sudo", "-n", *command], check=True, capture_output=True)
+                for step in (["mkdir", str(other_user)], ["chown", "65534", str(other_user)], ["chmod", "700", str(other_user)], ["touch", "-t", "202001010000", str(other_user)]):
+                    subprocess.run(["sudo", "-n", *step], check=True, capture_output=True)
                 kept["another user"] = other_user
             else:
                 print("- another user's directory: skipped, `sudo -n` is not available", flush=True)
@@ -376,6 +413,11 @@ def main() -> None:
                 problems.append(f"wphx dev exited {status}, expected 130")
             elif elapsed > INTERRUPT_LIMIT_S:
                 problems.append(f"wphx dev took {elapsed:.1f} s to exit, more than {INTERRUPT_LIMIT_S:.0f} s")
+            if not any(
+                value.get("event") == "diagnostic" and value.get("payload", {}).get("diagnostic", {}).get("code") == "WPHX2105"
+                for value in second.events
+            ):
+                problems.append("no WPHX2105 diagnostic said that the typing compile was stopped")
             left = wait_gone([new_shim, new_real])
             if left:
                 problems.append(f"its server still runs: {left}")
@@ -389,13 +431,28 @@ def main() -> None:
                 os.killpg(second.process.pid, signal.SIGKILL)
                 second.process.wait()
 
-            # 5. Closing the terminal.
+            # 5. A stale lease that names a group which is not its server: the leader runs with --wait, not the lease's port.
             warm.write(project / SOURCE / "Kitchen.hx", KITCHEN)
             (project / SOURCE / "Slow.hx").unlink()
+            decoy = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(300)", "--wait", "9"], start_new_session=True)
+            decoys.append(decoy)
+            lease = json.loads(old_lease)
+            planted = old_lease.replace(f'"ownerPid":{lease["ownerPid"]}', f'"ownerPid":{ended_pid()}').replace(
+                f'"serverPid":{lease["serverPid"]}', f'"serverPid":{decoy.pid}'
+            )
+            if planted.count(str(decoy.pid)) != 1 or lease["port"] == 9:
+                raise SystemExit("could not plant the stale lease")
+            (project / LEASE).write_text(planted, encoding="utf-8")
+
+            # 6. Closing the terminal.
             before = set(directories(session_temporary))
             terminal = TerminalSession(executable, project, environment)
             sessions.append(terminal.process)
             terminal.wait_for("watch-ready")
+            problems = [] if decoy.poll() is None else [f"the start stopped process group {decoy.pid}, which was not a compile server"]
+            if b"WPHX2100" not in terminal.output or f"process group {decoy.pid}".encode() not in terminal.output:
+                problems.append(f"no WPHX2100 warning named process group {decoy.pid}")
+            check("a stale lease naming another program's --wait process group leaves it running and warns", problems)
             shim, real = serving(project)
             session_directories = sorted(set(directories(session_temporary)) - before)
             status = terminal.hang_up()
@@ -417,10 +474,16 @@ def main() -> None:
                     except ProcessLookupError:
                         pass
                     process.wait()
+            for decoy in decoys:
+                if decoy.poll() is None:
+                    decoy.kill()
+                    decoy.wait()
+            # Only a server that still runs: an ended one's process ID may name another program now.
             for pid in seen:
-                for kill in (lambda: os.killpg(pid, signal.SIGKILL), lambda: os.kill(pid, signal.SIGKILL)):
+                line = command(pid)
+                if line is not None and "--wait" in line.split():
                     try:
-                        kill()
+                        os.kill(pid, signal.SIGKILL)
                     except (ProcessLookupError, PermissionError):
                         pass
             if other_user is not None:

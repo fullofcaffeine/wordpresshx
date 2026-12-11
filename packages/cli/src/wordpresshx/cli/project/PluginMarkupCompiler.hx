@@ -44,7 +44,9 @@ typedef PluginMarkupCompilation = {
 	package's signatures (`WordPress.markupLane`).
 **/
 class PluginMarkupCompiler {
-	static inline final TEMPORARY_PREFIX = "wordpresshx-markup-";
+	/** The start of its temporary directories' names (PrivateTemporaryDirectory). */
+	public static inline final TEMPORARY_PREFIX = "wordpresshx-markup-";
+
 	static inline final OUTPUT_DIRECTORY = "includes/markup/";
 	static inline final REFLAXE = "reflaxe:4.0.0-beta";
 	static inline final PROFILE = "php74-modern-v1";
@@ -193,7 +195,7 @@ class PluginMarkupCompiler {
 		final reflaxe = reflaxeRoot(haxe);
 		final namespace = plan.php.namespace + "\\Markup";
 		final sourceRoot = Path.join(context.bootstrap.root, root);
-		final temporaryRoot = Fs.mkdtempSync(Path.join(Fs.realpathSync(Os.tmpdir()), TEMPORARY_PREFIX));
+		final temporaryRoot = PrivateTemporaryDirectory.create(TEMPORARY_PREFIX, Fs.realpathSync(Os.tmpdir()));
 		try {
 			final graphRoot = Path.join(temporaryRoot, "graph");
 			final apiRoot = Path.join(temporaryRoot, "api");
@@ -278,6 +280,7 @@ class PluginMarkupCompiler {
 						"Install the exact Lix package and run lix download in the SDK's packages/hxx directory."
 					]);
 			}
+			CompileInterrupted.check(result, "the markup compile", "haxe-typing-and-plan");
 			if (result.status != 0) {
 				final errors = [
 					for (line in (Std.string(result.stderr) + "\n" + Std.string(result.stdout)).split("\n"))

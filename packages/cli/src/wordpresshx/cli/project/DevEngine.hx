@@ -40,8 +40,13 @@ class DevEngine {
 	var building = false;
 	var shuttingDown = false;
 
-	/** Whether a second Ctrl-C (or SIGTERM) ended the shutdown without waiting (`forceExit`). */
+	/** Whether a Ctrl-C (or SIGTERM) during the shutdown ended it without waiting (`forceExit`). */
 	var forced = false;
+
+	/** The background PHP quality gate and typing check that the shutdown cancelled; `forceExit` kills them. */
+	var stoppingQuality:Null<DeferredPhpQualityRun> = null;
+
+	var stoppingTypingCheck:Null<DirectTypingCheck> = null;
 
 	var generation = 0;
 	var buildSequence = 0;
@@ -95,8 +100,18 @@ class DevEngine {
 	}
 
 	function begin():Void {
-		// What an earlier wphx dev left in the temporary directory when it ended without its shutdown (SIGKILL, a crash).
-		PrivateTemporaryDirectory.removeStale([CompileServerSession.TEMPORARY_PREFIX, WatchGraph.PROBE_PREFIX]);
+		// What an earlier wphx left in the temporary directory when it ended without its cleanup (SIGKILL, a crash).
+		PrivateTemporaryDirectory.removeStale([
+			CompileServerSession.TEMPORARY_PREFIX,
+			WatchGraph.PROBE_PREFIX,
+			BuildPublisher.TEMPORARY_PREFIX,
+			PluginBuildPublisher.TEMPORARY_PREFIX,
+			PluginEditorBuild.TEMPORARY_PREFIX,
+			PluginMacroRuntime.TEMPORARY_PREFIX,
+			PluginMarkupCompiler.TEMPORARY_PREFIX,
+			PluginPhpQuality.TEMPORARY_PREFIX,
+			PluginPrivateRuntimeCompiler.TEMPORARY_PREFIX
+		]);
 		final nodeProcess = NodeGlobals.process();
 		nodeProcess.on(sigintEvent, onSigint);
 		nodeProcess.on(sigtermEvent, onSigterm);
@@ -644,49 +659,56 @@ class DevEngine {
 			debounce = null;
 		}
 		watcher.close();
+		stoppingTypingCheck = typingCheck;
 		cancelTypingCheck();
 		final running = qualityRun;
 		if (running != null) {
+			stoppingQuality = running;
 			running.cancel();
 			qualityRun = null;
 		}
 		events.emit("shutdown-started", "shutdown", "interrupted", CliJson.object(["mode" => CliJson.text("shutdown"), "reason" => CliJson.text(signal)]));
 		final ownedCompiler = compiler.ownsServer();
-		services.shutdown(() -> {
-			compiler.shutdown(() -> {
-				if (forced) {
-					return;
-				}
-				if (ownedCompiler) {
-					events.emit("service-stopped", "shutdown", "stopped", CliJson.object([
-						"serviceId" => CliJson.text("compiler"),
-						"serviceKind" => CliJson.text("compiler"),
-						"processOwnership" => CliJson.text("owned")
-					]));
-				}
-				events.emit("command-completed", "command", "interrupted", CliJson.object([
-					"exitCode" => CliJson.number(exitCode),
-					"reason" => CliJson.text(signal + " handled; all owned development processes stopped")
+		var waiting = 2;
+		final stopped = () -> {
+			waiting--;
+			if (waiting > 0 || forced) {
+				return;
+			}
+			if (ownedCompiler) {
+				events.emit("service-stopped", "shutdown", "stopped", CliJson.object([
+					"serviceId" => CliJson.text("compiler"),
+					"serviceKind" => CliJson.text("compiler"),
+					"processOwnership" => CliJson.text("owned")
 				]));
-				final nodeProcess = NodeGlobals.process();
-				nodeProcess.removeListener(sigintEvent, onSigint);
-				nodeProcess.removeListener(sigtermEvent, onSigterm);
-				nodeProcess.removeListener(sighupEvent, onSighup);
-				if (nodeProcess.platform == "win32") {
-					nodeProcess.removeListener(sigbreakEvent, onSigbreak);
-				}
-				nodeProcess.exitCode = exitCode;
-				active = null;
-			});
-		});
+			}
+			events.emit("command-completed", "command", "interrupted", CliJson.object([
+				"exitCode" => CliJson.number(exitCode),
+				"reason" => CliJson.text(signal + " handled; all owned development processes stopped")
+			]));
+			final nodeProcess = NodeGlobals.process();
+			nodeProcess.removeListener(sigintEvent, onSigint);
+			nodeProcess.removeListener(sigtermEvent, onSigterm);
+			nodeProcess.removeListener(sighupEvent, onSighup);
+			if (nodeProcess.platform == "win32") {
+				nodeProcess.removeListener(sigbreakEvent, onSigbreak);
+			}
+			nodeProcess.exitCode = exitCode;
+			active = null;
+		};
+		// At the same time: the services can wait for a graceful stop (up to 3 s) or for `docker compose down`, and a
+		// supervisor's signal to the process group of wphx dev does not reach the compile server's own group.
+		compiler.shutdown(stopped);
+		services.shutdown(stopped);
 	}
 
 	/**
-		A second Ctrl-C (or SIGTERM) while the shutdown waits, for example for
-		a service's graceful stop or for `docker compose down`: every owned
-		process gets SIGKILL at once (the compile server's whole process group,
-		each service's process tree), wphx dev says what may still run, and
-		exits.
+		Ctrl-C (or SIGTERM) while the shutdown waits, for example for a
+		service's graceful stop or for `docker compose down`: every owned
+		process gets SIGKILL at once (the compile server's process group, each
+		service's process tree, the background PHP quality gate and typing
+		check), wphx dev says what may still run, and exits once its output is
+		written.
 	**/
 	function forceExit(signal:String, exitCode:Int):Void {
 		if (forced) {
@@ -695,19 +717,36 @@ class DevEngine {
 		forced = true;
 		final left = services.forceStop();
 		compiler.forceStop();
-		final stopped = "second " + signal + ": wphx dev stopped its processes at once (SIGKILL), without waiting for its shutdown; ";
+		final quality = stoppingQuality;
+		if (quality != null) {
+			quality.kill();
+		}
+		final check = stoppingTypingCheck;
+		if (check != null) {
+			check.kill();
+		}
+		final stopped = signal + " during the shutdown: wphx dev stopped its processes at once (SIGKILL), without waiting for the shutdown to finish; ";
 		events.diagnostic(new CliFailure("WPHX2106",
 			stopped + (left.length == 0 ? "nothing that it started still runs" : "what may still run: " + left.join("; ")), exitCode, "shutdown", null, [
 				left.length == 0 ? "No action required." : "Run the command given for each, or start wphx dev again in this project."
 			]), context.profileId(), null, "warning");
 		events.emit("command-completed", "command", "interrupted", CliJson.object([
 			"exitCode" => CliJson.number(exitCode),
-			"reason" => CliJson.text("second " + signal + " handled; owned development processes stopped without waiting for their shutdown")
+			"reason" => CliJson.text(signal + " during the shutdown handled; owned development processes stopped without waiting")
 		]));
 		final nodeProcess = NodeGlobals.process();
 		nodeProcess.exitCode = exitCode;
-		// A pipe may still hold the events above: exit once they are written, or after a second.
-		nodeProcess.stdout.write("", () -> nodeProcess.exit(exitCode));
+		// A pipe may still hold the events above (stdout) or the warning (stderr, without --json): exit once both are
+		// written, or after a second.
+		var unwritten = 2;
+		final written = () -> {
+			unwritten--;
+			if (unwritten == 0) {
+				nodeProcess.exit(exitCode);
+			}
+		};
+		nodeProcess.stdout.write("", written);
+		nodeProcess.stderr.write("", written);
 		Timer.delay(() -> nodeProcess.exit(exitCode), 1000);
 	}
 

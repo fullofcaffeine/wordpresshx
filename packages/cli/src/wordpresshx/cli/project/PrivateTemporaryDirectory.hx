@@ -7,10 +7,10 @@ import js.node.fs.Stats;
 import wordpresshx.cli.NodeGlobals;
 
 /**
-	A private directory that `wphx dev` keeps in the system temporary
-	directory for as long as it runs, such as a compile server's directory,
-	and the removal of those that an earlier `wphx dev` left because it ended
-	without its shutdown (SIGKILL, a crash).
+	A private directory that wphx makes in the system temporary directory,
+	for one build step or for as long as `wphx dev` runs (a compile server's
+	directory), and the removal of those that an earlier wphx left because it
+	ended without its cleanup (SIGKILL, a crash).
 
 	The name records the process that made it: `<prefix><process ID>-<six
 	random characters>`. `removeStale` removes a directory with one of the
@@ -18,17 +18,22 @@ import wordpresshx.cli.NodeGlobals;
 	inside it), belongs to this user and is closed to others (outside Windows,
 	where the temporary directory belongs to the user), and is stale: the
 	process its name records has ended, or its name records no process (as
-	wphx named them before) and it is older than an hour, so that a running
-	older wphx keeps its directory.
+	wphx named them before) and it is older than a day, so that a running
+	older wphx is unlikely to lose its directory (it would recover: a
+	compile server whose directory is gone is replaced).
 **/
 class PrivateTemporaryDirectory {
-	static inline final UNRECORDED_STALE_AFTER_MS = 3600000;
+	static inline final UNRECORDED_STALE_AFTER_MS = 86400000;
 	static final RECORDED = ~/^([1-9][0-9]{0,9})-[A-Za-z0-9]{6}$/;
 	static final UNRECORDED = ~/^[A-Za-z0-9]{6}$/;
 
-	/** A new directory `<prefix><process ID>-XXXXXX`, mode 0700, in the system temporary directory. */
-	public static function create(prefix:String):String {
-		return Fs.mkdtempSync(Path.join(Os.tmpdir(), prefix + Std.string(NodeGlobals.process().pid) + "-"));
+	/**
+		A new directory `<prefix><process ID>-XXXXXX`, mode 0700, in the system
+		temporary directory, named through `parent` when given (the real path of
+		the same directory).
+	**/
+	public static function create(prefix:String, ?parent:String):String {
+		return Fs.mkdtempSync(Path.join(parent == null ? Os.tmpdir() : parent, prefix + Std.string(NodeGlobals.process().pid) + "-"));
 	}
 
 	/** Remove this user's stale directories with one of `prefixes` from the system temporary directory; a failure leaves the rest for the next start. */

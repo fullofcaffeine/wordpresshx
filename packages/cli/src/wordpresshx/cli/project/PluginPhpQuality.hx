@@ -22,7 +22,9 @@ import wordpresshx.cli.scaffold.ScaffoldJson;
 
 /** Run the pinned generated-PHP gate without project-authored PHP configuration. */
 class PluginPhpQuality {
-	static inline final TEMPORARY_PREFIX = "wordpresshx-plugin-quality-";
+	/** The start of its temporary directories' names (PrivateTemporaryDirectory). */
+	public static inline final TEMPORARY_PREFIX = "wordpresshx-plugin-quality-";
+
 	static inline final TOOL_DIRECTORY = "php-quality";
 	static inline final POLICY_ID = "wp70-release-generated-php-v1";
 	static inline final RECEIPT_SCHEMA = "wordpress-hx.php-quality-run.v1";
@@ -61,7 +63,7 @@ class PluginPhpQuality {
 		if (reused != null) {
 			return reused;
 		}
-		final temporaryRoot = Fs.mkdtempSync(Path.join(Os.tmpdir(), TEMPORARY_PREFIX));
+		final temporaryRoot = PrivateTemporaryDirectory.create(TEMPORARY_PREFIX);
 		try {
 			final pluginRoot = stage(temporaryRoot, emission);
 			final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("php", [Path.join(gate.toolRoot, "run.php"), pluginRoot], {
@@ -136,7 +138,7 @@ class PluginPhpQuality {
 	public static function startDeferred(context:ProjectContext, deferred:DeferredPhpQuality, done:DeferredPhpQualityOutcome->Void):DeferredPhpQualityRun {
 		final gate = deferred.gate;
 		final emission = deferred.emission;
-		final temporaryRoot = Fs.mkdtempSync(Path.join(Os.tmpdir(), TEMPORARY_PREFIX));
+		final temporaryRoot = PrivateTemporaryDirectory.create(TEMPORARY_PREFIX);
 		final pluginRoot = stage(temporaryRoot, emission);
 		// run.php and the tools it starts create their own temporary files (a formatter copy of the PHP, the PHPStan
 		// autoloader, PHPCS caches) below TMPDIR; pointing it into this run's private directory removes them with it, also
@@ -260,7 +262,7 @@ class PluginPhpQuality {
 		if (files.length == 0) {
 			return;
 		}
-		final temporaryRoot = Fs.mkdtempSync(Path.join(Os.tmpdir(), TEMPORARY_PREFIX));
+		final temporaryRoot = PrivateTemporaryDirectory.create(TEMPORARY_PREFIX);
 		try {
 			for (file in files) {
 				write(temporaryRoot, file.relativePath, file.bytes);
@@ -278,6 +280,7 @@ class PluginPhpQuality {
 							"Put PHP 8 on PATH as `php` (the PHP that also runs the PHP quality gate), then save again. Nothing was published; the last plugin stays live."
 						]);
 				}
+				CompileInterrupted.check(result, "the PHP syntax check (php -l)", "format-and-static-check");
 				if (result.status != 0) {
 					final transcript = StringTools.trim(Std.string(result.stdout) + "\n" + Std.string(result.stderr));
 					final redacted = StringTools.replace(transcript, Path.join(temporaryRoot, file.relativePath), file.relativePath);

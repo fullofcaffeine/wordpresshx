@@ -4,6 +4,12 @@ import js.Syntax;
 import js.node.ChildProcess;
 import js.node.ChildProcess.ChildProcessSpawnSyncResult;
 
+/** A process of a process group, as `ps` lists it. **/
+typedef GroupMember = {
+	final pid:Int;
+	final command:String;
+}
+
 /** Whether a process that a lease or lock file names still runs. **/
 class ProcessLiveness {
 	/**
@@ -26,11 +32,12 @@ class ProcessLiveness {
 	}
 
 	/**
-		The command lines of the processes in process group `group`, as `ps`
-		lists them (POSIX), or null when `ps` cannot list them.
+		The processes of process group `group` with their command lines, as
+		`ps` lists them in full width (POSIX), or null when `ps` cannot list
+		them.
 	**/
-	public static function groupCommands(group:Int):Null<Array<String>> {
-		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("ps", ["-A", "-o", "pgid=", "-o", "args="], {
+	public static function groupMembers(group:Int):Null<Array<GroupMember>> {
+		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("ps", ["-A", "-ww", "-o", "pid=", "-o", "pgid=", "-o", "args="], {
 			encoding: "utf8",
 			shell: false,
 			stdio: ["ignore", "pipe", "ignore"],
@@ -39,10 +46,16 @@ class ProcessLiveness {
 		if (result.error != null || result.status != 0) {
 			return null;
 		}
-		final line = ~/^\s*([0-9]+)\s+(.*)$/;
-		return [
-			for (text in Std.string(result.stdout).split("\n"))
-				if (line.match(text) && Std.parseInt(line.matched(1)) == group) line.matched(2)
-		];
+		final line = ~/^\s*([0-9]+)\s+([0-9]+)\s+(.*)$/;
+		final members:Array<GroupMember> = [];
+		for (text in Std.string(result.stdout).split("\n")) {
+			if (line.match(text) && Std.parseInt(line.matched(2)) == group) {
+				final pid = Std.parseInt(line.matched(1));
+				if (pid != null) {
+					members.push({pid: pid, command: line.matched(3)});
+				}
+			}
+		}
+		return members;
 	}
 }

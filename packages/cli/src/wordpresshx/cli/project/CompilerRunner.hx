@@ -130,7 +130,7 @@ class CompilerRunner {
 		final interruption = CompileInterrupted.signalOf(result);
 		if (interruption != null) {
 			PluginMacroRuntime.discard(invocation);
-			throw new CompileInterrupted(interruption);
+			throw new CompileInterrupted("the typing compile", interruption, "haxe-typing-and-plan");
 		}
 		if (result.status != 0) {
 			final raw = Std.string(result.stderr);
@@ -158,12 +158,15 @@ class CompilerRunner {
 	**/
 	public static function compileHaxe(session:Null<CompileServerSession>, arguments:Array<String>, cwd:String, timeout:Int):ChildProcessSpawnSyncResult {
 		final haxe = session == null ? "haxe" : session.haxe;
-		return ChildProcess.spawnSync(haxe, session == null ? arguments : ["--connect", Std.string(session.port)].concat(arguments), {
-			cwd: cwd,
-			encoding: "utf8",
-			timeout: timeout,
-			stdio: ["ignore", "pipe", "pipe"]
-		});
+		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(haxe,
+			session == null ? arguments : ["--connect", Std.string(session.port)].concat(arguments), {
+				cwd: cwd,
+				encoding: "utf8",
+				timeout: timeout,
+				stdio: ["ignore", "pipe", "pipe"]
+			});
+		CompileInterrupted.check(result, "a Haxe compile of this build", "haxe-typing-and-plan");
+		return result;
 	}
 
 	public static function version(command:String):Null<String> {

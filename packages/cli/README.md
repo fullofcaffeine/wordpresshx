@@ -736,28 +736,33 @@ again after a failure, and a change of the pinned WordPress or MariaDB image.
 
 - **Ctrl-C, SIGTERM, or closing the terminal.** `wphx dev` stops its
   services (each service's whole process tree; for the WordPress site,
-  `docker compose down`, which keeps a kept site's volumes), then its compile
-  server, and removes the server's lease (`.wphx/runtime/compiler-server.json`)
-  and its two temporary directories. It exits 130 after Ctrl-C (SIGINT, or
-  Ctrl-Break on Windows), 143 after SIGTERM and 129 after SIGHUP. When a
-  terminal closes, the shell sends SIGHUP to every process of the job.
-  `docker compose up` then ends at once and leaves the containers running, so
-  `wphx dev` runs `docker compose down` itself. Its output can no longer be
-  written by then; a write that fails because the terminal or the reader of a
-  pipe has gone also makes it stop this way.
-- **Ctrl-C during a build.** A terminal's Ctrl-C also reaches the running Haxe
-  compile. The build stops at once, with `WPHX2105`, and the shutdown follows.
-  A build runs synchronously, so a signal sent to the `wphx dev` process
-  alone (`kill -INT <pid>`) takes effect when the running compile ends; each
-  compile has a time limit of 120 s.
-- **A second Ctrl-C** (or SIGTERM) while the shutdown waits stops every
-  process that `wphx dev` started at once with SIGKILL, prints `WPHX2106`
-  with what may still run, and exits. The shutdown can wait up to 3 s for a
-  service that ignores SIGTERM, and up to 10 s for `docker compose down`.
-  Only a WordPress site's containers can remain; the message gives the command
-  that stops them. The next `wphx dev` in the project replaces the containers
-  of a kept site. The containers and volumes of a `Dev.wordpress()` site
-  remain until `docker compose --project-name <site> down --volumes`.
+  `docker compose down`, which keeps a kept site's volumes) and, at the same
+  time, its compile server. It removes the server's lease
+  (`.wphx/runtime/compiler-server.json`) and its temporary directories. It
+  exits 130 after Ctrl-C (SIGINT, or Ctrl-Break on Windows), 143 after
+  SIGTERM and 129 after SIGHUP. When a terminal closes, the shell sends SIGHUP
+  to every process of the job. `docker compose up` then ends at once and
+  leaves the containers running, so `wphx dev` runs `docker compose down`
+  itself. Its output can no longer be written by then; a write that fails
+  because the terminal or the reader of a pipe has gone also makes it stop
+  this way.
+- **Ctrl-C during a build.** A terminal's Ctrl-C also reaches the step of the
+  build that runs: a Haxe compile (typing, editor, markup or private PHP) or
+  `php -l`. The build stops at once with `WPHX2105`, which names that step,
+  publishes nothing, and the shutdown follows. A build runs synchronously,
+  so a signal sent to the `wphx dev` process alone (`kill -INT <pid>`) takes
+  effect only when the running step ends; each step has a time limit (120 s
+  for the typing compile).
+- **Ctrl-C during the shutdown** (or SIGTERM, for example a second Ctrl-C)
+  stops every process that `wphx dev` started at once with SIGKILL: the
+  compile server's process group, each service's process tree, and a
+  background PHP quality gate or typing check. It prints `WPHX2106` with what
+  may still run, and exits. The shutdown can wait up to 3 s for a service
+  that ignores SIGTERM, and up to 10 s for `docker compose down`. Only a
+  WordPress site's containers can remain; the message gives the command that
+  stops them. The next `wphx dev` in the project replaces the containers of a
+  kept site. The containers and volumes of a `Dev.wordpress()` site remain
+  until `docker compose --project-name <site> down --volumes`.
 - **The compile server** runs in a process group of its own outside Windows,
   and every stop signals that whole group. `haxe` on PATH is often the Lix
   shim: a Node program that listens on the server's port and starts the real
@@ -767,34 +772,39 @@ again after a failure, and a change of the pinned WordPress or MariaDB image.
 - **`kill -9` or a crash.** Nothing runs the shutdown. Each external service
   stops anyway, because its service host stops the service's process tree
   when its connection to `wphx dev` closes. The compile server keeps running
-  until the next `wphx dev` in the project: that one finds it through the
-  lease and stops its process group with SIGKILL. It does so only while every
-  process of that group still runs with `--wait`, because once the server has
-  ended, its process ID can name a group of another program. A kept WordPress
-  site keeps running until the next `wphx dev` with services in the project,
-  which replaces its containers. A `Dev.wordpress()` site keeps running until
-  it is removed by hand, because its Compose project is named after the
-  process ID of the `wphx dev` that started it.
-- **Temporary directories.** While it runs, `wphx dev` keeps two private
-  directories in the system temporary directory:
-  `wordpresshx-compile-server-<process ID>-XXXXXX` for the compile server's
-  compiles and `wordpresshx-watch-probe-<process ID>-XXXXXX` for its watch
-  check. Each start of `wphx dev` removes those that a `wphx dev` which ended
-  without its shutdown left: a real directory (no link is followed, also not
-  inside it) that belongs to this user, is closed to others (mode `0700`) and
-  names a process that has ended. A directory named without a process ID, as
-  earlier versions of wphx named them, is removed once it is older than an
-  hour. The temporary directories that a single build makes and removes are
-  not covered.
+  until the next `wphx dev` in the project. That one finds it through the
+  lease and stops its process group with SIGKILL, but only while the group's
+  leader is still that server: the process the lease names, running with
+  `--wait <the lease's port>`. Once the server has ended, its process ID can
+  name a group of another program; when such a group still holds a process
+  that runs with `--wait`, `wphx dev` warns (`WPHX2100`) and gives the command
+  to stop it instead. A background PHP quality gate that was running finishes
+  or fails on its own. A kept WordPress site keeps running until the next
+  `wphx dev` with services in the project, which replaces its containers. A
+  `Dev.wordpress()` site keeps running until it is removed by hand, because
+  its Compose project is named after the process ID of the `wphx dev` that
+  started it.
+- **Temporary directories.** wphx makes its private directories in the
+  system temporary directory, named `wordpresshx-<kind>-<process ID>-XXXXXX`:
+  two for as long as `wphx dev` runs (`compile-server` for the compile
+  server's compiles and `watch-probe` for its watch check), and one for each
+  build step that needs one, such as the PHP quality gate. Each start of
+  `wphx dev` removes those that a wphx which ended without its cleanup left: a
+  real directory (no link is followed, also not inside it) that belongs to
+  this user, is closed to others (mode `0700`) and names a process that has
+  ended. A directory named without a process ID, as earlier versions of wphx
+  named them, is removed once it is older than a day.
 
 `packages/cli/scripts/test-dev-shutdown.py` checks this with the real Lix shim
-and Haxe 4.3.7: after `kill -9`, the next start stops the killed session's
-shim and real Haxe server and removes its directories, and removes stale
+and Haxe 4.3.7. After `kill -9`, the next start stops the killed session's
+shim and real Haxe server and removes its directories. It removes stale
 directories while it keeps a live one, a new one without a process ID, one
-that others may read, a link and, where `sudo -n` works, one of another user;
-Ctrl-C during a build whose macro sleeps for 60 s exits 130 within 15 s; and
-closing a pseudo-terminal with SIGHUP to the process group exits 129. Each
-time, no process of the server, no lease and no directory remains.
+that others may read, a link and, where `sudo -n` works, one of another user.
+Ctrl-C during a build whose macro sleeps for 60 s exits 130 within 15 s with
+`WPHX2105`. A stale lease that names another program's `--wait` process group
+leaves that group running, with `WPHX2100`. Closing a pseudo-terminal with
+SIGHUP to the process group exits 129. Each time, no process of the server,
+no lease and no directory of the session remains.
 `scripts/dev-loop/test-production.py` checks that a second Ctrl-C, while the
 shutdown waits for a service that ignores SIGTERM, exits within 2 s with
 `WPHX2106` and leaves no process of the service or the server, and that SIGHUP
@@ -802,7 +812,8 @@ to the process group stops both services and the server, with exit 129.
 `scripts/scaffold/test-plugin-production.py` sends SIGHUP to the process group
 of a session with a real WordPress 7.0 site: exit 129, the containers and
 network are gone, the volumes are kept and the lock is removed. Not tested:
-Windows, a second Ctrl-C with a real WordPress site, and `kill -9` with a
+Windows, Ctrl-C during a step of a build other than the typing compile, a
+forced exit with a real WordPress site, and `kill -9` with a
 `Dev.wordpress()` site.
 
 ### Project layout

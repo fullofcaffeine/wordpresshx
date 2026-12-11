@@ -96,7 +96,9 @@ private typedef PluginEditorScript = {
 	one writes (packages/cli/scripts/test-warm-editor.py).
 **/
 class PluginEditorBuild {
-	static inline final TEMPORARY_PREFIX = "wordpresshx-editor-";
+	/** The start of its temporary directories' names (PrivateTemporaryDirectory). */
+	public static inline final TEMPORARY_PREFIX = "wordpresshx-editor-";
+
 	static inline final SDK_DIRECTORY = "browser-sdk";
 
 	/** The exact profile's browser HXX data in the SDK: the base catalog and the catalogs layered on it. */
@@ -211,7 +213,8 @@ class PluginEditorBuild {
 			&& session.lixServer
 			&& sdkHaxeVersion(sdk) == LixHaxeBinary.lockedVersion(context) ? session : null;
 		// Genes refuses an output path below a symbolic link, such as macOS's /var/folders.
-		final root = server == null ? Fs.mkdtempSync(temporaryPrefix()) : Fs.realpathSync(server.directory("editor"));
+		final root = server == null ? PrivateTemporaryDirectory.create(TEMPORARY_PREFIX,
+			Fs.realpathSync(Os.tmpdir())) : Fs.realpathSync(server.directory("editor"));
 		final removable = server == null;
 		try {
 			final apiRoot = Path.join(root, "api");
@@ -348,6 +351,7 @@ class PluginEditorBuild {
 				"Install the exact Lix package and run lix download in the browser SDK's packages/gutenberg directory."
 			]);
 		}
+		CompileInterrupted.check(result, "the editor compile", "haxe-typing-and-plan");
 		if (result.status != 0) {
 			final errors = [
 				for (line in (Std.string(result.stderr) + "\n" + Std.string(result.stdout)).split("\n"))

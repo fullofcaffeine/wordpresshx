@@ -4,12 +4,13 @@ import js.node.ChildProcess.ChildProcessSpawnSyncResult;
 import wordpresshx.cli.CliFailure;
 
 /**
-	A Haxe compile of a build ended by a signal from outside wphx, not by its
-	time limit (which `spawnSync` reports as an error). Ctrl-C in a terminal
-	sends SIGINT to every process of the terminal's foreground job, so it ends
-	the running compile as well as `wphx dev`, whose own handler runs only
-	once the synchronous build returns. The build then stops at once: no
-	probe of the compile server, no direct compile in its place.
+	A step of a build (a Haxe compile, `php -l`) ended by a signal from
+	outside wphx, not by its time limit (which `spawnSync` reports as an
+	error). Ctrl-C in a terminal sends SIGINT to every process of the
+	terminal's foreground job, so it ends the running step as well as `wphx
+	dev`, whose own handler runs only once the synchronous build returns. The
+	build then stops at once, with this failure instead of the step's own
+	error: no probe of the compile server, no direct compile in its place.
 **/
 class CompileInterrupted extends CliFailure {
 	/**
@@ -19,9 +20,18 @@ class CompileInterrupted extends CliFailure {
 	**/
 	static final BREAK_LINES = ["Stdlib.Sys.Break", "Fatal error: exception Stdlib.Sys.Break"];
 
-	public function new(signal:String) {
-		super("WPHX2105", "the Haxe compile of this build was stopped by " + signal + "; the last published generation stays live", 130,
-			"haxe-typing-and-plan", null, ["No action required: the next build compiles again."]);
+	/** `step` names what stopped, such as "the typing compile"; `stage` is the build stage it belongs to. */
+	public function new(step:String, signal:String, stage:String) {
+		super("WPHX2105", step + " was stopped by " + signal + "; nothing was published, and the last published generation stays live", 130, stage, null,
+			["No action required: the next build runs it again."]);
+	}
+
+	/** Throw when a signal from outside ended `step` of the build (`signalOf`). */
+	public static function check(result:ChildProcessSpawnSyncResult, step:String, stage:String):Void {
+		final signal = signalOf(result);
+		if (signal != null) {
+			throw new CompileInterrupted(step, signal, stage);
+		}
 	}
 
 	/** The signal from outside that ended the compile of `result`, or null. */

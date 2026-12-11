@@ -51,6 +51,9 @@ class RunningService {
 	/** Whether `stop` has finished, cleanup included. */
 	var stopped = false;
 
+	/** Whether `forceStop` ran: wphx dev exits, and the process's end starts no cleanup and reports nothing. */
+	var forced = false;
+
 	var stopCallback:Null<Void->Void>;
 	var stopReason = "stopped";
 	var stopTimer:Null<Timer>;
@@ -169,6 +172,7 @@ class RunningService {
 		would have stopped and may still run, unless that cleanup has finished.
 	**/
 	public function forceStop():Null<String> {
+		forced = true;
 		stopping = true;
 		if (stopTimer != null) {
 			stopTimer.stop();
@@ -199,7 +203,7 @@ class RunningService {
 	}
 
 	function processError(_:Error):Void {
-		if (stopping || failureReported) {
+		if (forced || stopping || failureReported) {
 			return;
 		}
 		failureReported = true;
@@ -207,7 +211,7 @@ class RunningService {
 	}
 
 	function processHostMessage(message:String):Void {
-		if (message != ServiceHost.PAYLOAD_EXITED && message != ServiceHost.PAYLOAD_FAILED) {
+		if (forced || message != ServiceHost.PAYLOAD_EXITED && message != ServiceHost.PAYLOAD_FAILED) {
 			return;
 		}
 		alive = false;
@@ -223,6 +227,9 @@ class RunningService {
 	}
 
 	function processExit(code:Int, signal:String):Void {
+		if (forced) {
+			return;
+		}
 		hostAlive = false;
 		alive = false;
 		if (stopping) {
