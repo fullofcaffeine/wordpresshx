@@ -319,9 +319,10 @@ def run(root: Path) -> dict[str, object]:
         assert (generations / "current").read_text() == live + "\n"
         link = docker("exec", container, "readlink", f"/var/www/html/wp-content/plugins/{SLUG}").stdout.strip()
         assert link == f"{CONTAINER_ROOT}/{live}", link
-        # No temporary link is left in the plugins folder.
+        # No temporary link is left in the plugins folder, only the lock that the link changes take.
         listing = docker("exec", container, "ls", "-A", "/var/www/html/wp-content/plugins").stdout.split()
-        assert SLUG in listing and not [name for name in listing if name.startswith(".")], listing
+        assert SLUG in listing and f".{SLUG}.lock" in listing, listing
+        assert not [name for name in listing if name.startswith(".") and name != f".{SLUG}.lock"], listing
         # Apache serves the plugin's static files through the link, from the live copy.
         with urllib.request.urlopen(f"{url}wp-content/plugins/{SLUG}/block.json", timeout=10) as response:
             assert json.loads(response.read()) == {"marker": f"g{PUBLISHES}"}

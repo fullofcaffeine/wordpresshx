@@ -747,21 +747,49 @@ each file. Then it writes the name of the copy to
 The site's containers see `.wphx/runtime/<site>.plugin/` read-only at
 `/opt/wordpresshx/plugin`. In the container, `wp-content/plugins/<slug>` is a
 symbolic link. Before WordPress loads plugins, the reload mu-plugin points the
-link at the copy that `current` names. PHP resolves the link once for each
-request, so each request loads all plugin files from one copy:
+link at the copy that `current` names. Requests change the link one at a time,
+under a lock (`wp-content/plugins/.<slug>.lock`), and each reads `current`
+again while it holds the lock, so a request that read an older name cannot
+point the link back. PHP resolves the link once for each request, so each
+request loads all plugin files from one copy:
 
-- **One generation per request.** A request runs the whole previous generation
-  or the whole new one, never a mix.
+- **One generation per request.** The PHP that a request loads with `include`
+  or `require`, and the files it opens through `__DIR__` or `__FILE__`, come
+  from the whole previous generation or the whole new one, never a mix. A
+  path built from `WP_PLUGIN_DIR` (`WP_PLUGIN_DIR . '/<slug>/...'`) goes
+  through the link again, so a `file_exists()` or a file read on it can see a
+  copy that became live after the request started.
 - **A failed copy changes nothing.** If the copy fails, for example because the
   disk is full, `current` still names the previous copy and the site runs it.
   `wphx dev` reports `WPHX2335` and does not ask the browser to reload. It
   tries again after its next build, also a build that leaves the plugin's
   files as they were, so after you fix the cause, save a change. Saving a file
   without a change starts no build.
-- **An ordinary linked plugin.** WordPress supports plugins whose folder is a
-  symbolic link. `plugin_basename()`, `plugins_url()` and activation hooks use
-  `<slug>/<slug>.php`, as for an installed plugin, and Apache serves the
-  plugin's scripts and styles through the link.
+- **A linked plugin.** WordPress supports plugins whose folder is a symbolic
+  link: it records where the link points (`$wp_plugin_paths`), so
+  `plugin_basename()`, `plugins_url()` and activation hooks give
+  `<slug>/<slug>.php` and `/wp-content/plugins/<slug>/...`, and Apache serves
+  the plugin's scripts and styles through the link. Generated WordPressHx code
+  is not affected by the differences below: it requires its files relative to
+  `__DIR__`, and passes `__DIR__`-based paths only to WordPress functions that
+  map them back (`register_block_type()`, `plugins_url()`,
+  `register_activation_hook()` and the like).
+- **What differs from an installed plugin.** Hand-written PHP in the plugin, or
+  code that inspects it, can notice:
+  - `__FILE__` and `__DIR__` are `/opt/wordpresshx/plugin/g-<digest>/...`,
+    outside `WP_PLUGIN_DIR`, and change with every publish;
+  - `basename(__DIR__)` in the main file is `g-<digest>`, not the slug;
+  - `dirname(__DIR__)` in the main file is not the plugins folder, so a path
+    such as `__DIR__ . '/../other-plugin'` does not exist;
+  - a URL made with `str_replace(WP_CONTENT_DIR, WP_CONTENT_URL, __DIR__)` is
+    wrong;
+  - an absolute path stored in an option, a transient or the arguments of a
+    cron event stops working a minute after the next publish, when its copy
+    is removed;
+  - `debug.log`, stack traces and Xdebug path mappings show the copy's path,
+    which changes with every publish;
+  - Delete in wp-admin's plugin list fails, because the copies are mounted
+    read-only.
 - **PHP's caches.** For each request, the mu-plugin also clears PHP's path
   cache and sets `opcache.revalidate_path`. Without them, PHP would keep using
   an older copy: each Apache worker for up to two minutes, and opcache's
@@ -788,6 +816,11 @@ request, so each request loads all plugin files from one copy:
   into a kept site, and Docker left an empty `wp-content/plugins/<slug>` folder
   in the site's `wp-content` volume. The mu-plugin replaces that empty folder
   with the link. If the folder holds files, the installer stops and names it.
+- **Going back to an earlier wphx.** The site's `wp-content` volume now holds
+  the link `wp-content/plugins/<slug>`, which points into `/opt/wordpresshx/`.
+  An earlier wphx mounts the plugin folder at that path and will probably fail
+  to start the site. Start it with `wphx dev --fresh`, which deletes the
+  site.
 
 `packages/cli/scripts/test-dev-plugin-generations.py` checks this. It runs the
 copy code of `wphx dev` and the real mu-plugin, and serves requests without

@@ -254,9 +254,14 @@ unbounded watcher or inherit a developer's compilation server.
 
 ### Publishing into the running site
 
-Decision (`wordpresshx-sdk-plan.6.8`): a request to the development site sees
-either the complete previous plugin generation or the complete new one, never
-a mix, and a failed publish leaves the previous generation live.
+Decision (`wordpresshx-sdk-plan.6.8`): the plugin code that a request to the
+development site loads with `include` or `require`, and the plugin files it
+opens through `__DIR__` or `__FILE__`, come either all from the previous
+generation or all from the new one, never a mix; a failed publish leaves the
+previous generation live. A path that a request builds from `WP_PLUGIN_DIR`
+(`WP_PLUGIN_DIR . '/<slug>/...'`) goes through the link again, so a
+`file_exists()` or file read on it can see a copy that became live after the
+request started.
 
 The ownership transaction replaces the files of `build/wordpress/<slug>/` one
 at a time; its manifest is the commit marker, not a moment that readers can
@@ -274,7 +279,10 @@ with one rename. The containers mount that directory read-only at
 `/opt/wordpresshx/plugin`. In the container, `wp-content/plugins/<slug>` is a
 symbolic link; the development MU adapter, which WordPress loads before
 plugins, points it at the copy that `current` names, clears PHP's realpath
-cache and sets `opcache.revalidate_path`. PHP resolves the link once per
+cache and sets `opcache.revalidate_path`. Requests change the link one at a
+time under an exclusive `flock` of `wp-content/plugins/.<slug>.lock`, each
+from a read of `current` made while it holds the lock; `current` only moves
+forward, so a request that read an older name cannot point the link back. PHP resolves the link once per
 request and gives every file the copy's real path (`__DIR__`, realpath cache,
 opcache keys), so a request loads one copy throughout. WordPress supports
 symbolically linked plugins (`wp_register_plugin_realpath`), so plugin
@@ -304,10 +312,16 @@ Rejected, with the evidence that decided:
   file sharing keeps the replaced link, and `readlink` returns `EINVAL` until
   the folder is listed again. Replaced regular files are visible at once, which
   is why `current` is a file and the link lives in the container.
-- A stable loader file that requires the live generation: the plugin's
-  `__FILE__` would point into the generation folder, which changes
-  `plugin_basename()`, asset URLs and activation hook names from what an
-  installed plugin has.
+- A stable loader file at `wp-content/plugins/<slug>/<slug>.php` that requires
+  the live generation. The plugin's `__FILE__` points into the generation
+  folder in the chosen design too; the difference is what maps it back.
+  WordPress registers a realpath mapping (`wp_register_plugin_realpath`) only
+  for a plugin whose folder or main file is a link, so with a regular loader
+  file `plugin_basename()`, `plugins_url()` and activation hook names computed
+  from the real code's `__FILE__` would no longer be `<slug>/...`. The loader
+  would also have to repeat the plugin header, and the assets would need URLs
+  inside the generation folder, where the linked folder lets Apache serve them
+  at the installed URLs.
 - A maintenance or lock signal during the swap: it does not stop requests that
   started before the signal, and opcache still revalidates files one at a time.
 

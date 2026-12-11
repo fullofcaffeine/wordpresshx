@@ -1423,6 +1423,40 @@ def reject_unowned_plugin_entry(
         unowned.unlink()
 
 
+# A page in the site's document root that loads WordPress and asks it for a plugin file's URL the way
+# generated code does for the scripts it enqueues: plugins_url($file, dirname(__DIR__) . '/<slug>.php')
+# from the plugin's includes/ folder, whose __DIR__ is the real path inside the live copy.
+PLUGIN_URL_PROBE = r"""<?php
+require __DIR__ . '/wp-load.php';
+$includes = realpath(WP_PLUGIN_DIR . '/typed-news/includes');
+$main = dirname($includes) . '/typed-news.php';
+header('Content-Type: application/json');
+echo json_encode(['main' => $main, 'basename' => plugin_basename($main), 'url' => plugins_url('includes/autoload.php', $main)]);
+"""
+
+
+def assert_plugin_url_served(wordpress_container: str, origin: str) -> None:
+    """WordPress maps the live copy's real paths back to wp-content/plugins/typed-news/, and Apache serves that URL through the link."""
+    probe = "/var/www/html/wordpresshx-plugin-url-probe.php"
+    subprocess.run(
+        ["docker", "exec", "-i", wordpress_container, "sh", "-c", f"cat >{probe} && chmod 0644 {probe}"],
+        input=PLUGIN_URL_PROBE,
+        text=True,
+        check=True,
+    )
+    try:
+        status, body = http_get(origin + "/wordpresshx-plugin-url-probe.php")
+        assert status == 200, (status, body)
+        mapped = json.loads(body)
+        assert re.fullmatch(r"/opt/wordpresshx/plugin/g-[0-9a-f]{16}/typed-news\.php", mapped["main"]), mapped
+        assert mapped["basename"] == "typed-news/typed-news.php", mapped
+        assert mapped["url"] == origin + "/wp-content/plugins/typed-news/includes/autoload.php", mapped
+        assert http_get(mapped["url"])[0] == 200
+        assert http_get(origin + "/wp-content/plugins/typed-news/includes/missing.php")[0] == 404
+    finally:
+        subprocess.run(["docker", "exec", wordpress_container, "rm", "-f", probe], check=True)
+
+
 def assert_live_copy(generations: Path, plugin: Path, wordpress_container: str) -> str:
     """The copy that `current` names holds exactly the published plugin, and the site links its plugin folder to it."""
     name = (generations / "current").read_text()
@@ -1893,6 +1927,7 @@ def real_wordpress_dev_cycle(
         assert len(container_ids) == 3
         wordpress_container = compose_project + "-wordpress-1"
         initial_copy = assert_live_copy(generations, plugin, wordpress_container)
+        assert_plugin_url_served(wordpress_container, ready_url.rstrip("/"))
         assert len(docker_resource_ids(compose_project, "network")) == 1
         assert len(docker_resource_ids(compose_project, "volume")) >= 1
         volume_names = container_volume_names(container_ids)
