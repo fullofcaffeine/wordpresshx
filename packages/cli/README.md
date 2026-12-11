@@ -975,11 +975,15 @@ What works, checked with the requests that the extension sends:
 
 - in `Site.hx` and other server code, through `server.hxml`: hover on hooks,
   callbacks, route handlers and `Priority` constants, completion after
-  `Hook.` and `Hooks.` and of the option names of `WordPress.plugin`,
-  signature help inside `Hook.filter(`, go to definition and usages, and
-  diagnostics: none on a correct plugin, and a mistake such as a filter
-  callback without the filtered value shown as its `WPHX7117` error at the
-  callback, also through one Haxe compile server as the extension keeps;
+  `Hook.`, `Hooks.` and `CoreHooks.` and of the option names of
+  `WordPress.plugin`, signature help inside `Hook.filter(`, go to definition
+  and usages, and diagnostics: none on a correct plugin, and a mistake such
+  as a filter callback without the filtered value shown as its `WPHX7117`
+  error at the callback, also through one Haxe compile server as the
+  extension keeps. Completion after `CoreHooks.`, with its 1,494 fields,
+  answered in under 1 s warm through a compile server at a load average of
+  about 40; the extension asks for the documentation of the item that it
+  shows with a request of its own;
 - in the editor package, through `editor.hxml`: hover and completion
   outside HXX markup, such as on a block view's `props` or a sidebar view's
   state, and no false diagnostics, also in a plugin with a sidebar and no
@@ -1040,8 +1044,9 @@ and the usages of a name. Inside `WordPress.plugin` they answer in the
 - Hover on the hook or the callback of any `hooks` entry shows its type,
   as on a route handler or a sanitize method.
 - Completion after `Hooks.` lists the hook fields, also in an entry that
-  has no callback yet. Completion in the options object lists the options
-  that it does not set yet.
+  has no callback yet, and completion after `CoreHooks.` the core hook
+  fields. Completion in the options object lists the options that it does
+  not set yet.
 - Signature help inside `Hook.filter(` shows the parameters and the
   documentation of `Hook.filter`.
 - Go to definition and the usages of a callback or of a `Priority`
@@ -1553,6 +1558,11 @@ WordPress.plugin({
 Each field's documentation, which an editor shows during completion, gives
 the docblock's summary, the call with its documented types and source line,
 and the arguments that the contract leaves out and why.
+
+`CoreHooks` is an abstract that holds only these static fields, not a class.
+Haxe 4.3.7 copies the whole class that owns a field, with every field and
+its documentation, into each completion item that it details; for a class
+with this many fields, completion after `CoreHooks.` did not answer.
 
 **What the contracts are worth.** Contracts are core's docblocks, narrowed
 where core was seen or read to pass another type. An `Int` argument also

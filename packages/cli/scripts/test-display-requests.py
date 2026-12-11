@@ -29,6 +29,11 @@ below:
 - completion after `Hook.`, after `Hooks.` in the hook of an entry whose
   callback follows, in an entry being typed that has no callback yet, and
   of the option names of `WordPress.plugin`;
+- completion after `CoreHooks.`, the 1,494 generated core hook fields,
+  within CORE_HOOKS_BOUND seconds: a few hand-picked fields, and none of the
+  lists that the macro reads. While `CoreHooks` was a class, Haxe 4.3.7 put
+  the whole class into each item, and this request did not answer in 30
+  minutes;
 - signature help inside `Hook.filter(`, in a written entry and in one being
   typed;
 - go-to-definition of a callback and of a hook field;
@@ -81,9 +86,15 @@ the JSON-RPC answer instead of a failed compile.
 Then the same configuration is asked through one Haxe compile server, which
 the VS Code Haxe extension keeps: diagnostics find nothing, then the
 WPHX7117 error of a mistake that is only in the request (not on disk), a
-hover after it, nothing again, and completion after `Hook.`. Without
-`wordpress-hx-ide`, Haxe 4.3.7 answers that diagnostics request through a
-compile server with no output at all.
+hover after it, nothing again, completion after `Hook.`, and completion
+after `CoreHooks.` within the bound. Without `wordpress-hx-ide`, Haxe 4.3.7
+answers that diagnostics request through a compile server with no output
+at all. Last, the server gets the `initialize` request that the extension
+(vshaxe 2.34.1) sends when it starts one: completion items then come without
+their documentation, at most 1,000 of them, filtered by what is typed, and
+the editor asks for one item's documentation when it shows the item. So
+completion after `CoreHooks.theC` must list `theContent` within the bound,
+and resolving that item must give the summary of its WordPress docblock.
 
 scripts/examples/test-first-vertical-build.py asks Recipe Cards through each
 of its three configurations after `wphx build`, with `Requests` from here.
@@ -93,8 +104,10 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -139,6 +152,19 @@ FILTER_SIGNATURE = (
 HOOK_MEMBERS = {"action", "filter", "declareAction", "declareFilter"}
 HOOKS_MEMBERS = {"init", "theTitle", "restApiInit", "adminMenu", "adminInit", "contracts"}
 BLOCKS_MEMBERS = {"dynamicBlock", "staticBlock", "deprecated"}
+
+# Fields of CoreHooks, picked by hand from WordPress 7.0 core hooks: the_content, save_post, excerpt_length and
+# wp_head, and two reviewed hooks of Hooks. The lists that the macro reads are `@:noCompletion`.
+CORE_HOOKS_SAMPLE = {"theContent", "savePost", "excerptLength", "wpHead", "theTitle", "init"}
+CORE_HOOKS_HIDDEN = {"refusedFilters", "overriddenFilters", "filtersWithoutContract", "actionsWithoutContract"}
+# Seconds that completion after `CoreHooks.` may take. It took about 2 s at a load average of 40 on a 12-core Mac; the
+# bound only has to tell that from no answer on a slow CI runner.
+CORE_HOOKS_BOUND = 60.0
+# The summary of the_content's docblock in WordPress 7.0, wp-includes/post-template.php.
+THE_CONTENT_SUMMARY = "Filters the post content."
+# The `initialize` parameters of the VS Code Haxe extension (vshaxe 2.34.1) with its default settings, less `exclude`,
+# the packages that toplevel completion leaves out.
+EXTENSION_INITIALIZE = {"supportsResolve": True, "maxCompletionItems": 1000}
 
 # PluginOptions in WordPress.hx, less `hooks`, `routes`, `settings` and `onActivate`, which Site.hx sets.
 OTHER_OPTIONS = {
@@ -292,14 +318,23 @@ class Requests:
     def __init__(self) -> None:
         self.failures: list[str] = []
 
-    def run(self, compile: Compile, display: str, retype: bool = True) -> subprocess.CompletedProcess[str]:
+    def run(self, compile: Compile, display: str, retype: bool = True, timeout: float = 600) -> subprocess.CompletedProcess[str]:
+        """One request; past `timeout` seconds it raises subprocess.TimeoutExpired."""
         command = [compile.haxe, *compile.arguments(retype), "--display", display]
-        return subprocess.run(command, capture_output=True, text=True, cwd=compile.cwd, timeout=600)
+        # In its own process group, all of which a timeout stops: lix's `haxe` is a Node script that starts Haxe.
+        process = subprocess.Popen(command, cwd=compile.cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+        try:
+            stdout, stderr = process.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.communicate()
+            raise
+        return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
 
     def rpc(
-        self, compile: Compile, method: str, offset: int | None = None, contents: str | None = None, retype: bool = True
+        self, compile: Compile, method: str, offset: int | None = None, contents: str | None = None, retype: bool = True, timeout: float = 600
     ) -> tuple[object, str]:
-        """The result of one JSON-RPC request, or None and Haxe's output when the request failed."""
+        """The result of one JSON-RPC request about the file asked about, or None and Haxe's output when the request failed."""
         params: dict[str, object] = {"file": str(compile.file)}
         if offset is not None:
             params["offset"] = offset
@@ -307,7 +342,11 @@ class Requests:
             params["contents"] = contents
         if method in ("display/completion", "display/signatureHelp"):
             params["wasAutoTriggered"] = False
-        result = self.run(compile, json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}), retype)
+        return self.call(compile, method, params, retype, timeout)
+
+    def call(self, compile: Compile, method: str, params: dict[str, object], retype: bool = True, timeout: float = 600) -> tuple[object, str]:
+        """The result of one JSON-RPC request, or None and Haxe's output when the request failed."""
+        result = self.run(compile, json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}), retype, timeout)
         # Haxe writes the JSON-RPC answer on stderr.
         try:
             answer = json.loads(result.stderr)
@@ -352,6 +391,39 @@ class Requests:
         result, output = self.rpc(compile, "display/completion", offset, contents)
         actual = None if result is None else {item["args"]["field"]["name"] for item in result["items"] if item["kind"] == "ClassField"}
         self.expect(name, actual, expected, output)
+
+    def core_completion(self, compile: Compile, name: str, offset: int) -> None:
+        """Completion after `CoreHooks.` within CORE_HOOKS_BOUND seconds: the hand-picked fields, and none of the hidden lists."""
+        started = time.monotonic()
+        try:
+            result, output = self.rpc(compile, "display/completion", offset, timeout=CORE_HOOKS_BOUND)
+        except subprocess.TimeoutExpired:
+            self.failures.append(f"{name}: no answer within {CORE_HOOKS_BOUND:.0f} s")
+            print(f"✗ {name}")
+            return
+        names = None if result is None else {item["args"]["field"]["name"] for item in result["items"] if item["kind"] == "ClassField"}
+        actual = None if names is None else {"missing": sorted(CORE_HOOKS_SAMPLE - names), "hidden": sorted(CORE_HOOKS_HIDDEN & names)}
+        self.expect(f"{name} ({time.monotonic() - started:.1f} s)", actual, {"missing": [], "hidden": []}, output)
+
+    def extension_completion(self, compile: Compile, name: str, offset: int, field: str, summary: str) -> None:
+        """
+        Completion after the extension's `initialize`, each request within CORE_HOOKS_BOUND seconds: it lists `field`,
+        and resolving that item, as the editor does when it shows the item, gives documentation that starts with `summary`.
+        """
+        started = time.monotonic()
+        try:
+            result, output = self.rpc(compile, "display/completion", offset, timeout=CORE_HOOKS_BOUND)
+            items = [] if result is None else [item for item in result["items"] if item["kind"] == "ClassField" and item["args"]["field"]["name"] == field]
+            resolved = None
+            if items:
+                resolved, output = self.call(compile, "display/completionItem/resolve", {"index": items[0]["index"]}, timeout=CORE_HOOKS_BOUND)
+        except subprocess.TimeoutExpired:
+            self.failures.append(f"{name}: no answer within {CORE_HOOKS_BOUND:.0f} s")
+            print(f"✗ {name}")
+            return
+        documentation = None if not isinstance(resolved, dict) else resolved["item"]["args"]["field"]["doc"]
+        actual = {"listed": bool(items), "documentation": None if documentation is None else documentation.strip().startswith(summary)}
+        self.expect(f"{name} ({time.monotonic() - started:.1f} s)", actual, {"listed": True, "documentation": True}, output)
 
     def signature(self, compile: Compile, name: str, offset: int, expected: tuple[str, int], contents: str | None = None) -> None:
         result, output = self.rpc(compile, "display/signatureHelp", offset, contents)
@@ -489,7 +561,8 @@ def check_hooks(requests: Requests, probe: Compile, plan: Path, prefix: str = ""
         HOOKS_MEMBERS,
         typing,
     )
-    unset = SOURCE.replace("\t\tonActivate: Titles.activate\n", "\t\tonActivate: Titles.activate,\n\t\t\n")
+    requests.core_completion(probe, prefix + "completion: after `CoreHooks.` in the 4th entry", at(ENTRY_4, "theContent", 0))
+    unset =SOURCE.replace("\t\tonActivate: Titles.activate\n", "\t\tonActivate: Titles.activate,\n\t\t\n")
     requests.completion(
         probe,
         prefix + "completion: the option names that WordPress.plugin does not set yet",
@@ -662,6 +735,17 @@ def check_compile_server(requests: Requests, project: Path) -> None:
         result, output = requests.rpc(compile, "display/diagnostics")
         requests.expect(prefix + "diagnostics: nothing again once the mistake is not in the editor", result, [], output)
         requests.completion(compile, prefix + "completion after `Hook.`", at(ENTRY_2, "filter(", 0), HOOK_MEMBERS)
+        requests.core_completion(compile, prefix + "completion after `CoreHooks.`", at(ENTRY_4, "theContent", 0))
+        # Last: the server keeps the setting for every later request, as the extension's server does.
+        result, output = requests.call(compile, "initialize", EXTENSION_INITIALIZE)
+        requests.expect(prefix + "the extension's initialize", isinstance(result, dict) and "methods" in result, True, output)
+        requests.extension_completion(
+            compile,
+            prefix + "after the extension's initialize: completion after `CoreHooks.theC`, and the documentation of `theContent`",
+            at(ENTRY_4, "theContent", 4),
+            "theContent",
+            THE_CONTENT_SUMMARY,
+        )
     finally:
         server.terminate()
         server.wait(timeout=30)
