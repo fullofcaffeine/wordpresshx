@@ -2,6 +2,13 @@
 // release (profiles/wp70-release/source.lock.json) and
 // scripts/wordpress-hooks/overrides.json. Do not edit: change the override
 // list or the generator and run generate.sh again.
+//
+// CoreHooks is an abstract with static fields only, not a class: Haxe 4.3.7
+// puts the whole class that owns a field, with every field and its
+// documentation, into each completion item that it details. For the fields
+// below that is about 2 MB per item, and gigabytes for the list after
+// `CoreHooks.`. The items of an abstract carry no field list; the answer
+// still describes the fields once.
 package wordpresshx;
 
 import wordpresshx.WordPress;
@@ -35,7 +42,7 @@ import wordpresshx.WordPress;
 	reviewed by hand against every caller. Their fields here are the reviewed
 	contracts of `Hooks`.
 **/
-final class CoreHooks {
+abstract CoreHooks(Void) {
 	/**
 		Fires after WordPress core has been successfully updated.
 

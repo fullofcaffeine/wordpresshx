@@ -5716,7 +5716,9 @@ final class WordPress {
 		if (isApiType(source.owner.module, source.owner.name, "Hooks")) {
 			return reviewedContract(reference, source.field);
 		}
-		final declaration = source.owner.pack.concat([source.owner.name, source.field.name]).join(".");
+		// The field as written: the static fields of an abstract, such as `CoreHooks`, belong to its implementation class.
+		final owner = publicClass(source.owner);
+		final declaration = owner.pack.concat([owner.name, source.field.name]).join(".");
 		return declaredContract(reference.isFilter, reference.name, reference.callbackType, declaration, expression.pos, expression.pos);
 	}
 
@@ -6036,10 +6038,13 @@ final class WordPress {
 		refusal:Null<String>,
 		caution:Null<String>
 	}> {
-		final core = switch Context.getType("wordpresshx.CoreHooks") {
-			case TInst(reference, _): reference.get();
-			case _: return null;
+		// An abstract, for editor completion (CoreHooks.hx says why): its static fields are its implementation class's.
+		final implementation = switch Context.getType("wordpresshx.CoreHooks") {
+			case TAbstract(reference, _): reference.get().impl;
+			case _: null;
 		};
+		final core = implementation == null ? PluginErrors.WordPressHxDefect.fail("`wordpresshx.CoreHooks` is not an abstract with static fields",
+			Context.currentPos()) : implementation.get();
 		final source = Context.getPosInfos(core.pos).file;
 		final cached = coreIndex;
 		final index = if (cached != null && cached.source == source) {
