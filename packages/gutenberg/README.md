@@ -467,6 +467,31 @@ DynamicBlock.register(CardAttributes, {
 });
 ```
 
+Besides the base catalog's `Button` and `Notice`, an edit view may use the
+two components that the `static-block` catalog admits: `PlainText` from
+`@wordpress/block-editor`, and `ToggleControl` from `@wordpress/components`,
+the switch WordPress uses for a `Bool` attribute:
+
+```haxe
+<ToggleControl
+  checked={props.attributes.vegetarian}
+  label="Vegetarian"
+  onChange={next -> EditAttributes.set(props, {vegetarian: next})}
+/>
+```
+
+`ToggleControlProps` binds these props of the exact `@wordpress/components`
+32.2.0 types: `label` and `onChange: Bool -> Void`, which are required, and
+`checked`, `help`, `disabled` and `className`, which are optional. It leaves out
+`__nextHasNoMarginBottom`, which 32.2.0 ignores, the function form of `help`,
+and the native `<input>` attributes. A value of the wrong type, such as
+`checked="yes"`, is a Haxe type error at the value, a missing required prop
+is `WPX3216`, and a prop that the binding does not have is `WPX3226`. The edit view of
+[`test/toggle-control-fixture`](test/toggle-control-fixture/src/toggle/RecipeEditor.hx)
+compiles with this catalog alone, and its TSX must equal the reviewed golden
+[`test/expected/toggle-control/RecipeEditor.tsx`](test/expected/toggle-control/RecipeEditor.tsx).
+The editor-plugin and data-store catalogs admit the same `ToggleControl`.
+
 Follow the beginner walkthrough in
 [`test/static-block-fixture`](test/static-block-fixture/README.md). Its gate
 proves deterministic Genes TSX, strict TypeScript, official WordPress bundles,
@@ -554,9 +579,10 @@ The editor overlay is selected explicitly with
 unchanged SDK-032 base catalog, so adding this vertical does not rewrite or
 invalidate the earlier browser-HXX receipt. The define takes a comma-separated
 list of catalogs, merged in order; `wphx build` selects every catalog of the
-profile (`data-store,editor-plugin,static-block`). Two catalogs may admit the
-same component, as `editor-plugin` and `data-store` both admit `PanelBody`,
-`ToggleControl`, `PluginSidebar` and `PluginSidebarMoreMenuItem`, only with
+profile (`data-store,editor-plugin,static-block`). Several catalogs may admit
+the same component, as `editor-plugin` and `data-store` both admit
+`PanelBody`, `PluginSidebar` and `PluginSidebarMoreMenuItem`, and those two
+and `static-block` all admit `ToggleControl`, only with
 identical entries (Haxe type, props type, children rule, request and export);
 otherwise the compile fails with `WPX3202` naming both catalogs, and an
 unknown catalog fails with `WPX3201`. `scripts/test-hxx.sh` compiles

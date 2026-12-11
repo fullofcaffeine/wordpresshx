@@ -116,8 +116,8 @@ EXPECTED_LATEST_BLOCK = {
 }
 
 # Hand-written: the editor script calls registerBlockType (wp-blocks);
-# RecipeEditor uses BlockProps and PlainText (wp-block-editor), Button
-# (wp-components), and tr and trn (__, _n and sprintf of wp-i18n);
+# RecipeEditor uses BlockProps and PlainText (wp-block-editor), Button and
+# ToggleControl (wp-components), and tr and trn (__, _n and sprintf of wp-i18n);
 # @wordpress/scripts compiles the TSX with the automatic React JSX runtime
 # (react-jsx-runtime).
 EXPECTED_DEPENDENCIES = ["react-jsx-runtime", "wp-block-editor", "wp-blocks", "wp-components", "wp-i18n"]
