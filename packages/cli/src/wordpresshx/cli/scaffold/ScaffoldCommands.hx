@@ -1,5 +1,8 @@
 package wordpresshx.cli.scaffold;
 
+import wordpresshx.cli.project.IdeConfiguration;
+import wordpresshx.cli.project.ProjectLoader;
+
 /** User-facing project creation commands backed by a complete typed plan. */
 class ScaffoldCommands {
 	public static function run(arguments:Array<String>):Int {
@@ -8,6 +11,8 @@ class ScaffoldCommands {
 		ScaffoldPublisher.preflight(plan);
 		if (!request.dryRun) {
 			ScaffoldPublisher.publish(plan);
+			// Machine-local, so not in the plan: an editor opened on the new project finds its configuration.
+			IdeConfiguration.write(ProjectLoader.resolve(ProjectLoader.discover(plan.targetRoot)));
 		}
 		if (request.json) {
 			NodeGlobals.process().stdout.write(ScaffoldJson.document(plan.json(request.dryRun, !request.dryRun), false));

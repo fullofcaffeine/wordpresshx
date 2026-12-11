@@ -40,8 +40,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/scaffold"))
 
+sys.path.insert(0, str(ROOT / "packages/cli/scripts"))
+
 plugin_production = import_module("test-plugin-production")
 plugin_blocks = import_module("test-plugin-blocks")
+display_requests = import_module("test-display-requests")
 
 EXAMPLE = Path("examples/first-vertical")
 SLUG = "recipe-cards"
@@ -302,6 +305,7 @@ def build(cli: Path, scratch: Path) -> dict[str, object]:
     assert runtime_directory + "recipe/cards/LatestRecipes.php" in runtime_classes, published
     dependencies, version = plugin_blocks.parse_asset(plugin / "editor/editor.asset.php", "wphx-recipe-cards-editor")
     assert dependencies == EXPECTED_DEPENDENCIES, dependencies
+    check_editor_configuration(project)
     reject_loader_rewrites(runtime, project)
     return {
         "project": project,
@@ -310,6 +314,71 @@ def build(cli: Path, scratch: Path) -> dict[str, object]:
         "version": version,
         "summary": {"zipEntries": entries, "privateRuntimeClasses": len(runtime_classes)},
     }
+
+
+def check_editor_configuration(project: Path) -> None:
+    """
+    Ask Haxe about Recipe Cards as an editor does, through each configuration that `wphx build` wrote (IdeConfiguration),
+    and only through it: the JSON-RPC requests of the VS Code Haxe extension, as test-display-requests.py sends them.
+    Every expected answer is written by hand from the example's source.
+    """
+    requests = display_requests.Requests()
+    compile_with = display_requests.Compile
+    site = project / "src/recipe/cards/Site.hx"
+    editor = project / "src/recipe/cards/editor/RecipeEditor.hx"
+    markup = project / "src/recipe/cards/markup/RecipeCard.hx"
+    server = compile_with("haxe", lambda retype: [".wphx/runtime/ide/server.hxml"], project, site)
+    site_source = site.read_text()
+    entry = "Hook.filter(Hooks.theTitle, Kitchen.labelRecipe)"
+    requests.hover(server, "server configuration: hover on a hook callback", site_source.index(entry) + entry.index("labelRecipe") + 3, ("labelRecipe", "(title:String) -> String"))
+    result, output = requests.rpc(server, "display/diagnostics")
+    hints = None if result is None else [(item["kind"], item["range"]["start"]["line"] + 1) for entry_file in result for item in entry_file["diagnostics"]]
+    # Known: Haxe's unused-import hint (kind 0) on `import recipe.cards.editor.*;`, which only the editor compile uses (wordpresshx-uie).
+    requests.expect("server configuration: diagnostics find no error", hints, [(0, site_source.splitlines().index("import recipe.cards.editor.*;") + 1)], output)
+    # Kitchen.open, the init action's callback, takes no parameters: PluginErrors.FilteredValueMissing.
+    broken = site_source.replace(entry, "Hook.filter(Hooks.theTitle, Kitchen.open)")
+    actual, output = requests.first_error(server, broken)
+    requests.expect(
+        "server configuration: diagnostics of a filter callback without the filtered value",
+        actual,
+        (
+            "src/recipe/cards/Site.hx",
+            site_source[: site_source.index(entry)].count("\n") + 1,
+            "Kitchen.open",
+            "WPHX7117: `Hook.filter` callback `recipe.cards.Kitchen.open` takes no parameters, but `the_title` passes the filtered value "
+            "`title:String` first. Fix: Add `title:String` as the first parameter of `recipe.cards.Kitchen.open`.",
+        ),
+        output,
+    )
+
+    editor_compile = compile_with("haxe", lambda retype: [".wphx/runtime/ide/editor.hxml"], project, editor)
+    editor_source = editor.read_text()
+    requests.hover(
+        editor_compile,
+        "editor configuration: hover on a block view's props",
+        editor_source.index("props.attributes;") + 2,
+        ("props", "wordpress.hx.gutenberg.block.EditProps<recipe.cards.Recipe>"),
+    )
+    result, output = requests.rpc(editor_compile, "display/diagnostics")
+    requests.expect("editor configuration: diagnostics find nothing in a block view", result, [], output)
+
+    markup_compile = compile_with("haxe", lambda retype: [".wphx/runtime/ide/markup.hxml"], project, markup)
+    markup_source = markup.read_text()
+    requests.hover(
+        markup_compile, "markup configuration: hover on a render function's settings", markup_source.index("settings:CardSettings") + 3, ("settings", "recipe.cards.CardSettings")
+    )
+    result, output = requests.rpc(markup_compile, "display/diagnostics")
+    requests.expect("markup configuration: diagnostics find nothing in a render function", result, [], output)
+    dish = "{recipe.dish}</h3>"
+    actual, output = requests.first_error(markup_compile, markup_source.replace(dish, "{recipe.dishName}</h3>"))
+    requests.expect(
+        "markup configuration: diagnostics of a field that Recipe does not have",
+        actual,
+        ("src/recipe/cards/markup/RecipeCard.hx", markup_source[: markup_source.index(dish)].count("\n") + 1, "dishName", "recipe.cards.Recipe has no field dishName"),
+        output,
+    )
+    if requests.failures:
+        raise AssertionError("Recipe Cards' editor configuration:\n" + "\n".join(requests.failures))
 
 
 # A block in another namespace than the plugin slug, as a plugin may name its

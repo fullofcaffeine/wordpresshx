@@ -77,6 +77,28 @@ class PluginMacroRuntime {
 	}
 
 	/**
+		The typing compile as the project's editor configuration
+		(IdeConfiguration) gives it to a Haxe language server: the API below
+		`apiRoot` and the plan at `planPath`, both relative to the project
+		root, where the language server runs Haxe. The editor's diagnostics
+		request is a full compile, which writes the plan; the file is wphx's.
+	**/
+	public static function prepareIde(context:ProjectContext, apiRoot:String, planPath:String):PluginMacroInvocation {
+		assertNoProjectShadow(context);
+		syncIdeApi(Path.join(context.bootstrap.root, apiRoot));
+		return {
+			temporaryRoot: null,
+			sourceRoot: apiRoot,
+			planPath: planPath,
+			projectId: PluginPlanReader.configuredProjectId(context),
+			profileId: context.profileId(),
+			sourceRoots: context.bootstrap.sourceRoots.copy(),
+			testRoots: context.bootstrap.testRoots.copy(),
+			entryPoint: entryPoint(context)
+		};
+	}
+
+	/**
 		The invocation of `wphx test`. It adds the test runner, the entry point
 		of that compile, and counts the test roots as source roots, so that test
 		code keeps the markup package boundary of source code. The shadow check
@@ -122,6 +144,39 @@ class PluginMacroRuntime {
 	public static function syncEditorApi(root:String):Void {
 		syncProjectApi(root);
 		CompileServerSession.writeIfChanged(Path.join(root, EDITOR_ENTRY_MODULE), editorEntrySource());
+	}
+
+	/**
+		The compile-time API and the editor compile's main below the editor
+		configuration's class path root, as `syncEditorApi` writes them, less
+		any other file there, such as a module that an earlier wphx wrote and
+		this one no longer has.
+	**/
+	static function syncIdeApi(root:String):Void {
+		syncEditorApi(root);
+		final kept = apiModules().concat([EDITOR_ENTRY_MODULE]);
+		for (file in filesBelow(root, "")) {
+			if (kept.indexOf(file) < 0) {
+				Fs.unlinkSync(Path.join(root, file));
+			}
+		}
+	}
+
+	/** The files and links below `directory`, as `/`-separated paths that start with `prefix`, in name order. */
+	static function filesBelow(directory:String, prefix:String):Array<String> {
+		final names = Fs.readdirSync(directory);
+		names.sort(compareText);
+		var found:Array<String> = [];
+		for (name in names) {
+			final path = Path.join(directory, name);
+			final stats = Fs.lstatSync(path);
+			if (!stats.isSymbolicLink() && stats.isDirectory()) {
+				found = found.concat(filesBelow(path, prefix + name + "/"));
+			} else {
+				found.push(prefix + name);
+			}
+		}
+		return found;
 	}
 
 	static function editorEntrySource():Buffer {

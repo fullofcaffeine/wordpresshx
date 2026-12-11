@@ -817,8 +817,7 @@ Good to know:
   `src/recipe/cards/markup/import.hx:5:8: wphx WPHX2002 [haxe-typing-and-plan]: Type not found : does.not.Exist`.
 - Haxe's display server (`haxe --display`) resolves the names that come from
   an `import.hx` or a parent package, for a hover type, go to definition and
-  completion. The project does not give editors a display configuration yet
-  (`wordpresshx-khj.1.12`).
+  completion; see [Editor setup](#editor-setup).
 - `wphx dev` rebuilds when an `import.hx` changes, also when the typing
   compile runs in the managed compile server.
 
@@ -833,6 +832,105 @@ the other lane would read passes `wphx check`, and fails in its own lane);
 and the three examples use one `import.hx` for each lane. The load order,
 the wildcard precedence, the display server and the `wphx dev` rebuild were
 checked by hand on 2026-12-09, with scratch projects; no test covers them.
+
+### Editor setup
+
+`wphx new` sets up a new project for the VS Code Haxe extension
+(`nadako.vshaxe`): install the extension, open the project's folder, and
+hover, completion, signature help, go to definition and diagnostics work in
+its Haxe files, `Site.hx` included. Nothing else needs to be set.
+
+wphx writes two things:
+
+- `.vscode/settings.json`, which `wphx new` writes once (and `wphx init`
+  only when the project has none); you own it. It gives the extension one
+  Haxe configuration for each compile of a plugin, and the extension uses
+  the first whose `files` pattern matches the file in the editor:
+  `wphx editor` in the editor package (`src/<package>/editor/`),
+  `wphx markup` in the markup package, and `wphx server` for every other
+  Haxe file. It also sets `haxe.diagnosticsForAllOpenFiles` to `false`, so
+  that the extension does not type an open file of one compile with another
+  compile's configuration, and `haxe.buildCompletionCache` to `false`: that
+  build is a compile that is not a display request, and in the editor
+  compile it would need the files that only a build writes. A site gets the
+  server configuration only.
+- `.wphx/runtime/ide/`: `server.hxml`, `editor.hxml` and `markup.hxml`, and
+  the WordPressHx API below `api/`. Each hxml holds the arguments of one of
+  wphx's compiles of the project, made by the same functions as the
+  compile's own arguments, so it does not drift from what `wphx build`
+  checks. Haxe runs it in the project root; it names the SDK and its Haxe
+  libraries by absolute path, so it belongs to this machine, and the
+  `.gitignore` that `wphx new` writes already leaves `.wphx/runtime/` out
+  of Git. `wphx new` writes the files, and `wphx build` and `wphx dev` write
+  them again at the start of each typing compile, a file only when its
+  bytes change; `wphx check` writes nothing. While the editor or markup
+  package has no Haxe module, its file includes `server.hxml`, with a
+  comment that says why. The server and editor files define
+  `wordpress-hx-ide`, so that `WordPress.plugin` reports an error in one of
+  its declarations as a diagnostic: without it, Haxe 4.3.7 answers the
+  extension's diagnostics request with nothing when the error comes from
+  inside a macro that `WordPress.plugin` types.
+
+Another editor that runs the Haxe language server (the server of the VS
+Code extension, which other editors also use) can load the same files: give
+it `.wphx/runtime/ide/server.hxml` with the project root as its working
+directory, and the editor and markup files for those packages, and turn its
+completion cache build off. A Haxe display request of another kind, such as
+`haxe .wphx/runtime/ide/server.hxml --display <file>@<offset>`, answers too.
+
+What works, checked with the requests that the extension sends:
+
+- in `Site.hx` and other server code, through `server.hxml`: hover on hooks,
+  callbacks, route handlers and `Priority` constants, completion after
+  `Hook.` and `Hooks.` and of the option names of `WordPress.plugin`,
+  signature help inside `Hook.filter(`, go to definition and usages, and
+  diagnostics: none on a correct plugin, and a mistake such as a filter
+  callback without the filtered value shown as its `WPHX7117` error at the
+  callback, also through one Haxe compile server as the extension keeps;
+- in the editor package, through `editor.hxml`: hover and completion
+  outside HXX markup, such as on a block view's `props`, and no false
+  diagnostics;
+- in the markup package, through `markup.hxml`: hover outside HXX markup,
+  and a mistake inside it, such as a field that the attributes class does
+  not have, shown as Haxe's error at the field.
+
+Limits today:
+
+- Switching between files of two compiles switches the configuration, and
+  the extension restarts its Haxe server for each switch: the first request
+  after it waits until Haxe has typed that compile again.
+- Requests in the editor configuration are slow: each one types the
+  plugin's blocks and views again (`WordPress.retypeProjectSources`, as in
+  wphx's own compile on a compile server).
+- An error in a block view that a block names (such as `RecipeEditor.edit`)
+  shows no diagnostic in the editor; `wphx dev`, `wphx check` and a direct
+  `haxe .wphx/runtime/ide/editor.hxml --display ...` report it
+  (`wordpresshx-3jg`).
+- Inside HXX markup (`<div ...>`), hover and completion answer nothing.
+- In the server configuration, `Site.hx`'s `import <package>.editor.*;`
+  is marked unused (faded, with a fix that removes it). Keep it: the editor
+  compile names the block views through it (`wordpresshx-uie`).
+- The markup configuration has no plugin plan, so it does not check a
+  markup function's parameters against the plan, as `wphx check` does.
+
+What checks it: `packages/cli/scripts/test-display-requests.py`, given the
+wphx entry, makes a plugin with `wphx new plugin`, checks its
+`.vscode/settings.json` against a hand-written one, and sends every request
+of the next section through `.wphx/runtime/ide/server.hxml` alone, then
+through one compile server; `scripts/examples/test-first-vertical-build.py`
+asks Recipe Cards through each of the three files after `wphx build`.
+
+The VS Code extension's own language server (vshaxe 2.34.1) was driven over
+its protocol by hand on 2026-12-10, on Recipe Cards, through the three
+configurations in turn. In `Site.hx` it showed the hover, completion after
+`Hooks.`, signature help, and the `WPHX7117` diagnostic at the callback,
+and cleared it after the fix; in the markup package, the hover and Haxe's
+error at the field; in a block view, the hover, and nothing for a mistake
+(`wordpresshx-3jg`). On a 12-core Mac at a load average of 30 to 40, a
+warm request in the server configuration took about 0.1 s and diagnostics
+0.2 to 0.6 s; the first request after a switch took about 19 s for the
+editor configuration and about 2 s for the markup one, and a later request
+in the editor configuration about 10 s.
 
 ### Editor requests inside `WordPress.plugin`
 
@@ -851,11 +949,9 @@ and the usages of a name. Inside `WordPress.plugin` they answer in the
 - Go to definition and the usages of a callback or of a `Priority`
   constant, such as `Priority.Late`, find them in the entries.
 
-An editor gets these answers only when its Haxe configuration has the
-project API on the class path and the `wordpress-hx-*` defines that wphx
-passes. wphx does not write that configuration yet
-(`wordpresshx-khj.1.12`); until it does, a test sends the requests, not a
-real editor session.
+An editor gets these answers through the configuration that wphx writes
+([Editor setup](#editor-setup)), which has the project API on the class
+path and the `wordpress-hx-*` defines that wphx passes.
 
 A display request is a compile that does not inline. Except for usages and
 implementations, it also does not type the bodies and field initializers of
@@ -2056,13 +2152,13 @@ editor compile and `<Module>.hx` in the server compiles; and `import.hx` is not
 a module.
 
 Editors: `.wphx/bootstrap/project.hxml` still leaves the editor package out of
-its `include`, so a plain `haxe` run of it does not type browser code. It has
-no class path for the WordPressHx API yet, so a Haxe language server does not
-type `Site.hx` from it (`wordpresshx-khj.1.12`); opening a file of the editor
-package there shows unresolved Gutenberg imports. The per-lane display files
-that task adds must pass the same `WordPress.stubPackage` macro. Defining
-types from an init macro, as `stubPackage` does, is deprecated in Haxe 5, so
-the move to Haxe 5 will need another way to stand in for these modules.
+its `include`, so a plain `haxe` run of it does not type browser code. An
+editor uses the configuration that wphx writes instead
+([Editor setup](#editor-setup)): its server and editor files pass the same
+`WordPress.stubPackage` macro as these compiles, because they are made from
+their arguments. Defining types from an init macro, as `stubPackage` does,
+is deprecated in Haxe 5, so the move to Haxe 5 will need another way to
+stand in for these modules.
 
 A project whose editor package has Haxe modules but whose `WordPress.plugin`
 declares no blocks and no editor entries gets the warning `WPHX3507`: no

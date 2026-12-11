@@ -10,6 +10,7 @@ import wordpresshx.cli.scaffold.ScaffoldFile.ScaffoldFileAction;
 import wordpresshx.cli.scaffold.ScaffoldFile.ScaffoldOwnership;
 import wordpresshx.cli.scaffold.ScaffoldRequest.ScaffoldKind;
 import wordpresshx.cli.scaffold.ScaffoldRequest.ScaffoldMode;
+import wordpresshx.cli.project.IdeConfiguration;
 import wordpresshx.cli.project.SupportedToolchain;
 
 /** Render the complete minimal site tree from one validated slug. */
@@ -35,6 +36,9 @@ class ScaffoldRenderer {
 		+ "import wordpress.hx.hxx.*;\n"
 		+ "import wordpresshx.I18n.*;\n"
 		+ "import wordpresshx.api.*;\n";
+
+	/** Where VS Code reads a project's settings: `wphx init` writes it only when the project has none. */
+	static inline final VSCODE_SETTINGS = ".vscode/settings.json";
 
 	public static function plan(request:ScaffoldRequest, cwd:String):ScaffoldPlan {
 		final selected = request.projectPath == null ? cwd : request.projectPath;
@@ -73,6 +77,9 @@ class ScaffoldRenderer {
 			new ScaffoldFile("test/" + packageName.split(".").join("/") + "/SiteTest.hx", siteTestSource(request.kind, packageName), Authored, Create),
 			new ScaffoldFile("wordpress-hx.json", ScaffoldJson.document(config, true), CliOwned, Create)
 		];
+		if (request.mode == NewProject || !Fs.existsSync(Path.join(targetRoot, VSCODE_SETTINGS))) {
+			files.push(new ScaffoldFile(VSCODE_SETTINGS, vscodeSettings(request.kind, packageName), Authored, Create));
+		}
 		if (request.kind == Plugin) {
 			// One import.hx per lane: Haxe adds its imports to every module of the package, so the
 			// plugin's markup and editor modules start without import lines.
@@ -153,6 +160,39 @@ class ScaffoldRenderer {
 				ScaffoldJson.field("runtime", ScaffoldJson.array([]))
 			]))
 		]);
+	}
+
+	/**
+		The VS Code Haxe extension's settings: the editor configuration that
+		wphx writes (IdeConfiguration), one Haxe configuration for each
+		compile. The extension selects the first configuration whose `files`
+		pattern matches the file in the editor, so the editor and markup
+		packages come before the server configuration, which matches every
+		other Haxe file. Diagnostics run for that file only, because another
+		open file may belong to another compile. The completion cache build is
+		off: it is a compile that is not a display request, and the editor
+		configuration leaves out the block plan files that such a compile of
+		a block writes.
+	**/
+	static function vscodeSettings(kind:ScaffoldKind, packageName:String):String {
+		final packagePath = "src/" + packageName.split(".").join("/");
+		final configuration = (label:String, hxml:String, files:Null<String>) -> ScaffoldJson.object([
+			ScaffoldJson.field("label", ScaffoldJson.text(label)),
+			ScaffoldJson.field("args", ScaffoldJson.array([ScaffoldJson.text(hxml)]))
+		].concat(files == null ? [] : [ScaffoldJson.field("files", ScaffoldJson.array([ScaffoldJson.text(files)]))]));
+		final configurations = switch kind {
+			case Plugin: [
+					configuration("wphx editor", IdeConfiguration.EDITOR, packagePath + "/editor/**/*.hx"),
+					configuration("wphx markup", IdeConfiguration.MARKUP, packagePath + "/markup/**/*.hx"),
+					configuration("wphx server", IdeConfiguration.SERVER, "**/*.hx")
+				];
+			case Site: [configuration("wphx server", IdeConfiguration.SERVER, null)];
+		};
+		return ScaffoldJson.document(ScaffoldJson.object([
+			ScaffoldJson.field("haxe.configurations", ScaffoldJson.array(configurations)),
+			ScaffoldJson.field("haxe.diagnosticsForAllOpenFiles", ScaffoldJson.boolean(false)),
+			ScaffoldJson.field("haxe.buildCompletionCache", ScaffoldJson.boolean(false))
+		]), true);
 	}
 
 	static function packageManifest(projectId:String):String {
@@ -255,6 +295,29 @@ class ScaffoldRenderer {
 			+ "}\n";
 	}
 
+	/** The README's editor setup, which `vscodeSettings` configures. */
+	static function editorSetup(kind:ScaffoldKind, packageName:String):String {
+		final common = "## Editor setup\n\n"
+			+
+			"Install the VS Code Haxe extension (`nadako.vshaxe`) and open this folder in VS Code: hover, completion, signature help, go to definition and diagnostics work in its Haxe files. "
+			+
+			"`.vscode/settings.json` names the Haxe configurations that wphx writes below `.wphx/runtime/ide/`; `wphx new`, `wphx build` and `wphx dev` write them again, and Git leaves them out because they hold paths of this machine.";
+		return switch kind {
+			case Site: common + "\n\n";
+			case Plugin:
+				final packagePath = "src/" + packageName.split(".").join("/");
+				common
+				+ " There is one for each compile: the extension switches to the editor configuration in `"
+				+ packagePath
+				+ "/editor/`, to the markup configuration in `"
+				+ packagePath
+				+ "/markup/`, and to the server configuration elsewhere, and restarts its Haxe server for each switch. "
+				+ "Two things it does not show yet: an error in a block view that a block names (`wphx dev` and `wphx check` report it), and that `import "
+				+ packageName
+				+ ".editor.*;` in `Site.hx` is used: the editor compile needs it, so keep it although the editor shows it faded.\n\n";
+		};
+	}
+
 	static function readme(kind:ScaffoldKind, projectId:String, profile:String):String {
 		final finalParagraph = switch kind {
 			case Site:
@@ -283,6 +346,7 @@ class ScaffoldRenderer {
 			+ "```\n\n"
 			+
 			"`wphx test` (`npm test`) runs the tests in `test/` on the Haxe interpreter: each public static function without parameters of a `*Test` class is a test, and it fails when it throws.\n\n"
+			+ editorSetup(kind, ScaffoldIdentity.packageName(projectId))
 			+ "Exact profile: `"
 			+ profile
 			+ "`. Bootstrap JSON, HXML, npm metadata, and the project lock are CLI-owned projections; edit `Site.hx` for normal work.\n\n"
