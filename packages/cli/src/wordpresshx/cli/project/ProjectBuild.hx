@@ -33,6 +33,10 @@ class ProjectBuild {
 		preflight(context, events, buildId, publish);
 		final stagePayload = () -> CliJson.object(["mode" => CliJson.text(mode), "buildId" => CliJson.text(buildId)]);
 		events.stageStarted(STAGES[0], stagePayload());
+		if (publish) {
+			// Before the compile, so that an editor has the current configuration also when the compile fails.
+			IdeConfiguration.write(context);
+		}
 		compile(context);
 		events.stageCompleted(STAGES[0], stagePayload());
 		final pluginPlan = PluginCompilationRegistry.get(context.bootstrap.root);

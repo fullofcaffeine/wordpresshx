@@ -987,6 +987,36 @@ final class WordPress {
 		form derives every conventional value from the scaffold identity.
 	**/
 	public static macro function plugin(?options:ExprOf<PluginOptions>):ExprOf<PluginDefinition> {
+		if (!Context.defined(IDE_DEFINE)) {
+			return declarePlugin(options);
+		}
+		return try {
+			declarePlugin(options);
+		} catch (error:haxe.macro.Expr.Error) {
+			PluginError.reportAgain(error);
+		}
+	}
+
+	#if macro
+	/**
+		`-D wordpress-hx-ide`: the compile is one that the editor configuration
+		of wphx (IdeConfiguration in the CLI) gives a Haxe language server.
+		When an error leaves a macro's `Context.typeExpr`, Haxe 4.3.7 answers
+		an editor's diagnostics request without any diagnostic on a compile
+		server, which the VS Code Haxe extension uses, and with only the error
+		text without one. An error in a declaration of `WordPress.plugin`,
+		such as a hook callback that does not fit its hook, is one: the macro
+		of the declaration reports it while `WordPress.plugin` types it. Haxe
+		lists an error that the outermost macro reports, so in this compile
+		`WordPress.plugin` reports such an error again (`PluginError.reportAgain`), and
+		the compile goes on to the next one. wphx's own compiles do not define
+		it and stop at the first error. An error that `Context.fatalError`
+		raises cannot be caught, and stays unlisted. The editor compile's
+		`editorRegistrations` also checks no plan in this compile.
+	**/
+	static inline final IDE_DEFINE = "wordpress-hx-ide";
+
+	static function declarePlugin(options:Null<ExprOf<PluginOptions>>):ExprOf<PluginDefinition> {
 		final position = Context.currentPos();
 		// The editor compile reads only `blocks` and `editor`, also in a display request: it types their options
 		// through the Gutenberg builder, which gives them their types.
@@ -1071,6 +1101,7 @@ final class WordPress {
 		registerWriter(position);
 		return macro({target: wordpresshx.WordPress.WordPressTarget.Plugin} : wordpresshx.WordPress.PluginDefinition);
 	}
+	#end
 
 	/**
 		The body of the editor compile's `main` (`wordpresshx.EditorEntry`).
@@ -1096,7 +1127,8 @@ final class WordPress {
 					entryPoint, position);
 		}
 		final registrations = isExtensionsCompile() ? editorEntries : editorBlocks;
-		if (registrations.length == 0) {
+		// The editor configuration has no plan, and gives the block script's compile also to a plugin without blocks.
+		if (registrations.length == 0 && !Context.defined(IDE_DEFINE)) {
 			PluginErrors.PlanDiffers.fail("The plugin plan lists " + (isExtensionsCompile() ? "editor entries" : "blocks") + ", but `WordPress.plugin` in `"
 				+ entryPoint + "` declares none",
 				position);

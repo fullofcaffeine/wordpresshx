@@ -386,6 +386,23 @@ def run(runtime_root: Path) -> dict[str, object]:
         assert (init_root / ".gitignore").read_text() == "vendor/\n" + MANAGED_BLOCK + "\nkeep.log\n"
         assert_no_private_stages(init_parent)
 
+        # wphx init keeps the project's own VS Code settings. A project that wphx cannot load yet (here an
+        # asset that is a link) is still published: its editor configuration waits for the first build.
+        kept_root = evidence / "init-kept" / "kept-site"
+        (kept_root / ".vscode").mkdir(parents=True)
+        (kept_root / ".vscode/settings.json").write_bytes(b'{"editor.tabSize": 4}\n')
+        (kept_root / "assets").mkdir()
+        (kept_root / "assets/hosts-link").symlink_to("/etc/hosts")
+        kept_result = runtime.invoke(["init", "--project", runtime.container(kept_root), "--json"])
+        kept_plan = json.loads(kept_result.stdout)
+        validate_plan(kept_plan)
+        validate_published(kept_root, kept_plan)
+        assert ".vscode/settings.json" not in [item["path"] for item in kept_plan["files"]]
+        assert (kept_root / ".vscode/settings.json").read_bytes() == b'{"editor.tabSize": 4}\n'
+        assert "wphx: the editor configuration was not written (WPHX1008: " in kept_result.stderr, kept_result.stderr
+        assert not (kept_root / ".wphx/runtime/ide").exists()
+        assert_no_private_stages(kept_root.parent)
+
         collision_parent = evidence / "collision-parent"
         collision_target = collision_parent / "existing-site"
         collision_target.mkdir(parents=True)

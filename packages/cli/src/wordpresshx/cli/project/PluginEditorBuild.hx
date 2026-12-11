@@ -231,7 +231,7 @@ class PluginEditorBuild {
 				final metadataRoot = Path.join(scriptRoot, "metadata");
 				final planPath = Path.join(scriptRoot, "static-block-plan.json");
 				Fs.mkdirSync(metadataRoot, 0x1c0);
-				compilePart(context, plan, sdk, haxe, connect, root, apiRoot, BLOCK_SCRIPT, entry, [
+				compilePart(context, sdk, haxe, connect, root, apiRoot, BLOCK_SCRIPT, entry, [
 					"-D",
 					"wordpress_hx_block_editor_script=" + EDITOR_SCRIPT,
 					"-D",
@@ -244,7 +244,7 @@ class PluginEditorBuild {
 			if (plan.editor.length > 0) {
 				final scriptRoot = newScriptRoot(root, EXTENSIONS);
 				final editorPlanPath = Path.join(scriptRoot, "editor-plan.txt");
-				compilePart(context, plan, sdk, haxe, connect, root, apiRoot, EXTENSIONS, entry, [
+				compilePart(context, sdk, haxe, connect, root, apiRoot, EXTENSIONS, entry, [
 					"-D",
 					"wordpress-hx-editor-extensions",
 					"-D",
@@ -296,37 +296,42 @@ class PluginEditorBuild {
 		}
 	}
 
-	/** One Genes compile of the editor entry for one script, with that script's defines. */
-	static function compilePart(context:ProjectContext, plan:PluginPlan, sdk:String, haxe:String, connect:Array<String>, root:String, apiRoot:String,
-			part:PluginEditorScript, entry:Null<String>, defines:Array<String>):Void {
-		final tsxRoot = Path.join(root, part.directory, "tsx");
-		Fs.mkdirSync(tsxRoot, 0x1c0);
-		final tsxEntry = Path.join(tsxRoot, part.entry + ".tsx");
-		final sourceRoots = [
-			for (root in context.bootstrap.sourceRoots)
-				Path.resolve(context.bootstrap.root, root)
-		];
-		final arguments = connect.concat([
+	/**
+		The SDK's part of the editor compile: the Gutenberg HXX profile, with
+		its Haxe libraries, the build package, and the browser HXX catalogs.
+		The paths are relative to `<sdk>/packages/gutenberg`, where the
+		compile runs, and the Lix shim resolves the libraries there.
+	**/
+	static function sdkArguments(sdk:String):Array<String> {
+		return [
 			"profiles/hxx-common.hxml",
 			"-cp",
 			"../build/src",
 			"-D",
-			"wordpress_hx_browser_hxx_catalog=" + catalogIds(sdk).join(","),
-			"-cp",
-			apiRoot
-		]);
+			"wordpress_hx_browser_hxx_catalog=" + catalogIds(sdk).join(",")
+		];
+	}
+
+	/**
+		The project's part of the editor compile, the same for both scripts:
+		the compile-time API and the editor entry below `apiRoot`, the source
+		roots, and what `WordPress.plugin` reads in this compile.
+	**/
+	static function laneArguments(context:ProjectContext, apiRoot:String, sourceRoots:Array<String>):Array<String> {
+		final arguments = ["-cp", apiRoot];
 		for (sourceRoot in sourceRoots) {
 			arguments.push("-cp");
 			arguments.push(sourceRoot);
 		}
-		for (argument in [
+		return arguments.concat([
 			"-main",
 			PluginMacroRuntime.EDITOR_ENTRY_CLASS,
 			// WordPress.plugin reads only its blocks, or only its editor entries, in this compile.
 			"-D",
 			"wordpress-hx-editor",
 			"-D",
-			"wordpress-hx-project-id=" + plan.slug,
+			// The plan's slug, which PluginPlanReader requires to be the configured project ID.
+			"wordpress-hx-project-id=" + PluginPlanReader.configuredProjectId(context),
 			"-D",
 			"wordpress-hx-entry-point=" + PluginMacroRuntime.entryPoint(context),
 			"-D",
@@ -337,9 +342,39 @@ class PluginEditorBuild {
 			// On a compile server, the project's modules are typed again, so their macros run in every request.
 			"--macro",
 			"wordpresshx.WordPress.retypeProjectSources()"
-		].concat(defines).concat(["-js", tsxEntry])) {
-			arguments.push(argument);
-		}
+		]);
+	}
+
+	/**
+		The editor compile as the project's editor configuration
+		(IdeConfiguration) gives it to a Haxe language server, which runs Haxe
+		in the project root: the block script's compile without its plan,
+		metadata and script defines, which only name what the compile writes,
+		and with `--no-output`. The SDK's libraries are resolved here, so the
+		language server needs no Lix scope of the SDK. `apiRoot` and `output`
+		are relative to the project root.
+	**/
+	public static function ideArguments(context:ProjectContext, apiRoot:String, output:String):Array<String> {
+		final sdk = sdkRoot();
+		return IdeConfiguration.resolveLibraries(haxeShim(), Path.join(sdk, "packages/gutenberg"), sdkArguments(sdk))
+			.concat(laneArguments(context, apiRoot, context.bootstrap.sourceRoots))
+			.concat(["--no-output", "-js", output]);
+	}
+
+	/** One Genes compile of the editor entry for one script, with that script's defines. */
+	static function compilePart(context:ProjectContext, sdk:String, haxe:String, connect:Array<String>, root:String, apiRoot:String, part:PluginEditorScript,
+			entry:Null<String>, defines:Array<String>):Void {
+		final tsxRoot = Path.join(root, part.directory, "tsx");
+		Fs.mkdirSync(tsxRoot, 0x1c0);
+		final tsxEntry = Path.join(tsxRoot, part.entry + ".tsx");
+		final sourceRoots = [
+			for (root in context.bootstrap.sourceRoots)
+				Path.resolve(context.bootstrap.root, root)
+		];
+		final arguments = connect.concat(sdkArguments(sdk))
+			.concat(laneArguments(context, apiRoot, sourceRoots))
+			.concat(defines)
+			.concat(["-js", tsxEntry]);
 		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(haxe, arguments, {
 			cwd: Path.join(sdk, "packages/gutenberg"),
 			encoding: "utf8",

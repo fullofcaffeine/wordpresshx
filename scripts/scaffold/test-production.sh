@@ -110,8 +110,9 @@ if selected_lane checks; then
   python3 "${package_root}/scripts/test-wordpress-api.py"
   # The editor half of WordPress.plugin's blocks, compiled with Genes as wphx does.
   python3 "${package_root}/scripts/test-editor-entry.py"
-  # Hover, completion, signature help, definitions and usages inside WordPress.plugin, asked as an editor asks.
-  python3 "${package_root}/scripts/test-display-requests.py"
+  # Hover, completion, signature help, definitions and usages inside WordPress.plugin, asked as an editor asks,
+  # also through only the editor configuration of a new plugin that this wphx writes.
+  python3 "${package_root}/scripts/test-display-requests.py" "${test_root}/runtime-a/index.js"
 
   if ! python3 - \
 	"${package_root}/project-api" \

@@ -63,6 +63,30 @@ both of wphx's compiles of it:
   edit view and on its `category`, which only the block's own type resolves,
   and the definition of that category; in the editor extensions script's,
   hover on a sidebar's view.
+
+With the wphx entry as its argument (packages/cli/build/wphx.js, or the
+build in scripts/scaffold/test-production.sh), it also asks about the hooks
+plugin through only the editor configuration that wphx writes
+(IdeConfiguration): `wphx new plugin display-probe` with test/display-requests'
+sources in place of the new plugin's, and `.wphx/runtime/ide/server.hxml`
+as the only argument before `--display`, in the project root. The new
+project's `.vscode/settings.json` must be the hand-written one below, and
+its editor and markup configurations, whose packages have no module yet,
+must include the server configuration. Every hooks request above must give
+the same answer, less the usages request without wphx's init macro, which
+the configuration always has. The configuration defines
+`wordpress-hx-ide`, so the WPHX7117 error comes back as a diagnostic of
+the JSON-RPC answer instead of a failed compile.
+
+Then the same configuration is asked through one Haxe compile server, which
+the VS Code Haxe extension keeps: diagnostics find nothing, then the
+WPHX7117 error of a mistake that is only in the request (not on disk), a
+hover after it, nothing again, and completion after `Hook.`. Without
+`wordpress-hx-ide`, Haxe 4.3.7 answers that diagnostics request through a
+compile server with no output at all.
+
+scripts/examples/test-first-vertical-build.py asks Recipe Cards through each
+of its three configurations after `wphx build`, with `Requests` from here.
 """
 
 from __future__ import annotations
@@ -71,9 +95,11 @@ import importlib.util
 import json
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from types import ModuleType
 from typing import Callable
@@ -227,6 +253,10 @@ def shown(type_json: dict) -> str:
     return kind
 
 
+# Where a location's file is, as `covered` names it: the API first, which a generated project holds below its root.
+LOCATIONS: list[tuple[Path, str]] = [(API, "<api>/"), (ROOT, ""), (SHOP, "<shop>/"), (GUTENBERG, "<gutenberg>/")]
+
+
 def covered(file: str, span: dict) -> Location:
     """A JSON range as (path below a fixture, the API or packages/gutenberg, 1-based line, the text it covers)."""
     path = Path(file).resolve()
@@ -234,7 +264,7 @@ def covered(file: str, span: dict) -> Location:
     if start["line"] != end["line"]:
         return str(path), start["line"] + 1, f"<lines {start['line'] + 1}-{end['line'] + 1}>"
     line = path.read_text(encoding="utf-8").splitlines()[start["line"]]
-    for base, name in ((ROOT, ""), (SHOP, "<shop>/"), (API, "<api>/"), (GUTENBERG, "<gutenberg>/")):
+    for base, name in LOCATIONS:
         if path.is_relative_to(base):
             return name + path.relative_to(base).as_posix(), start["line"] + 1, line[start["character"] : end["character"]]
     return str(path), start["line"] + 1, line[start["character"] : end["character"]]
@@ -298,12 +328,19 @@ class Requests:
             print(f"✓ {name}")
 
     def hover(self, compile: Compile, name: str, offset: int, expected: tuple[str, str], contents: str | None = None) -> None:
+        """A hover on a field or a local variable: its name and type."""
         result, output = self.rpc(compile, "display/hover", offset, contents)
         actual = None
         if result is not None:
             item = result["item"]
-            field = item["args"].get("field") if isinstance(item.get("args"), dict) else None
-            actual = (field["name"], shown(field["type"])) if field is not None else (item["kind"], json.dumps(item.get("args"))[:200])
+            args = item["args"] if isinstance(item.get("args"), dict) else {}
+            field = args.get("field")
+            if field is not None:
+                actual = (field["name"], shown(field["type"]))
+            elif item["kind"] == "Local":
+                actual = (args["name"], shown(args["type"]))
+            else:
+                actual = (item["kind"], json.dumps(args)[:200])
         self.expect(name, actual, expected, output)
 
     def nothing(self, compile: Compile, name: str, offset: int) -> None:
@@ -340,22 +377,42 @@ class Requests:
         if positions or result.returncode == 0:
             actual = set()
             for file, line, start, end in positions:
-                text = Path(file).resolve().read_text(encoding="utf-8").splitlines()[int(line) - 1]
-                actual.add((Path(file).resolve().relative_to(ROOT).as_posix(), int(line), text[int(start) - 1 : int(end) - 1]))
+                path = (compile.cwd / file).resolve()
+                text = path.read_text(encoding="utf-8").splitlines()[int(line) - 1]
+                actual.add((path.relative_to(compile.cwd.resolve()).as_posix(), int(line), text[int(start) - 1 : int(end) - 1]))
         self.expect(name, actual, expected, "" if actual is not None else (result.stdout + result.stderr).strip())
 
-    def diagnostics(self, compile: Compile) -> None:
+    def first_error(self, compile: Compile, contents: str) -> tuple[object, str]:
+        """
+        The first error that a diagnostics request on `contents` of the file asked about reports, as (path below the
+        working directory, line, the text it covers, message), or None and what Haxe answered. Haxe 4.3.7 lists an
+        error of its typer among the diagnostics, but answers an error that a macro raises, such as a WPHX error, as a
+        failed compile; the VS Code Haxe extension shows either at its position.
+        """
+        result, output = self.rpc(compile, "display/diagnostics", contents=contents)
+        lines = contents.splitlines()
+        cwd = compile.cwd.resolve()
+        if isinstance(result, list):
+            for entry in result:
+                for diagnostic in entry["diagnostics"]:
+                    if diagnostic["severity"] == 1:
+                        start, end = diagnostic["range"]["start"], diagnostic["range"]["end"]
+                        text = lines[start["line"]][start["character"] : end["character"]]
+                        return (Path(entry["file"]).resolve().relative_to(cwd).as_posix(), start["line"] + 1, text, diagnostic["args"]), ""
+            return None, "no error among the diagnostics: " + json.dumps(result)[:600]
+        first = ERROR.match(output.splitlines()[0]) if output else None
+        if first is None:
+            return None, output or "no error"
+        line = int(first["line"])
+        text = lines[line - 1][int(first["start"]) - 1 : int(first["end"]) - 1]
+        return ((compile.cwd / first["path"]).resolve().relative_to(cwd).as_posix(), line, text, first["message"]), ""
+
+    def diagnostics(self, compile: Compile, prefix: str = "") -> None:
         result, output = self.rpc(compile, "display/diagnostics")
-        self.expect("diagnostics: the plugin has no problem", result, [], output)
-        broken = SOURCE.replace(ENTRY_2, MISTAKE)
-        result, output = self.rpc(compile, "display/diagnostics", contents=broken)
-        first = ERROR.match(output.splitlines()[0]) if result is None and output else None
-        actual = None
-        if first is not None:
-            text = broken.splitlines()[int(first["line"]) - 1][int(first["start"]) - 1 : int(first["end"]) - 1]
-            actual = (first["path"], int(first["line"]), text, first["message"])
+        self.expect(prefix + "diagnostics: the plugin has no problem", result, [], output)
+        actual, output = self.first_error(compile, SOURCE.replace(ENTRY_2, MISTAKE))
         expected = (SITE_PATH, line_of(SITE, ENTRY_2), "countInit", MISTAKE_MESSAGE)
-        self.expect("diagnostics: a filter callback without the filtered value", actual, expected, "" if actual else output or repr(result))
+        self.expect(prefix + "diagnostics: a filter callback without the filtered value", actual, expected, output)
 
 
 def load_editor_entry_test() -> ModuleType:
@@ -369,6 +426,9 @@ def load_editor_entry_test() -> ModuleType:
 
 
 def main() -> None:
+    if len(sys.argv) > 2:
+        raise SystemExit("usage: test-display-requests.py [<wphx entry, such as packages/cli/build/wphx.js>]")
+    wphx = Path(sys.argv[1]).resolve() if len(sys.argv) == 2 else None
     version = subprocess.run(["haxe", "--version"], text=True, capture_output=True, check=True).stdout.strip()
     if version != "4.3.7":
         raise SystemExit(f"the display request test requires Haxe 4.3.7, found {version}")
@@ -376,15 +436,20 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="wordpresshx-display-") as raw:
         # Genes refuses an output path below a symbolic link, such as macOS's /var/folders.
         scratch = Path(raw).resolve()
-        check_hooks(requests, scratch / "plugin-plan.json")
+        plan = scratch / "plugin-plan.json"
+        check_hooks(requests, Compile("haxe", lambda retype: typing_arguments(plan, retype), ROOT, SITE), plan)
         check_blocks(requests, scratch)
+        if wphx is not None:
+            project = generated_project(wphx, scratch / "generated")
+            check_generated(requests, project)
+            check_compile_server(requests, project)
     if requests.failures:
         raise SystemExit("display requests failed:\n" + "\n".join(requests.failures))
     print("WordPress.plugin display requests passed: hover, completion, signature help, definitions, usages and diagnostics")
 
 
-def check_hooks(requests: Requests, plan: Path) -> None:
-    probe = Compile("haxe", lambda retype: typing_arguments(plan, retype), ROOT, SITE)
+def check_hooks(requests: Requests, probe: Compile, plan: Path, prefix: str = "") -> None:
+    """The hooks plugin's requests; `plan` is where the compile writes the plugin plan, and `prefix` starts each check's name."""
     site_line = lambda text: line_of(SITE, text)  # noqa: E731
     filter_title = (SITE_PATH, site_line("public static function filterTitle"), "filterTitle")
     the_title = ("<api>/wordpresshx/WordPress.hx", line_of(WORDPRESS, "public static final theTitle:"), "theTitle")
@@ -412,14 +477,14 @@ def check_hooks(requests: Requests, plan: Path) -> None:
             broken,
         ),
     ):
-        requests.hover(probe, "hover: " + name, offset, expected, contents)
+        requests.hover(probe, prefix + "hover: " + name, offset, expected, contents)
 
-    requests.completion(probe, "completion: after `Hook.` in the 2nd entry", at(ENTRY_2, "filter(", 0), HOOK_MEMBERS)
-    requests.completion(probe, "completion: after `Hooks.` in the 3rd entry, before its callback", at(ENTRY_3, "theTitle", 0), HOOKS_MEMBERS)
+    requests.completion(probe, prefix + "completion: after `Hook.` in the 2nd entry", at(ENTRY_2, "filter(", 0), HOOK_MEMBERS)
+    requests.completion(probe, prefix + "completion: after `Hooks.` in the 3rd entry, before its callback", at(ENTRY_3, "theTitle", 0), HOOKS_MEMBERS)
     typing = SOURCE.replace(ENTRY_3, "Hook.filter(Hooks.)")
     requests.completion(
         probe,
-        "completion: after `Hooks.` in an entry being typed, without a callback yet",
+        prefix + "completion: after `Hooks.` in an entry being typed, without a callback yet",
         typing.index("Hook.filter(Hooks.)") + len("Hook.filter(Hooks."),
         HOOKS_MEMBERS,
         typing,
@@ -427,37 +492,39 @@ def check_hooks(requests: Requests, plan: Path) -> None:
     unset = SOURCE.replace("\t\tonActivate: Titles.activate\n", "\t\tonActivate: Titles.activate,\n\t\t\n")
     requests.completion(
         probe,
-        "completion: the option names that WordPress.plugin does not set yet",
+        prefix + "completion: the option names that WordPress.plugin does not set yet",
         unset.index("Titles.activate,\n") + len("Titles.activate,\n\t\t"),
         OTHER_OPTIONS,
         unset,
     )
 
-    requests.signature(probe, "signature help: at the callback of the 2nd entry", at(ENTRY_2, "filterTitle", 0), (FILTER_SIGNATURE, 1))
+    requests.signature(probe, prefix + "signature help: at the callback of the 2nd entry", at(ENTRY_2, "filterTitle", 0), (FILTER_SIGNATURE, 1))
     opened = SOURCE.replace(ENTRY_3, "Hook.filter()")
     requests.signature(
         probe,
-        "signature help: right after `Hook.filter(` in an entry being typed",
+        prefix + "signature help: right after `Hook.filter(` in an entry being typed",
         opened.index("Hook.filter()") + len("Hook.filter("),
         (FILTER_SIGNATURE, 0),
         opened,
     )
 
-    requests.locations(probe, "definition: the callback of the 2nd entry", "display/definition", at(ENTRY_2, "filterTitle", 3), {filter_title})
-    requests.locations(probe, "definition: the hook of the 3rd entry", "display/definition", at(ENTRY_3, "theTitle", 3), {the_title})
+    requests.locations(probe, prefix + "definition: the callback of the 2nd entry", "display/definition", at(ENTRY_2, "filterTitle", 3), {filter_title})
+    requests.locations(probe, prefix + "definition: the hook of the 3rd entry", "display/definition", at(ENTRY_3, "theTitle", 3), {the_title})
 
     late = {(SITE_PATH, site_line(ENTRY_3), "Late"), (SITE_PATH, site_line(ENTRY_5), "Late")}
     bracket = {(SITE_PATH, site_line(ENTRY_3), "bracket"), (SITE_PATH, site_line(ENTRY_4), "bracket")}
     activate = {(SITE_PATH, site_line(ACTIVATE), "activate")}
-    requests.locations(probe, "usages: Priority.Late", "display/references", at(ENTRY_3, "Late", 2), late)
-    requests.locations(probe, "usages: Titles.bracket", "display/references", at(ENTRY_3, "bracket", 3), bracket)
-    requests.locations(probe, "usages: the activation callback", "display/references", at(ACTIVATE, "activate", 3), activate)
-    requests.legacy_usages(probe, "usages in the command-line form: Priority.Late", at(ENTRY_3, "Late", 2), late)
-    requests.locations(probe, "usages without wphx's init macro: Priority.Late", "display/references", at(ENTRY_3, "Late", 2), late, False)
+    requests.locations(probe, prefix + "usages: Priority.Late", "display/references", at(ENTRY_3, "Late", 2), late)
+    requests.locations(probe, prefix + "usages: Titles.bracket", "display/references", at(ENTRY_3, "bracket", 3), bracket)
+    requests.locations(probe, prefix + "usages: the activation callback", "display/references", at(ACTIVATE, "activate", 3), activate)
+    requests.legacy_usages(probe, prefix + "usages in the command-line form: Priority.Late", at(ENTRY_3, "Late", 2), late)
+    if not prefix:
+        # Only the hand-written arguments can leave out wphx's init macro.
+        requests.locations(probe, "usages without wphx's init macro: Priority.Late", "display/references", at(ENTRY_3, "Late", 2), late, False)
 
     exists = plan.exists()
-    requests.expect("no display request writes the plugin plan", exists, False, "")
-    requests.diagnostics(probe)
+    requests.expect(prefix + "no display request writes the plugin plan", exists, False, "")
+    requests.diagnostics(probe, prefix)
 
 
 def check_blocks(requests: Requests, scratch: Path) -> None:
@@ -522,6 +589,82 @@ def check_blocks(requests: Requests, scratch: Path) -> None:
         # Haxe's range for an enum abstract value is its whole declaration.
         {("<gutenberg>/src/wordpress/hx/gutenberg/block/BlockCategory.hx", line_of(BLOCK_CATEGORY, WIDGETS), WIDGETS)},
     )
+
+
+# The VS Code Haxe extension's settings that `wphx new plugin display-probe` writes, by hand: one configuration for
+# each of wphx's compiles, where the extension takes the first whose `files` matches the file in the editor;
+# diagnostics only for that file, and no completion cache build, a compile that is not a display request.
+GENERATED_SETTINGS = {
+    "haxe.configurations": [
+        {"label": "wphx editor", "args": [".wphx/runtime/ide/editor.hxml"], "files": ["src/display/probe/editor/**/*.hx"]},
+        {"label": "wphx markup", "args": [".wphx/runtime/ide/markup.hxml"], "files": ["src/display/probe/markup/**/*.hx"]},
+        {"label": "wphx server", "args": [".wphx/runtime/ide/server.hxml"], "files": ["**/*.hx"]},
+    ],
+    "haxe.diagnosticsForAllOpenFiles": False,
+    "haxe.buildCompletionCache": False,
+}
+SERVER_HXML = ".wphx/runtime/ide/server.hxml"
+
+
+def generated_project(wphx: Path, scratch: Path) -> Path:
+    """`wphx new plugin display-probe`, with the hooks plugin's sources in place of the new plugin's."""
+    scratch.mkdir()
+    created = subprocess.run(
+        ["node", str(wphx), "new", "plugin", "display-probe", "--project", str(scratch)], capture_output=True, text=True, timeout=600
+    )
+    if created.returncode != 0:
+        raise SystemExit("wphx new plugin display-probe failed:\n" + created.stdout + created.stderr)
+    project = scratch / "display-probe"
+    shutil.copytree(ROOT / "src", project / "src", dirs_exist_ok=True)
+    shutil.copytree(ROOT / "test", project / "test", dirs_exist_ok=True)
+    # The new project's API, where its configuration puts it, and the project, named as the fixture's are.
+    LOCATIONS[:0] = [(project / ".wphx/runtime/ide/api", "<api>/"), (project, "")]
+    return project
+
+
+def check_generated(requests: Requests, project: Path) -> None:
+    """The hooks plugin's requests through only the configuration that wphx wrote for the new project."""
+    prefix = "generated configuration: "
+    settings = json.loads((project / ".vscode/settings.json").read_text(encoding="utf-8"))
+    requests.expect(prefix + ".vscode/settings.json", settings, GENERATED_SETTINGS, "")
+    for lane in ("editor", "markup"):
+        # The new plugin's package of that compile has no Haxe module yet, so its configuration is the server's.
+        last = (project / f".wphx/runtime/ide/{lane}.hxml").read_text(encoding="utf-8").splitlines()[-1]
+        requests.expect(prefix + f"{lane}.hxml includes server.hxml while its package has no module", last, SERVER_HXML, "")
+    check_hooks(requests, Compile("haxe", lambda retype: [SERVER_HXML], project, project / SITE_PATH), project / ".wphx/runtime/ide/plugin-plan.json", prefix)
+
+
+def free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+def check_compile_server(requests: Requests, project: Path) -> None:
+    """
+    The generated configuration through one Haxe compile server, which the VS Code Haxe extension keeps: requests
+    after a diagnostics request on an unsaved mistake must see the file as it is on disk again.
+    """
+    prefix = "compile server: "
+    port = free_port()
+    server = subprocess.Popen(["haxe", "--wait", str(port)], cwd=project, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(300):
+            ready = subprocess.run(["haxe", "--connect", str(port), "-version"], capture_output=True, text=True, cwd=project)
+            if ready.returncode == 0 and re.fullmatch(r"\d+\.\d+\.\d+", (ready.stdout + ready.stderr).strip()):
+                break
+            time.sleep(0.1)
+        else:
+            raise SystemExit("the Haxe compile server did not start")
+        compile = Compile("haxe", lambda retype: ["--connect", str(port), SERVER_HXML], project, project / SITE_PATH)
+        requests.diagnostics(compile, prefix)
+        requests.hover(compile, prefix + "hover after the mistake", at(ENTRY_3, "bracket", 3), ("bracket", "(title:String) -> String"))
+        result, output = requests.rpc(compile, "display/diagnostics")
+        requests.expect(prefix + "diagnostics: nothing again once the mistake is not in the editor", result, [], output)
+        requests.completion(compile, prefix + "completion after `Hook.`", at(ENTRY_2, "filter(", 0), HOOK_MEMBERS)
+    finally:
+        server.terminate()
+        server.wait(timeout=30)
 
 
 if __name__ == "__main__":
