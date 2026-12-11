@@ -401,6 +401,7 @@ def run(runtime_root: Path) -> dict[str, object]:
         assert (kept_root / ".vscode/settings.json").read_bytes() == b'{"editor.tabSize": 4}\n'
         assert "wphx: the editor configuration was not written (WPHX1008: " in kept_result.stderr, kept_result.stderr
         assert not (kept_root / ".wphx/runtime/ide").exists()
+        assert_no_private_stages(kept_root.parent)
 
         collision_parent = evidence / "collision-parent"
         collision_target = collision_parent / "existing-site"

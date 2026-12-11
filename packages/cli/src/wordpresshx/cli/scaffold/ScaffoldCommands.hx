@@ -20,6 +20,7 @@ class ScaffoldCommands {
 				NodeGlobals.process()
 					.stderr.write("wphx: the editor configuration was not written (" + failure.code + ": " + failure.message + "); wphx build writes it\n");
 			} catch (_:haxe.Exception) {
+				// A file system error's message names absolute paths, which wphx does not print (ADR-016).
 				NodeGlobals.process().stderr.write("wphx: the editor configuration was not written; wphx build writes it\n");
 			}
 		}

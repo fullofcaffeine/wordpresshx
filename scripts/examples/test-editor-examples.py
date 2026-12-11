@@ -213,8 +213,21 @@ def check_editor_configuration(project: Path) -> None:
     view = project / "src/todo/readiness/editor/Runway.hx"
     requests = display_requests.Requests()
     editor = display_requests.Compile("haxe", lambda retype: [".wphx/runtime/ide/editor.hxml"], project, view)
-    result, output = requests.rpc(editor, "display/diagnostics")
-    errors = None if result is None else [item["args"] for entry in result for item in entry["diagnostics"] if item["severity"] == 1]
+    # No `file`: diagnostics of every module of the compile. Haxe 4.3.7 also lists an error of its own eval
+    # standard library there, so only errors in files below the project root, the API copy included, count.
+    answer = requests.run(editor, json.dumps({"jsonrpc": "2.0", "id": 1, "method": "display/diagnostics", "params": {}}))
+    try:
+        entries = json.loads(answer.stderr)["result"]["result"]
+        errors = [
+            item["args"]
+            for entry in entries
+            if entry["file"] is not None and Path(entry["file"]).resolve().is_relative_to(project)
+            for item in entry["diagnostics"]
+            if item["severity"] == 1
+        ]
+        output = ""
+    except (json.JSONDecodeError, KeyError, TypeError):
+        errors, output = None, (answer.stdout + answer.stderr)[:600]
     requests.expect("editor configuration of a plugin without blocks: global diagnostics find no error", errors, [], output)
     source = view.read_text(encoding="utf-8")
     requests.completion(
