@@ -21,17 +21,21 @@ with the cache and, for the verdicts, also without it. Each verdict is
 written below by hand, and the run without a cache must give the same one:
 
 1. the plugin passes with an empty cache; the cache then holds a copy of
-   the plugin and PHPStan's compiled configuration, and a second run, which
-   passes, compiles no other one;
+   the plugin and PHPStan's caches, and a second run, which passes, adds
+   nothing to PHPStan's caches of parsed files (PHPStan keys its compiled
+   configuration by the whole environment, which a PHPStan that restarts
+   itself without Xdebug changes on each run, so that one can be compiled
+   again);
 2. changes that make a file fail although it did not change itself, each
    then fixed: Totals::count() returns a string (Report::total() fails
    level 6); Kitchen::size() returns a string (the public Report::size()
    fails level 6); Pantry::shelves() is renamed (the private Kitchen fails
    level 0); the function that the root file names in a string is renamed
    (the root file fails level 6);
-3. a damaged compiled PHPStan configuration in the cache: the run with the
-   cache fails, the run without it passes, so the plugin passes, and the
-   cache's PHPStan directory is replaced;
+3. a damaged compiled PHPStan configuration in the cache: the plugin still
+   passes; and a PHPStan cache that PHPStan cannot use (its tmpDir is a
+   file): the run with the cache fails, the run without it passes, so the
+   plugin passes, and the cache's PHPStan directory is replaced;
 4. a cache left by another policy (a phpstan-<digest> directory of another
    name) is removed, and the plugin passes;
 5. while another process holds the cache's lock, a run with a failing
@@ -225,19 +229,22 @@ class Checks:
     def containers(self) -> list[Path]:
         return sorted(self.cache.glob("phpstan-*/phpstan/cache/nette.configurator/Container_*.php"))
 
+    def parsed_caches(self) -> list[Path]:
+        return sorted(path for path in self.cache.glob("phpstan-*/phpstan/cache/PHPStan/**/*") if path.is_file())
+
     def run(self) -> None:
         self.expect("the plugin passes with an empty cache", PASS)
         problems = [] if len(self.phpstan_caches()) == 1 else [f"expected one PHPStan cache directory, found {self.phpstan_caches()}"]
         if not (self.cache / "stage/includes/Report.php").is_file():
             problems.append("the cache holds no copy of the plugin")
-        containers = self.containers()
-        if not containers:
-            problems.append("PHPStan kept no compiled configuration in the cache")
+        parsed = self.parsed_caches()
+        if not parsed or not self.containers():
+            problems.append("PHPStan kept no parsed files or compiled configuration in the cache")
         result = self.gate(True)
         problems += self.verdict_problems(result, PASS, "the second run")
-        if self.containers() != containers:
-            problems.append(f"the second run compiled another configuration: {self.containers()}")
-        self.check("the cache keeps a copy of the plugin and PHPStan's compiled configuration, which the next run reuses", problems)
+        if self.parsed_caches() != parsed:
+            problems.append(f"the second run parsed files again: {sorted(set(self.parsed_caches()) - set(parsed))[:5]}")
+        self.check("the cache keeps a copy of the plugin and PHPStan's caches, which the next run reuses", problems)
 
         for relative, old, new, failure, name in (
             (TOTALS, COUNT_INT, COUNT_STRING, (PUBLIC_FAILURE, TOTAL_ERROR), "a public change fails the unchanged public file that uses it"),
@@ -255,9 +262,15 @@ class Checks:
         for container in containers:
             container.write_text("<?php this is not PHP (\n")
         problems += self.verdict_problems(self.gate(True), PASS, "with a damaged compiled configuration")
-        if [container for container in self.containers() if "this is not PHP" in container.read_text()]:
-            problems.append("the damaged compiled configuration is still in the cache")
-        self.check("a damaged compiled PHPStan configuration does not fail a passing plugin, and is replaced", problems)
+        self.check("a damaged compiled PHPStan configuration does not fail a passing plugin", problems)
+
+        phpstan = self.phpstan_caches()[0] / "phpstan"
+        shutil.rmtree(phpstan)
+        phpstan.write_text("not a directory\n")
+        problems = self.verdict_problems(self.gate(True), PASS, "with a PHPStan tmpDir that is a file")
+        if not phpstan.is_dir():
+            problems.append("the unusable PHPStan cache was not replaced")
+        self.check("a PHPStan cache that PHPStan cannot use does not fail a passing plugin, and is replaced", problems)
 
         current = self.phpstan_caches()
         foreign = self.cache / "phpstan-0000000000000000"

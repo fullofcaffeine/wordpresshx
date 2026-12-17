@@ -441,7 +441,10 @@ The directory holds:
   policy never reads the directory, and the gate removes it.
 - `phpstan-autoload.php`: the file through which the public analysis finds
   the private runtime classes. PHPStan keys its compiled configuration by
-  this file's path, so it has a fixed path too.
+  this file's path, so it has a fixed path too. It also keys it by the whole
+  environment: where PHP loads Xdebug, PHPStan restarts itself without it
+  with settings that change on each run, so it compiles its configuration
+  again each time, while the parsed stubs stay cached.
 - `lock`: only one run uses the cache at a time.
 
 PHPStan still analyses every file each time, exactly as before: the same
