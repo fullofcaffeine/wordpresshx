@@ -4377,8 +4377,8 @@ builds it: the order, dates, modes and compression of the entries do not
 depend on zlib, the time zone, file times, permissions or directory order. The
 bytes of each entry come from the compilers and bundlers that build the
 plugin; the checks below compare those. The ZIP contains no machine paths or
-user names. Because the entries are not
-compressed, the ZIP is larger than a compressed one would be.
+user names. Because the entries are not compressed, the ZIP is larger than a
+compressed one would be.
 
 What the tests show:
 
@@ -4397,9 +4397,10 @@ What the tests show:
   merge with `main`, not the head of the branch.
 
 Windows builds are not compared, and no other project is compared across
-platforms. Both CI legs run as the same user, so they would not show a user
-name in the output; `scripts/scaffold/test-plugin-rest.py` looks for the
-user name and machine paths in a plugin ZIP.
+platforms. Both CI legs run as the same user and place the project at the
+same path relative to the checkout, so they would not show a user name or a
+relative path in the output; `scripts/scaffold/test-plugin-rest.py` looks for
+the user name and machine paths in a plugin ZIP.
 
 If a file that wphx does not own is already at `dist/<slug>.zip`, the build
 stops before it publishes anything and leaves that file as it is:

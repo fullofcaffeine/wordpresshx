@@ -23,11 +23,11 @@ the same job, and a local run must rebuild it after changing the SDK.
 
 `compare` first checks its own rules on hand-written records. Then it requires
 two records from two different platforms, which name the same Git tree, so
-that builds of two different sources are never compared: in a pull request, CI builds the merge of the
-branch with main, not the head of the branch, and a digest from a local build
-of the branch is of another source. Last, every file must have the same
-bytes. On a difference it names each file; the uploaded directories hold both
-build trees for a byte diff.
+that builds of two different sources are never compared: in a pull request,
+CI builds the merge of the branch with main, not the head of the branch, and
+a digest from a local build of the branch is of another source. Last, every
+file must have the same bytes. On a difference it names each file; the
+uploaded directories hold both build trees for a byte diff.
 """
 
 from __future__ import annotations
