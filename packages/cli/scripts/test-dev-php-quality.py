@@ -227,7 +227,7 @@ def diagnostics(session, code: str, after: int, severity: str | None = None) -> 
 
 
 def gate_verdict(session, after: int, codes: tuple[str, ...] = ("WPHX3401", "WPHX3400"), timeout: float = 240) -> dict[str, object]:
-    """The background gate's next verdict after event `after`, or {} when none comes in time (a gate stops after 120 s)."""
+    """The background gate's next verdict after event `after`, or {} when none comes within `timeout` seconds."""
     try:
         index = session.wait_for(
             lambda value: value.get("event") == "diagnostic"
