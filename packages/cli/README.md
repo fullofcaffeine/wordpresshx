@@ -514,7 +514,15 @@ functions, `Kitchen.hx` and `KitchenTest.hx` do not.
   (`@:markup "..."`, `BrowserHxx.lower("...")`, whose escapes could spell
   an import or a macro), or a file that holds bytes that are not UTF-8, or
   `#if`, which could hide a macro: then every save is built;
+- the project lock names a Haxe other than the one that built `wphx`
+  (4.3.7, which `packages/cli/.haxerc` pins): the comment scan follows that
+  version's lexer, so with another Haxe every save is built;
 - it is the first save after a failed build.
+
+A change of the Haxe version that `packages/cli/.haxerc` pins must audit the
+comment scan (`HaxeLineComments`) again against the new Haxe's lexer and
+parser (`src/syntax/lexer.ml`, `parser.ml`) before it is released: the scan
+accepts the new version as soon as `wphx` is built with it.
 
 One limit: the typing compile runs in the project root, which Haxe searches
 for modules, so a macro module outside the source and test roots is not

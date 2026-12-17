@@ -5,6 +5,7 @@ import js.lib.Error;
 import js.node.Buffer;
 import wordpresshx.cli.Content;
 import wordpresshx.cli.closedjson.JsonValue;
+import wordpresshx.cli.project.LixHaxeBinary;
 import wordpresshx.cli.project.ProjectContext;
 import wordpresshx.cli.project.ProjectContract;
 import wordpresshx.cli.project.ProjectFiles;
@@ -54,6 +55,13 @@ import wordpresshx.cli.project.development.HaxeLineComments.HaxeCommentScan;
 	  admits it; so a project with a `.hx` or `.hxx` file whose text could
 	  import one gives no identity either.
 
+	The scan mirrors the lexer of one Haxe version
+	(HaxeLineComments.AUDITED_HAXE), so a project whose lock names another
+	Haxe gives no identity. Every compile runs the Haxe of the project lock:
+	the checks before each build (`wphx doctor`) refuse a `haxe` on PATH that
+	reports another version, and the compile server must report it too
+	(ManagedCompiler).
+
 	One limit: the typing compile runs in the project root, which Haxe
 	searches as a class path, so a macro module outside the source and test
 	roots (not an effective input) is not seen here. wphx dev does not watch
@@ -61,15 +69,16 @@ import wordpresshx.cli.project.development.HaxeLineComments.HaxeCommentScan;
 **/
 class CommentBlindInputs {
 	/**
-		What this process found in each Haxe file it has read, by the SHA-256
-		of its bytes (prefixed with `raw:` for a file it does not scan); it
-		depends on the bytes only.
+		What this process found in each Haxe or markup file it has read, by
+		the kind of check and the SHA-256 of the file's bytes
+		(`<kind>:<sha256>`); it depends on those two only.
 	**/
 	static final scans:Map<String, ScanSummary> = [];
 
 	/**
 		The identity of `context`'s effective inputs, or null when a save that
-		changes only line comments must still be built: the project has a
+		changes only line comments must still be built: the project's lock
+		names a Haxe other than the one the scan mirrors, the project has a
 		macro or markup that imports a file, an input cannot be read, or a
 		file no longer holds the bytes the effective inputs recorded (it
 		changed again since they were read).
@@ -85,6 +94,9 @@ class CommentBlindInputs {
 	}
 
 	static function compute(context:ProjectContext):Null<String> {
+		if (LixHaxeBinary.lockedVersion(context) != HaxeLineComments.AUDITED_HAXE) {
+			return null;
+		}
 		final root = context.bootstrap.root;
 		final classRoots = [
 			for (path in context.bootstrap.sourceRoots.concat(context.bootstrap.testRoots))
@@ -108,9 +120,14 @@ class CommentBlindInputs {
 					files.push(file);
 					continue;
 				}
-				// A Haxe source below a class path root is scanned; every other Haxe or markup file is only checked for imports.
-				final scanned = role == "haxe-source" && StringTools.endsWith(path, ".hx") && belowRoot(path, classRoots);
-				final summary = summaryOf(root, path, sha256, scanned);
+				final kind = if (!StringTools.endsWith(path, ".hx")) {
+					CheckForImports;
+				} else if (role == "haxe-source" && belowRoot(path, classRoots)) {
+					ScanForComments;
+				} else {
+					CheckForMacros;
+				};
+				final summary = summaryOf(root, path, sha256, kind);
 				if (summary.noIdentity) {
 					return null;
 				}
@@ -131,14 +148,10 @@ class CommentBlindInputs {
 		return OwnershipJson.digestValue(ObjectValue(fields));
 	}
 
-	/**
-		What the file at `path`, whose bytes must have the SHA-256 `sha256`,
-		gives the identity: with `scanned`, its scan; otherwise only whether
-		it could import markup or, for a `.hx` file (which Haxe could still
-		load through the project root), hold a macro.
-	**/
-	static function summaryOf(root:String, path:String, sha256:String, scanned:Bool):ScanSummary {
-		final key = scanned ? sha256 : "raw:" + sha256;
+	/** What the file at `path`, whose bytes must have the SHA-256 `sha256`, gives the identity under the check `kind`. */
+	static function summaryOf(root:String, path:String, sha256:String, kind:ScanKind):ScanSummary {
+		// The same bytes give another summary under another check: a .hxx file is not checked for macros.
+		final key = kind + ":" + sha256;
 		final known = scans.get(key);
 		if (known != null) {
 			return known;
@@ -147,11 +160,10 @@ class CommentBlindInputs {
 		final source = bytes.toString("utf8");
 		final imports = HaxeLineComments.importsMarkup(source);
 		// Node replaces bytes that are not UTF-8 with U+FFFD, and Haxe refuses such a file: never scan the replacement.
-		final summary:ScanSummary = if (!scanned) {
-			{
-				withoutLineComments: null,
-				noIdentity: imports || (StringTools.endsWith(path, ".hx") && HaxeLineComments.mayHoldMacro(source))
-			};
+		final summary:ScanSummary = if (kind == CheckForImports) {
+			{withoutLineComments: null, noIdentity: imports};
+		} else if (kind == CheckForMacros) {
+			{withoutLineComments: null, noIdentity: imports || HaxeLineComments.mayHoldMacro(source)};
 		} else if (Buffer.compareBuffers(Buffer.from(source, "utf8"), bytes) != 0) {
 			{withoutLineComments: null, noIdentity: true};
 		} else {
@@ -186,7 +198,7 @@ class CommentBlindInputs {
 			current.set(ProjectContract.string(file, "sha256", "effective input"), true);
 		}
 		for (key in [for (key in scans.keys()) key]) {
-			if (!current.exists(StringTools.startsWith(key, "raw:") ? key.substr(4) : key)) {
+			if (!current.exists(key.substr(key.indexOf(":") + 1))) {
 				scans.remove(key);
 			}
 		}
@@ -205,6 +217,18 @@ class CommentBlindInputs {
 			case _: throw new Exception("effective inputs: an array was expected");
 		};
 	}
+}
+
+/** What CommentBlindInputs checks in a Haxe or markup file. */
+private enum abstract ScanKind(String) to String {
+	/** A Haxe source below a class path root: its line comments are found (HaxeLineComments.scan), and its macros and markup imports. */
+	final ScanForComments = "scan";
+
+	/** Another `.hx` file, which Haxe could still load through the project root: whether it could hold a macro or import markup. */
+	final CheckForMacros = "hx";
+
+	/** A `.hxx` file: whether it could import markup. */
+	final CheckForImports = "hxx";
 }
 
 private typedef ScanSummary = {

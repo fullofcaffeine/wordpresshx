@@ -51,8 +51,13 @@ digest_check="$(mktemp -d "$(cd "${TMPDIR:-/tmp}" && pwd -P)/wordpresshx-digest-
   cd "${package_root}"
   # The Lix haxe resolves -lib hxnodejs from packages/cli/haxe_libraries, as the CLI build does.
   "${lix_haxe}" -D no-deprecation-warnings -lib hxnodejs -cp src -cp test/digests/src -main digests.CheckDigests -js "${digest_check}/check.js"
+  # When wphx dev may skip a save that changed only line comments, against hand-written projects.
+  "${lix_haxe}" -D no-deprecation-warnings -lib hxnodejs -cp src -cp test/comment-blind/src -main commentblind.CheckCommentBlindInputs \
+    -js "${digest_check}/check-comment-blind.js"
 )
 node "${digest_check}/check.js"
+mkdir -p "${digest_check}/comment-blind-projects"
+node "${digest_check}/check-comment-blind.js" "${digest_check}/comment-blind-projects"
 case "${digest_check}" in
   */wordpresshx-digest-check.*) rm -rf -- "${digest_check}" ;;
 esac
