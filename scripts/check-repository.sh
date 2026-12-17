@@ -17,6 +17,12 @@ cd "${repository_root}"
 python3 scripts/lint/haxe-weak-type-guard.py --self-test
 git ls-files -z -- '*.hx' | xargs -0 python3 scripts/lint/haxe-weak-type-guard.py
 
+# The Haxe format guard gives the formatter files, never a folder: after a
+# local CLI build, packages/cli/build/browser-sdk links back to the checkout
+# and the formatter follows links. A stub formatter records the files, so this
+# needs no Haxe.
+bash scripts/lint/test-hx-format-guard.sh
+
 # Self-tests of schema validators that other tests import, and the project-CLI
 # contract fixtures. No CI job runs these elsewhere. Checks that a CI job or a
 # package test already runs (profile diff and catalogs, licenses, semantic plan,
