@@ -116,6 +116,7 @@
   "routes": [
     {
       "handler": {
+        "body": null,
         "className": "fixture.settings.Greeting",
         "endColumn": 3,
         "endLine": 14,
@@ -155,7 +156,7 @@
       }
     }
   ],
-  "schema": "wordpress-hx.plugin-plan.v17",
+  "schema": "wordpress-hx.plugin-plan.v18",
   "settingsPages": [
     {
       "capability": "manage_options",

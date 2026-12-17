@@ -14,6 +14,7 @@ import reflaxe.php.ir.PhpStmt;
 import reflaxe.php.ir.PhpType;
 import reflaxe.php.ir.PhpVisibility;
 import wordpress.hx.compiler.php.profile.WordPressRestArgument;
+import wordpress.hx.compiler.php.profile.WordPressRestMethod;
 import wordpress.hx.compiler.php.profile.WordPressRestPermission;
 import wordpress.hx.compiler.php.profile.WordPressRestRouteRegistration;
 import wordpresshx.plan.PhpTargetRules;
@@ -45,15 +46,27 @@ class PluginRestAdapter {
 		method and the JSON response, and only the declared fields reach the
 		response.
 
-		The handler's settings parameters, after its path values, are not read
-		from the request: the adapter passes each one the settings object that
-		`settingsObject` builds from the stored settings.
+		A handler that takes a JSON body gets it decoded first (`decodeBody`),
+		before the path values are read, as the record that the private
+		runtime builds for a Haxe anonymous structure; a body that does not
+		match its record answers 400.
+
+		The handler's settings parameters, after its path values and its
+		body, are not read from the request: the adapter passes each one the
+		settings object that `settingsObject` builds from the stored settings.
 	**/
 	public static function handlerMethod(plan:PluginPlan, handler:PluginRouteHandler, privateClass:String->String,
 			settingsObject:PluginSettingsParameter->PhpExpr):PhpMethod {
 		final source = PluginPhpTarget.source(handler.location);
-		final call = PhpStaticCall("\\" + privateClass(handler.className), handler.methodName,
-			PluginHookAdapter.callArguments(handler.parameters, handler.settings, settingsObject));
+		final body = handler.body;
+		final arguments:Array<PhpExpr> = [for (parameter in handler.parameters) PhpVar(parameter.name)];
+		if (body != null) {
+			arguments.push(PhpVar(BODY));
+		}
+		for (parameter in handler.settings) {
+			arguments.push(settingsObject(parameter));
+		}
+		final call = PhpStaticCall("\\" + privateClass(handler.className), handler.methodName, arguments);
 		final pathParameters = handler.parameters;
 		final isRecord = switch handler.response {
 			case ResponseRecord(_): true;
@@ -76,8 +89,9 @@ class PluginRestAdapter {
 			case null: [success];
 			case check: [PhpIf(check, [success]), PhpReturn(invalidResponse())];
 		});
-		final body:Array<PhpStmt> = if (pathParameters.length == 0) {
-			[PhpUnset(PhpVar("request"))].concat(respond);
+		final decoded:Array<PhpStmt> = body == null ? [] : decodeBody(body, privateClass);
+		final statements:Array<PhpStmt> = decoded.concat(if (pathParameters.length == 0) {
+			body == null ? [PhpUnset(PhpVar("request"))].concat(respond) : respond;
 		} else {
 			final reads:Array<PhpStmt> = [
 				for (parameter in pathParameters)
@@ -97,13 +111,198 @@ class PluginRestAdapter {
 				PhpIf(valid, respond),
 				PhpReturn(error("rest_invalid_param", "Invalid parameter(s): " + [for (parameter in pathParameters) parameter.name].join(", "), 400))
 			]);
-		};
+		});
 		final documentation = new PhpMethodDoc("Serves REST requests with " + handler.identity() + ".", [
 			new PhpDocParameter(id("request"), requestDocType(), "The matched REST request; WordPress has validated its route arguments.")
 		],
 			PhpDocType.union([named("\\WP_REST_Response"), named("\\WP_Error")]),
 			handler.nullable ? "The typed result, a 404 error when the handler returns null, or an error when a value does not match its declared type." : "The typed result, or an error when a value does not match its declared type.");
-		return new PhpMethod(PhpPublic, true, false, id(handler.methodName), [requestParameter()], source, null, body, null, documentation);
+		return new PhpMethod(PhpPublic, true, false, id(handler.methodName), [requestParameter()], source, null, statements, null, documentation);
+	}
+
+	/** The adapter variable that holds the JSON body: the decoded array, then the record that the handler takes. */
+	static inline final BODY = "body";
+
+	/** The private runtime's class of a Haxe anonymous structure, whose constructor takes the fields as an array keyed by name. */
+	public static inline final ANONYMOUS_CLASS = "php._Boot.HxAnon";
+
+	/**
+		Statements that decode the JSON body of the request into `$body`, the
+		record that the handler takes, or return a 400 `WP_Error`.
+
+		The body is the request's raw body, decoded when the request has a
+		JSON content type (`WP_REST_Request::is_json_content_type`), as
+		WordPress decodes it, except that a JSON object stays an object
+		(`json_decode( $body, false )`): with `true`, PHP would decode `{}`
+		and `{"0":"a"}` to the same lists as `[]` and `["a"]`, so a record and
+		an `Array` could not be told apart. WordPress has already answered
+		400 `rest_invalid_json` to a JSON body that does not parse. Anything
+		but a JSON object, a request without a JSON content type included,
+		answers `rest_invalid_json`; an object's properties are then read as
+		an array (`get_object_vars`). A field that the record does
+		not declare answers `rest_invalid_param` that names it, and a missing
+		field that is not optional `rest_missing_callback_param` that names
+		it, as WordPress names missing route arguments. Then every field must
+		have its type at every depth (`decodeInto`): a field of another type
+		answers `rest_invalid_param` that names the field of the body. An
+		optional field that is missing or null becomes null.
+
+		The decoded values become the private runtime's values: a record an
+		anonymous structure (`HxAnon`, built from its fields by name), an
+		`Array` the runtime's `Array_hx` (`Array_hx::wrap`). Only declared
+		fields are copied.
+	**/
+	static function decodeBody(fields:Array<PluginBodyField>, privateClass:String->String):Array<PhpStmt> {
+		final body = PhpVar(BODY);
+		final request = PhpVar("request");
+		final statements:Array<PhpStmt> = [
+			PhpLocal(BODY,
+				PhpTernary(PhpMethodCall(request, "is_json_content_type", []),
+					PhpFunctionCall("\\json_decode", [PhpCastString(PhpMethodCall(request, "get_body", [])), PhpBool(false)]), PhpNull)),
+			PhpIf(PhpNot(PhpFunctionCall("\\is_object", [body])), [
+				PhpReturn(error("rest_invalid_json", "The request body is not a JSON object.", 400))
+			]),
+			PhpLocal(BODY, PhpFunctionCall("\\get_object_vars", [body])),
+			PhpLocal("unknown", PhpFunctionCall("\\array_keys", [
+				PhpFunctionCall("\\array_diff_key", [body, declaredKeys([for (field in fields) field.name])])
+			])),
+			PhpIf(PhpBinop("!==", PhpLongArray([]), PhpVar("unknown")), [PhpReturn(namedError("rest_invalid_param", "Invalid parameter(s): ", "unknown"))])
+		];
+		final required = [for (field in fields) if (!field.optional) field.name];
+		if (required.length > 0) {
+			statements.push(PhpLocal("missing", PhpFunctionCall("\\array_values", [
+				PhpFunctionCall("\\array_diff", [
+					PhpLongArray([for (name in required) {key: null, value: PhpString(name)}]),
+					PhpFunctionCall("\\array_keys", [body])
+				])
+			])));
+			statements.push(PhpIf(PhpBinop("!==", PhpLongArray([]), PhpVar("missing")), [
+				PhpReturn(namedError("rest_missing_callback_param", "Missing parameter(s): ", "missing"))
+			]));
+		}
+		final temporaries = {next: 1};
+		final entries:Array<PhpArrayEntry> = [];
+		for (field in fields) {
+			final failure = error("rest_invalid_param", "Invalid parameter(s): " + field.name, 400);
+			final read = PhpArrayRead(body, PhpString(field.name));
+			switch field.type {
+				case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) if (!field.optional):
+					statements.push(PhpIf(PhpNot(grouped(valueCheck(field.type, read))), [PhpReturn(failure)]));
+					entries.push(entry(field.name, read));
+				case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_):
+					final present = PhpParenthesized(PhpNullCoalesce(read, PhpNull));
+					statements.push(PhpIf(PhpBinop("&&", PhpBinop("!==", PhpNull, present), PhpNot(grouped(valueCheck(field.type, read)))),
+						[PhpReturn(failure)]));
+					entries.push(entry(field.name, PhpNullCoalesce(read, PhpNull)));
+				case ResponseRecord(_) | ResponseList(_):
+					final variable = "value_" + temporaries.next++;
+					statements.push(PhpLocal(variable, field.optional ? PhpNullCoalesce(read, PhpNull) : read));
+					final decode = decodeInto(field.type, variable, failure, privateClass, temporaries);
+					if (field.optional) {
+						statements.push(PhpIf(PhpBinop("!==", PhpNull, PhpVar(variable)), decode));
+					} else {
+						for (statement in decode) {
+							statements.push(statement);
+						}
+					}
+					entries.push(entry(field.name, PhpVar(variable)));
+			}
+		}
+		statements.push(PhpLocal(BODY, PhpNew("\\" + privateClass(ANONYMOUS_CLASS), [PhpLongArray(entries)])));
+		return statements;
+	}
+
+	/**
+		Statements that check the raw JSON value in `$variable` against
+		`type` and replace it with the private runtime's value, or return
+		`failure`: a record must be a JSON object with exactly its fields,
+		an `Array` a JSON array. `temporaries` numbers the variables of nested records
+		and lists, which `decodeBody` decodes before it reads anything else.
+	**/
+	static function decodeInto(type:PluginResponse, variable:String, failure:PhpExpr, privateClass:String->String, temporaries:{next:Int}):Array<PhpStmt> {
+		final value = PhpVar(variable);
+		return switch type {
+			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_):
+				[PhpIf(PhpNot(grouped(valueCheck(type, value))), [PhpReturn(failure)])];
+			case ResponseRecord(fields):
+				var refused = PhpBinop("!==", PhpLongArray([]), PhpFunctionCall("\\array_diff_key", [value, declaredKeys([for (field in fields) field.name])]));
+				for (field in fields) {
+					refused = PhpBinop("||", refused, PhpNot(PhpFunctionCall("\\array_key_exists", [PhpString(field.name), value])));
+				}
+				final statements:Array<PhpStmt> = [
+					PhpIf(PhpNot(PhpFunctionCall("\\is_object", [value])), [PhpReturn(failure)]),
+					PhpLocal(variable, PhpFunctionCall("\\get_object_vars", [value]))
+				];
+				final entries:Array<PhpArrayEntry> = [];
+				final nested:Array<PhpStmt> = [];
+				for (field in fields) {
+					final read = PhpArrayRead(value, PhpString(field.name));
+					switch field.type {
+						case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_):
+							refused = PhpBinop("||", refused, PhpNot(grouped(valueCheck(field.type, read))));
+							entries.push(entry(field.name, read));
+						case ResponseRecord(_) | ResponseList(_):
+							final inner = "value_" + temporaries.next++;
+							nested.push(PhpLocal(inner, read));
+							for (statement in decodeInto(field.type, inner, failure, privateClass, temporaries)) {
+								nested.push(statement);
+							}
+							entries.push(entry(field.name, PhpVar(inner)));
+					}
+				}
+				statements.push(PhpIf(refused, [PhpReturn(failure)]));
+				for (statement in nested) {
+					statements.push(statement);
+				}
+				statements.push(PhpLocal(variable, PhpNew("\\" + privateClass(ANONYMOUS_CLASS), [PhpLongArray(entries)])));
+				statements;
+			case ResponseList(item):
+				final number = temporaries.next++;
+				final values = "values_" + number;
+				final element = "element_" + number;
+				final loop = decodeInto(item, element, failure, privateClass, temporaries);
+				loop.push(PhpAssign(PhpArrayAppend(PhpVar(values)), PhpVar(element)));
+				[
+					// A JSON array decodes to a PHP list; a JSON object stays an object.
+					PhpIf(PhpNot(PhpFunctionCall("\\is_array", [value])), [PhpReturn(failure)]),
+					PhpLocal(values, PhpLongArray([])),
+					PhpForeach(value, element, loop),
+					PhpLocal(variable, PhpStaticCall("\\" + privateClass(ARRAY_CLASS), "wrap", [PhpVar(values)]))
+				];
+		};
+	}
+
+	/** The check that a JSON scalar has the type of a field: a string, a 32-bit int, a bool, or one of an enum abstract's constants. */
+	static function valueCheck(type:PluginResponse, value:PhpExpr):PhpExpr {
+		return switch type {
+			case ResponseValue(scalar): PluginHookAdapter.typeCheck(null, scalar, value);
+			case ResponseStringEnum(values): oneOf(value, [for (constant in values) PhpString(constant)]);
+			case ResponseIntEnum(values): oneOf(value, [for (constant in values) PhpInt(constant)]);
+			case ResponseRecord(_) | ResponseList(_):
+				throw new wordpresshx.cli.CliFailure("WPHX5200", "a record or a list in a JSON body has no scalar check", 6, "private-php-emission");
+		};
+	}
+
+	/** `array( 'title' => true, ... )`: the keys of a record's fields, which `array_diff_key` takes away from a decoded object. */
+	static function declaredKeys(names:Array<String>):PhpExpr {
+		return PhpLongArray([for (name in names) entry(name, PhpBool(true))]);
+	}
+
+	/** A condition as one operand of `!`, in parentheses unless it is one call or already in them. */
+	static function grouped(condition:PhpExpr):PhpExpr {
+		return switch condition {
+			case PhpParenthesized(_) | PhpFunctionCall(_, _): condition;
+			case _: PhpParenthesized(condition);
+		};
+	}
+
+	/** A 400 `WP_Error` whose message is `prefix` and the names in the list variable `names`, joined by `, `, as WordPress lists route arguments. */
+	static function namedError(code:String, prefix:String, names:String):PhpExpr {
+		return PhpNew("\\WP_Error", [
+			PhpString(code),
+			PhpBinop(".", PhpString(prefix), PhpFunctionCall("\\implode", [PhpString(", "), PhpVar(names)])),
+			PhpLongArray([entry("status", PhpInt(400))])
+		]);
 	}
 
 	/** Why an empty array means that a `Null<Record>` handler returned null. */
@@ -135,7 +334,18 @@ class PluginRestAdapter {
 							"private-php-emission");
 				})
 		];
-		return new WordPressRestRouteRegistration(route.namespace, route.path, Readable, id(route.handler.methodName), permission, args);
+		return new WordPressRestRouteRegistration(route.namespace, route.path, restMethod(route.method), id(route.handler.methodName), permission, args);
+	}
+
+	/** The `methods` of a route's registration: a `WP_REST_Server` constant, or the name of the one method that it admits. */
+	static function restMethod(method:PluginRouteMethod):WordPressRestMethod {
+		return switch method {
+			case RouteGet: Readable;
+			case RoutePost: Creatable;
+			case RoutePut: Put;
+			case RoutePatch: Patch;
+			case RouteDelete: Deletable;
+		};
 	}
 
 	/** The signature the private runtime manifest records for one handler adapter. */

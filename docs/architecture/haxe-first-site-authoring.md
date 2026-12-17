@@ -272,8 +272,9 @@ remain separate typed surfaces to add only as their runtime boundaries pass
 evidence.
 
 The second private behavior surface is typed REST routes. A route is one
-`GET` endpoint with a path template, an explicit permission, and a named public
-static handler:
+endpoint with an HTTP method (`Rest.get`, `Rest.post`, `Rest.put`,
+`Rest.patch` or `Rest.delete`), a path template, an explicit permission, and a
+named public static handler:
 
 ```haxe
 final class Site {
@@ -378,9 +379,35 @@ the macro also uses) and the same contract table, so a plan that
 a project macro damaged cannot produce malformed PHP. The reader cannot see the
 source, so it does not stop a macro that deliberately swaps a permission or
 two parameters of the same type; project macros already run with full compiler
-authority. Other HTTP methods, query and body parameters, typed error
-responses other than 404, `Float` and map values, more than one REST
-namespace per plugin, and a generated browser client remain separate surfaces.
+authority.
+
+A route of another method than `GET` registers only that method: `POST` and
+`DELETE` as `WP_REST_Server::CREATABLE` and `DELETABLE`, `PUT` and `PATCH` by
+name, since `EDITABLE` would also admit `POST`. The plan records the method
+(`PluginRouteMethod`). WordPress stores routes by pattern, keeping the routes
+of one pattern together in the place of the first, and calls the first route
+whose pattern matches and that serves the request's method; so the duplicate
+and unreachable-route checks compare routes with the same method only, in
+that order, and refuse a later route that joins an earlier pattern and so
+hides a route declared between them. Its handler may take the request's JSON
+body in a parameter named `body`, after the path values: a record whose
+fields have the shapes of an answer, and whose own fields may be optional.
+The plan records it as the handler's `body`, a list of fields with an
+`optional` flag (`PluginBodyField`). The adapter decodes the raw body only for a
+JSON content type, keeping JSON objects as objects (`json_decode( $body,
+false )`) so that a record and an `Array` stay apart, after WordPress has
+checked the permission, and answers 400 for anything
+but a JSON object, an undeclared field, a missing required field, or a value
+of another type at any depth; it builds the decoded record as the private
+runtime's own values (`HxAnon` for a record, `Array_hx::wrap` for an
+`Array`). The private compile checks the handler's real `body` against the
+plan (`wordpress-hx-private-bodies`). WordPress's `rest_cookie_check_errors`
+runs a cookie request without the REST nonce as a visitor's, and the
+generated permission check reads only `current_user_can()`, so a logged-in
+browser's write needs the nonce for every method. Query parameters, typed
+error responses other than 404, `Float` and map values, more than one REST
+namespace per plugin, and a generated browser client remain separate
+surfaces.
 
 The third private behavior surface is an admin settings page. The author
 declares the settings as the fields of one class, and lists the class as a

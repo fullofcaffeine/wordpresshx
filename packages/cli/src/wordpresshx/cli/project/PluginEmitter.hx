@@ -203,7 +203,7 @@ class PluginEmitter {
 	static function routeValue(route:PluginRoute):JsonValue {
 		final handler = route.handler;
 		return ScaffoldJson.object([
-			ScaffoldJson.field("method", ScaffoldJson.text("GET")),
+			ScaffoldJson.field("method", ScaffoldJson.text(route.method)),
 			ScaffoldJson.field("namespace", ScaffoldJson.text(route.namespace)),
 			ScaffoldJson.field("path", ScaffoldJson.text(route.path)),
 			ScaffoldJson.field("permission", switch route.permission {

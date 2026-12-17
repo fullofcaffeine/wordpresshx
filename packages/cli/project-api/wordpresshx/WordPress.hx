@@ -54,7 +54,8 @@ typedef PluginOptions = {
 	/**
 		Native WordPress REST routes. They are registered with
 		`register_rest_route()` on the `rest_api_init` action, in this order.
-		Each entry is one `Rest.get` call.
+		Each entry is one `Rest.get`, `Rest.post`, `Rest.put`, `Rest.patch`, or
+		`Rest.delete` call.
 	**/
 	@:optional final routes:Array<RestRoute>;
 
@@ -415,7 +416,7 @@ final class Hooks {
 		`do_action( 'rest_api_init', $wp_rest_server )` in
 		`wp-includes/rest-api.php` (`rest_get_server`). Fires once per request,
 		when WordPress first creates its REST server, and passes that
-		`WP_REST_Server`. `Rest.get` routes are registered on this action.
+		`WP_REST_Server`. `Rest` routes are registered on this action.
 	**/
 	public static final restApiInit:ActionHook<(server:RestServer) -> Void> = new ActionHook("rest_api_init");
 
@@ -666,7 +667,7 @@ enum Permission {
 
 /** Compile-time marker for one collected REST route. */
 final class RestRoute {
-	/** The value every `Rest.get` call expands to; never emitted. */
+	/** The value every `Rest` route call expands to; never emitted. */
 	@:noCompletion public static final collected:RestRoute = null;
 
 	function new() {}
@@ -716,7 +717,91 @@ final class Rest {
 		still being typed.
 	**/
 	public static macro function get(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>):ExprOf<RestRoute> {
-		return WordPress.collectRoute("GET", path, permission, handler);
+		return WordPress.collectRoute(RouteGet, path, permission, handler);
+	}
+
+	/**
+		A `POST` route (`WP_REST_Server::CREATABLE`), declared as `get`
+		declares a route: its path, who may call it, and the public static
+		method that serves it.
+
+		```haxe
+		Rest.post("/todos", UserCan(EditPosts), Todos.create) // create(body:NewTodo):Todo
+		```
+
+		The handler of a `POST`, `PUT`, `PATCH`, or `DELETE` route may take
+		the request's JSON body as a parameter named `body`, after its path
+		values: a record of the fields that the request sends, such as
+		`typedef NewTodo = {final title:String; final ?note:String;}`. A field
+		holds a `String`, an `Int`, a `Bool`, an enum abstract over `String`
+		or `Int`, a record, or an `Array` of these, as an answer does. A field
+		of the body record itself that is written `?name:T` may be left out
+		or sent as null, and the handler then reads null; every other field
+		must be sent, with its type. A field may not have the name of a path
+		value, since WordPress would check it against that value's schema.
+
+		The generated PHP decodes the body before the handler runs and
+		answers 400 when it does not match: `rest_invalid_json` when the
+		request has no JSON object as its body (it must send
+		`Content-Type: application/json`), `rest_missing_callback_param` that
+		names the fields it leaves out, and `rest_invalid_param` that names
+		a field the record does not declare or a field whose value has
+		another type at any depth. A JSON number with a fraction, such as
+		`1.0`, is not an `Int`.
+
+		WordPress checks the permission for every method. A browser request
+		of a logged-in user must carry the REST nonce, as `apiFetch` sends
+		it in the `X-WP-Nonce` header: without one, WordPress treats the
+		request as a visitor's, so a `UserCan` route answers 401, and with an
+		invalid one it answers 403. Every route needs `Public` or `UserCan`
+		written in the call; a `Public` route accepts writes from anyone.
+
+		Two routes with one path and different methods are separate routes,
+		as WordPress keeps them; two with one path and one method are a
+		compile error.
+	**/
+	public static macro function post(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>):ExprOf<RestRoute> {
+		return WordPress.collectRoute(RoutePost, path, permission, handler);
+	}
+
+	/**
+		A `PUT` route: WordPress calls it only for a `PUT` request. It is
+		declared as `post` declares a route, and its handler may take a JSON
+		`body` by the rules of `post`.
+
+		```haxe
+		Rest.put("/todos/{id}", UserCan(EditPosts), Todos.replace) // replace(id:Int, body:NewTodo):Todo
+		```
+	**/
+	public static macro function put(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>):ExprOf<RestRoute> {
+		return WordPress.collectRoute(RoutePut, path, permission, handler);
+	}
+
+	/**
+		A `PATCH` route: WordPress calls it only for a `PATCH` request. It is
+		declared as `post` declares a route, and its handler may take a JSON
+		`body` by the rules of `post`, whose `?` fields the request may leave
+		out.
+
+		```haxe
+		Rest.patch("/todos/{id}", UserCan(EditPosts), Todos.update) // update(id:Int, body:TodoChanges):Todo
+		```
+	**/
+	public static macro function patch(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>):ExprOf<RestRoute> {
+		return WordPress.collectRoute(RoutePatch, path, permission, handler);
+	}
+
+	/**
+		A `DELETE` route (`WP_REST_Server::DELETABLE`). It is declared as
+		`post` declares a route, and its handler may take a JSON `body` by
+		the rules of `post`.
+
+		```haxe
+		Rest.delete("/todos/{id}", UserCan(EditPosts), Todos.remove) // remove(id:Int):Todo
+		```
+	**/
+	public static macro function delete(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>):ExprOf<RestRoute> {
+		return WordPress.collectRoute(RouteDelete, path, permission, handler);
 	}
 }
 
@@ -974,6 +1059,13 @@ private typedef PlannedMarkupFunction = {
 		`RestRules.responseSignature`; null when the function has no loader.
 	**/
 	final loaded:Null<{name:String, signature:String}>;
+
+	/**
+		The `RestRules.bodySignature` of the JSON body that a route handler
+		takes in its parameter `body`, right after `parameters`; null when it
+		takes none, and for every other function.
+	**/
+	final body:Null<String>;
 }
 
 private typedef HookContract = {
@@ -1045,6 +1137,18 @@ private typedef CollectedOptions = {
 private typedef RouteShape = {
 	/** The method, namespace, and template, such as `GET recipe-cards/v1/posts/{id}`. */
 	final display:String;
+
+	final method:PluginRouteMethod;
+
+	/** `RestRules.routeKey`: the same for two routes that match the same requests. */
+	final key:String;
+
+	/**
+		The route pattern under which WordPress stores the route,
+		`/<namespace><path>`. WordPress keeps the routes of one pattern
+		together, in the place of the first of them (`WP_REST_Server::register_route`).
+	**/
+	final pattern:String;
 
 	/** The path's segments between slashes, or null when a value has a pattern of its own, which the macro does not compare. */
 	final segments:Null<Array<RouteSegment>>;
@@ -5600,6 +5704,12 @@ final class WordPress {
 	/** A route to show in a fix. */
 	static inline final ROUTE_EXAMPLE = "Rest.get(\"/todos/{id}\", UserCan(EditPosts), Todos.show)";
 
+	/** The calls that declare a route, as reports list them. */
+	static inline final ROUTE_CALLS = "`Rest.get`, `Rest.post`, `Rest.put`, `Rest.patch` or `Rest.delete`";
+
+	/** The handler parameter that takes the JSON body of a route that is not `GET`. */
+	static inline final BODY_PARAMETER = "body";
+
 	/** A path to show in a fix, with a value of each kind. */
 	static inline final PATH_EXAMPLE = "/todos/{id}/{slug:[a-z-]+}";
 
@@ -5624,7 +5734,7 @@ final class WordPress {
 					continue;
 				}
 			}
-			PluginErrors.ListEntryNotDeclaration.fail("`routes` entry `" + PluginError.quote(ExprTools.toString(entry)) + "` is not a `Rest.get` call",
+			PluginErrors.ListEntryNotDeclaration.fail("`routes` entry `" + PluginError.quote(ExprTools.toString(entry)) + "` is not a call of " + ROUTE_CALLS,
 				ROUTE_EXAMPLE, entry.pos);
 		}
 		return routes;
@@ -5633,7 +5743,7 @@ final class WordPress {
 	static function isRouteCall(expression:Expr):Bool {
 		return switch expression.expr {
 			case EParenthesis(inner): isRouteCall(inner);
-			case ECall({expr: EField(_, "get")}, _): true;
+			case ECall({expr: EField(_, "get" | "post" | "put" | "patch" | "delete")}, _): true;
 			case _: false;
 		};
 	}
@@ -5646,13 +5756,13 @@ final class WordPress {
 		};
 	}
 
-	public static function collectRoute(method:String, pathExpr:Null<Expr>, permissionExpr:Null<Expr>, handlerExpr:Null<Expr>):Expr {
+	public static function collectRoute(method:PluginRouteMethod, pathExpr:Null<Expr>, permissionExpr:Null<Expr>, handlerExpr:Null<Expr>):Expr {
 		if (isDisplayRequest()) {
 			final permission = permissionExpr == null
 				|| isNullLiteral(permissionExpr) ? null : macro @:pos(permissionExpr.pos) ($permissionExpr : wordpresshx.WordPress.Permission);
 			return displayed([pathExpr, permission, handlerExpr], macro wordpresshx.WordPress.RestRoute.collected);
 		}
-		final label = "Rest." + method.toLowerCase();
+		final label = "Rest." + (method : String).toLowerCase();
 		final position = Context.currentPos();
 		final routes = routeCollection;
 		if (routes == null) {
@@ -5692,7 +5802,7 @@ final class WordPress {
 				position);
 		}
 		final permission = routePermission(permissionExpr, label);
-		final handler = routeHandler(handlerExpr, label, template, parts, pathExpr.pos);
+		final handler = routeHandler(handlerExpr, label, method, template, parts, pathExpr.pos);
 		final path = RestRules.pattern(parts, name -> switch Lambda.find(handler.parameters, parameter -> parameter.name == name).type {
 			case HookInt: RestRules.INT_PATTERN;
 			case _: RestRules.STRING_PATTERN;
@@ -5721,26 +5831,18 @@ final class WordPress {
 			PluginErrors.WordPressHxDefect.fail(shownPath + " gives the route pattern the groups `" + groups.join(", ") + "` for the values `"
 				+ names.join(", ") + "`", pathExpr.pos);
 		}
-		final key = RestRules.routeKey(restNamespace, path);
-		final shape:RouteShape = {display: display, segments: routeSegments(parts, handler.parameters)};
-		for (index in 0...routes.length) {
-			final existing = routes[index];
-			final existingShape = routeShapes[index];
-			if (RestRules.routeKey(existing.value.namespace, existing.value.path) == key) {
-				PluginErrors.DuplicateRoute.fail(route + " matches the same requests as `" + existingShape.display
-					+ "` above, and WordPress calls only the first", position);
-			}
-			if (covers(existingShape.segments, shape.segments)) {
-				final problem = route
-					+ " is unreachable: `"
-					+ existingShape.display
-					+ "` above matches every request that it matches, and WordPress calls the first route that matches";
-				PluginErrors.UnreachableRoute.fail(problem, display, existingShape.display, position);
-			}
-		}
+		final shape:RouteShape = {
+			display: display,
+			method: method,
+			key: RestRules.routeKey(restNamespace, path),
+			pattern: "/" + restNamespace + path,
+			segments: routeSegments(parts, handler.parameters)
+		};
+		checkRouteOrder(shape, route, position);
 		routeShapes.push(shape);
 		routes.push({
 			value: {
+				method: method,
 				namespace: restNamespace,
 				path: path,
 				permission: permission,
@@ -5749,6 +5851,61 @@ final class WordPress {
 			position: handlerExpr.pos
 		});
 		return macro wordpresshx.WordPress.RestRoute.collected;
+	}
+
+	/**
+		Refuse a route that WordPress would never call, or that would make
+		an earlier route one that WordPress never calls.
+
+		WordPress 7.0 stores routes by pattern: a route whose pattern is
+		already registered joins the routes of that pattern, in the place of
+		the first of them (`WP_REST_Server::register_route`). For a request,
+		it walks the patterns in that order and calls the first route whose
+		pattern matches the path and that serves the request's method
+		(`match_request_to_handler`). So only routes with the same method can
+		hide each other, and a route that joins an earlier pattern is checked
+		in that pattern's place: after `GET /todos/{name}`, a later
+		`POST /todos/{name}` is checked before `POST /todos/latest` declared
+		between them.
+	**/
+	static function checkRouteOrder(shape:RouteShape, route:String, position:Position):Void {
+		final place = placeOf(shape.pattern, routeShapes.length);
+		for (index in 0...routeShapes.length) {
+			final existing = routeShapes[index];
+			if (existing.method != shape.method) {
+				continue;
+			}
+			final existingPlace = placeOf(existing.pattern, index);
+			if (existing.key == shape.key) {
+				// A route that joins an earlier pattern is checked in that pattern's place, before the one above.
+				final called = existingPlace <= place ? "WordPress calls only the first" : "WordPress keeps this route with `"
+					+ routeShapes[place].display + "`, the first route of its path, so it calls this route and never the one above";
+				PluginErrors.DuplicateRoute.fail(route + " matches the same requests as `" + existing.display + "` above, and " + called, position);
+			}
+			if (existingPlace < place && covers(existing.segments, shape.segments)) {
+				final problem = route
+					+ " is unreachable: `"
+					+ existing.display
+					+ "` above matches every request that it matches, and WordPress calls the first route that matches";
+				PluginErrors.UnreachableRoute.fail(problem, shape.display, existing.display, position);
+			}
+			if (existingPlace > place && covers(shape.segments, existing.segments)) {
+				final first = routeShapes[place].display;
+				final problem = route + " makes `" + existing.display + "` above unreachable: WordPress keeps it with `" + first
+					+ "`, the first route of its path, and checks it before `" + existing.display + "`, which it matches entirely";
+				PluginErrors.UnreachableRoute.fail(problem, existing.display, first, position);
+			}
+		}
+	}
+
+	/** The index of the first collected route with this pattern, or `fallback` when none has it: the place where WordPress checks the pattern's routes. */
+	static function placeOf(pattern:String, fallback:Int):Int {
+		for (index in 0...routeShapes.length) {
+			if (routeShapes[index].pattern == pattern) {
+				return index;
+			}
+		}
+		return fallback;
 	}
 
 	/**
@@ -6230,9 +6387,8 @@ final class WordPress {
 		A `{name}` String value matches every segment, one that mixes text
 		and values included; a mixed segment matches only an identical one.
 		False whenever either route has a raw pattern or a segment this check
-		cannot decide. Methods are not compared, because this profile
-		registers `GET` routes only; once it admits other methods, a route
-		hides another only when it also serves the other's method.
+		cannot decide. Methods are not compared here: `checkRouteOrder`
+		compares only routes with the same method.
 	**/
 	static function covers(first:Null<Array<RouteSegment>>, second:Null<Array<RouteSegment>>):Bool {
 		if (first == null || second == null || first.length != second.length) {
@@ -6255,15 +6411,21 @@ final class WordPress {
 		return true;
 	}
 
-	static function routeHandler(expression:Expr, label:String, template:String, parts:Array<RestTemplatePart>, pathPosition:Position):PluginRouteHandler {
-		final method = staticMethod(expression, "`" + label + "` handler");
-		final role = "`" + label + "` handler `" + method.display + "`";
+	/**
+		The handler of a route: its path values, by name, then, for a route
+		that is not `GET`, an optional JSON body in the parameter `body`, then
+		its settings objects.
+	**/
+	static function routeHandler(expression:Expr, label:String, method:PluginRouteMethod, template:String, parts:Array<RestTemplatePart>,
+			pathPosition:Position):PluginRouteHandler {
+		final callback = staticMethod(expression, "`" + label + "` handler");
+		final role = "`" + label + "` handler `" + callback.display + "`";
 		final markup = markupPackage();
-		if (markup != null && inMarkupPackage(method.className)) {
-			PluginErrors.CallbackInMarkupPackage.fail(role + " is in the markup package `" + markup + "`, which only renders HTML", method.display, markup,
+		if (markup != null && inMarkupPackage(callback.className)) {
+			PluginErrors.CallbackInMarkupPackage.fail(role + " is in the markup package `" + markup + "`, which only renders HTML", callback.display, markup,
 				expression.pos);
 		}
-		final pathArguments = settingsSplit(method.arguments);
+		final pathArguments = settingsSplit(callback.arguments);
 		final names = [
 			for (part in parts)
 				switch part {
@@ -6274,19 +6436,61 @@ final class WordPress {
 				}
 		];
 		for (name in names) {
-			if (!Lambda.exists(method.arguments.slice(0, pathArguments), argument -> argument.name == name)) {
+			if (!Lambda.exists(callback.arguments.slice(0, pathArguments), argument -> argument.name == name)) {
 				PluginErrors.PathValueWithoutParameter.fail("`" + label + "` path `" + PluginError.quote(template) + "` names `{" + name + "}`, but " + role
 					+ " takes no parameter `" + name + "`",
-					name + ":String", method.display, pathPosition);
+					name + ":String", callback.display, pathPosition);
 			}
 		}
 		final parameters:Array<PluginHookParameter> = [];
-		for (argument in method.arguments.slice(0, pathArguments)) {
+		var body:Null<Array<PluginBodyField>> = null;
+		for (argument in callback.arguments.slice(0, pathArguments)) {
 			final parameter = role + " parameter `" + argument.name + "`";
 			if (names.indexOf(argument.name) < 0) {
+				if (argument.name == BODY_PARAMETER) {
+					if (method == RouteGet) {
+						PluginErrors.BodyOnReadRoute.fail(role + " takes `body`, but a `GET` request sends no JSON body", expression.pos);
+					}
+					final fields = bodyFields(argument, role, parameter, callback.display, expression.pos);
+					for (field in fields) {
+						if (names.indexOf(field.name) >= 0) {
+							PluginErrors.BodyFieldNamedLikePathValue.fail(role
+								+ " body field `"
+								+ field.name
+								+ "` has the name of the path value `{"
+								+ field.name
+								+ "}`, and WordPress checks a body field of that name against the path value's schema before the route runs",
+								field.name, expression.pos);
+						}
+					}
+					body = fields;
+					continue;
+				}
+				if (method != RouteGet && isRecordType(argument.t)) {
+					final record = parameter + " has the record type `" + PluginError.typeText(argument.t) + "`";
+					if (Lambda.exists(callback.arguments.slice(0, pathArguments), other -> other.name == BODY_PARAMETER)
+						&& names.indexOf(BODY_PARAMETER) < 0) {
+						PluginErrors.RecordBesideBody.fail(record + ", but the request sends one JSON body, which `body` already takes", argument.name,
+							expression.pos);
+					}
+					if (names.indexOf(BODY_PARAMETER) >= 0) {
+						PluginErrors.PathValueNamedBody.fail(record
+							+ ", and the path `"
+							+ PluginError.quote(template)
+							+ "` names `{body}`, so no parameter can take the name `body` that receives the JSON body",
+							"{body}", "{bodyId}", expression.pos);
+					}
+					PluginErrors.RecordParameterNotBody.fail(record + " and is not in the path `" + PluginError.quote(template)
+						+ "`; only the parameter named `body` takes the JSON body",
+						argument.name, expression.pos);
+				}
 				final value = "{" + argument.name + "}";
 				final extended = PluginError.quote(StringTools.endsWith(template, "/") ? template : template + "/") + value;
 				PluginErrors.ParameterNotInPath.fail(parameter + " is not in the path `" + PluginError.quote(template) + "`", value, extended, expression.pos);
+			}
+			if (body != null) {
+				PluginErrors.BodyBeforePathValue.fail(role + " takes `body` before the path value `" + argument.name + "`, but the path values come first",
+					argument.name, expression.pos);
 			}
 			if (argument.opt) {
 				PluginErrors.OptionalParameter.fail(parameter + " is optional, but the path always holds its value", argument.name, expression.pos);
@@ -6300,18 +6504,110 @@ final class WordPress {
 				final problem = parameter + " has the name of `$" + argument.name + "`, a variable that the generated PHP of the route already uses";
 				PluginErrors.ParameterNameTaken.fail(problem, argument.name, argument.name + "Value", expression.pos);
 			}
-			parameters.push({name: argument.name, type: pathParameterType(argument.t, parameter, method.display, expression.pos)});
+			parameters.push({name: argument.name, type: pathParameterType(argument.t, parameter, callback.display, expression.pos)});
 		}
-		final result = routeResult(method.result, role, method.display, expression.pos);
+		final result = routeResult(callback.result, role, callback.display, expression.pos);
+		final leading = method == RouteGet ? "the route's path values" : "the route's path values and its body";
 		return {
-			className: method.className,
-			methodName: method.methodName,
+			className: callback.className,
+			methodName: callback.methodName,
 			parameters: parameters,
-			settings: settingsParameters(method.arguments.slice(pathArguments), "`" + label + "` handler", method.display, "the route's path values",
-				expression.pos),
+			body: body,
+			settings: settingsParameters(callback.arguments.slice(pathArguments), "`" + label + "` handler", callback.display, leading, expression.pos),
 			response: result.response,
 			nullable: result.nullable,
-			location: method.location
+			location: callback.location
+		};
+	}
+
+	/** Whether a type is a record: an anonymous structure, through typedefs and `Null`. */
+	static function isRecordType(type:Type):Bool {
+		return switch Context.follow(type) {
+			case TAnonymous(_): true;
+			case _: false;
+		};
+	}
+
+	/**
+		The fields of a route handler's `body` parameter: a required,
+		non-null record whose fields hold the JSON shapes of an answer
+		(`responseType`). A field of the record itself may be optional
+		(`?name` or `@:optional`), and its type is then `Null<T>` of the
+		value type; a field inside it may not. `parameter` names the
+		parameter in reports, such as "`Rest.post` handler `Todos.create`
+		parameter `body`".
+	**/
+	static function bodyFields(argument:{name:String, opt:Bool, t:Type}, role:String, parameter:String, handler:String,
+			position:Position):Array<PluginBodyField> {
+		if (argument.opt) {
+			PluginErrors.OptionalParameter.fail(parameter + " is optional, but the generated PHP always passes the decoded body", argument.name, position);
+		}
+		final shown = PluginError.typeText(argument.t);
+		var type = argument.t;
+		final stack:Array<String> = [];
+		while (true) {
+			switch type {
+				case TAbstract(reference, [inner]) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
+					PluginErrors.NullableValue.fail(parameter
+						+ " has type `"
+						+ shown
+						+ "`, which may be null, but the generated PHP always passes the decoded body", shown,
+						PluginError.typeText(inner), position);
+				case TMono(reference) if (reference.get() == null):
+					PluginErrors.TypeNotKnown.fail(noWrittenType(parameter), handler, position);
+				case TMono(reference):
+					type = reference.get();
+				case TLazy(resolve):
+					type = resolve();
+				case TType(definition, _):
+					final name = PluginError.typeText(type);
+					if (stack.indexOf(name) >= 0 || stack.length >= MAX_TYPEDEF_DEPTH) {
+						PluginErrors.TypeContainsItself.fail(parameter + " has the type `" + name + "`, which contains itself",
+							definition.get().pack.concat([definition.get().name]).join("."), position);
+					}
+					stack.push(name);
+					type = Context.follow(type, true);
+				case TAnonymous(anonymous):
+					return bodyRecord(anonymous.get().fields.copy(), role, parameter, handler, position, stack);
+				case _:
+					final example = switch Context.follow(type) {
+						case TInst(reference, [_]) if (reference.get().pack.length == 0 && reference.get().name == "Array"): "{final items:" + shown + ";}";
+						case _: "{final value:" + shown + ";}";
+					};
+					PluginErrors.BodyNotRecord.fail(parameter + " has type `" + shown + "`, not a record", handler, example, position);
+			}
+		}
+	}
+
+	/** The fields of a body record in declaration order (`fieldOrder`): each a plain field, optional or not, of an answer's JSON shape. */
+	static function bodyRecord(fields:Array<ClassField>, role:String, parameter:String, handler:String, position:Position,
+			stack:Array<String>):Array<PluginBodyField> {
+		if (fields.length == 0) {
+			PluginErrors.EmptyBody.fail(parameter + " is a record without fields, so the request could send nothing in it", position);
+		}
+		sortFields(fields);
+		final body:Array<PluginBodyField> = [];
+		for (field in fields) {
+			final place = "body field `" + field.name + "`";
+			switch field.kind {
+				case FVar(AccNormal, _):
+				case _:
+					PluginErrors.FieldNotPlain.fail(role + " " + place + " is a property or a method, not a plain field", field.name, position);
+			}
+			final optional = field.meta.has(":optional");
+			final type = optional ? withoutNull(field.type) : field.type;
+			body.push({name: field.name, type: responseType(type, role, handler, place, position, true, null, stack), optional: optional});
+		}
+		return body;
+	}
+
+	/** The type inside one `Null<T>` of an optional field, which Haxe gives every `?` field; any other type as it is. */
+	static function withoutNull(type:Type):Type {
+		return switch type {
+			case TAbstract(reference, [inner]) if (reference.get().pack.length == 0 && reference.get().name == "Null"): inner;
+			case TMono(reference) if (reference.get() != null): withoutNull(reference.get());
+			case TLazy(resolve): withoutNull(resolve());
+			case _: type;
 		};
 	}
 
@@ -6386,7 +6682,7 @@ final class WordPress {
 	**/
 	static function handlerResponse(result:Type, role:String, handler:String, position:Position, written:String, nullable:Bool,
 			stack:Array<String>):PluginResponse {
-		final response = responseType(result, role, handler, null, position, written, stack);
+		final response = responseType(result, role, handler, null, position, false, written, stack);
 		return switch response {
 			case ResponseRecord(_) | ResponseList(_):
 				response;
@@ -6402,14 +6698,16 @@ final class WordPress {
 	static inline final ANSWER_TYPES = "`String`, `Int`, `Bool`, an enum abstract over `String` or `Int`, a record or an `Array`";
 
 	/**
-		The JSON value of one type in a route response. `place` names it in
-		messages, such as "response field `posts` item", and is null for the
-		handler's whole result. Records keep their fields in declaration
-		order; an enum abstract over `String` or `Int` is sent as its value,
-		which must be one of its constants. Hook arguments and path values
-		never take this route, so they stay `String`, `Int`, and `Bool`.
+		The JSON value of one type in a route response, or in a route's JSON
+		body when `body` is true. `place` names it in messages, such as
+		"response field `posts` item" or "body field `tags` item", and is null
+		for the handler's whole result. Records keep their fields in
+		declaration order; an enum abstract over `String` or `Int` is sent as
+		its value, which must be one of its constants. Hook arguments and
+		path values never take this route, so they stay `String`, `Int`, and
+		`Bool`.
 	**/
-	static function responseType(type:Type, role:String, handler:String, place:Null<String>, position:Position, ?written:String,
+	static function responseType(type:Type, role:String, handler:String, place:Null<String>, position:Position, body:Bool, ?written:String,
 			?visiting:Array<String>):PluginResponse {
 		// The typedefs being expanded, outermost first: a typedef that contains
 		// itself would expand without end.
@@ -6430,26 +6728,26 @@ final class WordPress {
 			case TMono(reference) if (reference.get() == null):
 				PluginErrors.TypeNotKnown.fail(noWrittenType(subject), handler, position);
 			case TMono(reference):
-				responseType(reference.get(), role, handler, place, position, written, stack);
+				responseType(reference.get(), role, handler, place, position, body, written, stack);
 			case TLazy(resolve):
-				responseType(resolve(), role, handler, place, position, written, stack);
+				responseType(resolve(), role, handler, place, position, body, written, stack);
 			case TType(definition, _):
 				// The applied type, such as Box<Box<Int>>: a generic typedef may hold itself with other parameters.
 				final name = PluginError.typeText(type);
 				final declared = definition.get().pack.concat([definition.get().name]).join(".");
 				if (stack.length >= MAX_TYPEDEF_DEPTH) {
 					// The place repeats one step per typedef, so only its start is shown.
-					PluginErrors.TypeContainsItself.fail(role + " answers" + (place == null ? "" : ", at " + shortPlace(place) + ",")
+					PluginErrors.TypeContainsItself.fail(role + (body ? " takes" : " answers") + (place == null ? "" : ", at " + shortPlace(place) + ",")
 						+ " typedefs nested more than " + MAX_TYPEDEF_DEPTH + " deep",
 						declared, position);
 				}
 				if (stack.indexOf(name) >= 0) {
-					PluginErrors.TypeContainsItself.fail(role + " answers " + [
+					PluginErrors.TypeContainsItself.fail(role + (body ? " takes " : " answers ") + [
 						for (entry in stack.slice(stack.indexOf(name)).concat([name]))
 							"`" + entry + "`"
 					].join(", which contains ") + (place == null ? "" : " at " + place), declared, position);
 				}
-				responseType(Context.follow(type, true), role, handler, place, position, written, stack.concat([name]));
+				responseType(Context.follow(type, true), role, handler, place, position, body, written, stack.concat([name]));
 			case TInst(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "String"):
 				ResponseValue(HookString);
 			case TAbstract(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "Int"):
@@ -6460,7 +6758,7 @@ final class WordPress {
 				final enumType = reference.get();
 				final over = PluginError.typeText(enumType.type);
 				final abstractName = enumType.pack.concat([enumType.name]).join(".");
-				final value = responseType(enumType.type, role, handler, place, position, null, stack);
+				final value = responseType(enumType.type, role, handler, place, position, body, null, stack);
 				switch value {
 					case ResponseValue(HookString) | ResponseValue(HookInt):
 					case _:
@@ -6483,16 +6781,17 @@ final class WordPress {
 						ResponseIntEnum(enumConstants(enumType, constantInt, subject, position));
 				}
 			case TInst(reference, [item]) if (reference.get().pack.length == 0 && reference.get().name == "Array"):
-				ResponseList(responseType(item, role, handler, place == null ? "response item" : place + " item", position, null, stack));
+				ResponseList(responseType(item, role, handler, place == null ? "response item" : place + " item", position, body, null, stack));
 			case TAnonymous(anonymous):
-				ResponseRecord(responseFields(anonymous.get().fields.copy(), role, handler, place, position, stack));
+				ResponseRecord(responseFields(anonymous.get().fields.copy(), role, handler, place, position, body, stack));
 			case _ if (place == null):
 				// The whole answer is one value of a type that no answer holds: a record of one `String` field named after the method.
 				final field = "{" + handler.substr(handler.lastIndexOf(".") + 1) + ":String}";
 				PluginErrors.ResultNotRecordOrArray.fail(role + " returns `" + shown + "`, not a record or an `Array`", handler,
 					StringTools.startsWith(shown, "Null<") ? "Null<" + field + ">" : field, position);
 			case _:
-				PluginErrors.UnsupportedValueType.fail(subject + ", which a route's answer cannot hold", PluginError.typeText(type), ANSWER_TYPES, position);
+				PluginErrors.UnsupportedValueType.fail(subject + (body ? ", which a JSON body cannot carry" : ", which a route's answer cannot hold"),
+					PluginError.typeText(type), ANSWER_TYPES, position);
 		};
 	}
 
@@ -6646,15 +6945,7 @@ final class WordPress {
 				+ " without fields, which gives markup nothing to read",
 				position);
 		}
-		final keys = [
-			for (field in fields)
-				field.name => moduleKey(Context.getPosInfos(field.pos).file)
-		];
-		fields.sort((left, right) -> {
-			final leftKey = keys.get(left.name);
-			final rightKey = keys.get(right.name);
-			return leftKey != rightKey ? (leftKey < rightKey ? -1 : 1) : Context.getPosInfos(left.pos).min - Context.getPosInfos(right.pos).min;
-		});
+		sortFields(fields);
 		final result:Array<PluginResponseField> = [];
 		for (field in fields) {
 			final fieldPlace = (place == null ? "field `" : place + " field `") + field.name + "`";
@@ -6672,20 +6963,50 @@ final class WordPress {
 	}
 
 	/**
-		The fields of one record of a route response, in declaration order.
-		WordPress encodes the generated PHP array as a JSON object.
+		The fields of one record of a route response, or of a record inside a
+		route's JSON body when `body` is true, in declaration order
+		(`sortFields`). WordPress encodes the generated PHP array as a JSON
+		object.
 	**/
-	static function responseFields(fields:Array<ClassField>, role:String, handler:String, place:Null<String>, position:Position,
+	static function responseFields(fields:Array<ClassField>, role:String, handler:String, place:Null<String>, position:Position, body:Bool,
 			stack:Array<String>):Array<PluginResponseField> {
 		if (fields.length == 0) {
 			PluginErrors.EmptyRecord.fail((place == null ? role + " returns a record" : role + " " + place + " is a record")
-				+ " without fields, which WordPress would send as `[]`, not as an object",
+				+ (body ? " without fields, so the request could send nothing in it" : " without fields, which WordPress would send as `[]`, not as an object"),
 				position);
 		}
-		// Declaration order within a file. Fields from several files, as in
-		// {> Post, final score:Int;}, are ordered by the file's path inside its
-		// class path, such as wordpresshx/api/Post.hx, which does not depend on
-		// where the project or the SDK sits on the machine.
+		sortFields(fields);
+		final response:Array<PluginResponseField> = [];
+		for (field in fields) {
+			final fieldPlace = (place == null ? "response field `" : place + " field `") + field.name + "`";
+			if (field.meta.has(":optional")) {
+				final reason = body ? " is optional, but only a field of `body` itself may be optional" : " is optional, but the route always sends every field";
+				PluginErrors.OptionalField.fail(role + " " + fieldPlace + reason, field.name, position);
+			}
+			switch field.kind {
+				case FVar(AccNormal, _):
+				case _:
+					PluginErrors.FieldNotPlain.fail(role + " " + fieldPlace + " is a property or a method, not a plain field", field.name, position);
+			}
+			final settingsClass = classPath(field.type);
+			if (!body && settingsClass != null && Lambda.exists(declaredPages, page -> page.className == settingsClass)) {
+				PluginErrors.SettingsInAnswer.fail(role + " " + fieldPlace + " is the settings class `" + settingsClass
+					+ "`, which the route would send to anyone it answers", field.name,
+					position);
+			}
+			response.push({name: field.name, type: responseType(field.type, role, handler, fieldPlace, position, body, null, stack)});
+		}
+		return response;
+	}
+
+	/**
+		Put a record's fields in declaration order within a file. Fields
+		from several files, as in `{> Post, final score:Int;}`, are ordered by
+		the file's path inside its class path, such as
+		`wordpresshx/api/Post.hx`, which does not depend on where the project
+		or the SDK sits on the machine.
+	**/
+	static function sortFields(fields:Array<ClassField>):Void {
 		final keys = [
 			for (field in fields)
 				field.name => moduleKey(Context.getPosInfos(field.pos).file)
@@ -6695,26 +7016,6 @@ final class WordPress {
 			final rightKey = keys.get(right.name);
 			return leftKey != rightKey ? (leftKey < rightKey ? -1 : 1) : Context.getPosInfos(left.pos).min - Context.getPosInfos(right.pos).min;
 		});
-		final response:Array<PluginResponseField> = [];
-		for (field in fields) {
-			final fieldPlace = (place == null ? "response field `" : place + " field `") + field.name + "`";
-			if (field.meta.has(":optional")) {
-				PluginErrors.OptionalField.fail(role + " " + fieldPlace + " is optional, but the route always sends every field", field.name, position);
-			}
-			switch field.kind {
-				case FVar(AccNormal, _):
-				case _:
-					PluginErrors.FieldNotPlain.fail(role + " " + fieldPlace + " is a property or a method, not a plain field", field.name, position);
-			}
-			final settingsClass = classPath(field.type);
-			if (settingsClass != null && Lambda.exists(declaredPages, page -> page.className == settingsClass)) {
-				PluginErrors.SettingsInAnswer.fail(role + " " + fieldPlace + " is the settings class `" + settingsClass
-					+ "`, which the route would send to anyone it answers", field.name,
-					position);
-			}
-			response.push({name: field.name, type: responseType(field.type, role, handler, fieldPlace, position, null, stack)});
-		}
-		return response;
 	}
 
 	/**
@@ -7533,7 +7834,8 @@ final class WordPress {
 			parameters: planned.parameters,
 			settings: planned.settings,
 			result: planned.result,
-			loaded: loaded.get(loadedKey(planned.caller))
+			loaded: loaded.get(loadedKey(planned.caller)),
+			body: null
 		};
 	}
 
@@ -7775,7 +8077,8 @@ final class WordPress {
 								+ "`, whose result type `" + other + "` it cannot read",
 								Context.currentPos());
 					},
-					loaded: null
+					loaded: null,
+					body: null
 				};
 			}
 		];
@@ -7795,6 +8098,14 @@ final class WordPress {
 				return false;
 			}
 			arguments.splice(1, 1);
+		}
+		if (planned.body != null) {
+			// The body, after the WordPress values, is checked by checkPrivateBody.
+			final at = planned.parameters.length;
+			if (arguments.length <= at || arguments[at].name != BODY_PARAMETER || arguments[at].opt) {
+				return false;
+			}
+			arguments.splice(at, 1);
 		}
 		final parameters = planned.parameters;
 		final settings = planned.settings;
@@ -7826,6 +8137,10 @@ final class WordPress {
 		final loaded = planned.loaded;
 		if (loaded != null) {
 			listed.insert(1, loaded.name + ":" + loaded.signature);
+		}
+		final body = planned.body;
+		if (body != null) {
+			listed.insert(planned.parameters.length, BODY_PARAMETER + ":" + body);
 		}
 		return "(" + listed.join(", ") + ")";
 	}
@@ -7957,7 +8272,14 @@ final class WordPress {
 		a hook or sanitize callback, separated by `;`.
 	**/
 	public static function checkPrivateCallbacks():Void {
-		final planned = plannedMarkupFunctions("wordpress-hx-private-callbacks", null, _ -> HookCaller, true);
+		final bodies = [
+			for (entry in plannedResponses("wordpress-hx-private-bodies"))
+				entry.handler => entry.answer
+		];
+		final planned = [
+			for (entry in plannedMarkupFunctions("wordpress-hx-private-callbacks", null, _ -> HookCaller, true))
+				withBody(entry, bodies.get(entry.className + "." + entry.methodName))
+		];
 		final responses = plannedResponses("wordpress-hx-private-responses");
 		final loaderResults = plannedResponses("wordpress-hx-private-loader-results");
 		if (planned.length == 0 && responses.length == 0 && loaderResults.length == 0) {
@@ -7974,6 +8296,20 @@ final class WordPress {
 				checkPrivateResponse(entry.handler, entry.answer, types, true);
 			}
 		});
+	}
+
+	/** A planned function with the body signature that `wordpress-hx-private-bodies` gives its handler, or none. */
+	static function withBody(planned:PlannedMarkupFunction, body:Null<String>):PlannedMarkupFunction {
+		return {
+			caller: planned.caller,
+			className: planned.className,
+			methodName: planned.methodName,
+			parameters: planned.parameters,
+			settings: planned.settings,
+			result: planned.result,
+			loaded: planned.loaded,
+			body: body
+		};
 	}
 
 	/**
@@ -8077,6 +8413,34 @@ final class WordPress {
 		if (!returns) {
 			PluginErrors.PlanDiffers.fail(subject + " for a `" + result + "` result, but the source declares `" + display + "` as `"
 				+ PluginError.typeText(field.type) + "`", field.pos);
+		}
+		final body = planned.body;
+		if (body != null) {
+			checkPrivateBody(display, body, field);
+		}
+	}
+
+	/**
+		Check, inside the private stock compile, that a route handler's
+		`body` parameter has the record the plan records. The REST adapter
+		decodes the request body into the planned record, so a rewritten plan
+		that plans another one would hand the handler values of other types
+		than it declares.
+	**/
+	static function checkPrivateBody(handler:String, planned:String, field:ClassField):Void {
+		final arguments = switch Context.follow(field.type) {
+			case TFun(arguments, _): arguments;
+			case _: PluginErrors.PlanDiffers.fail("The plugin plan passes `" + handler + "` a JSON body, but it is not a function", field.pos);
+		};
+		final argument = Lambda.find(arguments, candidate -> candidate.name == BODY_PARAMETER);
+		if (argument == null) {
+			PluginErrors.PlanDiffers.fail("The plugin plan passes `" + handler + "` the JSON body `" + planned + "`, but it takes no `body`", field.pos);
+		}
+		final role = "`Rest` handler `" + handler + "`";
+		final actual = RestRules.bodySignature(bodyFields(argument, role, role + " parameter `body`", handler, field.pos));
+		if (actual != planned) {
+			PluginErrors.PlanDiffers.fail("The plugin plan passes `" + handler + "` the JSON body `" + planned + "`, but its `body` has type `" + actual + "`",
+				field.pos);
 		}
 	}
 

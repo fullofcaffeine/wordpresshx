@@ -17,6 +17,7 @@
   "routes": [
     {
       "handler": {
+        "body": null,
         "className": "fixture.wpslug.Todos",
         "endColumn": 3,
         "endLine": 11,
@@ -39,6 +40,7 @@
     },
     {
       "handler": {
+        "body": null,
         "className": "fixture.wpslug.Todos",
         "endColumn": 3,
         "endLine": 15,
@@ -63,6 +65,7 @@
     },
     {
       "handler": {
+        "body": null,
         "className": "fixture.wpslug.Todos",
         "endColumn": 3,
         "endLine": 19,
@@ -86,7 +89,7 @@
       "permission": {"kind": "public"}
     }
   ],
-  "schema": "wordpress-hx.plugin-plan.v17",
+  "schema": "wordpress-hx.plugin-plan.v18",
   "settingsPages": [],
   "slug": "wp-probe",
   "sourcePath": "src/fixture/wpslug/Site.hx",
