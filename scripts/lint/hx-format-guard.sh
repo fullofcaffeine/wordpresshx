@@ -48,7 +48,7 @@ git -C "${repository_root}" ls-files -z --cached --others --exclude-standard --d
 sources=()
 while IFS= read -r -d '' source_file; do
   if [[ -f "${repository_root}/${source_file}" ]]; then
-    sources+=("-s" "${repository_root}/${source_file}")
+    sources+=("${repository_root}/${source_file}")
   fi
 done <"${listing}"
 
@@ -59,10 +59,48 @@ fi
 
 if [[ "${mode}" == "write" ]]; then
   echo "[guard:hx-format] Formatting repository-owned Haxe with formatter ${formatter_version}..."
-  haxelib run formatter "${sources[@]}"
 else
   echo "[guard:hx-format] Checking repository-owned Haxe with formatter ${formatter_version}..."
-  haxelib run formatter "${sources[@]}" --check
 fi
 
+# Haxelib starts the formatter through one shell command line, and Linux
+# limits one argument to 128 KiB (MAX_ARG_STRLEN): a longer list fails with
+# status 127 and no message. Give the formatter the files in batches of at most
+# 96 KiB of paths, which leaves room for quoting.
+readonly batch_limit=98304
+status=0
+batch=()
+batch_bytes=0
+run_batch() {
+  if [[ "${#batch[@]}" -eq 0 ]]; then
+    return
+  fi
+  if [[ "${mode}" == "write" ]]; then
+    haxelib run formatter "${batch[@]}" || status=1
+  else
+    haxelib run formatter "${batch[@]}" --check || status=1
+  fi
+  batch=()
+  batch_bytes=0
+}
+# The length of a path in bytes, not characters.
+byte_length() {
+  local LC_ALL=C
+  path_bytes=${#1}
+}
+for source_file in "${sources[@]}"; do
+  byte_length "${source_file}"
+  size=$((path_bytes + 8))
+  if ((batch_bytes + size > batch_limit)); then
+    run_batch
+  fi
+  batch+=("-s" "${source_file}")
+  batch_bytes=$((batch_bytes + size))
+done
+run_batch
+
+if [[ "${status}" -ne 0 ]]; then
+  echo "[guard:hx-format] ERROR: the formatter reported the files above." >&2
+  exit 1
+fi
 echo "[guard:hx-format] OK"
