@@ -470,38 +470,64 @@ The next publish rewrites them, and so does `wphx build`. `wphx build`,
 `packages/cli/scripts/test-dev-unchanged-publish.py` checks the three cases.
 
 A save that changes only the text of `//` comments, and adds or removes no
-line break, is not compiled at all. Haxe's lexer drops that text before
-parsing, so every compile would read the same tokens at the same lines and
-columns, and the live generation is already what the build would publish.
-`wphx dev` still checks its tools and the published files (`WPHX1200`),
-and that the live generation is still the one it published (after a
-`wphx clean` or `wphx build` from another terminal it builds as usual). It
-then reports `build-published` with the reason `unchanged` and the detail
-`comments-only`, and asks for no reload. On a small plugin that takes about
-0.2 s, most of it the 100 ms that `wphx dev` waits for more saves.
+line break, in Haxe files without inline markup or type parameters, is not
+compiled at all. Haxe's lexer drops that text before parsing, so every
+compile would read the same tokens at the same lines and columns, and the
+live generation is already what the build would publish. This holds in
+plugins with blocks and server markup too: the editor (Genes) and markup
+(reflaxe.php) compiles and the editor bundle publish nothing that depends on
+more than those tokens. `wphx dev` still checks its tools and the published
+files (`WPHX1200`), and that the live generation is still the one it
+published (after a `wphx clean` or `wphx build` from another terminal it
+builds as usual). It then reports `build-published` with the reason
+`unchanged` and the detail `comments-only`, and asks for no reload. On a
+small plugin that takes about 0.2 s, most of it the 100 ms that `wphx dev`
+waits for more saves. In Recipe Cards (`examples/first-vertical`), whose
+builds compile a block script and markup and take 15–30 s on a busy
+machine, a comment saved in one of the files that qualify (below) takes
+about 0.3 s too.
 
-The rule is conservative. `wphx dev` compiles the save as usual when it
-cannot be sure that only comment text changed:
+Which files: a Haxe file in a source or test root qualifies when, outside
+strings, regular expressions and comments, no `<` is followed by a letter,
+`_`, `$`, `:`, `/` or `>`, and its text holds no `</>`. Where inline markup
+starts is up to Haxe's parser, and in markup `//` is text, so a file that
+could hold markup is never read for comments; type parameters such as
+`Array<Int>` look the same, so they count too. Block views and markup
+functions, and most files with generic types, therefore stand for their
+bytes: a comment saved there is built like any other change. In Recipe
+Cards, `Site.hx`, `Recipe.hx`, `LatestRecipes.hx`, `CardSettings.hx`, both
+`import.hx` files and `SiteTest.hx` qualify; the block views, the markup
+functions, `Kitchen.hx` and `KitchenTest.hx` do not.
 
-- block and doc comments (`/* */`, `/** */`): a block comment can sit
-  inside a line, and a doc comment can reach the generated PHP;
-- `.hxx` files, and the editor and markup packages, whose raw text the stub
-  reader and reflaxe.php read;
-- a plugin whose last build ran an editor (Genes) or markup (reflaxe.php)
-  compile;
-- a project with a macro of its own (the `macro` keyword, `@:build`,
-  `@:autoBuild`, `@:genericBuild`);
-- a file with `#if` or another `#` directive, a `<` where inline markup
-  could start, a line break made of a lone `\r`, bytes that are not
-  UTF-8, or anything else the comment scan cannot classify;
-- the first save after a failed build.
+`wphx dev` also builds the save when:
+
+- it changes a block or doc comment (`/* */`, `/** */`): a block comment
+  can sit inside a line, and a doc comment can reach the generated PHP;
+- it changes a `.hxx` file, or a Haxe file the comment scan cannot read: a
+  `#` directive such as `#line`, a number that a letter follows right away
+  (`1else`), a line break made of a lone `\r`, or a character outside
+  ASCII outside strings and comments. Such a file stands for its bytes;
+- the project has a macro of its own (the `macro` keyword, `@:build`,
+  `@:autoBuild`, `@:genericBuild`, `MacroType`), markup that imports a
+  file (`{import "file"}`, which makes that file's text, comments included,
+  part of the markup), a string that the markup parser reads
+  (`@:markup "..."`, `BrowserHxx.lower("...")`, whose escapes could spell
+  an import or a macro), or a file that holds bytes that are not UTF-8, or
+  `#if`, which could hide a macro: then every save is built;
+- it is the first save after a failed build.
 
 One limit: the typing compile runs in the project root, which Haxe searches
 for modules, so a macro module outside the source and test roots is not
-seen by this rule (nor watched by `wphx dev`).
+seen by this rule (nor watched by `wphx dev`). Another known risk: the rule
+finds a macro by the words in the project's own text, so a macro of a
+third-party library that a project reaches without them (for example a
+library interface with `@:autoBuild` that a project class implements), and
+that reads raw source text, would not be detected.
 
 `packages/cli/scripts/test-dev-comment-saves.py` checks each kind of save
-against a cold `wphx build`.
+against a cold `wphx build`, and `packages/cli/scripts/test-warm-editor.py
+--dev` checks comment saves in Recipe Cards, in files with and without
+markup.
 
 `wphx dev` sends its requests to the compile server (typing, the settings
 check and the private PHP compile) with the Haxe binary itself when `haxe` on
