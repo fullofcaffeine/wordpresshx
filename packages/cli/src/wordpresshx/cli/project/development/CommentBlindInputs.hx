@@ -3,8 +3,10 @@ package wordpresshx.cli.project.development;
 import haxe.Exception;
 import js.lib.Error;
 import js.node.Buffer;
+import js.node.Path;
 import wordpresshx.cli.Content;
 import wordpresshx.cli.closedjson.JsonValue;
+import wordpresshx.cli.project.LixHaxeBinary;
 import wordpresshx.cli.project.ProjectContext;
 import wordpresshx.cli.project.ProjectContract;
 import wordpresshx.cli.project.ProjectFiles;
@@ -54,6 +56,22 @@ import wordpresshx.cli.project.development.HaxeLineComments.HaxeCommentScan;
 	  admits it; so a project with a `.hx` or `.hxx` file whose text could
 	  import one gives no identity either.
 
+	The scan mirrors the lexer of one Haxe version
+	(HaxeLineComments.AUDITED_HAXE), so each compile that reads the
+	project's source must run that version, or there is no identity:
+
+	- the typing compile, the settings check and the private PHP compile
+	  run `haxe` from PATH in the project root, or in a work folder with a
+	  copy of its `.haxerc` (PluginPrivateRuntimeCompiler), or the compile
+	  server that it starts there. Before each build, `wphx doctor` refuses
+	  a `haxe` that reports another version than the project lock, and so
+	  does ManagedCompiler for the server; through the Lix shim, the version
+	  is the one the project's `.haxerc` names. Both must be the audited one;
+	- the markup compile (PluginMarkupCompiler) runs the Lix shim in the
+	  SDK's packages/hxx, and the editor compile (PluginEditorBuild), unless
+	  it goes through the compile server, in its packages/gutenberg: the
+	  `.haxerc` that the shim reads in each must name the audited version.
+
 	One limit: the typing compile runs in the project root, which Haxe
 	searches as a class path, so a macro module outside the source and test
 	roots (not an effective input) is not seen here. wphx dev does not watch
@@ -61,27 +79,46 @@ import wordpresshx.cli.project.development.HaxeLineComments.HaxeCommentScan;
 **/
 class CommentBlindInputs {
 	/**
-		What this process found in each Haxe file it has read, by the SHA-256
-		of its bytes (prefixed with `raw:` for a file it does not scan); it
-		depends on the bytes only.
+		What this process found in each Haxe or markup file it has read, by
+		the kind of check and the SHA-256 of the file's bytes
+		(`<kind>:<sha256>`); it depends on those two only.
 	**/
 	static final scans:Map<String, ScanSummary> = [];
 
 	/**
 		The identity of `context`'s effective inputs, or null when a save that
-		changes only line comments must still be built: the project has a
-		macro or markup that imports a file, an input cannot be read, or a
-		file no longer holds the bytes the effective inputs recorded (it
-		changed again since they were read).
+		changes only line comments must still be built: a compile of the
+		project could run a Haxe other than the one the scan mirrors (`sdk` is
+		the SDK checkout of the markup and editor compiles,
+		PluginEditorBuild.exposedSdk, or null), the project has a macro or
+		markup that imports a file, an input cannot be read, or a file no
+		longer holds the bytes the effective inputs recorded (it changed
+		again since they were read).
 	**/
-	public static function identity(context:ProjectContext):Null<String> {
+	public static function identity(context:ProjectContext, sdk:Null<String>):Null<String> {
 		try {
-			return compute(context);
+			final result = auditedHaxe(context, sdk) ? compute(context) : null;
+			forgetOthers(context);
+			return result;
 		} catch (_:Exception) {
 			return null;
 		} catch (_:Error) {
 			return null;
 		}
+	}
+
+	/** Whether every Haxe that compiles the project's source is the one the scan mirrors (the class comment). */
+	static function auditedHaxe(context:ProjectContext, sdk:Null<String>):Bool {
+		final audited = HaxeLineComments.AUDITED_HAXE;
+		if (LixHaxeBinary.lockedVersion(context) != audited) {
+			return false;
+		}
+		final directories = [context.bootstrap.root];
+		if (sdk != null) {
+			directories.push(Path.join(sdk, "packages/hxx"));
+			directories.push(Path.join(sdk, "packages/gutenberg"));
+		}
+		return Lambda.foreach(directories, directory -> LixHaxeBinary.configuredVersion(directory) == audited);
 	}
 
 	static function compute(context:ProjectContext):Null<String> {
@@ -108,9 +145,14 @@ class CommentBlindInputs {
 					files.push(file);
 					continue;
 				}
-				// A Haxe source below a class path root is scanned; every other Haxe or markup file is only checked for imports.
-				final scanned = role == "haxe-source" && StringTools.endsWith(path, ".hx") && belowRoot(path, classRoots);
-				final summary = summaryOf(root, path, sha256, scanned);
+				final kind = if (!StringTools.endsWith(path, ".hx")) {
+					CheckForImports;
+				} else if (role == "haxe-source" && belowRoot(path, classRoots)) {
+					ScanForComments;
+				} else {
+					CheckForMacros;
+				};
+				final summary = summaryOf(root, path, sha256, kind);
 				if (summary.noIdentity) {
 					return null;
 				}
@@ -127,18 +169,13 @@ class CommentBlindInputs {
 			}
 			fields.push({name: "files", value: ArrayValue(files)});
 		}
-		forgetOthers(context);
 		return OwnershipJson.digestValue(ObjectValue(fields));
 	}
 
-	/**
-		What the file at `path`, whose bytes must have the SHA-256 `sha256`,
-		gives the identity: with `scanned`, its scan; otherwise only whether
-		it could import markup or, for a `.hx` file (which Haxe could still
-		load through the project root), hold a macro.
-	**/
-	static function summaryOf(root:String, path:String, sha256:String, scanned:Bool):ScanSummary {
-		final key = scanned ? sha256 : "raw:" + sha256;
+	/** What the file at `path`, whose bytes must have the SHA-256 `sha256`, gives the identity under the check `kind`. */
+	static function summaryOf(root:String, path:String, sha256:String, kind:ScanKind):ScanSummary {
+		// The same bytes give another summary under another check: a .hxx file is not checked for macros.
+		final key = kind + ":" + sha256;
 		final known = scans.get(key);
 		if (known != null) {
 			return known;
@@ -147,11 +184,10 @@ class CommentBlindInputs {
 		final source = bytes.toString("utf8");
 		final imports = HaxeLineComments.importsMarkup(source);
 		// Node replaces bytes that are not UTF-8 with U+FFFD, and Haxe refuses such a file: never scan the replacement.
-		final summary:ScanSummary = if (!scanned) {
-			{
-				withoutLineComments: null,
-				noIdentity: imports || (StringTools.endsWith(path, ".hx") && HaxeLineComments.mayHoldMacro(source))
-			};
+		final summary:ScanSummary = if (kind == CheckForImports) {
+			{withoutLineComments: null, noIdentity: imports};
+		} else if (kind == CheckForMacros) {
+			{withoutLineComments: null, noIdentity: imports || HaxeLineComments.mayHoldMacro(source)};
 		} else if (Buffer.compareBuffers(Buffer.from(source, "utf8"), bytes) != 0) {
 			{withoutLineComments: null, noIdentity: true};
 		} else {
@@ -179,14 +215,14 @@ class CommentBlindInputs {
 		return Lambda.exists(roots, root -> StringTools.startsWith(path, root));
 	}
 
-	/** Keep the scans of the files `context` has, so that the map does not grow with every save. */
+	/** Keep the scans of the files `context` has, so that the map does not grow with every save, also while the project has no identity. */
 	static function forgetOthers(context:ProjectContext):Void {
 		final current:Map<String, Bool> = [];
 		for (file in arrayValues(ProjectContract.field(context.effectiveInputs, "files", "effective inputs"))) {
 			current.set(ProjectContract.string(file, "sha256", "effective input"), true);
 		}
 		for (key in [for (key in scans.keys()) key]) {
-			if (!current.exists(StringTools.startsWith(key, "raw:") ? key.substr(4) : key)) {
+			if (!current.exists(key.substr(key.indexOf(":") + 1))) {
 				scans.remove(key);
 			}
 		}
@@ -205,6 +241,18 @@ class CommentBlindInputs {
 			case _: throw new Exception("effective inputs: an array was expected");
 		};
 	}
+}
+
+/** What CommentBlindInputs checks in a Haxe or markup file. */
+private enum abstract ScanKind(String) to String {
+	/** A Haxe source below a class path root: its line comments are found (HaxeLineComments.scan), and its macros and markup imports. */
+	final ScanForComments = "scan";
+
+	/** Another `.hx` file, which Haxe could still load through the project root: whether it could hold a macro or import markup. */
+	final CheckForMacros = "hx";
+
+	/** A `.hxx` file: whether it could import markup. */
+	final CheckForImports = "hxx";
 }
 
 private typedef ScanSummary = {

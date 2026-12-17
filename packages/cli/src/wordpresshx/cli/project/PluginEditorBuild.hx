@@ -211,7 +211,7 @@ class PluginEditorBuild {
 		final entry = entryPath(context, entryPoint);
 		final server = session != null
 			&& session.lixServer
-			&& sdkHaxeVersion(sdk) == LixHaxeBinary.lockedVersion(context) ? session : null;
+			&& LixHaxeBinary.configuredVersion(Path.join(sdk, "packages/gutenberg")) == LixHaxeBinary.lockedVersion(context) ? session : null;
 		// Genes refuses an output path below a symbolic link, such as macOS's /var/folders.
 		final root = server == null ? PrivateTemporaryDirectory.create(TEMPORARY_PREFIX,
 			Fs.realpathSync(Os.tmpdir())) : Fs.realpathSync(server.directory("editor"));
@@ -284,16 +284,6 @@ class PluginEditorBuild {
 		CompileServerSession.removePath(scriptRoot);
 		Fs.mkdirSync(scriptRoot, 0x1c0);
 		return scriptRoot;
-	}
-
-	/** The Haxe version that the SDK's Lix shim runs for the editor compile: the `version` of the `.haxerc` it reads in packages/gutenberg. */
-	static function sdkHaxeVersion(sdk:String):Null<String> {
-		try {
-			final config = LixHaxeBinary.nearestConfig(Path.join(sdk, "packages/gutenberg"), LixHaxeBinary.haxeRoot());
-			return JsonReader.from(JsonParser.parse(Fs.readFileSync(config).toString("utf8")), ".haxerc", "WPHX2100").string("version", "WPHX2100");
-		} catch (_:Exception) {
-			return null;
-		}
 	}
 
 	/**
