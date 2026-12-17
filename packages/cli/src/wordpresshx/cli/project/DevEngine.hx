@@ -141,7 +141,7 @@ class DevEngine {
 		final buildId = nextBuildId();
 		try {
 			prepareServicePlan(attempt);
-			final blind = CommentBlindInputs.identity(attempt);
+			final blind = CommentBlindInputs.identity(attempt, PluginEditorBuild.exposedSdk());
 			final result = ProjectBuild.run(attempt, events, "initial", buildId, compiler.typeProject, true, false, generation + 1, true);
 			if (result != null) {
 				generation++;
@@ -291,7 +291,7 @@ class DevEngine {
 		liveBlind = null;
 		try {
 			prepareServicePlan(attempt);
-			final blind = CommentBlindInputs.identity(attempt);
+			final blind = CommentBlindInputs.identity(attempt, PluginEditorBuild.exposedSdk());
 			final live = lastManifestDigest;
 			// Only the text of line comments changed since the live generation was built, unless that generation was replaced.
 			final skipped = blind != null

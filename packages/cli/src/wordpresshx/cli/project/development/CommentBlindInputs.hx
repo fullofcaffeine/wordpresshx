@@ -3,6 +3,7 @@ package wordpresshx.cli.project.development;
 import haxe.Exception;
 import js.lib.Error;
 import js.node.Buffer;
+import js.node.Path;
 import wordpresshx.cli.Content;
 import wordpresshx.cli.closedjson.JsonValue;
 import wordpresshx.cli.project.LixHaxeBinary;
@@ -56,11 +57,19 @@ import wordpresshx.cli.project.development.HaxeLineComments.HaxeCommentScan;
 	  import one gives no identity either.
 
 	The scan mirrors the lexer of one Haxe version
-	(HaxeLineComments.AUDITED_HAXE), so a project whose lock names another
-	Haxe gives no identity. Every compile runs the Haxe of the project lock:
-	the checks before each build (`wphx doctor`) refuse a `haxe` on PATH that
-	reports another version, and the compile server must report it too
-	(ManagedCompiler).
+	(HaxeLineComments.AUDITED_HAXE), so each compile that reads the
+	project's source must run that version, or there is no identity:
+
+	- the typing compile, the settings check and the private PHP compile
+	  run `haxe` from PATH in the project root, or the compile server that
+	  it starts there. Before each build, `wphx doctor` refuses a `haxe` that
+	  reports another version than the project lock, and so does
+	  ManagedCompiler for the server; through the Lix shim, the version is
+	  the one the project's `.haxerc` names. Both must be the audited one;
+	- the markup compile (PluginMarkupCompiler) runs the Lix shim in the
+	  SDK's packages/hxx, and the editor compile (PluginEditorBuild), unless
+	  it goes through the compile server, in its packages/gutenberg: the
+	  `.haxerc` that the shim reads in each must name the audited version.
 
 	One limit: the typing compile runs in the project root, which Haxe
 	searches as a class path, so a macro module outside the source and test
@@ -77,15 +86,19 @@ class CommentBlindInputs {
 
 	/**
 		The identity of `context`'s effective inputs, or null when a save that
-		changes only line comments must still be built: the project's lock
-		names a Haxe other than the one the scan mirrors, the project has a
-		macro or markup that imports a file, an input cannot be read, or a
-		file no longer holds the bytes the effective inputs recorded (it
-		changed again since they were read).
+		changes only line comments must still be built: a compile of the
+		project could run a Haxe other than the one the scan mirrors (`sdk` is
+		the SDK checkout of the markup and editor compiles,
+		PluginEditorBuild.exposedSdk, or null), the project has a macro or
+		markup that imports a file, an input cannot be read, or a file no
+		longer holds the bytes the effective inputs recorded (it changed
+		again since they were read).
 	**/
-	public static function identity(context:ProjectContext):Null<String> {
+	public static function identity(context:ProjectContext, sdk:Null<String>):Null<String> {
 		try {
-			return compute(context);
+			final result = auditedHaxe(context, sdk) ? compute(context) : null;
+			forgetOthers(context);
+			return result;
 		} catch (_:Exception) {
 			return null;
 		} catch (_:Error) {
@@ -93,10 +106,21 @@ class CommentBlindInputs {
 		}
 	}
 
-	static function compute(context:ProjectContext):Null<String> {
-		if (LixHaxeBinary.lockedVersion(context) != HaxeLineComments.AUDITED_HAXE) {
-			return null;
+	/** Whether every Haxe that compiles the project's source is the one the scan mirrors (the class comment). */
+	static function auditedHaxe(context:ProjectContext, sdk:Null<String>):Bool {
+		final audited = HaxeLineComments.AUDITED_HAXE;
+		if (LixHaxeBinary.lockedVersion(context) != audited) {
+			return false;
 		}
+		final directories = [context.bootstrap.root];
+		if (sdk != null) {
+			directories.push(Path.join(sdk, "packages/hxx"));
+			directories.push(Path.join(sdk, "packages/gutenberg"));
+		}
+		return Lambda.foreach(directories, directory -> LixHaxeBinary.configuredVersion(directory) == audited);
+	}
+
+	static function compute(context:ProjectContext):Null<String> {
 		final root = context.bootstrap.root;
 		final classRoots = [
 			for (path in context.bootstrap.sourceRoots.concat(context.bootstrap.testRoots))
@@ -144,7 +168,6 @@ class CommentBlindInputs {
 			}
 			fields.push({name: "files", value: ArrayValue(files)});
 		}
-		forgetOthers(context);
 		return OwnershipJson.digestValue(ObjectValue(fields));
 	}
 
@@ -191,7 +214,7 @@ class CommentBlindInputs {
 		return Lambda.exists(roots, root -> StringTools.startsWith(path, root));
 	}
 
-	/** Keep the scans of the files `context` has, so that the map does not grow with every save. */
+	/** Keep the scans of the files `context` has, so that the map does not grow with every save, also while the project has no identity. */
 	static function forgetOthers(context:ProjectContext):Void {
 		final current:Map<String, Bool> = [];
 		for (file in arrayValues(ProjectContract.field(context.effectiveInputs, "files", "effective inputs"))) {

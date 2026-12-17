@@ -149,6 +149,21 @@ class LixHaxeBinary {
 		return Path.join(home, "haxe");
 	}
 
+	/**
+		The Haxe version that the Lix shim runs in `directory`: the `version`
+		of the `.haxerc` it reads there (`nearestConfig`), or null when that
+		cannot be read. The SDK's markup and editor compiles run the shim in
+		its packages/hxx and packages/gutenberg.
+	**/
+	public static function configuredVersion(directory:String):Null<String> {
+		try {
+			final config = nearestConfig(directory, haxeRoot());
+			return JsonReader.from(JsonParser.parse(Fs.readFileSync(config).toString("utf8")), ".haxerc", "WPHX2100").string("version", "WPHX2100");
+		} catch (_:Exception) {
+			return null;
+		}
+	}
+
 	/** The `.haxerc` that the Lix shim reads when it runs in `start`: the nearest one at or above it, else `<root>/.haxerc`. */
 	public static function nearestConfig(start:String, root:String):String {
 		var directory = Path.resolve(start);
