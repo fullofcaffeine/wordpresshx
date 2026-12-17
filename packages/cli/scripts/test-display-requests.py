@@ -807,8 +807,9 @@ def check_blocks(requests: Requests, scratch: Path) -> None:
         "editor compile: definition of a block's category",
         "display/definition",
         at(category, "Widgets", 3, SHOP_SOURCE),
-        # Haxe's range for an enum abstract value is its whole declaration.
-        {("<gutenberg>/src/wordpress/hx/gutenberg/block/BlockCategory.hx", line_of(BLOCK_CATEGORY, WIDGETS), WIDGETS)},
+        # The value's name, as Haxe 4.3.7 answers without Genes. Genes 2.4.0's build macros lost the name's position, so
+        # Haxe answered the whole declaration; genes-ts #311 (Genes 2.6.0) keeps it.
+        {("<gutenberg>/src/wordpress/hx/gutenberg/block/BlockCategory.hx", line_of(BLOCK_CATEGORY, WIDGETS), "Widgets")},
     )
 
 

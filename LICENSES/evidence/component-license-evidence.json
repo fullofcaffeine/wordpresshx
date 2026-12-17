@@ -56,22 +56,22 @@
       "distributionConclusion": "build-input-only-not-known-to-be-redistributed"
     },
     {
-      "id": "genes-ts-2.4.0",
+      "id": "genes-ts-2.7.1",
       "match": {
         "ecosystem": "haxelib",
         "name": "genes-ts",
-        "version": "2.4.0",
-        "resolution": "git:1514054e6b4f2f27c27f7175e74bb8353eceb98f#tree=c78a6d28eaf53b649932f12e44a259638cdaf24c"
+        "version": "2.7.1",
+        "resolution": "git:5fa1a48f3ad44c9b7adaf67e0d91ba9e6d617d50#tree=3a9bdd52b5a2c08b47554883c453354c44874e87"
       },
       "artifact": {
-        "url": "https://github.com/fullofcaffeine/genes-ts/releases/download/v2.4.0/genes-ts-2.4.0.zip",
-        "sha256": "69409fc5617370910b7479dcad42e6bc086ca673038ec41460888bd8d43fc75b",
+        "url": "https://github.com/fullofcaffeine/genes-ts/releases/download/v2.7.1/genes-ts-2.7.1.zip",
+        "sha256": "5eb82cb7f06d08d9f039f0604686e7fb32927adb902f1df3591d580f5e2ffd73",
         "packageMetadataSha256": null
       },
       "licenseEvidence": {
-        "artifactPath": "https://github.com/fullofcaffeine/genes-ts/blob/1514054e6b4f2f27c27f7175e74bb8353eceb98f/LICENSE",
+        "artifactPath": "https://github.com/fullofcaffeine/genes-ts/blob/5fa1a48f3ad44c9b7adaf67e0d91ba9e6d617d50/LICENSE",
         "sourceSha256": "db06c7b27c072c83ad42ec1826ea0e2e28485222b1e047a92e411552079a7c2d",
-        "snapshotPath": "LICENSES/evidence/licenses/genes-ts-2.4.0-LICENSE",
+        "snapshotPath": "LICENSES/evidence/licenses/genes-ts-2.7.1-LICENSE",
         "snapshotSha256": "a93bc9bb0d10dbd48382d4c7dad2ba9e6e852f4269b8c0f96018588392d1249f",
         "normalization": "one-final-lf-appended",
         "observedExpression": "MIT"

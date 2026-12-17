@@ -3,7 +3,7 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "WordPressHx lock-derived build inputs",
-  "documentNamespace": "https://wordpress-hx.dev/spdx/build-inputs/ab600b72a2c3fd259771b8c9fa8aea467896c91045189d620267581918b812ca",
+  "documentNamespace": "https://wordpress-hx.dev/spdx/build-inputs/bf49c6fb64658b6891954c5e9aa2e5d1545c70e6dfed042058b2675ea585a670",
   "creationInfo": {
     "created": "1970-01-01T00:00:00Z",
     "creators": [
@@ -393,20 +393,20 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Package-250f8f620545ba8428c2",
+      "SPDXID": "SPDXRef-Package-33c1e71ecb20370aaf3c",
       "name": "genes-ts",
-      "versionInfo": "2.4.0",
+      "versionInfo": "2.7.1",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
       "licenseConcluded": "NOASSERTION",
       "licenseDeclared": "NOASSERTION",
       "copyrightText": "NOASSERTION",
-      "comment": "Lock-derived build/test/source input only; declared metadata is preserved in the companion inventory and is not promoted to an SPDX conclusion here. This is not a final artifact license conclusion. Inventory component: haxelib:genes-ts@2.4.0#63c15fad16ac1d42",
+      "comment": "Lock-derived build/test/source input only; declared metadata is preserved in the companion inventory and is not promoted to an SPDX conclusion here. This is not a final artifact license conclusion. Inventory component: haxelib:genes-ts@2.7.1#3145b3147435c389",
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:generic/genes-ts@2.4.0?ecosystem=haxelib"
+          "referenceLocator": "pkg:generic/genes-ts@2.7.1?ecosystem=haxelib"
         }
       ]
     },
@@ -37437,20 +37437,20 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Package-a59a916cf5fb2ab83a60",
+      "SPDXID": "SPDXRef-Package-85e5205d8f62399ae70d",
       "name": "compiler.genes",
-      "versionInfo": "2.4.0",
+      "versionInfo": "2.7.1",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
       "licenseConcluded": "NOASSERTION",
       "licenseDeclared": "NOASSERTION",
       "copyrightText": "NOASSERTION",
-      "comment": "Lock-derived build/test/source input only; declared metadata is preserved in the companion inventory and is not promoted to an SPDX conclusion here. This is not a final artifact license conclusion. Inventory component: wordpresshx-project-lock:compiler.genes@2.4.0#06898fafe2f71987",
+      "comment": "Lock-derived build/test/source input only; declared metadata is preserved in the companion inventory and is not promoted to an SPDX conclusion here. This is not a final artifact license conclusion. Inventory component: wordpresshx-project-lock:compiler.genes@2.7.1#26c6fcd1c1cda44c",
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:generic/compiler.genes@2.4.0?ecosystem=wordpresshx-project-lock"
+          "referenceLocator": "pkg:generic/compiler.genes@2.7.1?ecosystem=wordpresshx-project-lock"
         }
       ]
     },
@@ -37690,7 +37690,7 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-250f8f620545ba8428c2"
+      "relatedSpdxElement": "SPDXRef-Package-33c1e71ecb20370aaf3c"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
@@ -47980,7 +47980,7 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-a59a916cf5fb2ab83a60"
+      "relatedSpdxElement": "SPDXRef-Package-85e5205d8f62399ae70d"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",

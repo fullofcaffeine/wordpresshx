@@ -113,6 +113,108 @@ bounded semantic differential, explicit Genes library roots retain public
 exports through DCE, and normal WordPress tooling owns externalization and
 final asset metadata.
 
+## Genes 2.7.1
+
+In December 2026 the pin moved from 2.4.0 to Genes `v2.7.1` (commit
+`5fa1a48f3ad44c9b7adaf67e0d91ba9e6d617d50`) with one `set` call. The release
+notes from 2.5.0 to 2.7.1 declare no breaking change.
+
+What was compared, built once with each Genes:
+
+- the plugin folders and ZIPs of the three examples and of a new plugin with
+  one block (`wphx new plugin` plus the `packages/cli/test/plugin-blocks`
+  views) are the same bytes. Beside the plugin folder, `build/wordpress` holds
+  two build records, `.wphx/effective-inputs.json` and `_GeneratedFiles.json`,
+  which record the Genes release, directly or through digests, and so differ;
+- the wphx CLI's JavaScript differs only in the dependency lock that it embeds;
+- the output digests in `packages/gutenberg/test/expected/` and the source-map
+  columns that the two source-correlation checks expect did not change.
+
+These cover the examples, the test fixtures and the SDK's own browser code.
+Other code can compile differently: for example
+[genes-ts #294](https://github.com/fullofcaffeine/genes-ts/pull/294) changes
+the TypeScript of a `genes.react.State` whose value is a function, and no
+example or test holds one.
+
+Cold compiles cost less.
+[genes-ts #315](https://github.com/fullofcaffeine/genes-ts/pull/315) (2.6.0)
+removes a cost that Haxe 4.3.7 adds for each `${...}` in a single-quoted
+string: it reads the expression again after a run of spaces as long as the
+expression's offset in its file. Genes's own compile-time code had about 710
+of them, so every cold compile paid this cost. It explains most of the
+cold editor-compile slowdown from Genes 1.41.4 to 2.4.0 that the Bead
+`wordpresshx-sdk-plan.7.8` measured. Measured on 2026-12-17 on a 12-core Mac at
+a load average of 10 to 19, with 2.4.0 and 2.7.1 run in turns, medians of 5
+runs (15 for the warm rebuild):
+
+| What | 2.4.0 | 2.7.1 |
+| --- | --- | --- |
+| cold editor compile of Recipe Cards (`examples/first-vertical`): CPU instructions | 47.4 billion | 20.0 billion |
+| the same: user CPU time | 4.3 s | 2.0 s |
+| warm editor rebuild after a text edit in a block view: CPU time of the compile server | 1.42 s | 0.93 s |
+| cold `wphx build` of Recipe Cards: CPU time | 22.1 s | 18.7 s |
+| cold `wphx build` of a new plugin with one block: CPU time | 11.5 s | 7.9 s |
+
+The editor compile is the block script's compile that `wphx build` runs, given
+to the Haxe 4.3.7 binary directly. The warm rebuild sends the same compile to a
+`haxe --wait` server after a text edit; unlike `wphx dev`, it runs the Haxe
+binary without the Lix shim and empties the output directories before each
+request. The CPU time of a build counts its child processes. Instruction
+counts varied by less than 0.5%, and 2.7.1 used less CPU in every paired build
+round and in 14 of the 15 warm rounds. Wall times varied too much under this
+load to give one figure: the cold editor compile took 4.3 to 6.0 s with 2.4.0
+and 2.1 to 3.0 s with 2.7.1; the ranges of the other wall times overlap. The
+warm rebuild's gain is not explained by #315, whose cost a warm server pays
+once; it may come from the 2.5.x changes below, but this was not measured.
+For comparison, `wordpresshx-sdk-plan.7.8` recorded 35.7 billion instructions
+for the same compile with Genes 1.41.4.
+
+Other changes that reach WordPressHx:
+
+- Go to definition in the editor answers the declared name.
+  [genes-ts #311](https://github.com/fullofcaffeine/genes-ts/pull/311) (2.6.0)
+  keeps the position of a name when a Genes macro rebuilds the code. Before it,
+  in every module that Genes compiled, a definition request on a value such as
+  `BlockCategory.Widgets` selected the whole declaration
+  `var Widgets = "widgets";`; Haxe without Genes selects `Widgets`.
+  `packages/cli/scripts/test-display-requests.py` checks this.
+- The 2.5.x performance changes
+  ([#314](https://github.com/fullofcaffeine/genes-ts/pull/314),
+  [#317](https://github.com/fullofcaffeine/genes-ts/pull/317) and
+  [#320](https://github.com/fullofcaffeine/genes-ts/pull/320) to
+  [#327](https://github.com/fullofcaffeine/genes-ts/pull/327)) mostly concern
+  `-D genes.dev_incremental`, which no profile here sets, but some of them
+  change code that runs in every compile (the warm-request guards and
+  `Module.fieldsOf`).
+
+Changes that WordPressHx does not use:
+
+- `genes.LeadingComment.value`
+  ([genes-ts #312](https://github.com/fullofcaffeine/genes-ts/pull/312))
+  prints a block comment before one expression, such as a `translators:`
+  comment before a translation call. Translator comments in plugins
+  (`wordpresshx-khj.1.70`) can use it.
+- The compile-time check for HXX list items without a `key`
+  ([genes-ts #313](https://github.com/fullofcaffeine/genes-ts/pull/313),
+  `GTS-REACT-KEY-001`) never sees WordPressHx markup, for two reasons. Genes
+  checks only classes whose markup its own `genes.react.JSX.jsx` macro
+  expanded, and it counts only the markers that macro writes at the root of a
+  markup literal (`__hxxJsx`, `__hxxFrag`). WordPressHx's `BrowserHxxLowerer`
+  writes its own markers: `__jsx` and `__frag` at the root, and
+  `__hxxChildJsx` and `__hxxChildFrag` for nested children. The
+  editor compile of `examples/todo-data-store-lab`, whose `<for>` list items
+  have no `key`, still passes with `-D genes.react.list_keys=error`
+  (`wordpresshx-sdk-plan.7.19`).
+- [#316](https://github.com/fullofcaffeine/genes-ts/pull/316) adds React hooks
+  that WordPressHx does not bind.
+
+[#318](https://github.com/fullofcaffeine/genes-ts/pull/318) gives a position
+to diagnostics of generated module-function requests, and
+[#319](https://github.com/fullofcaffeine/genes-ts/pull/319) keeps the position
+of a field's name on a warm server for every field that Genes's global build
+macro rewrites. WordPressHx's tests do not exercise a case that either one
+changes.
+
 ## Evidence boundary
 
 The supported upstream release gate passed with Haxe 4.3.7, Node 20, Yarn 1.22.22, TypeScript 5.5.4/6.0.2/7.0.2, classic JavaScript output, strict TypeScript output, ts2hx, security scans, and real Playwright runs. Node 22 upstream smoke/classic lanes and CodeQL also passed.
