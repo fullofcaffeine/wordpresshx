@@ -736,22 +736,36 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         8,
         "find",
         "WPHX7222: `Rest.get` handler `negative.RouteBodyOnGet.find` takes `body`, but a `GET` request sends no JSON "
-        "body. Fix: Declare the route with `Rest.post`, `Rest.put`, `Rest.patch` or `Rest.delete`, or remove `body` "
-        "from `negative.RouteBodyOnGet.find`.",
+        "body. Fix: Declare the route with `Rest.post`, or another write call.",
     ),
     "RouteBodyNotRecord": (
         8,
         "add",
         "WPHX7223: `Rest.post` handler `negative.RouteBodyNotRecord.add` parameter `body` has type `String`, not a "
         "record. Fix: Change the type of `body` in `negative.RouteBodyNotRecord.add` to a record of the fields that "
-        "the request sends, such as `{value:String}`.",
+        "the request sends, such as `{final value:String;}`.",
     ),
     "RouteRecordNotBody": (
         8,
         "add",
         "WPHX7224: `Rest.post` handler `negative.RouteRecordNotBody.add` parameter `note` has the record type "
-        "`negative.NegativeNote` and is not in the path `/notes`; the parameter named `body` takes the JSON body. "
+        "`negative.NegativeNote` and is not in the path `/notes`; only the parameter named `body` takes the JSON body. "
         "Fix: Rename `note` to `body`.",
+    ),
+    # Where that fix cannot be followed: the handler already takes body, or the path names {body}.
+    "RouteRecordBesideBody": (
+        12,
+        "add",
+        "WPHX7227: `Rest.post` handler `negative.RouteRecordBesideBody.add` parameter `tagging` has the record type "
+        "`negative.Tagging`, but the request sends one JSON body, which `body` already takes. Fix: Move the fields of "
+        "`tagging` into the record of `body`.",
+    ),
+    "RouteBodyPathValue": (
+        8,
+        "save",
+        "WPHX7228: `Rest.put` handler `negative.RouteBodyPathValue.save` parameter `note` has the record type "
+        "`negative.NegativeNote`, and the path `/notes/{body}` names `{body}`, so no parameter can take the name `body` "
+        "that receives the JSON body. Fix: Rename the path value `{body}` and its parameter, such as to `{bodyId}`.",
     ),
     "RouteBodyBeforePathValue": (
         8,
@@ -788,8 +802,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "RouteBodyEmptyRecord": (
         8,
         "ping",
-        "WPHX7046: `Rest.post` handler `negative.RouteBodyEmptyRecord.ping` parameter `body` is a record without "
-        "fields, so the request could send nothing in it. Fix: Add a field to the record.",
+        "WPHX7229: `Rest.post` handler `negative.RouteBodyEmptyRecord.ping` parameter `body` is a record without "
+        "fields, so the request could send nothing in it. Fix: Remove `body`, or add a field to its record.",
     ),
     "RouteBodyRecursive": (
         13,
@@ -797,6 +811,14 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WPHX7049: `Rest.post` handler `negative.RouteBodyRecursive.add` takes `negative.Outline`, which contains "
         "`negative.Outline` at body field `children` item. Fix: Use a flat `Array` whose items name their parent by "
         "ID, instead of nesting `negative.Outline` in itself.",
+    ),
+    # WordPress applies a path value's schema to a body field of the same name.
+    "RouteBodyFieldNamedLikePath": (
+        12,
+        "rename",
+        "WPHX7226: `Rest.put` handler `negative.RouteBodyFieldNamedLikePath.rename` body field `id` has the name of the "
+        "path value `{id}`, and WordPress checks a body field of that name against the path value's schema before the "
+        "route runs. Fix: Rename the field `id` of the body record.",
     ),
     # Routes hide each other only with the same method. WordPress keeps the
     # routes of one pattern in the place of the first, so a later route can
@@ -807,6 +829,15 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WPHX7209: `Rest.post` route `POST hook-tracer/v1/notes` matches the same requests as "
         "`POST hook-tracer/v1/notes` above, and WordPress calls only the first. Fix: Remove this route, or give it "
         "a method or a path that the route above does not match.",
+    ),
+    # The third route joins the first route's pattern, so WordPress calls it, not the second.
+    "RouteDuplicateJoined": (
+        11,
+        'Rest.post("/notes/{id}", UserCan(EditPosts), NegativeTodos.show)',
+        "WPHX7209: `Rest.post` route `POST hook-tracer/v1/notes/{id}` matches the same requests as "
+        "`POST hook-tracer/v1/notes/{key}` above, and WordPress keeps this route with `GET hook-tracer/v1/notes/{id}`, "
+        "the first route of its path, so it calls this route and never the one above. Fix: Remove this route, or give "
+        "it a method or a path that the route above does not match.",
     ),
     "RouteShadowedDelete": (
         11,
@@ -3885,6 +3916,18 @@ namespace {
     $results['createRankFraction'] = $bodyError(\Acme\Probe\PrivateBridge::create($json(
         '{"title":"Soup","tags":[],"shade":"dark","owner":{"name":"Ada","rank":2.0}}'
     )));
+    // A JSON object is not an Array, and a JSON array is not a record, though PHP would decode
+    // {} and {"0":"a"} to the same lists as [] and ["a"].
+    $results['createTagsNumbered'] = $bodyError(\Acme\Probe\PrivateBridge::create($json(
+        '{"title":"Soup","tags":{"0":"quick","1":"warm"},"shade":"dark","owner":{"name":"Ada","rank":-1}}'
+    )));
+    $results['createTagsEmptyObject'] = $bodyError(\Acme\Probe\PrivateBridge::create($json(
+        '{"title":"Soup","tags":{},"shade":"dark","owner":{"name":"Ada","rank":-1}}'
+    )));
+    $results['createOwnerEmptyList'] = $bodyError(\Acme\Probe\PrivateBridge::create($json(
+        '{"title":"Soup","tags":[],"shade":"dark","owner":[]}'
+    )));
+    $results['createJsonArray'] = $bodyError(\Acme\Probe\PrivateBridge::create($json('["title"]')));
     $results['createMissing'] = $bodyError(\Acme\Probe\PrivateBridge::create($json('{"tags":[],"shade":"dark"}')));
     $results['createEmptyObject'] = $bodyError(\Acme\Probe\PrivateBridge::create($json('{}')));
     $results['createJsonText'] = $bodyError(\Acme\Probe\PrivateBridge::create($json('"Soup"')));
@@ -3918,6 +3961,21 @@ namespace {
         '{"shelf":null,"position":null,"done":null}',
         'application/json'
     )));
+    $results['moveEmptyList'] = $bodyError(\Acme\Probe\PrivateBridge::move(new \WP_REST_Request(array('id' => 11), array(), '[]', 'application/json')));
+    // An Array of Arrays: each level is a JSON array, each item an Int.
+    $results['moveGrid'] = $bodyError(\Acme\Probe\PrivateBridge::move(new \WP_REST_Request(
+        array('id' => 12),
+        array(),
+        '{"grid":[[1,2],[]]}',
+        'application/json'
+    )));
+    $results['moveGridFlat'] = $bodyError(\Acme\Probe\PrivateBridge::move(new \WP_REST_Request(array('id' => 13), array(), '{"grid":[1]}', 'application/json')));
+    $results['moveGridObject'] = $bodyError(\Acme\Probe\PrivateBridge::move(new \WP_REST_Request(
+        array('id' => 14),
+        array(),
+        '{"grid":{"0":[1]}}',
+        'application/json'
+    )));
     $results['moveWidePosition'] = $bodyError(\Acme\Probe\PrivateBridge::move(new \WP_REST_Request(
         array('id' => 8),
         array(),
@@ -3946,10 +4004,12 @@ namespace {
 # Int constant answers 500, in a field, an array item, or a nested record.
 #
 # A JSON body reaches Haxe as the runtime's values, a record as HxAnon with
-# exactly its declared fields in declaration order and an Array as Array_hx,
-# and an optional field that is missing or null as null. Anything but a JSON
-# object with a JSON content type answers 400 rest_invalid_json, before any
-# field is read. Undeclared fields answer rest_invalid_param that names them
+# exactly its declared fields in declaration order and an Array as Array_hx
+# (an Array of Arrays as Array_hx of Array_hx), and an optional field that is
+# missing or null as null. Anything but a JSON object with a JSON content
+# type, a JSON array included, answers 400 rest_invalid_json, before any
+# field is read. A JSON object is never an Array, also {} and {"0":...}, and
+# a JSON array is never a record, also []. Undeclared fields answer rest_invalid_param that names them
 # all, and missing required fields rest_missing_callback_param that names
 # them all, in declaration order. A field of another type at any depth
 # answers rest_invalid_param that names the field of the body: a present
@@ -3989,9 +4049,10 @@ REST_ADAPTER_BEHAVIOR = {
         CREATED % ("null", '{"Array_hx":[{"HxAnon":{"text":"lunch"}}]}'),
         CREATED % ("null", "null"),
         CREATED % ('"Salt last"', '{"Array_hx":[]}'),
-        'move(5, {"HxAnon":{"shelf":null,"position":null,"done":null}})',
-        'move(6, {"HxAnon":{"shelf":"Top","position":-2147483648,"done":false}})',
-        'move(7, {"HxAnon":{"shelf":null,"position":null,"done":null}})',
+        'move(5, {"HxAnon":{"shelf":null,"position":null,"done":null,"grid":null}})',
+        'move(6, {"HxAnon":{"shelf":"Top","position":-2147483648,"done":false,"grid":null}})',
+        'move(7, {"HxAnon":{"shelf":null,"position":null,"done":null,"grid":null}})',
+        'move(12, {"HxAnon":{"shelf":null,"position":null,"done":null,"grid":{"Array_hx":[{"Array_hx":[1,2]},{"Array_hx":[]}]}}})',
     ],
     "checked": ["edit_posts"],
     "results": {
@@ -4051,6 +4112,10 @@ REST_ADAPTER_BEHAVIOR = {
         "createLabelWithoutText": invalid_field("labels"),
         "createLabelsText": invalid_field("labels"),
         "createRankFraction": invalid_field("owner"),
+        "createTagsNumbered": invalid_field("tags"),
+        "createTagsEmptyObject": invalid_field("tags"),
+        "createOwnerEmptyList": invalid_field("owner"),
+        "createJsonArray": NOT_AN_OBJECT,
         "createMissing": body_refused("rest_missing_callback_param", "Missing parameter(s): title, owner"),
         "createEmptyObject": body_refused("rest_missing_callback_param", "Missing parameter(s): title, tags, shade, owner"),
         "createJsonText": NOT_AN_OBJECT,
@@ -4062,6 +4127,10 @@ REST_ADAPTER_BEHAVIOR = {
         "moveEmpty": {"response": 200, "data": {"id": 5}},
         "moveFields": {"response": 200, "data": {"id": 6}},
         "moveNulls": {"response": 200, "data": {"id": 7}},
+        "moveEmptyList": NOT_AN_OBJECT,
+        "moveGrid": {"response": 200, "data": {"id": 12}},
+        "moveGridFlat": invalid_field("grid"),
+        "moveGridObject": invalid_field("grid"),
         "moveWidePosition": invalid_field("position"),
         "moveDoneText": invalid_field("done"),
         "moveTextId": {"error": "rest_invalid_param", "message": "Invalid parameter(s): id", "data": {"status": 400}},

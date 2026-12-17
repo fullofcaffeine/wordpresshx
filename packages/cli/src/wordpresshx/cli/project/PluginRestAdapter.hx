@@ -130,12 +130,16 @@ class PluginRestAdapter {
 		Statements that decode the JSON body of the request into `$body`, the
 		record that the handler takes, or return a 400 `WP_Error`.
 
-		The body is the request's raw body, decoded as WordPress decodes it
-		(`json_decode( $body, true )`) when the request has a JSON content
-		type (`WP_REST_Request::is_json_content_type`); WordPress has already
-		answered 400 `rest_invalid_json` to a JSON body that does not parse.
-		Anything but a JSON object, a request without a JSON content type
-		included, answers `rest_invalid_json`. A field that the record does
+		The body is the request's raw body, decoded when the request has a
+		JSON content type (`WP_REST_Request::is_json_content_type`), as
+		WordPress decodes it, except that a JSON object stays an object
+		(`json_decode( $body, false )`): with `true`, PHP would decode `{}`
+		and `{"0":"a"}` to the same lists as `[]` and `["a"]`, so a record and
+		an `Array` could not be told apart. WordPress has already answered
+		400 `rest_invalid_json` to a JSON body that does not parse. Anything
+		but a JSON object, a request without a JSON content type included,
+		answers `rest_invalid_json`; an object's properties are then read as
+		an array (`get_object_vars`). A field that the record does
 		not declare answers `rest_invalid_param` that names it, and a missing
 		field that is not optional `rest_missing_callback_param` that names
 		it, as WordPress names missing route arguments. Then every field must
@@ -154,10 +158,11 @@ class PluginRestAdapter {
 		final statements:Array<PhpStmt> = [
 			PhpLocal(BODY,
 				PhpTernary(PhpMethodCall(request, "is_json_content_type", []),
-					PhpFunctionCall("\\json_decode", [PhpCastString(PhpMethodCall(request, "get_body", [])), PhpBool(true)]), PhpNull)),
-			PhpIf(PhpNot(PhpFunctionCall("\\is_array", [body])), [
+					PhpFunctionCall("\\json_decode", [PhpCastString(PhpMethodCall(request, "get_body", [])), PhpBool(false)]), PhpNull)),
+			PhpIf(PhpNot(PhpFunctionCall("\\is_object", [body])), [
 				PhpReturn(error("rest_invalid_json", "The request body is not a JSON object.", 400))
 			]),
+			PhpLocal(BODY, PhpFunctionCall("\\get_object_vars", [body])),
 			PhpLocal("unknown", PhpFunctionCall("\\array_keys", [
 				PhpFunctionCall("\\array_diff_key", [body, declaredKeys([for (field in fields) field.name])])
 			])),
@@ -210,8 +215,8 @@ class PluginRestAdapter {
 	/**
 		Statements that check the raw JSON value in `$variable` against
 		`type` and replace it with the private runtime's value, or return
-		`failure`: a record must be an array with exactly its fields, an
-		`Array` a list. `temporaries` numbers the variables of nested records
+		`failure`: a record must be a JSON object with exactly its fields,
+		an `Array` a JSON array. `temporaries` numbers the variables of nested records
 		and lists, which `decodeBody` decodes before it reads anything else.
 	**/
 	static function decodeInto(type:PluginResponse, variable:String, failure:PhpExpr, privateClass:String->String, temporaries:{next:Int}):Array<PhpStmt> {
@@ -220,12 +225,14 @@ class PluginRestAdapter {
 			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_):
 				[PhpIf(PhpNot(grouped(valueCheck(type, value))), [PhpReturn(failure)])];
 			case ResponseRecord(fields):
-				var refused = PhpBinop("||", PhpNot(PhpFunctionCall("\\is_array", [value])),
-					PhpBinop("!==", PhpLongArray([]), PhpFunctionCall("\\array_diff_key", [value, declaredKeys([for (field in fields) field.name])])));
+				var refused = PhpBinop("!==", PhpLongArray([]), PhpFunctionCall("\\array_diff_key", [value, declaredKeys([for (field in fields) field.name])]));
 				for (field in fields) {
 					refused = PhpBinop("||", refused, PhpNot(PhpFunctionCall("\\array_key_exists", [PhpString(field.name), value])));
 				}
-				final statements:Array<PhpStmt> = [];
+				final statements:Array<PhpStmt> = [
+					PhpIf(PhpNot(PhpFunctionCall("\\is_object", [value])), [PhpReturn(failure)]),
+					PhpLocal(variable, PhpFunctionCall("\\get_object_vars", [value]))
+				];
 				final entries:Array<PhpArrayEntry> = [];
 				final nested:Array<PhpStmt> = [];
 				for (field in fields) {
@@ -256,8 +263,8 @@ class PluginRestAdapter {
 				final loop = decodeInto(item, element, failure, privateClass, temporaries);
 				loop.push(PhpAssign(PhpArrayAppend(PhpVar(values)), PhpVar(element)));
 				[
-					PhpIf(PhpBinop("||", PhpNot(PhpFunctionCall("\\is_array", [value])), PhpBinop("!==", PhpFunctionCall("\\array_values", [value]), value)),
-						[PhpReturn(failure)]),
+					// A JSON array decodes to a PHP list; a JSON object stays an object.
+					PhpIf(PhpNot(PhpFunctionCall("\\is_array", [value])), [PhpReturn(failure)]),
 					PhpLocal(values, PhpLongArray([])),
 					PhpForeach(value, element, loop),
 					PhpLocal(variable, PhpStaticCall("\\" + privateClass(ARRAY_CLASS), "wrap", [PhpVar(values)]))

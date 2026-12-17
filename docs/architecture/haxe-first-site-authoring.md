@@ -393,9 +393,10 @@ hides a route declared between them. Its handler may take the request's JSON
 body in a parameter named `body`, after the path values: a record whose
 fields have the shapes of an answer, and whose own fields may be optional.
 The plan records it as the handler's `body`, a list of fields with an
-`optional` flag (`PluginBodyField`). The adapter decodes the raw body as
-WordPress does (`json_decode( $body, true )`, only for a JSON content type),
-after WordPress has checked the permission, and answers 400 for anything
+`optional` flag (`PluginBodyField`). The adapter decodes the raw body only for a
+JSON content type, keeping JSON objects as objects (`json_decode( $body,
+false )`) so that a record and an `Array` stay apart, after WordPress has
+checked the permission, and answers 400 for anything
 but a JSON object, an undeclared field, a missing required field, or a value
 of another type at any depth; it builds the decoded record as the private
 runtime's own values (`HxAnon` for a record, `Array_hx::wrap` for an

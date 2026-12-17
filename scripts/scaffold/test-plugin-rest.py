@@ -457,17 +457,19 @@ EXPECTED_ADAPTER_LINES = [
     "\tpublic static function swatches(\\WP_REST_Request $request) {",
     "\tpublic static function faded(\\WP_REST_Request $request) {",
     "\t\t\tif ( ! ( \\is_string( $item['name'] ) && ( 'light' === $item['shade'] || 'dusk; late' === $item['shade'] ) ) ) {",
-    # A JSON body: the raw body as WordPress decodes it, only with a JSON content
-    # type, then each field checked before the handler runs.
+    # A JSON body: the raw body, only with a JSON content type, with JSON objects
+    # kept as objects so a record and an Array stay apart, then each field
+    # checked before the handler runs.
     "\tpublic static function create(\\WP_REST_Request $request) {",
-    "\t\t$body = $request->is_json_content_type() ? \\json_decode( (string) $request->get_body(), true ) : null;",
-    "\t\tif ( ! \\is_array( $body ) ) {",
+    "\t\t$body = $request->is_json_content_type() ? \\json_decode( (string) $request->get_body(), false ) : null;",
+    "\t\tif ( ! \\is_object( $body ) ) {",
+    "\t\t$body = \\get_object_vars( $body );",
     "\t\t\treturn new \\WP_Error( 'rest_invalid_json', 'The request body is not a JSON object.', array(",
     "\t\t$unknown = \\array_keys( \\array_diff_key( $body, array(",
     "\t\t\treturn new \\WP_Error( 'rest_invalid_param', 'Invalid parameter(s): ' . \\implode( ', ', $unknown ), array(",
     "\t\t\treturn new \\WP_Error( 'rest_missing_callback_param', 'Missing parameter(s): ' . \\implode( ', ', $missing ), array(",
     "\t\tif ( null !== ( $body['note'] ?? null ) && ! \\is_string( $body['note'] ) ) {",
-    "\t\tif ( ! \\is_array( $value_1 ) || \\array_values( $value_1 ) !== $value_1 ) {",
+    "\t\tif ( ! \\is_array( $value_1 ) ) {",
     "\t\tif ( ! ( 'light' === $body['shade'] || 'dusk; late' === $body['shade'] ) ) {",
     "\tpublic static function replace(\\WP_REST_Request $request) {",
     "\tpublic static function update(\\WP_REST_Request $request) {",
@@ -1074,6 +1076,7 @@ TITLE_LINE = source_line(TODOS_SOURCE, chr(9) + "public static function titleWit
 ALL_LINE = source_line(TODOS_SOURCE, chr(9) + "public static function all(")
 FADED_LINE = source_line(TODOS_SOURCE, chr(9) + "public static function faded(")
 CREATE_LINE = source_line(TODOS_SOURCE, chr(9) + "public static function create(")
+REMOVE_LINE = source_line(TODOS_SOURCE, chr(9) + "public static function remove(")
 
 # Rewrites that the plan reader accepts, each a list of (text in the
 # SDK-written plan, replacement) applied in order, then the expected code,
@@ -1127,6 +1130,21 @@ COMPILE_TAMPERING = (
         f"src/typed/rest/Todos.hx:{CREATE_LINE}:",
         "WPHX7005: The plugin plan passes `typed.rest.Todos.create` the JSON body "
         '`{?note:String,shade:String in ["light","dusk\\u003b late"],tags:Array<String>,title:Int}`, but its `body` has '
+        'type `{?note:String,shade:String in ["light","dusk\\u003b late"],tags:Array<String>,title:String}`. Fix: ',
+    ),
+    # A required field of a planned body becomes optional; the adapter would
+    # pass null where the handler reads a String.
+    (
+        [
+            (
+                '{"name":"title","optional":false,"type":"String"}',
+                '{"name":"title","optional":true,"type":"String"}',
+            )
+        ],
+        "WPHX7005",
+        f"src/typed/rest/Todos.hx:{CREATE_LINE}:",
+        "WPHX7005: The plugin plan passes `typed.rest.Todos.create` the JSON body "
+        '`{?note:String,shade:String in ["light","dusk\\u003b late"],tags:Array<String>,?title:String}`, but its `body` has '
         'type `{?note:String,shade:String in ["light","dusk\\u003b late"],tags:Array<String>,title:String}`. Fix: ',
     ),
     # The callback parameter is renamed; its type still fits the contract.
@@ -1183,6 +1201,45 @@ def reject_compile_drift(helpers, runtime, project: Path) -> list[str]:
         tamper_path.unlink()
         source_path.write_text(SITE_SOURCE)
     return codes
+
+
+# Rewrites that the plan reader accepts and that change how many values a
+# handler takes: the body planned away, or a body planned for a handler that
+# takes none. The private compile calls each planned handler with the planned
+# values, so Haxe refuses the call; the build publishes nothing.
+NEW_TODO_BODY = (
+    '"body":[{"name":"title","optional":false,"type":"String"},{"name":"note","optional":true,"type":"String"},'
+    '{"name":"tags","optional":false,"type":{"items":"String"}},{"name":"shade","optional":false,"type":{"strings":["light","dusk; late"]}}]'
+)
+ARITY_TAMPERING = (
+    (NEW_TODO_BODY, '"body":null'),
+    (
+        f'"body":null,"className":"typed.rest.Todos","endColumn":3,"endLine":{REMOVE_LINE + 2},"methodName":"remove"',
+        f'"body":[{{"name":"why","optional":false,"type":"String"}}],"className":"typed.rest.Todos","endColumn":3,"endLine":{REMOVE_LINE + 2},'
+        '"methodName":"remove"',
+    ),
+)
+
+
+def reject_arity_drift(helpers, runtime, project: Path) -> int:
+    """Each rewrite passes the plan reader, fails the private compile, and publishes nothing."""
+    source_path = project / "src/typed/rest/Site.hx"
+    tamper_path = project / "src/typed/rest/Tamper.hx"
+    good_outputs = helpers.output_snapshot(project)
+    tamper_path.write_text(helpers.TAMPER_MACRO.replace("package typed.news;", "package typed.rest;"))
+    refused = 0
+    try:
+        for original, replacement in ARITY_TAMPERING:
+            build = "@:build(typed.rest.Tamper.install('" + haxe_single_quoted(original) + "', '" + haxe_single_quoted(replacement) + "'))\n"
+            source_path.write_text(SITE_SOURCE.replace("final class Site {", build + "final class Site {"))
+            documents = runtime.command(project, "build", expected=6)
+            assert any(value.get("event") == "diagnostic" for value in documents), documents
+            assert helpers.output_snapshot(project) == good_outputs
+            refused += 1
+    finally:
+        tamper_path.unlink()
+        source_path.write_text(SITE_SOURCE)
+    return refused
 
 
 class WordPressLane:
@@ -1491,7 +1548,9 @@ WRITE_CASES = (
     ("author", "PUT", "/typed-rest/v1/todos/7", json_body({"tags": []}), 400,
      {"code": "rest_missing_callback_param", "message": "Missing parameter(s): title, shade", "data": {"status": 400}}),
     ("author", "PATCH", "/typed-rest/v1/todos/7", json_body({"done": "yes"}), 400, invalid("done")),
-    ("author", "PATCH", "/typed-rest/v1/todos/7", json_body(["done"]), 400, invalid("0")),
+    # A JSON array is not an object, and a JSON object is not an Array, also one with the keys "0", "1".
+    ("author", "PATCH", "/typed-rest/v1/todos/7", json_body(["done"]), 400, NOT_AN_OBJECT),
+    ("author", "POST", "/typed-rest/v1/todos", json_body({**NEW_TODO, "tags": {"0": "quick", "1": "warm"}}), 400, invalid("tags")),
     # A JSON string is not an object. (Not sent to a route with path values: there WordPress 7.0's own
     # WP_REST_Request::sanitize_params loops over the JSON string and warns.)
     ("author", "POST", "/typed-rest/v1/todos", json_body("Soup"), 400, NOT_AN_OBJECT),
@@ -1626,6 +1685,7 @@ def run(runtime_root: Path) -> dict[str, object]:
         package_bytes = (project / PACKAGE).read_bytes()
         rejected = reject_tampered_routes(helpers, runtime, project)
         compile_refusal = reject_compile_drift(helpers, runtime, project)
+        arity_refusals = reject_arity_drift(helpers, runtime, project)
         # Packaging the same project again gives the same bytes.
         runtime.command(project, "build")
         assert (project / PACKAGE).read_bytes() == package_bytes
@@ -1636,6 +1696,7 @@ def run(runtime_root: Path) -> dict[str, object]:
             "package": {"path": PACKAGE.as_posix(), "files": len(files), "rebuild": "byte-identical", "unownedPackagePath": unowned},
             "rejectedTamperedPlans": rejected,
             "rejectedCompileRewrites": compile_refusal,
+            "rejectedArityRewrites": arity_refusals,
             "wordpress": wordpress,
             "wordpressSeconds": round(time.monotonic() - started),
             "outcome": "passed",

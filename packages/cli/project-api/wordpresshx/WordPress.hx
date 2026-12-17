@@ -730,7 +730,8 @@ final class Rest {
 		or `Int`, a record, or an `Array` of these, as an answer does. A field
 		of the body record itself that is written `?name:T` may be left out
 		or sent as null, and the handler then reads null; every other field
-		must be sent, with its type.
+		must be sent, with its type. A field may not have the name of a path
+		value, since WordPress would check it against that value's schema.
 
 		The generated PHP decodes the body before the handler runs and
 		answers 400 when it does not match: `rest_invalid_json` when the
@@ -4952,11 +4953,13 @@ final class WordPress {
 			if (existing.method != shape.method) {
 				continue;
 			}
-			if (existing.key == shape.key) {
-				PluginErrors.DuplicateRoute.fail(route + " matches the same requests as `" + existing.display + "` above, and WordPress calls only the first",
-					position);
-			}
 			final existingPlace = placeOf(existing.pattern, index);
+			if (existing.key == shape.key) {
+				// A route that joins an earlier pattern is checked in that pattern's place, before the one above.
+				final called = existingPlace <= place ? "WordPress calls only the first" : "WordPress keeps this route with `"
+					+ routeShapes[place].display + "`, the first route of its path, so it calls this route and never the one above";
+				PluginErrors.DuplicateRoute.fail(route + " matches the same requests as `" + existing.display + "` above, and " + called, position);
+			}
 			if (existingPlace < place && covers(existing.segments, shape.segments)) {
 				final problem = route
 					+ " is unreachable: `"
@@ -5524,14 +5527,39 @@ final class WordPress {
 			if (names.indexOf(argument.name) < 0) {
 				if (argument.name == BODY_PARAMETER) {
 					if (method == RouteGet) {
-						PluginErrors.BodyOnReadRoute.fail(role + " takes `body`, but a `GET` request sends no JSON body", callback.display, expression.pos);
+						PluginErrors.BodyOnReadRoute.fail(role + " takes `body`, but a `GET` request sends no JSON body", expression.pos);
 					}
-					body = bodyFields(argument, role, parameter, callback.display, expression.pos);
+					final fields = bodyFields(argument, role, parameter, callback.display, expression.pos);
+					for (field in fields) {
+						if (names.indexOf(field.name) >= 0) {
+							PluginErrors.BodyFieldNamedLikePathValue.fail(role
+								+ " body field `"
+								+ field.name
+								+ "` has the name of the path value `{"
+								+ field.name
+								+ "}`, and WordPress checks a body field of that name against the path value's schema before the route runs",
+								field.name, expression.pos);
+						}
+					}
+					body = fields;
 					continue;
 				}
 				if (method != RouteGet && isRecordType(argument.t)) {
-					PluginErrors.RecordParameterNotBody.fail(parameter + " has the record type `" + PluginError.typeText(argument.t)
-						+ "` and is not in the path `" + PluginError.quote(template) + "`; the parameter named `body` takes the JSON body",
+					final record = parameter + " has the record type `" + PluginError.typeText(argument.t) + "`";
+					if (Lambda.exists(callback.arguments.slice(0, pathArguments), other -> other.name == BODY_PARAMETER)
+						&& names.indexOf(BODY_PARAMETER) < 0) {
+						PluginErrors.RecordBesideBody.fail(record + ", but the request sends one JSON body, which `body` already takes", argument.name,
+							expression.pos);
+					}
+					if (names.indexOf(BODY_PARAMETER) >= 0) {
+						PluginErrors.PathValueNamedBody.fail(record
+							+ ", and the path `"
+							+ PluginError.quote(template)
+							+ "` names `{body}`, so no parameter can take the name `body` that receives the JSON body",
+							"{body}", "{bodyId}", expression.pos);
+					}
+					PluginErrors.RecordParameterNotBody.fail(record + " and is not in the path `" + PluginError.quote(template)
+						+ "`; only the parameter named `body` takes the JSON body",
 						argument.name, expression.pos);
 				}
 				final value = "{" + argument.name + "}";
@@ -5621,8 +5649,8 @@ final class WordPress {
 					return bodyRecord(anonymous.get().fields.copy(), role, parameter, handler, position, stack);
 				case _:
 					final example = switch Context.follow(type) {
-						case TInst(reference, [_]) if (reference.get().pack.length == 0 && reference.get().name == "Array"): "{items:" + shown + "}";
-						case _: "{value:" + shown + "}";
+						case TInst(reference, [_]) if (reference.get().pack.length == 0 && reference.get().name == "Array"): "{final items:" + shown + ";}";
+						case _: "{final value:" + shown + ";}";
 					};
 					PluginErrors.BodyNotRecord.fail(parameter + " has type `" + shown + "`, not a record", handler, example, position);
 			}
@@ -5633,7 +5661,7 @@ final class WordPress {
 	static function bodyRecord(fields:Array<ClassField>, role:String, parameter:String, handler:String, position:Position,
 			stack:Array<String>):Array<PluginBodyField> {
 		if (fields.length == 0) {
-			PluginErrors.EmptyRecord.fail(parameter + " is a record without fields, so the request could send nothing in it", position);
+			PluginErrors.EmptyBody.fail(parameter + " is a record without fields, so the request could send nothing in it", position);
 		}
 		sortFields(fields);
 		final body:Array<PluginBodyField> = [];

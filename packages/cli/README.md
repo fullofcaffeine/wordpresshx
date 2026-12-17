@@ -1723,10 +1723,14 @@ own names; the error message fills it in.
 | <a id="wphx7219"></a>`WPHX7219` | A route handler parameter has the name of a variable that the generated PHP of the route uses. | Rename `{parameter}` and its path value, such as to `{name}`. |
 | <a id="wphx7220"></a>`WPHX7220` | A route handler returns something other than a record or an `Array`, which WordPress sends as a JSON object or array. | Change the return type of `{handler}` to a record, such as `{example}`. |
 | <a id="wphx7221"></a>`WPHX7221` | A route's answer holds a settings object, which the route would send to anyone it answers. | Replace `{field}` with fields that hold only the settings the route needs. |
-| <a id="wphx7222"></a>`WPHX7222` | The handler of a `GET` route takes a JSON `body`, which a `GET` request does not send. | Declare the route with `Rest.post`, `Rest.put`, `Rest.patch` or `Rest.delete`, or remove `body` from `{handler}`. |
+| <a id="wphx7222"></a>`WPHX7222` | The handler of a `GET` route takes a JSON `body`, which a `GET` request does not send. | Declare the route with `Rest.post`, or another write call. |
 | <a id="wphx7223"></a>`WPHX7223` | A route handler's `body` is not a record, which the JSON object of the request fills. | Change the type of `body` in `{handler}` to a record of the fields that the request sends, such as `{example}`. |
-| <a id="wphx7224"></a>`WPHX7224` | A route handler takes a record that is not a path value, under another name than `body`, which takes the JSON body. | Rename `{parameter}` to `body`. |
+| <a id="wphx7224"></a>`WPHX7224` | A write route's handler takes a record parameter that is not named `body`, the one name that receives the JSON body. | Rename `{parameter}` to `body`. |
 | <a id="wphx7225"></a>`WPHX7225` | A route handler takes its `body` before a path value. | Move `body` after `{value}`. |
+| <a id="wphx7226"></a>`WPHX7226` | A field of a route's JSON body has the name of a path value, so WordPress checks it against the path value's schema. | Rename the field `{field}` of the body record. |
+| <a id="wphx7227"></a>`WPHX7227` | A write route's handler takes a record parameter beside `body`, but a request sends one JSON body. | Move the fields of `{parameter}` into the record of `body`. |
+| <a id="wphx7228"></a>`WPHX7228` | A write route's path has a value named `body`, the one name that receives the JSON body, and its handler takes a record parameter. | Rename the path value `{value}` and its parameter, such as to `{name}`. |
+| <a id="wphx7229"></a>`WPHX7229` | A route handler's `body` is a record without fields. | Remove `body`, or add a field to its record. |
 | <a id="wphx7301"></a>`WPHX7301` | A settings class is listed twice in `settings`. | Remove this `{entry}` entry. |
 | <a id="wphx7302"></a>`WPHX7302` | A settings class after the first is named only `Settings`, so its page slug adds nothing to the plugin slug. | Rename `{class}` after what its page holds, such as `AdvancedSettings` for the page slug `{slug}`. |
 | <a id="wphx7303"></a>`WPHX7303` | A settings class's name gives a page slug with a character other than a lowercase letter, a digit or a hyphen. | Rename `{class}` to `{name}`. |
@@ -2328,21 +2332,35 @@ the handler runs, after WordPress has checked the permission, and answers
 
 | Body | Answer |
 | --- | --- |
-| not a JSON object: no body, a form or text body, a JSON string, number, boolean or `null` | `rest_invalid_json`, `The request body is not a JSON object.` |
+| not a JSON object: no body, a form or text body, a JSON array, string, number, boolean or `null` | `rest_invalid_json`, `The request body is not a JSON object.` |
 | JSON that does not parse | WordPress's own `rest_invalid_json`, `Invalid JSON body passed.`, before the permission check |
-| a field that the record does not declare (a JSON array's items count as fields `0`, `1`, ...) | `rest_invalid_param`, `Invalid parameter(s): colour, size` |
+| a field that the record does not declare | `rest_invalid_param`, `Invalid parameter(s): colour, size` |
 | a required field left out | `rest_missing_callback_param`, `Missing parameter(s): title, course` |
-| a field of another type, at any depth: a number for a `String`, `"5"`, `1.0` or an int beyond 32 bits for an `Int`, a value outside an enum's constants, an object for an `Array`, a record with a field left out or added | `rest_invalid_param`, `Invalid parameter(s): <the body's field>` |
+| a field of another type, at any depth: a number for a `String`, `"5"`, `1.0` or an int beyond 32 bits for an `Int`, a value outside an enum's constants, a JSON object (also `{}`) for an `Array`, a JSON array (also `[]`) for a record, a record with a field left out or added | `rest_invalid_param`, `Invalid parameter(s): <the body's field>` |
 
-The body is the raw request body, decoded as WordPress decodes it
-(`json_decode( $body, true )`) when the request has a JSON content type
-(`WP_REST_Request::is_json_content_type()`), so a client sends
-`Content-Type: application/json`, as `apiFetch` does. The decoded record
-reaches the handler as the private runtime's own values: a record as an
-anonymous structure, an `Array` as a Haxe `Array`, with only its declared
-fields. The private compile checks that the handler's `body` has the record
-that the plan records, so a project macro that rewrites a planned body
-fails the build instead of handing the handler values of other types.
+The body is the raw request body, decoded when the request has a JSON
+content type (`WP_REST_Request::is_json_content_type()`), so a client sends
+`Content-Type: application/json`, as `apiFetch` does. It is decoded as
+WordPress decodes it, except that JSON objects stay objects
+(`json_decode( $body, false )`): decoded to PHP arrays, `{}` and
+`{"0":"a"}` would be the lists `[]` and `["a"]`, and a record could not be
+told from an `Array`. The decoded record reaches the handler as the private
+runtime's own values: a record as an anonymous structure, an `Array` as a
+Haxe `Array`, with only its declared fields. The private compile checks that
+the handler's `body` has the record that the plan records, so a project
+macro that rewrites a planned body fails the build instead of handing the
+handler values of other types.
+
+WordPress itself reads a JSON body before the route runs. A route with path
+values registers them as `args`, and WordPress 7.0 checks every top-level
+body field that has the name of one against its schema
+(`WP_REST_Request::sanitize_params`), so a body field named like a path value
+is a compile error ([`WPHX7226`](#wphx7226)). For such a route, a JSON body
+that is a string, number or boolean makes that same core function loop over
+it and raise a PHP warning before the route answers 400; with
+`WP_DEBUG_DISPLAY` on, the warning text comes before the JSON. This is
+WordPress core's own behavior; a route without path values registers no
+`args`, so WordPress skips the check.
 
 **Nonce.** WordPress decides who sends a request before any route runs. A
 logged-in browser's request authenticates with its cookies only together
@@ -2356,6 +2374,17 @@ a logged-in user's browser write through a route. This includes a `GET`
 request that asks for another method with `_method=DELETE`, which
 WordPress allows. Application passwords and other authentication need no
 nonce. A `Public` route accepts writes from anyone, visitors included.
+
+Editor and admin scripts call a route with `apiFetch`, which sends the nonce
+and the JSON content type:
+
+```js
+apiFetch({path: '/my-plugin/v1/todos', method: 'POST', data: {title: 'x', tags: []}})
+```
+
+A script without `apiFetch` must send the nonce that
+`wp_create_nonce('wp_rest')` gives in the `X-WP-Nonce` header. A typed
+client for the routes is `wordpresshx-khj.2.1`.
 
 **Answer.** The handler returns a record or an `Array`, and WordPress sends
 it as a JSON object or array with status 200. Inside it, a value is a
@@ -2436,10 +2465,11 @@ Compile errors, each at the line that causes it, with its code:
   first. WordPress keeps the routes of one path in the place of the first of
   them, so a later `POST /todos/{name}` that joins an earlier
   `GET /todos/{name}` hides a `POST /todos/latest` declared between them;
-  the error names the route to move. Routes with a `{name:pattern}` of their
-  own are not compared. A segment that mixes literal text and values, such as
-  `v{id}`, is matched by a `{name}` `String` value in the same place, and
-  otherwise only by an identical segment;
+  the error names the route to move. The check does not compare routes with
+  a `{name:pattern}` of their own, and compares a segment that mixes literal
+  text and values, such as `v{id}`, only with a `{name}` `String` value in the
+  same place and with an identical segment, so it does not find that
+  `/todos/v{id}` hides a later `/todos/v1`;
 - an invalid `restNamespace` ([`WPHX7212`](#wphx7212); a version
   `v<digits>` is required), a core namespace written
   ([`WPHX7213`](#wphx7213)) or derived from the slug
@@ -2480,13 +2510,17 @@ Compile errors, each at the line that causes it, with its code:
   ([`WPHX7032`](#wphx7032)), a generated permission check, or the adapter's
   `haxe_items` ([`WPHX7031`](#wphx7031));
 - a `body` on a `GET` route ([`WPHX7222`](#wphx7222)), a `body` that is not
-  a record ([`WPHX7223`](#wphx7223)), a record parameter of a write route
-  under another name than `body` ([`WPHX7224`](#wphx7224)), `body` before a
-  path value ([`WPHX7225`](#wphx7225)), an optional or nullable `body`
+  a record ([`WPHX7223`](#wphx7223)) or has no fields
+  ([`WPHX7229`](#wphx7229)), a record parameter of a write route under
+  another name than `body` ([`WPHX7224`](#wphx7224)), beside `body`
+  ([`WPHX7227`](#wphx7227)), or with a path value named `{body}`
+  ([`WPHX7228`](#wphx7228)), `body` before a path value
+  ([`WPHX7225`](#wphx7225)), a body field with the name of a path value
+  ([`WPHX7226`](#wphx7226)), an optional or nullable `body`
   ([`WPHX7034`](#wphx7034), [`WPHX7039`](#wphx7039)), and inside the body a
   type with no JSON form such as `Float` ([`WPHX7041`](#wphx7041)), an
   optional field of a nested record ([`WPHX7047`](#wphx7047)), an empty
-  record ([`WPHX7046`](#wphx7046)), or a type that contains itself
+  nested record ([`WPHX7046`](#wphx7046)), or a type that contains itself
   ([`WPHX7049`](#wphx7049)).
 
 `packages/cli/scripts/test-project-api.py` compiles each mistake and checks
@@ -2528,9 +2562,12 @@ maps, or optional and nullable values inside an answer, and no `Float`, maps
 or nested optional fields in a body; a type that contains itself, such as a
 tree of records, is refused for now; a route answers 200 for success, never
 201, and the only error a handler can choose is the 404 of a null record
-(`wordpresshx-khj.1.42`); a JSON `[]` body is read as the empty object `{}`,
-since PHP decodes both to an empty array; no typed browser client
-(`wordpresshx-khj.2.1`).
+(`wordpresshx-khj.1.42`); a handler cannot tell a field sent as `null` from
+a field left out, so a `PATCH` cannot clear a value with `null`; a route
+whose handler takes `body` needs a JSON object in every request, at least
+`{}`, so `DELETE` options such as `force` must wait for typed query
+parameters; a JSON object with a key twice keeps the last value, as PHP's
+`json_decode` does; no typed browser client (`wordpresshx-khj.2.1`).
 
 ## Blocks and editor assets
 

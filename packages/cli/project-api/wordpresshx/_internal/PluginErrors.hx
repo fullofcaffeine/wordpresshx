@@ -393,16 +393,31 @@ final class PluginErrors {
 	public static final SettingsInAnswer = entry1("WPHX7221", "A route's answer holds a settings object, which the route would send to anyone it answers",
 		"Replace `{field}` with fields that hold only the settings the route needs");
 
-	public static final BodyOnReadRoute = entry1("WPHX7222", "The handler of a `GET` route takes a JSON `body`, which a `GET` request does not send",
-		"Declare the route with `Rest.post`, `Rest.put`, `Rest.patch` or `Rest.delete`, or remove `body` from `{handler}`");
+	public static final BodyOnReadRoute = entry0("WPHX7222", "The handler of a `GET` route takes a JSON `body`, which a `GET` request does not send",
+		"Declare the route with `Rest.post`, or another write call");
 
 	public static final BodyNotRecord = entry2("WPHX7223", "A route handler's `body` is not a record, which the JSON object of the request fills",
 		"Change the type of `body` in `{handler}` to a record of the fields that the request sends, such as `{example}`");
 
 	public static final RecordParameterNotBody = entry1("WPHX7224",
-		"A route handler takes a record that is not a path value, under another name than `body`, which takes the JSON body", "Rename `{parameter}` to `body`");
+		"A write route's handler takes a record parameter that is not named `body`, the one name that receives the JSON body",
+		"Rename `{parameter}` to `body`");
 
 	public static final BodyBeforePathValue = entry1("WPHX7225", "A route handler takes its `body` before a path value", "Move `body` after `{value}`");
+
+	public static final BodyFieldNamedLikePathValue = entry1("WPHX7226",
+		"A field of a route's JSON body has the name of a path value, so WordPress checks it against the path value's schema",
+		"Rename the field `{field}` of the body record");
+
+	public static final RecordBesideBody = entry1("WPHX7227",
+		"A write route's handler takes a record parameter beside `body`, but a request sends one JSON body",
+		"Move the fields of `{parameter}` into the record of `body`");
+
+	public static final PathValueNamedBody = entry2("WPHX7228",
+		"A write route's path has a value named `body`, the one name that receives the JSON body, and its handler takes a record parameter",
+		"Rename the path value `{value}` and its parameter, such as to `{name}`");
+
+	public static final EmptyBody = entry0("WPHX7229", "A route handler's `body` is a record without fields", "Remove `body`, or add a field to its record");
 
 	// WPHX73nn: settings pages.
 	public static final SettingsClassListedTwice = entry1("WPHX7301", "A settings class is listed twice in `settings`", "Remove this `{entry}` entry");

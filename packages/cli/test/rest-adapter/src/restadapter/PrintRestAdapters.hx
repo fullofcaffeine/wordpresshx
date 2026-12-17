@@ -155,7 +155,7 @@ final class PrintRestAdapters {
 			nullable: false,
 			location: range(31, 2, 33, 3)
 		};
-		// move(id:Int, body:{?shelf:String, ?position:Int, ?done:Bool}): every field of the body may be left out.
+		// move(id:Int, body:{?shelf:String, ?position:Int, ?done:Bool, ?grid:Array<Array<Int>>}): every field of the body may be left out.
 		final move:PluginRouteHandler = {
 			className: "probe.Notes",
 			methodName: "move",
@@ -163,7 +163,8 @@ final class PrintRestAdapters {
 			body: [
 				{name: "shelf", type: ResponseValue(HookString), optional: true},
 				{name: "position", type: ResponseValue(HookInt), optional: true},
-				{name: "done", type: ResponseValue(HookBool), optional: true}
+				{name: "done", type: ResponseValue(HookBool), optional: true},
+				{name: "grid", type: ResponseList(ResponseList(ResponseValue(HookInt))), optional: true}
 			],
 			settings: [],
 			response: ResponseRecord([{name: "id", type: ResponseValue(HookInt)}]),
