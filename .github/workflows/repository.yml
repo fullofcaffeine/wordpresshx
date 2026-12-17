@@ -486,3 +486,95 @@ jobs:
           python3 packages/cli/scripts/test-dev-doctor.py "${wphx}"
           python3 packages/cli/scripts/test-dev-unchanged-publish.py "${wphx}"
           python3 packages/cli/scripts/test-dev-php-quality.py "${wphx}"
+
+  cross-platform:
+    # A plugin ZIP must not depend on the machine that built it
+    # (wordpresshx-sdk-plan.6.33). Each leg builds wphx and Recipe Cards from
+    # this checkout on Node 22.17.0, then
+    # scripts/examples/test-cross-platform-build.py records the SHA-256 of
+    # every file under build/ and dist/, the plugin ZIP among them. The
+    # cross-platform (compare) job requires the two records to name the same
+    # source and the same bytes. The legs differ in operating system, CPU
+    # (x86_64 and arm64), file system (ext4 and APFS), time zone and locale,
+    # and the Haxe, Neko and PHP binaries of each. ubuntu-24.04 comes with PHP
+    # 8.3, and the macOS leg installs the same minor version from Homebrew.
+    # Windows is not compared.
+    name: cross-platform (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            timezone: UTC
+            locale: C.UTF-8
+          - os: macos-15
+            timezone: Pacific/Chatham
+            locale: de_DE.UTF-8
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: Install exact project Node runtime
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: 22.17.0
+          package-manager-cache: false
+      - name: Install PHP 8.3 from Homebrew
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          brew install php@8.3
+          echo "$(brew --prefix php@8.3)/bin" >> "$GITHUB_PATH"
+      # The Lix Haxe shim runs Haxe's haxelib, which needs Neko. These jobs
+      # have no setup-haxe, so the first run of Lix's haxelib downloads Neko
+      # (wordpresshx-sdk-plan.6.71).
+      - name: Install exact scoped HXX toolchain
+        run: |
+          npm install --global lix@15.12.4
+          lix install haxe 4.3.7 --global
+          "$(dirname "$(command -v lix)")/haxelib" version
+      - name: Build wphx
+        run: npm --prefix packages/cli run build
+      - name: Build Recipe Cards and record its bytes
+        env:
+          TZ: ${{ matrix.timezone }}
+          LANG: ${{ matrix.locale }}
+          LC_ALL: ${{ matrix.locale }}
+        run: python3 scripts/examples/test-cross-platform-build.py record "${RUNNER_TEMP}/cross-platform"
+      # The record and both build trees, so that a difference can be diffed
+      # byte for byte. The project's .wphx folder (compiler caches) stays out.
+      - name: Upload the record and the build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cross-platform-${{ runner.os }}
+          path: |
+            ${{ runner.temp }}/cross-platform/manifest.json
+            ${{ runner.temp }}/cross-platform/project/build
+            ${{ runner.temp }}/cross-platform/project/dist
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+
+  cross-platform-compare:
+    name: cross-platform (compare)
+    needs: cross-platform
+    # Also after a failed leg, so that a missing record fails here by name.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: Download the Linux and macOS records
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: cross-platform-*
+          path: ${{ runner.temp }}/cross-platform
+      - name: Compare Recipe Cards built on Linux and on macOS
+        run: |
+          python3 scripts/examples/test-cross-platform-build.py compare \
+            "${RUNNER_TEMP}/cross-platform/cross-platform-Linux" \
+            "${RUNNER_TEMP}/cross-platform/cross-platform-macOS"

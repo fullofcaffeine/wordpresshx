@@ -4390,11 +4390,38 @@ not by reading the build folder, so a `.DS_Store` or a hand-copied file in
 `build/wordpress/<slug>/` never gets into it. There is no separate package
 step, so the ZIP cannot be built from a missing or stale build.
 
-Two builds of the same project give the same bytes. Entries are sorted, stored
-without compression, dated 1980-01-01, marked as regular Unix files with mode
-`0644`, and have no extra fields or comments. The ZIP contains no machine paths
-or user names. Because the entries are not compressed, the ZIP is larger than a
+Two builds of the same project give the same bytes. Entries are sorted by
+their paths' code units (not by locale), stored without compression, dated
+1980-01-01, marked as regular Unix files with mode `0644`, and have no extra
+fields or comments. So the ZIP writer takes nothing from the machine that
+builds it: the order, dates, modes and compression of the entries do not
+depend on zlib, the time zone, file times, permissions or directory order. The
+bytes of each entry come from the compilers and bundlers that build the
+plugin; the checks below compare those. The ZIP contains no machine paths or
+user names. Because the entries are not compressed, the ZIP is larger than a
 compressed one would be.
+
+What the tests show:
+
+- on one machine, two projects build to the same bytes
+  (`scripts/scaffold/test-plugin-production.py`);
+- on Linux, Recipe Cards builds to the same bytes on Node 22.17.0, 24.24.0 and
+  26.1.0 (`scripts/examples/test-node-range.py`, see
+  [Node and npm versions](#node-and-npm-versions));
+- across machines, the `cross-platform` CI jobs build Recipe Cards on
+  ubuntu-24.04 (x86_64, ext4, UTC, `C.UTF-8`) and on macos-15 (arm64, APFS,
+  time zone `Pacific/Chatham`, locale `de_DE.UTF-8`), both on Node 22.17.0,
+  and `scripts/examples/test-cross-platform-build.py` requires every file of
+  `build/` and `dist/`, the ZIP among them, to have the same bytes.
+  The two records must name the same Git tree, because a digest is evidence
+  only for the source it was built from: in a pull request, CI builds the
+  merge with `main`, not the head of the branch.
+
+Windows builds are not compared, and no other project is compared across
+platforms. Both CI legs run as the same user and place the project at the
+same path relative to the checkout, so they would not show a user name or a
+relative path in the output; `scripts/scaffold/test-plugin-rest.py` looks for
+the user name and machine paths in a plugin ZIP.
 
 If a file that wphx does not own is already at `dist/<slug>.zip`, the build
 stops before it publishes anything and leaves that file as it is:
