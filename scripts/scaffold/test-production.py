@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 import shutil
@@ -15,6 +16,19 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def load_contract():
+    """scripts/project-cli/test-contract.py, for its closed schema validator and event checks."""
+    spec = importlib.util.spec_from_file_location("project_cli_contract", ROOT / "scripts/project-cli/test-contract.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+CONTRACT = load_contract()
+EVENT_VALIDATOR = CONTRACT.ClosedSchemaValidator(json.loads((ROOT / "schemas/cli-event.schema.json").read_text()))
 NODE_IMAGE = (
     "docker.io/library/node@sha256:"
     "b04ce4ae4e95b522112c2e5c52f781471a5cbc3b594527bcddedee9bc48c03a0"
@@ -192,6 +206,9 @@ class Runtime:
             assert line.encode() == canonical(value)
             assert isinstance(value, dict)
             documents.append(value)
+        # Every line is an event, except the report that doctor prints between them.
+        events = documents if command != "doctor" else [value for value in documents if value.get("schema") != "wordpress-hx.doctor.v1"]
+        CONTRACT.validate_cli_run(events, EVENT_VALIDATOR, exit_code=expected)
         return documents
 
 

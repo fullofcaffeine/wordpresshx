@@ -1463,12 +1463,13 @@ def validate_cli_event(
 ) -> None:
     """One `wordpress-hx.cli-event.v1` event, of a fixture or of a real `--json` run: it passes the closed event
     schema (no field the schema does not list, every value of its type), no string in it holds an absolute path of
-    a machine or one of `machine_roots` (ADR-016), and each source of a diagnostic follows the path rules."""
+    a machine or one of `machine_roots` (ADR-016), and each source of a diagnostic follows the path rules. A root of
+    "/" (a home folder of "/" in some containers) would match every path, so it is left out."""
     try:
         validator.validate(event)
     except ContractError as error:
         raise ContractError(f"{location} does not match schemas/cli-event.schema.json: {error}") from None
-    validate_no_machine_paths(event, location, machine_roots)
+    validate_no_machine_paths(event, location, tuple(root for root in machine_roots if root.strip("/\\")))
     assert isinstance(event, dict)
     payload = event["payload"]
     assert isinstance(payload, dict)
@@ -1484,27 +1485,41 @@ def validate_cli_event(
                     raise ContractError(f"{location}: {error}") from None
 
 
+def cli_event_location(event: object, position: int) -> str:
+    """How an error names the event at `position` (1 for the first) of a run."""
+    if isinstance(event, dict):
+        return f"event {event.get('sequence')} ({event.get('event')})"
+    return f"line {position}"
+
+
 def validate_cli_run(
-    events: list[dict[str, object]],
+    events: list[object],
     validator: ClosedSchemaValidator,
     *,
     exit_code: int | None = None,
     machine_roots: tuple[str, ...] = (),
 ) -> None:
     """The events of one complete real `--json` run, in order: each passes `validate_cli_event`; they share one run
-    id and command; their sequence is 1, 2, 3, ...; the first is `command-started` and the last `command-completed`,
-    whose `exitCode` is `exit_code` when the caller knows the process's exit status."""
+    id and command; their sequence is 1, 2, 3, ...; the first is `command-started` and the last, and only the last,
+    `command-completed`, whose `exitCode` is `exit_code` when the caller knows the process's exit status. (Elapsed
+    time is not compared: it is wall-clock time, which may step back.)"""
     if not events:
         raise ContractError("the run printed no event")
-    for item in events:
-        validate_cli_event(item, validator, f"event {item.get('sequence')} ({item.get('event')})", machine_roots)
-    if len({str(item["runId"]) for item in events}) != 1 or len({str(item["command"]) for item in events}) != 1:
+    runs: list[dict[str, object]] = []
+    for position, item in enumerate(events, start=1):
+        # The schema refuses anything but an object, so every item that passes is a dict.
+        validate_cli_event(item, validator, cli_event_location(item, position), machine_roots)
+        assert isinstance(item, dict)
+        runs.append(item)
+    if len({str(item["runId"]) for item in runs}) != 1 or len({str(item["command"]) for item in runs}) != 1:
         raise ContractError("the events mix runs or commands")
-    if [item["sequence"] for item in events] != list(range(1, len(events) + 1)):
+    if [item["sequence"] for item in runs] != list(range(1, len(runs) + 1)):
         raise ContractError("the event sequence is not 1, 2, 3, ...")
-    if events[0]["event"] != "command-started" or events[-1]["event"] != "command-completed":
+    if runs[0]["event"] != "command-started" or runs[-1]["event"] != "command-completed":
         raise ContractError("the events do not start with command-started and end with command-completed")
-    payload = events[-1]["payload"]
+    if [item["event"] for item in runs].count("command-completed") != 1:
+        raise ContractError("the run has more than one command-completed")
+    payload = runs[-1]["payload"]
     assert isinstance(payload, dict)
     if exit_code is not None and payload.get("exitCode") != exit_code:
         raise ContractError(f"command-completed has exitCode {payload.get('exitCode')}, but the process exited {exit_code}")
@@ -2281,6 +2296,48 @@ def run_negative_matrix(
             (
                 "a run whose command-completed exit code is not the process's",
                 lambda: validate_cli_run(dry_events, validators["event"], exit_code=6),
+            ),
+            (
+                "a run whose sequence skips a number",
+                lambda: validate_cli_run(
+                    dry_events[:1]
+                    + [
+                        clone_and_mutate(item, lambda value: value.update({"sequence": int(value["sequence"]) + 1}))
+                        for item in dry_events[1:]
+                    ],
+                    validators["event"],
+                ),
+            ),
+            (
+                "a run with two command-completed events",
+                lambda: validate_cli_run(
+                    resequence_events([copy.deepcopy(item) for item in dry_events + dry_events[-1:]]),
+                    validators["event"],
+                ),
+            ),
+            (
+                "a run with a line that is not a JSON object",
+                lambda: validate_cli_run(dry_events[:1] + [["command-completed"]] + dry_events[1:], validators["event"]),
+            ),
+            (
+                "a compiler error's source outside the project that is not below a named root",
+                lambda: validate_cli_event(
+                    clone_and_mutate(
+                        next(item for item in dev_events if item["event"] == "diagnostic"),
+                        lambda value: value["payload"]["diagnostic"].update(
+                            {
+                                "errors": [
+                                    {
+                                        "message": "Int should be String",
+                                        "source": {"path": "haxe/std/StdTypes.hx", "origin": "external", "line": 1},
+                                    }
+                                ]
+                            }
+                        ),
+                    ),
+                    validators["event"],
+                    "diagnostic event",
+                ),
             ),
         ]
     )

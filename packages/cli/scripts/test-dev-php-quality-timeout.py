@@ -146,6 +146,13 @@ def main() -> None:
                 check=False,
                 timeout=900,
             )
+            # Every event of the run, its WPHX3402 or WPHX3403 included, passes the event contract.
+            warm.CONTRACT.validate_cli_run(
+                [json.loads(line) for line in done.stdout.splitlines()],
+                warm.EVENT_VALIDATOR,
+                exit_code=done.returncode,
+                machine_roots=(str(Path.home()), str(project)),
+            )
             diagnostics = [
                 json.loads(line)["payload"]["diagnostic"]
                 for line in done.stdout.splitlines()

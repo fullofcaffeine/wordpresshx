@@ -325,7 +325,8 @@ fails as `WPHX3400` before live bytes change. With `--json`, the
 `stage-completed` event of `format-and-static-check` for a gate that passed
 carries `policySha256`, the report's `policy.sha256` (the digest of the pinned
 policy files), and `reportSha256`, the SHA-256 of the report's bytes; in
-`check` and dry runs, that is the report a build would publish.
+`check` and dry runs, that is the report a build would publish. A `wphx dev`
+build that leaves the gate for after its publish carries neither.
 
 `wphx dev` blocks only on syntax and runs the rest of the gate after it
 publishes. The full gate takes 15 to 45 s on a busy machine, and making every
@@ -789,13 +790,19 @@ and a complete native site producer are not registered.
 Use `--json` for canonical JSONL lifecycle events and closed diagnostics. Each
 event matches [`schemas/cli-event.schema.json`](../../schemas/cli-event.schema.json),
 whose objects are closed: an event has no field that the schema does not list,
-and each value has the listed type. The tests that run `wphx check`, `build`,
-`test` and `dev` with `--json` check every event they read against it
-(`validate_cli_event` and `validate_cli_run` in
-`scripts/project-cli/test-contract.py`, used by the `Runtime` and `DevSession`
-of `scripts/scaffold/test-plugin-production.py`, the `Session` of
-`test-warm-server.py`, `test-wphx-test.py`, `test-diagnostic-positions.py` and
-the `scripts/project-cli` and `scripts/dev-loop` production tests). Human
+and each value has the listed type. `validate_cli_event` and
+`validate_cli_run` in `scripts/project-cli/test-contract.py` check one event
+against the schema and the path rules of [Diagnostics and source
+positions](#diagnostics-and-source-positions), and one whole run for its order
+and exit status. Every event of a real `wphx check`, `build`, `test` or `dev`
+run is checked this way where it is read by `Runtime.command` and `DevSession`
+in `scripts/scaffold/test-plugin-production.py` (which the scaffold, plugin,
+Recipe Cards, hook and lifecycle checks share; `dev` with and without the
+WordPress site), the `Session` of `test-warm-server.py` (the `wphx dev
+--services=none` checks, event by event), `test-wphx-test.py`,
+`test-diagnostic-positions.py`, `test-dev-php-quality-timeout.py`,
+`scripts/examples/test-node-range.py`, `scripts/scaffold/test-production.py`,
+and the `scripts/project-cli` and `scripts/dev-loop` production tests. Human
 errors include a stable `WPHXnnnn` code, failing stage, safe project-relative
 path when one is available, and an actionable remediation. Runtime secrets are
 neither read into the effective graph nor serialized into diagnostics. When a

@@ -530,7 +530,8 @@ def php_quality_composer_lock_sha256(runtime: Runtime) -> str:
     return hashlib.sha256(lock.read_bytes()).hexdigest()
 
 
-def assert_php_quality_event(documents: list[dict[str, object]]) -> None:
+def assert_php_quality_event(documents: list[dict[str, object]]) -> tuple[str, str]:
+    """The passing gate's stage-completed event; returns its policy and report digests."""
     completed = [
         value
         for value in documents
@@ -548,6 +549,7 @@ def assert_php_quality_event(documents: list[dict[str, object]]) -> None:
     )
     for name in ("policySha256", "reportSha256"):
         assert re.fullmatch(r"[0-9a-f]{64}", payload[name])
+    return str(payload["policySha256"]), str(payload["reportSha256"])
 
 
 def assert_php_quality_report(
@@ -2312,14 +2314,14 @@ def run(runtime_root: Path) -> dict[str, object]:
         before_check = snapshot(first)
         check = runtime.command(first, "check")
         assert any(value.get("stage") == "php-emission" and value.get("status") == "passed" for value in check)
-        assert_php_quality_event(check)
+        check_digests = assert_php_quality_event(check)
         assert snapshot(first) == before_check
         runtime.no_write += 1
 
         before_dry_build = snapshot(first)
         dry_build = runtime.command(first, "build", "--dry-run")
         assert any(value.get("event") == "dry-run-planned" for value in dry_build)
-        assert_php_quality_event(dry_build)
+        dry_digests = assert_php_quality_event(dry_build)
         assert snapshot(first) == before_dry_build
         runtime.no_write += 1
 
@@ -2327,9 +2329,22 @@ def run(runtime_root: Path) -> dict[str, object]:
         second_build = runtime.command(second, "build")
         assert any(value.get("event") == "build-published" for value in first_build)
         assert any(value.get("event") == "build-published" for value in second_build)
-        assert_php_quality_event(first_build)
-        assert_php_quality_event(second_build)
+        first_digests = assert_php_quality_event(first_build)
+        second_digests = assert_php_quality_event(second_build)
         assert output_snapshot(first) == output_snapshot(second)
+        # The events name the pinned policy (its digest computed here from the policy files) and the
+        # report the build published; check and the dry run gate the same PHP, so they name that report too.
+        expected_digests = (
+            php_quality_policy_sha256(runtime),
+            hashlib.sha256((first / "build/wordpress/.wphx/php-quality.json").read_bytes()).hexdigest(),
+        )
+        assert [check_digests, dry_digests, first_digests, second_digests] == [expected_digests] * 4, (
+            check_digests,
+            dry_digests,
+            first_digests,
+            second_digests,
+            expected_digests,
+        )
         # The scaffold writes one import.hx for the markup package and one for the editor
         # package, author-owned. A package directory that holds only its import.hx is no
         # package yet: the build has no markup compile, editor script, or markup classes.

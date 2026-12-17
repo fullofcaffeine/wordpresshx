@@ -258,9 +258,11 @@ EVENT_VALIDATOR = CONTRACT.ClosedSchemaValidator(json.loads((REPOSITORY / "schem
 class Session:
     """`wphx dev --services=none --json`, with its event stream read in the background.
 
-    Each event must pass `validate_cli_event` of scripts/project-cli/test-contract.py: the closed event schema and
-    no absolute path of this machine, the home folder or the project. `wait_for` and `stop` fail on the first event
-    that does not."""
+    Each stdout line must be an event that passes `validate_cli_event` of scripts/project-cli/test-contract.py: the
+    closed event schema and no absolute path of this machine, the home folder or the project. `wait_for` and `stop`
+    raise the contract's ContractError, not the SystemExit of a timeout, once a line does not. A session may end
+    with SIGKILL, so the run as a whole (its order and final exit code) is checked by the scaffold DevSession and the
+    dev-loop test, not here."""
 
     def __init__(self, executable: list[str], project: Path, environment: dict[str, str]) -> None:
         self.events: list[dict[str, object]] = []
@@ -291,9 +293,11 @@ class Session:
                 value = json.loads(line)
             except json.JSONDecodeError:
                 value = {"event": "unparsed", "text": line}
+                self.invalid.append(f"stdout line {len(self.events) + 1} is not JSON: {line[:200]!r}")
             else:
                 try:
-                    CONTRACT.validate_cli_event(value, EVENT_VALIDATOR, f"event {len(self.events) + 1} ({value.get('event')})", self.roots)
+                    location = CONTRACT.cli_event_location(value, len(self.events) + 1)
+                    CONTRACT.validate_cli_event(value, EVENT_VALIDATOR, location, self.roots)
                 except CONTRACT.ContractError as error:
                     self.invalid.append(str(error))
             with self.condition:
@@ -340,7 +344,7 @@ class Session:
 
     def fail_on_invalid_events(self) -> None:
         if self.invalid:
-            raise SystemExit("wphx dev --json printed events that fail the event contract:\n" + "\n".join(self.invalid))
+            raise CONTRACT.ContractError("wphx dev --json printed events that fail the event contract:\n" + "\n".join(self.invalid))
 
     def stop(self) -> int:
         if self.process.poll() is None:
