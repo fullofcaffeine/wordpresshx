@@ -14,12 +14,13 @@ set -euo pipefail
 #
 # The script first installs the pinned inputs that a plugin build needs: the
 # Haxe libraries of packages/cli, packages/gutenberg and packages/hxx through
-# Lix, reflaxe 4.0.0-beta, the Gutenberg build tooling, and the exact PHP
-# quality tools. Only the Haxe libraries of packages/cli are needed to compile
-# wphx, so everything else installs in the background while Haxe compiles;
-# each install's output is printed when the compile ends, and a failed install
-# fails the build. The result runs only from this checkout; it is not a
-# package to publish. `npm link` in packages/cli puts `wphx` on PATH.
+# Lix (with Neko, the first time), reflaxe 4.0.0-beta, the Gutenberg build
+# tooling, and the exact PHP quality tools. Only the Haxe libraries of
+# packages/cli are needed to compile wphx, so everything else installs in the
+# background while Haxe compiles; each install's output is printed when the
+# compile ends, and a failed install fails the build. The result runs only
+# from this checkout; it is not a package to publish. `npm link` in
+# packages/cli puts `wphx` on PATH.
 
 package_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 repository_root="$(cd "${package_root}/../.." && pwd -P)"
@@ -35,8 +36,20 @@ done
 lix_bin="$(cd "$(dirname "$(command -v lix)")" && pwd -P)"
 lix_haxe="${lix_bin}/haxe"
 lix_haxelib="${lix_bin}/haxelib"
-if [[ ! -x "${lix_haxe}" ]] || [[ "$(cd "${package_root}" && "${lix_haxe}" --version 2>/dev/null)" != "4.3.7" ]]; then
-  echo "building wphx requires Haxe 4.3.7 through Lix: run lix install haxe 4.3.7" >&2
+
+# The compile needs only the Haxe libraries of packages/cli. `lix download`
+# installs them, and first Neko and the Haxe version that .haxerc pins if they
+# are missing. The Lix haxe shim calls Haxe's haxelib, even for
+# `haxe --version`, and that haxelib needs Neko, which `lix install haxe` does
+# not download. So this runs before the check below.
+if ! (cd "${package_root}" && lix --silent download); then
+  echo "building wphx: lix download in packages/cli failed; it installs Neko, Haxe 4.3.7 and the Haxe libraries of packages/cli" >&2
+  exit 1
+fi
+haxe_version="$(cd "${package_root}" && "${lix_haxe}" --version 2>&1)" || true
+if [[ "${haxe_version}" != "4.3.7" ]]; then
+  echo "building wphx requires Haxe 4.3.7 through Lix, but haxe --version in packages/cli printed:" >&2
+  printf '%s\n' "${haxe_version}" >&2
   exit 1
 fi
 
@@ -98,14 +111,9 @@ start_job "Gutenberg build tooling" \
   bash "${repository_root}/packages/gutenberg/scripts/install-build-tooling.sh"
 start_job "PHP quality tools (Composer)" bash "${repository_root}/scripts/php-quality/install.sh"
 
-# The compile needs only the Haxe libraries of packages/cli. The editor and
-# markup builds of `wphx build` need those of packages/gutenberg and
-# packages/hxx (which share some libraries, so they download one after the
-# other) and reflaxe 4.0.0-beta.
-(
-  cd "${package_root}"
-  lix --silent download
-)
+# The editor and markup builds of `wphx build` need the Haxe libraries of
+# packages/gutenberg and packages/hxx (which share some libraries, so they
+# download one after the other) and reflaxe 4.0.0-beta.
 download_plugin_build_libraries() {
   local library_root
   for library_root in packages/gutenberg packages/hxx; do

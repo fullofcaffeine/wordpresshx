@@ -434,6 +434,10 @@ jobs:
     # dist/, and checks that Node 22.14.0, outside the range, gets a warning,
     # not a failure. Last, four checks of wphx dev run on that Node. The
     # versions are exact, so a new Node release cannot change this job.
+    # Haxe comes only from the two Lix commands of the README's prerequisites:
+    # no setup-haxe, no Neko and no haxelib library before the quick start, so
+    # this job fails if the README's commands need anything more
+    # (wordpresshx-sdk-plan.6.71).
     name: node (${{ matrix.node }})
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -460,16 +464,15 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           package-manager-cache: false
-      - name: Install Haxe 4.3.7
-        uses: krdlab/setup-haxe@d93667502be3b4f31a94a3308a74388f2e178a8d # v2.1.0
-        with:
-          haxe-version: 4.3.7
-      - name: Install exact scoped HXX toolchain
+      - name: Install Lix and Haxe 4.3.7 as the README's prerequisites say
         run: |
-          haxelib install reflaxe 4.0.0-beta --quiet
           npm install --global lix@15.12.4
           lix install haxe 4.3.7 --global
-          "$(dirname "$(command -v lix)")/haxelib" install reflaxe 4.0.0-beta --quiet
+          # Lix's own Neko and a system libneko: neither may be there yet.
+          if [[ -e "${HOME}/haxe/neko" ]] || ldconfig -p | grep libneko >/dev/null; then
+            echo "Neko is already installed; this job must start without it" >&2
+            exit 1
+          fi
       - name: Run the README quick start
         run: bash scripts/examples/test-quick-start.sh
       - name: Compare Recipe Cards with a Node 22.17.0 build, and warn outside the range
@@ -528,14 +531,16 @@ jobs:
         run: |
           brew install php@8.3
           echo "$(brew --prefix php@8.3)/bin" >> "$GITHUB_PATH"
-      # The Lix Haxe shim runs Haxe's haxelib, which needs Neko. These jobs
-      # have no setup-haxe, so the first run of Lix's haxelib downloads Neko
-      # (wordpresshx-sdk-plan.6.71).
-      - name: Install exact scoped HXX toolchain
+      # Only the README's prerequisites: no setup-haxe, and no Neko before the
+      # build, which downloads it through Lix (wordpresshx-sdk-plan.6.71).
+      - name: Install Lix and Haxe 4.3.7 as the README's prerequisites say
         run: |
           npm install --global lix@15.12.4
           lix install haxe 4.3.7 --global
-          "$(dirname "$(command -v lix)")/haxelib" version
+          if [[ -e "${HOME}/haxe/neko" ]]; then
+            echo "Lix's Neko is already installed; this job must start without it" >&2
+            exit 1
+          fi
       - name: Build wphx
         run: npm --prefix packages/cli run build
       - name: Build Recipe Cards and record its bytes
