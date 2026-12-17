@@ -61,11 +61,12 @@ import wordpresshx.cli.project.development.HaxeLineComments.HaxeCommentScan;
 	project's source must run that version, or there is no identity:
 
 	- the typing compile, the settings check and the private PHP compile
-	  run `haxe` from PATH in the project root, or the compile server that
-	  it starts there. Before each build, `wphx doctor` refuses a `haxe` that
-	  reports another version than the project lock, and so does
-	  ManagedCompiler for the server; through the Lix shim, the version is
-	  the one the project's `.haxerc` names. Both must be the audited one;
+	  run `haxe` from PATH in the project root, or in a work folder with a
+	  copy of its `.haxerc` (PluginPrivateRuntimeCompiler), or the compile
+	  server that it starts there. Before each build, `wphx doctor` refuses
+	  a `haxe` that reports another version than the project lock, and so
+	  does ManagedCompiler for the server; through the Lix shim, the version
+	  is the one the project's `.haxerc` names. Both must be the audited one;
 	- the markup compile (PluginMarkupCompiler) runs the Lix shim in the
 	  SDK's packages/hxx, and the editor compile (PluginEditorBuild), unless
 	  it goes through the compile server, in its packages/gutenberg: the
