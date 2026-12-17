@@ -21,11 +21,11 @@ import wordpresshx.cli.project.development.HaxeLineComments.HaxeCommentScan;
 	each Haxe source file that HaxeLineComments can scan stands for the
 	digest of its text without line comments. Every other input stands for
 	its own bytes, as in the fingerprint, and so does a Haxe file that the
-	scan cannot classify, unless its text could hold a macro (below). Two
-	projects with the same identity give every compile the same tokens at
-	the same lines and columns, also inside inline markup, which the scan
-	keeps as it is. That is all that the compiles read of these files
-	(wordpresshx-sdk-plan.6.48 has the audit):
+	scan cannot classify (among them every file that could hold inline
+	markup, or type parameters), unless its text could hold a macro
+	(below). Two projects with the same identity give every compile the
+	same tokens at the same lines and columns. That is all that the
+	compiles read of these files (wordpresshx-sdk-plan.6.48 has the audit):
 
 	- WordPress.hx reads source files to turn a position into a line and
 	  column (sourceLocation), orders a class's fields by position, and
@@ -42,7 +42,7 @@ import wordpresshx.cli.project.development.HaxeLineComments.HaxeCommentScan;
 	  writes the bundle's source map apart, and wphx does not publish it;
 	- a project macro could read anything, so a project with one gives no
 	  identity: a Haxe file with the `macro` keyword, a build-macro metadata
-	  entry or `MacroType` (also in its inline markup), a string that the
+	  entry or `MacroType` (in the raw text of a file the scan refuses), a string that the
 	  markup parser reads (`@:markup "..."`, `BrowserHxx.lower("...")`),
 	  whose escapes could hide either, or a file that the
 	  scan cannot classify and whose text holds one of them or `#if` (it

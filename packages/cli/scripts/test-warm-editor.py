@@ -81,10 +81,12 @@ again only the project's modules and `EditorEntry`, except a script whose
 defines are new to the server. The steps: an asset added, so no Haxe file
 changes; a comment and a text in a block view; another text within the same
 second; a block's title in the entry point; the text of line comments that
-the test put in a block view, a markup function, both packages' import.hx,
-an attributes class and the entry point before the first build, which wphx
-dev must not compile at all (no typing, no request, the detail
-`comments-only`); in one save, the text after `//` inside the markup of a
+the test put in both packages' import.hx, an attributes class and the entry
+point before the first build, files without markup or type parameters, which
+wphx dev must not compile at all (no typing, no request, the detail
+`comments-only`); the text of line comments in a block view and a markup
+function, files with markup, which stand for their bytes, so wphx dev must
+compile them (it publishes nothing new); in one save, the text after `//` inside the markup of a
 markup function and of a block view, which is markup text, not a comment,
 so it must compile and publish; a block view that imports the text of a
 Haxe module into its markup through a `@:markup` string whose escapes spell
@@ -416,13 +418,14 @@ final class Pantry {
 """
 
 # (file below src/recipe/cards, anchor, text with a comment or a `//` in markup): the test writes them before the first build.
-# A comment ends with " 0", which a step rewrites; a `//` in markup ends with "// note 0", which other steps rewrite.
+# Comments in files without markup or type parameters end with " 0", comments in files with markup with " 0b", and a `//` in
+# markup with "// note 0"; steps rewrite each kind.
 COMMENTS = (
-    ("editor/RecipeEditor.hx", "final attributes = props.attributes;", "final attributes = props.attributes; // view 0"),
+    ("editor/RecipeEditor.hx", "final attributes = props.attributes;", "final attributes = props.attributes; // view 0b"),
     ("editor/import.hx", "// A type imported here", "// imports 0. A type imported here"),
     ("editor/LatestRecipesEditor.hx", "<p>Latest recipes: {attributes.count}</p>", "<p>Latest recipes: {attributes.count} // note 0</p>"),
-    ("markup/RecipeCard.hx", "settings:CardSettings):ServerMarkup {", "settings:CardSettings):ServerMarkup { // render 0"),
-    ("markup/RecipeCard.hx", "\t\t</article>;", "\t\t</article>; // after the markup 0"),
+    ("markup/RecipeCard.hx", "settings:CardSettings):ServerMarkup {", "settings:CardSettings):ServerMarkup { // render 0b"),
+    ("markup/RecipeCard.hx", "\t\t</article>;", "\t\t</article>; // after the markup 0b"),
     ("markup/RecipeCard.hx", "{recipe.dish}</h3>", "{recipe.dish} // note 0</h3>"),
     ("markup/import.hx", "// A type imported here", "// imports 0. A type imported here"),
     ("Recipe.hx", "public final minutes = 30;", "public final minutes = 30; // minutes 0"),
@@ -766,17 +769,25 @@ class DevChecks:
                       edit(view, 'tr("Add 5 minutes")', 'tr("Add ten minutes")', same_second=True), blocks)
             self.step(session, "a block's title in the entry point", edit(source / "Site.hx", 'title: "Recipe card",', 'title: "Recipe card, warm",'), blocks)
 
-            def rewrite_comments() -> None:
+            def rewrite_comments(ending: str) -> None:
                 for relative, old, new in COMMENTS:
-                    if "// note 0" not in new:
-                        edit(source / relative, new, new.replace(" 0", " 1, now longer: é 日本"))()
+                    if new.endswith(ending) or ending + "." in new:
+                        edit(source / relative, new, new.replace(ending, " 1, now longer: é 日本"))()
 
             self.step(
                 session,
-                "line comments in a block view, a markup function, both import.hx, an attributes class and the entry point",
-                rewrite_comments,
+                "line comments in both import.hx, an attributes class and the entry point (no markup, no type parameters)",
+                lambda: rewrite_comments(" 0"),
                 (),
                 comments_only=True,
+            )
+            # A file with markup stands for its bytes: the save is built, and publishes nothing new.
+            self.step(
+                session,
+                "line comments in a block view and a markup function, which hold markup",
+                lambda: rewrite_comments(" 0b"),
+                blocks,
+                cold=False,
             )
 
             def markup_texts() -> None:
