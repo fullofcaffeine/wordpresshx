@@ -125,7 +125,12 @@ def main() -> None:
         if differing:
             failures.append(f"builds on Node {current_version} and {reference_version} differ in: {differing}")
         else:
-            print(f"✓ the same bytes on Node {current_version} and {reference_version}, ZIP sha256 {first.get('dist/recipe-cards.zip', '')}")
+            # The commit names the source: in a pull request, CI builds the merge with main, not the branch head.
+            commit = subprocess.run(["git", "-C", str(REPOSITORY), "rev-parse", "HEAD"], text=True, capture_output=True, check=True).stdout.strip()
+            print(
+                f"✓ the same bytes on Node {current_version} and {reference_version}, "
+                f"ZIP sha256 {first.get('dist/recipe-cards.zip', '')} of commit {commit}"
+            )
 
         project = root / "current"
         doctor = wphx(executable, project, outside, "doctor")

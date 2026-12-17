@@ -173,6 +173,14 @@ paths, stored entries, the 1980 ZIP epoch, regular-file mode `0644`, no extra
 fields, and no archive or entry comments. It has no host `zip`, Python, zlib,
 locale, timezone, mtime, or permission input.
 
+The `cross-platform` CI jobs build Recipe Cards from one checkout on Linux
+x86_64 and on macOS arm64 and require every file of `build/` and `dist/` to
+have the same bytes (`scripts/examples/test-cross-platform-build.py`). A
+comparison is valid only for builds of the same Git tree. An earlier report of
+different Linux and macOS digests (wordpresshx-sdk-plan.6.33) compared a pull
+request's CI build, which is the merge with `main`, with a local build of the
+branch head. Builds of the same commit were identical on both platforms.
+
 The plugin lane uses the same writer for an installable plugin ZIP. It writes
 `dist/<slug>.zip` instead of `dist/wordpress-hx.zip`, and the ZIP holds only
 the emitted plugin files below one top-level `<slug>/` folder. The report stays
