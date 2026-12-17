@@ -147,14 +147,10 @@ def main() -> None:
         contract = load_contract()
         validator = contract.ClosedSchemaValidator(json.loads((REPOSITORY / "schemas/cli-event.schema.json").read_text()))
         events = [json.loads(line) for line in check.stdout.splitlines()]
-        # Only the diagnostic is validated here: other check events carry fields
-        # the schema does not list yet (wordpresshx-sdk-plan.6.21).
-        for event in events:
-            if event["event"] == "diagnostic":
-                try:
-                    validator.validate(event)
-                except contract.ContractError as error:
-                    failures.append(f"wphx check --json printed an invalid diagnostic event: {error}")
+        try:
+            contract.validate_cli_run(events, validator, exit_code=check.returncode, machine_roots=(str(Path.home()), str(root)))
+        except contract.ContractError as error:
+            failures.append(f"wphx check --json printed events that fail the event contract: {error}")
         diagnostics = [event["payload"]["diagnostic"] for event in events if event["event"] == "diagnostic"]
         expected_diagnostic = {"code": "WPHX1018", "severity": "warning", "message": message}
         if (

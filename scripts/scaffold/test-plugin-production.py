@@ -69,6 +69,19 @@ def load_project_cli_contract():
     return module
 
 
+# Every JSON event that Runtime.command and DevSession read from wphx must pass the
+# closed event schema and the event checks of scripts/project-cli/test-contract.py.
+CONTRACT = load_project_cli_contract()
+EVENT_VALIDATOR = CONTRACT.ClosedSchemaValidator(
+    json.loads((ROOT / "schemas/cli-event.schema.json").read_text())
+)
+
+
+def machine_roots(project: Path) -> tuple[str, ...]:
+    """Folders of this machine that no JSON event may name: the home folder and the project."""
+    return (str(Path.home()), str(project), str(project.resolve()))
+
+
 def canonical(value: object) -> bytes:
     return (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode()
 
@@ -187,6 +200,17 @@ class Runtime:
         documents = [json.loads(line) for line in result.stdout.splitlines()]
         for line, value in zip(result.stdout.splitlines(keepends=True), documents):
             assert line.encode() == canonical(value)
+        try:
+            CONTRACT.validate_cli_run(
+                documents,
+                EVENT_VALIDATOR,
+                exit_code=expected,
+                machine_roots=machine_roots(project),
+            )
+        except CONTRACT.ContractError as error:
+            raise AssertionError(
+                f"wphx {command} --json: {error}\nstdout:\n{result.stdout}"
+            ) from None
         return documents
 
 
@@ -197,6 +221,9 @@ class DevSession:
         self.events: list[dict[str, object]] = []
         self.stdout_lines: list[str] = []
         self.stderr_lines: list[str] = []
+        # Why each stdout line that is not a valid event fails the event contract.
+        self.invalid: list[str] = []
+        self.roots = machine_roots(project)
         self.updates: queue.Queue[None] = queue.Queue()
         arguments = ["node", str(runtime.entry), "dev"]
         if not services:
@@ -230,6 +257,12 @@ class DevSession:
             self.stdout_lines.append(line)
             value = json.loads(line)
             assert line.encode() == canonical(value)
+            try:
+                CONTRACT.validate_cli_event(
+                    value, EVENT_VALIDATOR, f"stdout line {len(self.stdout_lines)}", self.roots
+                )
+            except CONTRACT.ContractError as error:
+                self.invalid.append(str(error))
             if value.get("schema") == "wordpress-hx.cli-event.v1":
                 self.events.append(value)
             self.updates.put(None)
@@ -238,6 +271,22 @@ class DevSession:
         for line in stream:
             self.stderr_lines.append(line)
             self.updates.put(None)
+
+    def assert_events_valid(self) -> None:
+        assert not self.invalid, (
+            "wphx dev --json printed events that fail the event contract:\n"
+            + "\n".join(self.invalid)
+        )
+
+    def assert_complete_run(self, status: int) -> None:
+        """After the process ended: its events are one complete run that ended with `status`."""
+        self.assert_events_valid()
+        try:
+            CONTRACT.validate_cli_run(
+                self.events, EVENT_VALIDATOR, exit_code=status, machine_roots=self.roots
+            )
+        except CONTRACT.ContractError as error:
+            raise AssertionError(f"wphx dev --json: {error}") from None
 
     def wait_for(
         self,
@@ -249,6 +298,7 @@ class DevSession:
     ) -> tuple[int, dict[str, object]]:
         deadline = time.monotonic() + timeout
         while True:
+            self.assert_events_valid()
             for index in range(after, len(self.events)):
                 candidate = self.events[index]
                 if candidate["event"] == event and (
@@ -284,6 +334,7 @@ class DevSession:
             f"stdout:{''.join(self.stdout_lines)}\n"
             f"stderr:{''.join(self.stderr_lines)}"
         )
+        self.assert_complete_run(status)
 
     def hang_up(self, *, timeout: float = 30.0) -> None:
         """Close the terminal: a shell sends SIGHUP to the whole process group of each job."""
@@ -296,6 +347,7 @@ class DevSession:
             f"stdout:{''.join(self.stdout_lines)}\n"
             f"stderr:{''.join(self.stderr_lines)}"
         )
+        self.assert_complete_run(status)
 
 
 class WordPressAdmin:
@@ -2120,10 +2172,6 @@ def wait_for_site(session: DevSession) -> dict[str, object]:
 
 def real_wordpress_site_kept(runtime: Runtime, project: Path, site: KeptSite) -> None:
     """A restart finds the same site; --fresh starts an empty one with a new password."""
-    contract = load_project_cli_contract()
-    validator = contract.ClosedSchemaValidator(
-        json.loads((ROOT / "schemas/cli-event.schema.json").read_text())
-    )
     # --fresh resets the site that wphx dev starts, so it needs dev with services.
     runtime.invoke(["build", "--fresh", "--project", str(project)], expected=2)
     runtime.invoke(["dev", "--fresh", "--services=none", "--project", str(project)], expected=2)
@@ -2175,7 +2223,6 @@ def real_wordpress_site_kept(runtime: Runtime, project: Path, site: KeptSite) ->
         assert http_get(origin + site.media_path) == (200, site.media_bytes)
         compose_files = list((project / ".wphx/runtime").glob("wphx-*.compose.json"))
         assert [path.name for path in compose_files] == [f"{site.compose_project}.compose.json"]
-        ready_events = [value for value in session.events if value["event"] == "service-ready"]
 
         # A second wphx dev in the same project must not take over the running site.
         second = DevSession(runtime, project, services=True)
@@ -2212,11 +2259,8 @@ def real_wordpress_site_kept(runtime: Runtime, project: Path, site: KeptSite) ->
         assert search_posts(origin, site.post_title) == []
         # The plain permalinks of a new site can answer a missing path with a page; the file must be gone.
         assert http_get(origin + site.media_path) != (200, site.media_bytes)
-        ready_events += [value for value in session.events if value["event"] == "service-ready"]
     finally:
         session.stop(timeout=60)
-    for event in ready_events:
-        validator.validate(event)
     remove_site(project, site.compose_project)
 
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import importlib.util
 import json
 import os
 import shutil
@@ -19,7 +20,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 PROJECT_FIXTURE = ROOT / "fixtures" / "project-cli" / "project"
 EXPECTED_INPUTS = ROOT / "fixtures" / "project-cli" / "valid" / "effective-inputs.json"
-EVENT_SCHEMA = json.loads((ROOT / "schemas" / "cli-event.schema.json").read_text())
 NODE_IMAGE = (
     "docker.io/library/node@sha256:"
     "b04ce4ae4e95b522112c2e5c52f781471a5cbc3b594527bcddedee9bc48c03a0"
@@ -30,6 +30,19 @@ REPRODUCIBILITY = Path("dist/wordpress-hx-build.json")
 ARCHIVE = Path("dist/wordpress-hx.zip")
 TRANSACTION = Path("build/nextjs/.wphx-transactions")
 UNOWNED = Path("build/nextjs/README.txt")
+
+
+def load_contract():
+    """scripts/project-cli/test-contract.py, for its closed schema validator and event checks."""
+    spec = importlib.util.spec_from_file_location("project_cli_contract", ROOT / "scripts/project-cli/test-contract.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+CONTRACT = load_contract()
+EVENT_VALIDATOR = CONTRACT.ClosedSchemaValidator(json.loads((ROOT / "schemas" / "cli-event.schema.json").read_text()))
 
 
 def canonical(value: object, *, newline: bool = False) -> bytes:
@@ -98,46 +111,13 @@ def assert_canonical_jsonl(data: str) -> list[dict[str, object]]:
     return documents
 
 
-def validate_events(documents: list[dict[str, object]], command: str) -> None:
+def validate_events(documents: list[dict[str, object]], command: str, exit_code: int | None = None) -> None:
+    """The run's events (the other documents are inspect's): `validate_cli_run` of test-contract.py, which checks each
+    event against the closed event schema and the machine-path rule, and the run's order and exit code."""
     events = [value for value in documents if value.get("schema") == "wordpress-hx.cli-event.v1"]
     assert events, f"{command} emitted no CLI events"
-    assert [event["sequence"] for event in events] == list(range(1, len(events) + 1))
-    run_ids = {event["runId"] for event in events}
-    assert len(run_ids) == 1
-    for event in events:
-        assert set(event) == {
-            "schema",
-            "runId",
-            "sequence",
-            "elapsedMs",
-            "command",
-            "event",
-            "stage",
-            "status",
-            "payload",
-        }
-        assert event["command"] == command
-        assert isinstance(event["elapsedMs"], int) and event["elapsedMs"] >= 0
-        assert event["command"] in EVENT_SCHEMA["properties"]["command"]["enum"]
-        assert event["event"] in EVENT_SCHEMA["properties"]["event"]["enum"]
-        assert event["stage"] in EVENT_SCHEMA["properties"]["stage"]["enum"]
-        assert event["status"] in EVENT_SCHEMA["properties"]["status"]["enum"]
-        payload = event["payload"]
-        assert isinstance(payload, dict)
-        allowed_payload = set(EVENT_SCHEMA["$defs"]["payload"]["properties"])
-        assert set(payload) <= allowed_payload
-        diagnostic = payload.get("diagnostic")
-        if diagnostic is not None:
-            assert set(diagnostic) <= set(EVENT_SCHEMA["$defs"]["diagnostic"]["properties"])
-            assert diagnostic["code"].startswith("WPHX") and len(diagnostic["code"]) == 8
-            # A positionless diagnostic has no source; a project file's path is relative.
-            source = diagnostic.get("source")
-            if source is not None and source["origin"] == "project":
-                assert not source["path"].startswith("/")
-                assert ".." not in source["path"].split("/")
-            assert diagnostic["remediations"]
-    assert events[0]["event"] == "command-started"
-    assert events[-1]["event"] == "command-completed"
+    CONTRACT.validate_cli_run(events, EVENT_VALIDATOR, exit_code=exit_code)
+    assert {event["command"] for event in events} == {command}
 
 
 class Runtime:
@@ -212,7 +192,7 @@ class Runtime:
             environment=environment,
         )
         documents = assert_canonical_jsonl(result.stdout)
-        validate_events(documents, command)
+        validate_events(documents, command, result.returncode)
         return result, documents
 
 

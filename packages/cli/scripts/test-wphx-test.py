@@ -15,10 +15,11 @@ code and stage, and the lines that matter with values written here by hand
 from ADR-016's exit codes and from the Haxe source of the case. Two projects
 are used: a plugin that `wphx new plugin` creates, and a copy of the files Git
 tracks in examples/first-vertical, which has a markup package. Each JSON run
-must also pass the repository's closed validator for
-schemas/cli-event.schema.json, and no string in it may hold an absolute path,
-the home folder or the test's temporary folder (ADR-016,
-`validate_no_machine_paths` in scripts/project-cli/test-contract.py).
+must also pass `validate_cli_run` of scripts/project-cli/test-contract.py:
+every event passes the repository's closed validator for
+schemas/cli-event.schema.json, no string in it may hold an absolute path, the
+home folder or the test's temporary folder (ADR-016), and the run starts with
+command-started and ends with command-completed and the process's exit status.
 """
 
 from __future__ import annotations
@@ -174,12 +175,14 @@ class Runner:
         events = []
         for number, line in enumerate(machine.stdout.splitlines(), 1):
             try:
-                event = json.loads(line)
-                self.validator.validate(event)
-                self.contract.validate_no_machine_paths(event, f"--json line {number}", self.machine_roots)
-                events.append(event)
-            except Exception as error:  # report every invalid line, then continue
-                problems.append(f"--json line {number} is not a valid cli-event: {error}")
+                events.append(json.loads(line))
+            except json.JSONDecodeError as error:
+                problems.append(f"--json line {number} is not JSON: {error}")
+        try:
+            self.contract.validate_cli_run(events, self.validator, exit_code=machine.returncode, machine_roots=self.machine_roots)
+        except self.contract.ContractError as error:
+            problems.append(f"--json is not a valid cli-event run: {error}")
+            events = []
         if events:
             last = events[-1]
             if last["event"] != "command-completed" or last["payload"].get("exitCode") != status:
