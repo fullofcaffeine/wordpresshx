@@ -110,7 +110,7 @@ not an option: the project contract requires an exact version (`WPHX1013`), and
 editing `package.json` would break the project lock.
 
 `scripts/examples/test-first-vertical.sh` builds the CLI with this command
-before it builds and checks Recipe Cards, in the `haxe (compiler)` CI job, and
+before it builds and checks Recipe Cards, in the `haxe (examples)` CI job, and
 `scripts/examples/test-quick-start.sh` runs the root README's quick start with
 it, in the `haxe (cli)` CI job.
 
@@ -1822,6 +1822,19 @@ the same types, and a filter callback returns the filtered value's type. A
 callback that does not fit is a compile error at the callback. The generated
 plugin registers each method with `add_action` or `add_filter`, with
 `accepted_args` set to the number of hook arguments the callback takes.
+
+**Order.** WordPress runs the callbacks of a hook from the lowest priority to
+the highest, and the callbacks of one priority in the order in which they were
+added. The plugin plan keeps the `hooks` entries in the order of the list, and
+the generated plugin calls `add_action` and `add_filter` in that order. So the
+plugin's callbacks at one priority run in the order that the list gives them.
+Nothing sorts or merges the entries; one callback listed twice on one hook at
+one priority is a compile error ([`WPHX7102`](#wphx7102)). Between two
+plugins, the order in which WordPress loads them decides.
+`scripts/scaffold/test-plugin-production.py` checks this in WordPress 7.0 with
+two callbacks on one filter at one priority: they run in the order of the
+list, and in the other order after the two entries are swapped in the source
+and the plugin is built again.
 
 The generated PHP calls every method that `WordPress.plugin` names by its
 name: hook callbacks, route handlers, render functions, loaders, intros,

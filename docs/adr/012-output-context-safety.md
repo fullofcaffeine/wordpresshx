@@ -1,6 +1,6 @@
 # ADR-012: Output-context safety
 
-- Status: accepted (bounded, 2026-12-01; the JSON codec finding is tracked as `wordpresshx-g4.1.1`)
+- Status: accepted (bounded, 2026-12-01); the JSON codec finding, `wordpresshx-g4.1.1`, closed on 2026-12-17 (see the amendment of that date)
 - Date: 2026-07-19
 - Owners/reviewers: repository owner (product and security direction), Codex (architecture and executable-fixture implementation), GPT-5.6 Oracle (independent review; accepted the earlier bounded design, then found a regression)
 - Bead: `wordpresshx-adr-012`
@@ -497,3 +497,28 @@ to 37. The ADR-012 architecture and React lanes pass. The WordPress container
 lane remains not run because Docker is unavailable. F004 remains open until a
 fresh review accepts the corrected commit. See the
 [latest review and disposition](../../review/oracle/results/adr012-f004-final-acceptance-1bb877e/INTEGRATION.md).
+
+## Amendment 2026-12-17: the JSON codec finding is closed
+
+Bead `wordpresshx-g4.1.1`, which tracked F004 (the JSON codec and the native
+decoders), closed on 2026-12-17. The fresh content-addressed review that it
+asked for was not run: under the owner's 2026-12-01 rule, Oracle reviews are
+advisory. Its other criteria hold on `main` at `e90abff0`.
+`scripts/contracts/test-schema-authority.sh` (the `contract-schema` job) and
+`scripts/output-context/test.sh` (the `output-context` workflow) pass, and CI
+runs both on every pull request that changes more than documentation.
+
+The last review above had three findings. The two ADR-009 foreign-input gaps,
+a `NaN` depth and a native array that throws, are fixed and tested on `main`
+(see ADR-009). The third finding was about the check that refused a new public
+raw-string factory in `OutputSinks`. That check scanned the Haxe source, in
+`scripts/output-context/validate-architecture.py`. PR #24 removed that script,
+because most of it compared committed files with copies of themselves, and the
+mutation that added such a factory went with it. So no test guards this seam
+now: review of each change to `OutputSinks`, and this record, guard it. The
+rule is that the only public factories of a `JsonPlan` are
+`restJson(JsonDocument)` and `scriptData(HtmlScriptData)`; a public factory
+that makes a successful plan from a `String` is forbidden. This is a
+deliberate narrowing of the evidence. The compile-time guard against direct
+`JsonPlan` construction and its compile-negative fixtures still run in
+`scripts/output-context/test.sh`.

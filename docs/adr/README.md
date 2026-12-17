@@ -47,10 +47,10 @@ decision.
 - [ADR-006: Semantic plan and emitter contract](006-semantic-plan-and-emitter-contract.md)
 - [ADR-007: Generated artifact ownership](007-generated-artifact-ownership.md)
 - [ADR-008: Profile generation and API classification](008-profile-generation-and-api-classification.md)
-- [ADR-009: Schema and codec authority](009-schema-and-codec-authority.md)
-- [ADR-010: Hook contract model](010-hook-contract-model.md) — proposed; signed-priority collection is repaired, but independent compatibility review and SDK-050 runtime/removal work remain pending.
+- [ADR-009: Schema and codec authority](009-schema-and-codec-authority.md) — accepted; no independent review has accepted the checked JSON encoder's last repair. Since 2026-12-01 such a review gates only a public claim that depends on that encoder.
+- [ADR-010: Hook contract model](010-hook-contract-model.md) — accepted (bounded, 2026-12-17); typed removal, firing hooks, object arguments, dynamic names, sentinel values and same-priority order are open tasks listed in its amendment.
 - [ADR-011: HXX parser and lowering architecture](011-hxx-parser-and-lowering-architecture.md)
-- [ADR-012: Output-context safety](012-output-context-safety.md) — accepted (bounded, 2026-12-01); the JSON codec/native-decoder finding from the combined Oracle rereview is tracked as `wordpresshx-g4.1.1`.
+- [ADR-012: Output-context safety](012-output-context-safety.md) — accepted (bounded, 2026-12-01); the JSON codec/native-decoder finding, `wordpresshx-g4.1.1`, closed on 2026-12-17, and the `OutputSinks` raw-string factory rule is now kept by review, not by a test.
 - [ADR-013: Genes TypeScript output and WordPress build integration](013-genes-ts-output-and-wordpress-build-integration.md)
 - [ADR-014: Source maps and PHP trace correlation](014-source-maps-and-php-trace-correlation.md)
 - [ADR-016: Project and CLI configuration](016-project-and-cli-configuration.md)

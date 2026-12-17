@@ -6,8 +6,7 @@ Run it after `npm --prefix packages/cli run build`:
     python3 packages/cli/scripts/test-dev-watch-start.py [<wphx executable>]
 
 The default executable is packages/cli/build/wphx.js, run with node. CI runs
-this script through test-haxe-client.py, in the editor-dev lane of the haxe
-job and in the node-range job.
+this script in the dev-saves lane of the haxe job and in the node-range job.
 
 On macOS, Node's `fs.watch` watches directories through one FSEvents stream
 per process. Each new subscription makes libuv stop that stream and start a

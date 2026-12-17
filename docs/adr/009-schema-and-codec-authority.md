@@ -1,6 +1,6 @@
 # ADR-009: Schema and codec authority
 
-- Status: accepted
+- Status: accepted (2026-07-20). The checked JSON encoder's last repair has no independent acceptance; that review is advisory since 2026-12-01 (see "Status on 2026-12-17" under "Fresh review record").
 - Date: 2026-07-19
 - Owners/reviewers: repository owner (product and PRD authority), Codex (architecture and executable-fixture implementation), independent Codex review (two correction rounds; final review found no blockers)
 - Bead: `wordpresshx-adr-009`
@@ -545,6 +545,27 @@ elements, and object lengths. The native malformed corpus contains 29 PHP
 cases and 27 Genes cases. The exact Haxe, Genes, PHP, and decoder gate passes.
 This remains a local repair pending fresh acceptance. See the
 [latest review and disposition](../../review/oracle/results/adr012-f004-final-acceptance-1bb877e/INTEGRATION.md).
+
+### Status on 2026-12-17
+
+- The decision is accepted. Its bead, `wordpresshx-adr-009`, closed on
+  2026-07-20 and was not reopened. The reviews above found defects in one
+  part of it, the checked JSON encoder (`CanonicalWireJson.encodeChecked`),
+  not in the schema authority itself.
+- Every repair described above is on `main`.
+  `scripts/contracts/test-schema-authority.sh` runs the malformed-value corpus
+  under Haxe interpretation, Genes with strict TypeScript on Node, and PHP,
+  and the foreign-input probes, including the `NaN` depth and the arrays that
+  throw, on Node and PHP. The `contract-schema` CI job runs it on every pull
+  request that changes more than documentation.
+- `wordpresshx-g4.1.1`, which owned these repairs, closed on 2026-12-17
+  without the fresh review that it asked for. Under the owner's 2026-12-01
+  rule, Oracle reviews are advisory.
+- What is still pending: no independent review has accepted the encoder after
+  the repair of the `1bb877e` findings. Under the same rule, such a review
+  gates only a public capability claim or a release that depends on the
+  checked encoder, not this record. No generated plugin uses the encoder yet:
+  `wphx` REST adapters answer through `WP_REST_Response`.
 
 ## Migration, rollback, and supersession
 

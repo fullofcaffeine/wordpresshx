@@ -6,9 +6,9 @@ Run it after `npm --prefix packages/cli run build`:
     python3 packages/cli/scripts/test-dev-unchanged-publish.py [<wphx executable>]
 
 The default executable is packages/cli/build/wphx.js, run with node.
-CI runs this script in the dev-warm lane of the haxe job and in the
-node-range job. After its own checks it runs those of
-test-dev-comment-saves.py: which saves `wphx dev` does not compile at all.
+CI runs this script in the dev-saves lane of the haxe job and in the
+node-range job. test-dev-comment-saves.py checks which saves `wphx dev` does
+not compile at all.
 
 A comment or whitespace change in a Haxe file changes the source, so `wphx dev`
 builds again (unless only the text of line comments changed), but the
@@ -252,5 +252,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-    # A dedicated CI step would be cleaner; until the workflow has one, this script's step runs it.
-    import_module("test-dev-comment-saves").main()

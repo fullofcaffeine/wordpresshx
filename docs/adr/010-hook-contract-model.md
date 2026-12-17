@@ -1,11 +1,10 @@
 # ADR-010: Hook contract model
 
-- Status: proposed
+- Status: accepted (bounded, 2026-12-17; see the amendment of that date for the shipped API and the open parts)
 - Date: 2026-08-02
-- Owners/reviewers: Marcelo Serpa (product owner and PRD authority), Codex (architecture and WordPress 7.0 source review); independent compatibility review pending
+- Owners/reviewers: Marcelo Serpa (product owner and PRD authority), Codex (architecture and WordPress 7.0 source review); the independent compatibility review this record once required became advisory under the owner's 2026-12-01 rule and was not run
 - Bead: `wordpresshx-adr-010`
 - Profiles/layers: `wp70-release` built-in hooks, project/third-party hook contracts, server authoring API, semantic plan, WordPress PHP profile
-- Decision lock: [`manifests/hook-contract-decision.json`](../../manifests/hook-contract-decision.json)
 - Supersedes: none; refines ADR-005, ADR-006, and ADR-008 for hook registration/removal
 - Superseded by: none
 
@@ -352,7 +351,8 @@ The signed-priority compiler test is a focused owner. SDK-050 must add the
 tracer bullet from ordinary Haxe hook references through generated PHP to real
 WordPress order, accepted arguments, transformation, and removal observations.
 An independent content-addressed compatibility review is required before this
-record changes from proposed to accepted.
+record changes from proposed to accepted. (The owner's 2026-12-01 rule made
+such reviews advisory; see the 2026-12-17 amendment.)
 
 ## Migration, rollback, and supersession
 
@@ -496,11 +496,76 @@ the ID 1 as an `Int` on post save without a report;
 `scripts/scaffold/test-plugin-rest.py` fires a declared filter and action
 with `'7'` (accepted) and `'07'` (reported) in WordPress 7.0.
 
+## Amendment 2026-12-17: accepted (bounded), the shipped API, and open parts
+
+Bead `wordpresshx-adr-010`. This record is accepted as bounded. The
+content-addressed review that it asked for became advisory under the owner's
+2026-12-01 rule, so it no longer blocks acceptance. The decision above stands.
+This amendment records the API that shipped (PR #33, `wordpresshx-sdk-plan.5.1`)
+and the tasks that own the parts that are not built yet.
+
+The shipped API:
+
+- A plugin lists its hooks in `WordPress.plugin({hooks: [...]})` as
+  `Hook.action(hook, callback)` and `Hook.filter(hook, callback)`, with an
+  optional priority as the third argument. These are the `listen`/`map` calls
+  of the decision above.
+- `ActionHook<Callback>` and `FilterHook<Callback>` have one type parameter:
+  the callback's Haxe function type. A filter's first parameter is the
+  filtered value, and the filter returns that type. This is the
+  arity-specific form that the decision allows in place of `ActionHook<Args>`
+  and `FilterHook<Value, ExtraArgs>`.
+- `Priority` is an abstract over `Int` with the presets `Earliest` (-100),
+  `Default` (10) and `Late` (100). `Priority.of(n)` and `Int` literals give
+  any other signed value. The priority must be a constant that the build can
+  read (`WPHX7103`). When it is left out, it is 10.
+- A callback must be a named `public static function`. An anonymous function,
+  a variable, a method of an `extern` class or another expression is the
+  compile error `WPHX7026`. The generated PHP registers a static method of the
+  plugin's generated class, so the callback has the same identity in every
+  request, and `has_filter` and `remove_filter` find it. One callback on one
+  hook at one priority twice is the error `WPHX7102`, because WordPress keeps
+  one entry for it.
+- There is no `accepted_args` input. WordPress receives the callback's
+  parameter count. A callback that takes fewer arguments than the hook passes
+  gets their typed prefix. So no separate prefix helper exists, and a count
+  cannot disagree with the callback.
+
+Evidence on `main` at `e90abff0`: the two checks named above
+(`scripts/semantic-collector/test.sh` and `compiler/wordpress/scripts/test.sh`);
+`packages/cli/scripts/test-project-api.py`, which compiles the negative cases
+of the hook API, `WPHX7026` among them, and checks each positioned error; and
+`scripts/scaffold/test-plugin-private-wordpress.sh`, which
+`scripts/scaffold/test-plugin-production.py` runs in CI. In WordPress 7.0 that
+script reads `accepted_args` 0, 2 and 1 and priorities 10, 10 and 5 for the
+three generated callbacks, and `remove_filter` returns `false` at a wrong
+priority and `true` at the exact one.
+
+Open parts. This acceptance does not claim them:
+
+- `wordpresshx-rv8`: removal through the typed API (a registration value that
+  calls `remove_action` or `remove_filter` and returns its `Bool`), and
+  `PermanentListener`. Until then, anonymous callbacks are refused, and PHP
+  code removes a callback by its generated name.
+- `wordpresshx-khj.1.30`: firing a plugin's own declared hooks from Haxe
+  (`do_action`, `apply_filters`).
+- `wordpresshx-khj.1.31`: object arguments, such as a `WP_Post`, and dynamic
+  hook names (the typed pattern constructors of the decision above).
+- `wordpresshx-khj.1.50`: documented sentinel values, such as `string|false`
+  and `int|null`.
+- `wordpresshx-sdk-050`: same-priority order. The decision above requires
+  that two callbacks on one hook at one priority run in registration order. No
+  test observes that order in WordPress yet.
+
 ## Follow-up beads
 
-- `wordpresshx-sdk-050`: implement the typed public API, explicit registration
-  order, truncation, stable removal, custom/dynamic contracts, negative compile
-  corpus, and real WordPress tracer/matrix.
+- `wordpresshx-sdk-050`: prove same-priority registration order in WordPress
+  7.0. The typed public API, inferred `accepted_args`, signed priorities and
+  stable callback identity shipped; see the 2026-12-17 amendment.
+- `wordpresshx-rv8`: typed removal and `PermanentListener`.
+- `wordpresshx-khj.1.30`: fire declared hooks from Haxe.
+- `wordpresshx-khj.1.31`: object arguments and dynamic hook names.
+- `wordpresshx-khj.1.50`: `string|false` and `int|null` sentinel values.
 - `wordpresshx-sdk-013`: extend exact profile generation with typed hook
   signature/return provenance and the required removal function capabilities;
   inventory alone remains insufficient.
