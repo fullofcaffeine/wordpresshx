@@ -22,7 +22,7 @@ set -euo pipefail
 # `wphx test` (packages/cli/scripts/test-wphx-test.py), PHP quality reuse
 # (test-php-quality-reuse.py) and Haxe error positions
 # (test-diagnostic-positions.py) in the cli lane of the haxe job, and the
-# checks of `wphx dev` that need no Docker in its dev lanes and, four of them,
+# checks of `wphx dev` that need no Docker in its dev lanes and, six of them,
 # in the node-range job.
 #
 # `wphx dev` runs until it prints `✓ wordpress ready at <url>` and the admin

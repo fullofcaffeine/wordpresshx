@@ -371,7 +371,7 @@ jobs:
       # dev lanes: checks of wphx dev that need no Docker. Each lane builds
       # wphx once with the README's build command. The scripts run wphx from
       # their own project folders, so each step passes its absolute path. The
-      # node-range job runs four of these checks on the newer Node lines too.
+      # node-range job runs six of these checks on the newer Node lines too.
       - name: Build wphx with the README's build command
         if: matrix.lane == 'editor-dev' || matrix.lane == 'dev-warm' || matrix.lane == 'dev-saves' || matrix.lane == 'dev-php'
         run: npm --prefix packages/cli run build
@@ -478,7 +478,7 @@ jobs:
     # and run there. Then scripts/examples/test-node-range.py builds Recipe
     # Cards on that Node and on 22.17.0 and compares every byte of build/ and
     # dist/, and checks that Node 22.14.0, outside the range, gets a warning,
-    # not a failure. Last, four checks of wphx dev run on that Node. The
+    # not a failure. Last, six checks of wphx dev run on that Node. The
     # versions are exact, so a new Node release cannot change this job.
     # Haxe comes only from the two Lix commands of the README's prerequisites:
     # no setup-haxe, no Neko and no haxelib library before the quick start, so
@@ -526,18 +526,26 @@ jobs:
           python3 scripts/examples/test-node-range.py "${{ matrix.node }}" \
             "${RUNNER_TOOL_CACHE}/node/22.17.0/x64/bin" \
             "${RUNNER_TOOL_CACHE}/node/22.14.0/x64/bin"
-      # Users run wphx dev on their own Node, so four wphx dev checks of the
+      # Users run wphx dev on their own Node, so six wphx dev checks of the
       # dev lanes run on this Node too, with the wphx that the quick start
-      # built: which haxe sends the compile-server requests, the tool check,
-      # saves that change nothing, and the PHP quality gate's processes. The
-      # other checks of wphx run once, on 22.17.0, in the haxe job.
+      # built: which haxe sends the compile-server requests, file events
+      # before watch-ready (fs.watch and libuv change between Node versions),
+      # the tool check, saves that change nothing, the PHP quality gate's
+      # processes, and, in the next step, shutdown by signals and process
+      # groups. The other checks of wphx run once, on 22.17.0, in the haxe job.
       - name: Check wphx dev on Node ${{ matrix.node }}
         run: |
           wphx="$PWD/packages/cli/build/wphx.js"
           python3 packages/cli/scripts/test-haxe-client.py "${wphx}"
+          python3 packages/cli/scripts/test-dev-watch-start.py "${wphx}"
           python3 packages/cli/scripts/test-dev-doctor.py "${wphx}"
           python3 packages/cli/scripts/test-dev-unchanged-publish.py "${wphx}"
           python3 packages/cli/scripts/test-dev-php-quality.py "${wphx}"
+      # The step timeout is longer than the script's own 300 s wait for a
+      # session to start, as in the dev-warm lane.
+      - name: Check that wphx dev on Node ${{ matrix.node }} leaves no compile server or temporary directory, however it ends
+        timeout-minutes: 8
+        run: python3 packages/cli/scripts/test-dev-shutdown.py "$PWD/packages/cli/build/wphx.js"
 
   cross-platform:
     # A plugin ZIP must not depend on the machine that built it

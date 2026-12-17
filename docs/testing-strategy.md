@@ -349,10 +349,12 @@ Every job runs Node 22.17.0, the floor of the supported Node range. The
 runs the README quick start on that Node with its npm 11, then
 `scripts/examples/test-node-range.py`, which compares Recipe Cards built there
 with a build on 22.17.0, byte for byte, and checks that Node 22.14.0, outside
-the range, gets a warning and not a failure. Then it runs four of the `wphx
+the range, gets a warning and not a failure. Then it runs six of the `wphx
 dev` checks of the dev lanes on that Node, because users run `wphx dev` on
-their own Node. Only what that proof needs runs there; every other check runs
-once, on 22.17.0.
+their own Node: the Haxe client, watch start, tool, unchanged-publish, PHP
+quality and shutdown checks, which depend on Node's file watching, child
+processes and signals. Only what that proof needs runs there; every other
+check runs once, on 22.17.0.
 
 The `cross-platform` jobs build `wphx` and Recipe Cards on ubuntu-24.04
 (x86_64) and on macos-15 (arm64), the macOS one in another time zone and
