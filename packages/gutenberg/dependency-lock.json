@@ -24,16 +24,16 @@
   },
   "compiler": {
     "name": "genes-ts",
-    "version": "2.4.0",
-    "tag": "v2.4.0",
+    "version": "2.7.1",
+    "tag": "v2.7.1",
     "repository": "https://github.com/fullofcaffeine/genes-ts",
-    "commit": "1514054e6b4f2f27c27f7175e74bb8353eceb98f",
-    "tree": "c78a6d28eaf53b649932f12e44a259638cdaf24c",
+    "commit": "5fa1a48f3ad44c9b7adaf67e0d91ba9e6d617d50",
+    "tree": "3a9bdd52b5a2c08b47554883c453354c44874e87",
     "releaseArtifact": {
-      "name": "genes-ts-2.4.0.zip",
-      "url": "https://github.com/fullofcaffeine/genes-ts/releases/download/v2.4.0/genes-ts-2.4.0.zip",
-      "sizeBytes": 871623,
-      "sha256": "69409fc5617370910b7479dcad42e6bc086ca673038ec41460888bd8d43fc75b"
+      "name": "genes-ts-2.7.1.zip",
+      "url": "https://github.com/fullofcaffeine/genes-ts/releases/download/v2.7.1/genes-ts-2.7.1.zip",
+      "sizeBytes": 929039,
+      "sha256": "5eb82cb7f06d08d9f039f0604686e7fb32927adb902f1df3591d580f5e2ffd73"
     }
   },
   "dependencies": [

@@ -113,6 +113,60 @@ bounded semantic differential, explicit Genes library roots retain public
 exports through DCE, and normal WordPress tooling owns externalization and
 final asset metadata.
 
+## Genes 2.7.1
+
+In December 2026 the pin moved from 2.4.0 to Genes `v2.7.1` (commit
+`5fa1a48f3ad44c9b7adaf67e0d91ba9e6d617d50`) with one `set` call. The release
+notes from 2.5.0 to 2.7.1 declare no breaking change.
+
+The generated code does not change. Built once with each Genes, the plugin
+folders and ZIPs of the three examples and of a new plugin with a block are the
+same bytes, and the wphx CLI's JavaScript differs only in the dependency lock
+that it embeds. The output digests in `packages/gutenberg/test/expected/` and
+the source-map columns of the source-correlation checks did not change.
+
+Cold compiles cost less. Haxe 4.3.7 lexes each `${...}` group of a
+single-quoted string again, with padding as long as the group's offset in its
+file. Genes's own macro code had about 710 such groups, and every cold compile
+paid for them. genes-ts #315 (in 2.6.0) writes them as concatenation. This
+cost was the cold editor-compile regression from 1.41.4 to 2.4.0 that
+`wordpresshx-sdk-plan.7.8` measured. Measured on 2026-12-17 on a 12-core Mac
+at a load average of 10 to 19, with 2.4.0 and 2.7.1 run in turns, medians of
+5 runs (15 for the warm rebuild):
+
+| What | 2.4.0 | 2.7.1 |
+| --- | --- | --- |
+| Recipe Cards' editor compile, cold: instructions | 47.4 G | 20.0 G |
+| the same: user CPU / wall time | 4.3 s / 4.9 s | 2.0 s / 2.3 s |
+| warm editor rebuild after a text edit in a block view: server CPU / wall time | 1.4 s / 2.1 s | 0.9 s / 1.5 s |
+| cold `wphx build` of Recipe Cards: CPU / wall time | 22.1 s / 34.3 s | 18.7 s / 31.2 s |
+| cold `wphx build` of a new plugin with one block: CPU / wall time | 11.5 s / 15.2 s | 7.9 s / 12.2 s |
+
+The editor compile is the block script's compile that `wphx build` runs, given
+to the Haxe 4.3.7 binary directly; the warm rebuild sends it to a `haxe --wait`
+server. The CPU of a build counts its child processes. For comparison,
+`wordpresshx-sdk-plan.7.8` measured the same compile at 35.7 G instructions
+with Genes 1.41.4.
+
+Two features arrive that WordPressHx does not use yet:
+
+- `genes.LeadingComment.value` (genes-ts #312) prints a block comment before
+  one expression, such as a `translators:` comment before a translation call
+  (`wordpresshx-khj.1.70`).
+- The compile-time check for HXX list items without a `key` (genes-ts #313,
+  `GTS-REACT-KEY-001`) does not reach WordPressHx markup. Genes checks only the
+  markup that its own `genes.react.JSX.jsx` macro expands. WordPressHx's
+  `BrowserHxxLowerer` writes Genes's JSX markers itself and lowers `<for>` to
+  `map`. The editor compile of `examples/todo-data-store-lab`, whose `<for>`
+  items have no `key`, still passes with `-D genes.react.list_keys=error`.
+
+The other changes do not reach WordPressHx's builds: the 2.5.x performance work
+is for `-D genes.dev_incremental`, which no profile here sets; #311 and #319
+keep positions in editor requests inside Genes HXX and async code; #316 adds
+React hooks that WordPressHx does not bind; #294 changes the type of a state
+setter called with a function value; #318 gives a position to diagnostics of
+generated module-function requests.
+
 ## Evidence boundary
 
 The supported upstream release gate passed with Haxe 4.3.7, Node 20, Yarn 1.22.22, TypeScript 5.5.4/6.0.2/7.0.2, classic JavaScript output, strict TypeScript output, ts2hx, security scans, and real Playwright runs. Node 22 upstream smoke/classic lanes and CodeQL also passed.

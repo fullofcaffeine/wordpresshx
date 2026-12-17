@@ -1,5 +1,5 @@
-# @install: lix --silent download "gh://github.com/fullofcaffeine/genes-ts#1514054e6b4f2f27c27f7175e74bb8353eceb98f" into genes-ts/2.4.0/github/1514054e6b4f2f27c27f7175e74bb8353eceb98f
+# @install: lix --silent download "gh://github.com/fullofcaffeine/genes-ts#5fa1a48f3ad44c9b7adaf67e0d91ba9e6d617d50" into genes-ts/2.7.1/github/5fa1a48f3ad44c9b7adaf67e0d91ba9e6d617d50
 -lib helder.set
-${HAXE_LIBCACHE}/genes-ts/2.4.0/github/1514054e6b4f2f27c27f7175e74bb8353eceb98f/extraParams.hxml
--cp ${HAXE_LIBCACHE}/genes-ts/2.4.0/github/1514054e6b4f2f27c27f7175e74bb8353eceb98f/src
--D genes-ts=2.4.0
+${HAXE_LIBCACHE}/genes-ts/2.7.1/github/5fa1a48f3ad44c9b7adaf67e0d91ba9e6d617d50/extraParams.hxml
+-cp ${HAXE_LIBCACHE}/genes-ts/2.7.1/github/5fa1a48f3ad44c9b7adaf67e0d91ba9e6d617d50/src
+-D genes-ts=2.7.1
