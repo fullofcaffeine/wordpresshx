@@ -6,8 +6,7 @@ Run it after `npm --prefix packages/cli run build`:
     python3 packages/cli/scripts/test-dev-php-probe.py [<wphx executable>]
 
 The default executable is packages/cli/build/wphx.js, run with node.
-test-dev-php-quality.py runs this script's checks after its own, so CI runs
-them in the dev-warm lane of the haxe job and in the node-range job.
+CI runs this script in the dev-php lane of the haxe job.
 
 The key of the PHP quality reuse record includes what the `php` on PATH
 reports about itself: its binary, version, ini files, extensions and ini

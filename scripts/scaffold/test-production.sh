@@ -8,11 +8,10 @@ set -euo pipefail
 #             byte-identical, a new site typed by Haxe, the pinned Node image
 #   core      site and plugin production checks, generated-output integration
 #   rest, blocks, settings, markup
-#             the plugin WordPress lanes ("plugins" names all four); blocks
-#             also checks the editor compiles on a warm compile server
-# With no argument every lane runs. CI runs "checks core", "rest settings" and
-# "blocks markup" in three parallel jobs, so each check runs exactly once and
-# no job nears its timeout. Each lane prints its start and its time.
+#             the plugin WordPress lanes ("plugins" names all four)
+# With no argument every lane runs. CI runs "checks", "core", "rest settings"
+# and "blocks markup" in four parallel jobs, so each check runs exactly once
+# and no job nears its timeout. Each lane prints its start and its time.
 usage="usage: test-production.sh [all|checks|core|plugins|rest|blocks|settings|markup]..."
 selected=" "
 for lane in "${@:-all}"; do
@@ -235,8 +234,6 @@ fi
 if selected_lane blocks; then
   start_lane blocks
   python3 "${repository_root}/scripts/scaffold/test-plugin-blocks.py" "${test_root}/runtime-a"
-  # The editor examples' editor compiles, through one compile server and without one, edit by edit.
-  python3 "${package_root}/scripts/test-warm-editor.py" "${test_root}/runtime-a/index.js"
   finish_lane
 fi
 if selected_lane settings; then

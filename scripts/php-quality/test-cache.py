@@ -5,7 +5,7 @@ Run it after `bash scripts/php-quality/install.sh`:
 
     python3 scripts/php-quality/test-cache.py
 
-CI runs it in the editor-dev lane of the haxe job.
+CI runs it in the dev-php lane of the haxe job.
 
 `wphx build` and `wphx dev` run tooling/php-quality/run.php with
 `--cache=<project>/.wphx/runtime/php-quality`. Then PHPStan analyses a copy

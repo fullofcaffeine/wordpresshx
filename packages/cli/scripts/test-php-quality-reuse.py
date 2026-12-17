@@ -5,9 +5,9 @@ Run it after `npm --prefix packages/cli run build`:
 
     python3 packages/cli/scripts/test-php-quality-reuse.py [<wphx executable>]
 
-The default executable is packages/cli/build/wphx.js, run with node.
-`scripts/examples/test-quick-start.sh` runs this script with the wphx it
-builds and links.
+The default executable is packages/cli/build/wphx.js, run with node. CI runs
+this script in the cli lane of the haxe job, after the README quick start,
+with the wphx that the quick start builds.
 
 After a build publishes, wphx stores the passing PHP quality receipt in
 .wphx/runtime/php-quality-reuse.json with a key: the staged files, the policy

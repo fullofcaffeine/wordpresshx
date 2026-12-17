@@ -6,8 +6,7 @@ Run it after `npm --prefix packages/cli run build`:
     python3 packages/cli/scripts/test-dev-comment-saves.py [<wphx executable>]
 
 The default executable is packages/cli/build/wphx.js, run with node.
-test-dev-unchanged-publish.py runs these checks after its own, so CI runs
-them in the dev-warm lane of the haxe job and in the node-range job.
+CI runs this script in the dev-saves lane of the haxe job.
 
 Haxe's lexer drops the text of a `//` comment before parsing, so a save that
 changes only that text, and no line break, gives every compile the same
@@ -69,9 +68,6 @@ The steps:
     changes, and the scan refuses such a file); 23. a comment in another file
     (comments-only): the file the scan refuses holds no macro, so it stands
     for its bytes and the rule still holds for the others.
-
-test-dev-unchanged-publish.py runs these checks after its own; a dedicated
-CI step would be cleaner.
 """
 
 from __future__ import annotations

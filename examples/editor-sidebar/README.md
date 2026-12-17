@@ -81,7 +81,7 @@ bash scripts/examples/test-editor-examples.sh
 ~~~
 
 Expect the last line `editor examples WordPress check passed`. CI runs the
-same command in the `haxe (plugins-rest-settings)` job. It builds `wphx`
+same command in the `haxe (examples)` job. It builds `wphx`
 first, then checks this example and the
 [Todo data-store lab](../todo-data-store-lab/README.md); the part after the
 `wphx` build took about a minute and a half locally on macOS.

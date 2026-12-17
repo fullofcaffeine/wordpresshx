@@ -6,8 +6,7 @@ Run it after `npm --prefix packages/cli run build`:
     python3 packages/cli/scripts/test-dev-shutdown.py [<wphx executable>]
 
 The default executable is packages/cli/build/wphx.js, run with node. CI runs
-this script through test-dev-php-quality-timeout.py, in the editor-dev lane of
-the haxe job.
+this script in the dev-warm lane of the haxe job and in the node-range job.
 
 `wphx dev --services=none` starts one `haxe --wait` compile server for its
 builds. `haxe` on PATH is the Lix shim here, as after `npm install --global

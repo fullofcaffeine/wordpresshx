@@ -7,9 +7,8 @@ Run it after `npm --prefix packages/cli run build`:
 
 The default executable is packages/cli/build/wphx.js, run with node. When no
 `browser-sdk` sits next to it (scripts/scaffold/expose-browser-sdk.sh), the
-test exposes the SDK in a private copy of the runtime. CI runs the replay
-mode in the blocks lane of scripts/scaffold/test-production.sh, and `--dev`
-in the editor-dev lane.
+test exposes the SDK in a private copy of the runtime. CI runs both modes,
+each as its own step, in the editor-dev lane of the haxe job.
 
 wphx builds a plugin's editor scripts with Genes: one Haxe compile of the
 packaged `wordpresshx.EditorEntry` and the project's sources for the block
