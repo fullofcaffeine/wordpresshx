@@ -6,8 +6,7 @@ Run it after `npm --prefix packages/cli run build`:
     python3 packages/cli/scripts/test-dev-php-quality-timeout.py [<wphx executable>]
 
 The default executable is packages/cli/build/wphx.js, run with node. CI runs
-it in the editor-dev lane of the haxe job; it takes about three minutes. At the
-end it runs test-dev-shutdown.py, which CI runs only through this script.
+it in the dev-php lane of the haxe job; it takes about two minutes.
 
 The gate may run for WPHX_PHP_QUALITY_TIMEOUT seconds (600 when it is not
 set). A gate that runs past the limit is stopped. That is not a finding about
@@ -194,13 +193,9 @@ def main() -> None:
         if plugin_bytes() != plugin_before:
             problems.append("the plugin changed")
         check(f"wphx build: an invalid {VARIABLE} fails with WPHX3403 and publishes nothing", problems)
-    # CI runs the shutdown check through this script, in the same lane; it runs whatever the checks above found.
-    shutdown = subprocess.run([sys.executable, str(SCRIPT_DIRECTORY / "test-dev-shutdown.py"), *sys.argv[1:2]], check=False)
     if failures:
         raise SystemExit("PHP quality timeout checks failed:\n" + "\n".join(failures))
     print("PHP quality timeout checks passed")
-    if shutdown.returncode != 0:
-        raise SystemExit("shutdown checks failed (test-dev-shutdown.py, above)")
 
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@ Run it after `npm --prefix packages/cli run build`:
     python3 packages/cli/scripts/test-dev-doctor.py [<wphx executable>]
 
 The default executable is packages/cli/build/wphx.js, run with node.
-CI runs this script in the dev-warm lane of the haxe job and in the
+CI runs this script in the dev-saves lane of the haxe job and in the
 node-range job.
 
 Before every build, wphx runs the checks of `wphx doctor`: `haxe`, `npm` and

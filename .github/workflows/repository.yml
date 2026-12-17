@@ -194,19 +194,20 @@ jobs:
         run: bash scripts/security/run-local-path-audit.sh
 
   haxe:
-    # Eight lanes run in parallel. Each lane keeps its steps in their original
+    # Twelve lanes run in parallel. Each lane keeps its steps in their original
     # order and builds its own inputs, so no lane needs another lane's output.
     # The PHP trace CLI test used to rely on the compiler lane having pulled the
     # PHP Docker image first (wordpresshx-4uh.13); it now pulls the image itself.
     # Steps are spread so that each lane ends in about 11 minutes on a slow
-    # runner, 4 minutes inside its timeout (wordpresshx-sdk-plan.6.44).
+    # runner, 4 minutes inside its timeout (wordpresshx-sdk-plan.6.44 and .6.73).
+    # Each check runs as its own step, once, in one lane.
     name: haxe (${{ matrix.lane }})
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        lane: [compiler, cli, scaffold, plugins-rest-settings, plugins-blocks-markup, gutenberg, editor-dev, dev-warm]
+        lane: [compiler, examples, cli, scaffold, scaffold-core, plugins-rest-settings, plugins-blocks-markup, gutenberg, editor-dev, dev-warm, dev-saves, dev-php]
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -265,12 +266,12 @@ jobs:
           bash scripts/runtime-support/test.sh
           bash scripts/runtime-support/test-php-matrix.sh
 
-      # Every lane installs the scoped HXX toolchain here. The compiler lane
-      # reaches this step after all of its compiler steps, which keep the
-      # setup-haxe compiler, and needs it only for the example check below.
-      # Lix brings its own haxelib, with its own library repository; the wphx
+      # Every lane but compiler installs the scoped HXX toolchain here; the
+      # compiler lane's steps above use the setup-haxe compiler only. Lix
+      # brings its own haxelib, with its own library repository; the wphx
       # markup package build looks reflaxe up with that haxelib.
       - name: Install exact scoped HXX toolchain
+        if: matrix.lane != 'compiler'
         run: |
           npm install --global lix@15.12.4
           lix install haxe 4.3.7 --global
@@ -278,33 +279,48 @@ jobs:
           haxelib install reflaxe 4.0.0-beta --quiet
           "$(dirname "$(command -v lix)")/haxelib" install reflaxe 4.0.0-beta --quiet
 
-      # compiler lane: the M1 example plugin,
-      # built with wphx and checked in WordPress 7.0 and Playwright.
+      # examples lane: example plugins built with wphx and checked in
+      # WordPress 7.0 and Playwright. The M1 example plugin comes first; the
+      # two steps after it use its wphx build and WordPress image.
       - name: Build the first-vertical example and check it in WordPress 7.0
-        if: matrix.lane == 'compiler'
+        if: matrix.lane == 'examples'
         run: bash scripts/examples/test-first-vertical.sh
-      # Uses the wphx build and the WordPress image of the step above. The
-      # step timeout names a hung WordPress or Docker call instead of letting
-      # it run into the lane timeout.
+      # The step timeout names a hung WordPress or Docker call instead of
+      # letting it run into the lane timeout.
       - name: Check generated WordPress 7.0 core hook contracts
-        if: matrix.lane == 'compiler'
+        if: matrix.lane == 'examples'
         timeout-minutes: 6
         run: bash scripts/wordpress-hooks/test.sh packages/cli/build/wphx.js
-      # Uses the same wphx build and WordPress image: activation, deactivation
-      # and uninstall of a wphx plugin on a single site and a multisite network.
+      # Activation, deactivation and uninstall of a wphx plugin on a single
+      # site and a multisite network.
       - name: Check plugin activation, deactivation and uninstall in WordPress 7.0
-        if: matrix.lane == 'compiler'
+        if: matrix.lane == 'examples'
         timeout-minutes: 8
         run: bash scripts/lifecycle/test-wordpress.sh packages/cli/build/wphx.js
+      # The editor-sidebar and todo-data-store-lab examples, built with wphx
+      # (the script builds it) and installed from their ZIPs in WordPress 7.0,
+      # then used in the block editor with Playwright.
+      - name: Build the editor examples and check them in WordPress 7.0
+        if: matrix.lane == 'examples'
+        timeout-minutes: 8
+        run: bash scripts/examples/test-editor-examples.sh
 
       # cli lane
       # The README quick start as written: build and link wphx, then run
-      # wphx build, npm test and wphx dev in examples/first-vertical. It runs
-      # here rather than in the compiler lane, which already builds the CLI
-      # for the first-vertical check and is the longest lane.
+      # wphx build, npm test and wphx dev in examples/first-vertical. The
+      # three checks after it use the wphx that it built.
       - name: Run the README quick start
         if: matrix.lane == 'cli'
         run: bash scripts/examples/test-quick-start.sh
+      - name: Check the results and exit statuses of wphx test
+        if: matrix.lane == 'cli'
+        run: python3 packages/cli/scripts/test-wphx-test.py "$PWD/packages/cli/build/wphx.js"
+      - name: Check when wphx build reuses the last passing PHP quality result
+        if: matrix.lane == 'cli'
+        run: python3 packages/cli/scripts/test-php-quality-reuse.py "$PWD/packages/cli/build/wphx.js"
+      - name: Check that wphx reports Haxe errors at their real file, line and column
+        if: matrix.lane == 'cli'
+        run: python3 packages/cli/scripts/test-diagnostic-positions.py "$PWD/packages/cli/build/wphx.js"
       - name: Test Haxe and Genes PHP trace CLI
         if: matrix.lane == 'cli'
         run: bash packages/cli/scripts/test.sh
@@ -317,6 +333,11 @@ jobs:
       - name: Test production compile and watch development loop
         if: matrix.lane == 'cli'
         run: bash scripts/dev-loop/test-production.sh
+      # Each request to the wphx dev site runs one whole plugin generation
+      # while wphx dev publishes others (wordpresshx-sdk-plan.6.8).
+      - name: Check that each request to the wphx dev site loads one whole plugin generation
+        if: matrix.lane == 'cli'
+        run: python3 packages/cli/scripts/test-dev-plugin-generations.py
       - name: Test real browser source-map composition and trace CLI
         if: matrix.lane == 'cli'
         run: bash packages/cli/scripts/test-browser-source-correlation.sh
@@ -324,21 +345,20 @@ jobs:
       # scaffold lanes: each repeats the shared setup of
       # scripts/scaffold/test-production.sh (tools, downloads, one wphx build)
       # and runs its own share of the lanes, so every check runs once. The
-      # plugin lanes are paired by their measured times; the log prints each
-      # lane's time.
-      - name: Test Haxe-first site scaffolding
+      # lanes are spread by their measured times; the log prints each lane's
+      # time.
+      - name: Test Haxe-first scaffolding checks
         if: matrix.lane == 'scaffold'
-        run: bash scripts/scaffold/test-production.sh checks core
+        run: bash scripts/scaffold/test-production.sh checks
+      - name: Test deterministic build and unsigned archive replay
+        if: matrix.lane == 'scaffold'
+        run: bash scripts/determinism/test-production.sh
+      - name: Test Haxe-first site and plugin production
+        if: matrix.lane == 'scaffold-core'
+        run: bash scripts/scaffold/test-production.sh core
       - name: Test plugin REST and settings lanes
         if: matrix.lane == 'plugins-rest-settings'
         run: bash scripts/scaffold/test-production.sh rest settings
-      # The editor-sidebar and todo-data-store-lab examples, built with wphx
-      # (the script builds it) and installed from their ZIPs in WordPress 7.0,
-      # then used in the block editor with Playwright.
-      - name: Build the editor examples and check them in WordPress 7.0
-        if: matrix.lane == 'plugins-rest-settings'
-        timeout-minutes: 8
-        run: bash scripts/examples/test-editor-examples.sh
       # A Gutenberg check that needs no other step of the gutenberg lane. It
       # runs here, not there, to keep the gutenberg lane well inside its timeout.
       - name: Test typed internationalization and deterministic locale artifacts
@@ -347,56 +367,77 @@ jobs:
       - name: Test plugin block and markup lanes
         if: matrix.lane == 'plugins-blocks-markup'
         run: bash scripts/scaffold/test-production.sh blocks markup
-      - name: Test deterministic build and unsigned archive replay
-        if: matrix.lane == 'scaffold'
-        run: bash scripts/determinism/test-production.sh
 
-      # editor-dev and dev-warm lanes: checks of wphx dev that need no Docker.
-      # Each lane builds wphx once with the README's build command. The
-      # scripts run wphx from their own project folders, so each step passes
-      # its absolute path. The node-range job runs four of these checks on
-      # the newer Node lines too.
+      # dev lanes: checks of wphx dev that need no Docker. Each lane builds
+      # wphx once with the README's build command. The scripts run wphx from
+      # their own project folders, so each step passes its absolute path. The
+      # node-range job runs four of these checks on the newer Node lines too.
       - name: Build wphx with the README's build command
-        if: matrix.lane == 'editor-dev' || matrix.lane == 'dev-warm'
+        if: matrix.lane == 'editor-dev' || matrix.lane == 'dev-warm' || matrix.lane == 'dev-saves' || matrix.lane == 'dev-php'
         run: npm --prefix packages/cli run build
-      # wphx dev sends the editor (Genes) compiles to its warm compile server.
-      # After each edit of Recipe Cards, the plugin that wphx dev publishes
-      # must equal a cold wphx build of the same source.
+
+      # editor-dev lane: the editor (Genes) compiles on a warm compile server.
+      # wphx dev sends them to its warm compile server. After each edit of
+      # Recipe Cards, the plugin that wphx dev publishes must equal a cold
+      # wphx build of the same source.
       - name: Check that warm wphx dev editor builds match cold wphx builds
         if: matrix.lane == 'editor-dev'
         timeout-minutes: 12
         run: python3 packages/cli/scripts/test-warm-editor.py --dev "$PWD/packages/cli/build/wphx.js"
+      # The editor examples' editor compiles, through one compile server and
+      # without one, edit by edit.
+      - name: Check that warm editor compiles of the examples match cold ones
+        if: matrix.lane == 'editor-dev'
+        run: python3 packages/cli/scripts/test-warm-editor.py "$PWD/packages/cli/build/wphx.js"
+
+      # dev-warm lane: the warm compile server of wphx dev. After each of a
+      # series of edits under wphx dev, it must publish exactly what a cold
+      # wphx build publishes.
+      - name: Check that warm wphx dev builds match cold wphx builds
+        if: matrix.lane == 'dev-warm'
+        timeout-minutes: 10
+        run: python3 packages/cli/scripts/test-warm-server.py "$PWD/packages/cli/build/wphx.js"
+      - name: Check which haxe sends the compile-server requests of wphx dev
+        if: matrix.lane == 'dev-warm'
+        run: python3 packages/cli/scripts/test-haxe-client.py "$PWD/packages/cli/build/wphx.js"
+      - name: Check that wphx dev leaves no compile server or temporary directory, however it ends
+        if: matrix.lane == 'dev-warm'
+        run: python3 packages/cli/scripts/test-dev-shutdown.py "$PWD/packages/cli/build/wphx.js"
+
+      # dev-saves lane: what wphx dev does after a save.
+      - name: Check that wphx dev checks its tools once, and again only when they change
+        if: matrix.lane == 'dev-saves'
+        run: python3 packages/cli/scripts/test-dev-doctor.py "$PWD/packages/cli/build/wphx.js"
+      - name: Check that wphx dev publishes nothing when a save leaves the build as it was
+        if: matrix.lane == 'dev-saves'
+        run: python3 packages/cli/scripts/test-dev-unchanged-publish.py "$PWD/packages/cli/build/wphx.js"
+      - name: Check that wphx dev compiles nothing for a save that changes only line comments
+        if: matrix.lane == 'dev-saves'
+        run: python3 packages/cli/scripts/test-dev-comment-saves.py "$PWD/packages/cli/build/wphx.js"
+      - name: Check that wphx dev builds a save made while its file watcher is not yet reporting events
+        if: matrix.lane == 'dev-saves'
+        run: python3 packages/cli/scripts/test-dev-watch-start.py "$PWD/packages/cli/build/wphx.js"
+
+      # dev-php lane: the PHP quality gate in wphx dev.
+      - name: Check that wphx dev lints PHP before publishing and runs the PHP quality gate after
+        if: matrix.lane == 'dev-php'
+        run: python3 packages/cli/scripts/test-dev-php-quality.py "$PWD/packages/cli/build/wphx.js"
+      - name: Check that wphx dev asks php about itself once, and again only when that can change
+        if: matrix.lane == 'dev-php'
+        run: python3 packages/cli/scripts/test-dev-php-probe.py "$PWD/packages/cli/build/wphx.js"
       # A PHP quality gate past its time limit gives no verdict: wphx dev runs
       # it again after the next build, and wphx build fails with WPHX3402.
       # The check sets short limits and waits them out.
       - name: Check the PHP quality gate's time limit
-        if: matrix.lane == 'editor-dev'
+        if: matrix.lane == 'dev-php'
         timeout-minutes: 8
         run: python3 packages/cli/scripts/test-dev-php-quality-timeout.py "$PWD/packages/cli/build/wphx.js"
       # wphx build and wphx dev keep PHPStan's temporary directory in the
       # project; with it and without it, the gate must give the same verdict.
       - name: Check that the PHP quality gate's cache never changes its verdict
-        if: matrix.lane == 'editor-dev'
+        if: matrix.lane == 'dev-php'
         timeout-minutes: 8
         run: python3 scripts/php-quality/test-cache.py
-      - name: Check which haxe sends the compile-server requests of wphx dev
-        if: matrix.lane == 'editor-dev'
-        run: python3 packages/cli/scripts/test-haxe-client.py "$PWD/packages/cli/build/wphx.js"
-      # After each of a series of edits under wphx dev, its warm compile
-      # server must publish exactly what a cold wphx build publishes.
-      - name: Check that warm wphx dev builds match cold wphx builds
-        if: matrix.lane == 'dev-warm'
-        timeout-minutes: 10
-        run: python3 packages/cli/scripts/test-warm-server.py "$PWD/packages/cli/build/wphx.js"
-      - name: Check that wphx dev checks its tools once, and again only when they change
-        if: matrix.lane == 'dev-warm'
-        run: python3 packages/cli/scripts/test-dev-doctor.py "$PWD/packages/cli/build/wphx.js"
-      - name: Check that wphx dev publishes nothing when a save leaves the build as it was
-        if: matrix.lane == 'dev-warm'
-        run: python3 packages/cli/scripts/test-dev-unchanged-publish.py "$PWD/packages/cli/build/wphx.js"
-      - name: Check that wphx dev lints PHP before publishing and runs the PHP quality gate after
-        if: matrix.lane == 'dev-warm'
-        run: python3 packages/cli/scripts/test-dev-php-quality.py "$PWD/packages/cli/build/wphx.js"
 
       # gutenberg lane
       - name: Test typed compile-time HXX parser prototype
@@ -477,8 +518,11 @@ jobs:
           python3 scripts/examples/test-node-range.py "${{ matrix.node }}" \
             "${RUNNER_TOOL_CACHE}/node/22.17.0/x64/bin" \
             "${RUNNER_TOOL_CACHE}/node/22.14.0/x64/bin"
-      # Four wphx dev checks of the dev-warm and editor-dev lanes, on this Node
-      # too, with the wphx that the quick start built.
+      # Users run wphx dev on their own Node, so four wphx dev checks of the
+      # dev lanes run on this Node too, with the wphx that the quick start
+      # built: which haxe sends the compile-server requests, the tool check,
+      # saves that change nothing, and the PHP quality gate's processes. The
+      # other checks of wphx run once, on 22.17.0, in the haxe job.
       - name: Check wphx dev on Node ${{ matrix.node }}
         run: |
           wphx="$PWD/packages/cli/build/wphx.js"

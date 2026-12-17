@@ -329,18 +329,20 @@ job logs.
 The current R2/R4 topology is evidence-heavy but safe: no affected selector can
 skip a job. Optimization begins with attribution and observation, not removal.
 
-The `haxe` job in `repository.yml` runs eight lanes in parallel, each with a
+The `haxe` job in `repository.yml` runs twelve lanes in parallel, each with a
 15-minute timeout; on a slow runner each should still finish in about 11
-minutes. Three of them share `scripts/scaffold/test-production.sh`,
-which takes lane names (`checks`, `core`, `rest`, `blocks`, `settings`,
-`markup`; no name runs all of them) and prints the setup time and each lane's
-time. `haxe (scaffold)` runs `checks core`, `haxe (plugins-rest-settings)` runs
-`rest settings`, and `haxe (plugins-blocks-markup)` runs `blocks markup`. Each
-job repeats the shared setup (tools, downloads and one `wphx` build, about one
-minute), and every check runs in exactly one job. When one of these jobs
-nears its timeout, pair the lanes again from the printed times before raising
-the timeout. `haxe (editor-dev)` and `haxe (dev-warm)` build `wphx` once each
-and run the checks of `wphx dev` that need no Docker, one step per check.
+minutes. Each check runs once, in one lane. Four lanes share
+`scripts/scaffold/test-production.sh`, which takes lane names (`checks`,
+`core`, `rest`, `blocks`, `settings`, `markup`; no name runs all of them) and
+prints the setup time and each lane's time. `haxe (scaffold)` runs `checks`,
+`haxe (scaffold-core)` runs `core`, `haxe (plugins-rest-settings)` runs `rest
+settings`, and `haxe (plugins-blocks-markup)` runs `blocks markup`. Each job
+repeats the shared setup (tools, downloads and one `wphx` build, about one
+minute). When one of these jobs nears its timeout, pair the lanes again from
+the printed times before raising the timeout. `haxe (examples)` builds the
+example plugins with `wphx` and checks them in WordPress. `haxe (editor-dev)`,
+`haxe (dev-warm)`, `haxe (dev-saves)` and `haxe (dev-php)` build `wphx` once
+each and run the checks of `wphx dev` that need no Docker.
 
 Every job runs Node 22.17.0, the floor of the supported Node range. The
 `node-range` job runs `node (24.24.0)` and `node (26.1.0)` in parallel: each
@@ -348,7 +350,9 @@ runs the README quick start on that Node with its npm 11, then
 `scripts/examples/test-node-range.py`, which compares Recipe Cards built there
 with a build on 22.17.0, byte for byte, and checks that Node 22.14.0, outside
 the range, gets a warning and not a failure. Then it runs four of the `wphx
-dev` checks of the dev lanes on that Node.
+dev` checks of the dev lanes on that Node, because users run `wphx dev` on
+their own Node. Only what that proof needs runs there; every other check runs
+once, on 22.17.0.
 
 The `cross-platform` jobs build `wphx` and Recipe Cards on ubuntu-24.04
 (x86_64) and on macos-15 (arm64), the macOS one in another time zone and
