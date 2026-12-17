@@ -147,12 +147,17 @@ def main() -> None:
                 timeout=900,
             )
             # Every event of the run, its WPHX3402 or WPHX3403 included, passes the event contract.
-            warm.CONTRACT.validate_cli_run(
-                [json.loads(line) for line in done.stdout.splitlines()],
-                warm.EVENT_VALIDATOR,
-                exit_code=done.returncode,
-                machine_roots=(str(Path.home()), str(project)),
-            )
+            problems = []
+            try:
+                warm.CONTRACT.validate_cli_run(
+                    [json.loads(line) for line in done.stdout.splitlines()],
+                    warm.EVENT_VALIDATOR,
+                    exit_code=done.returncode,
+                    machine_roots=(str(Path.home()), str(project)),
+                )
+            except (warm.CONTRACT.ContractError, json.JSONDecodeError) as error:
+                problems.append(str(error))
+            check(f"wphx build --json with {variables}: every event passes the event contract", problems)
             diagnostics = [
                 json.loads(line)["payload"]["diagnostic"]
                 for line in done.stdout.splitlines()

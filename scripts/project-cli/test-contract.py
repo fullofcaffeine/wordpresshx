@@ -2316,6 +2316,22 @@ def run_negative_matrix(
                 ),
             ),
             (
+                "a run that mixes two run ids",
+                lambda: validate_cli_run(
+                    dry_events[:-1] + [clone_and_mutate(dry_events[-1], lambda value: value.update({"runId": "run/other"}))],
+                    validators["event"],
+                ),
+            ),
+            (
+                "an event that names a folder of the machine that ran the command",
+                lambda: validate_cli_event(
+                    clone_and_mutate(quality_event, lambda value: value["payload"].update({"reason": "gate ran in /build/agent-7/stage"})),
+                    validators["event"],
+                    "PHP quality event",
+                    ("/build/agent-7",),
+                ),
+            ),
+            (
                 "a run with a line that is not a JSON object",
                 lambda: validate_cli_run(dry_events[:1] + [["command-completed"]] + dry_events[1:], validators["event"]),
             ),
