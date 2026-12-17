@@ -2,7 +2,7 @@ package fixture.rest;
 
 import wordpresshx.WordPress;
 
-/** Positive tracer: ten REST routes and one hook, in a fixed registration order, in the plugin's REST namespace. */
+/** Positive tracer: fourteen REST routes (four write routes share paths with read routes) and one hook, in the plugin's REST namespace. */
 final class Site {
 	public static final definition = WordPress.plugin({
 		updateUri: "https://updates.example.com/hook-tracer/",
@@ -17,7 +17,11 @@ final class Site {
 			Rest.get("/scored", Public, Todos.scored),
 			Rest.get("/ranked", Public, Todos.ranked),
 			Rest.get("/box", Public, Todos.box),
-			Rest.get("/named", Public, Todos.named)
+			Rest.get("/named", Public, Todos.named),
+			Rest.post("/todos", UserCan(EditPosts), Todos.create),
+			Rest.put("/todos/{id}", UserCan(EditPosts), Todos.replace),
+			Rest.patch("/todos/{id}", UserCan(EditPosts), Todos.update),
+			Rest.delete("/todos/{id}", UserCan(EditPosts), Todos.remove)
 		],
 		hooks: [Hook.action(Hooks.restApiInit, onRestApiInit)]
 	});

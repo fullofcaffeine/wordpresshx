@@ -35,7 +35,7 @@ typedef PluginPlan = {
 	/** Native add_action/add_filter registrations, in declared order. */
 	final hooks:Array<PluginHook>;
 
-	/** Native `GET` register_rest_route registrations, in declared order. */
+	/** Native register_rest_route registrations, in declared order. */
 	final routes:Array<PluginRoute>;
 
 	final settingsPages:Array<PluginSettingsPage>;
@@ -171,12 +171,29 @@ enum abstract PluginHookValue(String) to String {
 	public static final ALL:Array<PluginHookValue> = [HookString, HookInt, HookBool, HookVoid, HookMarkup];
 }
 
-/** One REST route; this profile admits `GET` routes only. */
+/** One REST route: the HTTP method it serves, its path, who may call it, and the method that serves it. */
 typedef PluginRoute = {
+	final method:PluginRouteMethod;
 	final namespace:String;
 	final path:String;
 	final permission:PluginRoutePermission;
 	final handler:PluginRouteHandler;
+}
+
+/**
+	The HTTP method of one REST route. WordPress calls a route only for a
+	request with its method, so two routes with one path and different
+	methods are both reachable.
+**/
+enum abstract PluginRouteMethod(String) to String {
+	final RouteGet = "GET";
+	final RoutePost = "POST";
+	final RoutePut = "PUT";
+	final RoutePatch = "PATCH";
+	final RouteDelete = "DELETE";
+
+	/** Every method, in declaration order. */
+	public static final ALL:Array<PluginRouteMethod> = [RouteGet, RoutePost, RoutePut, RoutePatch, RouteDelete];
 }
 
 /** Who may call one REST route; WordPress requires every route to decide. */
@@ -196,7 +213,14 @@ typedef PluginRouteHandler = {
 	/** The route's path values, typed `HookInt` or `HookString`, in handler order. */
 	final parameters:Array<PluginHookParameter>;
 
-	/** The settings objects the handler takes after its path values, in order. */
+	/**
+		The fields of the JSON body record that the handler takes as its
+		parameter `body`, after its path values, in declaration order; null
+		when it takes no body. Only a route that is not `GET` has one.
+	**/
+	final body:Null<Array<PluginBodyField>>;
+
+	/** The settings objects the handler takes after its path values and its body, in order. */
 	final settings:Array<PluginSettingsParameter>;
 
 	/** The JSON value the handler returns: a record or an array. */
@@ -238,6 +262,19 @@ enum PluginResponse {
 typedef PluginResponseField = {
 	final name:String;
 	final type:PluginResponse;
+}
+
+/**
+	One field of a route's JSON body record. Its value has one of the JSON
+	shapes of an answer (`PluginResponse`), which the generated adapter
+	decodes and checks before the handler runs.
+**/
+typedef PluginBodyField = {
+	final name:String;
+	final type:PluginResponse;
+
+	/** Whether the request may leave the field out or send null; the handler then reads null. */
+	final optional:Bool;
 }
 
 /** One admin page under the WordPress Settings menu, saved through the Settings API. */

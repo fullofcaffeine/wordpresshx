@@ -722,6 +722,26 @@ final class RestRules {
 		return nullable ? "Null<" + written + ">" : written;
 	}
 
+	/**
+		A route's JSON body record written as `responseSignature` writes a
+		record, with `?` before each optional field, such as
+		`{done:Bool,?note:String,title:String}`: what the plan says the
+		handler's `body` parameter takes. The private compile writes the real
+		parameter's type the same way and compares the two.
+	**/
+	public static function bodySignature(fields:Array<PluginBodyField>):String {
+		final entries = [
+			for (field in fields)
+				(field.optional ? "?" : "") + field.name + ":" + responseSignature(field.type, false)
+		];
+		entries.sort((left, right) -> {
+			final leftName = StringTools.startsWith(left, "?") ? left.substr(1) : left;
+			final rightName = StringTools.startsWith(right, "?") ? right.substr(1) : right;
+			return leftName < rightName ? -1 : leftName > rightName ? 1 : 0;
+		});
+		return "{" + entries.join(",") + "}";
+	}
+
 	/** The namespace of a plugin that names none: its slug and the first version, as WordPress's REST handbook advises. */
 	public static function defaultNamespace(pluginSlug:String):String {
 		return pluginSlug + "/v1";

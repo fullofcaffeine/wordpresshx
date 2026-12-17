@@ -1663,10 +1663,10 @@ own names; the error message fills it in.
 | <a id="wphx7043"></a>`WPHX7043` | An enum abstract in a route's answer or a loader's result converts `from` another type, so it can hold a value that is none of its constants. | Remove `from {type}` from `{abstract}`. |
 | <a id="wphx7044"></a>`WPHX7044` | An enum abstract in a route's answer or a loader's result has a constant whose value is not a literal. | Write the value of `{constant}` as a literal, such as `{example}`. |
 | <a id="wphx7045"></a>`WPHX7045` | An enum abstract in a route's answer or a loader's result has no constants. | Add a constant to `{abstract}`. |
-| <a id="wphx7046"></a>`WPHX7046` | A record in a route's answer or a loader's result has no fields. | Add a field to the record. |
-| <a id="wphx7047"></a>`WPHX7047` | A record in a route's answer or a loader's result has an optional field. | Remove the `?` or `@:optional` of `{field}`. |
+| <a id="wphx7046"></a>`WPHX7046` | A record in a route's answer or body, or in a loader's result, has no fields. | Add a field to the record. |
+| <a id="wphx7047"></a>`WPHX7047` | A record in a route's answer or a loader's result, or a record nested in a route's body, has an optional field. | Remove the `?` or `@:optional` of `{field}`. |
 | <a id="wphx7048"></a>`WPHX7048` | A record in a route's answer or a loader's result has a property or a method. | Declare `{field}` as a plain `var` or `final` field. |
-| <a id="wphx7049"></a>`WPHX7049` | A route's answer or a loader's result has a type that contains itself, directly or through a generic typedef that grows at each level. | Return a flat `Array` whose items name their parent by ID, instead of nesting `{type}` in itself. |
+| <a id="wphx7049"></a>`WPHX7049` | A route's answer or body, or a loader's result, has a type that contains itself, directly or through a generic typedef that grows at each level. | Use a flat `Array` whose items name their parent by ID, instead of nesting `{type}` in itself. |
 | <a id="wphx7050"></a>`WPHX7050` | A declaration that takes a class, such as `SettingsPage.of`, is given something other than the name of a class. | Pass the class by its name, such as `{example}`. |
 | <a id="wphx7051"></a>`WPHX7051` | A settings class or a block's attributes class is not declared as a `@:structInit final class`. | Declare it as `@:structInit final class {name}`. |
 | <a id="wphx7052"></a>`WPHX7052` | A settings class or a block's attributes class extends a class, implements an interface or has type parameters. | Remove `{clause}` from `{class}`. |
@@ -1702,7 +1702,7 @@ own names; the error message fills it in.
 | <a id="wphx7119"></a>`WPHX7119` | A declaration replaces the contract that `CoreHooks` gives a WordPress hook. | Use `{field}` in place of this declaration if its contract fits the plugin. |
 | <a id="wphx7120"></a>`WPHX7120` | A declared WordPress hook has no contract in `CoreHooks`, because WordPress passes it values of other types than it documents. | Check that this contract fits every call of `{hook}`. |
 | <a id="wphx7121"></a>`WPHX7121` | A hook registration names no callback. | Pass the public static method that WordPress calls as the second argument, such as `{example}`. |
-| <a id="wphx7201"></a>`WPHX7201` | `Rest.get` is given one object in place of its path, permission and handler. | Pass the path, the permission and the handler as three arguments, such as `{example}`. |
+| <a id="wphx7201"></a>`WPHX7201` | A route call, such as `Rest.get`, is given one object in place of its path, permission and handler. | Pass the path, the permission and the handler as three arguments, such as `{example}`. |
 | <a id="wphx7202"></a>`WPHX7202` | A route declares no permission, which WordPress requires of every route. | Pass `Public` or `UserCan` as the second argument, such as `{example}`. |
 | <a id="wphx7203"></a>`WPHX7203` | A route declares no handler. | Pass the public static method that serves the route as the third argument, such as `{example}`. |
 | <a id="wphx7204"></a>`WPHX7204` | A route path is not a `/` followed by literal text and values in braces, such as `{id}` or `{name:pattern}`. | Write the path as a `/` followed by literal text and values in braces, such as `{example}`. |
@@ -1710,12 +1710,12 @@ own names; the error message fills it in.
 | <a id="wphx7206"></a>`WPHX7206` | A value's own pattern in a route path names a group, but the value is itself the group. | Write `{group}` as `(?:` in the pattern of `{value}`. |
 | <a id="wphx7207"></a>`WPHX7207` | A value's own pattern in a route path closes a group that it did not open, or leaves a group or a character class open. | Balance the brackets in the pattern of `{value}`, escaping a literal one such as `\)`. |
 | <a id="wphx7208"></a>`WPHX7208` | A value's own pattern in a route path uses something that WordPress cannot match as one value, or PHP's PCRE refuses it. | Rewrite the pattern in `{path}` with characters, escapes such as `\xHH`, classes such as `[a-z-]`, `(?:...)` groups and quantifiers. |
-| <a id="wphx7209"></a>`WPHX7209` | Two routes match the same requests, and WordPress calls only the first. | Remove this route, or give it a path that the route above does not match. |
-| <a id="wphx7210"></a>`WPHX7210` | A route above another matches every request that the other matches, so WordPress never calls the other. | Declare `{route}` before `{other}`. |
+| <a id="wphx7209"></a>`WPHX7209` | Two routes with the same method match the same requests, and WordPress calls only the first. | Remove this route, or give it a method or a path that the route above does not match. |
+| <a id="wphx7210"></a>`WPHX7210` | A route that WordPress checks before another with the same method matches every request that the other matches, so WordPress never calls the other. | Declare `{route}` before `{other}`. |
 | <a id="wphx7211"></a>`WPHX7211` | `php`, which the build runs to compile each route's own pattern as WordPress does, did not start or failed. | Put `php` 7.4 or later on the `PATH`. |
 | <a id="wphx7212"></a>`WPHX7212` | `restNamespace` is not lowercase words joined by hyphens, a `/` and a version such as `v1`. | Set `restNamespace` to `{namespace}`. |
 | <a id="wphx7213"></a>`WPHX7213` | `restNamespace` is a namespace in which WordPress registers its own routes. | Set `restNamespace` to `{namespace}`. |
-| <a id="wphx7214"></a>`WPHX7214` | A route's permission is not `Public`, or `UserCan` with a `Capability` constant or a `Capability.custom` call, written in the `Rest.get` call. | Write the permission and its capability in the `Rest.get` call, such as `{example}`. |
+| <a id="wphx7214"></a>`WPHX7214` | A route's permission is not `Public`, or `UserCan` with a `Capability` constant or a `Capability.custom` call, written in the route call. | Write the permission and its capability in the route call, such as `{example}`. |
 | <a id="wphx7215"></a>`WPHX7215` | A capability name is not lowercase letters, digits and underscores that start with a letter. | Rename the capability to `{name}`. |
 | <a id="wphx7216"></a>`WPHX7216` | A route's capability is one that every user has, that no user has, or that WordPress checks for one object. | Change the permission to {permission}. |
 | <a id="wphx7217"></a>`WPHX7217` | A route path names a value that its handler takes no parameter for. | Add the parameter `{parameter}` to `{handler}`. |
@@ -1723,6 +1723,10 @@ own names; the error message fills it in.
 | <a id="wphx7219"></a>`WPHX7219` | A route handler parameter has the name of a variable that the generated PHP of the route uses. | Rename `{parameter}` and its path value, such as to `{name}`. |
 | <a id="wphx7220"></a>`WPHX7220` | A route handler returns something other than a record or an `Array`, which WordPress sends as a JSON object or array. | Change the return type of `{handler}` to a record, such as `{example}`. |
 | <a id="wphx7221"></a>`WPHX7221` | A route's answer holds a settings object, which the route would send to anyone it answers. | Replace `{field}` with fields that hold only the settings the route needs. |
+| <a id="wphx7222"></a>`WPHX7222` | The handler of a `GET` route takes a JSON `body`, which a `GET` request does not send. | Declare the route with `Rest.post`, `Rest.put`, `Rest.patch` or `Rest.delete`, or remove `body` from `{handler}`. |
+| <a id="wphx7223"></a>`WPHX7223` | A route handler's `body` is not a record, which the JSON object of the request fills. | Change the type of `body` in `{handler}` to a record of the fields that the request sends, such as `{example}`. |
+| <a id="wphx7224"></a>`WPHX7224` | A route handler takes a record that is not a path value, under another name than `body`, which takes the JSON body. | Rename `{parameter}` to `body`. |
+| <a id="wphx7225"></a>`WPHX7225` | A route handler takes its `body` before a path value. | Move `body` after `{value}`. |
 | <a id="wphx7301"></a>`WPHX7301` | A settings class is listed twice in `settings`. | Remove this `{entry}` entry. |
 | <a id="wphx7302"></a>`WPHX7302` | A settings class after the first is named only `Settings`, so its page slug adds nothing to the plugin slug. | Rename `{class}` after what its page holds, such as `AdvancedSettings` for the page slug `{slug}`. |
 | <a id="wphx7303"></a>`WPHX7303` | A settings class's name gives a page slug with a character other than a lowercase letter, a digit or a hyphen. | Rename `{class}` to `{name}`. |
@@ -2195,26 +2199,37 @@ the ID, with an integer outside the `Int` range, and from a
 ## REST routes
 
 A plugin lists its REST routes in `WordPress.plugin({routes: [...]})`. Each
-entry is one `Rest.get` call: the path, who may call the route, and a named
-public static method that serves it.
+entry is one `Rest.get`, `Rest.post`, `Rest.put`, `Rest.patch` or
+`Rest.delete` call: the path, who may call the route, and a named public
+static method that serves it.
 
 ```haxe
 WordPress.plugin({
     routes: [
         Rest.get("/convert/{grams}", Public, Kitchen.convert),
         Rest.get("/kitchen", UserCan(EditPosts), Kitchen.status),
-        Rest.get("/recipes/{id}", Public, Recipes.find)
+        Rest.get("/recipes/{id}", Public, Recipes.find),
+        Rest.post("/recipes", UserCan(EditPosts), Recipes.add),
+        Rest.patch("/recipes/{id}", UserCan(EditPosts), Recipes.change)
     ]
 });
 
 public static function convert(grams:Int):Conversion { ... }  // {grams, ounces}
 public static function status():KitchenStatus { ... }        // {open}
 public static function find(id:Int):Null<Recipe> { ... }     // in Recipes; null answers 404
+public static function add(body:NewRecipe):Recipe { ... }    // the JSON body, decoded and checked
+public static function change(id:Int, body:RecipeChanges):Recipe { ... }
 ```
 
 The generated plugin registers each route with `register_rest_route()` on
-`rest_api_init`, in this order, as a `GET` route
-(`WP_REST_Server::READABLE`).
+`rest_api_init`, in this order, for its one method: `GET`
+(`WP_REST_Server::READABLE`), `POST` (`WP_REST_Server::CREATABLE`), `PUT`
+(`'PUT'`), `PATCH` (`'PATCH'`) or `DELETE` (`WP_REST_Server::DELETABLE`).
+`PUT` and `PATCH` are written by name, because `WP_REST_Server::EDITABLE`
+would also admit `POST`. WordPress keeps the routes of one path together
+and calls the first one that serves the request's method, so `GET /recipes`
+and `POST /recipes` are two routes, and a method that no route of the path
+serves answers 404 (`rest_no_route`).
 
 **Namespace.** Every route of the plugin is in one REST namespace, which
 WordPress puts before the path: `/wp-json/recipe-cards/v1/convert/250`. It
@@ -2270,6 +2285,64 @@ with the roles that WordPress 7.0's `populate_roles()` gives it: `Read`,
 `ManageOptions`, which `options.php` checks. A capability that the site or
 another plugin adds is `Capability.custom("manage_recipes")`, with a literal
 name of lowercase letters, digits and underscores.
+
+**JSON body.** The handler of a `POST`, `PUT`, `PATCH` or `DELETE` route
+may take the request's JSON body as a parameter named `body`, after its
+path values and before its settings: a record of the fields that the
+request sends.
+
+```haxe
+typedef NewRecipe = {
+    final title:String;
+    final ?note:String;            // may be left out or null; reads as null
+    final tags:Array<String>;
+    final course:Course;           // an enum abstract: one of its constants
+    final author:{final name:String; final rank:Int;};
+}
+
+typedef RecipeChanges = {          // a PATCH sends only what it changes
+    final ?title:String;
+    final ?vegetarian:Bool;
+}
+```
+
+A field holds what an answer holds: a `String`, an `Int`, a `Bool`, an enum
+abstract over `String` or `Int`, a record, or an `Array` of these. A field
+of the body record itself may be optional (`?name` or `@:optional`); a field
+of a record inside it may not. The generated adapter decodes the body before
+the handler runs, after WordPress has checked the permission, and answers
+400 when it is not that record:
+
+| Body | Answer |
+| --- | --- |
+| not a JSON object: no body, a form or text body, a JSON string, number, boolean or `null` | `rest_invalid_json`, `The request body is not a JSON object.` |
+| JSON that does not parse | WordPress's own `rest_invalid_json`, `Invalid JSON body passed.`, before the permission check |
+| a field that the record does not declare (a JSON array's items count as fields `0`, `1`, ...) | `rest_invalid_param`, `Invalid parameter(s): colour, size` |
+| a required field left out | `rest_missing_callback_param`, `Missing parameter(s): title, course` |
+| a field of another type, at any depth: a number for a `String`, `"5"`, `1.0` or an int beyond 32 bits for an `Int`, a value outside an enum's constants, an object for an `Array`, a record with a field left out or added | `rest_invalid_param`, `Invalid parameter(s): <the body's field>` |
+
+The body is the raw request body, decoded as WordPress decodes it
+(`json_decode( $body, true )`) when the request has a JSON content type
+(`WP_REST_Request::is_json_content_type()`), so a client sends
+`Content-Type: application/json`, as `apiFetch` does. The decoded record
+reaches the handler as the private runtime's own values: a record as an
+anonymous structure, an `Array` as a Haxe `Array`, with only its declared
+fields. The private compile checks that the handler's `body` has the record
+that the plan records, so a project macro that rewrites a planned body
+fails the build instead of handing the handler values of other types.
+
+**Nonce.** WordPress decides who sends a request before any route runs. A
+logged-in browser's request authenticates with its cookies only together
+with the REST nonce, which `apiFetch` sends in the `X-WP-Nonce` header (or
+`_wpnonce` in the query string): `rest_cookie_check_errors` runs a request
+without a nonce as a visitor's, so a `UserCan` route answers 401, and
+answers 403 (`rest_cookie_invalid_nonce`) to a nonce that does not verify.
+The generated permission check calls `current_user_can()` for the user that
+WordPress decided, for every method, so a page on another site cannot make
+a logged-in user's browser write through a route. This includes a `GET`
+request that asks for another method with `_method=DELETE`, which
+WordPress allows. Application passwords and other authentication need no
+nonce. A `Public` route accepts writes from anyone, visitors included.
 
 **Answer.** The handler returns a record or an `Array`, and WordPress sends
 it as a JSON object or array with status 200. Inside it, a value is a
@@ -2338,16 +2411,22 @@ Compile errors, each at the line that causes it, with its code:
   refuses ([`WPHX7208`](#wphx7208); the message quotes PCRE's reason and its
   offset in the route pattern it shows). When `php` does not start or fails,
   the build stops with [`WPHX7211`](#wphx7211);
-- a duplicate route ([`WPHX7209`](#wphx7209)), also when two paths differ
-  only in the names of their values (`/todos/{id}` and `/todos/{key}` match
-  the same requests, and WordPress calls only the first);
+- a duplicate route ([`WPHX7209`](#wphx7209)): two routes with the same
+  method that match the same requests, also when their paths differ only in
+  the names of their values (`/todos/{id}` and `/todos/{key}`); WordPress
+  calls only the first. Two routes with one path and different methods are
+  not duplicates;
 - an unreachable route ([`WPHX7210`](#wphx7210)): one that an earlier route
-  matches entirely, such as `/todos/latest` after `/todos/{name}`, or
-  `/todos/7` after `/todos/{id}` with an `Int` id. WordPress calls the first
-  route that matches, so declare the literal route first. Routes with a
-  `{name:pattern}` of their own are not compared. A segment that mixes
-  literal text and values, such as `v{id}`, is matched by a `{name}` `String`
-  value in the same place, and otherwise only by an identical segment;
+  with the same method matches entirely, such as `/todos/latest` after
+  `/todos/{name}`, or `/todos/7` after `/todos/{id}` with an `Int` id.
+  WordPress calls the first route that matches, so declare the literal route
+  first. WordPress keeps the routes of one path in the place of the first of
+  them, so a later `POST /todos/{name}` that joins an earlier
+  `GET /todos/{name}` hides a `POST /todos/latest` declared between them;
+  the error names the route to move. Routes with a `{name:pattern}` of their
+  own are not compared. A segment that mixes literal text and values, such as
+  `v{id}`, is matched by a `{name}` `String` value in the same place, and
+  otherwise only by an identical segment;
 - an invalid `restNamespace` ([`WPHX7212`](#wphx7212); a version
   `v<digits>` is required), a core namespace written
   ([`WPHX7213`](#wphx7213)) or derived from the slug
@@ -2386,7 +2465,16 @@ Compile errors, each at the line that causes it, with its code:
   settings object ([`WPHX7221`](#wphx7221));
 - a handler whose PHP adapter method name collides with another callback
   ([`WPHX7032`](#wphx7032)), a generated permission check, or the adapter's
-  `haxe_items` ([`WPHX7031`](#wphx7031)).
+  `haxe_items` ([`WPHX7031`](#wphx7031));
+- a `body` on a `GET` route ([`WPHX7222`](#wphx7222)), a `body` that is not
+  a record ([`WPHX7223`](#wphx7223)), a record parameter of a write route
+  under another name than `body` ([`WPHX7224`](#wphx7224)), `body` before a
+  path value ([`WPHX7225`](#wphx7225)), an optional or nullable `body`
+  ([`WPHX7034`](#wphx7034), [`WPHX7039`](#wphx7039)), and inside the body a
+  type with no JSON form such as `Float` ([`WPHX7041`](#wphx7041)), an
+  optional field of a nested record ([`WPHX7047`](#wphx7047)), an empty
+  record ([`WPHX7046`](#wphx7046)), or a type that contains itself
+  ([`WPHX7049`](#wphx7049)).
 
 `packages/cli/scripts/test-project-api.py` compiles each mistake and checks
 the message and its position, checks the plan of a positive fixture against
@@ -2397,22 +2485,39 @@ undeclared fields dropped at every depth, and 500 for a wrong item, a wrong
 nested field, a nested list that is null or not an `Array_hx`, or an enum
 abstract's value that is none of its constants, in a field, an array, or a
 nested record (on the host's PHP and the pinned PHP 7.4 and 8.4 images).
-`scripts/scaffold/test-plugin-rest.py` builds a plugin with nine routes,
-checks its generated PHP against hand-written lines, refuses rewritten plans
-(among them a core namespace, a malformed `nullable` flag, a nullable array,
-an empty nested record and a `Float` item), and calls the routes over HTTP in
-WordPress 7.0 as a visitor, a subscriber and an author: 200, 400, 401, 403
-and 404 as WordPress decides them, 404 from a handler that returns null, a
-JSON array of records, 500 for a null `Array`, and 500 for a value cast to an
-enum abstract that is none of its constants. `scripts/examples/test-first-vertical.py` checks
+The same run decodes JSON bodies with the generated adapters: a body with
+every kind of field, optional fields left out or null, undeclared and
+missing fields, a field of another type at each depth, a number with a
+fraction or beyond 32 bits for an `Int`, and bodies that are not a JSON
+object or not sent as JSON, each with the hand-written answer and the
+runtime values that reach the handler.
+`scripts/scaffold/test-plugin-rest.py` builds a plugin with nine `GET`
+routes and four write routes, checks its generated PHP against hand-written
+lines, refuses rewritten plans (among them a core namespace, a malformed
+`nullable` flag, a nullable array, an empty nested record, a `Float` item, a
+body on a `GET` route and a body field that is not an identifier, and, in the
+private compile, a body field of another type), and calls the routes over
+HTTP in WordPress 7.0 as a visitor, a subscriber and an author: 200, 400, 401,
+403 and 404 as WordPress decides them, 404 from a handler that returns null,
+a JSON array of records, 500 for a null `Array`, and 500 for a value cast to
+an enum abstract that is none of its constants. It sends the write routes
+typed bodies, malformed JSON, ill-typed, incomplete and undeclared fields,
+form bodies and the wrong methods, and logs the author in at `wp-login.php`
+to send writes with the author's cookies: 200 with the nonce from
+`admin-ajax.php?action=rest-nonce`, 401 without a nonce, 403 with a forged
+one, and 401 for a `GET` request with `_method=DELETE` and no nonce. `scripts/examples/test-first-vertical.py` checks
 Recipe Cards' routes that return `Post`, `Array<Post>` and a record holding
 them, with hand-written JSON.
 
-Limits: `GET` only; one namespace per plugin; path values only (no query or
-body parameters); no `Float`, maps, or optional and nullable values inside an
-answer; a type that contains itself, such as a tree of records, is refused
-for now; the only error a handler can choose is the 404 of a null record; no typed
-browser client (`wordpresshx-sdk-054`).
+Limits: one namespace per plugin; path values and a write route's JSON body
+only (no typed query parameters yet, `wordpresshx-sdk-054`); no `Float`,
+maps, or optional and nullable values inside an answer, and no `Float`, maps
+or nested optional fields in a body; a type that contains itself, such as a
+tree of records, is refused for now; a route answers 200 for success, never
+201, and the only error a handler can choose is the 404 of a null record
+(`wordpresshx-khj.1.42`); a JSON `[]` body is read as the empty object `{}`,
+since PHP decodes both to an empty array; no typed browser client
+(`wordpresshx-khj.2.1`).
 
 ## Blocks and editor assets
 
@@ -4129,7 +4234,7 @@ offset or order options; and `wphx dev` with the API is untested.
 ## The plugin plan
 
 `WordPress.plugin` runs in the stock Haxe typing compile and writes what it
-collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v16`).
+collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v17`).
 `wphx` reads the plan, checks it again, and emits the PHP from it. The
 packaged compile-time API holds the shared parts, so the macro and the reader
 cannot drift apart:

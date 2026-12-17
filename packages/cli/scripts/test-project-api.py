@@ -718,7 +718,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         'Rest.get("/todos/{id}", UserCan(Read), NegativeTodos.show)',
         "WPHX7209: `Rest.get` route `GET hook-tracer/v1/todos/{id}` matches the same requests as "
         "`GET hook-tracer/v1/todos/{id}` above, and WordPress calls only the first. Fix: Remove this route, or give it "
-        "a path that the route above does not match.",
+        "a method or a path that the route above does not match.",
     ),
     # Two templates that differ only in the value's name match the same requests.
     "DuplicateRouteRenamed": (
@@ -726,10 +726,111 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         'Rest.get("/todos/{key}", Public, byKey)',
         "WPHX7209: `Rest.get` route `GET hook-tracer/v1/todos/{key}` matches the same requests as "
         "`GET hook-tracer/v1/todos/{id}` above, and WordPress calls only the first. Fix: Remove this route, or give it "
-        "a path that the route above does not match.",
+        "a method or a path that the route above does not match.",
     ),
     # WordPress calls the first route that matches: a later route that an
     # earlier template matches entirely never runs.
+    # Write routes: a JSON body only in a parameter named body, after the path
+    # values, of a record type with a JSON shape, and not on a GET route.
+    "RouteBodyOnGet": (
+        8,
+        "find",
+        "WPHX7222: `Rest.get` handler `negative.RouteBodyOnGet.find` takes `body`, but a `GET` request sends no JSON "
+        "body. Fix: Declare the route with `Rest.post`, `Rest.put`, `Rest.patch` or `Rest.delete`, or remove `body` "
+        "from `negative.RouteBodyOnGet.find`.",
+    ),
+    "RouteBodyNotRecord": (
+        8,
+        "add",
+        "WPHX7223: `Rest.post` handler `negative.RouteBodyNotRecord.add` parameter `body` has type `String`, not a "
+        "record. Fix: Change the type of `body` in `negative.RouteBodyNotRecord.add` to a record of the fields that "
+        "the request sends, such as `{value:String}`.",
+    ),
+    "RouteRecordNotBody": (
+        8,
+        "add",
+        "WPHX7224: `Rest.post` handler `negative.RouteRecordNotBody.add` parameter `note` has the record type "
+        "`negative.NegativeNote` and is not in the path `/notes`; the parameter named `body` takes the JSON body. "
+        "Fix: Rename `note` to `body`.",
+    ),
+    "RouteBodyBeforePathValue": (
+        8,
+        "save",
+        "WPHX7225: `Rest.put` handler `negative.RouteBodyBeforePathValue.save` takes `body` before the path value "
+        "`id`, but the path values come first. Fix: Move `body` after `id`.",
+    ),
+    "RouteBodyFloat": (
+        13,
+        "record",
+        "WPHX7041: `Rest.post` handler `negative.RouteBodyFloat.record` body field `value` has type `Float`, which a "
+        "JSON body cannot carry. Fix: Change `Float` to `String`, `Int`, `Bool`, an enum abstract over `String` or "
+        "`Int`, a record or an `Array`.",
+    ),
+    "RouteBodyNestedOptional": (
+        12,
+        "move",
+        "WPHX7047: `Rest.patch` handler `negative.RouteBodyNestedOptional.move` body field `to` field `shelf` is "
+        "optional, but only a field of `body` itself may be optional. Fix: Remove the `?` or `@:optional` of `shelf`.",
+    ),
+    "RouteBodyNullable": (
+        8,
+        "add",
+        "WPHX7039: `Rest.post` handler `negative.RouteBodyNullable.add` parameter `body` has type "
+        "`Null<negative.NegativeNote>`, which may be null, but the generated PHP always passes the decoded body. Fix: "
+        "Change `Null<negative.NegativeNote>` to `negative.NegativeNote`.",
+    ),
+    "RouteBodyOptionalParameter": (
+        8,
+        "add",
+        "WPHX7034: `Rest.post` handler `negative.RouteBodyOptionalParameter.add` parameter `body` is optional, but the "
+        "generated PHP always passes the decoded body. Fix: Remove the `?` or the default value of `body`.",
+    ),
+    "RouteBodyEmptyRecord": (
+        8,
+        "ping",
+        "WPHX7046: `Rest.post` handler `negative.RouteBodyEmptyRecord.ping` parameter `body` is a record without "
+        "fields, so the request could send nothing in it. Fix: Add a field to the record.",
+    ),
+    "RouteBodyRecursive": (
+        13,
+        "add",
+        "WPHX7049: `Rest.post` handler `negative.RouteBodyRecursive.add` takes `negative.Outline`, which contains "
+        "`negative.Outline` at body field `children` item. Fix: Use a flat `Array` whose items name their parent by "
+        "ID, instead of nesting `negative.Outline` in itself.",
+    ),
+    # Routes hide each other only with the same method. WordPress keeps the
+    # routes of one pattern in the place of the first, so a later route can
+    # hide one declared between them.
+    "RouteSameMethodTwice": (
+        11,
+        'Rest.post("/notes", UserCan(EditOthersPosts), add)',
+        "WPHX7209: `Rest.post` route `POST hook-tracer/v1/notes` matches the same requests as "
+        "`POST hook-tracer/v1/notes` above, and WordPress calls only the first. Fix: Remove this route, or give it "
+        "a method or a path that the route above does not match.",
+    ),
+    "RouteShadowedDelete": (
+        11,
+        'Rest.delete("/notes/latest", UserCan(EditPosts), latest)',
+        "WPHX7210: `Rest.delete` route `DELETE hook-tracer/v1/notes/latest` is unreachable: "
+        "`DELETE hook-tracer/v1/notes/{name}` above matches every request that it matches, and WordPress calls the "
+        "first route that matches. Fix: Declare `DELETE hook-tracer/v1/notes/latest` before "
+        "`DELETE hook-tracer/v1/notes/{name}`.",
+    ),
+    "RouteShadowedByPattern": (
+        14,
+        'Rest.post("/notes/{name}", UserCan(EditPosts), find)',
+        "WPHX7210: `Rest.post` route `POST hook-tracer/v1/notes/{name}` makes `POST hook-tracer/v1/notes/latest` "
+        "above unreachable: WordPress keeps it with `GET hook-tracer/v1/notes/{name}`, the first route of its path, "
+        "and checks it before `POST hook-tracer/v1/notes/latest`, which it matches entirely. Fix: Declare "
+        "`POST hook-tracer/v1/notes/latest` before `GET hook-tracer/v1/notes/{name}`.",
+    ),
+    "RouteEntryNotCall": (
+        8,
+        "NegativeTodos.show",
+        "WPHX7024: `routes` entry `NegativeTodos.show` is not a call of `Rest.get`, `Rest.post`, `Rest.put`, "
+        "`Rest.patch` or `Rest.delete`. Fix: Write the entry as one call, such as "
+        '`Rest.get("/todos/{id}", UserCan(EditPosts), Todos.show)`.',
+    ),
     "RouteShadowed": (
         10,
         'Rest.get("/todos/latest", Public, latest)',
@@ -819,7 +920,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         13,
         "tree",
         "WPHX7049: `Rest.get` handler `negative.RouteRecursiveType.tree` answers `negative.Node`, which contains "
-        "`negative.Node` at response field `children` item. Fix: Return a flat `Array` whose items name their parent "
+        "`negative.Node` at response field `children` item. Fix: Use a flat `Array` whose items name their parent "
         "by ID, instead of nesting `negative.Node` in itself.",
     ),
     # A generic typedef that holds itself with a longer parameter never repeats
@@ -829,7 +930,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         13,
         "grow",
         "WPHX7049: `Rest.get` handler `negative.RouteGrowingType.grow` answers, at response field `next` item field "
-        "`next` item field `next` ..., typedefs nested more than 32 deep. Fix: Return a flat `Array` whose items name "
+        "`next` item field `next` ..., typedefs nested more than 32 deep. Fix: Use a flat `Array` whose items name "
         "their parent by ID, instead of nesting `negative.Grow` in itself.",
     ),
     # Enum abstracts are admitted in responses only: path values and hook
@@ -983,7 +1084,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         8,
         "capability",
         "WPHX7214: The capability of `UserCan` is `capability`, not a `Capability` constant or a `Capability.custom` "
-        "call written in place. Fix: Write the permission and its capability in the `Rest.get` call, such as "
+        "call written in place. Fix: Write the permission and its capability in the route call, such as "
         "`UserCan(EditPosts)`.",
     ),
     "RouteCustomCapabilityNotLiteral": (
@@ -2599,7 +2700,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "TrInit": (12, 'tr(" (recipe)")', TR_INITIALIZER.format("`__init__` of `TrInit`")),
 }
 
-NEGATIVE_HELPERS = {"NegativeTitles", "NegativeTodo", "NegativeTodos", "NegativeSettings"}
+NEGATIVE_HELPERS = {"NegativeTitles", "NegativeTodo", "NegativeTodos", "NegativeSettings", "NegativeNote"}
 
 # Negative fixtures compiled under another project identity (the default is hook-tracer).
 PROJECT_IDS = {
@@ -2678,7 +2779,7 @@ GENERATED_NEGATIVES = {
         7,
         'cast "edit_posts"',
         'WPHX7214: `Rest.get` permission `UserCan(cast "edit_posts")` converts a value to `Capability`, which would '
-        "admit any capability name. Fix: Write the permission and its capability in the `Rest.get` call, such as "
+        "admit any capability name. Fix: Write the permission and its capability in the route call, such as "
         "`UserCan(EditPosts)`.",
         """package negative;
 
@@ -3419,21 +3520,39 @@ declare(strict_types=1);
 namespace {
     // Like WordPress 7.0 for a GET request, get_param() prefers the query
     // string to the matched path; get_url_params() returns only the path.
+    // A request with a body has the raw body and its content type.
     class WP_REST_Request
     {
         /** @var array<string, mixed> */
         private $url;
         /** @var array<string, mixed> */
         private $query;
+        /** @var string|null */
+        private $body;
+        /** @var string */
+        private $contentType;
 
         /**
          * @param array<string, mixed> $url
          * @param array<string, mixed> $query
          */
-        public function __construct(array $url, array $query = array())
+        public function __construct(array $url, array $query = array(), ?string $body = null, string $contentType = '')
         {
             $this->url = $url;
             $this->query = $query;
+            $this->body = $body;
+            $this->contentType = $contentType;
+        }
+
+        public function is_json_content_type(): bool
+        {
+            return 'application/json' === $this->contentType;
+        }
+
+        /** @return string|null */
+        public function get_body()
+        {
+            return $this->body;
         }
 
         /** @return mixed */
@@ -3468,6 +3587,8 @@ namespace {
     {
         /** @var string */
         public $code;
+        /** @var string */
+        public $message;
         /** @var mixed */
         public $data;
 
@@ -3475,6 +3596,7 @@ namespace {
         public function __construct(string $code = '', string $message = '', $data = '')
         {
             $this->code = $code;
+            $this->message = $message;
             $this->data = $data;
         }
     }
@@ -3507,6 +3629,42 @@ namespace Acme\Probe\Runtime {
         {
             $this->arr = $arr;
         }
+
+        /** @param list<mixed> $arr */
+        public static function wrap(array $arr): self
+        {
+            return new self($arr);
+        }
+    }
+
+    // Like the private runtime's anonymous structure: one property per field.
+    final class HxAnon extends \stdClass
+    {
+        /** @param array<string, mixed> $fields */
+        public function __construct(array $fields)
+        {
+            foreach ($fields as $name => $value) {
+                $this->{$name} = $value;
+            }
+        }
+    }
+
+    /**
+     * A runtime value as the Haxe code sees it: a record as its fields and an
+     * Array as its items, each under the name of its runtime class.
+     *
+     * @param mixed $value
+     * @return mixed
+     */
+    function seen($value)
+    {
+        if ($value instanceof HxAnon) {
+            return array('HxAnon' => array_map(__NAMESPACE__ . '\\seen', get_object_vars($value)));
+        }
+        if ($value instanceof Array_hx) {
+            return array('Array_hx' => array_map(__NAMESPACE__ . '\\seen', $value->arr));
+        }
+        return $value;
     }
 
     final class Notes
@@ -3563,6 +3721,20 @@ namespace Acme\Probe\Runtime {
         {
             self::$calls[] = 'palette()';
             return self::$next;
+        }
+
+        /** @return object */
+        public static function create($body)
+        {
+            self::$calls[] = 'create(' . json_encode(seen($body)) . ')';
+            return (object) array('id' => 1);
+        }
+
+        /** @return object */
+        public static function move($id, $body)
+        {
+            self::$calls[] = 'move(' . var_export($id, true) . ', ' . json_encode(seen($body)) . ')';
+            return (object) array('id' => $id);
         }
     }
 }
@@ -3672,6 +3844,88 @@ namespace {
         \Acme\Probe\Runtime\Notes::$next = $palette($changes);
         $results[$label] = $describe(\Acme\Probe\PrivateBridge::palette(new \WP_REST_Request(array())));
     }
+    // A JSON body: the raw body with its content type. Each create case
+    // changes one field of a body that matches.
+    $bodyError = static function ($value) use ($describe): array {
+        return $value instanceof \WP_Error ? array('error' => $value->code, 'message' => $value->message, 'data' => $value->data) : $describe($value);
+    };
+    $json = static function (string $body): \WP_REST_Request {
+        return new \WP_REST_Request(array(), array(), $body, 'application/json');
+    };
+    $note = array(
+        'title' => 'Soup',
+        'tags' => array('quick', 'warm'),
+        'shade' => 'dark',
+        'owner' => array('name' => 'Ada', 'rank' => -1),
+        'labels' => array(array('text' => 'lunch')),
+    );
+    $createCases = array(
+        'createBody' => $note,
+        'createNullOptionals' => array_merge($note, array('note' => null, 'labels' => null)),
+        'createNote' => array_merge($note, array('note' => 'Salt last', 'labels' => array())),
+        'createUnknownField' => array_merge($note, array('colour' => 'red', 'size' => 2)),
+        'createTitleNumber' => array_merge($note, array('title' => 5)),
+        'createTitleNull' => array_merge($note, array('title' => null)),
+        'createNoteNumber' => array_merge($note, array('note' => 5)),
+        'createTagsObject' => array_merge($note, array('tags' => array('first' => 'quick'))),
+        'createTagNumber' => array_merge($note, array('tags' => array('quick', 5))),
+        'createShadeOther' => array_merge($note, array('shade' => 'purple')),
+        'createShadeCase' => array_merge($note, array('shade' => 'Dark')),
+        'createOwnerExtra' => array_merge($note, array('owner' => array('name' => 'Ada', 'rank' => -1, 'admin' => true))),
+        'createOwnerNoRank' => array_merge($note, array('owner' => array('name' => 'Ada'))),
+        'createOwnerRankText' => array_merge($note, array('owner' => array('name' => 'Ada', 'rank' => '2'))),
+        'createOwnerList' => array_merge($note, array('owner' => array('Ada', -1))),
+        'createLabelWithoutText' => array_merge($note, array('labels' => array(array('name' => 'lunch')))),
+        'createLabelsText' => array_merge($note, array('labels' => 'lunch')),
+    );
+    foreach ($createCases as $label => $body) {
+        $results[$label] = $bodyError(\Acme\Probe\PrivateBridge::create($json((string) json_encode($body))));
+    }
+    // JSON that json_encode does not write from these PHP values: a number with a fraction.
+    $results['createRankFraction'] = $bodyError(\Acme\Probe\PrivateBridge::create($json(
+        '{"title":"Soup","tags":[],"shade":"dark","owner":{"name":"Ada","rank":2.0}}'
+    )));
+    $results['createMissing'] = $bodyError(\Acme\Probe\PrivateBridge::create($json('{"tags":[],"shade":"dark"}')));
+    $results['createEmptyObject'] = $bodyError(\Acme\Probe\PrivateBridge::create($json('{}')));
+    $results['createJsonText'] = $bodyError(\Acme\Probe\PrivateBridge::create($json('"Soup"')));
+    $results['createJsonNull'] = $bodyError(\Acme\Probe\PrivateBridge::create($json('null')));
+    $results['createEmptyBody'] = $bodyError(\Acme\Probe\PrivateBridge::create($json('')));
+    $results['createNoBody'] = $bodyError(\Acme\Probe\PrivateBridge::create(new \WP_REST_Request(array(), array(), null, 'application/json')));
+    // A form or a text body is not JSON, whatever it holds.
+    $results['createFormBody'] = $bodyError(\Acme\Probe\PrivateBridge::create(new \WP_REST_Request(
+        array(),
+        array(),
+        'title=Soup&shade=dark',
+        'application/x-www-form-urlencoded'
+    )));
+    $results['createTextBody'] = $bodyError(\Acme\Probe\PrivateBridge::create(new \WP_REST_Request(
+        array(),
+        array(),
+        (string) json_encode($note),
+        'text/plain'
+    )));
+    // A body whose fields are all optional, after a path value.
+    $results['moveEmpty'] = $bodyError(\Acme\Probe\PrivateBridge::move(new \WP_REST_Request(array('id' => 5), array(), '{}', 'application/json')));
+    $results['moveFields'] = $bodyError(\Acme\Probe\PrivateBridge::move(new \WP_REST_Request(
+        array('id' => 6),
+        array(),
+        '{"shelf":"Top","position":-2147483648,"done":false}',
+        'application/json'
+    )));
+    $results['moveNulls'] = $bodyError(\Acme\Probe\PrivateBridge::move(new \WP_REST_Request(
+        array('id' => 7),
+        array(),
+        '{"shelf":null,"position":null,"done":null}',
+        'application/json'
+    )));
+    $results['moveWidePosition'] = $bodyError(\Acme\Probe\PrivateBridge::move(new \WP_REST_Request(
+        array('id' => 8),
+        array(),
+        '{"position":2147483648}',
+        'application/json'
+    )));
+    $results['moveDoneText'] = $bodyError(\Acme\Probe\PrivateBridge::move(new \WP_REST_Request(array('id' => 9), array(), '{"done":"true"}', 'application/json')));
+    $results['moveTextId'] = $bodyError(\Acme\Probe\PrivateBridge::move(new \WP_REST_Request(array('id' => '10'), array(), '{}', 'application/json')));
     $results['permission'] = \Acme\Probe\PrivateBridge::can_edit_posts(new \WP_REST_Request(array()));
     echo json_encode(array('calls' => \Acme\Probe\Runtime\Notes::$calls, 'checked' => $checked, 'results' => $results)), "\n";
 }
@@ -3690,6 +3944,34 @@ namespace {
 # only when it is one of the constants, compared strictly: another string, a
 # different case, an int, a bool, null, or a numeric string or float for an
 # Int constant answers 500, in a field, an array item, or a nested record.
+#
+# A JSON body reaches Haxe as the runtime's values, a record as HxAnon with
+# exactly its declared fields in declaration order and an Array as Array_hx,
+# and an optional field that is missing or null as null. Anything but a JSON
+# object with a JSON content type answers 400 rest_invalid_json, before any
+# field is read. Undeclared fields answer rest_invalid_param that names them
+# all, and missing required fields rest_missing_callback_param that names
+# them all, in declaration order. A field of another type at any depth
+# answers rest_invalid_param that names the field of the body: a present
+# null for a required field, a number for a string, an object for a list, a
+# list for a record, a string for a list, an extra or missing field of a
+# nested record, a value outside an enum's constants, a numeric string or
+# a number with a fraction for an Int, and an int beyond 32 bits. Haxe is
+# not called for any of them, nor for a path value of another type after a
+# body that matches.
+CREATED = 'create({"HxAnon":{"title":"Soup","note":%s,"tags":{"Array_hx":["quick","warm"]},"shade":"dark","owner":{"HxAnon":{"name":"Ada","rank":-1}},"labels":%s}})'
+
+
+def body_refused(code: str, message: str) -> dict[str, object]:
+    return {"error": code, "message": message, "data": {"status": 400}}
+
+
+def invalid_field(field: str) -> dict[str, object]:
+    return body_refused("rest_invalid_param", "Invalid parameter(s): " + field)
+
+
+NOT_AN_OBJECT = body_refused("rest_invalid_json", "The request body is not a JSON object.")
+
 REST_ADAPTER_BEHAVIOR = {
     "calls": [
         "show(7)",
@@ -3704,6 +3986,12 @@ REST_ADAPTER_BEHAVIOR = {
         *(["recent()"] * 7),
         *(["summary()"] * 4),
         *(["palette()"] * 14),
+        CREATED % ("null", '{"Array_hx":[{"HxAnon":{"text":"lunch"}}]}'),
+        CREATED % ("null", "null"),
+        CREATED % ('"Salt last"', '{"Array_hx":[]}'),
+        'move(5, {"HxAnon":{"shelf":null,"position":null,"done":null}})',
+        'move(6, {"HxAnon":{"shelf":"Top","position":-2147483648,"done":false}})',
+        'move(7, {"HxAnon":{"shelf":null,"position":null,"done":null}})',
     ],
     "checked": ["edit_posts"],
     "results": {
@@ -3745,6 +4033,38 @@ REST_ADAPTER_BEHAVIOR = {
         "paletteRankTrue": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
         "paletteOwnerRank": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
         "paletteOwnerRankText": {"error": "wordpresshx_invalid_response", "data": {"status": 500}},
+        "createBody": {"response": 200, "data": {"id": 1}},
+        "createNullOptionals": {"response": 200, "data": {"id": 1}},
+        "createNote": {"response": 200, "data": {"id": 1}},
+        "createUnknownField": invalid_field("colour, size"),
+        "createTitleNumber": invalid_field("title"),
+        "createTitleNull": invalid_field("title"),
+        "createNoteNumber": invalid_field("note"),
+        "createTagsObject": invalid_field("tags"),
+        "createTagNumber": invalid_field("tags"),
+        "createShadeOther": invalid_field("shade"),
+        "createShadeCase": invalid_field("shade"),
+        "createOwnerExtra": invalid_field("owner"),
+        "createOwnerNoRank": invalid_field("owner"),
+        "createOwnerRankText": invalid_field("owner"),
+        "createOwnerList": invalid_field("owner"),
+        "createLabelWithoutText": invalid_field("labels"),
+        "createLabelsText": invalid_field("labels"),
+        "createRankFraction": invalid_field("owner"),
+        "createMissing": body_refused("rest_missing_callback_param", "Missing parameter(s): title, owner"),
+        "createEmptyObject": body_refused("rest_missing_callback_param", "Missing parameter(s): title, tags, shade, owner"),
+        "createJsonText": NOT_AN_OBJECT,
+        "createJsonNull": NOT_AN_OBJECT,
+        "createEmptyBody": NOT_AN_OBJECT,
+        "createNoBody": NOT_AN_OBJECT,
+        "createFormBody": NOT_AN_OBJECT,
+        "createTextBody": NOT_AN_OBJECT,
+        "moveEmpty": {"response": 200, "data": {"id": 5}},
+        "moveFields": {"response": 200, "data": {"id": 6}},
+        "moveNulls": {"response": 200, "data": {"id": 7}},
+        "moveWidePosition": invalid_field("position"),
+        "moveDoneText": invalid_field("done"),
+        "moveTextId": {"error": "rest_invalid_param", "message": "Invalid parameter(s): id", "data": {"status": 400}},
         "permission": True,
     },
 }

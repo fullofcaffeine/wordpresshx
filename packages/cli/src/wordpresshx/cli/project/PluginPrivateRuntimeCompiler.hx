@@ -30,10 +30,13 @@ private typedef PrivateEntryMethod = {
 	final methodName:String;
 	final parameters:Array<PluginHookParameter>;
 
+	/** Whether the method is a route handler that takes a JSON body in its parameter `body`, right after `parameters`. */
+	final body:Bool;
+
 	/**
-		The settings objects the method takes after `parameters`; the adapter
-		builds each from the stored settings. A block's loader takes the
-		attributes object first, listed here too.
+		The settings objects the method takes after `parameters` and the
+		body; the adapter builds each from the stored settings. A block's
+		loader takes the attributes object first, listed here too.
 	**/
 	final settings:Array<PluginSettingsParameter>;
 
@@ -68,6 +71,7 @@ class PluginPrivateRuntimeCompiler {
 					className: callback.className,
 					methodName: callback.methodName,
 					parameters: callback.parameters,
+					body: false,
 					settings: callback.settings,
 					result: callback.returnType
 				}
@@ -77,6 +81,7 @@ class PluginPrivateRuntimeCompiler {
 				className: handler.className,
 				methodName: handler.methodName,
 				parameters: handler.parameters,
+				body: handler.body != null,
 				settings: handler.settings,
 				result: null
 			});
@@ -86,6 +91,7 @@ class PluginPrivateRuntimeCompiler {
 				className: loader.loader.className,
 				methodName: loader.loader.methodName,
 				parameters: [],
+				body: false,
 				settings: loader.parameters,
 				result: null
 			});
@@ -199,8 +205,19 @@ class PluginPrivateRuntimeCompiler {
 		arguments.push("-D");
 		arguments.push("wordpress-hx-private-callbacks=" + [for (callback in callbacks) plannedEntry(callback)].join(";"));
 		// The REST adapters check each answer against its planned type, so the real
-		// handlers must return exactly that type.
+		// handlers must return exactly that type, and decode each JSON body into its
+		// planned record, so the real handlers must take exactly that record.
 		final handlers = plan.routeHandlers();
+		final bodies = [
+			for (handler in handlers) {
+				final body = handler.body;
+				if (body != null) handler.className + "." + handler.methodName + "=" + RestRules.bodySignature(body);
+			}
+		];
+		if (bodies.length > 0) {
+			arguments.push("-D");
+			arguments.push("wordpress-hx-private-bodies=" + bodies.join(";"));
+		}
 		if (handlers.length > 0) {
 			arguments.push("-D");
 			arguments.push("wordpress-hx-private-responses=" + [
@@ -324,6 +341,14 @@ class PluginPrivateRuntimeCompiler {
 			for (setting in callback.settings) {
 				if (!classmap.exists(identity.phpClass(setting.className))) {
 					invalid("settings class is absent from the authoritative class map: " + identity.phpClass(setting.className));
+				}
+			}
+		}
+		// The REST adapter builds the records of a JSON body with `new HxAnon` and its arrays with `Array_hx::wrap`.
+		if (Lambda.exists(callbacks, callback -> callback.body)) {
+			for (runtimeClass in [PluginRestAdapter.ANONYMOUS_CLASS, PluginRestAdapter.ARRAY_CLASS]) {
+				if (!classmap.exists(identity.phpClass(runtimeClass))) {
+					invalid("stock Haxe runtime class is absent from the authoritative class map: " + identity.phpClass(runtimeClass));
 				}
 			}
 		}
@@ -654,7 +679,7 @@ class PluginPrivateRuntimeCompiler {
 				+ "."
 				+ callback.methodName
 				+ "("
-				+ [for (parameter in callback.parameters) placeholder(parameter.type)].concat([
+				+ [for (parameter in callback.parameters) placeholder(parameter.type)].concat(callback.body ? ["null"] : []).concat([
 					// A settings class is a @:structInit class whose fields all have defaults.
 					for (_ in callback.settings)
 						"{}"

@@ -18,7 +18,10 @@ import wordpresshx.plan.PluginPlan;
 	`Null<Record>`, one that returns an array of records with an array
 	field, one that returns a record with a nested record and an array
 	field, and one whose answer holds enum abstracts over `String` and
-	`Int` in a field, in an array, and in a nested record. The registration
+	`Int` in a field, in an array, and in a nested record. Then a `POST` route
+	whose handler takes a JSON body with required, optional, list, enum
+	and nested-record fields, and a `PATCH` route whose handler takes a path
+	value and a body whose fields are all optional. The registration
 	(`registerRestRoutes`) is checked by the compiler profile's own test.
 **/
 final class PrintRestAdapters {
@@ -27,6 +30,7 @@ final class PrintRestAdapters {
 			className: "probe.Notes",
 			methodName: "show",
 			parameters: [{name: "id", type: HookInt}],
+			body: null,
 			settings: [],
 			response: ResponseRecord([
 				{name: "id", type: ResponseValue(HookInt)},
@@ -40,6 +44,7 @@ final class PrintRestAdapters {
 			className: "probe.Notes",
 			methodName: "status",
 			parameters: [],
+			body: null,
 			settings: [],
 			response: ResponseRecord([{name: "ok", type: ResponseValue(HookBool)}]),
 			nullable: false,
@@ -49,6 +54,7 @@ final class PrintRestAdapters {
 			className: "probe.Notes",
 			methodName: "greet",
 			parameters: [{name: "name", type: HookString}],
+			body: null,
 			settings: [],
 			response: ResponseRecord([{name: "message", type: ResponseValue(HookString)}]),
 			nullable: false,
@@ -58,6 +64,7 @@ final class PrintRestAdapters {
 			className: "probe.Notes",
 			methodName: "find",
 			parameters: [{name: "id", type: HookInt}],
+			body: null,
 			settings: [],
 			response: ResponseRecord([
 				{name: "id", type: ResponseValue(HookInt)},
@@ -71,6 +78,7 @@ final class PrintRestAdapters {
 			className: "probe.Notes",
 			methodName: "recent",
 			parameters: [],
+			body: null,
 			settings: [],
 			response: ResponseList(ResponseRecord([
 				{name: "id", type: ResponseValue(HookInt)},
@@ -84,6 +92,7 @@ final class PrintRestAdapters {
 			className: "probe.Notes",
 			methodName: "summary",
 			parameters: [],
+			body: null,
 			settings: [],
 			response: ResponseRecord([
 				{name: "site", type: ResponseValue(HookString)},
@@ -105,6 +114,7 @@ final class PrintRestAdapters {
 			className: "probe.Notes",
 			methodName: "palette",
 			parameters: [],
+			body: null,
 			settings: [],
 			response: ResponseRecord([
 				{name: "shade", type: ResponseStringEnum(["light", "dark", "o'clock"])},
@@ -120,48 +130,109 @@ final class PrintRestAdapters {
 			nullable: false,
 			location: range(27, 2, 29, 3)
 		};
+		// create(body:{title:String, ?note:String, tags:Array<String>, shade:Shade, owner:{name:String, rank:Rank}, ?labels:Array<{text:String}>}).
+		final create:PluginRouteHandler = {
+			className: "probe.Notes",
+			methodName: "create",
+			parameters: [],
+			body: [
+				{name: "title", type: ResponseValue(HookString), optional: false},
+				{name: "note", type: ResponseValue(HookString), optional: true},
+				{name: "tags", type: ResponseList(ResponseValue(HookString)), optional: false},
+				{name: "shade", type: ResponseStringEnum(["light", "dark"]), optional: false},
+				{
+					name: "owner",
+					type: ResponseRecord([
+						{name: "name", type: ResponseValue(HookString)},
+						{name: "rank", type: ResponseIntEnum([-1, 2])}
+					]),
+					optional: false
+				},
+				{name: "labels", type: ResponseList(ResponseRecord([{name: "text", type: ResponseValue(HookString)}])), optional: true}
+			],
+			settings: [],
+			response: ResponseRecord([{name: "id", type: ResponseValue(HookInt)}]),
+			nullable: false,
+			location: range(31, 2, 33, 3)
+		};
+		// move(id:Int, body:{?shelf:String, ?position:Int, ?done:Bool}): every field of the body may be left out.
+		final move:PluginRouteHandler = {
+			className: "probe.Notes",
+			methodName: "move",
+			parameters: [{name: "id", type: HookInt}],
+			body: [
+				{name: "shelf", type: ResponseValue(HookString), optional: true},
+				{name: "position", type: ResponseValue(HookInt), optional: true},
+				{name: "done", type: ResponseValue(HookBool), optional: true}
+			],
+			settings: [],
+			response: ResponseRecord([{name: "id", type: ResponseValue(HookInt)}]),
+			nullable: false,
+			location: range(35, 2, 37, 3)
+		};
 		final routes:Array<PluginRoute> = [
 			{
+				method: RouteGet,
 				namespace: "probe/v1",
 				path: "/notes/(?P<id>\\d+)",
 				permission: RouteCapability("edit_posts"),
 				handler: show
 			},
 			{
+				method: RouteGet,
 				namespace: "probe/v1",
 				path: "/status",
 				permission: RoutePublic,
 				handler: status
 			},
 			{
+				method: RouteGet,
 				namespace: "probe/v1",
 				path: "/greetings/(?P<name>[^/]+)",
 				permission: RoutePublic,
 				handler: greet
 			},
 			{
+				method: RouteGet,
 				namespace: "probe/v1",
 				path: "/found/(?P<id>\\d+)",
 				permission: RoutePublic,
 				handler: find
 			},
 			{
+				method: RouteGet,
 				namespace: "probe/v1",
 				path: "/recent",
 				permission: RoutePublic,
 				handler: recent
 			},
 			{
+				method: RouteGet,
 				namespace: "probe/v1",
 				path: "/summary",
 				permission: RoutePublic,
 				handler: summary
 			},
 			{
+				method: RouteGet,
 				namespace: "probe/v1",
 				path: "/palette",
 				permission: RoutePublic,
 				handler: palette
+			},
+			{
+				method: RoutePost,
+				namespace: "probe/v1",
+				path: "/notes",
+				permission: RouteCapability("edit_posts"),
+				handler: create
+			},
+			{
+				method: RoutePatch,
+				namespace: "probe/v1",
+				path: "/notes/(?P<id>\\d+)",
+				permission: RouteCapability("edit_posts"),
+				handler: move
 			}
 		];
 		final plan:PluginPlan = {
@@ -209,6 +280,8 @@ final class PrintRestAdapters {
 			PluginRestAdapter.handlerMethod(plan, recent, privateClass, _ -> throw "no settings"),
 			PluginRestAdapter.handlerMethod(plan, summary, privateClass, _ -> throw "no settings"),
 			PluginRestAdapter.handlerMethod(plan, palette, privateClass, _ -> throw "no settings"),
+			PluginRestAdapter.handlerMethod(plan, create, privateClass, _ -> throw "no settings"),
+			PluginRestAdapter.handlerMethod(plan, move, privateClass, _ -> throw "no settings"),
 			PluginRestAdapter.itemsMethod("\\Acme\\Probe\\Runtime\\Array_hx", source),
 			PluginRestAdapter.permissionMethod("edit_posts", source)
 		];
