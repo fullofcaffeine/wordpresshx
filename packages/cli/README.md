@@ -51,10 +51,16 @@ with Haxe 4.3.7 (`npm install --global lix@15.12.4`, then
 with the npm it ships ([Node and npm versions](#node-and-npm-versions)), PHP 8,
 Python 3 and curl, and it does three things:
 
-1. It installs what a plugin build needs: the pinned Haxe libraries of
-   `packages/cli`, `packages/gutenberg` and `packages/hxx` (`lix download`),
-   reflaxe 4.0.0-beta with the `haxelib` next to the Lix shim if it is
-   missing, the Gutenberg build tooling (only its `dependencies`, with
+1. It runs `lix download` in `packages/cli`, which installs the Haxe
+   libraries that package pins and, if they are missing, Haxe 4.3.7 and Neko.
+   The Lix `haxe` shim calls Haxe's `haxelib`, even for `haxe --version`, and
+   that `haxelib` needs Neko, which `lix install haxe` does not download. The
+   build then checks that `haxe --version` in `packages/cli` prints 4.3.7;
+   otherwise it stops and prints what that command printed. Then it installs
+   the rest of what a plugin build needs: the pinned Haxe libraries of
+   `packages/gutenberg` and `packages/hxx` (`lix download`), reflaxe
+   4.0.0-beta with the `haxelib` next to the Lix shim if it is missing, the
+   Gutenberg build tooling (only its `dependencies`, with
    `npm ci --omit=dev`; [the advisories
    page](../../docs/security/wp70-build-tool-advisories.md) explains the
    split), and the exact PHP quality tools
