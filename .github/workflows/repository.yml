@@ -495,16 +495,23 @@ jobs:
     # every file under build/ and dist/, the plugin ZIP among them. The
     # cross-platform (compare) job requires the two records to name the same
     # source and the same bytes. The legs differ in operating system, CPU
-    # (x86_64 and arm64), file system (ext4 and APFS), and the Haxe, Neko and
-    # PHP binaries of each. ubuntu-24.04 comes with PHP 8.3, and the macOS leg
-    # installs the same minor version from Homebrew. Windows is not compared.
+    # (x86_64 and arm64), file system (ext4 and APFS), time zone and locale,
+    # and the Haxe, Neko and PHP binaries of each. ubuntu-24.04 comes with PHP
+    # 8.3, and the macOS leg installs the same minor version from Homebrew.
+    # Windows is not compared.
     name: cross-platform (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
+        include:
+          - os: ubuntu-24.04
+            timezone: UTC
+            locale: C.UTF-8
+          - os: macos-15
+            timezone: Pacific/Chatham
+            locale: de_DE.UTF-8
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -528,10 +535,14 @@ jobs:
         run: |
           npm install --global lix@15.12.4
           lix install haxe 4.3.7 --global
-          "$(dirname "$(command -v lix)")/haxelib" install reflaxe 4.0.0-beta --quiet
+          "$(dirname "$(command -v lix)")/haxelib" version
       - name: Build wphx
         run: npm --prefix packages/cli run build
       - name: Build Recipe Cards and record its bytes
+        env:
+          TZ: ${{ matrix.timezone }}
+          LANG: ${{ matrix.locale }}
+          LC_ALL: ${{ matrix.locale }}
         run: python3 scripts/examples/test-cross-platform-build.py record "${RUNNER_TEMP}/cross-platform"
       # The record and both build trees, so that a difference can be diffed
       # byte for byte. The project's .wphx folder (compiler caches) stays out.
@@ -550,6 +561,8 @@ jobs:
   cross-platform-compare:
     name: cross-platform (compare)
     needs: cross-platform
+    # Also after a failed leg, so that a missing record fails here by name.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

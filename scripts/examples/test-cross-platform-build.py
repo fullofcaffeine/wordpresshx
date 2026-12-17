@@ -16,12 +16,14 @@ upload.
 <directory>/manifest.json: the Git tree of the checkout (the source that was
 built), the platform, the Node version, and the SHA-256 of every file under
 build/ and dist/, the plugin ZIP among them. It refuses a checkout with
-uncommitted changes to tracked files, because the tree would not name the
-source.
+uncommitted changes or untracked files that Git does not ignore, because the
+tree would then not name the source: wphx reads the SDK from this checkout.
+It does not check that <wphx.js> was built from this tree; CI builds it in
+the same job, and a local run must rebuild it after changing the SDK.
 
 `compare` first checks its own rules on hand-written records. Then it requires
-both records to name the same Git tree, so that builds of two different
-sources are never compared: in a pull request, CI builds the merge of the
+two records from two different platforms, which name the same Git tree, so
+that builds of two different sources are never compared: in a pull request, CI builds the merge of the
 branch with main, not the head of the branch, and a digest from a local build
 of the branch is of another source. Last, every file must have the same
 bytes. On a difference it names each file; the uploaded directories hold both
@@ -49,9 +51,9 @@ def git(*arguments: str) -> str:
 
 
 def record(directory: Path, executable: Path) -> None:
-    changed = git("status", "--porcelain", "--untracked-files=no")
+    changed = git("status", "--porcelain")
     if changed:
-        raise SystemExit(f"the checkout has uncommitted changes to tracked files; commit them first:\n{changed}")
+        raise SystemExit(f"the checkout has uncommitted changes or untracked files; commit or remove them first:\n{changed}")
     if directory.exists() and any(directory.iterdir()):
         raise SystemExit(f"{directory} is not empty")
     project = directory / "project"
@@ -76,11 +78,16 @@ def record(directory: Path, executable: Path) -> None:
 
 
 def load(directory: Path) -> dict:
-    return json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
+    manifest = directory / "manifest.json"
+    if not manifest.is_file():
+        raise SystemExit(f"no record at {manifest}: the record step of that platform did not run or did not upload")
+    return json.loads(manifest.read_text(encoding="utf-8"))
 
 
 def differences(first: dict, second: dict) -> list[str]:
     """The failures of comparing two manifests, or none when they name the same source and the same bytes."""
+    if first["platform"] == second["platform"]:
+        return [f"both records are from {first['platform']}; nothing was compared"]
     if first["source"] != second["source"]:
         return [f"the builds are of different sources (Git trees {first['source']} and {second['source']}); nothing was compared"]
     failures = []
@@ -100,7 +107,7 @@ def self_test() -> None:
     files = {PACKAGE: "a" * 64, "build/wordpress/recipe-cards/recipe-cards.php": "b" * 64}
     linux = {"source": "1" * 40, "platform": "Linux x86_64", "node": "22.17.0", "files": files}
     assert differences(linux, dict(linux, platform="Darwin arm64")) == []
-    other_source = dict(linux, source="2" * 40, files={})
+    other_source = dict(linux, platform="Darwin arm64", source="2" * 40, files={})
     assert differences(linux, other_source) == [
         f"the builds are of different sources (Git trees {'1' * 40} and {'2' * 40}); nothing was compared"
     ]
@@ -108,8 +115,9 @@ def self_test() -> None:
     assert differences(linux, changed) == [f"{PACKAGE}: different bytes"]
     extra = dict(linux, platform="Darwin arm64", files=dict(files, **{"build/extra.txt": "d" * 64}))
     assert differences(linux, extra) == ["build/extra.txt: only on Darwin arm64"]
+    assert differences(linux, linux) == ["both records are from Linux x86_64; nothing was compared"]
     no_package = {name: digest for name, digest in files.items() if name != PACKAGE}
-    assert differences(dict(linux, files=no_package), dict(linux, files=no_package)) == [
+    assert differences(dict(linux, files=no_package), dict(linux, platform="Darwin arm64", files=no_package)) == [
         f"the build on Linux x86_64 wrote no {PACKAGE}"
     ]
 
