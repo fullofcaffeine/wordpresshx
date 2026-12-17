@@ -1455,20 +1455,83 @@ def validate_machine_path_detector() -> None:
             raise ContractError(f"the machine path check refuses {text!r}")
 
 
+def validate_cli_event(
+    event: object,
+    validator: ClosedSchemaValidator,
+    location: str,
+    machine_roots: tuple[str, ...] = (),
+) -> None:
+    """One `wordpress-hx.cli-event.v1` event, of a fixture or of a real `--json` run: it passes the closed event
+    schema (no field the schema does not list, every value of its type), no string in it holds an absolute path of
+    a machine or one of `machine_roots` (ADR-016), and each source of a diagnostic follows the path rules. A root of
+    "/" (a home folder of "/" in some containers) would match every path, so it is left out."""
+    try:
+        validator.validate(event)
+    except ContractError as error:
+        raise ContractError(f"{location} does not match schemas/cli-event.schema.json: {error}") from None
+    validate_no_machine_paths(event, location, tuple(root for root in machine_roots if root.strip("/\\")))
+    assert isinstance(event, dict)
+    payload = event["payload"]
+    assert isinstance(payload, dict)
+    diagnostic = payload.get("diagnostic")
+    if isinstance(diagnostic, dict):
+        located = [diagnostic] + list(diagnostic.get("notes", [])) + list(diagnostic.get("errors", []))
+        for item in located:
+            source = item.get("source")
+            if isinstance(source, dict):
+                try:
+                    validate_diagnostic_source(source)
+                except ContractError as error:
+                    raise ContractError(f"{location}: {error}") from None
+
+
+def cli_event_location(event: object, position: int) -> str:
+    """How an error names the event at `position` (1 for the first) of a run."""
+    if isinstance(event, dict):
+        return f"event {event.get('sequence')} ({event.get('event')})"
+    return f"line {position}"
+
+
+def validate_cli_run(
+    events: list[object],
+    validator: ClosedSchemaValidator,
+    *,
+    exit_code: int | None = None,
+    machine_roots: tuple[str, ...] = (),
+) -> None:
+    """The events of one complete real `--json` run, in order: each passes `validate_cli_event`; they share one run
+    id and command; their sequence is 1, 2, 3, ...; the first is `command-started` and the last, and only the last,
+    `command-completed`, whose `exitCode` is `exit_code` when the caller knows the process's exit status. (Elapsed
+    time is not compared: it is wall-clock time, which may step back.)"""
+    if not events:
+        raise ContractError("the run printed no event")
+    runs: list[dict[str, object]] = []
+    for position, item in enumerate(events, start=1):
+        # The schema refuses anything but an object, so every item that passes is a dict.
+        validate_cli_event(item, validator, cli_event_location(item, position), machine_roots)
+        assert isinstance(item, dict)
+        runs.append(item)
+    if len({str(item["runId"]) for item in runs}) != 1 or len({str(item["command"]) for item in runs}) != 1:
+        raise ContractError("the events mix runs or commands")
+    if [item["sequence"] for item in runs] != list(range(1, len(runs) + 1)):
+        raise ContractError("the event sequence is not 1, 2, 3, ...")
+    if runs[0]["event"] != "command-started" or runs[-1]["event"] != "command-completed":
+        raise ContractError("the events do not start with command-started and end with command-completed")
+    if [item["event"] for item in runs].count("command-completed") != 1:
+        raise ContractError("the run has more than one command-completed")
+    payload = runs[-1]["payload"]
+    assert isinstance(payload, dict)
+    if exit_code is not None and payload.get("exitCode") != exit_code:
+        raise ContractError(f"command-completed has exitCode {payload.get('exitCode')}, but the process exited {exit_code}")
+
+
 def validate_events(events: list[dict[str, object]], validator: ClosedSchemaValidator) -> None:
     if not events:
         raise ContractError("event stream is empty")
     for item in events:
-        validator.validate(item)
-        validate_no_machine_paths(item, f"event {item.get('sequence')} ({item.get('event')})")
+        validate_cli_event(item, validator, f"event {item.get('sequence')} ({item.get('event')})")
         payload = item["payload"]
         assert isinstance(payload, dict)
-        diagnostic = payload.get("diagnostic")
-        if isinstance(diagnostic, dict):
-            sources = [diagnostic.get("source")] + [note.get("source") for note in diagnostic.get("notes", [])]
-            for source in sources:
-                if isinstance(source, dict):
-                    validate_diagnostic_source(source)
         required = EVENT_REQUIREMENTS[str(item["event"])]
         missing = sorted(required - set(payload))
         if missing:
@@ -2177,6 +2240,119 @@ def run_negative_matrix(
                         for item in dev_events
                     ],
                     validators["event"],
+                ),
+            ),
+        ]
+    )
+
+    # What the PHP quality gate's stage-completed event of a real plugin build carries (PluginProjectBuild.hx): the
+    # policy digest and the report digest, both lowercase SHA-256. It must pass; the mutations below must not.
+    quality_event = clone_and_mutate(
+        next(
+            item
+            for item in dry_events
+            if item["event"] == "stage-completed" and item["stage"] == "format-and-static-check"
+        ),
+        lambda value: value["payload"].update(
+            {
+                "reason": "pinned lint, formatter, WPCS, compatibility, PHPStan, symbol, and autoload gates passed",
+                "policySha256": "e3dc0b8284c3be52215b72cd0e255bab4fbd872e4f0b2c586b966e1f9117c982",
+                "reportSha256": "fd5c2067abe9ae22eca98f63e690d73585e464c7215837037ceaddb6236821d3",
+            }
+        ),
+    )
+    validate_cli_event(quality_event, validators["event"], "PHP quality event")
+    validate_cli_run(dry_events, validators["event"], exit_code=0)
+    checks.extend(
+        [
+            (
+                "a payload field the event schema does not list",
+                lambda: validate_cli_event(
+                    clone_and_mutate(quality_event, lambda value: value["payload"].update({"qualityMs": 5})),
+                    validators["event"],
+                    "PHP quality event",
+                ),
+            ),
+            (
+                "PHP quality policy digest that is not lowercase SHA-256",
+                lambda: validate_cli_event(
+                    clone_and_mutate(quality_event, lambda value: value["payload"].update({"policySha256": "E3" * 32})),
+                    validators["event"],
+                    "PHP quality event",
+                ),
+            ),
+            (
+                "PHP quality report digest that is not a string",
+                lambda: validate_cli_event(
+                    clone_and_mutate(quality_event, lambda value: value["payload"].update({"reportSha256": 7})),
+                    validators["event"],
+                    "PHP quality event",
+                ),
+            ),
+            (
+                "a run that does not end with command-completed",
+                lambda: validate_cli_run(dry_events[:-1], validators["event"]),
+            ),
+            (
+                "a run whose command-completed exit code is not the process's",
+                lambda: validate_cli_run(dry_events, validators["event"], exit_code=6),
+            ),
+            (
+                "a run whose sequence skips a number",
+                lambda: validate_cli_run(
+                    dry_events[:1]
+                    + [
+                        clone_and_mutate(item, lambda value: value.update({"sequence": int(value["sequence"]) + 1}))
+                        for item in dry_events[1:]
+                    ],
+                    validators["event"],
+                ),
+            ),
+            (
+                "a run with two command-completed events",
+                lambda: validate_cli_run(
+                    resequence_events([copy.deepcopy(item) for item in dry_events + dry_events[-1:]]),
+                    validators["event"],
+                ),
+            ),
+            (
+                "a run that mixes two run ids",
+                lambda: validate_cli_run(
+                    dry_events[:-1] + [clone_and_mutate(dry_events[-1], lambda value: value.update({"runId": "run/other"}))],
+                    validators["event"],
+                ),
+            ),
+            (
+                "an event that names a folder of the machine that ran the command",
+                lambda: validate_cli_event(
+                    clone_and_mutate(quality_event, lambda value: value["payload"].update({"reason": "gate ran in /build/agent-7/stage"})),
+                    validators["event"],
+                    "PHP quality event",
+                    ("/build/agent-7",),
+                ),
+            ),
+            (
+                "a run with a line that is not a JSON object",
+                lambda: validate_cli_run(dry_events[:1] + [["command-completed"]] + dry_events[1:], validators["event"]),
+            ),
+            (
+                "a compiler error's source outside the project that is not below a named root",
+                lambda: validate_cli_event(
+                    clone_and_mutate(
+                        next(item for item in dev_events if item["event"] == "diagnostic"),
+                        lambda value: value["payload"]["diagnostic"].update(
+                            {
+                                "errors": [
+                                    {
+                                        "message": "Int should be String",
+                                        "source": {"path": "haxe/std/StdTypes.hx", "origin": "external", "line": 1},
+                                    }
+                                ]
+                            }
+                        ),
+                    ),
+                    validators["event"],
+                    "diagnostic event",
                 ),
             ),
         ]

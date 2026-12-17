@@ -329,6 +329,12 @@
         "serverCompatibilityDigest": {
           "$ref": "#/$defs/sha256"
         },
+        "policySha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "reportSha256": {
+          "$ref": "#/$defs/sha256"
+        },
         "serviceId": {
           "$ref": "#/$defs/stableId"
         },

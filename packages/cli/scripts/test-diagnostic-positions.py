@@ -47,10 +47,11 @@ after the package line), so edits to the example cannot move them.
 Each expected position is written here by hand from the source line the case
 writes (Haxe counts columns from 1, in code points, a tab as one column, and
 the end column is the one after the range). The JSON diagnostic must carry
-that position in `source`, and its notes their own positions, pass the closed
-validator for schemas/cli-event.schema.json and the path rules of
-scripts/project-cli/test-contract.py (no absolute path: a standard-library
-file is `<haxe-std>/...`). No string of any JSON event of the run, its
+that position in `source`, and its notes their own positions. Every event of
+the run must pass `validate_cli_run` of scripts/project-cli/test-contract.py:
+the closed validator for schemas/cli-event.schema.json and the path rules of
+each source (no absolute path: a standard-library file is `<haxe-std>/...`).
+No string of any JSON event of the run, its
 `message`, `problem`, `errors`, notes and remediations included, may hold an
 absolute path, the home folder or the test's temporary folder: the paths in
 a message are named as `source` names them. The terminal output must be
@@ -368,17 +369,16 @@ class Checks:
         diagnostics = [event for event in events if event.get("event") == "diagnostic"]
         if json_run.returncode != 6:
             problems.append(f"wphx check --json exited {json_run.returncode}, expected 6")
+        # Every event of the run: the closed schema, no machine path, the path rules of each source, the run's order.
+        try:
+            self.contract.validate_cli_run(events, self.validator, exit_code=json_run.returncode, machine_roots=self.machine_roots)
+        except self.contract.ContractError as error:
+            problems.append(f"the events fail the event contract: {error}")
         if len(diagnostics) != 1:
             problems.append(f"expected one diagnostic event, found {len(diagnostics)}")
         else:
             event = diagnostics[0]
             diagnostic = event["payload"]["diagnostic"]
-            try:
-                self.validator.validate(event)
-                for located in [diagnostic["source"]] + [note["source"] for note in diagnostic.get("notes", []) if "source" in note]:
-                    self.contract.validate_diagnostic_source(located)
-            except Exception as error:  # the contract module's ContractError
-                problems.append(f"the diagnostic event fails the schema or the path rules: {error}")
             if event["stage"] != stage or diagnostic["code"] != code:
                 problems.append(f"diagnostic is {diagnostic['code']} at {event['stage']}, expected {code} at {stage}")
             if diagnostic.get("source") != expected_source:
@@ -390,11 +390,6 @@ class Checks:
             for field, value in (expected_fields or {}).items():
                 if diagnostic.get(field) != value:
                     problems.append(f"{field} is {diagnostic.get(field)!r}, expected {value!r}")
-        for item in events:
-            try:
-                self.contract.validate_no_machine_paths(item, f"event {item.get('sequence')} ({item.get('event')})", self.machine_roots)
-            except Exception as error:  # the contract module's ContractError
-                problems.append(str(error))
         if human_run.returncode != 6:
             problems.append(f"wphx check exited {human_run.returncode}, expected 6")
         lines = human_run.stderr.splitlines()

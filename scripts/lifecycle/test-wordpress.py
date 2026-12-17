@@ -132,13 +132,11 @@ def reject_tampered_plans(runtime: plugin_production.Runtime, project: Path) -> 
         for before, after, message in PLAN_TAMPERING:
             call = f"lifecycle.probe.Tamper.install('{before}', '{after}')"
             source_path.write_text(original.replace("final class Site {", f"@:build({call})\nfinal class Site {{"))
-            result = runtime.invoke(["build", "--project", str(project), "--json"], 6)
-            diagnostics = [
-                event["payload"]["diagnostic"] for event in map(json.loads, result.stdout.splitlines()) if event.get("event") == "diagnostic"
-            ]
+            documents = runtime.command(project, "build", expected=6)
+            diagnostics = [event["payload"]["diagnostic"] for event in documents if event.get("event") == "diagnostic"]
             require(
                 [(item["code"], item["message"]) for item in diagnostics] == [("WPHX3301", message)],
-                f"the rewritten plan {before!r} was not refused as expected:\n{result.stdout}\n{result.stderr}",
+                f"the rewritten plan {before!r} was not refused as expected:\n{json.dumps(documents, indent=1)}",
             )
             require(plugin_settings.tree(project / "build") == published, f"the rewritten plan {before!r} changed the published plugin")
     finally:

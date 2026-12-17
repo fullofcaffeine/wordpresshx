@@ -122,6 +122,7 @@ each server request typed.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import re
@@ -136,6 +137,7 @@ import time
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parents[1]
+REPOSITORY = PACKAGE.parents[1]
 SLUG = "warm-check"
 SOURCE = Path("src/warm/check")
 OUTPUT = Path("build/wordpress")
@@ -238,14 +240,38 @@ PRIVATE_ENTRY = "wordpresshx.privateentry.Entry"
 CALL_END = "call-ended"
 
 
+def load_contract():
+    """scripts/project-cli/test-contract.py, for its closed schema validator and event checks."""
+    spec = importlib.util.spec_from_file_location("project_cli_contract", REPOSITORY / "scripts/project-cli/test-contract.py")
+    if spec is None or spec.loader is None:
+        raise SystemExit("cannot load scripts/project-cli/test-contract.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+# Every event that a Session reads must pass the closed event schema and the event checks of test-contract.py.
+CONTRACT = load_contract()
+EVENT_VALIDATOR = CONTRACT.ClosedSchemaValidator(json.loads((REPOSITORY / "schemas/cli-event.schema.json").read_text()))
+
+
 class Session:
-    """`wphx dev --services=none --json`, with its event stream read in the background."""
+    """`wphx dev --services=none --json`, with its event stream read in the background.
+
+    Each stdout line must be an event that passes `validate_cli_event` of scripts/project-cli/test-contract.py: the
+    closed event schema and no absolute path of this machine, the home folder or the project. `wait_for` and `stop`
+    raise the contract's ContractError, not the SystemExit of a timeout, once a line does not. A session may end
+    with SIGKILL, so the run as a whole (its order and final exit code) is checked by the scaffold DevSession and the
+    dev-loop test, not here."""
 
     def __init__(self, executable: list[str], project: Path, environment: dict[str, str]) -> None:
         self.events: list[dict[str, object]] = []
         # When each event arrived (time.monotonic()), by index.
         self.arrivals: list[float] = []
         self.errors: list[str] = []
+        # Why each event that fails the event contract fails it.
+        self.invalid: list[str] = []
+        self.roots = (str(Path.home()), str(project), str(project.resolve()))
         self.condition = threading.Condition()
         self.process = subprocess.Popen(
             executable + ["dev", "--services=none", "--json"],
@@ -256,7 +282,8 @@ class Session:
             stderr=subprocess.PIPE,
             start_new_session=True,
         )
-        threading.Thread(target=self._read, daemon=True).start()
+        self.reader = threading.Thread(target=self._read, daemon=True)
+        self.reader.start()
         threading.Thread(target=self._read_errors, daemon=True).start()
 
     def _read(self) -> None:
@@ -266,6 +293,13 @@ class Session:
                 value = json.loads(line)
             except json.JSONDecodeError:
                 value = {"event": "unparsed", "text": line}
+                self.invalid.append(f"stdout line {len(self.events) + 1} is not JSON: {line[:200]!r}")
+            else:
+                try:
+                    location = CONTRACT.cli_event_location(value, len(self.events) + 1)
+                    CONTRACT.validate_cli_event(value, EVENT_VALIDATOR, location, self.roots)
+                except CONTRACT.ContractError as error:
+                    self.invalid.append(str(error))
             with self.condition:
                 self.events.append(value)
                 self.arrivals.append(time.monotonic())
@@ -280,6 +314,7 @@ class Session:
         deadline = time.monotonic() + timeout
         with self.condition:
             while True:
+                self.fail_on_invalid_events()
                 for index in range(after, len(self.events)):
                     if predicate(self.events[index]):
                         return index
@@ -307,14 +342,22 @@ class Session:
                 return outcome
             outcome = self.wait_for(lambda value: value.get("event") in ("build-published", "build-retained"), later[0])
 
+    def fail_on_invalid_events(self) -> None:
+        if self.invalid:
+            raise CONTRACT.ContractError("wphx dev --json printed events that fail the event contract:\n" + "\n".join(self.invalid))
+
     def stop(self) -> int:
         if self.process.poll() is None:
             os.killpg(self.process.pid, signal.SIGINT)
         try:
-            return self.process.wait(timeout=60)
+            status = self.process.wait(timeout=60)
         except subprocess.TimeoutExpired:
             os.killpg(self.process.pid, signal.SIGKILL)
-            return self.process.wait()
+            status = self.process.wait()
+        # The last events, such as command-completed, are read once the process has ended.
+        self.reader.join(timeout=5)
+        self.fail_on_invalid_events()
+        return status
 
 
 def without_quality_gate(manifest: dict[str, object]) -> dict[str, object]:

@@ -413,6 +413,14 @@ def main() -> None:
                 problems.append(f"wphx dev exited {status}, expected 130")
             elif elapsed > INTERRUPT_LIMIT_S:
                 problems.append(f"wphx dev took {elapsed:.1f} s to exit, more than {INTERRUPT_LIMIT_S:.0f} s")
+            # Every event of the interrupted session passes the event contract, and the run ends with its exit status.
+            second.reader.join(timeout=5)
+            problems.extend(second.invalid)
+            if status is not None and not second.invalid:
+                try:
+                    warm.CONTRACT.validate_cli_run(second.events, warm.EVENT_VALIDATOR, exit_code=status, machine_roots=second.roots)
+                except warm.CONTRACT.ContractError as error:
+                    problems.append(str(error))
             if not any(
                 value.get("event") == "diagnostic" and value.get("payload", {}).get("diagnostic", {}).get("code") == "WPHX2105"
                 for value in second.events

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 import queue
@@ -22,7 +23,6 @@ from typing import Callable
 
 ROOT = Path(__file__).resolve().parents[2]
 PROJECT_FIXTURE = ROOT / "fixtures" / "project-cli" / "project"
-EVENT_SCHEMA = json.loads((ROOT / "schemas" / "cli-event.schema.json").read_text())
 NODE_IMAGE = (
     "docker.io/library/node@sha256:"
     "b04ce4ae4e95b522112c2e5c52f781471a5cbc3b594527bcddedee9bc48c03a0"
@@ -39,6 +39,19 @@ OWNED_PATHS = (
     Path("dist/wordpress-hx-build.json"),
     Path("dist/wordpress-hx.zip"),
 )
+
+
+def load_contract():
+    """scripts/project-cli/test-contract.py, for its closed schema validator and event checks."""
+    spec = importlib.util.spec_from_file_location("project_cli_contract", ROOT / "scripts/project-cli/test-contract.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+CONTRACT = load_contract()
+EVENT_VALIDATOR = CONTRACT.ClosedSchemaValidator(json.loads((ROOT / "schemas" / "cli-event.schema.json").read_text()))
 
 
 def canonical(value: object, *, newline: bool = False) -> bytes:
@@ -956,20 +969,10 @@ class LocalDevSession(DevSession):
 def validate_event_stream(
     events: list[dict[str, object]], *, expected_exit: int = 130
 ) -> None:
-    assert events
-    assert [event["sequence"] for event in events] == list(range(1, len(events) + 1))
-    assert len({event["runId"] for event in events}) == 1
-    allowed_payload = set(EVENT_SCHEMA["$defs"]["payload"]["properties"])
-    for event in events:
-        assert event["command"] == "dev"
-        assert event["event"] in EVENT_SCHEMA["properties"]["event"]["enum"]
-        assert event["stage"] in EVENT_SCHEMA["properties"]["stage"]["enum"]
-        assert event["status"] in EVENT_SCHEMA["properties"]["status"]["enum"]
-        assert set(event["payload"]) <= allowed_payload
-        assert isinstance(event["elapsedMs"], int) and event["elapsedMs"] >= 0
-    assert events[0]["event"] == "command-started"
-    assert events[-1]["event"] == "command-completed"
-    assert events[-1]["payload"]["exitCode"] == expected_exit
+    """One complete `wphx dev --json` run: `validate_cli_run` of test-contract.py checks each event against the closed
+    event schema and the machine-path rule, and the run's order and exit code."""
+    CONTRACT.validate_cli_run(events, EVENT_VALIDATOR, exit_code=expected_exit)
+    assert {event["command"] for event in events} == {"dev"}
 
 
 def run_bounded(runtime: Path, evidence: Path, project_name: str) -> None:
