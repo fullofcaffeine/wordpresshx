@@ -60,9 +60,7 @@ The steps, in order:
 10. the settings class: a default, 11. a label, 12. a new field;
 13. a comment in a test (unchanged), 14. a type error in it, then 15. its fix
     (unchanged);
-16. a markup package with a server HXX hook callback. Its reflaxe.php
-    compile reads more of the source than its tokens, so from here on wphx
-    dev compiles every save, also the comment saves below;
+16. a markup package with a server HXX hook callback;
 17. an asset again (unchanged). A server that reused the markup class would
     find it extern, which the boundary check made it after the earlier
     typing, and would refuse it as a hook callback;
@@ -80,27 +78,28 @@ The steps, in order:
     compile in the background; the test waits for that compile (a `haxe` on
     PATH that writes a plan) to end, and wphx dev must keep its server and
     print no `WPHX2104`;
-23. the server's typing folder made read-only, then a comment (unchanged):
-    the server's typing compile cannot write its plan and fails with an error
+23. the server's typing folder made read-only, then a space before a
+    comment (unchanged; whitespace outside a comment, so wphx dev compiles
+    it, as in the steps below that name a space): the server's typing compile cannot write its plan and fails with an error
     that the source does not have. `wphx dev` must report it, then find it
     wrong with its background direct compile, warn once (`WPHX2104`), drop
     the server and build again directly, publishing what a cold build
-    publishes; 24. a comment, on the new server that `wphx dev` must start;
+    publishes; 24. a space, on the new server that `wphx dev` must start;
 25. the server's working directory removed (the private PHP compile's
     `work` folder, where the last request of each build leaves it), then a
-    comment (unchanged). That server answers every request with status 0 and
+    space (unchanged). That server answers every request with status 0 and
     no output, so its typing request writes no plan; `wphx dev` must compile
     directly, warn once (`WPHX2104`) and publish what a cold build publishes,
-    not a project without its plugin; 26. a comment, on a new server;
+    not a project without its plugin; 26. a space, on a new server;
 27. the server's working directory and `WordPress.plugin` removed in one
     save: the direct compile also writes no plan, so `wphx dev` publishes the
     project without its plugin, as a cold build does, and still drops the
     server (`WPHX2100`), which never showed that it compiled; 28.
     `WordPress.plugin` restored, on a new server;
-29. the server's private directory removed, then a comment (unchanged):
+29. the server's private directory removed, then a space (unchanged):
     `wphx dev` must warn once (`WPHX2100`), compile directly and publish what
-    a cold build publishes; 30. a comment, on a new server again;
-31. the compile server is stopped, then a comment (unchanged): `wphx dev`
+    a cold build publishes; 30. a space, on a new server again;
+31. the compile server is stopped, then a space (unchanged): `wphx dev`
     starts a new server in a new private directory. In every other step it
     must keep its server; a new one would start with an empty cache and hide
     what the step checks.
@@ -801,23 +800,24 @@ class Checks:
                 # The server's typing compile can no longer write its plan, so it fails with an error that the source does
                 # not have; a direct compile writes its plan in a new temporary directory and passes.
                 (wrong_session / "typing").chmod(0o500)
-                replace(source / "Pantry.hx", "// note 1", "// note 2")
+                # A space before the comment, outside it: wphx dev compiles the save (a comment's text alone it would not).
+                replace(source / "Pantry.hx", "// note 1", " // note 2")
 
             self.step(session, "the server reports a typing error the source does not have", break_plan_folder, dropped="WPHX2104", wrong=True, unchanged=True)
             # wphx dev could not remove that read-only folder with the dropped server's directory; that is the test's doing.
             (wrong_session / "typing").chmod(0o700)
             shutil.rmtree(wrong_session, ignore_errors=True)
-            self.step(session, "a comment on a new compile server", lambda: replace(source / "Pantry.hx", "// note 2", "// note 3"), fresh=REQUEST_KINDS, new_server=True, unchanged=True)
+            self.step(session, "a space on a new compile server", lambda: replace(source / "Pantry.hx", "// note 2", " // note 3"), fresh=REQUEST_KINDS, new_server=True, unchanged=True)
 
             def break_working_directory() -> None:
                 # The private PHP compile, the last request of each build, leaves the server's working directory here.
                 # Without it, Haxe 4.3.7 answers every request with status 0 and no output: the typing request then
                 # writes no plan, as if the project had no plugin.
                 shutil.rmtree(self.session_root() / "private/work")
-                replace(source / "Pantry.hx", "// note 3", "// note 4")
+                replace(source / "Pantry.hx", "// note 3", " // note 4")
 
-            self.step(session, "the server's working directory removed, then a comment", break_working_directory, dropped="WPHX2104", unchanged=True)
-            self.step(session, "a comment on another new compile server", lambda: replace(source / "Pantry.hx", "// note 4", "// note 5"), fresh=REQUEST_KINDS, new_server=True, unchanged=True)
+            self.step(session, "the server's working directory removed, then a space", break_working_directory, dropped="WPHX2104", unchanged=True)
+            self.step(session, "a space on another new compile server", lambda: replace(source / "Pantry.hx", "// note 4", " // note 5"), fresh=REQUEST_KINDS, new_server=True, unchanged=True)
 
             with_plugin = (source / "Site.hx").read_text(encoding="utf-8")
 
@@ -834,10 +834,10 @@ class Checks:
 
             def remove_session() -> None:
                 shutil.rmtree(self.session_root())
-                replace(source / "Pantry.hx", "// note 5", "// note 6")
+                replace(source / "Pantry.hx", "// note 5", " // note 6")
 
-            self.step(session, "the server's private directory removed, then a comment", remove_session, dropped="WPHX2100", unchanged=True)
-            self.step(session, "a comment on a fourth compile server", lambda: replace(source / "Pantry.hx", "// note 6", "// note 7"), fresh=REQUEST_KINDS, new_server=True, unchanged=True)
+            self.step(session, "the server's private directory removed, then a space", remove_session, dropped="WPHX2100", unchanged=True)
+            self.step(session, "a space on a fourth compile server", lambda: replace(source / "Pantry.hx", "// note 6", " // note 7"), fresh=REQUEST_KINDS, new_server=True, unchanged=True)
 
             started = len(session.events)
 
@@ -847,9 +847,9 @@ class Checks:
                 session.wait_for(
                     lambda value: value.get("event") == "diagnostic" and value["payload"].get("diagnostic", {}).get("code") == "WPHX2100", started
                 )
-                replace(source / "Pantry.hx", "// note 7", "// note 8")
+                replace(source / "Pantry.hx", "// note 7", " // note 8")
 
-            self.step(session, "a comment after the compile server stopped", stop_then_edit, fresh=REQUEST_KINDS, new_server=True, unchanged=True)
+            self.step(session, "a space after the compile server stopped", stop_then_edit, fresh=REQUEST_KINDS, new_server=True, unchanged=True)
         finally:
             # A request names the directory as written (/var/...) and as its working directory (/private/var/... on macOS).
             directories = sorted(

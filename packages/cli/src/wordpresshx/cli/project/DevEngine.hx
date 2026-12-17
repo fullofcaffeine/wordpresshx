@@ -75,7 +75,7 @@ class DevEngine {
 	/**
 		`CommentBlindInputs.identity` of the inputs of the live generation,
 		or null: before the first successful build, after a failed one, or
-		when the last build ran an editor or markup compile. A save whose
+		when the last build published a project without a plugin. A save whose
 		inputs have the same identity changed only line comments, and its
 		build stands on the live generation (ProjectBuild.commentsOnly).
 	**/

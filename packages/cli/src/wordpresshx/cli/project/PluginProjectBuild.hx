@@ -64,9 +64,10 @@ class PluginProjectBuild {
 		PluginBuildPublisher.plan(context, phpEmission);
 		events.stageCompleted(ProjectBuild.STAGES[3], payload());
 		events.stageStarted(ProjectBuild.STAGES[4], payload());
+		// Only a build that may publish keeps the gate's cache in the project: check and dry runs write nothing there.
+		final publishing = publish && !dryRun;
 		final qualityPlan = development
-			&& publish
-			&& !dryRun ? PluginPhpQuality.planForDevelopment(context, phpEmission) : Checked(PluginPhpQuality.validate(context, phpEmission));
+			&& publishing ? PluginPhpQuality.planForDevelopment(context, phpEmission) : Checked(PluginPhpQuality.validate(context, phpEmission, publishing));
 		final quality:Null<PluginPhpQualityResult> = switch qualityPlan {
 			case Checked(checked):
 				events.stageCompleted(ProjectBuild.STAGES[4], CliJson.object([
@@ -91,7 +92,6 @@ class PluginProjectBuild {
 			case Checked(_): null;
 		};
 		final phpStage = PluginPhpQuality.stageIdentity(phpEmission);
-		final commentBlind = editor == null && PluginCompilationRegistry.markup(context.bootstrap.root) == null;
 		final emission = if (editor == null) {
 			events.stageSkipped(ProjectBuild.STAGES[5], "plugin declares no blocks and no editor entries", mode);
 			phpEmission;
@@ -150,7 +150,7 @@ class PluginProjectBuild {
 					reload: false,
 					deferredQuality: deferredQuality,
 					phpStage: phpStage,
-					commentBlind: commentBlind
+					commentBlind: true
 				};
 			case _:
 		}
@@ -172,7 +172,7 @@ class PluginProjectBuild {
 			reload: change.match(PluginFilesChanged),
 			deferredQuality: deferredQuality,
 			phpStage: phpStage,
-			commentBlind: commentBlind
+			commentBlind: true
 		};
 	}
 
