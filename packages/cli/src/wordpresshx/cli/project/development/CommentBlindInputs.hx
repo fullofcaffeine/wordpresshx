@@ -45,7 +45,7 @@ import wordpresshx.cli.project.development.HaxeLineComments.HaxeCommentScan;
 	  entry or `MacroType` (also in its inline markup), a string that the
 	  markup parser reads (`@:markup "..."`, `BrowserHxx.lower("...")`),
 	  whose escapes could hide either, or a file that the
-	  scan cannot classify and whose text holds one of them or a `#` (it
+	  scan cannot classify and whose text holds one of them or `#if` (it
 	  might hold `#if macro`). The bootstrap HXML, which could add one, is
 	  checked byte for byte against what wphx writes before every compile
 	  (ScaffoldProjection), and its bytes are in the identity;

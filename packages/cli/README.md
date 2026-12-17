@@ -503,18 +503,24 @@ cannot be sure that only comment text changed:
   text, comments included, part of the markup), with a string that the
   markup parser reads (`@:markup "..."`, `BrowserHxx.lower("...")`, whose
   escapes could spell an import or a macro), or with a file that holds
-  bytes that are not UTF-8, or a `#if` or another `#` directive, which
-  could hide a macro: every save is built;
+  bytes that are not UTF-8, or `#if`, which could hide a macro: every save
+  is built;
 - a file the comment scan cannot classify: a `<` where Haxe could read
-  either a comparison or inline markup (after `>`, `}` or metadata, or a
-  variable right before a name, as in `a<b`), markup whose tag names hold
-  a letter outside ASCII, or a line break made of a lone `\r`. That file
-  stands for its bytes, so any change to it is built;
+  either a comparison or inline markup (after `>`, `}` or metadata, or
+  after a lowercase word such as a variable in `i < n`, which the scan
+  cannot tell from a keyword), another `#` directive such as `#line`,
+  markup whose tag names hold a letter outside ASCII, or a line break made
+  of a lone `\r`. That file stands for its bytes, so any change to it is
+  built;
 - the first save after a failed build.
 
 One limit: the typing compile runs in the project root, which Haxe searches
 for modules, so a macro module outside the source and test roots is not
-seen by this rule (nor watched by `wphx dev`).
+seen by this rule (nor watched by `wphx dev`). Another known risk: the rule
+finds a macro by the words in the project's own text, so a macro of a
+third-party library that a project reaches without them (for example a
+library interface with `@:autoBuild` that a project class implements), and
+that reads raw source text, would not be detected.
 
 `packages/cli/scripts/test-dev-comment-saves.py` checks each kind of save
 against a cold `wphx build`, and `packages/cli/scripts/test-warm-editor.py

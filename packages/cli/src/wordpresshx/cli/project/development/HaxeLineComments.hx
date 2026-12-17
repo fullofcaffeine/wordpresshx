@@ -99,16 +99,15 @@ private enum Previous {
 	after an operator or punctuation, `:`, `->`, `=>`, the head of `if`,
 	`while`, `for`, `catch` or a function, and the keywords `return`,
 	`throw`, `else`, `do`, `try`, `in`, `case`, `switch` and `inline`. A
-	`<` is a comparison or type parameters after an identifier with a
-	capital letter, a literal, `]`, a `)` that closes an expression, a field
-	name, and the name of a function being declared. After any other
-	lowercase word (a variable, or a keyword that the list leaves out), `<` is a
-	comparison only when no markup name can follow it: such markup would
-	have an empty name, which Haxe refuses when no macro processes it ("Markup
-	literals must be processed by a macro"), and which the markup parser of
-	server and browser HXX (tink_hxx 0.25.1, Parser.parseChild) refuses too,
-	because a `<` must be followed by a name, `>` or `!--` there. Every other
-	`<` makes the file Unclassified.
+	`<` is a comparison or type parameters only where no expression can
+	start: after an identifier with a capital letter, a literal, `]`, a `)`
+	that closes an expression, a field name, `this`, `null`, `true`,
+	`false`, and the name of a function being declared, which needs the
+	`function` keyword right before it (a metadata name such as `@function`
+	is not that keyword). Every other `<` makes the file Unclassified, also
+	after any other lowercase word: a variable (`i < n`), but possibly a
+	keyword that the lists here do not name. Whenever the scan is not sure,
+	it takes the side on which the file stands for its own bytes.
 
 	Whatever the scan cannot classify with certainty makes the file
 	Unclassified, and wphx dev then builds it as usual:
@@ -135,6 +134,38 @@ class HaxeLineComments {
 
 	/** The keywords that an expression follows, and so markup may: `return <b/>` (grammar.mly, `expr`, and `in` in `expr_next`). */
 	static final EXPRESSION_KEYWORDS = ["return", "throw", "else", "do", "try", "in", "case", "switch", "inline"];
+
+	/** The keywords that are values, which a binary operator may follow (grammar.mly, `expr`: `expr_next` after them). */
+	static final VALUE_KEYWORDS = ["this", "null", "true", "false"];
+
+	/** Other keywords: none of them can be the name of a declared function (`function new` can, so it is not here). */
+	static final OTHER_KEYWORDS = [
+		"var",
+		"final",
+		"macro",
+		"break",
+		"continue",
+		"default",
+		"class",
+		"interface",
+		"enum",
+		"abstract",
+		"typedef",
+		"extends",
+		"implements",
+		"import",
+		"using",
+		"package",
+		"static",
+		"public",
+		"private",
+		"override",
+		"dynamic",
+		"extern",
+		"operator",
+		"overload",
+		"is"
+	];
 
 	/**
 		A macro by name (the `macro` keyword, also in `haxe.macro`,
@@ -177,6 +208,15 @@ class HaxeLineComments {
 		return EXPRESSION_KEYWORDS.indexOf(word) >= 0;
 	}
 
+	public static inline function isValueKeyword(word:String):Bool {
+		return VALUE_KEYWORDS.indexOf(word) >= 0;
+	}
+
+	/** Whether `word` is a keyword that this scan names, other than `new`. */
+	public static function isNamedKeyword(word:String):Bool {
+		return isExpressionKeyword(word) || isValueKeyword(word) || isParenthesizedHead(word) || OTHER_KEYWORDS.indexOf(word) >= 0;
+	}
+
 	/** Whether `text` names a macro or gives a string to the markup parser (MACRO_TEXT). The scan checks the text of inline markup with it. */
 	public static function namesMacro(text:String):Bool {
 		return MACRO_TEXT.match(text);
@@ -186,13 +226,16 @@ class HaxeLineComments {
 		return MARKUP_READERS.indexOf(word) >= 0;
 	}
 
+	/** Conditional compilation, which could hide a macro (`#if macro`); Haxe's lexer takes a directive name right after `#` (lexer.ml). */
+	static final CONDITIONAL = ~/#(?:if|elseif)\b/;
+
 	/**
 		Whether the raw `text` of a file that the scan cannot classify could
-		hold a macro where the scan stopped: a `#` (`#if macro`), or a macro
-		by name (`namesMacro`).
+		hold a macro where the scan stopped: `#if` or `#elseif` (`#if macro`),
+		or a macro by name (`namesMacro`).
 	**/
 	public static function mayHoldMacro(text:String):Bool {
-		return text.indexOf("#") >= 0 || namesMacro(text);
+		return CONDITIONAL.match(text) || namesMacro(text);
 	}
 
 	/**
@@ -218,7 +261,11 @@ private class LineCommentScanner {
 	/** 1 after `@`, 2 after `@:`; 0 otherwise. */
 	var metadata = 0;
 
-	/** The last identifier, while it is the last token (empty otherwise): `function` makes the next one a declared name. */
+	/**
+		The last token, while it is a lowercase word that is not a metadata or
+		field name (`previous` is Word), and empty otherwise: the keyword
+		`function` makes the next identifier a declared name.
+	**/
 	var lastWord = "";
 
 	/** For each open `(`: what its `)` is (Value: it ends an expression; Other: an expression starts after it; Unknown). */
@@ -333,14 +380,18 @@ private class LineCommentScanner {
 			} else if (previous.match(Dot)) {
 				// A field name, which may be a keyword (`x.new`): an expression ends with it.
 				previous = Value;
-			} else if (wordBefore == "function") {
+			} else if (previous.match(Word) && wordBefore == "function") {
+				// A keyword is no function name (`function new` is): never take one for a name, after which `<` is no markup.
+				if (HaxeLineComments.isNamedKeyword(word)) {
+					return "a keyword right after function";
+				}
 				previous = DeclaredName;
 			} else if (code >= "A".code && code <= "Z".code) {
 				previous = Value;
 			} else {
 				previous = Word;
 			}
-			lastWord = word;
+			lastWord = previous.match(Word) ? word : "";
 			return null;
 		}
 		if (isDigit(code)) {
@@ -399,7 +450,7 @@ private class LineCommentScanner {
 				final markupStarts:Null<Bool> = switch previous {
 					case Value | DeclaredName: false;
 					case Word if (HaxeLineComments.isExpressionKeyword(wordBefore)): true;
-					case Word if (!startsMarkupName(next)): false;
+					case Word if (HaxeLineComments.isValueKeyword(wordBefore)): false;
 					case Other | Colon: true;
 					case Word | MetaName | MetaDot | Dot | Closing | BraceClose | Unknown: null;
 				};
@@ -643,17 +694,6 @@ private class LineCommentScanner {
 
 	inline function at(position:Int):Int {
 		return StringTools.fastCodeAt(source, position);
-	}
-
-	/**
-		Whether `code`, right after a `<`, could start markup that builds: a
-		markup name (lexer.ml, xml_name; a letter outside ASCII is refused
-		later as a token), a fragment (`<>`), a closing tag, or an HTML
-		comment (`<!--`), which tink_hxx accepts before any tag.
-	**/
-	static function startsMarkupName(code:Int):Bool {
-		return isIdentifierPart(code) || code == ">".code || code == ":".code || code == ".".code || code == "/".code || code == "-".code
-			|| code == "$".code || code == "!".code;
 	}
 
 	static inline function isXmlNameStart(code:Int):Bool {

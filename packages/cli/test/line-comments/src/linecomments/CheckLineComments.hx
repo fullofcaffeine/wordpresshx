@@ -84,7 +84,8 @@ class CheckLineComments {
 
 		// `<` after a value is a comparison or type parameters.
 		stripped("var m:Map<String, Array<Int>> = new Map(); // c", "var m:Map<String, Array<Int>> = new Map(); //");
-		stripped("if (a < b && f() < 2 && x[0] < y && 1 < z && \"a\" < s) {} // c", "if (a < b && f() < 2 && x[0] < y && 1 < z && \"a\" < s) {} //");
+		stripped("if (o.a < b && f() < 2 && x[0] < y && 1 < z && \"a\" < s && this < t && null < n) {} // c",
+			"if (o.a < b && f() < 2 && x[0] < y && 1 < z && \"a\" < s && this < t && null < n) {} //");
 		stripped("a << 2; a <= b; a <<= 1; // c", "a << 2; a <= b; a <<= 1; //");
 		stripped("function f<T>(x:Null<T>):Array<T> { return [x]; } // c", "function f<T>(x:Null<T>):Array<T> { return [x]; } //");
 		stripped("final total = (a + b) < limit; // c", "final total = (a + b) < limit; //");
@@ -93,7 +94,10 @@ class CheckLineComments {
 		stripped("var m = new haxe.ds.StringMap<Int>(); // c", "var m = new haxe.ds.StringMap<Int>(); //");
 		stripped("x = foo(y) < z; // c", "x = foo(y) < z; //");
 		stripped("x = LIMIT<y; // a constant", "x = LIMIT<y; //");
-		stripped("x = a < -1; // c", "x = a < -1; //");
+		stripped("x = o.a < -1; // c", "x = o.a < -1; //");
+		// After a lowercase word, which may be a keyword that the scan does not name, `<` is refused, also before a space.
+		unclassified("x = a < -1;", "a < after a variable");
+		unclassified("while (i < n) i++;", "a < after a loop variable");
 
 		// A `<` right before a name after a lowercase word is refused: the word may be a keyword (they are all lowercase).
 		unclassified("x = a<b;", "a < right before a name after a variable");
@@ -103,6 +107,14 @@ class CheckLineComments {
 		unclassified("x = a <1;", "a < right before a digit after a variable");
 		unclassified("x = foo <!-- // c -->;", "an HTML comment, which tink_hxx accepts, after a lowercase word");
 		unclassified("function <T>(x:T) return x;", "type parameters after function");
+		// A metadata name is no `function` keyword: the next word is no declared name, and markup after `return` stays text.
+		stripped("@function return <p>Chef says // zero</p>; // c", "@function return <p>Chef says // zero</p>; //");
+		stripped("@:function return <p>Chef says // zero</p>; // c", "@:function return <p>Chef says // zero</p>; //");
+		stripped("@:a.function return <p>Chef says // zero</p>; // c", "@:a.function return <p>Chef says // zero</p>; //");
+		stripped("@function(1) return <p>Chef says // zero</p>; // c", "@function(1) return <p>Chef says // zero</p>; //");
+		stripped("x.function return <p>// zero</p>; // c", "x.function return <p>// zero</p>; //");
+		unclassified("function return <p>// zero</p>;", "a keyword right after function");
+		stripped("function new<T>() {} // c", "function new<T>() {} //");
 		stripped("final ok = f(x) < 2 && g() < y; // c", "final ok = f(x) < 2 && g() < y; //");
 		stripped("x = s.length < 3 && a.b<c; // c", "x = s.length < 3 && a.b<c; //");
 		stripped("x = y.in<z; // a keyword as a field name", "x = y.in<z; //");
@@ -207,7 +219,9 @@ class CheckLineComments {
 
 		// The raw-text checks of CommentBlindInputs: a file that the scan cannot classify could hold a macro where it stopped,
 		// and a file that imports markup splices another file's text, comments included.
-		check("a # could hide a macro", HaxeLineComments.mayHoldMacro("var s = \"#fff\"; x = a<b;"));
+		check("#if could hide a macro", HaxeLineComments.mayHoldMacro("x = a<b;\n#if php\nclass A {}\n#end"));
+		check("#elseif too", HaxeLineComments.mayHoldMacro("x = a<b; #elseif(js)"));
+		check("a # in text hides none", !HaxeLineComments.mayHoldMacro("var s = \"#fff\"; x = a<b; // see #12 #iffy"));
 		check("macro could be one", HaxeLineComments.mayHoldMacro("x = a<b; // macro"));
 		check("haxe.macro names one", HaxeLineComments.mayHoldMacro("x = a<b; haxe.macro.Context.error();"));
 		check("@ :build names one", HaxeLineComments.mayHoldMacro("@ : build(B.b()) class A {} x = a<b;"));
