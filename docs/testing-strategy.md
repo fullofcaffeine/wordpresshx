@@ -350,6 +350,11 @@ with a build on 22.17.0, byte for byte, and checks that Node 22.14.0, outside
 the range, gets a warning and not a failure. Then it runs four of the `wphx
 dev` checks of the dev lanes on that Node.
 
+The `cross-platform` jobs build `wphx` and Recipe Cards on ubuntu-24.04
+(x86_64) and on macos-15 (arm64), the macOS one in another time zone and
+locale, and `cross-platform (compare)` requires every file of `build/` and
+`dist/` to have the same bytes (`scripts/examples/test-cross-platform-build.py`).
+
 ## Executable examples
 
 Examples are QA assets only at the tier they execute:
