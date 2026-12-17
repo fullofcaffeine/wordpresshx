@@ -36,6 +36,20 @@ it needed 484 to 506 MB, measured with `--memory-limit` bisection on PHP 8.4
 and on PHP 8.3 with Xdebug, which PHPStan restarts without. That is too close
 to the earlier 512M, which a CI runner exceeded.
 
+`php run.php <stage>` runs PHPStan with the system's temporary directory.
+`wphx build` and `wphx dev` call
+`php run.php <stage> --cache=<project>/.wphx/runtime/php-quality`. Then the
+runner locks that directory, copies the stage into it, and runs the same
+PHPStan commands on that copy with their temporary directory in it (named
+after the policy digest), so PHPStan's parsed stubs and compiled
+configuration stay warm. PHPStan keeps no result cache either way (it is
+given files and `--debug`), so the cache holds no verdict. A failing cached
+analysis runs once more without the cache, and that verdict counts. While
+another run holds the lock, or when the cache path holds `%` or the cache
+cannot be written, a run uses no cache. The CLI README describes the cache,
+and `scripts/php-quality/test-cache.py` checks that it never changes a
+verdict.
+
 Generated-code exceptions are versioned in `toolchain.json` and implemented by
 the three narrow rulesets, except `server-hxx-settings-intro`, which is a
 fixed inline annotation that the CLI writes before one generated statement.
