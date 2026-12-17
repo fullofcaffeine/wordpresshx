@@ -5,7 +5,8 @@ package todo.readiness.editor;
 	local to the sidebar and resets when the editor reloads. Site.hx names
 	this view in `Editor.sidebar`, which adds the sidebar, its title and its
 	entry in the editor's Options menu around it. Its text is in the site's
-	language (`tr`, with the plugin's slug as the text domain).
+	language (`tr`, with the plugin's slug as the text domain); the `comment`
+	of "Current pace" is printed before its call for translators.
 **/
 final class Runway {
 	public static function render():ReactNode {
@@ -30,7 +31,7 @@ final class Runway {
 					onChange={next -> reviewState.set(next)}
 				/>
 				<div class="wphx-readiness__priority">
-					<span>{tr("Current pace")}</span>
+					<span>{tr("Current pace", {comment: "a label before the pace, which shows in English: CALM, FOCUSED or URGENT"})}</span>
 					<strong aria-live="polite" aria-atomic>{priority}</strong>
 					<Button
 						ariaLabel={tr("Cycle publishing priority")}

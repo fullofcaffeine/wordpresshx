@@ -83,12 +83,15 @@ def pot_entries(text: str) -> dict[Message, list[str]]:
     return entries
 
 
-def make_pot(work: Path, slug: str) -> tuple[dict[Message, list[str]], str, Path]:
-    """`wp i18n make-pot` on the plugin folder `work/<slug>`: its messages, its warnings, and the POT file."""
+def make_pot(work: Path, slug: str, include: str | None = None) -> tuple[dict[Message, list[str]], str, Path]:
+    """`wp i18n make-pot` on the plugin folder `work/<slug>`, or only on its file `include`: its messages, its warnings, and the POT file."""
+    pot = work / (f"{slug}.pot" if include is None else f"{slug}-{Path(include).stem}.pot")
+    only = [] if include is None else [f"--include={include}"]
     # block.json's title and description are the plugin's own strings (its textdomain is the slug), but make-pot
     # needs the network to fetch block-i18n.json for them, and these checks run without one (wordpresshx-khj.1.67).
-    result = wp_cli(work, "i18n", "make-pot", f"/work/{slug}", f"/work/{slug}.pot", f"--domain={slug}", "--skip-block-json", "--skip-theme-json")
-    pot = work / f"{slug}.pot"
+    result = wp_cli(
+        work, "i18n", "make-pot", f"/work/{slug}", f"/work/{pot.name}", f"--domain={slug}", "--skip-block-json", "--skip-theme-json", *only
+    )
     return pot_entries(pot.read_text()), result.stderr, pot
 
 

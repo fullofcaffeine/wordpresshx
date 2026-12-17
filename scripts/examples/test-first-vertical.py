@@ -9,7 +9,9 @@ repository's pinned images and, in order:
 
 0. runs WP-CLI's `wp i18n make-pot` (the pinned wpCli212Php84 image) on the
    plugin's folder, which must find exactly the hand-written translatable
-   messages, and compiles the hand-written German translation
+   messages and translators: comments, and on the editor script alone, whose
+   cooking time must keep its translators: comment through the production
+   build, and compiles the hand-written German translation
    (recipe-cards-de_DE.po) with `wp i18n make-mo`;
 1. installs dist/recipe-cards.zip the way Plugins > Add New Plugin > Upload
    Plugin does (Plugin_Upgrader, run as the web server user) and activates it;
@@ -724,6 +726,14 @@ EDITOR_MESSAGES = {
 }
 # Only RecipeEditor's PlainText has a placeholder; the twin's TextControl has a label.
 GENERATED_EDITOR_MESSAGES = {(None, "Dish name", None)}
+# Hand-written: the translators: comment of the cooking time in the editor
+# script alone. trn writes the markup package's rule there too, the
+# placeholder and the last field of ${attributes.minutes}; the twin's
+# index.js has its own words. No other text of the edit view has a comment:
+# "Add 5 minutes" and "Vegetarian" follow the cooking time on the same line
+# of the minified script.
+COOKING_TIME = (None, "Ready in %1$d minute", "Ready in %1$d minutes")
+EDITOR_COOKING_TIME_COMMENT = {True: "translators: %1$d: minutes", False: "translators: %1$d: the cooking time in minutes"}
 
 
 def check_extraction(package: Path, scratch: Path, wordpresshx_runtime: bool) -> dict[str, object]:
@@ -765,7 +775,18 @@ def check_extraction(package: Path, scratch: Path, wordpresshx_runtime: bool) ->
         len(warnings) == expected_warnings and all('"%1$s (recipe)"' in line for line in warnings),
         f"make-pot translators: warnings differ from the expected {expected_warnings}:\n{warnings_text}",
     )
-    return {"messages": len(found), "missingTranslatorsComments": len(warnings), "pot": pot}
+    # The editor script alone, as @wordpress/scripts (webpack and terser) built it: the cooking time keeps its
+    # translators: comment, make-pot gives it to the call it leads and to no later call on the line, and warns
+    # about no text. Above, the markup package's comment on the same message would hide a missing one.
+    script = "editor/editor.js" if wordpresshx_runtime else "build/recipe/index.js"
+    script_entries, script_warnings, _ = wp_i18n.make_pot(work, SLUG, include=script)
+    script_expected = {COOKING_TIME, (None, "Vegetarian", None)} | EDITOR_MESSAGES | (GENERATED_EDITOR_MESSAGES if wordpresshx_runtime else set())
+    require(set(script_entries) == script_expected, f"make-pot found other messages in {script}: {sorted(script_entries, key=str)}")
+    for message, comments in script_entries.items():
+        expected_comments = [EDITOR_COOKING_TIME_COMMENT[wordpresshx_runtime]] if message == COOKING_TIME else []
+        require(comments == expected_comments, f"in {script}, the comments of {message[1]!r} are {comments!r}, not {expected_comments!r}")
+    require("translators:" not in script_warnings, f"make-pot warns about a missing translators: comment in {script}:\n{script_warnings}")
+    return {"messages": len(found), "missingTranslatorsComments": len(warnings), "editorScriptMessages": len(script_entries), "pot": pot}
 
 
 def make_german(scratch: Path, pot: Path, wordpresshx_runtime: bool) -> dict[str, object]:

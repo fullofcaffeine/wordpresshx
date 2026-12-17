@@ -20,7 +20,9 @@ test checks, with expected values written by hand:
   in declaration order (the store, the onLoad call, the sidebar with its
   derived name, its title translated with the slug as the text domain, and
   its post types) and nothing else, writes the same entries to its editor
-  plan, and emits no block view;
+  plan, and emits no block view; the sidebar view's tr and trn calls carry
+  the translators: comments of PANEL_COMMENTED_CALLS, each just before its
+  gettext call, and the text without values or comment has none;
   neither the entry point, the server class, nor the markup class is emitted;
   each block's block.json names the plugin's editor script;
 - an edit view outside the editor package, an edit view that is a markup
@@ -124,6 +126,18 @@ EXTENSIONS_CASES = {
     "shop.SiteOnLoadPrivate",
     "shop.SiteStoreType",
 }
+
+
+# Hand-written from shop/editor/Panel.hx and the rule of wordpresshx.I18n: the `comment` option, or each
+# placeholder with the name of its value, printed by Genes as a block comment just before the
+# gettext call (inside sprintf for a text with values). tr("Shop panel") has no values and no comment.
+PANEL_COMMENTED_CALLS = (
+    '/* translators: %1$s: shop */ __("%1$s (shop)", "shop")',
+    '/* translators: %1$d: count */ _n("%1$d item left", "%1$d items left", count, "shop")',
+    '/* translators: a button that opens the shop */ _x("Open", "verb", "shop")',
+    '/* translators: 1: shop, 2: count */ __("%1$s has %2$d items", "shop")',
+    '/* translators: the name of the shop */ __("%1$s is open", "shop")',
+)
 
 
 def lix_haxe() -> str:
@@ -275,6 +289,12 @@ def check_extensions(haxe: str, port: int, api: Path, scratch: Path) -> int:
             raise SystemExit(f"the editor extensions compile emitted {absent}: {emitted}")
     if (output / "static-block-plan.json").exists():
         raise SystemExit("the editor extensions compile wrote a block plan")
+    panel = (output / "tsx/shop/editor/Panel.tsx").read_text(encoding="utf-8")
+    for call in PANEL_COMMENTED_CALLS:
+        if panel.count(call) != 1:
+            raise SystemExit(f"Panel.tsx does not hold `{call}` once:\n{panel}")
+    if panel.count("/* translators:") != len(PANEL_COMMENTED_CALLS) or '*/ __("Shop panel"' in panel or '__("Shop panel", "shop")' not in panel:
+        raise SystemExit(f"Panel.tsx has other translators: comments than PANEL_COMMENTED_CALLS:\n{panel}")
     return len(expected_statements)
 
 

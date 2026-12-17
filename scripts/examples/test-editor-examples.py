@@ -18,7 +18,8 @@ entry given as the first argument (packages/cli/build/wphx.js), this script:
    `wphx test` must pass in the data-store example;
    `wp i18n make-pot` (WP-CLI 2.12.0, wp_i18n.py) on the sidebar example's
    plugin must find exactly SIDEBAR_MESSAGES, its title and Runway's tr
-   texts, in editor/extensions.js; the hand-written
+   texts, in editor/extensions.js, with the translators: comment of
+   SIDEBAR_COMMENTS on "Current pace" and on no other text; the hand-written
    scripts/examples/todo-readiness-de_DE.po then gets the plugin's
    references (`update-po`) and becomes that script's JSON file
    (`make-json`), named after the md5 of editor/extensions.js;
@@ -141,15 +142,25 @@ SIDEBAR_MESSAGES = {
     (None, "Cycle publishing priority", None),
     (None, "Change pace", None),
 }
+# Hand-written from Runway's tr("Current pace", {comment: ...}): the one
+# translators: comment of the script. "Cycle publishing priority" and "Change
+# pace" follow it on the same line of the minified script and have none.
+SIDEBAR_COMMENTS = {
+    (None, "Current pace", None): ["translators: a label before the pace, which shows in English: CALM, FOCUSED or URGENT"],
+}
 SIDEBAR_GERMAN_PO = ROOT / "scripts/examples/todo-readiness-de_DE.po"
 
 
 def translate_sidebar(plugin: Path, scratch: Path) -> dict[str, object]:
-    """make-pot on the sidebar plugin finds exactly SIDEBAR_MESSAGES; the German translation becomes its script's JSON file."""
+    """make-pot on the sidebar plugin finds exactly SIDEBAR_MESSAGES and SIDEBAR_COMMENTS; the German translation becomes its script's JSON file."""
     work = scratch / "sidebar-translation"
     shutil.copytree(plugin, work / "todo-readiness")
     entries, _, pot = wp_i18n.make_pot(work, "todo-readiness")
     require(set(entries) == SIDEBAR_MESSAGES, f"make-pot found other messages:\n  missing {sorted(SIDEBAR_MESSAGES - set(entries), key=str)}\n  extra {sorted(set(entries) - SIDEBAR_MESSAGES, key=str)}")
+    # Every message is in editor/extensions.js, as @wordpress/scripts (webpack and terser) built it, so these are its comments.
+    for message, comments in entries.items():
+        expected_comments = SIDEBAR_COMMENTS.get(message, [])
+        require(comments == expected_comments, f"the comments of {message[1]!r} are {comments!r}, not {expected_comments!r}")
     compiled = wp_i18n.translate(work, pot, SIDEBAR_GERMAN_PO, "todo-readiness")
     # load_script_textdomain() names a plugin script's file after the md5 of its path inside the plugin folder.
     expected = [work / "compiled" / ("todo-readiness-de_DE-" + hashlib.md5(b"editor/extensions.js").hexdigest() + ".json")]

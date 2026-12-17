@@ -2587,8 +2587,15 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "TrCommentEndsComment": (
         11,
         '"a */ b"',
-        "WPHX7856: `tr` `comment` contains `*/`, which would end the PHP comment it is printed in. Fix: Remove `*/` "
+        "WPHX7856: `tr` `comment` contains `*/`, which would end the comment it is printed in. Fix: Remove `*/` "
         "from the comment.",
+    ),
+    # U+2028 ends a line in JavaScript, where the editor package prints the comment.
+    "TrCommentLineSeparator": (
+        11,
+        '"a\\u2028b"',
+        'WPHX7855: `tr` `comment` has a line break or another control character. Fix: Write the option as one line of '
+        'text, such as `comment: "The name of a dish"`.',
     ),
     # WordPress 7.0 _load_textdomain_just_in_time() reports translations loaded
     # before after_setup_theme: a field initializer (static, instance, or a

@@ -55,18 +55,18 @@ import wordpresshx._internal.PluginErrors;
 
 	Options: `context`, a literal that tells translators which meaning a
 	short text has (`_x`, `_nx`); and `comment`, a literal for translators.
-	In the markup package, a PHP block comment that starts with
-	`translators:` is printed on its own line, with the gettext call on the
-	next, where `wp i18n make-pot` reads it and gives it to no other call:
-	the `comment`, or for a text with values, as WordPress's coding
+	The markup and editor packages print a block comment that starts with
+	`translators:` before the gettext call, where `wp i18n make-pot` reads
+	it: the `comment`, or for a text with values, as WordPress's coding
 	standards require, each placeholder and the name of its value
-	(`%1$d: minutes` for `$minutes` or `${recipe.minutes}`). Stock Haxe cannot print a comment in the private
+	(`%1$d: minutes` for `$minutes` or `${recipe.minutes}`). In the markup
+	package the PHP comment stands on its own line, with the call on the
+	next, so `make-pot` gives it to no other call. In the editor package
+	Genes prints it just before the call (`genes.LeadingComment`), the
+	production build of `@wordpress/scripts` keeps it, and `make-pot` gives
+	it to that call only. Stock Haxe cannot print a comment in the private
 	runtime, so there the `comment` is not in the PHP, and `make-pot` warns
-	about each text with values (`wordpresshx-khj.1.54`). The editor package
-	prints no comment yet either: that needs Genes' typed leading comment,
-	which is under review upstream (`wordpresshx-khj.1.70`); until then
-	`make-pot` warns about each editor text with values whose message has no
-	comment elsewhere.
+	about each text with values (`wordpresshx-khj.1.54`).
 
 	A translation that names a placeholder the text does not have, such as
 	`%2$s` where the text has one value, makes PHP 8's `sprintf` throw.
@@ -77,7 +77,8 @@ import wordpresshx._internal.PluginErrors;
 	is not a name or a chain of field reads; a value that is not a `String`
 	or an `Int`, such as a `Float` (format it as a `String` first, choosing
 	its digits), or that may be null (`Null<T>`); more than four values; an
-	option that is not a literal, or a `comment` that would end the PHP comment; a `trn`
+	option that is not a literal, or a `comment` that would end the comment
+	it is printed in or holds a line break (also U+2028 or U+2029); a `trn`
 	count that is not an `Int`, or may be null; and, in PHP, a call in a
 	static or instance field initializer or in `__init__`, which can run when
 	its class loads, before WordPress may load translations (WordPress 7.0
@@ -161,14 +162,14 @@ final class I18n {
 				value.kind == "d" ? macro Std.string(${value.expr}) : value.expr
 		];
 		if (Context.defined("reflaxe_php_profile")) {
-			final comment = parsedOptions.comment != null ? parsedOptions.comment : formatted ? translatorsComment(values) : null;
-			return markupCall(messages, countExpr, context, arguments, domain(label, position), comment == null ? null : "translators: " + comment);
+			return markupCall(messages, countExpr, context, arguments, domain(label, position), translatorsComment(parsedOptions.comment, values));
 		}
 		if (Context.defined("php")) {
 			return privateCall(messages, countExpr, context, arguments, domain(label, position));
 		}
 		if (Context.defined("js")) {
-			return editorCall(messages, countExpr, context, [for (value in values) value.expr], domain(label, position), position);
+			return editorCall(messages, countExpr, context, [for (value in values) value.expr], domain(label, position),
+				translatorsComment(parsedOptions.comment, values), position);
 		}
 		// No WordPress: the English text, as English plurals choose it.
 		final english = countExpr == null ? macro $v{messages[0]} : macro wordpresshx._internal.TextFormat.plural($countExpr, $v{messages[0]}, $v{messages[1]});
@@ -179,9 +180,13 @@ final class I18n {
 	/**
 		The editor package's call, which Genes compiles to JavaScript:
 		`@wordpress/i18n`'s `__`, `_x`, `_n` or `_nx`, and its `sprintf` for a
-		text with values, which takes an `Int` value as a number.
+		text with values, which takes an `Int` value as a number. A
+		`translators:` comment is printed as a block comment just before the
+		gettext call (Genes' `LeadingComment`), where `wp i18n make-pot` reads it
+		in the built script.
 	**/
-	static function editorCall(messages:Array<String>, count:Null<Expr>, context:Null<String>, values:Array<Expr>, domain:String, position:Position):Expr {
+	static function editorCall(messages:Array<String>, count:Null<Expr>, context:Null<String>, values:Array<Expr>, domain:String, comment:Null<String>,
+			position:Position):Expr {
 		// At the tr call's position, so a check of the typed call (a static block's save view) names the author's line.
 		final call = if (count == null) {
 			context == null ? macro @:pos(position) wordpress.hx.gutenberg.i18n.I18n.__($v{messages[0]},
@@ -190,8 +195,9 @@ final class I18n {
 			context == null ? macro @:pos(position) wordpress.hx.gutenberg.i18n.I18n._n($v{messages[0]}, $v{messages[1]}, $count,
 				$v{domain}) : macro @:pos(position) wordpress.hx.gutenberg.i18n.I18n._nx($v{messages[0]}, $v{messages[1]}, $count, $v{context}, $v{domain});
 		};
-		final all = [call].concat(values);
-		return values.length == 0 ? call : macro @:pos(position) wordpress.hx.gutenberg.i18n.I18n.sprintfValues($a{all});
+		final commented = comment == null ? call : macro @:pos(position) genes.LeadingComment.value($v{comment}, $call);
+		final all = [commented].concat(values);
+		return values.length == 0 ? commented : macro @:pos(position) wordpress.hx.gutenberg.i18n.I18n.sprintfValues($a{all});
 	}
 
 	static function privateCall(messages:Array<String>, count:Null<Expr>, context:Null<String>, arguments:Array<Expr>, domain:String):Expr {
@@ -235,16 +241,23 @@ final class I18n {
 	}
 
 	/**
-		The `translators:` comment of a text with values: each placeholder and
-		the name of the value it holds, the last field of `${a.b}`, such as
-		`%1$d: minutes` or `1: dish, 2: minutes`.
+		The `translators:` comment that the markup and editor packages print
+		before a gettext call: the author's `comment`, or for a text with
+		values, each placeholder and the name of the value it holds, the last
+		field of `${a.b}`, such as `translators: %1$d: minutes` or
+		`translators: 1: dish, 2: minutes`. Null for a text without values or
+		`comment`.
 	**/
-	static function translatorsComment(values:Array<{key:String, expr:Expr, kind:String}>):String {
-		final name = (key:String) -> key.substr(key.lastIndexOf(".") + 1);
-		if (values.length == 1) {
-			return "%1$" + values[0].kind + ": " + name(values[0].key);
+	static function translatorsComment(comment:Null<String>, values:Array<{key:String, expr:Expr, kind:String}>):Null<String> {
+		if (comment != null) {
+			return "translators: " + comment;
 		}
-		return [for (index => value in values) (index + 1) + ": " + name(value.key)].join(", ");
+		final name = (key:String) -> key.substr(key.lastIndexOf(".") + 1);
+		return switch values.length {
+			case 0: null;
+			case 1: "translators: %1$" + values[0].kind + ": " + name(values[0].key);
+			case _: "translators: " + [for (index => value in values) (index + 1) + ": " + name(value.key)].join(", ");
+		};
 	}
 
 	static function readOptions(options:Null<Expr>, label:String):{context:Null<String>, comment:Null<String>} {
@@ -259,7 +272,10 @@ final class I18n {
 				for (field in fields) {
 					final example = field.field + ": \"" + (field.field == "comment" ? "The name of a dish" : "verb") + "\"";
 					final text = switch field.expr.expr {
-						case EConst(CString(value, _)) if (value.length > 0 && !hasControl(value)): value;
+						// A comment is printed on one line, and U+2028 and U+2029 end a line in JavaScript.
+						case EConst(CString(value, _)) if (value.length > 0
+							&& !hasControl(value)
+							&& !(field.field == "comment" && breaksLine(value))): value;
 						case EConst(CString(value,
 							_)): PluginErrors.TranslationOptionText.fail("`"
 								+ label
@@ -275,7 +291,7 @@ final class I18n {
 					if (field.field == "comment" && text.indexOf("*/") >= 0) {
 						PluginErrors.TranslatorCommentEndsComment.fail("`"
 							+ label
-							+ "` `comment` contains `*/`, which would end the PHP comment it is printed in", field.expr.pos);
+							+ "` `comment` contains `*/`, which would end the comment it is printed in", field.expr.pos);
 					}
 					switch field.field {
 						case "context": context = text;
@@ -476,6 +492,11 @@ final class I18n {
 			}
 		}
 		return "";
+	}
+
+	/** Whether `value` holds U+2028 or U+2029, which JavaScript reads as line terminators. */
+	static function breaksLine(value:String):Bool {
+		return value.indexOf("\u2028") >= 0 || value.indexOf("\u2029") >= 0;
 	}
 
 	static function hasControl(value:String):Bool {
