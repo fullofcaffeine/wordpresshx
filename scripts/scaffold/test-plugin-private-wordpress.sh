@@ -18,9 +18,13 @@ expected_after_removal="${12:-}"
 expected_loose="${13:-}"
 first_boot="${14:-}"
 second_boot="${15:-}"
+# The first plugin built again with its two same-priority callbacks swapped in
+# its hooks list, and the hand-written results of both orders.
+swapped_dir="${16:-}"
+expected_order="${17:-}"
 project_name="wordpresshx-sdk024-plugin-$$"
 
-for plugin_dir in "${first_dir}" "${second_dir}"; do
+for plugin_dir in "${first_dir}" "${second_dir}" "${swapped_dir}"; do
   if [[ ! -d "${plugin_dir}" ]] || [[ -L "${plugin_dir}" ]]; then
     echo "private plugin fixture must be a real directory" >&2
     exit 2
@@ -28,6 +32,7 @@ for plugin_dir in "${first_dir}" "${second_dir}"; do
 done
 first_dir="$(cd "${first_dir}" && pwd -P)"
 second_dir="$(cd "${second_dir}" && pwd -P)"
+swapped_dir="$(cd "${swapped_dir}" && pwd -P)"
 python3 - \
   "${first_slug}" "${first_bootstrap}" "${first_bridge}" "${first_private}" \
   "${second_slug}" "${second_bootstrap}" "${second_bridge}" "${second_private}" \
@@ -52,7 +57,8 @@ for title in (expected, expected_after_removal):
     if not title or any(character in title for character in "\r\n\x00"):
         raise SystemExit("invalid expected private title")
 PY
-if [[ ! -f "${first_dir}/${first_slug}.php" ]] || [[ ! -f "${second_dir}/${second_slug}.php" ]]; then
+if [[ ! -f "${first_dir}/${first_slug}.php" ]] || [[ ! -f "${second_dir}/${second_slug}.php" ]] \
+  || [[ ! -f "${swapped_dir}/${first_slug}.php" ]]; then
   echo "generated private plugin root is missing" >&2
   exit 2
 fi
@@ -168,11 +174,29 @@ print(json.dumps({**error_handling, "runtimeRequirements": requirements}, sort_k
 PY
 )"
 
-result="$(python3 - "${expected_title}" "${expected_after_removal}" "${expected_loose}" "${install_json}" "${first_activation}" "${second_activation}" "${probe_json}" "${health_json}" "${error_handling_json}" <<'PY'
+# Same-priority order. Each plugin registers two callbacks on its own filter,
+# <slug with underscores>_order, at one priority, and each appends its mark to
+# the value. WordPress runs the callbacks of one priority in the order
+# add_filter added them. Apply both filters; then replace the first plugin
+# with its build whose hooks list names the two callbacks in the other order,
+# and apply them again.
+order_hooks=("${first_slug//-/_}_order" "${second_slug//-/_}_order")
+"${compose[@]}" cp "${repository_root}/scripts/scaffold/plugin-hook-order-wordpress.php" \
+  wordpress-mariadb:/opt/wordpresshx/plugin-hook-order-wordpress.php >&2
+declared_order_json="$("${compose[@]}" exec --no-TTY wordpress-mariadb php \
+  /opt/wordpresshx/plugin-hook-order-wordpress.php "${order_hooks[@]}")"
+"${compose[@]}" exec --no-TTY wordpress-mariadb rm -rf "/var/www/html/wp-content/plugins/${first_slug}" >&2
+"${compose[@]}" cp "${swapped_dir}" "wordpress-mariadb:/var/www/html/wp-content/plugins/${first_slug}" >&2
+swapped_order_json="$("${compose[@]}" exec --no-TTY wordpress-mariadb php \
+  /opt/wordpresshx/plugin-hook-order-wordpress.php "${order_hooks[@]}")"
+
+result="$(python3 - "${expected_title}" "${expected_after_removal}" "${expected_loose}" "${install_json}" "${first_activation}" "${second_activation}" "${probe_json}" "${health_json}" "${error_handling_json}" "${expected_order}" "${declared_order_json}" "${swapped_order_json}" <<'PY'
 import json
 import sys
 
-expected, expected_after_removal, expected_loose_source, install_source, first_source, second_source, probe_source, health_source, error_handling_source = sys.argv[1:]
+expected, expected_after_removal, expected_loose_source, install_source, first_source, second_source, probe_source, health_source, error_handling_source = sys.argv[1:10]
+expected_order = json.loads(sys.argv[10])
+observed_order = {"declared": json.loads(sys.argv[11]), "swapped": json.loads(sys.argv[12])}
 expected_loose = json.loads(expected_loose_source)
 install = json.loads(install_source)
 first = json.loads(first_source)
@@ -230,11 +254,17 @@ if set(probe.get("active", {}).values()) != {True}:
 error_handling = json.loads(error_handling_source)
 if error_handling.get("outcome") != "passed" or error_handling.get("runtimeRequirements", {}).get("outcome") != "passed":
     raise SystemExit(f"error handling or runtime requirement check did not pass: {error_handling!r}")
+if set(expected_order) != {"declared", "swapped"}:
+    raise SystemExit(f"invalid expected same-priority order: {expected_order!r}")
+for stage, observed in observed_order.items():
+    if observed != {"trails": expected_order[stage], "wordpressVersion": "7.0"}:
+        raise SystemExit(f"callbacks at one priority did not run in hooks list order ({stage}): {observed!r}")
 print(json.dumps({
     "check": "wordpresshx-sdk024-private-wordpress-v1",
     "errorHandling": error_handling,
     "filteredTitle": probe["filteredTitle"],
     "filteredTitleAfterRemoval": probe["removal"]["filteredTitle"],
+    "hookOrder": {stage: observed["trails"] for stage, observed in observed_order.items()},
     "hooks": probe["hooks"],
     "looseCallers": {case: value["title"] for case, value in probe["loose"].items()},
     "outcome": "passed",

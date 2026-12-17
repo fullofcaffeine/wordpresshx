@@ -772,6 +772,53 @@ def private_site_source(source: str, marker: str) -> str:
     return result
 
 
+def ordered_site_source(source: str, marker: str, first: str, second: str) -> str:
+    """private_site_source plus two callbacks on one filter at one priority, registered first, then second.
+
+    The plugin declares its own filter typed_<marker>_order. markRed and
+    markBlue each append their color to the value, so apply_filters shows the
+    order in which WordPress ran them. The class defines markBlue before
+    markRed, so the hooks list names them in an order that is neither the
+    order of the methods nor the alphabet's.
+    """
+    hooked = private_site_source(source, marker)
+    result = hooked.replace(
+        "\t\t\tHook.filter(Hooks.theTitle, bracketTitle, Priority.of(5))\n",
+        "\t\t\tHook.filter(Hooks.theTitle, bracketTitle, Priority.of(5)),\n"
+        f"\t\t\tHook.filter(orderTrail, {first}),\n"
+        f"\t\t\tHook.filter(orderTrail, {second})\n",
+    ).replace(
+        "\tstatic var initCalls = 0;\n",
+        "\t/** Fired only by the lane's probe: apply_filters( 'typed_"
+        + marker
+        + "_order', '' ). */\n"
+        "\tpublic static final orderTrail:FilterHook<(trail:String) -> String> = Hook.declareFilter(\"typed_"
+        + marker
+        + "_order\");\n\n"
+        "\tpublic static function markBlue(trail:String):String {\n"
+        '\t\treturn trail + "blue;";\n'
+        "\t}\n\n"
+        "\tpublic static function markRed(trail:String):String {\n"
+        '\t\treturn trail + "red;";\n'
+        "\t}\n\n"
+        "\tstatic var initCalls = 0;\n",
+    )
+    assert result.count("orderTrail") == 3 and {first, second} == {"markRed", "markBlue"}, result
+    return result
+
+
+# The order of the two same-priority callbacks in the hooks list of
+# ordered_site_source, as first written and after the swap.
+DECLARED_ORDER = ("markRed", "markBlue")
+SWAPPED_ORDER = ("markBlue", "markRed")
+
+
+def expected_order_registrations(namespace: str, marker: str, order: tuple[str, str]) -> str:
+    """Hand-written: one add_filter per callback, at the default priority 10 with one argument, in hooks list order."""
+    bridge = f"\\{namespace}\\PrivateBridge::class"
+    return "".join(f"\\add_filter( 'typed_{marker}_order', array( {bridge}, '{method}' ), 10, 1 );\n" for method in order)
+
+
 def expected_registrations(namespace: str) -> str:
     """Hand-written native registrations: add_action/add_filter(hook, callable, priority, accepted_args)."""
     bridge = f"\\{namespace}\\PrivateBridge::class"
@@ -1069,10 +1116,11 @@ def private_php_matrix(
         payload = json.loads(probe.stdout)
         # The adapter accepts its arguments loosely and checks them itself.
         signature = {"parameters": [None, None], "return": None}
+        # Each plugin: init; the_title twice; typed_<marker>_order twice.
         assert payload == {
             "actionCount": 2,
             "expectedMatched": True,
-            "filterCount": 4,
+            "filterCount": 8,
             "filteredTitle": expected_title,
             "firstPrivateLoaded": True,
             "firstSignature": signature,
@@ -1138,7 +1186,7 @@ def private_php_matrix(
         assert all(
             value["expectedMatched"] is True
             and value["actionCount"] == 1
-            and value["filterCount"] == 2
+            and value["filterCount"] == 4
             and value["result"] == "seed:news0"
             and isinstance(value["elapsedNanoseconds"], int)
             and value["elapsedNanoseconds"] > 0
@@ -1192,7 +1240,7 @@ def exercise_private_runtime(
     build_init_only(runtime, third_parent)
     first_source = first / "src/typed/news/Site.hx"
     second_source = second / "src/typed/news/Site.hx"
-    private_site = private_site_source(source, "news")
+    private_site = ordered_site_source(source, "news", *DECLARED_ORDER)
     first_source.write_text(private_site)
     second_source.write_text(private_site)
     runtime.command(first, "build")
@@ -1222,7 +1270,7 @@ def exercise_private_runtime(
     )
     third = third_parent / "typed-pages"
     third_source = third / "src/typed/pages/Site.hx"
-    third_source.write_text(private_site_source(third_source.read_text(), "pages"))
+    third_source.write_text(ordered_site_source(third_source.read_text(), "pages", *DECLARED_ORDER))
     runtime.command(third, "build")
     assert_php_quality_report(
         runtime,
@@ -1280,6 +1328,8 @@ def exercise_private_runtime(
             "countInit():void",
             "filterTitle(string,int):string",
             "bracketTitle(string):string",
+            "markRed(string):string",
+            "markBlue(string):string",
         ]
         assert manifest["composer"]["status"] == "absent-no-runtime-dependencies"
         assert manifest["autoload"]["processIncludePathMutation"] is False
@@ -1293,10 +1343,12 @@ def exercise_private_runtime(
             path.stat().st_size for path in files if path.suffix == ".php"
         ) < 409_600
         bridge = (plugin / "includes/PrivateBridge.php").read_text()
-        namespace = "Typed\\News" if project == first else "Typed\\Pages"
+        namespace, marker = ("Typed\\News", "news") if project == first else ("Typed\\Pages", "pages")
         for line in expected_adapter_lines(namespace):
             assert line in bridge.splitlines(), line
-        assert (plugin / "includes/register-adapters.php").read_text() == expected_registrations(namespace)
+        assert (plugin / "includes/register-adapters.php").read_text() == expected_registrations(
+            namespace
+        ) + expected_order_registrations(namespace, marker, DECLARED_ORDER)
         runtime_start = (plugin / "includes/runtime.php").read_text()
         assert "WPHX5202 WordPressHx private runtime rejected its class map." in runtime_start
         assert "WPHX5202 WordPressHx private runtime could not register its class map." in runtime_start
@@ -1309,6 +1361,17 @@ def exercise_private_runtime(
         ), loader
 
     reject_invalid_private_classmap(first_plugin)
+
+    # The second typed-news project, with the two same-priority callbacks
+    # swapped in its hooks list and nothing else changed. Its generated PHP
+    # adds them in the new order; the WordPress lane below installs it in place
+    # of the first build.
+    second_source.write_text(ordered_site_source(source, "news", *SWAPPED_ORDER))
+    runtime.command(second, "build")
+    swapped_plugin = second / "build/wordpress/typed-news"
+    assert (swapped_plugin / "includes/register-adapters.php").read_text() == expected_registrations(
+        "Typed\\News"
+    ) + expected_order_registrations("Typed\\News", "news", SWAPPED_ORDER)
 
     first_bridge = "Typed\\News\\PrivateBridge"
     third_bridge = "Typed\\Pages\\PrivateBridge"
@@ -1332,6 +1395,13 @@ def exercise_private_runtime(
     # Removing typed-news' bracketTitle at its exact priority leaves one pair of brackets.
     expected_title = "[[seed]]:news1:pages1"
     expected_after_removal = "[seed]:news1:pages1"
+    # WordPress runs the callbacks of one priority in the order add_filter
+    # added them, which is the order of the hooks list. Each appends its color.
+    # Only typed-news is swapped; typed-pages keeps its order.
+    expected_order = {
+        "declared": {"typed_news_order": "red;blue;", "typed_pages_order": "red;blue;"},
+        "swapped": {"typed_news_order": "blue;red;", "typed_pages_order": "red;blue;"},
+    }
     wordpress = subprocess.run(
         [
             "bash",
@@ -1353,6 +1423,8 @@ def exercise_private_runtime(
             # probe requires both to have booted.
             first_runtime["prefix"].replace(".", "\\") + "\\php\\Boot",
             third_runtime["prefix"].replace(".", "\\") + "\\php\\Boot",
+            str(swapped_plugin),
+            json.dumps(expected_order, sort_keys=True),
         ],
         check=True,
         text=True,
@@ -1362,6 +1434,7 @@ def exercise_private_runtime(
     assert wordpress_summary["outcome"] == "passed"
     assert wordpress_summary["errorHandling"]["outcome"] == "passed"
     assert wordpress_summary["errorHandling"]["runtimeRequirements"]["outcome"] == "passed"
+    assert wordpress_summary["hookOrder"] == expected_order
     assert third_plan["kind"] == "plugin"
     return {
         "schema": "wordpress-hx.sdk024-private-runtime-result.v1",
