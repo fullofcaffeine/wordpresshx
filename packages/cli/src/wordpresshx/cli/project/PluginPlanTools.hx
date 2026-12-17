@@ -42,11 +42,13 @@ class PluginPlanTools {
 
 	/**
 		Hook callbacks outside the markup package, route handlers, setting
-		sanitize callbacks, and loaders are compiled by stock Haxe, so they are
-		what require the private runtime.
+		and post meta sanitize callbacks, and loaders are compiled by stock
+		Haxe, so they are what require the private runtime. Settings pages and
+		post types require it too: their generated methods ship with it.
 	**/
 	public static function hasPrivateRuntime(plan:PluginPlan):Bool {
-		return privateCallbacks(plan).length > 0 || plan.routes.length > 0 || plan.settingsPages.length > 0 || loaders(plan).length > 0;
+		return privateCallbacks(plan).length > 0 || plan.routes.length > 0 || plan.settingsPages.length > 0 || plan.postTypes.length > 0
+			|| loaders(plan).length > 0;
 	}
 
 	/**
@@ -73,7 +75,8 @@ class PluginPlanTools {
 
 	/**
 		Every distinct hook callback outside the markup package and every
-		sanitize callback, in that order: what the private stock-Haxe runtime
+		sanitize callback of a setting, then of a post meta value, in that
+		order: what the private stock-Haxe runtime
 		compiles. Route handlers are listed by `routeHandlers`, markup callbacks
 		by `markupCallbacks`.
 	**/
@@ -84,6 +87,15 @@ class PluginPlanTools {
 		for (page in plan.settingsPages) {
 			for (setting in page.settings) {
 				final sanitize = setting.sanitize;
+				if (sanitize != null && !seen.exists(identity(sanitize))) {
+					seen.set(identity(sanitize), true);
+					result.push(sanitize);
+				}
+			}
+		}
+		for (postType in plan.postTypes) {
+			for (meta in postType.meta) {
+				final sanitize = meta.sanitize;
 				if (sanitize != null && !seen.exists(identity(sanitize))) {
 					seen.set(identity(sanitize), true);
 					result.push(sanitize);

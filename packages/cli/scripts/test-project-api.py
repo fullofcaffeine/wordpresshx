@@ -106,6 +106,25 @@ keepDataOnUninstall without settings or as a non-literal. The generated
 uninstall.php must be the hand-written test/uninstall-adapter/expected text and
 behave as UNINSTALL_BEHAVIOR says against recording WordPress stand-ins.
 
+Post types are checked the same way: the positive fixture fixture.content.Site
+must produce test/project-api/expected/content-plan.json (a post type with
+four meta values of the three types, a label, a key of its own, a negative
+default, two sanitize methods and a capability, and a hierarchical one
+without meta and with a name of its own), and the post type generator must
+print the reviewed test/content-adapter/expected/ContentAdapter.php.txt.
+That PHP, run against recording stand-ins for the WordPress functions on the
+host's PHP and in the pinned PHP 7.4 and 8.4 images, must register what the
+plan says, flush the rewrite rules on activation and deactivation, store
+only values of each meta value's type (or WordPress's stored forms of a Bool
+and the canonical text of an Int) and the default otherwise, reporting each
+other value once, even when a listener of the report writes another wrong
+value or the report throws, and allow a write only to a user who may edit
+the post and has the field's capability. The negative fixtures (Content*)
+cover the class's name, the derived and written post type names, names and
+URL slugs that WordPress uses itself, duplicates, the options, the meta
+fields' metadata, keys and types, `auth`, a sanitize method of the wrong
+type, and a hook callback with the name of a generated method.
+
 A check of the project API that has a stable code (wordpresshx._internal.PluginErrors)
 writes its message as `WPHX7nnn: <problem>. Fix: <fix>.`; each such expected
 message is written by hand with its code and fix, and none may use the internal
@@ -2597,6 +2616,173 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "TrInstanceInitializer": (7, 'tr(" (recipe)")', TR_INITIALIZER.format("the initializer of `TrInstanceInitializer.suffix`")),
     "TrClosureInInitializer": (7, 'tr(" (recipe)")', TR_INITIALIZER.format("the initializer of `TrClosureInInitializer.labelled`")),
     "TrInit": (12, 'tr(" (recipe)")', TR_INITIALIZER.format("`__init__` of `TrInit`")),
+    # A post type (WordPress.PostTypes.of) from a post type class, whose fields are its
+    # post meta. The post type name is the option prefix and the class name in snake case
+    # unless `name` gives one; WordPress refuses names over 20 characters (register_post_type)
+    # and uses its own post types, taxonomies and query variables (class-wp.php). The URL
+    # slug is the class name in kebab case. Errors in a class are reported in its file.
+    "ContentClassName": (
+        4,
+        "class FAQItem {}",
+        "WPHX7951: Post type class `negative.content.FAQItem` has two capitals in a row in its name, and a post type class's name "
+        "gives its post type name and URL slug. Fix: Rename `negative.content.FAQItem`, such as to `FaqItem`.",
+    ),
+    "ContentNameTooLong": (
+        8,
+        "RecipeIngredient",
+        "WPHX7952: Post type class `negative.content.RecipeIngredient` gives the post type name `hook_tracer_recipe_ingredient`, "
+        "which has 29 characters; WordPress allows 20. Fix: Add `name: \"ht_recipe_ingredient\"` to the post type, a name of at "
+        "most 20 characters that starts with a prefix of your own.",
+    ),
+    "ContentInvalidName": (
+        8,
+        '"Task-Type"',
+        'WPHX7953: `PostTypes.of` `name` is `Task-Type`, which starts with `T`, not a lowercase letter. Fix: Set `name` to `"ht_task"`.',
+    ),
+    "ContentReservedName": (
+        8,
+        '"page"',
+        'WPHX7954: `PostTypes.of` `name` is `page`, a post type of WordPress itself. Fix: Set `name` to `"ht_task"`.',
+    ),
+    "ContentListedTwice": (
+        8,
+        "Task",
+        "WPHX7955: Post type class `negative.content.Task` is listed twice in `postTypes`, and each post type class is one post "
+        "type. Fix: Remove the second `PostTypes.of(Task)`.",
+    ),
+    "ContentNameTwice": (
+        8,
+        '"ht_job"',
+        "WPHX7956: Post types `negative.content.Task` and `negative.content.Job` both have the name `ht_job`, and WordPress keeps "
+        'one post type per name. Fix: Give `negative.content.Job` another name, such as `name: "ht_job_2"`.',
+    ),
+    "ContentSlugReserved": (
+        8,
+        "Embed",
+        "WPHX7957: Post type class `negative.content.Embed` gives the URL slug `embed`, a query variable of WordPress itself. Fix: "
+        "Rename `negative.content.Embed`, such as to `EmbedItem`.",
+    ),
+    "ContentSlugTwice": (
+        8,
+        "negative.content.other.Task",
+        "WPHX7957: Post type classes `negative.content.Task` and `negative.content.other.Task` both give the URL slug `task`, and "
+        "WordPress serves one post type at a URL. Fix: Rename `negative.content.other.Task`, such as to `OtherTask`.",
+    ),
+    "ContentSupportsNotList": (
+        8,
+        "Title",
+        "WPHX7958: `PostTypes.of` `supports` is `Title`, not an array literal. Fix: Write `supports` as an array literal, such as "
+        "`supports: [Title, Editor]`.",
+    ),
+    "ContentSupportTwice": (8, "Title", "WPHX7959: `PostTypes.of` `supports` lists `Title` twice. Fix: Remove the second `Title`."),
+    "ContentSupportUnknown": (
+        8,
+        "Thumbnails",
+        "WPHX7958: `PostTypes.of` `supports` entry `Thumbnails` is not a `PostTypeSupport` constant written in place. Fix: Write "
+        "`supports` as an array literal, such as `supports: [Title, Thumbnail]`.",
+    ),
+    "ContentFlagNotLiteral": (
+        8,
+        '"yes"',
+        'WPHX7960: `PostTypes.of` `hasArchive` is `"yes"`, not the literal `true` or `false`. Fix: Write `hasArchive: true` or '
+        "`hasArchive: false`.",
+    ),
+    "ContentMenuIcon": (
+        8,
+        '"dashicons-list-view"',
+        'WPHX7961: `PostTypes.of` `menuIcon` is `dashicons-list-view`, which starts with `dashicons-`. Fix: Set `menuIcon` to `"list-view"`.',
+    ),
+    "ContentUnknownMetadata": (
+        5,
+        "@:option",
+        "WPHX7962: Post meta field `OptionTask.due` has the metadata `@:option`, which a post meta field does not take. Fix: "
+        "Rename `@:option` to `@:label` or `@:key`, or remove it.",
+    ),
+    "ContentInvalidKey": (
+        5,
+        "@:key",
+        'WPHX7963: Post meta field `DashKeyTask.due` has `@:key("due-date")`, which has `-`, a character that a meta key here does '
+        'not take. Fix: Name the key of `due` with `@:key("_hook_tracer_due")`.',
+    ),
+    "ContentCoreKey": (
+        5,
+        "@:key",
+        "WPHX7964: Post meta field `ThumbnailTask.image` stores the meta key `_thumbnail_id`, which WordPress itself uses. Fix: "
+        'Store `image` under another key, such as with `@:key("_hook_tracer_image")`.',
+    ),
+    "ContentKeyTwice": (
+        6,
+        "@:key",
+        "WPHX7965: Post meta fields `TwiceKeyTask.due` and `TwiceKeyTask.deadline` both store the meta key `due`; WordPress keeps "
+        'one value per key and post. Fix: Store `deadline` under another key, such as with `@:key("_hook_tracer_deadline")`.',
+    ),
+    "ContentFieldType": (
+        5,
+        "public final ratio = 0.5;",
+        "WPHX7056: Post meta field `RatioTask.ratio` has type `Float`, which post meta cannot hold here. Fix: Give `ratio` the "
+        "type `String`, `Int` or `Bool`.",
+    ),
+    # Who may write a meta value: `auth` adds a capability to edit_post on the post.
+    "ContentAuthNotObject": (
+        8,
+        "ManageOptions",
+        "WPHX7966: `auth` is `ManageOptions`, not an object literal. Fix: Write `auth` as an object literal, such as "
+        "`auth: {due: ManageOptions}`.",
+    ),
+    "ContentAuthUnknownField": (
+        8,
+        "ManageOptions",
+        "WPHX7967: `auth` names `estimat`, which is not a field of `Task`. Fix: Rename `estimat` to `estimate`, or remove it.",
+    ),
+    "ContentAuthNotInPlace": (
+        8,
+        "Tasks.reviewers",
+        "WPHX7968: The `auth` capability of `Task.estimate` is `Tasks.reviewers`, not a `Capability` constant or a "
+        "`Capability.custom` call written in place. Fix: Write the capability in `auth`, such as `auth: {estimate: ManageOptions}`.",
+    ),
+    "ContentAuthRefused": (
+        8,
+        'Capability.custom("edit_post")',
+        "WPHX7969: The `auth` capability of `Task.estimate` is `edit_post`, which WordPress checks for one object, whose ID the "
+        "check does not pass. Fix: Give `estimate` a capability that some users have and that needs no object, such as "
+        "`ManageOptions`, or remove it from `auth`.",
+    ),
+    "ContentMetaOptionWithoutFields": (
+        8,
+        "{due: Tasks.cleanDue}",
+        "WPHX7970: `PostTypes.of` sets `sanitize`, but the post type class `negative.content.Job` has no fields, so the post type "
+        "has no meta. Fix: Remove `sanitize`.",
+    ),
+    "ContentSanitizeType": (
+        8,
+        "Tasks.cleanDue",
+        "WPHX7036: `Task.estimate` sanitize callback `negative.content.Tasks.cleanDue` parameter `value` has type `String`, but "
+        "`Task.estimate` holds an `Int`. Fix: Change the type of `value` to `Int`.",
+    ),
+    "ContentAdapterName": (
+        8,
+        "Tasks.register_post_types",
+        "WPHX7031: `negative.content.Tasks.register_post_types` has the name of `register_post_types`, a method that the "
+        "generated PHP declares for the plugin's post types. Fix: Rename `negative.content.Tasks.register_post_types`, such as "
+        "to `registerPostTypes`.",
+    ),
+    "ContentOutsideList": (
+        8,
+        "PostTypes.of(Task)",
+        "WPHX7025: `PostTypes.of` is called outside the `postTypes` of `WordPress.plugin`, so it adds no post type. Fix: Move "
+        "this `PostTypes.of` call into the `postTypes` array of `WordPress.plugin`.",
+    ),
+    "ContentNotAClass": (
+        8,
+        '"Task"',
+        'WPHX7050: `PostTypes.of` is given `"Task"`, not the name of a class. Fix: Pass the class by its name, such as '
+        "`PostTypes.of(Task)`.",
+    ),
+    "ContentWithoutArguments": (
+        8,
+        "PostTypes.of()",
+        "WPHX7062: `PostTypes.of` is called without arguments. Fix: Complete the call, such as `PostTypes.of(Task)`.",
+    ),
 }
 
 NEGATIVE_HELPERS = {"NegativeTitles", "NegativeTodo", "NegativeTodos", "NegativeSettings"}
@@ -2668,6 +2854,12 @@ NEGATIVE_PATHS = {
     "BlocksAttributesMutable": "src/negative/blocks/MutableCard.hx",
     "BlocksAttributesSuperglobal": "src/negative/blocks/SuperglobalCard.hx",
     "BlocksAttributesAdapterVariable": "src/negative/blocks/ShadowCard.hx",
+    "ContentClassName": "src/negative/content/FAQItem.hx",
+    "ContentUnknownMetadata": "src/negative/content/OptionTask.hx",
+    "ContentInvalidKey": "src/negative/content/DashKeyTask.hx",
+    "ContentCoreKey": "src/negative/content/ThumbnailTask.hx",
+    "ContentKeyTwice": "src/negative/content/TwiceKeyTask.hx",
+    "ContentFieldType": "src/negative/content/RatioTask.hx",
 }
 
 # Negative fixtures that use cast, written by this script into a scratch
@@ -2993,7 +3185,7 @@ def check_positive(scratch: Path, module: str, expected_name: str, project_id: s
         )
 
 
-POSITIVE_PLANS = ("hooks", "rest", "settings", "markup", "declared", "wpslug", "core", "lifecycle", "blocks", "extensions")
+POSITIVE_PLANS = ("hooks", "rest", "settings", "markup", "declared", "wpslug", "core", "lifecycle", "blocks", "extensions", "content")
 
 
 def check_codec_round_trip(scratch: Path) -> None:
@@ -4626,6 +4818,357 @@ SETTINGS_BEHAVIOR = {
 }
 
 
+# Runs the generated post type methods against recording stand-ins for the
+# WordPress functions they call, and for the private runtime's class of the
+# sanitize methods, in a namespace that PHP 7.4 accepts (`Private` is a
+# keyword there). argv: the printed PrivateBridge.php. The
+# stand-in user_can lets user 1 edit posts 10 and 11 and gives it
+# manage_options, lets user 2 edit post 10 only, and user 3 nothing.
+CONTENT_RUNNER = r"""<?php
+declare(strict_types=1);
+
+namespace Stock\probe {
+    final class Tasks
+    {
+        /** @var list<string> */
+        public static $calls = array();
+
+        public static function cleanDue(string $value): string
+        {
+            self::$calls[] = 'cleanDue(' . $value . ')';
+            return trim($value);
+        }
+
+        public static function keepDone(bool $value): bool
+        {
+            self::$calls[] = 'keepDone(' . ($value ? 'true' : 'false') . ')';
+            return $value;
+        }
+    }
+}
+
+namespace {
+    $GLOBALS['wphx_events'] = array();
+    $GLOBALS['wphx_reports'] = array();
+    $GLOBALS['wphx_checks'] = array();
+    $GLOBALS['wphx_report_mode'] = 'record';
+    $GLOBALS['wphx_nested'] = array();
+
+    function __(string $text, string $domain): string
+    {
+        return $domain === 'probe-plugin' ? $text : 'wrong text domain';
+    }
+
+    /** @param array<string, mixed> $args */
+    function register_post_type(string $name, array $args): void
+    {
+        $GLOBALS['wphx_events'][] = array(
+            'register_post_type' => $name,
+            'public' => $args['public'],
+            'show_in_rest' => $args['show_in_rest'],
+            'hierarchical' => $args['hierarchical'],
+            'has_archive' => $args['has_archive'],
+            'rewrite' => $args['rewrite'],
+            'supports' => $args['supports'],
+            'menu_icon' => $args['menu_icon'] ?? null,
+            'labels' => count($args['labels']),
+            'name' => $args['labels']['name'],
+            'parent_item_colon' => $args['labels']['parent_item_colon'] ?? null,
+        );
+    }
+
+    /** @param array<string, mixed> $args */
+    function register_post_meta(string $post_type, string $key, array $args): void
+    {
+        $GLOBALS['wphx_events'][] = array(
+            'register_post_meta' => $post_type . ' ' . $key,
+            'type' => $args['type'],
+            'label' => $args['label'],
+            'single' => $args['single'],
+            'default' => $args['default'],
+            'show_in_rest' => $args['show_in_rest'],
+            'sanitize_callback' => $args['sanitize_callback'][1],
+            'auth_callback' => $args['auth_callback'][1],
+            'callable' => is_callable($args['sanitize_callback']) && is_callable($args['auth_callback']),
+        );
+    }
+
+    function unregister_post_type(string $name): void
+    {
+        $GLOBALS['wphx_events'][] = array('unregister_post_type' => $name);
+    }
+
+    function flush_rewrite_rules(): void
+    {
+        $GLOBALS['wphx_events'][] = array('flush_rewrite_rules' => true);
+    }
+
+    /** @param mixed ...$args */
+    function user_can(int $user, string $capability, ...$args): bool
+    {
+        $GLOBALS['wphx_checks'][] = $user . ':' . $capability . (count($args) > 0 ? ':' . implode(',', $args) : '');
+        $editable = array(1 => array(10, 11), 2 => array(10));
+        if ($capability === 'edit_post') {
+            return in_array($args[0] ?? 0, $editable[$user] ?? array(), true);
+        }
+        return $capability === 'manage_options' && $user === 1;
+    }
+
+    function _doing_it_wrong(string $function, string $message, string $version): void
+    {
+        $GLOBALS['wphx_reports'][] = $function . ' ' . $version;
+        if ($GLOBALS['wphx_report_mode'] === 'reenter') {
+            $GLOBALS['wphx_nested'][] = \Acme\Probe\PrivateBridge::meta_sanitize_probe_task_estimate('again');
+        }
+        if ($GLOBALS['wphx_report_mode'] === 'throw') {
+            throw new \RuntimeException('report refused');
+        }
+    }
+
+    require $argv[1];
+
+    use Acme\Probe\PrivateBridge;
+
+    $events = static function (callable $call): array {
+        $GLOBALS['wphx_events'] = array();
+        $call();
+        return $GLOBALS['wphx_events'];
+    };
+
+    $sanitize = static function (string $method, $value): array {
+        $GLOBALS['wphx_reports'] = array();
+        \Stock\probe\Tasks::$calls = array();
+        $result = PrivateBridge::$method($value);
+        return array('value' => $result, 'type' => gettype($result), 'reports' => count($GLOBALS['wphx_reports']), 'calls' => \Stock\probe\Tasks::$calls);
+    };
+
+    $cases = array(
+        'dueText' => array('meta_sanitize_probe_task_due', '  soon '),
+        'dueEmpty' => array('meta_sanitize_probe_task_due', ''),
+        'dueArray' => array('meta_sanitize_probe_task_due', array('soon')),
+        'dueInt' => array('meta_sanitize_probe_task_due', 5),
+        'dueNull' => array('meta_sanitize_probe_task_due', null),
+        'doneTrue' => array('meta_sanitize_probe_task_done', true),
+        'doneStoredTrue' => array('meta_sanitize_probe_task_done', '1'),
+        'doneOne' => array('meta_sanitize_probe_task_done', 1),
+        'doneFalse' => array('meta_sanitize_probe_task_done', false),
+        'doneStoredFalse' => array('meta_sanitize_probe_task_done', ''),
+        'doneZeroText' => array('meta_sanitize_probe_task_done', '0'),
+        'doneZero' => array('meta_sanitize_probe_task_done', 0),
+        'doneYes' => array('meta_sanitize_probe_task_done', 'yes'),
+        'doneTwo' => array('meta_sanitize_probe_task_done', 2),
+        'doneNull' => array('meta_sanitize_probe_task_done', null),
+        'estimateInt' => array('meta_sanitize_probe_task_estimate', 7),
+        'estimateText' => array('meta_sanitize_probe_task_estimate', '42'),
+        'estimateNegativeText' => array('meta_sanitize_probe_task_estimate', '-3'),
+        'estimateLargest' => array('meta_sanitize_probe_task_estimate', 2147483647),
+        'estimateSmallest' => array('meta_sanitize_probe_task_estimate', -2147483648),
+        'estimateTooLarge' => array('meta_sanitize_probe_task_estimate', 2147483648),
+        'estimateTooLargeText' => array('meta_sanitize_probe_task_estimate', '2147483648'),
+        'estimatePadded' => array('meta_sanitize_probe_task_estimate', '007'),
+        'estimateSpaced' => array('meta_sanitize_probe_task_estimate', ' 5'),
+        'estimateExponent' => array('meta_sanitize_probe_task_estimate', '1e3'),
+        'estimateFloat' => array('meta_sanitize_probe_task_estimate', 2.0),
+        'estimateBool' => array('meta_sanitize_probe_task_estimate', true),
+        'estimateEmpty' => array('meta_sanitize_probe_task_estimate', ''),
+    );
+    $sanitized = array();
+    foreach ($cases as $name => $case) {
+        $sanitized[$name] = $sanitize($case[0], $case[1]);
+    }
+    // A listener of the report that writes another wrong value gets the
+    // default without a second report; a report that throws leaves the
+    // flag clear, so the next wrong value is reported again.
+    $GLOBALS['wphx_report_mode'] = 'reenter';
+    $reentered = $sanitize('meta_sanitize_probe_task_estimate', 'many');
+    $reentered['nested'] = $GLOBALS['wphx_nested'];
+    $GLOBALS['wphx_report_mode'] = 'throw';
+    $thrown = null;
+    try {
+        $sanitize('meta_sanitize_probe_task_estimate', 'many');
+    } catch (\RuntimeException $error) {
+        $thrown = $error->getMessage();
+    }
+    $GLOBALS['wphx_report_mode'] = 'record';
+    $afterThrow = $sanitize('meta_sanitize_probe_task_estimate', 'many');
+
+    // WordPress passes $allowed, $meta_key, $object_id, $user_id, $cap and $caps.
+    $auth = static function (string $method, $allowed, $post, $user): array {
+        $GLOBALS['wphx_checks'] = array();
+        $result = PrivateBridge::$method($allowed, '_probe_plugin_due', $post, $user, 'edit_post_meta', array('edit_posts'));
+        return array('allowed' => $result, 'checks' => $GLOBALS['wphx_checks']);
+    };
+    $authorized = array(
+        'dueAdministrator' => $auth('meta_auth_probe_task_due', false, 10, 1),
+        'dueEditor' => $auth('meta_auth_probe_task_due', false, 10, 2),
+        'dueEditorOtherPost' => $auth('meta_auth_probe_task_due', false, 11, 2),
+        'dueStranger' => $auth('meta_auth_probe_task_due', false, 10, 3),
+        'dueStrangerAllowedSoFar' => $auth('meta_auth_probe_task_due', true, 10, 3),
+        'dueVisitor' => $auth('meta_auth_probe_task_due', false, 10, 0),
+        'dueEditorAsText' => $auth('meta_auth_probe_task_due', false, '10', '2'),
+        'estimateAdministrator' => $auth('meta_auth_probe_task_estimate', false, 10, 1),
+        'estimateEditor' => $auth('meta_auth_probe_task_estimate', false, 10, 2),
+        'estimateStranger' => $auth('meta_auth_probe_task_estimate', false, 10, 3),
+    );
+
+    echo json_encode(array(
+        'registered' => $events(static function (): void {
+            PrivateBridge::register_post_types();
+        }),
+        'activated' => $events(static function (): void {
+            PrivateBridge::activate_post_types();
+        }),
+        'deactivated' => $events(static function (): void {
+            PrivateBridge::deactivate_post_types();
+        }),
+        'sanitized' => $sanitized,
+        'reentered' => $reentered,
+        'thrown' => $thrown,
+        'afterThrow' => $afterThrow,
+        'authorized' => $authorized,
+    ), JSON_UNESCAPED_SLASHES);
+}
+"""
+
+
+def content_type(name: str, hierarchical: bool, has_archive: bool, slug: str, supports: list[str], icon: str | None, plural: str,
+                 parent: str | None) -> dict[str, object]:
+    return {
+        "register_post_type": name,
+        "public": True,
+        "show_in_rest": True,
+        "hierarchical": hierarchical,
+        "has_archive": has_archive,
+        "rewrite": {"slug": slug},
+        "supports": supports,
+        "menu_icon": icon,
+        "labels": 26 if parent is not None else 25,
+        "name": plural,
+        "parent_item_colon": parent,
+    }
+
+
+def content_meta(key: str, meta_type: str, label: str, default: object, field: str, show_in_rest: object = True) -> dict[str, object]:
+    return {
+        "register_post_meta": "probe_task " + key,
+        "type": meta_type,
+        "label": label,
+        "single": True,
+        "default": default,
+        "show_in_rest": show_in_rest,
+        "sanitize_callback": "meta_sanitize_probe_task_" + field,
+        "auth_callback": "meta_auth_probe_task_" + field,
+        "callable": True,
+    }
+
+
+def sanitized(value: object, reports: int = 0, calls: list[str] | None = None) -> dict[str, object]:
+    php_type = {bool: "boolean", int: "integer", str: "string"}[type(value)]
+    return {"value": value, "type": php_type, "reports": reports, "calls": [] if calls is None else calls}
+
+
+# Hand-written from the plan in PrintContent.hx and the rules in
+# PluginContentAdapter: each post type with its labels (one more for a
+# hierarchical type), then each of its meta values; activation registers and
+# flushes, deactivation unregisters and flushes. A String takes only a string,
+# a Bool true, '1', 1, false, '', '0' or 0, an Int an int or its canonical
+# decimal text within Haxe's range; anything else is reported once and stored
+# as the default (-1 for estimate). The auth callbacks answer from the post
+# and the user only.
+CONTENT_REGISTRATIONS = [
+    content_type("probe_task", False, True, "task", ["title", "editor", "custom-fields"], "dashicons-list-view", "Tasks", None),
+    content_meta("_probe_plugin_due", "string", "Due date", "", "due"),
+    content_meta("_probe_plugin_done", "boolean", "Done", False, "done"),
+    content_meta("_probe_plugin_estimate", "integer", "Estimate", -1, "estimate", {"schema": {"minimum": -2147483648, "maximum": 2147483647}}),
+    content_type("probe_note", True, False, "field-note", ["title"], None, "Field notes", "Parent Field note:"),
+]
+CONTENT_BEHAVIOR = {
+    "registered": CONTENT_REGISTRATIONS,
+    "activated": [*CONTENT_REGISTRATIONS, {"flush_rewrite_rules": True}],
+    "deactivated": [{"unregister_post_type": "probe_task"}, {"unregister_post_type": "probe_note"}, {"flush_rewrite_rules": True}],
+    "sanitized": {
+        "dueText": sanitized("soon", calls=["cleanDue(  soon )"]),
+        "dueEmpty": sanitized("", calls=["cleanDue()"]),
+        "dueArray": sanitized("", 1),
+        "dueInt": sanitized("", 1),
+        "dueNull": sanitized("", 1),
+        "doneTrue": sanitized(True, calls=["keepDone(true)"]),
+        "doneStoredTrue": sanitized(True, calls=["keepDone(true)"]),
+        "doneOne": sanitized(True, calls=["keepDone(true)"]),
+        "doneFalse": sanitized(False, calls=["keepDone(false)"]),
+        "doneStoredFalse": sanitized(False, calls=["keepDone(false)"]),
+        "doneZeroText": sanitized(False, calls=["keepDone(false)"]),
+        "doneZero": sanitized(False, calls=["keepDone(false)"]),
+        "doneYes": sanitized(False, 1),
+        "doneTwo": sanitized(False, 1),
+        "doneNull": sanitized(False, 1),
+        "estimateInt": sanitized(7),
+        "estimateText": sanitized(42),
+        "estimateNegativeText": sanitized(-3),
+        "estimateLargest": sanitized(2147483647),
+        "estimateSmallest": sanitized(-2147483648),
+        "estimateTooLarge": sanitized(-1, 1),
+        "estimateTooLargeText": sanitized(-1, 1),
+        "estimatePadded": sanitized(-1, 1),
+        "estimateSpaced": sanitized(-1, 1),
+        "estimateExponent": sanitized(-1, 1),
+        "estimateFloat": sanitized(-1, 1),
+        "estimateBool": sanitized(-1, 1),
+        "estimateEmpty": sanitized(-1, 1),
+    },
+    "reentered": {**sanitized(-1, 1), "nested": [-1]},
+    "thrown": "report refused",
+    "afterThrow": sanitized(-1, 1),
+    "authorized": {
+        "dueAdministrator": {"allowed": True, "checks": ["1:edit_post:10"]},
+        "dueEditor": {"allowed": True, "checks": ["2:edit_post:10"]},
+        "dueEditorOtherPost": {"allowed": False, "checks": ["2:edit_post:11"]},
+        "dueStranger": {"allowed": False, "checks": ["3:edit_post:10"]},
+        "dueStrangerAllowedSoFar": {"allowed": False, "checks": ["3:edit_post:10"]},
+        "dueVisitor": {"allowed": False, "checks": ["0:edit_post:10"]},
+        "dueEditorAsText": {"allowed": True, "checks": ["2:edit_post:10"]},
+        "estimateAdministrator": {"allowed": True, "checks": ["1:edit_post:10", "1:manage_options"]},
+        "estimateEditor": {"allowed": False, "checks": ["2:edit_post:10", "2:manage_options"]},
+        "estimateStranger": {"allowed": False, "checks": ["3:edit_post:10"]},
+    },
+}
+
+
+def check_content_adapter(scratch: Path) -> None:
+    printed = subprocess.run(
+        [
+            "haxe",
+            "-cp",
+            str(PACKAGE / "src"),
+            "-cp",
+            str(API),
+            "-cp",
+            str(REPOSITORY / "compiler/reflaxe.php/src"),
+            "-cp",
+            str(REPOSITORY / "compiler/wordpress/src"),
+            "-cp",
+            str(PACKAGE / "test/content-adapter/src"),
+            "-main",
+            "contentadapter.PrintContent",
+            "--interp",
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    expected = (PACKAGE / "test/content-adapter/expected/ContentAdapter.php.txt").read_text(encoding="utf-8")
+    if printed.returncode != 0 or printed.stdout != expected:
+        raise SystemExit(f"generated post type adapters differ from the reviewed PHP:\n{printed.stdout}{printed.stderr}")
+    bridge_source, separator, _registrations = printed.stdout.partition("}\n<?php")
+    if not separator:
+        raise SystemExit("post type adapter output has no registration file")
+    adapters = scratch / "content-adapters"
+    adapters.mkdir()
+    (adapters / "PrivateBridge.php").write_text(bridge_source + "}\n", encoding="utf-8")
+    (adapters / "run-content.php").write_text(CONTENT_RUNNER, encoding="utf-8")
+    check_php_runs(adapters, ["run-content.php", "PrivateBridge.php"], CONTENT_BEHAVIOR, "generated post type adapters")
+
+
 def check_settings_adapter(scratch: Path) -> None:
     printed = subprocess.run(
         [
@@ -5123,6 +5666,7 @@ def main() -> None:
         check_rest_adapter_shapes(scratch)
         check_loader_adapter_shapes(scratch)
         check_settings_adapter(scratch)
+        check_content_adapter(scratch)
         check_markup_loaded_control(scratch)
         check_markup_inline_control(scratch)
         block_root_errors = check_block_wrapper_roots(scratch)
@@ -5138,6 +5682,7 @@ def main() -> None:
         check_positive(scratch, "fixture.lifecycle.Site", "lifecycle-plan.json")
         check_positive(scratch, "fixture.blocks.Site", "blocks-plan.json")
         check_positive(scratch, "fixture.extensions.Site", "extensions-plan.json")
+        check_positive(scratch, "fixture.content.Site", "content-plan.json")
         check_redeclared(scratch)
         check_stub_scan(scratch)
         check_codec_round_trip(scratch)

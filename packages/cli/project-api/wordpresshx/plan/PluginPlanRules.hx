@@ -350,6 +350,331 @@ final class PluginPlanRules {
 		return whole(POST_TYPE, value);
 	}
 
+	/**
+		The simple name of a post type class, from which its post type name,
+		URL slug and labels are made: letters only, starting with a capital,
+		and never two capitals in a row, so `Task` and `RecipeCard` give
+		`task` and `recipe_card`, and two names never give one post type.
+	**/
+	public static function validPostTypeClass(simpleName:String):Bool {
+		return whole(POST_TYPE_CLASS, simpleName);
+	}
+
+	static final POST_TYPE_CLASS = ~/^[A-Z][a-z]+(?:[A-Z][a-z]+)*[A-Z]?$/;
+
+	/**
+		The post type name that a post type class gives when its declaration
+		names none: the plugin's option prefix, then the class's simple name
+		in snake case, so `Task` of the plugin `task-board` is
+		`task_board_task`. It may be longer than `MAX_POST_TYPE`.
+	**/
+	public static function postTypeName(pluginSlug:String, className:String):String {
+		return settingOptionName(pluginSlug, lowerFirst(simpleClassName(className)));
+	}
+
+	/** The URL slug of a post type's posts and archive: its class's simple name in kebab case, so `RecipeCard` gives `recipe-card`. */
+	public static function postTypeSlug(className:String):String {
+		final name = simpleClassName(className);
+		final kebab = new StringBuf();
+		for (index in 0...name.length) {
+			final character = name.charAt(index);
+			final lower = character.toLowerCase();
+			if (index > 0 && character != lower) {
+				kebab.add("-");
+			}
+			kebab.add(lower);
+		}
+		return kebab.toString();
+	}
+
+	/** The name of one post of a type whose declaration names none: its class's simple name in words, so `RecipeCard` reads "Recipe card". */
+	public static function postTypeSingular(className:String):String {
+		return settingLabel(lowerFirst(simpleClassName(className)));
+	}
+
+	/**
+		Why WordPress 7.0 keeps a post type name or URL slug for itself, or
+		null when it does not: a post type or taxonomy that core registers
+		(`create_initial_post_types`, `create_initial_taxonomies`), or a query
+		variable of `WP` (wp-includes/class-wp.php), which a post type of the
+		same name would take over in every query. A URL slug (`slug`) may also
+		not be the first part of core's own URLs.
+	**/
+	public static function reservedContentName(name:String, slug:Bool):Null<String> {
+		if (CORE_POST_TYPES.indexOf(name) >= 0) {
+			return "a post type of WordPress itself";
+		}
+		if (CORE_TAXONOMIES.indexOf(name) >= 0) {
+			return "a taxonomy of WordPress itself";
+		}
+		if (CORE_QUERY_VARS.indexOf(name) >= 0) {
+			return "a query variable of WordPress itself";
+		}
+		if (slug && CORE_URL_BASES.indexOf(name) >= 0) {
+			return "the start of URLs that WordPress itself serves";
+		}
+		return null;
+	}
+
+	/** The post types that WordPress 7.0 registers (`create_initial_post_types`, wp-includes/post.php). */
+	static final CORE_POST_TYPES = [
+		"post",
+		"page",
+		"attachment",
+		"revision",
+		"nav_menu_item",
+		"custom_css",
+		"customize_changeset",
+		"oembed_cache",
+		"user_request",
+		"wp_block",
+		"wp_template",
+		"wp_template_part",
+		"wp_global_styles",
+		"wp_navigation",
+		"wp_font_family",
+		"wp_font_face"
+	];
+
+	/** The taxonomies that WordPress 7.0 registers (`create_initial_taxonomies`, wp-includes/taxonomy.php). */
+	static final CORE_TAXONOMIES = [
+		"category",
+		"post_tag",
+		"nav_menu",
+		"link_category",
+		"post_format",
+		"wp_theme",
+		"wp_template_part_area",
+		"wp_pattern_category"
+	];
+
+	/** The public and private query variables of `WP` in WordPress 7.0 (wp-includes/class-wp.php). */
+	static final CORE_QUERY_VARS = [
+		"m",
+		"p",
+		"posts",
+		"w",
+		"cat",
+		"withcomments",
+		"withoutcomments",
+		"s",
+		"search",
+		"exact",
+		"sentence",
+		"calendar",
+		"page",
+		"paged",
+		"more",
+		"tb",
+		"pb",
+		"author",
+		"order",
+		"orderby",
+		"year",
+		"monthnum",
+		"day",
+		"hour",
+		"minute",
+		"second",
+		"name",
+		"category_name",
+		"tag",
+		"feed",
+		"author_name",
+		"pagename",
+		"page_id",
+		"error",
+		"attachment",
+		"attachment_id",
+		"subpost",
+		"subpost_id",
+		"preview",
+		"robots",
+		"favicon",
+		"taxonomy",
+		"term",
+		"cpage",
+		"post_type",
+		"embed",
+		"offset",
+		"posts_per_page",
+		"posts_per_archive_page",
+		"showposts",
+		"nopaging",
+		"post_status",
+		"category__in",
+		"category__not_in",
+		"category__and",
+		"tag__in",
+		"tag__not_in",
+		"tag__and",
+		"tag_slug__in",
+		"tag_slug__and",
+		"tag_id",
+		"post_mime_type",
+		"perm",
+		"comments_per_page",
+		"post__in",
+		"post__not_in",
+		"post_parent",
+		"post_parent__in",
+		"post_parent__not_in",
+		"title",
+		"fields"
+	];
+
+	/**
+		The first parts of URLs that WordPress 7.0 serves itself: the bases of
+		`WP_Rewrite` (author, search, comments, pagination, comment
+		pagination, feeds), the post format base `type`, embeds and
+		trackbacks, the REST API prefix, the sitemap, and core's directories.
+	**/
+	static final CORE_URL_BASES = [
+		"author",
+		"search",
+		"comments",
+		"page",
+		"comment-page",
+		"feed",
+		"type",
+		"embed",
+		"trackback",
+		"wp-json",
+		"wp-sitemap",
+		"wp-admin",
+		"wp-content",
+		"wp-includes"
+	];
+
+	/** The longest meta key that WordPress stores: `meta_key` is a `varchar(255)` column. */
+	public static inline final MAX_META_KEY = 255;
+
+	static final META_KEY = ~/^_?[a-z][a-z0-9_]*$/;
+
+	/** A meta key that `@:key` may name: an optional `_`, a lowercase letter, then lowercase letters, digits and underscores, at most `MAX_META_KEY` characters. */
+	public static function validMetaKey(key:String):Bool {
+		return whole(META_KEY, key) && key.length <= MAX_META_KEY;
+	}
+
+	/**
+		The meta key of a field of a post type class without `@:key`: `_`,
+		the option prefix and the field in snake case, so `dueDate` of the
+		plugin `task-board` is `_task_board_due_date`. The `_` makes it a
+		protected key, which the Custom Fields box does not show.
+	**/
+	public static function metaKey(pluginSlug:String, field:String):String {
+		return "_" + settingOptionName(pluginSlug, field);
+	}
+
+	/**
+		Whether WordPress 7.0 itself uses a post meta key of this name: the
+		keys that start with `_wp_`, `_edit_`, `_menu_item_` or `_customize_`,
+		and the others that core reads or writes on posts, among them
+		`footnotes`, which core registers for every type with `custom-fields`.
+	**/
+	public static function coreMetaKey(key:String):Bool {
+		return Lambda.exists(CORE_META_PREFIXES, prefix -> StringTools.startsWith(key, prefix)) || CORE_META_KEYS.indexOf(key) >= 0;
+	}
+
+	static final CORE_META_PREFIXES = ["_wp_", "_edit_", "_menu_item_", "_customize_"];
+
+	static final CORE_META_KEYS = [
+		"_thumbnail_id",
+		"_encloseme",
+		"_pingme",
+		"_trackbackme",
+		"enclosure",
+		"_starter_content_theme",
+		"footnotes",
+		"wp_pattern_sync_status"
+	];
+
+	/** The smallest `Int` post meta value: Haxe's `Int` is 32-bit. */
+	public static inline final MIN_META_INT = -2147483648;
+
+	/** The largest `Int` post meta value. */
+	public static inline final MAX_META_INT = 2147483647;
+
+	/** The adapter value type of a post meta value's kind. */
+	public static function metaValue(kind:PluginMetaKind):PluginHookValue {
+		return switch kind {
+			case StringMeta(_): HookString;
+			case BoolMeta(_): HookBool;
+			case IntMeta(_): HookInt;
+		};
+	}
+
+	/**
+		A Dashicons name for a post type's menu icon, without `dashicons-`,
+		which the emitter adds: lowercase words and digits joined by hyphens,
+		such as `list-view`.
+	**/
+	public static function validMenuIcon(name:String):Bool {
+		return whole(SLUG, name) && name.length <= 64 && !StringTools.startsWith(name, "dashicons-");
+	}
+
+	/**
+		The labels of a post type, keyed as `register_post_type` names them,
+		in the order of WordPress 7.0's `WP_Post_Type::get_default_labels`:
+		each one that names the type, made from `singular` and `plural` as
+		core makes its own from "Post" and "Posts". Inside a sentence a word
+		that is one capital and lowercase letters is written in lowercase, so
+		`Tasks` gives "No tasks found." and `FAQ items` "No FAQ items found.".
+		`parent_item_colon` is only for a hierarchical type.
+	**/
+	public static function postTypeLabels(singular:String, plural:String, hierarchical:Bool):Array<{key:String, text:String}> {
+		final one = inSentence(singular);
+		final many = inSentence(plural);
+		final labels = [
+			{key: "name", text: plural},
+			{key: "singular_name", text: singular},
+			{key: "add_new_item", text: "Add " + singular},
+			{key: "edit_item", text: "Edit " + singular},
+			{key: "new_item", text: "New " + singular},
+			{key: "view_item", text: "View " + singular},
+			{key: "view_items", text: "View " + plural},
+			{key: "search_items", text: "Search " + plural},
+			{key: "not_found", text: "No " + many + " found."},
+			{key: "not_found_in_trash", text: "No " + many + " found in Trash."}
+		];
+		if (hierarchical) {
+			labels.push({key: "parent_item_colon", text: "Parent " + singular + ":"});
+		}
+		return labels.concat([
+			{key: "all_items", text: "All " + plural},
+			{key: "archives", text: singular + " Archives"},
+			{key: "attributes", text: singular + " Attributes"},
+			{key: "insert_into_item", text: "Insert into " + one},
+			{key: "uploaded_to_this_item", text: "Uploaded to this " + one},
+			{key: "filter_items_list", text: "Filter " + many + " list"},
+			{key: "items_list_navigation", text: plural + " list navigation"},
+			{key: "items_list", text: plural + " list"},
+			{key: "item_published", text: singular + " published."},
+			{key: "item_published_privately", text: singular + " published privately."},
+			{key: "item_reverted_to_draft", text: singular + " reverted to draft."},
+			{key: "item_trashed", text: singular + " trashed."},
+			{key: "item_scheduled", text: singular + " scheduled."},
+			{key: "item_updated", text: singular + " updated."},
+			{key: "item_link", text: singular + " Link"}
+		]);
+	}
+
+	/** `text` inside a sentence: each word that is one capital and then lowercase letters, in lowercase. */
+	static function inSentence(text:String):String {
+		return [
+			for (word in text.split(" "))
+				whole(~/^[A-Z][a-z]+$/, word) ? word.toLowerCase() : word
+		].join(" ");
+	}
+
+	static function simpleClassName(className:String):String {
+		return className.substr(className.lastIndexOf(".") + 1);
+	}
+
+	static function lowerFirst(value:String):String {
+		return value.substr(0, 1).toLowerCase() + value.substr(1);
+	}
+
 	/** The longest sidebar title. */
 	public static inline final MAX_SIDEBAR_TITLE = 100;
 

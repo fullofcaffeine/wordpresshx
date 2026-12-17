@@ -144,6 +144,41 @@ final class PhpTargetRules {
 		return names;
 	}
 
+	/**
+		The adapter methods that register every post type and its meta (on
+		`init`), and that register them and flush the rewrite rules when the
+		plugin is activated, and unregister them and flush when it is
+		deactivated.
+	**/
+	public static function postTypeRegistrationMethods():Array<String> {
+		return ["register_post_types", "activate_post_types", "deactivate_post_types"];
+	}
+
+	/**
+		The adapter methods generated for the post meta of one post type: for
+		each field its sanitize callback, then its auth callback. A field name
+		has letters only, so the last `_` separates the post type name from
+		it, and two meta values never share a name.
+	**/
+	public static function postMetaMethods(postType:String, fields:Array<String>):Array<String> {
+		final names = [];
+		for (field in fields) {
+			names.push(metaSanitizeMethod(postType, field));
+			names.push(metaAuthMethod(postType, field));
+		}
+		return names;
+	}
+
+	/** The adapter method that WordPress calls to sanitize one post meta value. */
+	public static function metaSanitizeMethod(postType:String, field:String):String {
+		return "meta_sanitize_" + postType + "_" + field.toLowerCase();
+	}
+
+	/** The adapter method that WordPress calls to decide who may write one post meta value. */
+	public static function metaAuthMethod(postType:String, field:String):String {
+		return "meta_auth_" + postType + "_" + field.toLowerCase();
+	}
+
 	/** The private adapter method that calls a settings page intro's loader and rebuilds its result. */
 	public static function introLoadMethod(slug:String):String {
 		return "load_" + slug.split("-").join("_");

@@ -80,6 +80,13 @@ typedef PluginOptions = {
 	@:optional final settings:Array<SettingsPageRegistration>;
 
 	/**
+		Custom post types, each with its post meta. Each entry is one
+		`PostTypes.of` call. WordPress registers them in this order on
+		`init`, with `register_post_type` and `register_post_meta`.
+	**/
+	@:optional final postTypes:Array<PostTypeRegistration>;
+
+	/**
 		The public static method that WordPress calls when a site owner
 		activates the plugin, such as `Setup.activate`. It returns `Void` and
 		takes nothing, or `(networkWide:Bool)`, then optionally settings
@@ -823,6 +830,112 @@ final class SettingsPage {
 	}
 }
 
+/** Compile-time marker for one collected post type. */
+final class PostTypeRegistration {
+	/** The value every `PostTypes.of` call expands to; never emitted. */
+	@:noCompletion public static final collected:PostTypeRegistration = null;
+
+	function new() {}
+}
+
+/**
+	Custom post types, declared in Haxe. List each in
+	`WordPress.plugin({postTypes: [...]})`.
+
+	The generated plugin registers each type with `register_post_type` on
+	`init`, public, in the REST API and the block editor, with the
+	capabilities of posts (`edit_post` and the others), and each of its post
+	meta with `register_post_meta` for that type. It flushes the rewrite
+	rules when the plugin is activated and deactivated, so the type's URLs
+	work at once.
+**/
+final class PostTypes {
+	/**
+		Declare one post type from a post type class:
+
+		```haxe
+		@:structInit final class Task {
+			@:label("Due date") public final due = "";
+			public final done = false;
+			public final estimate = 1;
+		}
+
+		PostTypes.of(Task, {plural: "Tasks", supports: [Title, Editor], sanitize: {due: Tasks.cleanDue}, auth: {estimate: ManageOptions}})
+		```
+
+		A post type class is a `final` `@:structInit` class whose fields are
+		the type's post meta, each `public final`, `String`, `Int` or `Bool`,
+		with a constant initializer, its default: the value of a post that
+		has none stored. It may have no fields. It extends and implements
+		nothing and has no type parameters, static members, constructor, or
+		methods, outside the markup and editor packages. Its name is letters
+		only, with no two capitals in a row (`RecipeCard`, not `FAQItem`).
+
+		- The post type name is the plugin's option prefix and the class name
+		  in snake case: `Task` of the plugin `task-board` is
+		  `task_board_task`. WordPress allows 20 characters; `name` names
+		  another one. WordPress stores the name in every post, so renaming
+		  the class, or the plugin slug, hides the existing posts; set `name`
+		  to keep the old one.
+		- The URL slug of its posts and archive is the class name in kebab
+		  case: `/task/` for `Task`, `/recipe-card/` for `RecipeCard`.
+		- The meta key of a field is `_`, the option prefix and the field in
+		  snake case: `_task_board_due`. The `_` makes it a protected key,
+		  which the Custom Fields box does not show: that box stores any
+		  text, whatever the field's type. `@:key("due_date")` names another
+		  key, for example one that posts already have.
+		- The label of a field is `@:label("...")`, or the field name in
+		  words.
+
+		The options object is optional:
+
+		- `name`: the post type name, such as `"rcp_ingredient"`.
+		- `singular` and `plural`: the names of one post and of several,
+		  from which every label of the type is made ("Add Task", "No tasks
+		  found."); the class name in words, and that with `s`, by default.
+		- `supports`: the editor features, `PostTypeSupport` constants;
+		  `[Title, Editor]` by default. `CustomFields` is added when the type
+		  has meta.
+		- `hierarchical`: whether a post may have a parent, as pages do;
+		  `false` by default.
+		- `hasArchive`: whether the type has an archive page at its URL
+		  slug; `false` by default.
+		- `menuIcon`: a Dashicons icon of the admin menu entry without
+		  `dashicons-`, such as `"list-view"`.
+		- `sanitize`: an object that names, for some fields, the public static
+		  method WordPress calls before it stores a value, `(value:T) -> T`
+		  with `T` the field's type. WordPress can call it more than once for
+		  one write, so applying it to its own result must give the same
+		  value.
+		- `auth`: an object that names, for some fields, a `Capability` that
+		  a user also needs to write the value.
+
+		Every meta value is registered with a generated sanitize callback,
+		also for a field without a Haxe one. A value of the field's type goes
+		through the Haxe method, or is stored as it is. The canonical text
+		form of an `Int` (`"5"`) and the stored forms of a `Bool` (`"1"`,
+		`""`, `"0"`, `1`, `0`) count as that type, so meta that other code
+		copies or imports keeps its value. A value of another type is stored
+		as the field's default, and `_doing_it_wrong()` reports it.
+
+		Every meta value is registered with a generated auth callback: a user
+		may add, change, or delete it only when the user may edit the post
+		(`edit_post`) and has the field's `auth` capability. The REST API
+		asks it before it writes meta. `update_post_meta` and the other meta
+		functions write without asking it, as in any WordPress plugin.
+
+		Every meta value is in the type's REST API with the schema of its
+		type, so anyone who may read a post may read its meta.
+
+		The post type class is required: a call without it is the error
+		`WPHX7062`. It is optional in the signature only, so that an editor
+		can complete an entry that is still being typed.
+	**/
+	public static macro function of(?postType:Expr, ?options:Expr):ExprOf<PostTypeRegistration> {
+		return WordPress.collectPostType(postType, options);
+	}
+}
+
 #if macro
 /** A plan value and where the declaration that made it is written; the position is for diagnostics and is not part of the plan. */
 private typedef Collected<T> = {
@@ -919,6 +1032,7 @@ private typedef CollectedOptions = {
 	final hooks:Array<Collected<PluginHook>>;
 	final routes:Array<Collected<PluginRoute>>;
 	final settingsPages:Array<PluginSettingsPage>;
+	final postTypes:Array<Collected<PluginPostType>>;
 	final blocks:Array<Collected<PluginBlock>>;
 	final editor:Array<Collected<PluginEditorExtension>>;
 	final lifecycle:PluginLifecycle;
@@ -934,6 +1048,30 @@ private typedef RouteShape = {
 
 	/** The path's segments between slashes, or null when a value has a pattern of its own, which the macro does not compare. */
 	final segments:Null<Array<RouteSegment>>;
+}
+
+/** How the class checks of `WordPress.recordClass` name the class that a declaration takes. */
+private typedef RecordClassRole = {
+	/** The declaration, such as `SettingsPage.of`. */
+	final call:String;
+
+	/** A class name to show in a fix. */
+	final example:String;
+
+	/** What the class is, such as `Settings class`. */
+	final noun:String;
+
+	/** What its `@:structInit` constructor builds. */
+	final builds:String;
+
+	/** Why it may hold no other members. */
+	final holds:String;
+
+	/** Whether it must be the only type of its module. */
+	final ownModule:Bool;
+
+	/** Whether it must have a field. */
+	final needsFields:Bool;
 }
 
 /** One segment of a route path made only of literal text and values with the pattern of their type. */
@@ -998,6 +1136,9 @@ final class WordPress {
 
 	/** The plugin's name, the default title of a settings page; known before the settings are collected. */
 	static var pluginName = "";
+
+	/** Non-null only while `WordPress.plugin` types its `postTypes` entries; each position is the post type class reference. */
+	static var postTypeCollection:Null<Array<Collected<PluginPostType>>> = null;
 
 	/** Non-null only while `WordPress.plugin` types its `blocks` entries; each position is the attributes class reference. */
 	static var blockCollection:Null<Array<Collected<PluginBlock>>> = null;
@@ -1129,6 +1270,7 @@ final class WordPress {
 			hooks: [for (hook in declared.hooks) hook.value],
 			routes: [for (route in declared.routes) route.value],
 			settingsPages: declared.settingsPages,
+			postTypes: [for (postType in declared.postTypes) postType.value],
 			blocks: [for (block in declared.blocks) block.value],
 			editor: [for (entry in declared.editor) entry.value],
 			lifecycle: declared.lifecycle
@@ -3094,6 +3236,7 @@ final class WordPress {
 						continue;
 					}
 					if (field.field == "settings"
+						|| field.field == "postTypes"
 						|| field.field == "hooks"
 						|| field.field == "routes"
 						|| field.field == "blocks"
@@ -3135,6 +3278,15 @@ final class WordPress {
 						}
 						settingsPages = collectSettingsPages(field.expr);
 						declaredPages = [for (page in settingsPages) page.value];
+					}
+				}
+				var postTypes:Null<Array<Collected<PluginPostType>>> = null;
+				for (field in fields) {
+					if (field.field == "postTypes") {
+						if (postTypes != null) {
+							PluginErrors.OptionTwice.fail("`WordPress.plugin` sets `postTypes` twice", "postTypes", field.expr.pos);
+						}
+						postTypes = collectPostTypes(field.expr);
 					}
 				}
 				for (field in fields) {
@@ -3185,6 +3337,7 @@ final class WordPress {
 					hooks: hooks == null ? [] : hooks,
 					routes: routes == null ? [] : routes,
 					settingsPages: settingsPages == null ? [] : [for (page in settingsPages) page.value],
+					postTypes: postTypes == null ? [] : postTypes,
 					blocks: blocks == null ? [] : blocks,
 					editor: editor == null ? [] : editor,
 					lifecycle: lifecycle.value,
@@ -3208,6 +3361,7 @@ final class WordPress {
 			hooks: [],
 			routes: [],
 			settingsPages: [],
+			postTypes: [],
 			blocks: [],
 			editor: [],
 			lifecycle: {
@@ -3392,6 +3546,19 @@ final class WordPress {
 				}
 			}
 		}
+		if (options.postTypes.length > 0) {
+			var generated = PhpTargetRules.postTypeRegistrationMethods();
+			for (postType in options.postTypes) {
+				generated = generated.concat(PhpTargetRules.postMetaMethods(postType.value.name, [for (meta in postType.value.meta) meta.field]));
+			}
+			for (method in generated) {
+				final owner = owners.get(method);
+				final position = positions.get(method);
+				if (owner != null && position != null) {
+					refuseGeneratedMethodName(owner, method, "a method that the generated PHP declares for the plugin's post types", position);
+				}
+			}
+		}
 		for (block in options.blocks) {
 			if (block.value.render == null) {
 				continue;
@@ -3467,6 +3634,711 @@ final class WordPress {
 			}
 		}
 		return null;
+	}
+
+	/** A post type to show in a fix. */
+	static inline final POST_TYPE_EXAMPLE = "PostTypes.of(Task)";
+
+	/** The options of `PostTypes.of`. */
+	static final POST_TYPE_OPTIONS = [
+		"name",
+		"singular",
+		"plural",
+		"supports",
+		"hierarchical",
+		"hasArchive",
+		"menuIcon",
+		"sanitize",
+		"auth"
+	];
+
+	/** Type each listed post type in source order; that order is the order of registration. */
+	static function collectPostTypes(expression:Expr):Array<Collected<PluginPostType>> {
+		final entries = switch expression.expr {
+			case EArrayDecl(values): values;
+			case _:
+				final written = PluginError.quote(ExprTools.toString(expression));
+				PluginErrors.ListNotArrayLiteral.fail("`postTypes` is `" + written + "`, not an array literal", "postTypes",
+					"postTypes: [" + POST_TYPE_EXAMPLE + "]", expression.pos);
+		};
+		final types:Array<Collected<PluginPostType>> = [];
+		for (entry in entries) {
+			// One report for both refusals: an entry that is not such a call, and one that types without collecting exactly one.
+			final before = types.length;
+			if (isCall(entry, "of")) {
+				postTypeCollection = types;
+				final typed = Context.typeExpr(entry);
+				postTypeCollection = null;
+				if (types.length == before + 1 && isMarker(typed, "PostTypeRegistration")) {
+					continue;
+				}
+			}
+			PluginErrors.ListEntryNotDeclaration.fail("`postTypes` entry `" + PluginError.quote(ExprTools.toString(entry)) + "` is not a `PostTypes.of` call",
+				POST_TYPE_EXAMPLE, entry.pos);
+		}
+		return types;
+	}
+
+	/**
+		One `PostTypes.of` call: the post type class, its post meta, and the
+		options, each checked where it is written. The derived names follow
+		`PluginPlanRules`: the post type name, the URL slug, the labels, and
+		the meta keys.
+	**/
+	public static function collectPostType(typeExpr:Null<Expr>, options:Null<Expr>):Expr {
+		if (isDisplayRequest()) {
+			return displayed([typeExpr].concat(displayedPostTypeOptions(options)), macro wordpresshx.WordPress.PostTypeRegistration.collected);
+		}
+		final position = Context.currentPos();
+		final types = postTypeCollection;
+		if (types == null) {
+			PluginErrors.DeclarationOutsideList.fail("`PostTypes.of` is called outside the `postTypes` of `WordPress.plugin`, so it adds no post type",
+				"PostTypes.of", "postTypes", position);
+		}
+		refuseEmptyCall("PostTypes.of", [typeExpr, options], POST_TYPE_EXAMPLE);
+		final owner = recordClass(typeExpr, POST_TYPE_CLASS);
+		final className = owner.pack.concat([owner.name]).join(".");
+		final subject = "Post type class `" + className + "`";
+		final written = PluginError.quote(ExprTools.toString(typeExpr));
+		final pluginSlug = requiredDefine("wordpress-hx-project-id", position);
+		for (existing in types) {
+			if (existing.value.className == className) {
+				PluginErrors.PostTypeListedTwice.fail(subject + " is listed twice in `postTypes`, and each post type class is one post type", written,
+					typeExpr.pos);
+			}
+		}
+		if (!PluginPlanRules.validPostTypeClass(owner.name)) {
+			PluginErrors.PostTypeClassName.fail(subject
+				+ " "
+				+ postTypeClassRule(owner.name)
+				+ ", and a post type class's name gives its post type name and URL slug", className,
+				postTypeClassName(owner.name), owner.pos);
+		}
+		final values = new Map<String, Expr>();
+		if (options != null && !isNullLiteral(options)) {
+			switch options.expr {
+				case EObjectDecl(fields):
+					for (field in fields) {
+						if (POST_TYPE_OPTIONS.indexOf(field.field) < 0) {
+							PluginErrors.UnknownOption.fail("`PostTypes.of` has no option `" + field.field + "`", field.field,
+								PluginError.optionChoice(field.field, POST_TYPE_OPTIONS, "PostTypes.of"), field.expr.pos);
+						}
+						if (values.exists(field.field)) {
+							PluginErrors.OptionTwice.fail("`PostTypes.of` sets `" + field.field + "` twice", field.field, field.expr.pos);
+						}
+						values.set(field.field, field.expr);
+					}
+				case _:
+					PluginErrors.OptionsNotObject.fail("`PostTypes.of` options are `" + PluginError.quote(ExprTools.toString(options))
+						+ "`, not an object literal",
+						"PostTypes.of(" + written + ", {plural: \"" + PluginPlanRules.postTypeSingular(className) + "s\"})", options.pos);
+			}
+		}
+		final name = postTypeName(values.get("name"), subject, className, pluginSlug, typeExpr.pos);
+		for (existing in types) {
+			if (existing.value.name == name) {
+				final problem = "Post types `" + existing.value.className + "` and `" + className + "` both have the name `" + name
+					+ "`, and WordPress keeps one post type per name";
+				final nameExpr = values.get("name");
+				PluginErrors.PostTypeNameTwice.fail(problem, className, freePostTypeName(pluginSlug, className, [for (other in types) other.value.name]),
+					nameExpr == null ? typeExpr.pos : nameExpr.pos);
+			}
+		}
+		final slug = PluginPlanRules.postTypeSlug(className);
+		final reservedSlug = PluginPlanRules.reservedContentName(slug, true);
+		if (reservedSlug != null) {
+			PluginErrors.PostTypeSlugTaken.fail(subject
+				+ " gives the URL slug `"
+				+ slug
+				+ "`, "
+				+ reservedSlug, className,
+				owner.name
+				+ (owner.name == "Item" ? "Entry" : "Item"), typeExpr.pos);
+		}
+		for (existing in types) {
+			if (existing.value.slug == slug) {
+				final renamed = (owner.pack.length == 0 ? "Other" : upperFirst(owner.pack[owner.pack.length - 1])) + owner.name;
+				final problem = "Post type classes `" + existing.value.className + "` and `" + className + "` both give the URL slug `" + slug
+					+ "`, and WordPress serves one post type at a URL";
+				PluginErrors.PostTypeSlugTaken.fail(problem, className, PluginPlanRules.validPostTypeClass(renamed) ? renamed : owner.name + "Item",
+					typeExpr.pos);
+			}
+		}
+		final singularExpr = values.get("singular");
+		final singular = singularExpr == null ? PluginPlanRules.postTypeSingular(className) : postTypeText(singularExpr, "singular",
+			PluginPlanRules.postTypeSingular(className));
+		final pluralExpr = values.get("plural");
+		final plural = pluralExpr == null ? singular + "s" : postTypeText(pluralExpr, "plural", singular + "s");
+		if (pluralExpr == null && !PluginPlanRules.validDisplayText(plural)) {
+			PluginErrors.DisplayTextNotPlain.fail("The plural of the post type `" + name + "`, `" + PluginError.quote(plural) + "`, " + displayRule(plural),
+				plainText(plural, "Items"), singularExpr == null ? typeExpr.pos : singularExpr.pos);
+		}
+		final hierarchical = postTypeFlag(values.get("hierarchical"), "hierarchical");
+		final hasArchive = postTypeFlag(values.get("hasArchive"), "hasArchive");
+		final menuIcon = postTypeIcon(values.get("menuIcon"));
+		final collected = postMetaFields(owner, className, pluginSlug);
+		final fieldNames = [for (meta in collected) meta.value.field];
+		if (fieldNames.length == 0) {
+			for (option in ["sanitize", "auth"]) {
+				final optionExpr = values.get(option);
+				if (optionExpr != null) {
+					PluginErrors.MetaOptionWithoutFields.fail("`PostTypes.of` sets `" + option + "`, but the post type class `" + className
+						+ "` has no fields, so the post type has no meta",
+						option, optionExpr.pos);
+				}
+			}
+		}
+		final sanitizers = sanitizerExprs(values.get("sanitize"), fieldNames, owner.name);
+		final capabilities = authExprs(values.get("auth"), fieldNames, owner.name);
+		final meta:Array<PluginPostMeta> = [
+			for (entry in collected) {
+				final field = entry.value;
+				final sanitizeExpr = sanitizers.get(field.field);
+				final capabilityExpr = capabilities.get(field.field);
+				{
+					field: field.field,
+					key: field.key,
+					namedKey: field.namedKey,
+					label: field.label,
+					kind: field.kind,
+					sanitize: sanitizeExpr == null ? null : sanitizer(sanitizeExpr, owner.name + "." + field.field, PluginPlanRules.metaValue(field.kind)),
+					capability: capabilityExpr == null ? null : authCapability(capabilityExpr, owner.name + "." + field.field),
+					location: field.location
+				};
+			}
+		];
+		final supportsExpr = values.get("supports");
+		final supports = supportsExpr == null ? [SupportsTitle, SupportsEditor] : postTypeSupports(supportsExpr);
+		if (meta.length > 0 && supports.indexOf(SupportsCustomFields) < 0) {
+			supports.push(SupportsCustomFields);
+		}
+		types.push({
+			value: {
+				className: className,
+				name: name,
+				namedType: values.exists("name"),
+				slug: slug,
+				singular: singular,
+				plural: plural,
+				supports: supports,
+				hierarchical: hierarchical,
+				hasArchive: hasArchive,
+				menuIcon: menuIcon,
+				meta: meta,
+				location: sourceLocation(position)
+			},
+			position: typeExpr.pos
+		});
+		return macro wordpresshx.WordPress.PostTypeRegistration.collected;
+	}
+
+	/**
+		The option values of a `PostTypes.of` call in a display request, each
+		with the type that a build gives it, so that `supports: [Title,
+		Editor]` and the capabilities of `auth` resolve as they do in a build.
+		The other values are typed as they are written.
+	**/
+	static function displayedPostTypeOptions(options:Null<Expr>):Array<Null<Expr>> {
+		final fields = switch options == null ? null : options.expr {
+			case EObjectDecl(fields): fields;
+			case EDisplay({expr: EObjectDecl(fields)}, _) | EParenthesis({expr: EObjectDecl(fields)}): fields;
+			case _: return [options];
+		};
+		final values:Array<Null<Expr>> = [];
+		for (field in fields) {
+			final value = field.expr;
+			switch [field.field, value.expr] {
+				case ["supports", _]:
+					values.push(macro @:pos(value.pos) ($value : Array<wordpresshx.PostTypeSupport>));
+				case ["auth", EObjectDecl(capabilities)]:
+					for (capability in capabilities) {
+						final written = capability.expr;
+						values.push(macro @:pos(written.pos) ($written : wordpresshx.WordPress.Capability));
+					}
+				case _:
+					values.push(value);
+			}
+		}
+		return values;
+	}
+
+	/** Which rule of a post type class's name `name` breaks (PluginPlanRules.validPostTypeClass). */
+	static function postTypeClassRule(name:String):String {
+		final digit = ~/[0-9]/;
+		if (digit.match(name)) {
+			return "has the digit `" + digit.matched(0) + "` in its name";
+		}
+		if (~/[A-Z][A-Z]/.match(name)) {
+			return "has two capitals in a row in its name";
+		}
+		if (!~/^[A-Z]/.match(name)) {
+			return "has a name that starts with `" + PluginError.quote(name.charAt(0)) + "`, not a capital";
+		}
+		return "has `" + PluginError.quote(~/[A-Za-z]/g.replace(name, "").charAt(0)) + "` in its name";
+	}
+
+	/** A post type class name like `name` that keeps the rules, for a fix: the settings field rule's suggestion with its first letter in capitals. */
+	static function postTypeClassName(name:String):String {
+		final suggestion = upperFirst(settingFieldName(name));
+		return PluginPlanRules.validPostTypeClass(suggestion) ? suggestion : "Item";
+	}
+
+	/**
+		The post type name: the `name` option, a string literal that
+		WordPress accepts and does not use itself, or the derived one, which
+		must keep the same rules.
+	**/
+	static function postTypeName(nameExpr:Null<Expr>, subject:String, className:String, pluginSlug:String, position:Position):String {
+		final suggestion = shortPostTypeName(pluginSlug, className);
+		if (nameExpr == null) {
+			final derived = PluginPlanRules.postTypeName(pluginSlug, className);
+			if (derived.length > PluginPlanRules.MAX_POST_TYPE) {
+				PluginErrors.PostTypeNameTooLong.fail(subject + " gives the post type name `" + derived + "`, which has " + derived.length
+					+ " characters; WordPress allows " + PluginPlanRules.MAX_POST_TYPE,
+					suggestion, position);
+			}
+			if (!PluginPlanRules.validPostType(derived)) {
+				PluginErrors.InvalidPostTypeName.fail(subject + " gives the post type name `" + derived + "`, which " + postTypeNameRule(derived), suggestion,
+					position);
+			}
+			final reserved = PluginPlanRules.reservedContentName(derived, false);
+			if (reserved != null) {
+				PluginErrors.ReservedPostTypeName.fail(subject + " gives the post type name `" + derived + "`, " + reserved, suggestion, position);
+			}
+			return derived;
+		}
+		final name = switch nameExpr.expr {
+			case EConst(CString(value, _)): value;
+			case _:
+				final problem = "`PostTypes.of` `name` is `" + PluginError.quote(ExprTools.toString(nameExpr)) + "`, not a string literal";
+				PluginErrors.NotStringLiteral.fail(problem, "name: \"" + suggestion + "\"", nameExpr.pos);
+		};
+		if (!PluginPlanRules.validPostType(name)) {
+			PluginErrors.InvalidPostTypeName.fail("`PostTypes.of` `name` is `" + PluginError.quote(name) + "`, which " + postTypeNameRule(name), suggestion,
+				nameExpr.pos);
+		}
+		final reserved = PluginPlanRules.reservedContentName(name, false);
+		if (reserved != null) {
+			PluginErrors.ReservedPostTypeName.fail("`PostTypes.of` `name` is `" + name + "`, " + reserved, suggestion, nameExpr.pos);
+		}
+		return name;
+	}
+
+	/** Which rule of a post type name `value` breaks (PluginPlanRules.validPostType). */
+	static function postTypeNameRule(value:String):String {
+		if (value.length == 0) {
+			return "is empty";
+		}
+		if (!~/^[a-z]/.match(value)) {
+			return "starts with `" + PluginError.quote(value.charAt(0)) + "`, not a lowercase letter";
+		}
+		final other = ~/[^a-z0-9_]/;
+		if (other.match(value)) {
+			return "has `" + PluginError.quote(other.matched(0)) + "`, and a post type name has lowercase letters, digits and `_` only";
+		}
+		return "has " + value.length + " characters; WordPress allows " + PluginPlanRules.MAX_POST_TYPE;
+	}
+
+	/**
+		A post type name of at most 20 characters for the class `className`
+		of the plugin `pluginSlug`, for a fix: the first letter of each word of
+		the slug as its prefix, then the class name in snake case, cut to
+		fit, such as `rcp_ingredient` for `recipe-cards-pro`.
+	**/
+	static function shortPostTypeName(pluginSlug:String, className:String):String {
+		final initials = [for (word in pluginSlug.split("-")) if (word.length > 0) word.charAt(0)].join("");
+		final prefix = (~/^[a-z]/.match(initials) ? initials : "p" + initials) + "_";
+		final stem = PluginPlanRules.postTypeName("x", className).substr(PluginPlanRules.optionPrefix("x").length);
+		var name = prefix + stem;
+		if (name.length > PluginPlanRules.MAX_POST_TYPE) {
+			name = name.substr(0, PluginPlanRules.MAX_POST_TYPE);
+		}
+		while (StringTools.endsWith(name, "_")) {
+			name = name.substr(0, name.length - 1);
+		}
+		return PluginPlanRules.validPostType(name) && PluginPlanRules.reservedContentName(name, false) == null ? name : prefix + "item";
+	}
+
+	/** A post type name for `className` that is not in `taken`, for a fix. */
+	static function freePostTypeName(pluginSlug:String, className:String, taken:Array<String>):String {
+		final short = shortPostTypeName(pluginSlug, className);
+		if (taken.indexOf(short) < 0) {
+			return short;
+		}
+		final numbered = short.substr(0, PluginPlanRules.MAX_POST_TYPE - 2) + "_2";
+		return numbered;
+	}
+
+	/** A post type's `singular` or `plural`: a string literal of text that WordPress may print as HTML. `fallback` is a text to show in a fix. */
+	static function postTypeText(expression:Expr, option:String, fallback:String):String {
+		final value = switch expression.expr {
+			case EConst(CString(value, _)): value;
+			case _:
+				final problem = "`PostTypes.of` `" + option + "` is `" + PluginError.quote(ExprTools.toString(expression)) + "`, not a string literal";
+				PluginErrors.NotStringLiteral.fail(problem, option + ": \"" + fallback + "\"", expression.pos);
+		};
+		if (!PluginPlanRules.validDisplayText(value)) {
+			PluginErrors.DisplayTextNotPlain.fail("`PostTypes.of` `" + option + "` `" + PluginError.quote(value) + "` " + displayRule(value),
+				plainText(value, fallback), expression.pos);
+		}
+		return value;
+	}
+
+	/** A post type's `hierarchical` or `hasArchive`: the literal `true` or `false`; false when it is left out. */
+	static function postTypeFlag(expression:Null<Expr>, option:String):Bool {
+		if (expression == null) {
+			return false;
+		}
+		return switch expression.expr {
+			case EConst(CIdent("true")): true;
+			case EConst(CIdent("false")): false;
+			case _:
+				PluginErrors.PostTypeFlagNotLiteral.fail("`PostTypes.of` `" + option + "` is `" + PluginError.quote(ExprTools.toString(expression))
+					+ "`, not the literal `true` or `false`",
+					option, expression.pos);
+		};
+	}
+
+	/** A post type's `menuIcon`: a string literal that names a Dashicons icon without `dashicons-`; empty when it is left out. */
+	static function postTypeIcon(expression:Null<Expr>):String {
+		if (expression == null) {
+			return "";
+		}
+		final value = switch expression.expr {
+			case EConst(CString(value, _)): value;
+			case _:
+				final problem = "`PostTypes.of` `menuIcon` is `" + PluginError.quote(ExprTools.toString(expression)) + "`, not a string literal";
+				PluginErrors.NotStringLiteral.fail(problem, "menuIcon: \"list-view\"", expression.pos);
+		};
+		if (!PluginPlanRules.validMenuIcon(value)) {
+			final stripped = StringTools.startsWith(value, "dashicons-") ? value.substr("dashicons-".length) : value;
+			final words = [
+				for (word in ~/[^a-z0-9]+/g.split(stripped.toLowerCase()))
+					if (word.length > 0) word
+			].join("-");
+			PluginErrors.InvalidMenuIcon.fail("`PostTypes.of` `menuIcon` is `"
+				+ PluginError.quote(value)
+				+ "`, which "
+				+ (StringTools.startsWith(value, "dashicons-") ? "starts with `dashicons-`" : "is not lowercase words and digits joined by hyphens"),
+				PluginPlanRules.validMenuIcon(words) ? words : "admin-post", expression.pos);
+		}
+		return value;
+	}
+
+	/**
+		A post type's `supports`: an array literal of `PostTypeSupport`
+		constants, each once, typed where it is written so that `Title` and
+		`Editor` name the constants.
+	**/
+	static function postTypeSupports(expression:Expr):Array<PluginPostTypeSupport> {
+		final example = "supports: [Title, Editor]";
+		final entries = switch expression.expr {
+			case EArrayDecl(values): values;
+			case _:
+				PluginErrors.SupportsNotListed.fail("`PostTypes.of` `supports` is `" + PluginError.quote(ExprTools.toString(expression))
+					+ "`, not an array literal", example, expression.pos);
+		};
+		final supports:Array<PluginPostTypeSupport> = [];
+		for (entry in entries) {
+			final shown = PluginError.quote(ExprTools.toString(entry));
+			final castAt = castPosition(entry);
+			// A name that is no constant is reported with the constant it most likely means.
+			final typed = castAt == null ?try {
+				Context.typeExpr(macro @:pos(entry.pos) ($entry : wordpresshx.PostTypeSupport));
+			} catch (error:haxe.macro.Expr.Error) {
+				null;
+			} : null;
+			final value = typed == null ? null : constantString(typed);
+			final support = value == null ? null : Lambda.find(PluginPostTypeSupport.ALL, candidate -> (candidate : String) == value);
+			if (support == null) {
+				final meant = switch entry.expr {
+					case EConst(CIdent(name)): PluginError.nameChoice(name, SUPPORT_NAMES);
+					case _: "";
+				};
+				final written = [
+					for (other in entries)
+						other == entry && ~/^`[A-Za-z]+`$/.match(meant) ? meant.substr(1, meant.length - 2) : ExprTools.toString(other)
+				];
+				PluginErrors.SupportsNotListed.fail("`PostTypes.of` `supports` entry `" + shown + "` is not a `PostTypeSupport` constant written in place",
+					meant == ""
+					|| !~/^`[A-Za-z]+`$/.match(meant) ? example : "supports: [" + written.join(", ") + "]", castAt == null ? entry.pos : castAt);
+			}
+			if (supports.indexOf(support) >= 0) {
+				PluginErrors.SupportTwice.fail("`PostTypes.of` `supports` lists `" + shown + "` twice", shown, entry.pos);
+			}
+			supports.push(support);
+		}
+		return supports;
+	}
+
+	/** The names of the `PostTypeSupport` constants, for a fix. */
+	static final SUPPORT_NAMES = [
+		"Title",
+		"Editor",
+		"Author",
+		"Thumbnail",
+		"Excerpt",
+		"Comments",
+		"Trackbacks",
+		"Revisions",
+		"PageAttributes",
+		"PostFormats",
+		"CustomFields"
+	];
+
+	/**
+		The `auth` object of a post type: one field per post meta field that
+		needs a capability besides being allowed to edit the post, named after
+		the class's field. `names` are the fields of the class that `owner`
+		names.
+	**/
+	static function authExprs(expression:Null<Expr>, names:Array<String>, owner:String):Map<String, Expr> {
+		final result = new Map<String, Expr>();
+		if (expression == null) {
+			return result;
+		}
+		final fields = switch expression.expr {
+			case EObjectDecl(values): values;
+			case _:
+				final written = PluginError.quote(ExprTools.toString(expression));
+				PluginErrors.AuthNotObject.fail("`auth` is `" + written + "`, not an object literal", "auth: {" + names[0] + ": ManageOptions}",
+					expression.pos);
+		};
+		for (field in fields) {
+			if (names.indexOf(field.field) < 0) {
+				PluginErrors.AuthUnknownField.fail("`auth` names `" + field.field + "`, which is not a field of `" + owner + "`", field.field,
+					PluginError.nameChoice(field.field, names), field.expr.pos);
+			}
+			if (result.exists(field.field)) {
+				PluginErrors.OptionTwice.fail("`auth` sets `" + field.field + "` twice", field.field, field.expr.pos);
+			}
+			result.set(field.field, field.expr);
+		}
+		return result;
+	}
+
+	/**
+		The capability that `auth` gives the post meta field `field`
+		(`<class>.<field>`): a `Capability` constant or a `Capability.custom`
+		call with a literal name, written in place, that some users have and
+		that WordPress checks without an object.
+	**/
+	static function authCapability(expression:Expr, field:String):String {
+		final written = PluginError.quote(ExprTools.toString(expression));
+		final example = "auth: {" + field.substr(field.indexOf(".") + 1) + ": ManageOptions}";
+		final castAt = castPosition(expression);
+		if (castAt != null) {
+			PluginErrors.AuthCapabilityNotInPlace.fail("The `auth` capability of `"
+				+ field
+				+ "`, `"
+				+ written
+				+ "`, converts a value to `Capability`, which would admit any capability name",
+				example, castAt);
+		}
+		final typed = Context.typeExpr({expr: ECheckType(expression, macro :wordpresshx.WordPress.Capability), pos: expression.pos});
+		final constant = constantString(typed);
+		final name = if (constant != null && capabilityConstants().exists(constant)) {
+			constant;
+		} else {
+			switch unwrap(typed).expr {
+				case TCall({expr: TField(_, FStatic(owner, method))}, [custom])
+					if (isApiType(owner.get().module, owner.get().name, "Capability_Impl_") && method.get().name == "custom"):
+					final literal = constantString(custom);
+					if (literal == null) {
+						PluginErrors.NotStringLiteral.fail("The `Capability.custom` name of `" + field + "` is not a string literal",
+							"Capability.custom(\"manage_tasks\")", custom.pos);
+					}
+					if (!RestRules.validCapability(literal)) {
+						PluginErrors.InvalidCapabilityName.fail("`Capability.custom` names `" + PluginError.quote(literal) + "`, which "
+							+ capabilityRule(literal), suggestedCapability(literal),
+							expression.pos);
+					}
+					literal;
+				case _:
+					PluginErrors.AuthCapabilityNotInPlace.fail("The `auth` capability of `"
+						+ field
+						+ "` is `"
+						+ written
+						+ "`, not a `Capability` constant or a `Capability.custom` call written in place",
+						example, expression.pos);
+			}
+		};
+		final reason = switch RestRules.capabilityRefusal(name) {
+			case null: null;
+			case EveryUser: "which every user has, so it adds nothing to being allowed to edit the post";
+			case NoUser: "which no user has, so nobody could write the value";
+			case ObjectCapability | PrimitiveWithoutObject(_): "which WordPress checks for one object, whose ID the check does not pass";
+		};
+		if (reason != null) {
+			PluginErrors.AuthCapabilityRefused.fail("The `auth` capability of `" + field + "` is `" + name + "`, " + reason,
+				field.substr(field.indexOf(".") + 1), expression.pos);
+		}
+		return name;
+	}
+
+	/** The metadata that a post meta field takes. */
+	static final META_METADATA = ["@:label", "@:key"];
+
+	/**
+		The post meta of a post type class, in declaration order, without
+		their sanitize callbacks and capabilities; each position is the
+		field's.
+	**/
+	static function postMetaFields(owner:ClassType, className:String, pluginSlug:String):Array<Collected<PluginPostMeta>> {
+		final fields = owner.fields.get().copy();
+		fields.sort((left, right) -> Context.getPosInfos(left.pos).min - Context.getPosInfos(right.pos).min);
+		final meta:Array<Collected<PluginPostMeta>> = [];
+		for (field in fields) {
+			final shownField = PluginError.quote(owner.name + "." + field.name);
+			final role = "Post meta field `" + shownField + "`";
+			final name = PluginError.quote(field.name);
+			for (entry in field.meta.get()) {
+				// Haxe itself records a field's initializer as @:value.
+				if (entry.name != ":label" && entry.name != ":key" && entry.name != ":value") {
+					final metadata = "@" + entry.name;
+					PluginErrors.UnknownMetaMetadata.fail(role + " has the metadata `" + metadata + "`, which a post meta field does not take", metadata,
+						PluginError.optionChoice(metadata, META_METADATA, owner.name), entry.pos);
+				}
+			}
+			switch field.kind {
+				case FMethod(_):
+					final problem = "Post type class `" + className + "` has the method `" + field.name + "`, and " + POST_TYPE_CLASS.holds;
+					PluginErrors.RecordClassMember.fail(problem, name, field.pos);
+				case FVar(AccNormal, AccCtor | AccNever) if (field.isFinal):
+				case FVar(_, _):
+					PluginErrors.RecordFieldNotPublicFinal.fail(role + " is not `final`", name, field.pos);
+			}
+			if (!field.isPublic) {
+				PluginErrors.RecordFieldNotPublicFinal.fail(role + " is not `public`", name, field.pos);
+			}
+			final derived = PluginPlanRules.metaKey(pluginSlug, field.name);
+			checkSettingFieldName(field, role, "a post meta field name", "the meta key `" + PluginError.quote(derived) + "`");
+			final type = metaType(field.type, role, name, field.pos);
+			final example = type == HookBool ? "false" : type == HookInt ? "0" : "\"\"";
+			final initializer = field.expr();
+			if (initializer == null) {
+				PluginErrors.RecordFieldWithoutDefault.fail(role + " has no default", "public final " + name + " = " + example + ";", field.pos);
+			}
+			final kind = switch [unwrap(initializer).expr, type] {
+				case [TConst(TString(text)), HookString] if (!PluginPlanRules.printableAscii(text)):
+					final character = firstNonAscii(text);
+					final problem = "The default of post meta field `" + shownField + "` has the character `" + character
+						+ "`, which WordPressHx does not write into a default yet";
+					PluginErrors.SettingDefaultNotAscii.fail(problem, character, name, initializer.pos);
+				case [TConst(TString(text)), HookString]: StringMeta(text);
+				case [TConst(TBool(value)), HookBool]: BoolMeta(value);
+				case [TConst(TInt(value)), HookInt]: IntMeta(value);
+				case [TUnop(OpNeg, false, {expr: TConst(TInt(value))}), HookInt]: IntMeta(-value);
+				case _:
+					final shown = PluginError.quote(TypedExprTools.toString(initializer, true));
+					final problem = "The default of post meta field `" + shownField + "` is `" + shown + "`, not a literal or an inline constant";
+					PluginErrors.RecordDefaultNotConstant.fail(problem, name, example, initializer.pos);
+			};
+			final keyText = metaText(field, ":key", role, "@:key(\"" + derived + "\")");
+			final key = keyText == null ? derived : keyText;
+			final keyPosition = keyText == null ? field.pos : metaPosition(field, ":key");
+			final taken = [for (other in meta) other.value.key];
+			if (!PluginPlanRules.validMetaKey(key)) {
+				final quoted = PluginError.quote(key);
+				final stored = keyText == null ? "stores the meta key `" + quoted + "`" : "has `@:key(\"" + quoted + "\")`";
+				PluginErrors.InvalidMetaKey.fail(role + " " + stored + ", which " + metaKeyRule(key), name, freeMetaKey(derived, taken), keyPosition);
+			}
+			if (PluginPlanRules.coreMetaKey(key)) {
+				PluginErrors.CoreMetaKey.fail(role + " stores the meta key `" + key + "`, which WordPress itself uses", name, freeMetaKey(derived, taken),
+					keyPosition);
+			}
+			for (existing in meta) {
+				if (existing.value.key == key) {
+					final problem = "Post meta fields `" + owner.name + "." + existing.value.field + "` and `" + shownField + "` both store the meta key `"
+						+ key + "`; WordPress keeps one value per key and post";
+					PluginErrors.MetaKeyTwice.fail(problem, name, freeMetaKey(derived, taken), keyPosition);
+				}
+			}
+			final derivedLabel = PluginPlanRules.settingLabel(field.name);
+			final labelText = metaText(field, ":label", role, "@:label(\"" + derivedLabel + "\")");
+			final label = labelText == null ? derivedLabel : labelText;
+			if (!PluginPlanRules.validDisplayText(label)) {
+				final problem = "The label `" + PluginError.quote(label) + "` of post meta field `" + shownField + "` " + displayRule(label);
+				PluginErrors.DisplayTextNotPlain.fail(problem, plainText(label, derivedLabel), metaPosition(field, ":label"));
+			}
+			meta.push({
+				value: {
+					field: field.name,
+					key: key,
+					namedKey: keyText != null,
+					label: label,
+					kind: kind,
+					sanitize: null,
+					capability: null,
+					location: sourceLocation(field.pos)
+				},
+				position: field.pos
+			});
+		}
+		return meta;
+	}
+
+	/** Which rule of a meta key `key` breaks (PluginPlanRules.validMetaKey). */
+	static function metaKeyRule(key:String):String {
+		if (key.length > PluginPlanRules.MAX_META_KEY) {
+			return "has " + key.length + " characters, more than " + PluginPlanRules.MAX_META_KEY;
+		}
+		final body = StringTools.startsWith(key, "_") ? key.substr(1) : key;
+		if (body.length == 0) {
+			return "has nothing after `_`";
+		}
+		if (!~/^[a-z]/.match(body)) {
+			return "has `" + PluginError.quote(body.charAt(0)) + "` where a lowercase letter must start it";
+		}
+		final other = ~/[^a-z0-9_]/;
+		return other.match(body) ? "has `" + PluginError.quote(other.matched(0)) + "`, a character that a meta key here does not take" : "is not a meta key";
+	}
+
+	/** The first of `derived` and numbered keys after it that is not in `taken` and not one that WordPress uses, for a fix. */
+	static function freeMetaKey(derived:String, taken:Array<String>):String {
+		var candidate = derived;
+		var number = 2;
+		while (taken.indexOf(candidate) >= 0 || PluginPlanRules.coreMetaKey(candidate) || !PluginPlanRules.validMetaKey(candidate)) {
+			candidate = derived + "_" + number;
+			number++;
+			if (number > 9) {
+				return "_my_meta_key";
+			}
+		}
+		return candidate;
+	}
+
+	/** The types that a post meta value holds. */
+	static final META_TYPES = [HookString, HookInt, HookBool];
+
+	/**
+		The post meta type of the field that `role` names, whose name `field`
+		a fix names. Typedefs are followed one level at a time, so `Null` is
+		seen before it is unwrapped.
+	**/
+	static function metaType(type:Type, role:String, field:String, position:Position):PluginHookValue {
+		final choices = listed([for (value in META_TYPES) "`" + value + "`"], "or");
+		return switch type {
+			case TAbstract(reference, [inner]) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
+				final known = knownValueType(inner);
+				PluginErrors.RecordFieldType.fail(role + " has type `" + PluginError.typeText(type) + "`, which may be null", field,
+					known == null ? choices : "`" + known + "`", position);
+			case TMono(reference):
+				final bound = reference.get();
+				bound == null ? PluginErrors.RecordFieldType.fail(role + " has a type that Haxe has not inferred yet", field, choices,
+					position) : metaType(bound, role, field, position);
+			case TLazy(resolve):
+				metaType(resolve(), role, field, position);
+			case TType(_, _):
+				metaType(Context.follow(type, true), role, field, position);
+			case _:
+				final known = knownValueType(type);
+				if (known == null) {
+					final problem = role + " has type `" + PluginError.typeText(type) + "`, which post meta cannot hold here";
+					PluginErrors.RecordFieldType.fail(problem, field, choices, position);
+				}
+				known;
+		};
 	}
 
 	/** A settings page to show in a fix. */
@@ -3573,7 +4445,7 @@ final class WordPress {
 			}
 		}
 		final collected = settingsFields(owner, className, pluginSlug);
-		final sanitizers = sanitizerExprs(values.get("sanitize"), collected, owner.name);
+		final sanitizers = sanitizerExprs(values.get("sanitize"), [for (setting in collected) setting.value.field], owner.name);
 		final settings:Array<PluginSetting> = [];
 		for (entry in collected) {
 			final setting = entry.value;
@@ -3919,19 +4791,52 @@ final class WordPress {
 		describe.
 	**/
 	static function settingsClass(expression:Expr):ClassType {
+		return recordClass(expression, SETTINGS_CLASS);
+	}
+
+	/** How the class checks of `recordClass` name a settings class. */
+	static final SETTINGS_CLASS:RecordClassRole = {
+		call: "SettingsPage.of",
+		example: "CardSettings",
+		noun: "Settings class",
+		builds: "the settings",
+		holds: "a settings class holds only its settings",
+		ownModule: true,
+		needsFields: true
+	};
+
+	/** How the class checks of `recordClass` name a post type class. */
+	static final POST_TYPE_CLASS:RecordClassRole = {
+		call: "PostTypes.of",
+		example: "Task",
+		noun: "Post type class",
+		builds: "the post meta",
+		holds: "a post type class holds only its post meta",
+		ownModule: false,
+		needsFields: false
+	};
+
+	/**
+		The class that `expression` names for the declaration `role.call`: a
+		`final` `@:structInit` class of the project's source, outside the
+		markup and editor packages, without a parent, interfaces, type
+		parameters, a constructor of its own, or static members, and with at
+		least one field and alone in its module when `role` says so.
+	**/
+	static function recordClass(expression:Expr, role:RecordClassRole):ClassType {
 		final owner = switch unwrap(Context.typeExpr(expression)).expr {
 			case TTypeExpr(TClassDecl(reference)): reference.get();
 			case _:
 				// A class name written in quotes is the one class the author meant.
 				final named = switch expression.expr {
 					case EConst(CString(name, _)) if (PluginPlanRules.whole(~/[A-Za-z_][A-Za-z0-9_.]*/, name)): name;
-					case _: "CardSettings";
+					case _: role.example;
 				};
-				final problem = "`SettingsPage.of` is given `" + PluginError.quote(ExprTools.toString(expression)) + "`, not the name of a class";
-				PluginErrors.NotAClass.fail(problem, "SettingsPage.of(" + PluginError.quote(named) + ")", expression.pos);
+				final problem = "`" + role.call + "` is given `" + PluginError.quote(ExprTools.toString(expression)) + "`, not the name of a class";
+				PluginErrors.NotAClass.fail(problem, role.call + "(" + PluginError.quote(named) + ")", expression.pos);
 		};
 		final className = owner.pack.concat([owner.name]).join(".");
-		final subject = "Settings class `" + className + "`";
+		final subject = role.noun + " `" + className + "`";
 		final stub = stubModule(owner);
 		if (stub != null) {
 			// Only the server compiles collect settings pages, so a stand-in class here is one of the editor package.
@@ -3954,7 +4859,7 @@ final class WordPress {
 				owner.pos);
 		}
 		final moduleTypes = Context.getModule(owner.module);
-		if (moduleTypes.length != 1) {
+		if (role.ownModule && moduleTypes.length != 1) {
 			final other = Lambda.find([for (type in moduleTypes) moduleTypeName(type)], name -> name != owner.name) ?? owner.name;
 			PluginErrors.SettingsModuleShared.fail(subject + " shares its module with `" + other + "`", other, other + ".hx", owner.pos);
 		}
@@ -3971,7 +4876,7 @@ final class WordPress {
 				owner.pos);
 		}
 		if (!owner.meta.has(":structInit")) {
-			PluginErrors.RecordClassForm.fail(subject + " has no `@:structInit`, which gives it the constructor that builds the settings", owner.name,
+			PluginErrors.RecordClassForm.fail(subject + " has no `@:structInit`, which gives it the constructor that builds " + role.builds, owner.name,
 				owner.pos);
 		}
 		if (!owner.isFinal) {
@@ -3998,10 +4903,9 @@ final class WordPress {
 				className, constructor.get().pos);
 		}
 		for (field in owner.statics.get()) {
-			PluginErrors.RecordClassMember.fail(subject + " has the static member `" + field.name + "`, and a settings class holds only its settings",
-				field.name, field.pos);
+			PluginErrors.RecordClassMember.fail(subject + " has the static member `" + field.name + "`, and " + role.holds, field.name, field.pos);
 		}
-		if (owner.fields.get().length == 0) {
+		if (role.needsFields && owner.fields.get().length == 0) {
 			PluginErrors.RecordClassEmpty.fail(subject + " has no fields", className, "public final greeting = \"\";", owner.pos);
 		}
 		return owner;
@@ -4052,7 +4956,8 @@ final class WordPress {
 			if (!field.isPublic) {
 				PluginErrors.RecordFieldNotPublicFinal.fail(role + " is not `public`", name, field.pos);
 			}
-			checkSettingFieldName(field, role, pluginSlug);
+			checkSettingFieldName(field, role, "a settings field name",
+				"the option `" + PluginError.quote(PluginPlanRules.settingOptionName(pluginSlug, field.name)) + "`");
 			final type = settingType(field.type, role, name, field.pos);
 			// A default of the field's type, for a fix.
 			final example = type == HookBool ? "false" : "\"\"";
@@ -4182,20 +5087,26 @@ final class WordPress {
 		and never has two capitals in a row: otherwise two fields could store
 		one option, or the option would not read back as the field.
 	**/
-	static function checkSettingFieldName(field:ClassField, role:String, pluginSlug:String):Void {
+	/**
+		Refuse a settings or post meta field name that its option or meta key
+		would not read back as: `noun` names such a field name, such as "a
+		settings field name", and `stored` what the field stores, such as
+		"the option `recipe_cards_show_url`".
+	**/
+	static function checkSettingFieldName(field:ClassField, role:String, noun:String, stored:String):Void {
 		final name = field.name;
 		if (PluginPlanRules.validSettingField(name)) {
 			return;
 		}
 		final digit = ~/[0-9]/;
 		final rule = if (digit.match(name)) {
-			"has the digit `" + digit.matched(0) + "`, and a settings field name has letters only";
+			"has the digit `" + digit.matched(0) + "`, and " + noun + " has letters only";
 		} else if (~/[A-Z][A-Z]/.match(name)) {
-			"has two capitals in a row, which would give it the option `" + PluginError.quote(PluginPlanRules.settingOptionName(pluginSlug, name)) + "`";
+			"has two capitals in a row, which would give it " + stored;
 		} else if (!~/^[a-z]/.match(name)) {
 			"starts with `" + PluginError.quote(name.charAt(0)) + "`, not a lowercase letter";
 		} else {
-			"has `" + PluginError.quote(~/[A-Za-z]/g.replace(name, "").charAt(0)) + "`, and a settings field name has letters only";
+			"has `" + PluginError.quote(~/[A-Za-z]/g.replace(name, "").charAt(0)) + "`, and " + noun + " has letters only";
 		};
 		PluginErrors.SettingFieldName.fail(role + " " + rule, PluginError.quote(name), settingFieldName(name), field.pos);
 	}
@@ -4261,13 +5172,16 @@ final class WordPress {
 		return entries.length == 0 ? field.pos : entries[0].pos;
 	}
 
-	/** The `sanitize` object of a settings page: one field per setting it sanitizes, named after the settings field. `owner` names the settings class. */
-	static function sanitizerExprs(expression:Null<Expr>, settings:Array<Collected<PluginSetting>>, owner:String):Map<String, Expr> {
+	/**
+		The `sanitize` object of a settings page or a post type: one field per
+		value it sanitizes, named after the class's field. `names` are the
+		fields of the class that `owner` names.
+	**/
+	static function sanitizerExprs(expression:Null<Expr>, names:Array<String>, owner:String):Map<String, Expr> {
 		final result = new Map<String, Expr>();
 		if (expression == null) {
 			return result;
 		}
-		final names = [for (setting in settings) setting.value.field];
 		final fields = switch expression.expr {
 			case EObjectDecl(values): values;
 			case _:
@@ -4418,7 +5332,7 @@ final class WordPress {
 			case TType(_, _):
 				sanitizeType(Context.follow(type, true), has, callback, position);
 			case _:
-				knownSettingType(type);
+				knownValueType(type);
 		};
 	}
 
@@ -4427,12 +5341,20 @@ final class WordPress {
 
 	/** The setting type that `type` is, through typedefs, or null; `Null<T>` is not one. */
 	static function knownSettingType(type:Type):Null<PluginHookValue> {
+		final known = knownValueType(type);
+		return SETTING_TYPES.indexOf(known) >= 0 ? known : null;
+	}
+
+	/** The `String`, `Int` or `Bool` that `type` is, through typedefs, or null; `Null<T>` is not one. */
+	static function knownValueType(type:Type):Null<PluginHookValue> {
 		return switch type {
 			case TMono(_) | TLazy(_) | TType(_, _):
 				final next = Context.follow(type, true);
-				next == type ? null : knownSettingType(next);
+				next == type ? null : knownValueType(next);
 			case TInst(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "String"):
 				HookString;
+			case TAbstract(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "Int"):
+				HookInt;
 			case TAbstract(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "Bool"):
 				HookBool;
 			case _:
@@ -7883,6 +8805,7 @@ final class WordPress {
 			"namespace",
 			"restNamespace",
 			"settings",
+			"postTypes",
 			"hooks",
 			"routes",
 			"blocks",

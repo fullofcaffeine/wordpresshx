@@ -1,0 +1,250 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Acme\Probe;
+
+class PrivateBridge {
+	private static bool $reporting = false;
+
+	public static function register_post_types(): void {
+		\register_post_type( 'probe_task', array(
+			'labels'       => array(
+				'name'                     => \__( 'Tasks', 'probe-plugin' ),
+				'singular_name'            => \__( 'Task', 'probe-plugin' ),
+				'add_new_item'             => \__( 'Add Task', 'probe-plugin' ),
+				'edit_item'                => \__( 'Edit Task', 'probe-plugin' ),
+				'new_item'                 => \__( 'New Task', 'probe-plugin' ),
+				'view_item'                => \__( 'View Task', 'probe-plugin' ),
+				'view_items'               => \__( 'View Tasks', 'probe-plugin' ),
+				'search_items'             => \__( 'Search Tasks', 'probe-plugin' ),
+				'not_found'                => \__( 'No tasks found.', 'probe-plugin' ),
+				'not_found_in_trash'       => \__( 'No tasks found in Trash.', 'probe-plugin' ),
+				'all_items'                => \__( 'All Tasks', 'probe-plugin' ),
+				'archives'                 => \__( 'Task Archives', 'probe-plugin' ),
+				'attributes'               => \__( 'Task Attributes', 'probe-plugin' ),
+				'insert_into_item'         => \__( 'Insert into task', 'probe-plugin' ),
+				'uploaded_to_this_item'    => \__( 'Uploaded to this task', 'probe-plugin' ),
+				'filter_items_list'        => \__( 'Filter tasks list', 'probe-plugin' ),
+				'items_list_navigation'    => \__( 'Tasks list navigation', 'probe-plugin' ),
+				'items_list'               => \__( 'Tasks list', 'probe-plugin' ),
+				'item_published'           => \__( 'Task published.', 'probe-plugin' ),
+				'item_published_privately' => \__( 'Task published privately.', 'probe-plugin' ),
+				'item_reverted_to_draft'   => \__( 'Task reverted to draft.', 'probe-plugin' ),
+				'item_trashed'             => \__( 'Task trashed.', 'probe-plugin' ),
+				'item_scheduled'           => \__( 'Task scheduled.', 'probe-plugin' ),
+				'item_updated'             => \__( 'Task updated.', 'probe-plugin' ),
+				'item_link'                => \__( 'Task Link', 'probe-plugin' ),
+			),
+			'public'       => true,
+			'hierarchical' => false,
+			'show_in_rest' => true,
+			'menu_icon'    => 'dashicons-list-view',
+			'supports'     => array(
+				'title',
+				'editor',
+				'custom-fields',
+			),
+			'has_archive'  => true,
+			'rewrite'      => array(
+				'slug' => 'task',
+			),
+		) );
+		\register_post_meta( 'probe_task', '_probe_plugin_due', array(
+			'type'              => 'string',
+			'label'             => \__( 'Due date', 'probe-plugin' ),
+			'single'            => true,
+			'default'           => '',
+			'show_in_rest'      => true,
+			'sanitize_callback' => array( self::class, 'meta_sanitize_probe_task_due' ),
+			'auth_callback'     => array( self::class, 'meta_auth_probe_task_due' ),
+		) );
+		\register_post_meta( 'probe_task', '_probe_plugin_done', array(
+			'type'              => 'boolean',
+			'label'             => \__( 'Done', 'probe-plugin' ),
+			'single'            => true,
+			'default'           => false,
+			'show_in_rest'      => true,
+			'sanitize_callback' => array( self::class, 'meta_sanitize_probe_task_done' ),
+			'auth_callback'     => array( self::class, 'meta_auth_probe_task_done' ),
+		) );
+		\register_post_meta( 'probe_task', '_probe_plugin_estimate', array(
+			'type'              => 'integer',
+			'label'             => \__( 'Estimate', 'probe-plugin' ),
+			'single'            => true,
+			'default'           => -1,
+			'show_in_rest'      => array(
+				'schema' => array(
+					'minimum' => -2147483648,
+					'maximum' => 2147483647,
+				),
+			),
+			'sanitize_callback' => array( self::class, 'meta_sanitize_probe_task_estimate' ),
+			'auth_callback'     => array( self::class, 'meta_auth_probe_task_estimate' ),
+		) );
+		\register_post_type( 'probe_note', array(
+			'labels'       => array(
+				'name'                     => \__( 'Field notes', 'probe-plugin' ),
+				'singular_name'            => \__( 'Field note', 'probe-plugin' ),
+				'add_new_item'             => \__( 'Add Field note', 'probe-plugin' ),
+				'edit_item'                => \__( 'Edit Field note', 'probe-plugin' ),
+				'new_item'                 => \__( 'New Field note', 'probe-plugin' ),
+				'view_item'                => \__( 'View Field note', 'probe-plugin' ),
+				'view_items'               => \__( 'View Field notes', 'probe-plugin' ),
+				'search_items'             => \__( 'Search Field notes', 'probe-plugin' ),
+				'not_found'                => \__( 'No field notes found.', 'probe-plugin' ),
+				'not_found_in_trash'       => \__( 'No field notes found in Trash.', 'probe-plugin' ),
+				'parent_item_colon'        => \__( 'Parent Field note:', 'probe-plugin' ),
+				'all_items'                => \__( 'All Field notes', 'probe-plugin' ),
+				'archives'                 => \__( 'Field note Archives', 'probe-plugin' ),
+				'attributes'               => \__( 'Field note Attributes', 'probe-plugin' ),
+				'insert_into_item'         => \__( 'Insert into field note', 'probe-plugin' ),
+				'uploaded_to_this_item'    => \__( 'Uploaded to this field note', 'probe-plugin' ),
+				'filter_items_list'        => \__( 'Filter field notes list', 'probe-plugin' ),
+				'items_list_navigation'    => \__( 'Field notes list navigation', 'probe-plugin' ),
+				'items_list'               => \__( 'Field notes list', 'probe-plugin' ),
+				'item_published'           => \__( 'Field note published.', 'probe-plugin' ),
+				'item_published_privately' => \__( 'Field note published privately.', 'probe-plugin' ),
+				'item_reverted_to_draft'   => \__( 'Field note reverted to draft.', 'probe-plugin' ),
+				'item_trashed'             => \__( 'Field note trashed.', 'probe-plugin' ),
+				'item_scheduled'           => \__( 'Field note scheduled.', 'probe-plugin' ),
+				'item_updated'             => \__( 'Field note updated.', 'probe-plugin' ),
+				'item_link'                => \__( 'Field note Link', 'probe-plugin' ),
+			),
+			'public'       => true,
+			'hierarchical' => true,
+			'show_in_rest' => true,
+			'supports'     => array(
+				'title',
+			),
+			'has_archive'  => false,
+			'rewrite'      => array(
+				'slug' => 'field-note',
+			),
+		) );
+	}
+
+	public static function activate_post_types(): void {
+		self::register_post_types();
+		\flush_rewrite_rules();
+	}
+
+	public static function deactivate_post_types(): void {
+		\unregister_post_type( 'probe_task' );
+		\unregister_post_type( 'probe_note' );
+		\flush_rewrite_rules();
+	}
+
+	/**
+	 * Calls cleanDue for text given to the post meta _probe_plugin_due; otherwise stores its default.
+	 *
+	 * @param mixed $value Value to store for the post meta.
+	 */
+	public static function meta_sanitize_probe_task_due($value = null): string {
+		if ( \is_string( $value ) ) {
+			return (string) \Stock\probe\Tasks::cleanDue( $value );
+		}
+		if ( self::$reporting ) {
+			return '';
+		}
+		self::$reporting = true;
+		try {
+			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::meta_sanitize_probe_task_due', 'Probe Plugin (probe-plugin): the post meta _probe_plugin_due of the post type probe_task was given a value that is not text; its default was stored.', '1.0.0' );
+		} catch ( \Throwable $error ) {
+			self::$reporting = false;
+			throw $error;
+		}
+		self::$reporting = false;
+		return '';
+	}
+
+	/**
+	 * Allows a user to add, change or delete the post meta _probe_plugin_due of a probe_task only when the user may edit the post.
+	 *
+	 * @param mixed $allowed Whether WordPress allows it so far; not read.
+	 * @param mixed $meta_key The meta key; not read.
+	 * @param mixed $object_id The post ID.
+	 * @param mixed $user_id The user ID.
+	 */
+	public static function meta_auth_probe_task_due($allowed = false, $meta_key = '', $object_id = 0, $user_id = 0): bool {
+		return \user_can( (int) $user_id, 'edit_post', (int) $object_id );
+	}
+
+	/**
+	 * Calls keepDone for a Bool given to the post meta _probe_plugin_done; otherwise stores its default.
+	 *
+	 * @param mixed $value Value to store for the post meta.
+	 */
+	public static function meta_sanitize_probe_task_done($value = null): bool {
+		if ( true === $value || '1' === $value || 1 === $value ) {
+			return (bool) \Stock\probe\Tasks::keepDone( true );
+		}
+		if ( false === $value || '' === $value || '0' === $value || 0 === $value ) {
+			return (bool) \Stock\probe\Tasks::keepDone( false );
+		}
+		if ( self::$reporting ) {
+			return false;
+		}
+		self::$reporting = true;
+		try {
+			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::meta_sanitize_probe_task_done', 'Probe Plugin (probe-plugin): the post meta _probe_plugin_done of the post type probe_task was given a value that is not a Bool; its default was stored.', '1.0.0' );
+		} catch ( \Throwable $error ) {
+			self::$reporting = false;
+			throw $error;
+		}
+		self::$reporting = false;
+		return false;
+	}
+
+	/**
+	 * Allows a user to add, change or delete the post meta _probe_plugin_done of a probe_task only when the user may edit the post.
+	 *
+	 * @param mixed $allowed Whether WordPress allows it so far; not read.
+	 * @param mixed $meta_key The meta key; not read.
+	 * @param mixed $object_id The post ID.
+	 * @param mixed $user_id The user ID.
+	 */
+	public static function meta_auth_probe_task_done($allowed = false, $meta_key = '', $object_id = 0, $user_id = 0): bool {
+		return \user_can( (int) $user_id, 'edit_post', (int) $object_id );
+	}
+
+	/**
+	 * Stores an Int from -2147483648 to 2147483647 given to the post meta _probe_plugin_estimate; otherwise stores its default.
+	 *
+	 * @param mixed $value Value to store for the post meta.
+	 */
+	public static function meta_sanitize_probe_task_estimate($value = null): int {
+		if ( ( \is_int( $value ) || ( \is_string( $value ) && (string) (int) $value === $value ) ) && (int) $value >= -2147483648 && (int) $value <= 2147483647 ) {
+			return (int) $value;
+		}
+		if ( self::$reporting ) {
+			return -1;
+		}
+		self::$reporting = true;
+		try {
+			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::meta_sanitize_probe_task_estimate', 'Probe Plugin (probe-plugin): the post meta _probe_plugin_estimate of the post type probe_task was given a value that is not an Int from -2147483648 to 2147483647; its default was stored.', '1.0.0' );
+		} catch ( \Throwable $error ) {
+			self::$reporting = false;
+			throw $error;
+		}
+		self::$reporting = false;
+		return -1;
+	}
+
+	/**
+	 * Allows a user to add, change or delete the post meta _probe_plugin_estimate of a probe_task only when the user may edit the post and has the capability manage_options.
+	 *
+	 * @param mixed $allowed Whether WordPress allows it so far; not read.
+	 * @param mixed $meta_key The meta key; not read.
+	 * @param mixed $object_id The post ID.
+	 * @param mixed $user_id The user ID.
+	 */
+	public static function meta_auth_probe_task_estimate($allowed = false, $meta_key = '', $object_id = 0, $user_id = 0): bool {
+		return \user_can( (int) $user_id, 'edit_post', (int) $object_id ) && \user_can( (int) $user_id, 'manage_options' );
+	}
+}
+<?php
+
+declare(strict_types=1);
+
+\add_action( 'init', array( \Acme\Probe\PrivateBridge::class, 'register_post_types' ), 10, 0 );

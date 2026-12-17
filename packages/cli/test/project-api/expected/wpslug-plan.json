@@ -12,6 +12,7 @@
   "lifecycle": {"activate": null, "deactivate": null, "keepDataOnUninstall": false, "uninstall": null},
   "name": "Wp Probe",
   "namespace": "Wp\\Probe",
+  "postTypes": [],
   "profile": "wp70-release",
   "routes": [
     {
@@ -85,7 +86,7 @@
       "permission": {"kind": "public"}
     }
   ],
-  "schema": "wordpress-hx.plugin-plan.v16",
+  "schema": "wordpress-hx.plugin-plan.v17",
   "settingsPages": [],
   "slug": "wp-probe",
   "sourcePath": "src/fixture/wpslug/Site.hx",

@@ -4,7 +4,7 @@ import haxe.Exception;
 import wordpresshx.plan.PluginPlan;
 
 /**
-	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v16`, defined once
+	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v17`, defined once
 	for both directions. The `WordPress.plugin` macro writes a plan with
 	`write` (in the Haxe macro interpreter), and `wphx` reads it back with
 	`read` (in Node).
@@ -23,7 +23,7 @@ import wordpresshx.plan.PluginPlan;
 	`r.field(...)` line to its record here.
 **/
 class PluginPlanCodec {
-	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v16";
+	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v17";
 
 	/** The plan as one line of JSON, without the final line feed. */
 	public static function write(plan:PluginPlan):String {
@@ -331,6 +331,73 @@ class PluginPlanCodec {
 		title: r.field("title", PlanCodec.text, page -> page.title)
 	});
 
+	static inline final META_KIND = "plugin post meta kind must be string, boolean or integer";
+
+	static final STRING_META:PlanRecord<String> = PlanRecord.sorted("plugin post meta kind", (r:PlanFields<String>) -> {
+		r.constant("type", "string", META_KIND);
+		return r.field("default", PlanCodec.text, value -> value);
+	});
+
+	static final BOOL_META:PlanRecord<Bool> = PlanRecord.sorted("plugin post meta kind", (r:PlanFields<Bool>) -> {
+		r.constant("type", "boolean", META_KIND);
+		return r.field("default", PlanCodec.boolean, value -> value);
+	});
+
+	static final INT_META:PlanRecord<Int> = PlanRecord.sorted("plugin post meta kind", (r:PlanFields<Int>) -> {
+		r.constant("type", "integer", META_KIND);
+		return r.field("default", PlanCodec.integer, value -> value);
+	});
+
+	/**
+		A post meta value's type, as `register_post_meta` names it, and its
+		default: `{"default": "", "type": "string"}`, `{"default": false,
+		"type": "boolean"}` or `{"default": 0, "type": "integer"}`.
+	**/
+	static final META_KIND_CODEC:PlanCodec<PluginMetaKind> = new PlanCodec((kind:PluginMetaKind) -> switch kind {
+		case StringMeta(value): STRING_META.codec.write(value);
+		case BoolMeta(value): BOOL_META.codec.write(value);
+		case IntMeta(value): INT_META.codec.write(value);
+	}, (json:PlanJson, field:String) -> switch json {
+		case PlanObject(fields):
+			switch Lambda.find(fields, candidate -> candidate.name == "type") {
+				case {value: PlanString("string")}: StringMeta(STRING_META.codec.read(json, field));
+				case {value: PlanString("boolean")}: BoolMeta(BOOL_META.codec.read(json, field));
+				case {value: PlanString("integer")}: IntMeta(INT_META.codec.read(json, field));
+				case _: throw new PlanCodecError(META_KIND);
+			}
+		case _:
+			throw new PlanCodecError("plugin post meta kind must be an object");
+	});
+
+	static final META:PlanRecord<PluginPostMeta> = PlanRecord.sorted("plugin post meta", (r:PlanFields<PluginPostMeta>) -> {
+		capability: r.field("capability", PlanCodec.nullable(PlanCodec.text), meta -> meta.capability),
+		field: r.field("field", PlanCodec.text, meta -> meta.field),
+		key: r.field("key", PlanCodec.text, meta -> meta.key),
+		kind: r.field("kind", META_KIND_CODEC, meta -> meta.kind),
+		label: r.field("label", PlanCodec.text, meta -> meta.label),
+		location: r.merged(RANGE, meta -> meta.location),
+		namedKey: r.field("namedKey", PlanCodec.boolean, meta -> meta.namedKey),
+		sanitize: r.field("sanitize", PlanCodec.nullable(CALLBACK.codec), meta -> meta.sanitize)
+	});
+
+	static final SUPPORT:PlanCodec<PluginPostTypeSupport> = PlanCodec.closed(PluginPostTypeSupport.ALL, support -> support,
+		"plugin post type support is not a feature of register_post_type");
+
+	static final POST_TYPE:PlanRecord<PluginPostType> = PlanRecord.sorted("plugin post type", (r:PlanFields<PluginPostType>) -> {
+		className: r.field("className", PlanCodec.text, postType -> postType.className),
+		hasArchive: r.field("hasArchive", PlanCodec.boolean, postType -> postType.hasArchive),
+		hierarchical: r.field("hierarchical", PlanCodec.boolean, postType -> postType.hierarchical),
+		location: r.merged(RANGE, postType -> postType.location),
+		menuIcon: r.field("menuIcon", PlanCodec.text, postType -> postType.menuIcon),
+		meta: r.field("meta", PlanCodec.list(META.codec), postType -> postType.meta),
+		name: r.field("name", PlanCodec.text, postType -> postType.name),
+		namedType: r.field("namedType", PlanCodec.boolean, postType -> postType.namedType),
+		plural: r.field("plural", PlanCodec.text, postType -> postType.plural),
+		singular: r.field("singular", PlanCodec.text, postType -> postType.singular),
+		slug: r.field("slug", PlanCodec.text, postType -> postType.slug),
+		supports: r.field("supports", PlanCodec.list(SUPPORT), postType -> postType.supports)
+	});
+
 	static final RENDER:PlanRecord<PluginRenderCall> = PlanRecord.sorted("plugin block render", (r:PlanFields<PluginRenderCall>) -> {
 		attributesName: r.field("attributesName", PlanCodec.text, render -> render.attributesName),
 		className: r.field("className", PlanCodec.text, render -> render.className),
@@ -382,6 +449,7 @@ class PluginPlanCodec {
 			hooks: r.field("hooks", PlanCodec.list(HOOK.codec), plan -> plan.hooks),
 			routes: r.field("routes", PlanCodec.list(ROUTE.codec), plan -> plan.routes),
 			settingsPages: r.field("settingsPages", PlanCodec.list(SETTINGS_PAGE.codec), plan -> plan.settingsPages),
+			postTypes: r.field("postTypes", PlanCodec.list(POST_TYPE.codec), plan -> plan.postTypes),
 			blocks: r.field("blocks", PlanCodec.list(BLOCK.codec), plan -> plan.blocks),
 			editor: r.field("editor", PlanCodec.list(EDITOR.codec), plan -> plan.editor),
 			lifecycle: r.field("lifecycle", LIFECYCLE.codec, plan -> plan.lifecycle)

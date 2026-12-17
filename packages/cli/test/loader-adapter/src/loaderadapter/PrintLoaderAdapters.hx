@@ -94,6 +94,7 @@ final class PrintLoaderAdapters {
 			hooks: [],
 			routes: [],
 			settingsPages: [],
+			postTypes: [],
 			blocks: [],
 			editor: [],
 			lifecycle: {

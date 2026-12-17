@@ -130,6 +130,7 @@ class PluginEmitter {
 			ScaffoldJson.field("hooks", ScaffoldJson.array([for (hook in plan.hooks) hookValue(plan, hook)])),
 			ScaffoldJson.field("routes", ScaffoldJson.array([for (route in plan.routes) routeValue(route)])),
 			ScaffoldJson.field("settingsPages", ScaffoldJson.array([for (page in plan.settingsPages) settingsPageValue(page)])),
+			ScaffoldJson.field("postTypes", ScaffoldJson.array([for (postType in plan.postTypes) postTypeValue(postType)])),
 			ScaffoldJson.field("blocks", ScaffoldJson.array([for (block in plan.blocks) blockValue(block)])),
 			ScaffoldJson.field("editor", ScaffoldJson.array([
 				for (entry in plan.editor)
@@ -249,6 +250,46 @@ class PluginEmitter {
 					])
 			])),
 			ScaffoldJson.field("source", sourceValue(page.location))
+		]);
+	}
+
+	static function postTypeValue(postType:PluginPostType):JsonValue {
+		return ScaffoldJson.object([
+			ScaffoldJson.field("className", ScaffoldJson.text(postType.className)),
+			ScaffoldJson.field("name", ScaffoldJson.text(postType.name)),
+			ScaffoldJson.field("slug", ScaffoldJson.text(postType.slug)),
+			ScaffoldJson.field("singular", ScaffoldJson.text(postType.singular)),
+			ScaffoldJson.field("plural", ScaffoldJson.text(postType.plural)),
+			ScaffoldJson.field("supports", ScaffoldJson.array([for (support in postType.supports) ScaffoldJson.text(support)])),
+			ScaffoldJson.field("hierarchical", ScaffoldJson.boolean(postType.hierarchical)),
+			ScaffoldJson.field("hasArchive", ScaffoldJson.boolean(postType.hasArchive)),
+			ScaffoldJson.field("menuIcon", ScaffoldJson.text(postType.menuIcon)),
+			ScaffoldJson.field("meta", ScaffoldJson.array([
+				for (meta in postType.meta)
+					ScaffoldJson.object([
+						ScaffoldJson.field("field", ScaffoldJson.text(meta.field)),
+						ScaffoldJson.field("key", ScaffoldJson.text(meta.key)),
+						ScaffoldJson.field("label", ScaffoldJson.text(meta.label)),
+						ScaffoldJson.field("kind",
+							switch meta.kind {
+								case StringMeta(value): ScaffoldJson.object([
+										ScaffoldJson.field("type", ScaffoldJson.text("string")),
+										ScaffoldJson.field("default", ScaffoldJson.text(value))
+									]);
+								case BoolMeta(value): ScaffoldJson.object([
+										ScaffoldJson.field("type", ScaffoldJson.text("boolean")),
+										ScaffoldJson.field("default", ScaffoldJson.boolean(value))
+									]);
+								case IntMeta(value): ScaffoldJson.object([
+										ScaffoldJson.field("type", ScaffoldJson.text("integer")),
+										ScaffoldJson.field("default", ScaffoldJson.number(value))
+									]);
+							}),
+						ScaffoldJson.field("sanitize", sanitizeValue(meta.sanitize)),
+						ScaffoldJson.field("capability", meta.capability == null ? NullValue : ScaffoldJson.text(meta.capability))
+					])
+			])),
+			ScaffoldJson.field("source", sourceValue(postType.location))
 		]);
 	}
 
