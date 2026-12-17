@@ -5,9 +5,9 @@ Run it after `npm --prefix packages/cli run build`:
 
     python3 packages/cli/scripts/test-diagnostic-positions.py [<wphx executable>]
 
-The default executable is packages/cli/build/wphx.js, run with node.
-`scripts/examples/test-quick-start.sh` runs this script with the wphx it
-builds and links.
+The default executable is packages/cli/build/wphx.js, run with node. CI runs
+this script in the cli lane of the haxe job, after the README quick start,
+with the wphx that the quick start builds.
 
 First, the parser on its own: the Haxe interpreter runs
 test/haxe-report/src/haxereport/PrintReports.hx, which reads hand-written

@@ -110,7 +110,7 @@ not an option: the project contract requires an exact version (`WPHX1013`), and
 editing `package.json` would break the project lock.
 
 `scripts/examples/test-first-vertical.sh` builds the CLI with this command
-before it builds and checks Recipe Cards, in the `haxe (compiler)` CI job, and
+before it builds and checks Recipe Cards, in the `haxe (examples)` CI job, and
 `scripts/examples/test-quick-start.sh` runs the root README's quick start with
 it, in the `haxe (cli)` CI job.
 

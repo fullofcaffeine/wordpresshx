@@ -177,7 +177,7 @@ bash scripts/examples/test-first-vertical.sh
 ```
 
 Expect the last line `first-vertical WordPress check passed`. CI runs the same
-command in the `haxe (compiler)` job on every pull request that changes more
+command in the `haxe (examples)` job on every pull request that changes more
 than documentation. It took about 2 minutes locally after the one-time setup.
 
 Every expected value in the check is written by hand from this source and

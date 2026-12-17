@@ -95,7 +95,7 @@ bash scripts/examples/test-editor-examples.sh
 ~~~
 
 Expect the last line `editor examples WordPress check passed`. CI runs the
-same command in the `haxe (plugins-rest-settings)` job. It builds `wphx`
+same command in the `haxe (examples)` job. It builds `wphx`
 first, then checks this example and the
 [editor sidebar](../editor-sidebar/README.md).
 [`scripts/examples/test-editor-examples.py`](../../scripts/examples/test-editor-examples.py)
