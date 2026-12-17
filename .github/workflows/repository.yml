@@ -401,10 +401,12 @@ jobs:
         if: matrix.lane == 'dev-warm'
         run: python3 packages/cli/scripts/test-haxe-client.py "$PWD/packages/cli/build/wphx.js"
       # It stops wphx dev with signals; the step timeout names a session that
-      # does not stop instead of letting it run into the lane timeout.
+      # does not stop instead of letting it run into the lane timeout. It is
+      # longer than the script's own 300 s wait for a session to start, so
+      # that the script can report a slow start itself.
       - name: Check that wphx dev leaves no compile server or temporary directory, however it ends
         if: matrix.lane == 'dev-warm'
-        timeout-minutes: 5
+        timeout-minutes: 8
         run: python3 packages/cli/scripts/test-dev-shutdown.py "$PWD/packages/cli/build/wphx.js"
 
       # dev-saves lane: what wphx dev does after a save.
