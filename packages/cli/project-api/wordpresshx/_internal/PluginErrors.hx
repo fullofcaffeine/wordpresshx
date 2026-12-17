@@ -194,17 +194,19 @@ final class PluginErrors {
 	public static final EnumAbstractWithoutConstants = entry1("WPHX7045", "An enum abstract in a route's answer or a loader's result has no constants",
 		"Add a constant to `{abstract}`");
 
-	public static final EmptyRecord = entry0("WPHX7046", "A record in a route's answer or a loader's result has no fields", "Add a field to the record");
+	public static final EmptyRecord = entry0("WPHX7046", "A record in a route's answer or body, or in a loader's result, has no fields",
+		"Add a field to the record");
 
-	public static final OptionalField = entry1("WPHX7047", "A record in a route's answer or a loader's result has an optional field",
+	public static final OptionalField = entry1("WPHX7047",
+		"A record in a route's answer or a loader's result, or a record nested in a route's body, has an optional field",
 		"Remove the `?` or `@:optional` of `{field}`");
 
 	public static final FieldNotPlain = entry1("WPHX7048", "A record in a route's answer or a loader's result has a property or a method",
 		"Declare `{field}` as a plain `var` or `final` field");
 
 	public static final TypeContainsItself = entry1("WPHX7049",
-		"A route's answer or a loader's result has a type that contains itself, directly or through a generic typedef that grows at each level",
-		"Return a flat `Array` whose items name their parent by ID, instead of nesting `{type}` in itself");
+		"A route's answer or body, or a loader's result, has a type that contains itself, directly or through a generic typedef that grows at each level",
+		"Use a flat `Array` whose items name their parent by ID, instead of nesting `{type}` in itself");
 
 	public static final NotAClass = entry1("WPHX7050",
 		"A declaration that takes a class, such as `SettingsPage.of`, is given something other than the name of a class",
@@ -321,7 +323,8 @@ final class PluginErrors {
 		"Pass the public static method that WordPress calls as the second argument, such as `{example}`");
 
 	// WPHX72nn: REST routes.
-	public static final RouteArgumentsObject = entry1("WPHX7201", "`Rest.get` is given one object in place of its path, permission and handler",
+	public static final RouteArgumentsObject = entry1("WPHX7201",
+		"A route call, such as `Rest.get`, is given one object in place of its path, permission and handler",
 		"Pass the path, the permission and the handler as three arguments, such as `{example}`");
 
 	public static final RouteWithoutPermission = entry1("WPHX7202", "A route declares no permission, which WordPress requires of every route",
@@ -347,11 +350,12 @@ final class PluginErrors {
 		"A value's own pattern in a route path uses something that WordPress cannot match as one value, or PHP's PCRE refuses it",
 		"Rewrite the pattern in `{path}` with characters, escapes such as `\\xHH`, classes such as `[a-z-]`, `(?:...)` groups and quantifiers");
 
-	public static final DuplicateRoute = entry0("WPHX7209", "Two routes match the same requests, and WordPress calls only the first",
-		"Remove this route, or give it a path that the route above does not match");
+	public static final DuplicateRoute = entry0("WPHX7209", "Two routes with the same method match the same requests, and WordPress calls only the first",
+		"Remove this route, or give it a method or a path that the route above does not match");
 
 	public static final UnreachableRoute = entry2("WPHX7210",
-		"A route above another matches every request that the other matches, so WordPress never calls the other", "Declare `{route}` before `{other}`");
+		"A route that WordPress checks before another with the same method matches every request that the other matches, so WordPress never calls the other",
+		"Declare `{route}` before `{other}`");
 
 	public static final PhpNotRunnable = entry0("WPHX7211",
 		"`php`, which the build runs to compile each route's own pattern as WordPress does, did not start or failed", "Put `php` 7.4 or later on the `PATH`");
@@ -363,8 +367,8 @@ final class PluginErrors {
 		"Set `restNamespace` to `{namespace}`");
 
 	public static final PermissionNotInPlace = entry1("WPHX7214",
-		"A route's permission is not `Public`, or `UserCan` with a `Capability` constant or a `Capability.custom` call, written in the `Rest.get` call",
-		"Write the permission and its capability in the `Rest.get` call, such as `{example}`");
+		"A route's permission is not `Public`, or `UserCan` with a `Capability` constant or a `Capability.custom` call, written in the route call",
+		"Write the permission and its capability in the route call, such as `{example}`");
 
 	public static final InvalidCapabilityName = entry1("WPHX7215",
 		"A capability name is not lowercase letters, digits and underscores that start with a letter", "Rename the capability to `{name}`");
@@ -388,6 +392,32 @@ final class PluginErrors {
 
 	public static final SettingsInAnswer = entry1("WPHX7221", "A route's answer holds a settings object, which the route would send to anyone it answers",
 		"Replace `{field}` with fields that hold only the settings the route needs");
+
+	public static final BodyOnReadRoute = entry0("WPHX7222", "The handler of a `GET` route takes a JSON `body`, which a `GET` request does not send",
+		"Declare the route with `Rest.post`, or another write call");
+
+	public static final BodyNotRecord = entry2("WPHX7223", "A route handler's `body` is not a record, which the JSON object of the request fills",
+		"Change the type of `body` in `{handler}` to a record of the fields that the request sends, such as `{example}`");
+
+	public static final RecordParameterNotBody = entry1("WPHX7224",
+		"A write route's handler takes a record parameter that is not named `body`, the one name that receives the JSON body",
+		"Rename `{parameter}` to `body`");
+
+	public static final BodyBeforePathValue = entry1("WPHX7225", "A route handler takes its `body` before a path value", "Move `body` after `{value}`");
+
+	public static final BodyFieldNamedLikePathValue = entry1("WPHX7226",
+		"A field of a route's JSON body has the name of a path value, so WordPress checks it against the path value's schema",
+		"Rename the field `{field}` of the body record");
+
+	public static final RecordBesideBody = entry1("WPHX7227",
+		"A write route's handler takes a record parameter beside `body`, but a request sends one JSON body",
+		"Move the fields of `{parameter}` into the record of `body`");
+
+	public static final PathValueNamedBody = entry2("WPHX7228",
+		"A write route's path has a value named `body`, the one name that receives the JSON body, and its handler takes a record parameter",
+		"Rename the path value `{value}` and its parameter, such as to `{name}`");
+
+	public static final EmptyBody = entry0("WPHX7229", "A route handler's `body` is a record without fields", "Remove `body`, or add a field to its record");
 
 	// WPHX73nn: settings pages.
 	public static final SettingsClassListedTwice = entry1("WPHX7301", "A settings class is listed twice in `settings`", "Remove this `{entry}` entry");

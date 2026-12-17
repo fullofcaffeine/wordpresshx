@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Prove a Haxe-only plugin's typed REST routes, declared hooks, and plugin ZIP in real WordPress 7.0.
 
-The test scaffolds a plugin project, declares nine routes in Haxe, and
-declares a custom filter and a custom action with Hook.declareFilter and
-Hook.declareAction, with one callback each. It builds the project with wphx
+The test scaffolds a plugin project, declares nine GET routes and four write
+routes (POST, PUT, PATCH, DELETE, whose handlers take typed JSON bodies) in
+Haxe, and declares a custom filter and a custom action with
+Hook.declareFilter and Hook.declareAction, with one callback each. It builds the project with wphx
 and checks the generated registration and adapter PHP against hand-written
 expectations. It checks the plugin ZIP that the build writes to
 dist/typed-rest.zip: one top-level typed-rest/ folder holding exactly the
@@ -17,7 +18,12 @@ catch.
 Finally it installs the ZIP in the locked WordPress 7.0 image the way the
 Plugins > Add New Plugin > Upload screen does, once with PclZip and once with
 ZipArchive, activates it, and calls the routes over HTTP from this process, a
-non-Haxe client, as anonymous, subscriber, and author users. It captures the
+non-Haxe client, as anonymous, subscriber, and author users with application
+passwords. It sends the write routes typed, ill-typed, incomplete and
+malformed JSON bodies, form bodies, and the wrong methods. It logs the author
+in at wp-login.php, as a browser does, and sends write requests with the
+author's cookies: with the REST nonce from admin-ajax.php, without one, with
+a forged one, and with the `_method` override of a GET request. It captures the
 request that WordPress's plugin update check would send to WordPress.org and
 checks that the plugin goes out with `Update URI: false`. It fires the declared
 filter and action with apply_filters and do_action, as another plugin would,
@@ -28,8 +34,10 @@ the routes are gone.
 Every expected status code and JSON body is written by hand from the
 WordPress 7.0 REST source: register_rest_route, WP_REST_Server::dispatch and
 respond_to_request, WP_REST_Request::sanitize_params, rest_parse_request_arg,
-rest_validate_integer_value_from_schema, rest_authorization_required_code, and
-rest_convert_error_to_response. The install and removal expectations come from
+rest_validate_integer_value_from_schema, rest_authorization_required_code,
+rest_convert_error_to_response, WP_REST_Request::parse_json_params,
+WP_REST_Server::serve_request (the `_method` override) and
+match_request_to_handler, and rest_cookie_check_errors. The install and removal expectations come from
 Plugin_Upgrader::install, install_strings and check_package, unzip_file,
 deactivate_plugins, and delete_plugins. The update check expectations come
 from wp_update_plugins (wp-includes/update.php) and get_plugin_data.
@@ -40,6 +48,7 @@ from __future__ import annotations
 import base64
 import getpass
 import hashlib
+import http.client
 import importlib.util
 import json
 import os
@@ -78,7 +87,8 @@ import wordpresshx.WordPress;
 
 /**
 \tNine GET routes in the default REST namespace, typed-rest/v1; /todos/{id}
-\tand /items share one handler. Two hooks the plugin declares for other code to fire.
+\tand /items share one handler. Four write routes share their paths with GET
+\troutes. Two hooks the plugin declares for other code to fire.
 **/
 final class Site {
 \tpublic static final definition = WordPress.plugin({
@@ -95,7 +105,11 @@ final class Site {
 \t\t\tRest.get("/none", Public, Todos.none),
 \t\t\tRest.get("/scored", Public, Todos.scored),
 \t\t\tRest.get("/swatches", Public, Todos.swatches),
-\t\t\tRest.get("/faded", Public, Todos.faded)
+\t\t\tRest.get("/faded", Public, Todos.faded),
+\t\t\tRest.post("/todos", UserCan(EditPosts), Todos.create),
+\t\t\tRest.put("/todos/{id}", UserCan(EditPosts), Todos.replace),
+\t\t\tRest.patch("/todos/{id}", UserCan(EditPosts), Todos.update),
+\t\t\tRest.delete("/todos/{id}", UserCan(EditPosts), Todos.remove)
 \t\t]
 \t});
 }
@@ -130,6 +144,29 @@ enum abstract Shade(String) {
 
 typedef Swatch = {
 \tfinal name:String;
+\tfinal shade:Shade;
+}
+
+/** A new todo, as a client sends it in a JSON body; it may leave the note out. */
+typedef NewTodo = {
+\tfinal title:String;
+\tfinal ?note:String;
+\tfinal tags:Array<String>;
+\tfinal shade:Shade;
+}
+
+/** The fields of a todo that a PATCH request may change; it sends only those. */
+typedef TodoChanges = {
+\tfinal ?title:String;
+\tfinal ?done:Bool;
+}
+
+/** What a write handler read from the body. */
+typedef Saved = {
+\tfinal id:Int;
+\tfinal title:String;
+\tfinal note:String;
+\tfinal tags:Int;
 \tfinal shade:Shade;
 }
 
@@ -190,6 +227,34 @@ final class Todos {
 \t**/
 \tpublic static function faded():Array<Swatch> {
 \t\treturn [{name: "sky", shade: Light}, {name: "old", shade: cast "faded"}];
+\t}
+
+\tpublic static function create(body:NewTodo):Saved {
+\t\treturn saved(100, body);
+\t}
+
+\tpublic static function replace(id:Int, body:NewTodo):Saved {
+\t\treturn saved(id, body);
+\t}
+
+\tstatic function saved(id:Int, body:NewTodo):Saved {
+\t\treturn {
+\t\t\tid: id,
+\t\t\ttitle: body.title,
+\t\t\tnote: body.note == null ? "(no note)" : body.note,
+\t\t\ttags: body.tags.length,
+\t\t\tshade: body.shade
+\t\t};
+\t}
+
+\t/** Changes only the fields that the request sends. */
+\tpublic static function update(id:Int, body:TodoChanges):Todo {
+\t\tfinal todo = show(id);
+\t\treturn {id: id, title: body.title == null ? todo.title : body.title, done: body.done == null ? todo.done : body.done};
+\t}
+
+\tpublic static function remove(id:Int):Todo {
+\t\treturn {id: id, title: "Removed " + id, done: true};
 \t}
 }
 """
@@ -326,6 +391,31 @@ EXPECTED_REGISTER_LINES = [
     "\t\t\t'callback'            => array( self::class, 'faded' ),",
     "\t\t\t'permission_callback' => '__return_true',",
     "\t\t) );",
+    # A write route registers its one method: POST and DELETE as WP_REST_Server
+    # constants, PUT and PATCH by name, since EDITABLE would also admit POST.
+    "\t\t\\register_rest_route( 'typed-rest/v1', '/todos', array(",
+    "\t\t\t'methods'             => \\WP_REST_Server::CREATABLE,",
+    "\t\t\t'callback'            => array( self::class, 'create' ),",
+    "\t\t\t'permission_callback' => array( self::class, 'can_edit_posts' ),",
+    "\t\t) );",
+    *(
+        line
+        for method, callback in (("'PUT'", "replace"), ("'PATCH'", "update"), ("\\WP_REST_Server::DELETABLE", "remove"))
+        for line in (
+            "\t\t\\register_rest_route( 'typed-rest/v1', '/todos/(?P<id>\\\\d+)', array(",
+            f"\t\t\t'methods'             => {method},",
+            f"\t\t\t'callback'            => array( self::class, '{callback}' ),",
+            "\t\t\t'permission_callback' => array( self::class, 'can_edit_posts' ),",
+            "\t\t\t'args'                => array(",
+            "\t\t\t\t'id' => array(",
+            "\t\t\t\t\t'type'    => 'integer',",
+            "\t\t\t\t\t'minimum' => -2147483648,",
+            "\t\t\t\t\t'maximum' => 2147483647,",
+            "\t\t\t\t),",
+            "\t\t\t),",
+            "\t\t) );",
+        )
+    ),
 ]
 
 # Hand-written adapter lines: a native WP_REST_Request parameter, an exact type
@@ -367,6 +457,23 @@ EXPECTED_ADAPTER_LINES = [
     "\tpublic static function swatches(\\WP_REST_Request $request) {",
     "\tpublic static function faded(\\WP_REST_Request $request) {",
     "\t\t\tif ( ! ( \\is_string( $item['name'] ) && ( 'light' === $item['shade'] || 'dusk; late' === $item['shade'] ) ) ) {",
+    # A JSON body: the raw body, only with a JSON content type, with JSON objects
+    # kept as objects so a record and an Array stay apart, then each field
+    # checked before the handler runs.
+    "\tpublic static function create(\\WP_REST_Request $request) {",
+    "\t\t$body = $request->is_json_content_type() ? \\json_decode( (string) $request->get_body(), false ) : null;",
+    "\t\tif ( ! \\is_object( $body ) ) {",
+    "\t\t$body = \\get_object_vars( $body );",
+    "\t\t\treturn new \\WP_Error( 'rest_invalid_json', 'The request body is not a JSON object.', array(",
+    "\t\t$unknown = \\array_keys( \\array_diff_key( $body, array(",
+    "\t\t\treturn new \\WP_Error( 'rest_invalid_param', 'Invalid parameter(s): ' . \\implode( ', ', $unknown ), array(",
+    "\t\t\treturn new \\WP_Error( 'rest_missing_callback_param', 'Missing parameter(s): ' . \\implode( ', ', $missing ), array(",
+    "\t\tif ( null !== ( $body['note'] ?? null ) && ! \\is_string( $body['note'] ) ) {",
+    "\t\tif ( ! \\is_array( $value_1 ) ) {",
+    "\t\tif ( ! ( 'light' === $body['shade'] || 'dusk; late' === $body['shade'] ) ) {",
+    "\tpublic static function replace(\\WP_REST_Request $request) {",
+    "\tpublic static function update(\\WP_REST_Request $request) {",
+    "\tpublic static function remove(\\WP_REST_Request $request) {",
     "\tpublic static function can_edit_posts(\\WP_REST_Request $request): bool {",
     "\t\tunset( $request );",
     "\t\treturn \\current_user_can( 'edit_posts' );",
@@ -375,7 +482,21 @@ EXPECTED_ADAPTER_LINES = [
 # (text in the SDK-written plan, replacement, expected WPHX3301 message). The
 # plan reader must reject each one even though Haxe typing succeeded.
 ROUTE_TAMPERING = (
-    ('"method":"GET"', '"method":"POST"', "plugin route method must be GET in this profile"),
+    ('"method":"GET"', '"method":"HEAD"', "plugin route method must be GET, POST, PUT, PATCH, or DELETE"),
+    # A GET route takes no JSON body; two routes with one path and method are one too many.
+    ('"method":"POST"', '"method":"GET"', "plugin route handler typed.rest.Todos.create takes a JSON body, but its route is GET"),
+    ('"method":"PATCH"', '"method":"PUT"', "plugin REST route is duplicated"),
+    (
+        '{"name":"done","optional":true,"type":"Bool"}',
+        '{"name":"done-at","optional":true,"type":"Bool"}',
+        "plugin route handler body field name is not a unique Haxe identifier",
+    ),
+    (
+        '"body":[{"name":"title","optional":true,"type":"String"},{"name":"done","optional":true,"type":"Bool"}]',
+        '"body":[]',
+        "plugin route handler body record has no fields",
+    ),
+    ('"optional":true,"type":"Bool"', '"optional":"yes","type":"Bool"', "plugin compiler plan optional must be a boolean"),
     (
         '"namespace":"typed-rest/v1"',
         '"namespace":"/typed-rest/v1"',
@@ -678,10 +799,10 @@ HTTP_CASES = (
 )
 
 
-def route_entry(callback: str, permission: object, args: object) -> list[dict[str, object]]:
+def route_entry(callback: str, permission: object, args: object, method: str = "GET") -> list[dict[str, object]]:
     return [
         {
-            "methods": {"GET": True},
+            "methods": {method: True},
             "callback": [BRIDGE, callback],
             "permission_callback": permission,
             "args": args,
@@ -695,12 +816,18 @@ INT_ARGUMENT = {"id": {"type": "integer", "minimum": -2147483648, "maximum": 214
 EXPECTED_ROUTES = {
     "registration": {"priority": 10, "acceptedArgs": 0},
     "routes": {
-        "/typed-rest/v1/todos/(?P<id>\\d+)": route_entry("show", [BRIDGE, "can_edit_posts"], INT_ARGUMENT),
+        # WordPress keeps the routes of one path together, in registration order.
+        "/typed-rest/v1/todos/(?P<id>\\d+)": [
+            *route_entry("show", [BRIDGE, "can_edit_posts"], INT_ARGUMENT),
+            *route_entry("replace", [BRIDGE, "can_edit_posts"], INT_ARGUMENT, "PUT"),
+            *route_entry("update", [BRIDGE, "can_edit_posts"], INT_ARGUMENT, "PATCH"),
+            *route_entry("remove", [BRIDGE, "can_edit_posts"], INT_ARGUMENT, "DELETE"),
+        ],
         "/typed-rest/v1/items/(?P<id>[^/]+)": route_entry("show", "__return_true", INT_ARGUMENT),
         "/typed-rest/v1/greetings/(?P<name>[a-z-]+)": route_entry("greet", "__return_true", {"name": {"type": "string"}}),
         "/typed-rest/v1/lookup/(?P<id>\\d+)": route_entry("lookup", "__return_true", INT_ARGUMENT),
         # register_rest_route gives a route without args an empty array, which JSON writes as [].
-        "/typed-rest/v1/todos": route_entry("all", "__return_true", []),
+        "/typed-rest/v1/todos": [*route_entry("all", "__return_true", []), *route_entry("create", [BRIDGE, "can_edit_posts"], [], "POST")],
         "/typed-rest/v1/none": route_entry("none", "__return_true", []),
         "/typed-rest/v1/scored": route_entry("scored", "__return_true", []),
         "/typed-rest/v1/swatches": route_entry("swatches", "__return_true", []),
@@ -799,8 +926,21 @@ def check_generated(plugin: Path) -> None:
         "scored(WP_REST_Request):WP_REST_Response|WP_Error",
         "swatches(WP_REST_Request):WP_REST_Response|WP_Error",
         "faded(WP_REST_Request):WP_REST_Response|WP_Error",
+        "create(WP_REST_Request):WP_REST_Response|WP_Error",
+        "replace(WP_REST_Request):WP_REST_Response|WP_Error",
+        "update(WP_REST_Request):WP_REST_Response|WP_Error",
+        "remove(WP_REST_Request):WP_REST_Response|WP_Error",
         "can_edit_posts(WP_REST_Request):bool",
     ], manifest["publicBoundary"]
+    # The body's records and arrays are built as the private runtime's own HxAnon and Array_hx.
+    private_prefix = "\\" + load_production_helpers().expected_private_prefix(SLUG)[0].replace(".", "\\")
+    for line in (
+        f"\t\t$value_1 = {private_prefix}\\Array_hx::wrap( $values_2 );",
+        f"\t\t$body = new {private_prefix}\\php\\_Boot\\HxAnon(",
+        f"\t\t$record = (array) {private_prefix}\\typed\\rest\\Todos::create( $body );",
+        f"\t\t\t$record = (array) {private_prefix}\\typed\\rest\\Todos::replace( $id, $body );",
+    ):
+        assert line in lines, line
 
 
 PACKAGE = Path("dist") / f"{SLUG}.zip"
@@ -935,6 +1075,8 @@ def source_line(source: str, text: str) -> int:
 TITLE_LINE = source_line(TODOS_SOURCE, chr(9) + "public static function titleWithSaves(")
 ALL_LINE = source_line(TODOS_SOURCE, chr(9) + "public static function all(")
 FADED_LINE = source_line(TODOS_SOURCE, chr(9) + "public static function faded(")
+CREATE_LINE = source_line(TODOS_SOURCE, chr(9) + "public static function create(")
+REMOVE_LINE = source_line(TODOS_SOURCE, chr(9) + "public static function remove(")
 
 # Rewrites that the plan reader accepts, each a list of (text in the
 # SDK-written plan, replacement) applied in order, then the expected code,
@@ -973,6 +1115,37 @@ COMPILE_TAMPERING = (
         f"src/typed/rest/Todos.hx:{FADED_LINE}:",
         'WPHX7005: The plugin plan checks that `typed.rest.Todos.faded` answers `Array<{name:String,shade:String in ["light","faded"]}>`, '
         'but `typed.rest.Todos.faded` returns `Array<{name:String,shade:String in ["light","dusk\\u003b late"]}>`. Fix: ',
+    ),
+    # A field of a planned JSON body changes type; the adapter would decode an
+    # Int and pass it where the handler reads a String. The private compile
+    # reads the body record from the handler's real parameter.
+    (
+        [
+            (
+                '{"name":"title","optional":false,"type":"String"}',
+                '{"name":"title","optional":false,"type":"Int"}',
+            )
+        ],
+        "WPHX7005",
+        f"src/typed/rest/Todos.hx:{CREATE_LINE}:",
+        "WPHX7005: The plugin plan passes `typed.rest.Todos.create` the JSON body "
+        '`{?note:String,shade:String in ["light","dusk\\u003b late"],tags:Array<String>,title:Int}`, but its `body` has '
+        'type `{?note:String,shade:String in ["light","dusk\\u003b late"],tags:Array<String>,title:String}`. Fix: ',
+    ),
+    # A required field of a planned body becomes optional; the adapter would
+    # pass null where the handler reads a String.
+    (
+        [
+            (
+                '{"name":"title","optional":false,"type":"String"}',
+                '{"name":"title","optional":true,"type":"String"}',
+            )
+        ],
+        "WPHX7005",
+        f"src/typed/rest/Todos.hx:{CREATE_LINE}:",
+        "WPHX7005: The plugin plan passes `typed.rest.Todos.create` the JSON body "
+        '`{?note:String,shade:String in ["light","dusk\\u003b late"],tags:Array<String>,?title:String}`, but its `body` has '
+        'type `{?note:String,shade:String in ["light","dusk\\u003b late"],tags:Array<String>,title:String}`. Fix: ',
     ),
     # The callback parameter is renamed; its type still fits the contract.
     (
@@ -1028,6 +1201,45 @@ def reject_compile_drift(helpers, runtime, project: Path) -> list[str]:
         tamper_path.unlink()
         source_path.write_text(SITE_SOURCE)
     return codes
+
+
+# Rewrites that the plan reader accepts and that change how many values a
+# handler takes: the body planned away, or a body planned for a handler that
+# takes none. The private compile calls each planned handler with the planned
+# values, so Haxe refuses the call; the build publishes nothing.
+NEW_TODO_BODY = (
+    '"body":[{"name":"title","optional":false,"type":"String"},{"name":"note","optional":true,"type":"String"},'
+    '{"name":"tags","optional":false,"type":{"items":"String"}},{"name":"shade","optional":false,"type":{"strings":["light","dusk; late"]}}]'
+)
+ARITY_TAMPERING = (
+    (NEW_TODO_BODY, '"body":null'),
+    (
+        f'"body":null,"className":"typed.rest.Todos","endColumn":3,"endLine":{REMOVE_LINE + 2},"methodName":"remove"',
+        f'"body":[{{"name":"why","optional":false,"type":"String"}}],"className":"typed.rest.Todos","endColumn":3,"endLine":{REMOVE_LINE + 2},'
+        '"methodName":"remove"',
+    ),
+)
+
+
+def reject_arity_drift(helpers, runtime, project: Path) -> int:
+    """Each rewrite passes the plan reader, fails the private compile, and publishes nothing."""
+    source_path = project / "src/typed/rest/Site.hx"
+    tamper_path = project / "src/typed/rest/Tamper.hx"
+    good_outputs = helpers.output_snapshot(project)
+    tamper_path.write_text(helpers.TAMPER_MACRO.replace("package typed.news;", "package typed.rest;"))
+    refused = 0
+    try:
+        for original, replacement in ARITY_TAMPERING:
+            build = "@:build(typed.rest.Tamper.install('" + haxe_single_quoted(original) + "', '" + haxe_single_quoted(replacement) + "'))\n"
+            source_path.write_text(SITE_SOURCE.replace("final class Site {", build + "final class Site {"))
+            documents = runtime.command(project, "build", expected=6)
+            assert any(value.get("event") == "diagnostic" for value in documents), documents
+            assert helpers.output_snapshot(project) == good_outputs
+            refused += 1
+    finally:
+        tamper_path.unlink()
+        source_path.write_text(SITE_SOURCE)
+    return refused
 
 
 class WordPressLane:
@@ -1207,6 +1419,201 @@ def json_key_order(base_url: str, path: str) -> object:
         return json.loads(response.read(), object_pairs_hook=lambda pairs: [key for key, _ in pairs])
 
 
+def send(
+    base_url: str,
+    method: str,
+    path: str,
+    query: str = "",
+    body: bytes | None = None,
+    content_type: str | None = None,
+    credentials: dict[str, str] | None = None,
+    cookies: dict[str, str] | None = None,
+    nonce: str | None = None,
+) -> tuple[int, object]:
+    """One REST request with any method and body, as a non-Haxe client sends it; redirects are not followed."""
+    port = int(base_url.rsplit(":", 1)[1])
+    target = "/?rest_route=" + urllib.parse.quote(path, safe="/") + ("&" + query if query else "")
+    headers = {"Host": SITE_HOST, "Accept": "application/json"}
+    if content_type is not None:
+        headers["Content-Type"] = content_type
+    if credentials is not None:
+        token = base64.b64encode(f"{credentials['login']}:{credentials['password']}".encode()).decode()
+        headers["Authorization"] = "Basic " + token
+    if cookies:
+        headers["Cookie"] = "; ".join(f"{name}={value}" for name, value in cookies.items())
+    if nonce is not None:
+        headers["X-WP-Nonce"] = nonce
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+    try:
+        connection.request(method, target, body=body, headers=headers)
+        response = connection.getresponse()
+        status, content_type_sent, data = response.status, response.getheader("Content-Type") or "", response.read()
+    finally:
+        connection.close()
+    assert content_type_sent.startswith("application/json"), (method, path, content_type_sent, data)
+    return status, json.loads(data)
+
+
+def json_body(value: object) -> tuple[bytes, str]:
+    return json.dumps(value).encode(), "application/json"
+
+
+# The host that WordPress's home and siteurl options name in the lane (docker/wordpress/install.php).
+SITE_HOST = "wordpresshx.test"
+
+
+class CookieSession:
+    """A browser's session: WordPress cookies from logging in at wp-login.php, and the REST nonce that core gives the user."""
+
+    def __init__(self, base_url: str) -> None:
+        self.port = int(base_url.rsplit(":", 1)[1])
+        self.cookies: dict[str, str] = {}
+
+    def request(self, method: str, target: str, form: list[tuple[str, str]] | None = None) -> tuple[int, str]:
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        headers = {"Host": SITE_HOST}
+        if self.cookies:
+            headers["Cookie"] = "; ".join(f"{name}={value}" for name, value in self.cookies.items())
+        data = None
+        if form is not None:
+            data = urllib.parse.urlencode(form)
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+        try:
+            connection.request(method, target, body=data, headers=headers)
+            response = connection.getresponse()
+            for header in response.msg.get_all("Set-Cookie") or []:
+                name, _, rest = header.partition("=")
+                value = rest.split(";", 1)[0]
+                if "expires=Thu, 01-Jan-1970" in header or "Max-Age=0" in header:
+                    self.cookies.pop(name, None)
+                else:
+                    self.cookies[name] = value
+            return response.status, response.read().decode("utf-8")
+        finally:
+            connection.close()
+
+    def log_in(self, login: str, password: str) -> str:
+        """Log in as the login form does and return the user's REST nonce from core's rest-nonce Ajax action."""
+        self.request("GET", "/wp-login.php")
+        status, _ = self.request(
+            "POST",
+            "/wp-login.php",
+            [("log", login), ("pwd", password), ("wp-submit", "Log In"), ("redirect_to", f"http://{SITE_HOST}/wp-admin/"), ("testcookie", "1")],
+        )
+        assert status == 302 and any(name.startswith("wordpress_logged_in_") for name in self.cookies), (status, sorted(self.cookies))
+        status, nonce = self.request("GET", "/wp-admin/admin-ajax.php?action=rest-nonce")
+        assert status == 200 and len(nonce) == 10 and all(character in "0123456789abcdef" for character in nonce), (status, nonce)
+        return nonce
+
+
+NOT_AN_OBJECT = {"code": "rest_invalid_json", "message": "The request body is not a JSON object.", "data": {"status": 400}}
+NO_ROUTE = {"code": "rest_no_route", "message": "No route was found matching the URL and request method.", "data": {"status": 404}}
+NEW_TODO = {"title": "Soup", "tags": ["quick", "warm"], "shade": "dusk; late"}
+
+
+def invalid(names: str) -> dict[str, object]:
+    return {"code": "rest_invalid_param", "message": "Invalid parameter(s): " + names, "data": {"status": 400}}
+
+
+# (user or None, method, path, raw body and content type or None, expected
+# status, expected JSON), hand-written from the handlers in TODOS_SOURCE, the
+# generated body decoder, and the WordPress 7.0 source named in the module
+# docstring. The users authenticate with application passwords, which need
+# no nonce.
+WRITE_CASES = (
+    # The decoded body reaches the handler typed: the note it left out is null,
+    # the tags an Array, the shade one of Shade's constants.
+    ("author", "POST", "/typed-rest/v1/todos", json_body(NEW_TODO), 200,
+     {"id": 100, "title": "Soup", "note": "(no note)", "tags": 2, "shade": "dusk; late"}),
+    ("author", "PUT", "/typed-rest/v1/todos/7", json_body({"title": "Stew", "note": "Salt last", "tags": [], "shade": "light"}), 200,
+     {"id": 7, "title": "Stew", "note": "Salt last", "tags": 0, "shade": "light"}),
+    # PATCH sends only the fields it changes; a field sent as null is left out too.
+    ("author", "PATCH", "/typed-rest/v1/todos/7", json_body({"done": True}), 200, {"id": 7, "title": "Todo 7", "done": True}),
+    ("author", "PATCH", "/typed-rest/v1/todos/8", json_body({"title": "Eight", "done": None}), 200, {"id": 8, "title": "Eight", "done": True}),
+    ("author", "PATCH", "/typed-rest/v1/todos/7", json_body({}), 200, {"id": 7, "title": "Todo 7", "done": False}),
+    ("author", "DELETE", "/typed-rest/v1/todos/7", None, 200, {"id": 7, "title": "Removed 7", "done": True}),
+    # WordPress parses a JSON body before the permission check and answers 400 for one that does not parse.
+    ("author", "POST", "/typed-rest/v1/todos", (b'{"title":', "application/json"), 400,
+     {"code": "rest_invalid_json", "message": "Invalid JSON body passed.",
+      "data": {"status": 400, "json_error_code": 4, "json_error_message": "Syntax error"}}),
+    (None, "POST", "/typed-rest/v1/todos", (b'{"title":', "application/json"), 400,
+     {"code": "rest_invalid_json", "message": "Invalid JSON body passed.",
+      "data": {"status": 400, "json_error_code": 4, "json_error_message": "Syntax error"}}),
+    # The generated decoder refuses a body of other types, with incomplete or undeclared fields, or that is not JSON.
+    ("author", "POST", "/typed-rest/v1/todos", json_body({**NEW_TODO, "title": 5}), 400, invalid("title")),
+    ("author", "POST", "/typed-rest/v1/todos", json_body({**NEW_TODO, "tags": ["quick", 7]}), 400, invalid("tags")),
+    ("author", "POST", "/typed-rest/v1/todos", json_body({**NEW_TODO, "shade": "dark"}), 400, invalid("shade")),
+    ("author", "POST", "/typed-rest/v1/todos", json_body({**NEW_TODO, "note": False}), 400, invalid("note")),
+    ("author", "POST", "/typed-rest/v1/todos", json_body({**NEW_TODO, "colour": "red"}), 400, invalid("colour")),
+    ("author", "PUT", "/typed-rest/v1/todos/7", json_body({"tags": []}), 400,
+     {"code": "rest_missing_callback_param", "message": "Missing parameter(s): title, shade", "data": {"status": 400}}),
+    ("author", "PATCH", "/typed-rest/v1/todos/7", json_body({"done": "yes"}), 400, invalid("done")),
+    # A JSON array is not an object, and a JSON object is not an Array, also one with the keys "0", "1".
+    ("author", "PATCH", "/typed-rest/v1/todos/7", json_body(["done"]), 400, NOT_AN_OBJECT),
+    ("author", "POST", "/typed-rest/v1/todos", json_body({**NEW_TODO, "tags": {"0": "quick", "1": "warm"}}), 400, invalid("tags")),
+    # A JSON string is not an object. (Not sent to a route with path values: there WordPress 7.0's own
+    # WP_REST_Request::sanitize_params loops over the JSON string and warns.)
+    ("author", "POST", "/typed-rest/v1/todos", json_body("Soup"), 400, NOT_AN_OBJECT),
+    ("author", "PATCH", "/typed-rest/v1/todos/7", None, 400, NOT_AN_OBJECT),
+    ("author", "POST", "/typed-rest/v1/todos", (b"title=Soup&shade=light", "application/x-www-form-urlencoded"), 400, NOT_AN_OBJECT),
+    # The permission is checked before the handler's adapter reads the body.
+    (None, "POST", "/typed-rest/v1/todos", json_body({"title": 5}), 401, {**FORBIDDEN, "data": {"status": 401}}),
+    ("subscriber", "DELETE", "/typed-rest/v1/todos/7", None, 403, {**FORBIDDEN, "data": {"status": 403}}),
+    # A route serves only its own method; WordPress answers 404 for another one.
+    ("author", "PUT", "/typed-rest/v1/todos", json_body(NEW_TODO), 404, NO_ROUTE),
+    ("author", "POST", "/typed-rest/v1/lookup/3", json_body({}), 404, NO_ROUTE),
+    ("author", "DELETE", "/typed-rest/v1/greetings/ada", None, 404, NO_ROUTE),
+)
+
+COOKIE_INVALID_NONCE = {"code": "rest_cookie_invalid_nonce", "message": "Cookie check failed", "data": {"status": 403}}
+
+# (nonce: "valid", "none" or "forged"; method; path; extra query string; body
+# or None; expected status; expected JSON) for the author's browser cookies,
+# hand-written from rest_cookie_check_errors: without a nonce WordPress treats
+# the request as a visitor's, so the UserCan(EditPosts) permission answers
+# 401, and with a nonce that does not verify it answers 403 before any route
+# runs. The `_method` override lets a GET request, such as an image on
+# another site, ask for a DELETE; it runs only with the nonce.
+COOKIE_CASES = (
+    ("valid", "POST", "/typed-rest/v1/todos", "", json_body(NEW_TODO), 200,
+     {"id": 100, "title": "Soup", "note": "(no note)", "tags": 2, "shade": "dusk; late"}),
+    ("valid", "PATCH", "/typed-rest/v1/todos/7", "", json_body({"done": True}), 200, {"id": 7, "title": "Todo 7", "done": True}),
+    ("none", "POST", "/typed-rest/v1/todos", "", json_body(NEW_TODO), 401, {**FORBIDDEN, "data": {"status": 401}}),
+    ("none", "PUT", "/typed-rest/v1/todos/7", "", json_body(NEW_TODO), 401, {**FORBIDDEN, "data": {"status": 401}}),
+    ("none", "PATCH", "/typed-rest/v1/todos/7", "", json_body({"done": True}), 401, {**FORBIDDEN, "data": {"status": 401}}),
+    ("none", "DELETE", "/typed-rest/v1/todos/7", "", None, 401, {**FORBIDDEN, "data": {"status": 401}}),
+    ("forged", "POST", "/typed-rest/v1/todos", "", json_body(NEW_TODO), 403, COOKIE_INVALID_NONCE),
+    ("forged", "DELETE", "/typed-rest/v1/todos/7", "", None, 403, COOKIE_INVALID_NONCE),
+    ("none", "GET", "/typed-rest/v1/todos/7", "_method=DELETE", None, 401, {**FORBIDDEN, "data": {"status": 401}}),
+    ("query", "GET", "/typed-rest/v1/todos/7", "_method=DELETE", None, 200, {"id": 7, "title": "Removed 7", "done": True}),
+)
+
+# A nonce that has the form of one but that WordPress never gave this user.
+FORGED_NONCE = "0123456789"
+
+
+def exercise_writes(base_url: str, users: dict[str, dict[str, object]]) -> list[dict[str, object]]:
+    observed = []
+    for user, method, path, payload, expected_status, expected_body in WRITE_CASES:
+        body, content_type = payload if payload is not None else (None, None)
+        credentials = None if user is None else users[user]
+        status, answer = send(base_url, method, path, body=body, content_type=content_type, credentials=credentials)
+        assert (status, answer) == (expected_status, expected_body), (user, method, path, payload, status, answer)
+        observed.append({"user": user or "anonymous", "method": method, "path": path, "status": status})
+    session = CookieSession(base_url)
+    nonce = session.log_in(str(users["author"]["login"]), str(users["author"]["loginPassword"]))
+    for kind, method, path, query, payload, expected_status, expected_body in COOKIE_CASES:
+        body, content_type = payload if payload is not None else (None, None)
+        header_nonce = {"valid": nonce, "forged": FORGED_NONCE}.get(kind)
+        full_query = query + ("&_wpnonce=" + nonce if kind == "query" else "")
+        status, answer = send(
+            base_url, method, path, full_query, body=body, content_type=content_type, cookies=session.cookies, nonce=header_nonce
+        )
+        assert (status, answer) == (expected_status, expected_body), (kind, method, path, query, status, answer)
+        observed.append({"user": "author-cookies", "nonce": kind, "method": method, "path": path + ("?" + query if query else ""), "status": status})
+    return observed
+
+
 def exercise_wordpress(package: Path, files: dict[str, str], scratch: Path) -> dict[str, object]:
     lane = WordPressLane()
     try:
@@ -1237,6 +1644,7 @@ def exercise_wordpress(package: Path, files: dict[str, str], scratch: Path) -> d
             observed.append({"user": user or "anonymous", "path": path + ("?" + query if query else ""), "status": status})
         key_order = json_key_order(base_url, "/typed-rest/v1/scored")
         assert key_order == SCORED_KEY_ORDER, key_order
+        writes = exercise_writes(base_url, users)
         # Deactivate and delete as the Plugins screen does; the routes go with the plugin.
         remove_plugin(lane, was_active=True)
         status, _, body = request(base_url, "/typed-rest/v1/greetings/ada-lovelace", "", None)
@@ -1250,6 +1658,7 @@ def exercise_wordpress(package: Path, files: dict[str, str], scratch: Path) -> d
             "updateUri": update_uri,
             "declaredHooks": sorted(hooks["steps"]),
             "requests": observed,
+            "writes": writes,
             "removal": "deactivated-deleted-routes-gone",
         }
     finally:
@@ -1276,6 +1685,7 @@ def run(runtime_root: Path) -> dict[str, object]:
         package_bytes = (project / PACKAGE).read_bytes()
         rejected = reject_tampered_routes(helpers, runtime, project)
         compile_refusal = reject_compile_drift(helpers, runtime, project)
+        arity_refusals = reject_arity_drift(helpers, runtime, project)
         # Packaging the same project again gives the same bytes.
         runtime.command(project, "build")
         assert (project / PACKAGE).read_bytes() == package_bytes
@@ -1286,6 +1696,7 @@ def run(runtime_root: Path) -> dict[str, object]:
             "package": {"path": PACKAGE.as_posix(), "files": len(files), "rebuild": "byte-identical", "unownedPackagePath": unowned},
             "rejectedTamperedPlans": rejected,
             "rejectedCompileRewrites": compile_refusal,
+            "rejectedArityRewrites": arity_refusals,
             "wordpress": wordpress,
             "wordpressSeconds": round(time.monotonic() - started),
             "outcome": "passed",

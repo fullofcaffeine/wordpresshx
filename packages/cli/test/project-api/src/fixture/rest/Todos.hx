@@ -95,6 +95,22 @@ final class Todos {
 	public static function named():Named<Array<Named<Int>>> {
 		return {name: "outer", value: [{name: "inner", value: 1}]};
 	}
+
+	public static function create(body:NewTodo):Todo {
+		return {id: body.tags.length, title: body.title, done: body.done};
+	}
+
+	public static function replace(id:Int, body:NewTodo):Todo {
+		return {id: id, title: body.note == null ? body.title : body.note, done: body.done};
+	}
+
+	public static function update(id:Int, body:TodoChanges):Todo {
+		return {id: id, title: body.title == null ? "Todo " + id : body.title, done: body.done == true};
+	}
+
+	public static function remove(id:Int):Todo {
+		return show(id);
+	}
 }
 
 /** An alias of a record is still a record. */
@@ -110,4 +126,21 @@ typedef Box<X> = {
 typedef Named<X> = {
 	final name:String;
 	final value:X;
+}
+
+/** A JSON body: required and optional fields, an array, an enum abstract and a nested record. */
+typedef NewTodo = {
+	final title:String;
+	final done:Bool;
+	final ?note:String;
+	final tags:Array<String>;
+	final shade:Shade;
+	final owner:{final name:String; final rank:Rank;};
+}
+
+/** A body whose fields are all optional, for a PATCH that changes only what it sends. */
+typedef TodoChanges = {
+	final ?title:String;
+	@:optional final done:Bool;
+	final ?labels:Array<Label>;
 }

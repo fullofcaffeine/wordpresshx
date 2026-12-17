@@ -68,7 +68,7 @@ class Wp70PublicAdapterProfile {
 		final body:Array<PhpStmt> = [];
 		for (route in plan.restRoutes) {
 			final options = [
-				entry("methods", PhpClassConst("\\WP_REST_Server", WordPressRestMethodTools.constantName(route.method))),
+				entry("methods", methods(route.method)),
 				entry("callback", selfCallable(route.callback)),
 				entry("permission_callback", permissionCallable(route.permission))
 			];
@@ -79,6 +79,12 @@ class Wp70PublicAdapterProfile {
 			body.push(PhpExprStmt(PhpFunctionCall("\\register_rest_route", [PhpString(route.namespace), PhpString(route.route), PhpLongArray(options)])));
 		}
 		return body;
+	}
+
+	/** A `WP_REST_Server` method constant, such as `\WP_REST_Server::READABLE`, or the method's name, such as `'PUT'`. **/
+	static function methods(method:WordPressRestMethod):PhpExpr {
+		final name = WordPressRestMethodTools.constantName(method);
+		return WordPressRestMethodTools.isServerConstant(method) ? PhpClassConst("\\WP_REST_Server", name) : PhpString(name);
 	}
 
 	/** WordPress's documented public choice is the core `__return_true` helper; every other route names an adapter method. **/

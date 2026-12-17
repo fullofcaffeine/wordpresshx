@@ -34,6 +34,7 @@ class WordPressPublicAdapterTest {
 		assertNegativePlans(profile);
 		assertMetadataBlocks(profile);
 		assertPublicRouteArguments(profile);
+		assertWriteRouteMethods(profile);
 	}
 
 	/** A static block registers from its block.json directory; a dynamic one may add a render callback. */
@@ -129,6 +130,45 @@ class WordPressPublicAdapterTest {
 			"REST permission method without a name");
 		assertThrows(() -> new WordPressRestRouteRegistration("acme-books/v1", "/books", Readable, AcmeBooksAdapters.id("restBook"), null),
 			"REST route without a permission");
+	}
+
+	/**
+		A write route registers its one method: `POST` and `DELETE` as
+		`WP_REST_Server` constants, `PUT` and `PATCH` by name, because
+		`EDITABLE` would also admit `POST`. Routes of one path with different
+		methods are distinct registrations. Expected PHP is written by hand
+		from the register_rest_route documentation.
+	**/
+	static function assertWriteRouteMethods(profile:Wp70PublicAdapterProfile):Void {
+		final valid = AcmeBooksAdapters.plan();
+		final permission = PermissionMethod(AcmeBooksAdapters.id("restPermission"));
+		final plan = rebuild(valid, null, null, null, [
+			new WordPressRestRouteRegistration("acme-books/v1", "/books", Creatable, AcmeBooksAdapters.id("restBook"), permission),
+			new WordPressRestRouteRegistration("acme-books/v1", "/books/(?P<id>\\d+)", Put, AcmeBooksAdapters.id("restBook"), permission,
+				[new WordPressRestArgument("id", RestInt32)]),
+			new WordPressRestRouteRegistration("acme-books/v1", "/books/(?P<id>\\d+)", Patch, AcmeBooksAdapters.id("restBook"), permission,
+				[new WordPressRestArgument("id", RestInt32)]),
+			new WordPressRestRouteRegistration("acme-books/v1", "/books/(?P<id>\\d+)", Deletable, AcmeBooksAdapters.id("restBook"), permission,
+				[new WordPressRestArgument("id", RestInt32)])
+		]);
+		final artifact = profile.emitPlugin(plan);
+		final adapter = artifact.file("includes/PublicAdapters.php").source;
+		final methods = [
+			"\t\t\t'methods'             => \\WP_REST_Server::CREATABLE,",
+			"\t\t\t'methods'             => 'PUT',",
+			"\t\t\t'methods'             => 'PATCH',",
+			"\t\t\t'methods'             => \\WP_REST_Server::DELETABLE,"
+		];
+		var from = 0;
+		for (line in methods) {
+			final at = adapter.indexOf(line, from);
+			if (at < 0) {
+				throw "write route registration lacks, in order, " + line + ":\n" + adapter;
+			}
+			from = at + line.length;
+		}
+		final routes = artifact.manifest().restRoutes;
+		assertEquals("CREATABLE,PUT,PATCH,DELETABLE", [for (route in routes) route.method].join(","), "write route manifest methods");
 	}
 
 	static function assertArtifactsEqual(first:WordPressPublicAdapterArtifact, second:WordPressPublicAdapterArtifact):Void {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 // Observe a generated REST plugin inside WordPress 7.0 through public APIs only.
 //
 //   users <bridge>    create an author and a subscriber with application passwords
+//                     and the password each logs in with at wp-login.php
 //   routes <bridge>   report the rest_api_init registration and the stored routes
 //   removal <bridge>  remove the registration before the REST server starts
 //   hooks <bridge>    fire the plugin's declared filter and action the way other
@@ -44,9 +45,10 @@ $plugin_routes = static function () use ($prefix): array {
 if ($mode === 'users') {
     $credentials = array();
     foreach (array('author' => 'wordpresshx_author', 'subscriber' => 'wordpresshx_subscriber') as $role => $login) {
+        $login_password = wp_generate_password(24, false);
         $user_id = wp_insert_user(array(
             'user_login' => $login,
-            'user_pass' => wp_generate_password(24),
+            'user_pass' => $login_password,
             'user_email' => $login . '@example.invalid',
             'role' => $role,
         ));
@@ -62,6 +64,7 @@ if ($mode === 'users') {
         $credentials[$role] = array(
             'login' => $login,
             'password' => $created[0],
+            'loginPassword' => $login_password,
             'canEditPosts' => user_can($user_id, 'edit_posts'),
         );
     }

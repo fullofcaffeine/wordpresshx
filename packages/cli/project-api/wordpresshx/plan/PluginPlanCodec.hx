@@ -23,7 +23,7 @@ import wordpresshx.plan.PluginPlan;
 	`r.field(...)` line to its record here.
 **/
 class PluginPlanCodec {
-	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v16";
+	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v17";
 
 	/** The plan as one line of JSON, without the final line feed. */
 	public static function write(plan:PluginPlan):String {
@@ -252,7 +252,16 @@ class PluginPlanCodec {
 		return r.field("items", RESPONSE, item -> item);
 	});
 
+	/** One field of a route's JSON body: its name, whether the request may leave it out, and its JSON value (since v17). */
+	static final BODY_FIELD:PlanRecord<PluginBodyField> = PlanRecord.sorted("plugin route handler body field", (r:PlanFields<PluginBodyField>) -> {
+		name: r.field("name", PlanCodec.text, bodyField -> bodyField.name),
+		optional: r.field("optional", PlanCodec.boolean, bodyField -> bodyField.optional),
+		type: r.field("type", RESPONSE, bodyField -> bodyField.type)
+	});
+
 	static final HANDLER:PlanRecord<PluginRouteHandler> = PlanRecord.sorted("plugin route handler", (r:PlanFields<PluginRouteHandler>) -> {
+		body: r.field("body", PlanCodec.nullable(PlanCodec.list(BODY_FIELD.codec, "plugin route handler body must be null or an array")),
+			handler -> handler.body),
 		className: r.field("className", PlanCodec.text, handler -> handler.className),
 		methodName: r.field("methodName", PlanCodec.text, handler -> handler.methodName),
 		parameters: r.field("parameters", parameters("plugin route handler parameter"), handler -> handler.parameters),
@@ -262,14 +271,16 @@ class PluginPlanCodec {
 		location: r.merged(RANGE, handler -> handler.location)
 	});
 
+	/** A route's HTTP method, `"GET"` before v17 and one of five since. */
+	static final METHOD:PlanCodec<PluginRouteMethod> = PlanCodec.closed(PluginRouteMethod.ALL, method -> method,
+		"plugin route method must be GET, POST, PUT, PATCH, or DELETE");
+
 	static final ROUTE:PlanRecord<PluginRoute> = PlanRecord.sorted("plugin compiler plan route", (r:PlanFields<PluginRoute>) -> {
-		r.constant("method", "GET", "plugin route method must be GET in this profile");
-		return {
-			handler: r.field("handler", HANDLER.codec, route -> route.handler),
-			namespace: r.field("namespace", PlanCodec.text, route -> route.namespace),
-			path: r.field("path", PlanCodec.text, route -> route.path),
-			permission: r.field("permission", PERMISSION, route -> route.permission)
-		};
+		handler: r.field("handler", HANDLER.codec, route -> route.handler),
+		method: r.field("method", METHOD, route -> route.method),
+		namespace: r.field("namespace", PlanCodec.text, route -> route.namespace),
+		path: r.field("path", PlanCodec.text, route -> route.path),
+		permission: r.field("permission", PERMISSION, route -> route.permission)
 	});
 
 	static inline final SETTING_KIND = "plugin setting kind must be text or checkbox";

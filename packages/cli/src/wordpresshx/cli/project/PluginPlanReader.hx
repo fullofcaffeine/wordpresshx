@@ -638,6 +638,9 @@ class PluginPlanReader {
 			}
 			final handler = route.handler;
 			checkHandler(plan, handler, context);
+			if (route.method == RouteGet && handler.body != null) {
+				invalid("plugin route handler " + handler.identity() + " takes a JSON body, but its route is GET");
+			}
 			checkSettingsParameters(handler.parameters, handler.settings, classes, "plugin route handler " + handler.identity());
 			final pathParameters = handler.parameters;
 			for (parameter in pathParameters) {
@@ -657,6 +660,7 @@ class PluginPlanReader {
 				adapterMethods.set(adapterMethod, handler.identity());
 				handlers.set(handler.identity(), handler);
 			} else if (!sameList(previous.parameters, handler.parameters)
+				|| !sameBody(previous.body, handler.body)
 				|| !sameSettings(previous.settings, handler.settings)
 				|| !sameResponse(previous.response, handler.response)
 				|| previous.nullable != handler.nullable) {
@@ -672,7 +676,8 @@ class PluginPlanReader {
 					adapterMethods.set(method, method);
 				case RoutePublic:
 			}
-			final registration = RestRules.routeKey(route.namespace, route.path);
+			// WordPress calls the first of two routes that match the same requests with the same method.
+			final registration = route.method + " " + RestRules.routeKey(route.namespace, route.path);
 			if (registrations.exists(registration)) {
 				invalid("plugin REST route is duplicated");
 			}
@@ -704,6 +709,20 @@ class PluginPlanReader {
 				invalid("plugin route handler response must be a record or an array");
 		}
 		checkResponse(handler.response);
+		final body = handler.body;
+		if (body != null) {
+			if (body.length == 0) {
+				invalid("plugin route handler body record has no fields");
+			}
+			final names = new Map<String, Bool>();
+			for (field in body) {
+				if (!PluginPlanRules.haxeIdentifier(field.name) || names.exists(field.name)) {
+					invalid("plugin route handler body field name is not a unique Haxe identifier");
+				}
+				names.set(field.name, true);
+				checkResponse(field.type);
+			}
+		}
 		if (StringTools.startsWith(handler.className, PluginMarkupCompiler.packageName(context) + ".")) {
 			invalid("plugin route handler " + handler.identity() + " is in the markup package, which reflaxe.php compiles");
 		}
@@ -779,6 +798,23 @@ class PluginPlanReader {
 				true;
 			case _: false;
 		};
+	}
+
+	static function sameBody(left:Null<Array<PluginBodyField>>, right:Null<Array<PluginBodyField>>):Bool {
+		if (left == null || right == null) {
+			return left == null && right == null;
+		}
+		if (left.length != right.length) {
+			return false;
+		}
+		for (index in 0...left.length) {
+			if (left[index].name != right[index].name
+				|| left[index].optional != right[index].optional
+				|| !sameResponse(left[index].type, right[index].type)) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	static function uniqueNames(parameters:Array<PluginHookParameter>, label:String):Void {
