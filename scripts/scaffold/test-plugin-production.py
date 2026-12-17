@@ -2086,11 +2086,13 @@ def real_wordpress_dev_cycle(
     runtime_directory = project / ".wphx/runtime"
     # wphx dev leaves nothing behind there except the site's stored passwords,
     # the passing PHP quality result that its published builds store for the
-    # next build to reuse, and the editor configuration (ide/), which wphx new,
-    # wphx build and wphx dev write.
+    # next build to reuse, the PHP quality gate's cache (php-quality/), which
+    # its gate runs keep for the next run, and the editor configuration (ide/),
+    # which wphx new, wphx build and wphx dev write.
     leftovers = sorted(path.name for path in runtime_directory.iterdir())
     site_file = f"{compose_project}.site.json"
-    assert leftovers in (["ide", site_file], ["ide", "php-quality-reuse.json", site_file]), leftovers
+    kept = [name for name in leftovers if name not in ("php-quality", "php-quality-reuse.json")]
+    assert kept == ["ide", site_file], leftovers
     positive_before_restore = runtime.positive
     runtime.command(project, "build")
     runtime.positive = positive_before_restore
