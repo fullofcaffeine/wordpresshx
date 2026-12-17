@@ -125,7 +125,7 @@ What was compared, built once with each Genes:
   one block (`wphx new plugin` plus the `packages/cli/test/plugin-blocks`
   views) are the same bytes. Beside the plugin folder, `build/wordpress` holds
   two build records, `.wphx/effective-inputs.json` and `_GeneratedFiles.json`,
-  which name the Genes release and so differ;
+  which record the Genes release, directly or through digests, and so differ;
 - the wphx CLI's JavaScript differs only in the dependency lock that it embeds;
 - the output digests in `packages/gutenberg/test/expected/` and the source-map
   columns that the two source-correlation checks expect did not change.
@@ -160,7 +160,7 @@ to the Haxe 4.3.7 binary directly. The warm rebuild sends the same compile to a
 `haxe --wait` server after a text edit; unlike `wphx dev`, it runs the Haxe
 binary without the Lix shim and empties the output directories before each
 request. The CPU time of a build counts its child processes. Instruction
-counts varied by less than 0.3%, and 2.7.1 used less CPU in every paired build
+counts varied by less than 0.5%, and 2.7.1 used less CPU in every paired build
 round and in 14 of the 15 warm rounds. Wall times varied too much under this
 load to give one figure: the cold editor compile took 4.3 to 6.0 s with 2.4.0
 and 2.1 to 3.0 s with 2.7.1; the ranges of the other wall times overlap. The
@@ -198,9 +198,10 @@ Changes that WordPressHx does not use:
   ([genes-ts #313](https://github.com/fullofcaffeine/genes-ts/pull/313),
   `GTS-REACT-KEY-001`) never sees WordPressHx markup, for two reasons. Genes
   checks only classes whose markup its own `genes.react.JSX.jsx` macro
-  expanded, and it counts only the markers that macro writes (`__hxxJsx`,
-  `__hxxFrag`). WordPressHx's `BrowserHxxLowerer` writes Genes's lower-level
-  markers (`__jsx`, `__frag`, `__hxxChildJsx`, `__hxxChildFrag`) itself. The
+  expanded, and it counts only the markers that macro writes at the root of a
+  markup literal (`__hxxJsx`, `__hxxFrag`). WordPressHx's `BrowserHxxLowerer`
+  writes its own markers: `__jsx` and `__frag` at the root, and
+  `__hxxChildJsx` and `__hxxChildFrag` for nested children. The
   editor compile of `examples/todo-data-store-lab`, whose `<for>` list items
   have no `key`, still passes with `-D genes.react.list_keys=error`
   (`wordpresshx-sdk-plan.7.19`).
@@ -210,8 +211,9 @@ Changes that WordPressHx does not use:
 [#318](https://github.com/fullofcaffeine/genes-ts/pull/318) gives a position
 to diagnostics of generated module-function requests, and
 [#319](https://github.com/fullofcaffeine/genes-ts/pull/319) keeps the position
-of a field's name in async code on a warm server. WordPressHx's tests do not
-exercise either.
+of a field's name on a warm server for every field that Genes's global build
+macro rewrites. WordPressHx's tests do not exercise a case that either one
+changes.
 
 ## Evidence boundary
 
