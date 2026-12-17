@@ -33,12 +33,24 @@ if [[ "${mode}" == "tool-only" ]]; then
   exit 0
 fi
 
+# Give the formatter files, not folders. It follows symbolic links when it
+# walks a folder, and after a local CLI build packages/cli/build/browser-sdk
+# links back to this checkout, so a walk of packages/ never ends. The files are
+# the Haxe files git tracks or would track: untracked files are included, files
+# that .gitignore covers (build output) are not, and a tracked file deleted from
+# the working tree is skipped. The listing goes through a file so that a git
+# failure stops the guard instead of leaving it with nothing to check.
+listing="$(mktemp "${TMPDIR:-/tmp}/wordpresshx-hx-format.XXXXXX")"
+trap 'rm -f "${listing}"' EXIT
+git -C "${repository_root}" ls-files -z --cached --others --exclude-standard --deduplicate -- \
+  'compiler/*.hx' 'packages/*.hx' 'profiles/*.hx' 'examples/*.hx' 'fixtures/*.hx' 'test/*.hx' 'tools/*.hx' \
+  >"${listing}"
 sources=()
-for source_root in compiler packages profiles examples fixtures test tools; do
-  if [[ -d "${repository_root}/${source_root}" ]] && find "${repository_root}/${source_root}" -type f -name '*.hx' -print -quit | grep -q .; then
-    sources+=("-s" "${repository_root}/${source_root}")
+while IFS= read -r -d '' source_file; do
+  if [[ -f "${repository_root}/${source_file}" ]]; then
+    sources+=("-s" "${repository_root}/${source_file}")
   fi
-done
+done <"${listing}"
 
 if [[ "${#sources[@]}" -eq 0 ]]; then
   echo "[guard:hx-format] OK: no repository-owned Haxe sources found."
