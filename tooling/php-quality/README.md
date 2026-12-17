@@ -36,25 +36,19 @@ it needed 484 to 506 MB, measured with `--memory-limit` bisection on PHP 8.4
 and on PHP 8.3 with Xdebug, which PHPStan restarts without. That is too close
 to the earlier 512M, which a CI runner exceeded.
 
-PHPStan runs one analysing process per analysis
-(`parallel.maximumNumberOfProcesses: 1`): a generated plugin's files fill one
-or two of PHPStan's 20-file jobs, and more workers only compete on a busy
-machine.
-
-`php run.php <stage>` keeps no PHPStan result cache. `wphx build` and
-`wphx dev` call `php run.php <stage> --cache=<project>/.wphx/runtime/php-quality`.
-Then the runner locks that directory and copies the stage into it, and
-PHPStan analyses that copy with a tmpDir there that is named after the
-policy digest. Each analysis's result cache is used only for exactly the PHP
-files it was made from (the public analysis: every PHP file, since it
-reaches the private classes through its autoload file; the private
-analysis: the private files), so a verdict never rests on PHPStan's record
-of which file uses which. A failing cached analysis runs once more without
-the cache, and that verdict counts. While another run holds the lock, a run
-waits up to 10 s and then runs without the cache, as it does when the cache
-path holds a character that PHPStan's configuration would read (`%`, `*`,
-`?`, `[`, `]`). The CLI README describes the cache, and
-`scripts/php-quality/test-cache.py` checks that it never changes a verdict.
+`php run.php <stage>` runs PHPStan with the system's temporary directory.
+`wphx build` and `wphx dev` call
+`php run.php <stage> --cache=<project>/.wphx/runtime/php-quality`. Then the
+runner locks that directory, copies the stage into it, and runs the same
+PHPStan commands on that copy with their temporary directory in it (named
+after the policy digest), so PHPStan's parsed stubs and compiled
+configuration stay warm. PHPStan keeps no result cache either way (it is
+given files and `--debug`), so the cache holds no verdict. A failing cached
+analysis runs once more without the cache, and that verdict counts. While
+another run holds the lock, or when the cache path holds `%` or the cache
+cannot be written, a run uses no cache. The CLI README describes the cache,
+and `scripts/php-quality/test-cache.py` checks that it never changes a
+verdict.
 
 Generated-code exceptions are versioned in `toolchain.json` and implemented by
 the three narrow rulesets, except `server-hxx-settings-intro`, which is a

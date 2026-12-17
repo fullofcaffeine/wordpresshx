@@ -23,7 +23,6 @@ const CACHE_LOCK_WAIT_SECONDS = 10;
 
 $tool_root = __DIR__;
 $stage_root = null;
-$given_stage_root = null;
 $temporary_root = null;
 $cache_root = null;
 $cache_stage = null;
@@ -39,13 +38,15 @@ try {
 		throw new RuntimeException($usage);
 	}
 	$stage_root = resolve_directory($argv[1], 'complete plugin stage');
-	$given_stage_root = $stage_root;
 	$cache_option = null;
 	if ($argc === 3) {
 		if (!is_string($argv[2]) || strpos($argv[2], '--cache=') !== 0 || strlen($argv[2]) === strlen('--cache=')) {
 			throw new RuntimeException($usage);
 		}
-		$cache_option = resolve_directory(substr($argv[2], strlen('--cache=')), 'PHP quality cache');
+		// A cache directory that is not there (or not a real directory) only means no cache.
+		$cache_path = substr($argv[2], strlen('--cache='));
+		$cache_option = is_dir($cache_path) && !is_link($cache_path) ? realpath($cache_path) : false;
+		$cache_option = is_string($cache_option) ? $cache_option : null;
 	}
 	$toolchain_path = $tool_root . '/toolchain.json';
 	$toolchain = read_json_object($toolchain_path, 'PHP quality toolchain');
@@ -67,7 +68,6 @@ try {
 		'wp-coding-standards/wpcs' => '3.4.1',
 	);
 	validate_installed_versions($expected_versions);
-	$policy_sha256 = digest_files($tool_root, POLICY_PATHS);
 
 	$php_files = collect_php_files($stage_root);
 	if (count($php_files) < 3) {
@@ -87,24 +87,32 @@ try {
 	}
 
 	// With a cache directory (wphx passes one below the project's state root),
-	// PHPStan analyses a copy of the stage at a fixed place in it and keeps its
-	// tmpDir there: the parsed WordPress stubs, its compiled configuration, and
-	// a result cache per analysis that is used only for exactly the files it
-	// was made from (see prepare_result_cache). Every other step checks the
-	// given stage. The lock keeps two runs from using the cache at once; the
-	// tools inherit it, so a PHPStan that outlives this process (its parent was
-	// stopped) keeps it until it ends. A cache that cannot be used for any
-	// reason leaves the run to PHPStan without one.
-	if ($cache_option !== null && cache_paths_are_plain($cache_option, $tool_root)) {
+	// PHPStan keeps its own cache there: the parsed WordPress stubs and its
+	// compiled configuration, which take most of its time when cold. PHPStan
+	// still analyses every file each time and keeps no result cache (it is
+	// given files and --debug), so the cache holds no verdict. PHPStan keeps
+	// caches per analysed file, keyed by path and never pruned, and keys its
+	// compiled configuration by the autoload file's path; so it analyses a
+	// copy of the stage at a fixed place in the cache, with a fixed autoload
+	// file, and the cache does not grow with each run. The lock keeps two runs from
+	// using the cache at once; the tools inherit it, so a PHPStan that
+	// outlives this process (its parent was stopped) keeps it until it ends.
+	// A cache that cannot be used for any reason (also a path with `%`, which
+	// PHPStan's configuration reads as a parameter) leaves the run to PHPStan
+	// without it.
+	if ($cache_option !== null && strpos($cache_option, '%') === false) {
 		$cache_lock = acquire_cache_lock($cache_option);
 		if ($cache_lock !== null) {
 			try {
-				$cache_stage = copy_stage($given_stage_root, $cache_option);
-				$phpstan_cache = prepare_phpstan_cache($cache_option, $policy_sha256);
+				with_errors_as_exceptions(static function () use ($stage_root, $cache_option, $tool_root, &$cache_stage, &$phpstan_cache): void {
+					$cache_stage = copy_stage($stage_root, $cache_option);
+					$phpstan_cache = prepare_phpstan_cache($cache_option, digest_files($tool_root, POLICY_PATHS));
+				});
 				$cache_root = $cache_option;
 			} catch (Throwable $_cache_failure) {
 				release_cache_lock($cache_lock);
 				$cache_lock = null;
+				$cache_stage = null;
 				$phpstan_cache = null;
 			}
 		}
@@ -169,6 +177,10 @@ try {
 
 	$classmap_path = $stage_root . '/' . PRIVATE_PREFIX . 'classmap.php';
 	$classmap = count($private_files) === 0 ? array() : validate_classmap($stage_root, $classmap_path, $private_files);
+	$autoload_bootstrap = null;
+	if (count($classmap) > 0) {
+		$autoload_bootstrap = write_phpstan_autoload($temporary_root, $classmap_path);
+	}
 
 	$phpstan = $tool_root . '/vendor/bin/phpstan';
 	require_exact_file($phpstan, 'PHPStan executable');
@@ -176,64 +188,69 @@ try {
 	// most of this analysis's memory: about 490 MB for a plugin with hooks,
 	// routes, a block and a settings page, measured on PHP 8.3 and 8.4. 768M
 	// leaves room above that; 512M did not on CI's runners.
-	$public_phpstan = array(PHP_BINARY, $phpstan, 'analyse', '--no-progress', '--memory-limit=768M', '--error-format=raw');
-	$private_phpstan = array(PHP_BINARY, $phpstan, 'analyse', '--no-progress', '--memory-limit=512M', '--error-format=raw');
-	$public_uncached = array_merge($public_phpstan, array('--configuration=' . $tool_root . '/phpstan-public.neon'));
-	if (count($classmap) > 0) {
-		$public_uncached[] = '--autoload-file=' . write_phpstan_autoload($temporary_root, $classmap_path);
-	}
-	$public_uncached = array_merge($public_uncached, array_values($public_files));
-	$private_uncached = array_merge($private_phpstan, array('--configuration=' . $tool_root . '/phpstan-private.neon'), array_values($private_files));
-
+	$public_phpstan = array(
+		PHP_BINARY,
+		$phpstan,
+		'analyse',
+		'--debug',
+		'--no-progress',
+		'--memory-limit=768M',
+		'--error-format=raw',
+		'--configuration=' . $tool_root . '/phpstan-public.neon',
+	);
+	$private_phpstan = array(
+		PHP_BINARY,
+		$phpstan,
+		'analyse',
+		'--debug',
+		'--no-progress',
+		'--memory-limit=512M',
+		'--error-format=raw',
+		'--configuration=' . $tool_root . '/phpstan-private.neon',
+	);
+	$public_uncached = array_merge(
+		$public_phpstan,
+		$autoload_bootstrap === null ? array() : array('--autoload-file=' . $autoload_bootstrap),
+		array_values($public_files)
+	);
+	$private_uncached = array_merge($private_phpstan, array_values($private_files));
+	// The same commands on the cache's copy of the stage, with PHPStan's
+	// tmpDir (sys_get_temp_dir() . '/phpstan') in the cache.
 	$public_cached = null;
 	$private_cached = null;
-	$public_digest = '';
-	$private_digest = '';
+	$cache_environment = null;
 	if ($cache_root !== null && $cache_stage !== null && $phpstan_cache !== null) {
 		try {
-			// PHPStan keeps no result cache when it is given only files, so each
-			// analysis also gets the directory its files are in. The files are
-			// given as well, which keeps the analysed set exactly the run's own
-			// split even for a file that PHPStan's directory search skips (a dot
-			// file). The public analysis leaves the private directory out of its
-			// search and reaches the private classes through its autoload file,
-			// as without the cache; so its results depend on the private files
-			// too, and its result cache is keyed by every PHP file.
-			$public_cached = array_merge($public_phpstan, array('--configuration=' . write_phpstan_config(
-				$cache_root,
-				'public',
-				$tool_root . '/phpstan-public.neon',
-				$phpstan_cache,
-				count($private_files) > 0 ? $cache_stage . '/' . PRIVATE_PREFIX : null
-			)));
-			if (count($classmap) > 0) {
-				$autoload_path = $cache_root . '/phpstan-autoload.php';
-				write_cache_file($cache_root, $autoload_path, phpstan_autoload_source($cache_stage . '/' . PRIVATE_PREFIX . 'classmap.php'));
-				$public_cached[] = '--autoload-file=' . $autoload_path;
+			$cached_autoload = null;
+			if ($autoload_bootstrap !== null) {
+				$cached_autoload = $cache_root . '/phpstan-autoload.php';
+				$autoload_source = phpstan_autoload_source($cache_stage . '/' . PRIVATE_PREFIX . 'classmap.php');
+				$cache_for_writes = $cache_root;
+				with_errors_as_exceptions(static function () use ($cache_for_writes, $cached_autoload, $autoload_source): void {
+					write_cache_file($cache_for_writes, $cached_autoload, $autoload_source);
+				});
 			}
-			$public_cached = array_merge($public_cached, array($cache_stage), array_values(cache_stage_paths($cache_stage, $public_files)));
-			$private_cached = array_merge(
-				$private_phpstan,
-				array('--configuration=' . write_phpstan_config($cache_root, 'private', $tool_root . '/phpstan-private.neon', $phpstan_cache, null)),
-				array($cache_stage . '/' . rtrim(PRIVATE_PREFIX, '/')),
-				array_values(cache_stage_paths($cache_stage, $private_files))
+			$public_cached = array_merge(
+				$public_phpstan,
+				$cached_autoload === null ? array() : array('--autoload-file=' . $cached_autoload),
+				cache_stage_paths($cache_stage, $public_files)
 			);
-			// The digests of the copies that PHPStan reads.
-			$public_digest = files_digest(cache_stage_paths($cache_stage, $php_files));
-			$private_digest = files_digest(cache_stage_paths($cache_stage, $private_files));
+			$private_cached = array_merge($private_phpstan, cache_stage_paths($cache_stage, $private_files));
+			$cache_environment = environment_with_temporary_directory($phpstan_cache);
 		} catch (Throwable $_cache_failure) {
 			$public_cached = null;
 			$private_cached = null;
 		}
 	}
-	run_phpstan($public_cached, $public_uncached, $tool_root, 'PHPStan public level 6', $cache_root, $phpstan_cache, 'public', $public_digest);
+	run_phpstan($public_cached, $cache_environment, $public_uncached, $tool_root, 'PHPStan public level 6', $cache_root, $phpstan_cache);
 	if (count($private_files) > 0) {
-		run_phpstan($private_cached, $private_uncached, $tool_root, 'PHPStan private level 0', $cache_root, $phpstan_cache, 'private', $private_digest);
+		run_phpstan($private_cached, $cache_environment, $private_uncached, $tool_root, 'PHPStan private level 0', $cache_root, $phpstan_cache);
 	}
 
 	$autoload_probe = write_autoload_probe($temporary_root, $stage_root, $classmap_path, count($private_files) > 0);
 	run_command(array(PHP_BINARY, $autoload_probe), $tool_root, 'generated autoload closure', array(0));
 
+	$policy_sha256 = digest_files($tool_root, POLICY_PATHS);
 	$report = array(
 		'autoloadMode' => count($private_files) > 0 ? 'authoritative-private-classmap' : 'native-require-closure',
 		'classmapEntries' => count($classmap),
@@ -267,7 +284,7 @@ try {
 	$message = $failure->getMessage();
 	release_cache_lock($cache_lock);
 	$private_paths = array();
-	foreach (array($stage_root, $given_stage_root, $cache_stage, $cache_root, $tool_root, $temporary_root) as $private_path) {
+	foreach (array($stage_root, $cache_stage, $cache_root, $tool_root, $temporary_root) as $private_path) {
 		if (is_string($private_path) && $private_path !== '') {
 			$private_paths[] = $private_path;
 			$canonical_path = realpath($private_path);
@@ -410,8 +427,9 @@ function copy_files(array $files, string $destination_root): array
 /**
  * @param list<string> $command
  * @param list<int> $accepted_statuses
+ * @param array<string, string>|null $environment null for this process's environment
  */
-function run_command(array $command, string $cwd, string $label, array $accepted_statuses): void
+function run_command(array $command, string $cwd, string $label, array $accepted_statuses, ?array $environment = null): void
 {
 	$descriptors = array(
 		0 => array('pipe', 'r'),
@@ -419,7 +437,7 @@ function run_command(array $command, string $cwd, string $label, array $accepted
 		2 => array('pipe', 'w'),
 	);
 	$pipes = array();
-	$process = proc_open($command, $descriptors, $pipes, $cwd, null, array('bypass_shell' => true));
+	$process = proc_open($command, $descriptors, $pipes, $cwd, $environment, array('bypass_shell' => true));
 	if (!is_resource($process)) {
 		throw new RuntimeException('could not start ' . $label);
 	}
@@ -674,106 +692,87 @@ function write_private_file(string $path, string $source): void
 
 /**
  * One PHPStan analysis: with the cache when there is a cached command,
- * otherwise the uncached one. A failing cached analysis is checked once more
- * with the uncached command on the given stage, and that verdict counts: so
- * the cache can never fail a run (PHPStan exits 1 for a damaged container
- * cache as for a finding). When the uncached run passes, the cache was wrong
- * and is removed.
+ * otherwise the uncached one. A failing cached analysis runs once more
+ * without the cache, on the given stage, and that verdict counts: so the
+ * cache can never fail a run (PHPStan exits 1 for a damaged compiled
+ * configuration as for a finding). When that run passes, the cache was
+ * wrong, and it is removed if it can be.
  *
  * @param list<string>|null $cached
+ * @param array<string, string>|null $environment
  * @param list<string> $uncached
  */
-function run_phpstan(?array $cached, array $uncached, string $tool_root, string $label, ?string $cache_root, ?string $phpstan_cache, string $name, string $digest): void
+function run_phpstan(?array $cached, ?array $environment, array $uncached, string $tool_root, string $label, ?string $cache_root, ?string $phpstan_cache): void
 {
-	if ($cached === null || $cache_root === null || $phpstan_cache === null) {
+	if ($cached === null || $environment === null || $cache_root === null || $phpstan_cache === null) {
 		run_command($uncached, $tool_root, $label, array(0));
 		return;
 	}
-	$key = prepare_result_cache($cache_root, $phpstan_cache, $name, $digest);
 	try {
-		run_command($cached, $tool_root, $label, array(0));
+		run_command($cached, $tool_root, $label, array(0), $environment);
 	} catch (RuntimeException $failure) {
 		run_command($uncached, $tool_root, $label, array(0));
-		remove_cache_path($cache_root, $phpstan_cache);
-		make_private_directory($phpstan_cache);
-		return;
-	} finally {
-		// PHPStan has written its result cache for exactly these files (or
-		// nothing, if it stopped); either is right for the next run with them.
-		if (is_dir($phpstan_cache)) {
-			write_cache_file($cache_root, $key, $digest . "\n");
+		try {
+			with_errors_as_exceptions(static function () use ($cache_root, $phpstan_cache): void {
+				remove_cache_path($cache_root, $phpstan_cache);
+				make_private_directory($phpstan_cache);
+			});
+		} catch (Throwable $_cleanup_failure) {
+			// The next failing cached run checks again without the cache.
 		}
 	}
 }
 
 /**
- * PHPStan's result cache for one analysis, used only for exactly the files it
- * was made from. PHPStan analyses again only the files that changed and the
- * files that it records as using them, and it does not record every use: a
- * callable in a string or a global constant, for example. So when the
- * analysed files' digest differs from the one recorded beside the result
- * cache, the result cache is removed first and PHPStan analyses all files
- * (with its parsed stubs and compiled configuration still cached). The
- * record is removed before the result cache and written only after PHPStan
- * ends, so a run that stops in between leaves no record and the next run
- * starts afresh. Returns the record's path.
- */
-function prepare_result_cache(string $cache_root, string $phpstan_cache, string $name, string $digest): string
-{
-	$key = $phpstan_cache . '/result-' . $name . '.key';
-	$result = $phpstan_cache . '/result-' . $name . '.php';
-	$recorded = is_file($key) && !is_link($key) ? file_get_contents($key) : false;
-	if ($recorded !== $digest . "\n") {
-		foreach (array($key, $result) as $path) {
-			if (file_exists($path) || is_link($path)) {
-				remove_cache_path($cache_root, $path);
-			}
-		}
-	}
-	return $key;
-}
-
-/**
- * The digest of PHP files: each one's stage-relative path and SHA-256.
+ * This process's environment with every temporary directory variable set to
+ * `$directory`, so that PHPStan's tmpDir is `$directory . '/phpstan'`.
  *
- * @param array<string, string> $files
- */
-function files_digest(array $files): string
-{
-	$context = hash_init('sha256');
-	foreach ($files as $relative => $absolute) {
-		$sha256 = hash_file('sha256', $absolute);
-		if (!is_string($sha256)) {
-			throw new RuntimeException('could not read generated PHP for its digest');
-		}
-		hash_update($context, $relative . "\0" . $sha256 . "\0");
-	}
-	return hash_final($context);
-}
-
-/**
- * `$files` (stage-relative path => path) with the paths of the cache's copy of the stage.
- *
- * @param array<string, string> $files
  * @return array<string, string>
+ */
+function environment_with_temporary_directory(string $directory): array
+{
+	$environment = array();
+	foreach (getenv() as $name => $value) {
+		if (is_string($name) && is_string($value)) {
+			$environment[$name] = $value;
+		}
+	}
+	foreach (array('TMPDIR', 'TMP', 'TEMP') as $name) {
+		$environment[$name] = $directory;
+	}
+	return $environment;
+}
+
+/**
+ * The paths of `$files` in the cache's copy of the stage.
+ *
+ * @param array<string, string> $files
+ * @return list<string>
  */
 function cache_stage_paths(string $cache_stage, array $files): array
 {
 	$paths = array();
 	foreach (array_keys($files) as $relative) {
-		$paths[$relative] = $cache_stage . '/' . $relative;
+		$paths[] = $cache_stage . '/' . $relative;
 	}
 	return $paths;
 }
 
 /**
- * Whether the cache can hold PHPStan's configuration: PHPStan's configuration
- * reads `%name%` in a path as a parameter, and an excluded path with `*`, `?`,
- * `[` or `]` as a pattern. A cache or tool path with them runs without the cache.
+ * Run `$work` with PHP warnings and notices thrown as exceptions, so that a
+ * cache problem neither prints to the output (wphx fails a run that writes
+ * to standard error) nor goes unnoticed.
  */
-function cache_paths_are_plain(string $cache_root, string $tool_root): bool
+function with_errors_as_exceptions(callable $work): void
 {
-	return preg_match('/[%*?\[\]]/', $cache_root) !== 1 && strpos($tool_root, '%') === false;
+	set_error_handler(static function (int $severity, string $message): bool {
+		throw new ErrorException($message, 0, $severity);
+	});
+	try {
+		$work();
+	} finally {
+		restore_error_handler();
+	}
 }
 
 /**
@@ -793,9 +792,9 @@ function acquire_cache_lock(string $cache_root)
 		return null;
 	}
 	$deadline = microtime(true) + CACHE_LOCK_WAIT_SECONDS;
-	while (!flock($handle, LOCK_EX | LOCK_NB)) {
+	while (!@flock($handle, LOCK_EX | LOCK_NB)) {
 		if (microtime(true) >= $deadline) {
-			fclose($handle);
+			@fclose($handle);
 			return null;
 		}
 		usleep(100000);
@@ -807,8 +806,8 @@ function acquire_cache_lock(string $cache_root)
 function release_cache_lock($handle): void
 {
 	if (is_resource($handle)) {
-		flock($handle, LOCK_UN);
-		fclose($handle);
+		@flock($handle, LOCK_UN);
+		@fclose($handle);
 	}
 }
 
@@ -846,9 +845,10 @@ function copy_stage(string $source_root, string $cache_root): string
 }
 
 /**
- * The PHPStan tmpDir of this policy below the cache. Its name holds the policy
- * digest, so a cache written under another policy (another run.php, PHPStan
- * configuration, ruleset or tool lock) is never read; such caches are removed.
+ * PHPStan's temporary directory for this policy, in the cache. Its name holds
+ * the policy digest, so a cache written under another policy (another
+ * run.php, PHPStan configuration, ruleset or tool lock) is never read; such
+ * directories are removed.
  */
 function prepare_phpstan_cache(string $cache_root, string $policy_sha256): string
 {
@@ -866,36 +866,13 @@ function prepare_phpstan_cache(string $cache_root, string $policy_sha256): strin
 	if (is_link($path) || (file_exists($path) && !is_dir($path))) {
 		remove_cache_path($cache_root, $path);
 	}
-	if (!is_dir($path)) {
-		make_private_directory($path);
-	}
+	make_private_directory($path);
 	return $path;
-}
-
-/** A PHPStan configuration that includes the policy's and keeps its caches below the PHP quality cache. */
-function write_phpstan_config(string $cache_root, string $name, string $policy_config, string $phpstan_cache, ?string $excluded_directory): string
-{
-	$source = "includes:\n\t- " . neon_string($policy_config) . "\n"
-		. "parameters:\n"
-		. "\ttmpDir: " . neon_string($phpstan_cache) . "\n"
-		. "\tresultCachePath: " . neon_string($phpstan_cache . '/result-' . $name . '.php') . "\n";
-	if ($excluded_directory !== null) {
-		$source .= "\texcludePaths:\n\t\tanalyseAndScan:\n\t\t\t- " . neon_string($excluded_directory) . "\n";
-	}
-	$path = $cache_root . '/phpstan-' . $name . '.neon';
-	write_cache_file($cache_root, $path, $source);
-	return $path;
-}
-
-/** A double-quoted NEON string, which takes JSON's escapes. */
-function neon_string(string $value): string
-{
-	return json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
 }
 
 function make_private_directory(string $path): void
 {
-	if (!is_dir($path) && !@mkdir($path, 0700) && !is_dir($path)) {
+	if (!is_dir($path) && !mkdir($path, 0700) && !is_dir($path)) {
 		throw new RuntimeException('could not create a PHP quality cache directory');
 	}
 }

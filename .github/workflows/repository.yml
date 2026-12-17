@@ -373,8 +373,8 @@ jobs:
         if: matrix.lane == 'editor-dev'
         timeout-minutes: 8
         run: python3 packages/cli/scripts/test-dev-php-quality-timeout.py "$PWD/packages/cli/build/wphx.js"
-      # wphx build and wphx dev keep PHPStan's result cache in the project;
-      # with it and without it, the gate must give the same verdict.
+      # wphx build and wphx dev keep PHPStan's temporary directory in the
+      # project; with it and without it, the gate must give the same verdict.
       - name: Check that the PHP quality gate's cache never changes its verdict
         if: matrix.lane == 'editor-dev'
         timeout-minutes: 8

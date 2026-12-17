@@ -37,8 +37,8 @@ input:
 
 A build that runs the PHP tools also keeps PHPStan's cache in
 .wphx/runtime/php-quality: a copy of the checked plugin and a
-phpstan-<policy> directory with PHPStan's result cache. When that directory is
-deleted, the next build that runs the tools makes it again.
+phpstan-<policy> directory with PHPStan's compiled configuration. When that
+directory is deleted, the next build that runs the tools makes it again.
 (scripts/php-quality/test-cache.py checks that the cache never changes a
 verdict.)
 """
@@ -172,8 +172,8 @@ class Checks:
         if not (cache / "stage" / f"{SLUG}.php").is_file():
             problems.append("the PHP quality cache holds no copy of the plugin")
         phpstan = [path for path in cache.glob("phpstan-*") if path.is_dir()]
-        if len(phpstan) != 1 or not (phpstan[0] / "result-public.php").is_file():
-            problems.append(f"expected one PHPStan cache with a result cache, found {phpstan}")
+        if len(phpstan) != 1 or not list(phpstan[0].glob("phpstan/cache/nette.configurator/Container_*.php")):
+            problems.append(f"expected one PHPStan cache with a compiled configuration, found {phpstan}")
         return problems
 
     def set_version(self, version: str) -> None:

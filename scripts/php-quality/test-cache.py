@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check that the PHP quality gate's cache never changes its verdict.
+"""Check that the PHP quality gate's PHPStan cache never changes its verdict.
 
 Run it after `bash scripts/php-quality/install.sh`:
 
@@ -9,45 +9,39 @@ CI runs it in the editor-dev lane of the haxe job.
 
 `wphx build` and `wphx dev` run tooling/php-quality/run.php with
 `--cache=<project>/.wphx/runtime/php-quality`. Then PHPStan analyses a copy
-of the plugin at a fixed place in that directory and keeps its tmpDir there:
-the parsed WordPress stubs, its compiled configuration, and one result cache
-per analysis. A result cache is used only for exactly the PHP files it was
-made from (the public analysis: every PHP file; the private analysis: the
-private ones); any other change makes PHPStan analyse all files again. A
-verdict must not depend on what the cache holds. This test builds a small
-plugin by hand: public files, among them a function that the root file
-names in a string callable, and below private/wordpresshx/ a class map and
-two classes. The public Report calls the public Totals and the private
-Kitchen; the private Kitchen calls the private Pantry. Then it changes one
-thing at a time and runs the gate after each change twice, with the cache
-and without it. Each verdict is written below by hand, and the run without a
-cache must give the same one:
+of the plugin at a fixed place in that directory, with its temporary
+directory there, so that its parsed WordPress stubs and compiled
+configuration stay warm between runs. It still analyses every file and keeps
+no result cache. This test builds a small plugin by hand: public files,
+among them a function that the root file names in a string callable, and
+below private/wordpresshx/ a class map and two classes. The public Report
+calls the public Totals and the private Kitchen; the private Kitchen calls
+the private Pantry. Then it changes one thing at a time and runs the gate,
+with the cache and, for the verdicts, also without it. Each verdict is
+written below by hand, and the run without a cache must give the same one:
 
-1. the plugin passes (an empty cache), and passes again (a full cache);
-2. Totals::count() returns a string: Report::total(), whose file did not
-   change, fails PHPStan level 6; fixed, the error is gone, also though the
-   cache held it;
-3. Kitchen::size() returns a string: the public Report::size() fails level 6;
-   fixed, the plugin passes;
-4. Pantry::shelves() is renamed: the private Kitchen fails level 0; fixed,
-   the plugin passes;
-5. the function that the root file names in a string is renamed: the root
-   file fails level 6 (PHPStan records no use through a string, so a cache
-   that trusted its record would pass); fixed, the plugin passes;
-6. a new public file with an error fails level 6; removed, the plugin passes;
-7. result caches that hold bytes that are not PHP: the plugin still passes,
-   and with Report failing the run fails;
-8. a damaged compiled PHPStan configuration in the cache: the run with the
+1. the plugin passes with an empty cache; the cache then holds a copy of
+   the plugin and PHPStan's compiled configuration, and a second run, which
+   passes, compiles no other one;
+2. changes that make a file fail although it did not change itself, each
+   then fixed: Totals::count() returns a string (Report::total() fails
+   level 6); Kitchen::size() returns a string (the public Report::size()
+   fails level 6); Pantry::shelves() is renamed (the private Kitchen fails
+   level 0); the function that the root file names in a string is renamed
+   (the root file fails level 6);
+3. a damaged compiled PHPStan configuration in the cache: the run with the
    cache fails, the run without it passes, so the plugin passes, and the
-   damaged file is gone;
-9. a cache left by another policy (a phpstan-<digest> directory of another
+   cache's PHPStan directory is replaced;
+4. a cache left by another policy (a phpstan-<digest> directory of another
    name) is removed, and the plugin passes;
-10. while another process holds the cache's lock, a run with a failing
-    change waits 10 s, runs without the cache, fails, and leaves the cache's
-    stage as it was; the run after the lock is released passes;
-11. a cache directory whose path holds `%dir%` and `[x]`, which PHPStan's
-    configuration would read as a parameter and a pattern: the run uses no
-    cache there and passes.
+5. while another process holds the cache's lock, a run with a failing
+   change waits 10 s, runs without the cache, fails, and leaves the cache's
+   stage as it was; the run after the lock is released passes;
+6. a cache directory whose path holds `%dir%`, which PHPStan's configuration
+   would read as a parameter: the run uses no cache there and passes;
+7. a cache whose stage cannot be replaced (its directory is read-only): the
+   run uses no cache, passes, and writes nothing to standard error, which
+   wphx would take for a failure.
 """
 
 from __future__ import annotations
@@ -171,19 +165,6 @@ TOTAL_ERROR = "Report::total() should return int but returns string"
 SIZE_ERROR = "Report::size() should return int but returns string"
 SHELVES_ERROR = "Call to an undefined static method cache_check\\Pantry::shelves()"
 CALLABLE_ERROR = "add_action expects callable"
-EXTRA_ERROR = "Extra::name() should return int but returns string"
-EXTRA = """<?php
-
-declare(strict_types=1);
-
-namespace Cache\\Check;
-
-final class Extra {
-	public static function name(): int {
-		return 'extra';
-	}
-}
-"""
 PASS = None
 
 
@@ -241,70 +222,51 @@ class Checks:
     def phpstan_caches(self) -> list[Path]:
         return sorted(path for path in self.cache.iterdir() if path.name.startswith("phpstan-") and path.is_dir())
 
+    def containers(self) -> list[Path]:
+        return sorted(self.cache.glob("phpstan-*/phpstan/cache/nette.configurator/Container_*.php"))
+
     def run(self) -> None:
         self.expect("the plugin passes with an empty cache", PASS)
-        caches = self.phpstan_caches()
-        problems = [] if len(caches) == 1 else [f"expected one PHPStan cache directory, found {caches}"]
-        for name in ("result-public.php", "result-public.key", "result-private.php", "result-private.key"):
-            if caches and not (caches[0] / name).is_file():
-                problems.append(f"PHPStan kept no {name}")
+        problems = [] if len(self.phpstan_caches()) == 1 else [f"expected one PHPStan cache directory, found {self.phpstan_caches()}"]
         if not (self.cache / "stage/includes/Report.php").is_file():
             problems.append("the cache holds no copy of the plugin")
-        self.check("the run keeps PHPStan's result caches and a copy of the plugin in the cache", problems)
-        self.expect("the plugin passes again with a full cache", PASS)
+        containers = self.containers()
+        if not containers:
+            problems.append("PHPStan kept no compiled configuration in the cache")
+        result = self.gate(True)
+        problems += self.verdict_problems(result, PASS, "the second run")
+        if self.containers() != containers:
+            problems.append(f"the second run compiled another configuration: {self.containers()}")
+        self.check("the cache keeps a copy of the plugin and PHPStan's compiled configuration, which the next run reuses", problems)
 
-        self.edit(TOTALS, COUNT_INT, COUNT_STRING)
-        self.expect("a public change fails the unchanged public file that uses it", (PUBLIC_FAILURE, TOTAL_ERROR))
-        self.edit(TOTALS, COUNT_STRING, COUNT_INT)
-        self.expect("fixing the public change makes the error go away", PASS)
+        for relative, old, new, failure, name in (
+            (TOTALS, COUNT_INT, COUNT_STRING, (PUBLIC_FAILURE, TOTAL_ERROR), "a public change fails the unchanged public file that uses it"),
+            (KITCHEN, SIZE_INT, SIZE_STRING, (PUBLIC_FAILURE, SIZE_ERROR), "a private change fails the unchanged public file that uses it"),
+            (PANTRY, "function shelves()", "function racks()", (PRIVATE_FAILURE, SHELVES_ERROR), "a private change fails the unchanged private file that uses it"),
+            ("includes/boot.php", "function boot()", "function start()", (PUBLIC_FAILURE, CALLABLE_ERROR), "renaming a function that a string callable names fails the file that names it"),
+        ):
+            self.edit(relative, old, new)
+            self.expect(name, failure)
+            self.edit(relative, new, old)
+            self.expect("fixed, the plugin passes again", PASS, compare=False)
 
-        self.edit(KITCHEN, SIZE_INT, SIZE_STRING)
-        self.expect("a private change fails the unchanged public file that uses it", (PUBLIC_FAILURE, SIZE_ERROR))
-        self.edit(KITCHEN, SIZE_STRING, SIZE_INT)
-        self.expect("fixing the private change makes the error go away", PASS)
-
-        self.edit(PANTRY, "function shelves()", "function racks()")
-        self.expect("a private change fails the unchanged private file that uses it", (PRIVATE_FAILURE, SHELVES_ERROR))
-        self.edit(PANTRY, "function racks()", "function shelves()")
-        self.expect("fixing that private change makes the error go away", PASS)
-
-        self.edit("includes/boot.php", "function boot()", "function start()")
-        self.expect("renaming a function that a string callable names fails the unchanged file that names it", (PUBLIC_FAILURE, CALLABLE_ERROR))
-        self.edit("includes/boot.php", "function start()", "function boot()")
-        self.expect("fixing the string callable makes the error go away", PASS)
-
-        (self.stage / "includes/Extra.php").write_text(EXTRA)
-        self.expect("a new public file with an error fails", (PUBLIC_FAILURE, EXTRA_ERROR))
-        (self.stage / "includes/Extra.php").unlink()
-        self.expect("removing that file makes the error go away", PASS)
-
-        for result in self.phpstan_caches()[0].glob("result-*.php"):
-            result.write_text("not a PHPStan result cache\n")
-        self.expect("result caches that are not PHP do not fail a passing plugin", PASS, compare=False)
-        for result in self.phpstan_caches()[0].glob("result-*.php"):
-            result.write_text("not a PHPStan result cache\n")
-        self.edit(TOTALS, COUNT_INT, COUNT_STRING)
-        self.expect("result caches that are not PHP do not hide an error", (PUBLIC_FAILURE, TOTAL_ERROR), compare=False)
-        self.edit(TOTALS, COUNT_STRING, COUNT_INT)
-        self.expect("after them, the fixed plugin passes", PASS, compare=False)
-
-        containers = sorted(self.phpstan_caches()[0].glob("cache/nette.configurator/Container_*.php"))
+        containers = self.containers()
         problems = [] if containers else ["the cache holds no compiled PHPStan configuration"]
         for container in containers:
             container.write_text("<?php this is not PHP (\n")
-        result = self.gate(True)
-        problems += self.verdict_problems(result, PASS, "with a damaged compiled configuration")
-        if [container for container in containers if container.exists() and "this is not PHP" in container.read_text()]:
+        problems += self.verdict_problems(self.gate(True), PASS, "with a damaged compiled configuration")
+        if [container for container in self.containers() if "this is not PHP" in container.read_text()]:
             problems.append("the damaged compiled configuration is still in the cache")
-        self.check("a damaged compiled PHPStan configuration does not fail a passing plugin, and is removed", problems)
+        self.check("a damaged compiled PHPStan configuration does not fail a passing plugin, and is replaced", problems)
 
         current = self.phpstan_caches()
         foreign = self.cache / "phpstan-0000000000000000"
         foreign.mkdir()
-        (foreign / "result-public.php").write_text("<?php return array();\n")
-        self.expect("with a cache of another policy beside it, the plugin passes", PASS, compare=False)
-        problems = [] if self.phpstan_caches() == current else [f"expected only {current}, found {self.phpstan_caches()}"]
-        self.check("the cache of another policy is removed", problems)
+        (foreign / "left-over").write_text("another policy\n")
+        problems = self.verdict_problems(self.gate(True), PASS, "with a cache of another policy beside it")
+        if self.phpstan_caches() != current:
+            problems.append(f"expected only {current}, found {self.phpstan_caches()}")
+        self.check("a cache of another policy is removed, and the plugin passes", problems)
 
         stage_before = {path.relative_to(self.cache).as_posix(): path.read_bytes() for path in (self.cache / "stage").rglob("*") if path.is_file()}
         self.edit(KITCHEN, SIZE_INT, SIZE_STRING)
@@ -323,12 +285,23 @@ class Checks:
         self.edit(KITCHEN, SIZE_STRING, SIZE_INT)
         self.expect("after the lock is released, the fixed plugin passes with the cache", PASS, compare=False)
 
-        odd = self.stage.parent / "odd %dir% [x]" / "cache"
+        odd = self.stage.parent / "odd %dir%" / "cache"
         odd.mkdir(parents=True, mode=0o700)
-        problems = self.verdict_problems(self.gate(True, odd), PASS, "with a cache path that holds % and [ ]")
+        problems = self.verdict_problems(self.gate(True, odd), PASS, "with a cache path that holds %dir%")
         if sorted(path.name for path in odd.iterdir()):
             problems.append(f"the run used that cache: {sorted(path.name for path in odd.iterdir())}")
         self.check("a cache path that PHPStan's configuration cannot hold is not used, and the plugin passes", problems)
+
+        stage = self.cache / "stage" / "includes"
+        stage.chmod(0o500)
+        try:
+            result = self.gate(True)
+        finally:
+            stage.chmod(0o700)
+        problems = self.verdict_problems(result, PASS, "with a stage that cannot be replaced")
+        if result.stderr.strip():
+            problems.append(f"the run wrote to standard error: {result.stderr.strip()[:400]}")
+        self.check("a cache that cannot be written is not used, and the run writes nothing to standard error", problems)
 
 
 def main() -> None:

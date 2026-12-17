@@ -275,9 +275,10 @@ class PluginPhpQuality {
 	/**
 		`<state root>/runtime/php-quality`, created when missing, or null when it
 		cannot be used (then the gate runs without a cache, as `check` does).
-		run.php keeps a copy of the staged plugin and PHPStan's tmpDir there, so
-		PHPStan's result cache serves the next run; a lock in it lets one run
-		use it at a time. Like the reuse record, it is trusted as the project's
+		run.php keeps a copy of the staged plugin and PHPStan's temporary
+		directory there, so PHPStan's parsed stubs and compiled configuration
+		stay warm; it keeps no results. A lock in it lets one run use it at a
+		time. Like the reuse record, it is trusted as the project's
 		other files are, and the managed .gitignore keeps it out of Git.
 	**/
 	static function cacheDirectory(context:ProjectContext):Null<String> {
