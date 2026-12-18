@@ -4,7 +4,7 @@ import haxe.Exception;
 import wordpresshx.plan.PluginPlan;
 
 /**
-	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v21`, defined once
+	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v22`, defined once
 	for both directions. The `WordPress.plugin` macro writes a plan with
 	`write` (in the Haxe macro interpreter), and `wphx` reads it back with
 	`read` (in Node).
@@ -23,7 +23,7 @@ import wordpresshx.plan.PluginPlan;
 	`r.field(...)` line to its record here.
 **/
 class PluginPlanCodec {
-	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v21";
+	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v22";
 
 	/** The plan as one line of JSON, without the final line feed. */
 	public static function write(plan:PluginPlan):String {
@@ -86,6 +86,78 @@ class PluginPlanCodec {
 			pages.push({page: line.substr("page ".length), settings: settings});
 		}
 		return pages;
+	}
+
+	/**
+		The plugin's post types and taxonomies as text that wphx gives the
+		private compile, where `Posts.find`, `Posts.list` and `Terms.forPost`
+		read the names that the generated registration uses: for each post
+		type a line `postType <class> <name>` followed by
+		` <field>=<meta key>=<type and default>` (`metaKind`) for each of its
+		post meta fields, and for each taxonomy a line
+		`taxonomy <class> <name>` followed by ` <post type name>` for each
+		post type it is attached to. Every value is an identifier or a dotted
+		path, so a space separates them.
+	**/
+	public static function contentText(postTypes:Array<PluginPostType>, taxonomies:Array<PluginTaxonomy>):String {
+		final lines:Array<String> = [];
+		for (postType in postTypes) {
+			lines.push(["postType", postType.className, postType.name].concat([
+				for (meta in postType.meta)
+					meta.field + "=" + meta.key + "=" + metaKind(meta.kind)
+			]).join(" "));
+		}
+		for (taxonomy in taxonomies) {
+			lines.push(["taxonomy", taxonomy.className, taxonomy.name].concat(taxonomy.postTypes).join(" "));
+		}
+		return lines.join("\n");
+	}
+
+	/**
+		A post meta value's type and default as one word of `contentText`:
+		`boolean:true`, `integer:-2`, or `string:` followed by the default's
+		characters as two hexadecimal digits each (a default is printable
+		ASCII, which `WordPress.plugin` checks), so that it holds no space.
+	**/
+	public static function metaKind(kind:PluginMetaKind):String {
+		return switch kind {
+			case StringMeta(text): "string:" + [
+					for (index in 0...text.length)
+						StringTools.hex(StringTools.fastCodeAt(text, index), 2)
+				].join("");
+			case BoolMeta(value): "boolean:" + (value ? "true" : "false");
+			case IntMeta(value): "integer:" + value;
+		};
+	}
+
+	/** The post types and taxonomies of `contentText`, or null when the text is not what it writes. */
+	public static function readContentText(text:String):Null<ContentLines> {
+		final postTypes:Array<PostTypeLine> = [];
+		final taxonomies:Array<TaxonomyLine> = [];
+		final lines = text.length == 0 ? [] : text.split("\n");
+		for (line in lines) {
+			final words = line.split(" ");
+			if (words.length < 3 || words[1].length == 0 || words[2].length == 0) {
+				return null;
+			}
+			switch words[0] {
+				case "postType":
+					final keys:Array<MetaKeyLine> = [];
+					for (entry in words.slice(3)) {
+						final parts = entry.split("=");
+						if (parts.length != 3 || parts[0].length == 0 || parts[1].length == 0 || parts[2].length == 0) {
+							return null;
+						}
+						keys.push({field: parts[0], key: parts[1], kind: parts[2]});
+					}
+					postTypes.push({className: words[1], name: words[2], keys: keys});
+				case "taxonomy":
+					taxonomies.push({className: words[1], name: words[2], postTypes: words.slice(3)});
+				case _:
+					return null;
+			}
+		}
+		return {postTypes: postTypes, taxonomies: taxonomies};
 	}
 
 	/** Each page of `settingsText` as its lines without their prefixes. */
@@ -552,6 +624,18 @@ class PluginPlanCodec {
 		uninstall: r.field("uninstall", PlanCodec.nullable(CALLBACK.codec), lifecycle -> lifecycle.uninstall)
 	});
 
+	static final NOTICE_TYPE:PlanCodec<PluginNoticeType> = PlanCodec.closed(PluginNoticeType.ALL, type -> type,
+		"plugin admin notice type must be success, info, warning or error");
+
+	static final NOTICE:PlanRecord<PluginAdminNotice> = PlanRecord.sorted("plugin admin notice", (r:PlanFields<PluginAdminNotice>) -> {
+		capability: r.field("capability", PlanCodec.nullable(PlanCodec.text), notice -> notice.capability),
+		dismissible: r.field("dismissible", PlanCodec.boolean, notice -> notice.dismissible),
+		location: r.merged(RANGE, notice -> notice.location),
+		message: r.field("message", CALLBACK.codec, notice -> notice.message),
+		screens: r.field("screens", PlanCodec.list(PlanCodec.text), notice -> notice.screens),
+		type: r.field("type", NOTICE_TYPE, notice -> notice.type)
+	});
+
 	static final PLAN:PlanRecord<PluginPlan> = PlanRecord.sorted("plugin compiler plan", (r:PlanFields<PluginPlan>) -> {
 		r.constant("schema", SCHEMA, "plugin plan schema differs from the authenticated project");
 		r.constant("kind", "plugin", "plugin plan kind differs from the authenticated project");
@@ -574,7 +658,8 @@ class PluginPlanCodec {
 			taxonomies: r.field("taxonomies", PlanCodec.list(TAXONOMY.codec), plan -> plan.taxonomies),
 			blocks: r.field("blocks", PlanCodec.list(BLOCK.codec), plan -> plan.blocks),
 			editor: r.field("editor", PlanCodec.list(EDITOR.codec), plan -> plan.editor),
-			lifecycle: r.field("lifecycle", LIFECYCLE.codec, plan -> plan.lifecycle)
+			lifecycle: r.field("lifecycle", LIFECYCLE.codec, plan -> plan.lifecycle),
+			notices: r.field("notices", PlanCodec.list(NOTICE.codec), plan -> plan.notices)
 		};
 	});
 }
@@ -749,6 +834,33 @@ final class PlanCodec<T> {
 		}
 		output.add("\"");
 	}
+}
+
+/** The post types and taxonomies of `PluginPlanCodec.contentText`. */
+typedef ContentLines = {
+	final postTypes:Array<PostTypeLine>;
+	final taxonomies:Array<TaxonomyLine>;
+}
+
+/** One post type of `PluginPlanCodec.contentText`: its class, its name, and the meta key of each post meta field in order. */
+typedef PostTypeLine = {
+	final className:String;
+	final name:String;
+	final keys:Array<MetaKeyLine>;
+}
+
+/** One post meta field of a `PostTypeLine`: its meta key, and its type and default as `PluginPlanCodec.metaKind` writes them. */
+typedef MetaKeyLine = {
+	final field:String;
+	final key:String;
+	final kind:String;
+}
+
+/** One taxonomy of `PluginPlanCodec.contentText`: its class, its name, and the names of the post types it is attached to. */
+typedef TaxonomyLine = {
+	final className:String;
+	final name:String;
+	final postTypes:Array<String>;
 }
 
 /** One settings page of `PluginPlanCodec.settingsText`: its `page` line and the lines of each setting. */

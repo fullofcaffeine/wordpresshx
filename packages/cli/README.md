@@ -1571,8 +1571,8 @@ option it is likely a misspelling of (at most two letters added, removed or
 changed), else the options themselves, or for `WordPress.plugin`, whose list
 is long, this paragraph. `WordPress.plugin` takes `name`, `description`, `version`,
 `author`, `license`, `updateUri`, `namespace`, `restNamespace`, `settings`,
-`hooks`, `routes`, `blocks`, `editor`, `onActivate`, `onDeactivate`,
-`onUninstall` and `keepDataOnUninstall`; `tr` and `trn` take `context` and
+`postTypes`, `taxonomies`, `notices`, `hooks`, `routes`, `blocks`, `editor`,
+`onActivate`, `onDeactivate`, `onUninstall` and `keepDataOnUninstall`; `tr` and `trn` take `context` and
 `comment`. The hundreds group the codes:
 
 | Codes | Mistakes |
@@ -1580,7 +1580,8 @@ is long, this paragraph. `WordPress.plugin` takes `name`, `description`, `versio
 | `WPHX70nn` | `WordPress.plugin` and its options, and what every declaration shares: options, string literals, callbacks, the plugin plan |
 | `WPHX71nn` | hooks |
 | `WPHX72nn` | REST routes |
-| `WPHX73nn` | settings pages |
+| `WPHX7300`-`WPHX7349` | settings pages |
+| `WPHX7350`-`WPHX7399` | admin notices |
 | `WPHX74nn` | blocks, and the root element of a dynamic block's markup |
 | `WPHX75nn` | loaders |
 | `WPHX76nn` | editor entries and browser code |
@@ -1676,7 +1677,7 @@ own names; the error message fills it in.
 | <a id="wphx7056"></a>`WPHX7056` | A field of a settings class, a block's attributes or context class, or a post type class has a type that its setting, attribute, context value or post meta cannot hold. | Give `{field}` the type {choices}. |
 | <a id="wphx7057"></a>`WPHX7057` | A field of a settings class, a block's attributes or context class, or a post type class has no default. | Write its default as the initializer, such as `{example}`. |
 | <a id="wphx7058"></a>`WPHX7058` | The default of a field of a settings class, a block's attributes or context class, or a post type class is not a literal or an inline constant. | Write the default of `{field}` as a literal, such as `{example}`. |
-| <a id="wphx7059"></a>`WPHX7059` | A render function or a settings page intro returns another type than exactly `ServerMarkup`. | Change the return type of `{function}` to `ServerMarkup`. |
+| <a id="wphx7059"></a>`WPHX7059` | A render function, a settings page intro or an admin notice's message function in the markup package returns another type than exactly `ServerMarkup`. | Change the return type of `{function}` to `ServerMarkup`. |
 | <a id="wphx7060"></a>`WPHX7060` | A declaration does not set an option that it needs, such as `edit` of a block or `title` of a sidebar. | Add `{option}` to the options, such as `{example}`. |
 | <a id="wphx7061"></a>`WPHX7061` | A callback or a settings class is declared outside the project's source roots, which wphx compiles and packages. | Use a function or class declared under `{root}` in place of `{declaration}`. |
 | <a id="wphx7062"></a>`WPHX7062` | A declaration, such as `Hook.filter` or `Blocks.dynamicBlock`, is called without arguments. | Complete the call, such as `{example}`. |
@@ -1768,6 +1769,21 @@ own names; the error message fills it in.
 | <a id="wphx7324"></a>`WPHX7324` | A callback takes a value that WordPress passes after a settings parameter. | Move `{parameter}` before `{settings}`. |
 | <a id="wphx7325"></a>`WPHX7325` | A callback takes an object whose class is not a settings class that `WordPress.plugin` lists. | Change the type of `{parameter}` to {choice}. |
 | <a id="wphx7326"></a>`WPHX7326` | A callback takes one settings class twice. | Remove `{parameter}` from `{callback}`. |
+| <a id="wphx7351"></a>`WPHX7351` | One message function is listed twice in `notices`. | Remove the second `AdminNotice.of({function})`, and add its screens to the first one's `screens`. |
+| <a id="wphx7352"></a>`WPHX7352` | An admin notice's message function outside the markup package returns another type than exactly `String`. | Change the return type of `{function}` to `String`, or move it into `{markup}` and return `ServerMarkup`. |
+| <a id="wphx7353"></a>`WPHX7353` | An admin notice's `type` names a type that `NoticeType` does not have. | Rename `{name}` to {choice}. |
+| <a id="wphx7354"></a>`WPHX7354` | An admin notice's `type` is not a `NoticeType` constant written in the call. | Write the type as a constant in the call, such as `type: {constant}`. |
+| <a id="wphx7355"></a>`WPHX7355` | An admin notice's `dismissible` is not the literal `true` or `false`. | Write `dismissible: true` or `dismissible: false`. |
+| <a id="wphx7356"></a>`WPHX7356` | An admin notice's `capability` is not a `Capability` constant or a `Capability.custom` call written in the call. | Write the capability in the call, such as `capability: ManageOptions`. |
+| <a id="wphx7357"></a>`WPHX7357` | An admin notice's `capability` is one that every user has, that no user has, or one that is about one post or user. | Give the notice a capability that some users have and that is not about one post or user, such as `capability: ManageOptions`, or remove `capability` to show it to every user. |
+| <a id="wphx7358"></a>`WPHX7358` | An admin notice's `screens` is not an array literal. | Write `screens` as an array literal, such as `{example}`. |
+| <a id="wphx7359"></a>`WPHX7359` | An admin notice's screen is a string, a type conversion or another expression instead of `Dashboard`, `Plugins` or a settings class written directly. | Replace `{screen}` with {choice}. |
+| <a id="wphx7360"></a>`WPHX7360` | An admin notice's `screens` names one screen twice. | Remove the second `{screen}`. |
+| <a id="wphx7361"></a>`WPHX7361` | An admin notice's `screens` is empty, so the notice would show on no screen. | Name a screen, such as `screens: [Dashboard]`, or remove `screens` to show the notice on every admin screen. |
+| <a id="wphx7362"></a>`WPHX7362` | An admin notice's message function has no letter or digit in its name. | Rename `{function}`, such as to `{name}`. |
+| <a id="wphx7363"></a>`WPHX7363` | Two message functions give their notices the same HTML id, as `greetingNotice` and `greeting_notice` do. | Rename `{function}`, such as to `{name}`. |
+| <a id="wphx7364"></a>`WPHX7364` | An admin notice's screen names a class that `settings` of `WordPress.plugin` does not list. | Add `SettingsPage.of({class})` to `settings`. |
+| <a id="wphx7365"></a>`WPHX7365` | A settings class named `Dashboard` or `Plugins` is written in `screens` by a name that also names WordPress's own screen. | Replace `{screen}` with {choice}. |
 | <a id="wphx7401"></a>`WPHX7401` | A dynamic block's render function returns something other than one element. | Wrap what this `return` gives in one element, such as `<section>...</section>`, or return `Markup.empty()` to render nothing. |
 | <a id="wphx7402"></a>`WPHX7402` | `Blocks.deprecated` is called outside the `deprecations` of a `Blocks.staticBlock`. | Move this `Blocks.deprecated` call into the `deprecations` array of the `Blocks.staticBlock` whose earlier saved form it describes. |
 | <a id="wphx7403"></a>`WPHX7403` | A static block sets `render`, `load` or `context`, or a dynamic block sets `save` or `deprecations`, which only the other kind of block takes. | Remove `{option}`. |
@@ -1847,6 +1863,15 @@ own names; the error message fills it in.
 | <a id="wphx7981"></a>`WPHX7981` | A post type reference is not a post type class of the plugin, `Post` or `Page`, written directly, not through a constant, a string or a type conversion. | Replace it with {choice}. |
 | <a id="wphx7982"></a>`WPHX7982` | A taxonomy's `postTypes` names one post type twice. | Remove the second `{postType}`. |
 | <a id="wphx7983"></a>`WPHX7983` | A sidebar's post type reference, or the `PostTypes.of` call of its post type, names the class by another name than its own, which the separately compiled editor script cannot match. | Replace {name} with `{class}`. |
+| <a id="wphx7984"></a>`WPHX7984` | A post query's `meta` names a field that the post type class does not have. | Rename `{field}` to {choice}, or remove it. |
+| <a id="wphx7985"></a>`WPHX7985` | A post query's `meta` does not name exactly one post meta field. | Keep one field in `meta`, such as `{example}`. |
+| <a id="wphx7986"></a>`WPHX7986` | A post query sets `meta`, but its post type has no post meta: `Post`, `Page`, or a post type class without fields. | Remove `meta`. |
+| <a id="wphx7987"></a>`WPHX7987` | A post query's `term` or `meta` is not an object literal of the fields it takes. | Write `{option}` as an object literal, such as `{example}`. |
+| <a id="wphx7988"></a>`WPHX7988` | A taxonomy reference names a class that `taxonomies` of `WordPress.plugin` does not declare. | Add `Taxonomies.of({class}, {postTypes: [{postType}]})` to `taxonomies`. |
+| <a id="wphx7989"></a>`WPHX7989` | A taxonomy reference names a taxonomy that is not attached to the post type that is read. | Add `{postType}` to the `postTypes` of `Taxonomies.of({class})`. |
+| <a id="wphx7990"></a>`WPHX7990` | A taxonomy reference is a string, a constant or a conversion, not a taxonomy class name. | Replace it with {choice}. |
+| <a id="wphx7991"></a>`WPHX7991` | The post of `Terms.forPost` is not a post record that `Posts.find` or `Posts.list` returns. | Pass a post that `Posts.find` or `Posts.list` returned, a `PostOf<T>` or a `Post`. |
+| <a id="wphx7992"></a>`WPHX7992` | A post query's `term` names a taxonomy but no `slug`. | Add `slug` to `term`, such as `{example}`. |
 
 Retired codes: none.
 <!-- END plugin-error-codes -->
@@ -3864,7 +3889,8 @@ use it. A project without a markup package needs neither. The
 
 Limits: among the reviewed hooks only `the_title` filters a `String`; the only
 admin markup is a settings page intro (see
-[Settings page intro](#settings-page-intro)), and a dynamic block's render
+[Settings page intro](#settings-page-intro)) and an admin notice's message (see
+[Admin notices](#admin-notices)), and a dynamic block's render
 function also returns `ServerMarkup` (see [Dynamic blocks](#dynamic-blocks));
 a markup function
 with an `Array<String>` parameter (what `<for>` iterates) fails the PHPStan
@@ -4229,7 +4255,8 @@ callback and route handler, so a plan rewritten to pass a settings object
 where WordPress passes a value, or another settings class, fails there at the
 method ([`WPHX7005`](#wphx7005)).
 
-Limits: only these three entry points take settings; helper code and static
+Limits: only these entry points, and an admin notice's message function
+([Admin notices](#admin-notices)), take settings; helper code and static
 initializers have no adapter and cannot read them. Only text and checkbox
 settings exist, with no description, sections, custom slug, menu title, or
 capability. Settings cannot be written from Haxe, and markup code reads them
@@ -4258,6 +4285,209 @@ invalid nonce, an array refused by a setting with and without a sanitize
 method, a hostile value escaped in the field, the intro, the block and the
 route's JSON, a subscriber refused, and values of another PHP type stored
 directly reading as the defaults.
+
+## Admin notices
+
+An admin notice is the message at the top of an admin screen, such as
+"Add an API key to start syncing." A plugin declares each one with the function that returns
+its message, and options that say how and where WordPress shows it.
+
+Before, in PHP, the notice and its condition, screens and escaping are
+written by hand, with the option name and the screen ID as strings:
+
+```php
+add_action( 'admin_notices', function () {
+	if ( ! current_user_can( 'manage_options' ) ) {
+		return;
+	}
+	$screen = get_current_screen();
+	if ( null === $screen || ! in_array( $screen->id, array( 'dashboard', 'settings_page_sync-board' ), true ) ) {
+		return;
+	}
+	if ( '' !== get_option( 'sync_board_api_key', '' ) ) {
+		return;
+	}
+	wp_admin_notice(
+		esc_html__( 'Add an API key to start syncing.', 'sync-board' ),
+		array( 'type' => 'warning', 'dismissible' => true )
+	);
+} );
+```
+
+After, in Haxe:
+
+```haxe
+WordPress.plugin({
+    settings: [SettingsPage.of(SyncSettings)],
+    notices: [
+        AdminNotice.of(Sync.missingKey, {type: Warning, dismissible: true, capability: ManageOptions, screens: [Dashboard, SyncSettings]})
+    ]
+})
+```
+
+```haxe
+// Sync.hx: an empty message shows no notice.
+public static function missingKey(settings:SyncSettings):String {
+    return settings.apiKey == "" ? tr("Add an API key to start syncing.") : "";
+}
+```
+
+The settings page's screen ID comes from its class, the API key from the
+typed settings object, and the escaping from the generated code. A
+misspelled type (`Warnig`), a screen that is not a settings page of the
+plugin, a function that returns markup as a `String`, and a function that
+takes a value WordPress does not pass are compile errors at the line that
+has them.
+
+**The message function** is a public static function that takes nothing, or
+settings classes of the plugin, which the notice reads as hook callbacks do
+(see [Settings in hooks, routes, and render functions](#settings-in-hooks-routes-and-render-functions)).
+It is also the notice's condition: an empty message shows no notice.
+
+- Outside the markup package it returns exactly `String`: plain text, which
+  the notice escapes with `esc_html`. `""` (or null) shows nothing.
+- In the markup package it returns exactly `ServerMarkup`, server HXX that
+  can hold a link or emphasis. WordPress puts the message in a paragraph, so
+  it is inline markup: one element such as `<span>`, with text, `<strong>`,
+  `<em>`, `<code>` or `<a>` in it, and no `<p>` or `<div>`.
+  `Markup.empty()` shows nothing.
+
+  ```haxe
+  // markup/SyncNotice.hx
+  public static function connected(settings:SyncSettings):ServerMarkup {
+      if (settings.account == "") {
+          return Markup.empty();
+      } else {
+          return <span>Connected as <strong>{settings.account}</strong>. <a href="https://example.com/docs/sync">Setup guide</a></span>;
+      }
+  }
+  ```
+
+  Write both branches with `if`/`else`; the markup package does not compile
+  an `if` without `else` yet.
+
+A string is never printed as HTML: text is escaped, and only server HXX,
+which escaped every value it holds, is printed as markup. A message can be
+translated with `tr` and `trn`, as any server text
+([Translations](#translations-tr-and-trn)).
+
+**The options** are optional:
+
+| Option | Value | Default | WordPress |
+| --- | --- | --- | --- |
+| `type` | `Success`, `Info`, `Warning` or `Error` (`NoticeType`) | `Info` | `wp_admin_notice()`'s `type`: the color |
+| `dismissible` | `true` or `false` | `false` | the `is-dismissible` class: a dismiss button |
+| `capability` | a `Capability` constant or `Capability.custom("...")` | every user who can open the screen | `current_user_can()` |
+| `screens` | `Dashboard`, `Plugins` (`AdminScreen`), or a settings class of the plugin, for its settings page | every screen of a site's admin | `get_current_screen()->id`: `dashboard`, `plugins`, `settings_page_<slug>` |
+
+The constants need no import there. The notice's HTML id is the plugin slug
+and the function's name in lowercase words joined by hyphens: `missingKey`
+in `sync-board` gives `sync-board-missing-key`.
+
+**The generated plugin** adds one method per notice to `admin_notices`, in
+the order of the list. It checks the capability and the screen first, so the
+message function runs only where the notice can show:
+
+```php
+public static function notice_missing_key(): void {
+	if ( ! \current_user_can( 'manage_options' ) ) {
+		return;
+	}
+	$screen = \function_exists( 'get_current_screen' ) ? \get_current_screen() : null;
+	if ( null === $screen || ( 'dashboard' !== $screen->id && 'settings_page_sync-board' !== $screen->id ) ) {
+		return;
+	}
+	$message = (string) \<private runtime>\sync\board\Sync::missingKey( new \<private runtime>\sync\board\SyncSettings( self::setting_sync_board_api_key(), self::setting_sync_board_account() ) );
+	if ( '' === $message ) {
+		return;
+	}
+	\wp_admin_notice( \esc_html( $message ), array(
+		'type'        => 'warning',
+		'dismissible' => true,
+		'id'          => 'sync-board-missing-key',
+	) );
+}
+```
+
+A server HXX message is passed to `wp_admin_notice()` as it is. WordPress
+7.0 writes its own notice markup around the message,
+`<div id="sync-board-missing-key" class="notice notice-warning is-dismissible"><p>...</p></div>`,
+and prints the whole notice through `wp_kses_post`, so markup that post
+content may not hold, such as `<script>` or `<input>`, is removed there too.
+
+The stock typing compile fails at the `AdminNotice.of` call or its option
+for: a call without a message function ([`WPHX7062`](#wphx7062)); a message
+that is a string or another expression instead of a named function
+([`WPHX7026`](#wphx7026)); a message function in the markup package that
+does not return exactly `ServerMarkup` ([`WPHX7059`](#wphx7059)), or one
+outside it that returns `ServerMarkup` ([`WPHX7037`](#wphx7037)) or
+another type than exactly `String`, also `Null<String>`
+([`WPHX7352`](#wphx7352)); a parameter that is not a settings class
+([`WPHX7033`](#wphx7033)), or a settings class that the plugin does not list
+([`WPHX7325`](#wphx7325)); one function listed twice
+([`WPHX7351`](#wphx7351)); a function name without a letter or digit
+([`WPHX7362`](#wphx7362)), or two names that give one HTML id, such as
+`quotaExceeded` and `quota_exceeded` ([`WPHX7363`](#wphx7363)); an unknown
+type ([`WPHX7353`](#wphx7353)) or one that is not a constant written in
+the call ([`WPHX7354`](#wphx7354)); a `dismissible` that is not `true` or
+`false` ([`WPHX7355`](#wphx7355)); a capability that is not written in the
+call ([`WPHX7356`](#wphx7356)), or that every user has, no user has, or
+that is about one post or user ([`WPHX7357`](#wphx7357)); and
+`screens` that is not an array literal ([`WPHX7358`](#wphx7358)), is empty
+([`WPHX7361`](#wphx7361)), names a screen by string or through a type
+conversion ([`WPHX7359`](#wphx7359)), names a class that `settings` does not
+list ([`WPHX7364`](#wphx7364)), names a settings class called `Dashboard`
+or `Plugins` by that name ([`WPHX7365`](#wphx7365)), or names one screen
+twice ([`WPHX7360`](#wphx7360)). The plugin plan records each notice; the
+plan reader checks a rewritten plan again, and the private compile and the
+reflaxe.php compile of the markup package check each message function's real
+signature ([`WPHX7005`](#wphx7005)).
+
+Limits:
+
+- **Dismissing does not last.** WordPress core's dismiss button only removes
+  the notice from the page where it is pressed; WordPress stores nothing, so
+  the notice shows again on the next screen while its function returns a
+  message. A notice that stays dismissed needs a stored flag per user, which
+  is not available yet (`wordpresshx-khj.1.89`); until then, make the
+  message empty once the user has done what it asks.
+- One type per notice: a message that changes its type is two notices, each
+  with its own function and condition.
+- Only the screens of a site's admin, where WordPress fires `admin_notices`:
+  not the network admin (`network_admin_notices`) or a user's admin
+  (`user_admin_notices`). The screens are the Dashboard, the Plugins screen
+  and the plugin's settings pages; other screens, such as a post type's
+  list, are not available.
+- `wp_admin_notice()`'s `additional_classes` and `attributes` are not
+  available, and `paragraph_wrap` is always on, so a message is one
+  paragraph of inline markup. That a server HXX message holds no block
+  element such as `<div>` or `<p>` is not checked yet
+  (`wordpresshx-khj.1.90`); one breaks the paragraph in the browser.
+- No link to an admin page yet. A literal link in server HXX starts with
+  `https://`, `http://`, `/` or `#`, and a link written from the site's
+  root, such as `/wp-admin/options-general.php?page=sync-board`, breaks on a
+  site served from a subdirectory and on the other sites of a subdirectory
+  network. A typed `SettingsPage.url(SyncSettings)`, written as
+  `admin_url(...)`, is planned (`wordpresshx-g4.5`), as are post type
+  screens in `screens`.
+- A notice cannot show once after an action, such as a save: it shows
+  whenever its function returns a message. WordPress already prints
+  "Settings saved." on a settings page.
+- In the markup package, an `if` without `else` in the message function
+  fails with an unclear compile error (`wordpresshx-e3c.4`).
+- Notices in the block editor and with `wphx dev` are not checked.
+
+`packages/cli/scripts/test-project-api.py` checks the recorded plan, the
+positioned compile errors above, and the generated methods
+(`test/settings-adapter/expected/NoticeAdapter.php.txt`) against stand-ins
+for the WordPress functions: who sees each notice on which screen, when the
+message function runs, text escaped and server HXX passed on, an empty or
+null message, and no screen API. `scripts/scaffold/test-plugin-settings.py`
+builds a plugin with a text notice and a server HXX notice that read its
+settings, refuses rewritten plans, and checks in WordPress 7.0, over HTTP as
+an administrator and a subscriber, the exact markup core prints, the screens
+and the capability, a hostile setting escaped in both notices, and that both
+are absent when their functions return an empty message.
 
 ## Post types and post meta
 
@@ -4423,8 +4653,9 @@ Limits: one type per class, public and in the REST API, with the
 capabilities of posts; meta of the plugin's own types only (none on `post`
 or `page`), single values of `String`, `Int` or `Bool` only, all in the REST
 API; no rewrite slug of your own;
-no editor panel for meta; plugin code cannot read the posts or their meta
-yet (`wordpresshx-sdk-057`); uninstalling keeps the posts and their meta; a
+no editor panel for meta; plugin code reads the posts and their meta with
+`Posts.find` and `Posts.list` ([The plugin's post types](#the-plugins-post-types-postsfind-postslist-and-termsforpost));
+uninstalling keeps the posts and their meta; a
 network-wide activation flushes the rewrite rules of the main site only.
 
 `packages/cli/scripts/test-project-api.py` compiles each compile error and
@@ -4527,7 +4758,8 @@ Limits: a taxonomy attaches only to the plugin's post types, `Post` and
 `Page`, so not to another plugin's type or to `attachment`; no term meta; no
 default term; the default capabilities only; no rewrite slug of your
 own, and a child term's URL does not include its parent; every taxonomy is
-public and in the REST API; plugin code cannot read terms; the block
+public and in the REST API; plugin code reads a post's terms with
+`Terms.forPost` and filters a list by one term; the block
 editor's term panels, the post list's column and the wp-admin term screens
 are not checked in a browser; uninstalling keeps the terms.
 
@@ -5099,15 +5331,257 @@ revision and a post of a custom type. It then checks the answers for a
 visitor, a subscriber, an author, an administrator, and the administrator's
 cookies without a REST nonce, which WordPress treats as a visitor.
 
-Limits: reading only; posts and pages only, with their id, type, status,
-title and slug (no content, excerpt, dates, author or link); two site
-options; no users, post meta, taxonomies, comments or custom post types; no
-offset or order options; and `wphx dev` with the API is untested.
+Limits: reading only; `Posts.get` and `Posts.query` read posts and pages
+only, with their id, type, status, title and slug (no content, excerpt,
+dates, author or link); two site options; no users or comments; no offset or
+order options for `Posts.query`; and `wphx dev` with the API is untested.
+The plugin's own post types, their post meta and their terms have the reads
+of the next section.
+
+### The plugin's post types: `Posts.find`, `Posts.list` and `Terms.forPost`
+
+`Posts.find` and `Posts.list` take the post type they read: a post type
+class of [`postTypes`](#post-types-and-post-meta), or `Post` or `Page`.
+`Terms.forPost` takes a taxonomy class of [`taxonomies`](#taxonomies). The
+post meta comes back as an instance of the post type class, so a field
+reads with its own type:
+
+```haxe
+// GET /task-board/v1/tasks?page=2&topic=kitchen
+public static function open(query:TaskQuery):TaskPage {
+    final found = Posts.list(Task, {
+        page: query.page, perPage: 20, orderBy: Title, order: Asc,
+        term: {taxonomy: Topic, slug: query.topic},  // a null slug: no topic filter
+        meta: {done: false}                          // tasks with no stored `done` too: they read false
+    });
+    return {
+        total: found.total, pages: found.pages,
+        rows: [for (task in found.posts) {id: task.id, title: task.title, due: task.meta.due, link: task.link}]
+    };
+}
+```
+
+A dynamic block gets the rows from a [loader](#data-from-wordpress-loaders),
+which returns records of `String`, `Int` and `Bool` fields:
+
+```haxe
+// load: Board.openTasks, render: OpenTasks.render(block:OpenTasksBlock, tasks:Array<TaskRow>)
+typedef TaskRow = {final id:Int; final title:String; final due:String; final link:String;};
+
+public static function openTasks(block:OpenTasksBlock):Array<TaskRow> {
+    final found = Posts.list(Task, {perPage: block.count, meta: {done: false}});
+    return [for (task in found.posts) {id: task.id, title: task.title, due: task.meta.due, link: task.link}];
+}
+```
+
+A loader's result is the rows themselves: a record that holds them beside
+`total` would hold an `Array` in a record, which a loader result does not
+take yet (`WPHX7503`), so a block that pages its list needs a route.
+
+The same read written by hand in PHP is an argument array whose names
+nothing checks, and a value read back per field, cast by hand:
+
+```php
+$query = new WP_Query( array(
+    'post_type'      => 'task_board_task',
+    'post_status'    => 'publish',
+    'posts_per_page' => 20,
+    'paged'          => $page,
+    'orderby'        => array( 'title' => 'ASC', 'ID' => 'ASC' ),
+    'tax_query'      => array( array( 'taxonomy' => 'task_board_topic', 'field' => 'slug', 'terms' => array( $topic ) ) ),
+    'meta_query'     => array(
+        'relation' => 'OR',
+        array( 'key' => '_task_board_done', 'value' => array( '0', '' ), 'compare' => 'IN', 'type' => 'BINARY' ),
+        array( 'key' => '_task_board_done', 'compare' => 'NOT EXISTS' ),
+    ),
+) );
+foreach ( $query->posts as $post ) {
+    $due      = (string) get_post_meta( $post->ID, '_task_board_due', true );       // an array stored by other code reads as "Array"
+    $done     = (bool) get_post_meta( $post->ID, '_task_board_done', true );        // 'yes' reads as true
+    $estimate = (int) get_post_meta( $post->ID, '_task_board_estimate', true );    // '042' reads as 42, 'many' as 0
+    // ...
+}
+```
+
+The typed read writes that array from names it checks while it compiles:
+the post type name and the meta keys that `PostTypes.of` derives, the
+taxonomy that `Taxonomies.of` attaches to this post type, and a value of the
+field's type. A misspelt field, a taxonomy of another post type, a string
+for a post type, or `"5"` for an `Int` field is a compile error at the line
+that has it; a hand-written `meta_query` with a misspelt key silently
+matches nothing. The filter for a field's default also matches the posts
+that store nothing, which `get_post_meta` reads as the default, so a
+`'value' => '0'` written by hand would leave them out. And a value that is
+not in a form the field's type stores reads as the field's default, not as
+whatever a cast makes of it.
+
+| Call | Returns |
+| --- | --- |
+| `Posts.find(Task, id)` | `Null<PostOf<Task>>` |
+| `Posts.find(Post, id)`, `Posts.find(Page, id)` | `Null<Post>` |
+| `Posts.list(Task, ?options)` | `PostList<PostOf<Task>>`: `posts`, `total`, `pages` |
+| `Posts.list(Post, ?options)`, `Posts.list(Page, ?options)` | `PostList<Post>` |
+| `Terms.forPost(Topic, post)` | `Null<Array<Term>>`; `post` is a `PostOf<Task>` or a `Post` |
+
+`PostOf<Task>` has `id:Int`, `status:PostStatus`, `title:String` (the raw
+stored title, as for `Post`), `slug:String`, `link:String`
+(`get_permalink`), `dateGmt:String` (core REST's `date_gmt`, such as
+`2026-01-05T10:00:00`; a draft without a date of its own gives its local
+date converted to UTC, as core REST does) and `meta:Task`. A `Term` has
+`id`, `name`, `slug` and `parent` (`0` without one). A title and a term name
+are the stored HTML text: WordPress stores `&` in a term name as `&amp;`,
+so server HXX, which escapes a `String`, shows `&amp;` literally; print
+them through WordPress's own filters, or decode them, where that matters.
+The rule of the module: `find` and `list` take a post type by class; `get`
+and `query` are the older reads, whose post type is a `PostType` value.
+
+`Posts.list` takes these options, each optional, a null value the same as
+none: a null `slug` is no term filter and a null `meta` value no meta
+filter. An empty `slug`, as `?topic=` or an "All" choice sends it, is no
+term filter either:
+
+| Option | WP_Query arguments |
+| --- | --- |
+| always | `post_type`, `orderby` with `ID` in the same direction after the order the options name, `ignore_sticky_posts => true`, `no_found_rows => false`, `suppress_filters => false` |
+| `status:PostStatus` (`Publish`) | `post_status`; for `Private`, `perm => 'readable'`, and for `Draft`, `Pending` and `Future`, `perm => 'editable'` |
+| `perPage:Int` (10, from 1 to 100), `page:Int` (1, from 1) | `posts_per_page`, `paged` |
+| `orderBy:PostOrderBy` (`Date`, `Title` or `MenuOrder`), `order:SortOrder` (`Desc` or `Asc`) | `orderby => array( 'date' \| 'title' \| 'menu_order' => 'DESC' \| 'ASC', 'ID' => ... )` |
+| `search:String` | `s` |
+| `term: {taxonomy: Topic, slug: s}` | `tax_query => array( array( 'taxonomy' => ..., 'field' => 'slug', 'terms' => array( s ) ) )` |
+| `meta: {field: value}`, one field of the post type class | `meta_query` with `'compare' => 'IN'` and `'type' => 'BINARY'` over the stored forms of `value` (the text; an `Int`'s decimal text; `'1'` for true, `'0'` and `''` for false), and with `'relation' => 'OR'` a `'NOT EXISTS'` clause when `value` is the field's default |
+
+`IN` keeps a value as it is, where WordPress trims a value compared with
+`=`, and `BINARY` compares bytes, as Haxe compares strings, where the
+table's collation would match `monday` to `Monday`. A term filter by slug
+includes the posts of the term's child terms, as WordPress does. Ordering
+by a meta field is not supported yet (`wordpresshx-g4.3`): WordPress sorts
+a post without a stored value as NULL, first or last, where it reads as the
+field's default.
+
+What WordPress may return, and what plugin code gets:
+
+- **Reads run as the current user**, as `WP_Query` does. A published post
+  reaches every visitor; a post with another status is returned only when
+  the user may read it (`read_post`), and a list's `perm` makes the
+  database count only those. Post type classes have the capabilities of
+  posts, so `perm` checks `read_private_posts` and `edit_others_posts`. A
+  visitor, and cron or WP-CLI as user 0, get published posts only: a
+  visitor's list of another status is empty without a query, since
+  WP_Query's `perm` would count the posts that have no author (`post_author`
+  0, as an import can leave them) for user 0, and core REST refuses such a
+  list to a visitor. Post meta
+  `auth` governs writes only: every meta value is in the type's REST API, and
+  a `Public` route that returns `meta` publishes it. A password-protected
+  post returns its title, slug and meta, as core REST does, and WordPress
+  leaves it out of a visitor's search.
+- **Empty and error stay apart.** `find` gives null for no post, a post of
+  another type or with a status outside `PostStatus`, one the user may not
+  read, or an id below 1. A list that matches nothing is `{posts: [],
+  total: 0, pages: 0}`. `Terms.forPost` gives `[]` for a post without terms,
+  and null while the taxonomy is not registered (before `init`), when
+  WordPress answers an error (`WP_Error`), or when the post is no longer one
+  that `find` returns.
+- **Before `init`.** The generated plugin registers its post types and
+  taxonomies on `init`. Until then, as in a callback of `plugins_loaded` or
+  `after_setup_theme`, `find` gives null, and a list of the post type, or
+  with a `term` of the taxonomy, is empty without a query: WordPress would
+  give a link as a blog post's and report `_doing_it_wrong()` for the read
+  check, and would match no term.
+- **Totals as core REST counts them.** `total` is `found_posts`, and
+  `pages` is `total` divided by the page size, rounded up: the
+  `posts_per_page` that WordPress used, which a `pre_get_posts` action can
+  change, as core REST reads it. WP_Query counts
+  nothing for a page past the last one; the read then counts again without
+  the page, as `WP_REST_Posts_Controller::get_items` does, so such a page has
+  no posts and the real total. A post that the read check leaves out after
+  the query still counts.
+- **WordPress's filters run.** `pre_get_posts` and the `posts_*` SQL
+  filters apply, as for any `WP_Query` and core REST's lists, so a
+  multilingual or membership plugin narrows the list and its total alike.
+  `Posts.query` keeps `get_posts`' `suppress_filters => true`. Whatever a
+  filter puts in the results, a post of another type or status, or one the
+  user may not read, is left out.
+- **Meta values are the stored ones.** Each field is read with
+  `get_metadata_raw` (the `get_post_metadata` filter runs; the registered
+  default does not), and decoded with the rules of the generated sanitize
+  callbacks: a `String` field takes a string; an `Int` field an int or its
+  canonical decimal text within Haxe's range; a `Bool` field `true`, `'1'`
+  or `1`, and `false`, `''`, `'0'` or `0`. No row, or any other value, reads
+  as the field's default, so a value stored before the plugin was active in
+  another form, such as `'yes'` or `'042'`, reads as the default; it does not
+  match a `meta` filter for the default, which compares stored forms. Core
+  REST answers such a value differently: `'042'` as 42, and `'yes'`, which
+  is no boolean to it, as null.
+  With two rows for one key, the read takes the first and the filter
+  matches either.
+- **The caches.** The reads use WordPress's own query, post and meta caches:
+  WP_Query fills the meta and term caches of every post it finds, so the
+  meta and the terms of each post cost no query of their own.
+
+How it is built. The three functions are macros. In the compile that
+checks the plugin, each checks its post type and taxonomy against
+`WordPress.plugin`, after typing when Haxe types the read before the
+declaration. The private PHP compile, which does not type the declaration,
+takes the names that the generated registration uses from the plan, and
+refuses a plan whose meta fields, keys, types or defaults differ from the
+class's (`WPHX7005`). Each call expands to a private function of
+`wordpresshx.api._internal` with those names, which only the expansion
+reaches, so no call skips the checks; the PHP backend's functions are
+private to it as well. The PHP backend (`PhpTypedReads`)
+builds the array above and narrows every value WordPress returns, as
+`Posts` does; on other targets, and in the browser script's compile, a read
+throws, as the rest of the API does. The plan is not changed.
+
+These are compile errors at the line that causes them: a post type class
+that `postTypes` does not declare (`WPHX7980`), a post type or taxonomy
+written as a string or through a conversion (`WPHX7981`, `WPHX7990`), a
+`meta` field the class does not have (`WPHX7984`), none or two of them
+(`WPHX7985`), `meta` for `Post`, `Page` or a class without fields
+(`WPHX7986`), a `term` or `meta` that is not an object literal of its fields
+(`WPHX7987`), a taxonomy that `taxonomies` does not declare (`WPHX7988`) or
+does not attach to the post type (`WPHX7989`), a post for `Terms.forPost`
+that no read returned (`WPHX7991`), an unknown option (`WPHX7007`), and Haxe's
+own error for a value of another type.
+
+Checked by `packages/cli/scripts/test-wordpress-api.py`, which compiles a
+driver with the stock PHP target and a hand-written plan and runs it against
+stand-ins on the host's PHP and PHP 7.4 and 8.4: the WP_Query arguments of
+each option, written by hand; the count again past the last page; posts of
+other types, statuses, and unreadable drafts; meta values of every PHP type
+and form; links, dates and terms of the wrong type; a post type and a
+taxonomy that are not registered yet; an empty slug; a visitor's list of pending posts; a
+page size that `pre_get_posts` changed; and a read compiled without a plan
+and with five plans that differ from the source. `packages/cli/scripts/test-project-api.py` checks
+each compile error by line and text, typed before and after the declaration,
+and that every form types with its result type.
+`scripts/scaffold/test-plugin-queries.py` builds a plugin with `wphx build`,
+seeds WordPress 7.0, in a time zone six hours behind UTC, with tasks of
+every status (one draft without an author, which WP_Query counts for a
+visitor), a password-protected task, core posts and a page, a
+hierarchical and a flat taxonomy, and meta stored by WordPress and by other
+code (a second row, `''`, `'yes'`, `'042'`), and checks through the plugin's
+routes, as a visitor and as users of each role: 31 lists (one with an empty slug) against
+hand-written titles, totals and pages and against the same query written by
+hand with `new WP_Query`; 14 single reads with their meta (one field whose
+default is true), link, date, and terms of both taxonomies, 7 of them also
+against core's own REST API for the same post; the terms of core posts; a
+page by id; and that a list of six posts runs as many queries as a list of
+one.
+
+Limits: reading only; one term filter by slug, one `meta` filter by
+equality; no ordering by meta, no author, date, id list, parent, offset or
+other WP_Query argument, and no way to pass one: any raw argument could
+change what the typed result reads, so each waits for a typed option or a
+reviewed boundary (`wordpresshx-g4.4`); no
+content, excerpt or author of a post; a post type class is not a REST answer
+or a loader result yet (`wordpresshx-khj.1.88`), so a route or a loader
+copies the fields it needs into a record of its own, as the examples do;
+and `wphx dev` with these reads is untested.
 
 ## The plugin plan
 
 `WordPress.plugin` runs in the stock Haxe typing compile and writes what it
-collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v21`).
+collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v22`).
 `wphx` reads the plan, checks it again, and emits the PHP from it. The
 packaged compile-time API holds the shared parts, so the macro and the reader
 cannot drift apart:

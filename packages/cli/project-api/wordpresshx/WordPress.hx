@@ -95,6 +95,13 @@ typedef PluginOptions = {
 	@:optional final taxonomies:Array<TaxonomyRegistration>;
 
 	/**
+		Admin notices, the messages at the top of an admin screen. Each entry
+		is one `AdminNotice.of` call. WordPress shows them on the
+		`admin_notices` action with `wp_admin_notice()`, in this order.
+	**/
+	@:optional final notices:Array<AdminNoticeRegistration>;
+
+	/**
 		The public static method that WordPress calls when a site owner
 		activates the plugin, such as `Setup.activate`. It returns `Void` and
 		takes nothing, or `(networkWide:Bool)`, then optionally settings
@@ -960,6 +967,94 @@ final class SettingsPage {
 	}
 }
 
+/** Compile-time marker for one collected admin notice. */
+final class AdminNoticeRegistration {
+	/** The value every `AdminNotice.of` call expands to; never emitted. */
+	@:noCompletion public static final collected:AdminNoticeRegistration = null;
+
+	function new() {}
+}
+
+/**
+	An admin notice: a message at the top of an admin screen, in WordPress's
+	own notice markup. List it in `WordPress.plugin({notices: [...]})`.
+
+	The generated plugin adds one method per notice to the `admin_notices`
+	action, which WordPress fires on every screen of a site's admin. The
+	method checks the notice's capability and screen, calls the notice's
+	message function, and when the message is not empty prints it with
+	`wp_admin_notice()`, which writes core's markup around it, such as
+	`<div id="greeting-settings-greeting-notice" class="notice notice-warning is-dismissible"><p>...</p></div>`,
+	and passes the whole notice through `wp_kses_post`.
+**/
+final class AdminNotice {
+	/**
+		Declare one admin notice from its message function:
+
+		```haxe
+		AdminNotice.of(Sync.missingKey, {type: Warning, capability: ManageOptions, screens: [Dashboard, Plugins, SyncSettings]})
+		```
+
+		The message function is a public static function that takes nothing,
+		or settings classes of the plugin, and returns the message. An empty
+		message shows no notice, so the function is also the notice's
+		condition:
+
+		- outside the markup package it returns `String`, plain text, which
+		  the notice escapes with `esc_html`; `""` (or null) shows nothing;
+		- in the markup package (`<entry package>.markup`) it returns
+		  `ServerMarkup`, server HXX that may hold a link or emphasis; the
+		  notice puts it in a paragraph, so it is inline markup, such as one
+		  `<span>`, without a `<p>` or `<div>` of its own (which is not
+		  checked yet); `Markup.empty()` shows nothing.
+
+		```haxe
+		public static function missingKey(settings:SyncSettings):String {
+			return settings.apiKey == "" ? tr("Add an API key to start syncing.") : "";
+		}
+
+		// In the markup package.
+		public static function connected(settings:SyncSettings):ServerMarkup {
+			if (settings.account == "") {
+				return Markup.empty();
+			} else {
+				return <span>Connected as <strong>{settings.account}</strong>. <a href="https://example.com/docs/sync">Setup guide</a></span>;
+			}
+		}
+		```
+
+		A string is never printed as HTML: text is escaped, and only server
+		HXX, which escapes every value, is printed as markup.
+
+		The options object is optional:
+
+		- `type`: a `NoticeType` constant, `Success`, `Info`, `Warning` or
+		  `Error`, which gives the notice its color; `Info` by default.
+		- `dismissible`: `true` gives the notice WordPress's dismiss button;
+		  `false` by default. The button only hides the notice on the page
+		  where it is pressed: WordPress remembers nothing, and the notice
+		  shows again on the next screen that shows it while its function
+		  returns a message.
+		- `capability`: a `Capability` that a user needs to see the notice,
+		  such as `ManageOptions`; by default every user who can open the
+		  screen sees it.
+		- `screens`: the screens that show the notice, each `Dashboard`,
+		  `Plugins` (`AdminScreen`), or a settings class of the plugin, which
+		  names its settings page; by default every screen of a site's admin.
+
+		The notice's HTML id is the plugin slug and the function's name in
+		lowercase words joined by hyphens: `missingKey` of `sync-board` is
+		`sync-board-missing-key`.
+
+		The message function is required: a call without it is the error
+		`WPHX7062`. It is optional in the signature only, so that an editor
+		can complete an entry that is still being typed.
+	**/
+	public static macro function of(?message:ExprOf<haxe.Constraints.Function>, ?options:Expr):ExprOf<AdminNoticeRegistration> {
+		return WordPress.collectNotice(message, options);
+	}
+}
+
 /** Compile-time marker for one collected post type. */
 final class PostTypeRegistration {
 	/** The value every `PostTypes.of` call expands to; never emitted. */
@@ -1175,6 +1270,9 @@ private enum MarkupCaller {
 
 	/** The page method of the settings page with this slug, which prints the function's result as its intro. */
 	SettingsPageCaller(slug:String);
+
+	/** The notice method of an admin notice, which shows the function's result as the notice's message. */
+	NoticeCaller;
 }
 
 /** A markup-package function that generated PHP calls. */
@@ -1280,6 +1378,9 @@ private typedef CollectedOptions = {
 	final blocks:Array<Collected<PluginBlock>>;
 	final editor:Array<Collected<PluginEditorExtension>>;
 	final lifecycle:PluginLifecycle;
+
+	/** The admin notices with the position of their message function reference. */
+	final notices:Array<Collected<PluginAdminNotice>>;
 
 	/** The lifecycle callbacks with the position of their method reference, for the adapter name checks. */
 	final lifecycleCallbacks:Array<Collected<PluginHookCallback>>;
@@ -1392,6 +1493,9 @@ final class WordPress {
 
 	/** The plugin's name, the default title of a settings page; known before the settings are collected. */
 	static var pluginName = "";
+
+	/** Non-null only while `WordPress.plugin` types its `notices` entries; each position is the message function reference. */
+	static var noticeCollection:Null<Array<Collected<PluginAdminNotice>>> = null;
 
 	/** Non-null only while `WordPress.plugin` types its `postTypes` entries; each position is the post type class reference. */
 	static var postTypeCollection:Null<Array<Collected<PluginPostType>>> = null;
@@ -1550,7 +1654,8 @@ final class WordPress {
 			taxonomies: [for (taxonomy in declared.taxonomies) taxonomy.value],
 			blocks: [for (block in declared.blocks) block.value],
 			editor: [for (entry in declared.editor) entry.value],
-			lifecycle: declared.lifecycle
+			lifecycle: declared.lifecycle,
+			notices: [for (notice in declared.notices) notice.value]
 		};
 		collectedIn = declaredIn;
 		registerWriter(position);
@@ -3907,6 +4012,7 @@ final class WordPress {
 					if (field.field == "settings"
 						|| field.field == "postTypes"
 						|| field.field == "taxonomies"
+						|| field.field == "notices"
 						|| field.field == "hooks"
 						|| field.field == "routes"
 						|| field.field == "blocks"
@@ -3992,6 +4098,16 @@ final class WordPress {
 						routes = collectRoutes(field.expr);
 					}
 				}
+				// After the settings: a notice's message function may take settings classes, and its screens name settings pages.
+				var notices:Null<Array<Collected<PluginAdminNotice>>> = null;
+				for (field in fields) {
+					if (field.field == "notices") {
+						if (notices != null) {
+							PluginErrors.OptionTwice.fail("`WordPress.plugin` sets `notices` twice", "notices", field.expr.pos);
+						}
+						notices = collectNotices(field.expr);
+					}
+				}
 				var blocks:Null<Array<Collected<PluginBlock>>> = null;
 				for (field in fields) {
 					if (field.field == "blocks") {
@@ -4024,7 +4140,8 @@ final class WordPress {
 					blocks: blocks == null ? [] : blocks,
 					editor: editor == null ? [] : editor,
 					lifecycle: lifecycle.value,
-					lifecycleCallbacks: lifecycle.callbacks
+					lifecycleCallbacks: lifecycle.callbacks,
+					notices: notices == null ? [] : notices
 				};
 			case EConst(CIdent("null")):
 				noOptions();
@@ -4054,7 +4171,8 @@ final class WordPress {
 				uninstall: null,
 				keepDataOnUninstall: false
 			},
-			lifecycleCallbacks: []
+			lifecycleCallbacks: [],
+			notices: []
 		};
 	}
 
@@ -4241,6 +4359,15 @@ final class WordPress {
 				if (owner != null && position != null) {
 					refuseGeneratedMethodName(owner, method, "a method that the generated PHP declares for the plugin's post types and taxonomies", position);
 				}
+			}
+		}
+		for (notice in options.notices) {
+			final method = PhpTargetRules.noticeMethod(notice.value.message.methodName);
+			final owner = owners.get(PhpTargetRules.adapterMethodKey(method));
+			if (owner != null) {
+				refuseGeneratedMethodName(owner, method,
+					"the method that the generated PHP declares to show the admin notice of `" + qualified(notice.value.message) + "`",
+					positions.get(PhpTargetRules.adapterMethodKey(method)) ?? notice.position);
 			}
 		}
 		for (block in options.blocks) {
@@ -4819,34 +4946,15 @@ final class WordPress {
 				+ "`, converts a value to `Capability`, which would admit any capability name",
 				example, castAt);
 		}
-		final typed = Context.typeExpr({expr: ECheckType(expression, macro :wordpresshx.WordPress.Capability), pos: expression.pos});
-		final constant = constantString(typed);
-		final name = if (constant != null && capabilityConstants().exists(constant)) {
-			constant;
-		} else {
-			switch unwrap(typed).expr {
-				case TCall({expr: TField(_, FStatic(owner, method))}, [custom])
-					if (isApiType(owner.get().module, owner.get().name, "Capability_Impl_") && method.get().name == "custom"):
-					final literal = constantString(custom);
-					if (literal == null) {
-						PluginErrors.NotStringLiteral.fail("The `Capability.custom` name of `" + field + "` is not a string literal",
-							"Capability.custom(\"manage_tasks\")", custom.pos);
-					}
-					if (!RestRules.validCapability(literal)) {
-						PluginErrors.InvalidCapabilityName.fail("`Capability.custom` names `" + PluginError.quote(literal) + "`, which "
-							+ capabilityRule(literal), suggestedCapability(literal),
-							expression.pos);
-					}
-					literal;
-				case _:
-					PluginErrors.AuthCapabilityNotInPlace.fail("The `auth` capability of `"
-						+ field
-						+ "` is `"
-						+ written
-						+ "`, not a `Capability` constant or a `Capability.custom` call written in place",
-						example, expression.pos);
-			}
-		};
+		final name = capabilityInPlace(expression, "The `Capability.custom` name of `" + field + "`");
+		if (name == null) {
+			PluginErrors.AuthCapabilityNotInPlace.fail("The `auth` capability of `"
+				+ field
+				+ "` is `"
+				+ written
+				+ "`, not a `Capability` constant or a `Capability.custom` call written in place",
+				example, expression.pos);
+		}
 		final reason = switch RestRules.capabilityRefusal(name) {
 			case null: null;
 			case EveryUser: "which every user has, so it adds nothing to being allowed to edit the post";
@@ -4860,6 +4968,37 @@ final class WordPress {
 				field.substr(field.indexOf(".") + 1), expression.pos);
 		}
 		return name;
+	}
+
+	/**
+		The capability that `expression` writes in place, typed as a
+		`Capability`: the name of a `Capability` constant, or of a
+		`Capability.custom` call with a literal name that capability names
+		allow; null for any other expression. `customSubject` names a custom
+		name that is not a string literal, such as "The `Capability.custom`
+		name of `Task.estimate`". The caller refuses a type conversion first.
+	**/
+	static function capabilityInPlace(expression:Expr, customSubject:String):Null<String> {
+		final typed = Context.typeExpr({expr: ECheckType(expression, macro :wordpresshx.WordPress.Capability), pos: expression.pos});
+		final constant = constantString(typed);
+		if (constant != null && capabilityConstants().exists(constant)) {
+			return constant;
+		}
+		return switch unwrap(typed).expr {
+			case TCall({expr: TField(_, FStatic(owner, method))}, [custom])
+				if (isApiType(owner.get().module, owner.get().name, "Capability_Impl_") && method.get().name == "custom"):
+				final literal = constantString(custom);
+				if (literal == null) {
+					PluginErrors.NotStringLiteral.fail(customSubject + " is not a string literal", "Capability.custom(\"manage_tasks\")", custom.pos);
+				}
+				if (!RestRules.validCapability(literal)) {
+					PluginErrors.InvalidCapabilityName.fail("`Capability.custom` names `" + PluginError.quote(literal) + "`, which " + capabilityRule(literal),
+						suggestedCapability(literal),
+						expression.pos);
+				}
+				literal;
+			case _: null;
+		};
 	}
 
 	/** The metadata that a post meta field takes. */
@@ -5614,6 +5753,385 @@ final class WordPress {
 				case _:
 			}
 		}
+	}
+
+	/** An admin notice to show in a fix. */
+	static inline final NOTICE_EXAMPLE = "AdminNotice.of(Sync.missingKey, {type: Warning})";
+
+	/** The options of `AdminNotice.of`. */
+	static final NOTICE_OPTIONS = ["type", "dismissible", "capability", "screens"];
+
+	/** The names of the `NoticeType` constants, for a fix. */
+	static final NOTICE_TYPE_NAMES = ["Success", "Info", "Warning", "Error"];
+
+	/** Type each listed admin notice in source order; that order is the order in which WordPress shows them. */
+	static function collectNotices(expression:Expr):Array<Collected<PluginAdminNotice>> {
+		final entries = switch expression.expr {
+			case EArrayDecl(values): values;
+			case _:
+				final written = PluginError.quote(ExprTools.toString(expression));
+				PluginErrors.ListNotArrayLiteral.fail("`notices` is `" + written + "`, not an array literal", "notices", "notices: [" + NOTICE_EXAMPLE + "]",
+					expression.pos);
+		};
+		final notices:Array<Collected<PluginAdminNotice>> = [];
+		for (entry in entries) {
+			// One report for both refusals: an entry that is not such a call, and one that types without collecting exactly one.
+			final before = notices.length;
+			if (isCall(entry, "of")) {
+				noticeCollection = notices;
+				final typed = Context.typeExpr(entry);
+				noticeCollection = null;
+				if (notices.length == before + 1 && isMarker(typed, "AdminNoticeRegistration")) {
+					continue;
+				}
+			}
+			PluginErrors.ListEntryNotDeclaration.fail("`notices` entry `" + PluginError.quote(ExprTools.toString(entry)) + "` is not an `AdminNotice.of` call",
+				NOTICE_EXAMPLE, entry.pos);
+		}
+		return notices;
+	}
+
+	/**
+		One `AdminNotice.of` call: the message function and the options, each
+		checked where it is written. The notice's HTML id and generated
+		method come from the function's name (`PluginPlanRules.noticeId`,
+		`PhpTargetRules.noticeMethod`), so two notices may not have functions
+		of one name.
+	**/
+	public static function collectNotice(messageExpr:Null<Expr>, options:Null<Expr>):Expr {
+		if (isDisplayRequest()) {
+			return displayed([messageExpr].concat(displayedNoticeOptions(options)), macro wordpresshx.WordPress.AdminNoticeRegistration.collected);
+		}
+		final position = Context.currentPos();
+		final notices = noticeCollection;
+		if (notices == null) {
+			PluginErrors.DeclarationOutsideList.fail("`AdminNotice.of` is called outside the `notices` of `WordPress.plugin`, so it adds no notice",
+				"AdminNotice.of", "notices", position);
+		}
+		refuseEmptyCall("AdminNotice.of", [messageExpr, options], NOTICE_EXAMPLE);
+		final message = noticeMessage(messageExpr);
+		final display = qualified(message);
+		final written = PluginError.quote(ExprTools.toString(messageExpr));
+		for (existing in notices) {
+			if (qualified(existing.value.message) == display) {
+				PluginErrors.NoticeListedTwice.fail("The message function `"
+					+ display
+					+ "` is listed twice in `notices`, and each message function is one notice", written, messageExpr.pos);
+			}
+		}
+		final pluginSlug = requiredDefine("wordpress-hx-project-id", position);
+		final id = PluginPlanRules.noticeId(pluginSlug, message.methodName);
+		if (!PluginPlanRules.validNoticeId(id)) {
+			final problem = "The message function `" + display + "` has no letter or digit in its name, which gives the admin notice its HTML id";
+			PluginErrors.NoticeNameless.fail(problem, display, lowerFirst(simpleName(message.className)) + "Notice", messageExpr.pos);
+		}
+		for (existing in notices) {
+			if (PluginPlanRules.noticeId(pluginSlug, existing.value.message.methodName) == id) {
+				final other = qualified(existing.value.message);
+				final renamed = lowerFirst(simpleName(message.className)) + upperFirst(message.methodName);
+				PluginErrors.NoticeIdTwice.fail("The message functions `" + other + "` and `" + display + "` both give their admin notices the HTML id `"
+					+ id + "`", display, renamed,
+					messageExpr.pos);
+			}
+		}
+		final values = new Map<String, Expr>();
+		if (options != null && !isNullLiteral(options)) {
+			switch options.expr {
+				case EObjectDecl(fields):
+					for (field in fields) {
+						if (NOTICE_OPTIONS.indexOf(field.field) < 0) {
+							PluginErrors.UnknownOption.fail("`AdminNotice.of` has no option `" + field.field + "`", field.field,
+								PluginError.optionChoice(field.field, NOTICE_OPTIONS, "AdminNotice.of"), field.expr.pos);
+						}
+						if (values.exists(field.field)) {
+							PluginErrors.OptionTwice.fail("`AdminNotice.of` sets `" + field.field + "` twice", field.field, field.expr.pos);
+						}
+						values.set(field.field, field.expr);
+					}
+				case _:
+					PluginErrors.OptionsNotObject.fail("`AdminNotice.of` options are `" + PluginError.quote(ExprTools.toString(options))
+						+ "`, not an object literal",
+						"AdminNotice.of(" + written + ", {type: Warning})", options.pos);
+			}
+		}
+		final typeExpr = values.get("type");
+		final dismissibleExpr = values.get("dismissible");
+		final capabilityExpr = values.get("capability");
+		final screensExpr = values.get("screens");
+		notices.push({
+			value: {
+				message: message,
+				type: typeExpr == null ? NoticeInfo : noticeType(typeExpr),
+				dismissible: dismissibleExpr == null ? false : noticeFlag(dismissibleExpr),
+				capability: capabilityExpr == null ? null : noticeCapability(capabilityExpr),
+				screens: screensExpr == null ? [] : noticeScreens(screensExpr),
+				location: sourceLocation(position)
+			},
+			position: messageExpr.pos
+		});
+		return macro wordpresshx.WordPress.AdminNoticeRegistration.collected;
+	}
+
+	/**
+		A notice's message function: a public static function that takes only
+		settings classes of the plugin and returns the message. In the markup
+		package it returns exactly `ServerMarkup`, which the notice prints as
+		HTML as it is; elsewhere exactly `String`, which the notice escapes.
+		This stock compile sees only the signature of a markup function; the
+		reflaxe.php compile of the package checks it again
+		(checkMarkupCallbacks), and the private compile checks a text
+		function (checkPrivateCallbacks).
+	**/
+	static function noticeMessage(expression:Expr):PluginHookCallback {
+		final role = "`AdminNotice.of` message function";
+		final method = staticMethod(expression, role);
+		final subject = role + " `" + method.display + "`";
+		final markupLane = inMarkupPackage(method.className);
+		final pack = markupPackage() ?? defaultMarkupPackage();
+		final returned = PluginError.typeText(method.result);
+		if (markupLane && !exactly(method.result, isServerMarkup)) {
+			PluginErrors.MarkupResultType.fail(subject + " is in the markup package `" + pack + "` but returns `" + returned
+				+ "`, and the notice prints its message as HTML as it is",
+				method.display, expression.pos);
+		}
+		if (!markupLane && isServerMarkup(method.result)) {
+			PluginErrors.MarkupOutsidePackage.fail(subject + " returns `ServerMarkup`, but is outside the markup package", method.display, pack,
+				expression.pos);
+		}
+		if (!markupLane && !exactly(method.result, isString)) {
+			PluginErrors.NoticeTextResult.fail(subject + " returns `" + returned + "`, but a message function outside the markup package returns text",
+				method.display, pack, expression.pos);
+		}
+		for (argument in method.arguments) {
+			if (!isObjectType(argument.t)) {
+				PluginErrors.TooManyParameters.fail(subject
+					+ " takes `"
+					+ argument.name
+					+ ":"
+					+ PluginError.typeText(argument.t)
+					+ "`, but the notice passes its message function only settings objects",
+					"`"
+					+ argument.name
+					+ "`", method.display, expression.pos);
+			}
+		}
+		return {
+			className: method.className,
+			methodName: method.methodName,
+			parameters: [],
+			settings: settingsParameters(method.arguments, role, method.display, "nothing", expression.pos),
+			returnType: markupLane ? HookMarkup : HookString,
+			location: method.location
+		};
+	}
+
+	/**
+		A notice's `type`: a `NoticeType` constant, typed where it is written
+		so that `Warning` names the constant even where a class of that name
+		is imported.
+	**/
+	static function noticeType(expression:Expr):PluginNoticeType {
+		final shown = PluginError.quote(ExprTools.toString(expression));
+		final castAt = castPosition(expression);
+		final typed = castAt == null ?try {
+			Context.typeExpr(macro @:pos(expression.pos) ($expression : wordpresshx.NoticeType));
+		} catch (error:haxe.macro.Expr.Error) {
+			null;
+		} : null;
+		final value = typed == null ? null : constantString(typed);
+		final type = value == null ? null : Lambda.find(PluginNoticeType.ALL, candidate -> (candidate : String) == value);
+		if (type != null) {
+			return type;
+		}
+		return switch expression.expr {
+			// A name that is no constant is reported with the constant it most likely means.
+			case EConst(CIdent(name)) if (castAt == null && NOTICE_TYPE_NAMES.indexOf(name) < 0):
+				PluginErrors.UnknownNoticeType.fail("`AdminNotice.of` `type` names `" + name + "`, which is not a `NoticeType` constant", name,
+					PluginError.nameChoice(name, NOTICE_TYPE_NAMES), expression.pos);
+			case _:
+				final written = switch expression.expr {
+					case EConst(CString(text, _)): Lambda.find(NOTICE_TYPE_NAMES, name -> name.toLowerCase() == text);
+					case _: null;
+				};
+				PluginErrors.NoticeTypeNotInPlace.fail("`AdminNotice.of` `type` `" + shown + "` is not a `NoticeType` constant written in the call",
+					written ?? "Warning", castAt == null ? expression.pos : castAt);
+		};
+	}
+
+	/** A notice's `dismissible`: the literal `true` or `false`. */
+	static function noticeFlag(expression:Expr):Bool {
+		return switch expression.expr {
+			case EConst(CIdent("true")): true;
+			case EConst(CIdent("false")): false;
+			case _:
+				PluginErrors.NoticeFlagNotLiteral.fail("`AdminNotice.of` `dismissible` is `" + PluginError.quote(ExprTools.toString(expression))
+					+ "`, not the literal `true` or `false`",
+					expression.pos);
+		};
+	}
+
+	/**
+		A notice's `capability`: a `Capability` constant or a
+		`Capability.custom` call with a literal name, written in place, that
+		some users have and that WordPress checks without an object.
+	**/
+	static function noticeCapability(expression:Expr):String {
+		final written = PluginError.quote(ExprTools.toString(expression));
+		final castAt = castPosition(expression);
+		if (castAt != null) {
+			PluginErrors.NoticeCapabilityNotInPlace.fail("`AdminNotice.of` `capability` `"
+				+ written
+				+ "` converts a value to `Capability`, which would admit any capability name", castAt);
+		}
+		final name = capabilityInPlace(expression, "The `Capability.custom` name of `AdminNotice.of` `capability`");
+		if (name == null) {
+			PluginErrors.NoticeCapabilityNotInPlace.fail("`AdminNotice.of` `capability` is `"
+				+ written
+				+ "`, not a `Capability` constant or a `Capability.custom` call written in the call",
+				expression.pos);
+		}
+		final reason = switch RestRules.capabilityRefusal(name) {
+			case null: null;
+			case EveryUser: "which every user has";
+			case NoUser: "which no user has, so nobody would see the notice";
+			case ObjectCapability | PrimitiveWithoutObject(_) if (~/post|page|block|template/.match(name)):
+				"which is about one post, and a notice names no post";
+			case ObjectCapability | PrimitiveWithoutObject(_): "which is about one user, comment, term or plugin, and a notice names none";
+		};
+		if (reason != null) {
+			PluginErrors.NoticeCapabilityRefused.fail("`AdminNotice.of` `capability` is `" + name + "`, " + reason, expression.pos);
+		}
+		return name;
+	}
+
+	/**
+		A notice's `screens`: an array literal of `AdminScreen` constants and
+		settings classes that `WordPress.plugin` lists, each written directly
+		and once; their screen IDs in order.
+	**/
+	static function noticeScreens(expression:Expr):Array<String> {
+		final example = "screens: [Dashboard" + (declaredPages.length > 0 ? ", " + simpleName(declaredPages[0].className) : "") + "]";
+		final entries = switch expression.expr {
+			case EArrayDecl(values): values;
+			case _:
+				PluginErrors.ScreensNotListed.fail("`AdminNotice.of` `screens` is `" + PluginError.quote(ExprTools.toString(expression))
+					+ "`, not an array literal", example, expression.pos);
+		};
+		if (entries.length == 0) {
+			PluginErrors.ScreensEmpty.fail("`AdminNotice.of` `screens` is empty, so the notice would show on no screen", expression.pos);
+		}
+		final screens:Array<String> = [];
+		for (entry in entries) {
+			final shown = PluginError.quote(ExprTools.toString(entry));
+			final screen = noticeScreen(entry, shown);
+			if (screens.indexOf(screen) >= 0) {
+				PluginErrors.ScreenTwice.fail("`AdminNotice.of` `screens` names `" + shown + "` twice", shown, entry.pos);
+			}
+			screens.push(screen);
+		}
+		return screens;
+	}
+
+	/**
+		The screen ID that one `screens` entry names: `dashboard` or
+		`plugins` for an `AdminScreen` constant, or `settings_page_<slug>`
+		for a settings class that `WordPress.plugin` lists.
+	**/
+	static function noticeScreen(entry:Expr, shown:String):String {
+		final choices = ["`Dashboard`", "`Plugins`"].concat([for (page in declaredPages) "`" + simpleName(page.className) + "`"]);
+		final choice = listed(choices, "or");
+		final castAt = castPosition(entry);
+		if (castAt != null) {
+			PluginErrors.UnknownScreen.fail("`AdminNotice.of` screen `" + shown + "` converts a value, which could name any screen", shown, choice, castAt);
+		}
+		switch entry.expr {
+			case EConst(CString(value, _)):
+				final constant = ["dashboard" => "`Dashboard`", "plugins" => "`Plugins`"].get(value);
+				PluginErrors.UnknownScreen.fail("`AdminNotice.of` screen `" + shown + "` names a screen by string", shown, constant ?? choice, entry.pos);
+			case _:
+		}
+		final asCore = try {
+			Context.typeExpr(macro @:pos(entry.pos) ($entry : wordpresshx.AdminScreen));
+		} catch (error:haxe.macro.Expr.Error) {
+			null;
+		};
+		final core = asCore == null ? null : constantString(asCore);
+		final asClass = try {
+			Context.typeExpr(entry);
+		} catch (error:haxe.macro.Expr.Error) {
+			null;
+		};
+		final listedClass = switch asClass == null ? null : unwrap(asClass).expr {
+			case TTypeExpr(TClassDecl(reference)):
+				final className = reference.get().pack.concat([reference.get().name]).join(".");
+				Lambda.exists(declaredPages, page -> page.className == className) ? className : null;
+			case _: null;
+		};
+		if (core != null && PluginPlanRules.CORE_NOTICE_SCREENS.indexOf(core) >= 0) {
+			// With `AdminScreen` expected, Haxe reads `Dashboard` and `Plugins` as its constants even where a class of that
+			// name is in scope, so a settings class of that name would silently name WordPress's screen.
+			if (listedClass != null) {
+				final constant = core == "dashboard" ? "Dashboard" : "Plugins";
+				final problem = "`AdminNotice.of` screen `" + shown + "` names both WordPress's screen and the settings class `" + listedClass + "`";
+				final either = "`wordpresshx.AdminScreen." + constant + "` or `" + listedClass + "`";
+				PluginErrors.ScreenNameAmbiguous.fail(problem, shown, either, entry.pos);
+			}
+			return core;
+		}
+		switch asClass == null ? null : unwrap(asClass).expr {
+			case TTypeExpr(TClassDecl(reference)):
+				final className = reference.get().pack.concat([reference.get().name]).join(".");
+				final page = Lambda.find(declaredPages, candidate -> candidate.className == className);
+				if (page == null) {
+					final problem = "`AdminNotice.of` screen `"
+						+ shown
+						+ "` names the class `"
+						+ className
+						+ "`, which `settings` of `WordPress.plugin` does not list as a settings class";
+					PluginErrors.ScreenClassNotListed.fail(problem, reference.get().name, entry.pos);
+				}
+				return PluginPlanRules.settingsScreen(page.slug);
+			case _:
+		}
+		return PluginErrors.UnknownScreen.fail("`AdminNotice.of` screen `" + shown + "` is not `Dashboard`, `Plugins` or a settings class of the plugin",
+			shown, choice, entry.pos);
+	}
+
+	/**
+		The option values of an `AdminNotice.of` call in a display request,
+		each with the type that a build gives it, so that `type: Warning`,
+		`capability: ManageOptions` and `screens: [Dashboard]` resolve as
+		they do in a build. A settings class in `screens` is typed as it is
+		written.
+	**/
+	static function displayedNoticeOptions(options:Null<Expr>):Array<Null<Expr>> {
+		final fields = switch options == null ? null : options.expr {
+			case EObjectDecl(fields): fields;
+			case EDisplay({expr: EObjectDecl(fields)}, _) | EParenthesis({expr: EObjectDecl(fields)}): fields;
+			case _: return [options];
+		};
+		final values:Array<Null<Expr>> = [];
+		for (field in fields) {
+			final value = field.expr;
+			switch [field.field, value.expr] {
+				case ["type", _]:
+					values.push(macro @:pos(value.pos) ($value : wordpresshx.NoticeType));
+				case ["capability", _]:
+					values.push(macro @:pos(value.pos) ($value : wordpresshx.WordPress.Capability));
+				case ["screens", EArrayDecl(entries)]:
+					for (entry in entries) {
+						// The request's cursor is an `EDisplay` around the name it is on.
+						values.push(switch entry.expr {
+							case EConst(CIdent("Dashboard" | "Plugins")) | EDisplay({expr: EConst(CIdent("Dashboard" | "Plugins"))}, _):
+								macro @:pos(entry.pos) ($entry : wordpresshx.AdminScreen);
+							case _: entry;
+						});
+					}
+				case _:
+					values.push(value);
+			}
+		}
+		return values;
 	}
 
 	/** A settings page to show in a fix. */
@@ -9265,8 +9783,9 @@ final class WordPress {
 	/**
 		Check, inside the reflaxe.php compile of the markup package, every
 		function that generated PHP calls: the hook callbacks the plugin plan
-		wires to the package, the render function of each dynamic block, and
-		the intro of each settings page. The plan comes from the stock compile,
+		wires to the package, the render function of each dynamic block, the
+		intro of each settings page, and the message function of each admin
+		notice in the package. The plan comes from the stock compile,
 		which saw only signatures (and a project macro can rewrite it). The generated PHP
 		returns or prints each function's result as is, so each must exist
 		here as a public static method that returns exactly ServerMarkup and
@@ -9278,9 +9797,11 @@ final class WordPress {
 		`wordpress-hx-block-renders` lists render functions as
 		`<block name>=<class>.<method>(...)`, where the parameters are the
 		attributes record, typed with the block's attributes class, and then
-		the settings classes the plan records for it; and
+		the settings classes the plan records for it;
 		`wordpress-hx-settings-intros` lists
-		intros as `<page slug>=<class>.<method>(<name>:<settings class>)`.
+		intros as `<page slug>=<class>.<method>(<name>:<settings class>)`; and
+		`wordpress-hx-notice-messages` lists notice message functions as
+		`<class>.<method>(<name>:<settings class>,...)`.
 		Entries are separated by `;`.
 
 		Each render function also gets the block wrapper rule
@@ -9307,12 +9828,13 @@ final class WordPress {
 					// The block name and the method are checked identifiers, so they need no escaping in the metadata.
 					Compiler.addMetadata("@:build(wordpresshx._internal.BlockWrapperRoot.check(\"" + render.methodName + "\", \"" + block + "\"))",
 						render.className);
-				case HookCaller | SettingsPageCaller(_):
+				case HookCaller | SettingsPageCaller(_) | NoticeCaller:
 			}
 		}
 		final intros = plannedMarkupFunctions("wordpress-hx-settings-intros", PluginPlanRules.validSlug, slug -> SettingsPageCaller(slug), false);
+		final notices = plannedMarkupFunctions("wordpress-hx-notice-messages", null, _ -> NoticeCaller, false);
 		final loaded = plannedLoaded();
-		final planned = hooks.concat([for (entry in renders.concat(intros)) withLoaded(entry, loaded)]);
+		final planned = hooks.concat(notices).concat([for (entry in renders.concat(intros)) withLoaded(entry, loaded)]);
 		for (key in loaded.keys()) {
 			if (!Lambda.exists(planned, entry -> entry.loaded != null && loadedKey(entry.caller) == key)) {
 				PluginErrors.WordPressHxDefect.fatal("wphx gave Haxe the result of a loader for `" + PluginError.quote(key)
@@ -9422,7 +9944,7 @@ final class WordPress {
 
 	static function loadedKey(caller:MarkupCaller):String {
 		return switch caller {
-			case HookCaller: "";
+			case HookCaller | NoticeCaller: "";
 			case BlockCaller(block): "block:" + block;
 			case SettingsPageCaller(slug): "intro:" + slug;
 		};
@@ -9770,6 +10292,7 @@ final class WordPress {
 			case HookCaller: "The plugin plan has the hook callback " + signature;
 			case BlockCaller(block): "The plugin plan renders the block `" + block + "` with " + signature;
 			case SettingsPageCaller(slug): "The plugin plan prints the intro of the settings page `" + slug + "` with " + signature;
+			case NoticeCaller: "The plugin plan shows the admin notice whose message is " + signature;
 		};
 		final display = className + "." + methodName;
 		var owner:Null<ClassType> = null;
@@ -10823,6 +11346,7 @@ final class WordPress {
 			"settings",
 			"postTypes",
 			"taxonomies",
+			"notices",
 			"hooks",
 			"routes",
 			"blocks",

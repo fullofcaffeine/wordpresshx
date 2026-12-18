@@ -364,9 +364,9 @@ jobs:
       - name: Test typed internationalization and deterministic locale artifacts
         if: matrix.lane == 'plugins-rest-settings'
         run: bash packages/gutenberg/scripts/test-i18n.sh --skip-wordpress
-      - name: Test plugin block and markup lanes
+      - name: Test plugin block, markup and post query lanes
         if: matrix.lane == 'plugins-blocks-markup'
-        run: bash scripts/scaffold/test-production.sh blocks markup
+        run: bash scripts/scaffold/test-production.sh blocks markup queries
 
       # dev lanes: checks of wphx dev that need no Docker. Each lane builds
       # wphx once with the README's build command. The scripts run wphx from

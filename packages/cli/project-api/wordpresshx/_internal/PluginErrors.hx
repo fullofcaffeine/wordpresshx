@@ -15,7 +15,8 @@ import wordpresshx._internal.PluginError.PluginError2;
 	  declaration shares (options, literals, callbacks, the plugin plan);
 	- `WPHX71nn`: hooks;
 	- `WPHX72nn`: REST routes;
-	- `WPHX73nn`: settings pages;
+	- `WPHX73nn`: settings pages (`7300`-`7349`), and admin notices
+	  (`7350`-`7399`);
 	- `WPHX74nn`: blocks, and the root element of a dynamic block's markup;
 	- `WPHX75nn`: loaders;
 	- `WPHX76nn`: editor entries and browser code;
@@ -243,7 +244,8 @@ final class PluginErrors {
 		"The default of a field of a settings class, a block's attributes or context class, or a post type class is not a literal or an inline constant",
 		"Write the default of `{field}` as a literal, such as `{example}`");
 
-	public static final MarkupResultType = entry1("WPHX7059", "A render function or a settings page intro returns another type than exactly `ServerMarkup`",
+	public static final MarkupResultType = entry1("WPHX7059",
+		"A render function, a settings page intro or an admin notice's message function in the markup package returns another type than exactly `ServerMarkup`",
 		"Change the return type of `{function}` to `ServerMarkup`");
 
 	public static final OptionMissing = entry2("WPHX7060",
@@ -549,6 +551,56 @@ final class PluginErrors {
 
 	public static final SettingsClassTwice = entry2("WPHX7326", "A callback takes one settings class twice", "Remove `{parameter}` from `{callback}`");
 
+	// WPHX7350-7399: admin notices.
+	public static final NoticeListedTwice = entry1("WPHX7351", "One message function is listed twice in `notices`",
+		"Remove the second `AdminNotice.of({function})`, and add its screens to the first one's `screens`");
+
+	public static final NoticeTextResult = entry2("WPHX7352",
+		"An admin notice's message function outside the markup package returns another type than exactly `String`",
+		"Change the return type of `{function}` to `String`, or move it into `{markup}` and return `ServerMarkup`");
+
+	public static final UnknownNoticeType = entry2("WPHX7353", "An admin notice's `type` names a type that `NoticeType` does not have",
+		"Rename `{name}` to {choice}");
+
+	public static final NoticeTypeNotInPlace = entry1("WPHX7354", "An admin notice's `type` is not a `NoticeType` constant written in the call",
+		"Write the type as a constant in the call, such as `type: {constant}`");
+
+	public static final NoticeFlagNotLiteral = entry0("WPHX7355", "An admin notice's `dismissible` is not the literal `true` or `false`",
+		"Write `dismissible: true` or `dismissible: false`");
+
+	public static final NoticeCapabilityNotInPlace = entry0("WPHX7356",
+		"An admin notice's `capability` is not a `Capability` constant or a `Capability.custom` call written in the call",
+		"Write the capability in the call, such as `capability: ManageOptions`");
+
+	public static final NoticeCapabilityRefused = entry0("WPHX7357",
+		"An admin notice's `capability` is one that every user has, that no user has, or one that is about one post or user",
+		"Give the notice a capability that some users have and that is not about one post or user, such as `capability: ManageOptions`, or remove `capability` to show it to every user");
+
+	public static final ScreensNotListed = entry1("WPHX7358", "An admin notice's `screens` is not an array literal",
+		"Write `screens` as an array literal, such as `{example}`");
+
+	public static final UnknownScreen = entry2("WPHX7359",
+		"An admin notice's screen is a string, a type conversion or another expression instead of `Dashboard`, `Plugins` or a settings class written directly",
+		"Replace `{screen}` with {choice}");
+
+	public static final ScreenTwice = entry1("WPHX7360", "An admin notice's `screens` names one screen twice", "Remove the second `{screen}`");
+
+	public static final ScreensEmpty = entry0("WPHX7361", "An admin notice's `screens` is empty, so the notice would show on no screen",
+		"Name a screen, such as `screens: [Dashboard]`, or remove `screens` to show the notice on every admin screen");
+
+	public static final NoticeNameless = entry2("WPHX7362", "An admin notice's message function has no letter or digit in its name",
+		"Rename `{function}`, such as to `{name}`");
+
+	public static final NoticeIdTwice = entry2("WPHX7363",
+		"Two message functions give their notices the same HTML id, as `greetingNotice` and `greeting_notice` do", "Rename `{function}`, such as to `{name}`");
+
+	public static final ScreenClassNotListed = entry1("WPHX7364",
+		"An admin notice's screen names a class that `settings` of `WordPress.plugin` does not list", "Add `SettingsPage.of({class})` to `settings`");
+
+	public static final ScreenNameAmbiguous = entry2("WPHX7365",
+		"A settings class named `Dashboard` or `Plugins` is written in `screens` by a name that also names WordPress's own screen",
+		"Replace `{screen}` with {choice}");
+
 	// WPHX74nn: blocks, and the root element of a dynamic block's markup.
 	public static final BlockRootNotOneElement = entry0("WPHX7401", "A dynamic block's render function returns something other than one element",
 		"Wrap what this `return` gives in one element, such as `<section>...</section>`, or return `Markup.empty()` to render nothing");
@@ -812,6 +864,34 @@ final class PluginErrors {
 	public static final SidebarPostTypeAlias = entry2("WPHX7983",
 		"A sidebar's post type reference, or the `PostTypes.of` call of its post type, names the class by another name than its own, which the separately compiled editor script cannot match",
 		"Replace {name} with `{class}`");
+
+	public static final MetaFilterUnknownField = entry2("WPHX7984", "A post query's `meta` names a field that the post type class does not have",
+		"Rename `{field}` to {choice}, or remove it");
+
+	public static final MetaFilterFieldCount = entry1("WPHX7985", "A post query's `meta` does not name exactly one post meta field",
+		"Keep one field in `meta`, such as `{example}`");
+
+	public static final MetaFilterWithoutMeta = entry0("WPHX7986",
+		"A post query sets `meta`, but its post type has no post meta: `Post`, `Page`, or a post type class without fields", "Remove `meta`");
+
+	public static final QueryFilterForm = entry2("WPHX7987", "A post query's `term` or `meta` is not an object literal of the fields it takes",
+		"Write `{option}` as an object literal, such as `{example}`");
+
+	public static final UnknownTaxonomyReference = entry2("WPHX7988",
+		"A taxonomy reference names a class that `taxonomies` of `WordPress.plugin` does not declare",
+		"Add `Taxonomies.of({class}, {postTypes: [{postType}]})` to `taxonomies`");
+
+	public static final TaxonomyNotAttached = entry2("WPHX7989", "A taxonomy reference names a taxonomy that is not attached to the post type that is read",
+		"Add `{postType}` to the `postTypes` of `Taxonomies.of({class})`");
+
+	public static final TaxonomyReferenceForm = entry1("WPHX7990", "A taxonomy reference is a string, a constant or a conversion, not a taxonomy class name",
+		"Replace it with {choice}");
+
+	public static final TermsPostNotRead = entry0("WPHX7991", "The post of `Terms.forPost` is not a post record that `Posts.find` or `Posts.list` returns",
+		"Pass a post that `Posts.find` or `Posts.list` returned, a `PostOf<T>` or a `Post`");
+
+	public static final TermFilterWithoutSlug = entry1("WPHX7992", "A post query's `term` names a taxonomy but no `slug`",
+		"Add `slug` to `term`, such as `{example}`");
 
 	static function entry0(code:String, summary:String, fix:String):PluginError0 {
 		final error = new PluginError0(code, summary, fix);

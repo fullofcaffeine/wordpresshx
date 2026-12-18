@@ -2,9 +2,11 @@
 """Check wordpresshx.api, the typed WordPress API for plugin code.
 
 The API lives in project-api/wordpresshx/api/. Its public modules (Posts,
-Post, PostQuery, PostType, PostStatus, SiteInfo) use only Haxe types; the PHP
-backend is in wordpresshx.api._php, compiled only for the PHP target. This
-script checks, with fixtures in test/wordpress-api/:
+Post, PostQuery, PostType, PostStatus, SiteInfo, and for the plugin's own
+post types PostOf, PostList, PostListOptions, PostOrderBy, SortOrder, Term
+and Terms) use only Haxe types; the PHP backend is in wordpresshx.api._php,
+compiled only for the PHP target. This script checks, with fixtures in
+test/wordpress-api/:
 
 1. Backend neutrality. Every public module types for the Haxe interpreter,
    where Haxe refuses the `php` package and the `#if php` backend does not
@@ -33,10 +35,18 @@ script checks, with fixtures in test/wordpress-api/:
    statuses, and drafts the user may or may not read. Its output and the
    calls it makes are written below by hand. It runs on the host's PHP and
    in the pinned PHP 7.4 and 8.4 images (docker/images.lock.json); a PHP
-   notice or warning fails it.
+   notice or warning fails it. apitest.Reads, which it calls, reads the
+   post type class apitest.Task and the taxonomy apitest.Topic with
+   Posts.find, Posts.list and Terms.forPost, compiled with the plan's post
+   types and taxonomies of planned-content.txt, as wphx compiles the private
+   runtime; the WP_Query arguments of each option are written by hand below.
+6. Plans that differ from the source. apitest.PlannedRead is compiled for
+   PHP with each plan of test/wordpress-api/planned, and with none; each
+   fails at the read, by line, source text and message.
 
-test-first-vertical.py checks the same API in WordPress 7.0, through the
-Recipe Cards routes.
+test-first-vertical.py checks the older reads in WordPress 7.0, through the
+Recipe Cards routes, and scripts/scaffold/test-plugin-queries.py the reads of
+a post type class.
 """
 
 from __future__ import annotations
@@ -129,6 +139,56 @@ EXPECTED_OUTPUT = [
     "name: Harness & <Co>",
     "description: ",
     "heading: Harness & <Co>: ",
+] + [
+    # apitest.Reads: Posts.find, Posts.list and Terms.forPost against the same stand-ins, derived by
+    # hand from harness.php and the rules in PostOf, PhpTypedReads and TypedReads. A task prints as
+    # id|status|title|slug|link|dateGmt|due|done|estimate|pinned; the defaults are "", false, 1, true.
+    # - find 50: every value stored in its canonical form; the date is post_date_gmt in core REST's form.
+    "find 50: 50|publish|Write <b>docs</b>|write-docs|https://example.test/?p=50|2026-12-18T09:30:00|Friday|true|42|false",
+    # - find 51: a post of another type; 52: a draft the user may not read; 55: trashed; 0: not positive.
+    "find 51: null",
+    "find 52: null",
+    # - find 53: a readable draft without a date of its own (get_gmt_from_date of its local date), whose
+    #   values have other forms: an array, 'yes', '042' and 'true' read as the defaults.
+    "find 53: 53|draft|Mine|mine|https://example.test/?p=53|2026-12-18T09:30:00|soon|false|1|true",
+    # - find 54: no link (get_permalink false) and no date; no due row; true, the int 5 and the int 0.
+    "find 54: 54|publish|No link|no-link|||soon|true|5|false",
+    "find 55: null",
+    "find 0: null",
+    # - list default: 56 has a link of the wrong type, '' for false, '-7' and the int 1 for true; 57 has
+    #   no date, the int 1 for true, an int outside Haxe's Int and false. The post, the plain object and
+    #   the unreadable draft 61 are left out; found_posts 5 fills 3 pages of the 2 posts that a
+    #   pre_get_posts action made the page size, as core REST counts them.
+    "list default: [56|publish|Fifty-six|fifty-six||2026-12-01T08:00:00|x|false|-7|true, "
+    "57|publish|Fifty-seven|fifty-seven|https://example.test/?p=57|||true|1|false] 5/3",
+    # - list draft: posts that are not an array read as none; page 1 is not counted again.
+    "list draft: [] 0/0",
+    # - list past the end: page 3 is empty, and the count without the page finds 2 posts, 2 pages of 1.
+    "list past the end: [] 2/2",
+    # - list pinned: found_posts outside Haxe's Int reads as 0; '0' and '' are false, '2147483647' is the largest Int.
+    "list pinned: [58|publish|Fifty-eight|fifty-eight|https://example.test/?p=58|2026-12-02T10:00:00|Friday|false|2147483647|false] 0/0",
+    # - list due: a date mysql_to_rfc3339 refuses reads as ""; '+5' is not canonical; no pinned row; a
+    #   page size '3' in query_vars is not an int, so 11 posts are 2 pages of the 10 asked for.
+    "list due: [59|publish|Fifty-nine|fifty-nine|https://example.test/?p=59|| Friday|false|1|true] 11/2",
+    # - list empty slug: "" is no term filter, as null is: no tax_query, and the taxonomy is not looked up.
+    "list empty slug: [] 0/0",
+    # - Before init: the post type api_test_note and the taxonomy api_test_label are not registered, so
+    #   nothing is read. A visitor's list of pending posts is empty without a query.
+    "find note: null",
+    "list note: 0 0/0",
+    "list label: [] 0/0",
+    "list visitor pending: [] 0/0",
+    # - list post: the page 6 is of another type; the private 9 is readable; 3 posts are 2 pages of 2.
+    "list post: [3|post, 9|post] 3/2",
+    "find post 7: Seven",
+    "find page 7: null",
+    # - terms 50: the plain object is not a WP_Term, '7' is not an int id, an array name reads as "" and
+    #   a string parent as 0. 54: false is no terms; 53: a WP_Error; 52: no post; 7: not an array.
+    "terms 50: [5|Kitchen &amp; bath|kitchen|0, 6|Sub|sub|5, 8||x|0]",
+    "terms 54: []",
+    "terms 53: null",
+    "terms 52: null",
+    "terms post 7: []",
 ]
 
 
@@ -143,6 +203,144 @@ def query(post_type: str, status: str, number: str, perm: str | None = None) -> 
         args["perm"] = perm
     return ["get_posts", [args]]
 
+
+def task_query(**args: object) -> list[object]:
+    """The WP_Query of Posts.list for api_test_task: its arguments, with WordPress's own defaults written out."""
+    base: dict[str, object] = {
+        "post_type": "api_test_task",
+        "post_status": "publish",
+        "posts_per_page": 10,
+        "paged": 1,
+        "orderby": {"date": "DESC", "ID": "DESC"},
+        "ignore_sticky_posts": True,
+        "no_found_rows": False,
+        "suppress_filters": False,
+    }
+    base.update(args)
+    return ["WP_Query", [{key: value for key, value in base.items() if value is not None}]]
+
+
+def meta_reads(post_id: int) -> list[list[object]]:
+    """The four meta reads of one task, in the order of the class's fields."""
+    return [["get_metadata_raw", ["post", post_id, key, True]] for key in ("_api_test_due", "_api_test_done", "_api_test_estimate", "api_pinned")]
+
+
+def done_is(values: list[str], or_missing: bool) -> object:
+    clause = {"key": "_api_test_done", "value": values, "compare": "IN", "type": "BINARY"}
+    return {"relation": "OR", "0": clause, "1": {"key": "_api_test_done", "compare": "NOT EXISTS"}} if or_missing else [clause]
+
+
+TASK_TYPE = ["post_type_exists", ["api_test_task"]]
+TOPIC_TAXONOMY = ["taxonomy_exists", ["api_test_topic"]]
+USER = ["get_current_user_id", []]
+FIND_50 = [TASK_TYPE, ["get_post", [50]], ["get_permalink", [50]], ["mysql_to_rfc3339", ["2026-12-18 09:30:00"]], *meta_reads(50)]
+FIND_52 = [TASK_TYPE, ["get_post", [52]], ["current_user_can", ["read_post", 52]]]
+FIND_53 = [
+    TASK_TYPE,
+    ["get_post", [53]],
+    ["current_user_can", ["read_post", 53]],
+    ["get_permalink", [53]],
+    ["get_gmt_from_date", ["2026-12-18 03:30:00"]],
+    ["mysql_to_rfc3339", ["2026-12-18 09:30:00"]],
+    *meta_reads(53),
+]
+FIND_54 = [TASK_TYPE, ["get_post", [54]], ["get_permalink", [54]], *meta_reads(54)]
+PAST_THE_END = {
+    "post_status": "private",
+    "posts_per_page": 1,
+    "paged": 3,
+    "orderby": {"menu_order": "DESC", "ID": "DESC"},
+    "perm": "readable",
+    "meta_query": [{"key": "_api_test_estimate", "value": ["7"], "compare": "IN", "type": "BINARY"}],
+}
+
+# The calls of apitest.Reads, in order, after those of the other reads.
+EXPECTED_READ_CALLS = [
+    *FIND_50,
+    TASK_TYPE,
+    ["get_post", [51]],
+    *FIND_52,
+    *FIND_53,
+    *FIND_54,
+    TASK_TYPE,
+    ["get_post", [55]],
+    TASK_TYPE,
+    task_query(),
+    ["get_permalink", [56]],
+    ["mysql_to_rfc3339", ["2026-12-01 08:00:00"]],
+    *meta_reads(56),
+    ["get_permalink", [57]],
+    *meta_reads(57),
+    ["current_user_can", ["read_post", 61]],
+    TASK_TYPE,
+    TOPIC_TAXONOMY,
+    USER,
+    task_query(
+        post_status="draft",
+        posts_per_page=100,
+        orderby={"title": "ASC", "ID": "ASC"},
+        perm="editable",
+        s="soup",
+        tax_query=[{"taxonomy": "api_test_topic", "field": "slug", "terms": ["kitchen"]}],
+        # false is the default, so a task with no stored value matches too.
+        meta_query=done_is(["0", ""], True),
+    ),
+    TASK_TYPE,
+    USER,
+    task_query(**PAST_THE_END),
+    # The count: no page, only ids, one post per page, no caches (WP_REST_Posts_Controller::get_items).
+    task_query(**{**PAST_THE_END, "paged": None, "fields": "ids", "update_post_meta_cache": False, "update_post_term_cache": False}),
+    TASK_TYPE,
+    task_query(
+        meta_query={
+            "relation": "OR",
+            "0": {"key": "api_pinned", "value": ["1"], "compare": "IN", "type": "BINARY"},
+            "1": {"key": "api_pinned", "compare": "NOT EXISTS"},
+        }
+    ),
+    ["get_permalink", [58]],
+    ["mysql_to_rfc3339", ["2026-12-02 10:00:00"]],
+    *meta_reads(58),
+    # The value as it is written, with its space: WordPress trims a value compared with '=', not with IN.
+    TASK_TYPE,
+    task_query(paged=2, meta_query=[{"key": "_api_test_due", "value": [" Friday"], "compare": "IN", "type": "BINARY"}]),
+    ["get_permalink", [59]],
+    ["mysql_to_rfc3339", ["garbage"]],
+    *meta_reads(59),
+    TASK_TYPE,
+    task_query(posts_per_page=3),
+    ["post_type_exists", ["api_test_note"]],
+    ["post_type_exists", ["api_test_note"]],
+    TASK_TYPE,
+    ["taxonomy_exists", ["api_test_label"]],
+    TASK_TYPE,
+    USER,
+    ["post_type_exists", ["post"]],
+    TOPIC_TAXONOMY,
+    task_query(
+        post_type="post", posts_per_page=2, s="", tax_query=[{"taxonomy": "api_test_topic", "field": "slug", "terms": ["news"]}]
+    ),
+    ["current_user_can", ["read_post", 9]],
+    ["get_post", [7]],
+    ["get_post", [7]],
+    *FIND_50,
+    TOPIC_TAXONOMY,
+    ["get_post", [50]],
+    ["get_the_terms", [50, "api_test_topic"]],
+    *FIND_54,
+    TOPIC_TAXONOMY,
+    ["get_post", [54]],
+    ["get_the_terms", [54, "api_test_topic"]],
+    *FIND_53,
+    TOPIC_TAXONOMY,
+    ["get_post", [53]],
+    ["current_user_can", ["read_post", 53]],
+    ["get_the_terms", [53, "api_test_topic"]],
+    *FIND_52,
+    TOPIC_TAXONOMY,
+    ["get_post", [7]],
+    ["get_the_terms", [7, "api_test_topic"]],
+]
 
 # The WordPress calls, in order. current_user_can runs only for a post whose
 # type and status are allowed and whose status is not publish.
@@ -172,7 +370,60 @@ EXPECTED_CALLS = [
     ["get_option", ["blogdescription", ""]],
     ["get_option", ["blogname", ""]],
     ["get_option", ["blogdescription", ""]],
+    *EXPECTED_READ_CALLS,
 ]
+
+
+PLAN_FIX = (
+    "Fix: Remove any project macro or `#if` that changes `WordPress.plugin` or the functions it names between builds; if there is "
+    "none, report it at https://github.com/fullofcaffeine/wordpresshx/issues."
+)
+
+# The private PHP compile reads the post types and taxonomies of a read from the plan that wphx gives it
+# (TypedReadMacros), which must agree with the source. apitest.PlannedRead is compiled with each plan of
+# test/wordpress-api/planned, or with none: (plan, line, source text under the error, message).
+PRIVATE_CASES: dict[str, tuple[str | None, int, str, str]] = {
+    "no plan": (
+        None,
+        9,
+        "Task",
+        "WPHX7013: Haxe was started without `wordpress-hx-planned-content`, a value that wphx passes to it. Fix: Build the project with "
+        "`wphx build`, `wphx check` or `wphx test` instead of running `haxe` yourself.",
+    ),
+    "no post type": (
+        "no-task.txt",
+        9,
+        "Task",
+        f"WPHX7005: The plugin plan has no post type `apitest.Task`, which `Posts.find` post type `Task` reads. {PLAN_FIX}",
+    ),
+    "fewer fields": (
+        "fewer-fields.txt",
+        9,
+        "Task",
+        "WPHX7005: The plugin plan lists the post meta fields `due, done, estimate` of `apitest.Task`, but the class declares "
+        f"`due, done, estimate, pinned`. {PLAN_FIX}",
+    ),
+    "another default": (
+        "other-default.txt",
+        9,
+        "Task",
+        "WPHX7005: The plugin plan has the type and default `integer:2` for `apitest.Task.estimate`, but the class gives `integer:1`. "
+        f"{PLAN_FIX}",
+    ),
+    "another key": (
+        "other-key.txt",
+        9,
+        "Task",
+        "WPHX7005: The plugin plan has the meta key `_api_test_pinned` for `apitest.Task.pinned`, but the class gives `api_pinned`. "
+        f"{PLAN_FIX}",
+    ),
+    "no taxonomy": (
+        "no-topic.txt",
+        10,
+        "Topic",
+        f"WPHX7005: The plugin plan has no taxonomy `apitest.Topic`, which `Terms.forPost` taxonomy `Topic` reads. {PLAN_FIX}",
+    ),
+}
 
 
 def haxe(*arguments: str, cwd: Path = FIXTURES) -> subprocess.CompletedProcess[str]:
@@ -226,9 +477,15 @@ def check_neutrality(scratch: Path) -> int:
     return len(expected)
 
 
+# What wphx gives a compile of plugin code that reads post types: the project id, from which a post
+# type class's meta keys are derived, and, in the PHP compile, the plan's post types and taxonomies.
+READ_DEFINES = ["-D", "wordpress-hx-project-id=api-test"]
+PLANNED_CONTENT = ["-D", f"wordpress-hx-planned-content={FIXTURES / 'planned-content.txt'}"]
+
+
 def check_target_less_typing() -> None:
     for module in ("apitest.Driver", "acme.site.Site"):
-        result = haxe("-cp", str(API), "-cp", "src", "--no-output", module)
+        result = haxe("-cp", str(API), "-cp", "src", *READ_DEFINES, "--no-output", module)
         require(result.returncode == 0, f"{module} does not type without a target:\n{result.stderr}")
 
 
@@ -267,6 +524,21 @@ def check_markup_refusal(module: str, line: int, message: str) -> None:
     require(match["message"] == message, f"{module}: unexpected refusal:\n  actual:   {match['message']}\n  expected: {message}")
 
 
+def check_private_case(scratch: Path, case: str, plan: str | None, line: int, token: str, message: str) -> None:
+    planned = [] if plan is None else ["-D", f"wordpress-hx-planned-content={FIXTURES / 'planned' / plan}"]
+    output = scratch / ("private-" + case.replace(" ", "-"))
+    result = haxe(
+        "-cp", str(API), "-cp", "private", "-cp", "src", "-main", "apitest.PlannedRead", "-php", str(output), *READ_DEFINES, *planned
+    )  # fmt: skip
+    match = first_error(result, case)
+    path = "private/apitest/PlannedRead.hx"
+    require(match["path"] == path and int(match["line"]) == line, f"{case}: error at {match['path']}:{match['line']}, expected {path}:{line}")
+    source_line = (FIXTURES / path).read_text(encoding="utf-8").splitlines()[line - 1]
+    covered = source_line[int(match["start"]) - 1 : int(match["end"]) - 1]
+    require(covered == token, f"{case}: error range covers {covered!r}, expected {token!r}")
+    require(match["message"] == message, f"{case}: unexpected message:\n  actual:   {match['message']}\n  expected: {message}")
+
+
 def php_images() -> list[str]:
     images = json.loads((REPOSITORY / "docker/images.lock.json").read_text(encoding="utf-8"))["images"]
     return [images["php74Floor"]["reference"], images["php84Cli"]["reference"]]
@@ -276,7 +548,7 @@ def check_narrowing(scratch: Path) -> int:
     output = scratch / "driver"
     result = haxe(
         "-cp", str(API), "-cp", "src", "-main", "apitest.Driver", "-php", str(output),
-        "-D", "php-prefix=wphx_internal.ptest", "-dce", "full",
+        "-D", "php-prefix=wphx_internal.ptest", "-dce", "full", *READ_DEFINES, *PLANNED_CONTENT,
     )  # fmt: skip
     require(result.returncode == 0, f"apitest.Driver does not compile to PHP:\n{result.stderr}")
     harness = scratch / "harness.php"
@@ -314,11 +586,13 @@ def main() -> None:
             check_negative(case, line, token, message)
         for module, (line, message) in MARKUP_CASES.items():
             check_markup_refusal(module, line, message)
+        for case, (plan, line, token, message) in PRIVATE_CASES.items():
+            check_private_case(scratch, case, plan, line, token, message)
         php_runs = check_narrowing(scratch)
     print(
         f"wordpresshx.api passed: {public} public types equal in the target-less and PHP compiles and typed without PHP, "
         f"{len(NEGATIVE_CASES)} positioned compile errors, {len(MARKUP_CASES)} markup refusals, "
-        f"and narrowing on {php_runs} PHP runtimes"
+        f"{len(PRIVATE_CASES)} reads compiled for PHP without a plan or with one that differs from the source, and narrowing on {php_runs} PHP runtimes"
     )
 
 
