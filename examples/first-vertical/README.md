@@ -250,11 +250,24 @@ from WordPress 7.0 behavior. In order, it:
    on the "Vegetarian" switch, and publishes. The post stores only the block comment
    with the changed attributes, and the public page shows the card that
    `RecipeCard.render` writes, together with the labelled title. It then
-   reopens the post, changes the dish to one with `&`, the time and the flag,
-   and saves; the public page follows, with the `&` escaped. On a new page it
+   reopens the post, types a dish with `&` key by key, clicks "Add 5 minutes"
+   twice and turns the switch off. These edits make three undo levels: the
+   WordPress 7.0 block editor puts changes in a row to the same attribute of
+   a block into one level. The editor's Undo button, clicked three times,
+   puts back first the switch, then the time, then the dish. After each
+   click, the check reads the block's attributes and the edit view's field,
+   time and switch, and only the one attribute has changed. Then nothing is
+   left to undo. The Redo button, clicked three times, brings the edits back
+   in the same order. The check saves and reloads the editor. The block opens
+   valid with the redone values, the post stores them, and the public page
+   shows them, with the `&` escaped. On a new page it
    inserts "Latest recipes", which shows "Latest recipes: 3", clicks "Show one
    more" and publishes: the page stores `{"count":4}` and its public page lists
-   four posts. The editor logs no errors.
+   four posts. For this step the check turns on WordPress's `SCRIPT_DEBUG`,
+   so the editor loads React's development build, which reports React's
+   warnings. The check confirms that this build is loaded. The browser
+   console shows no error and no warning in the whole step, and no script
+   throws. WordPress 7.0 itself logs none here, so no message is allowed.
 7. **Shows the plugin in German:** it gives the hand-written
    `scripts/examples/recipe-cards-de_DE.po` the plugin's references with
    WP-CLI's `update-po`, compiles it with `make-mo` and, for the editor
@@ -301,6 +314,13 @@ from WordPress 7.0 behavior. In order, it:
 - The check uses one WordPress version (7.0), one database (MariaDB), the
   default theme, and Chromium. Installing over an older version of the plugin
   and PclZip extraction are not checked for this example.
+- Undo and redo are checked with the editor's toolbar buttons, not with the
+  keyboard shortcuts, and only for the recipe card. Only step 6 runs with
+  `SCRIPT_DEBUG`. The German edit view in step 7 runs with the minified
+  scripts and fails only on console errors.
+- A browser error in the edit view is not traced back to its Haxe line:
+  `wphx build` writes no source maps for the editor script yet (the ADR-014
+  debug companion, `wordpresshx-g8.4`).
 - The limits of the capabilities apply: `String`, `Int` and `Bool` block
   attributes only; no server-rendered preview in the editor; no stylesheet,
   so the card is unstyled; the edit view's texts have no `translators:`
