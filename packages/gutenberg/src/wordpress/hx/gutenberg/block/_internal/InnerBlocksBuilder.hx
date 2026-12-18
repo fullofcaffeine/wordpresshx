@@ -279,10 +279,7 @@ class InnerBlocksBuilder {
 				+ "`, which is not the attributes class of a block of this plugin",
 				"Add `Blocks.staticBlock("
 				+ simpleName(use.attributesClass)
-				+ ", ...)` or `Blocks.dynamicBlock("
-				+ simpleName(use.attributesClass)
-				+ ", ...)` to `blocks` of `WordPress.plugin`, or remove the call",
-				use.position);
+				+ ", ...)` to `blocks` of `WordPress.plugin`, or remove the call", use.position);
 		}
 		if (sharing.length > 1) {
 			fail("WPX6141",
@@ -559,9 +556,14 @@ class InnerBlocksBuilder {
 		return classPath.substr(classPath.lastIndexOf(".") + 1);
 	}
 
-	/** For the fix that makes a dynamic block show inner blocks: its render function must then take them. */
+	/**
+		For a fix that makes a dynamic block show inner blocks: when its
+		render function takes no `BlockContent`, it must take them too
+		(`WPX6140`).
+	**/
 	static function renderTakesContent(block:RegisteredBlock):String {
-		return block.isDynamic ? " (its render function then takes them as a `BlockContent`)" : "";
+		final render = block.isDynamic ? renderWithoutContent().get(block.name) : null;
+		return render == null ? "" : ", and take them as a `BlockContent` in `" + functionName(render) + "`";
 	}
 
 	/** `pack.Class.method` as `Class.method`. */

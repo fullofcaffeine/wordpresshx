@@ -243,8 +243,9 @@ class PluginEditorBuild {
 		keeps its cache for these compiles between builds (Haxe keeps one cache
 		for each set of defines, beside the typing compile's). The one define
 		whose value follows the project, the render functions without
-		`BlockContent`, changes only when one of them gains or loses that
-		parameter; that build's block script compile then starts a new cache.
+		`BlockContent`, changes only when that set of blocks or their render
+		functions changes; that build's block script compile then starts a
+		new cache.
 		The project's modules are typed again in every request
 		(`WordPress.retypeProjectSources`), so either cache sees every view. The compiles run
 		directly, as without a session, when the server does not run behind

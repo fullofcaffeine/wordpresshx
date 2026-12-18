@@ -74,7 +74,9 @@ shop.NestedReusedSave compiles: a deprecation that reuses
 the current save view, and empty options; so does shop.NestedEmptyAllowed, a
 shelf whose `allowedBlocks: []` stays empty in block.json and admits the books
 of its template by their `parent`; and so does shop.NestedDynamicContent, a
-dynamic crate that shows inner blocks and is a book's `parent`.
+dynamic crate that shows inner blocks and whose render function takes them,
+which is a book's `parent`, a bookmark's `ancestor`, and an entry of a rack's
+template that gives it a book of its own.
 
 The compiles share Haxe compile servers, as `wphx dev` does, a fresh one for
 each batch of compiles.
@@ -284,8 +286,8 @@ NEGATIVE_CASES.update(
             "shop/editor/StrayViews.hx",
             17,
             "WPX6141: `InnerBlocksProps.edit` takes the props of `shop.editor.Shelf`, which is not the attributes class of a "
-            "block of this plugin. Fix: Add `Blocks.staticBlock(Shelf, ...)` or `Blocks.dynamicBlock(Shelf, ...)` to `blocks` of "
-            "`WordPress.plugin`, or remove the call.",
+            "block of this plugin. Fix: Add `Blocks.staticBlock(Shelf, ...)` to `blocks` of `WordPress.plugin`, or remove the "
+            "call.",
         ),
         "shop.NestedNeither": (
             "shop/NestedNeither.hx",
@@ -320,8 +322,8 @@ NEGATIVE_CASES.update(
             17,
             "WPX6137: `shop/book` names `shop/crate` in `parent`, but no edit view calls `InnerBlocksProps.edit` with the props "
             "of `shop/crate`, so the editor never places `shop/book` there. Fix: Spread "
-            "`InnerBlocksProps.edit(props, BlockProps.edit({}))` on an element of the edit view of `Crate` (its render "
-            "function then takes them as a `BlockContent`).",
+            "`InnerBlocksProps.edit(props, BlockProps.edit({}))` on an element of the edit view of `Crate`, and take them as "
+            "a `BlockContent` in `CrateView.plain`.",
         ),
         "shop.NestedChildrenPlain": (
             "shop/editor/TemplateChildrenViews.hx",
@@ -454,6 +456,7 @@ COMPILING_CASES: dict[str, dict[str, dict[str, list[str]]]] = {
 # no BlockContent, each with that function (PluginEditorBuild.renderWithoutContent).
 RENDER_WITHOUT_CONTENT = {
     "shop.NestedDynamic": "shop/crate:shop.markup.CrateView.plain,shop/banner:shop.markup.BannerView.render",
+    "shop.NestedDynamicParent": "shop/crate:shop.markup.CrateView.plain",
     "shop.NestedDynamicContent": "shop/banner:shop.markup.BannerView.render",
 }
 
