@@ -98,7 +98,24 @@ The current admitted surface is deliberately bounded:
   or in place, whose fields are all `final`, required, named without
   `@:native`, and `String`, `Int`, or `Bool` (also through typedefs and
   plain abstracts), such as `typedef RecipeCard = {final dish:String;
-  final minutes:Int; final vegetarian:Bool;}`. A structure that extends
+  final minutes:Int; final vegetarian:Bool;}`. A plain abstract over
+  `String` with no conversion from or to `String` at all, which only a
+  library's compile-time macro can make (as the WordPress SDK makes
+  `ValidatedUrl` and `BlockContent`), is a `String` field like any other,
+  in a record and in a record class: the differential fixture
+  `test/differential/string-abstract-record-fields` builds such values
+  with a macro in its `lib/`, reads them alone, in a list of records and in
+  a record class, passes one on to a method that takes it, compares them,
+  and keeps a golden of the PHPDoc shapes, where each one is a `string`. An
+  abstract that declares any member, even an `inline` method, is not a
+  plain abstract, so a record field and a parameter both refuse it where
+  they use it, by the same rule (`PhpHaxeTypes.isPlainAbstract`); the
+  semantic-matrix negatives `library-abstract-member-record-field` and
+  `library-abstract-member-parameter` keep both refusals, for an abstract
+  declared on a library class path. (An abstract declared in the source
+  root is refused earlier, at its member method,
+  `abstract-member-method`.) Admitting inline-only members is
+  `wordpresshx-e3c.5`, and must change both refusals together. A structure that extends
   another, `{> Base, final rank:Int;}` or `Base & {final rank:Int;}`, is a
   record when all of its merged fields are. In PHP a record is an
   associative array keyed by field name: the parameter is declared

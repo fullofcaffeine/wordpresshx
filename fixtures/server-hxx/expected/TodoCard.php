@@ -16,6 +16,35 @@ class Hx_10_server_hxx_8_TodoCard {
 		return '<article class="todo-entry"><h2><a href="' . \esc_url( $post['link'] ) . '">' . \esc_html( $post['title'] ) . '</a></h2><div class="entry-content">' . $post['content'] . '</div></article>';
 	}
 
+	/**
+	 * Takes each record parameter as an array of its fields.
+	 *
+	 * @param array{content: string, link: string, title: string} $post Read-only record.
+	 */
+	public static function linked(array $post): string {
+		return '<article class="todo-linked"><h2><a href="' . \esc_url( $post['link'] ) . '">' . \esc_html( $post['title'] ) . '</a></h2>' . $post['content'] . '</article>';
+	}
+
+	/**
+	 * Takes each record parameter as an array of its fields.
+	 *
+	 * @param array{link: string, title: string} $card Read-only record.
+	 */
+	public static function linkedCard(array $card): string {
+		return '<p class="todo-linked-card"><a href="' . \esc_url( $card['link'] ) . '">' . \esc_html( $card['title'] ) . '</a></p>';
+	}
+
+	/**
+	 * Takes each record parameter as an array of its fields, and each list of records as a list of such arrays.
+	 *
+	 * @param array<int, array{content: string, link: string, title: string}> $posts Read-only list of records.
+	 */
+	public static function linkedList(array $posts): string {
+		return '<ul class="todo-linked-list">' . \implode( '', \array_map( static function (array $post): string {
+			return '<li><a href="' . \esc_url( $post['link'] ) . '">' . \esc_html( $post['title'] ) . '</a>' . $post['content'] . '</li>';
+		}, $posts ) ) . '</ul>';
+	}
+
 	public static function page(string $pageClass, string $title, string $detailsUrl): string {
 		return '<main class="' . \esc_attr( $pageClass ) . '"><h1>' . \esc_html( $title ) . '</h1><a href="' . \esc_url( $detailsUrl ) . '">Open task</a></main>';
 	}

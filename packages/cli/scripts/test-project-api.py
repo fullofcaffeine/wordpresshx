@@ -2125,6 +2125,13 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "`ValidatedUrl`, which markup would write as a URL without the check that `Url.literal` makes. Fix: "
         "Change `ValidatedUrl` to `String`.",
     ),
+    "LoaderReturnsBlockContent": (
+        17,
+        "LoaderReturnsBlockContent.contents",
+        "WPHX7501: `hook-tracer/card` loader `negative.LoaderReturnsBlockContent.contents` item field `content` has "
+        "type `BlockContent`, which markup would print as HTML that WordPress rendered, without escaping it. Fix: "
+        "Change `BlockContent` to `String`.",
+    ),
     "LoaderReturnsPostContent": (
         17,
         "LoaderReturnsPostContent.entries",
