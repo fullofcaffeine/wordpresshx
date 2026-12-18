@@ -167,6 +167,7 @@ if selected_lane checks; then
 	"${package_root}/src/wordpresshx/cli/project/PluginEditorBuild.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginEditorScriptAdapter.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginMarkupCompiler.hx" \
+	"${package_root}/src/wordpresshx/cli/project/RuntimeUrlCheck.hx" \
 	"${package_root}/src/wordpresshx/cli/project/ThemeEmitter.hx" \
 	"${package_root}/src/wordpresshx/cli/project/ThemePlanReader.hx" \
 	"${package_root}/src/wordpresshx/cli/project/ThemeProjectBuild.hx" \

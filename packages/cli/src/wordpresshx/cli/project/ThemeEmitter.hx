@@ -341,20 +341,7 @@ class ThemeEmitter {
 				+ "\t}\n");
 		}
 		if (readsLink) {
-			methods.push("\t/**\n"
-				+ "\t * A URL that WordPress made, kept for a link only when it starts with https://, http://,\n"
-				+ "\t * a single / or #, and holds no ASCII space or control character and no backslash: the rule of\n"
-				+ "\t * Url.literal. Anything else, such as a javascript: URL or a protocol-relative //host URL\n"
-				+ "\t * from a filter, is the empty string. esc_url() still runs where the markup writes it.\n"
-				+ "\t *\n"
-				+ "\t * @param string|false $value The URL, or false when WordPress has none.\n"
-				+ "\t */\n"
-				+ "\tprivate static function url( $value ): string {\n"
-				+ "\t\tif ( ! is_string( $value ) || 1 === preg_match( '/[\\x00-\\x20\\x7f\\\\\\\\]/', $value ) ) {\n"
-				+ "\t\t\treturn '';\n"
-				+ "\t\t}\n"
-				+ "\t\treturn 1 === preg_match( '#^(?:https?://|/(?!/)|\\#)#i', $value ) ? $value : '';\n"
-				+ "\t}\n");
+			methods.push(RuntimeUrlCheck.method("url", "\t"));
 		}
 		return fileDoc([
 			"The values the templates of " + plan.name + " read from WordPress, as the records",
