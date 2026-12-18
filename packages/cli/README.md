@@ -1896,18 +1896,19 @@ own names; the error message fills it in.
 | <a id="wphx7990"></a>`WPHX7990` | A taxonomy reference is a string, a constant or a conversion, not a taxonomy class name. | Replace it with {choice}. |
 | <a id="wphx7991"></a>`WPHX7991` | The post of `Terms.forPost` is not a post record that `Posts.find` or `Posts.list` returns. | Pass a post that `Posts.find` or `Posts.list` returned, a `PostOf<T>` or a `Post`. |
 | <a id="wphx7992"></a>`WPHX7992` | A post query's `term` names a taxonomy but no `slug`. | Add `slug` to `term`, such as `{example}`. |
-| <a id="wphx8001"></a>`WPHX8001` | A project declares both `WordPress.plugin` and `WordPress.theme`. | Keep one of the two: a project builds one plugin or one theme. |
+| <a id="wphx8001"></a>`WPHX8001` | A project declares both `WordPress.plugin` and `WordPress.theme`. | Remove `WordPress.plugin` or `WordPress.theme`, and build the other in its own project. |
 | <a id="wphx8002"></a>`WPHX8002` | A project declares `WordPress.theme` twice. | Remove this `WordPress.theme` call. |
 | <a id="wphx8003"></a>`WPHX8003` | A theme has no `Index` template, which WordPress needs as `index.php` in every theme. | Add `Template.of(Index, {render})` to `templates`. |
 | <a id="wphx8004"></a>`WPHX8004` | Two templates of a theme fill the same place of the template hierarchy. | Remove one of the two `Template.of({slot}, ...)` entries. |
-| <a id="wphx8005"></a>`WPHX8005` | A template's place in the hierarchy is not a `TemplateSlot` constructor written in place. | Write the constructor itself, such as `{example}`. |
-| <a id="wphx8006"></a>`WPHX8006` | A template, header or footer function takes parameters that WordPress does not give it there. | Take {choice}. |
+| <a id="wphx8005"></a>`WPHX8005` | A template's slot is a variable or an expression, not a `TemplateSlot` constructor. | Write the constructor itself, such as `{example}`. |
+| <a id="wphx8006"></a>`WPHX8006` | A template, header or footer function does not take the one value its place gives. | Take {choice}. |
 | <a id="wphx8007"></a>`WPHX8007` | A field of a template record is not a value that the template can read from WordPress. | Rename `{field}` to `{name}`, or remove it. |
 | <a id="wphx8008"></a>`WPHX8008` | A field of a template record has another type than the value WordPress gives under its name. | Change the type of `{field}` to `{type}`. |
 | <a id="wphx8009"></a>`WPHX8009` | A template record is not a typedef of required `final` fields. | Declare the record as a typedef of `final` fields, such as `{example}`. |
 | <a id="wphx8010"></a>`WPHX8010` | The `stylesheet` of a theme is not a `.css` file in one of the project's asset roots. | Set `stylesheet` to the path of a `.css` file in an asset root, such as `{example}`. |
 | <a id="wphx8011"></a>`WPHX8011` | `Template.of` is called outside the `templates` of `WordPress.theme`. | Move this `Template.of` call into the `templates` array of `WordPress.theme`. |
 | <a id="wphx8012"></a>`WPHX8012` | A template, header or footer function is outside the markup package. | Move `{function}` into `{markup}`. |
+| <a id="wphx8013"></a>`WPHX8013` | A template's slot is not one of the `TemplateSlot` constructors. | Use `Index` for `{slot}`: WordPress falls back to `index.php` for it. |
 
 Retired codes: none.
 <!-- END plugin-error-codes -->
@@ -5828,8 +5829,11 @@ record declares, inside WordPress's own Loop. A template whose record has no
   and prints each post's markup in turn, so there `loop_start` output comes
   before the post and `loop_end` output after it, as in a hand-written theme.
 
-Compile errors at the line that causes them: a template slot written as a
-variable (`WPHX8005`), two templates for one slot (`WPHX8004`), an `Index`
+Compile errors at the line that causes them: a slot that is not a
+`TemplateSlot` constructor, such as `Page`, `Archive` or `FrontPage`, whose
+fix says to use `Index`, which WordPress falls back to for them
+(`WPHX8013`), a template slot written as a variable or an expression
+(`WPHX8005`), two templates for one slot (`WPHX8004`), an `Index`
 function that takes one post (`WPHX8006`), a field that is not one of the
 values above (`WPHX8007`, with the nearest name), a field of another type
 (`WPHX8008`), a field that is not a required `final` field (`WPHX8009`), a
@@ -5920,7 +5924,21 @@ screenshots for a reviewer, and nothing compares them.
 
 Limits:
 
-- only the `Index` and `Single` slots;
+- only the `Index` and `Single` slots. WordPress renders a page, an archive,
+  a search and a 404 with `Index`, so a page shows its content only when
+  `Index`'s record reads `content`, which then runs the `the_content` filters
+  for every listed post;
+- post fields are only `id`, `title`, `link`, `date` and `content`: no
+  excerpt, author, featured image or terms;
+- a post split with `<!--nextpage-->` shows only its first page, because
+  there is no `wp_link_pages()`;
+- CSS is hand-written: no design tokens or generated CSS
+  (`wordpresshx-sdk-084`);
+- `functions.php` enqueues the parent theme's `style.css`, so a child theme
+  enqueues its own;
+- there is no `get_template_part()`: templates share markup through ordinary
+  Haxe functions of the markup package, which the compiler checks like any
+  other call, instead of a file name and an untyped `$args` array;
 - no comments, pagination, menus, custom logo or `post_class()`;
 - no theme supports besides `title-tag`;
 - no widgets or sidebars;

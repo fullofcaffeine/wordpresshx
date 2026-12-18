@@ -262,7 +262,13 @@ class ThemeDeclaration {
 		final typed = try {
 			WordPress.unwrap(Context.typeExpr(macro @:pos(expression.pos) ($expression : wordpresshx.TemplateSlot)));
 		} catch (error:haxe.macro.Expr.Error) {
-			PluginErrors.TemplateSlotNotWritten.fail("The template slot `" + written + "` is not one of `Index` and `Single`", "Single", expression.pos);
+			// A name such as `Page` or `TemplateSlot.Archive` that is no constructor: a slot this API does not have yet.
+			final name = writtenSlotName(expression);
+			if (name != null) {
+				PluginErrors.TemplateSlotUnknown.fail("The template slot `" + written + "` is not one of `Index` and `Single`", name, expression.pos);
+			}
+			PluginErrors.TemplateSlotNotWritten.fail("The template slot `" + written + "` is not a `TemplateSlot` constructor written in place", "Single",
+				expression.pos);
 		};
 		final name = switch typed.expr {
 			case TField(_, FEnum(reference, constructor)) if (reference.get().module == "wordpresshx.TemplateSlot"):
@@ -275,6 +281,16 @@ class ThemeDeclaration {
 			case "Index": {slot: IndexSlot, name: name};
 			case "Single": {slot: SingleSlot, name: name};
 			case other: PluginErrors.WordPressHxDefect.fail("`TemplateSlot." + other + "` has no template file", expression.pos);
+		};
+	}
+
+	/** The last name of a slot written as a name or a dotted path, such as `Page` in `TemplateSlot.Page`; null for any other expression. */
+	static function writtenSlotName(expression:Expr):Null<String> {
+		return switch expression.expr {
+			case EConst(CIdent(name)): name;
+			case EField(owner, name) if (writtenSlotName(owner) != null): name;
+			case EParenthesis(inner): writtenSlotName(inner);
+			case _: null;
 		};
 	}
 
@@ -316,7 +332,7 @@ class ThemeDeclaration {
 		final takes = switch choice {
 			case IndexChoice: "`posts:Array<Entry>`, the posts of the Loop, where `Entry` is a record of the post values it reads";
 			case SingleChoice: "`post:Entry`, the current post of the Loop, or `posts:Array<Entry>`, where `Entry` is a record of the post values it reads";
-			case SiteChoice: "`site:Site`, a record of the site values it reads (`name`, `description`, `homeUrl`)";
+			case SiteChoice: "`site:SiteInfo`, a record of the site values it reads (`name`, `description`, `homeUrl`)";
 		};
 		if (arguments.length == 0) {
 			PluginErrors.TemplateParameter.fail(subject + " takes nothing, but a markup function takes at least one value", takes, position);

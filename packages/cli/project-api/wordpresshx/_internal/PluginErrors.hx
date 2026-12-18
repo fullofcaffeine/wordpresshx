@@ -908,7 +908,7 @@ final class PluginErrors {
 
 	// WPHX80nn: WordPress.theme, its templates and their records.
 	public static final PluginAndTheme = entry0("WPHX8001", "A project declares both `WordPress.plugin` and `WordPress.theme`",
-		"Keep one of the two: a project builds one plugin or one theme");
+		"Remove `WordPress.plugin` or `WordPress.theme`, and build the other in its own project");
 
 	public static final SecondTheme = entry0("WPHX8002", "A project declares `WordPress.theme` twice", "Remove this `WordPress.theme` call");
 
@@ -918,10 +918,10 @@ final class PluginErrors {
 	public static final TemplateSlotTwice = entry1("WPHX8004", "Two templates of a theme fill the same place of the template hierarchy",
 		"Remove one of the two `Template.of({slot}, ...)` entries");
 
-	public static final TemplateSlotNotWritten = entry1("WPHX8005",
-		"A template's place in the hierarchy is not a `TemplateSlot` constructor written in place", "Write the constructor itself, such as `{example}`");
+	public static final TemplateSlotNotWritten = entry1("WPHX8005", "A template's slot is a variable or an expression, not a `TemplateSlot` constructor",
+		"Write the constructor itself, such as `{example}`");
 
-	public static final TemplateParameter = entry1("WPHX8006", "A template, header or footer function takes parameters that WordPress does not give it there",
+	public static final TemplateParameter = entry1("WPHX8006", "A template, header or footer function does not take the one value its place gives",
 		"Take {choice}");
 
 	public static final TemplateFieldUnknown = entry2("WPHX8007", "A field of a template record is not a value that the template can read from WordPress",
@@ -941,6 +941,9 @@ final class PluginErrors {
 
 	public static final TemplateOutsideMarkup = entry2("WPHX8012", "A template, header or footer function is outside the markup package",
 		"Move `{function}` into `{markup}`");
+
+	public static final TemplateSlotUnknown = entry1("WPHX8013", "A template's slot is not one of the `TemplateSlot` constructors",
+		"Use `Index` for `{slot}`: WordPress falls back to `index.php` for it");
 
 	static function entry0(code:String, summary:String, fix:String):PluginError0 {
 		final error = new PluginError0(code, summary, fix);

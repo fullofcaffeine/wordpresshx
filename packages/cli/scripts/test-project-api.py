@@ -315,6 +315,11 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         '`{"fields":["link","title"],"kind":"post","parameter":"posts"}`, but the markup package declares '
         '`{"fields":["link","title"],"kind":"posts","parameter":"posts"}`' + PLANNED,
     ),
+    "TemplateSlotUnknown": (
+        9,
+        "Page",
+        "WPHX8013: The template slot `Page` is not one of `Index` and `Single`. Fix: Use `Index` for `Page`: WordPress falls back to `index.php` for it.",
+    ),
     "TemplateFieldUnknown": (
         6,
         "final titel:String;",
@@ -338,7 +343,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "PluginAndTheme": (
         9,
         "WordPress.theme({templates: [Template.of(Index, ThemeIndex.render)]})",
-        "WPHX8001: `WordPress.theme` is declared here, but `negative.PluginAndTheme` declares `WordPress.plugin`. Fix: Keep one of the two: a project builds one plugin or one theme.",
+        "WPHX8001: `WordPress.theme` is declared here, but `negative.PluginAndTheme` declares `WordPress.plugin`. Fix: Remove `WordPress.plugin` or `WordPress.theme`, and build the other in its own project.",
     ),
     "ThemeTwice": (
         9,
