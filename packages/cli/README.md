@@ -3715,7 +3715,7 @@ What checks it:
   hold blocks and checks each `block.json`'s relations and each view's
   `useInnerBlocksProps` call, from a helper too, against hand-written
   expectations, and 44 compile errors about blocks that hold blocks at their
-  positions (of the test's 77), among them the bare names `Quote`, `Group`,
+  positions (of the test's 78), among them the bare names `Quote`, `Group`,
   `Button`, `List` and `Image` beside plugin blocks of those names and each
   misuse of `ForeignBlock.named`;
 - `scripts/scaffold/test-plugin-inner-blocks.py` builds the six blocks of
@@ -3816,9 +3816,16 @@ written (`WPX6029`):
   them. An element without a class, one whose class the block's own
   `wp-block-<namespace>-<name>` class contains (WordPress would match the
   block's own element first), and props that the compiler cannot read in the
-  call are errors. Save views of `deprecations` are not checked: a post
-  stored in an earlier form keeps the layout classes where that form puts
-  them until the block is saved again.
+  call (also a variable holding `BlockProps.save(...)`) are errors. The check
+  cannot see every class that WordPress compares: another class on the
+  block's own element, a class of an element before the inner blocks, or a
+  class an author adds, such as an additional CSS class or `alignwide`, that
+  contains the inner element's class still moves the layout classes to that
+  element. Give the inner element a class prefixed with the block's name,
+  such as `"gallery__items"`, which those rarely contain. Save views of
+  `deprecations` are not checked: a post stored in an earlier form keeps the
+  layout classes where that form puts them until the block is saved
+  again.
 
 The codes are the Gutenberg layer's, listed in
 [`packages/gutenberg/README.md`](../gutenberg/README.md#layout-and-spacing-supports).
@@ -3828,8 +3835,9 @@ Limits:
 - `shadow`, `background` and `position` are not typed yet
   (`wordpresshx-sdk-065.11`); the profile knows them, and the compile refuses
   them;
-- `blockGap` takes no sides; a dynamic block cannot have `layout`
-  (`wordpresshx-sdk-065.12`);
+- `blockGap` takes no sides, grid's `rowCount` (which WordPress reads but the
+  pinned schema does not list) is refused, and a dynamic block cannot have
+  `layout` (`wordpresshx-sdk-065.12`);
 - the editor shows the spacing controls only when the theme turns them on
   (in its `theme.json`, as Twenty Twenty-Five does, or with
   `appearance-tools`), and behind the Dimensions panel's options menu, since
@@ -3844,7 +3852,7 @@ What checks it:
 - `packages/cli/scripts/test-editor-entry.py` compiles a plugin with the
   flow, flex, constrained and grid layouts and spacing sides and axes, and
   checks each `block.json`'s `supports` against hand-written expectations,
-  and 21 compile errors at their positions, one for each mistake above;
+  and 22 compile errors at their positions, one for each mistake above;
 - `scripts/scaffold/test-plugin-block-supports.py` (the `supports` lane)
   builds the three static blocks of `packages/cli/test/plugin-block-supports`
   (a flex row, a grid gallery whose blocks sit in an element inside it, and a

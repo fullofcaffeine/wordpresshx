@@ -676,7 +676,9 @@ class InnerBlocksBuilder {
 			case EObjectDecl(fields):
 				final className = Lambda.find(fields, field -> field.field == "className");
 				className == null ? Unnamed : switch unwrap(className.expr).expr {
-					case EConst(CString(value, _)): value.length == 0 ? Unnamed : Named(value);
+					// An interpolated string's class is known only when it runs.
+					case EConst(CString(value, SingleQuotes)) if (value.indexOf("$") >= 0): Unread;
+					case EConst(CString(value, _)): StringTools.trim(value).length == 0 ? Unnamed : Named(StringTools.trim(value));
 					case EConst(CIdent("null")): Unnamed;
 					case _: Unread;
 				}

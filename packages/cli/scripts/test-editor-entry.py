@@ -89,7 +89,7 @@ offer, an `allow` setting for another type (also a constrained one on a flow
 layout whose content width toggle is off), a size that is not a CSS length, a
 column count that is not a whole number from 1, an unknown layout type, an
 empty layout, a repeated key, spacing sides mixed with axes, a repeated side,
-an empty margin, an unknown spacing key, and a layout on a block that holds no
+an empty margin, an empty spacing object, an unknown spacing key, and a layout on a block that holds no
 blocks, on a dynamic block, or on a block whose save view writes its blocks in
 an element without a class, in one whose class the block's own class
 contains, or with props the compiler cannot read.
@@ -516,6 +516,12 @@ NEGATIVE_CASES.update(
             "WPX6029: `supports.spacing.margin` is empty, so an author may set no side. Fix: Name the sides, write "
             "`true` for all of them, or remove `margin`.",
         ),
+        "shop.SupportsSpacingEmptyObject": (
+            "shop/SupportsSpacingEmptyObject.hx",
+            14,
+            "WPX6029: `supports.spacing` is `{}`, which turns on nothing. Fix: Name `padding`, `margin` or `blockGap`, or "
+            "remove `spacing`.",
+        ),
         "shop.SupportsSpacingUnknown": (
             "shop/SupportsSpacingUnknown.hx",
             14,
@@ -543,7 +549,7 @@ NEGATIVE_CASES.update(
             "WPX6029: `supports.layout` sets `allowJustification`, which only the flex and constrained layouts read, and "
             "the flow layout reaches none of them: `allowInheriting: false` hides its content width toggle, and "
             "`allowSwitching` is not true. Fix: Remove `allowJustification`, or write `type: Flex` or `type: Constrained` "
-            "or `allowSwitching: true`.",
+            "or `allowSwitching: true`, or remove `allowInheriting: false`.",
         ),
         "shop.SupportsLayoutOwnClass": (
             "shop/editor/TrayOwnClassViews.hx",

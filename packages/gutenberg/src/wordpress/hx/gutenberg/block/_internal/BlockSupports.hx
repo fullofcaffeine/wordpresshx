@@ -64,7 +64,10 @@ class BlockSupports {
 	];
 
 	/** A CSS length, as a layout's sizes take it: a number with a unit, or a custom property. */
-	static final CSS_LENGTH = ~/^(?:(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:px|em|rem|%|vw|vh|vmin|vmax|ch|ex|svw|svh|lvw|lvh|dvw|dvh)|0|(?:var|calc|clamp|min|max)\([^;{}<>"'\\]+\))$/;
+	static final CSS_LENGTH = ~/^(?:(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:px|em|rem|%|vw|vh|vmin|vmax|ch|ex|svw|svh|lvw|lvh|dvw|dvh)|0)$/;
+
+	/** The shape of a CSS function length, whose parentheses `isCssLength` then balances. */
+	static final CSS_FUNCTION = ~/^(?:var|calc|clamp|min|max)\([^;{}<>"'\\]+\)$/;
 
 	static final SIDES = ["top", "right", "bottom", "left"];
 	static final AXES = ["vertical", "horizontal"];
@@ -162,7 +165,10 @@ class BlockSupports {
 						+ [
 							for (name in setting.types)
 								name == "flow" ? "no `type`" : "`type: " + typeName(name) + "`"
-						].join(" or ") + " or `allowSwitching: true`.", field.value.pos);
+						].join(" or ")
+							+ " or `allowSwitching: true`"
+							+ (used == "flow" && setting.types.contains("constrained") ? ", or remove `allowInheriting: false`" : "")
+							+ ".", field.value.pos);
 				}
 				settings.push({name: field.name, value: BoolValue(enabled)});
 			} else {
@@ -270,7 +276,7 @@ class BlockSupports {
 				}
 			case _:
 				switch field.value.expr {
-					case EConst(CString(value, _)) if (whole(CSS_LENGTH, value)): StringValue(value);
+					case EConst(CString(value, _)) if (isCssLength(value)): StringValue(value);
 					case _: fail("WPX6029",
 							"`supports.layout` sets `"
 							+ field.name
@@ -439,6 +445,35 @@ class BlockSupports {
 			case EConst(CIdent("false")): true;
 			case _: false;
 		};
+	}
+
+	/**
+		A CSS length: a number with a unit, `0`, or one call of `var`, `calc`,
+		`clamp`, `min` or `max` whose parentheses balance and close at its
+		end, without a comment or a character that ends a declaration.
+	**/
+	static function isCssLength(value:String):Bool {
+		if (whole(CSS_LENGTH, value)) {
+			return true;
+		}
+		if (!whole(CSS_FUNCTION, value) || value.indexOf("/*") >= 0) {
+			return false;
+		}
+		var depth = 0;
+		for (index in 0...value.length) {
+			switch value.charAt(index) {
+				case "(":
+					depth++;
+				case ")":
+					depth--;
+					// The first call closes only at the end.
+					if (depth == 0 && index != value.length - 1) {
+						return false;
+					}
+				case _:
+			}
+		}
+		return depth == 0;
 	}
 
 	static function whole(pattern:EReg, value:String):Bool {
