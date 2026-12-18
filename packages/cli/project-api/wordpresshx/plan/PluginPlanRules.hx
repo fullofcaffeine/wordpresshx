@@ -975,6 +975,39 @@ final class PluginPlanRules {
 	}
 
 	/**
+		The path below the site's admin of the settings page with the menu slug
+		`slug`, for `admin_url()`: `add_options_page` adds the page under
+		`options-general.php`, which opens it as
+		`options-general.php?page=<slug>` (`menu_page_url`,
+		wp-admin/includes/plugin.php). A slug is lowercase letters, digits and
+		hyphens (`validSlug`), so it needs no URL encoding.
+	**/
+	public static function settingsPagePath(slug:String):String {
+		return "options-general.php?page=" + slug;
+	}
+
+	/**
+		The path below the site's admin of the screen that lists the posts of
+		the post type `name`, for `admin_url()`: `edit.php?post_type=<name>`,
+		where WordPress links the post type's admin menu entry
+		(wp-admin/menu.php). A post type name is lowercase letters, digits and
+		underscores (`validPostType`), so it needs no URL encoding.
+	**/
+	public static function postTypeListPath(name:String):String {
+		return "edit.php?post_type=" + name;
+	}
+
+	/**
+		The path below the site's admin of the screen that adds a post of the
+		post type `name`, for `admin_url()`: `post-new.php?post_type=<name>`,
+		where WordPress links the post type's "Add New" menu entry
+		(wp-admin/menu.php).
+	**/
+	public static function postTypeNewPath(name:String):String {
+		return "post-new.php?post_type=" + name;
+	}
+
+	/**
 		The words of an admin notice's function name in lowercase, joined by
 		hyphens: each capital and each `_` starts a word, so
 		`greetingNotice`, `GreetingNotice` and `greeting_notice` all give

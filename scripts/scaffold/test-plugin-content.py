@@ -10,7 +10,8 @@ Label on tasks, each naming its post types by class or as `Post`; a
 callback on `PostTypes.saved(Task)` that counts the saves of a request, a
 second that takes the update flag, and one on `PostTypes.restSaved(Task)`
 that takes the creating flag, the last two reading the task's due date and
-topics, all of which a `the_title` filter shows. The compiled wphx CLI given as the first
+topics, all of which a `the_title` filter shows. An `admin_footer_text` filter in
+the markup package links to the post type's admin screens. The compiled wphx CLI given as the first
 argument builds it; this script checks the generated registration, installs
 the plugin on a fresh checksum-pinned WordPress 7.0/MySQL site with pretty
 permalinks, activates it, and then:
@@ -34,6 +35,10 @@ permalinks, activates it, and then:
   update flag, also from PHP; `rest_after_insert_<type>` after it, with the
   creating flag, only through REST;
 - opens the task's URL, the archive and the term archives on the public site;
+- as an administrator, finds the admin footer's links, server HXX with
+  PostTypes.listUrl(Task) and PostTypes.newUrl(Task), at admin_url() of
+  edit.php and post-new.php with ?post_type=task_board_task, and opens the
+  task list and the screen that adds a task through them;
 - deactivates the plugin and checks that the type, the taxonomies and their
   URLs are gone.
 
@@ -97,6 +102,8 @@ PROBE = "/opt/wordpresshx/plugin-content-wordpress.php"
 
 SITE_SOURCE = """package task.board;
 
+import task.board.markup.TaskLinks;
+import wordpresshx.CoreHooks;
 import wordpresshx.WordPress;
 
 /** A task board: one post type whose fields are its post meta, two taxonomies, and a callback for each saved task. */
@@ -119,6 +126,7 @@ final class Site {
 \t\t\tHook.action(PostTypes.saved(Task), Tasks.countSave),
 \t\t\tHook.action(PostTypes.saved(Task), Tasks.noteSave),
 \t\t\tHook.action(PostTypes.restSaved(Task), Tasks.noteRestSave),
+\t\t\tHook.filter(CoreHooks.adminFooterText, TaskLinks.footer),
 \t\t\tHook.filter(Hooks.theTitle, Tasks.showSaves)
 \t\t]
 \t});
@@ -188,6 +196,29 @@ TOPIC_SOURCE = """package task.board;
 /** A topic of tasks and posts: the hierarchical taxonomy `task_board_topic`. */
 @:structInit final class Topic {}
 """
+
+# The admin footer, server HXX in the markup package: links to the task list and to Add New, which
+# PostTypes.listUrl and PostTypes.newUrl make with admin_url() from the post type name.
+TASK_LINKS_SOURCE = """package task.board.markup;
+
+import task.board.Task;
+import wordpress.hx.hxx.ServerMarkup;
+import wordpresshx.WordPress;
+
+/** The admin footer's text: links to the task screens in place of WordPress's thanks, unless a filter emptied it. */
+final class TaskLinks {
+\tpublic static function footer(text:String):ServerMarkup {
+\t\treturn <span id="task-board-links"><if {"" != text}><a href={PostTypes.listUrl(Task)}>All tasks</a> <a href={PostTypes.newUrl(Task)}>Add a task</a></if></span>;
+\t}
+}
+"""
+ADMIN_URL = "http://wordpresshx.test/wp-admin/"
+# The footer as WordPress 7.0 prints it on every admin screen (wp-admin/admin-footer.php): each link is
+# admin_url() of the screen's path after esc_url, edit.php and post-new.php with ?post_type=<name>.
+TASK_LINKS = (
+    f'<span id="task-board-links"><a href="{ADMIN_URL}edit.php?post_type={POST_TYPE}">All tasks</a> '
+    f'<a href="{ADMIN_URL}post-new.php?post_type={POST_TYPE}">Add a task</a></span>'
+)
 
 LABEL_SOURCE = """package task.board;
 
@@ -601,6 +632,8 @@ def build_plugin(runtime_root: Path, parent: Path) -> Path:
     (source_root / "Tasks.hx").write_text(TASKS_SOURCE, encoding="utf-8")
     (source_root / "Topic.hx").write_text(TOPIC_SOURCE, encoding="utf-8")
     (source_root / "Label.hx").write_text(LABEL_SOURCE, encoding="utf-8")
+    # wphx new plugin already wrote markup/import.hx.
+    (source_root / "markup/TaskLinks.hx").write_text(TASK_LINKS_SOURCE, encoding="utf-8")
     result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
     require(result.returncode == 0, f"wphx build failed ({result.returncode}):\n{result.stdout}\n{result.stderr}")
     events = [json.loads(line) for line in result.stdout.splitlines()]
@@ -849,6 +882,26 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
     require(status == 200 and "Quarterly numbers" in html, f"the topic's archive answered {status}")
     status, html = page(site.port(), "/label/urgent/")
     require(status == 200 and "Write the report" in html, f"the label's archive answered {status}")
+
+    # The admin footer's typed links, as an administrator sees them, and the screens they open.
+    admin = settings_lane.Browser(site.port())
+    admin.log_in(settings_lane.ADMIN)
+    status, _location, html = admin.request("GET", "/wp-admin/")
+    require(status == 200 and TASK_LINKS in html, f"the Dashboard answered {status} without the footer's task links")
+    status, _location, html = admin.request("GET", f"/wp-admin/edit.php?post_type={POST_TYPE}")
+    # WordPress's own Add New button on that screen (wp-admin/edit.php) links where PostTypes.newUrl does.
+    heading = html.find("wp-heading-inline")
+    require(
+        status == 200
+        and '<h1 class="wp-heading-inline">\nTasks</h1>' in html
+        and f'<a href="{ADMIN_URL}post-new.php?post_type={POST_TYPE}" class="page-title-action">Add Task</a>' in html
+        and "Write the report" in html,
+        f"the footer's task list link answered {status} without the list of tasks: {html[heading - 100 : heading + 200]!r}",
+    )
+    status, _location, html = admin.request("GET", f"/wp-admin/post-new.php?post_type={POST_TYPE}")
+    title = html.find("<title>")
+    require(status == 200 and "<title>Add Task &lsaquo; WordPressHx SDK Harness &#8212; WordPress</title>" in html,
+            f"the footer's Add New link answered {status} without the screen that adds a task: {html[title : title + 200]!r}")  # fmt: skip
 
     # A save from PHP: save_post_<type> runs, with the meta that wp_insert_post wrote before it, and
     # rest_after_insert_<type> does not. Add New's auto-draft is a create, which Posts.find does not read.

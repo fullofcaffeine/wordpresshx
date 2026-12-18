@@ -559,6 +559,10 @@ final class PluginErrors {
 
 	public static final SettingsClassTwice = entry2("WPHX7326", "A callback takes one settings class twice", "Remove `{parameter}` from `{callback}`");
 
+	public static final SettingsUrlNotListed = entry1("WPHX7327",
+		"`SettingsPage.url` names a class that `settings` of `WordPress.plugin` does not list, so no settings page has that URL",
+		"Add `SettingsPage.of({class})` to `settings`");
+
 	// WPHX7350-7399: admin notices.
 	public static final NoticeListedTwice = entry1("WPHX7351", "One message function is listed twice in `notices`",
 		"Remove the second `AdminNotice.of({function})`, and add its screens to the first one's `screens`");
@@ -716,6 +720,14 @@ final class PluginErrors {
 	public static final ApiInMarkup = entry1("WPHX7702",
 		"Code in the markup package uses `wordpresshx.api`, directly or through other project code, but markup only renders the values it is given",
 		"Call `{api}` in a loader instead, and take what it returns as a parameter of the render function or intro");
+
+	public static final AdminUrlOutsideMarkup = entry2("WPHX7703",
+		"`SettingsPage.url`, `PostTypes.listUrl` or `PostTypes.newUrl` is called outside the markup package, the only code that writes the link it gives into HTML",
+		"Move this `{call}` call into a function of `{markup}`");
+
+	public static final AdminUrlClassForm = entry1("WPHX7704",
+		"`SettingsPage.url`, `PostTypes.listUrl` or `PostTypes.newUrl` is given a string, a variable, a call or a type conversion instead of the name of a class",
+		"Pass the class by its name, such as `{example}`");
 
 	// WPHX7800-7849: activation, deactivation and uninstall.
 	public static final KeepDataNotLiteral = entry0("WPHX7801", "`keepDataOnUninstall` is not the literal `true` or `false`",
@@ -904,6 +916,10 @@ final class PluginErrors {
 
 	public static final TermFilterWithoutSlug = entry1("WPHX7992", "A post query's `term` names a taxonomy but no `slug`",
 		"Add `slug` to `term`, such as `{example}`");
+
+	public static final PostTypeUrlNotDeclared = entry1("WPHX7993",
+		"`PostTypes.listUrl` or `PostTypes.newUrl` names a class that `postTypes` of `WordPress.plugin` does not declare, so no admin screen lists its posts",
+		"Add `PostTypes.of({class})` to `postTypes`");
 
 	static function entry0(code:String, summary:String, fix:String):PluginError0 {
 		final error = new PluginError0(code, summary, fix);

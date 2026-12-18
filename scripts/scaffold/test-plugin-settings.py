@@ -30,12 +30,23 @@ values of another PHP type stored directly read as the defaults, without a
 TypeError. Two admin notices read the greeting settings: a text notice for
 users who can manage options on the Dashboard, the Plugins screen and the
 first settings page,
-and a dismissible server HXX notice, with a link, on every screen while the
-greeting is shouted. Each shows in core's notice markup where it should,
+and a dismissible server HXX notice on every screen while the greeting is
+shouted. Each shows in core's notice markup where it should,
 not on another screen or to a subscriber without the capability, not when
 its function returns an empty message, and with a hostile greeting escaped;
 rewritten plans of their type, screens, capability and lane, and message
 functions given another settings class, are refused.
+
+The server HXX notice links to the greeting page, and the intro to the
+signature page, with SettingsPage.url: admin_url() of
+options-general.php?page=<slug>, which the generated PHP keeps only when it
+passes Url.literal's rule. An admin_url filter (a must-use plugin) that
+returns a javascript: URL in two letter cases, a protocol-relative URL, a
+URL that starts with a backslash, or a URL with a quote and a script gives
+the link an empty href, and one that returns another https URL keeps it. With
+WordPress served from /blog/ (the same files through a symbolic link, home
+and siteurl set to http://wordpresshx.test/blog), the links start with
+http://wordpresshx.test/blog/wp-admin/, and each opens its settings page.
 
 Every expected value below is written by hand from WordPress 7.0 behavior:
 add_options_page refuses the page to a user without the capability with
@@ -196,20 +207,23 @@ final class Greeting {
 GREETING_PAGE_SOURCE = """package greeting.settings.markup;
 
 import greeting.settings.GreetingSettings;
+import greeting.settings.SignatureSettings;
 import wordpress.hx.hxx.ServerMarkup;
+import wordpresshx.WordPress;
 
 /** Server HXX that the greeting settings page prints above its form. */
 final class GreetingPage {
-\t/** The stored greeting as an attribute and as element text, and whether it is shouted. */
+\t/** The stored greeting as an attribute and as element text, whether it is shouted, and a link to the signature page. */
 \tpublic static function intro(settings:GreetingSettings):ServerMarkup {
 \t\treturn <section class="greeting-intro" data-greeting={settings.text}>
 \t\t\t<p>Visitors see this greeting: <strong>{settings.text}</strong></p>
 \t\t\t<if {settings.shout}><p>It is shouted.</p></if>
+\t\t\t<p><a href={SettingsPage.url(SignatureSettings)}>Sign the greeting</a></p>
 \t\t</section>;
 \t}
 }
 """
-INTRO_LINE = 9
+INTRO_LINE = 11
 
 # The shouted greeting's admin notice: server HXX inline markup, or no notice while the greeting is not shouted.
 GREETING_NOTICE_SOURCE = """package greeting.settings.markup;
@@ -217,14 +231,15 @@ GREETING_NOTICE_SOURCE = """package greeting.settings.markup;
 import greeting.settings.GreetingSettings;
 import wordpress.hx.hxx.Markup;
 import wordpress.hx.hxx.ServerMarkup;
+import wordpresshx.WordPress;
 
-/** The admin notice that says the greeting is shouted, with a link to a guide. */
+/** The admin notice that says the greeting is shouted, with a link to the page that changes it. */
 final class GreetingNotice {
 \tpublic static function shouted(settings:GreetingSettings):ServerMarkup {
 \t\tif (!settings.shout) {
 \t\t\treturn Markup.empty();
 \t\t} else {
-\t\t\treturn <span>The greeting <strong>{settings.text}</strong> is shouted. <a href="https://example.com/docs/greeting">How greetings work</a></span>;
+\t\t\treturn <span>The greeting <strong>{settings.text}</strong> is shouted. <a href={SettingsPage.url(GreetingSettings)}>Change the greeting</a></span>;
 \t\t}
 \t}
 }
@@ -873,11 +888,19 @@ SIGNATURE_PAGE = f"/wp-admin/options-general.php?page={SLUG}-signature"
 SIGNATURE_ERROR = "<p><strong>Signature: the submitted value is not text; the saved value was kept.</strong></p>"
 
 
-def intro(text: str, shouted: bool) -> str:
-    """The intro's HTML; `text` is already escaped, as esc_attr and esc_html write it."""
+# The site's admin URL, which admin_url() starts every link of SettingsPage.url with.
+ADMIN_URL = "http://wordpresshx.test/wp-admin/"
+
+
+def intro(text: str, shouted: bool, admin: str = ADMIN_URL) -> str:
+    """The intro's HTML; `text` is already escaped, as esc_attr and esc_html write it.
+
+    The link is admin_url() of the signature page's path, options-general.php?page=<its slug>, after esc_url.
+    """
     return (
         f'<section class="greeting-intro" data-greeting="{text}"><p>Visitors see this greeting: <strong>{text}</strong></p>'
         + ("<p>It is shouted.</p>" if shouted else "")
+        + f'<p><a href="{admin}options-general.php?page={SLUG}-signature">Sign the greeting</a></p>'
         + "</section>"
     )
 
@@ -907,15 +930,16 @@ def greeting_notice(text: str) -> str:
     return f'<div {GREETING_NOTICE_ID} class="notice notice-info"><p>Visitors are greeted with: {text}</p></div>'
 
 
-def shouted_notice(text: str) -> str:
+def shouted_notice(text: str, link: str = f"{ADMIN_URL}options-general.php?page={SLUG}") -> str:
     """The server HXX notice as WordPress 7.0 prints it: dismissible, so its class ends in `is-dismissible`.
 
     The message is the HXX source's markup with whitespace between tags dropped; `text` is already escaped,
-    as server HXX writes a value in text. wp_kses_post keeps the span, the strong element and the link.
+    as server HXX writes a value in text. wp_kses_post keeps the span, the strong element and the link,
+    whose `link` is admin_url() of the greeting page's path after esc_url.
     """
     return (
         f'<div {SHOUTED_NOTICE_ID} class="notice notice-warning is-dismissible"><p><span>The greeting <strong>{text}</strong> '
-        'is shouted. <a href="https://example.com/docs/greeting">How greetings work</a></span></p></div>'
+        f'is shouted. <a href="{link}">Change the greeting</a></span></p></div>'
     )
 
 
@@ -1339,7 +1363,107 @@ def check_error_handling(site: WordPressSite, plugin: Path, post_id: int) -> dic
     return error_probe.check(results, plan, [f"{SLUG}/{SLUG}.php"], expected)
 
 
-def exercise(site: WordPressSite, plugin: Path) -> dict[str, object]:
+# A must-use plugin for the admin_url check: while the option holds a URL, admin_url() of the greeting
+# page's path returns it, as a hostile or broken admin_url filter of another plugin would.
+ADMIN_URL_PROBE_MU_PLUGIN = """<?php
+/**
+ * Plugin Name: WordPressHx admin_url probe
+ * Description: Test only. Makes admin_url() of the greeting settings page return the option wordpresshx_admin_url_probe.
+ */
+
+declare(strict_types=1);
+
+add_filter(
+\t'admin_url',
+\tstatic function ($url, $path) {
+\t\t$replacement = get_option('wordpresshx_admin_url_probe');
+\t\treturn is_string($replacement) && '' !== $replacement && 'options-general.php?page=greeting-settings' === $path ? $replacement : $url;
+\t},
+\t10,
+\t2
+);
+"""
+
+# Each value that the admin_url probe returns, and the notice's href it gives. A value that does not start
+# with https://, http://, a single / or #, or that holds an ASCII space or control character or a backslash,
+# gives "" (Url.literal's rule), where esc_url alone would keep the protocol-relative URL. A URL that passes
+# the rule still goes through esc_url, which drops `"`, `<` and `>` and writes `&` as `&#038;`
+# (wp-includes/formatting.php); wp_kses_post, which prints the notice, writes that `&` as `&amp;`.
+ADMIN_URL_PROBES = (
+    ("javascript:alert(1)", ""),
+    ("JavaScript:alert(document.cookie)", ""),
+    ("//other.test/greeting", ""),
+    ("/\\other.test/greeting", ""),
+    (
+        f"{ADMIN_URL}options-general.php?page=greeting-settings&x=\"><script>alert(1)</script>",
+        f"{ADMIN_URL}options-general.php?page=greeting-settings&amp;x=scriptalert(1)/script",
+    ),
+    ("https://wordpresshx.test/wp-admin/options-general.php?page=greeting-settings", "https://wordpresshx.test/wp-admin/options-general.php?page=greeting-settings"),
+)
+
+
+def check_admin_links(site: WordPressSite, scratch: Path) -> int:
+    """The links of SettingsPage.url in WordPress 7.0, while the greeting "Hello" is shouted.
+
+    An admin_url filter that returns something other than a link gives the notice's link an empty href, and
+    one that returns another https URL keeps it. On a site served from the subdirectory /blog/ (WordPress
+    files reachable there through a symbolic link, home and siteurl set to it, as for WordPress installed in
+    a subdirectory), the notice and the intro link below /blog/wp-admin/, and each link opens its page.
+    """
+    probe = "/opt/wordpresshx/plugin-settings-wordpress.php"
+    mu_plugin = scratch / "wordpresshx-admin-url-probe.php"
+    mu_plugin.write_text(ADMIN_URL_PROBE_MU_PLUGIN, encoding="utf-8")
+    run([*site.compose, "exec", "--no-TTY", "wordpress-mysql", "mkdir", "-p", "/var/www/html/wp-content/mu-plugins"])
+    site.copy(mu_plugin, "/var/www/html/wp-content/mu-plugins/wordpresshx-admin-url-probe.php")
+    admin = Browser(site.port())
+    admin.log_in(ADMIN)
+    for returned, link in ADMIN_URL_PROBES:
+        stored = site.php(probe, "store", "wordpresshx_admin_url_probe", json.dumps(returned))
+        require(stored == {"updated": True, "stored": returned}, f"the admin_url probe stored {stored!r}")
+        status, _location, content = admin.request("GET", DASHBOARD)
+        require(status == 200, f"the Dashboard answered {status} while admin_url returns {returned!r}")
+        # The notice is on the page once, exactly as expected. (WordPress's own command palette data also calls
+        # admin_url() for the page's menu entry, so the filter's value is in that JSON, as core writes it.)
+        at = content.find(SHOUTED_NOTICE_ID)
+        require(
+            content.count(SHOUTED_NOTICE_ID) == 1 and shouted_notice("Hello", link) in content,
+            f"admin_url returning {returned!r} does not give the link {link!r}: {content[at : at + 400]!r}",
+        )
+    site.php(probe, "store", "wordpresshx_admin_url_probe", json.dumps(""))
+
+    # WordPress served from /blog/: admin_url() is <siteurl>/wp-admin/<path>, so every typed link follows it.
+    run([*site.compose, "exec", "--no-TTY", "wordpress-mysql", "ln", "-s", "/var/www/html", "/var/www/html/blog"])
+    for option in ("home", "siteurl"):
+        stored = site.php(probe, "store", option, json.dumps("http://wordpresshx.test/blog"))
+        require(stored == {"updated": True, "stored": "http://wordpresshx.test/blog"}, f"{option} stored {stored!r}")
+    blog_admin = "http://wordpresshx.test/blog/wp-admin/"
+    blog = Browser(site.port())
+    blog.request("GET", "/blog/wp-login.php")
+    status, _location, _content = blog.request(
+        "POST",
+        "/blog/wp-login.php",
+        [("log", ADMIN[0]), ("pwd", ADMIN[1]), ("wp-submit", "Log In"), ("redirect_to", blog_admin), ("testcookie", "1")],
+    )
+    require(status == 302 and any(name.startswith("wordpress_logged_in_") for name in blog.cookies), f"log-in below /blog/ answered {status}")
+    status, _location, content = blog.request("GET", "/blog/wp-admin/")
+    notice_link = f"{blog_admin}options-general.php?page={SLUG}"
+    require(status == 200 and shouted_notice("Hello", notice_link) in content, f"the Dashboard below /blog/ answered {status} without the notice's link")
+    # Each link resolves: the notice's to the greeting page, whose intro links to the signature page.
+    status, _location, page = blog.request("GET", urllib.parse.urlsplit(notice_link).path + "?" + urllib.parse.urlsplit(notice_link).query)
+    require(
+        status == 200 and '<div class="wrap"><h1>Greeting settings</h1>' + intro("Hello", True, blog_admin) in page,
+        f"the notice's link below /blog/ answered {status} without the greeting page and its intro",
+    )
+    signature_link = f"{blog_admin}options-general.php?page={SLUG}-signature"
+    status, _location, page = blog.request("GET", urllib.parse.urlsplit(signature_link).path + "?" + urllib.parse.urlsplit(signature_link).query)
+    require(status == 200 and '<div class="wrap"><h1>Greeting signature</h1>' in page, f"the intro's link below /blog/ answered {status}")
+    for option in ("home", "siteurl"):
+        site.php(probe, "store", option, json.dumps("http://wordpresshx.test"))
+    run([*site.compose, "exec", "--no-TTY", "wordpress-mysql", "rm", "/var/www/html/blog"])
+    return len(ADMIN_URL_PROBES)
+
+
+def exercise(site: WordPressSite, plugin: Path, scratch: Path) -> dict[str, object]:
     install = site.php("/opt/wordpresshx/install.php")
     require(install == {"freshInstall": True, "installed": True, "seed": "sdk-090"}, f"unexpected install: {install!r}")
     site.copy(plugin, f"/var/www/html/wp-content/plugins/{SLUG}")
@@ -1619,11 +1743,13 @@ def exercise(site: WordPressSite, plugin: Path) -> dict[str, object]:
         "the page does not show the defaults for values of other types",
     )
 
+    admin_url_probes = check_admin_links(site, scratch)
+
     error_handling = check_error_handling(site, plugin, post_id)
 
     return {
         "errorHandling": error_handling,
-        "check": "wordpresshx-settings-page-wordpress-v6",
+        "check": "wordpresshx-settings-page-wordpress-v7",
         "cases": [
             "readers-get-declared-defaults-before-saving",
             "get-option-after-init-gets-typed-default",
@@ -1647,7 +1773,11 @@ def exercise(site: WordPressSite, plugin: Path) -> dict[str, object]:
             "admin-notices-show-saved-settings",
             "admin-notices-escape-hostile-value",
             "admin-notice-capability-refuses-subscriber",
+            "typed-admin-links-in-notice-and-intro",
+            "admin-url-filter-result-checked",
+            "typed-admin-links-below-blog-subdirectory-resolve",
         ],
+        "adminUrlFilterResults": admin_url_probes,
         "outcome": "passed",
         "tamperedPlansRefused": len(PLAN_TAMPERING) + len(SOURCE_PATH_TAMPERING) + len(RENDER_TAMPERING),
         "compileRewritesRefused": len(COMPILE_TAMPERING),
@@ -1666,7 +1796,7 @@ def main() -> None:
         projects.mkdir()
         plugin = build_plugin(runtime_root, projects)
         with WordPressSite(f"wordpresshx-settings-{Path(raw).name[-8:].lower()}") as site:
-            result = exercise(site, plugin)
+            result = exercise(site, plugin, Path(raw))
     print(json.dumps(result, sort_keys=True))
 
 

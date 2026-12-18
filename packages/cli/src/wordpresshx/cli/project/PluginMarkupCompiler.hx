@@ -316,6 +316,13 @@ class PluginMarkupCompiler {
 				arguments.push("-D");
 				arguments.push("wordpress-hx-notice-messages=" + [for (notice in notices) callbackEntry(notice.message)].join(";"));
 			}
+			// SettingsPage.url, PostTypes.listUrl and PostTypes.newUrl link to the page slugs and post type
+			// names that the registration uses (AdminUrlMacros). Always given, also empty: only the editor's
+			// compile of the package, which has no plan, goes without them.
+			arguments.push("-D");
+			arguments.push("wordpress-hx-settings-pages=" + [for (page in plan.settingsPages) page.className + "=" + page.slug].join(";"));
+			arguments.push("-D");
+			arguments.push("wordpress-hx-post-types=" + [for (postType in plan.postTypes) postType.className + "=" + postType.name].join(";"));
 			final loaded = loadedEntries(plan);
 			if (loaded.length > 0) {
 				arguments.push("-D");

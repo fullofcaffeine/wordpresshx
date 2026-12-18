@@ -56,5 +56,23 @@ class Url {
 		}
 		return "must start with https://, http://, a single /, or #";
 	}
+
+	/**
+		The rule of `literalRejection` as one PCRE pattern for PHP's
+		`preg_replace` with an empty replacement. It matches the whole of a
+		URL that the rule refuses, so `preg_replace` gives `""` for it, and
+		nothing in a URL that the rule admits, which `preg_replace` gives back
+		as it is.
+
+		The negative lookahead admits a URL that starts with `https://` or
+		`http://` (`i`: in any letter case), a single `/` or `#`, and whose
+		every byte from there to the end of the subject (`\z`) is not an
+		ASCII space or control character (U+0000 to U+0020, U+007F) or a
+		backslash (`\x5c`). Without the `u` flag PCRE reads bytes, so a URL
+		that is not valid UTF-8 is matched and does not make `preg_replace`
+		fail. `.*\z` with `s` covers every byte, line breaks too, and `^`
+		without `m` matches only at the start.
+	**/
+	public static inline final RULE_PATTERN = "~^(?!(?:https?://|/(?!/)|#)[^\\x00-\\x20\\x7f\\x5c]*\\z).*\\z~is";
 	#end
 }

@@ -968,6 +968,37 @@ final class SettingsPage {
 	public static macro function of(?settings:Expr, ?options:Expr):ExprOf<SettingsPageRegistration> {
 		return WordPress.collectSettingsPage(settings, options);
 	}
+
+	/**
+		The URL of the settings page of a settings class that `settings` of
+		`WordPress.plugin` lists, for a link in the markup package:
+
+		```haxe
+		// markup/SyncNotice.hx, with `import wordpresshx.WordPress;`
+		return <span>Add an API key. <a href={SettingsPage.url(SyncSettings)}>Open the settings</a></span>;
+		```
+
+		The result is a `ValidatedUrl`, which an `href` takes. The generated
+		PHP calls WordPress's `admin_url()` with the page's path,
+		`options-general.php?page=<slug>`, where `<slug>` is the page slug
+		that the registration uses, so the link follows the slug and works on
+		a site served from a subdirectory and on each site of a network.
+
+		`admin_url()` runs its `admin_url` filter, which can return anything,
+		so the PHP checks the result at run time with the rule of
+		`Url.literal`: it keeps a URL that starts with `https://`, `http://`, a
+		single `/` or `#` and holds no ASCII space, control character or
+		backslash, and gives `""` for anything else, such as a `javascript:`
+		or `//host` URL. `esc_url` still runs where the link is written.
+
+		It is written in the markup package, where server HXX writes the
+		link: anywhere else it is the error `WPHX7703`. The class is written
+		by its name (`WPHX7704`), and must be listed in `settings`
+		(`WPHX7327`), which the compile of the markup package checks.
+	**/
+	public static macro function url(?settings:Expr):Expr {
+		return wordpresshx._internal.AdminUrlMacros.settingsPage(settings);
+	}
 }
 
 /** Compile-time marker for one collected admin notice. */
@@ -1240,6 +1271,40 @@ final class PostTypes {
 	**/
 	public static macro function restSaved(?postType:Expr):ExprOf<ActionHook<(postId:Int, creating:Bool) -> Void>> {
 		return WordPress.postTypeRestSavedHook(postType);
+	}
+
+	/**
+		The URL of the admin screen that lists the posts of a post type class
+		that `postTypes` of `WordPress.plugin` declares, for a link in the
+		markup package:
+
+		```haxe
+		<a href={PostTypes.listUrl(Task)}>All tasks</a> // admin_url( 'edit.php?post_type=task_board_task' )
+		```
+
+		The result is a `ValidatedUrl`, made and checked at run time as
+		`SettingsPage.url` makes it, from WordPress's `admin_url()` with the
+		path `edit.php?post_type=<name>` and the post type name that the
+		registration uses. Only a post type class of the plugin is taken, not
+		`Post` or `Page`. The errors are those of `SettingsPage.url`, with
+		`WPHX7993` for a class that `postTypes` does not declare.
+	**/
+	public static macro function listUrl(?postType:Expr):Expr {
+		return wordpresshx._internal.AdminUrlMacros.postList(postType);
+	}
+
+	/**
+		The URL of the admin screen that adds a post of a post type class that
+		`postTypes` of `WordPress.plugin` declares, for a link in the markup
+		package: `admin_url( 'post-new.php?post_type=<name>' )`, made and
+		checked as `listUrl` makes it.
+
+		```haxe
+		<a href={PostTypes.newUrl(Task)}>Add a task</a>
+		```
+	**/
+	public static macro function newUrl(?postType:Expr):Expr {
+		return wordpresshx._internal.AdminUrlMacros.newPost(postType);
 	}
 }
 
