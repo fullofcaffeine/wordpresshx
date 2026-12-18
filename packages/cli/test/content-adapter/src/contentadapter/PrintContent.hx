@@ -17,9 +17,11 @@ import wordpresshx.plan.PluginPlan;
 	Prints the post type methods for two post types, as the CLI's generator
 	writes them into PrivateBridge.php, then their native registration, as
 	it writes register-adapters.php. `probe_task` has a menu icon, an
-	archive, and three meta values: a `String` and a `Bool` that typed Haxe
-	methods sanitize, and an `Int` that also needs `manage_options`, with a
-	negative default. `probe_note` is hierarchical and has no meta.
+	archive, and four meta values: a `String` and a `Bool` that typed Haxe
+	methods sanitize, an `Int` that also needs `manage_options`, with a
+	negative default, and an `Int` that a typed Haxe method sanitizes.
+	`probe_note` is hierarchical, supports no editor feature and has no
+	meta.
 **/
 final class PrintContent {
 	static function main():Void {
@@ -37,7 +39,8 @@ final class PrintContent {
 			meta: [
 				meta("due", "_probe_plugin_due", "Due date", StringMeta(""), callback("cleanDue", HookString, 4), null, 4),
 				meta("done", "_probe_plugin_done", "Done", BoolMeta(false), callback("keepDone", HookBool, 8), null, 5),
-				meta("estimate", "_probe_plugin_estimate", "Estimate", IntMeta(-1), null, "manage_options", 6)
+				meta("estimate", "_probe_plugin_estimate", "Estimate", IntMeta(-1), null, "manage_options", 6),
+				meta("points", "_probe_plugin_points", "Points", IntMeta(0), callback("scorePoints", HookInt, 12), null, 7)
 			],
 			location: range("src/probe/Site.hx", 6, 4, 9, 6)
 		};
@@ -48,7 +51,7 @@ final class PrintContent {
 			slug: "field-note",
 			singular: "Field note",
 			plural: "Field notes",
-			supports: [SupportsTitle],
+			supports: [],
 			hierarchical: true,
 			hasArchive: false,
 			menuIcon: "",

@@ -979,34 +979,38 @@ final class PostTypes {
 		  from which every label of the type is made ("Add Task", "No tasks
 		  found."); the class name in words, and that with `s`, by default.
 		- `supports`: the editor features, `PostTypeSupport` constants;
-		  `[Title, Editor]` by default. `CustomFields` is added when the type
-		  has meta.
+		  `[Title, Editor]` by default, and none for `[]`. `CustomFields` is
+		  added when the type has meta.
 		- `hierarchical`: whether a post may have a parent, as pages do;
-		  `false` by default.
+		  `false` by default. The editor offers a parent with `PageAttributes`.
 		- `hasArchive`: whether the type has an archive page at its URL
 		  slug; `false` by default.
 		- `menuIcon`: a Dashicons icon of the admin menu entry without
 		  `dashicons-`, such as `"list-view"`.
 		- `sanitize`: an object that names, for some fields, the public static
 		  method WordPress calls before it stores a value, `(value:T) -> T`
-		  with `T` the field's type. WordPress can call it more than once for
-		  one write, so applying it to its own result must give the same
-		  value.
+		  with `T` the field's type. WordPress may call it more than once for
+		  one write, and a stored value saved again passes through it again,
+		  so it must give the same result for the same value and for its own
+		  result.
 		- `auth`: an object that names, for some fields, a `Capability` that
 		  a user also needs to write the value.
 
 		Every meta value is registered with a generated sanitize callback,
 		also for a field without a Haxe one. A value of the field's type goes
-		through the Haxe method, or is stored as it is. The canonical text
-		form of an `Int` (`"5"`) and the stored forms of a `Bool` (`"1"`,
-		`""`, `"0"`, `1`, `0`) count as that type, so meta that other code
-		copies or imports keeps its value. A value of another type is stored
-		as the field's default, and `_doing_it_wrong()` reports it.
+		through the Haxe method, or is stored as it is; an `Int` method's
+		result must be within Haxe's range too. The canonical text form of an
+		`Int` (`"5"`) and the stored forms of a `Bool` (`"1"`, `""`, `"0"`,
+		`1`, `0`) count as that type, so meta that other code copies or
+		imports keeps its value; a `Bool` is stored as `"1"` or `"0"`. A value
+		of another type is stored as the field's default, and
+		`_doing_it_wrong()` reports it.
 
-		Every meta value is registered with a generated auth callback: a user
-		may add, change, or delete it only when the user may edit the post
-		(`edit_post`) and has the field's `auth` capability. The REST API
-		asks it before it writes meta. `update_post_meta` and the other meta
+		Every meta value is registered with a generated auth callback: by
+		default a user may add, change, or delete it only when the user may
+		edit the post (`edit_post`) and has the field's `auth` capability.
+		The REST API asks it before it writes or deletes meta, except for a
+		value equal to a stored row. `update_post_meta` and the other meta
 		functions write without asking it, as in any WordPress plugin.
 
 		Every meta value is in the type's REST API with the schema of its
@@ -4352,6 +4356,16 @@ final class WordPress {
 					keyPosition);
 			}
 			for (existing in meta) {
+				if (existing.value.field.toLowerCase() == field.name.toLowerCase()) {
+					final problem = "Post meta fields `"
+						+ owner.name
+						+ "."
+						+ existing.value.field
+						+ "` and `"
+						+ shownField
+						+ "` differ only in letter case, and the generated PHP names a method after each, which PHP does not tell apart";
+					PluginErrors.MetaFieldCaseTwice.fail(problem, name, name + "Value", field.pos);
+				}
 				if (existing.value.key == key) {
 					final problem = "Post meta fields `" + owner.name + "." + existing.value.field + "` and `" + shownField + "` both store the meta key `"
 						+ key + "`; WordPress keeps one value per key and post";

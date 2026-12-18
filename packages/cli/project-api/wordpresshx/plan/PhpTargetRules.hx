@@ -158,7 +158,8 @@ final class PhpTargetRules {
 		The adapter methods generated for the post meta of one post type: for
 		each field its sanitize callback, then its auth callback. A field name
 		has letters only, so the last `_` separates the post type name from
-		it, and two meta values never share a name.
+		it; PHP method names ignore case, so the fields of one post type may
+		not differ only in case, and then two meta values never share a name.
 	**/
 	public static function postMetaMethods(postType:String, fields:Array<String>):Array<String> {
 		final names = [];

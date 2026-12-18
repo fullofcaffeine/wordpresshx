@@ -115,11 +115,13 @@ print the reviewed test/content-adapter/expected/ContentAdapter.php.txt.
 That PHP, run against recording stand-ins for the WordPress functions on the
 host's PHP and in the pinned PHP 7.4 and 8.4 images, must register what the
 plan says, flush the rewrite rules on activation and deactivation, store
-only values of each meta value's type (or WordPress's stored forms of a Bool
-and the canonical text of an Int) and the default otherwise, reporting each
-other value once, even when a listener of the report writes another wrong
-value or the report throws, and allow a write only to a user who may edit
-the post and has the field's capability. The negative fixtures (Content*)
+only values of each meta value's type (or WordPress's stored forms of a Bool,
+stored as '1' or '0', and the canonical text of an Int), and only an Int
+method's result within Haxe's range, and the default otherwise, reporting
+each other value once, even when a listener of the report writes another
+wrong value or the report throws, and allow a write only to a user who may
+edit the post and has the field's capability, for user and post IDs that
+are positive integers. The negative fixtures (Content*)
 cover the class's name, the derived and written post type names, names and
 URL slugs that WordPress uses itself, duplicates, the options, the meta
 fields' metadata, keys and types, `auth`, a sanitize method of the wrong
@@ -2795,7 +2797,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "Rename `negative.content.Embed`, such as to `EmbedItem`.",
     ),
     "ContentSlugTwice": (
-        8,
+        10,
         "negative.content.other.Task",
         "WPHX7957: Post type classes `negative.content.Task` and `negative.content.other.Task` both give the URL slug `task`, and "
         "WordPress serves one post type at a URL. Fix: Rename `negative.content.other.Task`, such as to `OtherTask`.",
@@ -2915,6 +2917,39 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "PostTypes.of()",
         "WPHX7062: `PostTypes.of` is called without arguments. Fix: Complete the call, such as `PostTypes.of(Task)`.",
     ),
+    # PHP method names ignore case, and the generated methods are named after the fields.
+    "ContentFieldCase": (
+        6,
+        'public final duedate = "";',
+        "WPHX7971: Post meta fields `CaseTask.dueDate` and `CaseTask.duedate` differ only in letter case, and the generated PHP "
+        "names a method after each, which PHP does not tell apart. Fix: Rename `duedate`, such as to `duedateValue`.",
+    ),
+    # A post type without a REST base of its own is served at /wp/v2/<name>, where core serves media.
+    "ContentRestName": (
+        8,
+        '"media"',
+        "WPHX7954: `PostTypes.of` `name` is `media`, the start of the REST route `/wp/v2/media` of WordPress itself, where the "
+        'post type\'s REST route would be. Fix: Set `name` to `"ht_task"`.',
+    ),
+    "ContentNullableField": (
+        5,
+        "public final count:Null<Int> = 0;",
+        "WPHX7056: Post meta field `NullTask.count` has type `Null<Int>`, which may be null. Fix: Give `count` the type `Int`.",
+    ),
+    "ContentAuthEveryone": (
+        8,
+        'Capability.custom("exist")',
+        "WPHX7969: The `auth` capability of `Task.estimate` is `exist`, which every user has, so it adds nothing to being allowed "
+        "to edit the post. Fix: Give `estimate` a capability that some users have and that needs no object, such as "
+        "`ManageOptions`, or remove it from `auth`.",
+    ),
+    # WP_Rewrite's root feed rules match (feed|rdf|rss|rss2|atom)/?$; an archive at /rss/ would take the site's feed.
+    "ContentSlugFeed": (
+        8,
+        "Rss",
+        "WPHX7957: Post type class `negative.content.Rss` gives the URL slug `rss`, the start of URLs that WordPress itself "
+        "serves. Fix: Rename `negative.content.Rss`, such as to `RssItem`.",
+    ),
 }
 
 NEGATIVE_HELPERS = {"NegativeTitles", "NegativeTodo", "NegativeTodos", "NegativeSettings", "NegativeNote"}
@@ -2992,6 +3027,8 @@ NEGATIVE_PATHS = {
     "ContentCoreKey": "src/negative/content/ThumbnailTask.hx",
     "ContentKeyTwice": "src/negative/content/TwiceKeyTask.hx",
     "ContentFieldType": "src/negative/content/RatioTask.hx",
+    "ContentFieldCase": "src/negative/content/CaseTask.hx",
+    "ContentNullableField": "src/negative/content/NullTask.hx",
 }
 
 # Negative fixtures that use cast, written by this script into a scratch
@@ -5233,6 +5270,15 @@ namespace Stock\probe {
             self::$calls[] = 'keepDone(' . ($value ? 'true' : 'false') . ')';
             return $value;
         }
+
+        // Stock Haxe does not keep an Int within 32 bits on PHP: twice the
+        // value, which can leave Haxe's range, and a float for 5.
+        /** @return mixed */
+        public static function scorePoints(int $value)
+        {
+            self::$calls[] = 'scorePoints(' . $value . ')';
+            return $value === 5 ? 2.5 : $value * 2;
+        }
     }
 }
 
@@ -5360,6 +5406,11 @@ namespace {
         'estimateFloat' => array('meta_sanitize_probe_task_estimate', 2.0),
         'estimateBool' => array('meta_sanitize_probe_task_estimate', true),
         'estimateEmpty' => array('meta_sanitize_probe_task_estimate', ''),
+        'pointsInt' => array('meta_sanitize_probe_task_points', 7),
+        'pointsText' => array('meta_sanitize_probe_task_points', '-4'),
+        'pointsResultTooLarge' => array('meta_sanitize_probe_task_points', 1073741824),
+        'pointsResultFloat' => array('meta_sanitize_probe_task_points', 5),
+        'pointsNotInt' => array('meta_sanitize_probe_task_points', 'many'),
     );
     $sanitized = array();
     foreach ($cases as $name => $case) {
@@ -5398,6 +5449,18 @@ namespace {
         'estimateAdministrator' => $auth('meta_auth_probe_task_estimate', false, 10, 1),
         'estimateEditor' => $auth('meta_auth_probe_task_estimate', false, 10, 2),
         'estimateStranger' => $auth('meta_auth_probe_task_estimate', false, 10, 3),
+        // Only a positive int, or its canonical text, names a user or a post;
+        // PHP would read true, array(1) and '1x' as user 1, and 0 or null as
+        // the current post.
+        'dueUserTrue' => $auth('meta_auth_probe_task_due', true, 10, true),
+        'dueUserArray' => $auth('meta_auth_probe_task_due', true, 10, array(1)),
+        'dueUserNull' => $auth('meta_auth_probe_task_due', true, 10, null),
+        'dueUserTrailingText' => $auth('meta_auth_probe_task_due', true, 10, '1x'),
+        'dueUserPadded' => $auth('meta_auth_probe_task_due', true, 10, '01'),
+        'dueUserNegative' => $auth('meta_auth_probe_task_due', true, 10, -1),
+        'duePostZero' => $auth('meta_auth_probe_task_due', true, 0, 1),
+        'duePostNull' => $auth('meta_auth_probe_task_due', true, null, 1),
+        'duePostFloat' => $auth('meta_auth_probe_task_due', true, 10.0, 1),
     );
 
     echo json_encode(array(
@@ -5420,7 +5483,7 @@ namespace {
 """
 
 
-def content_type(name: str, hierarchical: bool, has_archive: bool, slug: str, supports: list[str], icon: str | None, plural: str,
+def content_type(name: str, hierarchical: bool, has_archive: bool, slug: str, supports: list[str] | bool, icon: str | None, plural: str,
                  parent: str | None) -> dict[str, object]:
     return {
         "register_post_type": name,
@@ -5462,14 +5525,18 @@ def sanitized(value: object, reports: int = 0, calls: list[str] | None = None) -
 # flushes, deactivation unregisters and flushes. A String takes only a string,
 # a Bool true, '1', 1, false, '', '0' or 0, an Int an int or its canonical
 # decimal text within Haxe's range; anything else is reported once and stored
-# as the default (-1 for estimate). The auth callbacks answer from the post
-# and the user only.
+# as the default (-1 for estimate), as is a Haxe method's Int result outside
+# Haxe's range. A Bool is stored as '1' or '0', which WordPress's REST schema
+# accepts. The auth callbacks answer from the post and the user only, and
+# only for a positive integer ID of each.
 CONTENT_REGISTRATIONS = [
     content_type("probe_task", False, True, "task", ["title", "editor", "custom-fields"], "dashicons-list-view", "Tasks", None),
     content_meta("_probe_plugin_due", "string", "Due date", "", "due"),
     content_meta("_probe_plugin_done", "boolean", "Done", False, "done"),
     content_meta("_probe_plugin_estimate", "integer", "Estimate", -1, "estimate", {"schema": {"minimum": -2147483648, "maximum": 2147483647}}),
-    content_type("probe_note", True, False, "field-note", ["title"], None, "Field notes", "Parent Field note:"),
+    content_meta("_probe_plugin_points", "integer", "Points", 0, "points", {"schema": {"minimum": -2147483648, "maximum": 2147483647}}),
+    # No editor feature: false, because WordPress gives an empty array title and editor.
+    content_type("probe_note", True, False, "field-note", False, None, "Field notes", "Parent Field note:"),
 ]
 CONTENT_BEHAVIOR = {
     "registered": CONTENT_REGISTRATIONS,
@@ -5481,16 +5548,16 @@ CONTENT_BEHAVIOR = {
         "dueArray": sanitized("", 1),
         "dueInt": sanitized("", 1),
         "dueNull": sanitized("", 1),
-        "doneTrue": sanitized(True, calls=["keepDone(true)"]),
-        "doneStoredTrue": sanitized(True, calls=["keepDone(true)"]),
-        "doneOne": sanitized(True, calls=["keepDone(true)"]),
-        "doneFalse": sanitized(False, calls=["keepDone(false)"]),
-        "doneStoredFalse": sanitized(False, calls=["keepDone(false)"]),
-        "doneZeroText": sanitized(False, calls=["keepDone(false)"]),
-        "doneZero": sanitized(False, calls=["keepDone(false)"]),
-        "doneYes": sanitized(False, 1),
-        "doneTwo": sanitized(False, 1),
-        "doneNull": sanitized(False, 1),
+        "doneTrue": sanitized("1", calls=["keepDone(true)"]),
+        "doneStoredTrue": sanitized("1", calls=["keepDone(true)"]),
+        "doneOne": sanitized("1", calls=["keepDone(true)"]),
+        "doneFalse": sanitized("0", calls=["keepDone(false)"]),
+        "doneStoredFalse": sanitized("0", calls=["keepDone(false)"]),
+        "doneZeroText": sanitized("0", calls=["keepDone(false)"]),
+        "doneZero": sanitized("0", calls=["keepDone(false)"]),
+        "doneYes": sanitized("0", 1),
+        "doneTwo": sanitized("0", 1),
+        "doneNull": sanitized("0", 1),
         "estimateInt": sanitized(7),
         "estimateText": sanitized(42),
         "estimateNegativeText": sanitized(-3),
@@ -5504,6 +5571,11 @@ CONTENT_BEHAVIOR = {
         "estimateFloat": sanitized(-1, 1),
         "estimateBool": sanitized(-1, 1),
         "estimateEmpty": sanitized(-1, 1),
+        "pointsInt": sanitized(14, calls=["scorePoints(7)"]),
+        "pointsText": sanitized(-8, calls=["scorePoints(-4)"]),
+        "pointsResultTooLarge": sanitized(0, 1, ["scorePoints(1073741824)"]),
+        "pointsResultFloat": sanitized(0, 1, ["scorePoints(5)"]),
+        "pointsNotInt": sanitized(0, 1),
     },
     "reentered": {**sanitized(-1, 1), "nested": [-1]},
     "thrown": "report refused",
@@ -5514,11 +5586,21 @@ CONTENT_BEHAVIOR = {
         "dueEditorOtherPost": {"allowed": False, "checks": ["2:edit_post:11"]},
         "dueStranger": {"allowed": False, "checks": ["3:edit_post:10"]},
         "dueStrangerAllowedSoFar": {"allowed": False, "checks": ["3:edit_post:10"]},
-        "dueVisitor": {"allowed": False, "checks": ["0:edit_post:10"]},
+        # A visitor is user 0, which names no user.
+        "dueVisitor": {"allowed": False, "checks": []},
         "dueEditorAsText": {"allowed": True, "checks": ["2:edit_post:10"]},
         "estimateAdministrator": {"allowed": True, "checks": ["1:edit_post:10", "1:manage_options"]},
         "estimateEditor": {"allowed": False, "checks": ["2:edit_post:10", "2:manage_options"]},
         "estimateStranger": {"allowed": False, "checks": ["3:edit_post:10"]},
+        "dueUserTrue": {"allowed": False, "checks": []},
+        "dueUserArray": {"allowed": False, "checks": []},
+        "dueUserNull": {"allowed": False, "checks": []},
+        "dueUserTrailingText": {"allowed": False, "checks": []},
+        "dueUserPadded": {"allowed": False, "checks": []},
+        "dueUserNegative": {"allowed": False, "checks": []},
+        "duePostZero": {"allowed": False, "checks": []},
+        "duePostNull": {"allowed": False, "checks": []},
+        "duePostFloat": {"allowed": False, "checks": []},
     },
 }
 

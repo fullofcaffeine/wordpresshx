@@ -1802,7 +1802,7 @@ own names; the error message fills it in.
 | <a id="wphx7951"></a>`WPHX7951` | A post type class's name has a character other than a letter, or two capitals in a row. | Rename `{class}`, such as to `{name}`. |
 | <a id="wphx7952"></a>`WPHX7952` | The post type name that a post type class gives has more than 20 characters, which WordPress refuses. | Add `name: "{name}"` to the post type, a name of at most 20 characters that starts with a prefix of your own. |
 | <a id="wphx7953"></a>`WPHX7953` | A post type's `name` is not a lowercase letter followed by at most 19 lowercase letters, digits and underscores. | Set `name` to `"{name}"`. |
-| <a id="wphx7954"></a>`WPHX7954` | A post type's name is a post type, a taxonomy or a query variable of WordPress itself. | Set `name` to `"{name}"`. |
+| <a id="wphx7954"></a>`WPHX7954` | A post type's name is a post type, a taxonomy, a query variable or the start of a REST route of WordPress itself. | Set `name` to `"{name}"`. |
 | <a id="wphx7955"></a>`WPHX7955` | A post type class is listed twice in `postTypes`. | Remove the second `PostTypes.of({class})`. |
 | <a id="wphx7956"></a>`WPHX7956` | Two post types have one name. | Give `{class}` another name, such as `name: "{name}"`. |
 | <a id="wphx7957"></a>`WPHX7957` | The URL slug of a post type, its class name in kebab case, is one that WordPress itself or another post type of the plugin uses. | Rename `{class}`, such as to `{name}`. |
@@ -1819,6 +1819,7 @@ own names; the error message fills it in.
 | <a id="wphx7968"></a>`WPHX7968` | A capability in `auth` is not a `Capability` constant or a `Capability.custom` call written in place. | Write the capability in `auth`, such as `{example}`. |
 | <a id="wphx7969"></a>`WPHX7969` | A capability in `auth` is one that every user has, that no user has, or that WordPress checks for one object. | Give `{field}` a capability that some users have and that needs no object, such as `ManageOptions`, or remove it from `auth`. |
 | <a id="wphx7970"></a>`WPHX7970` | A post type sets `sanitize` or `auth`, but its class has no fields. | Remove `{option}`. |
+| <a id="wphx7971"></a>`WPHX7971` | Two fields of a post type class have names that differ only in letter case, which the generated PHP cannot tell apart. | Rename `{field}`, such as to `{name}`. |
 
 Retired codes: none.
 <!-- END plugin-error-codes -->
@@ -3849,7 +3850,12 @@ The options object is optional; its fields are `name`, `singular`,
 and `auth`. `supports` lists `PostTypeSupport` constants, which need no
 import there: `Title`, `Editor`, `Author`, `Thumbnail`, `Excerpt`,
 `Comments`, `Trackbacks`, `Revisions`, `PageAttributes`, `PostFormats` and
-`CustomFields`. `menuIcon` names a Dashicons icon without `dashicons-`.
+`CustomFields`; `supports: []` gives a type without any of them.
+`hierarchical: true` lets a post have a parent, which the editor offers only
+with `PageAttributes`. `menuIcon` names a Dashicons icon without
+`dashicons-`; the name's shape is checked, not that the icon exists. The
+labels are all of WordPress 7.0's but `item_link_description`, which reads
+"A link to a post." in the navigation block.
 
 The generated plugin:
 
@@ -3870,25 +3876,39 @@ The generated plugin:
 `auth_callback`. It allows a user to add, change or delete the value only
 when the user may edit that post (`edit_post`) and, for a field listed in
 `auth`, also has that capability, checked with `user_can` for the user that
-WordPress asks about. WordPress asks it through `map_meta_cap`, which the REST
-API checks before it writes meta. Without an auth callback, WordPress would
-refuse every REST write of a protected key. An `auth` capability that every
-user has (`exist`), that no user has (`do_not_allow`), or that WordPress
-checks for one object (`edit_post`) is a compile error.
-`update_post_meta` and the other meta functions write without asking any
-auth callback, as in any WordPress plugin.
+WordPress asks about; a user or post ID that is not a positive integer is
+refused. WordPress asks it through `map_meta_cap`, which the REST API checks
+before it writes or deletes meta. Without an auth callback, WordPress would
+refuse every REST write of a protected key. This is the answer by default:
+as for any plugin, a later filter on the same hook, WordPress's
+`map_meta_cap` and `user_has_cap` filters, and a network's super admins can
+change it. An `auth` capability that every user has (`exist`), that no user
+has (`do_not_allow`), or that WordPress checks for one object (`edit_post`)
+is a compile error. `update_post_meta` and the other meta functions write
+without asking any auth callback, as in any WordPress plugin.
+
+WordPress skips the check only for a value equal to a stored row. So a user
+without a field's `auth` capability who sends that field, even with the
+value they read, is refused when the post has no stored value for it (the
+default reads instead); a client should send only the meta it changes.
 
 **What may be stored.** Every meta value has a generated
 `sanitize_callback`. A value of the field's type goes through the Haxe method
 that `sanitize` names, `(value:T) -> T`, or is stored as it is. For a `Bool`,
 the forms that WordPress stores and copies count too (`'1'`, `''`, `'0'`,
-`1`, `0`); for an `Int`, its canonical decimal text (`'42'`, not `'042'`)
-within Haxe's range, as for a hook argument. WordPress does not pass the post
-to a sanitize callback, so the stored value cannot be kept: any other value
-is stored as the field's default, and `_doing_it_wrong()` reports it. The
-REST API checks a value against the schema before it gets there. WordPress
-can call the callback more than once for one write, so the Haxe method must
-give the same value when applied to its own result.
+`1`, `0`), and the value is stored as `'1'` or `'0'`: WordPress would store
+`false` as `''`, which its REST API then refuses to reset with `null`. For an
+`Int`, its canonical decimal text (`'42'`, not `'042'`) within Haxe's range
+counts too, as for a hook argument, and the Haxe method's result must be
+within that range as well (stock Haxe does not keep an `Int` within 32 bits
+on PHP). WordPress does not pass the post to a sanitize callback, so the
+stored value cannot be kept: any other value is stored as the field's
+default, and `_doing_it_wrong()` reports it, once for each call; WordPress
+calls the callback twice when `update_post_meta` adds a key that the post
+did not have. The REST API checks a value against the schema before it gets
+there. WordPress may call the method more than once for one write, and a
+stored value saved again passes through it again, so it must give the same
+result for the same value and for its own result.
 
 **Reading.** Every meta value is in the type's REST API, so anyone who may
 read a post may read its meta: the meta of a published post is public.
@@ -3900,16 +3920,19 @@ than `String`, `Int` or `Bool`, a default that is not a constant, unknown
 field metadata, a derived name longer than 20 characters, a `name` that is
 not a lowercase letter followed by lowercase letters, digits and `_`, a name
 or URL slug that WordPress uses itself (its post types, taxonomies and query
-variables, and the starts of its own URLs such as `page` and `feed`), a class
+variables, the starts of its REST routes such as `media` for a name, and of
+its own URLs such as `page`, `feed` and `rss` for a URL slug), a class
 listed twice, two types with one name or one URL slug, a `supports` that is
 not an array of constants or lists one twice, a `hierarchical` or
-`hasArchive` that is not `true` or `false`, a `menuIcon` that is not a
-Dashicons name, a meta key with other characters, one that WordPress uses
-itself (such as `_thumbnail_id` and `footnotes`), two fields with one key, a
+`hasArchive` that is not `true` or `false`, a `menuIcon` that is not
+lowercase words joined by hyphens or that starts with `dashicons-`, a meta
+key with other characters, one that WordPress uses itself (such as
+`_thumbnail_id` and `footnotes`), two fields with one key or with names that
+differ only in letter case, a
 `sanitize` method of another type, `sanitize` or `auth` for a field the class
 does not have or for a class without fields, an `auth` capability that is not
 a constant written in place, and a hook callback with the name of a generated
-method. The codes are `WPHX7951` to `WPHX7970` and the shared ones for
+method. The codes are `WPHX7951` to `WPHX7971` and the shared ones for
 classes, options and callbacks ([Codes](#codes-of-the-compile-time-checks)).
 
 Limits: one type per class, public and in the REST API, with the
@@ -3922,19 +3945,25 @@ network-wide activation flushes the rewrite rules of the main site only.
 
 `packages/cli/scripts/test-project-api.py` compiles each compile error and
 checks its text and line, checks the plan of a positive fixture against a
-hand-written one, and runs the generated methods against stand-ins for the
-WordPress functions on PHP 7.4 and 8.4: every sanitize rule and the auth
-answers. `scripts/scaffold/test-plugin-content.py` builds a plugin with
-`wphx build`, refuses five rewritten plans, installs it in WordPress 7.0 with
-pretty permalinks and checks over HTTP: the registered type and meta, the
-REST schema, a contributor creating a task with meta through the REST API
-(the Haxe method trims the date), refusals for a contributor and an editor
-without `manage_options` writing `estimate`, a second contributor, a
-subscriber and a visitor (403, 403, 403, 403 and 401), out-of-range and
-non-integer values (400), a reset with `null`, the public meta of a
-published task, the task's URL and the archive, writes with
-`add_post_meta` and `update_post_meta` of each type and of wrong types, and
-that deactivation removes the type and its URLs.
+hand-written one, compares the generated methods with a reviewed copy and
+runs them against stand-ins for the WordPress functions on PHP 7.4 and 8.4:
+every sanitize rule, a Haxe method's `Int` result outside the range, and the
+auth answers, also for user and post IDs that are not positive integers.
+`scripts/scaffold/test-plugin-content.py` builds a plugin with `wphx build`,
+refuses twelve rewritten plans, installs it in WordPress 7.0 with pretty
+permalinks and checks over HTTP: the registered type and meta, the stored
+rewrite rules, the REST schema, a contributor creating a task with meta
+through the REST API (the Haxe method trims the date), refusals for a
+contributor and an editor without `manage_options` writing `estimate` (also
+deleting it, and sending its default on a task without a stored one), a
+second contributor, a subscriber and a visitor (403, 403, 403 and 401),
+out-of-range and non-integer values (400), a reset with `null` of an `Int`
+and of a `Bool` stored as false, the public meta of a published task, the
+task's URL and the archive, writes with `add_post_meta` and
+`update_post_meta` of each type and of wrong types, the answer of each auth
+callback when WordPress's filter asks it for five users and a visitor, with
+`$allowed` true and false, and that deactivation removes the type and its
+URLs.
 
 ## Activation, deactivation and uninstall
 

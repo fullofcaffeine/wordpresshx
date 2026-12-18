@@ -197,7 +197,19 @@ if ($mode === 'direct') {
             }
         }
     }
-    echo wp_json_encode(array('writes' => $results, 'can' => $can), JSON_UNESCAPED_SLASHES), "\n";
+    // The auth callbacks, through the filter that map_meta_cap applies, with
+    // what WordPress allowed so far set both ways.
+    $filters = array();
+    foreach (array('wordpresshx_admin', 'wordpresshx_editor', 'wordpresshx_writer', 'wordpresshx_other', 'wordpresshx_subscriber', 'visitor') as $login) {
+        $user = get_user_by('login', $login);
+        $user_id = $user === false ? 0 : $user->ID;
+        foreach ($keys as $key) {
+            foreach (array('allowedSoFar' => true, 'refusedSoFar' => false) as $case => $allowed) {
+                $filters[$login][$key][$case] = apply_filters("auth_post_meta_{$key}_for_{$post_type}", $allowed, $key, $post_id, $user_id, 'edit_post_meta', array());
+            }
+        }
+    }
+    echo wp_json_encode(array('writes' => $results, 'can' => $can, 'filters' => $filters), JSON_UNESCAPED_SLASHES), "\n";
     exit(0);
 }
 

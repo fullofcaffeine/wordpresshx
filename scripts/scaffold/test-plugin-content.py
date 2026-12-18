@@ -111,31 +111,6 @@ APPLICATION_PASSWORDS_MU_PLUGIN = """<?php
 add_filter( 'wp_is_application_passwords_available', '__return_true' );
 """
 
-# One registration on init, written by hand from the declaration.
-EXPECTED_REGISTRATIONS = (
-    "<?php\n\ndeclare(strict_types=1);\n\n"
-    "\\add_action( 'init', array( \\Task\\Board\\PrivateBridge::class, 'register_post_types' ), 10, 0 );\n"
-)
-
-# The main plugin file registers the activation and deactivation methods,
-# which WordPress calls outside init.
-EXPECTED_ROOT_LINES = (
-    "register_activation_hook( __FILE__, array( \\Task\\Board\\PrivateBridge::class, 'activate_post_types' ) );\n"
-    "register_deactivation_hook( __FILE__, array( \\Task\\Board\\PrivateBridge::class, 'deactivate_post_types' ) );\n"
-)
-
-# Lines of the adapter that carry the security rules: every meta value has
-# an auth callback that requires edit_post on the post, and estimate also
-# manage_options; the Int sanitize accepts an int or its canonical text.
-EXPECTED_BRIDGE_LINES = (
-    "\t\t\t'auth_callback'     => array( self::class, 'meta_auth_task_board_task_due' ),\n",
-    "\t\treturn \\user_can( (int) $user_id, 'edit_post', (int) $object_id );\n",
-    "\t\treturn \\user_can( (int) $user_id, 'edit_post', (int) $object_id ) && \\user_can( (int) $user_id, 'manage_options' );\n",
-    "\t\tif ( ( \\is_int( $value ) || ( \\is_string( $value ) && (string) (int) $value === $value ) ) && (int) $value >= -2147483648"
-    " && (int) $value <= 2147483647 ) {\n",
-    "\t\t\t'rewrite'      => array(\n\t\t\t\t'slug' => 'task',\n\t\t\t),\n",
-)
-
 LABELS = {
     "name": "Tasks",
     "singular_name": "Task",
@@ -204,6 +179,7 @@ EXPECTED_SCHEMA = {
 
 CANNOT_EDIT_POST = {"code": "rest_cannot_edit", "message": "Sorry, you are not allowed to edit this post."}
 CANNOT_UPDATE_ESTIMATE = {"code": "rest_cannot_update", "message": "Sorry, you are not allowed to edit the _task_board_estimate custom field."}
+CANNOT_DELETE_ESTIMATE = {"code": "rest_cannot_delete", "message": "Sorry, you are not allowed to edit the _task_board_estimate custom field."}
 
 
 def meta(due: str, done: bool, estimate: int) -> dict[str, object]:
@@ -233,10 +209,11 @@ EXPECTED_WRITES = {
     "dueText": {"added": True, "stored": stored("2027-01-15"), "doingItWrong": []},
     "dueArray": {"added": True, "stored": stored(""), "doingItWrong": reported("_task_board_due", "due", "text")},
     "dueNumber": {"added": True, "stored": stored(""), "doingItWrong": reported("_task_board_due", "due", "text")},
+    # A Bool is stored as '1' or '0', which the REST schema accepts, so a null reset works.
     "doneTrue": {"added": True, "stored": stored("1"), "doingItWrong": []},
     "doneStoredOne": {"added": True, "stored": stored("1"), "doingItWrong": []},
-    "doneZeroText": {"added": True, "stored": stored(""), "doingItWrong": []},
-    "doneYes": {"added": True, "stored": stored(""), "doingItWrong": reported("_task_board_done", "done", "a Bool")},
+    "doneZeroText": {"added": True, "stored": stored("0"), "doingItWrong": []},
+    "doneYes": {"added": True, "stored": stored("0"), "doingItWrong": reported("_task_board_done", "done", "a Bool")},
     "estimateInt": {"added": True, "stored": stored("8"), "doingItWrong": []},
     "estimateText": {"added": True, "stored": stored("13"), "doingItWrong": []},
     "estimateNegativeText": {"added": True, "stored": stored("-3"), "doingItWrong": []},
@@ -271,8 +248,9 @@ EXPECTED_CAN = {
 # rewrite breaks one rule that protects a site: the REST API needs
 # custom-fields to show the meta, an auth capability that every user has
 # would let any editor of the post write the value, a key that WordPress
-# itself uses, a post type of WordPress itself, and a sanitize method whose
-# type is not the value's. (text in the plan, replacement, refusal)
+# itself uses, a post type of WordPress itself, a sanitize method whose
+# type is not the value's, and the values below. (text in the plan,
+# replacement, refusal)
 PLAN_TAMPERING = (
     (
         '"custom-fields"',
@@ -299,6 +277,32 @@ PLAN_TAMPERING = (
         '"kind":{"default":"","type":"string"}',
         '"kind":{"default":false,"type":"boolean"}',
         "plugin post type task.board.Task meta due sanitize callback task.board.Tasks.cleanDue must accept and return the meta type",
+    ),
+    # Values that the generated PHP prints as they are: the URL slug, the
+    # menu icon, the names and labels, the derived name and key, and the
+    # editor features.
+    ('"slug":"task"', '"slug":"tasks"', "plugin post type task.board.Task URL slug tasks is not the unique one its class gives"),
+    ('"menuIcon":"list-view"', '"menuIcon":"dashicons-list-view"', "plugin post type task.board.Task menu icon is not a Dashicons name"),
+    (
+        '"plural":"Tasks"',
+        '"plural":"<b>Tasks</b>"',
+        "plugin post type task.board.Task singular or plural is outside the plain-text alphabet WordPress prints as HTML",
+    ),
+    (
+        '"label":"Due date"',
+        '"label":"<b>Due</b>"',
+        "plugin post type task.board.Task meta due label is outside the plain-text alphabet WordPress prints as HTML",
+    ),
+    (
+        '"supports":["title","editor","custom-fields"]',
+        '"supports":["title","title","custom-fields"]',
+        "plugin post type task.board.Task supports title twice",
+    ),
+    ('"name":"task_board_task"', '"name":"task_board_job"', "plugin post type task.board.Task name task_board_job is not the one its class gives"),
+    (
+        '"key":"_task_board_done"',
+        '"key":"_task_board_other"',
+        "plugin post type task.board.Task meta done key _task_board_other is not the one its field gives",
     ),
 )
 
@@ -328,6 +332,27 @@ def reject_tampered_plans(cli: list[str], project: Path) -> int:
     return len(PLAN_TAMPERING)
 
 
+def answers(due: bool, done: bool, estimate: bool) -> dict[str, dict[str, bool]]:
+    def each(value: bool) -> dict[str, bool]:
+        return {"allowedSoFar": value, "refusedSoFar": value}
+
+    return {"_task_board_due": each(due), "_task_board_done": each(done), "_task_board_estimate": each(estimate)}
+
+
+# What the generated auth callbacks answer when map_meta_cap's filter calls
+# them for the published task, with $allowed true and false: the same as
+# EXPECTED_CAN, because they answer from the post and the user only. A
+# visitor is user 0. __return_true would answer true in every row.
+EXPECTED_FILTERS = {
+    "wordpresshx_admin": answers(True, True, True),
+    "wordpresshx_editor": answers(True, True, False),
+    "wordpresshx_writer": answers(False, False, False),
+    "wordpresshx_other": answers(False, False, False),
+    "wordpresshx_subscriber": answers(False, False, False),
+    "visitor": answers(False, False, False),
+}
+
+
 def run(arguments: list[str], **options) -> subprocess.CompletedProcess[str]:
     return subprocess.run(arguments, text=True, capture_output=True, check=True, **options)
 
@@ -351,18 +376,8 @@ def build_plugin(runtime_root: Path, parent: Path) -> Path:
     quality = next(event for event in events if event.get("stage") == "format-and-static-check" and event.get("event") == "stage-completed")
     require(quality["status"] == "passed", f"generated PHP quality gate did not pass: {quality!r}")
     plugin = project / "build/wordpress" / SLUG
-    registrations = (plugin / "includes/register-adapters.php").read_text(encoding="utf-8")
-    require(registrations == EXPECTED_REGISTRATIONS, f"unexpected native registrations:\n{registrations}")
-    root = (plugin / f"{SLUG}.php").read_text(encoding="utf-8")
-    require(EXPECTED_ROOT_LINES in root, f"the plugin file does not register the activation and deactivation methods:\n{root}")
-    bridge = (plugin / "includes/PrivateBridge.php").read_text(encoding="utf-8")
-    for line in EXPECTED_BRIDGE_LINES:
-        require(line in bridge, f"the adapter lacks {line!r}:\n{bridge}")
-    # One register_post_meta per field, each with both generated callbacks.
-    require(
-        bridge.count("\\register_post_meta(") == 3 and bridge.count("'sanitize_callback' =>") == 3 and bridge.count("'auth_callback'     =>") == 3,
-        f"a meta value is registered without its callbacks:\n{bridge}",
-    )
+    # The generated PHP itself is checked by its reviewed copy and against
+    # stand-ins in test-project-api.py; this lane checks what WordPress does with it.
     reject_tampered_plans(cli, project)
     return plugin
 
@@ -467,6 +482,12 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
         ("subscriber", users["subscriber"], {"_task_board_done": False}, (403, CANNOT_EDIT_POST)),
         ("visitor", None, {"_task_board_done": False}, (401, CANNOT_EDIT_POST)),
         ("editorEstimate", users["editor"], {"_task_board_estimate": 3}, (403, CANNOT_UPDATE_ESTIMATE)),
+        # null deletes, and deleting asks the same auth callback (delete_post_meta).
+        ("editorEstimateDelete", users["editor"], {"_task_board_estimate": None}, (403, CANNOT_DELETE_ESTIMATE)),
+        # The task has no stored estimate, so even the value the editor reads,
+        # the default, is a write that needs the capability: WordPress skips the
+        # check only for a value equal to a stored row.
+        ("editorEstimateDefault", users["editor"], {"_task_board_estimate": 1}, (403, CANNOT_UPDATE_ESTIMATE)),
         (
             "adminNotInt",
             users["administrator"],
@@ -497,8 +518,11 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
     require(status == 200 and edited["meta"] == meta("2027-01-02", False, 1), f"the editor's write answered {status}: {edited!r}")
     status, estimated = rest(base_url, "POST", task, users["administrator"], {"meta": {"_task_board_estimate": 5}})
     require(status == 200 and estimated["meta"]["_task_board_estimate"] == 5, f"the administrator's write answered {status}: {estimated!r}")
-    # null deletes the row: the default reads again.
-    status, reset = rest(base_url, "POST", task, users["administrator"], {"meta": {"_task_board_estimate": None}, "status": "publish"})
+    # null deletes the row: the default reads again. WordPress first checks the
+    # stored value against the schema, which accepts the stored false, '0'.
+    status, reset = rest(
+        base_url, "POST", task, users["administrator"], {"meta": {"_task_board_estimate": None, "_task_board_done": None}, "status": "publish"}
+    )
     require(status == 200 and reset["meta"] == meta("2027-01-02", False, 1), f"the reset answered {status}: {reset!r}")
     # The published task and its meta are public, as the meta's REST exposure says.
     status, public = rest(base_url, "GET", task, None)
@@ -513,6 +537,9 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
     direct = site.php(PROBE, "direct", str(created["id"]), BRIDGE)
     require(direct["writes"] == EXPECTED_WRITES, "unexpected direct writes:\n" + json.dumps(direct["writes"], indent=2))
     require(direct["can"] == EXPECTED_CAN, "unexpected meta capabilities:\n" + json.dumps(direct["can"], indent=2))
+    # The auth callbacks themselves, asked as map_meta_cap asks them: their own
+    # answer, whatever WordPress allowed so far.
+    require(direct["filters"] == EXPECTED_FILTERS, "unexpected auth callback answers:\n" + json.dumps(direct["filters"], indent=2))
 
     deactivated = site.php(PROBE, "deactivate", PLUGIN)
     require(deactivated == {"active": False, "postTypeExists": False, "taskRules": []}, f"unexpected deactivation: {deactivated!r}")

@@ -380,9 +380,9 @@ typedef PluginPostType = {
 
 	/**
 		The editor features WordPress shows for the type, each once, in
-		declared order; `custom-fields` is last when the declaration leaves
-		it out and the type has meta, because WordPress leaves the meta out
-		of the type's REST API otherwise.
+		declared order, or none when empty; `custom-fields` is last when the
+		declaration leaves it out and the type has meta, because WordPress
+		leaves the meta out of the type's REST API otherwise.
 	**/
 	final supports:Array<PluginPostTypeSupport>;
 

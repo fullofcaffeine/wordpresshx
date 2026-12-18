@@ -667,10 +667,11 @@ class PluginPlanReader {
 			final keys = new Map<String, Bool>();
 			for (meta in postType.meta) {
 				final metaLabel = label + " meta " + meta.field;
-				if (!PluginPlanRules.validSettingField(meta.field) || fields.exists(meta.field)) {
-					invalid(metaLabel + " is not a unique camelCase field name of letters");
+				// Generated PHP method names ignore case.
+				if (!PluginPlanRules.validSettingField(meta.field) || fields.exists(meta.field.toLowerCase())) {
+					invalid(metaLabel + " is not a camelCase field name of letters that is unique in any letter case");
 				}
-				fields.set(meta.field, true);
+				fields.set(meta.field.toLowerCase(), true);
 				if (!PluginPlanRules.validMetaKey(meta.key) || PluginPlanRules.coreMetaKey(meta.key) || keys.exists(meta.key)) {
 					invalid(metaLabel + " key " + meta.key + " is not a unique meta key that WordPress does not use itself");
 				}

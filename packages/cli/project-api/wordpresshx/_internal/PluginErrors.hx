@@ -659,8 +659,8 @@ final class PluginErrors {
 	public static final InvalidPostTypeName = entry1("WPHX7953",
 		"A post type's `name` is not a lowercase letter followed by at most 19 lowercase letters, digits and underscores", "Set `name` to `\"{name}\"`");
 
-	public static final ReservedPostTypeName = entry1("WPHX7954", "A post type's name is a post type, a taxonomy or a query variable of WordPress itself",
-		"Set `name` to `\"{name}\"`");
+	public static final ReservedPostTypeName = entry1("WPHX7954",
+		"A post type's name is a post type, a taxonomy, a query variable or the start of a REST route of WordPress itself", "Set `name` to `\"{name}\"`");
 
 	public static final PostTypeListedTwice = entry1("WPHX7955", "A post type class is listed twice in `postTypes`",
 		"Remove the second `PostTypes.of({class})`");
@@ -711,6 +711,10 @@ final class PluginErrors {
 		"Give `{field}` a capability that some users have and that needs no object, such as `ManageOptions`, or remove it from `auth`");
 
 	public static final MetaOptionWithoutFields = entry1("WPHX7970", "A post type sets `sanitize` or `auth`, but its class has no fields", "Remove `{option}`");
+
+	public static final MetaFieldCaseTwice = entry2("WPHX7971",
+		"Two fields of a post type class have names that differ only in letter case, which the generated PHP cannot tell apart",
+		"Rename `{field}`, such as to `{name}`");
 
 	static function entry0(code:String, summary:String, fix:String):PluginError0 {
 		final error = new PluginError0(code, summary, fix);

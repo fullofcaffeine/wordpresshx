@@ -82,6 +82,20 @@ class PrivateBridge {
 			'sanitize_callback' => array( self::class, 'meta_sanitize_probe_task_estimate' ),
 			'auth_callback'     => array( self::class, 'meta_auth_probe_task_estimate' ),
 		) );
+		\register_post_meta( 'probe_task', '_probe_plugin_points', array(
+			'type'              => 'integer',
+			'label'             => \__( 'Points', 'probe-plugin' ),
+			'single'            => true,
+			'default'           => 0,
+			'show_in_rest'      => array(
+				'schema' => array(
+					'minimum' => -2147483648,
+					'maximum' => 2147483647,
+				),
+			),
+			'sanitize_callback' => array( self::class, 'meta_sanitize_probe_task_points' ),
+			'auth_callback'     => array( self::class, 'meta_auth_probe_task_points' ),
+		) );
 		\register_post_type( 'probe_note', array(
 			'labels'       => array(
 				'name'                     => \__( 'Field notes', 'probe-plugin' ),
@@ -114,9 +128,7 @@ class PrivateBridge {
 			'public'       => true,
 			'hierarchical' => true,
 			'show_in_rest' => true,
-			'supports'     => array(
-				'title',
-			),
+			'supports'     => false,
 			'has_archive'  => false,
 			'rewrite'      => array(
 				'slug' => 'field-note',
@@ -167,23 +179,23 @@ class PrivateBridge {
 	 * @param mixed $user_id The user ID.
 	 */
 	public static function meta_auth_probe_task_due($allowed = false, $meta_key = '', $object_id = 0, $user_id = 0): bool {
-		return \user_can( (int) $user_id, 'edit_post', (int) $object_id );
+		return ( ( \is_int( $user_id ) || ( \is_string( $user_id ) && (string) (int) $user_id === $user_id ) ) && (int) $user_id > 0 ) && ( ( \is_int( $object_id ) || ( \is_string( $object_id ) && (string) (int) $object_id === $object_id ) ) && (int) $object_id > 0 ) && \user_can( (int) $user_id, 'edit_post', (int) $object_id );
 	}
 
 	/**
-	 * Calls keepDone for a Bool given to the post meta _probe_plugin_done; otherwise stores its default.
+	 * Calls keepDone for a Bool given to the post meta _probe_plugin_done, as '1' or '0'; otherwise stores its default.
 	 *
 	 * @param mixed $value Value to store for the post meta.
 	 */
-	public static function meta_sanitize_probe_task_done($value = null): bool {
+	public static function meta_sanitize_probe_task_done($value = null): string {
 		if ( true === $value || '1' === $value || 1 === $value ) {
-			return (bool) \Stock\probe\Tasks::keepDone( true );
+			return (bool) \Stock\probe\Tasks::keepDone( true ) ? '1' : '0';
 		}
 		if ( false === $value || '' === $value || '0' === $value || 0 === $value ) {
-			return (bool) \Stock\probe\Tasks::keepDone( false );
+			return (bool) \Stock\probe\Tasks::keepDone( false ) ? '1' : '0';
 		}
 		if ( self::$reporting ) {
-			return false;
+			return '0';
 		}
 		self::$reporting = true;
 		try {
@@ -193,7 +205,7 @@ class PrivateBridge {
 			throw $error;
 		}
 		self::$reporting = false;
-		return false;
+		return '0';
 	}
 
 	/**
@@ -205,7 +217,7 @@ class PrivateBridge {
 	 * @param mixed $user_id The user ID.
 	 */
 	public static function meta_auth_probe_task_done($allowed = false, $meta_key = '', $object_id = 0, $user_id = 0): bool {
-		return \user_can( (int) $user_id, 'edit_post', (int) $object_id );
+		return ( ( \is_int( $user_id ) || ( \is_string( $user_id ) && (string) (int) $user_id === $user_id ) ) && (int) $user_id > 0 ) && ( ( \is_int( $object_id ) || ( \is_string( $object_id ) && (string) (int) $object_id === $object_id ) ) && (int) $object_id > 0 ) && \user_can( (int) $user_id, 'edit_post', (int) $object_id );
 	}
 
 	/**
@@ -240,7 +252,45 @@ class PrivateBridge {
 	 * @param mixed $user_id The user ID.
 	 */
 	public static function meta_auth_probe_task_estimate($allowed = false, $meta_key = '', $object_id = 0, $user_id = 0): bool {
-		return \user_can( (int) $user_id, 'edit_post', (int) $object_id ) && \user_can( (int) $user_id, 'manage_options' );
+		return ( ( \is_int( $user_id ) || ( \is_string( $user_id ) && (string) (int) $user_id === $user_id ) ) && (int) $user_id > 0 ) && ( ( \is_int( $object_id ) || ( \is_string( $object_id ) && (string) (int) $object_id === $object_id ) ) && (int) $object_id > 0 ) && \user_can( (int) $user_id, 'edit_post', (int) $object_id ) && \user_can( (int) $user_id, 'manage_options' );
+	}
+
+	/**
+	 * Calls scorePoints for an Int from -2147483648 to 2147483647 given to the post meta _probe_plugin_points; otherwise stores its default.
+	 *
+	 * @param mixed $value Value to store for the post meta.
+	 */
+	public static function meta_sanitize_probe_task_points($value = null): int {
+		if ( ( \is_int( $value ) || ( \is_string( $value ) && (string) (int) $value === $value ) ) && (int) $value >= -2147483648 && (int) $value <= 2147483647 ) {
+			$sanitized = \Stock\probe\Tasks::scorePoints( (int) $value );
+			if ( \is_int( $sanitized ) && $sanitized >= -2147483648 && $sanitized <= 2147483647 ) {
+				return $sanitized;
+			}
+		}
+		if ( self::$reporting ) {
+			return 0;
+		}
+		self::$reporting = true;
+		try {
+			\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::meta_sanitize_probe_task_points', 'Probe Plugin (probe-plugin): the post meta _probe_plugin_points of the post type probe_task was given a value that is not an Int from -2147483648 to 2147483647, or its sanitize method returned one; its default was stored.', '1.0.0' );
+		} catch ( \Throwable $error ) {
+			self::$reporting = false;
+			throw $error;
+		}
+		self::$reporting = false;
+		return 0;
+	}
+
+	/**
+	 * Allows a user to add, change or delete the post meta _probe_plugin_points of a probe_task only when the user may edit the post.
+	 *
+	 * @param mixed $allowed Whether WordPress allows it so far; not read.
+	 * @param mixed $meta_key The meta key; not read.
+	 * @param mixed $object_id The post ID.
+	 * @param mixed $user_id The user ID.
+	 */
+	public static function meta_auth_probe_task_points($allowed = false, $meta_key = '', $object_id = 0, $user_id = 0): bool {
+		return ( ( \is_int( $user_id ) || ( \is_string( $user_id ) && (string) (int) $user_id === $user_id ) ) && (int) $user_id > 0 ) && ( ( \is_int( $object_id ) || ( \is_string( $object_id ) && (string) (int) $object_id === $object_id ) ) && (int) $object_id > 0 ) && \user_can( (int) $user_id, 'edit_post', (int) $object_id );
 	}
 }
 <?php

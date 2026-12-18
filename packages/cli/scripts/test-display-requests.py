@@ -227,6 +227,7 @@ OTHER_OPTIONS = {
     "onDeactivate",
     "onUninstall",
     "keepDataOnUninstall",
+    "postTypes",
     "blocks",
     "editor",
 }

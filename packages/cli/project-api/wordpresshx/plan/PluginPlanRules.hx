@@ -410,6 +410,9 @@ final class PluginPlanRules {
 		if (CORE_QUERY_VARS.indexOf(name) >= 0) {
 			return "a query variable of WordPress itself";
 		}
+		if (!slug && CORE_REST_BASES.indexOf(name) >= 0) {
+			return "the start of the REST route `/wp/v2/" + name + "` of WordPress itself, where the post type's REST route would be";
+		}
 		if (slug && CORE_URL_BASES.indexOf(name) >= 0) {
 			return "the start of URLs that WordPress itself serves";
 		}
@@ -526,8 +529,9 @@ final class PluginPlanRules {
 	/**
 		The first parts of URLs that WordPress 7.0 serves itself: the bases of
 		`WP_Rewrite` (author, search, comments, pagination, comment
-		pagination, feeds), the post format base `type`, embeds and
-		trackbacks, the REST API prefix, the sitemap, and core's directories.
+		pagination, feeds and the feed names that its root feed rules
+		match), the post format base `type`, embeds and trackbacks, the REST
+		API prefix, the sitemap, and core's directories.
 	**/
 	static final CORE_URL_BASES = [
 		"author",
@@ -536,6 +540,10 @@ final class PluginPlanRules {
 		"page",
 		"comment-page",
 		"feed",
+		"rdf",
+		"rss",
+		"rss2",
+		"atom",
 		"type",
 		"embed",
 		"trackback",
@@ -544,6 +552,43 @@ final class PluginPlanRules {
 		"wp-admin",
 		"wp-content",
 		"wp-includes"
+	];
+
+	/**
+		The first parts of WordPress 7.0's own REST routes under `/wp/v2/`
+		that a post type name could take: the REST bases of its post types
+		and taxonomies (`register_post_type` and `register_taxonomy` in
+		wp-includes/post.php and taxonomy.php) and of its REST controllers
+		(wp-includes/rest-api/endpoints). A post type without a REST base of
+		its own is served at `/wp/v2/<name>`.
+	**/
+	static final CORE_REST_BASES = [
+		"abilities",
+		"autosaves",
+		"blocks",
+		"categories",
+		"comments",
+		"export",
+		"icons",
+		"media",
+		"menus",
+		"navigation",
+		"pages",
+		"plugins",
+		"posts",
+		"revisions",
+		"search",
+		"settings",
+		"sidebars",
+		"statuses",
+		"tags",
+		"taxonomies",
+		"templates",
+		"tests",
+		"themes",
+		"types",
+		"users",
+		"widgets"
 	];
 
 	/** The longest meta key that WordPress stores: `meta_key` is a `varchar(255)` column. */
