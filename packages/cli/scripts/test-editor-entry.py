@@ -64,14 +64,17 @@ props of no particular block, of a class that is no block or that two blocks
 share, a reference to such a shared class, a `CoreBlock` read from a variable, a
 name that is neither a block class nor a WordPress block, a list, options or a
 template not written in the call, a template entry that is not
-`Template.block`, an `ancestor` or `parent` that shows no inner blocks or is
-dynamic, a template that gives inner blocks to a block that shows none, a block
+`Template.block`, an `ancestor` or `parent` that shows no inner blocks (also a
+dynamic one), a template that gives inner blocks to a block that shows none, a block
 whose current save drops the inner blocks that only its deprecation writes, an
-option the call does not admit, and an element with the inner blocks and
-children of its own. shop.NestedReusedSave compiles: a deprecation that reuses
+option the call does not admit, an element with the inner blocks and children
+of its own, and a dynamic block that shows inner blocks while its render
+function takes no `BlockContent` (as wphx build tells the compile).
+shop.NestedReusedSave compiles: a deprecation that reuses
 the current save view, and empty options; so does shop.NestedEmptyAllowed, a
 shelf whose `allowedBlocks: []` stays empty in block.json and admits the books
-of its template by their `parent`.
+of its template by their `parent`; and so does shop.NestedDynamicContent, a
+dynamic crate that shows inner blocks and is a book's `parent`.
 
 The compiles share Haxe compile servers, as `wphx dev` does, a fresh one for
 each batch of compiles.
@@ -234,11 +237,15 @@ NEGATIVE_CASES.update(
             "the template of `shop/rack` puts `shop/book` in `shop/rack`, and `parent` of `shop/book` does not name it. Fix: "
             "Add `Rack` to `parent` of `Book`, or remove it from the template.",
         ),
+        # A dynamic block saves its inner blocks, and WordPress gives them to the render function, which must take them
+        # (wphx build names the render functions without a BlockContent parameter, RENDER_WITHOUT_CONTENT below).
         "shop.NestedDynamic": (
             "shop/editor/CrateEditor.hx",
             13,
-            "WPX6140: `shop/crate` is a dynamic block, and WordPressHx does not save the inner blocks of a dynamic block yet. "
-            "Fix: Declare it with `Blocks.staticBlock` to hold inner blocks, or remove `InnerBlocksProps.edit`.",
+            "WPX6140: `shop/crate` shows inner blocks in its edit view, but its render function "
+            "`shop.markup.CrateView.plain` takes no `BlockContent`, so the page never shows them. Fix: Take a "
+            "`BlockContent` in `CrateView.plain` after its attributes (and its context, when the block declares one), "
+            "and print it; or remove `InnerBlocksProps.edit`.",
         ),
         "shop.NestedOutside": (
             "shop/editor/OutsideViews.hx",
@@ -277,8 +284,8 @@ NEGATIVE_CASES.update(
             "shop/editor/StrayViews.hx",
             17,
             "WPX6141: `InnerBlocksProps.edit` takes the props of `shop.editor.Shelf`, which is not the attributes class of a "
-            "block of this plugin. Fix: Add `Blocks.staticBlock(Shelf, ...)` to `blocks` of `WordPress.plugin`, or remove the "
-            "call.",
+            "block of this plugin. Fix: Add `Blocks.staticBlock(Shelf, ...)` or `Blocks.dynamicBlock(Shelf, ...)` to `blocks` of "
+            "`WordPress.plugin`, or remove the call.",
         ),
         "shop.NestedNeither": (
             "shop/NestedNeither.hx",
@@ -307,12 +314,14 @@ NEGATIVE_CASES.update(
             "props of `shop/note`, so the editor never places `shop/bookmark` there. Fix: Spread "
             "`InnerBlocksProps.edit(props, BlockProps.edit({}))` on an element of the edit view of `Note`.",
         ),
+        # A dynamic container is a container like any other: it must show the blocks that name it.
         "shop.NestedDynamicParent": (
             "shop/NestedDynamicParent.hx",
             17,
-            "WPX6140: `shop/book` names `shop/crate` in `parent`, but `shop/crate` is a dynamic block, and WordPressHx does not "
-            "save the inner blocks of a dynamic block yet. Fix: Declare `Crate` with `Blocks.staticBlock`, or remove it from "
-            "`parent`.",
+            "WPX6137: `shop/book` names `shop/crate` in `parent`, but no edit view calls `InnerBlocksProps.edit` with the props "
+            "of `shop/crate`, so the editor never places `shop/book` there. Fix: Spread "
+            "`InnerBlocksProps.edit(props, BlockProps.edit({}))` on an element of the edit view of `Crate` (its render "
+            "function then takes them as a `BlockContent`).",
         ),
         "shop.NestedChildrenPlain": (
             "shop/editor/TemplateChildrenViews.hx",
@@ -435,7 +444,23 @@ NEGATIVE_CASES.update(
 COMPILING_CASES: dict[str, dict[str, dict[str, list[str]]]] = {
     "shop.NestedReusedSave": {},
     "shop.NestedEmptyAllowed": {"book": {"parent": ["shop/shelf"]}, "shelf": {"allowedBlocks": []}},
+    # A dynamic crate that shows inner blocks and whose render function takes them: a book's parent, a bookmark's
+    # ancestor, and given a book in a rack's template; the banner's render function takes no BlockContent, and its edit
+    # view shows no inner blocks.
+    "shop.NestedDynamicContent": {"book": {"parent": ["shop/crate"]}, "bookmark": {"ancestor": ["shop/crate"]}},
 }
+
+# What wphx build tells the block script's compile from the plugin plan: the dynamic blocks whose render function takes
+# no BlockContent, each with that function (PluginEditorBuild.renderWithoutContent).
+RENDER_WITHOUT_CONTENT = {
+    "shop.NestedDynamic": "shop/crate:shop.markup.CrateView.plain,shop/banner:shop.markup.BannerView.render",
+    "shop.NestedDynamicContent": "shop/banner:shop.markup.BannerView.render",
+}
+
+
+def case_defines(entry_point: str) -> list[str]:
+    value = RENDER_WITHOUT_CONTENT.get(entry_point)
+    return [] if value is None else ["-D", f"wordpress_hx_render_without_block_content={value}"]
 
 EXTENSIONS_CASES = {
     "shop.SiteSidebarViewType",
@@ -518,7 +543,7 @@ def compile_entry(
     (output / "tsx").mkdir(parents=True)
     (output / "metadata").mkdir()
     return subprocess.run(
-        [haxe, "--connect", str(port), *arguments(entry_point, api, output, extensions)],
+        [haxe, "--connect", str(port), *arguments(entry_point, api, output, extensions), *case_defines(entry_point)],
         cwd=GUTENBERG,
         text=True,
         capture_output=True,
@@ -538,12 +563,21 @@ def check_positive(haxe: str, port: int, api: Path, scratch: Path) -> dict[str, 
         raise SystemExit(f"the editor script registers {registrations}, expected shop/banner then shop/note:\n{main}")
     # Hand-written from Site.hx: the block script registers only the blocks, in declaration order.
     statements = [line.strip() for line in main.splitlines()[1:] if line.strip() not in ("", "}")]
+    # A dynamic block saves InnerBlocks.Content, as core/post-template does: its inner blocks, and nothing when it has
+    # none, so that a block without inner blocks stays a self-closing comment.
     expected_statements = [
-        'registerBlockType("shop/banner", {"edit": BannerEditor.edit});',
+        'registerBlockType("shop/banner", {"edit": BannerEditor.edit, "save": DynamicBlockRuntime.save});',
         'registerBlockType("shop/note", {"edit": NoteViews.edit, "save": NoteViews.save, "deprecated": []});',
     ]
     if statements != expected_statements:
         raise SystemExit(f"the block script's main differs:\n" + "\n".join(statements))
+    runtime = (output / "tsx/wordpress/hx/gutenberg/block/_internal/DynamicBlockRuntime.tsx").read_text(encoding="utf-8")
+    imports = [line for line in runtime.splitlines() if line.startswith("import ")]
+    for wanted in ('import {jsx} from "react/jsx-runtime"', 'import {InnerBlocks} from "@wordpress/block-editor"'):
+        if wanted not in imports:
+            raise SystemExit(f"DynamicBlockRuntime lacks the import {wanted}:\n{runtime}")
+    if method_body(runtime, "save") != ["return jsx(InnerBlocks.Content, {});"]:
+        raise SystemExit("DynamicBlockRuntime.save differs:\n" + "\n".join(method_body(runtime, "save")))
     if (output / "editor-plan.txt").exists():
         raise SystemExit("the block script's compile wrote an editor plan")
     emitted = sorted(path.relative_to(output / "tsx").as_posix() for path in (output / "tsx").rglob("*.tsx"))

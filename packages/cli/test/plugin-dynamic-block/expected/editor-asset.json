@@ -2,7 +2,7 @@
   "dependencies": ["react-jsx-runtime", "wp-block-editor", "wp-blocks", "wp-components", "wp-i18n", "wp-server-side-render"],
   "reasons": {
     "react-jsx-runtime": "Genes emits TSX that @wordpress/scripts compiles with the automatic React JSX runtime (react/jsx-runtime).",
-    "wp-block-editor": "CardEditor.hx and NoteViews.hx use BlockProps (useBlockProps) and PlainText from @wordpress/block-editor.",
+    "wp-block-editor": "CardEditor.hx and NoteViews.hx use BlockProps (useBlockProps) and PlainText from @wordpress/block-editor, and the card, a dynamic block, saves InnerBlocks.Content.",
     "wp-blocks": "The editor script registers both blocks with registerBlockType from @wordpress/blocks.",
     "wp-components": "CardEditor.hx uses Button and ToggleControl from @wordpress/components.",
     "wp-i18n": "CardEditor.hx translates the ToggleControl label with __ from @wordpress/i18n.",

@@ -9,7 +9,8 @@ package wordpress.hx.hxx;
 	type.
 
 	A dynamic block's render function receives it from the generated render
-	adapter when it takes a `BlockContent` parameter:
+	adapter when it takes a `BlockContent` parameter, and must take it when
+	the block's edit view shows inner blocks (`InnerBlocksProps.edit`):
 
 	```haxe
 	public static function render(card:Card, content:BlockContent):ServerMarkup {

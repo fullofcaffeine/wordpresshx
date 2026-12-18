@@ -1,10 +1,11 @@
 package nested.cards;
 
 import nested.cards.editor.*;
+import nested.cards.markup.ShelfView;
 import wordpresshx.WordPress;
 
 /**
-	Blocks that hold blocks, all static:
+	Blocks that hold blocks, all static but the shelf:
 
 	- the card list admits only the blocks whose `parent` names it
 	  (`allowedBlocks: []`), so cards; it starts with two, and has an earlier
@@ -15,7 +16,9 @@ import wordpresshx.WordPress;
 	  in a card;
 	- the card pair always holds the two cards its template gives it
 	  (`templateLock: All`);
-	- the shelf holds only WordPress's paragraphs;
+	- the shelf holds only WordPress's paragraphs, and is a dynamic block:
+	  the editor saves its paragraphs, and its render function prints them
+	  (`BlockContent`) inside the shelf;
 	- the note has no relation, so a card list refuses it.
 **/
 final class Site {
@@ -57,12 +60,12 @@ final class Site {
 				edit: CardPairViews.edit,
 				save: CardPairViews.save
 			}),
-			Blocks.staticBlock(Shelf, {
+			Blocks.dynamicBlock(Shelf, {
 				title: "Shelf",
 				category: Text,
 				allowedBlocks: [Paragraph],
 				edit: ShelfViews.edit,
-				save: ShelfViews.save
+				render: ShelfView.render
 			}),
 			Blocks.staticBlock(Note, {
 				title: "Card note",

@@ -24,7 +24,13 @@
 //   that shows a card, under their own handles, and not on one without; the
 //   view script marks each card;
 // - the_content's later filters (wptexturize and others) leave text made of
-//   character references, letters, digits, and spaces unchanged.
+//   character references, letters, digits, and spaces unchanged;
+// - a dynamic block saves its inner blocks (InnerBlocks.Content) inside its
+//   comment, each serialized as the post stores it and joined by blank lines,
+//   so a card stored with a paragraph keeps it when its title changes, though
+//   its edit view shows no inner blocks; WordPress renders the paragraph,
+//   with wp-block-paragraph (block_core_paragraph_add_class), and the render
+//   function prints it after its own markup (BlockContent).
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import process from "node:process";
@@ -51,6 +57,12 @@ const firstMarkup = (postId) =>
 // the server renders the defaults.
 const secondTitle = "Second title";
 const secondContent = '<!-- wp:typed-cards/card {"title":"Second title"} /-->';
+const storedContent = (title) =>
+  `<!-- wp:typed-cards/card {"title":"${title}"} -->\n<!-- wp:paragraph -->\n<p>Kept text</p>\n<!-- /wp:paragraph -->\n<!-- /wp:typed-cards/card -->`;
+// Compared with the whitespace between tags removed: $content keeps the line breaks around the paragraph.
+const storedMarkup = (postId) =>
+  '<section class="typed-card wp-block-typed-cards-card" data-title="Stored title" data-post-type="post"><h2>Stored title</h2>' +
+  `<p>3 items</p><p class="typed-card__context">Post ${postId} in query 0</p><p class="wp-block-paragraph">Kept text</p></section>`;
 const secondMarkup = (postId) =>
   '<section class="typed-card wp-block-typed-cards-card" data-title="Second title" data-post-type="post"><h2>Second title</h2>' +
   `<p>3 items</p><p class="typed-card__context">Post ${postId} in query 0</p></section>`;
@@ -347,6 +359,26 @@ const secondPage = await frontEnd(second.link);
 assert.ok(secondPage.includes(secondMarkup(postId)), `the public page did not change with the edited attributes: ${JSON.stringify(cards(secondPage))}`);
 assert.ok(!secondPage.includes(escapedTitle), "the public page still shows the first title");
 
+// A card stored with a paragraph inside it, as a template, a pattern or another tool may store one.
+const storedId = await page.evaluate(
+  async (content) => (await window.wp.apiFetch({ path: "/wp/v2/posts", method: "POST", data: { title: "Stored card", content, status: "publish" } })).id,
+  storedContent("Stored"),
+);
+await openEditor(`/wp-admin/post.php?post=${storedId}&action=edit`);
+const storedTree = await page.evaluate(() =>
+  window.wp.data.select("core/block-editor").getBlocks().map((block) => ({
+    name: block.name,
+    valid: block.isValid,
+    inner: block.innerBlocks.map((inner) => ({ name: inner.name, valid: inner.isValid, content: String(inner.attributes.content) })),
+  })),
+);
+assert.deepEqual(storedTree, [{ name: blockName, valid: true, inner: [{ name: "core/paragraph", valid: true, content: "Kept text" }] }]);
+await page.frameLocator('iframe[name="editor-canvas"]').getByLabel("Card title").fill("Stored title");
+const kept = await saveAndRead(storedId);
+assert.equal(kept.content, storedContent("Stored title"), "the card did not keep its stored paragraph");
+const keptPage = (await frontEnd(kept.link)).replace(/>\s+</g, "><");
+assert.ok(keptPage.includes(storedMarkup(storedId)), `the public page lacks the stored paragraph: ${JSON.stringify(cards(keptPage))}`);
+
 // Appearance > Widgets, the block widgets editor, which the lane's must-use plugin opens
 // by registering a widget area. WordPress loads every block's editor script there, so the
 // card is registered; the editor extensions script, whose sidebar needs wp-editor, is not
@@ -382,6 +414,7 @@ fs.writeFileSync(
     registered,
     firstContent: first.content,
     secondContent: second.content,
+    keptInnerBlocks: kept.content,
     frontEndFollowsAttributes: true,
     preview: { before: previewBefore.title, after: previewAfter.title },
     frontEndAssets: { style: styleLink[1], viewScript: viewScriptTag[1], viewed },

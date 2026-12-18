@@ -454,9 +454,10 @@ StaticBlock.register(NoteAttributes, {
 ```
 
 `DynamicBlock.register` declares the browser half of a dynamic block the same
-way, with no `save` and no deprecations: it registers only the `edit` view, so
-Gutenberg's default `save` stores the block as a comment with its attributes,
-and a server function renders the front end. Every attribute must be a
+way, with no save view and no deprecations: it registers the `edit` view and,
+as `save`, WordPress's `InnerBlocks.Content`, so the editor stores the block
+as a comment with its attributes and its inner blocks (a self-closing comment
+when it has none), and a server function renders the front end. Every attribute must be a
 `String`, `Int`, or `Bool` with a default and no `@:wpSource` (`WPX6121`).
 Static and dynamic blocks share one plan, which records each block's kind and
 attributes class in registration order, and one `block.json` emitter. In a
@@ -555,6 +556,18 @@ and an element that also has children of its own is `WPX3231`.
   `false`); leaving it out inherits that lock, as in WordPress.
 - `orientation` is `Vertical` or `Horizontal`.
 
+A dynamic block shows inner blocks with `InnerBlocksProps.edit` too, and has
+no save view: every dynamic block registers `save` as WordPress's
+`InnerBlocks.Content`, as `core/post-template` does. Its comment then holds
+its inner blocks and no HTML of its own, and a block without inner blocks
+stays the self-closing comment that Gutenberg's default `save` writes.
+WordPress renders the inner blocks and gives them to the render function as
+`BlockContent`, so a dynamic block whose edit view shows inner blocks needs a
+render function that takes one (`WPX6140`, reported by the builds of `wphx
+build` and `wphx dev`, not by the editor's own diagnostics). A render function that takes
+`BlockContent` while the edit view shows none is valid: the inner blocks may
+come from a template, a pattern or stored content.
+
 `parent`, `ancestor` and `allowedBlocks` of a block declaration take block
 references too: `allowedBlocks: [Card, Paragraph]`. A class names the block
 that `WordPress.plugin` declares with it, also one declared later in the list
@@ -587,10 +600,10 @@ The compile errors, each at the reference, the call or the template entry:
 | `WPX6137` | A block that sets `allowedBlocks`, that another block names in `parent` or `ancestor`, or that a template gives blocks of its own, but whose edit view never calls `InnerBlocksProps.edit`: the editor would place nothing in it. |
 | `WPX6138` | A block whose edit view shows inner blocks that no save view writes: saving the post would drop them. A deprecation's save view does not count, unless it is the current save view too, as when only the attributes changed. |
 | `WPX6139` | A template entry that the editor would not let an author insert where the template puts it: the container's `allowedBlocks` or the entry's `parent` is set, and neither admits the entry there (the list does not name the entry, the `parent` does not name the container; an empty list admits only by the `parent`). WordPress does not check templates; WordPressHx does. `ancestor` is not checked here, because the blocks around the template's block are not known. |
-| `WPX6140` | A dynamic block with inner blocks: its stored comment would lose them, so only static blocks hold inner blocks for now. |
+| `WPX6140` | A dynamic block whose edit view shows inner blocks, while its render function takes no `BlockContent`: the page would never show them. The editor compile sees the markup package without types, so the builds of `wphx build` and `wphx dev` tell it which render functions take none; an editor's request does not know, and reports nothing. |
 | `WPX6141` | `InnerBlocksProps.edit` with the props of a class that is not one block's attributes class: no block's, or two blocks'. |
 | `WPX6142` | `ForeignBlock.named` without one string literal, with a name that is not `namespace/name` in lowercase, with a `core/` name or the name of a block that the plugin declares (write the `CoreBlock` value or the class), in a template, or outside `parent`, `ancestor` and `allowedBlocks`. |
-| `WPX6143` | An internal error of WordPressHx: a template resolved before `WordPress.plugin` declared the plugin's blocks outside an IDE request. Report it. |
+| `WPX6143` | An internal error of WordPressHx: a template resolved before `WordPress.plugin` declared the plugin's blocks outside an IDE request, or a malformed `-D wordpress_hx_render_without_block_content`. Report it. |
 
 `WPX6137` to `WPX6141` run after typing, when every view and helper has been
 typed. A view that an editor's request types before the entry point names a

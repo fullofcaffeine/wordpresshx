@@ -65,6 +65,11 @@
   ],
   "admittedCapabilities": [
     {
+      "capabilityId": "gutenberg.export.@wordpress/block-editor.InnerBlocks",
+      "classification": "public",
+      "evidenceStatus": "source-verified"
+    },
+    {
       "capabilityId": "gutenberg.export.@wordpress/block-editor.PlainText",
       "classification": "public",
       "evidenceStatus": "source-verified"
@@ -170,7 +175,7 @@
   "apis": [
     {
       "request": "@wordpress/block-editor",
-      "exports": ["PlainText", "useBlockProps", "useInnerBlocksProps"],
+      "exports": ["InnerBlocks", "PlainText", "useBlockProps", "useInnerBlocksProps"],
       "source": {
         "indexPath": "packages/block-editor/src/components/index.js",
         "indexBlob": "b16b5e8307cd8b9a2eb2139adfddc0de57b8bd3a",

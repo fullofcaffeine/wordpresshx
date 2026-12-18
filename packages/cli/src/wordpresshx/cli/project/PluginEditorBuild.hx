@@ -241,7 +241,12 @@ class PluginEditorBuild {
 		compile does. Every path that a request names on the class path or in
 		a define comes from the session's `editor` directory, so the server
 		keeps its cache for these compiles between builds (Haxe keeps one cache
-		for each set of defines, beside the typing compile's). The compiles run
+		for each set of defines, beside the typing compile's). The one define
+		whose value follows the project, the render functions without
+		`BlockContent`, changes only when one of them gains or loses that
+		parameter; that build's block script compile then starts a new cache.
+		The project's modules are typed again in every request
+		(`WordPress.retypeProjectSources`), so either cache sees every view. The compiles run
 		directly, as without a session, when the server does not run behind
 		the Lix shim (a request through the shim carries `--haxe-version`,
 		which only the shim's server reads), or when the SDK's `.haxerc` names
@@ -281,7 +286,7 @@ class PluginEditorBuild {
 					"wordpress_hx_static_block_plan=" + planPath,
 					"-D",
 					"wordpress_hx_static_block_output=" + metadataRoot
-				]);
+				].concat(renderWithoutContent(plan)));
 				blocks = readBlocks(planPath, metadataRoot, plan, entry);
 			}
 			if (plan.editor.length > 0) {
@@ -327,6 +332,24 @@ class PluginEditorBuild {
 			}
 			throw failure;
 		}
+	}
+
+	/**
+		The dynamic blocks whose render function takes no `BlockContent`, as
+		`-D wordpress_hx_render_without_block_content=name:pack.Class.method,...`,
+		or nothing when there is none. The editor compile sees the markup
+		package's functions without their types, so only the plan tells it;
+		it refuses an edit view of such a block that shows inner blocks, which
+		the page would never show (WPX6140).
+	**/
+	static function renderWithoutContent(plan:PluginPlan):Array<String> {
+		final entries = [
+			for (block in plan.blocks) {
+				final render = block.render;
+				if (render != null && render.contentName == null) block.name + ":" + render.className + "." + render.methodName;
+			}
+		];
+		return entries.length == 0 ? [] : ["-D", "wordpress_hx_render_without_block_content=" + entries.join(",")];
 	}
 
 	/**

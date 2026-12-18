@@ -1,21 +1,27 @@
 #!/usr/bin/env python3
 """Build a plugin whose blocks hold blocks, and use them in WordPress 7.0.
 
-The project packages/cli/test/plugin-inner-blocks declares six static blocks
-in `nested.cards.Site`: a card list that admits only the blocks whose `parent`
+The project packages/cli/test/plugin-inner-blocks declares six blocks in
+`nested.cards.Site`, all static but the shelf: a card list that admits only the blocks whose `parent`
 names it (`allowedBlocks: []`), so cards, and has a template of two cards and
 an earlier saved form; a card whose `parent` is the
 list or the pair and which holds blocks of its own; a badge whose `ancestor`
 is the list; a card pair whose template of two cards is locked
-(`templateLock: All`); a shelf that admits WordPress's paragraph; and a note
-with no relation. Their edit and save views use `InnerBlocksProps.edit` and
-`InnerBlocksProps.save`. One `wphx build` must compile them, and the test
+(`templateLock: All`); a shelf that admits WordPress's paragraph, a dynamic
+block whose render function prints its paragraphs (`BlockContent`); and a
+note with no relation. Their edit and save views use `InnerBlocksProps.edit`
+and `InnerBlocksProps.save`; the shelf has no save view, as every dynamic
+block saves its inner blocks. One `wphx build` must compile them, and the test
 checks, with expected values written by hand:
 
 - the plugin's files, the ZIP, each block's `block.json` against the goldens
   in packages/cli/test/plugin-inner-blocks/expected (their `parent`,
   `ancestor` and `allowedBlocks` as block names), and the editor script's
   dependencies;
+- that a shelf whose render function takes no `BlockContent` fails the build
+  at the shelf's `InnerBlocksProps.edit` (WPX6140, as WPHX2002 with its
+  position), since the page would never show its paragraphs, and changes no
+  output;
 - in a fresh WordPress 7.0 site, that WordPress registers each block with
   those relations and gives the block editor the same ones
   (get_block_editor_server_block_settings), and that the blocks WordPress
@@ -24,7 +30,9 @@ checks, with expected values written by hand:
 - in the editor, with SCRIPT_DEBUG on and no console error or warning,
   everything plugin-inner-blocks-playwright.mjs describes: insertion through
   the inserter where the relations admit a block and nowhere else, templates,
-  the lock, undo and redo, the stored posts, a reload, the public pages, a
+  the lock, undo and redo, the shelf's paragraphs saved inside its comment,
+  reloaded valid and rendered on the public page, the stored posts, a reload,
+  the public pages, a
   duplicate, copy and paste, a post stored with a block outside
   `allowedBlocks`, and a post
   stored in the card list's earlier form;
@@ -63,6 +71,7 @@ PLAYWRIGHT_IMAGE = "mcr.microsoft.com/playwright@sha256:6446946a1d9fd62d9ae50131
 SERVICE = "wordpress-mariadb"
 SLUG = "nested-cards"
 DIRECTORIES = ("card-list", "card", "badge", "card-pair", "shelf", "note")
+SHELF_VIEW_PATH = "includes/markup/modules/6_nested/5_cards/6_markup/9_ShelfView/9_ShelfView.php"
 
 # What WordPress holds for each block, from its block.json: null where block.json leaves the field out.
 EXPECTED_RELATIONS = {
@@ -82,13 +91,55 @@ def require(condition: bool, message: str) -> None:
 
 
 def install(project: Path) -> None:
-    """The fixture's declaration and views, in the package that the plugin slug gives."""
+    """The fixture's declaration, the shelf's attributes, views and markup, in the package that the plugin slug gives."""
     package = project / "src/nested/cards"
-    shutil.copyfile(FIXTURE / "Site.hx", package / "Site.hx")
-    editor = package / "editor"
-    editor.mkdir(exist_ok=True)
-    for source in sorted((FIXTURE / "editor").glob("*.hx")):
-        shutil.copyfile(source, editor / source.name)
+    for name in ("Site.hx", "Shelf.hx"):
+        shutil.copyfile(FIXTURE / name, package / name)
+    for directory in ("editor", "markup"):
+        target = package / directory
+        target.mkdir(exist_ok=True)
+        for source in sorted((FIXTURE / directory).glob("*.hx")):
+            shutil.copyfile(source, target / source.name)
+
+
+# The shelf's render function without its inner content: the page would never show the paragraphs that its edit view
+# shows, so the editor compile refuses the edit view (wphx build tells it which render functions take no BlockContent).
+RENDER_WITHOUT_CONTENT = (
+    ("render(shelf:Shelf, content:BlockContent):ServerMarkup", "render(shelf:Shelf):ServerMarkup"),
+    ('<div class="shelf__items">{content}</div>', '<div class="shelf__items"></div>'),
+)
+REVERSE_ERROR = (
+    "WPX6140: `nested-cards/shelf` shows inner blocks in its edit view, but its render function "
+    "`nested.cards.markup.ShelfView.render` takes no `BlockContent`, so the page never shows them. Fix: Take a "
+    "`BlockContent` in `ShelfView.render` after its attributes (and its context, when the block declares one), and print "
+    "it; or remove `InnerBlocksProps.edit`."
+)
+
+
+def expect_reverse_error(runtime: Runtime, project: Path) -> str:
+    """A build of the shelf with a render function that takes no BlockContent fails at its InnerBlocksProps.edit."""
+    view = project / "src/nested/cards/markup/ShelfView.hx"
+    good = view.read_text()
+    bad = good
+    for old, new in RENDER_WITHOUT_CONTENT:
+        require(bad.count(old) == 1, f"ShelfView.hx no longer holds {old}")
+        bad = bad.replace(old, new)
+    edit = (project / "src/nested/cards/editor/ShelfViews.hx").read_text()
+    line = edit[: edit.index("InnerBlocksProps.edit(")].count("\n") + 1
+    before = plugin_production.snapshot(project)
+    view.write_text(bad)
+    try:
+        documents = runtime.command(project, "build", expected=6)
+    finally:
+        view.write_text(good)
+    failure = next(value for value in documents if value.get("event") == "diagnostic")["payload"]["diagnostic"]
+    message = str(failure["message"])
+    require(failure["code"] == "WPHX2002", f"the build failed with {failure}")
+    require(REVERSE_ERROR in message, f"the build failed with another message: {message}")
+    require(f"src/nested/cards/editor/ShelfViews.hx:{line}:" in message, f"the error is not at the shelf's InnerBlocksProps.edit: {message}")
+    require(plugin_production.snapshot(project) == before, "the failed build changed the output")
+    runtime.no_write += 1
+    return message.splitlines()[0]
 
 
 def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
@@ -109,6 +160,7 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
         "includes/PrivateBridge.php",
         "includes/autoload.php",
         "includes/register-adapters.php",
+        SHELF_VIEW_PATH,
         *[f"blocks/{directory}/block.json" for directory in DIRECTORIES],
         "editor/editor.js",
         "editor/editor.asset.php",
@@ -130,7 +182,10 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
     require("window.wp.blockEditor" in script and "useInnerBlocksProps" in script, "the editor script does not use useInnerBlocksProps")
     registered = re.findall(r'registerBlockType\)\("(nested-cards/[a-z-]+)"', script)
     require(registered == [f"{SLUG}/{directory}" for directory in DIRECTORIES], f"the editor script registers {registered}")
-    return {"plugin": plugin, "version": version, "dependencies": dependencies}
+    # Every dynamic block saves InnerBlocks.Content, through the block editor's global.
+    require("InnerBlocks.Content" in script, "the editor script does not save the shelf's inner blocks")
+    reverse = expect_reverse_error(runtime, project)
+    return {"plugin": plugin, "version": version, "dependencies": dependencies, "reverseError": reverse}
 
 
 class Site:
@@ -248,6 +303,7 @@ def run(shared_runtime: Path) -> dict[str, object]:
         "check": "wordpresshx-plugin-inner-blocks-v1",
         "blocks": len(DIRECTORIES),
         "editorDependencies": built["dependencies"],
+        "reverseError": built["reverseError"],
         "wordpress": site,
         "seconds": {"build": built_seconds, "total": round(time.monotonic() - started)},
         "outcome": "passed",
