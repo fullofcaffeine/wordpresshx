@@ -51,8 +51,9 @@ test checks:
   class and changes no output;
 - a stylesheet that is a symbolic link fails with the project's inputs
   (WPHX1008), one that is not UTF-8 fails the build (WPHX3508), and a plan
-  rewritten to point the stylesheet outside the asset roots fails the plan
-  check (WPHX3301); none changes the output;
+  rewritten to point the stylesheet outside the asset roots, to drop the
+  stylesheet that block.json names, or to name another view script
+  function fails a plan check (WPHX3301); none changes the output;
 - a server class that Site.hx imports for a hook, with an unguarded
   `Sys.time()`, fails the editor compile with an error at its import in
   Site.hx before Haxe's own error, and changes no output;
@@ -273,7 +274,7 @@ def expect_typing_failure(runtime: Runtime, project: Path, case: str) -> str:
 
 
 # Test-only project macro that rewrites the plan after the SDK wrote it. The editor compiles type Site too,
-# and write no plan.
+# and write no plan, so unlike test-plugin-production.py's macro, for a plugin without blocks, it skips them.
 TAMPER_MACRO = """package typed.cards;
 
 #if macro
@@ -346,8 +347,9 @@ def expect_stylesheet_refusals(runtime: Runtime, project: Path) -> dict[str, str
     """wphx publishes only the project's own UTF-8 stylesheet, from an asset root, whatever the plan says.
 
     A symbolic link in an asset root is refused with the project's inputs, before any compile (WPHX1008);
-    text that is not UTF-8 fails when wphx reads it (WPHX3508); and a plan rewritten to point outside the
-    asset roots fails the plan check (WPHX3301). None changes the output.
+    text that is not UTF-8 fails when wphx reads it (WPHX3508); a plan rewritten to point outside the asset
+    roots fails the plan check, and one whose stylesheet or view script function differs from what the
+    editor compiles wrote and called fails their cross-checks (WPHX3301). None changes the output.
     """
     stylesheet = project / "assets/card.css"
     good = stylesheet.read_bytes()
@@ -381,15 +383,28 @@ def expect_stylesheet_refusals(runtime: Runtime, project: Path) -> dict[str, str
     tamper = project / "src/typed/cards/Tamper.hx"
     good_site = site.read_text()
     tamper.write_text(TAMPER_MACRO)
-    site.write_text(good_site.replace(
-        "final class Site {",
-        "@:build(typed.cards.Tamper.install('\"style\":\"assets/card.css\"', '\"style\":\"assets/../src/typed/cards/Site.css\"'))\nfinal class Site {",
-        1,
-    ))
+    # (case, text in the SDK-written plan, replacement, code, message): each rewrite fails before any output.
+    rewrites = (
+        # The path pattern refuses a `..` segment, and the root check a path that is outside every asset root.
+        ("plan path with ..", '"style":"assets/card.css"', '"style":"assets/../src/typed/cards/Site.css"', "WPHX3301",
+         "plugin block typed-cards/card stylesheet is not the path of a .css file in an asset root"),
+        ("plan path outside the asset roots", '"style":"assets/card.css"', '"style":"src/typed/cards/card.css"', "WPHX3301",
+         "plugin block typed-cards/card stylesheet is not the path of a .css file in an asset root"),
+        # block.json, from the editor compile, still names the stylesheet that the rewritten plan drops.
+        ("plan without the stylesheet that block.json names", '"style":"assets/card.css"', '"style":null', "WPHX3301",
+         "the plugin plan and the editor compile's block.json differ in the context, stylesheet or view script of typed-cards/card"),
+        # The view script's compile calls the function that Site.hx names, not the plan's.
+        ("plan with another view script function", '"viewScript":"typed.cards.editor.CardFront.start"',
+         '"viewScript":"typed.cards.editor.CardEditor.announce"', "WPHX3301",
+         "the plugin plan records the view script functions typed-cards/card typed.cards.editor.CardEditor.announce, but the "
+         "view script's compile calls typed-cards/card typed.cards.editor.CardFront.start"),
+    )
     try:
-        refused["plan outside the asset roots"] = refusal(
-            "WPHX3301", "plugin block typed-cards/card stylesheet is not the path of a .css file in an asset root"
-        )
+        for case, original, replacement, code, message in rewrites:
+            site.write_text(good_site.replace(
+                "final class Site {", f"@:build(typed.cards.Tamper.install('{original}', '{replacement}'))\nfinal class Site {{", 1
+            ))
+            refused[case] = refusal(code, message)
     finally:
         tamper.unlink()
         site.write_text(good_site)

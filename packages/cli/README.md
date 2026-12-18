@@ -3400,7 +3400,8 @@ public static function render(card:Card, context:CardContext, content:BlockConte
   so it also loads in the widgets editors. In a Query Loop in the editor the
   preview shows the edited post's context, not the item's. The endpoint
   renders dynamic blocks only, so a static block's edit view that uses it
-  shows an error; nothing refuses that at compile time yet.
+  shows an error; nothing refuses that at compile time yet
+  (`wordpresshx-g5.5`).
 
 A block without these options gets none of them: no `usesContext`, `style`
 or `viewScript` in its `block.json`, no file, and the one-parameter adapter.

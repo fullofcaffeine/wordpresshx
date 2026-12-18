@@ -633,7 +633,10 @@ class PluginPlanReader {
 		A block's stylesheet: a `.css` file in one of the project's asset
 		roots, by its path from the project root, that is a regular file and
 		not a symbolic link, as are the directories that lead to it, so that
-		the published `style.css` is the project's own file.
+		the published `style.css` is the project's own file. The project
+		loader already refuses a symbolic link in an asset root (`WPHX1008`);
+		this check repeats it where the file is about to be published, in
+		case that changes.
 	**/
 	static function checkStylesheet(path:String, context:ProjectContext, label:String):Void {
 		if (!PluginPlanRules.validAssetPath(path)

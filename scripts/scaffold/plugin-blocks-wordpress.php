@@ -222,24 +222,7 @@ if ($mode === 'dynamic') {
         );
         $renders[$name] = array('html' => $output, 'doingItWrong' => $wrongCalls);
     }
-    // A Query Loop (core/query) that lists two posts with a card in each item of its Post
-    // Template, and one more card beside the Post Template, inside the Query Loop.
-    $probePosts = array();
-    foreach (array('Context probe A', 'Context probe B') as $probeTitle) {
-        $probePosts[] = wp_insert_post(
-            array('post_title' => $probeTitle, 'post_status' => 'publish', 'post_type' => 'post', 'post_content' => ''),
-            true
-        );
-    }
-    $queryMarkup = '<!-- wp:query {"queryId":7,"query":{"perPage":2,"pages":0,"offset":0,"postType":"post","order":"asc","orderBy":"title","author":"","search":"Context probe","exclude":[],"sticky":"","inherit":false}} -->'
-        . '<div class="wp-block-query"><!-- wp:post-template -->'
-        . '<!-- wp:' . $blockName . ' {"title":"Listed"} /-->'
-        . '<!-- /wp:post-template -->'
-        . '<!-- wp:' . $blockName . ' {"title":"Beside"} /--></div>'
-        . '<!-- /wp:query -->';
-    $wrongCalls = array();
-    $renders['queryLoop'] = array('html' => do_blocks($queryMarkup), 'doingItWrong' => $wrongCalls);
-    // The oracle renders the same context and inner content.
+    // The oracle renders the same context and inner content, before the Query Loop sets a current post.
     $oracle['contextGiven'] = (new WP_Block(
         array(
             'blockName' => 'oracle/card',
@@ -259,6 +242,26 @@ if ($mode === 'dynamic') {
             'innerContent' => array(null),
         )
     );
+    // A Query Loop (core/query) that lists two posts with a card in each item of its Post
+    // Template, and one more card beside the Post Template, inside the Query Loop.
+    $probePosts = array();
+    foreach (array('Context probe A', 'Context probe B') as $probeTitle) {
+        $probePosts[] = wp_insert_post(
+            array('post_title' => $probeTitle, 'post_status' => 'publish', 'post_type' => 'post', 'post_content' => ''),
+            true
+        );
+    }
+    $queryMarkup = '<!-- wp:query {"queryId":7,"query":{"perPage":2,"pages":0,"offset":0,"postType":"post","order":"asc","orderBy":"title","author":"","search":"Context probe","exclude":[],"sticky":"","inherit":false}} -->'
+        . '<div class="wp-block-query"><!-- wp:post-template -->'
+        . '<!-- wp:' . $blockName . ' {"title":"Listed"} /-->'
+        . '<!-- /wp:post-template -->'
+        . '<!-- wp:' . $blockName . ' {"title":"Beside"} /--></div>'
+        . '<!-- /wp:query -->';
+    $wrongCalls = array();
+    $renders['queryLoop'] = array('html' => do_blocks($queryMarkup), 'doingItWrong' => $wrongCalls);
+    // The Post Template leaves its last post as the current post (wp_reset_postdata() restores none in
+    // a request without a main query), which would give later top-level renders that post's context.
+    $GLOBALS['post'] = null;
     // A caller that is not WordPress can pass anything to the callback.
     $wrongCalls = array();
     $direct = $block === null ? null : call_user_func($block->render_callback, 'not attributes');

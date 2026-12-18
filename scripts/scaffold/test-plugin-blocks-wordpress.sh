@@ -356,8 +356,13 @@ def check_dynamic(slug: str, block_name: str, version: str, document: dict[str, 
         "contextNumericString": {"html": "", "doingItWrong": [adapter]},
         "contextWide": {"html": "", "doingItWrong": [adapter]},
         "contextArray": {"html": "", "doingItWrong": [adapter]},
-        # Inner blocks: their markup as WordPress rendered it, inside the card's root, not escaped.
-        "innerParagraph": {"html": card("Outer", 3, False, content="<p>Inner <em>text</em> &amp; more</p>"), "doingItWrong": []},
+        # Inner blocks: their markup as WordPress rendered it, inside the card's root, not escaped. WordPress 7.0
+        # adds the class wp-block-paragraph when it renders a paragraph (block_core_paragraph_add_class, on
+        # render_block_core/paragraph in wp-includes/blocks/paragraph.php).
+        "innerParagraph": {
+            "html": card("Outer", 3, False, content='<p class="wp-block-paragraph">Inner <em>text</em> &amp; more</p>'),
+            "doingItWrong": [],
+        },
         "nestedCard": {"html": card("Outer", 3, False, content=card("Inner", 1, False)), "doingItWrong": []},
         # Markup.empty(): nothing, not even a wrapper element, and no report.
         "emptyTitle": {"html": "", "doingItWrong": []},
