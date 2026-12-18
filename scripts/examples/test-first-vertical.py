@@ -27,8 +27,11 @@ repository's pinned images and, in order:
 3. in Playwright (the pinned image of the blocks lane, with the Gutenberg
    build tooling's playwright package), inserts the block through the block
    inserter, fills it in through its Haxe edit view, publishes, reads the
-   public page, edits the block and reads the page again
-   (first-vertical-playwright.mjs);
+   public page, edits the block, undoes and redoes the edits with the
+   editor's Undo and Redo buttons, saves, reloads the editor and reads the
+   page again (first-vertical-playwright.mjs), with SCRIPT_DEBUG on so that
+   React's development build reports its warnings, and no error or warning
+   in the console;
    then, with the German translation installed where language packs go and
    the site language German, reads a card, a labelled title and the settings
    page in German, with `<b>` and `&` of the translations shown as text and
@@ -922,7 +925,14 @@ def run_playwright(site: Site, scratch: Path, script: str, name: str, arguments:
 
 
 def run_editor(site: Site, scratch: Path) -> dict[str, object]:
-    return run_playwright(site, scratch, "first-vertical-playwright.mjs", "playwright", [])
+    # SCRIPT_DEBUG makes WordPress load React's development build, which
+    # reports React's warnings; the script fails on any of them.
+    _, on = site.php("/opt/wordpresshx/first-vertical-wordpress.php", "script-debug", "on")
+    require(on == {"scriptDebug": True}, f"unexpected SCRIPT_DEBUG change: {on!r}")
+    try:
+        return run_playwright(site, scratch, "first-vertical-playwright.mjs", "playwright", [])
+    finally:
+        site.php("/opt/wordpresshx/first-vertical-wordpress.php", "script-debug", "off")
 
 
 # An option of a plugin whose slug extends recipe-cards: it has the plugin's

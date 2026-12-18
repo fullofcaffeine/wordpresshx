@@ -23,13 +23,17 @@ declare(strict_types=1);
 //   decoy <name> <value>
 //       Store an option that the plugin does not own, which deleting the
 //       plugin must keep; print its raw database value.
+//   script-debug on|off
+//       Add SCRIPT_DEBUG to wp-config.php, or remove it again. With it,
+//       WordPress loads the development builds of its scripts, among them
+//       React's, which reports React's warnings to the browser console.
 //
 // The plugin itself is installed, activated and removed through WordPress's
 // own installer and plugin functions (plugin-zip-wordpress.php and
 // activate-plugin.php); this helper never touches its files.
 
 if ($argc < 2) {
-    fwrite(STDERR, "usage: first-vertical-wordpress.php prepare <login> <password> | posts <login> <password> | options <name>... | decoy <name> <value> | language <locale>|default\n");
+    fwrite(STDERR, "usage: first-vertical-wordpress.php prepare <login> <password> | posts <login> <password> | options <name>... | decoy <name> <value> | language <locale>|default | script-debug on|off\n");
     exit(2);
 }
 
@@ -187,6 +191,25 @@ if ('decoy' === $command && 4 === $argc) {
         exit(1);
     }
     echo wp_json_encode(array($argv[2] => get_option($argv[2])), JSON_UNESCAPED_SLASHES), "\n";
+    exit(0);
+}
+
+if ('script-debug' === $command && 3 === $argc && in_array($argv[2], array('on', 'off'), true)) {
+    // The line goes above the image's "stop editing" line, so it is defined
+    // before wp-settings.php runs (wp-config-docker.php in the image).
+    $path = ABSPATH . 'wp-config.php';
+    $line = "define( 'SCRIPT_DEBUG', true );\n";
+    $anchor = "/* That's all, stop editing! Happy publishing. */";
+    $config = str_replace($line, '', (string) file_get_contents($path));
+    if (1 !== substr_count($config, $anchor)) {
+        fwrite(STDERR, "wp-config.php has no single stop-editing line\n");
+        exit(1);
+    }
+    if ('on' === $argv[2]) {
+        $config = str_replace($anchor, $line . $anchor, $config);
+    }
+    file_put_contents($path, $config);
+    echo wp_json_encode(array('scriptDebug' => 'on' === $argv[2])), "\n";
     exit(0);
 }
 
