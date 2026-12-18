@@ -119,8 +119,17 @@ class Wp70PublicAdapterProfile {
 					entry("enum", PhpLongArray([for (value in values) {key: null, value: PhpString(value)}]))
 				];
 			case RestIntEnum(values): [
+					// The bounds too: rest_is_integer accepts "1e400", which rest_validate_enum compares as (int) 0.
 					entry("type", PhpString("integer")),
-					entry("enum", PhpLongArray([for (value in values) {key: null, value: PhpInt(value)}]))
+					entry("minimum", PhpInt(WordPressRestArgument.INT32_MINIMUM)),
+					entry("maximum", PhpInt(WordPressRestArgument.INT32_MAXIMUM)),
+					entry("enum", PhpLongArray([
+						for (value in values)
+							{
+								key: null,
+								value: PhpInt(value)
+							}
+					]))
 				];
 		};
 		switch argument.presence {

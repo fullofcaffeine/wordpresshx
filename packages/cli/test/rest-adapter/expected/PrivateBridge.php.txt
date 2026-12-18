@@ -488,6 +488,21 @@ class PrivateBridge {
 	 * @return \WP_Error|\WP_REST_Response The typed result, or an error when a value does not match its declared type.
 	 */
 	public static function filter(\WP_REST_Request $request) {
+		$sent = \array_keys( \array_intersect_key( \array_merge( (array) $request->get_json_params(), (array) $request->get_body_params() ), array(
+			'text'  => true,
+			'level' => true,
+			'page'  => true,
+			'done'  => true,
+			'shade' => true,
+			'open'  => true,
+			'scope' => true,
+			'limit' => true,
+		) ) );
+		if ( array() !== $sent ) {
+			return new \WP_Error( 'rest_invalid_param', 'Query value(s) sent in the request body: ' . \implode( ', ', $sent ), array(
+				'status' => 400,
+			) );
+		}
 		$query = $request->get_query_params();
 		$query = array(
 			'text'  => $query['text'] ?? null,
@@ -506,6 +521,7 @@ class PrivateBridge {
 		if ( array() !== $missing ) {
 			return new \WP_Error( 'rest_missing_callback_param', 'Missing parameter(s): ' . \implode( ', ', $missing ), array(
 				'status' => 400,
+				'params' => $missing,
 			) );
 		}
 		if ( ! ( \is_string( $query['text'] ) && \wp_is_valid_utf8( $query['text'] ) ) ) {
@@ -568,6 +584,14 @@ class PrivateBridge {
 	 * @return \WP_Error|\WP_REST_Response The typed result, or an error when a value does not match its declared type.
 	 */
 	public static function purge(\WP_REST_Request $request) {
+		$sent = \array_keys( \array_intersect_key( \array_merge( (array) $request->get_json_params(), (array) $request->get_body_params() ), array(
+			'force' => true,
+		) ) );
+		if ( array() !== $sent ) {
+			return new \WP_Error( 'rest_invalid_param', 'Query value(s) sent in the request body: ' . \implode( ', ', $sent ), array(
+				'status' => 400,
+			) );
+		}
 		$query = $request->get_query_params();
 		$query = array(
 			'force' => $query['force'] ?? false,

@@ -95,7 +95,8 @@ class PluginRestAdapter {
 			case null: [success];
 			case check: [PhpIf(check, [success]), PhpReturn(invalidResponse())];
 		});
-		final decoded:Array<PhpStmt> = (query == null ? [] : readQuery(query, privateClass)).concat(body == null ? [] : decodeBody(body, privateClass));
+		final decoded:Array<PhpStmt> = (query == null ? [] : readQuery(query, body != null,
+			privateClass)).concat(body == null ? [] : decodeBody(body, privateClass));
 		final statements:Array<PhpStmt> = decoded.concat(if (pathParameters.length == 0) {
 			decoded.length == 0 ? [PhpUnset(PhpVar("request"))].concat(respond) : respond;
 		} else {
@@ -136,6 +137,14 @@ class PluginRestAdapter {
 		Statements that read the query values of the request into `$query`,
 		the record that the handler takes, or return a 400 `WP_Error`.
 
+		WordPress checks every value whose name the route registers, from
+		any source: a JSON or form body's too. So, for a handler that takes
+		no body, a body that holds a declared name answers
+		`rest_invalid_param` that names it: the handler reads the query
+		string only, and `{"force":true}` would otherwise reach it as the
+		default `false`. (A handler that takes a body refuses the name as a
+		field its record does not declare.)
+
 		The values come from the query string only
 		(`WP_REST_Request::get_query_params`), after WordPress has checked
 		and converted them with the route's `args` schema, so an `Int` is a
@@ -154,10 +163,25 @@ class PluginRestAdapter {
 		runtime's anonymous structure (`HxAnon`) with exactly the declared
 		fields, in declaration order.
 	**/
-	static function readQuery(fields:Array<PluginQueryField>, privateClass:String->String):Array<PhpStmt> {
+	static function readQuery(fields:Array<PluginQueryField>, takesBody:Bool, privateClass:String->String):Array<PhpStmt> {
 		final query = PhpVar(QUERY);
-		final statements:Array<PhpStmt> = [
-			PhpLocal(QUERY, PhpMethodCall(PhpVar("request"), "get_query_params", [])),
+		final request = PhpVar("request");
+		final statements:Array<PhpStmt> = takesBody ? [] : [
+			PhpLocal("sent", PhpFunctionCall("\\array_keys", [
+				PhpFunctionCall("\\array_intersect_key", [
+					PhpFunctionCall("\\array_merge", [
+						PhpCastArray(PhpMethodCall(request, "get_json_params", [])),
+						PhpCastArray(PhpMethodCall(request, "get_body_params", []))
+					]),
+					declaredKeys([for (field in fields) field.name])
+				])
+			])),
+			PhpIf(PhpBinop("!==", PhpLongArray([]), PhpVar("sent")), [
+				PhpReturn(namedError("rest_invalid_param", "Query value(s) sent in the request body: ", "sent", false))
+			])
+		];
+		for (statement in [
+			PhpLocal(QUERY, PhpMethodCall(request, "get_query_params", [])),
 			PhpLocal(QUERY, PhpLongArray([
 				for (field in fields)
 					entry(field.name, PhpNullCoalesce(PhpArrayRead(query, PhpString(field.name)), switch field.presence {
@@ -165,7 +189,9 @@ class PluginRestAdapter {
 						case QueryRequired | QueryOptional: PhpNull;
 					}))
 			]))
-		];
+		]) {
+			statements.push(statement);
+		}
 		final required = [
 			for (field in fields)
 				switch field.presence {
@@ -183,7 +209,7 @@ class PluginRestAdapter {
 				PhpBool(true)
 			])));
 			statements.push(PhpIf(PhpBinop("!==", PhpLongArray([]), PhpVar("missing")), [
-				PhpReturn(namedError("rest_missing_callback_param", "Missing parameter(s): ", "missing"))
+				PhpReturn(namedError("rest_missing_callback_param", "Missing parameter(s): ", "missing", true))
 			]));
 		}
 		for (field in fields) {
@@ -260,7 +286,9 @@ class PluginRestAdapter {
 			PhpLocal("unknown", PhpFunctionCall("\\array_keys", [
 				PhpFunctionCall("\\array_diff_key", [body, declaredKeys([for (field in fields) field.name])])
 			])),
-			PhpIf(PhpBinop("!==", PhpLongArray([]), PhpVar("unknown")), [PhpReturn(namedError("rest_invalid_param", "Invalid parameter(s): ", "unknown"))])
+			PhpIf(PhpBinop("!==", PhpLongArray([]), PhpVar("unknown")), [
+				PhpReturn(namedError("rest_invalid_param", "Invalid parameter(s): ", "unknown", false))
+			])
 		];
 		final required = [for (field in fields) if (!field.optional) field.name];
 		if (required.length > 0) {
@@ -271,7 +299,7 @@ class PluginRestAdapter {
 				])
 			])));
 			statements.push(PhpIf(PhpBinop("!==", PhpLongArray([]), PhpVar("missing")), [
-				PhpReturn(namedError("rest_missing_callback_param", "Missing parameter(s): ", "missing"))
+				PhpReturn(namedError("rest_missing_callback_param", "Missing parameter(s): ", "missing", false))
 			]));
 		}
 		final temporaries = {next: 1};
@@ -390,12 +418,21 @@ class PluginRestAdapter {
 		};
 	}
 
-	/** A 400 `WP_Error` whose message is `prefix` and the names in the list variable `names`, joined by `, `, as WordPress lists route arguments. */
-	static function namedError(code:String, prefix:String, names:String):PhpExpr {
+	/**
+		A 400 `WP_Error` whose message is `prefix` and the names in the list
+		variable `names`, joined by `, `, as WordPress lists route arguments;
+		with `params`, the list itself too, as WordPress's own
+		`rest_missing_callback_param` has it.
+	**/
+	static function namedError(code:String, prefix:String, names:String, params:Bool):PhpExpr {
+		final data = [entry("status", PhpInt(400))];
+		if (params) {
+			data.push(entry("params", PhpVar(names)));
+		}
 		return PhpNew("\\WP_Error", [
 			PhpString(code),
 			PhpBinop(".", PhpString(prefix), PhpFunctionCall("\\implode", [PhpString(", "), PhpVar(names)])),
-			PhpLongArray([entry("status", PhpInt(400))])
+			PhpLongArray(data)
 		]);
 	}
 

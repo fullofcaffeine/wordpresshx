@@ -2343,8 +2343,9 @@ A field is a `String`, an `Int`, a `Bool`, or an enum abstract over `String`
 or `Int`. A field without `?` must be sent; a field written `?name` or
 `@:optional` may be left out and reads as null; a field with
 `@:default(value)` may be left out and reads that value, which is one literal
-of the field's type (`1`, `-1`, `"title"`, `true`) or, for an enum abstract,
-the name of one of its constants (`Main` or `Course.Main`). The query key is
+of the field's type (a decimal `Int` such as `1` or `-1`, `"title"`, `true`)
+or, for an enum abstract, the name of one of its constants (`Main`, or
+`Course.Main` with the abstract's name or path). The query key is
 the field's name as written, so `perPage` is `?perPage=20`.
 
 The generated plugin registers each field as an `args` entry of the route,
@@ -2355,9 +2356,9 @@ index (`GET /wp-json/recipe-cards/v1`) describes the route:
 | Field | `args` entry | WordPress accepts |
 | --- | --- | --- |
 | `String` | `'type' => 'string'` | any text, `?text=` included (the empty string) |
-| `Int` | `'type' => 'integer'`, `minimum` and `maximum` of a Haxe `Int` | a whole number within that range, as `rest_is_integer` decides: `5`, `+5`, `5.0` and `1e1` are integers, `5.5` and `five` are not |
-| `Bool` | `'type' => 'boolean'` | `true`, `false`, `1` or `0`, in any letter case (`rest_is_boolean`) |
-| enum abstract | `'type' => 'string'` or `'integer'`, `'enum' => array( ... )` of its constants' values | one of them, compared exactly |
+| `Int` | `'type' => 'integer'`, `minimum` and `maximum` of a Haxe `Int` | a whole number within that range, as `rest_is_integer` decides: `5`, `+5`, `5.0` and `1e1` are integers, `5.5`, `five` and the empty `?page=` are not |
+| `Bool` | `'type' => 'boolean'` | `true`, `false`, `1` or `0`, in any letter case (`rest_is_boolean`); not the empty `?force=` |
+| enum abstract | `'type' => 'string'`, or `'integer'` with the bounds of an `Int`, and `'enum' => array( ... )` of its constants' values | one of them: a string exactly, an integer as `rest_is_integer` reads it, so `2.0` is `2` |
 | required field | `'required' => true` | |
 | field with `@:default(value)` | `'default' => value` | |
 
@@ -2376,7 +2377,16 @@ The generated adapter then reads each value from the query string only
 (`get_query_params()`): WordPress's own required check would also accept a
 value of the same name from a JSON or form body, which the handler never
 reads, so the adapter answers `rest_missing_callback_param` itself for a
-required value that the query string leaves out. It applies each default,
+required value that the query string leaves out, with the same `params` as
+WordPress's. A handler that takes no `body` answers 400 `rest_invalid_param`,
+`Query value(s) sent in the request body: force`, for a JSON or form body
+that holds a query value's name: WordPress checks that value against the
+query value's schema, but the handler would not read it, so
+`apiFetch({method: 'DELETE', data: {force: true}})` would otherwise trash
+instead of delete. Send query values in the path, such as
+`apiFetch({path: '/recipe-cards/v1/recipes/7?force=true', method: 'DELETE'})`.
+(A handler that takes `body` refuses such a field as one its record does not
+declare.) It applies each default,
 checks each value's type again, as it does for path values, and answers 400
 `rest_invalid_param` for a value that WordPress did not convert, such as one
 that another plugin put there, or a `String` that is not valid UTF-8. Names
@@ -2386,10 +2396,12 @@ reads `query.page` as an `Int` with no check of its own, and `query.pgae` is
 a compile error. The private compile checks that the handler's `query` has
 the fields, types and defaults that the plan records.
 
-WordPress reads some query values itself, so a query field may not have
-their names: `rest_route`, and every name that starts with `_`, such as
-`_fields`, `_embed`, `_envelope`, `_method` and `_wpnonce`
-([`WPHX7234`](#wphx7234)). A query field may not have the name of a path
+WordPress's REST API reads some query values itself, so a query field may
+not have their names: `rest_route`, and every name that starts with `_`,
+such as `_fields`, `_embed`, `_envelope`, `_method` and `_wpnonce`
+([`WPHX7234`](#wphx7234)). WordPress core reads a few more on every request,
+which the check does not refuse, such as `customize_changeset_uuid`,
+`wp_customize`, `wp_theme_preview` and `wp_scrape_key`; avoid them too. A query field may not have the name of a path
 value or of a body field either: WordPress keeps one `args` schema per name
 and checks every value of that name against it, a JSON body's included.
 
@@ -2646,9 +2658,10 @@ fraction or beyond 32 bits for an `Int`, and bodies that are not a JSON
 object or not sent as JSON, each with the hand-written answer and the
 runtime values that reach the handler. It reads query values with the
 generated adapters too: every kind of field sent, left out or null, required
-values left out, names the route does not declare, and values that
-WordPress's schema did not convert, each with the hand-written answer and the
-record that reaches the handler, checked before the body and the path.
+values left out, names the route does not declare, values that WordPress's
+schema did not convert, and query names in a JSON or form body, each with the
+hand-written answer and the record that reaches the handler, checked before
+the body and the path.
 `scripts/scaffold/test-plugin-rest.py` builds a plugin with ten `GET`
 routes and four write routes, three with query values, checks its generated
 PHP against hand-written lines, refuses rewritten plans (among them a core
@@ -2668,9 +2681,11 @@ to send writes with the author's cookies: 200 with the nonce from
 `admin-ajax.php?action=rest-nonce`, 401 without a nonce, 403 with a forged
 one, and 401 for a `GET` request with `_method=DELETE` and no nonce. It
 sends query values from the same Python client: typed values and their
-defaults, WordPress's own conversions (`5.0`, `FALSE`), a required value left
-out or sent only in a JSON body, values of other types, outside an enum's
-constants and beyond the `Int` range, `DELETE ?force=true`, and a `PATCH`
+defaults, WordPress's own conversions (`5.0`, `FALSE`, `2.0` for an `Int`
+enum), a required value left out or sent only in a JSON body, values of other
+types, outside an enum's constants, beyond either end of the `Int` range or
+`1e400`, text that is not UTF-8, `DELETE ?force=true`, `force` sent in a JSON
+or form body instead, and a `PATCH`
 with a path value, query values and a body, and checks the `args` that the
 namespace index shows. `scripts/examples/test-first-vertical.py` checks
 Recipe Cards' routes that return `Post`, `Array<Post>` and a record holding

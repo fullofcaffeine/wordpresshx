@@ -512,9 +512,12 @@ EXPECTED_REGISTER_LINES = [
     "\t\t\t\t\t),",
     "\t\t\t\t\t'default' => 'light',",
     "\t\t\t\t),",
+    # An Int enum keeps the bounds: rest_is_integer accepts "1e400", which (int) turns into 0.
     "\t\t\t\t'rank'  => array(",
-    "\t\t\t\t\t'type' => 'integer',",
-    "\t\t\t\t\t'enum' => array(",
+    "\t\t\t\t\t'type'    => 'integer',",
+    "\t\t\t\t\t'minimum' => -2147483648,",
+    "\t\t\t\t\t'maximum' => 2147483647,",
+    "\t\t\t\t\t'enum'    => array(",
     "\t\t\t\t\t\t1,",
     "\t\t\t\t\t\t2,",
     "\t\t\t\t\t),",
@@ -964,7 +967,7 @@ SEARCH_ARGUMENTS = {
     "page": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647, "default": 1},
     "done": {"type": "boolean"},
     "shade": {"type": "string", "enum": ["light", "dusk; late"], "default": "light"},
-    "rank": {"type": "integer", "enum": [1, 2]},
+    "rank": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647, "enum": [1, 2]},
     "sort": {"type": "string", "default": "title"},
 }
 UPDATE_ARGUMENTS = {**INT_ARGUMENT, "notify": {"type": "boolean"}}
@@ -1802,6 +1805,14 @@ def not_of_type(name: str, schema_type: str) -> tuple[str, str, str, object]:
     return (name, "rest_invalid_type", f"{name} is not of type {schema_type}.", {"param": name})
 
 
+def in_body(name: str) -> dict[str, object]:
+    return {"code": "rest_invalid_param", "message": "Query value(s) sent in the request body: " + name, "data": {"status": 400}}
+
+
+IN_BODY_TEXT = in_body("text")
+IN_BODY_FORCE = in_body("force")
+
+
 def found(text: str, page: int = 1, done: str = "any", shade: str = "light", rank: int = 0, sort: str = "title") -> dict[str, object]:
     return {"text": text, "page": page, "done": done, "shade": shade, "rank": rank, "sort": sort}
 
@@ -1839,13 +1850,27 @@ QUERY_CASES = (
     (None, "GET", "/typed-rest/v1/search", "text=soup&rank=3", None, 400,
      query_refused(("rank", "rest_not_in_enum", "rank is not one of 1 and 2.", None))),
     (None, "GET", "/typed-rest/v1/search", "text%5B%5D=soup", None, 400, query_refused(not_of_type("text", "string"))),
-    # WordPress's required check also finds a value in a JSON body; the
-    # generated PHP reads the query string only, and answers 400 itself.
-    (None, "GET", "/typed-rest/v1/search", "", json_body({"text": "soup"}), 400,
-     {"code": "rest_missing_callback_param", "message": "Missing parameter(s): text", "data": {"status": 400}}),
+    # The lower bound of an Int, and an Int enum's text that WordPress reads as a number.
+    (None, "GET", "/typed-rest/v1/search", "text=soup&page=-2147483649", None, 400,
+     query_refused(("page", "rest_out_of_bounds", "page must be between -2147483648 (inclusive) and 2147483647 (inclusive)", None))),
+    (None, "GET", "/typed-rest/v1/search", "text=soup&rank=2.0", None, 200, found("soup", rank=2)),
+    # rest_is_integer accepts 1e400 (INF), which (int) would make 0; the bounds refuse it.
+    (None, "GET", "/typed-rest/v1/search", "text=soup&rank=1e400", None, 400,
+     query_refused(("rank", "rest_out_of_bounds", "rank must be between -2147483648 (inclusive) and 2147483647 (inclusive)", None))),
+    # WordPress's string schema takes any bytes; the generated PHP refuses text that is not UTF-8.
+    (None, "GET", "/typed-rest/v1/search", "text=%FF", None, 400,
+     {"code": "rest_invalid_param", "message": "Invalid parameter(s): text", "data": {"status": 400}}),
+    # WordPress checks a value of a query name in a JSON or form body too, and
+    # its required check accepts it; the handler reads the query string only,
+    # so the generated PHP refuses a query value sent in the body.
+    (None, "GET", "/typed-rest/v1/search", "", json_body({"text": "soup"}), 400, IN_BODY_TEXT),
     # DELETE options: ?force=true deletes, ?force=0 and no force trash.
     ("author", "DELETE", "/typed-rest/v1/todos/7", "force=true", None, 200, {"id": 7, "title": "Deleted 7", "done": True}),
     ("author", "DELETE", "/typed-rest/v1/todos/7", "force=0", None, 200, {"id": 7, "title": "Trashed 7", "done": True}),
+    # apiFetch sends `data` as a JSON body: force there would be checked by WordPress and then not read.
+    ("author", "DELETE", "/typed-rest/v1/todos/7", "", json_body({"force": True}), 400, IN_BODY_FORCE),
+    ("author", "DELETE", "/typed-rest/v1/todos/7", "", (b"force=1", "application/x-www-form-urlencoded"), 400, IN_BODY_FORCE),
+    ("author", "DELETE", "/typed-rest/v1/todos/7", "force=true", json_body({"reason": "old"}), 200, {"id": 7, "title": "Deleted 7", "done": True}),
     # WordPress checks the query values before the permission.
     (None, "DELETE", "/typed-rest/v1/todos/7", "force=maybe", None, 400, query_refused(not_of_type("force", "boolean"))),
     (None, "DELETE", "/typed-rest/v1/todos/7", "force=true", None, 401, {**FORBIDDEN, "data": {"status": 401}}),

@@ -20,7 +20,12 @@ enum WordPressRestArgumentType {
 	/** `string` with an `enum` of these values, in this order: WordPress answers 400 for any other string. **/
 	RestStringEnum(values:Array<String>);
 
-	/** `integer` with an `enum` of these values, in this order: WordPress answers 400 for any other integer. **/
+	/**
+		`integer` with the bounds of `RestInt32` and an `enum` of these
+		values, in this order: WordPress answers 400 for any other integer.
+		The bounds refuse text such as `1e400`, which `rest_is_integer`
+		accepts and `(int)` would turn into 0.
+	**/
 	RestIntEnum(values:Array<Int>);
 }
 

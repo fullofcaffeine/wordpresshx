@@ -833,7 +833,23 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         8,
         "find",
         "WPHX7235: `Rest.get` handler `negative.RouteQueryDefaultWrongType.find` query field `page` has the default "
-        '`"1"`, which is not an `Int` literal. Fix: Write the default of `page` as one value of its type, such as `0`.',
+        '`"1"`, which is not a decimal `Int` literal from -2147483648 to 2147483647. Fix: Write the default of `page` as '
+        "one value of its type, such as `0`.",
+    ),
+    "RouteQueryDefaultTooLarge": (
+        8,
+        "find",
+        "WPHX7235: `Rest.get` handler `negative.RouteQueryDefaultTooLarge.find` query field `page` has the default "
+        "`2147483648`, which is not a decimal `Int` literal from -2147483648 to 2147483647. Fix: Write the default of "
+        "`page` as one value of its type, such as `0`.",
+    ),
+    # A qualified constant must name the field's own abstract, by its name or its path.
+    "RouteQueryDefaultQualified": (
+        8,
+        "find",
+        "WPHX7235: `Rest.get` handler `negative.RouteQueryDefaultQualified.find` query field `tone` has the default "
+        "`nowhere.Tone.Warm`, which is not the name of a constant of `negative.Tone`. Fix: Write the default of `tone` "
+        "as one value of its type, such as `Warm`.",
     ),
     "RouteQueryDefaultNotConstant": (
         8,
@@ -3740,6 +3756,23 @@ namespace {
         {
             return $this->query;
         }
+
+        // Like WordPress: the JSON body decoded to arrays, or null; a form body's fields.
+        /** @return mixed */
+        public function get_json_params()
+        {
+            return $this->is_json_content_type() && null !== $this->body ? json_decode($this->body, true) : null;
+        }
+
+        /** @return array<string, mixed> */
+        public function get_body_params(): array
+        {
+            $params = array();
+            if ('application/x-www-form-urlencoded' === $this->contentType && null !== $this->body) {
+                parse_str($this->body, $params);
+            }
+            return $params;
+        }
     }
 
     class WP_REST_Response
@@ -4178,6 +4211,14 @@ namespace {
     foreach ($filterCases as $label => $query) {
         $results[$label] = $bodyError(\Acme\Probe\PrivateBridge::filter(new \WP_REST_Request(array(), $query)));
     }
+    // A query value sent in a JSON or form body: WordPress checks it against the
+    // query value's schema, and the handler, which takes no body, would not read it.
+    $results['filterTextInJson'] = $bodyError(\Acme\Probe\PrivateBridge::filter(new \WP_REST_Request(array(), $search, '{"text":"soup","colour":"red"}', 'application/json')));
+    $results['purgeForceInJson'] = $bodyError(\Acme\Probe\PrivateBridge::purge(new \WP_REST_Request(array('id' => 13), array(), '{"force":true}', 'application/json')));
+    $results['purgeForceInForm'] = $bodyError(\Acme\Probe\PrivateBridge::purge(new \WP_REST_Request(array('id' => 14), array(), 'force=1', 'application/x-www-form-urlencoded')));
+    // Other names in a body, and a JSON body that is not an object, are not query values.
+    $results['purgeOtherJson'] = $bodyError(\Acme\Probe\PrivateBridge::purge(new \WP_REST_Request(array('id' => 15), array('force' => true), '{"forced":1}', 'application/json')));
+    $results['purgeJsonText'] = $bodyError(\Acme\Probe\PrivateBridge::purge(new \WP_REST_Request(array('id' => 16), array(), '"force"', 'application/json')));
     // DELETE /notes/{id}?force=true, and without force.
     $results['purgeForce'] = $bodyError(\Acme\Probe\PrivateBridge::purge(new \WP_REST_Request(array('id' => 5), array('force' => true))));
     $results['purgeDefault'] = $bodyError(\Acme\Probe\PrivateBridge::purge(new \WP_REST_Request(array('id' => 6), array())));
@@ -4247,6 +4288,21 @@ NOT_AN_OBJECT = body_refused("rest_invalid_json", "The request body is not a JSO
 # a String that is not valid UTF-8, an Int outside an enum's constants or the
 # 32-bit range, a float for an Int, and an int for a Bool. Haxe is not called
 # for any of them; the query values are checked before the body and the path.
+# A handler without a body refuses a JSON or form body that holds a declared
+# query name, which WordPress checks against the query value's schema and
+# which the handler would never read; other names in a body are not read.
+def query_missing(*names: str) -> dict[str, object]:
+    return {
+        "error": "rest_missing_callback_param",
+        "message": "Missing parameter(s): " + ", ".join(names),
+        "data": {"status": 400, "params": list(names)},
+    }
+
+
+def in_body(*names: str) -> dict[str, object]:
+    return body_refused("rest_invalid_param", "Query value(s) sent in the request body: " + ", ".join(names))
+
+
 FILTERED = 'filter({"HxAnon":{"text":%s,"level":%s,"page":%s,"done":%s,"shade":%s,"open":%s,"scope":%s,"limit":%s}})'
 
 REST_ADAPTER_BEHAVIOR = {
@@ -4274,6 +4330,8 @@ REST_ADAPTER_BEHAVIOR = {
         FILTERED % ('"soup"', -1, 1, "null", '"dark"', "true", '"o\'clock"', "null"),
         FILTERED % ('"soup"', -1, 1, "null", '"dark"', "true", '"o\'clock"', "null"),
         FILTERED % ('"soup"', 2, 1, "null", '"light"', "false", '"mine"', "null"),
+        'purge(15, {"HxAnon":{"force":true}})',
+        'purge(16, {"HxAnon":{"force":false}})',
         'purge(5, {"HxAnon":{"force":true}})',
         'purge(6, {"HxAnon":{"force":false}})',
         'edit(9, {"HxAnon":{"notify":true}}, {"HxAnon":{"title":"Soup"}})',
@@ -4363,9 +4421,9 @@ REST_ADAPTER_BEHAVIOR = {
         "filterDefaults": {"response": 200, "data": {"id": 1}},
         "filterOthers": {"response": 200, "data": {"id": 1}},
         "filterNulls": {"response": 200, "data": {"id": 1}},
-        "filterMissing": body_refused("rest_missing_callback_param", "Missing parameter(s): text, level"),
-        "filterMissingLevel": body_refused("rest_missing_callback_param", "Missing parameter(s): level"),
-        "filterNullText": body_refused("rest_missing_callback_param", "Missing parameter(s): text"),
+        "filterMissing": query_missing("text", "level"),
+        "filterMissingLevel": query_missing("level"),
+        "filterNullText": query_missing("text"),
         "filterTextNumber": invalid_field("text"),
         "filterTextList": invalid_field("text"),
         "filterTextBytes": invalid_field("text"),
@@ -4378,6 +4436,11 @@ REST_ADAPTER_BEHAVIOR = {
         "filterOpenNumber": invalid_field("open"),
         "filterScopeNumber": invalid_field("scope"),
         "filterLimitFloat": invalid_field("limit"),
+        "filterTextInJson": in_body("text"),
+        "purgeForceInJson": in_body("force"),
+        "purgeForceInForm": in_body("force"),
+        "purgeOtherJson": {"response": 200, "data": {"id": 15}},
+        "purgeJsonText": {"response": 200, "data": {"id": 16}},
         "purgeForce": {"response": 200, "data": {"id": 5}},
         "purgeDefault": {"response": 200, "data": {"id": 6}},
         "purgeForceText": invalid_field("force"),

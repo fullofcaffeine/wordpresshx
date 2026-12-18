@@ -5848,7 +5848,7 @@ final class WordPress {
 		return switch type {
 			case ResponseValue(HookInt):
 				final value = written == null ? null : intLiteral(written);
-				value == null ? refuse("is not an `Int` literal", "0") : DefaultInt(value);
+				value == null ? refuse("is not a decimal `Int` literal from -2147483648 to 2147483647", "0") : DefaultInt(value);
 			case ResponseValue(HookString):
 				switch written == null ? null : written.expr {
 					case EConst(CString(text, kind)) if (kind != SingleQuotes || text.indexOf("$") < 0): DefaultString(text);
@@ -5868,7 +5868,7 @@ final class WordPress {
 				final impl = enumType.impl;
 				final statics:Array<ClassField> = impl == null ? [] : impl.get().statics.get();
 				final constants = [for (constant in statics) if (constant.meta.has(":enum")) constant];
-				final named = written == null ? null : constantName(written, enumType.name);
+				final named = written == null ? null : constantName(written, enumType);
 				final constant = named == null ? null : Lambda.find(constants, candidate -> candidate.name == named);
 				final expression = constant == null ? null : constant.expr();
 				final text = expression == null ? null : constantString(expression);
@@ -5894,7 +5894,6 @@ final class WordPress {
 		return switch expression.expr {
 			case EConst(CInt(text, null)): decimalInt(text);
 			case EUnop(OpNeg, false, {expr: EConst(CInt(text, null))}) if (!StringTools.startsWith(text, "-")): decimalInt("-" + text);
-			case EParenthesis(inner): intLiteral(inner);
 			case _: null;
 		};
 	}
@@ -5911,13 +5910,20 @@ final class WordPress {
 		return text == "-2147483648" ? -2147483647 - 1 : Std.parseInt(text);
 	}
 
-	/** The constant that an expression names: `Dark`, or `Shade.Dark` and `pack.Shade.Dark` for the abstract `Shade`; null otherwise. */
-	static function constantName(expression:Expr, abstractName:String):Null<String> {
+	/**
+		The constant that an expression names: `Dark`, or `Shade.Dark`,
+		`pack.Shade.Dark` or `pack.Module.Shade.Dark` for the abstract
+		`pack.Shade` declared in `pack.Module`; null otherwise.
+	**/
+	static function constantName(expression:Expr, enumType:AbstractType):Null<String> {
+		final paths = [
+			enumType.name,
+			enumType.pack.concat([enumType.name]).join("."),
+			enumType.module + "." + enumType.name
+		];
 		return switch expression.expr {
 			case EConst(CIdent(name)): name;
-			case EField(owner, name, _): final path = ExprTools.toString(owner); path == abstractName || StringTools.endsWith(path,
-					"." + abstractName) ? name : null;
-			case EParenthesis(inner): constantName(inner, abstractName);
+			case EField(owner, name, _) if (paths.indexOf(ExprTools.toString(owner)) >= 0): name;
 			case _: null;
 		};
 	}

@@ -418,6 +418,8 @@ permission check, answers 400 with its own codes, and describes the route in
 its REST index. The adapter reads only `get_query_params()`, because
 WordPress's required check also accepts a value from the body, applies the
 defaults, checks each type again, and builds the record as an `HxAnon`. A
+handler without `body` answers 400 for a query name in a JSON or form body,
+since WordPress checks that value but the handler would not read it. A
 query field may not have the name of a path value or a body field, since
 WordPress keeps one schema per name, nor a name that WordPress reads itself
 (`rest_route`, names that start with `_`). The private compile checks the
