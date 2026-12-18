@@ -15,12 +15,15 @@ import wordpresshx.cli.project.PluginRestAdapter;
 import wordpresshx.plan.PluginPlan;
 
 /**
-	Prints the render adapters and loader methods of two dynamic blocks:
+	Prints the render adapters and loader methods of three dynamic blocks:
 	`probe-plugin/shelf`, whose loader takes the attributes record and
-	returns a list of records with an enum abstract field, and
+	returns a list of records with an enum abstract field;
 	`probe-plugin/note`, whose loader takes nothing and returns one
-	record. The runner in test-project-api.py calls them with
-	stand-ins for the private runtime and the markup classes.
+	record; and `probe-plugin/framed-shelf`, the shelf's loader again,
+	whose render function also takes the block's context and inner
+	content before the loader's result. The runner in test-project-api.py
+	calls the first two with stand-ins for the private runtime and the
+	markup classes.
 **/
 final class PrintLoaderAdapters {
 	static function main():Void {
@@ -55,6 +58,8 @@ final class PrintLoaderAdapters {
 			attributesName: "shelf",
 			attributesClass: "probe.Shelf",
 			parameters: [{name: "size", value: BlockInt(3)}, {name: "label", value: BlockString("Shelf")}],
+			context: null,
+			takesContent: false,
 			settings: [],
 			loader: shelfLoader
 		};
@@ -64,12 +69,32 @@ final class PrintLoaderAdapters {
 			attributesName: "noted",
 			attributesClass: "probe.Noted",
 			parameters: [{name: "shown", value: BlockBool(true)}],
+			context: null,
+			takesContent: false,
 			settings: [],
 			loader: noteLoader
 		};
+		final framed:PluginBlockRender = {
+			className: "probe.markup.ShelfView",
+			methodName: "framed",
+			attributesName: "shelf",
+			attributesClass: "probe.Shelf",
+			parameters: [{name: "size", value: BlockInt(3)}, {name: "label", value: BlockString("Shelf")}],
+			context: {
+				className: "probe.ShelfContext",
+				fields: [
+					{name: "postId", value: ContextInt(0)},
+					{name: "featured", value: ContextBool(false)}
+				]
+			},
+			takesContent: true,
+			settings: [],
+			loader: shelfLoader
+		};
 		final blocks:Array<{name:String, render:PluginBlockRender}> = [
 			{name: "probe-plugin/shelf", render: shelf},
-			{name: "probe-plugin/note", render: note}
+			{name: "probe-plugin/note", render: note},
+			{name: "probe-plugin/framed-shelf", render: framed}
 		];
 		final plan:PluginPlan = {
 			slug: "probe-plugin",

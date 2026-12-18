@@ -18,19 +18,42 @@ test checks:
 
 - the plugin file inventory, that `dist/typed-cards.zip` holds exactly
   those files with the published bytes, both `block.json` files against the
-  hand-written goldens in packages/cli/test/plugin-dynamic-block/expected,
-  the shared `editor/editor.asset.php` (its dependencies and its handle
-  wphx-typed-cards-editor), that the editor script registers both blocks,
-  and that no server code reached it;
+  hand-written goldens in packages/cli/test/plugin-dynamic-block/expected
+  (the card's with its `usesContext`, `style` and `viewScript`, the note's
+  with none of them), the shared `editor/editor.asset.php` (its
+  dependencies and its handle wphx-typed-cards-editor), that the editor
+  script registers both blocks, and that no server code reached it;
+- the card's stylesheet, published as `blocks/card/style.css` with the
+  bytes of the project's `assets/card.css`, and the view script
+  `view/view.js` with its `view/view.asset.php` (no dependencies, the handle
+  wphx-typed-cards-view), which runs the card's `viewScript` function and
+  holds no editor code, while the editor script does not hold that function;
 - the render adapter, which passes the checked attributes as one record,
   and the method that enqueues the editor extensions script, the hook
   registrations, the loader, and the markup class against the goldens
   reviewed by hand in packages/cli/test/plugin-dynamic-block/expected;
 - a render function that does not return ServerMarkup, one that takes an
-  attribute instead of the record, one renamed with @:native, one in the
-  editor package, a hook callback named like the render adapter, and an edit
-  view in the markup package fail during Haxe typing at the authored
-  position in Site.hx and change no output;
+  attribute instead of the record, one that leaves out the context record,
+  one that takes the inner content before the context, one renamed with
+  @:native, one in the editor package, a hook callback named like the
+  render adapter, an edit view in the markup package, a stylesheet outside
+  the asset roots or missing, and a view script function in the markup
+  package fail during Haxe typing at the authored position in Site.hx and
+  change no output;
+- a view script function that uses a block editor package (PlainText of
+  @wordpress/block-editor), which would bring it to public pages, fails the
+  build as WPHX3504 and changes no output;
+- markup that reads a context value that the context class does not
+  declare, and so `usesContext` does not list, fails at that read in the
+  markup package's compile and changes no output;
+- a plan rewritten by a project macro so that a context value has another
+  type fails in the markup package's compile (WPHX7005) at the context
+  class and changes no output;
+- a stylesheet that is a symbolic link fails with the project's inputs
+  (WPHX1008), one that is not UTF-8 fails the build (WPHX3508), and a plan
+  rewritten to point the stylesheet outside the asset roots, to drop the
+  stylesheet that block.json names, or to name another view script
+  function fails a plan check (WPHX3301); none changes the output;
 - a server class that Site.hx imports for a hook, with an unguarded
   `Sys.time()`, fails the editor compile with an error at its import in
   Site.hx before Haxe's own error, and changes no output;
@@ -72,9 +95,11 @@ BLOCK = "typed-cards/card"
 NOTE_BLOCK = "typed-cards/note"
 CARD_VIEW_PATH = "includes/markup/modules/5_typed/5_cards/6_markup/8_CardView/8_CardView.php"
 
-RENDER_FROM = "\tpublic static function render(card:Card):ServerMarkup {\n"
+RENDER_FROM = "\tpublic static function render(card:Card, context:CardContext, content:BlockContent):ServerMarkup {\n"
 RENDER_LINE = "\t\t\t\trender: CardView.render\n"
 EDIT_LINE = "\t\t\t\tedit: CardEditor.edit,\n"
+STYLE_LINE = '\t\t\t\tstyle: "assets/card.css",\n'
+VIEW_LINE = "\t\t\t\tviewScript: CardFront.start,\n"
 
 # case: (file below src/typed/cards, (old, new) edit, diagnostic); every error is at the
 # render or edit line of Site.hx, which the macro checks in the server or the editor compile.
@@ -85,7 +110,7 @@ NEGATIVE_CASES: dict[str, tuple[str, tuple[str, str], str, str]] = {
         "markup/CardView.hx",
         (
             RENDER_FROM,
-            "\tpublic static function render(card:Card):String {\n\t\treturn card.title;\n\t}\n\n"
+            "\tpublic static function render(card:Card, context:CardContext, content:BlockContent):String {\n\t\treturn card.title;\n\t}\n\n"
             + RENDER_FROM.replace("function render(", "function markup("),
         ),
         "WPHX7059: `typed-cards/card` render function `typed.cards.markup.CardView.render` returns `String`, but "
@@ -97,10 +122,55 @@ NEGATIVE_CASES: dict[str, tuple[str, tuple[str, str], str, str]] = {
     "render takes an attribute instead of the record": (
         "markup/CardView.hx",
         (RENDER_FROM, RENDER_FROM.replace("card:Card", "title:String")),
-        "WPHX7408: `typed-cards/card` render function `typed.cards.markup.CardView.render` takes `(title:String)`, not "
+        # A report quotes at most 60 characters of what the author wrote.
+        "WPHX7408: `typed-cards/card` render function `typed.cards.markup.CardView.render` takes "
+        "`(title:String, context:typed.cards.CardContext, content:Bloc...`, not "
         "the block's attributes class `Card` first. Fix: Change the parameters of `typed.cards.markup.CardView.render` "
-        "to start with `card:Card`.",
+        "to start with `card:Card, context:CardContext`.",
         "render: CardView.render",
+    ),
+    # The block declares its context, so render takes the context record right after the attributes.
+    "render leaves out the context": (
+        "markup/CardView.hx",
+        (RENDER_FROM, RENDER_FROM.replace("card:Card, context:CardContext, content:BlockContent", "card:Card")),
+        "WPHX7408: `typed-cards/card` render function `typed.cards.markup.CardView.render` takes `(card:typed.cards.Card)`, "
+        "but the block passes it `Card` and then its context `CardContext`. Fix: Change the parameters of "
+        "`typed.cards.markup.CardView.render` to start with `card:Card, context:CardContext`.",
+        "render: CardView.render",
+    ),
+    # The order is the attributes, the context, then the inner content.
+    "render takes the inner content before the context": (
+        "markup/CardView.hx",
+        (RENDER_FROM, RENDER_FROM.replace("context:CardContext, content:BlockContent", "content:BlockContent, context:CardContext")),
+        "WPHX7408: `typed-cards/card` render function `typed.cards.markup.CardView.render` takes "
+        "`(card:typed.cards.Card, content:BlockContent, context:typed....`, but the block "
+        "passes it `Card` and then its context `CardContext`. Fix: Change the parameters of "
+        "`typed.cards.markup.CardView.render` to start with `card:Card, context:CardContext`.",
+        "render: CardView.render",
+    ),
+    # A stylesheet is a file of an asset root, written from the project root.
+    "style outside the asset roots": (
+        "Site.hx",
+        (STYLE_LINE, STYLE_LINE.replace("assets/card.css", "src/typed/cards/card.css")),
+        "WPHX7410: `typed-cards/card` `style` is `src/typed/cards/card.css`, which is outside the asset roots `assets`. "
+        "Fix: Set `style` to the path of the block's stylesheet from the project root, such as `\"assets/card.css\"`.",
+        'style: "src/typed/cards/card.css"',
+    ),
+    "style names no file": (
+        "Site.hx",
+        (STYLE_LINE, STYLE_LINE.replace("assets/card.css", "assets/missing.css")),
+        "WPHX7410: `typed-cards/card` `style` is `assets/missing.css`, which is not a file. "
+        "Fix: Set `style` to the path of the block's stylesheet from the project root, such as `\"assets/card.css\"`.",
+        'style: "assets/missing.css"',
+    ),
+    # The view script runs in the browser: its function is editor-package code.
+    "view script function in the markup package": (
+        "Site.hx",
+        (VIEW_LINE, "\t\t\t\tviewScript: CardView.render,\n"),
+        "WPHX7602: `typed-cards/card` view script function `typed.cards.markup.CardView.render` is outside the editor "
+        "package `typed.cards.editor`, which holds the plugin's browser code. Fix: Move `typed.cards.markup.CardView.render` "
+        "into `typed.cards.editor`.",
+        "viewScript: CardView.render",
     ),
     # @:native would make the PHP method the adapter calls differ from the checked Haxe method.
     "render renamed with @:native": (
@@ -135,6 +205,11 @@ NEGATIVE_CASES: dict[str, tuple[str, tuple[str, str], str, str]] = {
 NEGATIVE_CODES = {
     "render returns String": "WPHX7059",
     "render takes an attribute instead of the record": "WPHX7408",
+    "render leaves out the context": "WPHX7408",
+    "render takes the inner content before the context": "WPHX7408",
+    "style outside the asset roots": "WPHX7410",
+    "style names no file": "WPHX7410",
+    "view script function in the markup package": "WPHX7602",
     "render renamed with @:native": "WPHX7028",
     "render in the editor package": "WPHX7021",
     "edit view in the markup package": "WPHX7602",
@@ -154,10 +229,12 @@ final class Titles {
 
 
 def install(project: Path) -> None:
-    """The fixture's declaration, attributes, views and markup, with the static lane's note views in this package."""
+    """The fixture's declaration, attributes, context, views, markup and stylesheet, with the static lane's note views in this package."""
     package = project / "src/typed/cards"
-    for name in ("Site.hx", "Card.hx"):
+    for name in ("Site.hx", "Card.hx", "CardContext.hx"):
         shutil.copyfile(FIXTURE / name, package / name)
+    (project / "assets").mkdir(exist_ok=True)
+    shutil.copyfile(FIXTURE / "assets/card.css", project / "assets/card.css")
     for directory in ("editor", "markup"):
         target = package / directory
         target.mkdir(parents=True, exist_ok=True)
@@ -194,6 +271,193 @@ def expect_typing_failure(runtime: Runtime, project: Path, case: str) -> str:
     assert output_snapshot(project) == before, f"{case} changed the generated output"
     runtime.no_write += 1
     return message.splitlines()[0]
+
+
+# Test-only project macro that rewrites the plan after the SDK wrote it. The editor compiles type Site too,
+# and write no plan, so unlike test-plugin-production.py's macro, for a plugin without blocks, it skips them.
+TAMPER_MACRO = """package typed.cards;
+
+#if macro
+import haxe.macro.Context;
+import haxe.macro.Expr.Field;
+import sys.io.File;
+#end
+
+final class Tamper {
+\t#if macro
+\tpublic static function install(from:String, to:String):Array<Field> {
+\t\tContext.onGenerate(_ -> {
+\t\t\tfinal path = Context.definedValue("wordpress-hx-plan-output");
+\t\t\tif (path == null) {
+\t\t\t\treturn;
+\t\t\t}
+\t\t\tfinal plan = File.getContent(path);
+\t\t\tif (plan.indexOf(from) < 0) {
+\t\t\t\tContext.error("tamper target is missing from the plan", Context.currentPos());
+\t\t\t}
+\t\t\tFile.saveContent(path, StringTools.replace(plan, from, to));
+\t\t});
+\t\treturn Context.getBuildFields();
+\t}
+\t#end
+}
+"""
+
+# The card's context field postId as the SDK writes it into the plan, and a rewrite that makes it a String.
+PLANNED_POST_ID = '{"name":"postId","value":{"default":0,"type":"Int"}}'
+TAMPERED_POST_ID = '{"name":"postId","value":{"default":"","type":"String"}}'
+
+
+def expect_context_tamper(runtime: Runtime, project: Path) -> str:
+    """A plan whose context record differs from the context class fails in the markup package's compile, before any PHP is written.
+
+    The render adapter checks and defaults each context value by the plan's record, so a project macro that
+    rewrote postId into a String would make the adapter pass a string where the render function takes an Int.
+    """
+    site = project / "src/typed/cards/Site.hx"
+    tamper = project / "src/typed/cards/Tamper.hx"
+    good_site = site.read_text()
+    tamper.write_text(TAMPER_MACRO)
+    site.write_text(good_site.replace(
+        "final class Site {",
+        f"@:build(typed.cards.Tamper.install('{PLANNED_POST_ID}', '{TAMPERED_POST_ID}'))\nfinal class Site {{",
+        1,
+    ))
+    before = output_snapshot(project)
+    try:
+        failure = diagnostic(runtime.command(project, "build", expected=6))
+    finally:
+        tamper.unlink()
+        site.write_text(good_site)
+    message = str(failure["message"])
+    assert failure["code"] == "WPHX7005", failure
+    assert "src/typed/cards/CardContext.hx:" in message, message
+    # The report quotes both from the first field that differs.
+    assert (
+        "WPHX7005: The plugin plan gives the block `typed-cards/card` the context field "
+        '`{"name":"postId","value":{"default":"","type":"String"}},{"n...`, but the context class '
+        '`typed.cards.CardContext` declares `{"name":"postId","value":{"default":0,"type":"Int"}},{"name"...`.'
+    ) in message, message
+    assert output_snapshot(project) == before, "the tampered context changed the generated output"
+    runtime.no_write += 1
+    return message.splitlines()[0]
+
+
+def expect_stylesheet_refusals(runtime: Runtime, project: Path) -> dict[str, str]:
+    """wphx publishes only the project's own UTF-8 stylesheet, from an asset root, whatever the plan says.
+
+    A symbolic link in an asset root is refused with the project's inputs, before any compile (WPHX1008);
+    text that is not UTF-8 fails when wphx reads it (WPHX3508); a plan rewritten to point outside the asset
+    roots fails the plan check, and one whose stylesheet or view script function differs from what the
+    editor compiles wrote and called fails their cross-checks (WPHX3301). None changes the output.
+    """
+    stylesheet = project / "assets/card.css"
+    good = stylesheet.read_bytes()
+    before = output_snapshot(project)
+    refused: dict[str, str] = {}
+
+    def refusal(code: str, text: str, exit_code: int = 6) -> str:
+        documents = runtime.command(project, "build", expected=exit_code)
+        failure = diagnostic(documents)
+        assert failure["code"] == code and text in str(failure["message"]), failure
+        assert output_snapshot(project) == before, f"a refused stylesheet changed the output: {failure}"
+        runtime.no_write += 1
+        return str(failure["message"]).splitlines()[0]
+
+    linked = project / "assets/real-card.css"
+    linked.write_bytes(good)
+    stylesheet.unlink()
+    stylesheet.symlink_to("real-card.css")
+    try:
+        refused["symbolic link"] = refusal("WPHX1008", "symlink effective input is forbidden: assets/card.css", 3)
+    finally:
+        stylesheet.unlink()
+        linked.unlink()
+        stylesheet.write_bytes(good)
+    stylesheet.write_bytes(good + b"/* \xff */\n")
+    try:
+        refused["not UTF-8"] = refusal("WPHX3508", "block stylesheet assets/card.css is not UTF-8 text")
+    finally:
+        stylesheet.write_bytes(good)
+    site = project / "src/typed/cards/Site.hx"
+    tamper = project / "src/typed/cards/Tamper.hx"
+    good_site = site.read_text()
+    tamper.write_text(TAMPER_MACRO)
+    # (case, text in the SDK-written plan, replacement, code, message): each rewrite fails before any output.
+    rewrites = (
+        # The path pattern refuses a `..` segment, and the root check a path that is outside every asset root.
+        ("plan path with ..", '"style":"assets/card.css"', '"style":"assets/../src/typed/cards/Site.css"', "WPHX3301",
+         "plugin block typed-cards/card stylesheet is not the path of a .css file in an asset root"),
+        ("plan path outside the asset roots", '"style":"assets/card.css"', '"style":"src/typed/cards/card.css"', "WPHX3301",
+         "plugin block typed-cards/card stylesheet is not the path of a .css file in an asset root"),
+        # block.json, from the editor compile, still names the stylesheet that the rewritten plan drops.
+        ("plan without the stylesheet that block.json names", '"style":"assets/card.css"', '"style":null', "WPHX3301",
+         "the plugin plan and the editor compile's block.json differ in the context, stylesheet or view script of typed-cards/card"),
+        # The view script's compile calls the function that Site.hx names, not the plan's.
+        ("plan with another view script function", '"viewScript":"typed.cards.editor.CardFront.start"',
+         '"viewScript":"typed.cards.editor.CardEditor.announce"', "WPHX3301",
+         "the plugin plan records the view script functions typed-cards/card typed.cards.editor.CardEditor.announce, but the "
+         "view script's compile calls typed-cards/card typed.cards.editor.CardFront.start"),
+    )
+    try:
+        for case, original, replacement, code, message in rewrites:
+            site.write_text(good_site.replace(
+                "final class Site {", f"@:build(typed.cards.Tamper.install('{original}', '{replacement}'))\nfinal class Site {{", 1
+            ))
+            refused[case] = refusal(code, message)
+    finally:
+        tamper.unlink()
+        site.write_text(good_site)
+    return refused
+
+
+VIEW_FUNCTION = "\tpublic static function start():Void {\n"
+CONTEXT_READ = "in query {context.queryId}</p>"
+
+
+def expect_undeclared_context_read(runtime: Runtime, project: Path) -> str:
+    """Markup that reads a context value its context class does not declare fails at that read: usesContext lists only the declared ones."""
+    view = project / "src/typed/cards/markup/CardView.hx"
+    good = view.read_text()
+    assert good.count(CONTEXT_READ) == 1
+    view.write_text(good.replace(CONTEXT_READ, "in query {context.templateSlug}</p>", 1))
+    edited = view.read_text()
+    line = edited[: edited.index("context.templateSlug")].count("\n") + 1
+    before = output_snapshot(project)
+    try:
+        failure = diagnostic(runtime.command(project, "build", expected=6))
+    finally:
+        view.write_text(good)
+    assert failure["code"] == "WPHX2002", failure
+    message = str(failure["message"])
+    assert f"src/typed/cards/markup/CardView.hx:{line}:" in message and "typed.cards.CardContext has no field templateSlug" in message, message
+    assert output_snapshot(project) == before, "the undeclared context read changed the generated output"
+    runtime.no_write += 1
+    return message.splitlines()[0]
+
+
+def expect_view_refusal(runtime: Runtime, project: Path) -> str:
+    """A view script function that uses a block editor package would bring it to public pages: WPHX3504."""
+    front = project / "src/typed/cards/editor/CardFront.hx"
+    good = front.read_text()
+    assert good.count(VIEW_FUNCTION) == 1
+    # PlainText, a component of @wordpress/block-editor, as a value: the view script imports that package.
+    front.write_text(good.replace(VIEW_FUNCTION, VIEW_FUNCTION + "\t\tjs.Browser.console.log(wordpress.hx.gutenberg.block.PlainText);\n", 1))
+    before = output_snapshot(project)
+    try:
+        event = next(value for value in runtime.command(project, "build", expected=6) if value.get("event") == "diagnostic")
+    finally:
+        front.write_text(good)
+    failure = event["payload"]["diagnostic"]
+    assert failure["code"] == "WPHX3504" and event["stage"] == "asset-build", event
+    message = str(failure["message"])
+    assert (
+        "the view script depends on script handle wp-block-editor, which is part of the block editor, but the view script "
+        "runs on the public pages"
+    ) in message, message
+    assert output_snapshot(project) == before, "the refused view script changed the generated output"
+    runtime.no_write += 1
+    return message
 
 
 def expect_adapter_name_collision(runtime: Runtime, project: Path) -> str:
@@ -336,12 +600,17 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
         "includes/register-adapters.php",
         CARD_VIEW_PATH,
         "blocks/card/block.json",
+        # The card's stylesheet beside its block.json; the note has none.
+        "blocks/card/style.css",
         "blocks/note/block.json",
         "editor/editor.js",
         "editor/editor.asset.php",
         # The editor entries' script, separate from the blocks' script.
         "editor/extensions.js",
         "editor/extensions.asset.php",
+        # The view script, which the card's block.json names; the note's names none.
+        "view/view.js",
+        "view/view.asset.php",
     ]
     assert sorted(path.relative_to(plugin).as_posix() for path in plugin.rglob("*") if path.is_file()) == sorted(plugin_files)
     assert_public_plugin_permissions(plugin)
@@ -362,6 +631,20 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
     # The editor compile names the render function but never types it, and the declaration itself is not part of the script.
     for server_name in ("CardView", "ServerMarkup", "esc_html", "Site", "WordPress.plugin"):
         assert server_name not in script, f"server code reached editor.js: {server_name}"
+    # The preview is WordPress's own component, through the wp.serverSideRender global.
+    assert "window.wp.serverSideRender" in script, "editor.js does not use ServerSideRender from the WordPress global"
+    # The block script registers the views; only the view script runs the card's viewScript function.
+    assert "data-typed-cards-view" not in script, "the card's view script function reached editor.js"
+
+    # The stylesheet is the project's file, byte for byte.
+    assert (plugin / "blocks/card/style.css").read_bytes() == (FIXTURE / "assets/card.css").read_bytes()
+    expected_view = json.loads((FIXTURE / "expected/view-asset.json").read_text())
+    view_dependencies, view_version = blocks.parse_asset(plugin / "view/view.asset.php", "wphx-typed-cards-view")
+    assert view_dependencies == expected_view["dependencies"], view_dependencies
+    view_script = (plugin / "view/view.js").read_text()
+    assert "data-typed-cards-view" in view_script and 'getElementsByClassName("typed-card")' in view_script, view_script
+    for editor_name in ("registerBlockType", "window.wp.blocks", "window.wp.blockEditor", "serverSideRender", "CardEditor", "esc_html"):
+        assert editor_name not in view_script, f"editor or server code reached view.js: {editor_name}"
 
     for name, relative in (
         ("PrivateBridge.php", "includes/PrivateBridge.php"),
@@ -393,6 +676,11 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
 
     check_lane_preludes(runtime, project)
     negatives = {case: expect_typing_failure(runtime, project, case) for case in NEGATIVE_CASES}
+    negatives["view script function that uses the block editor"] = expect_view_refusal(runtime, project)
+    negatives["markup reads a context value its class does not declare"] = expect_undeclared_context_read(runtime, project)
+    negatives["plan rewrites a context value's type"] = expect_context_tamper(runtime, project)
+    for case, message in expect_stylesheet_refusals(runtime, project).items():
+        negatives[f"stylesheet: {case}"] = message
     negatives["render adapter name taken by a hook callback"] = expect_adapter_name_collision(runtime, project)
     negatives["unguarded system code in a server module that Site.hx imports"] = expect_server_module_hint(runtime, project)
     browser_emission = next(
@@ -406,6 +694,10 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
         "Genes typed the editor views and block.json of the blocks typed-cards/card, typed-cards/note, and the editor "
         "entries onLoad typed.cards.editor.CardEditor.announce, sidebar typed-cards-card-editor"
     ), browser_emission
+    asset_build = next(value for value in documents if value.get("event") == "stage-completed" and value.get("stage") == "asset-build")
+    assert asset_build["payload"]["reason"] == (
+        "@wordpress/scripts bundled editor/editor.js and editor/extensions.js and view/view.js with their asset files"
+    ), asset_build
     return {
         "plugin": plugin,
         "slug": SLUG,
@@ -413,5 +705,6 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
         "noteBlock": NOTE_BLOCK,
         "version": version,
         "dependencies": dependencies,
+        "viewVersion": view_version,
         "summary": {"negativeCases": negatives, "editorDependencies": dependencies, "zipEntries": zip_entries},
     }

@@ -402,8 +402,13 @@ class PluginEmitter {
 		final expectedBlockFiles = withBlockFiles ? [
 			for (block in blocks)
 				"blocks/" + block.slug + "/block.json"
-		].concat(blocks.length == 0 ? [] : [PluginEditorBuild.EDITOR_ASSET, PluginEditorBuild.EDITOR_SCRIPT])
-			.concat(plan.editor.length == 0 ? [] : [PluginEditorBuild.EXTENSIONS_ASSET, PluginEditorBuild.EXTENSIONS_SCRIPT]) : [];
+		].concat([
+			for (block in blocks)
+				if (block.style != null) "blocks/" + block.slug + "/" + PluginEditorBuild.BLOCK_STYLE
+		])
+			.concat(blocks.length == 0 ? [] : [PluginEditorBuild.EDITOR_ASSET, PluginEditorBuild.EDITOR_SCRIPT])
+			.concat(plan.editor.length == 0 ? [] : [PluginEditorBuild.EXTENSIONS_ASSET, PluginEditorBuild.EXTENSIONS_SCRIPT])
+			.concat(Lambda.exists(plan.blocks, block -> block.viewScript != null) ? [PluginEditorBuild.VIEW_ASSET, PluginEditorBuild.VIEW_SCRIPT] : []) : [];
 		final actualBlockFiles = [for (file in files) if (file.lane == BlockAsset) file.relativePath];
 		actualBlockFiles.sort(compareText);
 		expectedBlockFiles.sort(compareText);

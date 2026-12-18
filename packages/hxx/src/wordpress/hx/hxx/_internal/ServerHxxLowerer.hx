@@ -51,7 +51,8 @@ private class ServerHxxFailure extends haxe.Exception {
 	position (ADR-012):
 
 	- element text: `String` through `esc_html`, `Int` as its decimal text
-	  through `esc_html`, `ServerMarkup` as is, and
+	  through `esc_html`, `ServerMarkup` and a block's inner content
+	  (`BlockContent`, which WordPress rendered) as they are, and
 	  `KsesHtml<PostContentPolicy>` through `wp_kses_post`;
 	- an ordinary attribute: `String` through `esc_attr`;
 	- a URL attribute: `ValidatedUrl` through `esc_url`, or a literal checked
@@ -301,13 +302,13 @@ class ServerHxxLowerer {
 				// escapes it like any other text. The full path keeps a project
 				// class named Std from taking over.
 				emit(EscapedValue(macro @:pos(value.pos) wordpress.hx.hxx._internal.ServerSinks.text(std.Std.string($e{Context.storeTypedExpr(typed)}))));
-			case "wordpress.hx.hxx.ServerMarkup":
+			case "wordpress.hx.hxx.ServerMarkup" | "wordpress.hx.hxx.BlockContent":
 				emit(EscapedValue(OutputBrand.asString(typed, value.pos)));
 			case "wordpress.hx.output.KsesHtml":
 				requirePostContentPolicy(typed.t, value.pos);
 				emit(EscapedValue(macro @:pos(value.pos) wordpress.hx.hxx._internal.ServerSinks.postContent($e{Context.storeTypedExpr(typed)})));
 			default:
-				fail('WPXHXX2040 element text accepts String, Int, ServerMarkup, or KsesHtml<PostContentPolicy>, found ${OutputBrand.describe(typed.t)}',
+				fail('WPXHXX2040 element text accepts String, Int, ServerMarkup, BlockContent, or KsesHtml<PostContentPolicy>, found ${OutputBrand.describe(typed.t)}',
 					value.pos);
 		}
 	}

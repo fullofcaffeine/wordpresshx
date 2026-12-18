@@ -2147,6 +2147,96 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WordPress prints what a render function returns as HTML as it is. Fix: Change the return type of "
         "`fixture.markup.NegativeViews.plain` to `ServerMarkup`.",
     ),
+    # Block context: declared with `context`, taken by render right after the attributes, of
+    # String, Int and Bool fields, only by a dynamic block, and never as usesContext by hand.
+    "BlocksContextUndeclared": (
+        16,
+        "NegativeViews.contextual",
+        "WPHX7411: `hook-tracer/card` render function `fixture.markup.NegativeViews.contextual` takes `context:CardContext`, "
+        "but the block declares no context class. Fix: Add `context: CardContext` to the options of `Blocks.dynamicBlock`.",
+    ),
+    "BlocksContextNotTaken": (
+        18,
+        "NegativeViews.card",
+        "WPHX7408: `hook-tracer/card` render function `fixture.markup.NegativeViews.card` takes "
+        "`(card:negative.blocks.Card)`, but the block passes it `Card` and then its context `CardContext`. Fix: "
+        "Change the parameters of `fixture.markup.NegativeViews.card` to start with `card:Card, context:CardContext`.",
+    ),
+    "BlocksContextFieldType": (
+        6,
+        "public final ratio = 0.5;",
+        "WPHX7056: Context field `FloatContext.ratio` has type `Float`, which the server cannot check in what "
+        "WordPress gives the block. Fix: Give `ratio` the type `String`, `Int` or `Bool`.",
+    ),
+    "BlocksContextStatic": (
+        15,
+        "CardContext",
+        "WPHX7403: `Blocks.staticBlock` sets `context`, but a static block shows the HTML that its save view stored "
+        "in the post, so no render function receives a context. Fix: Remove `context`.",
+    ),
+    "BlocksUsesContextWritten": (
+        15,
+        '["postId"]',
+        "WPHX7413: `Blocks.dynamicBlock` sets `usesContext`, which wphx writes from the block's context class. Fix: "
+        "Replace it with `context: <a class whose fields are the context names>`, such as `context: CardContext`.",
+    ),
+    # The inner content: always passed, after the context and before the loader's result.
+    "BlocksContentOptional": (
+        16,
+        "NegativeViews.optionalContent",
+        "WPHX7034: `hook-tracer/card` render function `fixture.markup.NegativeViews.optionalContent` parameter "
+        "`content` is optional, but the block always passes its inner content, which is empty when it has none. "
+        "Fix: Remove the `?` or the default value of `content`.",
+    ),
+    "BlocksContentAfterLoaded": (
+        18,
+        "NegativeViews.contentAfterLoaded",
+        "WPHX7408: `hook-tracer/card` render function `fixture.markup.NegativeViews.contentAfterLoaded` takes "
+        "`(card:negative.blocks.Card, posts:Array<Post>, content:Block...`, with the inner content `content` after "
+        "other values. Fix: Change the parameters of `fixture.markup.NegativeViews.contentAfterLoaded` to start with "
+        "`card:Card, content:BlockContent`.",
+    ),
+    # A block's stylesheet: a literal path of a .css file (this compile names no asset roots).
+    "BlocksStyleNotCss": (
+        15,
+        '"assets/card.scss"',
+        "WPHX7410: `hook-tracer/card` `style` is `assets/card.scss`, which is not a relative path of a `.css` file. "
+        'Fix: Set `style` to the path of the block\'s stylesheet from the project root, such as `"assets/card.css"`.',
+    ),
+    "BlocksStyleFileReference": (
+        15,
+        '"file:./style.css"',
+        "WPHX7410: `hook-tracer/card` `style` is `file:./style.css`, a `block.json` file reference; write the path from "
+        "the project root, not `file:`. Fix: Set `style` to the path of the block's stylesheet from the project root, "
+        'such as `"assets/card.css"`.',
+    ),
+    # WordPress gives postId, postType and queryId with their own types and only under their own names.
+    "BlocksContextCoreType": (
+        5,
+        'public final postId = "";',
+        "WPHX7056: Context field `CoreTypeContext.postId` has type `String`, but WordPress gives `postId` as an `Int`. "
+        "Fix: Give `postId` the type `Int`.",
+    ),
+    "BlocksContextCoreName": (
+        5,
+        "public final postID = 0;",
+        "WPHX7412: Context field `CoreNameContext.postID` is not WordPress's context value `postId`, which WordPress gives "
+        "under that name only. Fix: Rename `postID` to `postId`.",
+    ),
+    "BlocksStyleNotLiteral": (
+        17,
+        "STYLE",
+        "WPHX7008: `hook-tracer/card` `style` is `STYLE`, not a string literal. Fix: Write it as a string literal in "
+        'quotes, such as `"assets/card.css"`.',
+    ),
+    # The view script runs in the browser.
+    "BlocksViewScriptInMarkup": (
+        15,
+        "NegativeViews.card",
+        "WPHX7602: `hook-tracer/card` view script function `fixture.markup.NegativeViews.card` is outside the editor "
+        "package `fixture.editor`, which holds the plugin's browser code. Fix: Move `fixture.markup.NegativeViews.card` "
+        "into `fixture.editor`.",
+    ),
     "BlocksStaticWithRender": (
         17,
         "NegativeViews.card",
@@ -3374,6 +3464,9 @@ NEGATIVE_PATHS = {
     "BlocksAttributesNoDefault": "src/negative/blocks/NoDefaultCard.hx",
     "BlocksAttributesMethod": "src/negative/blocks/MethodCard.hx",
     "BlocksAttributesEnumField": "src/negative/blocks/EnumFieldCard.hx",
+    "BlocksContextFieldType": "src/negative/blocks/FloatContext.hx",
+    "BlocksContextCoreType": "src/negative/blocks/CoreTypeContext.hx",
+    "BlocksContextCoreName": "src/negative/blocks/CoreNameContext.hx",
     "BlocksAttributesNotStructInit": "src/negative/blocks/PlainCard.hx",
     "BlocksAttributesStaticMember": "src/negative/blocks/StaticCard.hx",
     "BlocksAttributesMutable": "src/negative/blocks/MutableCard.hx",
@@ -5046,6 +5139,20 @@ namespace Acme\Probe\Markup {
             $text = htmlspecialchars((string) json_encode(array('shelf' => $shelf, 'posts' => $posts), JSON_UNESCAPED_SLASHES), ENT_QUOTES);
             return 'Text' === $shelf['label'] ? $text : '<ul class="shelf" data-kind="posts">' . $text . '</ul>';
         }
+
+        /**
+         * The framed shelf: the attributes, the context record, the inner content and the loader's
+         * posts, in the order the adapter passes them, each reported as it arrived.
+         *
+         * @param array<string, mixed> $shelf
+         * @param array<string, mixed> $context
+         * @param array<int, mixed> $posts
+         */
+        public static function framed(array $shelf, array $context, string $content, array $posts): string
+        {
+            $text = json_encode(array('shelf' => $shelf, 'context' => $context, 'content' => $content, 'posts' => count($posts)), JSON_UNESCAPED_SLASHES);
+            return '<section class="framed">' . htmlspecialchars((string) $text, ENT_QUOTES) . '</section>';
+        }
     }
 
     final class NoteView
@@ -5071,6 +5178,20 @@ namespace {
     function esc_html(string $text): string
     {
         return htmlspecialchars($text, ENT_QUOTES);
+    }
+
+    // Stands in for the WP_Block that WordPress passes a render callback third: its context
+    // holds the values that block.json's usesContext lists.
+    class WP_Block
+    {
+        /** @var array<string, mixed> */
+        public $context;
+
+        /** @param array<string, mixed> $context */
+        public function __construct(array $context)
+        {
+            $this->context = $context;
+        }
     }
 
     // Core's record of the block it renders, which WP_Block::render() sets.
@@ -5223,6 +5344,20 @@ namespace {
     $GLOBALS['reports'] = array();
     $result['outsideRender'] = \Acme\Probe\PrivateBridge::renderNote(array());
     $result['outsideRenderCore'] = array('extras' => $GLOBALS['wrapperExtras'], 'reports' => $GLOBALS['reports']);
+    // A block with a context, inner content and a loader, still outside a block render: WordPress's
+    // three arguments, the context's defaults without a WP_Block, and mismatches before the loader runs.
+    $framed = array(
+        'framedGiven' => array(array('size' => 2, 'label' => 'Top'), '<p>Inner</p>', new \WP_Block(array('postId' => 42, 'featured' => true, 'other' => 'x'))),
+        'framedDefaults' => array(array(), '', null),
+        'framedMistyped' => array(array(), '', new \WP_Block(array('postId' => '42'))),
+        'framedContentNotString' => array(array(), array('not', 'content'), null),
+    );
+    foreach ($framed as $name => $arguments) {
+        \Acme\Probe\Runtime\Shelves::$calls = array();
+        $GLOBALS['reports'] = array();
+        $html = \Acme\Probe\PrivateBridge::renderFramedShelf(...$arguments);
+        $result[$name] = array('html' => $html, 'calls' => \Acme\Probe\Runtime\Shelves::$calls, 'reports' => $GLOBALS['reports']);
+    }
     echo json_encode($result, JSON_UNESCAPED_SLASHES), "\n";
 }
 """
@@ -5235,6 +5370,13 @@ namespace {
 # the block renders "" and reports once. The markup stand-in shows that the
 # render function gets the attributes array and the rebuilt list; it would
 # escape the title itself (server HXX), so the title arrives as stored.
+FRAMED_MISMATCH = (
+    "Acme\\Probe\\PrivateBridge::renderFramedShelf 1.0.0: Probe Plugin (probe-plugin): block probe-plugin/framed-shelf received "
+    "attributes that do not match (int $size, string $label), or a context that does not match (int postId, bool featured), or "
+    "inner content that is not a string; it rendered nothing."
+)
+
+
 def wrapped_shelf(text: str) -> str:
     """The shelf stand-in's root after the wrapper helper: the stand-in core's style, inserted after the tag name, then the class it returned, then the root's own attribute."""
     return '<ul style="padding:1px;" class="shelf wp-block-probe is-picked" data-kind="posts">' + html.escape(text) + "</ul>"
@@ -5287,6 +5429,26 @@ LOADER_ADAPTER_BEHAVIOR = {
     + html.escape('{"noted":{"shown":true},"note":{"title":"<b>Note</b>","done":true}}')
     + "</p>",
     "outsideRenderCore": {"extras": [], "reports": []},
+    # The framed shelf gets the attributes, then the context record with only its declared fields,
+    # then the inner content as it is, then the loader's result; its own markup escapes them.
+    "framedGiven": {
+        "html": '<section class="framed">'
+        + html.escape('{"shelf":{"size":2,"label":"Top"},"context":{"postId":42,"featured":true},"content":"<p>Inner</p>","posts":2}')
+        + "</section>",
+        "calls": ["newest(2,Top)"],
+        "reports": [],
+    },
+    # No WP_Block: each context value takes its default.
+    "framedDefaults": {
+        "html": '<section class="framed">'
+        + html.escape('{"shelf":{"size":3,"label":"Shelf"},"context":{"postId":0,"featured":false},"content":"","posts":2}')
+        + "</section>",
+        "calls": ["newest(3,Shelf)"],
+        "reports": [],
+    },
+    # A mistyped context value or inner content renders nothing, before the loader runs, and is reported.
+    "framedMistyped": {"html": "", "calls": [], "reports": [FRAMED_MISMATCH]},
+    "framedContentNotString": {"html": "", "calls": [], "reports": [FRAMED_MISMATCH]},
     "noRootCore": {
         "extras": [],
         "reports": [

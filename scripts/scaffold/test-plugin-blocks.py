@@ -577,6 +577,7 @@ def run(shared_runtime: Path) -> dict[str, object]:
                 str(dynamic["block"]),
                 str(dynamic["version"]),
                 json.dumps(dynamic["dependencies"]),
+                str(dynamic["viewVersion"]),
             ],
             check=True,
             text=True,

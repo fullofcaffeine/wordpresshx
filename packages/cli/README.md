@@ -1668,14 +1668,14 @@ own names; the error message fills it in.
 | <a id="wphx7048"></a>`WPHX7048` | A record in a route's answer or a loader's result has a property or a method. | Declare `{field}` as a plain `var` or `final` field. |
 | <a id="wphx7049"></a>`WPHX7049` | A route's answer or body, or a loader's result, has a type that contains itself, directly or through a generic typedef that grows at each level. | Use a flat `Array` whose items name their parent by ID, instead of nesting `{type}` in itself. |
 | <a id="wphx7050"></a>`WPHX7050` | A declaration that takes a class, such as `SettingsPage.of` or `PostTypes.of`, is given something other than the name of a class. | Pass the class by its name, such as `{example}`. |
-| <a id="wphx7051"></a>`WPHX7051` | A settings class, a block's attributes class or a post type class is not declared as a `@:structInit final class`. | Declare it as `@:structInit final class {name}`. |
-| <a id="wphx7052"></a>`WPHX7052` | A settings class, a block's attributes class or a post type class extends a class, implements an interface or has type parameters. | Remove `{clause}` from `{class}`. |
-| <a id="wphx7053"></a>`WPHX7053` | A settings class, a block's attributes class or a post type class has a method or a static member. | Move `{member}` to another class. |
-| <a id="wphx7054"></a>`WPHX7054` | A settings class or a block's attributes class has no fields. | Add a field to `{class}`, such as `{example}`. |
-| <a id="wphx7055"></a>`WPHX7055` | A field of a settings class, a block's attributes class or a post type class is not `public final`. | Declare it as `public final {field}`. |
-| <a id="wphx7056"></a>`WPHX7056` | A field of a settings class, a block's attributes class or a post type class has a type that its setting, attribute or post meta cannot hold. | Give `{field}` the type {choices}. |
-| <a id="wphx7057"></a>`WPHX7057` | A field of a settings class, a block's attributes class or a post type class has no default. | Write its default as the initializer, such as `{example}`. |
-| <a id="wphx7058"></a>`WPHX7058` | The default of a field of a settings class, a block's attributes class or a post type class is not a literal or an inline constant. | Write the default of `{field}` as a literal, such as `{example}`. |
+| <a id="wphx7051"></a>`WPHX7051` | A settings class, a block's attributes or context class, or a post type class is not declared as a `@:structInit final class`. | Declare it as `@:structInit final class {name}`. |
+| <a id="wphx7052"></a>`WPHX7052` | A settings class, a block's attributes or context class, or a post type class extends a class, implements an interface or has type parameters. | Remove `{clause}` from `{class}`. |
+| <a id="wphx7053"></a>`WPHX7053` | A settings class, a block's attributes or context class, or a post type class has a method or a static member. | Move `{member}` to another class. |
+| <a id="wphx7054"></a>`WPHX7054` | A settings class or a block's attributes or context class has no fields. | Add a field to `{class}`, such as `{example}`. |
+| <a id="wphx7055"></a>`WPHX7055` | A field of a settings class, a block's attributes or context class, or a post type class is not `public final`. | Declare it as `public final {field}`. |
+| <a id="wphx7056"></a>`WPHX7056` | A field of a settings class, a block's attributes or context class, or a post type class has a type that its setting, attribute, context value or post meta cannot hold. | Give `{field}` the type {choices}. |
+| <a id="wphx7057"></a>`WPHX7057` | A field of a settings class, a block's attributes or context class, or a post type class has no default. | Write its default as the initializer, such as `{example}`. |
+| <a id="wphx7058"></a>`WPHX7058` | The default of a field of a settings class, a block's attributes or context class, or a post type class is not a literal or an inline constant. | Write the default of `{field}` as a literal, such as `{example}`. |
 | <a id="wphx7059"></a>`WPHX7059` | A render function or a settings page intro returns another type than exactly `ServerMarkup`. | Change the return type of `{function}` to `ServerMarkup`. |
 | <a id="wphx7060"></a>`WPHX7060` | A declaration does not set an option that it needs, such as `edit` of a block or `title` of a sidebar. | Add `{option}` to the options, such as `{example}`. |
 | <a id="wphx7061"></a>`WPHX7061` | A callback or a settings class is declared outside the project's source roots, which wphx compiles and packages. | Use a function or class declared under `{root}` in place of `{declaration}`. |
@@ -1770,18 +1770,22 @@ own names; the error message fills it in.
 | <a id="wphx7326"></a>`WPHX7326` | A callback takes one settings class twice. | Remove `{parameter}` from `{callback}`. |
 | <a id="wphx7401"></a>`WPHX7401` | A dynamic block's render function returns something other than one element. | Wrap what this `return` gives in one element, such as `<section>...</section>`, or return `Markup.empty()` to render nothing. |
 | <a id="wphx7402"></a>`WPHX7402` | `Blocks.deprecated` is called outside the `deprecations` of a `Blocks.staticBlock`. | Move this `Blocks.deprecated` call into the `deprecations` array of the `Blocks.staticBlock` whose earlier saved form it describes. |
-| <a id="wphx7403"></a>`WPHX7403` | A static block sets `render` or `load`, or a dynamic block sets `save` or `deprecations`, which only the other kind of block takes. | Remove `{option}`. |
+| <a id="wphx7403"></a>`WPHX7403` | A static block sets `render`, `load` or `context`, or a dynamic block sets `save` or `deprecations`, which only the other kind of block takes. | Remove `{option}`. |
 | <a id="wphx7404"></a>`WPHX7404` | Two blocks have one name, one part after the `/`, which names their directory, or names that give the generated PHP one render method. | Give this block another name, such as `name: "{name}"`. |
 | <a id="wphx7405"></a>`WPHX7405` | A block name is not a namespace and a name joined by one `/`, each a lowercase letter followed by lowercase letters, digits or hyphens. | Name the block with `name: "{name}"`. |
 | <a id="wphx7406"></a>`WPHX7406` | A block name is in the namespace `core`, which belongs to WordPress's own blocks. | Name the block with `name: "{name}"`. |
 | <a id="wphx7407"></a>`WPHX7407` | An attribute of a dynamic block has the name of a variable that the generated PHP of its render function uses itself. | Rename `{field}`, such as to `{name}`. |
-| <a id="wphx7408"></a>`WPHX7408` | A dynamic block's render function does not take the block's attributes class first and then, when the block has `load`, what `load` returns. | Change the parameters of `{callback}` to start with `{parameters}`. |
+| <a id="wphx7408"></a>`WPHX7408` | A dynamic block's render function does not take the block's attributes class first and then, when the block has them, its context class, its inner content and what `load` returns, in that order. | Change the parameters of `{callback}` to start with `{parameters}`. |
 | <a id="wphx7409"></a>`WPHX7409` | A block declaration reads a local variable of the code around `WordPress.plugin`, which the browser script that registers the block does not have. | Replace `{local}` with a static field or a literal. |
+| <a id="wphx7410"></a>`WPHX7410` | A block's `style` is not the path of a `.css` file in one of the project's asset roots, written from the project root. | Set `style` to the path of the block's stylesheet from the project root, such as `"{example}"`. |
+| <a id="wphx7411"></a>`WPHX7411` | A dynamic block's render function takes, after the attributes, a class that holds WordPress's own context values, such as `postId`, but the block names no `context`. | Add `context: {class}` to the options of `{declaration}`. |
+| <a id="wphx7412"></a>`WPHX7412` | A field of a block's context class is named like one of WordPress's own context values, `postId`, `postType` or `queryId`, but not exactly. | Rename `{field}` to `{name}`. |
+| <a id="wphx7413"></a>`WPHX7413` | A block sets `usesContext`, which wphx writes from the block's context class. | Replace it with `context: <a class whose fields are the context names>`, such as `context: {example}`. |
 | <a id="wphx7501"></a>`WPHX7501` | A loader's result holds an abstract other than an enum abstract, such as `ServerMarkup` or `ValidatedUrl`, which markup would trust without checking it again. | Change `{type}` to `{underlying}`. |
 | <a id="wphx7502"></a>`WPHX7502` | A loader returns `Void`, one value, or an `Array` of something other than records, where markup takes a record or an `Array` of records. | Change the return type of `{loader}` to a record or an `Array` of records, such as `{example}`. |
 | <a id="wphx7503"></a>`WPHX7503` | A record in a loader's result has a field that holds a record or an `Array`. | Replace `{field}` with fields of type `String`, `Int`, `Bool` or an enum abstract over `String` or `Int`. |
 | <a id="wphx7601"></a>`WPHX7601` | Server code uses a module of the editor package, which runs in the browser, or browser code uses a module of the markup package. | Move `{module}` out of `{package}`, next to the entry point class. |
-| <a id="wphx7602"></a>`WPHX7602` | A block view or an `Editor` entry names a member of a class outside the editor package, whose code runs in the browser. | Move `{member}` into `{editor}`. |
+| <a id="wphx7602"></a>`WPHX7602` | A block view, a view script function or an `Editor` entry names a member of a class outside the editor package, which holds the plugin's browser code. | Move `{member}` into `{editor}`. |
 | <a id="wphx7603"></a>`WPHX7603` | A sidebar name is not two or more words of lowercase letters and digits joined by hyphens, starting with a letter. | Name the sidebar with `name: "{name}"`. |
 | <a id="wphx7604"></a>`WPHX7604` | Two sidebars have one name. | Give this sidebar another name, such as `name: "{name}"`. |
 | <a id="wphx7605"></a>`WPHX7605` | Two `Editor.store` or two `Editor.onLoad` entries name one member. | Remove this `{entry}` entry. |
@@ -2912,7 +2916,8 @@ The bundle may depend only on the script handles these catalogs admit: the
 base catalog's packages and JSX runtime, and every handle a catalog maps a
 WordPress package to. For `wp70-release` these are `react-jsx-runtime`,
 `wp-block-editor`, `wp-blocks`, `wp-components`, `wp-data`, `wp-editor`,
-`wp-element`, `wp-i18n` and `wp-plugins`; any other fails as `WPHX3504`.
+`wp-element`, `wp-i18n`, `wp-plugins` and `wp-server-side-render` (for
+`ServerPreview`); any other fails as `WPHX3504`.
 
 ### Two compiles, one declaration
 
@@ -3241,9 +3246,11 @@ case-insensitive, so two dynamic blocks whose adapters would share a name
 (`my-card` and `mycard`), and a hook callback, route handler, or settings
 method with the adapter's name, are compile errors at the block.
 
-The adapter takes one parameter because `WP_Block_Type::render()` passes only
-two of the three arguments WordPress documents for `render_callback`, and the
-block's content and `WP_Block` are not used. The registration uses
+The adapter of a block without a context class or inner content takes one
+parameter, the attributes; one with them also takes WordPress's other two
+arguments, the inner content and the `WP_Block` (see
+[Block context, inner content, assets and preview](#block-context-inner-content-assets-and-preview)).
+The registration uses
 `render_callback` rather than a `render` file in `block.json`: the adapter is
 an ordinary class method that passes the same PHP quality gate as the other
 public files, with no template that echoes output.
@@ -3313,11 +3320,121 @@ content. A save view that does not spread it on its root element loses them,
 as in plain JavaScript; no compile check enforces it yet
 (`wordpresshx-dzc`).
 
-Limits: `String`, `Int`, and `Bool` attributes only; the editor shows the
-`edit` view, not a server-rendered preview; the render function does not
-receive `$content`, the `WP_Block`, or block context. Stylesheets and view
-scripts are not wired into `wphx build` yet, and no test covers `wphx dev`
-with blocks or editor entries.
+#### Block context, inner content, assets and preview
+
+A block reads the context that WordPress gives it, such as the post it is
+shown with, through a context class, which `context` names:
+
+```haxe
+Blocks.dynamicBlock(Card, {
+    title: "Typed card",
+    category: Widgets,
+    context: CardContext,
+    style: "assets/card.css",
+    viewScript: CardFront.start,
+    edit: CardEditor.edit,
+    render: CardView.render
+})
+```
+
+```haxe
+@:structInit final class CardContext {
+    public final postId = 0;
+    public final postType = "";
+    public final queryId = 0;
+}
+```
+
+```haxe
+public static function render(card:Card, context:CardContext, content:BlockContent):ServerMarkup {
+    return <section class="typed-card" data-post-type={context.postType}>
+        <h2>{card.title}</h2>
+        <p>Post {context.postId} in query {context.queryId}</p>
+        {content}
+    </section>;
+}
+```
+
+- **Context.** The context class follows the rules of an attributes class:
+  `String`, `Int` and `Bool` fields with constant defaults. Each field name is
+  a context name, and `block.json` lists them in `usesContext`, in field
+  order; writing `usesContext` by hand is a compile error
+  ([`WPHX7413`](#wphx7413)), and so is `context` on a static block
+  ([`WPHX7403`](#wphx7403)), or a render function that takes a class with
+  WordPress's own context values, such as `postId`, that the block does not
+  name as its `context` ([`WPHX7411`](#wphx7411)). WordPress's own
+  `postId` and `queryId` are `Int` and `postType` a `String`: a field of
+  such a name with another type ([`WPHX7056`](#wphx7056)), or one named
+  nearly so, such as `postID` or `post_id` ([`WPHX7412`](#wphx7412)), is a
+  compile error, since WordPress would never fill it. `render_block()` gives a block `postId` and
+  `postType` of the current post; the Post Template block of a Query Loop
+  gives each block of an item that item's post; and a parent block gives the
+  values its `providesContext` names, such as the Query Loop's `queryId` to
+  the blocks inside it (but not to those inside its Post Template, which
+  gives only the post). The render function takes the record right after the
+  attributes ([`WPHX7408`](#wphx7408)). The adapter reads each value from
+  `$block->context`, uses the field's default when the value is missing or
+  null, or when no `WP_Block` is passed, and otherwise requires exactly the
+  Haxe type, as for attributes: a mismatch renders nothing and is reported
+  with `_doing_it_wrong()`. Context names are Haxe identifiers, so a
+  namespaced name such as `acme/tone` cannot be read yet
+  (`wordpresshx-g5.4`), and loaders do not receive the context yet
+  (`wordpresshx-g5.3`).
+- **Inner content.** A render function that takes a `BlockContent`
+  parameter, after the context record and before the loader's result, gets
+  WordPress's `$content`: the markup WordPress rendered for the block's inner
+  blocks, which core's own blocks print as it is. Server HXX writes it as it
+  is in element text and refuses it in an attribute; no `String` becomes a
+  `BlockContent`, and it is not `ServerMarkup`, so it needs an element around
+  it (`packages/hxx/scripts/test-server.sh`). The adapter passes it only when
+  it is a string. The editor cannot add or keep inner blocks yet: that is
+  `InnerBlocks` (`wordpresshx-sdk-065`), so inner blocks come from templates,
+  patterns or content written elsewhere.
+- **Stylesheet.** `style` names a `.css` file of an asset root by its path
+  from the project root ([`WPHX7410`](#wphx7410)). wphx publishes it as
+  `blocks/<name>/style.css`, and `block.json` names it as `style`, so
+  WordPress registers it under `<namespace>-<name>-style` and loads it in the
+  editor and on the front end. With a block theme, as in the blocks lane,
+  WordPress 7.0 loads it only on a page that shows the block, and prints a
+  small one inline; a classic theme may load it on every page. A symbolic
+  link in an asset root fails with the project's inputs (`WPHX1008`), text
+  that is not UTF-8 fails the build (`WPHX3508`), and wphx checks the plan's
+  path again, so a rewritten plan cannot publish a file outside the asset
+  roots (`WPHX3301`).
+- **View script.** `viewScript` names a public static `() -> Void` function
+  of the editor package ([`WPHX7602`](#wphx7602)). A third Genes compile
+  calls every block's view script function, in declaration order, in one
+  bundle, `view/view.js`, whose `view.asset.php` names the handle
+  `wphx-<slug>-view`; each `block.json` with a `viewScript` names it, so
+  WordPress registers it once, deferred, and loads it on a page that shows one
+  of those blocks. The compile keeps only what the functions use. A view
+  script that depends on a block editor handle (`wp-block-editor`,
+  `wp-blocks`, `wp-components`, `wp-editor`, `wp-plugins` or
+  `wp-server-side-render`) fails the build as `WPHX3504`. **The view script
+  is shared: on any page that shows one block with a view script, every
+  view script function of the plugin runs**, also those of blocks the page
+  does not show, so each finds its own block's elements itself, such as by
+  class, and does nothing when there are none.
+- **Preview.** `ServerPreview.of(props)` in an edit view shows WordPress's
+  `ServerSideRender` from `@wordpress/server-side-render`: the block renderer
+  REST endpoint renders the block with `render_block()`, as the front end
+  does, for the attributes being edited, with the edited post as the current
+  post, and renders again after an attribute changes. It leaves the attributes
+  of block supports out of the request (`skipBlockSupportAttributes`), so the
+  editor's own wrapper shows them once. The editor script then depends on
+  `wp-server-side-render`, which WordPress 7.0 registers without `wp-editor`,
+  so it also loads in the widgets editors. In a Query Loop in the editor the
+  preview shows the edited post's context, not the item's. The endpoint
+  renders dynamic blocks only, so a static block's edit view that uses it
+  shows an error; nothing refuses that at compile time yet
+  (`wordpresshx-g5.5`).
+
+A block without these options gets none of them: no `usesContext`, `style`
+or `viewScript` in its `block.json`, no file, and the one-parameter adapter.
+
+Limits: `String`, `Int`, and `Bool` attributes and context values only; the
+limits of each part above; and no test covers `wphx dev` with blocks or
+editor entries.
 
 What checks it:
 
@@ -3345,8 +3462,16 @@ What checks it:
   `test/plugin-dynamic-block` (the card's edit view has a `ToggleControl`
   with a label translated by `__`, whose `wp-i18n` handle only the
   `editor-plugin` and `data-store` catalogs map, so the editor script depends
-  on `wp-components` and `wp-i18n`), the ZIP, that no server
-  code reaches `editor.js`, and the render compile errors in `Site.hx`. The blocks lane's
+  on `wp-components` and `wp-i18n`, and a `ServerPreview`, so it depends on
+  `wp-server-side-render`; its `block.json` lists `usesContext`, `style` and
+  `viewScript`, the note's none), the card's `style.css` and the view script
+  with its handle and no dependencies, the ZIP, that no server
+  code reaches `editor.js`, and the render compile errors in `Site.hx`,
+  among them a render function without the context record, the inner
+  content before the context, a stylesheet outside the asset roots or
+  missing, a view script function in the markup package or one that uses
+  `@wordpress/block-editor`, and markup that reads an undeclared context
+  value. The blocks lane's
   WordPress 7.0 site then checks that WordPress registers both blocks of that
   plugin with one script, `wphx-typed-cards-editor` at its
   `editor/editor.js`, with the plugin's translations; that Playwright inserts
@@ -3355,7 +3480,19 @@ What checks it:
   both, and the editor loads the block script and the plugin's editor
   extensions script once each; that WordPress registers the card as dynamic
   with the adapter as its callback; that `render_block()` renders hostile
-  attributes escaped and mistyped ones as nothing; that editing the card in the
+  attributes escaped and mistyped ones as nothing; that it gives the render
+  function given, null and mistyped context values (a numeric string, an
+  integer wider than 32 bits, an array) and the inner content of a paragraph
+  and of a nested card, each compared with a hand-written render.php
+  (`scripts/scaffold/block-wrapper-oracle`) or a hand-written expectation;
+  that in a Query Loop each card in the Post Template gets its item's post and
+  the card beside it the Query Loop's `queryId`; that WordPress registers the
+  card's stylesheet and the view script under their own handles and the
+  note's none; that the editor previews the card's server markup, with the
+  edited post as its context and a hostile title escaped, and previews it
+  again after the title changes; that the public page with the card loads the
+  stylesheet and the deferred view script, which marks the card, and a page
+  without a card loads neither; that editing the card in the
   editor changes the public page; and that Appearance > Widgets loads only the
   block script, with no `_doing_it_wrong()` call in any request of the check.
 
@@ -4819,7 +4956,7 @@ offset or order options; and `wphx dev` with the API is untested.
 ## The plugin plan
 
 `WordPress.plugin` runs in the stock Haxe typing compile and writes what it
-collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v20`).
+collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v21`).
 `wphx` reads the plan, checks it again, and emits the PHP from it. The
 packaged compile-time API holds the shared parts, so the macro and the reader
 cannot drift apart:

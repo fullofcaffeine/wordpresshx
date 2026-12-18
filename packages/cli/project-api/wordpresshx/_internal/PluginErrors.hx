@@ -214,32 +214,33 @@ final class PluginErrors {
 		"Pass the class by its name, such as `{example}`");
 
 	public static final RecordClassForm = entry1("WPHX7051",
-		"A settings class, a block's attributes class or a post type class is not declared as a `@:structInit final class`",
+		"A settings class, a block's attributes or context class, or a post type class is not declared as a `@:structInit final class`",
 		"Declare it as `@:structInit final class {name}`");
 
 	public static final RecordClassParent = entry2("WPHX7052",
-		"A settings class, a block's attributes class or a post type class extends a class, implements an interface or has type parameters",
+		"A settings class, a block's attributes or context class, or a post type class extends a class, implements an interface or has type parameters",
 		"Remove `{clause}` from `{class}`");
 
 	public static final RecordClassMember = entry1("WPHX7053",
-		"A settings class, a block's attributes class or a post type class has a method or a static member", "Move `{member}` to another class");
+		"A settings class, a block's attributes or context class, or a post type class has a method or a static member", "Move `{member}` to another class");
 
-	public static final RecordClassEmpty = entry2("WPHX7054", "A settings class or a block's attributes class has no fields",
+	public static final RecordClassEmpty = entry2("WPHX7054", "A settings class or a block's attributes or context class has no fields",
 		"Add a field to `{class}`, such as `{example}`");
 
 	public static final RecordFieldNotPublicFinal = entry1("WPHX7055",
-		"A field of a settings class, a block's attributes class or a post type class is not `public final`", "Declare it as `public final {field}`");
+		"A field of a settings class, a block's attributes or context class, or a post type class is not `public final`",
+		"Declare it as `public final {field}`");
 
 	public static final RecordFieldType = entry2("WPHX7056",
-		"A field of a settings class, a block's attributes class or a post type class has a type that its setting, attribute or post meta cannot hold",
+		"A field of a settings class, a block's attributes or context class, or a post type class has a type that its setting, attribute, context value or post meta cannot hold",
 		"Give `{field}` the type {choices}");
 
 	public static final RecordFieldWithoutDefault = entry1("WPHX7057",
-		"A field of a settings class, a block's attributes class or a post type class has no default",
+		"A field of a settings class, a block's attributes or context class, or a post type class has no default",
 		"Write its default as the initializer, such as `{example}`");
 
 	public static final RecordDefaultNotConstant = entry2("WPHX7058",
-		"The default of a field of a settings class, a block's attributes class or a post type class is not a literal or an inline constant",
+		"The default of a field of a settings class, a block's attributes or context class, or a post type class is not a literal or an inline constant",
 		"Write the default of `{field}` as a literal, such as `{example}`");
 
 	public static final MarkupResultType = entry1("WPHX7059", "A render function or a settings page intro returns another type than exactly `ServerMarkup`",
@@ -557,7 +558,7 @@ final class PluginErrors {
 		"Move this `Blocks.deprecated` call into the `deprecations` array of the `Blocks.staticBlock` whose earlier saved form it describes");
 
 	public static final OptionOfOtherBlockKind = entry1("WPHX7403",
-		"A static block sets `render` or `load`, or a dynamic block sets `save` or `deprecations`, which only the other kind of block takes",
+		"A static block sets `render`, `load` or `context`, or a dynamic block sets `save` or `deprecations`, which only the other kind of block takes",
 		"Remove `{option}`");
 
 	public static final BlockNameTaken = entry1("WPHX7404",
@@ -576,12 +577,27 @@ final class PluginErrors {
 		"Rename `{field}`, such as to `{name}`");
 
 	public static final RenderParameters = entry2("WPHX7408",
-		"A dynamic block's render function does not take the block's attributes class first and then, when the block has `load`, what `load` returns",
+		"A dynamic block's render function does not take the block's attributes class first and then, when the block has them, its context class, its inner content and what `load` returns, in that order",
 		"Change the parameters of `{callback}` to start with `{parameters}`");
 
 	public static final BlockReadsLocal = entry1("WPHX7409",
 		"A block declaration reads a local variable of the code around `WordPress.plugin`, which the browser script that registers the block does not have",
 		"Replace `{local}` with a static field or a literal");
+
+	public static final BlockStylesheet = entry1("WPHX7410",
+		"A block's `style` is not the path of a `.css` file in one of the project's asset roots, written from the project root",
+		"Set `style` to the path of the block's stylesheet from the project root, such as `\"{example}\"`");
+
+	public static final ContextUndeclared = entry2("WPHX7411",
+		"A dynamic block's render function takes, after the attributes, a class that holds WordPress's own context values, such as `postId`, but the block names no `context`",
+		"Add `context: {class}` to the options of `{declaration}`");
+
+	public static final CoreContextName = entry2("WPHX7412",
+		"A field of a block's context class is named like one of WordPress's own context values, `postId`, `postType` or `queryId`, but not exactly",
+		"Rename `{field}` to `{name}`");
+
+	public static final UsesContextWritten = entry1("WPHX7413", "A block sets `usesContext`, which wphx writes from the block's context class",
+		"Replace it with `context: <a class whose fields are the context names>`, such as `context: {example}`");
 
 	// WPHX75nn: loaders.
 	public static final TrustedTypeInLoaderResult = entry2("WPHX7501",
@@ -601,7 +617,7 @@ final class PluginErrors {
 		"Move `{module}` out of `{package}`, next to the entry point class");
 
 	public static final EditorMemberOutsidePackage = entry2("WPHX7602",
-		"A block view or an `Editor` entry names a member of a class outside the editor package, whose code runs in the browser",
+		"A block view, a view script function or an `Editor` entry names a member of a class outside the editor package, which holds the plugin's browser code",
 		"Move `{member}` into `{editor}`");
 
 	public static final InvalidSidebarName = entry1("WPHX7603",

@@ -31,5 +31,6 @@
 			"padding": true
 		}
 	},
+	"usesContext": [ "postId", "postType", "queryId" ],
 	"render": "file:./render.php"
 }

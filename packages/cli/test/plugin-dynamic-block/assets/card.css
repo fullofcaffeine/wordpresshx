@@ -1,0 +1,9 @@
+/* The card block's front-end stylesheet, which WordPress loads on a page that shows the card. */
+.typed-card {
+	border: 2px solid #1e1e1e;
+	padding: 1rem;
+}
+
+.typed-card[data-view="ready"] {
+	border-style: dashed;
+}

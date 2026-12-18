@@ -35,6 +35,7 @@ final class PluginPlanRules {
 	static final SETTING_FIELD = ~/^[a-z]+(?:[A-Z][a-z]+)*[A-Z]?$/;
 	static final DISPLAY_TEXT = ~/^[A-Za-z0-9 .,:;!?()'_\/-]+$/;
 	static final BLOCK_NAME = ~/^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/;
+	static final ASSET_PATH = ~/^[A-Za-z0-9_][A-Za-z0-9_.-]*(?:\/[A-Za-z0-9_][A-Za-z0-9_.-]*)+$/;
 	static final EDITOR_PLUGIN_NAME = ~/^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/;
 	static final POST_TYPE = new EReg("^[a-z][a-z0-9_]{0," + (MAX_POST_TYPE - 1) + "}$", "");
 	static final UPDATE_URI = ~/^https:\/\/[A-Za-z0-9.-]+(?::[0-9]+)?(?:[\/?#][!-~]*)?$/;
@@ -273,6 +274,16 @@ final class PluginPlanRules {
 	/** Gutenberg's block name rule, `namespace/slug`. */
 	public static function validBlockName(value:String):Bool {
 		return whole(BLOCK_NAME, value);
+	}
+
+	/**
+		A file of the project by its path from the project root, inside a
+		directory: `/`-separated names of letters, digits, `_`, `.` and `-`,
+		none of them starting with `.` or `-`, so neither `.` nor `..`, and
+		no absolute path. Such as `assets/card.css`.
+	**/
+	public static function validAssetPath(value:String):Bool {
+		return whole(ASSET_PATH, value);
 	}
 
 	/**

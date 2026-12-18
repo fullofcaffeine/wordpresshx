@@ -55,6 +55,18 @@ class BlockOptions {
 	/** The `AUTHORING_FIELDS` a block registered by `StaticBlock.register` may declare; its assets are derived. */
 	public static final METADATA_FIELDS = [for (name in AUTHORING_FIELDS) if (name != "assets") name];
 
+	/**
+		The assets a block registered by `StaticBlock.register` or
+		`DynamicBlock.register` may name besides its editor script: its
+		front-end stylesheet and its view script, each a `file:` reference
+		relative to `block.json` that the caller places there.
+	**/
+	public static final REGISTERED_ASSET_FIELDS = ["style", "viewScript"];
+
+	static final STYLE_REFERENCE = ~/^file:\.\/[a-z0-9][a-z0-9-]*\.css$/;
+	static final SCRIPT_REFERENCE = ~/^file:(?:\.\/|(?:\.\.\/)+)[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*\.js$/;
+	static final CONTEXT_NAME = ~/^[A-Za-z_][A-Za-z0-9_]*$/;
+
 	static final BOOLEAN_SUPPORTS = [
 		"anchor",
 		"alignWide",
@@ -135,6 +147,37 @@ class BlockOptions {
 	public static function registeredDraft(profile:BlockProfile, attributes:Array<BlockAttribute>, fields:Map<String, Expr>, position:Position):BlockDraft {
 		return draft(profile, attributes, fields, position, name -> {
 			final slug = name.substr(name.indexOf("/") + 1);
+			final declared:Array<OwnedAsset> = [];
+			for (metadataKey in REGISTERED_ASSET_FIELDS) {
+				final expression = fields.get(metadataKey);
+				if (expression == null) {
+					continue;
+				}
+				final isStyle = metadataKey == "style";
+				final reference = literalString(expression, "WPX6030", metadataKey);
+				final pattern = isStyle ? STYLE_REFERENCE : SCRIPT_REFERENCE;
+				if (!pattern.match(reference)) {
+					fail("WPX6030",
+						metadataKey
+						+ " must be a file: reference to a "
+						+ (isStyle ? ".css file beside block.json" : ".js file")
+						+ ", found "
+						+ reference,
+						expression.pos);
+				}
+				declared.push({
+					id: slug + "-" + metadataKey,
+					blockName: name,
+					metadataKey: metadataKey,
+					kind: isStyle ? "style" : "script",
+					referenceKind: FileReference,
+					reference: reference,
+					path: reference.substr("file:".length),
+					owner: name,
+					capabilityId: "",
+					sha256: ""
+				});
+			}
 			// One editor script may serve several blocks: -D wordpress_hx_block_editor_script=<path from the plugin root>.
 			final shared = Context.definedValue("wordpress_hx_block_editor_script");
 			final editorScript:OwnedAsset = {
@@ -149,7 +192,7 @@ class BlockOptions {
 				capabilityId: "",
 				sha256: ""
 			};
-				[editorScript];
+				[editorScript].concat(declared);
 		});
 	}
 
@@ -283,11 +326,16 @@ class BlockOptions {
 		return values;
 	}
 
+	/**
+		Context names: a namespaced name such as `wordpresshx/tone`, as a
+		plugin's block provides it, or a camel-case name such as `postId`, as
+		WordPress's own blocks and render_block() provide them.
+	**/
 	static function contextNames(expression:Expr, label:String):Array<String> {
 		final values = stringArray(expression, "WPX6028", label);
 		for (value in values) {
-			if (!BlockInputs.isBlockName(value)) {
-				fail("WPX6028", label + " contains an invalid namespaced context " + value, expression.pos);
+			if (!BlockInputs.isBlockName(value) && !CONTEXT_NAME.match(value)) {
+				fail("WPX6028", label + " contains an invalid context name " + value, expression.pos);
 			}
 		}
 		return values;
