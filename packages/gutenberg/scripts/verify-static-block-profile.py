@@ -153,8 +153,13 @@ def main() -> None:
     # packages/block-editor/src/components/index.js at the pinned Gutenberg commit
     # exports it from ./inner-blocks, whose index.js defines it and sets
     # useInnerBlocksProps.save to getInnerBlocksProps of @wordpress/blocks.
+    # InnerBlocks, whose Content every dynamic block saves (DynamicBlockRuntime),
+    # is that file's default export, exported as InnerBlocks on the same line of
+    # components/index.js; its Content is () => useInnerBlocksProps.save().children.
+    # It is an API of the runtime, not a component that author HXX may write.
     block_editor_api = next(entry for entry in profile["apis"] if entry["request"] == "@wordpress/block-editor")
-    assert block_editor_api["exports"] == ["PlainText", "useBlockProps", "useInnerBlocksProps"]
+    assert block_editor_api["exports"] == ["InnerBlocks", "PlainText", "useBlockProps", "useInnerBlocksProps"]
+    assert "InnerBlocks" not in [entry["tag"] for entry in components]
     assert block_editor_api["source"]["useInnerBlocksPropsPath"] == "packages/block-editor/src/components/inner-blocks/index.js"
     assert block_editor_api["source"]["useInnerBlocksPropsBlob"] == "58faf9f9a34e1a523461cb75007e9c02ea9e226f"
 
@@ -165,9 +170,8 @@ def main() -> None:
     assert [entry["capabilityId"] for entry in capabilities] == sorted(
         entry["capabilityId"] for entry in capabilities
     )
-    assert "gutenberg.export.@wordpress/block-editor.useInnerBlocksProps" in [
-        entry["capabilityId"] for entry in capabilities
-    ]
+    for export in ("InnerBlocks", "useInnerBlocksProps"):
+        assert f"gutenberg.export.@wordpress/block-editor.{export}" in [entry["capabilityId"] for entry in capabilities]
     assert profile["mappings"] == [
         {"request": "@wordpress/block-editor", "handle": "wp-block-editor"},
         {"request": "@wordpress/blocks", "handle": "wp-blocks"},

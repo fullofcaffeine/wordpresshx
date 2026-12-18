@@ -167,9 +167,10 @@ class InnerBlocksBuilder {
 
 	/**
 		After typing, in the compile that registers the blocks: every block
-		that holds others shows them in its edit view and saves them, and
-		every template holds only blocks that the editor lets an author
-		insert there. Nothing runs in a display request.
+		that holds others shows them in its edit view and saves them (a
+		dynamic block always saves them, and its render function must take
+		them), and every template holds only blocks that the editor lets an
+		author insert there. Nothing runs in a display request.
 	**/
 	public static function check(blocks:Array<RegisteredBlock>):Void {
 		if (Context.defined("display")) {
@@ -182,12 +183,22 @@ class InnerBlocksBuilder {
 			byClass.set(block.attributesClass, sharing);
 		}
 		final byName = [for (block in blocks) block.name => block];
+		final withoutContent = renderWithoutContent();
 		final shown = new Map<String, InnerBlocksUse>();
 		for (use in edits) {
 			final block = soleBlock(byClass, use);
-			if (block.isDynamic) {
-				fail("WPX6140", "`" + block.name + "` is a dynamic block, and WordPressHx does not save the inner blocks of a dynamic block yet",
-					"Declare it with `Blocks.staticBlock` to hold inner blocks, or remove `InnerBlocksProps.edit`", use.position);
+			final render = withoutContent.get(block.name);
+			if (block.isDynamic && render != null) {
+				fail("WPX6140",
+					"`"
+					+ block.name
+					+ "` shows inner blocks in its edit view, but its render function `"
+					+ render
+					+ "` takes no `BlockContent`, so the page never shows them",
+					"Take a `BlockContent` in `"
+					+ functionName(render)
+					+ "` after its attributes (and its context, when the block declares one), and print it; or remove `InnerBlocksProps.edit`",
+					use.position);
 			}
 			if (!shown.exists(block.name)) {
 				shown.set(block.name, use);
@@ -195,9 +206,11 @@ class InnerBlocksBuilder {
 		}
 		for (block in blocks) {
 			final use = shown.get(block.name);
-			// A deprecation's save view writes an earlier form of the block; only the others save the current one.
-			final saved = Lambda.exists(saves, save -> save.attributesClass == block.attributesClass
-				&& !block.deprecatedSaves.contains(save.view));
+			// Every dynamic block saves its inner blocks (DynamicBlockRuntime.save). A deprecation's save view writes an
+			// earlier form of the block; only the others save the current one.
+			final saved = block.isDynamic
+				|| Lambda.exists(saves, save -> save.attributesClass == block.attributesClass
+					&& !block.deprecatedSaves.contains(save.view));
 			if (use != null && !saved) {
 				fail("WPX6138",
 					"`"
@@ -210,41 +223,19 @@ class InnerBlocksBuilder {
 		for (block in blocks) {
 			final allowed = block.metadata.allowedBlocks;
 			if (allowed != null && !shown.exists(block.name)) {
-				if (block.isDynamic) {
-					fail("WPX6140",
-						"`"
-						+ block.name
-						+ "` sets `allowedBlocks`, but it is a dynamic block, and WordPressHx does not save the inner blocks "
-						+ "of a dynamic block yet",
-						"Declare it with `Blocks.staticBlock` to hold inner blocks, or remove `allowedBlocks`", allowed.position);
-				}
 				fail("WPX6137",
-					"`" + block.name + "` sets `allowedBlocks`, but no edit view calls `InnerBlocksProps.edit` with its props, so it holds no blocks",
-					"Spread `InnerBlocksProps.edit(props, BlockProps.edit({}))` on the element of its edit view that holds the blocks", allowed.position);
+					"`"
+					+ block.name
+					+ "` sets `allowedBlocks`, but no edit view calls `InnerBlocksProps.edit` with its props, so it holds no blocks",
+					"Spread `InnerBlocksProps.edit(props, BlockProps.edit({}))` on the element of its edit view that holds the blocks"
+					+ renderTakesContent(block),
+					allowed.position);
 			}
 			for (relation in ["parent", "ancestor"]) {
 				for (reference in (relation == "parent" ? block.metadata.parent : block.metadata.ancestor)) {
 					final container = byName.get(reference.name);
 					if (container == null || shown.exists(container.name)) {
 						continue;
-					}
-					if (container.isDynamic) {
-						fail("WPX6140",
-							"`"
-							+ block.name
-							+ "` names `"
-							+ container.name
-							+ "` in `"
-							+ relation
-							+ "`, but `"
-							+ container.name
-							+ "` is a dynamic block, and WordPressHx does not save the inner blocks of a dynamic block yet",
-							"Declare `"
-							+ simpleName(container.attributesClass)
-							+ "` with `Blocks.staticBlock`, or remove it from `"
-							+ relation
-							+ "`",
-							reference.position);
 					}
 					fail("WPX6137",
 						"`"
@@ -260,7 +251,8 @@ class InnerBlocksBuilder {
 						+ "` there",
 						"Spread `InnerBlocksProps.edit(props, BlockProps.edit({}))` on an element of the edit view of `"
 						+ simpleName(container.attributesClass)
-						+ "`",
+						+ "`"
+						+ renderTakesContent(container),
 						reference.position);
 				}
 			}
@@ -402,15 +394,6 @@ class InnerBlocksBuilder {
 					entry.position);
 			}
 			if (entry.children.length > 0) {
-				if (block != null && block.isDynamic) {
-					fail("WPX6140",
-						"The template of `"
-						+ root
-						+ "` gives `"
-						+ entry.name
-						+ "` blocks of its own, but it is a dynamic block, and WordPressHx does not save the inner blocks of a dynamic block yet",
-						"Remove the inner entries", entry.position);
-				}
 				if (block != null && !shown.exists(block.name)) {
 					fail("WPX6137",
 						"The template of `"
@@ -422,7 +405,9 @@ class InnerBlocksBuilder {
 						+ "`",
 						"Spread `InnerBlocksProps.edit(props, BlockProps.edit({}))` on an element of the edit view of `"
 						+ simpleName(block.attributesClass)
-						+ "`, or remove the inner entries",
+						+ "`"
+						+ renderTakesContent(block)
+						+ ", or remove the inner entries",
 						entry.position);
 				}
 				checkEntries(root, {name: entry.name, block: block}, entry.children, byName, shown);
@@ -570,6 +555,50 @@ class InnerBlocksBuilder {
 	static function simpleName(classPath:String):String {
 		return classPath.substr(classPath.lastIndexOf(".") + 1);
 	}
+
+	/**
+		For a fix that makes a dynamic block show inner blocks: when its
+		render function takes no `BlockContent`, it must take them too
+		(`WPX6140`).
+	**/
+	static function renderTakesContent(block:RegisteredBlock):String {
+		final render = block.isDynamic ? renderWithoutContent().get(block.name) : null;
+		return render == null ? "" : ", and take them as a `BlockContent` in `" + functionName(render) + "`";
+	}
+
+	/** `pack.Class.method` as `Class.method`. */
+	static function functionName(path:String):String {
+		final method = path.lastIndexOf(".");
+		return simpleName(path.substr(0, method)) + path.substr(method);
+	}
+
+	/**
+		The dynamic blocks whose render function takes no `BlockContent`, by
+		name, with that function as `pack.Class.method`. The editor compile
+		sees the markup package's functions without their types, so only the
+		CLI's builds (`wphx build`, `wphx dev`) know them, from the plugin
+		plan, and pass them as
+		`-D wordpress_hx_render_without_block_content=name:function,...`.
+		Without the define, as in an editor's request, none is known.
+	**/
+	static function renderWithoutContent():Map<String, String> {
+		final value = Context.definedValue(RENDER_WITHOUT_CONTENT);
+		final result = new Map<String, String>();
+		if (value == null || value.length == 0) {
+			return result;
+		}
+		for (entry in value.split(",")) {
+			final separator = entry.indexOf(":");
+			if (separator <= 0 || separator == entry.length - 1) {
+				fail("WPX6143", "WordPressHx internal error: `-D " + RENDER_WITHOUT_CONTENT + "` holds `" + entry + "`, not `name:function`",
+					"Report it at https://github.com/fullofcaffeine/wordpresshx/issues", Context.currentPos());
+			}
+			result.set(entry.substr(0, separator), entry.substr(separator + 1));
+		}
+		return result;
+	}
+
+	static inline final RENDER_WITHOUT_CONTENT = "wordpress_hx_render_without_block_content";
 
 	static function isNullLiteral(expression:Expr):Bool {
 		return switch expression.expr {

@@ -45,8 +45,10 @@ import haxe.macro.Expr;
 	  the lock of the block around it applies;
 	- `orientation`: `Vertical` (WordPress's default) or `Horizontal`.
 
-	A block whose edit view shows inner blocks must save them, and only a
-	static block (`Blocks.staticBlock`) may hold inner blocks for now.
+	A static block whose edit view shows inner blocks must save them with
+	`InnerBlocksProps.save`. A dynamic block saves them by itself
+	(`InnerBlocks.Content`), and its render function must take them as
+	`BlockContent`.
 **/
 class InnerBlocksProps {
 	/** The props of the element that shows the block's inner blocks in the editor. */
