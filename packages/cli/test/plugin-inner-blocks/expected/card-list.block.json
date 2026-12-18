@@ -1,0 +1,17 @@
+{
+  "$schema": "https://schemas.wp.org/trunk/block.json",
+  "apiVersion": 3,
+  "name": "nested-cards/card-list",
+  "title": "Card list",
+  "category": "design",
+  "description": "Cards side by side.",
+  "textdomain": "nested-cards",
+  "attributes": {
+    "tone": {
+      "type": "string",
+      "default": "plain"
+    }
+  },
+  "allowedBlocks": [],
+  "editorScript": "file:../../editor/editor.js"
+}

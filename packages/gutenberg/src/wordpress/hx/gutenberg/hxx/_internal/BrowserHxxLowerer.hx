@@ -280,6 +280,10 @@ class BrowserHxxLowerer {
 			if (contract.children == "forbidden") {
 				Context.error('WPX3212: <${contract.displayName}> does not accept children.', nodePosition);
 			}
+			if (spreadNames.exists("children")) {
+				Context.error('WPX3231: <${contract.displayName}> takes its children from a spread, and nested children would replace them. Fix: Remove the nested children.',
+					nodePosition);
+			}
 			present["children"] = true;
 		} else if (contract.children == "required") {
 			Context.error('WPX3215: <${contract.displayName}> requires children.', nodePosition);
@@ -312,7 +316,8 @@ class BrowserHxxLowerer {
 		final output:Array<PropContract> = [];
 		for (field in fields) {
 			final resolved = propName(field.name);
-			final expected = requireProp(contract, resolved.haxeName, field.pos);
+			final expected = resolved.haxeName == "children"
+				&& findProp(contract.props, "children") == null ? spreadChildren(contract, field.pos) : requireProp(contract, resolved.haxeName, field.pos);
 			if (!Context.unify(field.type, expected.type)) {
 				Context.error('WPX3220: spread prop ${field.name} on <${contract.displayName}> expected ${TypeTools.toString(expected.type)}, found ${TypeTools.toString(field.type)}.',
 					field.pos);
@@ -326,6 +331,26 @@ class BrowserHxxLowerer {
 			});
 		}
 		return output;
+	}
+
+	/**
+	 * The `children` of a spread on an element that takes children but has no
+	 * `children` prop, such as an HTML element: the props that
+	 * `InnerBlocksProps.edit` returns carry the element's children, as
+	 * WordPress's `useInnerBlocksProps` does. React reads them from the props
+	 * when the element has no children of its own.
+	 */
+	private static function spreadChildren(contract:ComponentContract, position:Position):PropContract {
+		if (contract.children == "forbidden") {
+			Context.error('WPX3212: <${contract.displayName}> does not accept children.', position);
+		}
+		return {
+			name: "children",
+			type: Context.getType("wordpress.hx.gutenberg.react.ReactTypes.ReactNode"),
+			required: false,
+			pos: position,
+			tsOptional: false
+		};
 	}
 
 	private function lowerIf(condition:Expr, consequent:HxxSyntaxChildren, alternative:Null<HxxSyntaxChildren>, position:Position):Expr {

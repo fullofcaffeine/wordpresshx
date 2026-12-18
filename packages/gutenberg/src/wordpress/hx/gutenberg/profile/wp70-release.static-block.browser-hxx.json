@@ -75,6 +75,11 @@
       "evidenceStatus": "source-verified"
     },
     {
+      "capabilityId": "gutenberg.export.@wordpress/block-editor.useInnerBlocksProps",
+      "classification": "public",
+      "evidenceStatus": "source-verified"
+    },
+    {
       "capabilityId": "gutenberg.export.@wordpress/blocks.registerBlockType",
       "classification": "public",
       "evidenceStatus": "source-verified"
@@ -165,14 +170,17 @@
   "apis": [
     {
       "request": "@wordpress/block-editor",
-      "exports": ["PlainText", "useBlockProps"],
+      "exports": ["PlainText", "useBlockProps", "useInnerBlocksProps"],
       "source": {
         "indexPath": "packages/block-editor/src/components/index.js",
         "indexBlob": "b16b5e8307cd8b9a2eb2139adfddc0de57b8bd3a",
         "indexSha256": "9742a15845002e494c4b47114a6d59f6efb43cc49e377258c733caa032129d5d",
         "useBlockPropsPath": "packages/block-editor/src/components/block-list/use-block-props/index.js",
         "useBlockPropsBlob": "4b4521a089ef15fb417ba07905b767ed058312da",
-        "useBlockPropsSha256": "935cbd0067fccf02d456e5d61bdb8b9e0a644d0dd9709942c8c85b42759b3034"
+        "useBlockPropsSha256": "935cbd0067fccf02d456e5d61bdb8b9e0a644d0dd9709942c8c85b42759b3034",
+        "useInnerBlocksPropsPath": "packages/block-editor/src/components/inner-blocks/index.js",
+        "useInnerBlocksPropsBlob": "58faf9f9a34e1a523461cb75007e9c02ea9e226f",
+        "useInnerBlocksPropsSha256": "88906ef1f0f457a8d0d487f2aef0426e460d61a7603ee1d86b70b465a190e082"
       }
     },
     {

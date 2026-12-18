@@ -3,6 +3,7 @@ package wordpress.hx.gutenberg.block._internal;
 #if macro
 import haxe.macro.Context;
 import haxe.macro.Expr;
+import haxe.macro.ExprTools;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
 import wordpress.hx.build._internal.JsonValue;
@@ -12,6 +13,7 @@ import wordpress.hx.gutenberg.block._internal.BlockModel.BlockAttribute;
 import wordpress.hx.gutenberg.block._internal.BlockModel.BlockContextProvider;
 import wordpress.hx.gutenberg.block._internal.BlockModel.BlockProfile;
 import wordpress.hx.gutenberg.block._internal.BlockModel.BlockDraft;
+import wordpress.hx.gutenberg.block._internal.BlockModel.BlockReference;
 import wordpress.hx.gutenberg.block._internal.BlockModel.BlockSession;
 import wordpress.hx.gutenberg.block._internal.BlockModel.OwnedAsset;
 
@@ -235,9 +237,9 @@ class BlockOptions {
 			fail("WPX6024", "block textdomain must be a lowercase slug", fields.exists("textdomain") ? fields.get("textdomain").pos : fields.get("name").pos);
 		}
 
-		final parent = optionalBlockNames(fields, "parent");
-		final ancestor = optionalBlockNames(fields, "ancestor");
-		final allowedBlocks = optionalBlockNames(fields, "allowedBlocks");
+		final parent = references(fields, "parent") ?? [];
+		final ancestor = references(fields, "ancestor") ?? [];
+		final allowedBlocks = references(fields, "allowedBlocks");
 		final usesContext = fields.exists("usesContext") ? contextNames(fields.get("usesContext"), "usesContext") : [];
 		final providesContext = fields.exists("providesContext") ? contextProviders(fields.get("providesContext"), attributes) : [];
 		final supports = fields.exists("supports") ? supportsValue(profile, fields.get("supports")) : null;
@@ -254,7 +256,10 @@ class BlockOptions {
 			textdomain: textdomain,
 			parent: parent,
 			ancestor: ancestor,
-			allowedBlocks: allowedBlocks,
+			allowedBlocks: allowedBlocks == null ? null : {
+				blocks: allowedBlocks,
+				position: fields.get("allowedBlocks").pos
+			},
 			usesContext: usesContext,
 			providesContext: providesContext,
 			supports: supports,
@@ -313,17 +318,51 @@ class BlockOptions {
 		};
 	}
 
-	static function optionalBlockNames(fields:Map<String, Expr>, name:String):Array<String> {
-		if (!fields.exists(name)) {
-			return [];
+	/**
+		`parent`, `ancestor` or `allowedBlocks`, or null when it is not
+		written: an array literal of block references
+		(`BlockReferences.resolve`), each a block's attributes class, a
+		`CoreBlock` value or another plugin's block (`ForeignBlock.named`), as
+		the block names WordPress reads. The list names each block once. An
+		empty `parent` or `ancestor` would let the block in nowhere, so it is
+		an error; an empty `allowedBlocks` admits only the blocks whose
+		`parent` names this one, as WordPress reads it
+		(`canInsertBlockTypeUnmemoized` in the block editor's store).
+	**/
+	static function references(fields:Map<String, Expr>, name:String):Null<Array<BlockReference>> {
+		final expression = fields.get(name);
+		if (expression == null) {
+			return null;
 		}
-		final values = stringArray(fields.get(name), "WPX6028", name);
-		for (value in values) {
-			if (!BlockInputs.isBlockName(value)) {
-				fail("WPX6028", name + " contains an invalid block name " + value, fields.get(name).pos);
+		final entries = switch expression.expr {
+			case EArrayDecl(values): values;
+			case _: fail("WPX6134",
+					"`"
+					+ name
+					+ "` is `"
+					+ ExprTools.toString(expression)
+					+ "`, not an array literal. Fix: Write `"
+					+ name
+					+ ": [...]` with the blocks it names.",
+					expression.pos);
+		};
+		if (entries.length == 0 && name != "allowedBlocks") {
+			fail("WPX6134", "`"
+				+ name
+				+ "` is empty, so the block may be placed nowhere. Fix: Name the blocks in `"
+				+ name
+				+ "`, or remove it.",
+				expression.pos);
+		}
+		final named:Array<BlockReference> = [];
+		for (entry in entries) {
+			final resolved = BlockReferences.resolve(entry, "`" + name + "` entry", false, true);
+			if (Lambda.exists(named, reference -> reference.name == resolved.name) && resolved.name != "") {
+				fail("WPX6134", "`" + name + "` names `" + resolved.name + "` twice. Fix: Remove one of them.", entry.pos);
 			}
+			named.push({name: resolved.name, position: entry.pos});
 		}
-		return values;
+		return named;
 	}
 
 	/**

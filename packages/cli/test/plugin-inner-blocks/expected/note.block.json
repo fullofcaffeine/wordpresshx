@@ -1,0 +1,15 @@
+{
+  "$schema": "https://schemas.wp.org/trunk/block.json",
+  "apiVersion": 3,
+  "name": "nested-cards/note",
+  "title": "Card note",
+  "category": "text",
+  "textdomain": "nested-cards",
+  "attributes": {
+    "text": {
+      "type": "string",
+      "default": "Note"
+    }
+  },
+  "editorScript": "file:../../editor/editor.js"
+}
