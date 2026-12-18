@@ -16,7 +16,7 @@
     "layout": {
       "default": {
         "type": "grid",
-        "minimumColumnWidth": "12rem"
+        "minimumColumnWidth": "16rem"
       }
     }
   }

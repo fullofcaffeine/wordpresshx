@@ -17,11 +17,11 @@
 //   (wp_get_layout_style in wp-includes/block-supports/layout.php, printed
 //   prettified, as SCRIPT_DEBUG makes wp_enqueue_stored_styles print it); the
 //   stored post holds no layout attribute, as the block keeps its defaults;
-// - the gallery (layout: grid, minimum column width 12rem): the inspector
-//   shows the minimum column width 12rem; the layout classes go to the
+// - the gallery (layout: grid, minimum column width 16rem): the inspector
+//   shows the minimum column width 16rem; the layout classes go to the
 //   element inside it that holds its blocks, the last element with a class
 //   before them (wp_render_layout_support_flag), not to the gallery's own
-//   element, and the rule sets the grid's columns from 12rem;
+//   element, and the rule sets the grid's columns from 16rem;
 // - the box (padding: top and bottom; margin: vertical): the inspector's
 //   Dimensions panel offers padding and margin, and their controls have no
 //   left, right or horizontal input; spacing set as the controls set it is
@@ -360,7 +360,8 @@ assert.ok(!(await canvasElement(`[data-block="${galleryId}"]`)).classes.includes
 const galleryPanel = await inspector(galleryId, "Settings");
 await openPanel(galleryPanel, "Layout");
 const widths = await galleryPanel.getByLabel("Minimum column width").evaluateAll((inputs) => inputs.map((input) => input.value));
-assert.ok(widths.includes("12"), `the minimum column width inputs hold ${JSON.stringify(widths)}`);
+// 16rem, not the 12rem that the editor and WordPress take when the supports give none.
+assert.ok(widths.includes("16"), `the minimum column width inputs hold ${JSON.stringify(widths)}`);
 
 // The box: the Dimensions panel offers padding and margin, whose controls have only the sides the supports name.
 const boxPanel = await inspector(boxId, "Styles");
@@ -419,7 +420,7 @@ assert.deepEqual(front.galleryItems.classes, ["gallery__items", "is-layout-grid"
 assert.deepEqual(front.gallery.classes, ["wp-block-typed-supports-gallery", "gallery"]);
 assert.equal(front.galleryItems.display, "grid");
 assert.ok(
-  html.includes(`.${galleryContainer} {\n\tgrid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr));\n\tcontainer-type: inline-size;\n}`),
+  html.includes(`.${galleryContainer} {\n\tgrid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));\n\tcontainer-type: inline-size;\n}`),
   `the page lacks the gallery's layout rule: ${rulesOf(galleryContainer)}`,
 );
 assert.ok(html.includes(boxHtml), `the page lacks the box: ${html.match(/<p class="wp-block-typed-supports-box[^>]*>/)}`);

@@ -30,9 +30,10 @@ private typedef WrittenField = {
 
 	The values are names of the enum abstracts `LayoutType`, `Justification`,
 	`Orientation`, `FlexWrap`, `VerticalAlignment` and `SpacingSide`, written
-	alone or with the abstract's name or path; they are read here without
-	typing, so `WordPress.plugin`, whose server compile does not see the
-	Gutenberg types, needs no import.
+	alone or with the abstract's name or path, and need no import. They are
+	read by name against the abstract's values rather than typed: a bare
+	`Grid` or `Center` typed without an expected type would resolve to a class
+	of the plugin with that name first, or to nothing.
 **/
 class BlockSupports {
 	static inline final PACKAGE = "wordpress.hx.gutenberg.block.";
@@ -63,7 +64,7 @@ class BlockSupports {
 	];
 
 	/** A CSS length, as a layout's sizes take it: a number with a unit, or a custom property. */
-	static final CSS_LENGTH = ~/^(?:(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:px|em|rem|%|vw|vh|vmin|vmax|ch|ex|svw|svh|lvw|lvh|dvw|dvh)|0|var\(--[A-Za-z0-9-]+\))$/;
+	static final CSS_LENGTH = ~/^(?:(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:px|em|rem|%|vw|vh|vmin|vmax|ch|ex|svw|svh|lvw|lvh|dvw|dvh)|0|(?:var|calc|clamp|min|max)\([^;{}<>"'\\]+\))$/;
 
 	static final SIDES = ["top", "right", "bottom", "left"];
 	static final AXES = ["vertical", "horizontal"];
@@ -85,12 +86,16 @@ class BlockSupports {
 					"`, not `true`, `false` or an object literal. Fix: Write `layout: true`, or `layout: {type: Flex}`.",
 					expression.pos);
 		}
-		final fields = writtenFields(expression);
+		final fields = writtenFields(expression, "`supports.layout`");
 		final typeField = Lambda.find(fields, field -> field.name == "type");
 		final type = typeField == null ? null : enumValue(typeField.value, "LayoutType", "`supports.layout` sets `type` to",
 			"or leave `type` out for the flow layout");
 		final used = type ?? "flow";
 		final switching = Lambda.exists(fields, field -> field.name == "allowSwitching" && isTrue(field.value));
+		// The flow layout's "Inner blocks use content width" toggle turns it into the constrained layout, unless
+		// `allowInheriting: false` hides the toggle (hooks/layout.js).
+		final inheriting = !Lambda.exists(fields, field -> field.name == "allowInheriting" && isFalse(field.value));
+		final reachable = used == "flow" && inheriting ? ["flow", "constrained"] : [used];
 		final defaults:Array<JsonField> = type == null ? [] : [{name: "type", value: StringValue(type)}];
 		final settings:Array<JsonField> = [];
 		var orientation = "horizontal";
@@ -135,25 +140,29 @@ class BlockSupports {
 				defaults.push({name: field.name, value: value});
 			} else if (setting != null) {
 				final enabled = literalBoolean(field.value, "`supports.layout`'s `" + field.name + "`");
-				if (setting.types.length > 0 && !setting.types.contains(used) && !switching) {
+				if (setting.types.length > 0 && !Lambda.exists(setting.types, name -> reachable.contains(name)) && !switching) {
+					final readers = [for (name in setting.types) name].join(" and ") + (setting.types.length == 1 ? " layout reads" : " layouts read");
+					final reason = used == "flow"
+						&& setting.types.contains("constrained") ? ", and the flow layout " +
+							(setting.types.length == 1 ? "does not reach it" : "reaches none of them") +
+							": `allowInheriting: false` hides its content width toggle, and `allowSwitching` is not true" : ", and the "
+							+ used
+							+ " layout cannot switch to "
+							+ (setting.types.length == 1 ? "it" : "them")
+							+ " without `allowSwitching: true`";
 					fail("WPX6029",
 						"`supports.layout` sets `"
 						+ field.name
 						+ "`, which only the "
-						+ [for (name in setting.types) name].join(" and ")
-							+ " "
-							+ (setting.types.length == 1 ? "layout reads" : "layouts read")
-							+ ", and the "
-							+ used
-							+ " layout cannot switch to "
-							+ (setting.types.length == 1 ? "it" : "them")
-							+ " without `allowSwitching: true`. Fix: Remove `"
-							+ field.name
-							+ "`, or write "
-							+ [
-								for (name in setting.types)
-									name == "flow" ? "no `type`" : "`type: " + typeName(name) + "`"
-							].join(" or ") + " or `allowSwitching: true`.", field.value.pos);
+						+ readers
+						+ reason
+						+ ". Fix: Remove `"
+						+ field.name
+						+ "`, or write "
+						+ [
+							for (name in setting.types)
+								name == "flow" ? "no `type`" : "`type: " + typeName(name) + "`"
+						].join(" or ") + " or `allowSwitching: true`.", field.value.pos);
 				}
 				settings.push({name: field.name, value: BoolValue(enabled)});
 			} else {
@@ -182,7 +191,10 @@ class BlockSupports {
 
 	public static function spacing(expression:Expr):JsonValue {
 		final fields = switch expression.expr {
-			case EObjectDecl(_): writtenFields(expression);
+			case EObjectDecl(_): writtenFields(expression, "`supports.spacing`");
+			// `{}` parses as an empty block.
+			case EBlock([]): fail("WPX6029",
+					"`supports.spacing` is `{}`, which turns on nothing. Fix: Name `padding`, `margin` or `blockGap`, or remove `spacing`.", expression.pos);
 			case _: fail("WPX6029",
 					"`supports.spacing` is `" + ExprTools.toString(expression) + "`, not an object literal. Fix: Write `spacing: {padding: true}`.",
 					expression.pos);
@@ -356,6 +368,14 @@ class BlockSupports {
 				}
 			case _:
 		}
+		if (names.length == 0) {
+			fail("WPX6143",
+				"WordPressHx internal error: `"
+				+ PACKAGE
+				+ abstractName
+				+ "` has no enum abstract values. Fix: Report it at https://github.com/fullofcaffeine/wordpresshx/issues.",
+				Context.currentPos());
+		}
 		VALUES.set(abstractName, result);
 		ORDERS.set(abstractName, names);
 		return result;
@@ -394,11 +414,30 @@ class BlockSupports {
 		};
 	}
 
-	/** The fields of an object literal, in the order they are written. */
-	static function writtenFields(expression:Expr):Array<WrittenField> {
-		return switch expression.expr {
+	/**
+		The fields of an object literal, in the order they are written. A
+		macro's argument is not typed, so Haxe does not refuse a repeated
+		field here; this does.
+	**/
+	static function writtenFields(expression:Expr, label:String):Array<WrittenField> {
+		final fields:Array<WrittenField> = switch expression.expr {
 			case EObjectDecl(fields): [for (field in fields) {name: field.field, value: field.expr}];
 			case _: [];
+		};
+		final seen:Array<String> = [];
+		for (field in fields) {
+			if (seen.contains(field.name)) {
+				fail("WPX6029", label + " sets `" + field.name + "` twice. Fix: Remove one of them.", field.value.pos);
+			}
+			seen.push(field.name);
+		}
+		return fields;
+	}
+
+	static function isFalse(expression:Expr):Bool {
+		return switch expression.expr {
+			case EConst(CIdent("false")): true;
+			case _: false;
 		};
 	}
 

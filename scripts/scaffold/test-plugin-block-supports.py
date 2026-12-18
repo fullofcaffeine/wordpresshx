@@ -4,7 +4,7 @@
 The project packages/cli/test/plugin-block-supports declares three static
 blocks in `typed.supports.Site`: a row whose `supports.layout` is a flex row
 that does not wrap, centred, without the orientation control; a gallery whose
-`supports.layout` is a grid of columns at least 12rem wide, in an element
+`supports.layout` is a grid of columns at least 16rem wide, in an element
 inside it; and a box whose padding may be set at the top and bottom only and
 whose margin only on the vertical axis. One `wphx build` must compile them,
 and the test checks, with expected values written by hand:

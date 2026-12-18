@@ -650,14 +650,16 @@ or `SpaceBetween` when vertical); constrained reads `justifyContent` (`Left`,
 `allowJustification`, `allowCustomContentAndWideSize` and `allowInheriting`;
 grid reads `allowSizingOnChildren`; flow reads `allowInheriting`; every type
 reads `allowSwitching` and `allowEditing`. A setting for another type is
-valid only with `allowSwitching: true`, which lets an author switch to it.
+valid only when an author can switch to it: with `allowSwitching: true`, or
+from flow to constrained through the "Inner blocks use content width"
+toggle, unless `allowInheriting: false` hides it.
 
 | Code | Mistake |
 | --- | --- |
-| `WPX6029` | A `layout` property without `type` or of another type; a justification or vertical alignment that the layout does not offer for its orientation; a size that is not a CSS length (a number with a unit, or `var(--...)`); a column count that is not a whole number from 1; an `allow` setting that the layout type does not read, without `allowSwitching: true`; an unknown name or key; `layout: {}`. For `spacing`: `padding` or `margin` that is empty, repeats a side, or mixes sides (`Top`, `Right`, `Bottom`, `Left`) with axes (`Vertical`, `Horizontal`), and a key other than `margin`, `padding` and `blockGap`. |
+| `WPX6029` | A `layout` property without `type` or of another type; a justification or vertical alignment that the layout does not offer for its orientation; a size that is not a CSS length (a number with a unit, or `var()`, `calc()`, `min()`, `max()` or `clamp()`); a column count that is not a whole number from 1; an `allow` setting that the layout type does not read and an author cannot switch to (with `allowSwitching: true`, or from flow to constrained through the content width toggle unless `allowInheriting: false`); an unknown name or key; a key written twice; `layout: {}`. For `spacing`: `padding` or `margin` that is empty, repeats a side, or mixes sides (`Top`, `Right`, `Bottom`, `Left`) with axes (`Vertical`, `Horizontal`); a key other than `margin`, `padding` and `blockGap`; `spacing: {}`. |
 | `WPX6144` | A block with `layout` whose edit view shows no inner blocks: the layout has no blocks to lay out. |
 | `WPX6145` | A dynamic block with `layout`: WordPress puts its layout classes on the first element of the render output, which WordPressHx cannot check against the element that holds the inner blocks. |
-| `WPX6146` | A block with `layout` whose save view writes the inner blocks in an element without a class: WordPress gives the layout classes to the last element with a class before the inner blocks (`wp_render_layout_support_flag`), so such an element would not get them. |
+| `WPX6146` | A block with `layout` whose save view writes the inner blocks in an element that WordPress would not find: one without a class, one whose class the block's own `wp-block-<namespace>-<name>` class contains, or one whose props the compiler cannot read in the call. WordPress gives the layout classes to the first element of the block whose class contains the class of the last element with a class before the inner blocks (`wp_render_layout_support_flag`); the block's own element (`BlockProps.save`) always gets them. Save views of deprecations are not checked. |
 
 In the editor, Gutenberg puts the layout classes on the element that
 `useInnerBlocksProps` spreads; on the page, WordPress puts them on the element

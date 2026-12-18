@@ -19,12 +19,30 @@ private typedef InnerBlocksUse = {
 	final view:String;
 	final position:Position;
 
-	/**
-		Whether the element that holds the inner blocks has a class, by which
-		WordPress finds it to give it a layout's classes: the block's own
-		element (`BlockProps`), or props that name a `className`.
-	**/
-	final classed:Bool;
+	/** The class of the element that holds the inner blocks, by which WordPress finds it to give it a layout's classes. */
+	final wrapper:WrapperClass;
+}
+
+/**
+	The class of the element that a save view writes the inner blocks in, as
+	the `InnerBlocksProps` call's props give it. WordPress gives a layout's
+	classes to the first element of the block whose class attribute contains
+	that of the last element with a class before the inner blocks
+	(`wp_render_layout_support_flag`), and to the block's own element when
+	there is none.
+**/
+private enum WrapperClass {
+	/** The block's own element (`BlockProps`), which gets the classes whether or not it has a class. */
+	OwnElement;
+
+	/** An element inside the block with this class, written in the call. */
+	Named(className:String);
+
+	/** An element inside the block without a class: `{}`, or a `className` that is empty or null. */
+	Unnamed;
+
+	/** Props whose class the compiler cannot read: an expression other than `BlockProps` or an object literal. */
+	Unread;
 }
 
 /**
@@ -144,7 +162,7 @@ class InnerBlocksBuilder {
 				attributesClass: attributesClass,
 				view: localView(),
 				position: position,
-				classed: hasClass(blockProps)
+				wrapper: wrapperClass(blockProps)
 			});
 			if (hasTemplate) {
 				templates.push({attributesClass: attributesClass, entries: entries});
@@ -166,7 +184,7 @@ class InnerBlocksBuilder {
 				attributesClass: classPath(owner),
 				view: localView(),
 				position: position,
-				classed: hasClass(blockProps)
+				wrapper: wrapperClass(blockProps)
 			});
 		}
 		return
@@ -259,18 +277,48 @@ class InnerBlocksBuilder {
 					"Spread `InnerBlocksProps.edit(props, BlockProps.edit({}))` on the element of its edit view that holds the blocks, or remove `layout`",
 					layout);
 			}
-			// WordPress gives the layout's classes to the last element with a class before the inner blocks (wp_render_layout_support_flag).
+			// WordPress gives the layout's classes to the first element of the block whose class contains the class of the
+			// last element with a class before the inner blocks (wp_render_layout_support_flag).
+			final slug = block.name.substr(block.name.indexOf("/") + 1);
+			final ownClass = "wp-block-" + StringTools.replace(block.name, "/", "-");
+			final example = "Give the element a class, as in `InnerBlocksProps.save(props, {className: \"" + slug + "__items\"})`";
 			for (save in saves) {
-				if (save.attributesClass == block.attributesClass && !block.deprecatedSaves.contains(save.view) && !save.classed) {
-					fail("WPX6146",
-						"`"
-						+ block.name
-						+ "` declares `supports.layout`, but its save view writes the inner blocks in an element without a class, and "
-						+ "WordPress finds the element that gets the layout classes by its class",
-						"Give the element a class, as in `InnerBlocksProps.save(props, {className: \""
-						+ block.name.substr(block.name.indexOf("/") + 1)
-						+ "__items\"})`",
-						save.position);
+				if (save.attributesClass != block.attributesClass || block.deprecatedSaves.contains(save.view)) {
+					continue;
+				}
+				switch save.wrapper {
+					case OwnElement:
+					case Unnamed:
+						fail("WPX6146",
+							"`"
+							+ block.name
+							+ "` declares `supports.layout`, but its save view writes the inner blocks in an element without a class, and "
+							+ "WordPress finds the element that gets the layout classes by its class",
+							example, save.position);
+					case Unread:
+						fail("WPX6146",
+							"`"
+							+ block.name
+							+ "` declares `supports.layout`, but the compiler cannot read the class of the element that its save view "
+							+ "writes the inner blocks in, and WordPress finds that element by its class",
+							"Write the element's props in the call, as in `InnerBlocksProps.save(props, {className: \""
+							+ slug
+							+ "__items\"})`", save.position);
+					case Named(className) if (ownClass.indexOf(className) >= 0):
+						fail("WPX6146",
+							"`"
+							+ block.name
+							+ "` declares `supports.layout`, but its save view gives the element that holds the inner blocks the class `"
+							+ className
+							+ "`, which the block's own class `"
+							+ ownClass
+							+ "` contains, so WordPress gives the layout classes to the block's own element",
+							"Give the element a class that `"
+							+ ownClass
+							+ "` does not contain, as in `{className: \""
+							+ slug
+							+ "__items\"}`", save.position);
+					case Named(_):
 				}
 			}
 		}
@@ -620,24 +668,27 @@ class InnerBlocksBuilder {
 		return render == null ? "" : ", and take them as a `BlockContent` in `" + functionName(render) + "`";
 	}
 
-	/**
-		Whether the props an `InnerBlocksProps` call spreads give the element
-		a class: `BlockProps.edit` or `.save` always do (the block's generated
-		class name, or the element is the block's own, which WordPress finds
-		first), and an object literal does when it names a non-empty
-		`className`. Other expressions are taken to: their class is not known
-		while compiling.
-	**/
-	static function hasClass(blockProps:Expr):Bool {
+	/** The class that the props of an `InnerBlocksProps` call give the element, as written in the call. */
+	static function wrapperClass(blockProps:Expr):WrapperClass {
 		return switch unwrap(blockProps).expr {
+			case ECall({expr: EField(owner, "edit" | "save")}, _) if (isBlockProps(owner)):
+				OwnElement;
 			case EObjectDecl(fields):
-				Lambda.exists(fields, field -> field.field == "className" && switch field.expr.expr {
-					case EConst(CString(value, _)): value.length > 0;
-					case _: true;
-				});
-			case EBlock([]): false;
-			case _: true;
+				final className = Lambda.find(fields, field -> field.field == "className");
+				className == null ? Unnamed : switch unwrap(className.expr).expr {
+					case EConst(CString(value, _)): value.length == 0 ? Unnamed : Named(value);
+					case EConst(CIdent("null")): Unnamed;
+					case _: Unread;
+				}
+			// `{}` parses as an empty block.
+			case EBlock([]): Unnamed;
+			case _: Unread;
 		};
+	}
+
+	static function isBlockProps(owner:Expr):Bool {
+		final path = ExprTools.toString(owner);
+		return path == "BlockProps" || path == "wordpress.hx.gutenberg.block.BlockProps";
 	}
 
 	/** `pack.Class.method` as `Class.method`. */

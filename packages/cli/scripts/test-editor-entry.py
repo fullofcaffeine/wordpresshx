@@ -78,17 +78,21 @@ dynamic crate that shows inner blocks and whose render function takes them,
 which is a book's `parent`, a bookmark's `ancestor`, and an entry of a rack's
 template that gives it a book of its own.
 
-shop.SupportsSite declares typed block supports: the flow layout and spacing
-sides and axes, a flex, a constrained and a grid layout with their
-properties and `allow` settings; the test checks each block.json's `supports`
+shop.SupportsSite declares typed block supports: a flow layout with a
+constrained setting, spacing sides and axes, a vertical flex, a constrained
+and a grid layout with their properties and `allow` settings, names bare and
+qualified, and a `min()` size; the test checks each block.json's `supports`
 against hand-written expectations. The `shop.Supports*` entry points each
 fail with one positioned error: a layout property without a type or of
 another type, a justification or vertical alignment that the layout does not
-offer, an `allow` setting for another type, a size that is not a CSS length,
-an unknown layout type, an empty layout, spacing sides mixed with axes, an
-empty margin, an unknown spacing key, and a layout on a block that holds no
+offer, an `allow` setting for another type (also a constrained one on a flow
+layout whose content width toggle is off), a size that is not a CSS length, a
+column count that is not a whole number from 1, an unknown layout type, an
+empty layout, a repeated key, spacing sides mixed with axes, a repeated side,
+an empty margin, an unknown spacing key, and a layout on a block that holds no
 blocks, on a dynamic block, or on a block whose save view writes its blocks in
-an element without a class.
+an element without a class, in one whose class the block's own class
+contains, or with props the compiler cannot read.
 
 The compiles share Haxe compile servers, as `wphx dev` does, a fresh one for
 each batch of compiles.
@@ -517,6 +521,45 @@ NEGATIVE_CASES.update(
             14,
             "WPX6029: `supports.spacing` has no `background`. Fix: Write `margin`, `padding` or `blockGap`.",
         ),
+        "shop.SupportsLayoutTwice": (
+            "shop/SupportsLayoutTwice.hx",
+            14,
+            "WPX6029: `supports.layout` sets `flexWrap` twice. Fix: Remove one of them.",
+        ),
+        "shop.SupportsLayoutColumns": (
+            "shop/SupportsLayoutColumns.hx",
+            14,
+            "WPX6029: `supports.layout` sets `columnCount` to `0`, which is not a whole number of columns. Fix: Write a "
+            "whole number from 1, such as `3`.",
+        ),
+        "shop.SupportsSpacingTwice": (
+            "shop/SupportsSpacingTwice.hx",
+            14,
+            "WPX6029: `supports.spacing.padding` names `Top` twice. Fix: Remove one of them.",
+        ),
+        "shop.SupportsLayoutInheriting": (
+            "shop/SupportsLayoutInheriting.hx",
+            14,
+            "WPX6029: `supports.layout` sets `allowJustification`, which only the flex and constrained layouts read, and "
+            "the flow layout reaches none of them: `allowInheriting: false` hides its content width toggle, and "
+            "`allowSwitching` is not true. Fix: Remove `allowJustification`, or write `type: Flex` or `type: Constrained` "
+            "or `allowSwitching: true`.",
+        ),
+        "shop.SupportsLayoutOwnClass": (
+            "shop/editor/TrayOwnClassViews.hx",
+            19,
+            "WPX6146: `shop/tray` declares `supports.layout`, but its save view gives the element that holds the inner "
+            "blocks the class `tray`, which the block's own class `wp-block-shop-tray` contains, so WordPress gives the "
+            "layout classes to the block's own element. Fix: Give the element a class that `wp-block-shop-tray` does not "
+            "contain, as in `{className: \"tray__items\"}`.",
+        ),
+        "shop.SupportsLayoutUnreadClass": (
+            "shop/editor/TrayUnreadViews.hx",
+            21,
+            "WPX6146: `shop/tray` declares `supports.layout`, but the compiler cannot read the class of the element that "
+            "its save view writes the inner blocks in, and WordPress finds that element by its class. Fix: Write the "
+            "element's props in the call, as in `InnerBlocksProps.save(props, {className: \"tray__items\"})`.",
+        ),
         # The layout's checks after typing: it needs inner blocks, a static block, and an element that WordPress can find.
         "shop.SupportsLayoutNoInner": (
             "shop/SupportsLayoutNoInner.hx",
@@ -562,11 +605,23 @@ COMPILING_CASES: dict[str, dict[str, dict[str, object]]] = {
     # Typed supports as block.json writes them, hand-written from the pinned schema (schemas/json/block.json): the layout's
     # type and its properties under "default", its allow settings beside it, and spacing sides or axes as arrays.
     "shop.SupportsSite": {
-        "shelf": {"supports": {"layout": True, "spacing": {"padding": ["top", "bottom"], "margin": ["vertical"], "blockGap": True}}},
+        # A flow layout's content width toggle turns it into the constrained layout, so a constrained setting is valid.
+        "shelf": {
+            "supports": {
+                "layout": {"allowCustomContentAndWideSize": False},
+                "spacing": {"padding": ["top", "bottom"], "margin": ["vertical"], "blockGap": True},
+            }
+        },
         "rack": {
             "supports": {
                 "layout": {
-                    "default": {"type": "flex", "flexWrap": "nowrap", "justifyContent": "space-between", "verticalAlignment": "center"},
+                    "default": {
+                        "type": "flex",
+                        "orientation": "vertical",
+                        "flexWrap": "nowrap",
+                        "justifyContent": "stretch",
+                        "verticalAlignment": "space-between",
+                    },
                     "allowOrientation": False,
                 },
                 "spacing": {"padding": True, "margin": ["top", "right", "bottom", "left"]},
@@ -577,7 +632,7 @@ COMPILING_CASES: dict[str, dict[str, dict[str, object]]] = {
                 "layout": {
                     "default": {
                         "type": "constrained",
-                        "contentSize": "640px",
+                        "contentSize": "min(640px, 90vw)",
                         "wideSize": "var(--wp--style--global--wide-size)",
                         "justifyContent": "left",
                     },

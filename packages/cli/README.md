@@ -3715,7 +3715,7 @@ What checks it:
   hold blocks and checks each `block.json`'s relations and each view's
   `useInnerBlocksProps` call, from a helper too, against hand-written
   expectations, and 44 compile errors about blocks that hold blocks at their
-  positions (of the test's 71), among them the bare names `Quote`, `Group`,
+  positions (of the test's 77), among them the bare names `Quote`, `Group`,
   `Button`, `List` and `Image` beside plugin blocks of those names and each
   misuse of `ForeignBlock.named`;
 - `scripts/scaffold/test-plugin-inner-blocks.py` builds the six blocks of
@@ -3791,13 +3791,16 @@ written (`WPX6029`):
   `minimumColumnWidth` and `columnCount` for grid. A property of another type,
   or without a `type`, is an error, and so is a justification or vertical
   alignment that the layout's controls do not offer for its orientation, a
-  size that is not a CSS length, and a column count that is not a whole
-  number from 1. The `allow` settings (`allowSwitching`, `allowEditing`,
-  `allowJustification`, `allowOrientation`, `allowWrap` and the others of the
-  pinned schema) are booleans, and one that the block's layout type does not
-  read is an error unless `allowSwitching: true` lets an author switch to a
-  type that does. `block.json` gets the type and its properties under
-  `default`, and the settings beside it.
+  size that is not a CSS length (a number with a unit, or `var()`, `calc()`,
+  `min()`, `max()` or `clamp()`), a column count that is not a whole number
+  from 1, and a key written twice. The `allow` settings (`allowSwitching`,
+  `allowEditing`, `allowJustification`, `allowOrientation`, `allowWrap` and
+  the others of the pinned schema) are booleans, and one that the block's
+  layout type does not read is an error unless an author can switch to a
+  type that does: with `allowSwitching: true`, or, from the flow layout, to
+  the constrained one through its "Inner blocks use content width" toggle,
+  unless `allowInheriting: false` hides it. `block.json` gets the type and
+  its properties under `default`, and the settings beside it.
 - `spacing`'s `padding` and `margin` are `true`, `false`, or the sides an
   author may set (`Top`, `Right`, `Bottom`, `Left`) or the axes (`Vertical`,
   `Horizontal`), not both, not empty and not repeated; `blockGap` is a
@@ -3805,10 +3808,17 @@ written (`WPX6029`):
 - A block with `layout` must hold blocks (`WPX6144`), must be static for now
   (`WPX6145`: WordPress puts a dynamic block's layout classes on the first
   element that its render function writes), and its save view must write the
-  inner blocks in an element with a class (`WPX6146`): WordPress gives the
-  layout classes to the last element with a class before the inner blocks,
-  so an element inside the block, such as `{className: "gallery__items"}`,
-  gets them, and one without a class would leave them on another element.
+  inner blocks in the block's own element (`BlockProps.save`) or in an
+  element whose class WordPress can find (`WPX6146`). WordPress gives the
+  layout classes to the first element of the block whose class contains the
+  class of the last element with a class before the inner blocks, so an
+  element inside the block such as `{className: "gallery__items"}` gets
+  them. An element without a class, one whose class the block's own
+  `wp-block-<namespace>-<name>` class contains (WordPress would match the
+  block's own element first), and props that the compiler cannot read in the
+  call are errors. Save views of `deprecations` are not checked: a post
+  stored in an earlier form keeps the layout classes where that form puts
+  them until the block is saved again.
 
 The codes are the Gutenberg layer's, listed in
 [`packages/gutenberg/README.md`](../gutenberg/README.md#layout-and-spacing-supports).
@@ -3820,15 +3830,21 @@ Limits:
   them;
 - `blockGap` takes no sides; a dynamic block cannot have `layout`
   (`wordpresshx-sdk-065.12`);
-- the editor shows the spacing controls only when the theme turns them on in
-  its `theme.json`, as Twenty Twenty-Five does.
+- the editor shows the spacing controls only when the theme turns them on
+  (in its `theme.json`, as Twenty Twenty-Five does, or with
+  `appearance-tools`), and behind the Dimensions panel's options menu, since
+  `__experimentalDefaultControls` is not typed;
+- on the public page, WordPress adds `is-nowrap`, `is-content-justification-*`
+  and `is-<orientation>` only from a layout that an author saved, not from the
+  supports' defaults, as it does for its own blocks; the editor adds them
+  from the defaults too.
 
 What checks it:
 
 - `packages/cli/scripts/test-editor-entry.py` compiles a plugin with the
   flow, flex, constrained and grid layouts and spacing sides and axes, and
   checks each `block.json`'s `supports` against hand-written expectations,
-  and 15 compile errors at their positions, one for each mistake above;
+  and 21 compile errors at their positions, one for each mistake above;
 - `scripts/scaffold/test-plugin-block-supports.py` (the `supports` lane)
   builds the three static blocks of `packages/cli/test/plugin-block-supports`
   (a flex row, a grid gallery whose blocks sit in an element inside it, and a
@@ -3838,7 +3854,7 @@ What checks it:
   and, in Playwright with React's development build and a clean console
   (`plugin-block-supports-playwright.mjs`): the row's Layout panel with the
   justification control and the wrap toggle off and no orientation control,
-  the gallery's minimum column width of 12rem, and the box's padding and
+  the gallery's minimum column width of 16rem, and the box's padding and
   margin controls without a left, right or horizontal input; the layout
   classes and computed styles on the row and on the gallery's inner element,
   not on the gallery's own, in the editor and on the public page, with the

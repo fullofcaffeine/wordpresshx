@@ -13,10 +13,12 @@ import shop.editor.TrayViews;
 import wordpresshx.WordPress;
 
 /**
-	Typed block supports: the flow layout (`true`) and spacing sides and axes
-	on the shelf, a flex rack, a constrained book that may switch layouts, a
-	grid tray whose blocks sit in an element inside it, and a bookmark with
-	spacing only. The values are bare names, which need no import.
+	Typed block supports: a flow layout with a setting of the constrained
+	layout, which its content width toggle reaches, and spacing sides and axes
+	on the shelf; a vertical flex rack; a constrained book that may switch
+	layouts; a grid tray whose blocks sit in an element inside it; and a
+	bookmark with spacing only. The values are names, bare or qualified, which
+	need no import.
 **/
 final class SupportsSite {
 	public static final definition = WordPress.plugin({
@@ -24,7 +26,7 @@ final class SupportsSite {
 			Blocks.staticBlock(Shelf, {
 				title: "Shelf",
 				category: Design,
-				supports: {layout: true, spacing: {padding: [Top, Bottom], margin: [Vertical], blockGap: true}},
+				supports: {layout: {allowCustomContentAndWideSize: false}, spacing: {padding: [Top, Bottom], margin: [Vertical], blockGap: true}},
 				edit: ShelfViews.edit,
 				save: ShelfViews.save
 			}),
@@ -33,10 +35,11 @@ final class SupportsSite {
 				category: Design,
 				supports: {
 					layout: {
-						type: Flex,
+						type: LayoutType.Flex,
+						orientation: Vertical,
 						flexWrap: NoWrap,
-						justifyContent: SpaceBetween,
-						verticalAlignment: Center,
+						justifyContent: Stretch,
+						verticalAlignment: SpaceBetween,
 						allowOrientation: false
 					},
 					spacing: {padding: true, margin: [Top, Right, Bottom, Left]}
@@ -50,7 +53,7 @@ final class SupportsSite {
 				supports: {
 					layout: {
 						type: Constrained,
-						contentSize: "640px",
+						contentSize: "min(640px, 90vw)",
 						wideSize: "var(--wp--style--global--wide-size)",
 						justifyContent: Left,
 						allowSwitching: true,
@@ -77,7 +80,7 @@ final class SupportsSite {
 			Blocks.staticBlock(Bookmark, {
 				title: "Bookmark",
 				category: Text,
-				supports: {spacing: {padding: [Vertical, Horizontal]}},
+				supports: {spacing: {padding: [SpacingSide.Vertical, wordpress.hx.gutenberg.block.SpacingSide.Horizontal]}},
 				edit: BookmarkViews.edit,
 				save: BookmarkViews.save
 			})

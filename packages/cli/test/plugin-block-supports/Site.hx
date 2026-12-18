@@ -8,7 +8,7 @@ import wordpresshx.WordPress;
 
 	- the row lays out the blocks it holds in a flex row that does not wrap,
 	  centred, and an author may not turn it into a column;
-	- the gallery lays out its blocks in a grid of columns at least 12rem
+	- the gallery lays out its blocks in a grid of columns at least 16rem
 	  wide, in an element inside it;
 	- the box's padding may be set at the top and bottom only, and its margin
 	  only on the vertical axis.
@@ -33,7 +33,7 @@ final class Site {
 			Blocks.staticBlock(Gallery, {
 				title: "Grid gallery",
 				category: Design,
-				supports: {layout: {type: Grid, minimumColumnWidth: "12rem"}},
+				supports: {layout: {type: Grid, minimumColumnWidth: "16rem"}},
 				edit: GalleryViews.edit,
 				save: GalleryViews.save
 			}),
