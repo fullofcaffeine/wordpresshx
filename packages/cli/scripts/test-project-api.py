@@ -3160,7 +3160,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         8,
         "Tasks.register_post_types",
         "WPHX7031: `negative.content.Tasks.register_post_types` has the name of `register_post_types`, a method that the "
-        "generated PHP declares for the plugin's post types. Fix: Rename `negative.content.Tasks.register_post_types`, such as "
+        "generated PHP declares for the plugin's post types and taxonomies. Fix: Rename `negative.content.Tasks.register_post_types`, such as "
         "to `registerPostTypes`.",
     ),
     "ContentOutsideList": (
@@ -3179,6 +3179,208 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         8,
         "PostTypes.of()",
         "WPHX7062: `PostTypes.of` is called without arguments. Fix: Complete the call, such as `PostTypes.of(Task)`.",
+    ),
+    # A taxonomy (WordPress.Taxonomies.of) from an empty taxonomy class: its name is the option
+    # prefix and the class in snake case unless `name` gives one, at most 32 characters
+    # (register_taxonomy in WordPress 7.0), and not a name of WordPress itself or of a post type
+    # of the plugin, whose query variable it would share.
+    "TaxonomyNameTooLong": (
+        9,
+        "SeasonalIngredientCategory",
+        "WPHX7973: Taxonomy class `negative.content.SeasonalIngredientCategory` gives the taxonomy name "
+        "`hook_tracer_seasonal_ingredient_category`, which has 40 characters; WordPress allows 32. Fix: Add "
+        '`name: "ht_seasonal_ingredient_category"` to the taxonomy, a name of at most 32 characters that starts with a prefix '
+        "of your own.",
+    ),
+    "TaxonomyInvalidName": (
+        9,
+        '"Topic-Name"',
+        'WPHX7974: `Taxonomies.of` `name` is `Topic-Name`, which starts with `T`, not a lowercase letter. Fix: Set `name` to `"ht_topic"`.',
+    ),
+    "TaxonomyReservedName": (
+        9,
+        '"category"',
+        'WPHX7954: `Taxonomies.of` `name` is `category`, a taxonomy of WordPress itself. Fix: Set `name` to `"ht_topic"`.',
+    ),
+    "TaxonomyListedTwice": (
+        11,
+        "Topic",
+        "WPHX7975: Taxonomy class `negative.content.Topic` is listed twice in `taxonomies`, and each taxonomy class is one "
+        "taxonomy. Fix: Remove the second `Taxonomies.of(Topic)`.",
+    ),
+    "TaxonomyNameTwice": (
+        10,
+        '"ht_job"',
+        "WPHX7976: Taxonomy class `negative.content.Topic` has the name `ht_job` of the post type `negative.content.Job`, and "
+        'WordPress gives each its query variable of that name. Fix: Give `negative.content.Topic` another name, such as `name: "ht_topic"`.',
+    ),
+    "TaxonomyFields": (
+        5,
+        'public final color = "";',
+        "WPHX7977: Taxonomy class `negative.content.FieldTopic` has the field `color`, which would be term meta, and term meta is "
+        "not supported yet. Fix: Remove the fields of `negative.content.FieldTopic`.",
+    ),
+    "TaxonomyWithoutPostTypes": (
+        9,
+        "Topic",
+        "WPHX7978: Taxonomy class `negative.content.Topic` sets no `postTypes`, the post types whose posts its terms belong to. "
+        "Fix: Add the post types, such as `postTypes: [Post]`.",
+    ),
+    "TaxonomyPostTypesNotList": (
+        9,
+        "Post",
+        "WPHX7979: `Taxonomies.of` `postTypes` is `Post`, not an array literal. Fix: Write `postTypes` as an array literal, such as "
+        "`postTypes: [Post]`.",
+    ),
+    # A post type is named by its class or as `Post` or `Page` (CorePostType), never by a string.
+    "TaxonomyUnknownPostType": (
+        9,
+        "Job",
+        "WPHX7980: `Taxonomies.of` `postTypes` entry `Job` names the class `negative.content.Job`, which `postTypes` of "
+        "`WordPress.plugin` does not declare as a post type. Fix: Add `PostTypes.of(Job)` to `postTypes`, or name `Post` or `Page`.",
+    ),
+    "TaxonomyPostTypeForm": (
+        9,
+        '"post"',
+        "WPHX7981: `Taxonomies.of` `postTypes` entry `\"post\"` names core's post type by string. Fix: Replace it with `Post`.",
+    ),
+    # A string names a post type: core's gets its CorePostType value in the fix, and any other the
+    # plugin's first post type class, since a taxonomy attaches only to those.
+    "TaxonomyPostTypeStringCore": (
+        10,
+        '"post"',
+        "WPHX7981: `Taxonomies.of` `postTypes` entry `\"post\"` names core's post type by string. Fix: Replace it with `Post`.",
+    ),
+    "TaxonomyPostTypeString": (
+        10,
+        '"hook_tracer_task"',
+        "WPHX7981: `Taxonomies.of` `postTypes` entry `\"hook_tracer_task\"` names a post type by string; a taxonomy attaches only to "
+        "the plugin's post types, `Post` or `Page`. Fix: Replace it with a post type class, such as `Task`.",
+    ),
+    "TaxonomyPostTypeTwice": (
+        9,
+        "Post",
+        "WPHX7982: `Taxonomies.of` `postTypes` names the post type `post` twice. Fix: Remove the second `Post`.",
+    ),
+    "TaxonomySlugTaken": (
+        11,
+        "negative.content.other.Task",
+        "WPHX7957: `negative.content.Task` and the taxonomy class `negative.content.other.Task` both give the URL slug `task`, and "
+        "WordPress serves one of them at a URL. Fix: Rename `negative.content.other.Task`, such as to `OtherTask`.",
+    ),
+    # The rules of a post type class apply: its URL slug (`author`, which WordPress reads as a query
+    # variable), its class name, and its display text.
+    "TaxonomyReservedSlug": (
+        9,
+        "Author",
+        "WPHX7957: Taxonomy class `negative.content.Author` gives the URL slug `author`, a query variable of WordPress itself. Fix: "
+        "Rename `negative.content.Author`, such as to `AuthorItem`.",
+    ),
+    "TaxonomyNameOfAnother": (
+        11,
+        '"ht_topic"',
+        "WPHX7976: Taxonomies `negative.content.Topic` and `negative.content.Label` both have the name `ht_topic`, and WordPress keeps "
+        'one taxonomy per name. Fix: Give `negative.content.Label` another name, such as `name: "ht_label"`.',
+    ),
+    "TaxonomySlugOfAnother": (
+        11,
+        "negative.content.other.Topic",
+        "WPHX7957: `negative.content.Topic` and the taxonomy class `negative.content.other.Topic` both give the URL slug `topic`, and "
+        "WordPress serves one of them at a URL. Fix: Rename `negative.content.other.Topic`, such as to `OtherTopic`.",
+    ),
+    "TaxonomyClassName": (
+        4,
+        "class HTTPTopic {}",
+        "WPHX7951: Taxonomy class `negative.content.HTTPTopic` has two capitals in a row in its name, and a taxonomy class's name "
+        "gives its taxonomy name and URL slug. Fix: Rename `negative.content.HTTPTopic`, such as to `HttpTopic`.",
+    ),
+    "TaxonomyDisplayText": (
+        9,
+        '" Topic"',
+        'WPHX7308: `Taxonomies.of` `singular` ` Topic` starts with a space. Fix: Write it as `"Topic"`.',
+    ),
+    # PostTypes.saved(postType) is the action save_post_<name>, whose callbacks take the post ID
+    # (WordPress 7.0 wp_insert_post: do_action( "save_post_{$post->post_type}", $post_id, $post, $update )).
+    "SavedUnknownType": (
+        9,
+        "Job",
+        "WPHX7980: `PostTypes.saved` post type `Job` names the class `negative.content.Job`, which `postTypes` of "
+        "`WordPress.plugin` does not declare as a post type. Fix: Add `PostTypes.of(Job)` to `postTypes`, or name `Post` or `Page`.",
+    ),
+    "SavedWrongCallback": (
+        9,
+        "Tasks.cleanDue",
+        "WPHX7036: `Hook.action` callback `negative.content.Tasks.cleanDue` parameter `value` has type `String`, but "
+        "`save_post_post` passes `postId:Int` at position 1. Fix: Change the type of `value` to `Int`.",
+    ),
+    "SavedAsFilter": (
+        9,
+        "PostTypes.saved(Post)",
+        "WPHX7101: `Hook.filter` registers `save_post_post`, which is an action. Fix: Replace `Hook.filter` with `Hook.action`.",
+    ),
+    "SavedOutsideHook": (
+        10,
+        "PostTypes.saved(Post)",
+        "WPHX7025: `PostTypes.saved` names a hook only as the hook of a `Hook.action` call. Fix: Move this `PostTypes.saved` call "
+        "into the `hooks` array of `WordPress.plugin`.",
+    ),
+    # Two spellings of one post type are one saved action, so the second callback is accepted; the
+    # third does not take the post ID.
+    "SavedTwoSpellings": (
+        13,
+        "Tasks.cleanDue",
+        "WPHX7036: `Hook.action` callback `negative.content.Tasks.cleanDue` parameter `value` has type `String`, but "
+        "`save_post_hook_tracer_task` passes `postId:Int` at position 1. Fix: Change the type of `value` to `Int`.",
+    ),
+    # A sidebar's postTypes take a name in quotes, as before, or a post type reference.
+    "EditorSidebarUnknownPostType": (
+        10,
+        "Job",
+        "WPHX7980: `Editor.sidebar` `postTypes` entry `Job` names the class `negative.content.Job`, which `postTypes` of "
+        "`WordPress.plugin` does not declare as a post type. Fix: Add `PostTypes.of(Job)` to `postTypes`, or name `Post` or `Page`.",
+    ),
+    # The editor compile reads a sidebar's post types as written, without typing (an alias of the
+    # class would give it another name), so the server compile refuses what it would read otherwise.
+    "EditorSidebarPostTypeAlias": (
+        11,
+        "Chore",
+        "WPHX7983: `Editor.sidebar` `postTypes` entry `Chore` is another name for the class `Task`. The editor script is compiled "
+        "separately and matches class names as you write them, so it does not find `Chore`. Fix: Replace `Chore` with `Task`.",
+    ),
+    "EditorSidebarPostTypeAliasBoth": (
+        11,
+        "Chore",
+        "WPHX7983: `Editor.sidebar` `postTypes` entry `Chore` is another name for the class `Task`. The editor script is compiled "
+        "separately and matches class names as you write them, so it reads `Chore` as the post type `hook_tracer_chore`. Fix: "
+        "Replace `Chore` here and in `PostTypes.of` with `Task`.",
+    ),
+    "EditorSidebarPostTypeAliasInDeclaration": (
+        12,
+        "Task",
+        "WPHX7983: `Editor.sidebar` `postTypes` entry `Task` names the class `Task`, which `PostTypes.of` writes by another name. The "
+        "editor script is compiled separately and matches class names as you write them, so it does not find `Task`. Fix: Replace "
+        "the other name in `PostTypes.of` with `Task`.",
+    ),
+    # Parentheses around `PostTypes.of` and a reference do not change how either compile reads them:
+    # `(Task)` is accepted, and the error is at the undeclared `Job`.
+    "EditorSidebarPostTypeParenthesized": (
+        11,
+        "Job",
+        "WPHX7980: `Editor.sidebar` `postTypes` entry `Job` names the class `negative.content.Job`, which `postTypes` of "
+        "`WordPress.plugin` does not declare as a post type. Fix: Add `PostTypes.of(Job)` to `postTypes`, or name `Post` or `Page`.",
+    ),
+    # Core's post type through an inline constant: the server compile types it, the editor script cannot.
+    "EditorSidebarCoreConstant": (
+        12,
+        "PAGES",
+        "WPHX7981: `Editor.sidebar` `postTypes` entry `PAGES` names core's post type `page` by an expression that the editor script "
+        "cannot read. Fix: Replace it with `Page`.",
+    ),
+    "EditorSidebarPostTypeForm": (
+        10,
+        "42",
+        "WPHX7981: `Editor.sidebar` `postTypes` entry `42` is not a post type class of the plugin, `Post` or `Page`. Fix: Replace "
+        "it with `Post` or `Page`.",
     ),
     # PHP method names ignore case, and the generated methods are named after the fields.
     "ContentFieldCase": (
@@ -3296,6 +3498,8 @@ NEGATIVE_PATHS = {
     "ContentFieldType": "src/negative/content/RatioTask.hx",
     "ContentFieldCase": "src/negative/content/CaseTask.hx",
     "ContentNullableField": "src/negative/content/NullTask.hx",
+    "TaxonomyFields": "src/negative/content/FieldTopic.hx",
+    "TaxonomyClassName": "src/negative/content/HTTPTopic.hx",
 }
 
 # Negative fixtures that use cast, written by this script into a scratch
@@ -3320,6 +3524,26 @@ final class RouteCapabilityCast {
 \tpublic static function show(id:Int):{final id:Int;} {
 \t\treturn {id: id};
 \t}
+}
+""",
+    ),
+    # A post type reference converted with cast could name any post type
+    # (WordPress.postTypeReference, which taxonomies and sidebars share).
+    "SavedPostTypeCast": (
+        7,
+        'cast "post"',
+        "WPHX7981: `PostTypes.saved` post type `cast \"post\"` converts a value, which could name any post type. Fix: Replace "
+        "it with `Post` or `Page`.",
+        """package negative;
+
+import wordpresshx.WordPress;
+
+final class SavedPostTypeCast {
+\tpublic static final definition = WordPress.plugin({
+\t\thooks: [Hook.action(PostTypes.saved(cast "post"), onSave)]
+\t});
+
+\tpublic static function onSave(postId:Int):Void {}
 }
 """,
     ),
@@ -5831,6 +6055,32 @@ namespace {
         $GLOBALS['wphx_events'][] = array('unregister_post_type' => $name);
     }
 
+    /**
+     * @param list<string> $post_types
+     * @param array<string, mixed> $args
+     */
+    function register_taxonomy(string $name, array $post_types, array $args): void
+    {
+        $GLOBALS['wphx_events'][] = array(
+            'register_taxonomy' => $name,
+            'post_types' => $post_types,
+            'public' => $args['public'],
+            'hierarchical' => $args['hierarchical'],
+            'show_in_rest' => $args['show_in_rest'],
+            'show_admin_column' => $args['show_admin_column'],
+            'rewrite' => $args['rewrite'],
+            'labels' => count($args['labels']),
+            'name' => $args['labels']['name'],
+            'parent_item' => $args['labels']['parent_item'] ?? null,
+            'separate_items_with_commas' => $args['labels']['separate_items_with_commas'] ?? null,
+        );
+    }
+
+    function unregister_taxonomy(string $name): void
+    {
+        $GLOBALS['wphx_events'][] = array('unregister_taxonomy' => $name);
+    }
+
     function flush_rewrite_rules(): void
     {
         $GLOBALS['wphx_events'][] = array('flush_rewrite_rules' => true);
@@ -5867,6 +6117,23 @@ namespace {
         $call();
         return $GLOBALS['wphx_events'];
     };
+
+    // run-taxonomies.php: the bridge of a plugin whose only content is a taxonomy.
+    if (isset($wphx_taxonomies_only)) {
+        echo json_encode(array(
+            'registeredTaxonomies' => $events(static function (): void {
+                PrivateBridge::register_taxonomies();
+            }),
+            'activated' => $events(static function (): void {
+                PrivateBridge::activate_post_types();
+            }),
+            'deactivated' => $events(static function (): void {
+                PrivateBridge::deactivate_post_types();
+            }),
+            'methods' => get_class_methods(PrivateBridge::class),
+        ), JSON_UNESCAPED_SLASHES);
+        exit(0);
+    }
 
     $sanitize = static function (string $method, $value): array {
         $GLOBALS['wphx_reports'] = array();
@@ -5962,6 +6229,9 @@ namespace {
     );
 
     echo json_encode(array(
+        'registeredTaxonomies' => $events(static function (): void {
+            PrivateBridge::register_taxonomies();
+        }),
         'registered' => $events(static function (): void {
             PrivateBridge::register_post_types();
         }),
@@ -6036,10 +6306,52 @@ CONTENT_REGISTRATIONS = [
     # No editor feature: false, because WordPress gives an empty array title and editor.
     content_type("probe_note", True, False, "field-note", False, None, "Field notes", "Parent Field note:"),
 ]
+def content_taxonomy(name: str, post_types: list[str], hierarchical: bool, slug: str, plural: str, labels: int, parent: str | None,
+                     separate: str | None) -> dict[str, object]:
+    return {
+        "register_taxonomy": name,
+        "post_types": post_types,
+        "public": True,
+        "hierarchical": hierarchical,
+        "show_in_rest": True,
+        "show_admin_column": True,
+        "rewrite": {"slug": slug},
+        "labels": labels,
+        "name": plural,
+        "parent_item": parent,
+        "separate_items_with_commas": separate,
+    }
+
+
+# Each taxonomy with the post types it is attached to and the labels of its
+# kind: a hierarchical one has a parent and no "separate with commas" (18
+# labels), a flat one the reverse (19).
+CONTENT_TAXONOMIES = [
+    content_taxonomy("probe_topic", ["probe_task", "post"], True, "topic", "Topics", 18, "Parent Topic", None),
+    content_taxonomy("probe_label", ["probe_note"], False, "label", "Labels", 19, None, "Separate labels with commas"),
+]
+# A plugin with one taxonomy of core's posts and no post type: the
+# registration of the taxonomy, activation and deactivation, and no other
+# method.
+TAXONOMY_ONLY_TOPIC = content_taxonomy("probe_topic", ["post"], True, "topic", "Topics", 18, "Parent Topic", None)
+TAXONOMY_ONLY_BEHAVIOR = {
+    "registeredTaxonomies": [TAXONOMY_ONLY_TOPIC],
+    "activated": [TAXONOMY_ONLY_TOPIC, {"flush_rewrite_rules": True}],
+    "deactivated": [{"unregister_taxonomy": "probe_topic"}, {"flush_rewrite_rules": True}],
+    "methods": ["register_taxonomies", "activate_post_types", "deactivate_post_types"],
+}
 CONTENT_BEHAVIOR = {
+    "registeredTaxonomies": CONTENT_TAXONOMIES,
     "registered": CONTENT_REGISTRATIONS,
-    "activated": [*CONTENT_REGISTRATIONS, {"flush_rewrite_rules": True}],
-    "deactivated": [{"unregister_post_type": "probe_task"}, {"unregister_post_type": "probe_note"}, {"flush_rewrite_rules": True}],
+    # Taxonomies before post types, then the flush.
+    "activated": [*CONTENT_TAXONOMIES, *CONTENT_REGISTRATIONS, {"flush_rewrite_rules": True}],
+    "deactivated": [
+        {"unregister_post_type": "probe_task"},
+        {"unregister_post_type": "probe_note"},
+        {"unregister_taxonomy": "probe_topic"},
+        {"unregister_taxonomy": "probe_label"},
+        {"flush_rewrite_rules": True},
+    ],
     "sanitized": {
         "dueText": sanitized("soon", calls=["cleanDue(  soon )"]),
         "dueEmpty": sanitized("", calls=["cleanDue()"]),
@@ -6128,14 +6440,23 @@ def check_content_adapter(scratch: Path) -> None:
     expected = (PACKAGE / "test/content-adapter/expected/ContentAdapter.php.txt").read_text(encoding="utf-8")
     if printed.returncode != 0 or printed.stdout != expected:
         raise SystemExit(f"generated post type adapters differ from the reviewed PHP:\n{printed.stdout}{printed.stderr}")
-    bridge_source, separator, _registrations = printed.stdout.partition("}\n<?php")
+    bridge_source, separator, rest = printed.stdout.partition("}\n<?php")
     if not separator:
         raise SystemExit("post type adapter output has no registration file")
+    _, separator, taxonomy_only = rest.partition("// A plugin with a taxonomy and no post type\n\n")
+    taxonomy_bridge, _, _registrations = taxonomy_only.partition("}\n<?php")
+    if not separator:
+        raise SystemExit("post type adapter output has no plugin with a taxonomy only")
     adapters = scratch / "content-adapters"
     adapters.mkdir()
     (adapters / "PrivateBridge.php").write_text(bridge_source + "}\n", encoding="utf-8")
+    (adapters / "TaxonomyBridge.php").write_text(taxonomy_bridge + "}\n", encoding="utf-8")
     (adapters / "run-content.php").write_text(CONTENT_RUNNER, encoding="utf-8")
+    (adapters / "run-taxonomies.php").write_text(
+        "<?php\ndeclare(strict_types=1);\n$wphx_taxonomies_only = true;\nrequire __DIR__ . '/run-content.php';\n", encoding="utf-8"
+    )
     check_php_runs(adapters, ["run-content.php", "PrivateBridge.php"], CONTENT_BEHAVIOR, "generated post type adapters")
+    check_php_runs(adapters, ["run-taxonomies.php", "TaxonomyBridge.php"], TAXONOMY_ONLY_BEHAVIOR, "generated taxonomy adapters")
 
 
 def check_settings_adapter(scratch: Path) -> None:

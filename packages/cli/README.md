@@ -1749,7 +1749,7 @@ own names; the error message fills it in.
 | <a id="wphx7305"></a>`WPHX7305` | Two settings classes give one page slug. | Rename `{class}`, such as to `{name}`. |
 | <a id="wphx7306"></a>`WPHX7306` | A settings page has no `title`, and the plugin name, its title by default, is not text that a title can hold. | Give the page a title, such as `SettingsPage.of({class}, {title: "{text}"})`. |
 | <a id="wphx7307"></a>`WPHX7307` | Two settings pages have one title. | Give `{class}` another title, such as `title: "{text}"`. |
-| <a id="wphx7308"></a>`WPHX7308` | A settings page title, a field label or a post type's `singular` or `plural` is empty, has a space at one end, has more than 100 characters, or has a character other than an ASCII letter, a digit, a space or one of `. , : ; ! ? ( ) ' _ / -`. | Write it as `"{text}"`. |
+| <a id="wphx7308"></a>`WPHX7308` | A settings page title, a field label, or a post type's or taxonomy's `singular` or `plural` is empty, has a space at one end, has more than 100 characters, or has a character other than an ASCII letter, a digit, a space or one of `. , : ; ! ? ( ) ' _ / -`. | Write it as `"{text}"`. |
 | <a id="wphx7309"></a>`WPHX7309` | A settings page sets `load` but no `intro`, the only function that takes what `load` returns. | Remove `load`. |
 | <a id="wphx7310"></a>`WPHX7310` | A settings class shares its module with another type. | Move `{type}` into its own file, `{file}`. |
 | <a id="wphx7311"></a>`WPHX7311` | A settings class declares its own constructor. | Remove the constructor of `{class}`. |
@@ -1814,16 +1814,16 @@ own names; the error message fills it in.
 | <a id="wphx7863"></a>`WPHX7863` | A value in a translated text is neither a `String` nor an `Int`. | Convert `{value}` to a `String` or an `Int` in a local first, and write that local in the text. |
 | <a id="wphx7864"></a>`WPHX7864` | A static block's save view translates its text. | Make the text the default of a block attribute, and print that attribute in the save view. |
 | <a id="wphx7901"></a>`WPHX7901` | A test module's main type is not a class. | Declare `{module}` as a class with public static test functions. |
-| <a id="wphx7951"></a>`WPHX7951` | A post type class's name has a character other than a letter, or two capitals in a row. | Rename `{class}`, such as to `{name}`. |
+| <a id="wphx7951"></a>`WPHX7951` | A post type or taxonomy class's name has a character other than a letter, or two capitals in a row. | Rename `{class}`, such as to `{name}`. |
 | <a id="wphx7952"></a>`WPHX7952` | The post type name that a post type class gives has more than 20 characters, which WordPress refuses. | Add `name: "{name}"` to the post type, a name of at most 20 characters that starts with a prefix of your own. |
 | <a id="wphx7953"></a>`WPHX7953` | A post type's `name` is not a lowercase letter followed by at most 19 lowercase letters, digits and underscores. | Set `name` to `"{name}"`. |
-| <a id="wphx7954"></a>`WPHX7954` | A post type's name is a post type, a taxonomy, a query variable or the start of a REST route of WordPress itself. | Set `name` to `"{name}"`. |
+| <a id="wphx7954"></a>`WPHX7954` | A post type's or taxonomy's name is a post type, a taxonomy, a query variable or the start of a REST route of WordPress itself. | Set `name` to `"{name}"`. |
 | <a id="wphx7955"></a>`WPHX7955` | A post type class is listed twice in `postTypes`. | Remove the second `PostTypes.of({class})`. |
 | <a id="wphx7956"></a>`WPHX7956` | Two post types have one name. | Give `{class}` another name, such as `name: "{name}"`. |
-| <a id="wphx7957"></a>`WPHX7957` | The URL slug of a post type, its class name in kebab case, is one that WordPress itself or another post type of the plugin uses. | Rename `{class}`, such as to `{name}`. |
+| <a id="wphx7957"></a>`WPHX7957` | The URL slug of a post type or taxonomy, its class name in kebab case, is one that WordPress itself or another post type or taxonomy of the plugin uses. | Rename `{class}`, such as to `{name}`. |
 | <a id="wphx7958"></a>`WPHX7958` | A post type's `supports` is not an array literal of `PostTypeSupport` constants. | Write `supports` as an array literal, such as `{example}`. |
 | <a id="wphx7959"></a>`WPHX7959` | A post type's `supports` lists a feature twice. | Remove the second `{feature}`. |
-| <a id="wphx7960"></a>`WPHX7960` | A post type's `hierarchical` or `hasArchive` is not the literal `true` or `false`. | Write `{option}: true` or `{option}: false`. |
+| <a id="wphx7960"></a>`WPHX7960` | A post type's or taxonomy's `hierarchical` or `hasArchive` is not the literal `true` or `false`. | Write `{option}: true` or `{option}: false`. |
 | <a id="wphx7961"></a>`WPHX7961` | A post type's `menuIcon` is not the name of a Dashicons icon without `dashicons-`: lowercase words and digits joined by hyphens. | Set `menuIcon` to `"{icon}"`. |
 | <a id="wphx7962"></a>`WPHX7962` | A post meta field has metadata other than `@:label` and `@:key`. | Rename `{metadata}` to {choice}, or remove it. |
 | <a id="wphx7963"></a>`WPHX7963` | A post meta key is not an optional `_` and a lowercase letter followed by lowercase letters, digits and `_`, at most 255 characters in all. | Name the key of `{field}` with `@:key("{key}")`. |
@@ -1836,6 +1836,17 @@ own names; the error message fills it in.
 | <a id="wphx7970"></a>`WPHX7970` | A post type sets `sanitize` or `auth`, but its class has no fields. | Remove `{option}`. |
 | <a id="wphx7971"></a>`WPHX7971` | Two fields of a post type class have names that differ only in letter case, which the generated PHP cannot tell apart. | Rename `{field}` or `{other}` so that the names differ by more than letter case. |
 | <a id="wphx7972"></a>`WPHX7972` | A post type's `supports` names a feature that `PostTypeSupport` does not have. | Rename `{name}` to {choice}. |
+| <a id="wphx7973"></a>`WPHX7973` | The taxonomy name that a taxonomy class gives has more than 32 characters, which WordPress refuses. | Add `name: "{name}"` to the taxonomy, a name of at most 32 characters that starts with a prefix of your own. |
+| <a id="wphx7974"></a>`WPHX7974` | A taxonomy's `name` is not a lowercase letter followed by at most 31 lowercase letters, digits and underscores. | Set `name` to `"{name}"`. |
+| <a id="wphx7975"></a>`WPHX7975` | A taxonomy class is listed twice in `taxonomies`. | Remove the second `Taxonomies.of({class})`. |
+| <a id="wphx7976"></a>`WPHX7976` | A taxonomy has the name of another taxonomy or of a post type of the plugin. | Give `{class}` another name, such as `name: "{name}"`. |
+| <a id="wphx7977"></a>`WPHX7977` | A taxonomy class has fields, which would be term meta, and term meta is not supported yet. | Remove the fields of `{class}`. |
+| <a id="wphx7978"></a>`WPHX7978` | A taxonomy names no post type to attach to. | Add the post types, such as `postTypes: [{example}]`. |
+| <a id="wphx7979"></a>`WPHX7979` | A taxonomy's `postTypes` is not an array literal. | Write `postTypes` as an array literal, such as `postTypes: [{example}]`. |
+| <a id="wphx7980"></a>`WPHX7980` | A post type reference names a class that `postTypes` of `WordPress.plugin` does not declare. | Add `PostTypes.of({class})` to `postTypes`, or name {choice}. |
+| <a id="wphx7981"></a>`WPHX7981` | A post type reference is not a post type class of the plugin, `Post` or `Page`, written directly, not through a constant, a string or a type conversion. | Replace it with {choice}. |
+| <a id="wphx7982"></a>`WPHX7982` | A taxonomy's `postTypes` names one post type twice. | Remove the second `{postType}`. |
+| <a id="wphx7983"></a>`WPHX7983` | A sidebar's post type reference, or the `PostTypes.of` call of its post type, names the class by another name than its own, which the separately compiled editor script cannot match. | Replace {name} with `{class}`. |
 
 Retired codes: none.
 <!-- END plugin-error-codes -->
@@ -2986,7 +2997,10 @@ final class Site {
   the sidebar's content; the editor renders it as its own component, so it
   may call hooks. `title` is a literal string, translated with `__` and the
   plugin slug as the text domain, that heads the sidebar and labels its menu
-  entry. `postTypes` lists the post types whose editor shows the sidebar;
+  entry. `postTypes` lists the post types whose editor shows the sidebar,
+  each as a name in quotes, such as another plugin's type, or as a
+  [post type reference](#post-type-references-and-saved-posts): `Post`,
+  `Page` or a post type class of the plugin;
   without it, every block editor that loads the script shows it. The sidebar
   is registered with WordPress's editor plugin registry (`registerPlugin`
   from `@wordpress/plugins`) under the plugin slug and the view's class name
@@ -4167,8 +4181,9 @@ import there: `Title`, `Editor`, `Author`, `Thumbnail`, `Excerpt`,
 `hierarchical: true` lets a post have a parent, which the editor offers only
 with `PageAttributes`. `menuIcon` names a Dashicons icon without
 `dashicons-`; the name's shape is checked, not that the icon exists. The
-labels are all of WordPress 7.0's but `item_link_description`, which reads
-"A link to a post." in the navigation block.
+labels are every one of WordPress 7.0's that names the type, except
+`item_link_description`, which reads "A link to a post." in the navigation
+block.
 
 The generated plugin:
 
@@ -4261,7 +4276,7 @@ classes, options and callbacks ([Codes](#codes-of-the-compile-time-checks)).
 Limits: one type per class, public and in the REST API, with the
 capabilities of posts; meta of the plugin's own types only (none on `post`
 or `page`), single values of `String`, `Int` or `Bool` only, all in the REST
-API; no taxonomies yet (`wordpresshx-sdk-053`); no rewrite slug of your own;
+API; no rewrite slug of your own;
 no editor panel for meta; plugin code cannot read the posts or their meta
 yet (`wordpresshx-sdk-057`); uninstalling keeps the posts and their meta; a
 network-wide activation flushes the rewrite rules of the main site only.
@@ -4273,7 +4288,7 @@ runs them against stand-ins for the WordPress functions on PHP 7.4 and 8.4:
 every sanitize rule, a Haxe method's `Int` result outside the range, and the
 auth answers, also for user and post IDs that are not positive integers.
 `scripts/scaffold/test-plugin-content.py` builds a plugin with `wphx build`,
-refuses thirteen rewritten plans, installs it in WordPress 7.0 with pretty
+refuses thirteen rewritten plans about its post type, installs it in WordPress 7.0 with pretty
 permalinks and checks over HTTP: the registered type and meta, the stored
 rewrite rules, the REST schema, a contributor creating a task with meta
 through the REST API (the Haxe method trims the date), refusals for a
@@ -4287,6 +4302,149 @@ task's URL and the archive, writes with `add_post_meta` and
 callback when WordPress's filter asks it for five users and a visitor, with
 `$allowed` true and false, and that deactivation removes the type and its
 URLs.
+
+### Taxonomies
+
+A taxonomy is an empty class, listed in `taxonomies` with the post types
+whose posts its terms belong to:
+
+```haxe
+// src/task/board/Topic.hx
+@:structInit final class Topic {}
+
+// src/task/board/Label.hx
+@:structInit final class Label {}
+```
+
+```haxe
+WordPress.plugin({
+    postTypes: [PostTypes.of(Task)],
+    taxonomies: [
+        Taxonomies.of(Topic, {postTypes: [Task, Post], hierarchical: true}),
+        Taxonomies.of(Label, {postTypes: [Task]})
+    ]
+})
+```
+
+`postTypes` is required. It names each post type by its class in
+`postTypes`, or as `Post` or `Page`, the posts and pages of WordPress itself
+(`CorePostType`, which needs no import there), never as a string, so a
+renamed or removed post type class is a compile error here too. A
+hierarchical taxonomy has parent terms, as categories do; a flat one, the
+default, is like tags. The other options are `name`, `singular` and
+`plural`. What wphx derives:
+
+| Value | Rule | For `Topic` in `task-board` |
+| --- | --- | --- |
+| Taxonomy name | As for a post type: the option prefix, then the class name in snake case, at most 32 characters; `name` names another one | `task_board_topic` |
+| URL slug | The class name in kebab case, for each term's archive | `/topic/<term>/` |
+| Labels | Made from `singular` and `plural` as WordPress makes its own from "Category" and "Categories" for a hierarchical taxonomy, and from "Tag" and "Tags" for a flat one | "Topics", "Parent Topic", "Add Topic", and 15 more |
+
+WordPress stores the name with every term, so renaming the class, or the
+plugin slug, hides the existing terms unless `name` keeps the old one. The
+labels are every one of WordPress 7.0's that names the taxonomy, except
+`item_link_description`, which reads "A link to a category." or "A link to
+a tag." in the navigation block.
+
+The generated plugin:
+
+- registers each taxonomy with `register_taxonomy` on `init`, before the post
+  types: public, in the REST API, and with `show_admin_column`, which asks
+  WordPress for a column in the post list of each of its post types, also on
+  core's Posts list when the taxonomy names `Post`;
+- keeps WordPress's default capabilities: managing, editing and deleting
+  terms needs `manage_categories` (administrators and editors), assigning
+  them needs `edit_posts`. Through the REST API, creating a term of a
+  hierarchical taxonomy needs `manage_categories`, and of a flat one
+  `edit_posts`, so a contributor may add labels but not topics;
+- registers the taxonomies with the post types and flushes the rewrite
+  rules when the plugin is activated, and unregisters both and flushes
+  again when it is deactivated, as for the post types. An update does not
+  flush: after you add a taxonomy to an active plugin, deactivate and
+  activate it, or save Settings > Permalinks.
+
+These are compile errors at the line that causes them: a taxonomy class that
+is not a `@:structInit final class`, one with fields (which would be term
+meta), a class name with digits or two capitals in a row, a derived name
+longer than 32 characters, a `name` that is not a lowercase letter followed
+by lowercase letters, digits and `_`, a name that WordPress uses itself or
+that another taxonomy or a post type of the plugin has (WordPress gives each
+the query variable of its name), a URL slug that WordPress or another post
+type or taxonomy of the plugin uses, a class listed twice, no `postTypes`, a
+`postTypes` that is not an array literal, a post type that is not declared,
+a reference written as a string or another expression, and one post type
+named twice. The codes are `WPHX7973` to `WPHX7983`, `WPHX7951`, `WPHX7954`,
+`WPHX7957` and the shared ones for classes and options
+([Codes](#codes-of-the-compile-time-checks)).
+
+Limits: a taxonomy attaches only to the plugin's post types, `Post` and
+`Page`, so not to another plugin's type or to `attachment`; no term meta; no
+default term; the default capabilities only; no rewrite slug of your
+own, and a child term's URL does not include its parent; every taxonomy is
+public and in the REST API; plugin code cannot read terms; the block
+editor's term panels, the post list's column and the wp-admin term screens
+are not checked in a browser; uninstalling keeps the terms.
+
+`packages/cli/scripts/test-project-api.py` checks each compile error, the
+plan of a fixture with a hierarchical and a flat taxonomy against a
+hand-written one, and the generated registration against a reviewed copy and
+stand-ins for `register_taxonomy`. `scripts/scaffold/test-plugin-content.py`
+refuses seven rewritten plans about the taxonomies and checks in WordPress
+7.0: each taxonomy as `get_taxonomy` describes it (post types, rewrite,
+query variable, capabilities and labels), that `init` runs the taxonomies'
+registration before the post types', the stored rules of the term URLs, the
+taxonomy in the REST API, a contributor and a visitor refused a topic (403
+and 401), a subscriber and a visitor refused a label (403 and 401), an editor
+creating a topic and a child topic, a contributor creating a label and a
+task with a topic and a label, which read back, a core post with a topic and
+without the label field, the term archives on the public site, and that
+deactivation removes the taxonomies and their URLs.
+
+### Post type references and saved posts
+
+Where `WordPress.plugin` names a post type, it takes a post type reference:
+a class in `postTypes`, which stands for the post type's name, or `Post` or
+`Page`. A reference is checked where it is written: a class that is not
+declared as a post type, a string, or any other expression is a compile
+error (`WPHX7980`, `WPHX7981`). References name the post types of a taxonomy,
+the post types of an editor sidebar (which also takes names in quotes), and
+the post type of `PostTypes.saved`. The editor script reads a sidebar's
+references without typing them, by the class names that `postTypes` writes,
+so the server compile refuses a sidebar reference that the editor script
+would read as another post type or not find (`WPHX7983`): name the class by
+its own name, not an `import ... as` alias or a typedef, in `PostTypes.of`
+and in the sidebar. Code under `#if` that gives the two compiles different
+`postTypes` is not checked.
+
+`PostTypes.saved(Task)` is the action `save_post_task_board_task`, which
+WordPress runs after it saves a post of that type, a draft too (an autosave
+of a published post is a revision, which runs `save_post_revision`); its
+callback takes the post ID:
+
+```haxe
+hooks: [Hook.action(PostTypes.saved(Task), Tasks.onSave)]
+
+public static function onSave(postId:Int):Void { /* ... */ }
+```
+
+WordPress also passes the post and whether it was an update; the contract
+has only the post ID. In a save through the REST API, which the block editor
+uses, WordPress runs the action before it writes the request's terms and
+meta, so the callback reads them as they were before the save. A REST save's
+terms and meta are written when `rest_after_insert_<name>` fires; no typed
+hook for it exists yet. `PostTypes.saved(Post)` is core's `save_post_post`.
+It is an action, so `Hook.filter` refuses it (`WPHX7101`), and a callback
+whose first parameter is not an `Int` is a compile error, as for any hook
+contract. Outside `Hook.action` it is a compile error (`WPHX7025`).
+`scripts/scaffold/test-plugin-content.py` counts the saves of a request in
+such a callback and shows the count in the title: one when a contributor
+creates a task through the REST API, none for a core post.
+`packages/cli/scripts/test-editor-entry.py` checks that a sidebar with
+`postTypes: [Post, Product, Coupon]` is registered for `post`,
+`shop_product` and `shop_coupon_code` (the `name` of `Coupon`'s
+`PostTypes.of`),
+and `packages/cli/scripts/test-display-requests.py` hovers over `Post` in a
+taxonomy and over the callback of `PostTypes.saved`.
 
 ## Activation, deactivation and uninstall
 
@@ -4803,7 +4961,7 @@ offset or order options; and `wphx dev` with the API is untested.
 ## The plugin plan
 
 `WordPress.plugin` runs in the stock Haxe typing compile and writes what it
-collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v20`).
+collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v21`).
 `wphx` reads the plan, checks it again, and emits the PHP from it. The
 packaged compile-time API holds the shared parts, so the macro and the reader
 cannot drift apart:

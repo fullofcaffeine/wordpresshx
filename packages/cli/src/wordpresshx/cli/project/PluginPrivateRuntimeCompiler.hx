@@ -103,10 +103,10 @@ class PluginPrivateRuntimeCompiler {
 				result: null
 			});
 		}
-		// A plugin whose only Haxe-owned behavior is a settings page or a post type still
-		// compiles: the adapter's settings and post type methods ship with the private runtime.
-		if (callbacks.length == 0 && plan.settingsPages.length == 0 && plan.postTypes.length == 0) {
-			invalid("private PHP compilation requires at least one compiler-resolved hook callback, route handler, sanitize callback, settings page, or post type");
+		// A plugin whose only Haxe-owned behavior is a settings page, a post type or a taxonomy still
+		// compiles: the adapter's settings and content methods ship with the private runtime.
+		if (callbacks.length == 0 && plan.settingsPages.length == 0 && plan.postTypes.length == 0 && plan.taxonomies.length == 0) {
+			invalid("private PHP compilation requires at least one compiler-resolved hook callback, route handler, sanitize callback, settings page, post type, or taxonomy");
 		}
 		assertNoEntryShadow(context);
 		final identity = PluginPrivateRuntimeIdentity.derive(plan);

@@ -99,6 +99,7 @@ final class PrintAdapters {
 			routes: [],
 			settingsPages: [],
 			postTypes: [],
+			taxonomies: [],
 			blocks: [],
 			editor: [],
 			lifecycle: {

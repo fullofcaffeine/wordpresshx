@@ -490,7 +490,7 @@ final class PluginErrors {
 		"Give `{class}` another title, such as `title: \"{text}\"`");
 
 	public static final DisplayTextNotPlain = entry1("WPHX7308",
-		"A settings page title, a field label or a post type's `singular` or `plural` is empty, has a space at one end, has more than 100 characters, or has a character other than an ASCII letter, a digit, a space or one of `. , : ; ! ? ( ) ' _ / -`",
+		"A settings page title, a field label, or a post type's or taxonomy's `singular` or `plural` is empty, has a space at one end, has more than 100 characters, or has a character other than an ASCII letter, a digit, a space or one of `. , : ; ! ? ( ) ' _ / -`",
 		"Write it as `\"{text}\"`");
 
 	public static final LoadWithoutIntro = entry0("WPHX7309", "A settings page sets `load` but no `intro`, the only function that takes what `load` returns",
@@ -706,8 +706,8 @@ final class PluginErrors {
 		"Declare `{module}` as a class with public static test functions");
 
 	// WPHX7950-7999: post types and their post meta.
-	public static final PostTypeClassName = entry2("WPHX7951", "A post type class's name has a character other than a letter, or two capitals in a row",
-		"Rename `{class}`, such as to `{name}`");
+	public static final PostTypeClassName = entry2("WPHX7951",
+		"A post type or taxonomy class's name has a character other than a letter, or two capitals in a row", "Rename `{class}`, such as to `{name}`");
 
 	public static final PostTypeNameTooLong = entry1("WPHX7952",
 		"The post type name that a post type class gives has more than 20 characters, which WordPress refuses",
@@ -717,7 +717,8 @@ final class PluginErrors {
 		"A post type's `name` is not a lowercase letter followed by at most 19 lowercase letters, digits and underscores", "Set `name` to `\"{name}\"`");
 
 	public static final ReservedPostTypeName = entry1("WPHX7954",
-		"A post type's name is a post type, a taxonomy, a query variable or the start of a REST route of WordPress itself", "Set `name` to `\"{name}\"`");
+		"A post type's or taxonomy's name is a post type, a taxonomy, a query variable or the start of a REST route of WordPress itself",
+		"Set `name` to `\"{name}\"`");
 
 	public static final PostTypeListedTwice = entry1("WPHX7955", "A post type class is listed twice in `postTypes`",
 		"Remove the second `PostTypes.of({class})`");
@@ -725,7 +726,7 @@ final class PluginErrors {
 	public static final PostTypeNameTwice = entry2("WPHX7956", "Two post types have one name", "Give `{class}` another name, such as `name: \"{name}\"`");
 
 	public static final PostTypeSlugTaken = entry2("WPHX7957",
-		"The URL slug of a post type, its class name in kebab case, is one that WordPress itself or another post type of the plugin uses",
+		"The URL slug of a post type or taxonomy, its class name in kebab case, is one that WordPress itself or another post type or taxonomy of the plugin uses",
 		"Rename `{class}`, such as to `{name}`");
 
 	public static final SupportsNotListed = entry1("WPHX7958", "A post type's `supports` is not an array literal of `PostTypeSupport` constants",
@@ -733,8 +734,8 @@ final class PluginErrors {
 
 	public static final SupportTwice = entry1("WPHX7959", "A post type's `supports` lists a feature twice", "Remove the second `{feature}`");
 
-	public static final PostTypeFlagNotLiteral = entry1("WPHX7960", "A post type's `hierarchical` or `hasArchive` is not the literal `true` or `false`",
-		"Write `{option}: true` or `{option}: false`");
+	public static final PostTypeFlagNotLiteral = entry1("WPHX7960",
+		"A post type's or taxonomy's `hierarchical` or `hasArchive` is not the literal `true` or `false`", "Write `{option}: true` or `{option}: false`");
 
 	public static final InvalidMenuIcon = entry1("WPHX7961",
 		"A post type's `menuIcon` is not the name of a Dashicons icon without `dashicons-`: lowercase words and digits joined by hyphens",
@@ -775,6 +776,42 @@ final class PluginErrors {
 
 	public static final UnknownSupport = entry2("WPHX7972", "A post type's `supports` names a feature that `PostTypeSupport` does not have",
 		"Rename `{name}` to {choice}");
+
+	public static final TaxonomyNameTooLong = entry1("WPHX7973",
+		"The taxonomy name that a taxonomy class gives has more than 32 characters, which WordPress refuses",
+		"Add `name: \"{name}\"` to the taxonomy, a name of at most 32 characters that starts with a prefix of your own");
+
+	public static final InvalidTaxonomyName = entry1("WPHX7974",
+		"A taxonomy's `name` is not a lowercase letter followed by at most 31 lowercase letters, digits and underscores", "Set `name` to `\"{name}\"`");
+
+	public static final TaxonomyListedTwice = entry1("WPHX7975", "A taxonomy class is listed twice in `taxonomies`",
+		"Remove the second `Taxonomies.of({class})`");
+
+	public static final TaxonomyNameTwice = entry2("WPHX7976", "A taxonomy has the name of another taxonomy or of a post type of the plugin",
+		"Give `{class}` another name, such as `name: \"{name}\"`");
+
+	public static final TaxonomyFields = entry1("WPHX7977", "A taxonomy class has fields, which would be term meta, and term meta is not supported yet",
+		"Remove the fields of `{class}`");
+
+	public static final TaxonomyWithoutPostTypes = entry1("WPHX7978", "A taxonomy names no post type to attach to",
+		"Add the post types, such as `postTypes: [{example}]`");
+
+	public static final TaxonomyPostTypesNotList = entry1("WPHX7979", "A taxonomy's `postTypes` is not an array literal",
+		"Write `postTypes` as an array literal, such as `postTypes: [{example}]`");
+
+	public static final UnknownPostTypeReference = entry2("WPHX7980",
+		"A post type reference names a class that `postTypes` of `WordPress.plugin` does not declare",
+		"Add `PostTypes.of({class})` to `postTypes`, or name {choice}");
+
+	public static final PostTypeReferenceForm = entry1("WPHX7981",
+		"A post type reference is not a post type class of the plugin, `Post` or `Page`, written directly, not through a constant, a string or a type conversion",
+		"Replace it with {choice}");
+
+	public static final TaxonomyPostTypeTwice = entry1("WPHX7982", "A taxonomy's `postTypes` names one post type twice", "Remove the second `{postType}`");
+
+	public static final SidebarPostTypeAlias = entry2("WPHX7983",
+		"A sidebar's post type reference, or the `PostTypes.of` call of its post type, names the class by another name than its own, which the separately compiled editor script cannot match",
+		"Replace {name} with `{class}`");
 
 	static function entry0(code:String, summary:String, fix:String):PluginError0 {
 		final error = new PluginError0(code, summary, fix);

@@ -21,7 +21,11 @@ import wordpresshx.plan.PluginPlan;
 	methods sanitize, an `Int` that also needs `manage_options`, with a
 	negative default, and an `Int` that a typed Haxe method sanitizes.
 	`probe_note` is hierarchical, supports no editor feature and has no
-	meta.
+	meta. The taxonomy `probe_topic` is hierarchical and attached to
+	`probe_task` and core's posts, and `probe_label` is flat and attached to
+	`probe_note`. Then the same for a plugin whose only content is the
+	taxonomy `probe_topic`, attached to core's posts. After each, the
+	methods' signatures for the private runtime manifest.
 **/
 final class PrintContent {
 	static function main():Void {
@@ -58,7 +62,68 @@ final class PrintContent {
 			meta: [],
 			location: range("src/probe/Site.hx", 10, 4, 10, 60)
 		};
-		final plan:PluginPlan = {
+		final topic:PluginTaxonomy = {
+			className: "probe.Topic",
+			name: "probe_topic",
+			namedTaxonomy: true,
+			slug: "topic",
+			singular: "Topic",
+			plural: "Topics",
+			postTypes: ["probe_task", "post"],
+			hierarchical: true,
+			location: range("src/probe/Site.hx", 11, 4, 11, 70)
+		};
+		final label:PluginTaxonomy = {
+			className: "probe.Label",
+			name: "probe_label",
+			namedTaxonomy: true,
+			slug: "label",
+			singular: "Label",
+			plural: "Labels",
+			postTypes: ["probe_note"],
+			hierarchical: false,
+			location: range("src/probe/Site.hx", 12, 4, 12, 60)
+		};
+		print(probePlan([task, note], [topic, label]));
+		// A plugin with a taxonomy of core's posts and no post type of its own.
+		Sys.print("\n// A plugin with a taxonomy and no post type\n\n");
+		print(probePlan([], [
+			{
+				className: topic.className,
+				name: topic.name,
+				namedTaxonomy: topic.namedTaxonomy,
+				slug: topic.slug,
+				singular: topic.singular,
+				plural: topic.plural,
+				postTypes: ["post"],
+				hierarchical: topic.hierarchical,
+				location: topic.location
+			}
+		]));
+	}
+
+	/** The adapter methods of `plan` in PrivateBridge.php, its registrations in register-adapters.php, and its manifest signatures. */
+	static function print(plan:PluginPlan):Void {
+		final privateClass = (className:String) -> "Stock\\" + className.split(".").join("\\");
+		final bridge = new PhpClass(PhpClassKindClass, PhpIdentifier.named("PrivateBridge"), PhpSourceRange.at("src/probe/Site.hx", 1, 1, 1, 2), null, [],
+			PluginHookAdapter.reportingProperties(plan), PluginContentAdapter.methods(plan, privateClass));
+		final printer = new WordPressPhpPrinter();
+		Sys.print(printer.print(new PhpFile("includes/PrivateBridge.php", PluginPhpTarget.namespace(plan), true, [PhpClassDeclaration(bridge)])).source);
+		final registrations:Array<PhpStmt> = [
+			for (registration in PluginContentAdapter.registrations(plan))
+				PhpExprStmt(PhpFunctionCall("\\add_action", [
+					PhpString(registration.hookName),
+					PhpCallableArray(PhpClassConst("\\Acme\\Probe\\PrivateBridge", "class"), registration.callback),
+					PhpInt(registration.priority),
+					PhpInt(registration.acceptedArgs)
+				]))
+		];
+		Sys.print(printer.print(new PhpFile("includes/register-adapters.php", null, true, [], registrations)).source);
+		Sys.print("// signatures: " + PluginContentAdapter.signatures(plan).join(", ") + "\n");
+	}
+
+	static function probePlan(postTypes:Array<PluginPostType>, taxonomies:Array<PluginTaxonomy>):PluginPlan {
+		return {
 			slug: "probe-plugin",
 			profile: "wp70-release",
 			name: "Probe Plugin",
@@ -75,7 +140,8 @@ final class PrintContent {
 			hooks: [],
 			routes: [],
 			settingsPages: [],
-			postTypes: [task, note],
+			postTypes: postTypes,
+			taxonomies: taxonomies,
 			blocks: [],
 			editor: [],
 			lifecycle: {
@@ -85,21 +151,6 @@ final class PrintContent {
 				keepDataOnUninstall: false
 			}
 		};
-		final privateClass = (className:String) -> "Stock\\" + className.split(".").join("\\");
-		final bridge = new PhpClass(PhpClassKindClass, PhpIdentifier.named("PrivateBridge"), PhpSourceRange.at("src/probe/Site.hx", 1, 1, 1, 2), null, [],
-			PluginHookAdapter.reportingProperties(plan), PluginContentAdapter.methods(plan, privateClass));
-		final printer = new WordPressPhpPrinter();
-		Sys.print(printer.print(new PhpFile("includes/PrivateBridge.php", PluginPhpTarget.namespace(plan), true, [PhpClassDeclaration(bridge)])).source);
-		final registrations:Array<PhpStmt> = [
-			for (registration in PluginContentAdapter.registrations(plan))
-				PhpExprStmt(PhpFunctionCall("\\add_action", [
-					PhpString(registration.hookName),
-					PhpCallableArray(PhpClassConst("\\Acme\\Probe\\PrivateBridge", "class"), registration.callback),
-					PhpInt(registration.priority),
-					PhpInt(registration.acceptedArgs)
-				]))
-		];
-		Sys.print(printer.print(new PhpFile("includes/register-adapters.php", null, true, [], registrations)).source);
 	}
 
 	static function callback(method:String, type:PluginHookValue, line:Int):PluginHookCallback {

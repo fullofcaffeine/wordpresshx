@@ -13,4 +13,6 @@ final class Orders {
 	public static function count():Int {
 		return Posts.query({limit: 5}).length;
 	}
+
+	public static function productSaved(postId:Int):Void {}
 }

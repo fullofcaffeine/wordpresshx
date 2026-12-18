@@ -715,6 +715,82 @@ final class PluginPlanRules {
 		]);
 	}
 
+	/** The longest taxonomy name that WordPress registers. */
+	public static inline final MAX_TAXONOMY = 32;
+
+	static final TAXONOMY = ~/^[a-z][a-z0-9_]*$/;
+
+	/** A taxonomy name as `register_taxonomy` accepts it, kept to what a PHP identifier can hold: a lowercase letter, then lowercase letters, digits or underscores, at most 32 in all. */
+	public static function validTaxonomy(value:String):Bool {
+		return whole(TAXONOMY, value) && value.length <= MAX_TAXONOMY;
+	}
+
+	/** The taxonomy name that a taxonomy class gives when its declaration names none: as for a post type class, such as `task_board_topic`. */
+	public static function taxonomyName(pluginSlug:String, className:String):String {
+		return postTypeName(pluginSlug, className);
+	}
+
+	/**
+		The post types of WordPress itself that a taxonomy or a sidebar may
+		name: the values of `CorePostType`, which the macro types. The plan
+		reader runs without the macro API, so it keeps this list; change both
+		together.
+	**/
+	public static final CORE_POST_TYPE_REFERENCES = ["post", "page"];
+
+	/**
+		The labels of a taxonomy, keyed as `register_taxonomy` names them, in
+		the order of WordPress 7.0's `WP_Taxonomy::get_default_labels`: each
+		one that names the taxonomy, made from `singular` and `plural` as core
+		makes its own from "Category" and "Categories" for a hierarchical
+		taxonomy, and from "Tag" and "Tags" for a flat one.
+	**/
+	public static function taxonomyLabels(singular:String, plural:String, hierarchical:Bool):Array<{key:String, text:String}> {
+		final one = inSentence(singular);
+		final many = inSentence(plural);
+		final labels = [
+			{key: "name", text: plural},
+			{key: "singular_name", text: singular},
+			{key: "search_items", text: "Search " + plural}
+		];
+		if (!hierarchical) {
+			labels.push({key: "popular_items", text: "Popular " + plural});
+		}
+		labels.push({key: "all_items", text: "All " + plural});
+		if (hierarchical) {
+			labels.push({key: "parent_item", text: "Parent " + singular});
+			labels.push({key: "parent_item_colon", text: "Parent " + singular + ":"});
+		}
+		for (label in [
+			{key: "edit_item", text: "Edit " + singular},
+			{key: "view_item", text: "View " + singular},
+			{key: "update_item", text: "Update " + singular},
+			{key: "add_new_item", text: "Add " + singular},
+			{key: "new_item_name", text: "New " + singular + " Name"}
+		]) {
+			labels.push(label);
+		}
+		if (!hierarchical) {
+			labels.push({key: "separate_items_with_commas", text: "Separate " + many + " with commas"});
+			labels.push({key: "add_or_remove_items", text: "Add or remove " + many});
+			labels.push({key: "choose_from_most_used", text: "Choose from the most used " + many});
+		}
+		labels.push({key: "not_found", text: "No " + many + " found."});
+		labels.push({key: "no_terms", text: "No " + many});
+		if (hierarchical) {
+			labels.push({key: "filter_by_item", text: "Filter by " + one});
+		}
+		for (label in [
+			{key: "items_list_navigation", text: plural + " list navigation"},
+			{key: "items_list", text: plural + " list"},
+			{key: "back_to_items", text: "&larr; Go to " + plural},
+			{key: "item_link", text: singular + " Link"}
+		]) {
+			labels.push(label);
+		}
+		return labels;
+	}
+
 	/** `text` inside a sentence: each word that is one capital and then lowercase letters, in lowercase. */
 	static function inSentence(text:String):String {
 		return [

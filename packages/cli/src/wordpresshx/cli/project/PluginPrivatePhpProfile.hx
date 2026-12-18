@@ -167,10 +167,16 @@ class PluginPrivatePhpProfile {
 		// until after its deactivation callback.
 		final postTypeMethods = PhpTargetRules.postTypeRegistrationMethods();
 		final registrations = [
-			{method: plan.postTypes.length == 0 ? null : postTypeMethods[1], register: "register_activation_hook"},
+			{
+				method: plan.postTypes.length == 0 && plan.taxonomies.length == 0 ? null : postTypeMethods[1],
+				register: "register_activation_hook"
+			},
 			{method: plan.lifecycle.activate == null ? null : plan.lifecycle.activate.methodName, register: "register_activation_hook"},
 			{method: plan.lifecycle.deactivate == null ? null : plan.lifecycle.deactivate.methodName, register: "register_deactivation_hook"},
-			{method: plan.postTypes.length == 0 ? null : postTypeMethods[2], register: "register_deactivation_hook"}
+			{
+				method: plan.postTypes.length == 0 && plan.taxonomies.length == 0 ? null : postTypeMethods[2],
+				register: "register_deactivation_hook"
+			}
 		];
 		for (registration in registrations) {
 			final method = registration.method;

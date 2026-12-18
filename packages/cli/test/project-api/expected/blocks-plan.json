@@ -353,7 +353,7 @@
   "postTypes": [],
   "profile": "wp70-release",
   "routes": [],
-  "schema": "wordpress-hx.plugin-plan.v20",
+  "schema": "wordpress-hx.plugin-plan.v21",
   "settingsPages": [
     {
       "capability": "manage_options",
@@ -392,6 +392,7 @@
   "sourcePath": "src/fixture/blocks/Site.hx",
   "startColumn": 35,
   "startLine": 23,
+  "taxonomies": [],
   "updateUri": "false",
   "version": "0.0.0"
 }

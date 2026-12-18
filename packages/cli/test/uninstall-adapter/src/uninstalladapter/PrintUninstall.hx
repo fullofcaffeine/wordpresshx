@@ -61,6 +61,7 @@ final class PrintUninstall {
 			routes: [],
 			settingsPages: pages,
 			postTypes: [],
+			taxonomies: [],
 			blocks: [],
 			editor: [],
 			lifecycle: {

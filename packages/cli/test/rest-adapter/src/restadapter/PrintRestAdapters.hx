@@ -341,6 +341,7 @@ final class PrintRestAdapters {
 			routes: routes,
 			settingsPages: [],
 			postTypes: [],
+			taxonomies: [],
 			blocks: [],
 			editor: [],
 			lifecycle: {
