@@ -10,6 +10,12 @@ import wordpresshx.cli.NodeGlobals;
 import wordpresshx.cli.Sha256Digest;
 import wordpresshx.cli.closedjson.JsonValue;
 
+/** An effective input file as a read of the inputs saw it. */
+private typedef ReadFile = {
+	final sha256:String;
+	final byteLength:Int;
+}
+
 private typedef WatchRule = {
 	final path:String;
 	final includes:Array<String>;
@@ -55,7 +61,7 @@ class WatchGraph {
 		saw it, when that read succeeded (`refresh` with `justRead`); empty
 		from the start of a read until it has succeeded.
 	**/
-	var readDigests:Map<String, String> = [];
+	var readDigests:Map<String, ReadFile> = [];
 
 	final pollers:Map<String, Stats->Stats->Void> = [];
 	var rules:Array<WatchRule> = [];
@@ -91,10 +97,12 @@ class WatchGraph {
 			return false;
 		}
 		if (justRead) {
-			final digests:Map<String, String> = [];
+			final digests:Map<String, ReadFile> = [];
 			for (value in ProjectContract.array(context.effectiveInputs, "files", "effective inputs")) {
-				digests.set(Path.resolve(root, ProjectContract.string(value, "path", "effective input file")),
-					ProjectContract.string(value, "sha256", "effective input file"));
+				digests.set(Path.resolve(root, ProjectContract.string(value, "path", "effective input file")), {
+					sha256: ProjectContract.string(value, "sha256", "effective input file"),
+					byteLength: ProjectContract.integer(value, "byteLength", "effective input file")
+				});
 			}
 			readDigests = digests;
 		}
@@ -153,14 +161,26 @@ class WatchGraph {
 		fseventsd for a save that the file-time check already had built would
 		otherwise report that save a second time. The bytes decide, not the
 		file times, which can be as coarse as a second or two on some file
-		systems (HFS+, FAT, network mounts).
+		systems (HFS+, FAT, network mounts); a file of another size is new
+		without being read.
 	**/
 	function alreadyRead(absolute:String):Bool {
 		final known = readDigests.get(absolute);
 		if (known == null) {
 			return false;
 		}
-		return try Sha256Digest.ofBytes(Fs.readFileSync(absolute)) == known catch (_:haxe.Exception) false;
+		return try Fs.statSync(absolute).size == known.byteLength
+			&& Sha256Digest.ofBytes(Fs.readFileSync(absolute)) == known.sha256 catch (_:haxe.Exception) false;
+	}
+
+	/** The next check, CHECK_INTERVAL_MS after this one ends, so that a slow check on a large project is not run back to back. */
+	function scheduleCheck():Void {
+		checkTimer = Timer.delay(() -> {
+			checkTimes();
+			if (!closed) {
+				scheduleCheck();
+			}
+		}, CHECK_INTERVAL_MS);
 	}
 
 	/**
@@ -180,18 +200,8 @@ class WatchGraph {
 		one does for each change that `fs.watch` reports: so the check does not
 		race a watcher that works, and finds each lost save within about two
 		intervals. `wphx dev` then reads the inputs and builds them only when
-		they differ from the live generation's.
+		they differ from the inputs of the last build.
 	**/
-	/** The next check, CHECK_INTERVAL_MS after this one ends, so that a slow check on a large project is not run back to back. */
-	function scheduleCheck():Void {
-		checkTimer = Timer.delay(() -> {
-			checkTimes();
-			if (!closed) {
-				scheduleCheck();
-			}
-		}, CHECK_INTERVAL_MS);
-	}
-
 	function checkTimes():Void {
 		if (closed) {
 			return;
@@ -523,6 +533,10 @@ class WatchGraph {
 				}
 			});
 			watcher.on(FSWatcherEvent.Error, error -> {
+				if (closed) {
+					// Shutting down: the subscription is left to the process's exit (close).
+					return;
+				}
 				watcher.close();
 				watchers.remove(absolute);
 				onProblem(error.message);

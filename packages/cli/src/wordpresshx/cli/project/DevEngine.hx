@@ -185,7 +185,8 @@ class DevEngine {
 	function activateWatcher(attempt:ProjectContext, next:Void->Void):Void {
 		var subscribed = false;
 		try {
-			subscribed = watcher.refresh(attempt, true);
+			// `attempt` was read before the build, not just now: no digests, so no event counts as old news until the next read.
+			subscribed = watcher.refresh(attempt, false);
 		} catch (_:Exception) {
 			watcherProblem("could not subscribe to the complete effective-input graph");
 		}

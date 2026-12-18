@@ -62,12 +62,14 @@ that `watch-ready` waits for the event check.
 7. A module that drops every event of the source folder, as if fseventsd
    never delivered them: a comment saved there long after `watch-ready` is
    still built once, as in 1.
-8. In the same session, a new folder in the source folder with a new module:
-   a `change-detected` that names the module, then `build-published`.
+8. In the same session, a new folder in the source folder and, once `wphx
+   dev` subscribed to it, a new module in it: a `change-detected` that names
+   the module, then `build-published`.
 9. With the same module, a comment saved long after `watch-ready` is built
    once, as in 1; then the module reports the save's event, late, as
-   fseventsd does under load: no second `change-detected` names the file
-   within the next 3 s.
+   fseventsd does under load, in the same turn as an event about a file that
+   does not exist: the `change-detected` of that file does not name the
+   saved one.
 """
 
 from __future__ import annotations
@@ -94,9 +96,8 @@ GAP_MS = 5000
 SAVE_AFTER_READY_S = 2.5
 # Far longer than the gap and a comment-only build; a lost save never arrives.
 EVENT_TIMEOUT_S = 60.0
-# Case 9: how long after the stand-in's late event a second report would have shown (wphx dev reports a change 0.1 s
-# after its event).
-LATE_QUIET_S = 3.0
+# Case 9: a file that does not exist, whose late event comes with Kitchen.hx's.
+SENTINEL = "Sentinel.hx"
 # Case 8: a module in a new folder of the source folder.
 FRESH = str(SOURCE / "fresh" / "Fresh.hx")
 # The directory in which wphx dev checks that its subscriptions report events (WatchGraph).
@@ -352,11 +353,19 @@ def main() -> None:
                 print(f"  change-detected {session.arrivals[index] - started:.1f} s after the save", flush=True)
                 built_once(name, before)
 
-            # A new folder inside the source folder, with a new module: no event reports either.
+            # A new folder inside the source folder, then a new module in it: no event reports either. The module is
+            # written once wphx dev has subscribed to the folder, which it found by the folder's time alone; the
+            # module then changes no time that wphx dev checked before.
             name = "a new module in a new folder, whose file events never come, is built"
-            before = len(session.events)
             fresh = project / SOURCE / "fresh"
             fresh.mkdir()
+            line = f"watch {fresh}"
+            deadline = time.monotonic() + EVENT_TIMEOUT_S
+            while line not in log.read_text(encoding="utf-8").splitlines():
+                if time.monotonic() > deadline or session.process.poll() is not None:
+                    raise SystemExit(f"wphx dev did not subscribe to {fresh.name} within {EVENT_TIMEOUT_S:.0f} s")
+                time.sleep(0.05)
+            before = len(session.events)
             warm.write(fresh / "Fresh.hx", "package watch.start.fresh;\n\nfinal class Fresh {}\n")
             try:
                 found = session.wait_for(
@@ -386,24 +395,35 @@ def main() -> None:
                 check(name, [f"no change-detected named {EDITED} within {EVENT_TIMEOUT_S:.0f} s"])
             else:
                 built_once(name, before)
-                # Now the stand-in reports the save's event, as fseventsd does seconds late under load; it must not be
-                # reported as a second change.
-                requests.write_text(f"{SOURCE.as_posix()}\t{kitchen.name}\n", encoding="utf-8")
-                deadline = time.monotonic() + EVENT_TIMEOUT_S
-                while f"delivered {kitchen.name}" not in log.read_text(encoding="utf-8").splitlines():
-                    if time.monotonic() > deadline or session.process.poll() is not None:
-                        raise SystemExit("the stand-in did not deliver the late event")
-                    time.sleep(0.05)
-                time.sleep(LATE_QUIET_S)
-                again = [
-                    value
-                    for value in session.events[index + 1 :]
-                    if value.get("event") == "change-detected" and EDITED in value.get("payload", {}).get("changedPaths", [])
-                ]
-                check(
-                    "the late event of a save that was already built is not reported again",
-                    [] if not again else [f"reported again: {again}"],
-                )
+                # Now the stand-in reports the save's event, as fseventsd does seconds late under load, together with an
+                # event about a file that does not exist. Both reach wphx dev in the same turn, so the second one's
+                # change-detected would also name Kitchen.hx unless that event is dropped as old news.
+                # Renamed into place: the stand-in reads and removes the file as soon as it exists.
+                partial = requests.with_name(requests.name + ".partial")
+                partial.write_text(f"{SOURCE.as_posix()}\t{kitchen.name}\n{SOURCE.as_posix()}\t{SENTINEL}\n", encoding="utf-8")
+                os.replace(partial, requests)
+                after = len(session.events)
+                sentinel = str(SOURCE / SENTINEL)
+                try:
+                    reported = session.wait_for(
+                        lambda value: value.get("event") == "change-detected" and sentinel in value.get("payload", {}).get("changedPaths", []),
+                        after,
+                        EVENT_TIMEOUT_S,
+                    )
+                except SystemExit:
+                    if session.process.poll() is not None:
+                        raise
+                    check("the late event of a save that was already built is not reported again", [f"no change-detected named {sentinel}"])
+                else:
+                    again = [
+                        value
+                        for value in session.events[after : reported + 1]
+                        if value.get("event") == "change-detected" and EDITED in value.get("payload", {}).get("changedPaths", [])
+                    ]
+                    check(
+                        "the late event of a save that was already built is not reported again",
+                        [] if not again else [f"reported again: {again}"],
+                    )
         finally:
             stopped("then Ctrl-C stops wphx dev and removes its event check directory", session)
     if failures:

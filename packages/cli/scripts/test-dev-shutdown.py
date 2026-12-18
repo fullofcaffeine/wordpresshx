@@ -56,9 +56,15 @@ Expected results, written by hand:
    each of the 17 subscriptions of a new plugin, so a shutdown that closed
    them one by one took minutes at worst, and a test that gave up on it
    killed wphx dev before its compile server was stopped. A Node `--import`
-   module makes each `close` block for 2 s on any system: `wphx dev` exits
-   130 within 15 s, the last event is command-completed, and its server,
-   its lease and its directories are gone.
+   module makes each `close` called from JavaScript block for 2 s:
+   `wphx dev` exits 130 within 15 s, the last event is command-completed,
+   and its server, its lease and its directories are gone. This test runs
+   outside Windows only, as the whole script does; on Windows `wphx dev`
+   still closes each subscription, which is cheap there. It does not cover
+   Node's own closing of the handles when a process ends by itself, which on
+   macOS costs as much and which `wphx dev` skips by ending with
+   `process.exit`; that was measured by hand (0.17 s instead of 7.4 s for 17
+   subscriptions).
 
 At the end the test stops every process it started that still runs.
 """
