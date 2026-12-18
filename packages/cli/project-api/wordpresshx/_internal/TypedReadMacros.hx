@@ -25,8 +25,11 @@ private enum ReadType {
 		meta. The name is empty where this compile does not know it yet: a
 		compile that types the read before `WordPress.plugin` checks the
 		declaration after typing, and only the private compile writes PHP.
+		The meta is null for a class that cannot be a post type class, read
+		before the declaration: the check after typing then reports it, as
+		not declared or by the declaration's own error.
 	**/
-	PluginType(reference:Ref<ClassType>, className:String, name:String, meta:Array<PluginPostMeta>);
+	PluginType(reference:Ref<ClassType>, className:String, name:String, meta:Null<Array<PluginPostMeta>>);
 }
 
 /** The post types and taxonomies a compile knows: those `WordPress.plugin` collected, or those of the plan in the private compile. */
@@ -340,7 +343,7 @@ final class TypedReadMacros {
 			defer(later -> {
 				requirePostType(later, className, written, subject, position);
 			});
-			return PluginType(reference, className, "", fieldTypes(owner, className, written, subject, position));
+			return PluginType(reference, className, "", fieldTypes(owner));
 		}
 		final declared = requirePostType(known, className, written, subject, position);
 		final slug = WordPress.requiredDefine("wordpress-hx-project-id", position);
@@ -355,17 +358,19 @@ final class TypedReadMacros {
 		The post meta of a class that the compile cannot check against its
 		declaration yet, for the expansion's types only: each field with the
 		type of its value and an empty key and default, which only the private
-		compile, which knows the declaration, writes into PHP. A class that is
-		not a final `@:structInit` class of `public final` `String`, `Int` and
-		`Bool` fields is no post type class, so the declaration cannot name it.
+		compile, which knows the declaration, writes into PHP. Null for a
+		class that is not a final `@:structInit` class of `String`, `Int` and
+		`Bool` fields: no post type class has that shape, and the check after
+		typing reports it, as not declared, or with the error that its
+		declaration gives.
 	**/
-	static function fieldTypes(owner:ClassType, className:String, written:String, subject:String, position:Position):Array<PluginPostMeta> {
+	static function fieldTypes(owner:ClassType):Null<Array<PluginPostMeta>> {
 		if (owner.isExtern
 			|| owner.isInterface
 			|| !owner.isFinal
 			|| !owner.meta.has(":structInit")
 			|| owner.statics.get().length > 0) {
-			unknownPostType(className, written, subject, position);
+			return null;
 		}
 		final meta:Array<PluginPostMeta> = [];
 		for (field in owner.fields.get()) {
@@ -373,7 +378,7 @@ final class TypedReadMacros {
 				case [FVar(_, _), TInst(_.get() => {pack: [], name: "String"}, [])]: StringMeta("");
 				case [FVar(_, _), TAbstract(_.get() => {pack: [], name: "Int"}, [])]: IntMeta(0);
 				case [FVar(_, _), TAbstract(_.get() => {pack: [], name: "Bool"}, [])]: BoolMeta(false);
-				case _: unknownPostType(className, written, subject, position);
+				case _: return null;
 			};
 			meta.push({
 				field: field.name,
@@ -507,7 +512,12 @@ final class TypedReadMacros {
 	}
 
 	/** The function that builds a post's meta, an instance of the post type class, from the post id. */
-	static function metaReader(reference:Ref<ClassType>, meta:Array<PluginPostMeta>, position:Position):Expr {
+	static function metaReader(reference:Ref<ClassType>, meta:Null<Array<PluginPostMeta>>, position:Position):Expr {
+		final ownerType = Context.toComplexType(TInst(reference, []));
+		if (meta == null) {
+			// A class that cannot be a post type class, whose check after typing fails the compile.
+			return macro @:pos(position) (postId:Int) -> (throw new haxe.exceptions.NotImplementedException("not a post type class"):$ownerType);
+		}
 		final fields:Array<ObjectField> = [
 			for (field in meta)
 				{
@@ -520,7 +530,6 @@ final class TypedReadMacros {
 				}
 		];
 		final record = {expr: EObjectDecl(fields), pos: position};
-		final ownerType = Context.toComplexType(TInst(reference, []));
 		return macro @:pos(position) (postId:Int) -> ($record : $ownerType);
 	}
 
@@ -583,6 +592,12 @@ final class TypedReadMacros {
 		}
 		final meta = switch type {
 			case CoreType(_) | CoreRecord: [];
+			case PluginType(_, _, _, null):
+				// A class that cannot be a post type class: the check after typing fails the compile, so only the values are typed.
+				return macro {
+					$filter;
+					null;
+				};
 			case PluginType(_, _, _, meta): meta;
 		};
 		final shownType = switch type {

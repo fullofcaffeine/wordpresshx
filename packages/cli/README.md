@@ -5088,9 +5088,9 @@ What WordPress may return, and what plugin code gets:
   another type or with a status outside `PostStatus`, one the user may not
   read, or an id below 1. A list that matches nothing is `{posts: [],
   total: 0, pages: 0}`. `Terms.forPost` gives `[]` for a post without terms,
-  and null when WordPress answers an error (`WP_Error`), such as a taxonomy
-  read before `init` registers it, or when the post is no longer one that
-  `find` returns.
+  and null while the taxonomy is not registered (before `init`), when
+  WordPress answers an error (`WP_Error`), or when the post is no longer one
+  that `find` returns.
 - **Before `init`.** The generated plugin registers its post types and
   taxonomies on `init`. Until then, as in a callback of `plugins_loaded` or
   `after_setup_theme`, `find` gives null, and a list of the post type, or
@@ -5120,7 +5120,8 @@ What WordPress may return, and what plugin code gets:
   as the field's default, so a value stored before the plugin was active in
   another form, such as `'yes'` or `'042'`, reads as the default; it does not
   match a `meta` filter for the default, which compares stored forms. Core
-  REST casts such a value instead (`'yes'` is true there, `'042'` is 42).
+  REST answers such a value differently: `'042'` as 42, and `'yes'`, which
+  is no boolean to it, as null.
   With two rows for one key, the read takes the first and the filter
   matches either.
 - **The caches.** The reads use WordPress's own query, post and meta caches:
@@ -5135,7 +5136,8 @@ takes the names that the generated registration uses from the plan, and
 refuses a plan whose meta fields, keys, types or defaults differ from the
 class's (`WPHX7005`). Each call expands to a private function of
 `wordpresshx.api._internal` with those names, which only the expansion
-reaches, so no call skips the checks. Its PHP backend (`PhpTypedReads`)
+reaches, so no call skips the checks; the PHP backend's functions are
+private to it as well. The PHP backend (`PhpTypedReads`)
 builds the array above and narrows every value WordPress returns, as
 `Posts` does; on other targets, and in the browser script's compile, a read
 throws, as the rest of the API does. The plan is not changed.

@@ -521,7 +521,7 @@ def check_reads(site, rest: Rest, seed: dict[str, object]) -> int:
             require(answer == expected, f"/tasks/{title} as {login}:\n  actual:   {answer!r}\n  expected: {expected!r}")
         answers[(title, login)] = answer
     # The same posts through core's own REST API, an independent reader: the id, status, slug, link,
-    # date_gmt and meta agree. Not Epsilon, whose "yes" and "042" core REST casts (to true and 42)
+    # date_gmt and meta agree. Not Epsilon, whose "yes" and "042" core REST answers otherwise (below)
     # where the typed read gives the defaults.
     for title, login in (
         ("Alpha", "visitor"),
@@ -547,6 +547,15 @@ def check_reads(site, rest: Rest, seed: dict[str, object]) -> int:
             "pinned": core["meta"]["task_pinned"],
         }
         require(seen == {key: typed[key] for key in seen}, f"{title} as {login}: core REST gives {seen!r}, the typed read {typed!r}")
+    # Core REST validates a value against the field's schema, then converts it
+    # (WP_REST_Meta_Fields::prepare_value): '042' is the integer 42, 'yes' is no boolean (rest_is_boolean)
+    # and gives null. Both read as the defaults, false and 1, with the typed read.
+    status, core, _headers = rest.core(f"/wp/v2/task_board_task/{ids['Epsilon']}", "visitor")
+    require(
+        status == 200 and {key: core["meta"][key] for key in ("_task_board_due", "_task_board_done", "_task_board_estimate")}
+        == {"_task_board_due": "Tuesday", "_task_board_done": None, "_task_board_estimate": 42},
+        f"core REST of Epsilon: {status} {core!r}",
+    )
     for title, expected in (("News post", [kitchen]), ("Other post", [])):
         status, answer, _headers = rest.get(f"/posts/{ids[title]}/topics", "visitor")
         require(status == 200 and answer == {"topics": expected}, f"topics of {title}: {status} {answer!r}")
@@ -562,7 +571,7 @@ def check_reads(site, rest: Rest, seed: dict[str, object]) -> int:
     )
     status, answer, _headers = rest.get(f"/pages/{ids['News post']}", "visitor")
     require(status == 404, f"/pages/News post: {status} {answer!r}")
-    return len(cases) + 7 + 6
+    return len(cases) + 8 + 6
 
 
 def check_query_counts(rest: Rest) -> dict[str, int]:

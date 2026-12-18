@@ -49,7 +49,11 @@ private typedef Found = {
 	null and a list the empty one. A visitor's list of another status than
 	`publish` is empty without a query too: WP_Query's `perm` would count the
 	posts that have no author (user 0) in `found_posts`, and core REST
-	refuses such a list to a visitor.
+	refuses such a list to a visitor. `terms` gives null while the taxonomy
+	is not registered.
+
+	Only `TypedReads`, which the checked expansions call, reaches these
+	functions.
 
 	A meta value is the stored value without the registered default
 	(`get_metadata_raw`, whose `get_post_metadata` filter still runs), read
@@ -59,15 +63,16 @@ private typedef Found = {
 	`false`, `''`, `'0'` or `0`. Every other value, and none, reads as the
 	field's default.
 **/
+@:allow(wordpresshx.api._internal.TypedReads)
 final class PhpTypedReads {
 	static inline final INT_MAX = 2147483647;
 	static inline final NO_DATE = "0000-00-00 00:00:00";
 
-	public static function find<T>(id:Int, postType:String, meta:Int->T):Null<PostOf<T>> {
+	static function find<T>(id:Int, postType:String, meta:Int->T):Null<PostOf<T>> {
 		return Native.post_type_exists(postType) ? typed(Native.get_post(id), postType, meta) : null;
 	}
 
-	public static function list<T>(query:ReadQuery, meta:Int->T):PostList<PostOf<T>> {
+	static function list<T>(query:ReadQuery, meta:Int->T):PostList<PostOf<T>> {
 		final perPage = TypedReads.perPage(query.perPage);
 		final found = run(query, perPage);
 		final posts:Array<PostOf<T>> = [];
@@ -80,7 +85,7 @@ final class PhpTypedReads {
 		return {posts: posts, total: found.total, pages: TypedReads.pages(found.total, found.perPage)};
 	}
 
-	public static function listCore(query:ReadQuery):PostList<Post> {
+	static function listCore(query:ReadQuery):PostList<Post> {
 		final perPage = TypedReads.perPage(query.perPage);
 		final found = run(query, perPage);
 		final posts:Array<Post> = [];
@@ -93,8 +98,8 @@ final class PhpTypedReads {
 		return {posts: posts, total: found.total, pages: TypedReads.pages(found.total, found.perPage)};
 	}
 
-	public static function terms(taxonomy:String, postTypes:Array<String>, id:Int):Null<Array<Term>> {
-		if (row(Native.get_post(id), postTypes) == null) {
+	static function terms(taxonomy:String, postTypes:Array<String>, id:Int):Null<Array<Term>> {
+		if (!Native.taxonomy_exists(taxonomy) || row(Native.get_post(id), postTypes) == null) {
 			return null;
 		}
 		final found = Native.get_the_terms(id, taxonomy);
@@ -115,12 +120,12 @@ final class PhpTypedReads {
 		return terms;
 	}
 
-	public static function text(postId:Int, key:String, fallback:String):String {
+	static function text(postId:Int, key:String, fallback:String):String {
 		final value = Native.get_metadata_raw("post", postId, key, true);
 		return Native.is_string(value) ? Native.strval(value) : fallback;
 	}
 
-	public static function number(postId:Int, key:String, fallback:Int):Int {
+	static function number(postId:Int, key:String, fallback:Int):Int {
 		final value = Native.get_metadata_raw("post", postId, key, true);
 		final known = if (Native.is_int(value)) {
 			Native.intval(value);
@@ -134,7 +139,7 @@ final class PhpTypedReads {
 		return known != null && known >= -INT_MAX - 1 && known <= INT_MAX ? known : fallback;
 	}
 
-	public static function flag(postId:Int, key:String, fallback:Bool):Bool {
+	static function flag(postId:Int, key:String, fallback:Bool):Bool {
 		final value = Native.get_metadata_raw("post", postId, key, true);
 		if (Native.is_bool(value)) {
 			return Native.boolValue(value);
@@ -160,7 +165,7 @@ final class PhpTypedReads {
 		page, and no caches to fill, as `WP_REST_Posts_Controller::get_items`
 		counts them.
 	**/
-	public static function args(query:ReadQuery, perPage:Int, counting:Bool):NativeAssocArray<QueryArg> {
+	static function args(query:ReadQuery, perPage:Int, counting:Bool):NativeAssocArray<QueryArg> {
 		final status = query.status == null ? PostStatus.Publish : query.status;
 		final order = (query.order == null ? SortOrder.Desc : query.order).toString();
 		final orderBy = new NativeAssocArray<QueryArg>();

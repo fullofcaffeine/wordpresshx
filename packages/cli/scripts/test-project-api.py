@@ -3335,6 +3335,14 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WPHX7980: `Posts.find` post type `RatioTask` names the class `negative.content.RatioTask`, which `postTypes` of "
         "`WordPress.plugin` does not declare as a post type. Fix: Add `PostTypes.of(RatioTask)` to `postTypes`, or name `Post` or `Page`.",
     ),
+    # A declared class with a field post meta cannot hold, read before the declaration: the declaration's
+    # own error, at the field.
+    "ReadDeclaredFloatClass": (
+        5,
+        "public final ratio = 0.5;",
+        "WPHX7056: Post meta field `RatioTask.ratio` has type `Float`, which post meta cannot hold here. Fix: Give `ratio` the "
+        "type `String`, `Int` or `Bool`.",
+    ),
     "ReadUnknownTypeAfter": (
         12,
         "Job",
@@ -3617,6 +3625,7 @@ NEGATIVE_PATHS = {
     "ContentCoreKey": "src/negative/content/ThumbnailTask.hx",
     "ContentKeyTwice": "src/negative/content/TwiceKeyTask.hx",
     "ContentFieldType": "src/negative/content/RatioTask.hx",
+    "ReadDeclaredFloatClass": "src/negative/content/RatioTask.hx",
     "ContentFieldCase": "src/negative/content/CaseTask.hx",
     "ContentNullableField": "src/negative/content/NullTask.hx",
     "TaxonomyFields": "src/negative/content/FieldTopic.hx",
