@@ -167,6 +167,7 @@ class PluginEditorBuild {
 	static final VIEW_REFUSED = [
 		"wp-block-editor",
 		"wp-blocks",
+		"wp-components",
 		"wp-editor",
 		"wp-plugins",
 		"wp-server-side-render"

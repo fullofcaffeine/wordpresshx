@@ -15,6 +15,7 @@ import wordpresshx.cli.closedjson.JsonReader;
 import wordpresshx.cli.closedjson.JsonValue;
 import wordpresshx.plan.PhpTargetRules;
 import wordpresshx.plan.PluginPlan;
+import wordpresshx.plan.PluginPlanCodec;
 import wordpresshx.plan.PluginPlanRules.RestRules;
 import wordpresshx.cli.SourcePosition.SourceOrigin;
 
@@ -314,6 +315,19 @@ class PluginMarkupCompiler {
 			if (loaded.length > 0) {
 				arguments.push("-D");
 				arguments.push("wordpress-hx-markup-loaded=" + loaded.join(";"));
+			}
+			// Each block's context record, which this compile derives again from the context class.
+			final contexts = [
+				for (entry in renders) {
+					final blockContext = entry.block.context;
+					if (blockContext != null) entry.block.name + " " + blockContext.className + " " + PluginPlanCodec.contextText(blockContext);
+				}
+			];
+			if (contexts.length > 0) {
+				final contextsPath = Path.join(temporaryRoot, "planned-contexts.txt");
+				Fs.writeFileSync(contextsPath, contexts.join("\n") + "\n");
+				arguments.push("-D");
+				arguments.push("wordpress-hx-planned-contexts=" + contextsPath);
 			}
 			for (module in modules) {
 				arguments.push(module);

@@ -167,25 +167,6 @@ if ($mode === 'dynamic') {
             )
         );
     }
-    $oracle['contextGiven'] = (new WP_Block(
-        array(
-            'blockName' => 'oracle/card',
-            'attrs' => array('title' => 'Context'),
-            'innerBlocks' => array(),
-            'innerHTML' => '',
-            'innerContent' => array(),
-        ),
-        $contextCases['contextGiven']
-    ))->render();
-    $oracle['innerParagraph'] = render_block(
-        array(
-            'blockName' => 'oracle/card',
-            'attrs' => array('title' => 'Outer'),
-            'innerBlocks' => array($paragraph),
-            'innerHTML' => '',
-            'innerContent' => array(null),
-        )
-    );
     // Block context, as an ancestor block or render_block() gives it: WP_Block keeps the
     // values that block.json's usesContext lists. Each case renders the card titled
     // "Context" in a WP_Block built with those values available.
@@ -258,6 +239,26 @@ if ($mode === 'dynamic') {
         . '<!-- /wp:query -->';
     $wrongCalls = array();
     $renders['queryLoop'] = array('html' => do_blocks($queryMarkup), 'doingItWrong' => $wrongCalls);
+    // The oracle renders the same context and inner content.
+    $oracle['contextGiven'] = (new WP_Block(
+        array(
+            'blockName' => 'oracle/card',
+            'attrs' => array('title' => 'Context'),
+            'innerBlocks' => array(),
+            'innerHTML' => '',
+            'innerContent' => array(),
+        ),
+        $contextCases['contextGiven']
+    ))->render();
+    $oracle['innerParagraph'] = render_block(
+        array(
+            'blockName' => 'oracle/card',
+            'attrs' => array('title' => 'Outer'),
+            'innerBlocks' => array($paragraph),
+            'innerHTML' => '',
+            'innerContent' => array(null),
+        )
+    );
     // A caller that is not WordPress can pass anything to the callback.
     $wrongCalls = array();
     $direct = $block === null ? null : call_user_func($block->render_callback, 'not attributes');

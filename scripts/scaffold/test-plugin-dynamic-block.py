@@ -46,6 +46,13 @@ test checks:
 - markup that reads a context value that the context class does not
   declare, and so `usesContext` does not list, fails at that read in the
   markup package's compile and changes no output;
+- a plan rewritten by a project macro so that a context value has another
+  type fails in the markup package's compile (WPHX7005) at the context
+  class and changes no output;
+- a stylesheet that is a symbolic link fails with the project's inputs
+  (WPHX1008), one that is not UTF-8 fails the build (WPHX3508), and a plan
+  rewritten to point the stylesheet outside the asset roots fails the plan
+  check (WPHX3301); none changes the output;
 - a server class that Site.hx imports for a hook, with an unguarded
   `Sys.time()`, fails the editor compile with an error at its import in
   Site.hx before Haxe's own error, and changes no output;
@@ -263,6 +270,130 @@ def expect_typing_failure(runtime: Runtime, project: Path, case: str) -> str:
     assert output_snapshot(project) == before, f"{case} changed the generated output"
     runtime.no_write += 1
     return message.splitlines()[0]
+
+
+# Test-only project macro that rewrites the plan after the SDK wrote it. The editor compiles type Site too,
+# and write no plan.
+TAMPER_MACRO = """package typed.cards;
+
+#if macro
+import haxe.macro.Context;
+import haxe.macro.Expr.Field;
+import sys.io.File;
+#end
+
+final class Tamper {
+\t#if macro
+\tpublic static function install(from:String, to:String):Array<Field> {
+\t\tContext.onGenerate(_ -> {
+\t\t\tfinal path = Context.definedValue("wordpress-hx-plan-output");
+\t\t\tif (path == null) {
+\t\t\t\treturn;
+\t\t\t}
+\t\t\tfinal plan = File.getContent(path);
+\t\t\tif (plan.indexOf(from) < 0) {
+\t\t\t\tContext.error("tamper target is missing from the plan", Context.currentPos());
+\t\t\t}
+\t\t\tFile.saveContent(path, StringTools.replace(plan, from, to));
+\t\t});
+\t\treturn Context.getBuildFields();
+\t}
+\t#end
+}
+"""
+
+# The card's context field postId as the SDK writes it into the plan, and a rewrite that makes it a String.
+PLANNED_POST_ID = '{"name":"postId","value":{"default":0,"type":"Int"}}'
+TAMPERED_POST_ID = '{"name":"postId","value":{"default":"","type":"String"}}'
+
+
+def expect_context_tamper(runtime: Runtime, project: Path) -> str:
+    """A plan whose context record differs from the context class fails in the markup package's compile, before any PHP is written.
+
+    The render adapter checks and defaults each context value by the plan's record, so a project macro that
+    rewrote postId into a String would make the adapter pass a string where the render function takes an Int.
+    """
+    site = project / "src/typed/cards/Site.hx"
+    tamper = project / "src/typed/cards/Tamper.hx"
+    good_site = site.read_text()
+    tamper.write_text(TAMPER_MACRO)
+    site.write_text(good_site.replace(
+        "final class Site {",
+        f"@:build(typed.cards.Tamper.install('{PLANNED_POST_ID}', '{TAMPERED_POST_ID}'))\nfinal class Site {{",
+        1,
+    ))
+    before = output_snapshot(project)
+    try:
+        failure = diagnostic(runtime.command(project, "build", expected=6))
+    finally:
+        tamper.unlink()
+        site.write_text(good_site)
+    message = str(failure["message"])
+    assert failure["code"] == "WPHX7005", failure
+    assert "src/typed/cards/CardContext.hx:" in message, message
+    # The report quotes both from the first field that differs.
+    assert (
+        "WPHX7005: The plugin plan gives the block `typed-cards/card` the context field "
+        '`{"name":"postId","value":{"default":"","type":"String"}},{"n...`, but the context class '
+        '`typed.cards.CardContext` declares `{"name":"postId","value":{"default":0,"type":"Int"}},{"name"...`.'
+    ) in message, message
+    assert output_snapshot(project) == before, "the tampered context changed the generated output"
+    runtime.no_write += 1
+    return message.splitlines()[0]
+
+
+def expect_stylesheet_refusals(runtime: Runtime, project: Path) -> dict[str, str]:
+    """wphx publishes only the project's own UTF-8 stylesheet, from an asset root, whatever the plan says.
+
+    A symbolic link in an asset root is refused with the project's inputs, before any compile (WPHX1008);
+    text that is not UTF-8 fails when wphx reads it (WPHX3508); and a plan rewritten to point outside the
+    asset roots fails the plan check (WPHX3301). None changes the output.
+    """
+    stylesheet = project / "assets/card.css"
+    good = stylesheet.read_bytes()
+    before = output_snapshot(project)
+    refused: dict[str, str] = {}
+
+    def refusal(code: str, text: str, exit_code: int = 6) -> str:
+        documents = runtime.command(project, "build", expected=exit_code)
+        failure = diagnostic(documents)
+        assert failure["code"] == code and text in str(failure["message"]), failure
+        assert output_snapshot(project) == before, f"a refused stylesheet changed the output: {failure}"
+        runtime.no_write += 1
+        return str(failure["message"]).splitlines()[0]
+
+    linked = project / "assets/real-card.css"
+    linked.write_bytes(good)
+    stylesheet.unlink()
+    stylesheet.symlink_to("real-card.css")
+    try:
+        refused["symbolic link"] = refusal("WPHX1008", "symlink effective input is forbidden: assets/card.css", 3)
+    finally:
+        stylesheet.unlink()
+        linked.unlink()
+        stylesheet.write_bytes(good)
+    stylesheet.write_bytes(good + b"/* \xff */\n")
+    try:
+        refused["not UTF-8"] = refusal("WPHX3508", "block stylesheet assets/card.css is not UTF-8 text")
+    finally:
+        stylesheet.write_bytes(good)
+    site = project / "src/typed/cards/Site.hx"
+    tamper = project / "src/typed/cards/Tamper.hx"
+    good_site = site.read_text()
+    tamper.write_text(TAMPER_MACRO)
+    site.write_text(good_site.replace(
+        "final class Site {",
+        "@:build(typed.cards.Tamper.install('\"style\":\"assets/card.css\"', '\"style\":\"assets/../src/typed/cards/Site.css\"'))\nfinal class Site {",
+        1,
+    ))
+    try:
+        refused["plan outside the asset roots"] = refusal(
+            "WPHX3301", "plugin block typed-cards/card stylesheet is not the path of a .css file in an asset root"
+        )
+    finally:
+        tamper.unlink()
+        site.write_text(good_site)
+    return refused
 
 
 VIEW_FUNCTION = "\tpublic static function start():Void {\n"
@@ -532,6 +663,9 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
     negatives = {case: expect_typing_failure(runtime, project, case) for case in NEGATIVE_CASES}
     negatives["view script function that uses the block editor"] = expect_view_refusal(runtime, project)
     negatives["markup reads a context value its class does not declare"] = expect_undeclared_context_read(runtime, project)
+    negatives["plan rewrites a context value's type"] = expect_context_tamper(runtime, project)
+    for case, message in expect_stylesheet_refusals(runtime, project).items():
+        negatives[f"stylesheet: {case}"] = message
     negatives["render adapter name taken by a hook callback"] = expect_adapter_name_collision(runtime, project)
     negatives["unguarded system code in a server module that Site.hx imports"] = expect_server_module_hint(runtime, project)
     browser_emission = next(

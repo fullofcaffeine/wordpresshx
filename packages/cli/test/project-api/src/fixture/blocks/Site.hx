@@ -1,6 +1,7 @@
 package fixture.blocks;
 
 import fixture.editor.BannerEditor;
+import fixture.editor.Board;
 import fixture.editor.FAQItem;
 import fixture.editor.NoteViews;
 import fixture.markup.BannerView;
@@ -66,7 +67,7 @@ final class Site {
 				category: Widgets,
 				context: ShelfContext,
 				style: "assets/post-shelf.css",
-				viewScript: NoteViews.edit,
+				viewScript: Board.watch,
 				edit: NoteViews.edit,
 				load: ShelfLoader.newest,
 				render: ShelfView.inContext

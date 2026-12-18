@@ -3371,8 +3371,13 @@ public static function render(card:Card, context:CardContext, content:BlockConte
   from the project root ([`WPHX7410`](#wphx7410)). wphx publishes it as
   `blocks/<name>/style.css`, and `block.json` names it as `style`, so
   WordPress registers it under `<namespace>-<name>-style` and loads it in the
-  editor and on a page that shows the block. A symbolic link, a file outside
-  the asset roots, or text that is not UTF-8 fails the build (`WPHX3508`).
+  editor and on the front end. With a block theme, as in the blocks lane,
+  WordPress 7.0 loads it only on a page that shows the block, and prints a
+  small one inline; a classic theme may load it on every page. A symbolic
+  link in an asset root fails with the project's inputs (`WPHX1008`), text
+  that is not UTF-8 fails the build (`WPHX3508`), and wphx checks the plan's
+  path again, so a rewritten plan cannot publish a file outside the asset
+  roots (`WPHX3301`).
 - **View script.** `viewScript` names a public static `() -> Void` function
   of the editor package ([`WPHX7602`](#wphx7602)). A third Genes compile
   calls every block's view script function, in declaration order, in one
@@ -3381,8 +3386,8 @@ public static function render(card:Card, context:CardContext, content:BlockConte
   WordPress registers it once, deferred, and loads it on a page that shows one
   of those blocks. The compile keeps only what the functions use. A view
   script that depends on a block editor handle (`wp-block-editor`,
-  `wp-blocks`, `wp-editor`, `wp-plugins` or `wp-server-side-render`) fails
-  the build as `WPHX3504`. Every function runs when the script loads, so it
+  `wp-blocks`, `wp-components`, `wp-editor`, `wp-plugins` or
+  `wp-server-side-render`) fails the build as `WPHX3504`. Every function runs when the script loads, so it
   finds its block's elements itself, such as by class.
 - **Preview.** `ServerPreview.of(props)` in an edit view shows WordPress's
   `ServerSideRender` from `@wordpress/server-side-render`: the block renderer
@@ -3393,7 +3398,9 @@ public static function render(card:Card, context:CardContext, content:BlockConte
   editor's own wrapper shows them once. The editor script then depends on
   `wp-server-side-render`, which WordPress 7.0 registers without `wp-editor`,
   so it also loads in the widgets editors. In a Query Loop in the editor the
-  preview shows the edited post's context, not the item's.
+  preview shows the edited post's context, not the item's. The endpoint
+  renders dynamic blocks only, so a static block's edit view that uses it
+  shows an error; nothing refuses that at compile time yet.
 
 A block without these options gets none of them: no `usesContext`, `style`
 or `viewScript` in its `block.json`, no file, and the one-parameter adapter.
@@ -4783,7 +4790,7 @@ offset or order options; and `wphx dev` with the API is untested.
 ## The plugin plan
 
 `WordPress.plugin` runs in the stock Haxe typing compile and writes what it
-collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v19`).
+collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v20`).
 `wphx` reads the plan, checks it again, and emits the PHP from it. The
 packaged compile-time API holds the shared parts, so the macro and the reader
 cannot drift apart:

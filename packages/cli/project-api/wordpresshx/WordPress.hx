@@ -2622,7 +2622,7 @@ final class WordPress {
 			attributes.push({name: field.name, type: type});
 		}
 		if (attributes.length == 0) {
-			PluginErrors.RecordClassEmpty.fail(subject + " has no fields", path, "public final title = \"\";", owner.pos);
+			PluginErrors.RecordClassEmpty.fail(subject + " has no fields", path, locals ? "public final title = \"\";" : "public final postId = 0;", owner.pos);
 		}
 		return attributes;
 	}
@@ -8439,6 +8439,14 @@ final class WordPress {
 		core's block wrapper attributes, or `Markup.empty()`.
 	**/
 	public static function checkMarkupCallbacks():Void {
+		final contexts = plannedContexts();
+		if (contexts.length > 0) {
+			Context.onAfterTyping(_ -> {
+				for (planned in contexts) {
+					checkPlannedContext(planned.block, planned.className, planned.text);
+				}
+			});
+		}
 		final hooks = plannedMarkupFunctions("wordpress-hx-markup-callbacks", null, _ -> HookCaller, false);
 		final renders = plannedMarkupFunctions("wordpress-hx-block-renders", PluginPlanRules.validBlockName, block -> BlockCaller(block), false);
 		// A stock compile with markupLane (which defines the markup package) types only
@@ -8469,6 +8477,61 @@ final class WordPress {
 				checkMarkupCallback(entry, types);
 			}
 		});
+	}
+
+	/**
+		The context records of the plan's dynamic blocks, from the file that
+		`wordpress-hx-planned-contexts` names: one line for each block with a
+		context class, `<block name> <context class> <record>`, where the
+		record is the plan's JSON of the class and its fields with their types
+		and defaults (`PluginPlanCodec.contextText`). The render adapter checks
+		and defaults each context value by this record, so the reflaxe.php
+		compile derives it again from the class and compares
+		(`checkPlannedContext`); the render function's own parameter is checked
+		with the other planned parameters.
+	**/
+	static function plannedContexts():Array<{block:String, className:String, text:String}> {
+		final path = Context.definedValue("wordpress-hx-planned-contexts");
+		if (path == null || path.length == 0) {
+			return [];
+		}
+		final line = ~/^([a-z][a-z0-9-]*\/[a-z][a-z0-9-]*) ([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*) (\{.*\})$/;
+		return [
+			for (entry in File.getContent(path).split("\n"))
+				if (entry.length > 0) {
+					if (!line.match(entry)) {
+						PluginErrors.WordPressHxDefect.fatal("wphx gave Haxe the block context entry `" + PluginError.quote(entry) + "`, which it cannot read",
+							Context.currentPos());
+					}
+					{block: line.matched(1), className: line.matched(2), text: line.matched(3)};
+				}
+		];
+	}
+
+	/**
+		A block's context class as the plan records it (`planned`, the JSON
+		of `PluginPlanCodec.contextText`) must be what the class declares: the
+		same fields, in order, of the same types, with the same defaults.
+	**/
+	static function checkPlannedContext(block:String, className:String, planned:String):Void {
+		final owner = switch Context.getType(className) {
+			case TInst(reference, _): reference.get();
+			case _: PluginErrors.PlanDiffers.fail("The plugin plan gives the block `" + block + "` the context class `" + className +
+					"`, which is not a class", Context.currentPos());
+		};
+		final declared = PluginPlanCodec.contextText({className: className, fields: contextFields(owner)});
+		if (declared != planned) {
+			// Quote both from the first field that differs, which fits a report's quote.
+			var same = 0;
+			while (same < planned.length && same < declared.length && planned.charCodeAt(same) == declared.charCodeAt(same)) {
+				same++;
+			}
+			final field = planned.lastIndexOf("{\"name\":", same);
+			final from = field < 0 ? 0 : field;
+			PluginErrors.PlanDiffers.fail("The plugin plan gives the block `" + block + "` the context field `" + PluginError.quote(planned.substr(from))
+				+ "`, but the context class `" + className + "` declares `" + PluginError.quote(declared.substr(from)) + "`",
+				owner.pos);
+		}
 	}
 
 	/**

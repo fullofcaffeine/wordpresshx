@@ -918,10 +918,10 @@ final class Tamper {
 
 # A dynamic block that only a rewritten plan holds; @FIELDS@ is its attribute fields.
 GHOST_BLOCKS = (
-    '"blocks":[{"attributes":"typed.news.Ghost","endColumn":3,"endLine":1,"fields":[@FIELDS@],"name":"typed-news/ghost",'
-    '"render":{"attributesName":"ghost","className":"typed.news.markup.Ghost","endColumn":3,"endLine":1,"loader":null,'
-    '"methodName":"render","settings":[],"sourcePath":"src/typed/news/Site.hx","startColumn":1,"startLine":1},'
-    '"sourcePath":"src/typed/news/Site.hx","startColumn":1,"startLine":1}]'
+    '"blocks":[{"attributes":"typed.news.Ghost","context":null,"endColumn":3,"endLine":1,"fields":[@FIELDS@],"name":"typed-news/ghost",'
+    '"render":{"attributesName":"ghost","className":"typed.news.markup.Ghost","contentName":null,"contextName":null,"endColumn":3,'
+    '"endLine":1,"loader":null,"methodName":"render","settings":[],"sourcePath":"src/typed/news/Site.hx","startColumn":1,"startLine":1},'
+    '"sourcePath":"src/typed/news/Site.hx","startColumn":1,"startLine":1,"style":null,"viewScript":null}]'
 )
 
 # (text in the SDK-written plan, replacement, expected WPHX3301 message). The

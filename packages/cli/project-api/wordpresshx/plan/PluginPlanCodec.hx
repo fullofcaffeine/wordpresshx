@@ -36,6 +36,15 @@ class PluginPlanCodec {
 	}
 
 	/**
+		A block's context record as one line of JSON, which wphx gives the
+		markup package's compile, where it is derived again from the context
+		class and compared (`WordPress.checkMarkupCallbacks`).
+	**/
+	public static function contextText(context:PluginBlockContext):String {
+		return PlanCodec.print(CONTEXT.codec.write(context));
+	}
+
+	/**
 		The settings pages as text that wphx gives the private compile, which
 		derives the same text from the source and compares it line by line
 		(`WordPress.collectSettingsPage`): for each page a `page` line without

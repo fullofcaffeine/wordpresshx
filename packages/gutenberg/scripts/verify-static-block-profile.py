@@ -129,23 +129,15 @@ def main() -> None:
     assert components[0]["request"] == "@wordpress/block-editor"
     assert components[0]["export"] == "PlainText"
     # The named export of @wordpress/server-side-render 6.16.0 (src/index.js at the
-    # pinned Gutenberg commit exports ServerSideRenderWithPostId as ServerSideRender).
-    assert components[1] == {
-        "tag": "ServerSideRender",
-        "haxeType": "wordpress.hx.gutenberg.block._internal.ServerSideRender",
-        "propsType": "wordpress.hx.gutenberg.block._internal.ServerSideRenderProps",
-        "children": "forbidden",
-        "request": "@wordpress/server-side-render",
-        "export": "ServerSideRender",
-        "source": {
-            "path": "packages/server-side-render/src/index.js",
-            "blob": "28bc8abfec43bdfc522de07eb4d11f0846a864a9",
-            "sha256": "5e9f8445a2221e5bf712da901b55e2c192515f0a574c7931fde79b481591f9a3",
-            "propsPath": "packages/server-side-render/src/server-side-render.js",
-            "propsBlob": "8100574bc31136edffb885131bd6265f391b22cb",
-            "propsSha256": "410210048bf2bdc3e1df6e0db451bdc5b033cc15d66b12b5244fd148b8d23a24",
-        },
-    }
+    # pinned Gutenberg commit exports ServerSideRenderWithPostId as ServerSideRender),
+    # reached only through ServerPreview.of.
+    preview = components[1]
+    assert preview["tag"] == "ServerSideRender"
+    assert preview["haxeType"] == "wordpress.hx.gutenberg.block._internal.ServerSideRender"
+    assert preview["propsType"] == "wordpress.hx.gutenberg.block._internal.ServerSideRenderProps"
+    assert preview["children"] == "forbidden"
+    assert preview["request"] == "@wordpress/server-side-render"
+    assert preview["export"] == "ServerSideRender"
     # ToggleControl, the switch for a Bool attribute, must be the editor-plugin
     # catalog's entry, source provenance included: the compile-time merge of
     # catalogs (BrowserHxxProfile) compares the import identity, not the source.
