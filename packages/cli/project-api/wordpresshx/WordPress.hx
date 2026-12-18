@@ -698,6 +698,24 @@ final class Rest {
 		`"/todos/latest"` after `"/todos/{name}"`; declare it first. Routes
 		with a pattern of their own are not compared.
 
+		The handler of a route of any method may take the query string's
+		values as a parameter named `query`, after its path values and before
+		a `body`: a record such as
+		`typedef TodoSearch = {final text:String; @:default(1) final page:Int; final ?done:Bool;}`.
+		A field is a `String`, an `Int`, a `Bool`, or an enum abstract over
+		`String` or `Int`. A field without `?` must be sent; a `?` field may
+		be left out and reads as null; a field with `@:default(value)`, a
+		literal of its type or the name of an enum abstract's constant, reads
+		that value when it is left out. The route registers each field as an
+		`args` entry, so WordPress converts `?page=2` to the `Int` 2 and
+		answers 400 for a value that is missing or of another type, naming
+		it, before the permission check and the handler run. WordPress's
+		rules apply: `5.0` and `1e1` are integers, `TRUE` is a boolean, and
+		an empty `?page=` or `?force=` is a 400. The query key is the field's
+		name exactly: `final per_page:Int` reads `?per_page=20`. A field may
+		not have the name of a path value, a body field, `rest_route`, or a
+		name that starts with `_`, which WordPress reads itself.
+
 		The handler returns a record of `String`, `Int`, and `Bool` fields,
 		which WordPress sends as a JSON object with status 200. A handler that
 		returns `Null<Record>` may return null; the route then answers 404
@@ -724,7 +742,7 @@ final class Rest {
 
 		The handler of a `POST`, `PUT`, `PATCH`, or `DELETE` route may take
 		the request's JSON body as a parameter named `body`, after its path
-		values: a record of the fields that the request sends, such as
+		values and its `query`: a record of the fields that the request sends, such as
 		`typedef NewTodo = {final title:String; final ?note:String;}`. A field
 		holds a `String`, an `Int`, a `Bool`, an enum abstract over `String`
 		or `Int`, a record, or an `Array` of these, as an answer does. A field
@@ -790,8 +808,12 @@ final class Rest {
 		the rules of `post`.
 
 		```haxe
-		Rest.delete("/todos/{id}", UserCan(EditPosts), Todos.remove) // remove(id:Int):Todo
+		Rest.delete("/todos/{id}", UserCan(EditPosts), Todos.remove) // remove(id:Int, query:RemoveOptions):Todo
+		typedef RemoveOptions = {@:default(false) final force:Bool;}  // DELETE /todos/7?force=true
 		```
+
+		Options of a `DELETE`, such as `force`, are query values: a `body`
+		would need a JSON object in every request.
 	**/
 	public static macro function delete(?path:ExprOf<String>, ?permission:ExprOf<Permission>, ?handler:ExprOf<haxe.Constraints.Function>):ExprOf<RestRoute> {
 		return WordPress.collectRoute(RouteDelete, path, permission, handler);
@@ -948,9 +970,16 @@ private typedef PlannedMarkupFunction = {
 	final loaded:Null<{name:String, signature:String}>;
 
 	/**
+		The `RestRules.querySignature` of the query values that a route
+		handler takes in its parameter `query`, right after `parameters`;
+		null when it takes none, and for every other function.
+	**/
+	final query:Null<String>;
+
+	/**
 		The `RestRules.bodySignature` of the JSON body that a route handler
-		takes in its parameter `body`, right after `parameters`; null when it
-		takes none, and for every other function.
+		takes in its parameter `body`, right after `parameters` and `query`;
+		null when it takes none, and for every other function.
 	**/
 	final body:Null<String>;
 }
@@ -4788,6 +4817,9 @@ final class WordPress {
 	/** The handler parameter that takes the JSON body of a route that is not `GET`. */
 	static inline final BODY_PARAMETER = "body";
 
+	/** The handler parameter that takes the query values of a route, of any method. */
+	static inline final QUERY_PARAMETER = "query";
+
 	/** A path to show in a fix, with a value of each kind. */
 	static inline final PATH_EXAMPLE = "/todos/{id}/{slug:[a-z-]+}";
 
@@ -5490,9 +5522,10 @@ final class WordPress {
 	}
 
 	/**
-		The handler of a route: its path values, by name, then, for a route
-		that is not `GET`, an optional JSON body in the parameter `body`, then
-		its settings objects.
+		The handler of a route: its path values, by name, then optional query
+		values in the parameter `query`, then, for a route that is not `GET`,
+		an optional JSON body in the parameter `body`, then its settings
+		objects.
 	**/
 	static function routeHandler(expression:Expr, label:String, method:PluginRouteMethod, template:String, parts:Array<RestTemplatePart>,
 			pathPosition:Position):PluginRouteHandler {
@@ -5520,11 +5553,36 @@ final class WordPress {
 					name + ":String", callback.display, pathPosition);
 			}
 		}
+		final values = callback.arguments.slice(0, pathArguments);
+		// Whether the handler takes a parameter of this name that is not a path value.
+		final takes = (name:String) -> names.indexOf(name) < 0 && Lambda.exists(values, argument -> argument.name == name);
 		final parameters:Array<PluginHookParameter> = [];
+		var query:Null<Array<PluginQueryField>> = null;
 		var body:Null<Array<PluginBodyField>> = null;
-		for (argument in callback.arguments.slice(0, pathArguments)) {
+		for (argument in values) {
 			final parameter = role + " parameter `" + argument.name + "`";
 			if (names.indexOf(argument.name) < 0) {
+				if (argument.name == QUERY_PARAMETER) {
+					if (body != null) {
+						PluginErrors.QueryOutOfOrder.fail(role + " takes `query` after `body`, but the query values come before the body", "before `body`",
+							expression.pos);
+					}
+					final fields = queryFields(argument, role, parameter, callback.display, expression.pos);
+					for (field in fields) {
+						if (names.indexOf(field.name) >= 0) {
+							PluginErrors.QueryFieldNamedLikePathValue.fail(role
+								+ " query field `"
+								+ field.name
+								+ "` has the name of the path value `{"
+								+ field.name
+								+ "}`, but WordPress checks a path value and a query value of one name against one schema",
+								field.name, field.name
+								+ "Filter", expression.pos);
+						}
+					}
+					query = fields;
+					continue;
+				}
 				if (argument.name == BODY_PARAMETER) {
 					if (method == RouteGet) {
 						PluginErrors.BodyOnReadRoute.fail(role + " takes `body`, but a `GET` request sends no JSON body", expression.pos);
@@ -5544,27 +5602,22 @@ final class WordPress {
 					body = fields;
 					continue;
 				}
-				if (method != RouteGet && isRecordType(argument.t)) {
-					final record = parameter + " has the record type `" + PluginError.typeText(argument.t) + "`";
-					if (Lambda.exists(callback.arguments.slice(0, pathArguments), other -> other.name == BODY_PARAMETER)
-						&& names.indexOf(BODY_PARAMETER) < 0) {
-						PluginErrors.RecordBesideBody.fail(record + ", but the request sends one JSON body, which `body` already takes", argument.name,
-							expression.pos);
-					}
-					if (names.indexOf(BODY_PARAMETER) >= 0) {
-						PluginErrors.PathValueNamedBody.fail(record
-							+ ", and the path `"
-							+ PluginError.quote(template)
-							+ "` names `{body}`, so no parameter can take the name `body` that receives the JSON body",
-							"{body}", "{bodyId}", expression.pos);
-					}
-					PluginErrors.RecordParameterNotBody.fail(record + " and is not in the path `" + PluginError.quote(template)
-						+ "`; only the parameter named `body` takes the JSON body",
-						argument.name, expression.pos);
+				if (isRecordType(argument.t)) {
+					recordParameter(argument.name, parameter + " has the record type `" + PluginError.typeText(argument.t) + "`", method, template, names,
+						takes, expression.pos);
 				}
 				final value = "{" + argument.name + "}";
 				final extended = PluginError.quote(StringTools.endsWith(template, "/") ? template : template + "/") + value;
 				PluginErrors.ParameterNotInPath.fail(parameter + " is not in the path `" + PluginError.quote(template) + "`", value, extended, expression.pos);
+			}
+			if (query != null) {
+				PluginErrors.QueryOutOfOrder.fail(role
+					+ " takes `query` before the path value `"
+					+ argument.name
+					+ "`, but the path values come first",
+					"after `"
+					+ argument.name
+					+ "`", expression.pos);
 			}
 			if (body != null) {
 				PluginErrors.BodyBeforePathValue.fail(role + " takes `body` before the path value `" + argument.name + "`, but the path values come first",
@@ -5584,17 +5637,312 @@ final class WordPress {
 			}
 			parameters.push({name: argument.name, type: pathParameterType(argument.t, parameter, callback.display, expression.pos)});
 		}
+		if (query != null && body != null) {
+			// WordPress checks every value of a name that the route registers, the body's included.
+			for (field in query) {
+				if (Lambda.exists(body, bodyField -> bodyField.name == field.name)) {
+					PluginErrors.QueryFieldNamedLikeBodyField.fail(role
+						+ " query field `"
+						+ field.name
+						+ "` has the name of the body field `"
+						+ field.name
+						+ "`, and WordPress checks a body field of that name against the query value's schema before the route runs",
+						field.name, expression.pos);
+				}
+			}
+		}
 		final result = routeResult(callback.result, role, callback.display, expression.pos);
-		final leading = method == RouteGet ? "the route's path values" : "the route's path values and its body";
+		final leading = method == RouteGet ? "the route's path values and its query values" : "the route's path values, its query values and its body";
 		return {
 			className: callback.className,
 			methodName: callback.methodName,
 			parameters: parameters,
+			query: query,
 			body: body,
 			settings: settingsParameters(callback.arguments.slice(pathArguments), "`" + label + "` handler", callback.display, leading, expression.pos),
 			response: result.response,
 			nullable: result.nullable,
 			location: callback.location
+		};
+	}
+
+	/**
+		Refuse a record parameter that is neither `query` nor `body`. The fix
+		names what the parameter can become: the JSON body when the route
+		has none yet, the query values otherwise, or the record that already
+		takes them, or the path value that holds the name. `record` names the
+		parameter and its type in the report; `takes` tells whether the
+		handler takes a parameter of a name outside the path.
+	**/
+	static function recordParameter(name:String, record:String, method:PluginRouteMethod, template:String, names:Array<String>, takes:String->Bool,
+			position:Position):Void {
+		if (method != RouteGet && takes(BODY_PARAMETER)) {
+			PluginErrors.RecordBesideBody.fail(record + ", but the request sends one JSON body, which `body` already takes", name, position);
+		}
+		if (method != RouteGet && names.indexOf(BODY_PARAMETER) >= 0) {
+			PluginErrors.PathValueNamedRecord.fail(record
+				+ ", and the path `"
+				+ PluginError.quote(template)
+				+ "` names `{body}`, so no parameter can take the name `body` that receives the JSON body",
+				"{body}", "{bodyId}", position);
+		}
+		final bodyFree = method != RouteGet;
+		final queryFree = names.indexOf(QUERY_PARAMETER) < 0 && !takes(QUERY_PARAMETER);
+		if (!bodyFree && takes(QUERY_PARAMETER)) {
+			PluginErrors.RecordBesideQuery.fail(record + ", but the request has one query string, which `query` already takes", name, position);
+		}
+		if (!bodyFree && !queryFree) {
+			PluginErrors.PathValueNamedRecord.fail(record
+				+ ", and the path `"
+				+ PluginError.quote(template)
+				+ "` names `{query}`, so no parameter can take the name `query` that receives the query string",
+				"{query}", "{queryId}", position);
+		}
+		final only = bodyFree
+			&& queryFree ? "the parameters named `body` and `query` take the JSON body and the query string" : bodyFree ? "the parameter named `body` takes the JSON body" : "the parameter named `query` takes the query string";
+		final fix = bodyFree ? BODY_PARAMETER : QUERY_PARAMETER;
+		PluginErrors.RecordParameterName.fail(record + " and is not in the path `" + PluginError.quote(template) + "`; only " + only, name, fix, position);
+	}
+
+	/**
+		The fields of a route handler's `query` parameter: a required,
+		non-null record whose fields are values that a query string carries
+		(`queryValue`). A field may be optional (`?name` or `@:optional`),
+		and the handler then reads null for a value the request leaves out,
+		or have a `@:default(value)`, which the handler then reads. Every other
+		field is required. `parameter` names the parameter in reports, such
+		as "`Rest.get` handler `Todos.search` parameter `query`".
+	**/
+	static function queryFields(argument:{name:String, opt:Bool, t:Type}, role:String, parameter:String, handler:String,
+			position:Position):Array<PluginQueryField> {
+		if (argument.opt) {
+			PluginErrors.OptionalParameter.fail(parameter + " is optional, but the generated PHP always passes the query values", argument.name, position);
+		}
+		final shown = PluginError.typeText(argument.t);
+		var type = argument.t;
+		while (true) {
+			switch type {
+				case TAbstract(reference, [inner]) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
+					PluginErrors.NullableValue.fail(parameter
+						+ " has type `"
+						+ shown
+						+ "`, which may be null, but the generated PHP always passes the query values", shown,
+						PluginError.typeText(inner), position);
+				case TMono(reference) if (reference.get() == null):
+					PluginErrors.TypeNotKnown.fail(noWrittenType(parameter), handler, position);
+				case TMono(reference):
+					type = reference.get();
+				case TLazy(resolve):
+					type = resolve();
+				case TType(_, _):
+					type = Context.follow(type, true);
+				case TAnonymous(anonymous):
+					return queryRecord(anonymous.get().fields.copy(), role, parameter, handler, position);
+				case _:
+					final example = "{final ?value:" + (isQueryValue(type) ? shown : "String") + ";}";
+					PluginErrors.QueryNotRecord.fail(parameter + " has type `" + shown + "`, not a record", handler, example, position);
+			}
+		}
+	}
+
+	/** The fields of a query record in declaration order (`sortFields`). */
+	static function queryRecord(fields:Array<ClassField>, role:String, parameter:String, handler:String, position:Position):Array<PluginQueryField> {
+		if (fields.length == 0) {
+			PluginErrors.EmptyRecordParameter.fail(parameter + " is a record without fields, so the request could send nothing in it", QUERY_PARAMETER,
+				position);
+		}
+		sortFields(fields);
+		final query:Array<PluginQueryField> = [];
+		for (field in fields) {
+			final place = "query field `" + field.name + "`";
+			switch field.kind {
+				case FVar(AccNormal, _):
+				case _:
+					PluginErrors.FieldNotPlain.fail(role + " " + place + " is a property or a method, not a plain field", field.name, position);
+			}
+			if (RestRules.reservedQueryName(field.name)) {
+				PluginErrors.QueryFieldReserved.fail(role
+					+ " "
+					+ place
+					+ " has a name that WordPress reads from the query string itself, as it reads `rest_route` and every name that starts with `_`",
+					field.name, unreservedQueryName(field.name), position);
+			}
+			final optional = field.meta.has(":optional");
+			final type = queryValue(optional ? withoutNull(field.type) : field.type, field.name, role, handler, place, position);
+			for (entry in field.meta.extract("default")) {
+				// Haxe keeps metadata without a colon for macros; WordPressHx reads only @:default.
+				final values = [for (parameter in entry.params) ExprTools.toString(parameter)].join(", ");
+				PluginErrors.QueryDefaultWithoutColon.fail(role
+					+ " "
+					+ place
+					+ " has `@default("
+					+ PluginError.quote(values)
+					+ ")`, without the colon of `@:default`, which WordPressHx does not read, so the request would have to send `"
+					+ field.name
+					+ "`",
+					"@:default("
+					+ PluginError.quote(values)
+					+ ")", position);
+			}
+			final defaults = field.meta.extract(":default");
+			final presence = if (defaults.length == 0) {
+				optional ? QueryOptional : QueryRequired;
+			} else {
+				if (optional) {
+					PluginErrors.QueryDefaultOptional.fail(role
+						+ " "
+						+ place
+						+ " has a `@:default` and is optional, but the handler reads the default, never null, when the request leaves it out",
+						field.name, position);
+				}
+				QueryDefault(queryDefault(defaults, type, field, role + " " + place, position));
+			};
+			query.push({name: field.name, type: type, presence: presence});
+		}
+		return query;
+	}
+
+	/** A name for a query field that WordPress does not read itself, for a fix: the name without its leading `_`. */
+	static function unreservedQueryName(name:String):String {
+		var start = 0;
+		while (start < name.length && name.charAt(start) == "_") {
+			start++;
+		}
+		final rest = name.substr(start);
+		return rest.length == 0 ? "value" : RestRules.reservedQueryName(rest) ? "route" : rest;
+	}
+
+	/** Whether a type, through typedefs and `Null`, is a `String`, `Int`, `Bool` or an enum abstract: a value that a query string can carry. */
+	static function isQueryValue(type:Type):Bool {
+		return switch Context.follow(type) {
+			case TInst(reference, []) if (reference.get().pack.length == 0 && reference.get().name == "String"): true;
+			case TAbstract(reference, []) if (reference.get().pack.length == 0
+				&& (reference.get().name == "Int" || reference.get().name == "Bool")): true;
+			case TAbstract(reference, []) if (reference.get().meta.has(":enum")): true;
+			case _: false;
+		};
+	}
+
+	/**
+		The value of one query field: a `String`, `Int` or `Bool`, or an enum
+		abstract over `String` or `Int` with the rules of an answer
+		(`responseType`). WordPress converts the query string's text to it
+		with the route's `args` schema. A list or a record has no query form
+		that this profile reads, and a `Null<T>` is written as an optional
+		field.
+	**/
+	static function queryValue(type:Type, name:String, role:String, handler:String, place:String, position:Position):PluginResponse {
+		final shown = PluginError.typeText(type);
+		final subject = role + " " + place + " has type `" + shown + "`";
+		switch type {
+			case TAbstract(reference, [inner]) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
+				PluginErrors.NullableValue.fail(subject
+					+ ", which may be null; a query value that the request may leave out is written `?"
+					+ name
+					+ ":"
+					+ PluginError.typeText(inner)
+					+ "`",
+					shown, PluginError.typeText(inner), position);
+			case _:
+		}
+		if (!isQueryValue(type)) {
+			PluginErrors.QueryValueType.fail(subject + ", which WordPressHx does not read from a query string yet", name, position);
+		}
+		return responseType(type, role, handler, place, position, false);
+	}
+
+	/**
+		The `@:default` of a query field: one literal of the field's type, or
+		for an enum abstract the name of one of its constants, such as `Dark`
+		or `Shade.Dark`, whose value the plan records. `subject` names the
+		field in reports.
+	**/
+	static function queryDefault(entries:Array<MetadataEntry>, type:PluginResponse, field:ClassField, subject:String, position:Position):PluginQueryDefault {
+		final written = entries.length == 1 && entries[0].params.length == 1 ? entries[0].params[0] : null;
+		final shown = written == null ? "`@:default` without one value" : "the default `" + PluginError.quote(ExprTools.toString(written)) + "`";
+		final refuse:(reason:String,
+			example:String) -> PluginQueryDefault = (reason,
+				example) -> PluginErrors.QueryDefaultInvalid.fail(subject + " has " + shown + ", which " + reason, field.name, example, position);
+		return switch type {
+			case ResponseValue(HookInt):
+				final value = written == null ? null : intLiteral(written);
+				value == null ? refuse("is not a decimal `Int` literal from -2147483648 to 2147483647", "0") : DefaultInt(value);
+			case ResponseValue(HookString):
+				switch written == null ? null : written.expr {
+					case EConst(CString(text, kind)) if (kind != SingleQuotes || text.indexOf("$") < 0): DefaultString(text);
+					case _: refuse("is not a `String` literal", "\"text\"");
+				}
+			case ResponseValue(HookBool):
+				switch written == null ? null : written.expr {
+					case EConst(CIdent("true")): DefaultBool(true);
+					case EConst(CIdent("false")): DefaultBool(false);
+					case _: refuse("is not a `Bool` literal", "false");
+				}
+			case ResponseStringEnum(_) | ResponseIntEnum(_):
+				final enumType = switch Context.follow(withoutNull(field.type)) {
+					case TAbstract(reference, _): reference.get();
+					case _: PluginErrors.WordPressHxDefect.fail(subject + " is an enum abstract that the build cannot read again", position);
+				};
+				final impl = enumType.impl;
+				final statics:Array<ClassField> = impl == null ? [] : impl.get().statics.get();
+				final constants = [for (constant in statics) if (constant.meta.has(":enum")) constant];
+				final named = written == null ? null : constantName(written, enumType);
+				final constant = named == null ? null : Lambda.find(constants, candidate -> candidate.name == named);
+				final expression = constant == null ? null : constant.expr();
+				final text = expression == null ? null : constantString(expression);
+				final number = expression == null ? null : constantInt(expression);
+				switch type {
+					case ResponseStringEnum(_) if (text != null): DefaultString(text);
+					case ResponseIntEnum(_) if (number != null): DefaultInt(number);
+					case _:
+						final abstractName = enumType.pack.concat([enumType.name]).join(".");
+						refuse("is not the name of a constant of `" + abstractName + "`", constants.length == 0 ? enumType.name : constants[0].name);
+				}
+			case ResponseValue(_) | ResponseRecord(_) | ResponseList(_):
+				PluginErrors.WordPressHxDefect.fail(subject + " has a type that a query string cannot carry", position);
+		};
+	}
+
+	/**
+		The value of a decimal `Int` literal, such as `20` or `-1`, within the
+		32-bit range; null for any other expression. The parser writes `-1`
+		as one literal, `CInt("-1")`.
+	**/
+	static function intLiteral(expression:Expr):Null<Int> {
+		return switch expression.expr {
+			case EConst(CInt(text, null)): decimalInt(text);
+			case EUnop(OpNeg, false, {expr: EConst(CInt(text, null))}) if (!StringTools.startsWith(text, "-")): decimalInt("-" + text);
+			case _: null;
+		};
+	}
+
+	/** A decimal integer without leading zeros, such as `-20`, within -2147483648 to 2147483647; null for other text, such as `0x10`. */
+	static function decimalInt(text:String):Null<Int> {
+		if (!~/^-?(?:0|[1-9][0-9]{0,9})$/.match(text) || text == "-0") {
+			return null;
+		}
+		final magnitude = Std.parseFloat(text);
+		if (magnitude > 2147483647.0 || magnitude < -2147483648.0) {
+			return null;
+		}
+		return text == "-2147483648" ? -2147483647 - 1 : Std.parseInt(text);
+	}
+
+	/**
+		The constant that an expression names: `Dark`, or `Shade.Dark`,
+		`pack.Shade.Dark` or `pack.Module.Shade.Dark` for the abstract
+		`pack.Shade` declared in `pack.Module`; null otherwise.
+	**/
+	static function constantName(expression:Expr, enumType:AbstractType):Null<String> {
+		final paths = [
+			enumType.name,
+			enumType.pack.concat([enumType.name]).join("."),
+			enumType.module + "." + enumType.name
+		];
+		return switch expression.expr {
+			case EConst(CIdent(name)): name;
+			case EField(owner, name, _) if (paths.indexOf(ExprTools.toString(owner)) >= 0): name;
+			case _: null;
 		};
 	}
 
@@ -5661,7 +6009,8 @@ final class WordPress {
 	static function bodyRecord(fields:Array<ClassField>, role:String, parameter:String, handler:String, position:Position,
 			stack:Array<String>):Array<PluginBodyField> {
 		if (fields.length == 0) {
-			PluginErrors.EmptyBody.fail(parameter + " is a record without fields, so the request could send nothing in it", position);
+			PluginErrors.EmptyRecordParameter.fail(parameter + " is a record without fields, so the request could send nothing in it", BODY_PARAMETER,
+				position);
 		}
 		sortFields(fields);
 		final body:Array<PluginBodyField> = [];
@@ -5672,11 +6021,39 @@ final class WordPress {
 				case _:
 					PluginErrors.FieldNotPlain.fail(role + " " + place + " is a property or a method, not a plain field", field.name, position);
 			}
+			bodyFieldDefault(field, role + " " + place, position);
 			final optional = field.meta.has(":optional");
 			final type = optional ? withoutNull(field.type) : field.type;
 			body.push({name: field.name, type: responseType(type, role, handler, place, position, true, null, stack), optional: optional});
 		}
 		return body;
+	}
+
+	/**
+		Refuse a `@:default` on a field of a JSON body, at any depth: only a
+		query field reads its default. A body field that the request leaves
+		out is missing (400), or null when it is optional. `subject` names the
+		field in the report.
+	**/
+	static function bodyFieldDefault(field:ClassField, subject:String, position:Position):Void {
+		for (entry in field.meta.extract("default")) {
+			final values = [for (parameter in entry.params) ExprTools.toString(parameter)].join(", ");
+			PluginErrors.BodyFieldDefault.fail(subject
+				+ " has `@default("
+				+ PluginError.quote(values)
+				+
+				")`, but only a query field has a default, written `@:default`: a body field that the request leaves out is missing, or null when it is written `?"
+				+ field.name
+				+ "`",
+				field.name, position);
+		}
+		if (field.meta.has(":default")) {
+			PluginErrors.BodyFieldDefault.fail(subject
+				+ " has a `@:default`, but only a query field has one: a body field that the request leaves out is missing, or null when it is written `?"
+				+ field.name
+				+ "`",
+				field.name, position);
+		}
 	}
 
 	/** The type inside one `Null<T>` of an optional field, which Haxe gives every `?` field; any other type as it is. */
@@ -6065,6 +6442,9 @@ final class WordPress {
 				case FVar(AccNormal, _):
 				case _:
 					PluginErrors.FieldNotPlain.fail(role + " " + fieldPlace + " is a property or a method, not a plain field", field.name, position);
+			}
+			if (body) {
+				bodyFieldDefault(field, role + " " + fieldPlace, position);
 			}
 			final settingsClass = classPath(field.type);
 			if (!body && settingsClass != null && Lambda.exists(declaredPages, page -> page.className == settingsClass)) {
@@ -6913,6 +7293,7 @@ final class WordPress {
 			settings: planned.settings,
 			result: planned.result,
 			loaded: loaded.get(loadedKey(planned.caller)),
+			query: null,
 			body: null
 		};
 	}
@@ -7156,6 +7537,7 @@ final class WordPress {
 								Context.currentPos());
 					},
 					loaded: null,
+					query: null,
 					body: null
 				};
 			}
@@ -7177,13 +7559,18 @@ final class WordPress {
 			}
 			arguments.splice(1, 1);
 		}
-		if (planned.body != null) {
-			// The body, after the WordPress values, is checked by checkPrivateBody.
-			final at = planned.parameters.length;
-			if (arguments.length <= at || arguments[at].name != BODY_PARAMETER || arguments[at].opt) {
-				return false;
+		// The query values and the body, after the WordPress values, are checked by checkPrivateRecord.
+		for (record in [
+			{name: QUERY_PARAMETER, planned: planned.query},
+			{name: BODY_PARAMETER, planned: planned.body}
+		]) {
+			if (record.planned != null) {
+				final at = planned.parameters.length;
+				if (arguments.length <= at || arguments[at].name != record.name || arguments[at].opt) {
+					return false;
+				}
+				arguments.splice(at, 1);
 			}
-			arguments.splice(at, 1);
 		}
 		final parameters = planned.parameters;
 		final settings = planned.settings;
@@ -7219,6 +7606,10 @@ final class WordPress {
 		final body = planned.body;
 		if (body != null) {
 			listed.insert(planned.parameters.length, BODY_PARAMETER + ":" + body);
+		}
+		final query = planned.query;
+		if (query != null) {
+			listed.insert(planned.parameters.length, QUERY_PARAMETER + ":" + query);
 		}
 		return "(" + listed.join(", ") + ")";
 	}
@@ -7350,13 +7741,17 @@ final class WordPress {
 		a hook or sanitize callback, separated by `;`.
 	**/
 	public static function checkPrivateCallbacks():Void {
+		final queries = [
+			for (entry in plannedResponses("wordpress-hx-private-queries"))
+				entry.handler => entry.answer
+		];
 		final bodies = [
 			for (entry in plannedResponses("wordpress-hx-private-bodies"))
 				entry.handler => entry.answer
 		];
 		final planned = [
 			for (entry in plannedMarkupFunctions("wordpress-hx-private-callbacks", null, _ -> HookCaller, true))
-				withBody(entry, bodies.get(entry.className + "." + entry.methodName))
+				withRecords(entry, queries.get(entry.className + "." + entry.methodName), bodies.get(entry.className + "." + entry.methodName))
 		];
 		final responses = plannedResponses("wordpress-hx-private-responses");
 		final loaderResults = plannedResponses("wordpress-hx-private-loader-results");
@@ -7376,8 +7771,12 @@ final class WordPress {
 		});
 	}
 
-	/** A planned function with the body signature that `wordpress-hx-private-bodies` gives its handler, or none. */
-	static function withBody(planned:PlannedMarkupFunction, body:Null<String>):PlannedMarkupFunction {
+	/**
+		A planned function with the query signature that
+		`wordpress-hx-private-queries` gives its handler and the body
+		signature that `wordpress-hx-private-bodies` gives it, or none.
+	**/
+	static function withRecords(planned:PlannedMarkupFunction, query:Null<String>, body:Null<String>):PlannedMarkupFunction {
 		return {
 			caller: planned.caller,
 			className: planned.className,
@@ -7386,6 +7785,7 @@ final class WordPress {
 			settings: planned.settings,
 			result: planned.result,
 			loaded: planned.loaded,
+			query: query,
 			body: body
 		};
 	}
@@ -7492,10 +7892,27 @@ final class WordPress {
 			PluginErrors.PlanDiffers.fail(subject + " for a `" + result + "` result, but the source declares `" + display + "` as `"
 				+ PluginError.typeText(field.type) + "`", field.pos);
 		}
+		final query = planned.query;
+		if (query != null) {
+			checkPrivateQuery(display, query, field);
+		}
 		final body = planned.body;
 		if (body != null) {
 			checkPrivateBody(display, body, field);
 		}
+	}
+
+	/** A route handler's parameter of this name, which `checkPrivateCallback` has found in its place. */
+	static function plannedArgument(handler:String, name:String, planned:String, what:String, field:ClassField):{name:String, opt:Bool, t:Type} {
+		final arguments = switch Context.follow(field.type) {
+			case TFun(arguments, _): arguments;
+			case _: PluginErrors.PlanDiffers.fail("The plugin plan passes `" + handler + "` " + what + ", but it is not a function", field.pos);
+		};
+		final argument = Lambda.find(arguments, candidate -> candidate.name == name);
+		if (argument == null) {
+			PluginErrors.PlanDiffers.fail("The plugin plan passes `" + handler + "` " + what + " `" + planned + "`, but it takes no `" + name + "`", field.pos);
+		}
+		return argument;
 	}
 
 	/**
@@ -7506,19 +7923,29 @@ final class WordPress {
 		than it declares.
 	**/
 	static function checkPrivateBody(handler:String, planned:String, field:ClassField):Void {
-		final arguments = switch Context.follow(field.type) {
-			case TFun(arguments, _): arguments;
-			case _: PluginErrors.PlanDiffers.fail("The plugin plan passes `" + handler + "` a JSON body, but it is not a function", field.pos);
-		};
-		final argument = Lambda.find(arguments, candidate -> candidate.name == BODY_PARAMETER);
-		if (argument == null) {
-			PluginErrors.PlanDiffers.fail("The plugin plan passes `" + handler + "` the JSON body `" + planned + "`, but it takes no `body`", field.pos);
-		}
+		final argument = plannedArgument(handler, BODY_PARAMETER, planned, "the JSON body", field);
 		final role = "`Rest` handler `" + handler + "`";
 		final actual = RestRules.bodySignature(bodyFields(argument, role, role + " parameter `body`", handler, field.pos));
 		if (actual != planned) {
 			PluginErrors.PlanDiffers.fail("The plugin plan passes `" + handler + "` the JSON body `" + planned + "`, but its `body` has type `" + actual + "`",
 				field.pos);
+		}
+	}
+
+	/**
+		Check, inside the private stock compile, that a route handler's
+		`query` parameter has the record the plan records, defaults included.
+		The route registers the planned `args` and its adapter reads the
+		planned values, so a rewritten plan would hand the handler values of
+		other types, or other defaults, than it declares.
+	**/
+	static function checkPrivateQuery(handler:String, planned:String, field:ClassField):Void {
+		final argument = plannedArgument(handler, QUERY_PARAMETER, planned, "the query values", field);
+		final role = "`Rest` handler `" + handler + "`";
+		final actual = RestRules.querySignature(queryFields(argument, role, role + " parameter `query`", handler, field.pos));
+		if (actual != planned) {
+			PluginErrors.PlanDiffers.fail("The plugin plan passes `" + handler + "` the query values `" + planned + "`, but its `query` is the record `"
+				+ actual + "`", field.pos);
 		}
 	}
 

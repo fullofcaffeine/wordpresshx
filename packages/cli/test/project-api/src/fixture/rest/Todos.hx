@@ -104,12 +104,17 @@ final class Todos {
 		return {id: id, title: body.note == null ? body.title : body.note, done: body.done};
 	}
 
-	public static function update(id:Int, body:TodoChanges):Todo {
-		return {id: id, title: body.title == null ? "Todo " + id : body.title, done: body.done == true};
+	/** A path value, then the query values, then the body. */
+	public static function update(id:Int, query:UpdateOptions, body:TodoChanges):Todo {
+		return {id: id, title: body.title == null ? "Todo " + id : body.title, done: body.done == true || query.notify == true};
 	}
 
-	public static function remove(id:Int):Todo {
-		return show(id);
+	public static function remove(id:Int, query:RemoveOptions):Todo {
+		return {id: id, title: query.force ? "Deleted" : "Trashed", done: true};
+	}
+
+	public static function search(query:TodoSearch):Array<Todo> {
+		return [{id: query.page, title: query.text + query.scope, done: query.open}];
 	}
 }
 
@@ -143,4 +148,29 @@ typedef TodoChanges = {
 	final ?title:String;
 	@:optional final done:Bool;
 	final ?labels:Array<Label>;
+}
+
+/** `DELETE /todos/{id}?force=true` deletes; without `force`, the handler reads false. */
+typedef RemoveOptions = {
+	@:default(false) final force:Bool;
+}
+
+typedef UpdateOptions = {
+	final ?notify:Bool;
+}
+
+typedef Limit = Int;
+
+/** Query values: required, optional and with a default, of each type a query string carries. */
+typedef TodoSearch = {
+	final text:String;
+	@:default(1) final page:Int;
+	@:default(-1) final offset:Int;
+	final ?done:Bool;
+	@:default(Dark) final shade:Shade;
+	@:optional final rank:Rank;
+	@:default("all") final scope:String;
+	@:default(true) final open:Bool;
+	@:default(Rank.High) final minimum:Rank;
+	final ?limit:Limit;
 }

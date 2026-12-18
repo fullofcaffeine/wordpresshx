@@ -4,7 +4,7 @@ import haxe.Exception;
 import wordpresshx.plan.PluginPlan;
 
 /**
-	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v16`, defined once
+	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v18`, defined once
 	for both directions. The `WordPress.plugin` macro writes a plan with
 	`write` (in the Haxe macro interpreter), and `wphx` reads it back with
 	`read` (in Node).
@@ -23,7 +23,7 @@ import wordpresshx.plan.PluginPlan;
 	`r.field(...)` line to its record here.
 **/
 class PluginPlanCodec {
-	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v17";
+	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v18";
 
 	/** The plan as one line of JSON, without the final line feed. */
 	public static function write(plan:PluginPlan):String {
@@ -259,12 +259,52 @@ class PluginPlanCodec {
 		type: r.field("type", RESPONSE, bodyField -> bodyField.type)
 	});
 
+	/** The default of a query value: a JSON string, integer, or boolean. */
+	static final QUERY_DEFAULT:PlanCodec<PluginQueryDefault> = new PlanCodec((value:PluginQueryDefault) -> switch value {
+		case DefaultString(text): PlanString(text);
+		case DefaultInt(number): PlanCodec.integer.write(number);
+		case DefaultBool(flag): PlanBool(flag);
+	}, (json:PlanJson, field:String) -> switch json {
+		case PlanString(text): DefaultString(text);
+		case PlanNumber(_): DefaultInt(PlanCodec.integer.read(json, field));
+		case PlanBool(flag): DefaultBool(flag);
+		case _: throw new PlanCodecError("plugin route query default must be a string, an integer, or a boolean");
+	});
+
+	static final QUERY_DEFAULT_PRESENCE:PlanRecord<PluginQueryDefault> = PlanRecord.sorted("plugin route query presence",
+		(r:PlanFields<PluginQueryDefault>) -> {
+			return r.field("default", QUERY_DEFAULT, value -> value);
+		});
+
+	static inline final QUERY_PRESENCE_KIND = "plugin route query presence must be required, optional, or an object with a default";
+
+	/** Whether the request must send a query value: `"required"`, `"optional"`, or `{"default": <value>}` (since v18). */
+	static final QUERY_PRESENCE:PlanCodec<PluginQueryPresence> = new PlanCodec((presence:PluginQueryPresence) -> switch presence {
+		case QueryRequired: PlanString("required");
+		case QueryOptional: PlanString("optional");
+		case QueryDefault(value): QUERY_DEFAULT_PRESENCE.codec.write(value);
+	}, (json:PlanJson, field:String) -> switch json {
+		case PlanString("required"): QueryRequired;
+		case PlanString("optional"): QueryOptional;
+		case PlanObject(_): QueryDefault(QUERY_DEFAULT_PRESENCE.codec.read(json, field));
+		case _: throw new PlanCodecError(QUERY_PRESENCE_KIND);
+	});
+
+	/** One field of a route's query values: its name, its value, and what the handler reads when the request leaves it out (since v18). */
+	static final QUERY_FIELD:PlanRecord<PluginQueryField> = PlanRecord.sorted("plugin route handler query field", (r:PlanFields<PluginQueryField>) -> {
+		name: r.field("name", PlanCodec.text, queryField -> queryField.name),
+		presence: r.field("presence", QUERY_PRESENCE, queryField -> queryField.presence),
+		type: r.field("type", RESPONSE, queryField -> queryField.type)
+	});
+
 	static final HANDLER:PlanRecord<PluginRouteHandler> = PlanRecord.sorted("plugin route handler", (r:PlanFields<PluginRouteHandler>) -> {
 		body: r.field("body", PlanCodec.nullable(PlanCodec.list(BODY_FIELD.codec, "plugin route handler body must be null or an array")),
 			handler -> handler.body),
 		className: r.field("className", PlanCodec.text, handler -> handler.className),
 		methodName: r.field("methodName", PlanCodec.text, handler -> handler.methodName),
 		parameters: r.field("parameters", parameters("plugin route handler parameter"), handler -> handler.parameters),
+		query: r.field("query", PlanCodec.nullable(PlanCodec.list(QUERY_FIELD.codec, "plugin route handler query must be null or an array")),
+			handler -> handler.query),
 		settings: r.field("settings", settingsParameters("plugin route handler settings parameter"), handler -> handler.settings),
 		response: r.field("response", RESPONSE, handler -> handler.response),
 		nullable: r.field("nullable", PlanCodec.boolean, handler -> handler.nullable),

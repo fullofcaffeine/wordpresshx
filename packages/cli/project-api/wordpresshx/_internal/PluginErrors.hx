@@ -399,9 +399,9 @@ final class PluginErrors {
 	public static final BodyNotRecord = entry2("WPHX7223", "A route handler's `body` is not a record, which the JSON object of the request fills",
 		"Change the type of `body` in `{handler}` to a record of the fields that the request sends, such as `{example}`");
 
-	public static final RecordParameterNotBody = entry1("WPHX7224",
-		"A write route's handler takes a record parameter that is not named `body`, the one name that receives the JSON body",
-		"Rename `{parameter}` to `body`");
+	public static final RecordParameterName = entry2("WPHX7224",
+		"A route handler takes a record parameter that is not named `body` or `query`, the names that receive the JSON body and the query string",
+		"Rename `{parameter}` to `{name}`");
 
 	public static final BodyBeforePathValue = entry1("WPHX7225", "A route handler takes its `body` before a path value", "Move `body` after `{value}`");
 
@@ -413,11 +413,52 @@ final class PluginErrors {
 		"A write route's handler takes a record parameter beside `body`, but a request sends one JSON body",
 		"Move the fields of `{parameter}` into the record of `body`");
 
-	public static final PathValueNamedBody = entry2("WPHX7228",
-		"A write route's path has a value named `body`, the one name that receives the JSON body, and its handler takes a record parameter",
+	public static final PathValueNamedRecord = entry2("WPHX7228",
+		"A route's path has a value named `body` or `query`, a name that receives the JSON body or the query string, and its handler takes a record parameter",
 		"Rename the path value `{value}` and its parameter, such as to `{name}`");
 
-	public static final EmptyBody = entry0("WPHX7229", "A route handler's `body` is a record without fields", "Remove `body`, or add a field to its record");
+	public static final EmptyRecordParameter = entry1("WPHX7229", "A route handler's `body` or `query` is a record without fields",
+		"Remove `{parameter}`, or add a field to its record");
+
+	public static final QueryNotRecord = entry2("WPHX7230", "A route handler's `query` is not a record, whose fields the query string fills",
+		"Change the type of `query` in `{handler}` to a record of the values that the query string sends, such as `{example}`");
+
+	public static final QueryValueType = entry1("WPHX7231",
+		"A field of a route's `query` has a type that WordPressHx does not read from a query string yet, such as a list or a `Float`",
+		"Change `{field}` to a `String`, `Int`, `Bool` or enum abstract; for a list, take one `String` such as `?{field}=1,2` and split it in the handler");
+
+	public static final QueryFieldNamedLikePathValue = entry2("WPHX7232",
+		"A field of a route's `query` has the name of a path value, and WordPress checks both values of that name against one schema",
+		"Rename the field `{field}` of the query record, such as to `{name}`");
+
+	public static final QueryFieldNamedLikeBodyField = entry1("WPHX7233",
+		"A field of a route's `query` has the name of a field of its JSON body, so WordPress checks the body field against the query value's schema",
+		"Rename the field `{field}` of the query record or of the body record");
+
+	public static final QueryFieldReserved = entry2("WPHX7234", "A field of a route's `query` has a name that WordPress reads from the query string itself",
+		"Rename the field `{field}`, such as to `{name}`");
+
+	public static final QueryDefaultInvalid = entry2("WPHX7235",
+		"The `@:default` of a field of a route's `query` is not one value of the field's type, written as a literal or, for an enum abstract, as the name of a constant",
+		"Write the default of `{field}` as one value of its type, such as `{example}`");
+
+	public static final QueryDefaultOptional = entry1("WPHX7236",
+		"A field of a route's `query` has a `@:default` and is optional, but the handler reads its default whenever the request leaves it out",
+		"Remove the `?` of `{field}`, or remove its `@:default` to read null");
+
+	public static final QueryOutOfOrder = entry1("WPHX7237", "A route handler takes its `query` before a path value or after its `body`",
+		"Move `query` {place}");
+
+	public static final RecordBesideQuery = entry1("WPHX7238", "A route handler takes a record parameter beside `query`, but a request has one query string",
+		"Move the fields of `{parameter}` into the record of `query`");
+
+	public static final BodyFieldDefault = entry1("WPHX7239",
+		"A field of a route's JSON body has a `@:default`, or `@default` without the colon, which only a field of its `query` takes",
+		"Remove the default of `{field}`");
+
+	public static final QueryDefaultWithoutColon = entry1("WPHX7240",
+		"A field of a route's `query` has `@default` metadata without the colon of `@:default`, which WordPressHx does not read, so the field stays required",
+		"Write `{metadata}`");
 
 	// WPHX73nn: settings pages.
 	public static final SettingsClassListedTwice = entry1("WPHX7301", "A settings class is listed twice in `settings`", "Remove this `{entry}` entry");
