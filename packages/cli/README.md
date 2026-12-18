@@ -4652,7 +4652,11 @@ Limits:
 - A multisite network is not tested; `admin_url()` gives the current site's
   admin there, as for any plugin.
 - A refused `admin_url` result leaves an `<a href="">` in the markup, which
-  links to the current page.
+  links to the current page. That includes an admin URL with a literal space,
+  such as from a `siteurl` that holds one, which `esc_url` alone would write
+  as `%20`.
+- `esc_url`'s own `clean_url` filter runs after the check, in every
+  `esc_url` call of the site, and is outside it.
 - A loader cannot return a link, and a text notice outside the markup
   package cannot hold one.
 

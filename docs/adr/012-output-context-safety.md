@@ -555,12 +555,15 @@ run-time rule therefore admits a URL only when:
 Anything else becomes the empty string, including a value that is not a
 string, such as `null` from a filter that forgets to return. Every URL that
 this rule admits, `Url.literal` admits too. On an admitted URL, `esc_url`
-only writes `&` as `&#038;`, `'` as `&#039;`, and `[` and `]` as `%5B` and
-`%5D`, which a browser reads back. `esc_url` still runs where markup writes
-the value.
+only writes `&` as `&#038;` and `'` as `&#039;`, which a browser reads back,
+and `[` and `]` as `%5B` and `%5D`, which is harmless. `esc_url` still runs
+where markup writes the value. Its own `clean_url` filter runs after the
+check, inside every `esc_url` call of the site, and can return any value; it
+is outside this guarantee, as it is for any plugin's escaped URL.
 
 The check is one expression, so `admin_url()` is evaluated once and the
-value that is checked is the value that is escaped and written:
+value that is checked is the value that is escaped and written (unless a
+`clean_url` filter rewrites it):
 
 ```php
 \esc_url( \preg_replace( '<CheckedUrl.PATTERN>', '', \strval( \admin_url( 'options-general.php?page=sync-board' ) ) ) )
@@ -610,10 +613,14 @@ Evidence:
   admin notice and a settings page intro link to the plugin's settings pages.
   An `admin_url` filter that returns `javascript:`, `mailto:`, `?page=`,
   `//host`, `/\host`, `/"/host`, `/%0a/host`, `/&#47;host`, `/&#9;/host`, a
-  URL with a quote and a script, or `null` gives the link an empty `href`;
-  `esc_url` alone would keep five of these or turn them into `//host`. Another
-  `http` or `https` URL is kept. On a site served from `/blog/`, the links
-  start with `http://wordpresshx.test/blog/wp-admin/` and open their pages.
+  URL with a quote and a script, or `null` gives the link an empty `href`.
+  With `esc_url` alone, WordPress 7.0 would keep three of these as they are
+  (`mailto:`, `?page=`, `//host`), turn four into `//host` (`/"/host`,
+  `/%0a/host`, `/&#47;host`, `/&#9;/host`), write the quote-and-script URL
+  without its `"`, `<` and `>`, write `/\host` as `/host`, and empty only
+  `javascript:` and `null`. Another `http` or `https` URL is kept. On a site
+  served from `/blog/`, the links start with
+  `http://wordpresshx.test/blog/wp-admin/` and open their pages.
 - `scripts/scaffold/test-plugin-content.py` checks in WordPress 7.0 that an
   admin footer in server HXX links to the post type's list and to its Add New
   screen, that both links open those screens, and that the Add New link is

@@ -38,8 +38,9 @@ class CheckedUrl {
 		- is at most 4,096 bytes long.
 
 		So every URL it admits is one that `Url.literal` admits too, and
-		`esc_url` changes an admitted URL only by writing `&` as `&#038;`, `'`
-		as `&#039;` and `[`, `]` as `%5B`, `%5D`, which a browser reads back.
+		`esc_url` changes an admitted URL only by writing `&` as `&#038;` and
+		`'` as `&#039;`, which a browser reads back, and `[`, `]` as `%5B`,
+		`%5D`, which is harmless.
 		The length bound and the possessive repetition keep the match within
 		PCRE's limits; without the `u` flag PCRE reads bytes, so a URL that is
 		not valid UTF-8 does not make `preg_replace` fail either.
@@ -58,8 +59,10 @@ class CheckedUrl {
 		into a string (`""`, or text that the rule refuses), so that the
 		strictly typed generated file does not stop with a `TypeError`. PHP
 		evaluates `value` once, so the URL that was checked is the URL that
-		markup writes, which still goes through `esc_url`. Only reflaxe.php
-		compiles the call, so it is for the markup package.
+		markup writes, which still goes through `esc_url`. Only `esc_url`'s
+		own `clean_url` filter, which runs after the check in every `esc_url`
+		call of the site, is outside that. Only reflaxe.php compiles the call,
+		so it is for the markup package.
 	**/
 	public static macro function of(value:ExprOf<String>):ExprOf<ValidatedUrl> {
 		final typed = Context.typeExpr(value);
