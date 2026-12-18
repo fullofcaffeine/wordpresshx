@@ -13,8 +13,9 @@ import shop.editor.ShelfViews;
 import wordpresshx.WordPress;
 
 /**
-	Blocks that hold blocks. `Book` names `Shelf`, declared after it, as its
-	`parent`; `Bookmark` names `Shelf`, or another plugin's product
+	Blocks that hold blocks. `Book` names `Shelf`, declared after it, or
+	`shop/legacy-shelf`, a block of another plugin in the same namespace, as
+	its `parent`; `Bookmark` names `Shelf`, or another plugin's product
 	collection, as its `ancestor`; `Shelf` admits only books, and `Rack` only
 	WordPress's paragraph, heading, image and list blocks and another
 	plugin's product image: `Image` names `core/image`, although the class
@@ -27,7 +28,7 @@ final class NestedSite {
 			Blocks.staticBlock(Book, {
 				title: "Book",
 				category: Text,
-				parent: [Shelf],
+				parent: [Shelf, ForeignBlock.named("shop/legacy-shelf")],
 				edit: BookViews.edit,
 				save: BookViews.save
 			}),

@@ -359,6 +359,21 @@ class InnerBlocksBuilder {
 				|| (parents != null && parents.contains(container.name));
 			if (!admitted) {
 				final written = BlockReferences.writtenName(entry.name);
+				if (allowed != null && allowed.length == 0 && block != null) {
+					// An empty `allowedBlocks` admits only by the entry's `parent`.
+					fail("WPX6139",
+						rule
+						+ entry.name
+						+ "` in `"
+						+ container.name
+						+ "`, whose `allowedBlocks` is empty, so it admits only blocks whose `parent` names it",
+						"Add `"
+						+ BlockReferences.writtenName(container.name)
+						+ "` to `parent` of `"
+						+ written
+						+ "`, or remove it from the template",
+						entry.position);
+				}
 				if (allowed != null) {
 					fail("WPX6139", rule
 						+ entry.name

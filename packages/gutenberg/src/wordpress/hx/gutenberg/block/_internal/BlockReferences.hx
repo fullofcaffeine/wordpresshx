@@ -77,21 +77,18 @@ class BlockReferences {
 		without it, such as for `block.json`, which needs the name now, that is
 		an error outside a display request.
 
-		`declaring` is the name of the block whose metadata holds the
-		reference; only there may `ForeignBlock.named` name another plugin's
-		block. Without it, as in a template, that is an error.
+		`metadata` says that the reference is in a block's `parent`,
+		`ancestor` or `allowedBlocks`; only there may `ForeignBlock.named` name
+		another plugin's block. Elsewhere, as in a template, that is an error.
 	**/
-	public static function resolve(expression:Expr, subject:String, pending:Bool = false, declaring:Null<String> = null):ResolvedBlock {
+	public static function resolve(expression:Expr, subject:String, pending:Bool = false, metadata:Bool = false):ResolvedBlock {
 		final written = ExprTools.toString(expression);
 		final unwrapped = unwrap(expression);
 		final example = "a block's attributes class, such as `" + exampleClass() + "`, or a WordPress block, such as `Paragraph`";
 		switch unwrapped.expr {
 			case EConst(CString(value, _)):
 				final named = Lambda.find(declared ?? [], block -> block.name == value);
-				final another = declaring != null
-					&& BlockInputs.isBlockName(value)
-					&& !StringTools.startsWith(value, "core/")
-					&& !inOwnNamespace(value, declaring);
+				final another = metadata && BlockInputs.isBlockName(value) && !StringTools.startsWith(value, "core/");
 				return fail("WPX6131", subject
 					+ " `"
 					+ written
@@ -115,7 +112,7 @@ class BlockReferences {
 					+ example,
 					expression.pos);
 			case _ if (isForeign(unwrapped)):
-				if (declaring == null) {
+				if (!metadata) {
 					return fail("WPX6142", subject
 						+ " `"
 						+ written
@@ -125,7 +122,7 @@ class BlockReferences {
 						+ "`, or a WordPress block, such as `Paragraph`",
 						expression.pos);
 				}
-				return foreign(unwrapped, subject, declaring);
+				return foreign(unwrapped, subject);
 			case _:
 		}
 		final core = coreName(unwrapped);
@@ -286,11 +283,12 @@ class BlockReferences {
 	}
 
 	/**
-		`ForeignBlock.named("namespace/name")` in the metadata of the block
-		`declaring`: a literal in WordPress's block name form, neither
-		WordPress's own (`core/`) nor in the namespace of this plugin's blocks.
+		`ForeignBlock.named("namespace/name")` in block metadata: a literal in
+		WordPress's block name form that is neither WordPress's own (`core/`)
+		nor a block that this plugin declares. Another name in a namespace of
+		the plugin's blocks is valid: one vendor's plugins often share one.
 	**/
-	static function foreign(expression:Expr, subject:String, declaring:String):ResolvedBlock {
+	static function foreign(expression:Expr, subject:String):ResolvedBlock {
 		final written = ExprTools.toString(expression);
 		final value = switch expression.expr {
 			case ECall(_, [{expr: EConst(CString(value, _))}]): value;
@@ -298,7 +296,8 @@ class BlockReferences {
 					"Write the name in the call, as `ForeignBlock.named(\"woocommerce/product-image\")`", expression.pos);
 		};
 		if (!BlockInputs.isBlockName(value)) {
-			return fail("WPX6142", subject + " `" + written + "` names `" + value + "`, which is not a block name",
+			// `written` shows the name as a literal, with any line break escaped.
+			return fail("WPX6142", subject + " `" + written + "` does not hold a block name",
 				"Write the name as WordPress registers the block: `namespace/name`, each part lowercase letters, digits and hyphens that start with a letter",
 				expression.pos);
 		}
@@ -312,32 +311,48 @@ class BlockReferences {
 					+ "`" : "Write one of `CoreBlock`'s values, such as `Paragraph`; WordPress 7.0 registers no `" + value + "`",
 				expression.pos);
 		}
-		if (inOwnNamespace(value, declaring)) {
-			final named = Lambda.find(declared ?? [], block -> block.name == value);
-			return fail("WPX6142", subject + " `" + written + "` names `" + value + "`, in the namespace of this plugin's blocks",
-				named != null ? "Write its attributes class, `" + named.simpleName + "`" : "Name a block of this plugin by its attributes class, such as `" +
-				exampleClass() + "`",
-				expression.pos);
+		final own = Lambda.find(declared ?? [], block -> block.name == value);
+		if (own != null) {
+			return fail("WPX6142", subject
+				+ " `"
+				+ written
+				+ "` names `"
+				+ value
+				+ "`, a block of this plugin",
+				"Write its attributes class, `"
+				+ own.simpleName
+				+ "`", expression.pos);
 		}
 		return {name: value, classPath: null, position: expression.pos};
 	}
 
-	/** Whether `name` is in the namespace of the block `declaring` or of a block that the plugin declares. */
-	static function inOwnNamespace(name:String, declaring:String):Bool {
-		final namespace = namespaceOf(name);
-		return namespaceOf(declaring) == namespace || Lambda.exists(declared ?? [], block -> namespaceOf(block.name) == namespace);
-	}
-
-	static function namespaceOf(name:String):String {
-		return name.substr(0, name.indexOf("/"));
-	}
-
-	/** Whether `expression` is a `ForeignBlock.named(...)` call, written with or without the package. */
+	/**
+		Whether `expression` is a `ForeignBlock.named(...)` call. The owner is
+		typed where it can be, so an import alias counts and another class of
+		that name does not; where it cannot, as in `WordPress.plugin`, which
+		writes `ForeignBlock` without an import, the written name decides.
+	**/
 	public static function isForeign(expression:Expr):Bool {
-		return switch unwrap(expression).expr {
-			case ECall({expr: EField(owner, "named")}, _): final path = ExprTools.toString(owner); path == "ForeignBlock" || path == "wordpress.hx.gutenberg.block.ForeignBlock";
+		final owner = switch unwrap(expression).expr {
+			case ECall({expr: EField(owner, "named")}, _): owner;
+			case _: return false;
+		};
+		final typed = try {
+			Context.typeExpr(owner);
+		} catch (_:Error) {
+			null;
+		};
+		return switch typed == null ? null : typed.expr {
+			case TTypeExpr(TClassDecl(reference)): pathOf(reference.get()) == FOREIGN_BLOCK;
+			case null: final path = ExprTools.toString(owner); path == "ForeignBlock" || path == FOREIGN_BLOCK;
 			case _: false;
 		};
+	}
+
+	static final FOREIGN_BLOCK = "wordpress.hx.gutenberg.block.ForeignBlock";
+
+	static function pathOf(type:ClassType):String {
+		return type.pack.concat([type.name]).join(".");
 	}
 
 	/** The selected profile's core block names, read once per compile. */

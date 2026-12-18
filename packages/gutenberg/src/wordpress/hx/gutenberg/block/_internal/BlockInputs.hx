@@ -32,7 +32,12 @@ class BlockInputs {
 	static final BLOCK_NAME = ~/^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/;
 
 	public static function isBlockName(name:String):Bool {
-		return BLOCK_NAME.match(name);
+		return whole(BLOCK_NAME, name);
+	}
+
+	/** Whether `pattern` matches all of `value`: `$` also matches before a final line break. */
+	static function whole(pattern:EReg, value:String):Bool {
+		return pattern.match(value) && pattern.matchedPos().pos == 0 && pattern.matchedPos().len == value.length;
 	}
 
 	static final STABLE_ID = ~/^[a-z][a-z0-9]*(?:[._:\/-][a-z0-9]+)*$/;
@@ -286,7 +291,7 @@ class BlockInputs {
 				entry.exact(["name", "path", "blob"], "WPX6130");
 				final name = entry.string("name", "WPX6130");
 				final slug = name.substr("core/".length);
-				if (!CORE_BLOCK_NAME.match(name)
+				if (!whole(CORE_BLOCK_NAME, name)
 					|| entry.string("path", "WPX6130") != "src/wp-includes/blocks/" + slug + "/block.json"
 					|| !GIT_OBJECT.match(entry.string("blob", "WPX6130"))
 					|| (names.length > 0 && names[names.length - 1] >= name)) {

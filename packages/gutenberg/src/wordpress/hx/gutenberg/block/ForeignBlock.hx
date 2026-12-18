@@ -17,9 +17,11 @@ import haxe.macro.Expr;
 	and `block.json` gets it unchanged. The compiler checks only its form:
 	whether the other plugin is installed, and registers that block, is known
 	only on the site. A block of this plugin is named by its attributes class,
-	and a block of WordPress by its `CoreBlock` value, so a name in the
-	plugin's own namespace or in `core/` is a compile error. A template holds
-	only blocks of this plugin and of WordPress.
+	and a block of WordPress by its `CoreBlock` value, so the name of a block
+	that the plugin declares, or a name in `core/`, is a compile error.
+	Another name in the plugin's namespace is valid, as one vendor's plugins
+	often share one. A template holds only blocks of this plugin and of
+	WordPress.
 
 	Like `CoreBlock`, it needs no import in `WordPress.plugin`.
 **/

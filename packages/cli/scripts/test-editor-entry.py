@@ -34,7 +34,8 @@ test checks, with expected values written by hand:
   a store entry that names an Int.
 
 The fixture's shop.NestedSite declares blocks that hold blocks: a book whose
-`parent` is the shelf declared after it, a bookmark whose `ancestor` is the
+`parent` is the shelf declared after it or another plugin's block in the
+plugin's own namespace, a bookmark whose `ancestor` is the
 shelf or another plugin's block, a shelf whose `allowedBlocks` is the book,
 and a rack whose `allowedBlocks` are WordPress's paragraph, heading, image and
 list blocks and another plugin's block (`Image` names `core/image` although a
@@ -50,12 +51,14 @@ calls. The `shop.Nested*` entry points each fail with one positioned
 error: a bare name that is both a plugin block's class and a WordPress block
 (`Quote`, `Group`, `Button`, `List`, `Image`), a block named by string (also
 another plugin's, whose fix is `ForeignBlock.named`), a `ForeignBlock.named`
-that is not a block name, names WordPress's or the plugin's own block, is in a
-template or outside block metadata, a class that is not a block, an empty
+that is not a block name (also one with a final line break), names WordPress's
+or the plugin's own block, is in a template (also through an import alias) or
+outside block metadata, a class that is not a block, an empty
 `parent` or a repeated `allowedBlocks`, a block that admits
 or is the `parent` of blocks but shows none, a block that shows inner blocks
 and does not save them, template entries that `allowedBlocks` or `parent` keep
-out, a dynamic block with inner blocks, `Template.block` outside a template or
+out (also an empty `allowedBlocks`, whose fix is the entry's `parent`), a
+dynamic block with inner blocks, `Template.block` outside a template or
 with attributes for a WordPress block or of the wrong type, inner blocks for
 props of no particular block, of a class that is no block or that two blocks
 share, a reference to such a shared class, a `CoreBlock` read from a variable, a
@@ -66,7 +69,9 @@ dynamic, a template that gives inner blocks to a block that shows none, a block
 whose current save drops the inner blocks that only its deprecation writes, an
 option the call does not admit, and an element with the inner blocks and
 children of its own. shop.NestedReusedSave compiles: a deprecation that reuses
-the current save view, and empty options.
+the current save view, and empty options; so does shop.NestedEmptyAllowed, a
+shelf whose `allowedBlocks: []` stays empty in block.json and admits the books
+of its template by their `parent`.
 
 The compiles share Haxe compile servers, as `wphx dev` does, a fresh one for
 each batch of compiles.
@@ -213,6 +218,14 @@ NEGATIVE_CASES.update(
             "WPX6139: WordPressHx requires every block of a template to be one that the editor lets an author insert there: "
             "the template of `shop/shelf` puts `shop/note` in `shop/shelf`, whose `allowedBlocks` leaves it out. Fix: Add "
             "`Note` to `allowedBlocks` of `Shelf`, or remove it from the template.",
+        ),
+        # An empty allowedBlocks admits only by the entry's parent, so that is the fix.
+        "shop.NestedTemplateEmptyAllowed": (
+            "shop/editor/ShelfViews.hx",
+            15,
+            "WPX6139: WordPressHx requires every block of a template to be one that the editor lets an author insert there: "
+            "the template of `shop/shelf` puts `shop/book` in `shop/shelf`, whose `allowedBlocks` is empty, so it admits only "
+            "blocks whose `parent` names it. Fix: Add `Shelf` to `parent` of `Book`, or remove it from the template.",
         ),
         "shop.NestedTemplateParent": (
             "shop/editor/TemplateBookViews.hx",
@@ -361,9 +374,17 @@ NEGATIVE_CASES.update(
         "shop.NestedForeignFormat": (
             "shop/NestedForeignFormat.hx",
             14,
-            'WPX6142: `allowedBlocks` entry `ForeignBlock.named("WooCommerce/product-image")` names '
-            "`WooCommerce/product-image`, which is not a block name. Fix: Write the name as WordPress registers the block: "
-            "`namespace/name`, each part lowercase letters, digits and hyphens that start with a letter.",
+            'WPX6142: `allowedBlocks` entry `ForeignBlock.named("WooCommerce/product-image")` does not hold a block name. '
+            "Fix: Write the name as WordPress registers the block: `namespace/name`, each part lowercase letters, digits "
+            "and hyphens that start with a letter.",
+        ),
+        # `$` in a pattern also matches before a final line break; the whole name must match.
+        "shop.NestedForeignNewline": (
+            "shop/NestedForeignNewline.hx",
+            14,
+            'WPX6142: `allowedBlocks` entry `ForeignBlock.named("woocommerce/product-image\\n")` does not hold a block '
+            "name. Fix: Write the name as WordPress registers the block: `namespace/name`, each part lowercase letters, "
+            "digits and hyphens that start with a letter.",
         ),
         "shop.NestedForeignCore": (
             "shop/NestedForeignCore.hx",
@@ -374,13 +395,21 @@ NEGATIVE_CASES.update(
         "shop.NestedForeignOwn": (
             "shop/NestedForeignOwn.hx",
             18,
-            'WPX6142: `parent` entry `ForeignBlock.named("shop/shelf")` names `shop/shelf`, in the namespace of this '
-            "plugin's blocks. Fix: Write its attributes class, `Shelf`.",
+            'WPX6142: `parent` entry `ForeignBlock.named("shop/shelf")` names `shop/shelf`, a block of this plugin. Fix: '
+            "Write its attributes class, `Shelf`.",
         ),
         "shop.NestedForeignTemplate": (
             "shop/editor/ForeignTemplateViews.hx",
             14,
             'WPX6142: The template block `ForeignBlock.named("woocommerce/product-image")` names another plugin\'s block, '
+            "which WordPressHx does not place in a template. Fix: Name a block of this plugin by its attributes class, such "
+            "as `Rack`, or a WordPress block, such as `Paragraph`.",
+        ),
+        # An import alias of ForeignBlock is ForeignBlock: the template refuses it as such.
+        "shop.NestedForeignAlias": (
+            "shop/editor/ForeignAliasViews.hx",
+            15,
+            'WPX6142: The template block `Foreign.named("woocommerce/product-image")` names another plugin\'s block, '
             "which WordPressHx does not place in a template. Fix: Name a block of this plugin by its attributes class, such "
             "as `Rack`, or a WordPress block, such as `Paragraph`.",
         ),
@@ -400,9 +429,13 @@ NEGATIVE_CASES.update(
     }
 )
 
-# Entry points that must compile: a deprecation that reuses the current save view, which still saves the current form,
-# and an edit view that passes empty options.
-COMPILING_CASES = ("shop.NestedReusedSave",)
+# Entry points that must compile, with the block.json relations they write: a deprecation that reuses the current save
+# view, which still saves the current form, and an edit view that passes empty options; and a shelf whose empty
+# allowedBlocks stays empty in block.json and admits the books of its template, whose parent names it.
+COMPILING_CASES: dict[str, dict[str, dict[str, list[str]]]] = {
+    "shop.NestedReusedSave": {},
+    "shop.NestedEmptyAllowed": {"book": {"parent": ["shop/shelf"]}, "shelf": {"allowedBlocks": []}},
+}
 
 EXTENSIONS_CASES = {
     "shop.SiteSidebarViewType",
@@ -560,7 +593,7 @@ def check_nested(haxe: str, port: int, api: Path, scratch: Path) -> dict[str, ob
     # block.json's relations: the attributes classes as block names, the declared shelf before its declaration,
     # WordPress's blocks by their core names, and other plugins' blocks as written, in the order written.
     expected_relations = {
-        "book": {"parent": ["shop/shelf"]},
+        "book": {"parent": ["shop/shelf", "shop/legacy-shelf"]},
         "bookmark": {"ancestor": ["shop/shelf", "woocommerce/product-collection"]},
         "shelf": {"allowedBlocks": ["shop/book"]},
         "rack": {"allowedBlocks": ["core/paragraph", "core/heading", "core/image", "core/list", "woocommerce/product-image"]},
@@ -691,10 +724,16 @@ def main() -> None:
         with compile_server(haxe) as port:
             positive = check_positive(haxe, port, api, scratch)
             positive["nested"] = check_nested(haxe, port, api, scratch)
-            for entry_point in COMPILING_CASES:
+            for entry_point, expected_relations in COMPILING_CASES.items():
                 result = compile_entry(haxe, port, entry_point, api, scratch / entry_point)
                 if result.returncode != 0:
                     raise SystemExit(f"{entry_point} must compile:\n{result.stderr}")
+                for directory, relations in expected_relations.items():
+                    path = scratch / entry_point / "metadata/blocks" / directory / "block.json"
+                    metadata = json.loads(path.read_text(encoding="utf-8"))
+                    found = {key: metadata[key] for key in ("parent", "ancestor", "allowedBlocks") if key in metadata}
+                    if found != relations:
+                        raise SystemExit(f"{entry_point}: block.json of shop/{directory} has {found}, expected {relations}")
         cases = list(NEGATIVE_CASES)
         for first in range(0, len(cases), COMPILES_PER_SERVER):
             with compile_server(haxe) as port:

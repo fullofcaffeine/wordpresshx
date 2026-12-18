@@ -237,9 +237,9 @@ class BlockOptions {
 			fail("WPX6024", "block textdomain must be a lowercase slug", fields.exists("textdomain") ? fields.get("textdomain").pos : fields.get("name").pos);
 		}
 
-		final parent = references(fields, "parent", name) ?? [];
-		final ancestor = references(fields, "ancestor", name) ?? [];
-		final allowedBlocks = references(fields, "allowedBlocks", name);
+		final parent = references(fields, "parent") ?? [];
+		final ancestor = references(fields, "ancestor") ?? [];
+		final allowedBlocks = references(fields, "allowedBlocks");
 		final usesContext = fields.exists("usesContext") ? contextNames(fields.get("usesContext"), "usesContext") : [];
 		final providesContext = fields.exists("providesContext") ? contextProviders(fields.get("providesContext"), attributes) : [];
 		final supports = fields.exists("supports") ? supportsValue(profile, fields.get("supports")) : null;
@@ -319,8 +319,8 @@ class BlockOptions {
 	}
 
 	/**
-		`parent`, `ancestor` or `allowedBlocks` of the block `declaring`, or
-		null when it is not written: an array literal of block references
+		`parent`, `ancestor` or `allowedBlocks`, or null when it is not
+		written: an array literal of block references
 		(`BlockReferences.resolve`), each a block's attributes class, a
 		`CoreBlock` value or another plugin's block (`ForeignBlock.named`), as
 		the block names WordPress reads. The list names each block once. An
@@ -329,7 +329,7 @@ class BlockOptions {
 		`parent` names this one, as WordPress reads it
 		(`canInsertBlockTypeUnmemoized` in the block editor's store).
 	**/
-	static function references(fields:Map<String, Expr>, name:String, declaring:String):Null<Array<BlockReference>> {
+	static function references(fields:Map<String, Expr>, name:String):Null<Array<BlockReference>> {
 		final expression = fields.get(name);
 		if (expression == null) {
 			return null;
@@ -356,7 +356,7 @@ class BlockOptions {
 		}
 		final named:Array<BlockReference> = [];
 		for (entry in entries) {
-			final resolved = BlockReferences.resolve(entry, "`" + name + "` entry", false, declaring);
+			final resolved = BlockReferences.resolve(entry, "`" + name + "` entry", false, true);
 			if (Lambda.exists(named, reference -> reference.name == resolved.name) && resolved.name != "") {
 				fail("WPX6134", "`" + name + "` names `" + resolved.name + "` twice. Fix: Remove one of them.", entry.pos);
 			}

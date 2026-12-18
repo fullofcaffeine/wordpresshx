@@ -150,6 +150,11 @@ async function openEditor(path) {
   await page.evaluate(() =>
     window.wp.data.dispatch("core/editor").updateEditorSettings({ autosaveInterval: 86_400, localAutosaveInterval: 86_400 }),
   );
+  const autosave = await page.evaluate(() => {
+    const settings = window.wp.data.select("core/editor").getEditorSettings();
+    return { autosaveInterval: settings.autosaveInterval, localAutosaveInterval: settings.localAutosaveInterval };
+  });
+  assert.deepEqual(autosave, { autosaveInterval: 86_400, localAutosaveInterval: 86_400 }, "the editor keeps its autosave timers");
   // SCRIPT_DEBUG is on: the editor runs React's development build, not react.min.js.
   const react = await page.evaluate(() =>
     [...document.scripts].map((script) => script.src && new URL(script.src).pathname).filter((path) => /\/vendor\/react(\.min)?\.js$/.test(path)),
@@ -309,16 +314,25 @@ function canInsert(name, rootClientId) {
 async function save(id) {
   // Typed text becomes a persistent change one second after the last key (useMarkPersistent in RichText), which edits
   // the post again; a save that starts before then leaves the post dirty, and a save asked for during another save does
-  // nothing. Save once the last change is persistent and no save runs.
-  await page.waitForFunction(
+  // nothing. Save once the last change is persistent and no save runs, checked in the same task as the save starts, so
+  // that nothing comes between them.
+  await page.evaluate(
     () =>
-      window.wp.data.select("core/block-editor").isLastBlockChangePersistent() &&
-      !window.wp.data.select("core/editor").isAutosavingPost() &&
-      !window.wp.data.select("core/editor").isSavingPost(),
-    undefined,
-    { timeout: 15_000 },
+      new Promise((resolve, reject) => {
+        const deadline = Date.now() + 15_000;
+        const attempt = () => {
+          const editor = window.wp.data.select("core/editor");
+          if (window.wp.data.select("core/block-editor").isLastBlockChangePersistent() && !editor.isAutosavingPost() && !editor.isSavingPost()) {
+            resolve(window.wp.data.dispatch("core/editor").savePost());
+          } else if (Date.now() > deadline) {
+            reject(new Error("the editor did not become idle within 15 s"));
+          } else {
+            setTimeout(attempt, 50);
+          }
+        };
+        attempt();
+      }),
   );
-  await page.evaluate(() => window.wp.data.dispatch("core/editor").savePost());
   await page
     .waitForFunction(
       () => !window.wp.data.select("core/editor").isSavingPost() && !window.wp.data.select("core/editor").isEditedPostDirty(),

@@ -3588,9 +3588,10 @@ they are written:
   or `CoreBlock.Paragraph`; neither needs an import. The names are the blocks
   WordPress 7.0 registers from a `block.json`. Another plugin's block is
   `ForeignBlock.named("woocommerce/product-image")`, also without an import:
-  the compiler checks its form (`namespace/name`, neither `core/` nor the
-  plugin's own namespace, `WPX6142`), and whether that plugin is installed is
-  known only on the site. A string is a compile error (`WPX6131`), and so
+  the compiler checks its form (`namespace/name`, neither `core/` nor a block
+  that the plugin declares, `WPX6142`; another name in the plugin's namespace
+  is valid, as one vendor's plugins often share one), and whether that plugin
+  is installed is known only on the site. A string is a compile error (`WPX6131`), and so
   are a class that is no block of the plugin (`WPX6132`), an empty `parent`
   or `ancestor` or a block named twice (`WPX6134`), and a bare name that is
   both WordPress's and a plugin block's class name, such as `Quote` when the
@@ -3661,8 +3662,8 @@ What checks it:
 - `packages/cli/scripts/test-editor-entry.py` compiles a plugin whose blocks
   hold blocks and checks each `block.json`'s relations and each view's
   `useInnerBlocksProps` call, from a helper too, against hand-written
-  expectations, and 41 compile errors about blocks that hold blocks at their
-  positions (of the test's 53), among them the bare names `Quote`, `Group`,
+  expectations, and 44 compile errors about blocks that hold blocks at their
+  positions (of the test's 56), among them the bare names `Quote`, `Group`,
   `Button`, `List` and `Image` beside plugin blocks of those names and each
   misuse of `ForeignBlock.named`;
 - `scripts/scaffold/test-plugin-inner-blocks.py` builds the six static

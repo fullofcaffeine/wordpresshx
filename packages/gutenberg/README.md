@@ -569,8 +569,9 @@ them from there (`canInsertBlockTypeUnmemoized` in the block editor's store),
 so the edit view passes no `allowedBlocks` to `useInnerBlocksProps`.
 `allowedBlocks: []` is valid and differs from leaving it out: WordPress then
 admits only the blocks whose `parent` names the container. A foreign name is
-checked for its form only (`namespace/name`, not `core/` and not the plugin's
-own namespace); whether that plugin is installed is known only on the site.
+checked for its form only (`namespace/name`, not `core/`, and not a block that
+the plugin declares, though another block in its namespace is valid); whether
+that plugin is installed is known only on the site.
 
 The compile errors, each at the reference, the call or the template entry:
 
@@ -585,10 +586,10 @@ The compile errors, each at the reference, the call or the template entry:
 | `WPX6136` | `Template.block` outside a template, with attributes for a WordPress block, or a template that is not an array literal of `Template.block` entries. |
 | `WPX6137` | A block that sets `allowedBlocks`, that another block names in `parent` or `ancestor`, or that a template gives blocks of its own, but whose edit view never calls `InnerBlocksProps.edit`: the editor would place nothing in it. |
 | `WPX6138` | A block whose edit view shows inner blocks that no save view writes: saving the post would drop them. A deprecation's save view does not count, unless it is the current save view too, as when only the attributes changed. |
-| `WPX6139` | A template entry that the editor would not let an author insert where the template puts it: the container's `allowedBlocks` or the entry's `parent` is set, and neither admits the entry there (the list does not name the entry, the `parent` does not name the container). WordPress does not check templates; WordPressHx does. `ancestor` is not checked here, because the blocks around the template's block are not known. |
+| `WPX6139` | A template entry that the editor would not let an author insert where the template puts it: the container's `allowedBlocks` or the entry's `parent` is set, and neither admits the entry there (the list does not name the entry, the `parent` does not name the container; an empty list admits only by the `parent`). WordPress does not check templates; WordPressHx does. `ancestor` is not checked here, because the blocks around the template's block are not known. |
 | `WPX6140` | A dynamic block with inner blocks: its stored comment would lose them, so only static blocks hold inner blocks for now. |
 | `WPX6141` | `InnerBlocksProps.edit` with the props of a class that is not one block's attributes class: no block's, or two blocks'. |
-| `WPX6142` | `ForeignBlock.named` without one string literal, with a name that is not `namespace/name` in lowercase, with WordPress's `core/` or the plugin's own namespace (write the `CoreBlock` value or the class), in a template, or outside `parent`, `ancestor` and `allowedBlocks`. |
+| `WPX6142` | `ForeignBlock.named` without one string literal, with a name that is not `namespace/name` in lowercase, with a `core/` name or the name of a block that the plugin declares (write the `CoreBlock` value or the class), in a template, or outside `parent`, `ancestor` and `allowedBlocks`. |
 | `WPX6143` | An internal error of WordPressHx: a template resolved before `WordPress.plugin` declared the plugin's blocks outside an IDE request. Report it. |
 
 `WPX6137` to `WPX6141` run after typing, when every view and helper has been
