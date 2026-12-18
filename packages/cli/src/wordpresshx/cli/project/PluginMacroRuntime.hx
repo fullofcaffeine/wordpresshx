@@ -73,6 +73,7 @@ class PluginMacroRuntime {
 			profileId: context.profileId(),
 			sourceRoots: context.bootstrap.sourceRoots.copy(),
 			testRoots: context.bootstrap.testRoots.copy(),
+			assetRoots: context.bootstrap.assetRoots.copy(),
 			entryPoint: entryPoint(context)
 		};
 	}
@@ -95,6 +96,7 @@ class PluginMacroRuntime {
 			profileId: context.profileId(),
 			sourceRoots: context.bootstrap.sourceRoots.copy(),
 			testRoots: context.bootstrap.testRoots.copy(),
+			assetRoots: context.bootstrap.assetRoots.copy(),
 			entryPoint: entryPoint(context)
 		};
 	}
@@ -127,6 +129,7 @@ class PluginMacroRuntime {
 			profileId: context.profileId(),
 			sourceRoots: sourceRoots,
 			testRoots: testRoots,
+			assetRoots: context.bootstrap.assetRoots.copy(),
 			entryPoint: entryPoint(context)
 		};
 	}
@@ -260,6 +263,8 @@ class PluginMacroRuntime {
 			"wordpress-hx-plan-output=" + invocation.planPath,
 			"-D",
 			"wordpress-hx-entry-point=" + invocation.entryPoint,
+			"-D",
+			"wordpress-hx-asset-roots=" + invocation.assetRoots.join(","),
 			"--macro",
 			"wordpresshx.WordPress.retypeProjectSources()"
 		].concat(testRoots);

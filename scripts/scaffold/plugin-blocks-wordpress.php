@@ -8,7 +8,9 @@ declare(strict_types=1);
 // script handles, and each of those scripts. `dynamic` reports the same for a
 // dynamic block, whether WordPress treats it as dynamic, and what WordPress's
 // own render_block() returns for chosen attributes, including hostile and
-// mistyped ones. `doing-it-wrong` prints the _doing_it_wrong() calls that
+// mistyped ones, for chosen block context, including mistyped values, for
+// inner blocks, and inside a Query Loop; and the block's stylesheet and view
+// script as WordPress registered them. `doing-it-wrong` prints the _doing_it_wrong() calls that
 // widgets-probe-mu-plugin.php recorded. This harness only observes; the
 // plugin's own generated PHP registers the blocks on init.
 
@@ -165,10 +167,108 @@ if ($mode === 'dynamic') {
             )
         );
     }
+    // Block context, as an ancestor block or render_block() gives it: WP_Block keeps the
+    // values that block.json's usesContext lists. Each case renders the card titled
+    // "Context" in a WP_Block built with those values available.
+    $contextCases = array(
+        'contextGiven' => array('postId' => 42, 'postType' => 'page', 'queryId' => 7),
+        // A null value is missing: the adapter uses the default, as for a null attribute.
+        'contextNull' => array('postId' => null, 'postType' => null),
+        // Context values that are not the declared PHP types.
+        'contextNumericString' => array('postId' => '42', 'postType' => 'page'),
+        'contextWide' => array('postId' => 4294967301),
+        'contextArray' => array('postType' => array('page')),
+    );
+    foreach ($contextCases as $name => $available) {
+        $wrongCalls = array();
+        $output = (new WP_Block(
+            array(
+                'blockName' => $blockName,
+                'attrs' => array('title' => 'Context'),
+                'innerBlocks' => array(),
+                'innerHTML' => '',
+                'innerContent' => array(),
+            ),
+            $available
+        ))->render();
+        $renders[$name] = array('html' => $output, 'doingItWrong' => $wrongCalls);
+    }
+    // Inner blocks: WordPress renders them first and passes their markup to the render
+    // callback as $content. A paragraph as a post stores it, and a card inside a card.
+    $paragraph = array(
+        'blockName' => 'core/paragraph',
+        'attrs' => array(),
+        'innerBlocks' => array(),
+        'innerHTML' => '<p>Inner <em>text</em> &amp; more</p>',
+        'innerContent' => array('<p>Inner <em>text</em> &amp; more</p>'),
+    );
+    $innerCard = array(
+        'blockName' => $blockName,
+        'attrs' => array('title' => 'Inner', 'count' => 1),
+        'innerBlocks' => array(),
+        'innerHTML' => '',
+        'innerContent' => array(),
+    );
+    foreach (array('innerParagraph' => array('Outer', $paragraph), 'nestedCard' => array('Outer', $innerCard)) as $name => $case) {
+        $wrongCalls = array();
+        $output = render_block(
+            array(
+                'blockName' => $blockName,
+                'attrs' => array('title' => $case[0]),
+                'innerBlocks' => array($case[1]),
+                'innerHTML' => '',
+                'innerContent' => array(null),
+            )
+        );
+        $renders[$name] = array('html' => $output, 'doingItWrong' => $wrongCalls);
+    }
+    // The oracle renders the same context and inner content, before the Query Loop sets a current post.
+    $oracle['contextGiven'] = (new WP_Block(
+        array(
+            'blockName' => 'oracle/card',
+            'attrs' => array('title' => 'Context'),
+            'innerBlocks' => array(),
+            'innerHTML' => '',
+            'innerContent' => array(),
+        ),
+        $contextCases['contextGiven']
+    ))->render();
+    $oracle['innerParagraph'] = render_block(
+        array(
+            'blockName' => 'oracle/card',
+            'attrs' => array('title' => 'Outer'),
+            'innerBlocks' => array($paragraph),
+            'innerHTML' => '',
+            'innerContent' => array(null),
+        )
+    );
+    // A Query Loop (core/query) that lists two posts with a card in each item of its Post
+    // Template, and one more card beside the Post Template, inside the Query Loop.
+    $probePosts = array();
+    foreach (array('Context probe A', 'Context probe B') as $probeTitle) {
+        $probePosts[] = wp_insert_post(
+            array('post_title' => $probeTitle, 'post_status' => 'publish', 'post_type' => 'post', 'post_content' => ''),
+            true
+        );
+    }
+    $queryMarkup = '<!-- wp:query {"queryId":7,"query":{"perPage":2,"pages":0,"offset":0,"postType":"post","order":"asc","orderBy":"title","author":"","search":"Context probe","exclude":[],"sticky":"","inherit":false}} -->'
+        . '<div class="wp-block-query"><!-- wp:post-template -->'
+        . '<!-- wp:' . $blockName . ' {"title":"Listed"} /-->'
+        . '<!-- /wp:post-template -->'
+        . '<!-- wp:' . $blockName . ' {"title":"Beside"} /--></div>'
+        . '<!-- /wp:query -->';
+    $wrongCalls = array();
+    $renders['queryLoop'] = array('html' => do_blocks($queryMarkup), 'doingItWrong' => $wrongCalls);
+    // The Post Template leaves its last post as the current post (wp_reset_postdata() restores none in
+    // a request without a main query), which would give later top-level renders that post's context.
+    $GLOBALS['post'] = null;
     // A caller that is not WordPress can pass anything to the callback.
     $wrongCalls = array();
     $direct = $block === null ? null : call_user_func($block->render_callback, 'not attributes');
     $renders['directNonArray'] = array('html' => $direct, 'doingItWrong' => $wrongCalls);
+    $wrongCalls = array();
+    $direct = $block === null ? null : call_user_func($block->render_callback, array('title' => 'Direct'), array('not', 'content'));
+    $renders['directContentNotString'] = array('html' => $direct, 'doingItWrong' => $wrongCalls);
     // A direct call outside WP_Block::render(), where core renders no block: the markup comes
     // back as the render function wrote it, with no PHP warning from core's block supports.
     $wrongCalls = array();
@@ -183,8 +283,36 @@ if ($mode === 'dynamic') {
     restore_error_handler();
     $renders['directOutsideRender'] = array('html' => $outside, 'doingItWrong' => $wrongCalls);
     $callback = $block === null ? null : $block->render_callback;
+    // The card's front-end assets as WordPress registered them from block.json, and the other
+    // blocks of the plugin, which declare none.
+    $assets = array();
+    foreach (WP_Block_Type_Registry::get_instance()->get_all_registered() as $name => $type) {
+        if (strpos($name, $slug . '/') !== 0) {
+            continue;
+        }
+        $assets[$name] = array('styleHandles' => $type->style_handles, 'viewScriptHandles' => $type->view_script_handles);
+    }
+    ksort($assets);
+    $assetRegistrations = array('styles' => array(), 'scripts' => array());
+    foreach ($assets as $entry) {
+        foreach ($entry['styleHandles'] as $handle) {
+            $style = wp_styles()->query($handle, 'registered');
+            $assetRegistrations['styles'][$handle] = $style === false ? null : array('deps' => $style->deps, 'src' => $style->src, 'ver' => $style->ver);
+        }
+        foreach ($entry['viewScriptHandles'] as $handle) {
+            $script = $scripts->query($handle, 'registered');
+            $assetRegistrations['scripts'][$handle] = $script === false ? null : array(
+                'deps' => $script->deps,
+                'src' => $script->src,
+                'strategy' => $scripts->get_data($handle, 'strategy'),
+                'ver' => $script->ver,
+            );
+        }
+    }
     echo wp_json_encode(
         array(
+            'assets' => $assets,
+            'assetRegistrations' => $assetRegistrations,
             'block' => $block === null ? null : array(
                 'attributes' => array_intersect_key($block->attributes, array_flip(array('count', 'highlighted', 'title'))),
                 'category' => $block->category,
@@ -192,7 +320,9 @@ if ($mode === 'dynamic') {
                 'isDynamic' => $block->is_dynamic(),
                 'renderCallback' => is_array($callback) && count($callback) === 2 ? $callback[0] . '::' . $callback[1] : null,
                 'title' => $block->title,
+                'usesContext' => $block->uses_context,
             ),
+            'probePosts' => $probePosts,
             'pluginActive' => is_plugin_active($pluginFile),
             'directOutsideRenderWarnings' => $warnings,
             'oracle' => WP_Block_Type_Registry::get_instance()->is_registered('oracle/card') ? $oracle : null,

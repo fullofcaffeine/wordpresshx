@@ -87,6 +87,17 @@ def main() -> None:
             ),
             "shasum": "1bd3f815abc33bce0cff7be9755554ec418c132a",
         },
+        # The server-rendered preview of a dynamic block (ServerPreview.of); the
+        # registry's published 6.16.0 tarball, also locked as @wordpress/editor's
+        # dependency.
+        "@wordpress/server-side-render": {
+            "version": "6.16.0",
+            "handle": "wp-server-side-render",
+            "integrity": (
+                "sha512-TUfIsOdreTShBPIaqkdx3nxLrtdcRUYgbt0sH0jFlPWXf8o7X+X1gbFIxQcjUsAQIXR889412InX/8fJmOT0VA=="
+            ),
+            "shasum": "db86215a4113ee181b570e97c91dcf71688c370a",
+        },
     }
     packages = profile["packages"]
     assert isinstance(packages, list)
@@ -117,6 +128,16 @@ def main() -> None:
     assert components[0]["children"] == "forbidden"
     assert components[0]["request"] == "@wordpress/block-editor"
     assert components[0]["export"] == "PlainText"
+    # The named export of @wordpress/server-side-render 6.16.0 (src/index.js at the
+    # pinned Gutenberg commit exports ServerSideRenderWithPostId as ServerSideRender),
+    # reached only through ServerPreview.of.
+    preview = components[1]
+    assert preview["tag"] == "ServerSideRender"
+    assert preview["haxeType"] == "wordpress.hx.gutenberg.block._internal.ServerSideRender"
+    assert preview["propsType"] == "wordpress.hx.gutenberg.block._internal.ServerSideRenderProps"
+    assert preview["children"] == "forbidden"
+    assert preview["request"] == "@wordpress/server-side-render"
+    assert preview["export"] == "ServerSideRender"
     # ToggleControl, the switch for a Bool attribute, must be the editor-plugin
     # catalog's entry, source provenance included: the compile-time merge of
     # catalogs (BrowserHxxProfile) compares the import identity, not the source.
@@ -140,6 +161,9 @@ def main() -> None:
         {"request": "@wordpress/blocks", "handle": "wp-blocks"},
         {"request": "@wordpress/components", "handle": "wp-components"},
         {"request": "@wordpress/element", "handle": "wp-element"},
+        # WordPress 7.0 registers it (wp-includes/assets/script-loader-packages.php),
+        # without wp-editor, so a block script may depend on it in the widgets editor.
+        {"request": "@wordpress/server-side-render", "handle": "wp-server-side-render"},
         {"request": "react/jsx-runtime", "handle": "react-jsx-runtime"},
     ]
     print("SDK-061 exact static-block profile passed")

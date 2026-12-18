@@ -55,4 +55,16 @@ final class NegativeViews {
 	public static function shadow(card:negative.blocks.ShadowCard):ServerMarkup {
 		return <p>{card.title}</p>;
 	}
+
+	public static function contextual(card:Card, context:negative.blocks.CardContext):ServerMarkup {
+		return <p>{card.title} {context.postId}</p>;
+	}
+
+	public static function optionalContent(card:Card, ?content:wordpress.hx.hxx.BlockContent):ServerMarkup {
+		return <p>{card.title}</p>;
+	}
+
+	public static function contentAfterLoaded(card:Card, posts:Array<Post>, content:wordpress.hx.hxx.BlockContent):ServerMarkup {
+		return <section>{content}</section>;
+	}
 }

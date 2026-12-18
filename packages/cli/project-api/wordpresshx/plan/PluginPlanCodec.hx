@@ -4,7 +4,7 @@ import haxe.Exception;
 import wordpresshx.plan.PluginPlan;
 
 /**
-	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v19`, defined once
+	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v20`, defined once
 	for both directions. The `WordPress.plugin` macro writes a plan with
 	`write` (in the Haxe macro interpreter), and `wphx` reads it back with
 	`read` (in Node).
@@ -23,7 +23,7 @@ import wordpresshx.plan.PluginPlan;
 	`r.field(...)` line to its record here.
 **/
 class PluginPlanCodec {
-	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v19";
+	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v20";
 
 	/** The plan as one line of JSON, without the final line feed. */
 	public static function write(plan:PluginPlan):String {
@@ -33,6 +33,15 @@ class PluginPlanCodec {
 	/** The plan in a parsed JSON document; throws `PlanCodecError` when the document does not have the plan's shape. */
 	public static function read(json:PlanJson):PluginPlan {
 		return PLAN.codec.read(json, "");
+	}
+
+	/**
+		A block's context record as one line of JSON, which wphx gives the
+		markup package's compile, where it is derived again from the context
+		class and compared (`WordPress.checkMarkupCallbacks`).
+	**/
+	public static function contextText(context:PluginBlockContext):String {
+		return PlanCodec.print(CONTEXT.codec.write(context));
 	}
 
 	/**
@@ -452,18 +461,67 @@ class PluginPlanCodec {
 	static final RENDER:PlanRecord<PluginRenderCall> = PlanRecord.sorted("plugin block render", (r:PlanFields<PluginRenderCall>) -> {
 		attributesName: r.field("attributesName", PlanCodec.text, render -> render.attributesName),
 		className: r.field("className", PlanCodec.text, render -> render.className),
+		contentName: r.field("contentName", PlanCodec.nullable(PlanCodec.text), render -> render.contentName),
+		contextName: r.field("contextName", PlanCodec.nullable(PlanCodec.text), render -> render.contextName),
 		loader: r.field("loader", PlanCodec.nullable(LOADER.codec), render -> render.loader),
 		methodName: r.field("methodName", PlanCodec.text, render -> render.methodName),
 		settings: r.field("settings", settingsParameters("plugin block render settings parameter"), render -> render.settings),
 		location: r.merged(RANGE, render -> render.location)
 	});
 
+	static inline final CONTEXT_KIND = "plugin block context field type must be String, Int, or Bool with a default of that type";
+
+	static final CONTEXT_STRING:PlanRecord<String> = PlanRecord.sorted("plugin block context field type", (r:PlanFields<String>) -> {
+		r.constant("type", "String", CONTEXT_KIND);
+		return r.field("default", PlanCodec.text, value -> value);
+	});
+
+	static final CONTEXT_INT:PlanRecord<Int> = PlanRecord.sorted("plugin block context field type", (r:PlanFields<Int>) -> {
+		r.constant("type", "Int", CONTEXT_KIND);
+		return r.field("default", PlanCodec.integer, value -> value);
+	});
+
+	static final CONTEXT_BOOL:PlanRecord<Bool> = PlanRecord.sorted("plugin block context field type", (r:PlanFields<Bool>) -> {
+		r.constant("type", "Bool", CONTEXT_KIND);
+		return r.field("default", PlanCodec.boolean, value -> value);
+	});
+
+	/** A context field's type and default, such as `{"default": 0, "type": "Int"}` (since v20). */
+	static final CONTEXT_VALUE:PlanCodec<PluginContextValue> = new PlanCodec((value:PluginContextValue) -> switch value {
+		case ContextString(text): CONTEXT_STRING.codec.write(text);
+		case ContextInt(number): CONTEXT_INT.codec.write(number);
+		case ContextBool(flag): CONTEXT_BOOL.codec.write(flag);
+	}, (json:PlanJson, field:String) -> switch json {
+		case PlanObject(fields):
+			switch Lambda.find(fields, candidate -> candidate.name == "type") {
+				case {value: PlanString("String")}: ContextString(CONTEXT_STRING.codec.read(json, field));
+				case {value: PlanString("Int")}: ContextInt(CONTEXT_INT.codec.read(json, field));
+				case {value: PlanString("Bool")}: ContextBool(CONTEXT_BOOL.codec.read(json, field));
+				case _: throw new PlanCodecError(CONTEXT_KIND);
+			}
+		case _:
+			throw new PlanCodecError("plugin block context field type must be an object");
+	});
+
+	static final CONTEXT_FIELD:PlanRecord<PluginContextField> = PlanRecord.sorted("plugin block context field", (r:PlanFields<PluginContextField>) -> {
+		name: r.field("name", PlanCodec.text, contextField -> contextField.name),
+		value: r.field("value", CONTEXT_VALUE, contextField -> contextField.value)
+	});
+
+	static final CONTEXT:PlanRecord<PluginBlockContext> = PlanRecord.sorted("plugin block context", (r:PlanFields<PluginBlockContext>) -> {
+		className: r.field("className", PlanCodec.text, blockContext -> blockContext.className),
+		fields: r.field("fields", PlanCodec.list(CONTEXT_FIELD.codec, "plugin block context fields must be an array"), blockContext -> blockContext.fields)
+	});
+
 	static final BLOCK:PlanRecord<PluginBlock> = PlanRecord.sorted("plugin block", (r:PlanFields<PluginBlock>) -> {
 		attributes: r.field("attributes", PlanCodec.text, block -> block.attributes),
+		context: r.field("context", PlanCodec.nullable(CONTEXT.codec), block -> block.context),
 		fields: r.field("fields", parameters("plugin block field"), block -> block.fields),
 		location: r.merged(RANGE, block -> block.location),
 		name: r.field("name", PlanCodec.text, block -> block.name),
-		render: r.field("render", PlanCodec.nullable(RENDER.codec), block -> block.render)
+		render: r.field("render", PlanCodec.nullable(RENDER.codec), block -> block.render),
+		style: r.field("style", PlanCodec.nullable(PlanCodec.text), block -> block.style),
+		viewScript: r.field("viewScript", PlanCodec.nullable(PlanCodec.text), block -> block.viewScript)
 	});
 
 	static final EDITOR_KIND:PlanCodec<PluginEditorKind> = PlanCodec.closed([Sidebar, Store, OnLoad], kind -> kind,

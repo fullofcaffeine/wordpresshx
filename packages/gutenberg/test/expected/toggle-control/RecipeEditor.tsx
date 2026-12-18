@@ -9,7 +9,7 @@ import type {Recipe} from "./Recipe"
  * disabled, help, label and onChange.
  */
 export class RecipeEditor {
-	static edit(props: { readonly attributes: Recipe; readonly clientId: string; readonly isSelected: boolean; readonly className?: string; readonly setAttributes: (next: Partial<Recipe>) => void }): JSX.Element {
+	static edit(props: { readonly name: string; readonly attributes: Recipe; readonly clientId: string; readonly isSelected: boolean; readonly className?: string; readonly setAttributes: (next: Partial<Recipe>) => void }): JSX.Element {
 		const attributes: Recipe = props.attributes;
 		return <div {...useBlockProps({"className": "toggle-recipe"})}><ToggleControl checked={attributes.vegetarian} className="toggle-recipe__vegetarian" disabled={false} help="Shown on the card as a tag." label="Vegetarian" onChange={function (next: boolean) {
 			props.setAttributes({"vegetarian": next});

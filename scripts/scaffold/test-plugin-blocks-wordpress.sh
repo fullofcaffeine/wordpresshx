@@ -19,11 +19,16 @@ set -euo pipefail
 # end follows attributes inserted and then changed in the editor; and that
 # Appearance > Widgets loads the block script but not the editor extensions
 # script, whose sidebar needs wp-editor, with no _doing_it_wrong() call in any
-# request of the editor checks.
+# request of the editor checks. The dynamic block's render function also gets
+# its block context (given, missing, mistyped, and inside a Query Loop) and
+# its inner blocks' markup, compared with a hand-written render.php; its
+# stylesheet and the plugin's view script are registered under their own
+# handles and load on the public page that shows it; and the editor shows its
+# server markup and follows an attribute changed there.
 #
 # usage: test-plugin-blocks-wordpress.sh <dependencies-json>
 #          (<generated-plugin-dir> <slug> <block-name> <version>)...
-#          [--dynamic <generated-plugin-dir> <slug> <block-name> <version> <dependencies-json>]
+#          [--dynamic <generated-plugin-dir> <slug> <block-name> <version> <dependencies-json> <view-version>]
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 compose_file="${repository_root}/docker/wordpress/compose.yml"
@@ -32,13 +37,14 @@ node_modules="${repository_root}/packages/gutenberg/build-tooling/node_modules"
 expected_dependencies="${1:-}"
 project_name="wordpresshx-plugin-blocks-$$"
 shift || true
-usage="usage: $0 <dependencies-json> (<generated-plugin-dir> <slug> <block-name> <version>)... [--dynamic <generated-plugin-dir> <slug> <block-name> <version> <dependencies-json>]"
+usage="usage: $0 <dependencies-json> (<generated-plugin-dir> <slug> <block-name> <version>)... [--dynamic <generated-plugin-dir> <slug> <block-name> <version> <dependencies-json> <view-version>]"
 plugin_dirs=()
 slugs=()
 block_names=()
 versions=()
 dynamic_index=""
 dynamic_dependencies="null"
+dynamic_view_version=""
 check_plugin() {
   local plugin_dir="$1" slug="$2" block_name="$3" version="$4"
   if [[ ! -d "${plugin_dir}" ]] || [[ -L "${plugin_dir}" ]] || [[ ! -f "${plugin_dir}/${slug}.php" ]]; then
@@ -56,14 +62,15 @@ check_plugin() {
 }
 while (( $# > 0 )); do
   if [[ "$1" == "--dynamic" ]]; then
-    if (( $# != 6 )) || [[ -n "${dynamic_index}" ]] || (( ${#plugin_dirs[@]} == 0 )); then
+    if (( $# != 7 )) || [[ -n "${dynamic_index}" ]] || (( ${#plugin_dirs[@]} == 0 )) || [[ ! "$7" =~ ^[0-9a-f]{20}$ ]]; then
       echo "${usage}" >&2
       exit 2
     fi
     dynamic_index="${#plugin_dirs[@]}"
     check_plugin "$2" "$3" "$4" "$5"
     dynamic_dependencies="$6"
-    shift 6
+    dynamic_view_version="$7"
+    shift 7
     continue
   fi
   if (( $# < 4 )); then
@@ -193,12 +200,13 @@ if [[ -z "${dynamic_index}" ]]; then
 fi
 
 python3 - "${expected_dependencies}" "${install_json}" "${records}" "${tooling_root}/editor-evidence.json" \
-  "${dynamic_dependencies}" "${tooling_root}/dynamic-editor-evidence.json" <<'PY'
+  "${dynamic_dependencies}" "${tooling_root}/dynamic-editor-evidence.json" "${dynamic_view_version}" <<'PY'
 import json
+import re
 import sys
 from html.parser import HTMLParser
 
-dependencies_source, install_source, records_path, editor_path, dynamic_dependencies_source, dynamic_editor_path = sys.argv[1:]
+dependencies_source, install_source, records_path, editor_path, dynamic_dependencies_source, dynamic_editor_path, view_version = sys.argv[1:]
 
 
 class RootTag(HTMLParser):
@@ -251,6 +259,8 @@ def check_dynamic(slug: str, block_name: str, version: str, document: dict[str, 
         "isDynamic": True,
         "renderCallback": "Typed\\Cards\\PrivateBridge::renderCard",
         "title": "Typed card",
+        # block.json's usesContext, from the fields of the card's context class.
+        "usesContext": ["postId", "postType", "queryId"],
     }
     if document.get("block") != expected_block:
         raise SystemExit(f"WordPress registered a different {block_name}: {document.get('block')!r}")
@@ -272,15 +282,46 @@ def check_dynamic(slug: str, block_name: str, version: str, document: dict[str, 
     }
     if document.get("pluginBlocks") != expected_plugin_blocks:
         raise SystemExit(f"WordPress registered other blocks for {slug}: {document.get('pluginBlocks')!r}")
+    # block.json's style and viewScript, each under its own handle: WordPress names the stylesheet
+    # after the block and the field (generate_block_asset_handle), and the view script after the
+    # handle its view.asset.php names, which every block with a viewScript shares. The note has neither.
+    style_handle = f"{slug}-card-style"
+    view_handle = f"wphx-{slug}-view"
+    expected_assets = {
+        block_name: {"styleHandles": [style_handle], "viewScriptHandles": [view_handle]},
+        f"{slug}/note": {"styleHandles": [], "viewScriptHandles": []},
+    }
+    if document.get("assets") != expected_assets:
+        raise SystemExit(f"WordPress registered other front-end assets for {slug}: {document.get('assets')!r}")
+    # The stylesheet has no version (block.json has none and SCRIPT_DEBUG is off); the view script
+    # has its asset file's version and no dependencies, and WordPress defers a block's view script.
+    expected_registrations = {
+        "styles": {
+            style_handle: {"deps": [], "src": f"http://wordpress-mariadb/wp-content/plugins/{slug}/blocks/card/style.css", "ver": False}
+        },
+        "scripts": {
+            view_handle: {
+                "deps": [],
+                "src": f"http://wordpress-mariadb/wp-content/plugins/{slug}/view/view.js",
+                "strategy": "defer",
+                "ver": view_version,
+            }
+        },
+    }
+    if document.get("assetRegistrations") != expected_registrations:
+        raise SystemExit(f"WordPress registered the front-end assets differently: {document.get('assetRegistrations')!r}")
 
-    def card(title: str, count: int, highlighted: bool) -> str:
+    def card(
+        title: str, count: int, highlighted: bool, post_type: str = "", post_id: int = 0, query_id: int = 0, content: str = ""
+    ) -> str:
         """CardView.render, as written in the fixture, with an already-escaped title, and the root's
         class merged with the generated class wp-block-typed-cards-card, as get_block_wrapper_attributes()
-        merges a render.php's class with the supports of a block that sets none."""
+        merges a render.php's class with the supports of a block that sets none. Without context, the
+        context values are CardContext's defaults: an empty post type, post 0 and query 0."""
         featured = "<strong>Featured</strong>" if highlighted else ""
         return (
-            f'<section class="typed-card wp-block-typed-cards-card" data-title="{title}"><h2>{title}</h2>'
-            f"<p>{count} items</p>{featured}</section>"
+            f'<section class="typed-card wp-block-typed-cards-card" data-title="{title}" data-post-type="{post_type}"><h2>{title}</h2>'
+            f'<p>{count} items</p>{featured}<p class="typed-card__context">Post {post_id} in query {query_id}</p>{content}</section>'
         )
 
     adapter = "Typed\\Cards\\PrivateBridge::renderCard"
@@ -304,12 +345,32 @@ def check_dynamic(slug: str, block_name: str, version: str, document: dict[str, 
         "floatCount": {"html": "", "doingItWrong": [adapter]},
         "wideCount": {"html": "", "doingItWrong": [adapter]},
         "directNonArray": {"html": "", "doingItWrong": [adapter]},
+        # A caller other than WordPress passed inner content that is not a string.
+        "directContentNotString": {"html": "", "doingItWrong": [adapter]},
+        # The context values that usesContext lists, from the WP_Block.
+        "contextGiven": {"html": card("Context", 3, False, "page", 42, 7), "doingItWrong": []},
+        # A null context value is missing, as a null attribute is: the default.
+        "contextNull": {"html": card("Context", 3, False), "doingItWrong": []},
+        # The values are not the declared PHP types (a numeric string, an integer beyond Haxe's
+        # 32-bit Int, an array): the adapter renders nothing and reports the call.
+        "contextNumericString": {"html": "", "doingItWrong": [adapter]},
+        "contextWide": {"html": "", "doingItWrong": [adapter]},
+        "contextArray": {"html": "", "doingItWrong": [adapter]},
+        # Inner blocks: their markup as WordPress rendered it, inside the card's root, not escaped. WordPress 7.0
+        # adds the class wp-block-paragraph when it renders a paragraph (block_core_paragraph_add_class, on
+        # render_block_core/paragraph in wp-includes/blocks/paragraph.php).
+        "innerParagraph": {
+            "html": card("Outer", 3, False, content='<p class="wp-block-paragraph">Inner <em>text</em> &amp; more</p>'),
+            "doingItWrong": [],
+        },
+        "nestedCard": {"html": card("Outer", 3, False, content=card("Inner", 1, False)), "doingItWrong": []},
         # Markup.empty(): nothing, not even a wrapper element, and no report.
         "emptyTitle": {"html": "", "doingItWrong": []},
         # Called outside WP_Block::render(), where core renders no block: the render function's
         # markup as it wrote it, without wrapper attributes, and no warning (below).
         "directOutsideRender": {
-            "html": '<section class="typed-card" data-title="Direct"><h2>Direct</h2><p>2 items</p></section>',
+            "html": '<section class="typed-card" data-title="Direct" data-post-type=""><h2>Direct</h2><p>2 items</p>'
+            '<p class="typed-card__context">Post 0 in query 0</p></section>',
             "doingItWrong": [],
         },
     }
@@ -318,6 +379,23 @@ def check_dynamic(slug: str, block_name: str, version: str, document: dict[str, 
     renders = dict(document.get("renders") or {})
     supports = renders.pop("supports", None)
     hostile_supports = renders.pop("hostileSupports", None)
+    # The Query Loop, through WordPress's own core/query and core/post-template render functions: the
+    # Post Template gives each card of its items that item's post (render_block_context, in
+    # wp-includes/blocks/post-template.php) and nothing of the Query Loop's context, and the Query Loop
+    # gives the card beside the Post Template its queryId (its block.json providesContext). Without a
+    # current post, the card beside gets no post. Only the cards are compared, not core's markup around them.
+    query_loop = renders.pop("queryLoop", None)
+    probe_posts = document.get("probePosts")
+    if not isinstance(query_loop, dict) or query_loop.get("doingItWrong") != [] or not isinstance(probe_posts, list) or len(probe_posts) != 2:
+        raise SystemExit(f"no Query Loop render: {query_loop!r} {probe_posts!r}")
+    loop_cards = re.findall(r'<section class="typed-card[^"]*"[^>]*>.*?</section>', str(query_loop["html"]))
+    expected_loop_cards = [
+        card("Listed", 3, False, "post", int(probe_posts[0])),
+        card("Listed", 3, False, "post", int(probe_posts[1])),
+        card("Beside", 3, False, "", 0, 7),
+    ]
+    if loop_cards != expected_loop_cards:
+        raise SystemExit(f"the Query Loop rendered other cards:\n{loop_cards!r}\nexpected:\n{expected_loop_cards!r}\nin {query_loop['html']}")
     # The supports case against the oracle: the same root attributes as core's own render.php
     # gives a block with the same block.json, apart from the generated class's name, and the
     # same markup inside. Core decides what applies: the facts below are what WordPress 7.0's
@@ -328,7 +406,7 @@ def check_dynamic(slug: str, block_name: str, version: str, document: dict[str, 
     if not isinstance(hostile_supports, dict) or hostile_supports.get("doingItWrong") != []:
         raise SystemExit(f"no hostile supports render: {hostile_supports!r}")
     special = {"supports": supports["html"], "hostileSupports": hostile_supports["html"]}
-    for name in ("defaults", "hostile", "emptyTitle", "supports", "hostileSupports"):
+    for name in ("defaults", "hostile", "emptyTitle", "supports", "hostileSupports", "contextGiven", "innerParagraph"):
         ours = special[name] if name in special else renders[name]["html"]
         if ours == "" or oracle[name] == "":
             if ours != oracle[name]:
@@ -350,9 +428,9 @@ def check_dynamic(slug: str, block_name: str, version: str, document: dict[str, 
     # Hostile supports values stay inside their attributes: the root has only its own and core's
     # attributes, and the markup holds no element or handler that the values tried to add.
     _, breakout, inner = compared_root(hostile_supports["html"], "wp-block-typed-cards-card")
-    if not set(breakout) <= {"class", "id", "style", "data-title"} or "<script" in hostile_supports["html"] or "<img" in hostile_supports["html"]:
+    if not set(breakout) <= {"class", "id", "style", "data-title", "data-post-type"} or "<script" in hostile_supports["html"] or "<img" in hostile_supports["html"]:
         raise SystemExit(f"a hostile supports value left its attribute: {hostile_supports['html']}")
-    if "onmouseover" in breakout or inner != "<h2>Hostile</h2><p>3 items</p></section>":
+    if "onmouseover" in breakout or inner != '<h2>Hostile</h2><p>3 items</p><p class="typed-card__context">Post 0 in query 0</p></section>':
         raise SystemExit(f"a hostile supports value changed the markup: {hostile_supports['html']}")
     # WordPress 7.0's anchor support writes the anchor as the root's id on the server too.
     anchor = styled.get("id")
@@ -369,8 +447,9 @@ def check_dynamic(slug: str, block_name: str, version: str, document: dict[str, 
         "block": block_name,
         "editorScript": handle,
         "renderCallback": "PrivateBridge::renderCard",
-        "renders": sorted(expected_renders) + ["hostileSupports", "supports"],
-        "wrapper": {"oracleCases": 5, "styledClasses": classes, "anchorId": anchor, "hostileRoot": breakout},
+        "renders": sorted(expected_renders) + ["hostileSupports", "queryLoop", "supports"],
+        "wrapper": {"oracleCases": 7, "styledClasses": classes, "anchorId": anchor, "hostileRoot": breakout},
+        "assets": {"style": style_handle, "viewScript": view_handle},
     }
 
 

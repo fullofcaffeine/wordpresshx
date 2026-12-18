@@ -34,5 +34,8 @@
       "padding": true
     }
   },
+  "usesContext": ["postId", "postType", "queryId"],
+  "style": "file:./style.css",
+  "viewScript": "file:../../view/view.js",
   "editorScript": "file:../../editor/editor.js"
 }

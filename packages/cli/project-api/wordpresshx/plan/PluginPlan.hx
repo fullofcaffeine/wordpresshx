@@ -550,7 +550,59 @@ typedef PluginBlock = {
 	/** The server function of a dynamic block; null for a static block, whose front end is the HTML it saved. */
 	final render:Null<PluginRenderCall>;
 
+	/**
+		The block context that a dynamic block's render function receives,
+		such as `postId` from the post being shown; null when the block
+		declares none. Its field names are the context names that `block.json`
+		lists in `usesContext`.
+	**/
+	final context:Null<PluginBlockContext>;
+
+	/**
+		The block's front-end stylesheet: a `.css` file in one of the
+		project's asset roots, by its path from the project root, such as
+		`assets/card.css`, which wphx publishes as `blocks/<name>/style.css`
+		and `block.json` names as `style`; null when the block has none.
+	**/
+	final style:Null<String>;
+
+	/**
+		The function that the plugin's view script runs on the front end for
+		this block, as a Haxe path such as `typed.cards.editor.CardFront.start`;
+		null when the block has none. Every block with one names the plugin's
+		one view script as `viewScript` in `block.json`.
+	**/
+	final viewScript:Null<String>;
+
 	final location:PluginSourceRange;
+}
+
+/**
+	The context record of a dynamic block: the class that its render
+	function takes, and its fields in declaration order.
+**/
+typedef PluginBlockContext = {
+	/** The context class, such as `typed.cards.CardContext`. */
+	final className:String;
+
+	final fields:Array<PluginContextField>;
+}
+
+/**
+	One field of a block's context record: the name of the context value
+	WordPress gives the block, and its type with the default the render
+	function receives when WordPress gives none.
+**/
+typedef PluginContextField = {
+	final name:String;
+	final value:PluginContextValue;
+}
+
+/** The type of a context value, with its default. */
+enum PluginContextValue {
+	ContextString(defaultValue:String);
+	ContextInt(defaultValue:Int);
+	ContextBool(defaultValue:Bool);
 }
 
 /** What one `editor` entry of `WordPress.plugin` adds to the block editor. */
@@ -587,8 +639,9 @@ typedef PluginEditorExtension = {
 /**
 	The markup-package function that renders a dynamic block: it takes the
 	block's attributes as one record of the attributes class, then the
-	result of `loader` when the block has one, then the settings objects,
-	and returns ServerMarkup.
+	block's context record when the block declares one, then the block's
+	inner content when it takes it, then the result of `loader` when the
+	block has one, then the settings objects, and returns ServerMarkup.
 **/
 typedef PluginRenderCall = {
 	final className:String;
@@ -596,6 +649,12 @@ typedef PluginRenderCall = {
 
 	/** The name of the parameter that receives the attributes record. */
 	final attributesName:String;
+
+	/** The name of the parameter that receives the context record; null when the block declares no context. */
+	final contextName:Null<String>;
+
+	/** The name of the `BlockContent` parameter that receives the block's inner content; null when the function does not take it. */
+	final contentName:Null<String>;
 
 	final settings:Array<PluginSettingsParameter>;
 

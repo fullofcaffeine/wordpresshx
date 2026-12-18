@@ -81,7 +81,7 @@ NEGATIVE_CASES = {
         "WPHX7601: `shop.editor.Leaky` uses `shop.markup.BannerView` of the markup package `shop.markup`, whose code runs "
         "only on the server. Fix: Move `shop.markup.BannerView` out of `shop.markup`, next to the entry point class.",
     ),
-    "shop.SiteUnknownField": ("shop/SiteUnknownField.hx", 14, "WPX6110: unknown field viewScript."),
+    "shop.SiteUnknownField": ("shop/SiteUnknownField.hx", 14, "WPX6110: unknown field editorStyle."),
     # Editor entries: the replay types each against the Gutenberg SDK, at the member it names.
     "shop.SiteSidebarViewType": (
         "shop/SiteSidebarViewType.hx",

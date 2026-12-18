@@ -16,8 +16,10 @@ typedef PluginBlockAttribute = {
 /**
 	The markup-package function that renders a dynamic block on the server:
 	it takes the block's attributes as one record, whose fields are
-	`parameters` in declaration order, then the result of `loader` when the
-	block has one, and then the settings objects.
+	`parameters` in declaration order, then the block's context record when
+	the block declares one, then its inner content when it takes it, then
+	the result of `loader` when the block has one, and then the settings
+	objects.
 **/
 typedef PluginBlockRender = {
 	final className:String;
@@ -30,6 +32,13 @@ typedef PluginBlockRender = {
 	final attributesClass:String;
 
 	final parameters:Array<PluginBlockAttribute>;
+
+	/** The context values the block uses, which `block.json` lists in `usesContext`, with their defaults; null when it declares none. */
+	final context:Null<wordpresshx.plan.PluginPlan.PluginBlockContext>;
+
+	/** Whether the render function takes the block's inner content (`BlockContent`). */
+	final takesContent:Bool;
+
 	final settings:Array<wordpresshx.plan.PluginPlan.PluginSettingsParameter>;
 	final loader:Null<wordpresshx.plan.PluginPlan.PluginLoader>;
 }
