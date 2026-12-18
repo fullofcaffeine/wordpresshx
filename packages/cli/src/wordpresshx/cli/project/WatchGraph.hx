@@ -6,7 +6,15 @@ import js.node.Path;
 import js.node.fs.FSWatcher;
 import js.node.fs.FSWatcher.FSWatcherEvent;
 import js.node.fs.Stats;
+import wordpresshx.cli.NodeGlobals;
+import wordpresshx.cli.Sha256Digest;
 import wordpresshx.cli.closedjson.JsonValue;
+
+/** An effective input file as a read of the inputs saw it. */
+private typedef ReadFile = {
+	final sha256:String;
+	final byteLength:Int;
+}
 
 private typedef WatchRule = {
 	final path:String;
@@ -14,7 +22,7 @@ private typedef WatchRule = {
 	final recursive:Bool;
 }
 
-/** Non-recursive portable subscriptions derived from the authenticated effective graph. **/
+/** Non-recursive portable subscriptions derived from the authenticated effective graph, with a file-time check for the events they lose. **/
 class WatchGraph {
 	/** The start of the event check directory's name; `PrivateTemporaryDirectory` adds the process ID. */
 	public static inline final PROBE_PREFIX = "wordpresshx-watch-probe-";
@@ -25,10 +33,36 @@ class WatchGraph {
 	// reports queued behind it arrive after the next write.
 	static inline final PROBE_WRITE_LIMIT = 500;
 
+	/** How often the file-time check runs (`checkTimes`). */
+	static inline final CHECK_INTERVAL_MS = 500;
+
 	final root:String;
 	final onChange:String->Void;
 	final onProblem:String->Void;
+
+	/** Called when the file-time check found a change that no read of the inputs has covered since (`checkTimes`). */
+	final onUnseen:Void->Void;
+
 	final watchers:Map<String, FSWatcher> = [];
+
+	/**
+		The paths that the file-time check compares, each with its `signature`
+		at the last check or read; "" for a path not looked at yet.
+	**/
+	var checked:Map<String, String> = [];
+
+	var checkTimer:Null<Timer> = null;
+
+	/** Whether the last file-time check found a change that no read of the inputs (`inputsRead`) has covered since. */
+	var unseenChange = false;
+
+	/**
+		The SHA-256 of each effective input file as the last read of the inputs
+		saw it, when that read succeeded (`refresh` with `justRead`); empty
+		from the start of a read until it has succeeded.
+	**/
+	var readDigests:Map<String, ReadFile> = [];
+
 	final pollers:Map<String, Stats->Stats->Void> = [];
 	var rules:Array<WatchRule> = [];
 	var restartFiles:Array<String> = [];
@@ -45,16 +79,32 @@ class WatchGraph {
 	var probeWatcher:Null<FSWatcher> = null;
 	var probeTimer:Null<Timer> = null;
 
-	public function new(root:String, onChange:String->Void, onProblem:String->Void) {
+	public function new(root:String, onChange:String->Void, onProblem:String->Void, onUnseen:Void->Void) {
 		this.root = root;
 		this.onChange = onChange;
 		this.onProblem = onProblem;
+		this.onUnseen = onUnseen;
 	}
 
-	/** Subscribe to the effective inputs of `context`; true when a subscription was made or closed, which `whenLive` must then confirm. */
-	public function refresh(context:ProjectContext):Bool {
+	/**
+		Subscribe to the effective inputs of `context`; true when a subscription
+		was made or closed, which `whenLive` must then confirm. `justRead` says
+		that `context` comes from the read that just ended, so that its file
+		digests are what that read saw (`alreadyRead`).
+	**/
+	public function refresh(context:ProjectContext, justRead:Bool):Bool {
 		if (closed) {
 			return false;
+		}
+		if (justRead) {
+			final digests:Map<String, ReadFile> = [];
+			for (value in ProjectContract.array(context.effectiveInputs, "files", "effective inputs")) {
+				digests.set(Path.resolve(root, ProjectContract.string(value, "path", "effective input file")), {
+					sha256: ProjectContract.string(value, "sha256", "effective input file"),
+					byteLength: ProjectContract.integer(value, "byteLength", "effective input file")
+				});
+			}
+			readDigests = digests;
 		}
 		rules = readRules(context.effectiveInputs);
 		restartFiles = readRestartFiles(context.effectiveInputs);
@@ -87,7 +137,126 @@ class WatchGraph {
 			addWatcher(absolute);
 		}
 		refreshPollers();
+		refreshChecked(context, desired);
 		return additions.length > 0 || removals.length > 0;
+	}
+
+	/**
+		A read of the effective inputs starts now: it covers every change made
+		so far, so the file-time check compares with the files as they are now.
+		Call it just before each read, never after: a save made between the
+		read and this call would then be in neither.
+	**/
+	public function inputsRead():Void {
+		unseenChange = false;
+		readDigests = [];
+		for (absolute in [for (path in checked.keys()) path]) {
+			checked.set(absolute, signature(absolute));
+		}
+	}
+
+	/**
+		Whether an event about the effective input file `absolute` is old news:
+		its bytes are those that the last successful read saw. A late event of
+		fseventsd for a save that the file-time check already had built would
+		otherwise report that save a second time. The bytes decide, not the
+		file times, which can be as coarse as a second or two on some file
+		systems (HFS+, FAT, network mounts); a file of another size is new
+		without being read.
+	**/
+	function alreadyRead(absolute:String):Bool {
+		final known = readDigests.get(absolute);
+		if (known == null) {
+			return false;
+		}
+		return try Fs.statSync(absolute).size == known.byteLength
+			&& Sha256Digest.ofBytes(Fs.readFileSync(absolute)) == known.sha256 catch (_:haxe.Exception) false;
+	}
+
+	/** The next check, CHECK_INTERVAL_MS after this one ends, so that a slow check on a large project is not run back to back. */
+	function scheduleCheck():Void {
+		checkTimer = Timer.delay(() -> {
+			checkTimes();
+			if (!closed) {
+				scheduleCheck();
+			}
+		}, CHECK_INTERVAL_MS);
+	}
+
+	/**
+		The safety net for the saves that `fs.watch` does not report: every
+		CHECK_INTERVAL_MS, compare the size, times and inode of each effective
+		input file and each subscribed directory (whose times change when an
+		entry is added, removed or renamed) with the last check. On macOS, Node
+		gets file events from fseventsd, which serves every process of the
+		machine. On a Mac at load average 30 to 40, with fseventsd at 80 % CPU,
+		single writes into a directory watched for minutes were reported 1.6 to
+		19.5 s late, or not within 60 s, and libuv discards the notice that
+		events were dropped. Without this check such a save was built late, or
+		only after the next save.
+
+		A change that the check finds is reported (`onUnseen`) at the next
+		check, unless a read of the inputs (`inputsRead`) came in between, as
+		one does for each change that `fs.watch` reports: so the check does not
+		race a watcher that works, and finds each lost save within about two
+		intervals. `wphx dev` then reads the inputs and builds them only when
+		they differ from the inputs of the last build.
+	**/
+	function checkTimes():Void {
+		if (closed) {
+			return;
+		}
+		if (unseenChange) {
+			unseenChange = false;
+			// May read the inputs (inputsRead), which then also covers the changes compared below.
+			onUnseen();
+			if (closed) {
+				return;
+			}
+		}
+		for (absolute in [for (path in checked.keys()) path]) {
+			final current = signature(absolute);
+			if (current != checked.get(absolute)) {
+				checked.set(absolute, current);
+				unseenChange = true;
+			}
+		}
+	}
+
+	/**
+		Check the effective input files of `context` and the subscribed paths;
+		a path new to the check counts as changed once. The check's timer runs
+		until `close` and holds the process, which the subscriptions do not.
+	**/
+	function refreshChecked(context:ProjectContext, desired:Map<String, Bool>):Void {
+		final paths:Array<String> = [for (absolute in desired.keys()) absolute];
+		for (value in ProjectContract.array(context.effectiveInputs, "files", "effective inputs")) {
+			paths.push(Path.resolve(root, ProjectContract.string(value, "path", "effective input file")));
+		}
+		final next:Map<String, String> = [];
+		for (absolute in paths) {
+			final known = checked.get(absolute);
+			next.set(absolute, known == null ? "" : known);
+		}
+		checked = next;
+		if (checkTimer == null) {
+			scheduleCheck();
+		}
+	}
+
+	/** What the file-time check compares: size, modification and change time, and inode; "missing" when the path cannot be read. */
+	static function signature(absolute:String):String {
+		return try {final stats = Fs.statSync(absolute);
+			stats.size
+			+ ":"
+			+ stats.mtime.getTime()
+			+ ":"
+			+ stats.ctime.getTime()
+			+ ":"
+			+ stats.ino;
+		} catch (_:haxe.Exception) {
+			"missing";
+		}
 	}
 
 	/**
@@ -188,7 +357,7 @@ class WatchGraph {
 	function unconfirmed(reason:String):Void {
 		onProblem("wphx dev could not confirm that its new watch subscriptions report file events ("
 			+ reason
-			+ "); a save made in the next moments may go unnoticed");
+			+ "); until they do, it finds a save only by its file-time check, about a second later");
 		live();
 	}
 
@@ -226,6 +395,11 @@ class WatchGraph {
 			watcher.close();
 			probeWatcher = null;
 		}
+		removeProbeDirectory();
+	}
+
+	/** Remove the directory of the latest event check and its file. */
+	function removeProbeDirectory():Void {
 		final parent = probeRoot;
 		if (parent == null) {
 			return;
@@ -242,23 +416,49 @@ class WatchGraph {
 		} catch (_:haxe.Exception) {}
 	}
 
+	/**
+		Stop reporting, for the shutdown of wphx dev. Outside Windows the
+		directory subscriptions stay open, muted (`closed`), until the process
+		exits. On macOS each `close` blocks the event loop until libuv has
+		restarted its FSEvents stream through fseventsd, which took 0.1 to
+		2.9 s for each of the 17 subscriptions of a new plugin on a loaded Mac,
+		so closing them one by one delayed the exit by many seconds, before the
+		compile server and the services were stopped. The subscriptions do not
+		hold the process (`persistent: false`), and DevEngine.shutdown exits
+		without Node's own closing of them at exit, which costs the same. On
+		Windows closing is cheap, and the check's directory can only be
+		removed once its subscription is closed.
+	**/
 	public function close():Void {
 		if (closed) {
 			return;
 		}
 		closed = true;
 		liveCallbacks = [];
-		stopProbe(true);
-		removeProbeRoot();
-		final paths = [for (absolute in watchers.keys()) absolute];
-		paths.sort(ProjectJson.compareText);
-		for (absolute in paths) {
-			final watcher = watchers.get(absolute);
-			if (watcher != null) {
-				watcher.close();
-			}
+		final timer = checkTimer;
+		if (timer != null) {
+			timer.stop();
+			checkTimer = null;
 		}
-		watchers.clear();
+		checked.clear();
+		readDigests.clear();
+		final keepOpen = NodeGlobals.process().platform != "win32";
+		stopProbe(!keepOpen);
+		if (keepOpen) {
+			removeProbeDirectory();
+		}
+		removeProbeRoot();
+		if (!keepOpen) {
+			final paths = [for (absolute in watchers.keys()) absolute];
+			paths.sort(ProjectJson.compareText);
+			for (absolute in paths) {
+				final watcher = watchers.get(absolute);
+				if (watcher != null) {
+					watcher.close();
+				}
+			}
+			watchers.clear();
+		}
 		final polledPaths = [for (absolute in pollers.keys()) absolute];
 		polledPaths.sort(ProjectJson.compareText);
 		for (absolute in polledPaths) {
@@ -319,16 +519,24 @@ class WatchGraph {
 				return;
 			}
 			final exactFile = stats.isFile() ? Path.relative(root, absolute).split("\\").join("/") : null;
-			final watcher = Fs.watch(absolute, {persistent: true, recursive: false}, (event, filename) -> {
+			// Not persistent: the file-time check's timer holds the process while wphx dev runs, and the shutdown does not
+			// wait for the subscriptions (close).
+			final watcher = Fs.watch(absolute, {persistent: false, recursive: false}, (event, filename) -> {
 				if (closed) {
 					return;
 				}
 				final candidate = exactFile == null ? changedPath(absolute, filename) : exactFile;
-				if (candidate != null && isRelevant(candidate)) {
+				final named = exactFile != null ? absolute : (filename == null
+					|| filename.length == 0 ? null : Path.resolve(absolute, filename));
+				if (candidate != null && isRelevant(candidate) && (named == null || !alreadyRead(named))) {
 					onChange(candidate);
 				}
 			});
 			watcher.on(FSWatcherEvent.Error, error -> {
+				if (closed) {
+					// Shutting down: the subscription is left to the process's exit (close).
+					return;
+				}
 				watcher.close();
 				watchers.remove(absolute);
 				onProblem(error.message);

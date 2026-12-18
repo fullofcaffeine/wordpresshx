@@ -77,6 +77,18 @@ EVENT_VALIDATOR = CONTRACT.ClosedSchemaValidator(
 )
 
 
+def load_warm_server():
+    """packages/cli/scripts/test-warm-server.py, for reap_compile_servers."""
+    spec = importlib.util.spec_from_file_location("warm_server", ROOT / "packages/cli/scripts/test-warm-server.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+WARM = load_warm_server()
+
+
 def machine_roots(project: Path) -> tuple[str, ...]:
     """Folders of this machine that no JSON event may name: the home folder and the project."""
     return (str(Path.home()), str(project), str(project.resolve()))
@@ -224,6 +236,7 @@ class DevSession:
         # Why each stdout line that is not a valid event fails the event contract.
         self.invalid: list[str] = []
         self.roots = machine_roots(project)
+        self.project = project
         self.updates: queue.Queue[None] = queue.Queue()
         arguments = ["node", str(runtime.entry), "dev"]
         if not services:
@@ -323,12 +336,50 @@ class DevSession:
             except queue.Empty:
                 pass
 
+    def read_to_end(self) -> None:
+        """After the process ended: wait until both readers reach the end of their pipes.
+
+        The last events, such as command-completed, can still be in the pipe
+        when the process has exited, and a loaded machine can take seconds to
+        schedule the reader. The pipes close once wphx dev has exited, since
+        nothing it starts shares them; the limit only reports a pipe that
+        stays open."""
+        for thread in (self.stdout_thread, self.stderr_thread):
+            thread.join(timeout=60)
+            assert not thread.is_alive(), (
+                "an output pipe of wphx dev was still open 60 s after it exited: a process it started holds it"
+            )
+
+    def servers(self) -> list[int]:
+        """The process groups of the compile server that this wphx dev runs; call it before signalling it."""
+        return WARM.compile_server_groups(self.project, self.process.pid) if self.process.poll() is None else []
+
+    def ended(self, sent: str, timeout: float, servers: list[int]) -> int:
+        """The exit status once wphx dev has ended after `sent`, and no compile server of it (`servers`) is left.
+
+        A wphx dev that does not end in time, and a compile server that it left, are killed before the test fails, so
+        that a failing test leaves nothing running."""
+        try:
+            status = self.process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            os.killpg(self.process.pid, signal.SIGKILL)
+            self.process.wait()
+            WARM.reap_compile_servers(servers, 0)
+            raise AssertionError(
+                f"wphx dev had not exited {timeout:.0f} s after {sent}; the test killed it and its compile server\n"
+                f"stdout:{''.join(self.stdout_lines)}\n"
+                f"stderr:{''.join(self.stderr_lines)}"
+            ) from None
+        left = WARM.reap_compile_servers(servers, 10)
+        assert not left, f"wphx dev exited {status} after {sent} and left its compile server running (process groups {left})"
+        return status
+
     def stop(self, *, timeout: float = 30.0) -> None:
+        servers = self.servers()
         if self.process.poll() is None:
             self.process.send_signal(signal.SIGINT)
-        status = self.process.wait(timeout=timeout)
-        self.stdout_thread.join(timeout=2)
-        self.stderr_thread.join(timeout=2)
+        status = self.ended("SIGINT", timeout, servers)
+        self.read_to_end()
         assert status == 130, (
             f"development process exited {status}\n"
             f"stdout:{''.join(self.stdout_lines)}\n"
@@ -338,10 +389,10 @@ class DevSession:
 
     def hang_up(self, *, timeout: float = 30.0) -> None:
         """Close the terminal: a shell sends SIGHUP to the whole process group of each job."""
+        servers = self.servers()
         os.killpg(self.process.pid, signal.SIGHUP)
-        status = self.process.wait(timeout=timeout)
-        self.stdout_thread.join(timeout=2)
-        self.stderr_thread.join(timeout=2)
+        status = self.ended("SIGHUP", timeout, servers)
+        self.read_to_end()
         assert status == 129, (
             f"development process exited {status} after SIGHUP\n"
             f"stdout:{''.join(self.stdout_lines)}\n"
