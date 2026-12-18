@@ -3354,8 +3354,9 @@ public static function render(card:Card, context:CardContext, content:BlockConte
   null, or when no `WP_Block` is passed, and otherwise requires exactly the
   Haxe type, as for attributes: a mismatch renders nothing and is reported
   with `_doing_it_wrong()`. Context names are Haxe identifiers, so a
-  namespaced name such as `acme/tone` cannot be read yet, and loaders do not
-  receive the context yet.
+  namespaced name such as `acme/tone` cannot be read yet
+  (`wordpresshx-g5.4`), and loaders do not receive the context yet
+  (`wordpresshx-g5.3`).
 - **Inner content.** A render function that takes a `BlockContent`
   parameter, after the context record and before the loader's result, gets
   WordPress's `$content`: the markup WordPress rendered for the block's inner

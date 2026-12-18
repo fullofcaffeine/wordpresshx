@@ -242,25 +242,35 @@ assert.ok(renderedCard, `the public page lacks the server-rendered card: ${JSON.
 assert.deepEqual(new Set(renderedCard[1].split(" ")), new Set(["typed-card", "wp-block-typed-cards-card", "extra-one", "alignwide"]));
 assert.deepEqual(classesOf(twoBlockPage, /<aside class="([^"]*)"><p class="typed-note__message">Serve warm<\/p><\/aside>/), savedNote);
 // The card's stylesheet and the plugin's view script, each under its own handle, load on the page
-// that shows the card: WordPress enqueues a block's assets when it renders the block.
-const styleLink = twoBlockPage.match(/<link rel=['"]stylesheet['"] id=['"]typed-cards-card-style-css['"] href=['"]([^'"]+)['"]/);
-assert.ok(styleLink, "the page with a card lacks the card's stylesheet");
-assert.match(styleLink[1], /\/wp-content\/plugins\/typed-cards\/blocks\/card\/style\.css\?ver=/);
+// that shows the card: WordPress enqueues a block's assets when it renders the block. WordPress 7.0
+// prints a small block stylesheet inline (wp_maybe_inline_styles, up to 40000 bytes in all), under
+// the handle with "-inline-css" and with the stylesheet's address as its sourceURL.
+const styleElement = twoBlockPage.match(/<style id="typed-cards-card-style-inline-css">([\s\S]*?)<\/style>/);
+assert.ok(styleElement, "the page with a card lacks the card's stylesheet");
+assert.ok(styleElement[1].includes('.typed-card[data-view="ready"] {'), `the inline stylesheet is not the card's: ${styleElement[1]}`);
+const styleLink = styleElement[1].match(/\/\*# sourceURL=(\S+) \*\//);
+assert.ok(styleLink, `the inline stylesheet names no source: ${styleElement[1]}`);
+assert.match(styleLink[1], /\/wp-content\/plugins\/typed-cards\/blocks\/card\/style\.css(?:\?ver=[^ ]*)?$/);
 const viewScriptTag = twoBlockPage.match(/<script[^>]* src=['"]([^'"]+\/view\/view\.js[^'"]*)['"][^>]*>/);
 assert.ok(viewScriptTag, "the page with a card lacks the view script");
 assert.match(viewScriptTag[0], /id=['"]wphx-typed-cards-view-js['"]/);
 assert.match(viewScriptTag[0], /defer/);
 assert.match(viewScriptTag[1], /\/wp-content\/plugins\/typed-cards\/view\/view\.js\?ver=[0-9a-f]{20}$/);
-// The view script ran in the browser: it marked the one card and counted it.
+// The view script ran in the browser: it marked the one card and counted it, and the stylesheet's
+// rule for a marked card applies.
 const viewed = await page.evaluate(() => ({
   counted: document.documentElement.getAttribute("data-typed-cards-view"),
   cards: [...document.querySelectorAll("section.typed-card")].map((card) => card.getAttribute("data-view")),
+  border: [...document.querySelectorAll("section.typed-card")].map((card) => getComputedStyle(card).borderTopStyle),
 }));
-assert.deepEqual(viewed, { counted: "1", cards: ["ready"] });
+assert.deepEqual(viewed, { counted: "1", cards: ["ready"], border: ["dashed"] });
 // A page without a card loads neither.
 const plainHtml = await frontEnd(plainPage);
 assert.ok(plainHtml.includes("No card here"));
-assert.ok(!plainHtml.includes("blocks/card/style.css") && !plainHtml.includes("view/view.js"), "a page without a card loaded the card's assets");
+assert.ok(
+  !plainHtml.includes("typed-cards-card-style") && !plainHtml.includes("blocks/card/style.css") && !plainHtml.includes("view/view.js"),
+  "a page without a card loaded the card's assets",
+);
 
 await openEditor("/wp-admin/post-new.php");
 const registered = await page.evaluate((name) => {

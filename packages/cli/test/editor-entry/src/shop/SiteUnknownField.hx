@@ -11,7 +11,7 @@ final class SiteUnknownField {
 			Blocks.staticBlock(Note, {
 				title: "Note",
 				category: Text,
-				viewScript: "file:./view.js",
+				editorStyle: "file:./editor.css",
 				edit: NoteViews.edit,
 				save: NoteViews.save
 			})

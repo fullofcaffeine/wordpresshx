@@ -1,9 +1,7 @@
 package fixture.markup;
 
 import negative.blocks.Card;
-import negative.blocks.CardContext;
 import negative.settings.AdvancedSettings;
-import wordpress.hx.hxx.BlockContent;
 import wordpress.hx.hxx.ServerMarkup;
 import wordpresshx.api.Post;
 
@@ -58,15 +56,15 @@ final class NegativeViews {
 		return <p>{card.title}</p>;
 	}
 
-	public static function contextual(card:Card, context:CardContext):ServerMarkup {
+	public static function contextual(card:Card, context:negative.blocks.CardContext):ServerMarkup {
 		return <p>{card.title} {context.postId}</p>;
 	}
 
-	public static function optionalContent(card:Card, ?content:BlockContent):ServerMarkup {
+	public static function optionalContent(card:Card, ?content:wordpress.hx.hxx.BlockContent):ServerMarkup {
 		return <p>{card.title}</p>;
 	}
 
-	public static function contentAfterLoaded(card:Card, posts:Array<Post>, content:BlockContent):ServerMarkup {
+	public static function contentAfterLoaded(card:Card, posts:Array<Post>, content:wordpress.hx.hxx.BlockContent):ServerMarkup {
 		return <section>{content}</section>;
 	}
 }
