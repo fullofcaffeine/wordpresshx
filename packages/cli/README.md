@@ -3242,9 +3242,11 @@ in the editor package are compile errors there. The plan records the record's
 fields, and the build fails as `WPHX3301` unless they are exactly the
 attributes, with the same types, of the block's `block.json`. Then:
 
-1. the editor compile registers only the `edit` view, and Gutenberg's default
-   `save` returns null, so the editor stores only the block comment with the
-   attributes that differ from their defaults;
+1. the editor compile registers the `edit` view and, as `save`, WordPress's
+   `InnerBlocks.Content`, so the editor stores the block comment with the
+   attributes that differ from their defaults and the block's inner blocks,
+   and a self-closing comment when it has none
+   ([Blocks that hold blocks](#blocks-that-hold-blocks));
 2. the reflaxe.php compile of the markup package checks the render function
    again: a public static method that returns exactly `ServerMarkup` (not
    `Null<ServerMarkup>`) and takes exactly the record and the planned
@@ -3455,9 +3457,11 @@ public static function render(card:Card, context:CardContext, content:BlockConte
   is in element text and refuses it in an attribute; no `String` becomes a
   `BlockContent`, and it is not `ServerMarkup`, so it needs an element around
   it (`packages/hxx/scripts/test-server.sh`). The adapter passes it only when
-  it is a string. A dynamic block cannot hold inner blocks in the editor yet
-  (see [Blocks that hold blocks](#blocks-that-hold-blocks)), so its inner
-  blocks come from templates, patterns or content written elsewhere.
+  it is a string. The edit view shows and saves the inner blocks as
+  [Blocks that hold blocks](#blocks-that-hold-blocks) describes; a render
+  function must take `BlockContent` when the edit view shows them, and may
+  take it when the inner blocks come only from templates, patterns or
+  stored content.
 - **Stylesheet.** `style` names a `.css` file of an asset root by its path
   from the project root ([`WPHX7410`](#wphx7410)). wphx publishes it as
   `blocks/<name>/style.css`, and `block.json` names it as `style`, so
@@ -3668,16 +3672,25 @@ they are written:
   `ContentOnly`, or `Unlocked`, which writes `false` and lifts the lock of the
   block around it (write `Unlocked`, not `false`); left out, the block's inner
   blocks take that lock, as in WordPress. `orientation` is `Vertical` or `Horizontal`.
+- **Dynamic blocks.** A dynamic block's edit view shows inner blocks the same
+  way. It has no save view: every dynamic block saves WordPress's
+  `InnerBlocks.Content`, so the post stores its inner blocks inside its
+  comment, and a block without them stays a self-closing comment. WordPress
+  renders them and passes them to the render function, which must then take a
+  `BlockContent` and print it ([Inner content](#dynamic-blocks)): an edit view
+  that shows inner blocks of a block whose render function takes none is
+  `WPX6140`, at the `InnerBlocksProps.edit` call.
 
 The codes are the Gutenberg layer's, listed in
 [`packages/gutenberg/README.md`](../gutenberg/README.md#inner-blocks-and-block-references).
 
 Limits:
 
-- a dynamic block cannot hold inner blocks yet (`WPX6140`; it needs a save
-  that stores them, which is the next part of `wordpresshx-sdk-065`), so a
-  block that names a dynamic block of the plugin in `parent` or `ancestor` is
-  an error too;
+- the editor's own diagnostics do not report `WPX6140`: only the builds of
+  `wphx build` and `wphx dev` know which render functions take no
+  `BlockContent`, from the plugin plan;
+  and the server-rendered preview (`ServerPreview`) of a dynamic block shows
+  no inner blocks;
 - a template holds only the plugin's own blocks and WordPress's, not another
   plugin's, and a project without `WordPress.plugin` (the Gutenberg SDK
   alone) names no block by its class;
@@ -3709,9 +3722,11 @@ What checks it:
   positions (of the test's 56), among them the bare names `Quote`, `Group`,
   `Button`, `List` and `Image` beside plugin blocks of those names and each
   misuse of `ForeignBlock.named`;
-- `scripts/scaffold/test-plugin-inner-blocks.py` builds the six static
-  blocks of `packages/cli/test/plugin-inner-blocks`, checks their
-  `block.json` against hand-written goldens, and in a WordPress 7.0 site
+- `scripts/scaffold/test-plugin-inner-blocks.py` builds the six blocks of
+  `packages/cli/test/plugin-inner-blocks`, five static and a dynamic shelf,
+  checks their `block.json` against hand-written goldens, checks that a shelf
+  whose render function takes no `BlockContent` fails the build with
+  `WPX6140` at its edit view and changes no output, and in a WordPress 7.0 site
   checks that WordPress registers each with its relations and gives them to
   the editor, that WordPress's own blocks are the `CoreBlock` values and the
   legacy `core/post-comments`, which WordPress registers without a `block.json`,
@@ -3728,8 +3743,12 @@ What checks it:
   action of the Duplicate menu item); copy and paste of a block through the
   editor's clipboard handler, with a `ClipboardEvent` as Gutenberg's own
   end-to-end tests send it: refused at the root, accepted in a container
-  that admits it; a post stored with a block outside `allowedBlocks`, which
-  WordPress keeps when it loads and saves it;
+  that admits it; the dynamic shelf, whose paragraphs (one picked in the
+  inserter, removed by Undo and put back by Redo) are stored inside its
+  comment, reload valid with no invalid-content warning, and appear on the
+  public page inside the shelf that its render function prints around them;
+  a post stored with a block outside `allowedBlocks`, which WordPress keeps
+  when it loads and saves it;
   and a post stored in a block's earlier saved form, which a deprecation
   migrates with its inner blocks.
 
@@ -3803,10 +3822,12 @@ is broken:
   the plugin's PHPStan gate requires, so return records, such as
   `Array<{final title:String;}>`.
 - It returns no abstract other than an enum abstract: not `ServerMarkup`,
-  `ValidatedUrl`, `KsesHtml`, a typedef of one, or an abstract over
-  `String` of the plugin's own. Markup trusts `ServerMarkup` as escaped HTML
-  and `ValidatedUrl` as a checked URL, and stock Haxe in the private runtime
-  can turn any `String` into either with an unchecked conversion. So text
+  `ValidatedUrl`, `KsesHtml`, `BlockContent`, a typedef of one, or an
+  abstract over `String` of the plugin's own, also as a field of a record.
+  Markup trusts `ServerMarkup` as escaped HTML, `ValidatedUrl` as a checked
+  URL and `BlockContent` as HTML that WordPress rendered, and stock Haxe in
+  the private runtime can turn any `String` into each of them with an
+  unchecked conversion. So text
   that a loader read from WordPress, such as a post title, reaches markup
   as `String`, which server HXX escapes where markup writes it.
 - The markup function takes the result next, with exactly the type the
@@ -3964,7 +3985,15 @@ level 6 gate as `WPHX3400`, because reflaxe.php declares it as a plain
 function parameter, with a PHPDoc array shape that passes that gate. A
 settings class reaches a render function or an intro that way (see
 [Settings pages](#settings-pages)), and so do a dynamic block's attributes
-(see [Dynamic blocks](#dynamic-blocks)); and `wphx dev` with a markup package
+(see [Dynamic blocks](#dynamic-blocks)). A field of such a record or
+record class may also be an abstract over `String` that declares no
+members, such as `ValidatedUrl` or `BlockContent`: it is a `string` in the
+shape, and server HXX writes it by its own type, so `{post.link}` in
+`href` goes through `esc_url` and `{post.content}` is written as it is
+(`fixtures/server-hxx`: `TodoCard.linked` and `linkedList` for records,
+`linkedCard` for a record class). No declaration of
+`WordPress.plugin` passes such a record yet: settings, attributes and
+loader results hold no such field. `wphx dev` with a markup package
 is untested. `scripts/scaffold/test-plugin-markup.py` checks
 byte-identical builds, the hand-reviewed goldens in `test/plugin-markup`, the
 compile-negative cases (unsupported markup code, stock code that uses the
@@ -5703,12 +5732,32 @@ stored title, as for `Post`), `slug:String`, `link:String`
 (`get_permalink`), `dateGmt:String` (core REST's `date_gmt`, such as
 `2026-01-05T10:00:00`; a draft without a date of its own gives its local
 date converted to UTC, as core REST does) and `meta:Task`. A `Term` has
-`id`, `name`, `slug` and `parent` (`0` without one). A title and a term name
-are the stored HTML text: WordPress stores `&` in a term name as `&amp;`,
-so server HXX, which escapes a `String`, shows `&amp;` literally; print
-them through WordPress's own filters, or decode them, where that matters.
-The rule of the module: `find` and `list` take a post type by class; `get`
-and `query` are the older reads, whose post type is a `PostType` value.
+`id`, `name`, `slug` and `parent` (`0` without one). The rule of the
+module: `find` and `list` take a post type by class; `get` and `query` are
+the older reads, whose post type is a `PostType` value.
+
+A title and a term name are text that WordPress stores as HTML. WordPress
+filters a term name with KSES on every save. It filters a title only when
+the user may not post unfiltered HTML, such as an author or a contributor.
+KSES stores `&` as `&amp;`. An editor's or an administrator's title is
+stored as typed. So the topic "Fish & Chips" reads as `Fish &amp; Chips`.
+The title "Jo's Fish & Chips" reads as `Jo's Fish &amp; Chips` when an
+author saved it, and as `Jo's Fish & Chips` when an editor saved it.
+
+- **Server HXX shows it correctly.** Server HXX escapes a `String` with
+  WordPress's `esc_html` and `esc_attr`. These escape a bare `&`, and keep a
+  character reference such as `&amp;` or `&#8217;` as it is. So both forms
+  of the title print as `Jo&#039;s Fish &amp; Chips`, and a browser shows
+  Jo's Fish & Chips. A tag in a title shows as text.
+- **A route answers it as stored.** Core REST answers a term's `name` and a
+  title's `raw` the same way. Core's `title.rendered` is the title after the
+  `the_title` filters, such as `Jo&#8217;s Fish &amp; Chips`; the reads do
+  not apply those filters. Browser code that shows the answer as text must
+  decode the character references first, as the block editor does with
+  `decodeEntities` from `@wordpress/html-entities`. Otherwise React shows
+  `&amp;` as it is.
+- **A comparison sees the stored form.** `term.name == "Fish & Chips"` is
+  false for that topic. Compare slugs, which hold no character references.
 
 `Posts.list` takes these options, each optional, a null value the same as
 none: a null `slug` is no term filter and a null `meta` value no meta
@@ -5841,7 +5890,13 @@ hand with `new WP_Query`; 14 single reads with their meta (one field whose
 default is true), link, date, and terms of both taxonomies, 7 of them also
 against core's own REST API for the same post; the terms of core posts; a
 page by id; and that a list of six posts runs as many queries as a list of
-one.
+one. Last, an editor creates the topic "Fish & Chips" through core REST,
+and an author and the editor each publish a task with an apostrophe and `&`
+in its title. The lane compares, with hand-written values, core REST's
+stored and rendered titles, the plugin route's answer, and the markup of a
+block whose loader reads the tasks with `Posts.list` and `Terms.forPost` and
+whose server HXX prints them as text and in attributes. It also checks that
+the text a browser shows from that markup is what the users typed.
 
 Limits: reading only; one term filter by slug, one `meta` filter by
 equality; no ordering by meta, no author, date, id list, parent, offset or

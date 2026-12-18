@@ -43,11 +43,26 @@ independent of this one.
 It also counts the database queries of a list route with one post and with
 six, which must be equal: WP_Query fills the meta and term caches for every
 post it finds, so each post's meta and terms cost no query of their own.
+
+Last, it checks text that WordPress stores as HTML. Through core's REST API,
+an editor creates the topic "Fish & Chips", and an author and the editor each
+publish a task with an apostrophe and "&" in its title and that topic.
+WordPress filters a term name with KSES on every save, and a title when the
+user may not post unfiltered HTML (the author), so both store "&" as
+"&amp;"; the editor's title is stored as typed. The plugin's block
+`task-board/recent` lists the topic's tasks: its loader reads them with
+`Posts.list` and `Terms.forPost`, and its server HXX prints each title and
+topic name as text and in attributes. The rendered markup and the routes'
+answers are compared with hand-written values, and the text a browser shows
+from that markup with what the users typed: WordPress's esc_html and
+esc_attr keep a stored character reference such as "&amp;", so nothing is
+escaped twice.
 """
 
 from __future__ import annotations
 
 import base64
+import html.parser
 import json
 import subprocess
 import sys
@@ -72,9 +87,11 @@ NAMESPACE = "/task-board/v1"
 
 SITE_SOURCE = """package task.board;
 
+import task.board.editor.RecentEditor;
+import task.board.markup.RecentTasks;
 import wordpresshx.WordPress;
 
-/** A task board whose routes read its tasks, their meta and their topics. */
+/** A task board whose routes and block read its tasks, their meta and their topics. */
 final class Site {
 \tpublic static final definition = WordPress.plugin({
 \t\tpostTypes: [PostTypes.of(Task, {plural: "Tasks", supports: [Title, Editor, Author, PageAttributes]})],
@@ -89,8 +106,55 @@ final class Site {
 \t\t\tRest.get("/posts/{id}/topics", Public, Board.postTopics),
 \t\t\tRest.get("/pages", Public, Board.pages),
 \t\t\tRest.get("/pages/{id}", Public, Board.page)
+\t\t],
+\t\tblocks: [
+\t\t\tBlocks.dynamicBlock(Recent, {
+\t\t\t\ttitle: "Recent tasks",
+\t\t\t\tcategory: Widgets,
+\t\t\t\tedit: RecentEditor.edit,
+\t\t\t\tload: Board.recent,
+\t\t\t\trender: RecentTasks.render
+\t\t\t})
 \t\t]
 \t});
+}
+"""
+
+RECENT_SOURCE = """package task.board;
+
+/** The attributes of the block task-board/recent: the slug of the topic whose tasks it lists. */
+@:structInit final class Recent {
+\tpublic final topic = "";
+}
+"""
+
+TASK_LINE_SOURCE = """package task.board;
+
+/** One task of the block task-board/recent: its stored title and the stored names of its topics. */
+typedef TaskLine = {
+\tfinal title:String;
+\tfinal topics:String;
+}
+"""
+
+RECENT_EDITOR_SOURCE = """package task.board.editor;
+
+/** The block task-board/recent in the block editor; the server lists the tasks (`RecentTasks.render`). */
+final class RecentEditor {
+\tpublic static function edit(props:EditProps<Recent>):BrowserNode {
+\t\treturn <p {...BlockProps.edit({})}>Recent tasks: {props.attributes.topic}</p>;
+\t}
+}
+"""
+
+# Server HXX: each String goes through esc_html as element text and esc_attr as an attribute value.
+RECENT_TASKS_SOURCE = """package task.board.markup;
+
+/** The front end of the block task-board/recent: each task's title and topics, as text and in attributes. */
+final class RecentTasks {
+\tpublic static function render(block:Recent, tasks:Array<TaskLine>):ServerMarkup {
+\t\treturn <ul class="task-board-recent"><for {task in tasks}><li data-title={task.title} title={task.topics}>{task.title} <small>{task.topics}</small></li></for></ul>;
+\t}
 }
 """
 
@@ -265,6 +329,16 @@ final class Board {
 \t\treturn Posts.find(Page, id);
 \t}
 
+\t/** The loader of the block task-board/recent: the published tasks of its topic, by title. */
+\tpublic static function recent(block:Recent):Array<TaskLine> {
+\t\tfinal found = Posts.list(Task, {orderBy: Title, order: Asc, term: {taxonomy: Topic, slug: block.topic}});
+\t\treturn [for (task in found.posts) {title: task.title, topics: names(Terms.forPost(Topic, task))}];
+\t}
+
+\tstatic function names(terms:Null<Array<Term>>):String {
+\t\treturn terms == null ? "" : [for (term in terms) term.name].join(", ");
+\t}
+
 \tstatic function view(task:PostOf<Task>):TaskView {
 \t\tfinal topics = Terms.forPost(Topic, task);
 \t\tfinal labels = Terms.forPost(Label, task);
@@ -396,7 +470,17 @@ def build_plugin(runtime_root: Path, parent: Path) -> Path:
     run([*cli, "new", "plugin", SLUG, "--project", str(parent), "--json"])
     project = parent / SLUG
     source_root = project / "src/task/board"
-    for name, source in (("Site", SITE_SOURCE), ("Task", TASK_SOURCE), ("Topic", TOPIC_SOURCE), ("Label", LABEL_SOURCE), ("Board", BOARD_SOURCE)):
+    for name, source in (
+        ("Site", SITE_SOURCE),
+        ("Task", TASK_SOURCE),
+        ("Topic", TOPIC_SOURCE),
+        ("Label", LABEL_SOURCE),
+        ("Board", BOARD_SOURCE),
+        ("Recent", RECENT_SOURCE),
+        ("TaskLine", TASK_LINE_SOURCE),
+        ("editor/RecentEditor", RECENT_EDITOR_SOURCE),
+        ("markup/RecentTasks", RECENT_TASKS_SOURCE),
+    ):
         (source_root / f"{name}.hx").write_text(source, encoding="utf-8")
     result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
     require(result.returncode == 0, f"wphx build failed ({result.returncode}):\n{result.stdout}\n{result.stderr}")
@@ -414,14 +498,21 @@ class Rest:
     def get(self, path: str, login: str, query: dict[str, str] | None = None) -> tuple[int, object, dict[str, str]]:
         return self.core(NAMESPACE + path, login, query)
 
-    def core(self, route: str, login: str, query: dict[str, str] | None = None) -> tuple[int, object, dict[str, str]]:
+    def core(
+        self, route: str, login: str, query: dict[str, str] | None = None, body: dict[str, object] | None = None
+    ) -> tuple[int, object, dict[str, str]]:
+        """GET `route`, or POST `body` to it as JSON, as `login`."""
         parameters = {"rest_route": route, **(query or {})}
         url = self.base_url + "/?" + urllib.parse.urlencode(parameters)
         headers = {"Accept": "application/json"}
         if login != "visitor":
             user = self.users[login]
             headers["Authorization"] = "Basic " + base64.b64encode(f"{user['login']}:{user['password']}".encode()).decode()
-        request = urllib.request.Request(url, headers=headers)
+        data = None
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+            data = json.dumps(body).encode()
+        request = urllib.request.Request(url, data=data, headers=headers, method="GET" if body is None else "POST")
         try:
             with urllib.request.urlopen(request, timeout=30) as response:
                 return response.status, json.loads(response.read()), dict(response.headers)
@@ -592,6 +683,88 @@ def check_query_counts(rest: Rest) -> dict[str, int]:
     return counts
 
 
+class ShownItems(html.parser.HTMLParser):
+    """The text and the attributes of each `<li>`, as a browser reads them: character references decoded."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.items: list[dict[str, object]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "li":
+            self.items.append({"attributes": dict(attrs), "text": ""})
+
+    def handle_data(self, data: str) -> None:
+        if self.items:
+            self.items[-1]["text"] = str(self.items[-1]["text"]) + data
+
+
+def check_stored_text(site, rest: Rest) -> int:
+    """Text that WordPress stores as HTML, read by the typed reads, printed by server HXX and answered by a route.
+
+    It runs after the other checks: its two published tasks would change their lists.
+    """
+    # The editor creates the topic through core REST. WordPress filters every term name on save
+    # (the pre_term_name filters: sanitize_text_field, wp_filter_kses, _wp_specialchars), which
+    # writes the bare & as &amp;.
+    status, topic, _headers = rest.core("/wp/v2/task_board_topic", "wordpresshx_editor", body={"name": "Fish & Chips"})
+    require(status == 201, f"the editor's topic: {status} {topic!r}")
+    stored_topic = {"id": topic["id"], "name": "Fish &amp; Chips", "slug": "fish-chips", "parent": 0}
+    status, core_topic, _headers = rest.core(f"/wp/v2/task_board_topic/{topic['id']}", "visitor")
+    require(
+        status == 200 and {key: core_topic[key] for key in stored_topic} == stored_topic,
+        f"core REST gives the topic {status} {core_topic!r}, expected {stored_topic!r}",
+    )
+    # (user, typed title, stored title, core REST's rendered title). The author may not post
+    # unfiltered HTML, so WordPress filters the title with KSES, which writes the bare & as &amp;;
+    # the editor may, and the title is stored as typed. The rendered title is the stored one after
+    # the_title: wptexturize writes the apostrophe as &#8217; and a bare & as &#038;. The typed
+    # reads give the stored title, which is core REST's `raw` (edit context).
+    tasks = [
+        ("wordpresshx_editor", "Bo's Fish & Chips", "Bo's Fish & Chips", "Bo&#8217;s Fish &#038; Chips"),
+        ("wordpresshx_author", "Jo's Fish & Chips", "Jo's Fish &amp; Chips", "Jo&#8217;s Fish &amp; Chips"),
+    ]
+    ids = {}
+    for login, typed, stored, rendered in tasks:
+        status, created, _headers = rest.core(
+            "/wp/v2/task_board_task", login, body={"title": typed, "status": "publish", "task_board_topic": [topic["id"]]}
+        )
+        require(status == 201, f"{login}'s task: {status} {created!r}")
+        ids[login] = created["id"]
+        status, core, _headers = rest.core(f"/wp/v2/task_board_task/{created['id']}", "wordpresshx_editor", {"context": "edit"})
+        require(
+            status == 200 and core["title"] == {"raw": stored, "rendered": rendered},
+            f"core REST gives {login}'s title {status} {core!r}, expected raw {stored!r} and rendered {rendered!r}",
+        )
+        # A route's answer is JSON text: the stored title and topic name, as core REST's `raw` and `name`.
+        status, answer, _headers = rest.get(f"/tasks/{created['id']}", "visitor")
+        seen = {key: answer[key] for key in ("title", "topics", "labels")} if status == 200 else answer
+        require(
+            status == 200 and seen == {"title": stored, "topics": [stored_topic], "labels": []},
+            f"/tasks for {login}'s task: {status} {seen!r}",
+        )
+    # The block, as WordPress renders it in a post's content for a visitor: esc_html and esc_attr
+    # write & ' as &amp; &#039;, and keep the stored &amp;, so both titles print the same markup.
+    # The root element gets core's generated class after its own (the block wrapper attributes).
+    rendered = probe(site, "render", "fish-chips")
+    expected_items = "".join(
+        f'<li data-title="{title}" title="Fish &amp; Chips">{title} <small>Fish &amp; Chips</small></li>'
+        for title in ("Bo&#039;s Fish &amp; Chips", "Jo&#039;s Fish &amp; Chips")
+    )
+    expected_html = f'<ul class="task-board-recent wp-block-task-board-recent">{expected_items}</ul>'
+    require(rendered == {"html": expected_html}, f"the block rendered:\n  actual:   {rendered!r}\n  expected: {expected_html!r}")
+    # What a browser shows from that markup is what the users typed, never a literal &amp;.
+    shown = ShownItems()
+    shown.feed(str(rendered["html"]))
+    shown.close()
+    typed_items = [
+        {"attributes": {"data-title": typed, "title": "Fish & Chips"}, "text": f"{typed} Fish & Chips"}
+        for typed in ("Bo's Fish & Chips", "Jo's Fish & Chips")
+    ]
+    require(shown.items == typed_items, f"a browser shows {shown.items!r}, expected {typed_items!r}")
+    return len(tasks) * 2 + 3
+
+
 def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
     install = site.php("/opt/wordpresshx/install.php")
     require(install == {"freshInstall": True, "installed": True, "seed": "sdk-090"}, f"unexpected install: {install!r}")
@@ -616,7 +789,8 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
     lists = check_lists(site, rest)
     reads = check_reads(site, rest, seed)
     counts = check_query_counts(rest)
-    return {"wordpress": "7.0", "lists": lists, "reads": reads, "listQueries": counts}
+    stored_text = check_stored_text(site, rest)
+    return {"wordpress": "7.0", "lists": lists, "reads": reads, "listQueries": counts, "storedText": stored_text}
 
 
 def main() -> None:

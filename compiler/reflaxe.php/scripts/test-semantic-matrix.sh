@@ -310,6 +310,12 @@ assert_compile_negative "record-class-computed-initializer" "Main.hx:4: characte
 # library module once, so its constructor would read differently warm and cold.
 # It has no PHP class, so @:native would rename nothing.
 assert_compile_negative "record-class-outside-source-root" "LibCard.hx:4: lines 4-6 : reflaxe.php cannot take card as a record parameter: class LibCard is declared outside the source root"
+# A library abstract over String with one inline member is not a plain
+# abstract (PhpHaxeTypes.isPlainAbstract): a record field and a parameter both
+# refuse it, by that one rule. Admitting inline-only members
+# (wordpresshx-e3c.5) must change both of these together.
+assert_compile_negative "library-abstract-member-record-field" "Main.hx:5: characters 2-21 : reflaxe.php cannot take entry as a record parameter: field content has type semantics.Html, and a record field must be String, Int, or Bool"
+assert_compile_negative "library-abstract-member-parameter" "Main.hx:11: lines 11-13 : reflaxe.php supports only String, Int, Bool, Array<String>, record, and Array<record> parameters"
 assert_compile_negative "record-class-native-class" "Main.hx:3: lines 3-5 : reflaxe.php cannot take card as a record parameter: class Card is renamed with @:native"
 assert_compile_negative "record-class-superclass" "Main.hx:5: lines 5-7 : reflaxe.php cannot take card as a record parameter: class Card extends or implements another type"
 assert_compile_negative "record-class-optional-field" "Main.hx:5: characters 13-38 : reflaxe.php cannot take card as a record parameter: field note is optional"

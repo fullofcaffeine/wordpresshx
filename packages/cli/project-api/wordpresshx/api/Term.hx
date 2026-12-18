@@ -5,7 +5,9 @@ package wordpresshx.api;
 
 	`name` is the stored name: WordPress filters it with KSES when it is
 	saved and stores `&` as `&amp;`, so it is HTML text, as core's REST API
-	gives it in `name`.
+	gives it in `name`. Server HXX prints it with `esc_html` or `esc_attr`,
+	which keep `&amp;` as it is, so a browser shows `&`. Browser code that
+	shows it from a REST answer decodes its character references first.
 **/
 typedef Term = {
 	/** The term's id (`term_id`), from 1 to 2147483647. */

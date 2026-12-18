@@ -11,11 +11,13 @@ declare(strict_types=1);
 //   seed                     the posts, terms and meta, after the plugin is active
 //   oracle <case> <login>    one query of the lane, written by hand, run as that
 //                            user (or as a visitor for "visitor")
+//   render <topic>           the plugin's block task-board/recent for the topic with
+//                            that slug, as do_blocks renders it for a visitor
 //
 // Each mode prints one JSON document.
 
-if ($argc < 2 || !in_array($argv[1], array('prepare', 'seed', 'oracle'), true)) {
-    fwrite(STDERR, "usage: plugin-queries-wordpress.php prepare|seed|oracle <case> <login>\n");
+if ($argc < 2 || !in_array($argv[1], array('prepare', 'seed', 'oracle', 'render'), true)) {
+    fwrite(STDERR, "usage: plugin-queries-wordpress.php prepare|seed|oracle <case> <login>|render <topic>\n");
     exit(2);
 }
 
@@ -186,6 +188,13 @@ if ($mode === 'seed') {
         ),
         JSON_UNESCAPED_SLASHES
     ), "\n";
+    exit(0);
+}
+
+if ($mode === 'render') {
+    // The block as a post's content holds it; WordPress parses it and calls the block's render callback.
+    $markup = '<!-- wp:task-board/recent ' . wp_json_encode(array('topic' => $argv[2] ?? '')) . ' /-->';
+    echo wp_json_encode(array('html' => do_blocks($markup)), JSON_UNESCAPED_SLASHES), "\n";
     exit(0);
 }
 

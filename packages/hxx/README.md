@@ -178,7 +178,10 @@ other than those in the table, such as `Int` in an attribute or `Float`
 text. reflaxe.php also requires every parameter of a static `ServerMarkup`
 function to be a `String`-represented type, `Int`, `Bool`,
 `Array<String>`, a read-only record, a `typedef` of `final` `String`,
-`Int`, and `Bool` fields (and closed enum abstracts) read as
+`Int`, and `Bool` fields (and closed enum abstracts, and abstracts over
+`String` without members such as `ValidatedUrl` and `BlockContent`, each
+written by its own type: `{post.link}` in `href` through `esc_url`,
+`{post.content}` as it is) read as
 `{card.title}`, or a list of such records (and of an instance method, a
 `String`); a loop body may read only `String`, `Bool`, `Int`,
 `Array<String>`, record, and list values from outside it. It rejects an extern declared to
