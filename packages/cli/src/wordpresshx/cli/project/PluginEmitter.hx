@@ -131,6 +131,19 @@ class PluginEmitter {
 			ScaffoldJson.field("routes", ScaffoldJson.array([for (route in plan.routes) routeValue(route)])),
 			ScaffoldJson.field("settingsPages", ScaffoldJson.array([for (page in plan.settingsPages) settingsPageValue(page)])),
 			ScaffoldJson.field("postTypes", ScaffoldJson.array([for (postType in plan.postTypes) postTypeValue(postType)])),
+			ScaffoldJson.field("taxonomies", ScaffoldJson.array([
+				for (taxonomy in plan.taxonomies)
+					ScaffoldJson.object([
+						ScaffoldJson.field("className", ScaffoldJson.text(taxonomy.className)),
+						ScaffoldJson.field("name", ScaffoldJson.text(taxonomy.name)),
+						ScaffoldJson.field("slug", ScaffoldJson.text(taxonomy.slug)),
+						ScaffoldJson.field("singular", ScaffoldJson.text(taxonomy.singular)),
+						ScaffoldJson.field("plural", ScaffoldJson.text(taxonomy.plural)),
+						ScaffoldJson.field("postTypes", ScaffoldJson.array([for (postType in taxonomy.postTypes) ScaffoldJson.text(postType)])),
+						ScaffoldJson.field("hierarchical", ScaffoldJson.boolean(taxonomy.hierarchical)),
+						ScaffoldJson.field("source", sourceValue(taxonomy.location))
+					])
+			])),
 			ScaffoldJson.field("blocks", ScaffoldJson.array([for (block in plan.blocks) blockValue(block)])),
 			ScaffoldJson.field("editor", ScaffoldJson.array([
 				for (entry in plan.editor)

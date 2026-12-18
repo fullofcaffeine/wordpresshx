@@ -482,12 +482,13 @@
       "permission": {"kind": "public"}
     }
   ],
-  "schema": "wordpress-hx.plugin-plan.v21",
+  "schema": "wordpress-hx.plugin-plan.v22",
   "settingsPages": [],
   "slug": "hook-tracer",
   "sourcePath": "src/fixture/rest/Site.hx",
   "startColumn": 35,
   "startLine": 11,
+  "taxonomies": [],
   "updateUri": "https://updates.example.com/hook-tracer/",
   "version": "0.0.0"
 }

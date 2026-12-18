@@ -4,7 +4,7 @@ import haxe.Exception;
 import wordpresshx.plan.PluginPlan;
 
 /**
-	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v21`, defined once
+	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v22`, defined once
 	for both directions. The `WordPress.plugin` macro writes a plan with
 	`write` (in the Haxe macro interpreter), and `wphx` reads it back with
 	`read` (in Node).
@@ -23,7 +23,7 @@ import wordpresshx.plan.PluginPlan;
 	`r.field(...)` line to its record here.
 **/
 class PluginPlanCodec {
-	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v21";
+	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v22";
 
 	/** The plan as one line of JSON, without the final line feed. */
 	public static function write(plan:PluginPlan):String {
@@ -458,6 +458,18 @@ class PluginPlanCodec {
 		supports: r.field("supports", PlanCodec.list(SUPPORT), postType -> postType.supports)
 	});
 
+	static final TAXONOMY:PlanRecord<PluginTaxonomy> = PlanRecord.sorted("plugin taxonomy", (r:PlanFields<PluginTaxonomy>) -> {
+		className: r.field("className", PlanCodec.text, taxonomy -> taxonomy.className),
+		hierarchical: r.field("hierarchical", PlanCodec.boolean, taxonomy -> taxonomy.hierarchical),
+		location: r.merged(RANGE, taxonomy -> taxonomy.location),
+		name: r.field("name", PlanCodec.text, taxonomy -> taxonomy.name),
+		namedTaxonomy: r.field("namedTaxonomy", PlanCodec.boolean, taxonomy -> taxonomy.namedTaxonomy),
+		plural: r.field("plural", PlanCodec.text, taxonomy -> taxonomy.plural),
+		postTypes: r.field("postTypes", PlanCodec.list(PlanCodec.text), taxonomy -> taxonomy.postTypes),
+		singular: r.field("singular", PlanCodec.text, taxonomy -> taxonomy.singular),
+		slug: r.field("slug", PlanCodec.text, taxonomy -> taxonomy.slug)
+	});
+
 	static final RENDER:PlanRecord<PluginRenderCall> = PlanRecord.sorted("plugin block render", (r:PlanFields<PluginRenderCall>) -> {
 		attributesName: r.field("attributesName", PlanCodec.text, render -> render.attributesName),
 		className: r.field("className", PlanCodec.text, render -> render.className),
@@ -571,6 +583,7 @@ class PluginPlanCodec {
 			routes: r.field("routes", PlanCodec.list(ROUTE.codec), plan -> plan.routes),
 			settingsPages: r.field("settingsPages", PlanCodec.list(SETTINGS_PAGE.codec), plan -> plan.settingsPages),
 			postTypes: r.field("postTypes", PlanCodec.list(POST_TYPE.codec), plan -> plan.postTypes),
+			taxonomies: r.field("taxonomies", PlanCodec.list(TAXONOMY.codec), plan -> plan.taxonomies),
 			blocks: r.field("blocks", PlanCodec.list(BLOCK.codec), plan -> plan.blocks),
 			editor: r.field("editor", PlanCodec.list(EDITOR.codec), plan -> plan.editor),
 			lifecycle: r.field("lifecycle", LIFECYCLE.codec, plan -> plan.lifecycle),

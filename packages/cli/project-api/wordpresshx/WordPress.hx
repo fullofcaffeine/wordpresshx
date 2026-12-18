@@ -88,6 +88,13 @@ typedef PluginOptions = {
 	@:optional final postTypes:Array<PostTypeRegistration>;
 
 	/**
+		Custom taxonomies, each attached to post types. Each entry is one
+		`Taxonomies.of` call. WordPress registers them in this order on
+		`init`, with `register_taxonomy`, before the post types.
+	**/
+	@:optional final taxonomies:Array<TaxonomyRegistration>;
+
+	/**
 		Admin notices, the messages at the top of an admin screen. Each entry
 		is one `AdminNotice.of` call. WordPress shows them on the
 		`admin_notices` action with `wp_admin_notice()`, in this order.
@@ -1155,6 +1162,94 @@ final class PostTypes {
 	public static macro function of(?postType:Expr, ?options:Expr):ExprOf<PostTypeRegistration> {
 		return WordPress.collectPostType(postType, options);
 	}
+
+	/**
+		The action that WordPress fires after it saves a post of one post
+		type, `save_post_<name>`, for `Hook.action`:
+
+		```haxe
+		hooks: [Hook.action(PostTypes.saved(Task), Tasks.onSave)] // onSave(postId:Int):Void
+		```
+
+		The post type is a post type class that `postTypes` of
+		`WordPress.plugin` declares, or `Post` or `Page`. WordPress passes the
+		post ID, the post, and whether the save updated an existing post; the
+		callback takes the post ID. WordPress also fires it for an
+		auto-draft, and for an autosave that updates its author's own draft;
+		an autosave of a published post is a revision, which fires
+		`save_post_revision` instead. In a save through the REST API, which
+		the block editor uses, WordPress fires it before it writes the
+		request's terms and meta, so the callback reads those as they were
+		before the save. A REST save's terms and meta are written when
+		`rest_after_insert_<name>` fires; no typed hook for it exists yet.
+
+		It names a hook only as the hook of `Hook.action`: anywhere else it is
+		the error `WPHX7025`.
+	**/
+	public static macro function saved(?postType:Expr):ExprOf<ActionHook<(postId:Int) -> Void>> {
+		return WordPress.postTypeSavedHook(postType);
+	}
+}
+
+/** Compile-time marker for one collected taxonomy. */
+final class TaxonomyRegistration {
+	/** The value every `Taxonomies.of` call expands to; never emitted. */
+	@:noCompletion public static final collected:TaxonomyRegistration = null;
+
+	function new() {}
+}
+
+/**
+	Custom taxonomies, declared in Haxe. List each in
+	`WordPress.plugin({taxonomies: [...]})`.
+
+	The generated plugin registers each taxonomy with `register_taxonomy` on
+	`init`, before the post types: public, in the REST API (which the block
+	editor uses), with `show_admin_column`, and the capabilities of
+	categories: `manage_categories` to manage, edit and delete terms, and
+	`edit_posts` to assign them. It flushes the rewrite
+	rules when the plugin is activated and deactivated, with its post types.
+**/
+final class Taxonomies {
+	/**
+		Declare one taxonomy from a taxonomy class:
+
+		```haxe
+		@:structInit final class Topic {}
+
+		Taxonomies.of(Topic, {postTypes: [Task, Post], hierarchical: true})
+		```
+
+		A taxonomy class is a `final` `@:structInit` class without fields
+		(a field would be term meta, which is not supported yet), with the
+		rules of a post type class. Its name gives the taxonomy's name and
+		URL slug: the plugin's option prefix and the class name in snake case
+		(`task_board_topic`), and the class name in kebab case (`/topic/`).
+		WordPress allows 32 characters; `name` names another one. WordPress
+		stores the name with every term, so renaming the class, or the plugin
+		slug, hides the existing terms; set `name` to keep the old one.
+
+		The options:
+
+		- `postTypes` (required): the post types to attach to, each a post
+		  type class that `postTypes` of `WordPress.plugin` declares, or
+		  `Post` or `Page`.
+		- `name`: the taxonomy name, such as `"rcp_cuisine"`.
+		- `singular` and `plural`: the names of one term and of several, from
+		  which every label is made; the class name in words, and that with
+		  `s`, by default.
+		- `hierarchical`: whether a term may have a parent, as categories
+		  do; `false` by default, for flat terms as tags are. A user who may
+		  edit posts may create flat terms, and only one with
+		  `manage_categories` hierarchical ones, as for core's own.
+
+		The taxonomy class is required: a call without it is the error
+		`WPHX7062`. It is optional in the signature only, so that an editor
+		can complete an entry that is still being typed.
+	**/
+	public static macro function of(?taxonomy:Expr, ?options:Expr):ExprOf<TaxonomyRegistration> {
+		return WordPress.collectTaxonomy(taxonomy, options);
+	}
 }
 
 #if macro
@@ -1278,6 +1373,7 @@ private typedef CollectedOptions = {
 	final routes:Array<Collected<PluginRoute>>;
 	final settingsPages:Array<PluginSettingsPage>;
 	final postTypes:Array<Collected<PluginPostType>>;
+	final taxonomies:Array<Collected<PluginTaxonomy>>;
 	final blocks:Array<Collected<PluginBlock>>;
 	final editor:Array<Collected<PluginEditorExtension>>;
 	final lifecycle:PluginLifecycle;
@@ -1403,6 +1499,22 @@ final class WordPress {
 	/** Non-null only while `WordPress.plugin` types its `postTypes` entries; each position is the post type class reference. */
 	static var postTypeCollection:Null<Array<Collected<PluginPostType>>> = null;
 
+	/**
+		Every post type of the plugin, collected before its taxonomies, hooks
+		and editor entries so that they can name post types by class.
+	**/
+	static var declaredPostTypes:Array<PluginPostType> = [];
+
+	/** Non-null only while `WordPress.plugin` types its `taxonomies` entries; each position is the taxonomy class reference. */
+	static var taxonomyCollection:Null<Array<Collected<PluginTaxonomy>>> = null;
+
+	/**
+		In the editor compile, the post type name of each post type class that
+		`postTypes` declares, by the class's simple name, read from the
+		declaration as written: the editor compile collects no post type.
+	**/
+	static var editorPostTypeNames:Map<String, String> = [];
+
 	/** Non-null only while `WordPress.plugin` types its `blocks` entries; each position is the attributes class reference. */
 	static var blockCollection:Null<Array<Collected<PluginBlock>>> = null;
 
@@ -1507,6 +1619,7 @@ final class WordPress {
 			"namespace" => PhpTargetRules.defaultNamespace(slug)
 		];
 		declaredPages = [];
+		declaredPostTypes = [];
 		declaredContracts = [];
 		restNamespace = RestRules.defaultNamespace(slug);
 		routeShapes = [];
@@ -1537,6 +1650,7 @@ final class WordPress {
 			routes: [for (route in declared.routes) route.value],
 			settingsPages: declared.settingsPages,
 			postTypes: [for (postType in declared.postTypes) postType.value],
+			taxonomies: [for (taxonomy in declared.taxonomies) taxonomy.value],
 			blocks: [for (block in declared.blocks) block.value],
 			editor: [for (entry in declared.editor) entry.value],
 			lifecycle: declared.lifecycle,
@@ -2025,6 +2139,12 @@ final class WordPress {
 		}
 		switch options.expr {
 			case EObjectDecl(fields):
+				editorPostTypeNames = [];
+				for (field in fields) {
+					if (field.field == "postTypes") {
+						readEditorPostTypeNames(field.expr);
+					}
+				}
 				// The block script and the editor extensions script are two compiles: each reads only its own list.
 				final list = isExtensionsCompile() ? "editor" : "blocks";
 				for (field in fields) {
@@ -3576,12 +3696,10 @@ final class WordPress {
 					}
 					final names:Array<{name:String, position:Position}> = [];
 					for (value in values) {
+						// A name in quotes, or a post type class of the plugin, `Post` or `Page`.
 						final postType = switch value.expr {
 							case EConst(CString(text, _)): text;
-							case _:
-								PluginErrors.NotStringLiteral.fail("`" + label + "` post type `" + PluginError.quote(ExprTools.toString(value))
-									+ "` is not a string literal", "\"post\"",
-									value.pos);
+							case _: sidebarPostTypeReference(value, label);
 						};
 						if (!PluginPlanRules.validPostType(postType)) {
 							PluginErrors.InvalidPostType.fail("`" + label + "` post type `" + PluginError.quote(postType) + "` " + postTypeRule(postType),
@@ -3827,6 +3945,7 @@ final class WordPress {
 					}
 					if (field.field == "settings"
 						|| field.field == "postTypes"
+						|| field.field == "taxonomies"
 						|| field.field == "notices"
 						|| field.field == "hooks"
 						|| field.field == "routes"
@@ -3872,12 +3991,24 @@ final class WordPress {
 					}
 				}
 				var postTypes:Null<Array<Collected<PluginPostType>>> = null;
+				editorPostTypeNames = [];
 				for (field in fields) {
 					if (field.field == "postTypes") {
 						if (postTypes != null) {
 							PluginErrors.OptionTwice.fail("`WordPress.plugin` sets `postTypes` twice", "postTypes", field.expr.pos);
 						}
 						postTypes = collectPostTypes(field.expr);
+						declaredPostTypes = [for (postType in postTypes) postType.value];
+						readEditorPostTypeNames(field.expr);
+					}
+				}
+				var taxonomies:Null<Array<Collected<PluginTaxonomy>>> = null;
+				for (field in fields) {
+					if (field.field == "taxonomies") {
+						if (taxonomies != null) {
+							PluginErrors.OptionTwice.fail("`WordPress.plugin` sets `taxonomies` twice", "taxonomies", field.expr.pos);
+						}
+						taxonomies = collectTaxonomies(field.expr);
 					}
 				}
 				for (field in fields) {
@@ -3939,6 +4070,7 @@ final class WordPress {
 					routes: routes == null ? [] : routes,
 					settingsPages: settingsPages == null ? [] : [for (page in settingsPages) page.value],
 					postTypes: postTypes == null ? [] : postTypes,
+					taxonomies: taxonomies == null ? [] : taxonomies,
 					blocks: blocks == null ? [] : blocks,
 					editor: editor == null ? [] : editor,
 					lifecycle: lifecycle.value,
@@ -3964,6 +4096,7 @@ final class WordPress {
 			routes: [],
 			settingsPages: [],
 			postTypes: [],
+			taxonomies: [],
 			blocks: [],
 			editor: [],
 			lifecycle: {
@@ -4149,8 +4282,8 @@ final class WordPress {
 				}
 			}
 		}
-		if (options.postTypes.length > 0) {
-			var generated = PhpTargetRules.postTypeRegistrationMethods();
+		if (options.postTypes.length > 0 || options.taxonomies.length > 0) {
+			var generated = PhpTargetRules.contentRegistrationMethods(options.postTypes.length > 0, options.taxonomies.length > 0);
 			for (postType in options.postTypes) {
 				generated = generated.concat(PhpTargetRules.postMetaMethods(postType.value.name, [for (meta in postType.value.meta) meta.field]));
 			}
@@ -4158,7 +4291,7 @@ final class WordPress {
 				final owner = owners.get(method);
 				final position = positions.get(method);
 				if (owner != null && position != null) {
-					refuseGeneratedMethodName(owner, method, "a method that the generated PHP declares for the plugin's post types", position);
+					refuseGeneratedMethodName(owner, method, "a method that the generated PHP declares for the plugin's post types and taxonomies", position);
 				}
 			}
 		}
@@ -4557,18 +4690,19 @@ final class WordPress {
 		the slug as its prefix, then the class name in snake case, cut to
 		fit, such as `rcp_ingredient` for `recipe-cards-pro`.
 	**/
-	static function shortPostTypeName(pluginSlug:String, className:String):String {
+	static function shortPostTypeName(pluginSlug:String, className:String, max:Int = PluginPlanRules.MAX_POST_TYPE):String {
 		final initials = [for (word in pluginSlug.split("-")) if (word.length > 0) word.charAt(0)].join("");
 		final prefix = (~/^[a-z]/.match(initials) ? initials : "p" + initials) + "_";
 		final stem = PluginPlanRules.postTypeName("x", className).substr(PluginPlanRules.optionPrefix("x").length);
 		var name = prefix + stem;
-		if (name.length > PluginPlanRules.MAX_POST_TYPE) {
-			name = name.substr(0, PluginPlanRules.MAX_POST_TYPE);
+		if (name.length > max) {
+			name = name.substr(0, max);
 		}
 		while (StringTools.endsWith(name, "_")) {
 			name = name.substr(0, name.length - 1);
 		}
-		return PluginPlanRules.validPostType(name) && PluginPlanRules.reservedContentName(name, false) == null ? name : prefix + "item";
+		final valid = max == PluginPlanRules.MAX_POST_TYPE ? PluginPlanRules.validPostType(name) : PluginPlanRules.validTaxonomy(name);
+		return valid && PluginPlanRules.reservedContentName(name, false) == null ? name : prefix + "item";
 	}
 
 	/** A post type name for `className` that is not in `taken`, for a fix. */
@@ -4582,22 +4716,22 @@ final class WordPress {
 	}
 
 	/** A post type's `singular` or `plural`: a string literal of text that WordPress may print as HTML. `fallback` is a text to show in a fix. */
-	static function postTypeText(expression:Expr, option:String, fallback:String):String {
+	static function postTypeText(expression:Expr, option:String, fallback:String, call:String = "PostTypes.of"):String {
 		final value = switch expression.expr {
 			case EConst(CString(value, _)): value;
 			case _:
-				final problem = "`PostTypes.of` `" + option + "` is `" + PluginError.quote(ExprTools.toString(expression)) + "`, not a string literal";
+				final problem = "`" + call + "` `" + option + "` is `" + PluginError.quote(ExprTools.toString(expression)) + "`, not a string literal";
 				PluginErrors.NotStringLiteral.fail(problem, option + ": \"" + fallback + "\"", expression.pos);
 		};
 		if (!PluginPlanRules.validDisplayText(value)) {
-			PluginErrors.DisplayTextNotPlain.fail("`PostTypes.of` `" + option + "` `" + PluginError.quote(value) + "` " + displayRule(value),
+			PluginErrors.DisplayTextNotPlain.fail("`" + call + "` `" + option + "` `" + PluginError.quote(value) + "` " + displayRule(value),
 				plainText(value, fallback), expression.pos);
 		}
 		return value;
 	}
 
 	/** A post type's `hierarchical` or `hasArchive`: the literal `true` or `false`; false when it is left out. */
-	static function postTypeFlag(expression:Null<Expr>, option:String):Bool {
+	static function postTypeFlag(expression:Null<Expr>, option:String, call:String = "PostTypes.of"):Bool {
 		if (expression == null) {
 			return false;
 		}
@@ -4605,7 +4739,7 @@ final class WordPress {
 			case EConst(CIdent("true")): true;
 			case EConst(CIdent("false")): false;
 			case _:
-				PluginErrors.PostTypeFlagNotLiteral.fail("`PostTypes.of` `" + option + "` is `" + PluginError.quote(ExprTools.toString(expression))
+				PluginErrors.PostTypeFlagNotLiteral.fail("`" + call + "` `" + option + "` is `" + PluginError.quote(ExprTools.toString(expression))
 					+ "`, not the literal `true` or `false`",
 					option, expression.pos);
 		};
@@ -4988,6 +5122,571 @@ final class WordPress {
 				}
 				known;
 		};
+	}
+
+	/** A taxonomy to show in a fix. */
+	static inline final TAXONOMY_EXAMPLE = "Taxonomies.of(Topic, {postTypes: [Post]})";
+
+	/** The options of `Taxonomies.of`. */
+	static final TAXONOMY_OPTIONS = ["name", "singular", "plural", "postTypes", "hierarchical"];
+
+	/** How the class checks of `recordClass` name a taxonomy class. */
+	static final TAXONOMY_CLASS:RecordClassRole = {
+		call: "Taxonomies.of",
+		example: "Topic",
+		noun: "Taxonomy class",
+		builds: "the taxonomy",
+		holds: "a taxonomy class has no members yet",
+		ownModule: false,
+		needsFields: false
+	};
+
+	/** Type each listed taxonomy in source order; that order is the order of registration. */
+	static function collectTaxonomies(expression:Expr):Array<Collected<PluginTaxonomy>> {
+		final entries = switch expression.expr {
+			case EArrayDecl(values): values;
+			case _:
+				final written = PluginError.quote(ExprTools.toString(expression));
+				PluginErrors.ListNotArrayLiteral.fail("`taxonomies` is `" + written + "`, not an array literal", "taxonomies",
+					"taxonomies: [" + TAXONOMY_EXAMPLE + "]", expression.pos);
+		};
+		final taxonomies:Array<Collected<PluginTaxonomy>> = [];
+		for (entry in entries) {
+			// One report for both refusals: an entry that is not such a call, and one that types without collecting exactly one.
+			final before = taxonomies.length;
+			if (isCall(entry, "of")) {
+				taxonomyCollection = taxonomies;
+				final typed = Context.typeExpr(entry);
+				taxonomyCollection = null;
+				if (taxonomies.length == before + 1 && isMarker(typed, "TaxonomyRegistration")) {
+					continue;
+				}
+			}
+			PluginErrors.ListEntryNotDeclaration.fail("`taxonomies` entry `" + PluginError.quote(ExprTools.toString(entry)) +
+				"` is not a `Taxonomies.of` call", TAXONOMY_EXAMPLE, entry.pos);
+		}
+		return taxonomies;
+	}
+
+	/**
+		One `Taxonomies.of` call: the taxonomy class and the options, each
+		checked where it is written. The post types are the plugin's post
+		types by class, or `Post` and `Page`.
+	**/
+	public static function collectTaxonomy(taxonomyExpr:Null<Expr>, options:Null<Expr>):Expr {
+		if (isDisplayRequest()) {
+			return displayed([taxonomyExpr].concat(displayedTaxonomyOptions(options)), macro wordpresshx.WordPress.TaxonomyRegistration.collected);
+		}
+		final position = Context.currentPos();
+		final taxonomies = taxonomyCollection;
+		if (taxonomies == null) {
+			PluginErrors.DeclarationOutsideList.fail("`Taxonomies.of` is called outside the `taxonomies` of `WordPress.plugin`, so it adds no taxonomy",
+				"Taxonomies.of", "taxonomies", position);
+		}
+		refuseEmptyCall("Taxonomies.of", [taxonomyExpr, options], TAXONOMY_EXAMPLE);
+		final owner = recordClass(taxonomyExpr, TAXONOMY_CLASS);
+		final className = owner.pack.concat([owner.name]).join(".");
+		final subject = "Taxonomy class `" + className + "`";
+		final written = PluginError.quote(ExprTools.toString(taxonomyExpr));
+		final pluginSlug = requiredDefine("wordpress-hx-project-id", position);
+		for (existing in taxonomies) {
+			if (existing.value.className == className) {
+				PluginErrors.TaxonomyListedTwice.fail(subject + " is listed twice in `taxonomies`, and each taxonomy class is one taxonomy", written,
+					taxonomyExpr.pos);
+			}
+		}
+		final fields = owner.fields.get();
+		if (fields.length > 0) {
+			PluginErrors.TaxonomyFields.fail(subject
+				+ " has the field `"
+				+ fields[0].name + "`, which would be term meta, and term meta is not supported yet", className, fields[0].pos);
+		}
+		if (!PluginPlanRules.validPostTypeClass(owner.name)) {
+			PluginErrors.PostTypeClassName.fail(subject
+				+ " "
+				+ postTypeClassRule(owner.name)
+				+ ", and a taxonomy class's name gives its taxonomy name and URL slug", className,
+				postTypeClassName(owner.name), owner.pos);
+		}
+		final values = new Map<String, Expr>();
+		if (options != null && !isNullLiteral(options)) {
+			switch options.expr {
+				case EObjectDecl(entries):
+					for (field in entries) {
+						if (TAXONOMY_OPTIONS.indexOf(field.field) < 0) {
+							PluginErrors.UnknownOption.fail("`Taxonomies.of` has no option `" + field.field + "`", field.field,
+								PluginError.optionChoice(field.field, TAXONOMY_OPTIONS, "Taxonomies.of"), field.expr.pos);
+						}
+						if (values.exists(field.field)) {
+							PluginErrors.OptionTwice.fail("`Taxonomies.of` sets `" + field.field + "` twice", field.field, field.expr.pos);
+						}
+						values.set(field.field, field.expr);
+					}
+				case _:
+					PluginErrors.OptionsNotObject.fail("`Taxonomies.of` options are `" + PluginError.quote(ExprTools.toString(options))
+						+ "`, not an object literal",
+						"Taxonomies.of(" + written + ", {postTypes: [Post]})", options.pos);
+			}
+		}
+		final name = taxonomyName(values.get("name"), subject, className, pluginSlug, taxonomyExpr.pos);
+		final nameExpr = values.get("name");
+		final namePosition = nameExpr == null ? taxonomyExpr.pos : nameExpr.pos;
+		final taken = [for (other in taxonomies) other.value.name].concat([for (postType in declaredPostTypes) postType.name]);
+		for (existing in taxonomies) {
+			if (existing.value.name == name) {
+				PluginErrors.TaxonomyNameTwice.fail("Taxonomies `" + existing.value.className + "` and `" + className + "` both have the name `" + name
+					+ "`, and WordPress keeps one taxonomy per name",
+					className, freeTaxonomyName(pluginSlug, className, taken), namePosition);
+			}
+		}
+		for (postType in declaredPostTypes) {
+			if (postType.name == name) {
+				PluginErrors.TaxonomyNameTwice.fail(subject
+					+ " has the name `"
+					+ name
+					+ "` of the post type `"
+					+ postType.className
+					+ "`, and WordPress gives each its query variable of that name",
+					className, freeTaxonomyName(pluginSlug, className, taken), namePosition);
+			}
+		}
+		final slug = PluginPlanRules.postTypeSlug(className);
+		final reservedSlug = PluginPlanRules.reservedContentName(slug, true);
+		if (reservedSlug != null) {
+			PluginErrors.PostTypeSlugTaken.fail(subject
+				+ " gives the URL slug `"
+				+ slug
+				+ "`, "
+				+ reservedSlug, className,
+				owner.name
+				+ (owner.name == "Item" ? "Entry" : "Item"), taxonomyExpr.pos);
+		}
+		final usedSlugs = [
+			for (postType in declaredPostTypes)
+				{slug: postType.slug, className: postType.className}
+		].concat([
+			for (other in taxonomies)
+				{slug: other.value.slug, className: other.value.className}
+		]);
+		for (used in usedSlugs) {
+			if (used.slug == slug) {
+				final renamed = (owner.pack.length == 0 ? "Other" : upperFirst(owner.pack[owner.pack.length - 1])) + owner.name;
+				final problem = "`" + used.className + "` and the taxonomy class `" + className + "` both give the URL slug `" + slug
+					+ "`, and WordPress serves one of them at a URL";
+				PluginErrors.PostTypeSlugTaken.fail(problem, className, PluginPlanRules.validPostTypeClass(renamed) ? renamed : owner.name + "Item",
+					taxonomyExpr.pos);
+			}
+		}
+		final singularExpr = values.get("singular");
+		final defaultSingular = PluginPlanRules.postTypeSingular(className);
+		final singular = singularExpr == null ? defaultSingular : postTypeText(singularExpr, "singular", defaultSingular, "Taxonomies.of");
+		final pluralExpr = values.get("plural");
+		final plural = pluralExpr == null ? singular + "s" : postTypeText(pluralExpr, "plural", singular + "s", "Taxonomies.of");
+		if (pluralExpr == null && !PluginPlanRules.validDisplayText(plural)) {
+			PluginErrors.DisplayTextNotPlain.fail("The plural of the taxonomy `" + name + "`, `" + PluginError.quote(plural) + "`, " + displayRule(plural),
+				plainText(plural, "Items"), singularExpr == null ? taxonomyExpr.pos : singularExpr.pos);
+		}
+		final hierarchical = postTypeFlag(values.get("hierarchical"), "hierarchical", "Taxonomies.of");
+		final postTypesExpr = values.get("postTypes");
+		final postTypeExample = declaredPostTypes.length > 0 ? simpleName(declaredPostTypes[0].className) : "Post";
+		if (postTypesExpr == null) {
+			PluginErrors.TaxonomyWithoutPostTypes.fail(subject + " sets no `postTypes`, the post types whose posts its terms belong to", postTypeExample,
+				taxonomyExpr.pos);
+		}
+		final references = switch postTypesExpr.expr {
+			case EArrayDecl(values): values;
+			case _:
+				PluginErrors.TaxonomyPostTypesNotList.fail("`Taxonomies.of` `postTypes` is `" + PluginError.quote(ExprTools.toString(postTypesExpr))
+					+ "`, not an array literal", postTypeExample,
+					postTypesExpr.pos);
+		};
+		if (references.length == 0) {
+			PluginErrors.TaxonomyWithoutPostTypes.fail("`Taxonomies.of` `postTypes` lists no post type", postTypeExample, postTypesExpr.pos);
+		}
+		final postTypes:Array<String> = [];
+		for (reference in references) {
+			final postType = postTypeReference(reference, "`Taxonomies.of` `postTypes` entry", "a taxonomy attaches only to");
+			if (postTypes.indexOf(postType) >= 0) {
+				PluginErrors.TaxonomyPostTypeTwice.fail("`Taxonomies.of` `postTypes` names the post type `" + postType + "` twice",
+					PluginError.quote(ExprTools.toString(reference)), reference.pos);
+			}
+			postTypes.push(postType);
+		}
+		taxonomies.push({
+			value: {
+				className: className,
+				name: name,
+				namedTaxonomy: values.exists("name"),
+				slug: slug,
+				singular: singular,
+				plural: plural,
+				postTypes: postTypes,
+				hierarchical: hierarchical,
+				location: sourceLocation(position)
+			},
+			position: taxonomyExpr.pos
+		});
+		return macro wordpresshx.WordPress.TaxonomyRegistration.collected;
+	}
+
+	/**
+		The option values of a `Taxonomies.of` call in a display request, each
+		with the type that a build gives it, so that `Post` and `Page` in
+		`postTypes` resolve as they do in a build.
+	**/
+	static function displayedTaxonomyOptions(options:Null<Expr>):Array<Null<Expr>> {
+		final fields = switch options == null ? null : options.expr {
+			case EObjectDecl(fields): fields;
+			case EDisplay({expr: EObjectDecl(fields)}, _) | EParenthesis({expr: EObjectDecl(fields)}): fields;
+			case _: return [options];
+		};
+		final values:Array<Null<Expr>> = [];
+		for (field in fields) {
+			switch [field.field, field.expr.expr] {
+				case ["postTypes", EArrayDecl(references)]:
+					for (reference in references) {
+						values.push(displayedPostTypeReference(reference));
+					}
+				case _:
+					values.push(field.expr);
+			}
+		}
+		return values;
+	}
+
+	/**
+		A post type reference in a display request: `Post` and `Page` typed as
+		`CorePostType`, as `postTypeReference` types them first, and a class
+		as it is written.
+	**/
+	static function displayedPostTypeReference(reference:Expr):Expr {
+		// The request's cursor is an `EDisplay` around the name it is on.
+		return switch reference.expr {
+			case EConst(CIdent("Post" | "Page")) | EDisplay({expr: EConst(CIdent("Post" | "Page"))}, _):
+				macro @:pos(reference.pos) ($reference : wordpresshx.CorePostType);
+			case _: reference;
+		};
+	}
+
+	/**
+		The taxonomy name: the `name` option, a string literal that WordPress
+		accepts and does not use itself, or the derived one, which must keep
+		the same rules.
+	**/
+	static function taxonomyName(nameExpr:Null<Expr>, subject:String, className:String, pluginSlug:String, position:Position):String {
+		final suggestion = shortPostTypeName(pluginSlug, className, PluginPlanRules.MAX_TAXONOMY);
+		if (nameExpr == null) {
+			final derived = PluginPlanRules.taxonomyName(pluginSlug, className);
+			if (derived.length > PluginPlanRules.MAX_TAXONOMY) {
+				PluginErrors.TaxonomyNameTooLong.fail(subject + " gives the taxonomy name `" + derived + "`, which has " + derived.length
+					+ " characters; WordPress allows " + PluginPlanRules.MAX_TAXONOMY,
+					suggestion, position);
+			}
+			if (!PluginPlanRules.validTaxonomy(derived)) {
+				PluginErrors.InvalidTaxonomyName.fail(subject + " gives the taxonomy name `" + derived + "`, which " + taxonomyNameRule(derived), suggestion,
+					position);
+			}
+			final reserved = PluginPlanRules.reservedContentName(derived, false);
+			if (reserved != null) {
+				PluginErrors.ReservedPostTypeName.fail(subject + " gives the taxonomy name `" + derived + "`, " + reserved, suggestion, position);
+			}
+			return derived;
+		}
+		final name = switch nameExpr.expr {
+			case EConst(CString(value, _)): value;
+			case _:
+				final problem = "`Taxonomies.of` `name` is `" + PluginError.quote(ExprTools.toString(nameExpr)) + "`, not a string literal";
+				PluginErrors.NotStringLiteral.fail(problem, "name: \"" + suggestion + "\"", nameExpr.pos);
+		};
+		if (!PluginPlanRules.validTaxonomy(name)) {
+			PluginErrors.InvalidTaxonomyName.fail("`Taxonomies.of` `name` is `" + PluginError.quote(name) + "`, which " + taxonomyNameRule(name), suggestion,
+				nameExpr.pos);
+		}
+		final reserved = PluginPlanRules.reservedContentName(name, false);
+		if (reserved != null) {
+			PluginErrors.ReservedPostTypeName.fail("`Taxonomies.of` `name` is `" + name + "`, " + reserved, suggestion, nameExpr.pos);
+		}
+		return name;
+	}
+
+	/** Which rule of a taxonomy name `value` breaks (PluginPlanRules.validTaxonomy). */
+	static function taxonomyNameRule(value:String):String {
+		if (value.length == 0) {
+			return "is empty";
+		}
+		if (!~/^[a-z]/.match(value)) {
+			return "starts with `" + PluginError.quote(value.charAt(0)) + "`, not a lowercase letter";
+		}
+		final other = ~/[^a-z0-9_]/;
+		if (other.match(value)) {
+			return "has `" + PluginError.quote(other.matched(0)) + "`, and a taxonomy name has lowercase letters, digits and `_` only";
+		}
+		return "has " + value.length + " characters; WordPress allows " + PluginPlanRules.MAX_TAXONOMY;
+	}
+
+	/** A taxonomy name for `className` that is not in `taken`, for a fix. */
+	static function freeTaxonomyName(pluginSlug:String, className:String, taken:Array<String>):String {
+		final short = shortPostTypeName(pluginSlug, className, PluginPlanRules.MAX_TAXONOMY);
+		return taken.indexOf(short) < 0 ? short : short.substr(0, PluginPlanRules.MAX_TAXONOMY - 2) + "_2";
+	}
+
+	/**
+		The post type name that a post type reference names: a post type
+		class that `postTypes` of `WordPress.plugin` declares, or `Post` or
+		`Page` (`CorePostType`), written directly. `subject` names where it is
+		written, such as "`Taxonomies.of` `postTypes` entry", and `accepts`
+		what takes it there, such as "a taxonomy attaches only to".
+	**/
+	static function postTypeReference(expression:Expr, subject:String, accepts:String):String {
+		final written = PluginError.quote(ExprTools.toString(expression));
+		final declaredExample = declaredPostTypes.length > 0 ? "a post type class, such as `" + simpleName(declaredPostTypes[0].className) + "`" : null;
+		final anyReference = declaredExample == null ? "`Post` or `Page`" : declaredExample + ", or `Post` or `Page`";
+		final castAt = castPosition(expression);
+		if (castAt != null) {
+			PluginErrors.PostTypeReferenceForm.fail(subject + " `" + written + "` converts a value, which could name any post type", anyReference, castAt);
+		}
+		switch unwrapped(expression).expr {
+			case EConst(CString(value, _)) if (PluginPlanRules.CORE_POST_TYPE_REFERENCES.indexOf(value) >= 0):
+				PluginErrors.PostTypeReferenceForm.fail(subject + " `" + written + "` names core's post type by string", "`" + upperFirst(value) + "`",
+					expression.pos);
+			case EConst(CString(_, _)):
+				PluginErrors.PostTypeReferenceForm.fail(subject + " `" + written + "` names a post type by string; " + accepts
+					+ " the plugin's post types, `Post` or `Page`",
+					declaredExample == null ? "`Post` or `Page`" : declaredExample, expression.pos);
+			case _:
+		}
+		// `Post` and `Page` first: with `CorePostType` expected, Haxe reads them as its values even where a class of that name is imported.
+		// No post type class of the plugin has either name, since its URL slug would be core's post type.
+		final asCore = try {
+			Context.typeExpr(macro @:pos(expression.pos) ($expression : wordpresshx.CorePostType));
+		} catch (error:haxe.macro.Expr.Error) {
+			null;
+		};
+		final core = asCore == null ? null : constantString(asCore);
+		if (core != null && PluginPlanRules.CORE_POST_TYPE_REFERENCES.indexOf(core) >= 0) {
+			return core;
+		}
+		final asClass = try {
+			Context.typeExpr(expression);
+		} catch (error:haxe.macro.Expr.Error) {
+			null;
+		};
+		switch asClass == null ? null : unwrap(asClass).expr {
+			case TTypeExpr(TClassDecl(reference)):
+				final owner = reference.get();
+				final className = owner.pack.concat([owner.name]).join(".");
+				final declared = Lambda.find(declaredPostTypes, postType -> postType.className == className);
+				if (declared == null) {
+					PluginErrors.UnknownPostTypeReference.fail(subject
+						+ " `"
+						+ written
+						+ "` names the class `"
+						+ className
+						+ "`, which `postTypes` of `WordPress.plugin` does not declare as a post type",
+						owner.name, "`Post` or `Page`", expression.pos);
+				}
+				return declared.name;
+			case _:
+		}
+		return PluginErrors.PostTypeReferenceForm.fail(subject + " `" + written + "` is not a post type class of the plugin, `Post` or `Page`", anyReference,
+			expression.pos);
+	}
+
+	/**
+		`PostTypes.saved(postType)` outside the hook of `Hook.action`, where
+		`collectHook` reads it: a hook reference in a display request, and an
+		error in a build.
+	**/
+	public static function postTypeSavedHook(postType:Null<Expr>):Expr {
+		final placeholder = macro(null : wordpresshx.WordPress.ActionHook<(postId:Int) -> Void>);
+		if (isDisplayRequest()) {
+			return displayed([
+				postType == null || isNullLiteral(postType) ? null : displayedPostTypeReference(postType)
+			], placeholder);
+		}
+		return PluginErrors.DeclarationOutsideList.fail("`PostTypes.saved` names a hook only as the hook of a `Hook.action` call", "PostTypes.saved", "hooks",
+			Context.currentPos());
+	}
+
+	/**
+		The contract of `PostTypes.saved(postType)` written as the hook of
+		`Hook.action`, or null for another hook expression: the action
+		`save_post_<name>`, of which a callback takes the post ID, the
+		argument before the post object.
+	**/
+	static function savedHookContract(expression:Expr):Null<HookContract> {
+		final call = switch expression.expr {
+			case ECall({expr: EField(owner, "saved")}, arguments): {owner: owner, arguments: arguments};
+			case _: return null;
+		};
+		final ownerType = try {
+			Context.typeExpr(call.owner);
+		} catch (error:haxe.macro.Expr.Error) {
+			null;
+		};
+		switch ownerType == null ? null : unwrap(ownerType).expr {
+			case TTypeExpr(TClassDecl(reference)) if (isApiType(reference.get().module, reference.get().name, "PostTypes")):
+			case _:
+				return null;
+		}
+		if (call.arguments.length > 1) {
+			// Haxe refuses the extra argument itself, as for any call of a one-parameter macro.
+			return null;
+		}
+		final arguments = [for (argument in call.arguments) if (!isNullLiteral(argument)) argument];
+		if (arguments.length == 0) {
+			PluginErrors.DeclarationWithoutArguments.fail("`PostTypes.saved` is called without a post type", "PostTypes.saved(Post)", expression.pos);
+		}
+		final name = postTypeReference(arguments[0], "`PostTypes.saved` post type", "`PostTypes.saved` takes only");
+		// One declaration per post type, however its reference is written: `recordContract` refuses two that differ.
+		final declared = Lambda.find(declaredPostTypes, postType -> postType.name == name);
+		final reference = declared == null ? upperFirst(name) : simpleName(declared.className);
+		return {
+			name: "save_post_" + name,
+			isFilter: false,
+			arguments: [{name: "postId", t: Context.getType("Int")}],
+			result: Context.getType("Void"),
+			declaration: "PostTypes.saved(" + reference + ")"
+		};
+	}
+
+	/**
+		A post type in a sidebar's `postTypes` that is not a name in quotes:
+		a post type class or `Post` or `Page`, as `postTypeReference` reads it
+		in the server compiles. The editor compile collects no post type, so
+		it reads the class's simple name and the `postTypes` declarations as
+		written (`editorPostTypeNames`); the server compile reads them the
+		same way too, and refuses a reference that the editor compile would
+		read as another post type, or not at all.
+	**/
+	static function sidebarPostTypeReference(expression:Expr, label:String):String {
+		final subject = "`" + label + "` `postTypes` entry `" + PluginError.quote(ExprTools.toString(expression)) + "`";
+		final read = editorPostTypeName(expression);
+		if (isEditorCompile()) {
+			if (read == null) {
+				PluginErrors.PostTypeReferenceForm.fail(subject + " is not a post type class of the plugin, `Post` or `Page`",
+					"a post type class of the plugin, `Post` or `Page`", expression.pos);
+			}
+			return read;
+		}
+		final name = postTypeReference(expression, "`" + label + "` `postTypes` entry", "a sidebar takes only");
+		// The editor script must register the sidebar for the post type that the server compile reads here.
+		if (read != name && PluginPlanRules.CORE_POST_TYPE_REFERENCES.indexOf(name) >= 0) {
+			// Core's post type through another expression, such as an inline constant.
+			PluginErrors.PostTypeReferenceForm.fail(subject
+				+ " names core's post type `"
+				+ name
+				+ "` by an expression that the editor script cannot read",
+				"`"
+				+ upperFirst(name)
+				+ "`", expression.pos);
+		}
+		if (read != name) {
+			final declared = Lambda.find(declaredPostTypes, postType -> postType.name == name);
+			final className = declared == null ? name : simpleName(declared.className);
+			final writtenName = writtenClassName(expression);
+			final writtenText = writtenName == null ? PluginError.quote(ExprTools.toString(expression)) : writtenName;
+			// Whether `PostTypes.of` writes the class by its own name, which the editor script reads as this post type.
+			final declaredByOwnName = editorPostTypeNames.get(className) == name;
+			final separately = ". The editor script is compiled separately and matches class names as you write them, so it ";
+			if (writtenText == className) {
+				PluginErrors.SidebarPostTypeAlias.fail(subject + " names the class `" + className + "`, which `PostTypes.of` writes by another name"
+					+ separately + "does not find `" + className + "`",
+					"the other name in `PostTypes.of`", className, expression.pos);
+			}
+			final replaced = declaredByOwnName ? "`" + writtenText + "`" : editorPostTypeNames.exists(writtenText) ? "`"
+				+ writtenText
+				+ "` here and in `PostTypes.of`" : "`"
+				+ writtenText
+				+ "`, and the other name in `PostTypes.of`,";
+			PluginErrors.SidebarPostTypeAlias.fail(subject
+				+ " is another name for the class `"
+				+ className
+				+ "`"
+				+ separately
+				+ (read == null ? "does not find `" + writtenText + "`" : "reads `" + writtenText + "` as the post type `" + read + "`"),
+				replaced, className, expression.pos);
+		}
+		return name;
+	}
+
+	/**
+		The post type name of a sidebar's post type reference as the editor
+		compile reads it, without typing: the simple name of a class, as
+		`PostTypes.of` writes it (`editorPostTypeNames`), or `Post` or
+		`Page`; null for any other expression.
+	**/
+	static function editorPostTypeName(expression:Expr):Null<String> {
+		final simple = writtenClassName(expression);
+		if (simple == null) {
+			return null;
+		}
+		final declared = editorPostTypeNames.get(simple);
+		if (declared != null) {
+			return declared;
+		}
+		return switch simple {
+			case "Post": "post";
+			case "Page": "page";
+			case _: null;
+		};
+	}
+
+	/** The last name of a class or value as written, such as `Task` in `task.board.Task`, inside parentheses or the cursor of a display request too. */
+	static function writtenClassName(expression:Expr):Null<String> {
+		return switch unwrapped(expression).expr {
+			case EConst(CIdent(name)) | EField(_, name): name;
+			case _: null;
+		};
+	}
+
+	/** `expression` without the parentheses and the display request's cursor around it. */
+	static function unwrapped(expression:Expr):Expr {
+		return switch expression.expr {
+			case EParenthesis(inner) | EDisplay(inner, _): unwrapped(inner);
+			case _: expression;
+		};
+	}
+
+	/**
+		The post type name of each `PostTypes.of` entry of `postTypes`, by
+		the simple name of its class as written: its `name` literal, or the
+		name that its class gives. The editor compile reads the sidebars'
+		post types with it, and the server compile refuses a sidebar whose
+		post types it would read otherwise.
+	**/
+	static function readEditorPostTypeNames(expression:Expr):Void {
+		final slug = Context.definedValue("wordpress-hx-project-id");
+		final entries = switch expression.expr {
+			case EArrayDecl(values): values;
+			case _: return;
+		};
+		for (entry in entries) {
+			switch unwrapped(entry).expr {
+				case ECall({expr: EField(_, "of")}, arguments) if (arguments.length > 0):
+					final simple = writtenClassName(arguments[0]);
+					if (simple == null) {
+						continue;
+					}
+					var name = slug == null ? null : PluginPlanRules.postTypeName(slug, simple);
+					if (arguments.length > 1) {
+						switch arguments[1].expr {
+							case EObjectDecl(fields):
+								for (field in fields) {
+									switch [field.field, field.expr.expr] {
+										case ["name", EConst(CString(value, _))]: name = value;
+										case _:
+									}
+								}
+							case _:
+						}
+					}
+					if (name != null) {
+						editorPostTypeNames.set(simple, name);
+					}
+				case _:
+			}
+		}
 	}
 
 	/** An admin notice to show in a fix. */
@@ -8389,6 +9088,10 @@ final class WordPress {
 		here, so a reference made another way gets the same checks.
 	**/
 	static function hookContract(expression:Expr, isFilter:Bool, label:String):HookContract {
+		final saved = savedHookContract(expression);
+		if (saved != null) {
+			return saved;
+		}
 		final typed = Context.typeExpr(expression);
 		final written = PluginError.quote(ExprTools.toString(expression));
 		final source = switch unwrap(typed).expr {
@@ -10561,6 +11264,7 @@ final class WordPress {
 			"restNamespace",
 			"settings",
 			"postTypes",
+			"taxonomies",
 			"notices",
 			"hooks",
 			"routes",

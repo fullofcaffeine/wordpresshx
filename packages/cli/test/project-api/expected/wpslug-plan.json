@@ -93,12 +93,13 @@
       "permission": {"kind": "public"}
     }
   ],
-  "schema": "wordpress-hx.plugin-plan.v21",
+  "schema": "wordpress-hx.plugin-plan.v22",
   "settingsPages": [],
   "slug": "wp-probe",
   "sourcePath": "src/fixture/wpslug/Site.hx",
   "startColumn": 35,
   "startLine": 11,
+  "taxonomies": [],
   "updateUri": "false",
   "version": "0.0.0"
 }

@@ -96,6 +96,7 @@ class PluginPlanReader {
 		final signatures = new Map<String, PluginHookCallback>();
 		checkSettingsPages(plan, context, signatures);
 		checkPostTypes(plan, context, signatures);
+		checkTaxonomies(plan, context);
 		final classes = [for (page in plan.settingsPages) page.className => true];
 		checkHookContracts(plan);
 		checkHooks(plan, context, signatures, classes);
@@ -666,7 +667,7 @@ class PluginPlanReader {
 				invalid(owner + " has the name of a generated settings page adapter method");
 			}
 		}
-		var postTypeMethods = plan.postTypes.length == 0 ? [] : PhpTargetRules.postTypeRegistrationMethods();
+		var postTypeMethods = PhpTargetRules.contentRegistrationMethods(plan.postTypes.length > 0, plan.taxonomies.length > 0);
 		for (postType in plan.postTypes) {
 			postTypeMethods = postTypeMethods.concat(PhpTargetRules.postMetaMethods(postType.name, [for (meta in postType.meta) meta.field]));
 		}
@@ -843,6 +844,69 @@ class PluginPlanReader {
 				}
 				sourceRange(meta.location, context, metaLabel);
 			}
+		}
+	}
+
+	/**
+		Recheck what `Taxonomies.of` derived: one taxonomy per class without
+		fields, outside the markup and editor packages, whose simple name gives
+		its URL slug, and its taxonomy name unless `name` named one; names
+		that WordPress accepts and does not use itself, each once among the
+		taxonomies and post types; URL slugs once among both; display text
+		that WordPress prints as HTML; and at least one post type, each once,
+		each a post type of the plan, `post` or `page`.
+	**/
+	static function checkTaxonomies(plan:PluginPlan, context:ProjectContext):Void {
+		final markup = PluginMarkupCompiler.packageName(context) + ".";
+		final entryParts = PluginMacroRuntime.entryPoint(context).split(".");
+		entryParts.pop();
+		final editor = entryParts.concat(["editor"]).join(".") + ".";
+		final postTypeNames = [for (postType in plan.postTypes) postType.name];
+		final classes = new Map<String, Bool>();
+		final names = [for (name in postTypeNames) name => true];
+		final slugs = [for (postType in plan.postTypes) postType.slug => true];
+		for (taxonomy in plan.taxonomies) {
+			final label = "plugin taxonomy " + taxonomy.className;
+			if (!PluginPlanRules.haxeTypePath(taxonomy.className) || classes.exists(taxonomy.className)) {
+				invalid(label + " is not a unique Haxe type path");
+			}
+			classes.set(taxonomy.className, true);
+			if (StringTools.startsWith(taxonomy.className, markup) || StringTools.startsWith(taxonomy.className, editor)) {
+				invalid(label + " is in the markup or editor package");
+			}
+			if (!PluginPlanRules.validPostTypeClass(taxonomy.className.substr(taxonomy.className.lastIndexOf(".") + 1))) {
+				invalid(label + " has a class name that gives no taxonomy name and URL slug");
+			}
+			if (!PluginPlanRules.validTaxonomy(taxonomy.name)
+				|| PluginPlanRules.reservedContentName(taxonomy.name, false) != null
+				|| names.exists(taxonomy.name)) {
+				invalid(label + " name " + taxonomy.name + " is not a unique taxonomy name that WordPress accepts and does not use itself");
+			}
+			if (!taxonomy.namedTaxonomy && taxonomy.name != PluginPlanRules.taxonomyName(plan.slug, taxonomy.className)) {
+				invalid(label + " name " + taxonomy.name + " is not the one its class gives");
+			}
+			names.set(taxonomy.name, true);
+			if (taxonomy.slug != PluginPlanRules.postTypeSlug(taxonomy.className)
+				|| PluginPlanRules.reservedContentName(taxonomy.slug, true) != null
+				|| slugs.exists(taxonomy.slug)) {
+				invalid(label + " URL slug " + taxonomy.slug + " is not the unique one its class gives");
+			}
+			slugs.set(taxonomy.slug, true);
+			if (!PluginPlanRules.validDisplayText(taxonomy.singular) || !PluginPlanRules.validDisplayText(taxonomy.plural)) {
+				invalid(label + " singular or plural is outside the plain-text alphabet WordPress prints as HTML");
+			}
+			if (taxonomy.postTypes.length == 0) {
+				invalid(label + " is attached to no post type");
+			}
+			final attached = new Map<String, Bool>();
+			for (postType in taxonomy.postTypes) {
+				if (attached.exists(postType)
+					|| (postTypeNames.indexOf(postType) < 0 && PluginPlanRules.CORE_POST_TYPE_REFERENCES.indexOf(postType) < 0)) {
+					invalid(label + " post type " + postType + " is not a post type of the plugin, post or page, named once");
+				}
+				attached.set(postType, true);
+			}
+			sourceRange(taxonomy.location, context, label);
 		}
 	}
 

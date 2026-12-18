@@ -169,6 +169,7 @@ final class PrintSettings {
 			routes: [],
 			settingsPages: [page, welcome, recent],
 			postTypes: [],
+			taxonomies: [],
 			blocks: [],
 			editor: [],
 			lifecycle: {

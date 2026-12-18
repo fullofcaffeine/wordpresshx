@@ -7,6 +7,73 @@ namespace Acme\Probe;
 class PrivateBridge {
 	private static bool $reporting = false;
 
+	public static function register_taxonomies(): void {
+		\register_taxonomy( 'probe_topic', array(
+			'probe_task',
+			'post',
+		), array(
+			'labels'            => array(
+				'name'                  => \__( 'Topics', 'probe-plugin' ),
+				'singular_name'         => \__( 'Topic', 'probe-plugin' ),
+				'search_items'          => \__( 'Search Topics', 'probe-plugin' ),
+				'all_items'             => \__( 'All Topics', 'probe-plugin' ),
+				'parent_item'           => \__( 'Parent Topic', 'probe-plugin' ),
+				'parent_item_colon'     => \__( 'Parent Topic:', 'probe-plugin' ),
+				'edit_item'             => \__( 'Edit Topic', 'probe-plugin' ),
+				'view_item'             => \__( 'View Topic', 'probe-plugin' ),
+				'update_item'           => \__( 'Update Topic', 'probe-plugin' ),
+				'add_new_item'          => \__( 'Add Topic', 'probe-plugin' ),
+				'new_item_name'         => \__( 'New Topic Name', 'probe-plugin' ),
+				'not_found'             => \__( 'No topics found.', 'probe-plugin' ),
+				'no_terms'              => \__( 'No topics', 'probe-plugin' ),
+				'filter_by_item'        => \__( 'Filter by topic', 'probe-plugin' ),
+				'items_list_navigation' => \__( 'Topics list navigation', 'probe-plugin' ),
+				'items_list'            => \__( 'Topics list', 'probe-plugin' ),
+				'back_to_items'         => \__( '&larr; Go to Topics', 'probe-plugin' ),
+				'item_link'             => \__( 'Topic Link', 'probe-plugin' ),
+			),
+			'public'            => true,
+			'hierarchical'      => true,
+			'show_in_rest'      => true,
+			'show_admin_column' => true,
+			'rewrite'           => array(
+				'slug' => 'topic',
+			),
+		) );
+		\register_taxonomy( 'probe_label', array(
+			'probe_note',
+		), array(
+			'labels'            => array(
+				'name'                       => \__( 'Labels', 'probe-plugin' ),
+				'singular_name'              => \__( 'Label', 'probe-plugin' ),
+				'search_items'               => \__( 'Search Labels', 'probe-plugin' ),
+				'popular_items'              => \__( 'Popular Labels', 'probe-plugin' ),
+				'all_items'                  => \__( 'All Labels', 'probe-plugin' ),
+				'edit_item'                  => \__( 'Edit Label', 'probe-plugin' ),
+				'view_item'                  => \__( 'View Label', 'probe-plugin' ),
+				'update_item'                => \__( 'Update Label', 'probe-plugin' ),
+				'add_new_item'               => \__( 'Add Label', 'probe-plugin' ),
+				'new_item_name'              => \__( 'New Label Name', 'probe-plugin' ),
+				'separate_items_with_commas' => \__( 'Separate labels with commas', 'probe-plugin' ),
+				'add_or_remove_items'        => \__( 'Add or remove labels', 'probe-plugin' ),
+				'choose_from_most_used'      => \__( 'Choose from the most used labels', 'probe-plugin' ),
+				'not_found'                  => \__( 'No labels found.', 'probe-plugin' ),
+				'no_terms'                   => \__( 'No labels', 'probe-plugin' ),
+				'items_list_navigation'      => \__( 'Labels list navigation', 'probe-plugin' ),
+				'items_list'                 => \__( 'Labels list', 'probe-plugin' ),
+				'back_to_items'              => \__( '&larr; Go to Labels', 'probe-plugin' ),
+				'item_link'                  => \__( 'Label Link', 'probe-plugin' ),
+			),
+			'public'            => true,
+			'hierarchical'      => false,
+			'show_in_rest'      => true,
+			'show_admin_column' => true,
+			'rewrite'           => array(
+				'slug' => 'label',
+			),
+		) );
+	}
+
 	public static function register_post_types(): void {
 		\register_post_type( 'probe_task', array(
 			'labels'       => array(
@@ -137,6 +204,7 @@ class PrivateBridge {
 	}
 
 	public static function activate_post_types(): void {
+		self::register_taxonomies();
 		self::register_post_types();
 		\flush_rewrite_rules();
 	}
@@ -144,6 +212,8 @@ class PrivateBridge {
 	public static function deactivate_post_types(): void {
 		\unregister_post_type( 'probe_task' );
 		\unregister_post_type( 'probe_note' );
+		\unregister_taxonomy( 'probe_topic' );
+		\unregister_taxonomy( 'probe_label' );
 		\flush_rewrite_rules();
 	}
 
@@ -297,4 +367,66 @@ class PrivateBridge {
 
 declare(strict_types=1);
 
+\add_action( 'init', array( \Acme\Probe\PrivateBridge::class, 'register_taxonomies' ), 10, 0 );
 \add_action( 'init', array( \Acme\Probe\PrivateBridge::class, 'register_post_types' ), 10, 0 );
+// signatures: register_taxonomies():void, register_post_types():void, activate_post_types():void, deactivate_post_types():void, meta_sanitize_probe_task_due(string):string, meta_auth_probe_task_due(bool,string,int,int):bool, meta_sanitize_probe_task_done(bool):string, meta_auth_probe_task_done(bool,string,int,int):bool, meta_sanitize_probe_task_estimate(int):int, meta_auth_probe_task_estimate(bool,string,int,int):bool, meta_sanitize_probe_task_points(int):int, meta_auth_probe_task_points(bool,string,int,int):bool
+
+// A plugin with a taxonomy and no post type
+
+<?php
+
+declare(strict_types=1);
+
+namespace Acme\Probe;
+
+class PrivateBridge {
+	public static function register_taxonomies(): void {
+		\register_taxonomy( 'probe_topic', array(
+			'post',
+		), array(
+			'labels'            => array(
+				'name'                  => \__( 'Topics', 'probe-plugin' ),
+				'singular_name'         => \__( 'Topic', 'probe-plugin' ),
+				'search_items'          => \__( 'Search Topics', 'probe-plugin' ),
+				'all_items'             => \__( 'All Topics', 'probe-plugin' ),
+				'parent_item'           => \__( 'Parent Topic', 'probe-plugin' ),
+				'parent_item_colon'     => \__( 'Parent Topic:', 'probe-plugin' ),
+				'edit_item'             => \__( 'Edit Topic', 'probe-plugin' ),
+				'view_item'             => \__( 'View Topic', 'probe-plugin' ),
+				'update_item'           => \__( 'Update Topic', 'probe-plugin' ),
+				'add_new_item'          => \__( 'Add Topic', 'probe-plugin' ),
+				'new_item_name'         => \__( 'New Topic Name', 'probe-plugin' ),
+				'not_found'             => \__( 'No topics found.', 'probe-plugin' ),
+				'no_terms'              => \__( 'No topics', 'probe-plugin' ),
+				'filter_by_item'        => \__( 'Filter by topic', 'probe-plugin' ),
+				'items_list_navigation' => \__( 'Topics list navigation', 'probe-plugin' ),
+				'items_list'            => \__( 'Topics list', 'probe-plugin' ),
+				'back_to_items'         => \__( '&larr; Go to Topics', 'probe-plugin' ),
+				'item_link'             => \__( 'Topic Link', 'probe-plugin' ),
+			),
+			'public'            => true,
+			'hierarchical'      => true,
+			'show_in_rest'      => true,
+			'show_admin_column' => true,
+			'rewrite'           => array(
+				'slug' => 'topic',
+			),
+		) );
+	}
+
+	public static function activate_post_types(): void {
+		self::register_taxonomies();
+		\flush_rewrite_rules();
+	}
+
+	public static function deactivate_post_types(): void {
+		\unregister_taxonomy( 'probe_topic' );
+		\flush_rewrite_rules();
+	}
+}
+<?php
+
+declare(strict_types=1);
+
+\add_action( 'init', array( \Acme\Probe\PrivateBridge::class, 'register_taxonomies' ), 10, 0 );
+// signatures: register_taxonomies():void, activate_post_types():void, deactivate_post_types():void

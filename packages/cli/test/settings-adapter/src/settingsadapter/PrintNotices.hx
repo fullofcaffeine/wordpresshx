@@ -65,6 +65,7 @@ final class PrintNotices {
 			routes: [],
 			settingsPages: [page],
 			postTypes: [],
+			taxonomies: [],
 			blocks: [],
 			editor: [],
 			lifecycle: {

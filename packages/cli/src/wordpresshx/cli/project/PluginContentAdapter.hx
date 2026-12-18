@@ -18,7 +18,14 @@ import wordpresshx.plan.PluginPlan;
 import wordpresshx.plan.PluginPlanRules;
 
 /**
-	Native registration of a plugin's post types and their post meta.
+	Native registration of a plugin's post types, their post meta, and its
+	taxonomies.
+
+	`register_taxonomies`, on `init` before the post types, calls
+	`register_taxonomy` for each taxonomy with the names of its post types:
+	public, in the REST API, with `show_admin_column`, its labels made as
+	core makes those of categories or tags, its URL slug as the rewrite
+	slug, and WordPress's default capabilities.
 
 	`register_post_types`, on `init`, calls `register_post_type` for each
 	type: public, in the REST API (so in the block editor), with the
@@ -32,9 +39,10 @@ import wordpresshx.plan.PluginPlanRules;
 	The plugin's main file registers `activate_post_types` and
 	`deactivate_post_types` with `register_activation_hook` and
 	`register_deactivation_hook`. WordPress activates a plugin after
-	`init`, so the first registers the types itself before it flushes the
-	rewrite rules, which then hold the types' URLs; the second unregisters
-	them before it flushes, so the rules no longer hold them.
+	`init`, so the first registers the taxonomies and the types itself
+	before it flushes the rewrite rules, which then hold their URLs; the
+	second unregisters the types and then the taxonomies before it
+	flushes, so the rules no longer hold them.
 
 	Each sanitize callback (`meta_sanitize_<type>_<field>`) accepts its value
 	loosely, like a hook adapter: the REST API passes values that its
@@ -62,22 +70,28 @@ import wordpresshx.plan.PluginPlanRules;
 	WordPress's own capability filters, can still change.
 **/
 class PluginContentAdapter {
-	/** The native registration of the generated `register_post_types`; empty when the plugin has no post type. */
+	/**
+		The native registrations of the generated `register_taxonomies` and
+		`register_post_types`, on `init` in that order: WordPress runs
+		callbacks of one priority in the order they were added.
+	**/
 	public static function registrations(plan:PluginPlan):Array<WordPressHookRegistration> {
-		if (plan.postTypes.length == 0) {
-			return [];
+		final result = [];
+		if (plan.taxonomies.length > 0) {
+			result.push(new WordPressHookRegistration(Action, "init", id(PhpTargetRules.TAXONOMY_REGISTRATION_METHOD), 10, 0));
 		}
-		return [
-			new WordPressHookRegistration(Action, "init", id(PhpTargetRules.postTypeRegistrationMethods()[0]), 10, 0)
-		];
+		if (plan.postTypes.length > 0) {
+			result.push(new WordPressHookRegistration(Action, "init", id(PhpTargetRules.postTypeRegistrationMethods()[0]), 10, 0));
+		}
+		return result;
 	}
 
 	/** The generated methods' logical signatures, in declaration order, for the private runtime manifest. */
 	public static function signatures(plan:PluginPlan):Array<String> {
-		if (plan.postTypes.length == 0) {
-			return [];
-		}
-		final result = [for (name in PhpTargetRules.postTypeRegistrationMethods()) name + "():void"];
+		final result = [
+			for (name in PhpTargetRules.contentRegistrationMethods(plan.postTypes.length > 0, plan.taxonomies.length > 0))
+				name + "():void"
+		];
 		for (postType in plan.postTypes) {
 			for (meta in postType.meta) {
 				// The value's type, and what the callback stores: a Bool as '1' or '0'.
@@ -93,17 +107,27 @@ class PluginContentAdapter {
 	}
 
 	/**
-		Every generated method: the three registration methods, then each
+		Every generated method: the registration methods of the taxonomies and
+		of the post types, the activation and deactivation methods, then each
 		meta value's sanitize and auth callbacks; `privateClass` maps a Haxe
 		class to its PHP class in the private runtime.
 	**/
 	public static function methods(plan:PluginPlan, privateClass:String->String):Array<PhpMethod> {
-		if (plan.postTypes.length == 0) {
+		if (plan.postTypes.length == 0 && plan.taxonomies.length == 0) {
 			return [];
 		}
 		final pluginSource = PluginPhpTarget.source(plan.location);
 		final names = PhpTargetRules.postTypeRegistrationMethods();
+		final registerTaxonomies:Array<PhpStmt> = [
+			for (taxonomy in plan.taxonomies)
+				PhpExprStmt(PhpFunctionCall("\\register_taxonomy", [
+					PhpString(taxonomy.name),
+					PhpLongArray([for (postType in taxonomy.postTypes) {key: null, value: PhpString(postType)}]),
+					taxonomyArguments(plan, taxonomy)
+				]))
+		];
 		final register:Array<PhpStmt> = [];
+		// Deactivation unregisters the post types, then the taxonomies.
 		final unregister:Array<PhpStmt> = [];
 		final callbacks:Array<PhpMethod> = [];
 		for (postType in plan.postTypes) {
@@ -130,12 +154,40 @@ class PluginContentAdapter {
 				callbacks.push(auth(postType, meta, authMethod));
 			}
 		}
+		for (taxonomy in plan.taxonomies) {
+			unregister.push(PhpExprStmt(PhpFunctionCall("\\unregister_taxonomy", [PhpString(taxonomy.name)])));
+		}
 		final flush = PhpExprStmt(PhpFunctionCall("\\flush_rewrite_rules", []));
-		return [
-			new PhpMethod(PhpPublic, true, false, id(names[0]), [], pluginSource, PhpVoidType, register),
-			new PhpMethod(PhpPublic, true, false, id(names[1]), [], pluginSource, PhpVoidType, [PhpExprStmt(PhpStaticCall("self", names[0], [])), flush]),
-			new PhpMethod(PhpPublic, true, false, id(names[2]), [], pluginSource, PhpVoidType, unregister.concat([flush]))
-		].concat(callbacks);
+		final methods:Array<PhpMethod> = [];
+		final activate:Array<PhpStmt> = [];
+		if (plan.taxonomies.length > 0) {
+			methods.push(new PhpMethod(PhpPublic, true, false, id(PhpTargetRules.TAXONOMY_REGISTRATION_METHOD), [], pluginSource, PhpVoidType,
+				registerTaxonomies));
+			activate.push(PhpExprStmt(PhpStaticCall("self", PhpTargetRules.TAXONOMY_REGISTRATION_METHOD, [])));
+		}
+		if (plan.postTypes.length > 0) {
+			methods.push(new PhpMethod(PhpPublic, true, false, id(names[0]), [], pluginSource, PhpVoidType, register));
+			activate.push(PhpExprStmt(PhpStaticCall("self", names[0], [])));
+		}
+		methods.push(new PhpMethod(PhpPublic, true, false, id(names[1]), [], pluginSource, PhpVoidType, activate.concat([flush])));
+		methods.push(new PhpMethod(PhpPublic, true, false, id(names[2]), [], pluginSource, PhpVoidType, unregister.concat([flush])));
+		return methods.concat(callbacks);
+	}
+
+	/** The arguments of one `register_taxonomy`, in the order of its documentation. */
+	static function taxonomyArguments(plan:PluginPlan, taxonomy:PluginTaxonomy):PhpExpr {
+		return PhpLongArray([
+			entry("labels",
+				PhpLongArray([
+					for (label in PluginPlanRules.taxonomyLabels(taxonomy.singular, taxonomy.plural, taxonomy.hierarchical))
+						entry(label.key, translated(plan, label.text))
+				])),
+			entry("public", PhpBool(true)),
+			entry("hierarchical", PhpBool(taxonomy.hierarchical)),
+			entry("show_in_rest", PhpBool(true)),
+			entry("show_admin_column", PhpBool(true)),
+			entry("rewrite", PhpLongArray([entry("slug", PhpString(taxonomy.slug))]))
+		]);
 	}
 
 	/** The arguments of one `register_post_type`, in the order of its documentation. */

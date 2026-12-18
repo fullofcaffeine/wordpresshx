@@ -48,7 +48,7 @@ class PluginPlanTools {
 	**/
 	public static function hasPrivateRuntime(plan:PluginPlan):Bool {
 		return privateCallbacks(plan).length > 0 || plan.routes.length > 0 || plan.settingsPages.length > 0 || plan.postTypes.length > 0
-			|| loaders(plan).length > 0;
+			|| plan.taxonomies.length > 0 || loaders(plan).length > 0;
 	}
 
 	/**

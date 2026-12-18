@@ -13,11 +13,23 @@
 //   and as the esc_attr value of data-dish, which write & as &amp;, the
 //   minutes as Int text, and the Vegetarian tag only when vegetarian is true;
 // - the plugin's the_title filter (Kitchen.labelRecipe) shows the post title
-//   "Recipe: Lemon pancakes" as "Lemon pancakes (recipe)".
+//   "Recipe: Lemon pancakes" as "Lemon pancakes (recipe)";
+// - the editor's Undo and Redo buttons step through undo levels that
+//   WordPress 7.0's block editor makes: consecutive changes to the same
+//   attributes of one block share one level (isUpdatingSameBlockAttribute in
+//   the @wordpress/block-editor reducer), so a dish typed key by key is one
+//   level, and two clicks on "Add 5 minutes" in a row are one level.
+//
+// test-first-vertical.py turns on SCRIPT_DEBUG for this run, so WordPress
+// loads the development build of React (wp-includes/js/dist/vendor/react.js),
+// which reports React's warnings to the console. The console must stay clean
+// for the whole run: no error and no warning. WordPress 7.0 itself logs
+// neither in this run, so nothing is allowed.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import process from "node:process";
 
+import { expect as playwrightExpect } from "@playwright/test";
 import { chromium } from "playwright";
 
 const [baseUrl, evidencePath] = process.argv.slice(2);
@@ -49,12 +61,18 @@ const secondCard =
   '<article class="recipe-card wp-block-recipe-cards-recipe" data-dish="Lemon &amp; ricotta pancakes"><h3 class="recipe-card__dish">Lemon &amp; ricotta pancakes</h3>' +
   '<p class="recipe-card__time">Ready in 45 minutes</p>' + footer + '</article>';
 
+// The locator assertions wait for the edit view to show a value; a loaded
+// machine can take longer than their default 5 seconds.
+const expect = playwrightExpect.configure({ timeout: 10_000 });
+
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-const consoleErrors = [];
+const consoleMessages = [];
 const pageErrors = [];
 page.on("console", (entry) => {
-  if (entry.type() === "error") consoleErrors.push(entry.text());
+  if (entry.type() === "error" || entry.type() === "warning") {
+    consoleMessages.push({ type: entry.type(), text: entry.text(), url: entry.location().url });
+  }
 });
 page.on("pageerror", (error) => pageErrors.push(error.message));
 
@@ -71,6 +89,11 @@ async function openEditor(path) {
   await page.evaluate(() => window.wp.data.dispatch("core/preferences").set("core/edit-post", "welcomeGuide", false));
   // A new page opens the theme's "Choose a pattern" modal, which would hide the block inserter.
   await page.evaluate(() => window.wp.data.dispatch("core/preferences").set("core", "enableChoosePatternModal", false));
+  // SCRIPT_DEBUG is on: the editor runs React's development build, not react.min.js.
+  const react = await page.evaluate(() =>
+    [...document.scripts].map((script) => script.src && new URL(script.src).pathname).filter((path) => /\/vendor\/react(\.min)?\.js$/.test(path)),
+  );
+  assert.deepEqual(react, ["/wp-includes/js/dist/vendor/react.js"], "the editor does not run React's development build");
 }
 
 async function save(id, type = "posts") {
@@ -106,8 +129,40 @@ function attributes() {
   );
 }
 
+/**
+ * Wait until the recipe card, the only block, has the attributes `expected`,
+ * then check that its edit view shows them: the dish in the Dish field, the
+ * minutes in the cooking time, and the flag in the Vegetarian switch.
+ */
+async function recipeShows(expected) {
+  // After a timeout, the assertion below fails with the attributes the block has.
+  await page
+    .waitForFunction(
+      (want) => {
+        const attributes = window.wp.data.select("core/block-editor").getBlocks()[0]?.attributes;
+        return attributes?.dish === want.dish && attributes.minutes === want.minutes && attributes.vegetarian === want.vegetarian;
+      },
+      expected,
+      { timeout: 10_000 },
+    )
+    .catch(() => undefined);
+  assert.deepEqual(await attributes(), [{ name: blockName, isValid: true, attributes: expected }]);
+  await expect(canvas.getByLabel("Dish")).toHaveValue(expected.dish);
+  await expect(canvas.getByText(`Ready in ${expected.minutes} minutes`, { exact: true })).toBeVisible();
+  await expect(vegetarian).toBeChecked({ checked: expected.vegetarian });
+}
+
+function history() {
+  return page.evaluate(() => ({
+    undo: window.wp.data.select("core/editor").hasEditorUndo(),
+    redo: window.wp.data.select("core/editor").hasEditorRedo(),
+  }));
+}
+
 await openEditor("/wp-admin/post-new.php");
 const canvas = page.frameLocator('iframe[name="editor-canvas"]');
+// The switch is the checkbox that ToggleControl labels with its label prop.
+const vegetarian = canvas.getByRole("checkbox", { name: "Vegetarian", exact: true });
 await canvas.getByRole("textbox", { name: "Add title" }).fill(postTitle);
 
 // Insert the block the way an author does: the inserter, a search, a click.
@@ -121,9 +176,7 @@ assert.deepEqual(inserted, [
 
 await canvas.getByLabel("Dish").fill("Lemon pancakes");
 await canvas.getByRole("button", { name: "Add 5 minutes" }).click();
-// The switch is the checkbox that ToggleControl labels with its label prop. check()
-// clicks it and fails unless it ends up checked.
-const vegetarian = canvas.getByRole("checkbox", { name: "Vegetarian", exact: true });
+// check() clicks the switch and fails unless it ends up checked.
 assert.equal(await vegetarian.isChecked(), false, "the Vegetarian switch does not start off");
 await vegetarian.check();
 await page.waitForFunction(
@@ -143,24 +196,52 @@ const firstPage = await frontEnd(first.link);
 assert.ok(firstPage.includes(firstCard), `the public page lacks the server-rendered card: ${JSON.stringify(cards(firstPage))}`);
 assert.ok(firstPage.includes(labelledTitle), "the public page does not show the title through the plugin's the_title filter");
 
-// Reopen the post and change the attributes through the edit view.
+// Reopen the post and change the attributes through the edit view: type a
+// new dish key by key over the selected old one, add ten minutes, and turn the
+// Vegetarian switch off.
 await openEditor(`/wp-admin/post.php?post=${postId}&action=edit`);
-const reloaded = await attributes();
-assert.deepEqual(reloaded, [
-  { name: blockName, isValid: true, attributes: { dish: "Lemon pancakes", minutes: 35, vegetarian: true } },
-]);
-await canvas.getByLabel("Dish").fill(secondDish);
+const stored = { dish: "Lemon pancakes", minutes: 35, vegetarian: true };
+const edited = { dish: secondDish, minutes: 45, vegetarian: false };
+await recipeShows(stored);
+assert.deepEqual(await history(), { undo: false, redo: false });
+const dish = canvas.getByLabel("Dish");
+await dish.selectText();
+await dish.pressSequentially(secondDish);
+await recipeShows({ ...stored, dish: secondDish });
 await canvas.getByRole("button", { name: "Add 5 minutes" }).click();
+await recipeShows({ ...stored, dish: secondDish, minutes: 40 });
 await canvas.getByRole("button", { name: "Add 5 minutes" }).click();
-assert.equal(await vegetarian.isChecked(), true, "the Vegetarian switch does not show the stored true");
+await recipeShows({ ...stored, dish: secondDish, minutes: 45 });
 await vegetarian.uncheck();
-await page.waitForFunction(
-  () => window.wp.data.select("core/block-editor").getBlocks()[0]?.attributes.vegetarian === false,
-  null,
-  { timeout: 10_000 },
-);
+await recipeShows(edited);
+
+// Undo the three levels with the editor's Undo button, newest first, then
+// redo them with its Redo button. Each step changes one attribute back or
+// forward, in the block and in the edit view, and leaves the others.
+const undo = page.getByRole("button", { name: "Undo", exact: true });
+const redo = page.getByRole("button", { name: "Redo", exact: true });
+await undo.click();
+await recipeShows({ dish: secondDish, minutes: 45, vegetarian: true });
+await undo.click();
+await recipeShows({ dish: secondDish, minutes: 35, vegetarian: true });
+await undo.click();
+await recipeShows(stored);
+assert.deepEqual(await history(), { undo: false, redo: true }, "the edits made more than three undo levels");
+await redo.click();
+await recipeShows({ dish: secondDish, minutes: 35, vegetarian: true });
+await redo.click();
+await recipeShows({ dish: secondDish, minutes: 45, vegetarian: true });
+await redo.click();
+await recipeShows(edited);
+assert.deepEqual(await history(), { undo: true, redo: false });
+
+// Save the redone values and reload the editor: the post stores them, the
+// block opens valid with them, and the public page shows them.
 const second = await save(postId);
 assert.equal(second.content, secondContent);
+await openEditor(`/wp-admin/post.php?post=${postId}&action=edit`);
+await recipeShows(edited);
+assert.deepEqual(await history(), { undo: false, redo: false });
 const secondPage = await frontEnd(second.link);
 assert.ok(secondPage.includes(secondCard), `the public page did not follow the edited attributes: ${JSON.stringify(cards(secondPage))}`);
 assert.equal(cards(secondPage).length, 1, "the public page shows more than one card");
@@ -187,7 +268,7 @@ const latestPage = await frontEnd(latest.link);
 assert.equal((latestPage.match(/<li class="latest-recipes__item">/g) ?? []).length, 4, "the public page does not list four recipes");
 
 assert.deepEqual(pageErrors, [], "editor raised page errors");
-assert.deepEqual(consoleErrors, [], "editor logged console errors");
+assert.deepEqual(consoleMessages, [], "the console logged errors or warnings");
 await browser.close();
 
 fs.writeFileSync(

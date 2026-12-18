@@ -56,13 +56,14 @@ hand-written WPHX7117 error at the callback, and on the plugin with an entry
 check` does.
 
 The `blocks` and `editor` lists are asked about in test/editor-entry, a
-plugin with a dynamic block, a static block and three editor entries, in
-both of wphx's compiles of it:
+plugin with a dynamic block, a static block, three editor entries, a post
+type and a taxonomy, in both of wphx's compiles of it:
 
 - the server typing compile, with the markup package's signatures and the
   editor package as stand-ins (CompilerRunner.serverArguments): hover on a
-  hook callback and on a block's render function, and completion after
-  `Blocks.`. Hover on what only the editor compile types (blank space and
+  hook callback, on the callback of `PostTypes.saved(Product)`, on `Post`
+  in a taxonomy's `postTypes` and on a block's render function, and
+  completion after `Blocks.`. Hover on what only the editor compile types (blank space and
   `category: Widgets` inside a block's options, and an editor entry's view)
   answers with no item and no error: it reaches the checks that run after
   typing, and those of the stand-ins and the markup package must not report
@@ -166,7 +167,7 @@ STATIC_BLOCK = """Blocks.staticBlock(Note, {
 				edit: NoteViews.edit,
 				save: NoteViews.save
 			})"""
-SIDEBAR = 'Editor.sidebar(Panel.render, {title: "Shop panel", postTypes: ["post", "product"]})'
+SIDEBAR = 'Editor.sidebar(Panel.render, {title: "Shop panel", postTypes: [Post, Product, Coupon]})'
 # Each entry as an editor shows it while its first argument is being typed: the closing parenthesis that the editor
 # adds, and no options yet.
 TYPED_DYNAMIC_BLOCK = "Blocks.dynamicBlock(Ban)"
@@ -229,6 +230,7 @@ OTHER_OPTIONS = {
     "onUninstall",
     "keepDataOnUninstall",
     "postTypes",
+    "taxonomies",
     "blocks",
     "editor",
 }
@@ -722,6 +724,20 @@ def check_blocks(requests: Requests, scratch: Path) -> None:
         "server compile: hover on the hook callback of a plugin with blocks and editor entries",
         at("Hook.action(Hooks.init, Orders.sync)", "sync", 2, SHOP_SOURCE),
         ("sync", "() -> Void"),
+    )
+    # The content declarations, typed in a display request as in a build: core's post type as the value of
+    # wordpresshx.CorePostType, and the callback of a post type's save action with the post ID that the hook passes.
+    requests.hover(
+        server,
+        "server compile: hover on core's post type in a taxonomy's post types",
+        at("postTypes: [Product, Post]", "Post]", 2, SHOP_SOURCE),
+        ("Post", "wordpresshx.CorePostType"),
+    )
+    requests.hover(
+        server,
+        "server compile: hover on the callback of a post type's save action",
+        at("Hook.action(PostTypes.saved(Product), Orders.productSaved)", "productSaved", 2, SHOP_SOURCE),
+        ("productSaved", "(postId:Int) -> Void"),
     )
     requests.hover(
         server,
