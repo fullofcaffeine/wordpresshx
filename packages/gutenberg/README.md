@@ -618,6 +618,52 @@ or neither list is set; so a block's `parent` is enough, and a container's
 `allowedBlocks` that leaves out a child whose `parent` names it is not an
 error.
 
+### Layout and spacing supports
+
+`supports.layout` and `supports.spacing` of a block declaration are typed
+against the pinned `block.json` schema (`schemas/json/block.json` at
+Gutenberg a2a354cf) and the layouts of `packages/block-editor/src/layouts`
+(`BlockSupports`). The values are names of `LayoutType`, `Justification`,
+`Orientation`, `FlexWrap`, `VerticalAlignment` and `SpacingSide`, written
+alone or with the abstract's name; they are read without typing, so
+`WordPress.plugin` needs no import.
+
+```haxe
+supports: {
+  layout: {type: Flex, flexWrap: NoWrap, justifyContent: Center, allowOrientation: false},
+  spacing: {padding: [Top, Bottom], margin: [Vertical], blockGap: true}
+}
+```
+
+`block.json` gets `"layout": {"default": {"type": "flex", "flexWrap": "nowrap",
+"justifyContent": "center"}, "allowOrientation": false}`: the type and its
+properties under `default`, and the `allow` settings beside it. `layout: true`
+is the flow layout. Each layout type reads its own properties: flex reads
+`justifyContent` (`Left`, `Center`, `Right`, and `SpaceBetween` when
+horizontal or `Stretch` when vertical), `orientation`, `flexWrap` and
+`verticalAlignment` (`Top`, `Center`, `Bottom`, and `Stretch` when horizontal
+or `SpaceBetween` when vertical); constrained reads `justifyContent` (`Left`,
+`Center`, `Right`), `contentSize` and `wideSize`; grid reads
+`minimumColumnWidth` and `columnCount`. Of the `allow` settings, flex reads
+`allowOrientation`, `allowWrap`, `allowVerticalAlignment`,
+`allowJustification` and `allowSizingOnChildren`; constrained reads
+`allowJustification`, `allowCustomContentAndWideSize` and `allowInheriting`;
+grid reads `allowSizingOnChildren`; flow reads `allowInheriting`; every type
+reads `allowSwitching` and `allowEditing`. A setting for another type is
+valid only with `allowSwitching: true`, which lets an author switch to it.
+
+| Code | Mistake |
+| --- | --- |
+| `WPX6029` | A `layout` property without `type` or of another type; a justification or vertical alignment that the layout does not offer for its orientation; a size that is not a CSS length (a number with a unit, or `var(--...)`); a column count that is not a whole number from 1; an `allow` setting that the layout type does not read, without `allowSwitching: true`; an unknown name or key; `layout: {}`. For `spacing`: `padding` or `margin` that is empty, repeats a side, or mixes sides (`Top`, `Right`, `Bottom`, `Left`) with axes (`Vertical`, `Horizontal`), and a key other than `margin`, `padding` and `blockGap`. |
+| `WPX6144` | A block with `layout` whose edit view shows no inner blocks: the layout has no blocks to lay out. |
+| `WPX6145` | A dynamic block with `layout`: WordPress puts its layout classes on the first element of the render output, which WordPressHx cannot check against the element that holds the inner blocks. |
+| `WPX6146` | A block with `layout` whose save view writes the inner blocks in an element without a class: WordPress gives the layout classes to the last element with a class before the inner blocks (`wp_render_layout_support_flag`), so such an element would not get them. |
+
+In the editor, Gutenberg puts the layout classes on the element that
+`useInnerBlocksProps` spreads; on the page, WordPress puts them on the element
+that its class identifies. `shadow`, `background` and `position` are known to
+the profile but not typed yet, and the compile refuses them.
+
 ## Typed editor plugins and SlotFill
 
 SDK-063 adds a Haxe-only editor extension on the same exact WordPress 7.0

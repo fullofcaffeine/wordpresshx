@@ -99,7 +99,6 @@ class BlockOptions {
 		],
 		"dimensions" => ["aspectRatio", "height", "minHeight", "width"],
 		"filter" => ["duotone"],
-		"spacing" => ["background", "blockGap", "margin", "padding"],
 		"typography" => [
 			"fontSize",
 			"lineHeight",
@@ -243,6 +242,7 @@ class BlockOptions {
 		final usesContext = fields.exists("usesContext") ? contextNames(fields.get("usesContext"), "usesContext") : [];
 		final providesContext = fields.exists("providesContext") ? contextProviders(fields.get("providesContext"), attributes) : [];
 		final supports = fields.exists("supports") ? supportsValue(profile, fields.get("supports")) : null;
+		final layoutExpr = fields.exists("supports") ? objectFields(fields.get("supports")).get("layout") : null;
 		final assets = resolveAssets(name);
 
 		return {
@@ -263,6 +263,7 @@ class BlockOptions {
 			usesContext: usesContext,
 			providesContext: providesContext,
 			supports: supports,
+			layoutSupport: layoutExpr == null || isFalse(layoutExpr) ? null : layoutExpr.pos,
 			attributes: attributes,
 			assets: assets,
 			position: position
@@ -423,6 +424,10 @@ class BlockOptions {
 				BoolValue(literalBoolean(fields.get(name), "WPX6029", "supports." + name));
 			} else if (name == "align") {
 				alignmentValue(fields.get(name));
+			} else if (name == "layout") {
+				BlockSupports.layout(fields.get(name));
+			} else if (name == "spacing") {
+				BlockSupports.spacing(fields.get(name));
 			} else if (NESTED_SUPPORTS.exists(name)) {
 				nestedBooleanObject(fields.get(name), NESTED_SUPPORTS.get(name), "supports." + name);
 			} else {
@@ -554,6 +559,13 @@ class BlockOptions {
 			case EConst(CIdent("true")): true;
 			case EConst(CIdent("false")): false;
 			case _: fail(code, label + " must be a boolean literal", expression.pos);
+		};
+	}
+
+	static function isFalse(expression:Expr):Bool {
+		return switch expression.expr {
+			case EConst(CIdent("false")): true;
+			case _: false;
 		};
 	}
 

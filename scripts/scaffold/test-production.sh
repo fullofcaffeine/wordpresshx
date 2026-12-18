@@ -7,20 +7,21 @@ set -euo pipefail
 #             wordpresshx.api and editor entry tests, a second wphx build that must be
 #             byte-identical, a new site typed by Haxe, the pinned Node image
 #   core      site and plugin production checks, generated-output integration
-#   rest, blocks, nested, settings, markup, content, queries
-#             the plugin WordPress lanes ("plugins" names all seven); nested
-#             is blocks that hold blocks, in their own WordPress 7.0 site
+#   rest, blocks, nested, supports, settings, markup, content, queries
+#             the plugin WordPress lanes ("plugins" names all eight); nested
+#             is blocks that hold blocks, and supports is typed block
+#             supports, each in its own WordPress 7.0 site
 # With no argument every lane runs. CI runs "checks", "core", "rest settings
-# content", "blocks markup queries" and "nested" in five parallel jobs, so each
-# check runs exactly once and no job nears its timeout. Each lane prints its
-# start and its time.
-usage="usage: test-production.sh [all|checks|core|plugins|rest|blocks|nested|settings|markup|content|queries]..."
+# content", "blocks markup queries", "nested" and "supports" in six parallel
+# jobs, so each check runs exactly once and no job nears its timeout. Each
+# lane prints its start and its time.
+usage="usage: test-production.sh [all|checks|core|plugins|rest|blocks|nested|supports|settings|markup|content|queries]..."
 selected=" "
 for lane in "${@:-all}"; do
   case "${lane}" in
-    all) selected+="checks core rest blocks nested settings markup content queries " ;;
-    plugins) selected+="rest blocks nested settings markup content queries " ;;
-    checks | core | rest | blocks | nested | settings | markup | content | queries) selected+="${lane} " ;;
+    all) selected+="checks core rest blocks nested supports settings markup content queries " ;;
+    plugins) selected+="rest blocks nested supports settings markup content queries " ;;
+    checks | core | rest | blocks | nested | supports | settings | markup | content | queries) selected+="${lane} " ;;
     *)
       echo "${usage}" >&2
       exit 2
@@ -106,7 +107,7 @@ echo "scaffold gate: setup took ${SECONDS} s"
 
 if selected_lane checks; then
   start_lane checks
-  haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter" -s "${package_root}/test/rest-adapter" -s "${package_root}/test/plugin-blocks" -s "${package_root}/test/settings-adapter" -s "${package_root}/test/content-adapter" -s "${package_root}/test/uninstall-adapter" -s "${package_root}/test/plugin-markup" -s "${package_root}/test/plugin-dynamic-block" -s "${package_root}/test/plugin-inner-blocks" -s "${package_root}/test/wordpress-api" -s "${package_root}/test/editor-entry" -s "${package_root}/test/display-requests"
+  haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter" -s "${package_root}/test/rest-adapter" -s "${package_root}/test/plugin-blocks" -s "${package_root}/test/settings-adapter" -s "${package_root}/test/content-adapter" -s "${package_root}/test/uninstall-adapter" -s "${package_root}/test/plugin-markup" -s "${package_root}/test/plugin-dynamic-block" -s "${package_root}/test/plugin-inner-blocks" -s "${package_root}/test/plugin-block-supports" -s "${package_root}/test/wordpress-api" -s "${package_root}/test/editor-entry" -s "${package_root}/test/display-requests"
   python3 "${package_root}/scripts/test-project-api.py"
   python3 "${package_root}/scripts/test-wordpress-api.py"
   # The editor half of WordPress.plugin's blocks, compiled with Genes as wphx does.
@@ -174,6 +175,7 @@ if selected_lane checks; then
 	"${package_root}/test/plugin-markup" \
 	"${package_root}/test/plugin-dynamic-block" \
 	"${package_root}/test/plugin-inner-blocks" \
+	"${package_root}/test/plugin-block-supports" \
 	"${package_root}/test/editor-entry" \
 	"${package_root}/test/wordpress-api" <<'PY'
 import re
@@ -245,6 +247,12 @@ if selected_lane nested; then
   start_lane nested
   # Blocks that hold blocks, in their own WordPress 7.0 site.
   python3 "${repository_root}/scripts/scaffold/test-plugin-inner-blocks.py" "${test_root}/runtime-a"
+  finish_lane
+fi
+if selected_lane supports; then
+  start_lane supports
+  # Typed block supports, in their own WordPress 7.0 site.
+  python3 "${repository_root}/scripts/scaffold/test-plugin-block-supports.py" "${test_root}/runtime-a"
   finish_lane
 fi
 if selected_lane settings; then

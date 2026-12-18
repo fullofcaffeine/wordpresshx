@@ -78,6 +78,18 @@ dynamic crate that shows inner blocks and whose render function takes them,
 which is a book's `parent`, a bookmark's `ancestor`, and an entry of a rack's
 template that gives it a book of its own.
 
+shop.SupportsSite declares typed block supports: the flow layout and spacing
+sides and axes, a flex, a constrained and a grid layout with their
+properties and `allow` settings; the test checks each block.json's `supports`
+against hand-written expectations. The `shop.Supports*` entry points each
+fail with one positioned error: a layout property without a type or of
+another type, a justification or vertical alignment that the layout does not
+offer, an `allow` setting for another type, a size that is not a CSS length,
+an unknown layout type, an empty layout, spacing sides mixed with axes, an
+empty margin, an unknown spacing key, and a layout on a block that holds no
+blocks, on a dynamic block, or on a block whose save view writes its blocks in
+an element without a class.
+
 The compiles share Haxe compile servers, as `wphx dev` does, a fresh one for
 each batch of compiles.
 """
@@ -431,6 +443,103 @@ NEGATIVE_CASES.update(
             'names no block. Fix: Move it into one of those lists, as in `allowedBlocks: [ForeignBlock.named("woocommerce/'
             'product-image")]`.',
         ),
+        # Typed block supports: layout and spacing, against the pinned block.json schema and the layouts of Gutenberg.
+        "shop.SupportsLayoutNoType": (
+            "shop/SupportsLayoutNoType.hx",
+            14,
+            "WPX6029: `supports.layout` sets `justifyContent` but no `type`, so WordPress lays the blocks out in the flow "
+            "layout, which does not read it. Fix: Write `type: Flex` or `type: Constrained`, the layouts that read "
+            "`justifyContent`, or remove it.",
+        ),
+        "shop.SupportsLayoutProperty": (
+            "shop/SupportsLayoutProperty.hx",
+            14,
+            "WPX6029: `supports.layout` sets `contentSize`, which the flex layout does not read. Fix: Write "
+            "`type: Constrained`, the layout that reads `contentSize`, or remove it.",
+        ),
+        "shop.SupportsLayoutJustify": (
+            "shop/SupportsLayoutJustify.hx",
+            14,
+            "WPX6029: `supports.layout` sets `justifyContent: SpaceBetween`, which the vertical flex layout does not offer. "
+            "Fix: Write `Left`, `Center`, `Right` or `Stretch`.",
+        ),
+        "shop.SupportsLayoutConstrainedJustify": (
+            "shop/SupportsLayoutConstrainedJustify.hx",
+            14,
+            "WPX6029: `supports.layout` sets `justifyContent: Stretch`, which the constrained layout does not offer. Fix: "
+            "Write `Left`, `Center` or `Right`.",
+        ),
+        "shop.SupportsLayoutAlign": (
+            "shop/SupportsLayoutAlign.hx",
+            14,
+            "WPX6029: `supports.layout` sets `verticalAlignment: SpaceBetween`, which the horizontal flex layout does not "
+            "offer. Fix: Write `Top`, `Center`, `Bottom` or `Stretch`.",
+        ),
+        "shop.SupportsLayoutFlag": (
+            "shop/SupportsLayoutFlag.hx",
+            14,
+            "WPX6029: `supports.layout` sets `allowWrap`, which only the flex layout reads, and the grid layout cannot "
+            "switch to it without `allowSwitching: true`. Fix: Remove `allowWrap`, or write `type: Flex` or "
+            "`allowSwitching: true`.",
+        ),
+        "shop.SupportsLayoutLength": (
+            "shop/SupportsLayoutLength.hx",
+            14,
+            "WPX6029: `supports.layout` sets `minimumColumnWidth` to `\"12\"`, which is not a CSS length. Fix: Write a "
+            "number with a unit, such as `\"12rem\"`, or a custom property, such as `\"var(--wp--style--global--content-size)\"`.",
+        ),
+        "shop.SupportsLayoutType": (
+            "shop/SupportsLayoutType.hx",
+            14,
+            "WPX6029: `supports.layout` sets `type` to `Column`, which is not a `LayoutType`. Fix: Write `Flex`, `Grid` "
+            "or `Constrained`, or leave `type` out for the flow layout.",
+        ),
+        "shop.SupportsLayoutEmpty": (
+            "shop/SupportsLayoutEmpty.hx",
+            14,
+            "WPX6029: `supports.layout` is `{}`, which says no more than `true`. Fix: Write `layout: true`, or give the "
+            "layout a `type`.",
+        ),
+        "shop.SupportsSpacingMixed": (
+            "shop/SupportsSpacingMixed.hx",
+            14,
+            "WPX6029: `supports.spacing.padding` mixes sides and axes, which the block.json schema does not allow. Fix: "
+            "Write sides (`Top`, `Right`, `Bottom`, `Left`) or axes (`Vertical`, `Horizontal`), not both.",
+        ),
+        "shop.SupportsSpacingEmpty": (
+            "shop/SupportsSpacingEmpty.hx",
+            14,
+            "WPX6029: `supports.spacing.margin` is empty, so an author may set no side. Fix: Name the sides, write "
+            "`true` for all of them, or remove `margin`.",
+        ),
+        "shop.SupportsSpacingUnknown": (
+            "shop/SupportsSpacingUnknown.hx",
+            14,
+            "WPX6029: `supports.spacing` has no `background`. Fix: Write `margin`, `padding` or `blockGap`.",
+        ),
+        # The layout's checks after typing: it needs inner blocks, a static block, and an element that WordPress can find.
+        "shop.SupportsLayoutNoInner": (
+            "shop/SupportsLayoutNoInner.hx",
+            14,
+            "WPX6144: `shop/bookmark` declares `supports.layout`, which lays out the blocks that a block holds, but no "
+            "edit view calls `InnerBlocksProps.edit` with its props, so it holds none. Fix: Spread "
+            "`InnerBlocksProps.edit(props, BlockProps.edit({}))` on the element of its edit view that holds the blocks, or "
+            "remove `layout`.",
+        ),
+        "shop.SupportsLayoutDynamic": (
+            "shop/SupportsLayoutDynamic.hx",
+            15,
+            "WPX6145: `shop/crate` declares `supports.layout`, but it is a dynamic block, and WordPress puts its layout "
+            "classes on the first element that its render function writes, which WordPressHx cannot check against the "
+            "element that holds its inner blocks. Fix: Declare it with `Blocks.staticBlock`, or remove `layout`.",
+        ),
+        "shop.SupportsLayoutNoClass": (
+            "shop/editor/TrayBareViews.hx",
+            19,
+            "WPX6146: `shop/tray` declares `supports.layout`, but its save view writes the inner blocks in an element "
+            "without a class, and WordPress finds the element that gets the layout classes by its class. Fix: Give the "
+            "element a class, as in `InnerBlocksProps.save(props, {className: \"tray__items\"})`.",
+        ),
         "shop.NestedTemplateEntry": (
             "shop/editor/TemplateEntryViews.hx",
             13,
@@ -440,16 +549,50 @@ NEGATIVE_CASES.update(
     }
 )
 
-# Entry points that must compile, with the block.json relations they write: a deprecation that reuses the current save
+# Entry points that must compile, with the block.json relations and supports they write: a deprecation that reuses the current save
 # view, which still saves the current form, and an edit view that passes empty options; and a shelf whose empty
 # allowedBlocks stays empty in block.json and admits the books of its template, whose parent names it.
-COMPILING_CASES: dict[str, dict[str, dict[str, list[str]]]] = {
+COMPILING_CASES: dict[str, dict[str, dict[str, object]]] = {
     "shop.NestedReusedSave": {},
     "shop.NestedEmptyAllowed": {"book": {"parent": ["shop/shelf"]}, "shelf": {"allowedBlocks": []}},
     # A dynamic crate that shows inner blocks and whose render function takes them: a book's parent, a bookmark's
     # ancestor, and given a book in a rack's template; the banner's render function takes no BlockContent, and its edit
     # view shows no inner blocks.
     "shop.NestedDynamicContent": {"book": {"parent": ["shop/crate"]}, "bookmark": {"ancestor": ["shop/crate"]}},
+    # Typed supports as block.json writes them, hand-written from the pinned schema (schemas/json/block.json): the layout's
+    # type and its properties under "default", its allow settings beside it, and spacing sides or axes as arrays.
+    "shop.SupportsSite": {
+        "shelf": {"supports": {"layout": True, "spacing": {"padding": ["top", "bottom"], "margin": ["vertical"], "blockGap": True}}},
+        "rack": {
+            "supports": {
+                "layout": {
+                    "default": {"type": "flex", "flexWrap": "nowrap", "justifyContent": "space-between", "verticalAlignment": "center"},
+                    "allowOrientation": False,
+                },
+                "spacing": {"padding": True, "margin": ["top", "right", "bottom", "left"]},
+            }
+        },
+        "book": {
+            "supports": {
+                "layout": {
+                    "default": {
+                        "type": "constrained",
+                        "contentSize": "640px",
+                        "wideSize": "var(--wp--style--global--wide-size)",
+                        "justifyContent": "left",
+                    },
+                    "allowSwitching": True,
+                    "allowWrap": False,
+                }
+            }
+        },
+        "tray": {
+            "supports": {
+                "layout": {"default": {"type": "grid", "minimumColumnWidth": "12rem", "columnCount": 3}, "allowSizingOnChildren": True}
+            }
+        },
+        "bookmark": {"supports": {"spacing": {"padding": ["vertical", "horizontal"]}}},
+    },
 }
 
 # What wphx build tells the block script's compile from the plugin plan: the dynamic blocks whose render function takes
@@ -768,7 +911,7 @@ def main() -> None:
                 for directory, relations in expected_relations.items():
                     path = scratch / entry_point / "metadata/blocks" / directory / "block.json"
                     metadata = json.loads(path.read_text(encoding="utf-8"))
-                    found = {key: metadata[key] for key in ("parent", "ancestor", "allowedBlocks") if key in metadata}
+                    found = {key: metadata[key] for key in ("parent", "ancestor", "allowedBlocks", "supports") if key in metadata}
                     if found != relations:
                         raise SystemExit(f"{entry_point}: block.json of shop/{directory} has {found}, expected {relations}")
         cases = list(NEGATIVE_CASES)

@@ -3748,6 +3748,103 @@ What checks it:
   and a post stored in a block's earlier saved form, which a deprecation
   migrates with its inner blocks.
 
+### Typed block supports: layout and spacing
+
+A block's `supports` turn on WordPress's own controls and styles for it.
+`layout` lays out the blocks that a block holds, as a flex row, a grid or a
+constrained column, and `spacing` lets an author set its padding and margin.
+A flex row that does not wrap, centred, whose orientation an author may not
+change, and a box whose padding may be set at the top and bottom only:
+
+```haxe
+// src/typed/supports/Site.hx
+Blocks.staticBlock(Row, {title: "Flex row", category: Design,
+    supports: {layout: {type: Flex, flexWrap: NoWrap, justifyContent: Center, allowOrientation: false}},
+    edit: RowViews.edit, save: RowViews.save}),
+Blocks.staticBlock(Box, {title: "Spaced box", category: Design,
+    supports: {spacing: {padding: [Top, Bottom], margin: [Vertical]}},
+    edit: BoxViews.edit, save: BoxViews.save})
+```
+
+By hand, the same supports are `block.json` objects whose keys and values
+are strings, and the layout's type and its settings sit in two places, its
+`default` object and the `allow` settings beside it:
+
+```json
+{ "supports": { "layout": { "default": { "type": "flex", "flexWrap": "nowrap", "justifyContent": "center" },
+                            "allowOrientation": false } } }
+{ "supports": { "spacing": { "padding": ["top", "bottom"], "margin": ["vertical"] } } }
+```
+
+WordPress checks none of it: a misspelt value (`"no-wrap"`), a property of
+another layout type (`contentSize` on a flex row) and a justification that
+the row's orientation does not offer (`"space-between"` in a vertical row)
+are ignored when WordPress writes the layout's styles (`wp_get_layout_style`),
+with no message. Here the values are names, written without an import, and
+the compile refuses those mistakes and the others below where they are
+written (`WPX6029`):
+
+- `layout` is `true` (the flow layout), `false`, or `type` (`Flex`, `Grid` or
+  `Constrained`) with the properties of that type: `justifyContent`,
+  `orientation`, `flexWrap` and `verticalAlignment` for flex;
+  `justifyContent`, `contentSize` and `wideSize` for constrained;
+  `minimumColumnWidth` and `columnCount` for grid. A property of another type,
+  or without a `type`, is an error, and so is a justification or vertical
+  alignment that the layout's controls do not offer for its orientation, a
+  size that is not a CSS length, and a column count that is not a whole
+  number from 1. The `allow` settings (`allowSwitching`, `allowEditing`,
+  `allowJustification`, `allowOrientation`, `allowWrap` and the others of the
+  pinned schema) are booleans, and one that the block's layout type does not
+  read is an error unless `allowSwitching: true` lets an author switch to a
+  type that does. `block.json` gets the type and its properties under
+  `default`, and the settings beside it.
+- `spacing`'s `padding` and `margin` are `true`, `false`, or the sides an
+  author may set (`Top`, `Right`, `Bottom`, `Left`) or the axes (`Vertical`,
+  `Horizontal`), not both, not empty and not repeated; `blockGap` is a
+  boolean.
+- A block with `layout` must hold blocks (`WPX6144`), must be static for now
+  (`WPX6145`: WordPress puts a dynamic block's layout classes on the first
+  element that its render function writes), and its save view must write the
+  inner blocks in an element with a class (`WPX6146`): WordPress gives the
+  layout classes to the last element with a class before the inner blocks,
+  so an element inside the block, such as `{className: "gallery__items"}`,
+  gets them, and one without a class would leave them on another element.
+
+The codes are the Gutenberg layer's, listed in
+[`packages/gutenberg/README.md`](../gutenberg/README.md#layout-and-spacing-supports).
+
+Limits:
+
+- `shadow`, `background` and `position` are not typed yet
+  (`wordpresshx-sdk-065.11`); the profile knows them, and the compile refuses
+  them;
+- `blockGap` takes no sides; a dynamic block cannot have `layout`
+  (`wordpresshx-sdk-065.12`);
+- the editor shows the spacing controls only when the theme turns them on in
+  its `theme.json`, as Twenty Twenty-Five does.
+
+What checks it:
+
+- `packages/cli/scripts/test-editor-entry.py` compiles a plugin with the
+  flow, flex, constrained and grid layouts and spacing sides and axes, and
+  checks each `block.json`'s `supports` against hand-written expectations,
+  and 15 compile errors at their positions, one for each mistake above;
+- `scripts/scaffold/test-plugin-block-supports.py` (the `supports` lane)
+  builds the three static blocks of `packages/cli/test/plugin-block-supports`
+  (a flex row, a grid gallery whose blocks sit in an element inside it, and a
+  box with padding and margin sides), checks their `block.json` against
+  hand-written goldens, and in a WordPress 7.0 site with Twenty Twenty-Five
+  checks that WordPress registers the supports and gives them to the editor,
+  and, in Playwright with React's development build and a clean console
+  (`plugin-block-supports-playwright.mjs`): the row's Layout panel with the
+  justification control and the wrap toggle off and no orientation control,
+  the gallery's minimum column width of 12rem, and the box's padding and
+  margin controls without a left, right or horizontal input; the layout
+  classes and computed styles on the row and on the gallery's inner element,
+  not on the gallery's own, in the editor and on the public page, with the
+  layout rules that WordPress writes for them; and the box's spacing stored
+  in its comment and written as inline styles, against hand-written markup.
+
 ### Data from WordPress: loaders
 
 Markup cannot call WordPress: reflaxe.php compiles it into public PHP, and

@@ -18,6 +18,13 @@ private typedef InnerBlocksUse = {
 	final attributesClass:String;
 	final view:String;
 	final position:Position;
+
+	/**
+		Whether the element that holds the inner blocks has a class, by which
+		WordPress finds it to give it a layout's classes: the block's own
+		element (`BlockProps`), or props that name a `className`.
+	**/
+	final classed:Bool;
 }
 
 /**
@@ -133,7 +140,12 @@ class InnerBlocksBuilder {
 		final key = positionKey(position);
 		if (!recorded.exists(key)) {
 			recorded.set(key, true);
-			edits.push({attributesClass: attributesClass, view: localView(), position: position});
+			edits.push({
+				attributesClass: attributesClass,
+				view: localView(),
+				position: position,
+				classed: hasClass(blockProps)
+			});
 			if (hasTemplate) {
 				templates.push({attributesClass: attributesClass, entries: entries});
 			}
@@ -150,7 +162,12 @@ class InnerBlocksBuilder {
 		final key = positionKey(position);
 		if (!recorded.exists(key)) {
 			recorded.set(key, true);
-			saves.push({attributesClass: classPath(owner), view: localView(), position: position});
+			saves.push({
+				attributesClass: classPath(owner),
+				view: localView(),
+				position: position,
+				classed: hasClass(blockProps)
+			});
 		}
 		return
 			macro @:pos(position) wordpress.hx.gutenberg.block._internal.NativeUseInnerBlocksProps.save(($blockProps : wordpress.hx.gutenberg.block.BlockElementProps));
@@ -218,6 +235,43 @@ class InnerBlocksBuilder {
 					+ "` shows inner blocks in its edit view, but no save view calls `InnerBlocksProps.save` with its props, "
 					+ "so saving the post drops them",
 					"Spread `InnerBlocksProps.save(props, BlockProps.save({}))` on the element of its save view that holds them", use.position);
+			}
+		}
+		for (block in blocks) {
+			final layout = block.metadata.layoutSupport;
+			if (layout == null) {
+				continue;
+			}
+			if (block.isDynamic) {
+				fail("WPX6145",
+					"`"
+					+ block.name
+					+ "` declares `supports.layout`, but it is a dynamic block, and WordPress puts its layout classes on the first element "
+					+ "that its render function writes, which WordPressHx cannot check against the element that holds its inner blocks",
+					"Declare it with `Blocks.staticBlock`, or remove `layout`", layout);
+			}
+			if (!shown.exists(block.name)) {
+				fail("WPX6144",
+					"`"
+					+ block.name
+					+ "` declares `supports.layout`, which lays out the blocks that a block holds, but no edit view calls "
+					+ "`InnerBlocksProps.edit` with its props, so it holds none",
+					"Spread `InnerBlocksProps.edit(props, BlockProps.edit({}))` on the element of its edit view that holds the blocks, or remove `layout`",
+					layout);
+			}
+			// WordPress gives the layout's classes to the last element with a class before the inner blocks (wp_render_layout_support_flag).
+			for (save in saves) {
+				if (save.attributesClass == block.attributesClass && !block.deprecatedSaves.contains(save.view) && !save.classed) {
+					fail("WPX6146",
+						"`"
+						+ block.name
+						+ "` declares `supports.layout`, but its save view writes the inner blocks in an element without a class, and "
+						+ "WordPress finds the element that gets the layout classes by its class",
+						"Give the element a class, as in `InnerBlocksProps.save(props, {className: \""
+						+ block.name.substr(block.name.indexOf("/") + 1)
+						+ "__items\"})`",
+						save.position);
+				}
 			}
 		}
 		for (block in blocks) {
@@ -564,6 +618,26 @@ class InnerBlocksBuilder {
 	static function renderTakesContent(block:RegisteredBlock):String {
 		final render = block.isDynamic ? renderWithoutContent().get(block.name) : null;
 		return render == null ? "" : ", and take them as a `BlockContent` in `" + functionName(render) + "`";
+	}
+
+	/**
+		Whether the props an `InnerBlocksProps` call spreads give the element
+		a class: `BlockProps.edit` or `.save` always do (the block's generated
+		class name, or the element is the block's own, which WordPress finds
+		first), and an object literal does when it names a non-empty
+		`className`. Other expressions are taken to: their class is not known
+		while compiling.
+	**/
+	static function hasClass(blockProps:Expr):Bool {
+		return switch unwrap(blockProps).expr {
+			case EObjectDecl(fields):
+				Lambda.exists(fields, field -> field.field == "className" && switch field.expr.expr {
+					case EConst(CString(value, _)): value.length > 0;
+					case _: true;
+				});
+			case EBlock([]): false;
+			case _: true;
+		};
 	}
 
 	/** `pack.Class.method` as `Class.method`. */
