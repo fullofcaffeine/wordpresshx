@@ -60,14 +60,20 @@ typedef BlockDraft = {
 	final keywords:Array<String>;
 	final version:Null<String>;
 	final textdomain:String;
-	final parent:Array<String>;
-	final ancestor:Array<String>;
-	final allowedBlocks:Array<String>;
+	final parent:Array<BlockReference>;
+	final ancestor:Array<BlockReference>;
+	final allowedBlocks:Array<BlockReference>;
 	final usesContext:Array<String>;
 	final providesContext:Array<BlockContextProvider>;
 	final supports:Null<JsonValue>;
 	final attributes:Array<BlockAttribute>;
 	final assets:Array<OwnedAsset>;
+	final position:Position;
+}
+
+/** A block named in `parent`, `ancestor` or `allowedBlocks`, where it is written. */
+typedef BlockReference = {
+	final name:String;
 	final position:Position;
 }
 

@@ -248,6 +248,58 @@ class BlockInputs {
 		}
 	}
 
+	static final CORE_BLOCK_NAME = ~/^core\/[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+	static final GIT_OBJECT = ~/^[0-9a-f]{40}$/;
+
+	/**
+		The names of the blocks that WordPress itself registers in the
+		selected profile, in name order, from
+		`profile/<profile>.core-blocks.json`: for `wp70-release`, one entry per
+		`block.json` below `src/wp-includes/blocks` at the WordPress 7.0 tag,
+		with that file's path and Git blob. `CoreBlock` has one value for each.
+	**/
+	public static function coreBlockNames(profileId:String, position:Position):Array<String> {
+		final resource = "wordpress/hx/gutenberg/profile/" + profileId + ".core-blocks.json";
+		final path = try {
+			Context.resolvePath(resource);
+		} catch (_:Exception) {
+			return fail("WPX6130", "no core block list exists for the profile " + profileId, position);
+		}
+		final reader = object(read(path, "WPX6130", "core block list", position), "core block list", "WPX6130", position);
+		try {
+			reader.exact(["schemaVersion", "profileId", "catalogRevision", "source", "blocks"], "WPX6130");
+			if (reader.integer("schemaVersion", "WPX6130") != 1 || reader.string("profileId", "WPX6130") != profileId) {
+				fail("WPX6130", "core block list identity does not match the profile " + profileId, position);
+			}
+			final source = reader.object("source", "WPX6130");
+			source.exact(["repository", "wordpressVersion", "commit", "tree", "directory"], "WPX6130");
+			if (source.string("repository", "WPX6130") != "https://github.com/WordPress/wordpress-develop.git"
+				|| source.string("wordpressVersion", "WPX6130") != "7.0.0"
+				|| source.string("commit", "WPX6130") != "26b68024931348d267b70e2a29910e1320d0094f"
+				|| !GIT_OBJECT.match(source.string("tree", "WPX6130"))
+				|| source.string("directory", "WPX6130") != "src/wp-includes/blocks") {
+				fail("WPX6130", "core block list source drifted from WordPress 7.0", position);
+			}
+			final names:Array<String> = [];
+			for (value in reader.array("blocks", "WPX6130")) {
+				final entry = object(value, "core block", "WPX6130", position);
+				entry.exact(["name", "path", "blob"], "WPX6130");
+				final name = entry.string("name", "WPX6130");
+				final slug = name.substr("core/".length);
+				if (!CORE_BLOCK_NAME.match(name)
+					|| entry.string("path", "WPX6130") != "src/wp-includes/blocks/" + slug + "/block.json"
+					|| !GIT_OBJECT.match(entry.string("blob", "WPX6130"))
+					|| (names.length > 0 && names[names.length - 1] >= name)) {
+					fail("WPX6130", "core block list entries must be valid, unique and in name order: " + name, position);
+				}
+				names.push(name);
+			}
+			return names;
+		} catch (error:JsonReadError) {
+			return fail(error.code, error.message, position);
+		}
+	}
+
 	static function stringSet(values:Array<String>, label:String, position:Position):Map<String, Bool> {
 		final result:Map<String, Bool> = [];
 		for (value in values) {

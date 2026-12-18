@@ -33,6 +33,27 @@ test checks, with expected values written by hand:
   an onLoad function that takes an argument, a private onLoad function, and
   a store entry that names an Int.
 
+The fixture's shop.NestedSite declares blocks that hold blocks: a book whose
+`parent` is the shelf declared after it, a bookmark whose `ancestor` is the
+shelf, a shelf whose `allowedBlocks` is the book, and a rack whose
+`allowedBlocks` are WordPress's paragraph, heading and image blocks (`Image`
+names `core/image` although a class `shop.Image` is imported). The test checks
+each block.json's `parent`, `ancestor` and `allowedBlocks`, and that the edit
+and save views call WordPress's `useInnerBlocksProps(blockProps, options)` and
+`useInnerBlocksProps.save(blockProps)` with the template as WordPress's nested
+`[name, attributes, inner blocks]` arrays, the lock and the orientation as
+their strings (`Unlocked` as `false`), also from a helper that the book's edit
+view calls. The `shop.Nested*` entry points each fail with one positioned
+error: a bare name that is both a plugin block's class and a WordPress block
+(`Quote`, `Group`, `Button`, `List`, `Image`), a block named by string, a class
+that is not a block, an empty or repeated `allowedBlocks`, a block that admits
+or is the `parent` of blocks but shows none, a block that shows inner blocks
+and does not save them, template entries that `allowedBlocks` or `parent` keep
+out, a dynamic block with inner blocks, `Template.block` outside a template or
+with attributes for a WordPress block or of the wrong type, inner blocks for
+props of no particular block or of a class that is no block, an option the call
+does not admit, and an element with the inner blocks and children of its own.
+
 The compiles share one Haxe compile server, as `wphx dev` does.
 """
 
@@ -115,6 +136,121 @@ NEGATIVE_CASES = {
         "browser script that registers the block does not have. Fix: Replace `keep` with a static field or a literal.",
     ),
 }
+
+# Blocks that hold blocks. Each fails where the reference, the call or the template entry is written.
+SIMILAR_CORE_NAMES = ("Quote", "Group", "Button", "List", "Image")
+for name in SIMILAR_CORE_NAMES:
+    lower = name.lower()
+    NEGATIVE_CASES[f"shop.Nested{name}"] = (
+        f"shop/Nested{name}.hx",
+        17,
+        f"WPX6133: `allowedBlocks` entry `{name}` names both WordPress's block `core/{lower}` and this plugin's block "
+        f"`shop/{lower}`, whose class is `shop.blocks.{name}`. Fix: Write `CoreBlock.{name}` for WordPress's block, or "
+        f"`shop.blocks.{name}` for the plugin's.",
+    )
+NEGATIVE_CASES.update(
+    {
+        "shop.NestedString": (
+            "shop/NestedString.hx",
+            18,
+            'WPX6131: `parent` entry `"shop/shelf"` names a block by string. Fix: Write its attributes class, `Shelf`.',
+        ),
+        "shop.NestedUnknown": (
+            "shop/NestedUnknown.hx",
+            15,
+            "WPX6132: `allowedBlocks` entry `Product` names the class `shop.Product`, which is not the attributes class of a "
+            "block that `blocks` of `WordPress.plugin` declares. Fix: Add `Blocks.staticBlock(Product, ...)` to `blocks`, or "
+            "name a block's attributes class, such as `Rack`, or a WordPress block, such as `Paragraph`.",
+        ),
+        "shop.NestedEmpty": (
+            "shop/NestedEmpty.hx",
+            14,
+            "WPX6134: `allowedBlocks` is empty, so no block may be placed in this block. Fix: Name the blocks in "
+            "`allowedBlocks`, or remove it.",
+        ),
+        "shop.NestedTwice": ("shop/NestedTwice.hx", 21, "WPX6134: `allowedBlocks` names `shop/book` twice. Fix: Remove one of them."),
+        # The checks after typing: every block's views are typed by then, helpers included.
+        "shop.NestedNoInnerBlocks": (
+            "shop/NestedNoInnerBlocks.hx",
+            14,
+            "WPX6137: `shop/note` sets `allowedBlocks`, but no edit view calls `InnerBlocksProps.edit` with its props, so it "
+            "holds no blocks. Fix: Spread `InnerBlocksProps.edit(props, BlockProps.edit({}))` on the element of its edit view "
+            "that holds the blocks.",
+        ),
+        "shop.NestedParentPlain": (
+            "shop/NestedParentPlain.hx",
+            16,
+            "WPX6137: `shop/book` names `shop/note` in `parent`, but no edit view calls `InnerBlocksProps.edit` with the props "
+            "of `shop/note`, so the editor never places `shop/book` there. Fix: Spread "
+            "`InnerBlocksProps.edit(props, BlockProps.edit({}))` on an element of the edit view of `Note`.",
+        ),
+        "shop.NestedUnsaved": (
+            "shop/editor/UnsavedViews.hx",
+            13,
+            "WPX6138: `shop/rack` shows inner blocks in its edit view, but no save view calls `InnerBlocksProps.save` with its "
+            "props, so saving the post drops them. Fix: Spread `InnerBlocksProps.save(props, BlockProps.save({}))` on the "
+            "element of its save view that holds them.",
+        ),
+        "shop.NestedTemplateAllowed": (
+            "shop/editor/TemplateNoteViews.hx",
+            14,
+            "WPX6139: WordPressHx requires every block of a template to be one that the editor lets an author insert there: "
+            "the template of `shop/shelf` puts `shop/note` in `shop/shelf`, whose `allowedBlocks` leaves it out. Fix: Add "
+            "`Note` to `allowedBlocks` of `Shelf`, or remove it from the template.",
+        ),
+        "shop.NestedTemplateParent": (
+            "shop/editor/TemplateBookViews.hx",
+            14,
+            "WPX6139: WordPressHx requires every block of a template to be one that the editor lets an author insert there: "
+            "the template of `shop/rack` puts `shop/book` in `shop/rack`, and `parent` of `shop/book` does not name it. Fix: "
+            "Add `Rack` to `parent` of `Book`, or remove it from the template.",
+        ),
+        "shop.NestedDynamic": (
+            "shop/editor/CrateEditor.hx",
+            13,
+            "WPX6140: `shop/crate` is a dynamic block, and WordPressHx does not save the inner blocks of a dynamic block yet. "
+            "Fix: Declare it with `Blocks.staticBlock` to hold inner blocks, or remove `InnerBlocksProps.edit`.",
+        ),
+        "shop.NestedOutside": (
+            "shop/editor/OutsideViews.hx",
+            13,
+            "WPX6136: `Template.block` is outside the `template` of `InnerBlocksProps.edit`, so it places no block. Fix: Move "
+            "it into `InnerBlocksProps.edit(props, BlockProps.edit({}), {template: [...]})`.",
+        ),
+        "shop.NestedCoreAttributes": (
+            "shop/editor/CoreAttributesViews.hx",
+            14,
+            "WPX6136: `Template.block` gives attributes to WordPress's block `core/paragraph`, whose attributes WordPressHx "
+            "does not type yet. Fix: Remove the attributes, as in `Template.block(Paragraph)`.",
+        ),
+        "shop.NestedAttributeType": ("shop/editor/AttributeTypeViews.hx", 14, "WPX6103: attribute title expects String, found Int."),
+        "shop.NestedGeneric": (
+            "shop/editor/GenericViews.hx",
+            17,
+            "WPX6135: `InnerBlocksProps.edit` takes the edit props of one block, but this call has "
+            "`wordpress.hx.gutenberg.block.EditProps<body.Attributes>`, whose block the compiler cannot tell. Fix: Pass the "
+            "`props` that the block's edit view receives.",
+        ),
+        "shop.NestedOption": (
+            "shop/editor/OptionViews.hx",
+            14,
+            "WPX6135: `InnerBlocksProps.edit` has no option `allowedBlocks`: the blocks that a block admits are part of its "
+            "declaration. Fix: Set `allowedBlocks` in the block's declaration in `WordPress.plugin`, which writes it to "
+            "`block.json` for the inserter.",
+        ),
+        "shop.NestedChildren": (
+            "shop/editor/ChildrenViews.hx",
+            13,
+            "WPX3231: <div> takes its children from a spread, and nested children would replace them; remove the nested children.",
+        ),
+        "shop.NestedNotBlock": (
+            "shop/editor/StrayViews.hx",
+            17,
+            "WPX6141: `InnerBlocksProps.edit` takes the props of `shop.editor.Shelf`, which is not the attributes class of a "
+            "block of this plugin. Fix: Pass the `props` of the block's edit view.",
+        ),
+    }
+)
 
 EXTENSIONS_CASES = {
     "shop.SiteSidebarViewType",
@@ -246,6 +382,77 @@ def check_positive(haxe: str, port: int, api: Path, scratch: Path) -> dict[str, 
     return {"registrations": registrations, "emittedModules": len(emitted), "extensions": check_extensions(haxe, port, api, scratch)}
 
 
+def method_body(module: str, method: str) -> list[str]:
+    """The statements of one static method of an emitted TSX module, without indentation."""
+    start = module.index(f"\tstatic {method}(")
+    body = module[module.index("{\n", start) + 2 : module.index("\n\t}\n", start)]
+    return [line.strip() for line in body.splitlines()]
+
+
+def check_nested(haxe: str, port: int, api: Path, scratch: Path) -> dict[str, object]:
+    """shop.NestedSite: block.json relations, and the views' useInnerBlocksProps calls, against hand-written expectations."""
+    output = scratch / "nested"
+    result = compile_entry(haxe, port, "shop.NestedSite", api, output)
+    if result.returncode != 0:
+        raise SystemExit(f"the nested fixture's editor compile failed:\n{result.stderr}")
+    tsx = output / "tsx"
+    entry = (tsx / "wordpresshx/EditorEntry.tsx").read_text(encoding="utf-8")
+    main = entry[entry.index("static main(): void {") : entry.index("static get __name__()")]
+    statements = [line.strip() for line in main.splitlines()[1:] if line.strip() not in ("", "}")]
+    expected_statements = [
+        f'registerBlockType("shop/{name}", {{"edit": {views}.edit, "save": {views}.save, "deprecated": []}});'
+        for name, views in (("book", "BookViews"), ("bookmark", "BookmarkViews"), ("shelf", "ShelfViews"), ("rack", "RackViews"))
+    ]
+    if statements != expected_statements:
+        raise SystemExit("the nested block script's main differs:\n" + "\n".join(statements))
+    # block.json's relations: the attributes classes as block names, the declared shelf before its declaration,
+    # and WordPress's blocks by their core names, in the order written.
+    expected_relations = {
+        "book": {"parent": ["shop/shelf"]},
+        "bookmark": {"ancestor": ["shop/shelf"]},
+        "shelf": {"allowedBlocks": ["shop/book"]},
+        "rack": {"allowedBlocks": ["core/paragraph", "core/heading", "core/image"]},
+    }
+    for directory, relations in expected_relations.items():
+        metadata = json.loads((output / "metadata/blocks" / directory / "block.json").read_text(encoding="utf-8"))
+        found = {key: metadata[key] for key in ("parent", "ancestor", "allowedBlocks") if key in metadata}
+        if found != relations:
+            raise SystemExit(f"block.json of shop/{directory} has the relations {found}, expected {relations}")
+    # The views call WordPress's hook with the props they spread, and the options as WordPress reads them: each
+    # template entry is [name, attributes, inner blocks], Insert is "insert", Unlocked is false. The names `tmp`
+    # and `thisN` are Genes's locals, which hold the useBlockProps result and each entry in order.
+    shelf = (tsx / "shop/editor/ShelfViews.tsx").read_text(encoding="utf-8")
+    if not shelf.startswith('import {useBlockProps, useInnerBlocksProps} from "@wordpress/block-editor"\n'):
+        raise SystemExit(f"ShelfViews does not import useInnerBlocksProps from @wordpress/block-editor:\n{shelf}")
+    expected_bodies = {
+        ("ShelfViews", "edit"): [
+            'const tmp: BlockElementProps = useBlockProps({"className": "shelf"});',
+            'const this1: unknown[] = ["shop/book", {"title": "First"}, []];',
+            'const this2: unknown[] = ["shop/bookmark", {"page": 12}, []];',
+            'const this3: unknown[] = ["core/paragraph", {}, []];',
+            'const this4: unknown[] = ["shop/book", {"title": "Second", "pages": 250}, [this2, this3]];',
+            'return <ul {...useInnerBlocksProps(tmp, {"template": [this1, this4], "templateLock": "insert", "orientation": "horizontal"})} />;',
+        ],
+        ("ShelfViews", "save"): ['return <ul {...useInnerBlocksProps.save(useBlockProps.save({"className": "shelf"}))} />;'],
+        ("BookParts", "body"): ['return <div {...useInnerBlocksProps({"className": "book__body"}, {})} />;'],
+        ("BookViews", "save"): [
+            'return <li {...useBlockProps.save({"className": "book"})}><h3>{props.attributes.title}</h3>'
+            '<div {...useInnerBlocksProps.save({"className": "book__body"})} /></li>;'
+        ],
+        ("RackViews", "edit"): [
+            'const tmp: BlockElementProps = useBlockProps({"className": "rack"});',
+            'const this1: unknown[] = ["core/heading", {}, []];',
+            'const this2: unknown[] = ["core/paragraph", {}, []];',
+            'return <div {...useInnerBlocksProps(tmp, {"template": [this1, this2], "templateLock": false})} />;',
+        ],
+    }
+    for (module, method), expected in expected_bodies.items():
+        body = method_body((tsx / f"shop/editor/{module}.tsx").read_text(encoding="utf-8"), method)
+        if body != expected:
+            raise SystemExit(f"{module}.{method} differs:\n" + "\n".join(body))
+    return {"blocks": len(expected_relations), "views": len(expected_bodies)}
+
+
 def check_extensions(haxe: str, port: int, api: Path, scratch: Path) -> int:
     """The editor extensions script's compile of the same Site.hx runs only the editor entries."""
     output = scratch / "positive-extensions"
@@ -313,6 +520,7 @@ def main() -> None:
                 time.sleep(0.1)
             started = time.monotonic()
             positive = check_positive(haxe, port, api, scratch)
+            positive["nested"] = check_nested(haxe, port, api, scratch)
             for entry_point in NEGATIVE_CASES:
                 check_negative(haxe, port, api, scratch, entry_point)
             seconds = round(time.monotonic() - started, 1)

@@ -284,6 +284,16 @@ class StaticBlockBuilder {
 			return;
 		}
 		callbackInstalled = true;
+		// After typing, every edit and save view has run its InnerBlocksProps calls.
+		Context.onAfterTyping(_ -> InnerBlocksBuilder.check([
+			for (plan in plans)
+				{
+					name: plan.name,
+					attributesClass: plan.attributesClass,
+					isDynamic: plan.isDynamic,
+					metadata: plan.metadata
+				}
+		]));
 		Context.onAfterGenerate(emitPlan);
 	}
 

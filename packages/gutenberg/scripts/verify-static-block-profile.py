@@ -149,6 +149,15 @@ def main() -> None:
         entry for entry in editor_components if entry["tag"] == "ToggleControl"
     ]
 
+    # useInnerBlocksProps, and its .save, behind InnerBlocksProps.edit and .save:
+    # packages/block-editor/src/components/index.js at the pinned Gutenberg commit
+    # exports it from ./inner-blocks, whose index.js defines it and sets
+    # useInnerBlocksProps.save to getInnerBlocksProps of @wordpress/blocks.
+    block_editor_api = next(entry for entry in profile["apis"] if entry["request"] == "@wordpress/block-editor")
+    assert block_editor_api["exports"] == ["PlainText", "useBlockProps", "useInnerBlocksProps"]
+    assert block_editor_api["source"]["useInnerBlocksPropsPath"] == "packages/block-editor/src/components/inner-blocks/index.js"
+    assert block_editor_api["source"]["useInnerBlocksPropsBlob"] == "58faf9f9a34e1a523461cb75007e9c02ea9e226f"
+
     capabilities = profile["admittedCapabilities"]
     assert isinstance(capabilities, list)
     assert all(entry["classification"] == "public" for entry in capabilities)
@@ -156,6 +165,9 @@ def main() -> None:
     assert [entry["capabilityId"] for entry in capabilities] == sorted(
         entry["capabilityId"] for entry in capabilities
     )
+    assert "gutenberg.export.@wordpress/block-editor.useInnerBlocksProps" in [
+        entry["capabilityId"] for entry in capabilities
+    ]
     assert profile["mappings"] == [
         {"request": "@wordpress/block-editor", "handle": "wp-block-editor"},
         {"request": "@wordpress/blocks", "handle": "wp-blocks"},

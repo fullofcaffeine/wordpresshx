@@ -1,0 +1,482 @@
+package wordpress.hx.gutenberg.block._internal;
+
+#if macro
+import haxe.macro.Context;
+import haxe.macro.Expr;
+import haxe.macro.ExprTools;
+import haxe.macro.Type;
+import haxe.macro.TypeTools;
+import wordpress.hx.gutenberg.block._internal.BlockModel.BlockDraft;
+import wordpress.hx.gutenberg.block._internal.BlockModel.BlockReference;
+
+/** One `InnerBlocksProps.edit` or `InnerBlocksProps.save` call, by the attributes class of the props it takes. */
+private typedef InnerBlocksUse = {
+	final attributesClass:String;
+	final position:Position;
+}
+
+/** One `Template.block` entry: the block it names, and the entries it holds. */
+private typedef TemplateEntry = {
+	final name:String;
+	final classPath:Null<String>;
+	final position:Position;
+	final children:Array<TemplateEntry>;
+}
+
+/** The template of one `InnerBlocksProps.edit` call. */
+private typedef ContainerTemplate = {
+	final attributesClass:String;
+	final entries:Array<TemplateEntry>;
+}
+
+/** A block that the editor compile registers, as the checks after typing read it. */
+typedef RegisteredBlock = {
+	final name:String;
+	final attributesClass:String;
+	final isDynamic:Bool;
+	final metadata:BlockDraft;
+}
+
+/** The container a template entry is placed in: a block of the plugin, or a WordPress block, whose rules are not known here. */
+private typedef Container = {
+	final name:String;
+	final block:Null<RegisteredBlock>;
+}
+
+/**
+	`InnerBlocksProps.edit`, `InnerBlocksProps.save` and their templates.
+	Each call checks what it can see itself, emits WordPress's
+	`useInnerBlocksProps` call, and records which block it serves; after
+	typing, `check` compares the records with the blocks the compile
+	registers: a block that holds others must show them in its edit view
+	and save them, and a template may only hold blocks that the editor lets
+	an author insert there.
+**/
+class InnerBlocksBuilder {
+	static final OPTIONS = ["template", "templateLock", "orientation"];
+
+	/*
+		One compile's records. A compile server resets only statics that have
+		an initializer, so each has one. HXX types a spread twice, so a call
+		is recorded once by its position.
+	 */
+	static var edits:Array<InnerBlocksUse> = [];
+	static var saves:Array<InnerBlocksUse> = [];
+	static var templates:Array<ContainerTemplate> = [];
+	static var recorded:Map<String, Bool> = [];
+
+	public static function edit(props:Expr, blockProps:Expr, options:Null<Expr>):Expr {
+		final position = Context.currentPos();
+		final owner = propsOwner(props, "EditProps", "InnerBlocksProps.edit", "edit");
+		final attributesClass = classPath(owner);
+		final fields:Array<ObjectField> = [];
+		final entries:Array<TemplateEntry> = [];
+		var hasTemplate = false;
+		if (options != null && !isNullLiteral(options)) {
+			final written = switch options.expr {
+				case EObjectDecl(written): written;
+				case _: fail("WPX6135", "The options of `InnerBlocksProps.edit` are `" + ExprTools.toString(options) + "`, not an object literal",
+						"Write them in the call, as `{template: [...], templateLock: All, orientation: Horizontal}`", options.pos);
+			};
+			final seen:Map<String, Bool> = [];
+			for (field in written) {
+				if (field.field == "allowedBlocks") {
+					fail("WPX6135", "`InnerBlocksProps.edit` has no option `allowedBlocks`: the blocks that a block admits are part of its declaration",
+						"Set `allowedBlocks` in the block's declaration in `WordPress.plugin`, which writes it to `block.json` for the inserter",
+						field.expr.pos);
+				}
+				if (!OPTIONS.contains(field.field)) {
+					fail("WPX6135", "`InnerBlocksProps.edit` has no option `" + field.field + "`", "Use `template`, `templateLock` or `orientation`",
+						field.expr.pos);
+				}
+				if (seen.exists(field.field)) {
+					fail("WPX6135", "`InnerBlocksProps.edit` sets `" + field.field + "` twice", "Remove one of them", field.expr.pos);
+				}
+				seen.set(field.field, true);
+				final value = field.expr;
+				switch field.field {
+					case "template":
+						hasTemplate = true;
+						final natives:Array<Expr> = [];
+						for (item in templateItems(value, "`template`")) {
+							final built = templateEntry(item);
+							natives.push(built.native);
+							entries.push(built.entry);
+						}
+						fields.push({field: "template", expr: {expr: EArrayDecl(natives), pos: value.pos}});
+					case "templateLock":
+						fields.push({field: "templateLock", expr: macro @:pos(value.pos) ($value : wordpress.hx.gutenberg.block.TemplateLock)});
+					case _:
+						fields.push({field: "orientation", expr: macro @:pos(value.pos) ($value : wordpress.hx.gutenberg.block.Orientation)});
+				}
+			}
+		}
+		final key = positionKey(position);
+		if (!recorded.exists(key)) {
+			recorded.set(key, true);
+			edits.push({attributesClass: attributesClass, position: position});
+			if (hasTemplate) {
+				templates.push({attributesClass: attributesClass, entries: entries});
+			}
+		}
+		final object:Expr = {expr: EObjectDecl(fields), pos: options == null ? position : options.pos};
+		return
+			macro @:pos(position) wordpress.hx.gutenberg.block._internal.NativeUseInnerBlocksProps.edit(($blockProps : wordpress.hx.gutenberg.block.BlockElementProps),
+				($object : wordpress.hx.gutenberg.block._internal.InnerBlocksOptions));
+	}
+
+	public static function save(props:Expr, blockProps:Expr):Expr {
+		final position = Context.currentPos();
+		final owner = propsOwner(props, "SaveProps", "InnerBlocksProps.save", "save");
+		final key = positionKey(position);
+		if (!recorded.exists(key)) {
+			recorded.set(key, true);
+			saves.push({attributesClass: classPath(owner), position: position});
+		}
+		return
+			macro @:pos(position) wordpress.hx.gutenberg.block._internal.NativeUseInnerBlocksProps.save(($blockProps : wordpress.hx.gutenberg.block.BlockElementProps));
+	}
+
+	/** `Template.block` typed by itself: outside a template, where it describes no block. */
+	public static function entryOutsideTemplate(position:Position):Expr {
+		if (Context.defined("display")) {
+			return macro @:pos(position) null;
+		}
+		return fail("WPX6136", "`Template.block` is outside the `template` of `InnerBlocksProps.edit`, so it places no block",
+			"Move it into `InnerBlocksProps.edit(props, BlockProps.edit({}), {template: [...]})`", position);
+	}
+
+	/**
+		After typing, in the compile that registers the blocks: every block
+		that holds others shows them in its edit view and saves them, and
+		every template holds only blocks that the editor lets an author
+		insert there. Nothing runs in a display request.
+	**/
+	public static function check(blocks:Array<RegisteredBlock>):Void {
+		if (Context.defined("display")) {
+			return;
+		}
+		final byClass = [for (block in blocks) block.attributesClass => block];
+		final byName = [for (block in blocks) block.name => block];
+		final shown = new Map<String, InnerBlocksUse>();
+		for (use in edits) {
+			final block = byClass.get(use.attributesClass);
+			if (block == null) {
+				fail("WPX6141",
+					"`InnerBlocksProps.edit` takes the props of `" + use.attributesClass + "`, which is not the attributes class of a block of this plugin",
+					"Pass the `props` of the block's edit view", use.position);
+			}
+			if (block.isDynamic) {
+				fail("WPX6140", "`" + block.name + "` is a dynamic block, and WordPressHx does not save the inner blocks of a dynamic block yet",
+					"Declare it with `Blocks.staticBlock` to hold inner blocks, or remove `InnerBlocksProps.edit`", use.position);
+			}
+			if (!shown.exists(block.name)) {
+				shown.set(block.name, use);
+			}
+		}
+		final saved = [for (use in saves) use.attributesClass => true];
+		for (block in blocks) {
+			final use = shown.get(block.name);
+			if (use != null && !saved.exists(block.attributesClass)) {
+				fail("WPX6138",
+					"`"
+					+ block.name
+					+ "` shows inner blocks in its edit view, but no save view calls `InnerBlocksProps.save` with its props, "
+					+ "so saving the post drops them",
+					"Spread `InnerBlocksProps.save(props, BlockProps.save({}))` on the element of its save view that holds them", use.position);
+			}
+		}
+		for (block in blocks) {
+			final allowed = block.metadata.allowedBlocks;
+			if (allowed.length > 0 && !shown.exists(block.name)) {
+				if (block.isDynamic) {
+					fail("WPX6140",
+						"`"
+						+ block.name
+						+ "` sets `allowedBlocks`, but it is a dynamic block, and WordPressHx does not save the inner blocks "
+						+ "of a dynamic block yet",
+						"Declare it with `Blocks.staticBlock` to hold inner blocks, or remove `allowedBlocks`", allowed[0].position);
+				}
+				fail("WPX6137",
+					"`" + block.name + "` sets `allowedBlocks`, but no edit view calls `InnerBlocksProps.edit` with its props, so it holds no blocks",
+					"Spread `InnerBlocksProps.edit(props, BlockProps.edit({}))` on the element of its edit view that holds the blocks", allowed[0].position);
+			}
+			for (relation in ["parent", "ancestor"]) {
+				for (reference in (relation == "parent" ? block.metadata.parent : block.metadata.ancestor)) {
+					final container = byName.get(reference.name);
+					if (container == null || shown.exists(container.name)) {
+						continue;
+					}
+					if (container.isDynamic) {
+						fail("WPX6140",
+							"`"
+							+ block.name
+							+ "` names `"
+							+ container.name
+							+ "` in `"
+							+ relation
+							+ "`, but `"
+							+ container.name
+							+ "` is a dynamic block, and WordPressHx does not save the inner blocks of a dynamic block yet",
+							"Declare `"
+							+ simpleName(container.attributesClass)
+							+ "` with `Blocks.staticBlock`, or remove it from `"
+							+ relation
+							+ "`",
+							reference.position);
+					}
+					fail("WPX6137",
+						"`"
+						+ block.name
+						+ "` names `"
+						+ container.name
+						+ "` in `"
+						+ relation
+						+ "`, but no edit view calls `InnerBlocksProps.edit` with the props of `"
+						+ container.name
+						+ "`, so the editor never places `"
+						+ block.name
+						+ "` there",
+						"Spread `InnerBlocksProps.edit(props, BlockProps.edit({}))` on an element of the edit view of `"
+						+ simpleName(container.attributesClass)
+						+ "`",
+						reference.position);
+				}
+			}
+		}
+		for (template in templates) {
+			final owner = byClass.get(template.attributesClass);
+			if (owner == null) {
+				continue;
+			}
+			checkEntries(owner.name, {name: owner.name, block: owner}, template.entries, byName, shown);
+		}
+	}
+
+	/**
+		WordPress lets an author insert a block where the container's
+		`allowedBlocks` names it, or where the block's `parent` names the
+		container, or, when neither list is set, anywhere
+		(`canInsertBlockTypeUnmemoized` in the block editor's store). A
+		template entry follows the same rule here; a WordPress block's own
+		lists are not known, so only the plugin's lists count. `ancestor` is
+		not checked: the blocks around the template's block are not known.
+	**/
+	static function checkEntries(root:String, container:Container, entries:Array<TemplateEntry>, byName:Map<String, RegisteredBlock>,
+			shown:Map<String, InnerBlocksUse>):Void {
+		final rule = "WordPressHx requires every block of a template to be one that the editor lets an author insert there: the template of `"
+			+ root
+			+ "` puts `";
+		for (entry in entries) {
+			final block = entry.classPath == null ? null : byName.get(entry.name);
+			final allowed = container.block == null
+				|| container.block.metadata.allowedBlocks.length == 0 ? null : names(container.block.metadata.allowedBlocks);
+			final parents = block == null || block.metadata.parent.length == 0 ? null : names(block.metadata.parent);
+			final admitted = (allowed == null && parents == null)
+				|| (allowed != null && allowed.contains(entry.name))
+				|| (parents != null && parents.contains(container.name));
+			if (!admitted) {
+				final written = BlockReferences.writtenName(entry.name);
+				if (allowed != null) {
+					fail("WPX6139", rule
+						+ entry.name
+						+ "` in `"
+						+ container.name
+						+ "`, whose `allowedBlocks` leaves it out",
+						"Add `"
+						+ written
+						+ "` to `allowedBlocks` of `"
+						+ BlockReferences.writtenName(container.name)
+						+ "`, or remove it from the template",
+						entry.position);
+				}
+				fail("WPX6139", rule
+					+ entry.name
+					+ "` in `"
+					+ container.name
+					+ "`, and `parent` of `"
+					+ entry.name
+					+ "` does not name it",
+					"Add `"
+					+ BlockReferences.writtenName(container.name)
+					+ "` to `parent` of `"
+					+ written
+					+ "`, or remove it from the template",
+					entry.position);
+			}
+			if (entry.children.length > 0) {
+				if (block != null && !shown.exists(block.name)) {
+					fail("WPX6139",
+						"The template of `"
+						+ root
+						+ "` gives `"
+						+ entry.name
+						+ "` blocks of its own, but no edit view calls `InnerBlocksProps.edit` with the props of `"
+						+ entry.name
+						+ "`",
+						"Spread `InnerBlocksProps.edit(props, BlockProps.edit({}))` on an element of the edit view of `"
+						+ simpleName(block.attributesClass)
+						+ "`, or remove the inner entries",
+						entry.position);
+				}
+				checkEntries(root, {name: entry.name, block: block}, entry.children, byName, shown);
+			}
+		}
+	}
+
+	/** The entries of a `template` or of an entry's inner blocks: an array literal written in the call. */
+	static function templateItems(expression:Expr, subject:String):Array<Expr> {
+		return switch unwrap(expression).expr {
+			case EArrayDecl(values): values;
+			case _: fail("WPX6136", subject + " is `" + ExprTools.toString(expression) + "`, not an array literal",
+					"Write the blocks in the call, as `[Template.block(Card)]`", expression.pos);
+		};
+	}
+
+	/** `Template.block(reference, ?attributes, ?children)`, as written, and WordPress's template entry for it. */
+	static function templateEntry(expression:Expr):{final native:Expr; final entry:TemplateEntry;} {
+		final arguments = switch unwrap(expression).expr {
+			case ECall({expr: EField(owner, "block")}, arguments) if (isTemplateClass(owner)): arguments;
+			case _: fail("WPX6136", "The template entry `" + ExprTools.toString(expression) + "` is not a `Template.block` call",
+					"Write each entry as `Template.block(Card, {title: \"First\"})`", expression.pos);
+		};
+		if (arguments.length == 0 || arguments.length > 3) {
+			fail("WPX6136", "`Template.block` takes a block, its attributes and its inner blocks; this call has " + arguments.length + " arguments",
+				"Write `Template.block(Card)`, `Template.block(Card, {title: \"First\"})` or `Template.block(Card, {}, [...])`", expression.pos);
+		}
+		final resolved = BlockReferences.resolve(arguments[0], "The template block");
+		var attributes:Expr = macro @:pos(expression.pos) {};
+		if (arguments.length > 1 && !isNullLiteral(arguments[1])) {
+			final written = arguments[1];
+			final values = switch written.expr {
+				case EObjectDecl(values): values;
+				case _: fail("WPX6136", "The attributes of `Template.block` are `" + ExprTools.toString(written) + "`, not an object literal",
+						"Write them in the call, as `{title: \"First\"}`", written.pos);
+			};
+			final classPath = resolved.classPath;
+			if (classPath == null) {
+				if (values.length > 0) {
+					fail("WPX6136",
+						"`Template.block` gives attributes to WordPress's block `"
+						+ resolved.name
+						+ "`, whose attributes WordPressHx does not type yet",
+						"Remove the attributes, as in `Template.block("
+						+ BlockReferences.writtenName(resolved.name)
+						+ ")`", written.pos);
+				}
+			} else {
+				final owner = switch Context.getType(classPath) {
+					case TInst(reference, _): reference.get();
+					case _: fail("WPX6136", "`" + classPath + "` is not a class", "Name a block's attributes class", arguments[0].pos);
+				};
+				attributes = {
+					expr: EObjectDecl([
+						for (value in values)
+							{
+								field: value.field,
+								expr: EditAttributesBuilder.checkValue(EditAttributesBuilder.classField(owner, value.field, value.expr.pos), value.expr,
+									"Template.block"),
+								quotes: value.quotes
+							}
+					]),
+					pos: written.pos
+				};
+			}
+		}
+		final natives:Array<Expr> = [];
+		final children:Array<TemplateEntry> = [];
+		if (arguments.length > 2 && !isNullLiteral(arguments[2])) {
+			for (item in templateItems(arguments[2], "The inner blocks of `Template.block`")) {
+				final built = templateEntry(item);
+				natives.push(built.native);
+				children.push(built.entry);
+			}
+		}
+		final childArray:Expr = {expr: EArrayDecl(natives), pos: arguments.length > 2 ? arguments[2].pos : expression.pos};
+		final name = resolved.name;
+		return {
+			native: macro @:pos(expression.pos) @:privateAccess wordpress.hx.gutenberg.block._internal.TemplateBlock.of($v{name}, $attributes, $childArray),
+			entry: {
+				name: name,
+				classPath: resolved.classPath,
+				position: arguments[0].pos,
+				children: children
+			}
+		};
+	}
+
+	static function isTemplateClass(owner:Expr):Bool {
+		final typed = try {
+			Context.typeExpr(owner);
+		} catch (_:Error) {
+			return false;
+		};
+		return switch typed.expr {
+			case TTypeExpr(TClassDecl(reference)): final type = reference.get(); type.module == "wordpress.hx.gutenberg.block.Template" && type.name == "Template";
+			case _: false;
+		};
+	}
+
+	/** The attributes class of `EditProps<Attributes>` or `SaveProps<Attributes>`: one block's, not a type parameter's. */
+	static function propsOwner(props:Expr, propsName:String, label:String, view:String):ClassType {
+		final type = Context.follow(Context.typeof(props));
+		final found = TypeTools.toString(type);
+		final fix = "Pass the `props` that the block's " + view + " view receives";
+		return switch type {
+			case TInst(reference, [parameter]) if (reference.get().module == "wordpress.hx.gutenberg.block." + propsName):
+				switch Context.follow(parameter) {
+					case TInst(attributes, []) if (attributes.get().kind.match(KNormal)):
+						attributes.get();
+					case _:
+						fail("WPX6135",
+							"`"
+							+ label
+							+ "` takes the "
+							+ view
+							+ " props of one block, but this call has `"
+							+ found
+							+ "`, whose block the compiler cannot tell",
+							fix, props.pos);
+				}
+			case _:
+				fail("WPX6135", "`" + label + "` takes `" + propsName + "<Attributes>` first, found `" + found + "`", fix, props.pos);
+		};
+	}
+
+	static function names(references:Array<BlockReference>):Array<String> {
+		return [for (reference in references) reference.name];
+	}
+
+	static function classPath(owner:ClassType):String {
+		return owner.pack.concat([owner.name]).join(".");
+	}
+
+	static function simpleName(classPath:String):String {
+		return classPath.substr(classPath.lastIndexOf(".") + 1);
+	}
+
+	static function isNullLiteral(expression:Expr):Bool {
+		return switch expression.expr {
+			case EConst(CIdent("null")): true;
+			case _: false;
+		};
+	}
+
+	static function unwrap(expression:Expr):Expr {
+		return switch expression.expr {
+			case EParenthesis(inner) | EMeta(_, inner): unwrap(inner);
+			case _: expression;
+		};
+	}
+
+	static function positionKey(position:Position):String {
+		final infos = Context.getPosInfos(position);
+		return infos.file + ":" + infos.min + ":" + infos.max;
+	}
+
+	static function fail<T>(code:String, problem:String, fix:String, position:Position):T {
+		Context.error(code + ": " + problem + ". Fix: " + fix + ".", position);
+		throw "unreachable";
+	}
+}
+#end

@@ -3,6 +3,7 @@ package wordpress.hx.gutenberg.block._internal;
 #if macro
 import haxe.macro.Context;
 import haxe.macro.Expr;
+import haxe.macro.ExprTools;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
 import wordpress.hx.build._internal.JsonValue;
@@ -12,6 +13,7 @@ import wordpress.hx.gutenberg.block._internal.BlockModel.BlockAttribute;
 import wordpress.hx.gutenberg.block._internal.BlockModel.BlockContextProvider;
 import wordpress.hx.gutenberg.block._internal.BlockModel.BlockProfile;
 import wordpress.hx.gutenberg.block._internal.BlockModel.BlockDraft;
+import wordpress.hx.gutenberg.block._internal.BlockModel.BlockReference;
 import wordpress.hx.gutenberg.block._internal.BlockModel.BlockSession;
 import wordpress.hx.gutenberg.block._internal.BlockModel.OwnedAsset;
 
@@ -235,9 +237,9 @@ class BlockOptions {
 			fail("WPX6024", "block textdomain must be a lowercase slug", fields.exists("textdomain") ? fields.get("textdomain").pos : fields.get("name").pos);
 		}
 
-		final parent = optionalBlockNames(fields, "parent");
-		final ancestor = optionalBlockNames(fields, "ancestor");
-		final allowedBlocks = optionalBlockNames(fields, "allowedBlocks");
+		final parent = optionalReferences(fields, "parent");
+		final ancestor = optionalReferences(fields, "ancestor");
+		final allowedBlocks = optionalReferences(fields, "allowedBlocks");
 		final usesContext = fields.exists("usesContext") ? contextNames(fields.get("usesContext"), "usesContext") : [];
 		final providesContext = fields.exists("providesContext") ? contextProviders(fields.get("providesContext"), attributes) : [];
 		final supports = fields.exists("supports") ? supportsValue(profile, fields.get("supports")) : null;
@@ -313,17 +315,51 @@ class BlockOptions {
 		};
 	}
 
-	static function optionalBlockNames(fields:Map<String, Expr>, name:String):Array<String> {
-		if (!fields.exists(name)) {
+	/**
+		`parent`, `ancestor` or `allowedBlocks`: an array literal of block
+		references (`BlockReferences.resolve`), each a block's attributes
+		class or a `CoreBlock` value, as the block names WordPress reads. The
+		list names each block once and is not empty: an empty `parent` or
+		`ancestor` would let the block in nowhere, and an empty
+		`allowedBlocks` would let nothing in.
+	**/
+	static function optionalReferences(fields:Map<String, Expr>, name:String):Array<BlockReference> {
+		final expression = fields.get(name);
+		if (expression == null) {
 			return [];
 		}
-		final values = stringArray(fields.get(name), "WPX6028", name);
-		for (value in values) {
-			if (!BlockInputs.isBlockName(value)) {
-				fail("WPX6028", name + " contains an invalid block name " + value, fields.get(name).pos);
-			}
+		final entries = switch expression.expr {
+			case EArrayDecl(values): values;
+			case _: fail("WPX6134",
+					"`"
+					+ name
+					+ "` is `"
+					+ ExprTools.toString(expression)
+					+ "`, not an array literal. Fix: Write `"
+					+ name
+					+ ": [...]` with the blocks it names.",
+					expression.pos);
+		};
+		if (entries.length == 0) {
+			fail("WPX6134",
+				"`"
+				+ name
+				+ "` is empty, so "
+				+ (name == "allowedBlocks" ? "no block may be placed in this block" : "this block may be placed nowhere")
+				+ ". Fix: Name the blocks in `"
+				+ name
+				+ "`, or remove it.",
+				expression.pos);
 		}
-		return values;
+		final references:Array<BlockReference> = [];
+		for (entry in entries) {
+			final resolved = BlockReferences.resolve(entry, "`" + name + "` entry");
+			if (Lambda.exists(references, reference -> reference.name == resolved.name) && resolved.name != "") {
+				fail("WPX6134", "`" + name + "` names `" + resolved.name + "` twice. Fix: Remove one of them.", entry.pos);
+			}
+			references.push({name: resolved.name, position: entry.pos});
+		}
+		return references;
 	}
 
 	/**

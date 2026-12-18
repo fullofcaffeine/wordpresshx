@@ -2040,6 +2040,9 @@ final class WordPress {
 					if (field.field == "postTypes") {
 						readEditorPostTypeNames(field.expr);
 					}
+					if (field.field == "blocks") {
+						declareEditorBlocks(field.expr);
+					}
 				}
 				// The block script and the editor extensions script are two compiles: each reads only its own list.
 				final list = isExtensionsCompile() ? "editor" : "blocks";
@@ -2051,6 +2054,63 @@ final class WordPress {
 			case _:
 		}
 		return definition;
+	}
+
+	/**
+		Give the Gutenberg block builder the name of every block of `blocks`,
+		by its attributes class (`BlockReferences.declare`), before any block
+		is typed: a block reference in `parent`, `ancestor` or
+		`allowedBlocks`, or in the `template` of a view, may name a block that
+		the list declares later. Each name is the `name` literal or the name
+		that `blockName` derives. Every editor compile reads them, as views
+		with templates may be typed in each. An entry that does not type yet
+		is left out, and `collectBlock` reports it; so is one whose class is
+		under a display request's cursor.
+	**/
+	static function declareEditorBlocks(expression:Expr):Void {
+		final entries = switch unwrapped(expression).expr {
+			case EArrayDecl(values): values;
+			case _: return;
+		};
+		final slug = Context.definedValue("wordpress-hx-project-id");
+		final pairs:Array<Expr> = [];
+		for (entry in entries) {
+			final arguments = switch unwrapped(entry).expr {
+				case ECall({expr: EField(_, "dynamicBlock" | "staticBlock")}, arguments) if (arguments.length > 0): arguments;
+				case _: continue;
+			};
+			final attributes = arguments[0];
+			if (attributes.expr.match(EDisplay(_, _))) {
+				continue;
+			}
+			final owner = try {
+				switch unwrap(Context.typeExpr(attributes)).expr {
+					case TTypeExpr(TClassDecl(reference)): reference.get();
+					case _: null;
+				}
+			} catch (_:Error) {
+				null;
+			};
+			if (owner == null) {
+				continue;
+			}
+			var name = slug == null ? null : slug + "/" + PluginPlanRules.blockSlug(owner.name);
+			switch arguments.length > 1 ? arguments[1].expr : null {
+				case EObjectDecl(fields):
+					for (field in fields) {
+						switch [field.field, field.expr.expr] {
+							case ["name", EConst(CString(value, _))]: name = value;
+							case _:
+						}
+					}
+				case _:
+			}
+			if (name != null) {
+				pairs.push(macro [$v{owner.pack.concat([owner.name]).join(".")}, $v{name}]);
+			}
+		}
+		final declared:Expr = {expr: EArrayDecl(pairs), pos: expression.pos};
+		Context.typeExpr(macro wordpress.hx.gutenberg.block._internal.BlockReferences.declare($declared));
 	}
 
 	/**

@@ -1,0 +1,54 @@
+package shop;
+
+import shop.Image;
+import shop.editor.Book;
+import shop.editor.BookViews;
+import shop.editor.Bookmark;
+import shop.editor.BookmarkViews;
+import shop.editor.Rack;
+import shop.editor.RackViews;
+import shop.editor.Shelf;
+import shop.editor.ShelfViews;
+import wordpresshx.WordPress;
+
+/**
+	Blocks that hold blocks. `Book` names `Shelf`, declared after it, as its
+	`parent`; `Bookmark` names `Shelf` as its `ancestor`; `Shelf` admits only
+	books, and `Rack` only WordPress's paragraph, heading and image blocks:
+	`Image` names `core/image`, although the class `shop.Image` is imported,
+	because no block of the plugin has that class.
+**/
+final class NestedSite {
+	public static final definition = WordPress.plugin({
+		blocks: [
+			Blocks.staticBlock(Book, {
+				title: "Book",
+				category: Text,
+				parent: [Shelf],
+				edit: BookViews.edit,
+				save: BookViews.save
+			}),
+			Blocks.staticBlock(Bookmark, {
+				title: "Bookmark",
+				category: Text,
+				ancestor: [Shelf],
+				edit: BookmarkViews.edit,
+				save: BookmarkViews.save
+			}),
+			Blocks.staticBlock(Shelf, {
+				title: "Shelf",
+				category: Design,
+				allowedBlocks: [Book],
+				edit: ShelfViews.edit,
+				save: ShelfViews.save
+			}),
+			Blocks.staticBlock(Rack, {
+				title: "Rack",
+				category: Design,
+				allowedBlocks: [Paragraph, CoreBlock.Heading, Image],
+				edit: RackViews.edit,
+				save: RackViews.save
+			})
+		]
+	});
+}
