@@ -3251,9 +3251,11 @@ in the editor package are compile errors there. The plan records the record's
 fields, and the build fails as `WPHX3301` unless they are exactly the
 attributes, with the same types, of the block's `block.json`. Then:
 
-1. the editor compile registers only the `edit` view, and Gutenberg's default
-   `save` returns null, so the editor stores only the block comment with the
-   attributes that differ from their defaults;
+1. the editor compile registers the `edit` view and, as `save`, WordPress's
+   `InnerBlocks.Content`, so the editor stores the block comment with the
+   attributes that differ from their defaults and the block's inner blocks,
+   and a self-closing comment when it has none
+   ([Blocks that hold blocks](#blocks-that-hold-blocks));
 2. the reflaxe.php compile of the markup package checks the render function
    again: a public static method that returns exactly `ServerMarkup` (not
    `Null<ServerMarkup>`) and takes exactly the record and the planned
@@ -3464,9 +3466,11 @@ public static function render(card:Card, context:CardContext, content:BlockConte
   is in element text and refuses it in an attribute; no `String` becomes a
   `BlockContent`, and it is not `ServerMarkup`, so it needs an element around
   it (`packages/hxx/scripts/test-server.sh`). The adapter passes it only when
-  it is a string. A dynamic block cannot hold inner blocks in the editor yet
-  (see [Blocks that hold blocks](#blocks-that-hold-blocks)), so its inner
-  blocks come from templates, patterns or content written elsewhere.
+  it is a string. The edit view shows and saves the inner blocks as
+  [Blocks that hold blocks](#blocks-that-hold-blocks) describes; a render
+  function must take `BlockContent` when the edit view shows them, and may
+  take it when the inner blocks come only from templates, patterns or
+  stored content.
 - **Stylesheet.** `style` names a `.css` file of an asset root by its path
   from the project root ([`WPHX7410`](#wphx7410)). wphx publishes it as
   `blocks/<name>/style.css`, and `block.json` names it as `style`, so
@@ -3677,16 +3681,25 @@ they are written:
   `ContentOnly`, or `Unlocked`, which writes `false` and lifts the lock of the
   block around it (write `Unlocked`, not `false`); left out, the block's inner
   blocks take that lock, as in WordPress. `orientation` is `Vertical` or `Horizontal`.
+- **Dynamic blocks.** A dynamic block's edit view shows inner blocks the same
+  way. It has no save view: every dynamic block saves WordPress's
+  `InnerBlocks.Content`, so the post stores its inner blocks inside its
+  comment, and a block without them stays a self-closing comment. WordPress
+  renders them and passes them to the render function, which must then take a
+  `BlockContent` and print it ([Inner content](#dynamic-blocks)): an edit view
+  that shows inner blocks of a block whose render function takes none is
+  `WPX6140`, at the `InnerBlocksProps.edit` call.
 
 The codes are the Gutenberg layer's, listed in
 [`packages/gutenberg/README.md`](../gutenberg/README.md#inner-blocks-and-block-references).
 
 Limits:
 
-- a dynamic block cannot hold inner blocks yet (`WPX6140`; it needs a save
-  that stores them, which is the next part of `wordpresshx-sdk-065`), so a
-  block that names a dynamic block of the plugin in `parent` or `ancestor` is
-  an error too;
+- the editor's own diagnostics do not report `WPX6140`: only the builds of
+  `wphx build` and `wphx dev` know which render functions take no
+  `BlockContent`, from the plugin plan;
+  and the server-rendered preview (`ServerPreview`) of a dynamic block shows
+  no inner blocks;
 - a template holds only the plugin's own blocks and WordPress's, not another
   plugin's, and a project without `WordPress.plugin` (the Gutenberg SDK
   alone) names no block by its class;
@@ -3718,9 +3731,11 @@ What checks it:
   positions (of the test's 56), among them the bare names `Quote`, `Group`,
   `Button`, `List` and `Image` beside plugin blocks of those names and each
   misuse of `ForeignBlock.named`;
-- `scripts/scaffold/test-plugin-inner-blocks.py` builds the six static
-  blocks of `packages/cli/test/plugin-inner-blocks`, checks their
-  `block.json` against hand-written goldens, and in a WordPress 7.0 site
+- `scripts/scaffold/test-plugin-inner-blocks.py` builds the six blocks of
+  `packages/cli/test/plugin-inner-blocks`, five static and a dynamic shelf,
+  checks their `block.json` against hand-written goldens, checks that a shelf
+  whose render function takes no `BlockContent` fails the build with
+  `WPX6140` at its edit view and changes no output, and in a WordPress 7.0 site
   checks that WordPress registers each with its relations and gives them to
   the editor, that WordPress's own blocks are the `CoreBlock` values and the
   legacy `core/post-comments`, which WordPress registers without a `block.json`,
@@ -3737,8 +3752,12 @@ What checks it:
   action of the Duplicate menu item); copy and paste of a block through the
   editor's clipboard handler, with a `ClipboardEvent` as Gutenberg's own
   end-to-end tests send it: refused at the root, accepted in a container
-  that admits it; a post stored with a block outside `allowedBlocks`, which
-  WordPress keeps when it loads and saves it;
+  that admits it; the dynamic shelf, whose paragraphs (one picked in the
+  inserter, removed by Undo and put back by Redo) are stored inside its
+  comment, reload valid with no invalid-content warning, and appear on the
+  public page inside the shelf that its render function prints around them;
+  a post stored with a block outside `allowedBlocks`, which WordPress keeps
+  when it loads and saves it;
   and a post stored in a block's earlier saved form, which a deprecation
   migrates with its inner blocks.
 

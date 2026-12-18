@@ -6,7 +6,7 @@
   ],
   "reasons": {
     "react-jsx-runtime": "Genes emits TSX that @wordpress/scripts compiles with the automatic React JSX runtime (react/jsx-runtime).",
-    "wp-block-editor": "The views use BlockProps (useBlockProps), InnerBlocksProps (useInnerBlocksProps) and PlainText from @wordpress/block-editor.",
+    "wp-block-editor": "The views use BlockProps (useBlockProps), InnerBlocksProps (useInnerBlocksProps) and PlainText from @wordpress/block-editor, and the shelf, a dynamic block, saves InnerBlocks.Content.",
     "wp-blocks": "The editor script registers the six blocks with registerBlockType from @wordpress/blocks."
   }
 }

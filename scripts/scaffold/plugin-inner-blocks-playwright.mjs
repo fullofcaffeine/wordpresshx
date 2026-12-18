@@ -27,8 +27,13 @@
 //    card of the pair selected, the inserter lists no card), but a card's
 //    title can change. A shelf after it, whose template gives one paragraph and
 //    whose allowedBlocks is WordPress's paragraph: a heading picked with the
-//    shelf's paragraph selected goes after the shelf. Publish, read, reload,
-//    read the public page.
+//    shelf's paragraph selected goes after the shelf; a paragraph picked there
+//    goes into the shelf, and the editor's Undo and Redo buttons take it out
+//    and put it back. The shelf is a dynamic block, which saves only its
+//    paragraphs (InnerBlocks.Content), and the server renders it around them.
+//    Publish, read, reload (every block valid, no invalid-content warning),
+//    read the public page, where the shelf's render function prints the
+//    paragraphs that WordPress rendered (BlockContent).
 // 3. A post stored with a card note inside a card list, which its
 //    allowedBlocks leaves out: WordPress keeps the note when it opens the
 //    post (the parser does not apply allowedBlocks), though the inserter
@@ -47,10 +52,14 @@
 // `<!-- wp:name attributes -->\n` + its HTML + `\n<!-- /wp:name -->`, with only
 // the attributes that differ from their defaults; inner blocks are joined by
 // "\n\n" where useInnerBlocksProps.save puts them; core blocks lose `core/`.
-// useBlockProps.save puts the generated class first. On the public page,
-// WordPress prints a static block's saved HTML and adds wp-block-paragraph to
-// a paragraph (block_core_paragraph_add_class); the page is compared with
-// whitespace between tags removed.
+// useBlockProps.save puts the generated class first. A dynamic block saves
+// only its inner blocks, so its comment holds them and no HTML of its own
+// (getCommentDelimitedContent). On the public page, WordPress prints a static
+// block's saved HTML, a dynamic block's render output with the generated class
+// after the root's own (get_block_wrapper_attributes, as the render adapter
+// adds it), and adds wp-block-paragraph to a paragraph
+// (block_core_paragraph_add_class); the page is compared with whitespace
+// between tags removed.
 //
 // test-plugin-inner-blocks.py turns on SCRIPT_DEBUG for this run, so React's
 // development build reports its warnings; the console must stay free of
@@ -99,11 +108,10 @@ const pairContent =
 const pairPage =
   '<section class="wp-block-nested-cards-card-pair card-pair"><h2>Compare</h2><ul class="card-pair__cards">' +
   `${cardHtml("Left side")}${cardHtml("Right")}</ul></section>`;
-const shelfContent =
-  '<!-- wp:nested-cards/shelf -->\n<section class="wp-block-nested-cards-shelf shelf"><h2>Reading</h2><div class="shelf__items">' +
-  `${paragraphBlock("Shelf text")}</div></section>\n<!-- /wp:nested-cards/shelf -->`;
+const shelfContent = `<!-- wp:nested-cards/shelf -->\n${paragraphBlock("Shelf text")}\n\n${paragraphBlock("More text")}\n<!-- /wp:nested-cards/shelf -->`;
 const shelfPage =
-  '<section class="wp-block-nested-cards-shelf shelf"><h2>Reading</h2><div class="shelf__items"><p class="wp-block-paragraph">Shelf text</p></div></section>';
+  '<section class="shelf wp-block-nested-cards-shelf"><h2>Reading</h2><div class="shelf__items">' +
+  '<p class="wp-block-paragraph">Shelf text</p><p class="wp-block-paragraph">More text</p></div></section>';
 const seededContent = listBlock([noteBlock]);
 const keptNoteContent = listBlock([
   '<!-- wp:nested-cards/note {"text":"Kept note"} -->\n<p class="wp-block-nested-cards-note note">Kept note</p>\n<!-- /wp:nested-cards/note -->',
@@ -541,7 +549,7 @@ await holds([pairNode("Left side")]);
 await select(pairId);
 await openInserter();
 await pick("Shelf");
-const shelfNode = (text) => ({ name: shelf, attributes: { heading: "Reading" }, inner: [paragraphNode(text)] });
+const shelfNode = (...texts) => ({ name: shelf, attributes: { heading: "Reading" }, inner: texts.map(paragraphNode) });
 await holds([pairNode("Left side"), shelfNode("")]);
 const [, [shelfId, [[shelfParagraphId]]]] = await ids();
 await canvas.locator(`[data-block="${shelfParagraphId}"]`).click();
@@ -561,12 +569,27 @@ await holds([pairNode("Left side"), shelfNode("Shelf text"), { name: "core/headi
 const [, , [headingId]] = await ids();
 await remove(headingId);
 await holds([pairNode("Left side"), shelfNode("Shelf text")]);
+// A paragraph picked with the shelf's paragraph selected goes into the shelf; Undo and Redo take it out and put it back.
+await select(shelfParagraphId);
+await openInserter();
+await pick("Paragraph");
+await holds([pairNode("Left side"), shelfNode("Shelf text", "")]);
+await undo.click();
+await holds([pairNode("Left side"), shelfNode("Shelf text")]);
+await redo.click();
+await holds([pairNode("Left side"), shelfNode("Shelf text", "")]);
+const [, [, [, [secondShelfParagraphId]]]] = await ids();
+await canvas.locator(`[data-block="${secondShelfParagraphId}"]`).click();
+await page.keyboard.type("More text");
+await holds([pairNode("Left side"), shelfNode("Shelf text", "More text")]);
 
 const pairPostId = await publish();
 const pairPost = await save(pairPostId);
 assert.equal(pairPost.content, `${pairContent}\n\n${shelfContent}`);
 await openEditor(`/wp-admin/post.php?post=${pairPostId}&action=edit`);
-await holds([pairNode("Left side"), shelfNode("Shelf text")]);
+await holds([pairNode("Left side"), shelfNode("Shelf text", "More text")]);
+// A block that does not match its save shows WordPress's warning (BlockInvalidWarning) in its place.
+assert.equal(await canvas.locator(".block-editor-warning").count(), 0, "the editor shows an invalid-content warning");
 const pairPublic = await publicPage(pairPost.link);
 assert.ok(pairPublic.includes(pairPage) && pairPublic.includes(shelfPage), `the public page lacks the pair or the shelf: ${pairPublic.match(/<section class="wp-block-nested-cards[\s\S]*?<\/section>/g)}`);
 
