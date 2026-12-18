@@ -545,7 +545,9 @@ class PluginPrivateRuntimeCompiler {
 		for (capability in plan.capabilities()) {
 			signatures.push(PluginRestAdapter.permissionSignature(capability));
 		}
-		return signatures.concat(PluginSettingsAdapter.signatures(plan)).concat(PluginContentAdapter.signatures(plan));
+		return signatures.concat(PluginSettingsAdapter.signatures(plan))
+			.concat(PluginContentAdapter.signatures(plan))
+			.concat(PluginNoticeAdapter.signatures(plan));
 	}
 
 	/** The adapter method takes only the hook's arguments; settings objects come from the options. */

@@ -69,7 +69,8 @@ final class PrintUninstall {
 				deactivate: null,
 				uninstall: uninstall,
 				keepDataOnUninstall: keepData
-			}
+			},
+			notices: []
 		};
 	}
 

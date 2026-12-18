@@ -16,6 +16,10 @@ final class Titles {
 	}
 
 	public static function activate(networkWide:Bool):Void {}
+
+	public static function missingSuffix(settings:TitleSettings):String {
+		return settings.suffix == "" ? "Titles have no suffix." : "";
+	}
 }
 
 typedef Shown = {

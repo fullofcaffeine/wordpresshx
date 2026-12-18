@@ -101,6 +101,7 @@ class PluginPlanReader {
 		checkHookContracts(plan);
 		checkHooks(plan, context, signatures, classes);
 		checkLifecycle(plan, context, signatures, classes);
+		checkNotices(plan, context, signatures, classes);
 		checkRoutes(plan, context, classes);
 		checkAdapterNames(plan);
 		checkBlocks(plan, context, classes);
@@ -395,6 +396,66 @@ class PluginPlanReader {
 	}
 
 	/**
+		Recheck what `AdminNotice.of` checked: each message function a closed
+		method identity outside the editor package, listed once, that returns
+		ServerMarkup in the markup package and text elsewhere
+		(`checkCallback`), takes no WordPress value and only settings classes
+		of the plugin, each once; an HTML id that keeps the rules and differs
+		from every other notice's, since WordPress prints it without escaping
+		it; a capability that some users have and that WordPress checks
+		without an object; and screens that are the Dashboard, the Plugins
+		screen or a settings page of the plugin, each once. The private and
+		reflaxe.php compiles check each function's real signature.
+	**/
+	static function checkNotices(plan:PluginPlan, context:ProjectContext, signatures:Map<String, PluginHookCallback>, classes:Map<String, Bool>):Void {
+		final entryParts = PluginMacroRuntime.entryPoint(context).split(".");
+		entryParts.pop();
+		final editorPackage = entryParts.concat(["editor"]).join(".") + ".";
+		final settingsScreens = [for (page in plan.settingsPages) PluginPlanRules.settingsScreen(page.slug)];
+		final identities = new Map<String, Bool>();
+		final ids = new Map<String, Bool>();
+		for (notice in plan.notices) {
+			final message = notice.message;
+			final label = "plugin admin notice " + message.identity();
+			checkCallback(message, context, signatures);
+			if (message.returnType != HookString && message.returnType != HookMarkup) {
+				invalid(label + " must return String or ServerMarkup");
+			}
+			if (message.parameters.length > 0) {
+				invalid(label + " takes WordPress values, but a notice passes its message function only settings objects");
+			}
+			if (StringTools.startsWith(message.className, editorPackage)) {
+				invalid(label + " is in the editor package, which compiles to the browser");
+			}
+			checkSettingsParameters([], message.settings, classes, label);
+			if (identities.exists(message.identity())) {
+				invalid(label + " is listed twice");
+			}
+			identities.set(message.identity(), true);
+			final id = PluginPlanRules.noticeId(plan.slug, message.methodName);
+			if (!PluginPlanRules.validNoticeId(id) || ids.exists(id)) {
+				invalid(label + " gives the HTML id " + id + ", which is not a unique id of lowercase words joined by hyphens");
+			}
+			ids.set(id, true);
+			final capability = notice.capability;
+			if (capability != null && (!RestRules.validCapability(capability) || RestRules.capabilityRefusal(capability) != null)) {
+				invalid(label + " capability " + capability + " is not one that some users have and that WordPress checks without an object");
+			}
+			final screens = new Map<String, Bool>();
+			for (screen in notice.screens) {
+				if (PluginPlanRules.CORE_NOTICE_SCREENS.indexOf(screen) < 0 && settingsScreens.indexOf(screen) < 0) {
+					invalid(label + " screen " + screen + " is not the Dashboard, the Plugins screen or a settings page of the plugin");
+				}
+				if (screens.exists(screen)) {
+					invalid(label + " names the screen " + screen + " twice");
+				}
+				screens.set(screen, true);
+			}
+			sourceRange(notice.location, context, "plugin admin notice");
+		}
+	}
+
+	/**
 		Recheck what the macro checked for the settings parameters of a hook
 		callback, route handler, or render function: each names a settings
 		class of the plugin, at most once, and no parameter name repeats.
@@ -614,6 +675,13 @@ class PluginPlanReader {
 			final owner = taken.get(method);
 			if (owner != null) {
 				invalid(owner + " has the name of a generated post type adapter method");
+			}
+		}
+		for (notice in plan.notices) {
+			final method = PhpTargetRules.noticeMethod(notice.message.methodName);
+			final owner = taken.get(PhpTargetRules.adapterMethodKey(method));
+			if (owner != null) {
+				invalid(owner + " has the name of the admin notice method " + method);
 			}
 		}
 		for (block in plan.blocks) {

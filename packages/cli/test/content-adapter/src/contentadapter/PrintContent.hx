@@ -149,7 +149,8 @@ final class PrintContent {
 				deactivate: null,
 				uninstall: null,
 				keepDataOnUninstall: false
-			}
+			},
+			notices: []
 		};
 	}
 
