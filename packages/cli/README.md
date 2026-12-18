@@ -5568,12 +5568,32 @@ stored title, as for `Post`), `slug:String`, `link:String`
 (`get_permalink`), `dateGmt:String` (core REST's `date_gmt`, such as
 `2026-01-05T10:00:00`; a draft without a date of its own gives its local
 date converted to UTC, as core REST does) and `meta:Task`. A `Term` has
-`id`, `name`, `slug` and `parent` (`0` without one). A title and a term name
-are the stored HTML text: WordPress stores `&` in a term name as `&amp;`,
-so server HXX, which escapes a `String`, shows `&amp;` literally; print
-them through WordPress's own filters, or decode them, where that matters.
-The rule of the module: `find` and `list` take a post type by class; `get`
-and `query` are the older reads, whose post type is a `PostType` value.
+`id`, `name`, `slug` and `parent` (`0` without one). The rule of the
+module: `find` and `list` take a post type by class; `get` and `query` are
+the older reads, whose post type is a `PostType` value.
+
+A title and a term name are text that WordPress stores as HTML. WordPress
+filters a term name with KSES on every save. It filters a title only when
+the user may not post unfiltered HTML, such as an author or a contributor.
+KSES stores `&` as `&amp;`. An editor's or an administrator's title is
+stored as typed. So the topic "Fish & Chips" reads as `Fish &amp; Chips`.
+The title "Jo's Fish & Chips" reads as `Jo's Fish &amp; Chips` when an
+author saved it, and as `Jo's Fish & Chips` when an editor saved it.
+
+- **Server HXX shows it correctly.** Server HXX escapes a `String` with
+  WordPress's `esc_html` and `esc_attr`. These escape a bare `&`, and keep a
+  character reference such as `&amp;` or `&#8217;` as it is. So both forms
+  of the title print as `Jo&#039;s Fish &amp; Chips`, and a browser shows
+  Jo's Fish & Chips. A tag in a title shows as text.
+- **A route answers it as stored.** Core REST answers a term's `name` and a
+  title's `raw` the same way. Core's `title.rendered` is the title after the
+  `the_title` filters, such as `Jo&#8217;s Fish &amp; Chips`; the reads do
+  not apply those filters. Browser code that shows the answer as text must
+  decode the character references first, as the block editor does with
+  `decodeEntities` from `@wordpress/html-entities`. Otherwise React shows
+  `&amp;` as it is.
+- **A comparison sees the stored form.** `term.name == "Fish & Chips"` is
+  false for that topic. Compare slugs, which hold no character references.
 
 `Posts.list` takes these options, each optional, a null value the same as
 none: a null `slug` is no term filter and a null `meta` value no meta
@@ -5706,7 +5726,13 @@ hand with `new WP_Query`; 14 single reads with their meta (one field whose
 default is true), link, date, and terms of both taxonomies, 7 of them also
 against core's own REST API for the same post; the terms of core posts; a
 page by id; and that a list of six posts runs as many queries as a list of
-one.
+one. Last, an editor creates the topic "Fish & Chips" through core REST,
+and an author and the editor each publish a task with an apostrophe and `&`
+in its title. The lane compares, with hand-written values, core REST's
+stored and rendered titles, the plugin route's answer, and the markup of a
+block whose loader reads the tasks with `Posts.list` and `Terms.forPost` and
+whose server HXX prints them as text and in attributes. It also checks that
+the text a browser shows from that markup is what the users typed.
 
 Limits: reading only; one term filter by slug, one `meta` filter by
 equality; no ordering by meta, no author, date, id list, parent, offset or
