@@ -243,7 +243,7 @@ Each plugin capability below is on `main` and runtime-tested in WordPress 7.0 on
   - **What is stored:** a value of the field's type, through the field's Haxe sanitize method when it has one, and for an `Int` method only a result within Haxe's range. A `Bool` also takes `'1'`, `''`, `'0'`, `1` and `0`, and is stored as `'1'` or `'0'`, so the REST API can reset it with `null`; an `Int` also takes its canonical decimal text. So copied or imported meta keeps its value. Any other value from other PHP code is stored as the default and reported with `_doing_it_wrong()`.
   - **URLs:** activating the plugin registers the types and flushes the rewrite rules, so `/task/<slug>/` works at once; deactivating removes them. An update to an active plugin does not flush: after you add a type, rename its class or change `hasArchive`, deactivate and activate the plugin, or save Settings > Permalinks. Renaming the class changes the URL slug even when `name` keeps the type name.
 
-  **Taxonomies** are empty classes, attached to the post types they name: a class in `postTypes`, or `Post` or `Page` for core's posts and pages, never a string. The same references name a sidebar's post types, and `PostTypes.saved(Task)` is the action `save_post_task_board_task`, whose callback takes the post ID:
+  **Taxonomies** are empty classes, attached to the post types they name: a class in `postTypes`, or `Post` or `Page` for core's posts and pages, never a string. The same references name a sidebar's post types, and `PostTypes.saved(Task)` is the action `save_post_task_board_task`, whose callback takes the post ID; in a block editor save it runs before the request's terms and meta are written:
   ```haxe
   WordPress.plugin({
     postTypes: [PostTypes.of(Task)],

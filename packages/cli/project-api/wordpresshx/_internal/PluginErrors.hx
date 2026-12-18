@@ -804,13 +804,14 @@ final class PluginErrors {
 		"Add `PostTypes.of({class})` to `postTypes`, or name {choice}");
 
 	public static final PostTypeReferenceForm = entry1("WPHX7981",
-		"A post type reference is not a post type class of the plugin, `Post` or `Page`, written in place", "Write it as `{example}`");
+		"A post type reference is not a post type class of the plugin, `Post` or `Page`, written directly, not through a constant, a string or a type conversion",
+		"Replace it with {choice}");
 
 	public static final TaxonomyPostTypeTwice = entry1("WPHX7982", "A taxonomy's `postTypes` names one post type twice", "Remove the second `{postType}`");
 
-	public static final SidebarPostTypeAlias = entry1("WPHX7983",
-		"A sidebar's post type reference, or the `PostTypes.of` call of its post type, names the class by another name than its own, which the editor script cannot follow",
-		"Name the class `{class}` by its own name in `PostTypes.of` and in the sidebar's `postTypes`");
+	public static final SidebarPostTypeAlias = entry2("WPHX7983",
+		"A sidebar's post type reference, or the `PostTypes.of` call of its post type, names the class by another name than its own, which the separately compiled editor script cannot match",
+		"Replace {name} with `{class}`");
 
 	static function entry0(code:String, summary:String, fix:String):PluginError0 {
 		final error = new PluginError0(code, summary, fix);

@@ -1844,9 +1844,9 @@ own names; the error message fills it in.
 | <a id="wphx7978"></a>`WPHX7978` | A taxonomy names no post type to attach to. | Add the post types, such as `postTypes: [{example}]`. |
 | <a id="wphx7979"></a>`WPHX7979` | A taxonomy's `postTypes` is not an array literal. | Write `postTypes` as an array literal, such as `postTypes: [{example}]`. |
 | <a id="wphx7980"></a>`WPHX7980` | A post type reference names a class that `postTypes` of `WordPress.plugin` does not declare. | Add `PostTypes.of({class})` to `postTypes`, or name {choice}. |
-| <a id="wphx7981"></a>`WPHX7981` | A post type reference is not a post type class of the plugin, `Post` or `Page`, written in place. | Write it as `{example}`. |
+| <a id="wphx7981"></a>`WPHX7981` | A post type reference is not a post type class of the plugin, `Post` or `Page`, written directly, not through a constant, a string or a type conversion. | Replace it with {choice}. |
 | <a id="wphx7982"></a>`WPHX7982` | A taxonomy's `postTypes` names one post type twice. | Remove the second `{postType}`. |
-| <a id="wphx7983"></a>`WPHX7983` | A sidebar's post type reference, or the `PostTypes.of` call of its post type, names the class by another name than its own, which the editor script cannot follow. | Name the class `{class}` by its own name in `PostTypes.of` and in the sidebar's `postTypes`. |
+| <a id="wphx7983"></a>`WPHX7983` | A sidebar's post type reference, or the `PostTypes.of` call of its post type, names the class by another name than its own, which the separately compiled editor script cannot match. | Replace {name} with `{class}`. |
 
 Retired codes: none.
 <!-- END plugin-error-codes -->
@@ -4350,7 +4350,8 @@ The generated plugin:
 
 - registers each taxonomy with `register_taxonomy` on `init`, before the post
   types: public, in the REST API, and with `show_admin_column`, which asks
-  WordPress for a column in the post list;
+  WordPress for a column in the post list of each of its post types, also on
+  core's Posts list when the taxonomy names `Post`;
 - keeps WordPress's default capabilities: managing, editing and deleting
   terms needs `manage_categories` (administrators and editors), assigning
   them needs `edit_posts`. Through the REST API, creating a term of a
@@ -4358,8 +4359,9 @@ The generated plugin:
   `edit_posts`, so a contributor may add labels but not topics;
 - registers the taxonomies with the post types and flushes the rewrite
   rules when the plugin is activated, and unregisters both and flushes
-  again when it is deactivated, as for the post types; the same note about
-  updates applies.
+  again when it is deactivated, as for the post types. An update does not
+  flush: after you add a taxonomy to an active plugin, deactivate and
+  activate it, or save Settings > Permalinks.
 
 These are compile errors at the line that causes them: a taxonomy class that
 is not a `@:structInit final class`, one with fields (which would be term
@@ -4371,11 +4373,13 @@ the query variable of its name), a URL slug that WordPress or another post
 type or taxonomy of the plugin uses, a class listed twice, no `postTypes`, a
 `postTypes` that is not an array literal, a post type that is not declared,
 a reference written as a string or another expression, and one post type
-named twice. The codes are `WPHX7973` to `WPHX7982`, `WPHX7951`, `WPHX7954`,
+named twice. The codes are `WPHX7973` to `WPHX7983`, `WPHX7951`, `WPHX7954`,
 `WPHX7957` and the shared ones for classes and options
 ([Codes](#codes-of-the-compile-time-checks)).
 
-Limits: no term meta; the default capabilities only; no rewrite slug of your
+Limits: a taxonomy attaches only to the plugin's post types, `Post` and
+`Page`, so not to another plugin's type or to `attachment`; no term meta; no
+default term; the default capabilities only; no rewrite slug of your
 own, and a child term's URL does not include its parent; every taxonomy is
 public and in the REST API; plugin code cannot read terms; the block
 editor's term panels, the post list's column and the wp-admin term screens
@@ -4426,8 +4430,9 @@ public static function onSave(postId:Int):Void { /* ... */ }
 WordPress also passes the post and whether it was an update; the contract
 has only the post ID. In a save through the REST API, which the block editor
 uses, WordPress runs the action before it writes the request's terms and
-meta, so the callback reads them as they were before the save.
-`PostTypes.saved(Post)` is core's `save_post_post`.
+meta, so the callback reads them as they were before the save. A REST save's
+terms and meta are written when `rest_after_insert_<name>` fires; no typed
+hook for it exists yet. `PostTypes.saved(Post)` is core's `save_post_post`.
 It is an action, so `Hook.filter` refuses it (`WPHX7101`), and a callback
 whose first parameter is not an `Int` is a compile error, as for any hook
 contract. Outside `Hook.action` it is a compile error (`WPHX7025`).

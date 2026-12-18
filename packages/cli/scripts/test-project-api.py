@@ -3242,8 +3242,20 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "TaxonomyPostTypeForm": (
         9,
         '"post"',
-        "WPHX7981: `Taxonomies.of` `postTypes` entry `\"post\"` is not a post type class of the plugin, `Post` or `Page`. Fix: "
-        "Write it as `Post`.",
+        "WPHX7981: `Taxonomies.of` `postTypes` entry `\"post\"` names core's post type by string. Fix: Replace it with `Post`.",
+    ),
+    # A string names a post type: core's gets its CorePostType value in the fix, and any other the
+    # plugin's first post type class, since a taxonomy attaches only to those.
+    "TaxonomyPostTypeStringCore": (
+        10,
+        '"post"',
+        "WPHX7981: `Taxonomies.of` `postTypes` entry `\"post\"` names core's post type by string. Fix: Replace it with `Post`.",
+    ),
+    "TaxonomyPostTypeString": (
+        10,
+        '"hook_tracer_task"',
+        "WPHX7981: `Taxonomies.of` `postTypes` entry `\"hook_tracer_task\"` names a post type by string; a taxonomy attaches only to "
+        "the plugin's post types, `Post` or `Page`. Fix: Replace it with a post type class, such as `Task`.",
     ),
     "TaxonomyPostTypeTwice": (
         9,
@@ -3332,16 +3344,22 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "EditorSidebarPostTypeAlias": (
         11,
         "Chore",
-        "WPHX7983: `Editor.sidebar` `postTypes` entry `Chore` names the post type `hook_tracer_task`, which the editor script, "
-        "reading the names as written, does not find. Fix: Name the class `Task` by its own name in `PostTypes.of` and in the "
-        "sidebar's `postTypes`.",
+        "WPHX7983: `Editor.sidebar` `postTypes` entry `Chore` is another name for the class `Task`. The editor script is compiled "
+        "separately and matches class names as you write them, so it does not find `Chore`. Fix: Replace `Chore` with `Task`.",
     ),
     "EditorSidebarPostTypeAliasBoth": (
         11,
         "Chore",
-        "WPHX7983: `Editor.sidebar` `postTypes` entry `Chore` names the post type `hook_tracer_task`, which the editor script, "
-        "reading the names as written, reads as `hook_tracer_chore`. Fix: Name the class `Task` by its own name in `PostTypes.of` "
-        "and in the sidebar's `postTypes`.",
+        "WPHX7983: `Editor.sidebar` `postTypes` entry `Chore` is another name for the class `Task`. The editor script is compiled "
+        "separately and matches class names as you write them, so it reads `Chore` as the post type `hook_tracer_chore`. Fix: "
+        "Replace `Chore` here and in `PostTypes.of` with `Task`.",
+    ),
+    "EditorSidebarPostTypeAliasInDeclaration": (
+        12,
+        "Task",
+        "WPHX7983: `Editor.sidebar` `postTypes` entry `Task` names the class `Task`, which `PostTypes.of` writes by another name. The "
+        "editor script is compiled separately and matches class names as you write them, so it does not find `Task`. Fix: Replace "
+        "the other name in `PostTypes.of` with `Task`.",
     ),
     # Parentheses around `PostTypes.of` and a reference do not change how either compile reads them:
     # `(Task)` is accepted, and the error is at the undeclared `Job`.
@@ -3356,13 +3374,13 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         12,
         "PAGES",
         "WPHX7981: `Editor.sidebar` `postTypes` entry `PAGES` names core's post type `page` by an expression that the editor script "
-        "cannot read. Fix: Write it as `Page`.",
+        "cannot read. Fix: Replace it with `Page`.",
     ),
     "EditorSidebarPostTypeForm": (
         10,
         "42",
-        "WPHX7981: `Editor.sidebar` `postTypes` entry `42` is not a post type class of the plugin, `Post` or `Page`. Fix: Write "
-        "it as `Post`.",
+        "WPHX7981: `Editor.sidebar` `postTypes` entry `42` is not a post type class of the plugin, `Post` or `Page`. Fix: Replace "
+        "it with `Post` or `Page`.",
     ),
     # PHP method names ignore case, and the generated methods are named after the fields.
     "ContentFieldCase": (
@@ -3514,8 +3532,8 @@ final class RouteCapabilityCast {
     "SavedPostTypeCast": (
         7,
         'cast "post"',
-        "WPHX7981: `PostTypes.saved` post type `cast \"post\"` converts a value, which could name any post type. Fix: Write "
-        "it as `Post`.",
+        "WPHX7981: `PostTypes.saved` post type `cast \"post\"` converts a value, which could name any post type. Fix: Replace "
+        "it with `Post` or `Page`.",
         """package negative;
 
 import wordpresshx.WordPress;

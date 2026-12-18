@@ -1086,7 +1086,8 @@ final class PostTypes {
 		`save_post_revision` instead. In a save through the REST API, which
 		the block editor uses, WordPress fires it before it writes the
 		request's terms and meta, so the callback reads those as they were
-		before the save.
+		before the save. A REST save's terms and meta are written when
+		`rest_after_insert_<name>` fires; no typed hook for it exists yet.
 
 		It names a hook only as the hook of `Hook.action`: anywhere else it is
 		the error `WPHX7025`.
@@ -5166,7 +5167,7 @@ final class WordPress {
 		}
 		final postTypes:Array<String> = [];
 		for (reference in references) {
-			final postType = postTypeReference(reference, "`Taxonomies.of` `postTypes` entry");
+			final postType = postTypeReference(reference, "`Taxonomies.of` `postTypes` entry", "a taxonomy attaches only to");
 			if (postTypes.indexOf(postType) >= 0) {
 				PluginErrors.TaxonomyPostTypeTwice.fail("`Taxonomies.of` `postTypes` names the post type `" + postType + "` twice",
 					PluginError.quote(ExprTools.toString(reference)), reference.pos);
@@ -5294,15 +5295,27 @@ final class WordPress {
 	/**
 		The post type name that a post type reference names: a post type
 		class that `postTypes` of `WordPress.plugin` declares, or `Post` or
-		`Page` (`CorePostType`), written in place. `subject` names where it is
-		written, such as "`Taxonomies.of` `postTypes` entry".
+		`Page` (`CorePostType`), written directly. `subject` names where it is
+		written, such as "`Taxonomies.of` `postTypes` entry", and `accepts`
+		what takes it there, such as "a taxonomy attaches only to".
 	**/
-	static function postTypeReference(expression:Expr, subject:String):String {
+	static function postTypeReference(expression:Expr, subject:String, accepts:String):String {
 		final written = PluginError.quote(ExprTools.toString(expression));
-		final example = declaredPostTypes.length > 0 ? simpleName(declaredPostTypes[0].className) : "Post";
+		final declaredExample = declaredPostTypes.length > 0 ? "a post type class, such as `" + simpleName(declaredPostTypes[0].className) + "`" : null;
+		final anyReference = declaredExample == null ? "`Post` or `Page`" : declaredExample + ", or `Post` or `Page`";
 		final castAt = castPosition(expression);
 		if (castAt != null) {
-			PluginErrors.PostTypeReferenceForm.fail(subject + " `" + written + "` converts a value, which could name any post type", example, castAt);
+			PluginErrors.PostTypeReferenceForm.fail(subject + " `" + written + "` converts a value, which could name any post type", anyReference, castAt);
+		}
+		switch unwrapped(expression).expr {
+			case EConst(CString(value, _)) if (PluginPlanRules.CORE_POST_TYPE_REFERENCES.indexOf(value) >= 0):
+				PluginErrors.PostTypeReferenceForm.fail(subject + " `" + written + "` names core's post type by string", "`" + upperFirst(value) + "`",
+					expression.pos);
+			case EConst(CString(_, _)):
+				PluginErrors.PostTypeReferenceForm.fail(subject + " `" + written + "` names a post type by string; " + accepts
+					+ " the plugin's post types, `Post` or `Page`",
+					declaredExample == null ? "`Post` or `Page`" : declaredExample, expression.pos);
+			case _:
 		}
 		// `Post` and `Page` first: with `CorePostType` expected, Haxe reads them as its values even where a class of that name is imported.
 		// No post type class of the plugin has either name, since its URL slug would be core's post type.
@@ -5337,7 +5350,7 @@ final class WordPress {
 				return declared.name;
 			case _:
 		}
-		return PluginErrors.PostTypeReferenceForm.fail(subject + " `" + written + "` is not a post type class of the plugin, `Post` or `Page`", example,
+		return PluginErrors.PostTypeReferenceForm.fail(subject + " `" + written + "` is not a post type class of the plugin, `Post` or `Page`", anyReference,
 			expression.pos);
 	}
 
@@ -5386,7 +5399,7 @@ final class WordPress {
 		if (arguments.length == 0) {
 			PluginErrors.DeclarationWithoutArguments.fail("`PostTypes.saved` is called without a post type", "PostTypes.saved(Post)", expression.pos);
 		}
-		final name = postTypeReference(arguments[0], "`PostTypes.saved` post type");
+		final name = postTypeReference(arguments[0], "`PostTypes.saved` post type", "`PostTypes.saved` takes only");
 		// One declaration per post type, however its reference is written: `recordContract` refuses two that differ.
 		final declared = Lambda.find(declaredPostTypes, postType -> postType.name == name);
 		final reference = declared == null ? upperFirst(name) : simpleName(declared.className);
@@ -5413,26 +5426,48 @@ final class WordPress {
 		final read = editorPostTypeName(expression);
 		if (isEditorCompile()) {
 			if (read == null) {
-				PluginErrors.PostTypeReferenceForm.fail(subject + " is not a post type class of the plugin, `Post` or `Page`", "Post", expression.pos);
+				PluginErrors.PostTypeReferenceForm.fail(subject + " is not a post type class of the plugin, `Post` or `Page`",
+					"a post type class of the plugin, `Post` or `Page`", expression.pos);
 			}
 			return read;
 		}
-		final name = postTypeReference(expression, "`" + label + "` `postTypes` entry");
+		final name = postTypeReference(expression, "`" + label + "` `postTypes` entry", "a sidebar takes only");
 		// The editor script must register the sidebar for the post type that the server compile reads here.
 		if (read != name && PluginPlanRules.CORE_POST_TYPE_REFERENCES.indexOf(name) >= 0) {
 			// Core's post type through another expression, such as an inline constant.
-			PluginErrors.PostTypeReferenceForm.fail(subject + " names core's post type `" + name + "` by an expression that the editor script cannot read",
-				upperFirst(name), expression.pos);
+			PluginErrors.PostTypeReferenceForm.fail(subject
+				+ " names core's post type `"
+				+ name
+				+ "` by an expression that the editor script cannot read",
+				"`"
+				+ upperFirst(name)
+				+ "`", expression.pos);
 		}
 		if (read != name) {
 			final declared = Lambda.find(declaredPostTypes, postType -> postType.name == name);
 			final className = declared == null ? name : simpleName(declared.className);
+			final writtenName = writtenClassName(expression);
+			final writtenText = writtenName == null ? PluginError.quote(ExprTools.toString(expression)) : writtenName;
+			// Whether `PostTypes.of` writes the class by its own name, which the editor script reads as this post type.
+			final declaredByOwnName = editorPostTypeNames.get(className) == name;
+			final separately = ". The editor script is compiled separately and matches class names as you write them, so it ";
+			if (writtenText == className) {
+				PluginErrors.SidebarPostTypeAlias.fail(subject + " names the class `" + className + "`, which `PostTypes.of` writes by another name"
+					+ separately + "does not find `" + className + "`",
+					"the other name in `PostTypes.of`", className, expression.pos);
+			}
+			final replaced = declaredByOwnName ? "`" + writtenText + "`" : editorPostTypeNames.exists(writtenText) ? "`"
+				+ writtenText
+				+ "` here and in `PostTypes.of`" : "`"
+				+ writtenText
+				+ "`, and the other name in `PostTypes.of`,";
 			PluginErrors.SidebarPostTypeAlias.fail(subject
-				+ " names the post type `"
-				+ name
-				+ "`, which the editor script, reading the names as written, "
-				+ (read == null ? "does not find" : "reads as `" + read + "`"),
-				className, expression.pos);
+				+ " is another name for the class `"
+				+ className
+				+ "`"
+				+ separately
+				+ (read == null ? "does not find `" + writtenText + "`" : "reads `" + writtenText + "` as the post type `" + read + "`"),
+				replaced, className, expression.pos);
 		}
 		return name;
 	}
