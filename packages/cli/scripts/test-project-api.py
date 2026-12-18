@@ -3246,6 +3246,28 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "reading the names as written, does not find. Fix: Name the class `Task` by its own name in `PostTypes.of` and in the "
         "sidebar's `postTypes`.",
     ),
+    "EditorSidebarPostTypeAliasBoth": (
+        11,
+        "Chore",
+        "WPHX7983: `Editor.sidebar` `postTypes` entry `Chore` names the post type `hook_tracer_task`, which the editor script, "
+        "reading the names as written, reads as `hook_tracer_chore`. Fix: Name the class `Task` by its own name in `PostTypes.of` "
+        "and in the sidebar's `postTypes`.",
+    ),
+    # Parentheses around `PostTypes.of` and a reference do not change how either compile reads them:
+    # `(Task)` is accepted, and the error is at the undeclared `Job`.
+    "EditorSidebarPostTypeParenthesized": (
+        11,
+        "Job",
+        "WPHX7980: `Editor.sidebar` `postTypes` entry `Job` names the class `negative.content.Job`, which `postTypes` of "
+        "`WordPress.plugin` does not declare as a post type. Fix: Add `PostTypes.of(Job)` to `postTypes`, or name `Post` or `Page`.",
+    ),
+    # Core's post type through an inline constant: the server compile types it, the editor script cannot.
+    "EditorSidebarCoreConstant": (
+        12,
+        "PAGES",
+        "WPHX7981: `Editor.sidebar` `postTypes` entry `PAGES` names core's post type `page` by an expression that the editor script "
+        "cannot read. Fix: Write it as `Page`.",
+    ),
     "EditorSidebarPostTypeForm": (
         10,
         "42",

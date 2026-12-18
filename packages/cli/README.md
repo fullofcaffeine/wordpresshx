@@ -4269,8 +4269,11 @@ error (`WPHX7980`, `WPHX7981`). References name the post types of a taxonomy,
 the post types of an editor sidebar (which also takes names in quotes), and
 the post type of `PostTypes.saved`. The editor script reads a sidebar's
 references without typing them, by the class names that `postTypes` writes,
-so a sidebar must name a class by its own name, not an `import ... as`
-alias or a typedef, in `PostTypes.of` and in the sidebar (`WPHX7983`).
+so the server compile refuses a sidebar reference that the editor script
+would read as another post type or not find (`WPHX7983`): name the class by
+its own name, not an `import ... as` alias or a typedef, in `PostTypes.of`
+and in the sidebar. Code under `#if` that gives the two compiles different
+`postTypes` is not checked.
 
 `PostTypes.saved(Task)` is the action `save_post_task_board_task`, which
 WordPress runs after it saves a post of that type, a draft too (an autosave

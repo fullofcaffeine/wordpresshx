@@ -5055,8 +5055,9 @@ final class WordPress {
 		a post type class or `Post` or `Page`, as `postTypeReference` reads it
 		in the server compiles. The editor compile collects no post type, so
 		it reads the class's simple name and the `postTypes` declarations as
-		written (`editorPostTypeNames`); the server compile has already
-		checked them.
+		written (`editorPostTypeNames`); the server compile reads them the
+		same way too, and refuses a reference that the editor compile would
+		read as another post type, or not at all.
 	**/
 	static function sidebarPostTypeReference(expression:Expr, label:String):String {
 		final subject = "`" + label + "` `postTypes` entry `" + PluginError.quote(ExprTools.toString(expression)) + "`";
@@ -5069,6 +5070,11 @@ final class WordPress {
 		}
 		final name = postTypeReference(expression, "`" + label + "` `postTypes` entry");
 		// The editor script must register the sidebar for the post type that the server compile reads here.
+		if (read != name && PluginPlanRules.CORE_POST_TYPE_REFERENCES.indexOf(name) >= 0) {
+			// Core's post type through another expression, such as an inline constant.
+			PluginErrors.PostTypeReferenceForm.fail(subject + " names core's post type `" + name + "` by an expression that the editor script cannot read",
+				upperFirst(name), expression.pos);
+		}
 		if (read != name) {
 			final declared = Lambda.find(declaredPostTypes, postType -> postType.name == name);
 			final className = declared == null ? name : simpleName(declared.className);
@@ -5089,10 +5095,10 @@ final class WordPress {
 		`Page`; null for any other expression.
 	**/
 	static function editorPostTypeName(expression:Expr):Null<String> {
-		final simple = switch expression.expr {
-			case EConst(CIdent(name)) | EField(_, name): name;
-			case _: return null;
-		};
+		final simple = writtenClassName(expression);
+		if (simple == null) {
+			return null;
+		}
 		final declared = editorPostTypeNames.get(simple);
 		if (declared != null) {
 			return declared;
@@ -5101,6 +5107,22 @@ final class WordPress {
 			case "Post": "post";
 			case "Page": "page";
 			case _: null;
+		};
+	}
+
+	/** The last name of a class or value as written, such as `Task` in `task.board.Task`, inside parentheses or the cursor of a display request too. */
+	static function writtenClassName(expression:Expr):Null<String> {
+		return switch unwrapped(expression).expr {
+			case EConst(CIdent(name)) | EField(_, name): name;
+			case _: null;
+		};
+	}
+
+	/** `expression` without the parentheses and the display request's cursor around it. */
+	static function unwrapped(expression:Expr):Expr {
+		return switch expression.expr {
+			case EParenthesis(inner) | EDisplay(inner, _): unwrapped(inner);
+			case _: expression;
 		};
 	}
 
@@ -5118,12 +5140,12 @@ final class WordPress {
 			case _: return;
 		};
 		for (entry in entries) {
-			switch entry.expr {
+			switch unwrapped(entry).expr {
 				case ECall({expr: EField(_, "of")}, arguments) if (arguments.length > 0):
-					final simple = switch arguments[0].expr {
-						case EConst(CIdent(name)) | EField(_, name): name;
-						case _: continue;
-					};
+					final simple = writtenClassName(arguments[0]);
+					if (simple == null) {
+						continue;
+					}
 					var name = slug == null ? null : PluginPlanRules.postTypeName(slug, simple);
 					if (arguments.length > 1) {
 						switch arguments[1].expr {
