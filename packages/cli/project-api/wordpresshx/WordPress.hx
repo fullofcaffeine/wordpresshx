@@ -5987,32 +5987,34 @@ final class WordPress {
 				PluginErrors.UnknownScreen.fail("`AdminNotice.of` screen `" + shown + "` names a screen by string", shown, constant ?? choice, entry.pos);
 			case _:
 		}
-		// With `AdminScreen` expected, Haxe reads `Dashboard` and `Plugins` as its constants even where a class of that name is
-		// imported, so a settings class of that name, written by its name alone, would silently name WordPress's screen.
-		switch entry.expr {
-			case EConst(CIdent(name)) if (name == "Dashboard" || name == "Plugins"):
-				final page = Lambda.find(declaredPages, candidate -> simpleName(candidate.className) == name);
-				if (page != null) {
-					final problem = "`AdminNotice.of` screen `" + name + "` names both WordPress's screen and the settings class `" + page.className + "`";
-					final either = "`wordpresshx.AdminScreen." + name + "` or `" + page.className + "`";
-					PluginErrors.UnknownScreen.fail(problem, name, either, entry.pos);
-				}
-			case _:
-		}
 		final asCore = try {
 			Context.typeExpr(macro @:pos(entry.pos) ($entry : wordpresshx.AdminScreen));
 		} catch (error:haxe.macro.Expr.Error) {
 			null;
 		};
 		final core = asCore == null ? null : constantString(asCore);
-		if (core != null && PluginPlanRules.CORE_NOTICE_SCREENS.indexOf(core) >= 0) {
-			return core;
-		}
 		final asClass = try {
 			Context.typeExpr(entry);
 		} catch (error:haxe.macro.Expr.Error) {
 			null;
 		};
+		final listedClass = switch asClass == null ? null : unwrap(asClass).expr {
+			case TTypeExpr(TClassDecl(reference)):
+				final className = reference.get().pack.concat([reference.get().name]).join(".");
+				Lambda.exists(declaredPages, page -> page.className == className) ? className : null;
+			case _: null;
+		};
+		if (core != null && PluginPlanRules.CORE_NOTICE_SCREENS.indexOf(core) >= 0) {
+			// With `AdminScreen` expected, Haxe reads `Dashboard` and `Plugins` as its constants even where a class of that
+			// name is in scope, so a settings class of that name would silently name WordPress's screen.
+			if (listedClass != null) {
+				final constant = core == "dashboard" ? "Dashboard" : "Plugins";
+				final problem = "`AdminNotice.of` screen `" + shown + "` names both WordPress's screen and the settings class `" + listedClass + "`";
+				final either = "`wordpresshx.AdminScreen." + constant + "` or `" + listedClass + "`";
+				PluginErrors.UnknownScreen.fail(problem, shown, either, entry.pos);
+			}
+			return core;
+		}
 		switch asClass == null ? null : unwrap(asClass).expr {
 			case TTypeExpr(TClassDecl(reference)):
 				final className = reference.get().pack.concat([reference.get().name]).join(".");

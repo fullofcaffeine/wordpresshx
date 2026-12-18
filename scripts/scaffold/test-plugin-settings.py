@@ -688,8 +688,8 @@ PLAN_TAMPERING = (
     # that some users have, and a text function that stays out of the markup package's ServerMarkup.
     ('"type":"warning"', '"type":"critical"', "plugin admin notice type must be success, info, warning or error"),
     (
-        '"screens":["dashboard","settings_page_greeting-settings"]',
-        '"screens":["dashboard","options-general"]',
+        '"screens":["dashboard","plugins","settings_page_greeting-settings"]',
+        '"screens":["dashboard","plugins","options-general"]',
         "plugin admin notice greeting.settings.Greeting.greetingNotice screen options-general is not the Dashboard, the Plugins "
         "screen or a settings page of the plugin",
     ),

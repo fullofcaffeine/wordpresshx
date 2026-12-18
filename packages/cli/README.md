@@ -4209,7 +4209,8 @@ A string is never printed as HTML: text is escaped, and only server HXX,
 which escaped every value it holds, is printed as markup. A literal link in
 server HXX starts with `https://`, `http://`, `/` or `#`, so a link to an
 admin page is written from the site's root, as above; it does not follow a
-site that WordPress serves from a subdirectory. A message can be
+site that WordPress serves from a subdirectory, or a site of a subdirectory
+multisite network other than the main site. A message can be
 translated with `tr` and `trn`, as any server text
 ([Translations](#translations-tr-and-trn)).
 
