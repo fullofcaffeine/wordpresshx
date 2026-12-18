@@ -330,9 +330,13 @@ final class PluginErrors {
 	public static final HookWithoutCallback = entry1("WPHX7121", "A hook registration names no callback",
 		"Pass the public static method that WordPress calls as the second argument, such as `{example}`");
 
-	public static final CallbackArgumentsDiffer = entry1("WPHX7122",
+	public static final CallbackArgumentsDiffer = entry2("WPHX7122",
 		"A callback is registered on two hooks that pass its parameters from different places, and the generated plugin calls each method in one way",
-		"Register another public static method on `{hook}`");
+		"Register a second method on `{hook}`, such as {method}");
+
+	public static final FlagNamedOpposite = entry2("WPHX7123",
+		"A callback of `PostTypes.saved` names its flag `creating`, or one of `PostTypes.restSaved` names it `update`, the flag of the other action, which means the opposite",
+		"Rename `{name}` to {flag}");
 
 	// WPHX72nn: REST routes.
 	public static final RouteArgumentsObject = entry1("WPHX7201",

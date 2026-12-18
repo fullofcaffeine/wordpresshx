@@ -1189,7 +1189,16 @@ final class PostTypes {
 		In a save through the REST API, which the block editor uses,
 		WordPress fires it before it writes the request's terms and meta, so
 		the callback reads those as they were before the save. `restSaved`
-		runs after them.
+		runs after them. The block editor's Add New creates an auto-draft at
+		once, which fires this with `update` false, so the editor's first
+		save is an update; read the post's status to act when it is first
+		published. `Posts.find` reads as the current user, so here it gives
+		null for an auto-draft, a trashed post, or a draft saved by cron or
+		WP-CLI.
+
+		The flag of `restSaved`, `creating`, means the opposite of `update`;
+		a callback here that names its flag `creating` is the error
+		`WPHX7123`.
 
 		It names a hook only as the hook of `Hook.action`: anywhere else it is
 		the error `WPHX7025`.
@@ -1223,7 +1232,8 @@ final class PostTypes {
 		post; the callback takes the post's ID, read from the `WP_Post`, and
 		may take that flag too: `onRestSave(postId:Int, creating:Bool)`, true
 		for a create (`POST` to the collection) and false for an update, the
-		opposite of `saved`'s `update`, as in WordPress.
+		opposite of `saved`'s `update`, as in WordPress; a flag named `update`
+		here is the error `WPHX7123`.
 
 		It names a hook only as the hook of `Hook.action`: anywhere else it is
 		the error `WPHX7025`.
@@ -1527,7 +1537,7 @@ final class WordPress {
 		registration's hook passes its parameters (`adapterArguments`) and
 		that hook: one adapter serves every registration of a callback.
 	**/
-	static var adapterArgumentsSeen:Map<String, {key:String, hookName:String}> = [];
+	static var adapterArgumentsSeen:Map<String, {key:String, contract:HookContract}> = [];
 
 	/** Non-null only while `WordPress.plugin` types its `routes` entries; each position is the handler reference. */
 	static var routeCollection:Null<Array<Collected<PluginRoute>>> = null;
@@ -7441,15 +7451,51 @@ final class WordPress {
 		final key = adapterArguments(contract, registration.callback.parameters);
 		final seen = adapterArgumentsSeen.get(qualified(registration.callback));
 		if (seen != null && seen.key != key) {
-			PluginErrors.CallbackArgumentsDiffer.fail("`" + qualified(registration.callback) + "` is registered on `" + seen.hookName + "` and on `"
-				+ registration.hookName + "`, which pass its parameters from different places: " + seen.key + " and " + key,
-				registration.hookName, callback.pos);
+			refuseArgumentsDiffer(registration.callback, seen.contract, seen.key, contract, key, callback.pos);
 		}
 		if (seen == null) {
-			adapterArgumentsSeen.set(qualified(registration.callback), {key: key, hookName: registration.hookName});
+			adapterArgumentsSeen.set(qualified(registration.callback), {key: key, contract: contract});
 		}
 		hooks.push({value: registration, position: callback.pos});
 		return macro wordpresshx.WordPress.HookRegistration.collected;
+	}
+
+	/**
+		The error for a callback registered on a hook that passes its
+		parameters from other places than its first hook does (`WPHX7122`),
+		with a second method to register in its place: it takes the
+		parameters that the second hook passes and calls the callback, with
+		the flag inverted between `PostTypes.saved`'s `update` and
+		`PostTypes.restSaved`'s `creating`.
+	**/
+	static function refuseArgumentsDiffer(callback:PluginHookCallback, first:HookContract, firstKey:String, second:HookContract, secondKey:String,
+			position:Position):Void {
+		final shown = (contract:HookContract) -> contract.declaration != null ? contract.declaration : contract.name;
+		final postId = (key:String) -> StringTools.contains(key, "WP_Post");
+		final forms = postId(firstKey) != postId(secondKey) ? "pass the post in different forms ("
+			+ (postId(firstKey) ? "a `WP_Post`, an ID" : "an ID, a `WP_Post`")
+			+ ")" : "pass its parameters from different places ("
+			+ firstKey
+			+ "; "
+			+ secondKey
+			+ ")";
+		final taken = callback.parameters.length;
+		final owner = simpleName(callback.className);
+		final suffix = second.layout == PluginPlanRules.REST_SAVED_HOOK_ARGUMENTS ? "AfterRest" : second.layout == PluginPlanRules.SAVED_HOOK_ARGUMENTS ? "AfterSave" : "Again";
+		final inverted = first.layout != null && second.layout != null && first.layout != second.layout;
+		final signature = [
+			for (index in 0...taken)
+				second.arguments[index].name + ":" + PluginError.typeText(second.arguments[index].t)
+		].join(", ");
+		final passed = [
+			for (index in 0...taken)
+				(inverted && index == 1 ? "!" : "") + second.arguments[index].name
+		].join(", ");
+		PluginErrors.CallbackArgumentsDiffer.fail("`" + qualified(callback) + "` is registered on `" + shown(first) + "` and `" + shown(second)
+			+ "`, which " + forms, shown(second),
+			"`" + owner + "." + callback.methodName + suffix + "(" + signature + ")`, that calls `" + owner + "."
+			+ callback.methodName + "(" + passed + ")`",
+			position);
 	}
 
 	/**
@@ -10926,8 +10972,17 @@ final class WordPress {
 				+ "`: `"
 				+ contractSignature(contract)
 				+ "`";
-			PluginErrors.TooManyParameters.fail(subject + " takes " + count(hookArguments, "parameter") + ", but " + passer + passes, listed(extra, "and"),
-				display, position);
+			// PostTypes.saved and PostTypes.restSaved: WordPress passes more arguments than a callback can take.
+			final most = contract.layout != null
+				&& declaration != null ? "a callback of `"
+				+ declaration
+				+ "` takes at most "
+				+ count(contract.arguments.length, "parameter")
+				+ ": `"
+				+ contractSignature(contract)
+				+ "`" : passer + passes;
+			PluginErrors.TooManyParameters.fail(subject + " takes " + count(hookArguments, "parameter") + ", but " + most, listed(extra, "and"), display,
+				position);
 		}
 		if (contract.isFilter && hookArguments == 0) {
 			final filtered = contract.arguments[0].name + ":" + PluginError.typeText(contract.arguments[0].t);
@@ -10950,6 +11005,26 @@ final class WordPress {
 					StringTools.replace(argument.name, "_", "").toLowerCase(), position);
 			}
 			final type = nativeType(argument.t, type -> parameter + " has type `" + type + "`", display, position);
+			// PostTypes.saved passes `update`, true for an update, and PostTypes.restSaved `creating`, true for a create.
+			final opposite = expected.name == "update" ? "creating" : expected.name == "creating" ? "update" : null;
+			final declaration = contract.declaration;
+			if (contract.layout != null && opposite != null && argument.name == opposite && declaration != null) {
+				final call = declaration.substr(0, declaration.indexOf("("));
+				PluginErrors.FlagNamedOpposite.fail(parameter
+					+ " has the name of the other save action's flag, but `"
+					+ declaration
+					+ "` passes `"
+					+ expected.name
+					+ "`, true for "
+					+ (expected.name == "update" ? "an update" : "a create"),
+					argument.name, "`"
+					+ expected.name
+					+ "`: `"
+					+ call
+					+ "` passes true for "
+					+ (expected.name == "update" ? "an update" : "a create"),
+					position);
+			}
 			if (!Context.unify(expected.t, argument.t)) {
 				// PostTypes.saved and PostTypes.restSaved: WordPress passes an argument that no callback takes before the flag.
 				final layout = contract.layout;

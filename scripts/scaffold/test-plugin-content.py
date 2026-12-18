@@ -851,13 +851,14 @@ def exercise(site, plugin: Path, scratch: Path) -> dict[str, object]:
     require(status == 200 and "Write the report" in html, f"the label's archive answered {status}")
 
     # A save from PHP: save_post_<type> runs, with the meta that wp_insert_post wrote before it, and
-    # rest_after_insert_<type> does not.
+    # rest_after_insert_<type> does not. Add New's auto-draft is a create, which Posts.find does not read.
     saved = site.php(PROBE, "phpsave", str(users["administrator"]["id"]))
     require(
         saved
         == {
             "created": "Imported (saved 1, update false, due 20270301)",
             "updated": "Imported again (saved 2, update true, due 20270301)",
+            "autoDraft": ["auto-draft", "Auto Draft (saved 3, update false, due unreadable)"],
         },
         f"a save from PHP showed the save callbacks as {saved!r}",
     )

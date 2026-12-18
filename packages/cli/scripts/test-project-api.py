@@ -3329,8 +3329,8 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "SavedTooMany": (
         10,
         "Tasks.onSaveMore",
-        "WPHX7033: `Hook.action` callback `negative.content.Tasks.onSaveMore` takes 3 parameters, but the contract declared by "
-        "`PostTypes.saved(Task)` passes at most 2 arguments to `save_post_hook_tracer_task`: `(postId:Int, update:Bool)`. "
+        "WPHX7033: `Hook.action` callback `negative.content.Tasks.onSaveMore` takes 3 parameters, but a callback of "
+        "`PostTypes.saved(Task)` takes at most 2 parameters: `(postId:Int, update:Bool)`. "
         "Fix: Remove `extra` from `negative.content.Tasks.onSaveMore`.",
     ),
     # PostTypes.restSaved is rest_after_insert_<type> (WP_REST_Posts_Controller: do_action(
@@ -3358,10 +3358,33 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "SavedArgumentsDiffer": (
         12,
         "Tasks.onSave",
-        "WPHX7122: `negative.content.Tasks.onSave` is registered on `save_post_hook_tracer_task` and on "
-        "`rest_after_insert_hook_tracer_task`, which pass its parameters from different places: postId as argument 1 and "
-        "postId as the ID of the WP_Post in argument 1. Fix: Register another public static method on "
-        "`rest_after_insert_hook_tracer_task`.",
+        "WPHX7122: `negative.content.Tasks.onSave` is registered on `PostTypes.saved(Task)` and `PostTypes.restSaved(Task)`, "
+        "which pass the post in different forms (an ID, a `WP_Post`). Fix: Register a second method on "
+        "`PostTypes.restSaved(Task)`, such as `Tasks.onSaveAfterRest(postId:Int)`, that calls `Tasks.onSave(postId)`.",
+    ),
+    # The second method passes the flag inverted: saved's update is true for an update, restSaved's creating for a create.
+    "SavedFlagArgumentsDiffer": (
+        12,
+        "Tasks.onSaveFlag",
+        "WPHX7122: `negative.content.Tasks.onSaveFlag` is registered on `PostTypes.saved(Task)` and `PostTypes.restSaved(Task)`, "
+        "which pass the post in different forms (an ID, a `WP_Post`). Fix: Register a second method on "
+        "`PostTypes.restSaved(Task)`, such as `Tasks.onSaveFlagAfterRest(postId:Int, creating:Bool)`, that calls "
+        "`Tasks.onSaveFlag(postId, !creating)`.",
+    ),
+    # The flags mean the opposite of each other, so the other action's flag name is refused.
+    "SavedCreatingName": (
+        10,
+        "Tasks.onSaveCreating",
+        "WPHX7123: `Hook.action` callback `negative.content.Tasks.onSaveCreating` parameter `creating` has the name of the other "
+        "save action's flag, but `PostTypes.saved(Task)` passes `update`, true for an update. Fix: Rename `creating` to `update`: "
+        "`PostTypes.saved` passes true for an update.",
+    ),
+    "RestSavedUpdateName": (
+        10,
+        "Tasks.onRestSaveUpdate",
+        "WPHX7123: `Hook.action` callback `negative.content.Tasks.onRestSaveUpdate` parameter `update` has the name of the other "
+        "save action's flag, but `PostTypes.restSaved(Task)` passes `creating`, true for a create. Fix: Rename `update` to "
+        "`creating`: `PostTypes.restSaved` passes true for a create.",
     ),
     # Posts.find, Posts.list and Terms.forPost (TypedReadMacros) name a post type and a taxonomy by class.
     # A read typed before WordPress.plugin is checked after typing, one typed after it at once; both

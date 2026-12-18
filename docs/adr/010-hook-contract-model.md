@@ -588,6 +588,9 @@ Decision, for these two contracts only:
   a post type of the plugin, `post` or `page`. One adapter serves each
   callback, so a method registered on two hooks that pass its parameters
   from different places is the compile error `WPHX7122`.
+- The flags keep WordPress's meaning: `update` is true for an update,
+  `creating` true for a create. A callback that names its flag after the
+  other action's flag is the compile error `WPHX7123`.
 
 All other contracts keep the prefix rule, and their generated PHP does not
 change.

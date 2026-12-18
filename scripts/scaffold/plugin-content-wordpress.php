@@ -12,7 +12,8 @@ declare(strict_types=1);
 //   direct <post> <bridge>   writes that other PHP code makes with update_post_meta,
 //                            and who may write each meta value
 //   phpsave <user>           a task created and updated with wp_insert_post and
-//                            wp_update_post, and its title after each
+//                            wp_update_post, and its title after each; then the
+//                            auto-draft that Add New creates, and its title
 //   deactivate <plugin>      deactivate the plugin as the Plugins screen does
 
 if ($argc < 2 || !in_array($argv[1], array('prepare', 'registered', 'rules', 'direct', 'phpsave', 'deactivate'), true)) {
@@ -222,7 +223,15 @@ if ($mode === 'phpsave') {
     }
     $created = get_the_title($id);
     wp_update_post(array('ID' => $id, 'post_title' => 'Imported again'));
-    echo wp_json_encode(array('created' => $created, 'updated' => get_the_title($id)), JSON_UNESCAPED_SLASHES), "\n";
+    $updated = get_the_title($id);
+    // What the block editor's Add New does before the editor opens: an auto-draft, saved at once.
+    require_once ABSPATH . 'wp-admin/includes/post.php';
+    $draft = get_default_post_to_edit($post_type, true);
+    echo wp_json_encode(array(
+        'created' => $created,
+        'updated' => $updated,
+        'autoDraft' => array(get_post_status($draft->ID), get_the_title($draft->ID)),
+    ), JSON_UNESCAPED_SLASHES), "\n";
     exit(0);
 }
 
